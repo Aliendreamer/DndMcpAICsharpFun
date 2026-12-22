@@ -1,6 +1,6 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.CharacterAdvice;
-using DndMcpAICsharpFun.Features.Crafting;
+using DndMcpAICsharpFun.Features.Chat.Tools;
 using DndMcpAICsharpFun.Features.Downtime;
 using DndMcpAICsharpFun.Features.Encounters;
 using DndMcpAICsharpFun.Features.Resolution;
@@ -25,18 +25,11 @@ public sealed class CompanionToolset(
     DowntimeService downtimeService,
     DndMcpAICsharpFun.Features.Npc.NpcGenerationService npcGenerationService,
     DndMcpAICsharpFun.Features.SessionPrep.SessionPrepService sessionPrepService,
-    DndMcpAICsharpFun.Features.Campaigns.CampaignRepository? campaignRepository = null,
+    ToolEditions editions,
+    CraftingTool craftingTool,
     DndMcpAICsharpFun.Features.LevelUp.IClassDataSource? classData = null)
     : DndMcpAICsharpFun.Features.Mcp.ICompanionTools
 {
-    /// <summary>The edition a campaign tool works in: a campaign the caller may use in chat, else the chat's.</summary>
-    internal static async Task<DndVersion> ToolEditionAsync(
-        DndMcpAICsharpFun.Features.Campaigns.CampaignRepository? campaigns, long userId, long? campaignId, DndVersion chatEdition)
-    {
-        if (campaigns is null || campaignId is not { } id) return chatEdition;
-        return (await campaigns.GetForChatAsync(id, userId))?.Edition ?? chatEdition;
-    }
-
     /// <summary>
     /// The lookup tools (minus search_lore, and search_web unless allowed) followed, for a signed-in
     /// caller, by the companion tools. Unauthenticated callers get no companion tool.
@@ -61,9 +54,7 @@ public sealed class CompanionToolset(
     /// <summary>Only the 14 companion functions, bound to <paramref name="uid"/> and <paramref name="edition"/>.</summary>
     public IReadOnlyList<AITool> CompanionTools(long uid, DndVersion edition, bool explicitEdition = false)
     {
-        // An MCP caller's explicit edition wins over an owned campaign's; the chat never sets it, so its
-        // "campaign edition wins" rule is unchanged.
-        var campaigns = explicitEdition ? null : campaignRepository;
+        var ctx = new CompanionToolContext(uid, edition, explicitEdition);
         var toolList = new List<AITool>();
 
         toolList.Add(AIFunctionFactory.Create(
@@ -95,7 +86,7 @@ public sealed class CompanionToolset(
                 CancellationToken toolCt = default) =>
                 await encounterService.RateForUserAsync(
                     uid, campaignId, partyLevels, monsters,
-                    await ToolEditionAsync(campaigns, uid, campaignId, edition), toolCt),
+                    await editions.ForAsync(ctx, campaignId), toolCt),
             name: "rate_encounter",
             description: "Rate a combat encounter's difficulty (Trivial/Easy/Medium/Hard/Deadly) " +
                 "for the signed-in user's party. The party comes from a campaign the user runs or plays in " +
@@ -110,8 +101,8 @@ public sealed class CompanionToolset(
                 double? maxCr = null, double? minCr = null, CancellationToken toolCt = default) =>
             {
                 var built = await encounterService.BuildForUserAsync(
-                    uid, campaignId, partyLevels: null, ParseDifficulty(difficulty),
-                    await ToolEditionAsync(campaigns, uid, campaignId, edition),
+                    uid, campaignId, partyLevels: null, ToolDifficulty.Parse(difficulty),
+                    await editions.ForAsync(ctx, campaignId),
                     theme, crLte: maxCr, crGte: minCr, toolCt);
                 var a = built.Assessment;
                 return new BuiltEncounterView(
@@ -256,96 +247,7 @@ public sealed class CompanionToolset(
                 "book + section); if no passages are returned, say the rules don't detail this activity — never " +
                 "invent times or costs. Not tied to any campaign or character."));
 
-        toolList.Add(AIFunctionFactory.Create(
-            (int? marketValue = null, string? rarity = null, int? crafters = null) =>
-            {
-                var hasValue = marketValue.HasValue;
-                var hasRarity = !string.IsNullOrWhiteSpace(rarity);
-                if (hasValue == hasRarity)
-                {
-                    return (object)new { error = "Supply exactly ONE of marketValue (nonmagical item) or rarity (magic item)." };
-                }
-
-                if (hasValue)
-                {
-                    if (marketValue!.Value <= 0)
-                    {
-                        return new { error = "marketValue must be a positive gold amount." };
-                    }
-                    if (edition == DndVersion.Edition2024)
-                    {
-                        var n24 = CraftingMath.CraftNonmagical2024(marketValue.Value, crafters ?? 1);
-                        const string nonmagical24Citation = "Player's Handbook (2024) — Crafting Nonmagical Items";
-                        if ((crafters ?? 1) > 2)
-                        {
-                            return new
-                            {
-                                kind = "nonmagical",
-                                materialsGp = n24.MaterialsGp,
-                                days = n24.Days,
-                                crafters = n24.Crafters,
-                                citation = nonmagical24Citation,
-                                note = "Normally only one other character can assist (PHB 2024); the DM may allow more."
-                            };
-                        }
-                        return new
-                        {
-                            kind = "nonmagical",
-                            materialsGp = n24.MaterialsGp,
-                            days = n24.Days,
-                            crafters = n24.Crafters,
-                            citation = nonmagical24Citation
-                        };
-                    }
-                    var n = CraftingMath.CraftNonmagical(marketValue.Value, crafters ?? 1);
-                    return new
-                    {
-                        kind = "nonmagical",
-                        materialsGp = n.MaterialsGp,
-                        totalWorkweeks = n.TotalWorkweeks,
-                        perCrafterWorkweeks = n.PerCrafterWorkweeks,
-                        days = n.Days,
-                        crafters = Math.Max(1, crafters ?? 1),
-                        citation = "Xanathar's Guide to Everything / PHB — Crafting (downtime)"
-                    };
-                }
-
-                var parsed = ParseRarity(rarity);
-                if (parsed is null)
-                {
-                    return new { error = "Unknown rarity. Use common, uncommon, rare, very rare, or legendary." };
-                }
-                if (edition == DndVersion.Edition2024)
-                {
-                    var m24 = CraftingMath.CraftMagicItem2024(parsed.Value);
-                    return new
-                    {
-                        kind = "magic-item",
-                        rarity = m24.Rarity.ToString(),
-                        days = m24.Days,
-                        goldCostGp = m24.GoldCostGp,
-                        citation = "Dungeon Master's Guide (2024) — Crafting Magic Items",
-                        note = "Consumable items other than Spell Scrolls take half the time and cost (DMG 2024)."
-                    };
-                }
-                var m = CraftingMath.CraftMagicItem(parsed.Value);
-                return new
-                {
-                    kind = "magic-item",
-                    rarity = m.Rarity.ToString(),
-                    workweeks = m.Workweeks,
-                    goldCostGp = m.GoldCostGp,
-                    citation = "Xanathar's Guide to Everything — Crafting Magic Items"
-                };
-            },
-            name: "calculate_crafting",
-            description: "Calculate the EXACT time and cost to CRAFT an item. For a NONMAGICAL item pass its " +
-                "marketValue (gold) and optionally crafters; for a MAGIC item pass its rarity (common/uncommon/" +
-                "rare/very rare/legendary). Supply exactly ONE of marketValue or rarity. If you don't know the " +
-                "item's price or rarity, look it up with search_entities FIRST. Returns deterministic numbers " +
-                "(materials/gold cost, workweeks, days) and a rule citation — report these numbers and the " +
-                "citation EXACTLY as returned; never re-derive the arithmetic or invent numbers. Not tied to any " +
-                "campaign or character."));
+        toolList.Add(craftingTool.Create(ctx));
 
         toolList.Add(AIFunctionFactory.Create(
             (string concept, string archetype, double? maxCr = null, string? setting = null,
@@ -386,8 +288,8 @@ public sealed class CompanionToolset(
             async (long campaignId, string theme, string npcArchetype, string? difficulty = null,
                 CancellationToken toolCt = default) =>
                 await sessionPrepService.PrepForUserAsync(
-                    uid, campaignId, theme, ParseDifficulty(difficulty), npcArchetype,
-                    await ToolEditionAsync(campaigns, uid, campaignId, edition), toolCt),
+                    uid, campaignId, theme, ToolDifficulty.Parse(difficulty), npcArchetype,
+                    await editions.ForAsync(ctx, campaignId), toolCt),
             name: "prep_session",
             description: "Prep a game session for a campaign the user runs as DM or co-DM (campaignId). Pass a " +
                 "theme (e.g. 'Sharn intrigue'), an optional difficulty (Trivial/Easy/Medium/Hard/Deadly), " +
@@ -403,33 +305,4 @@ public sealed class CompanionToolset(
 
         return toolList;
     }
-
-    /// <summary>
-    /// Parses a caller-supplied difficulty string (case-insensitive) into a <see cref="Difficulty"/>.
-    /// Defaults to <see cref="Difficulty.Medium"/> for anything unrecognized, since build_encounter
-    /// requires some target and "Medium" is the least surprising default.
-    /// </summary>
-    private static Difficulty ParseDifficulty(string? difficulty) => difficulty?.Trim().ToLowerInvariant() switch
-    {
-        "trivial" => Difficulty.Trivial,
-        "easy" => Difficulty.Easy,
-        "hard" => Difficulty.Hard,
-        "deadly" => Difficulty.Deadly,
-        _ => Difficulty.Medium,
-    };
-
-    /// <summary>
-    /// Parses a caller-supplied rarity string (case-insensitive) into a <see cref="Rarity"/>.
-    /// Returns null for unknown/blank input so callers can distinguish "not supplied/unrecognized"
-    /// from a valid rarity (unlike ParseDifficulty, which defaults rather than fails).
-    /// </summary>
-    private static Rarity? ParseRarity(string? rarity) => rarity?.Trim().ToLowerInvariant() switch
-    {
-        "common" => Rarity.Common,
-        "uncommon" => Rarity.Uncommon,
-        "rare" => Rarity.Rare,
-        "very rare" or "veryrare" or "very-rare" => Rarity.VeryRare,
-        "legendary" => Rarity.Legendary,
-        _ => null
-    };
 }

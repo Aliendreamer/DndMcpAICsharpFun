@@ -1,5 +1,6 @@
 using DndMcpAICsharpFun.Features.CharacterAdvice;
 using DndMcpAICsharpFun.Features.Chat;
+using DndMcpAICsharpFun.Features.Chat.Tools;
 using DndMcpAICsharpFun.Features.Downtime;
 using DndMcpAICsharpFun.Features.Lore;
 using DndMcpAICsharpFun.Features.Npc;
@@ -124,6 +125,7 @@ internal static class ChatExtensions
             .BindConfiguration("ChatQueryRouter");
         services.AddSingleton<Features.Chat.Routing.IExemplarIndex, Features.Chat.Routing.ExemplarIndex>();
         services.AddScoped<Features.Chat.Routing.QueryRouter>();
+        services.AddCompanionTools();
         services.AddScoped<CompanionToolset>();
         services.AddScoped<DndMcpAICsharpFun.Features.Mcp.ICompanionTools>(sp => sp.GetRequiredService<CompanionToolset>());
         services.AddSingleton<DndMcpAICsharpFun.Features.Mcp.McpEditionRules>();

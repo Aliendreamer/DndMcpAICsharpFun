@@ -6,6 +6,7 @@ using AwesomeAssertions;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Chat;
+using DndMcpAICsharpFun.Features.Chat.Tools;
 using DndMcpAICsharpFun.Features.Downtime;
 using DndMcpAICsharpFun.Features.Encounters;
 using DndMcpAICsharpFun.Features.Lore;
@@ -21,6 +22,7 @@ using DndMcpAICsharpFun.Tests.TestDoubles;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace DndMcpAICsharpFun.Tests.Chat;
 
@@ -263,27 +265,40 @@ public sealed class DndChatServiceTests : IDisposable
             httpContextAccessor ?? new NullHttpContextAccessor(),
             new ChatRateLimiter(1000, TimeProvider.System),
             personaProvider ?? CreatePersonaProvider(),
-            new CompanionToolset(
-                new DndMcpAICsharpFun.Features.Resolution.CharacterResolutionService(
+            BuildCompanionToolset(campaignRepository, s => s
+                .AddSingleton(new DndMcpAICsharpFun.Features.Resolution.CharacterResolutionService(
                     new NoOpDbFactory(),
-                    new DndMcpAICsharpFun.Features.Campaigns.HeroRepository(new NoOpDbFactory(), TimeProvider.System, NoOpAccess.Gate)),
-                encounterService ?? BuildEncounterDesignService(),
-                levelUpService ?? BuildLevelUpAdviceService(),
-                buildRecommenderService ?? BuildBuildRecommenderService(),
-                critiqueService ?? BuildBuildCritiqueService(),
-                settingLoreService ?? BuildSettingLoreService(),
-                rulesAdjudicationService ?? BuildRulesAdjudicationService(),
-                downtimeService ?? BuildDowntimeService(),
-                npcGenerationService ?? BuildNpcGenerationService(),
-                sessionPrepService ?? BuildSessionPrepService(),
-                campaignRepository,
-                new DndMcpAICsharpFun.Tests.Resolution.MulticlassFixtures.FixtureClassData()),
+                    new DndMcpAICsharpFun.Features.Campaigns.HeroRepository(new NoOpDbFactory(), TimeProvider.System, NoOpAccess.Gate)))
+                .AddSingleton(encounterService ?? BuildEncounterDesignService())
+                .AddSingleton(levelUpService ?? BuildLevelUpAdviceService())
+                .AddSingleton(buildRecommenderService ?? BuildBuildRecommenderService())
+                .AddSingleton(critiqueService ?? BuildBuildCritiqueService())
+                .AddSingleton(settingLoreService ?? BuildSettingLoreService())
+                .AddSingleton(rulesAdjudicationService ?? BuildRulesAdjudicationService())
+                .AddSingleton(downtimeService ?? BuildDowntimeService())
+                .AddSingleton(npcGenerationService ?? BuildNpcGenerationService())
+                .AddSingleton(sessionPrepService ?? BuildSessionPrepService())
+                .AddSingleton<DndMcpAICsharpFun.Features.LevelUp.IClassDataSource>(
+                    new DndMcpAICsharpFun.Tests.Resolution.MulticlassFixtures.FixtureClassData())),
             queryRouter ?? BuildQueryRouter(enabled: false),
             session ?? new DbSessionContext(Microsoft.Extensions.Logging.Abstractions.NullLogger<DbSessionContext>.Instance),
             null,
             notesWriter,
             bookVersions)
         { NotesWaitBound = notesWaitBound ?? TimeSpan.FromSeconds(30) };
+
+    /// <summary>The companion set as the app makes it, over the given services. Without a campaign repository no
+    /// campaign's edition is read.</summary>
+    private static CompanionToolset BuildCompanionToolset(
+        DndMcpAICsharpFun.Features.Campaigns.CampaignRepository? campaigns, Action<IServiceCollection> add)
+    {
+        var services = new ServiceCollection();
+        add(services);
+        if (campaigns is not null) services.AddSingleton(campaigns);
+        services.AddCompanionTools();
+        services.AddScoped<CompanionToolset>();
+        return services.BuildServiceProvider().CreateScope().ServiceProvider.GetRequiredService<CompanionToolset>();
+    }
 
     private sealed class RouterNullEmbedding : DndMcpAICsharpFun.Features.Embedding.IEmbeddingService
     {

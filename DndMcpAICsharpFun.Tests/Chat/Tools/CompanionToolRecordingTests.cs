@@ -9,6 +9,7 @@ using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
 using DndMcpAICsharpFun.Features.CharacterAdvice;
 using DndMcpAICsharpFun.Features.Chat;
+using DndMcpAICsharpFun.Features.Chat.Tools;
 using DndMcpAICsharpFun.Features.Downtime;
 using DndMcpAICsharpFun.Features.Encounters;
 using DndMcpAICsharpFun.Features.LevelUp;
@@ -66,6 +67,7 @@ internal static class CompanionSet
         services.AddScoped<DowntimeService>();
         services.AddScoped<NpcGenerationService>();
         services.AddScoped<SessionPrepService>();
+        services.AddCompanionTools();
         services.AddScoped<CompanionToolset>();
         return services.BuildServiceProvider(validateScopes: true);
     }

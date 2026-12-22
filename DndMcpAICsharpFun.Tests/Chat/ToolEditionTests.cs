@@ -2,7 +2,7 @@ using AwesomeAssertions;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
-using DndMcpAICsharpFun.Features.Chat;
+using DndMcpAICsharpFun.Features.Chat.Tools;
 using DndMcpAICsharpFun.Features.Retrieval;
 using DndMcpAICsharpFun.Features.Rules;
 using DndMcpAICsharpFun.Tests.Persistence;
@@ -43,7 +43,7 @@ public sealed class ToolEditionTests(PostgresFixture pg) : IAsyncLifetime
         using var _ = pg.Session.RunAsUser(42);
         var id = await _campaigns.CreateAsync(42, "Revised", "d", edition: DndVersion.Edition2024);
 
-        (await CompanionToolset.ToolEditionAsync(_campaigns, 42, id, DndVersion.Edition2014))
+        (await new ToolEditions(_campaigns).ForAsync(Chat(DndVersion.Edition2014), id))
             .Should().Be(DndVersion.Edition2024);
     }
 
@@ -51,9 +51,9 @@ public sealed class ToolEditionTests(PostgresFixture pg) : IAsyncLifetime
     public async Task NoCampaign_UsesChatEdition()
     {
         using var _ = pg.Session.RunAsUser(42);
-        (await CompanionToolset.ToolEditionAsync(_campaigns, 42, null, DndVersion.Edition2024))
+        (await new ToolEditions(_campaigns).ForAsync(Chat(DndVersion.Edition2024), null))
             .Should().Be(DndVersion.Edition2024);
-        (await CompanionToolset.ToolEditionAsync(null, 42, 5, DndVersion.Edition2024))
+        (await new ToolEditions().ForAsync(Chat(DndVersion.Edition2024), 5))
             .Should().Be(DndVersion.Edition2024);
     }
 
@@ -65,7 +65,19 @@ public sealed class ToolEditionTests(PostgresFixture pg) : IAsyncLifetime
             id = await _campaigns.CreateAsync(7, "Theirs", "d", edition: DndVersion.Edition2024);
         using var _ = pg.Session.RunAsUser(42);
 
-        (await CompanionToolset.ToolEditionAsync(_campaigns, 42, id, DndVersion.Edition2014))
+        (await new ToolEditions(_campaigns).ForAsync(Chat(DndVersion.Edition2014), id))
             .Should().Be(DndVersion.Edition2014);
     }
+
+    [Fact]
+    public async Task An_edition_named_by_the_caller_wins_without_reading_the_campaign()
+    {
+        // The database factory throws on use, so a lookup would fail here.
+        var editions = new ToolEditions(new CampaignRepository(new NoOpDbFactory(), TimeProvider.System, NoOpAccess.Gate));
+
+        (await editions.ForAsync(new CompanionToolContext(42, DndVersion.Edition2014, ExplicitEdition: true), 5))
+            .Should().Be(DndVersion.Edition2014);
+    }
+
+    private static CompanionToolContext Chat(DndVersion edition) => new(42, edition, ExplicitEdition: false);
 }
