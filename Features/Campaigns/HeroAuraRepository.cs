@@ -1,3 +1,4 @@
+using DndMcpAICsharpFun.Features.Campaigns.Writes;
 using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
@@ -18,11 +19,7 @@ namespace DndMcpAICsharpFun.Features.Campaigns;
 /// </summary>
 public sealed class HeroAuraRepository(IDbContextFactory<AppDbContext> dbf, ILiveAnnouncer? live = null)
 {
-    /// <summary>Postgres SQLSTATE for a row-level security refusal.</summary>
-    private const string InsufficientPrivilege = "42501";
-
-    /// <summary>Postgres SQLSTATE for a foreign key that points at nothing (a hero that is gone).</summary>
-    private const string ForeignKeyViolation = "23503";
+    private readonly CampaignWriter _write = new(dbf, live);
 
     /// <summary>The stored states of the campaign's heroes that have one. Rows left behind by a hero that moved to another
     /// campaign are ignored.</summary>
@@ -45,30 +42,27 @@ public sealed class HeroAuraRepository(IDbContextFactory<AppDbContext> dbf, ILiv
         var auraOnParam = new NpgsqlParameter("auraOn", NpgsqlDbType.Boolean) { Value = (object?)auraOn ?? DBNull.Value };
         try
         {
-            await using var db = await dbf.CreateDbContextAsync(ct);
-            var changed = await db.Database.ExecuteSqlAsync($"""
-                INSERT INTO "HeroAuraStates" AS t ("HeroId", "CampaignId", "InAura", "AuraOn")
-                VALUES ({heroId}, {campaignId}, COALESCE({inAuraParam}, {defaults.InAura}),
-                        COALESCE({auraOnParam}, {defaults.AuraOn}))
-                ON CONFLICT ("HeroId") DO UPDATE SET
-                    "CampaignId" = EXCLUDED."CampaignId",
-                    "InAura" = COALESCE({inAuraParam},
-                        CASE WHEN t."CampaignId" = EXCLUDED."CampaignId" THEN t."InAura" ELSE {defaults.InAura} END),
-                    "AuraOn" = COALESCE({auraOnParam},
-                        CASE WHEN t."CampaignId" = EXCLUDED."CampaignId" THEN t."AuraOn" ELSE {defaults.AuraOn} END)
-                """, ct);
-            if (changed == 0) return false;
+            var result = await _write.RunAsync(
+                async db => Change.Rows(
+                    await db.Database.ExecuteSqlAsync($"""
+                        INSERT INTO "HeroAuraStates" AS t ("HeroId", "CampaignId", "InAura", "AuraOn")
+                        VALUES ({heroId}, {campaignId}, COALESCE({inAuraParam}, {defaults.InAura}),
+                                COALESCE({auraOnParam}, {defaults.AuraOn}))
+                        ON CONFLICT ("HeroId") DO UPDATE SET
+                            "CampaignId" = EXCLUDED."CampaignId",
+                            "InAura" = COALESCE({inAuraParam},
+                                CASE WHEN t."CampaignId" = EXCLUDED."CampaignId" THEN t."InAura" ELSE {defaults.InAura} END),
+                            "AuraOn" = COALESCE({auraOnParam},
+                                CASE WHEN t."CampaignId" = EXCLUDED."CampaignId" THEN t."AuraOn" ELSE {defaults.AuraOn} END)
+                        """, ct),
+                    true),
+                _ => [LiveSignal.Campaign(campaignId, CampaignPart.Party, heroId)],
+                ct);
+            return result is Saved<bool>;
         }
         catch (LookOnlyException)
         {
-            return false;
+            return false; // the panel only asks whether it was saved
         }
-        catch (PostgresException e) when (e.SqlState is InsufficientPrivilege or ForeignKeyViolation)
-        {
-            return false;
-        }
-
-        live?.CampaignChanged(campaignId, CampaignPart.Party, heroId);
-        return true;
     }
 }

@@ -10,7 +10,6 @@ public sealed class CampaignWriteGuardTests
     {
         ["Bastions/BastionRepository.cs"] = 3,
         ["Campaigns/CampaignRepository.cs"] = 3,
-        ["Campaigns/HeroAuraRepository.cs"] = 1,
         ["Campaigns/HeroRepository.cs"] = 3,
         ["Campaigns/HeroSpellLoadoutRepository.cs"] = 2,
         ["Combat/CombatRepository.cs"] = 1,
