@@ -10,6 +10,7 @@ using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Domain.Entities.Fields;
 using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.Combat.Live;
 using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
 using DndMcpAICsharpFun.Tests.Campaign;
@@ -89,12 +90,12 @@ public sealed class DiceBoxTests(PostgresFixture pg) : IAsyncLifetime
 
     private WeaponLookup Weapons() => new(new WeaponStore(), _cache);
 
-    private async Task<(FightHarness Fight, long Campaign, IRenderedComponent<DiceBox> Box)> OpenAsync()
+    private async Task<(FightHarness Fight, long Campaign, IRenderedComponent<DiceBox> Box)> OpenAsync(FightTimings? timings = null)
     {
         var campaign = await SeedCampaignAsync(pg, isPublic: false, archived: false);
         await HeroAsync(pg, campaign, PlayerId, "Mira", DuelistSheet());
         var weapons = Weapons();
-        var fight = _fight = await FightHarness.StartAsync(pg, campaign, random: new ScriptedRandom(4), weapons: weapons);
+        var fight = _fight = await FightHarness.StartAsync(pg, campaign, timings, random: new ScriptedRandom(4, 9), weapons: weapons);
 
         _ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         _ctx.Services.AddLogging();
@@ -185,6 +186,64 @@ public sealed class DiceBoxTests(PostgresFixture pg) : IAsyncLifetime
     private static bool IsTicked(IRenderedComponent<DiceBox> box, RollBuff buff) =>
         box.FindAll(".dice-buffs label").Single(l => l.TextContent.Trim() == RollBuffs.Label(buff))
             .QuerySelector("input")!.HasAttribute("checked");
+
+    // ---- the steps of a save ----
+
+    private static void AddD20(IRenderedComponent<DiceBox> box) => box.Find("button[aria-label^='Add one d20']").Click();
+
+    [Fact]
+    public async Task A_second_roll_while_the_first_runs_is_ignored()
+    {
+        using var user = pg.Session.RunAsUser(PlayerId);
+        var (fight, campaign, box) = await OpenAsync();
+        AddD20(box);
+        fight.Probe.SlowNext(_ => true);
+
+        var first = box.Find("button.dice-roll").ClickAsync(new());
+        await fight.Probe.Entered.Task;
+        var second = box.Find("button.dice-roll").ClickAsync(new());
+        await Task.WhenAll(first, second);
+
+        (await fight.Rolls.GetAsync(campaign, PlayerId))!.History.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task A_roll_with_no_answer_in_time_says_to_check_the_rolls()
+    {
+        using var user = pg.Session.RunAsUser(PlayerId);
+        var (fight, _, box) = await OpenAsync(FightTimings.Default with { RequestTimeout = TimeSpan.FromSeconds(2) });
+        AddD20(box);
+        fight.Probe.SlowTime = TimeSpan.FromSeconds(2.5);
+        fight.Probe.SlowNext(_ => true);
+
+        await box.Find("button.dice-roll").ClickAsync(new());
+
+        box.WaitForAssertion(() => box.Find("p.error").TextContent.Should().Be(DiceBoxRules.TimeoutText), TimeSpan.FromSeconds(10));
+        box.Find("button.dice-roll").HasAttribute("disabled").Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_good_read_clears_the_read_error_and_a_refusal_stays()
+    {
+        using var user = pg.Session.RunAsUser(PlayerId);
+        var (fight, campaign, box) = await OpenAsync();
+        fight.Probe.RefuseWhen = _ => true;
+        await box.InvokeAsync(() => box.Instance.ReloadFromLiveAsync(false));
+        box.Find("p.error").TextContent.Should().NotBeEmpty();
+
+        fight.Probe.RefuseWhen = null;
+        await box.InvokeAsync(() => box.Instance.ReloadFromLiveAsync(false));
+        box.FindAll("p.error").Should().BeEmpty();
+
+        // Not a member any more: the roll is refused, and the reads that follow are good.
+        await fight.ExecuteAsync($"DELETE FROM \"CampaignMembers\" WHERE \"CampaignId\" = {campaign} AND \"UserId\" = {PlayerId}");
+        AddD20(box);
+        await box.Find("button.dice-roll").ClickAsync(new());
+        var refused = DiceBoxRules.Text(RollRefusal.NotAllowed);
+        box.WaitForAssertion(() => box.Find("p.error").TextContent.Should().Be(refused), TimeSpan.FromSeconds(10));
+        await box.InvokeAsync(() => box.Instance.ReloadFromLiveAsync(false));
+        box.Find("p.error").TextContent.Should().Be(refused);
+    }
 
     [Fact]
     public async Task Buff_boxes_show_only_for_a_purpose_they_apply_to()

@@ -37,9 +37,9 @@
         </div>
     </div>
 
-    @if (_message is not null)
+    @if (ErrorText is { } message)
     {
-        <p class="error" role="alert">@_message</p>
+        <p class="error" role="alert">@message</p>
     }
 
     @if (CanRoll)
@@ -144,7 +144,7 @@
         }
 
         <div class="dice-picker" role="group" aria-label="Roll">
-            <button type="button" class="dice-roll" disabled="@(!_state.Picker.CanSubmit(_busy))" @onclick="RollAsync">@DiceBoxRules.RollText</button>
+            <button type="button" class="dice-roll" disabled="@(!_state.Picker.CanSubmit(_roll.Busy))" @onclick="RollAsync">@DiceBoxRules.RollText</button>
             <button type="button" disabled="@(_state.Picker.TotalDice == 0)" @onclick="_state.Picker.Clear">Clear dice</button>
         </div>
     }
@@ -163,12 +163,12 @@
                 }
                 @if (Mode == DiceBoxMode.Table && DiceBoxRules.CanAllow(Role, e, _state.AllowableIds, _state.Allowed))
                 {
-                    <button type="button" class="dice-history-btn" aria-label="@(DiceBoxRules.AllowRerollText): @line" disabled="@_busy"
+                    <button type="button" class="dice-history-btn" aria-label="@(DiceBoxRules.AllowRerollText): @line" disabled="@_roll.Busy"
                             @onclick="() => AllowAsync(e.Id)">@DiceBoxRules.AllowRerollText</button>
                 }
                 @if (CanRoll && (Mode == DiceBoxMode.Scratch ? ReferenceEquals(e, _state.Newest) && _lastRequest is not null : DiceBoxRules.CanReroll(UserId, e, _state.Allowed)))
                 {
-                    <button type="button" class="dice-history-btn" aria-label="@(DiceBoxRules.RerollText): @line" disabled="@_busy"
+                    <button type="button" class="dice-history-btn" aria-label="@(DiceBoxRules.RerollText): @line" disabled="@_roll.Busy"
                             @onclick="() => RerollAsync(e.Id)">@DiceBoxRules.RerollText</button>
                 }
             </li>
@@ -193,8 +193,12 @@
     private string? _drawnSignature;
     private long? _announcedId;
     private (CampaignRole?, bool, DndVersion)? _paramKey;
-    private string? _message;
-    private bool _busy;
+    private readonly UiAction _roll = new();
+    private UiActionOptions _rollOptions = default!;
+    // A read that failed, apart from the message of the last roll; each goes away with the next good read of its own.
+    private string? _rollsError;
+    private string? _heroesError;
+    private string? ErrorText => _roll.Message ?? _rollsError ?? _heroesError;
     private bool _disposed;
     // A new key makes the count inputs new elements, so a typed value the clamp changed is shown as the count that stands.
     private int _countEpoch;
@@ -231,6 +235,19 @@
 
     private IReadOnlyList<RollPurpose> CurrentChoices =>
         _state.Picker.HeroId is { } id && _choices.TryGetValue(id, out var list) ? list : FreeOnly;
+
+    protected override void OnInitialized() =>
+        _rollOptions = new(
+            ex => ex is TimeoutException ? DiceBoxRules.TimeoutText : UnreachableText,
+            ex =>
+            {
+                // The roll service's own two failures are expected ones and are not logged here.
+                if (ex is not (TimeoutException or InvalidOperationException))
+                    Log.LogWarning(ex, "A dice box request for campaign {CampaignId} failed", CampaignId);
+            })
+        {
+            After = LoadRollsAsync, // also after a refusal: the page then shows what is saved
+        };
 
     protected override async Task OnInitializedAsync()
     {
@@ -303,20 +320,21 @@
         }
         catch (TimeoutException)
         {
-            _message ??= DiceBoxRules.TimeoutText; // keep what is on show; the next change reads again
+            _rollsError = DiceBoxRules.TimeoutText; // keep what is on show; the next change reads again
             return;
         }
         catch (InvalidOperationException)
         {
-            _message ??= UnreachableText;
+            _rollsError = UnreachableText;
             return;
         }
         catch (Exception ex) when (ex is not JSDisconnectedException)
         {
             Log.LogWarning(ex, "Reading the rolls of campaign {CampaignId} failed", CampaignId);
-            _message ??= UnreachableText;
+            _rollsError = UnreachableText;
             return;
         }
+        _rollsError = null;
         await ShowAsync(_state.ApplyReload(rolls));
     }
 
@@ -341,7 +359,11 @@
         _choices = [];
         _sheets = [];
         _campaignNames = [];
-        if (!CanRoll || Mode == DiceBoxMode.Table && DiceBoxRules.IsDm(Role)) return;
+        if (!CanRoll || Mode == DiceBoxMode.Table && DiceBoxRules.IsDm(Role))
+        {
+            _heroesError = null;
+            return;
+        }
 
         try
         {
@@ -366,6 +388,7 @@
                 _choices[hero.Id] = RollBonuses.Choices(sheet, known);
                 _sheets[hero.Id] = (sheet, known);
             }
+            _heroesError = null;
         }
         catch (Exception ex) when (ex is not JSDisconnectedException)
         {
@@ -374,7 +397,7 @@
             _heroes = [];
             _choices = [];
             _sheets = [];
-            _message ??= UnreachableText;
+            _heroesError = UnreachableText;
         }
         var picker = _state.Picker;
         picker.KeepOnlyHeroes([.. _heroes.Select(h => h.Id)]);
@@ -450,35 +473,13 @@
     // One request at a time per page (a double press does nothing); the table's actor holds the real one-at-a-time rule.
     private async Task RunAsync(Func<Task<RollRefusal>> action)
     {
-        if (_busy) return;
-        _busy = true;
-        _message = null;
-        try
+        if (_roll.Busy) return;
+        _rollsError = _heroesError = null;
+        await _roll.RunAsync(async () =>
         {
-            try
-            {
-                var refusal = await action();
-                if (refusal != RollRefusal.None) _message = DiceBoxRules.Text(refusal);
-            }
-            catch (TimeoutException)
-            {
-                _message = DiceBoxRules.TimeoutText;
-            }
-            catch (InvalidOperationException ex)
-            {
-                _message = LookOnlyText.For(ex, UnreachableText);
-            }
-            catch (Exception ex) when (ex is not JSDisconnectedException)
-            {
-                Log.LogWarning(ex, "A dice box request for campaign {CampaignId} failed", CampaignId);
-                _message = UnreachableText;
-            }
-            await LoadRollsAsync(); // also after a refusal: the page then shows what is saved
-        }
-        finally
-        {
-            _busy = false;
-        }
+            var refusal = await action();
+            return refusal == RollRefusal.None ? null : DiceBoxRules.Text(refusal);
+        }, _rollOptions);
     }
 
     public async ValueTask DisposeAsync()

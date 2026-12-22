@@ -12,7 +12,6 @@ public sealed class SaveActionGuardTests
     {
         ["Components/AuraPanel.razor"] = 1,
         ["Components/BuildLinkPanel.razor"] = 2,
-        ["Components/DiceBox.razor"] = 1,
         ["Components/EncounterPanel.razor"] = 1,
         ["Components/InitiativeTracker.razor"] = 2,
         ["Components/LevelUpWizard.razor"] = 5,
