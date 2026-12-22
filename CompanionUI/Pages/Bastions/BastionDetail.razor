@@ -185,7 +185,7 @@ else
                             }
                             <div class="bastion-row">
                                 <label>Campaign
-                                    <select value="@(ctx.Draft.CampaignId ?? 0)" disabled="@_act.Busy" @onchange="e => SetCampaignAsync(e.Value?.ToString())">
+                                    <select @key="@("campaign" + _refusals)" value="@(ctx.Draft.CampaignId ?? 0)" disabled="@_act.Busy" @onchange="e => SetCampaignAsync(e.Value?.ToString())">
                                         <option value="0">None</option>
                                         @foreach (var c in _campaignChoices)
                                         {
@@ -474,6 +474,7 @@ else
     private long _unlinkConfirm;
     private long _linkChoice;
     private int _nonce;
+    private int _refusals; // a new campaign select after each, so it shows the stored campaign and not the refused one
     private string _addBasic = "";
     private FacilitySpace _addSpace = FacilitySpace.Cramped;
     private FacilityData? _popup;
@@ -853,13 +854,14 @@ else
     // A change of the links or the campaign, saved at once.
     private async Task ImmediateAsync(Func<Task<string?>> change)
     {
-        await RunAsync(async () =>
+        var saved = await RunAsync(async () =>
         {
             var refusal = await change();
             _linkable = await Svc.LinkableHeroesAsync(_ctx!, _userId);
             _nonce++;
             return refusal;
         }, "That didn't work. Try again.", "changing the links");
+        if (!saved) _refusals++;
         _reads.Supersede(); // a read that started before this change is stale
         await FlushDeferredAsync();
     }
