@@ -78,8 +78,6 @@ public sealed class FightAndBastionAnnouncementTests(PostgresFixture pg) : IAsyn
         _live.Campaigns.Clear();
         await Combats().EndAsync(combat, c, OwnerId);
         Expect("ending the fight");
-        await Combats().DeleteAsync(combat, c, OwnerId);
-        Expect("deleting the fight");
     }
 
     [Fact]
@@ -97,13 +95,12 @@ public sealed class FightAndBastionAnnouncementTests(PostgresFixture pg) : IAsyn
             (await Combats().StartAsync(user, c, "Mine", DndVersion.Edition2014)).Should().BeNull();
             (await Combats().AddCombatantAsync(combat, c, user, Monster("Imp"))).Should().Be(0);
             await Combats().EndAsync(combat, c, user);
-            await Combats().DeleteAsync(combat, c, user);
         }
 
         using (pg.Session.RunAsUser(OwnerId))
         {
             (await Combats().StartAsync(OwnerId, c, "Second", DndVersion.Edition2014)).Should().BeNull("one active fight at a time");
-            await Combats().DeleteAsync(combat + 99, c, OwnerId);
+            await Combats().EndAsync(combat + 99, c, OwnerId);
         }
 
         _live.Campaigns.Should().BeEmpty();

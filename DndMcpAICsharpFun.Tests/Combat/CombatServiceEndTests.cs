@@ -49,7 +49,7 @@ public sealed class CombatServiceEndTests(PostgresFixture pg) : IAsyncLifetime
         hero!.LatestSnapshot!.Sheet.CurrentHitPoints.Should().Be(4);
 
         // The combat is ended and a breadcrumb is in the log.
-        (await _combats.GetActiveAsync(campaignId, userId)).Should().BeNull();
+        (await _combats.GetByIdAsync(combatId, campaignId, userId))!.Status.Should().Be(CombatStatus.Ended);
         var entries = await _log.GetByCampaignAsync(campaignId, userId);
         entries.Should().ContainSingle(e => e.Kind == CampaignLogKind.Combat);
     }
@@ -82,7 +82,7 @@ public sealed class CombatServiceEndTests(PostgresFixture pg) : IAsyncLifetime
         latest.SessionLabel.Should().Be("Post-combat: Ambush");
         latest.Sheet.Should().BeEquivalentTo(
             new CharacterSheet { MaxHitPoints = 12, CurrentHitPoints = 3, Strength = 17, Race = "Gnome" });
-        (await _combats.GetActiveAsync(c, owner)).Should().BeNull();
+        (await _combats.GetByIdAsync(combatId, c, owner))!.Status.Should().Be(CombatStatus.Ended);
 
         // The DM still can't change the sheet itself, and an ended fight can't be used to set HP again.
         var edit = () => _heroes.SaveSnapshotAsync(owner, pip, 1, "DM edit", new CharacterSheet());
@@ -188,7 +188,7 @@ public sealed class CombatServiceEndTests(PostgresFixture pg) : IAsyncLifetime
         await NewService().EndCombatAsync(combatId, campaignId, userId,
             new Dictionary<long, int> { [thug.Id] = 0 });
 
-        (await _combats.GetActiveAsync(campaignId, userId)).Should().BeNull(); // still ends
+        (await _combats.GetByIdAsync(combatId, campaignId, userId))!.Status.Should().Be(CombatStatus.Ended); // still ends
         var entries = await _log.GetByCampaignAsync(campaignId, userId);
         entries.Should().ContainSingle(e => e.Kind == CampaignLogKind.Combat);
     }

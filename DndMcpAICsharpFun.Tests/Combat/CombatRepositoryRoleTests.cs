@@ -42,14 +42,12 @@ public sealed class CombatRepositoryRoleTests(PostgresFixture pg) : IAsyncLifeti
         foreach (var user in new[] { PlayerId, ViewerId, StrangerId })
         {
             using var _ = pg.Session.RunAsUser(user);
-            (await _repo.GetActiveAsync(c, user)).Should().BeNull();
             (await _repo.GetByIdAsync(combat, c, user)).Should().BeNull();
             (await _repo.GetCombatantsAsync(combat, c, user)).Should().BeEmpty();
             (await _repo.GetHistoryAsync(c, user)).Should().BeEmpty();
             (await _repo.StartAsync(user, c, "Mine", DndVersion.Edition2014)).Should().BeNull();
             (await _repo.AddCombatantAsync(combat, c, user, new Combatant { Name = "Imp", MaxHp = 5, CurrentHp = 5 })).Should().Be(0);
             await _repo.EndAsync(combat, c, user);
-            await _repo.DeleteAsync(combat, c, user);
         }
 
         await using var db = pg.NewContext();
@@ -63,14 +61,13 @@ public sealed class CombatRepositoryRoleTests(PostgresFixture pg) : IAsyncLifeti
         var (c, combat) = await SeedFightAsync();
         using var _ = pg.Session.RunAsUser(CoDmId);
 
-        (await _repo.GetActiveAsync(c, CoDmId))!.Id.Should().Be(combat);
+        (await _repo.GetByIdAsync(combat, c, CoDmId))!.Status.Should().Be(CombatStatus.Active);
         var goblin = await _repo.AddCombatantAsync(combat, c, CoDmId, new Combatant { Name = "Goblin", MaxHp = 7, CurrentHp = 7 });
         goblin.Should().BeGreaterThan(0);
         (await _repo.GetCombatantsAsync(combat, c, CoDmId)).Should().ContainSingle();
 
         await _repo.EndAsync(combat, c, CoDmId);
 
-        (await _repo.GetActiveAsync(c, CoDmId)).Should().BeNull();
         (await _repo.GetHistoryAsync(c, CoDmId)).Should().ContainSingle();
     }
 
@@ -83,7 +80,6 @@ public sealed class CombatRepositoryRoleTests(PostgresFixture pg) : IAsyncLifeti
         (await _repo.GetByIdAsync(combat, c, OwnerId)).Should().NotBeNull("an archived campaign stays readable");
         (await _repo.AddCombatantAsync(combat, c, OwnerId, new Combatant { Name = "Goblin", MaxHp = 7, CurrentHp = 7 })).Should().Be(0);
         await _repo.EndAsync(combat, c, OwnerId);
-        await _repo.DeleteAsync(combat, c, OwnerId);
 
         await using var db = pg.NewContext();
         (await db.Combats.SingleAsync(Ct)).Status.Should().Be(CombatStatus.Active);

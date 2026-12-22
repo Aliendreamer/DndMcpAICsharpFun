@@ -175,16 +175,6 @@ public sealed class CombatRepository(
         return combat.Id;
     }
 
-    public async Task<Combat?> GetActiveAsync(long campaignId, long userId)
-    {
-        if (!await CanReadAsync(campaignId, userId)) return null;
-        await using var db = await dbf.CreateDbContextAsync();
-        return await db.Combats.AsNoTracking()
-            .Where(c => c.CampaignId == campaignId && c.Status == CombatStatus.Active)
-            .OrderByDescending(c => c.Id)
-            .FirstOrDefaultAsync();
-    }
-
     public async Task<Combat?> GetByIdAsync(long combatId, long campaignId, long userId)
     {
         if (!await CanReadAsync(campaignId, userId)) return null;
@@ -248,16 +238,4 @@ public sealed class CombatRepository(
 
     private static Task<bool> IsActiveAsync(AppDbContext db, long combatId, long campaignId) =>
         db.Combats.AnyAsync(c => c.Id == combatId && c.CampaignId == campaignId && c.Status == CombatStatus.Active);
-
-    public async Task DeleteAsync(long combatId, long campaignId, long userId)
-    {
-        if (!await CanRunAsync(campaignId, userId)) return;
-        await using var db = await dbf.CreateDbContextAsync();
-        // Combatants cascade at the DB level via the FK, but the parent delete is ownership-scoped,
-        // so an intruder's DeleteAsync removes nothing.
-        var deleted = await db.Combats
-            .Where(c => c.Id == combatId && c.CampaignId == campaignId)
-            .ExecuteDeleteAsync();
-        if (deleted > 0) Announce(campaignId);
-    }
 }

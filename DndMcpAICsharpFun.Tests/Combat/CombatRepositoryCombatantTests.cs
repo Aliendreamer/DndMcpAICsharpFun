@@ -6,6 +6,8 @@ using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Tests.Persistence;
 
+using Microsoft.EntityFrameworkCore;
+
 namespace DndMcpAICsharpFun.Tests.Combat;
 
 /// <summary>
@@ -55,8 +57,11 @@ public sealed class CombatRepositoryCombatantTests(PostgresFixture pg) : IAsyncL
         using var _ = pg.Session.RunAsUser(userId);
         await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("A", 20));
 
-        await _repo.DeleteAsync(combatId, campaignId, userId);
+        await using (var db = pg.NewContext())
+            await db.Combats.Where(c => c.Id == combatId).ExecuteDeleteAsync(TestContext.Current.CancellationToken);
 
+        await using (var db = pg.NewContext())
+            (await db.Combatants.AnyAsync(x => x.CombatId == combatId, TestContext.Current.CancellationToken)).Should().BeFalse();
         (await _repo.GetByIdAsync(combatId, campaignId, userId)).Should().BeNull();
         (await _repo.GetCombatantsAsync(combatId, campaignId, userId)).Should().BeEmpty();
     }
@@ -72,7 +77,6 @@ public sealed class CombatRepositoryCombatantTests(PostgresFixture pg) : IAsyncL
         // Wrong user on every command → no effect.
         (await _repo.AddCombatantAsync(combatId, campaignId, intruder, Monster("X", 1))).Should().Be(0);
         await _repo.EndAsync(combatId, campaignId, intruder);
-        await _repo.DeleteAsync(combatId, campaignId, intruder);
 
         var combat = await _repo.GetByIdAsync(combatId, campaignId, userId);
         combat.Should().NotBeNull();

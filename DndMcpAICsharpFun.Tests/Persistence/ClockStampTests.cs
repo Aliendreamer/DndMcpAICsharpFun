@@ -4,7 +4,6 @@ using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Combat;
-using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
 
 using Microsoft.Extensions.Time.Testing;
@@ -80,14 +79,13 @@ public sealed class ClockStampTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task CampaignLogEntry_AddRoll_StampedFromClock()
+    public async Task CampaignLogEntry_Add_StampedFromClock()
     {
         var (user, campaign) = await SeedCampaignAsync();
         using var _ = pg.Session.RunAsUser(user);
         var repo = new CampaignLogRepository(_db, _time, pg.Gate);
-        var roll = new RollResult(DiceExpression.Parse("2d6+3"), new[] { 4, 5 }, new[] { 4, 5 }, 3, 12, "2d6+3 = 12");
 
-        await repo.AddRollAsync(user, campaign, roll, "Deception");
+        await repo.AddCombatAsync(user, campaign, new CombatLogPayload("Ambush", "2014", 3, []), "Deception");
 
         var entries = await repo.GetByCampaignAsync(campaign, user);
         entries.Should().ContainSingle();

@@ -37,7 +37,7 @@ startup.
 The `CombatRepository` SHALL scope every read and command by `CampaignId` and the caller's campaign role
 (`CampaignAccess`, enforced again by row-level security), and combat-targeted commands additionally by the combat
 `Id`. Reads SHALL return a campaign's combats only to its Owner, its Co-DMs and admins. `StartAsync`,
-`AddCombatantAsync`, `EndAsync`, and `DeleteAsync` SHALL affect a combat only when the caller is the campaign's Owner or a
+`AddCombatantAsync` and `EndAsync` SHALL affect a combat only when the caller is the campaign's Owner or a
 Co-DM, the combat belongs to the given campaign and the campaign is not archived; otherwise no row SHALL change and its
 contents SHALL NOT be returned or modified. The repository no longer has `UpdateCombatantAsync`, `RemoveCombatantAsync` or
 `AdvanceTurnAsync`: while a fight runs, every change to HP, initiative, conditions, order, removal and turn goes through the
@@ -47,7 +47,7 @@ masked view and the player actions of `live-fight-view`; the fight tables SHALL 
 
 #### Scenario: Only the caller's combats are returned
 
-- **WHEN** `GetActiveAsync(campaignId, userId)` or `GetHistoryAsync(campaignId, userId)` is called
+- **WHEN** `GetByIdAsync(combatId, campaignId, userId)` or `GetHistoryAsync(campaignId, userId)` is called
 - **THEN** it SHALL return that campaign's combats when the caller is its Owner or a Co-DM, and none otherwise
 
 #### Scenario: Another user's combat cannot be mutated

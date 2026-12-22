@@ -4,7 +4,6 @@ using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Members;
 using DndMcpAICsharpFun.Features.Combat;
-using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Tests.Persistence;
 using DndMcpAICsharpFun.Tests.TestDoubles;
@@ -555,9 +554,6 @@ public sealed class CampaignAnnouncementTests(PostgresFixture pg) : IAsyncLifeti
 
     // ---- Log ----
 
-    private static readonly RollResult Roll = new(
-        DiceExpression.Parse("2d6+3"), new[] { 4, 5 }, new[] { 4, 5 }, 3, 12, "2d6+3 -> [4,5]+3 = 12");
-
     private static readonly EncounterLogPayload Encounter = new("Deadly", 500, 750, new[] { 3, 3 }, [], true, null);
 
     private static readonly CombatLogPayload Fight = new("Ambush", "2014", 3, []);
@@ -569,7 +565,7 @@ public sealed class CampaignAnnouncementTests(PostgresFixture pg) : IAsyncLifeti
         long entry;
         using (pg.Session.RunAsUser(OwnerId))
         {
-            entry = await Log().AddRollAsync(OwnerId, c, Roll, "r");
+            entry = await Log().AddEncounterAsync(OwnerId, c, Encounter, "r", hidden: false);
             await Log().AddEncounterAsync(OwnerId, c, Encounter, "e", hidden: true);
             await Log().AddCombatAsync(OwnerId, c, Fight, "f");
             await Log().RevealAsync(entry + 1, c, OwnerId);
@@ -592,11 +588,11 @@ public sealed class CampaignAnnouncementTests(PostgresFixture pg) : IAsyncLifeti
         await pg.MemberAsync(c, ViewerId, CampaignRole.Viewer);
         long entry;
         using (pg.Session.RunAsUser(OwnerId))
-            entry = await Log().AddRollAsync(OwnerId, c, Roll, "r");
+            entry = await Log().AddEncounterAsync(OwnerId, c, Encounter, "r", hidden: false);
         _live.Campaigns.Clear();
 
         using (pg.Session.RunAsUser(ViewerId))
-            (await Log().AddRollAsync(ViewerId, c, Roll, "r")).Should().Be(0);
+            (await Log().AddEncounterAsync(ViewerId, c, Encounter, "r", hidden: false)).Should().Be(0);
         using (pg.Session.RunAsUser(PlayerId))
         {
             (await Log().AddEncounterAsync(PlayerId, c, Encounter, "e", hidden: true)).Should().Be(0);

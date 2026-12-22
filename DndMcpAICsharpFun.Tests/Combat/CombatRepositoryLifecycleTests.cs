@@ -37,7 +37,7 @@ public sealed class CombatRepositoryLifecycleTests(PostgresFixture pg) : IAsyncL
         var id = await _repo.StartAsync(userId, campaignId, "Goblins", DndVersion.Edition2014);
 
         id.Should().NotBeNull();
-        var active = await _repo.GetActiveAsync(campaignId, userId);
+        var active = await _repo.GetByIdAsync(id!.Value, campaignId, userId);
         active.Should().NotBeNull();
         active!.Id.Should().Be(id!.Value);
         active.Status.Should().Be(CombatStatus.Active);
@@ -67,7 +67,6 @@ public sealed class CombatRepositoryLifecycleTests(PostgresFixture pg) : IAsyncL
 
         await _repo.EndAsync(id!.Value, campaignId, userId);
 
-        (await _repo.GetActiveAsync(campaignId, userId)).Should().BeNull();
         var history = await _repo.GetHistoryAsync(campaignId, userId);
         history.Should().ContainSingle(c => c.Id == id.Value && c.Status == CombatStatus.Ended);
     }
@@ -83,7 +82,7 @@ public sealed class CombatRepositoryLifecycleTests(PostgresFixture pg) : IAsyncL
         var second = await _repo.StartAsync(userId, campaignId, "Second", DndVersion.Edition2014);
 
         second.Should().NotBeNull();
-        (await _repo.GetActiveAsync(campaignId, userId))!.Name.Should().Be("Second");
+        (await _repo.GetByIdAsync(second!.Value, campaignId, userId))!.Status.Should().Be(CombatStatus.Active);
     }
 
     [Fact]

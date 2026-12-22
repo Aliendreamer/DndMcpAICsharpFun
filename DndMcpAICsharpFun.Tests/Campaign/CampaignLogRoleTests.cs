@@ -2,7 +2,6 @@ using AwesomeAssertions;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
-using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Tests.Persistence;
 
 using Microsoft.EntityFrameworkCore;
@@ -18,8 +17,6 @@ public sealed class CampaignLogRoleTests(PostgresFixture pg) : IAsyncLifetime
 
     private readonly CampaignLogRepository _repo = new(new TestDb(pg), TimeProvider.System, pg.Gate);
 
-    private static readonly RollResult Roll = new(DiceExpression.Parse("1d20"), new[] { 11 }, new[] { 11 }, 0, 11, "1d20 = 11");
-
     private static readonly EncounterLogPayload Encounter = new(
         "Deadly", 500, 750, new[] { 3, 3 }, new[] { new EncounterMonsterLog("mm.monster.goblin", "Goblin", 0.25, 50) }, true, null);
 
@@ -30,7 +27,7 @@ public sealed class CampaignLogRoleTests(PostgresFixture pg) : IAsyncLifetime
     {
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
         using var _ = pg.Session.RunAsUser(OwnerId);
-        (await _repo.AddRollAsync(OwnerId, c, Roll, "Open roll")).Should().BeGreaterThan(0);
+        (await _repo.AddEncounterAsync(OwnerId, c, Encounter, "Open roll", hidden: false)).Should().BeGreaterThan(0);
         (await _repo.AddEncounterAsync(OwnerId, c, Encounter, "Secret", hidden: true)).Should().BeGreaterThan(0);
         return c;
     }
@@ -53,18 +50,15 @@ public sealed class CampaignLogRoleTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Player_adds_own_roll_not_hidden()
+    public async Task Player_adds_no_encounter_entry()
     {
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
         using var _ = pg.Session.RunAsUser(PlayerId);
 
-        (await _repo.AddRollAsync(PlayerId, c, Roll, "Mine")).Should().BeGreaterThan(0);
-        (await _repo.AddRollAsync(PlayerId, c, Roll, "Secret roll", hidden: true)).Should().Be(0);
         (await _repo.AddEncounterAsync(PlayerId, c, Encounter, "Nope", hidden: false)).Should().Be(0);
 
         await using var db = pg.NewContext();
-        var rows = await db.CampaignLogEntries.AsNoTracking().ToListAsync(Ct);
-        rows.Should().ContainSingle().Which.UserId.Should().Be(PlayerId);
+        (await db.CampaignLogEntries.AnyAsync(Ct)).Should().BeFalse();
     }
 
     [Fact]
@@ -73,7 +67,7 @@ public sealed class CampaignLogRoleTests(PostgresFixture pg) : IAsyncLifetime
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
         using var _ = pg.Session.RunAsUser(ViewerId);
 
-        (await _repo.AddRollAsync(ViewerId, c, Roll, "Hm")).Should().Be(0);
+        (await _repo.AddEncounterAsync(ViewerId, c, Encounter, "Hm", hidden: false)).Should().Be(0);
 
         await using var db = pg.NewContext();
         (await db.CampaignLogEntries.AnyAsync(Ct)).Should().BeFalse();
@@ -110,6 +104,6 @@ public sealed class CampaignLogRoleTests(PostgresFixture pg) : IAsyncLifetime
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: true);
         using var _ = pg.Session.RunAsUser(OwnerId);
 
-        (await _repo.AddRollAsync(OwnerId, c, Roll, "Late")).Should().Be(0);
+        (await _repo.AddEncounterAsync(OwnerId, c, Encounter, "Late", hidden: false)).Should().Be(0);
     }
 }

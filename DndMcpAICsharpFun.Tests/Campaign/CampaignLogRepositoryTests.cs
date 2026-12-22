@@ -5,7 +5,6 @@ using AwesomeAssertions;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Campaigns;
-using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Tests.Persistence;
 
 namespace DndMcpAICsharpFun.Tests.Campaign;
@@ -17,13 +16,7 @@ public sealed class CampaignLogRepositoryTests(PostgresFixture pg) : IAsyncLifet
     private readonly CampaignRepository _campaigns = new(new TestDb(pg), TimeProvider.System, pg.Gate);
     private readonly UserRepository _users = new(new TestDb(pg), TimeProvider.System);
 
-    private static readonly RollResult RollFixture = new(
-        DiceExpression.Parse("2d6+3"),
-        new[] { 4, 5 },
-        new[] { 4, 5 },
-        3,
-        12,
-        "2d6+3 → [4,5]+3 = 12");
+    private static readonly CombatLogPayload CombatFixture = new("Ambush", "2014", 3, []);
 
     private static readonly EncounterLogPayload EncounterFixture = new(
         "Deadly",
@@ -50,29 +43,26 @@ public sealed class CampaignLogRepositoryTests(PostgresFixture pg) : IAsyncLifet
     }
 
     [Fact]
-    public async Task AddRoll_and_AddEncounter_are_returned_newest_first_with_payload_round_trip()
+    public async Task AddCombat_and_AddEncounter_are_returned_newest_first_with_payload_round_trip()
     {
         var (user1, campaign1, _) = await SeedAsync();
         using var asOwner = pg.Session.RunAsUser(user1);
 
-        var rollId = await _repo.AddRollAsync(user1, campaign1, RollFixture, "Deception");
+        var combatId = await _repo.AddCombatAsync(user1, campaign1, CombatFixture, "Deception");
         var encId = await _repo.AddEncounterAsync(user1, campaign1, EncounterFixture, "Boss fight", hidden: true);
 
         var entries = await _repo.GetByCampaignAsync(campaign1, user1);
 
         entries.Should().HaveCount(2);
         entries[0].Id.Should().Be(encId); // newest first
-        entries[1].Id.Should().Be(rollId);
+        entries[1].Id.Should().Be(combatId);
 
-        var rollEntry = entries.Single(e => e.Id == rollId);
-        rollEntry.Kind.Should().Be(CampaignLogKind.Roll);
-        rollEntry.Label.Should().Be("Deception");
-        rollEntry.Hidden.Should().BeFalse();
-        var rollPayload = JsonSerializer.Deserialize<RollLogPayload>(rollEntry.PayloadJson);
-        rollPayload.Should().NotBeNull();
-        rollPayload!.Total.Should().Be(RollFixture.Total);
-        rollPayload.Dice.Should().Equal(RollFixture.Dice);
-        rollPayload.Breakdown.Should().Be(RollFixture.Breakdown);
+        var combatEntry = entries.Single(e => e.Id == combatId);
+        combatEntry.Kind.Should().Be(CampaignLogKind.Combat);
+        combatEntry.Label.Should().Be("Deception");
+        combatEntry.Hidden.Should().BeFalse();
+        var combatPayload = JsonSerializer.Deserialize<CombatLogPayload>(combatEntry.PayloadJson);
+        combatPayload.Should().BeEquivalentTo(CombatFixture);
 
         var encEntry = entries.Single(e => e.Id == encId);
         encEntry.Kind.Should().Be(CampaignLogKind.Encounter);
@@ -90,7 +80,7 @@ public sealed class CampaignLogRepositoryTests(PostgresFixture pg) : IAsyncLifet
         var (user1, campaign1, user2) = await SeedAsync();
         using var asOwner = pg.Session.RunAsUser(user1);
 
-        var rollId = await _repo.AddRollAsync(user1, campaign1, RollFixture, "Deception");
+        var rollId = await _repo.AddCombatAsync(user1, campaign1, CombatFixture, "Deception");
         var encId = await _repo.AddEncounterAsync(user1, campaign1, EncounterFixture, "Boss fight", hidden: true);
 
         using (pg.Session.RunAsUser(user2))
@@ -123,7 +113,7 @@ public sealed class CampaignLogRepositoryTests(PostgresFixture pg) : IAsyncLifet
     {
         var (user1, campaign1, _) = await SeedAsync();
         using var asOwner = pg.Session.RunAsUser(user1);
-        await _repo.AddRollAsync(user1, campaign1, RollFixture, "Deception");
+        await _repo.AddCombatAsync(user1, campaign1, CombatFixture, "Deception");
 
         await _campaigns.DeleteAsync(campaign1, user1);
 

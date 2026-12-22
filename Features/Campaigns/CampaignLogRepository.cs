@@ -107,19 +107,6 @@ public sealed class CampaignLogRepository(
     private static string BuffText(PoolResult result) =>
         result.Buffs is { Count: > 0 } buffs ? string.Concat(buffs.Select(b => $" + {RollBuffs.Text(b.Buff, b.Face)}")) : string.Empty;
 
-    public async Task<long> AddRollAsync(long userId, long campaignId, RollResult roll, string? label, bool hidden = false)
-    {
-        var payload = new RollLogPayload(
-            FormatExpression(roll.Expression),
-            roll.Breakdown,
-            roll.Total,
-            roll.Dice,
-            roll.Kept,
-            roll.Expression.Mode.ToString());
-
-        return await AddAsync(userId, campaignId, CampaignLogKind.Roll, JsonSerializer.Serialize(payload), label, hidden);
-    }
-
     public async Task<long> AddEncounterAsync(long userId, long campaignId, EncounterLogPayload payload, string? label, bool hidden)
     {
         return await AddAsync(userId, campaignId, CampaignLogKind.Encounter, JsonSerializer.Serialize(payload), label, hidden);
@@ -198,17 +185,5 @@ public sealed class CampaignLogRepository(
         }
         live?.CampaignChanged(campaignId, CampaignPart.Log);
         return entry.Id;
-    }
-
-    private static string FormatExpression(DiceExpression e)
-    {
-        var prefix = e.Count == 1 ? $"d{e.Die}" : $"{e.Count}d{e.Die}";
-        var modifier = e.Modifier switch
-        {
-            0 => string.Empty,
-            > 0 => $"+{e.Modifier}",
-            _ => e.Modifier.ToString(),
-        };
-        return prefix + modifier;
     }
 }
