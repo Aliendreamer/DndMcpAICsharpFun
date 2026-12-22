@@ -1023,6 +1023,8 @@ svg.icon { width: 1.25em; height: 1.25em; flex: 0 0 auto; }
 .history-item:focus-visible { outline: 2px solid var(--arcane); outline-offset: 2px; }
 .history-item:hover { border-color: var(--arcane); }
 .history-item.active { border-color: var(--ember); background: rgba(232, 182, 90, .08); }
+/* a line the viewer can't open: the same card, not clickable */
+.history-item--static, .history-item--static:hover { cursor: default; border-color: var(--border); }
 .history-item b { color: var(--text); }
 .history-item span { color: var(--muted); font-size: var(--fs-sm); }
 .history-item small { color: var(--muted); font-family: var(--font-data); font-size: var(--fs-xs); margin-left: auto; }

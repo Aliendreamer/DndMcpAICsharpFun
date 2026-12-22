@@ -160,7 +160,7 @@ else
                 <label>Label <input @bind="_sessionLabel" placeholder="e.g. After Session 3" /></label>
                 @if (!string.IsNullOrEmpty(_saveError)) { <p class="error">@_saveError</p> }
                 <div class="save-prompt-buttons">
-                    <button type="button" @onclick="ConfirmSaveAsync">Save Snapshot</button>
+                    <button type="button" disabled="@_saving" @onclick="ConfirmSaveAsync">Save Snapshot</button>
                     <button type="button" @onclick="HideSavePrompt">Cancel</button>
                 </div>
             </div>
@@ -248,14 +248,14 @@ else
                             {
                                 var idx = i;
                                 <div class="class-edit-row">
-                                    <select @bind="_editSheet.Classes[idx].Class">
+                                    <select aria-label="@($"Class {idx + 1}")" @bind="_editSheet.Classes[idx].Class">
                                         @foreach (var cls in MulticlassRules.KnownClassesFor(_edition))
                                         {
                                             <option value="@cls">@cls</option>
                                         }
                                     </select>
-                                    <span class="num-field"><input type="number" min="1" @bind="_editSheet.Classes[idx].Level" /><NumberArrows /></span>
-                                    <input placeholder="Subclass" @bind="_editSheet.Classes[idx].Subclass" />
+                                    <span class="num-field"><input type="number" min="1" aria-label="@($"Level of class {idx + 1}")" @bind="_editSheet.Classes[idx].Level" /><NumberArrows /></span>
+                                    <input placeholder="Subclass" aria-label="@($"Subclass of class {idx + 1}")" @bind="_editSheet.Classes[idx].Subclass" />
                                     <button type="button" @onclick="() => RemoveClass(idx)">Remove</button>
                                     @if (idx > 0)
                                     {
@@ -554,8 +554,8 @@ else
                     {
                         var idx = i;
                         <div class="feature-edit">
-                            <input placeholder="Feature name" @bind="_editSheet.Features[idx].Name" />
-                            <input placeholder="Description" @bind="_editSheet.Features[idx].Description" />
+                            <input placeholder="Feature name" aria-label="@($"Name of feature {idx + 1}")" @bind="_editSheet.Features[idx].Name" />
+                            <input placeholder="Description" aria-label="@($"Description of feature {idx + 1}")" @bind="_editSheet.Features[idx].Description" />
                             <button type="button" class="feature-remove" title="Remove @_editSheet.Features[idx].Name" aria-label="Remove @_editSheet.Features[idx].Name" @onclick="() => _editSheet.Features.RemoveAt(idx)">×</button>
                         </div>
                     }
@@ -608,6 +608,8 @@ else
             <HeroSummaryPanel Sheet="_hero.LatestSnapshot.Sheet" Edition="_edition"
                               SnapshotId="_hero.LatestSnapshot.Id" HeroName="@_hero.Name">
                 <Review>
+                    @if (_canSeeSheets)
+                    {
                     <section class="sheet-section critique-section">
                         <h3>Build review</h3>
                         <p class="muted">Checks the build for choices that don't fit together, with book sources.</p>
@@ -649,6 +651,7 @@ else
                             }
                         }
                     </section>
+                    }
                 </Review>
             </HeroSummaryPanel>
         }
@@ -658,23 +661,21 @@ else
             <div class="tab-grid">
             <div class="sheet-section history-section">
                 <h3>Progression history</h3>
-                <p class="muted">Every saved level and session. Pick one to view the sheet as it was.</p>
+                <p class="muted">Every saved level and session.@(_canSeeSheets ? " Pick one to view the sheet as it was." : "")</p>
                 <div class="history-list">
                 @foreach (var snap in _snapshots)
                 {
-                    <button type="button" @key="snap.Id" class="history-item @(_viewingSnapshot?.Id == snap.Id ? "active" : "")"
-                            @onclick="() => ViewSnapshotAsync(snap.Id)">
-                        @if (snap.SessionNumber > 0)
-                        {
-                            <b>Session @snap.SessionNumber</b>
-                            @if (!string.IsNullOrEmpty(snap.SessionLabel)) { <span>— @snap.SessionLabel</span> }
-                        }
-                        else
-                        {
-                            <b>@(string.IsNullOrEmpty(snap.SessionLabel) ? $"Level {snap.Level}" : snap.SessionLabel)</b>
-                        }
-                        <small>Level @snap.Level · @snap.CreatedAt.ToString("yyyy-MM-dd")</small>
-                    </button>
+                    if (_canSeeSheets)
+                    {
+                        <button type="button" @key="snap.Id" class="history-item @(_viewingSnapshot?.Id == snap.Id ? "active" : "")"
+                                @onclick="() => ViewSnapshotAsync(snap.Id)">
+                            @SnapshotLine(snap)
+                        </button>
+                    }
+                    else
+                    {
+                        <div @key="snap.Id" class="history-item history-item--static">@SnapshotLine(snap)</div>
+                    }
                 }
                 </div>
                 @if (_snapshots.Count == 0)
@@ -711,6 +712,8 @@ else
     private bool _linkingBuild;
     // False for a Viewer, in an archived campaign, or for another member's hero: the page reads only.
     private bool _canEdit;
+    // Old sheets and the build review open only for the hero's owner and the campaign's Owner and Co-DMs.
+    private bool _canSeeSheets;
     private SpellLoadoutsPanel? _loadoutsPanel;
     private IReadOnlyList<string> _prepared = [];
     private bool OwnerButtons => _hero is not null
@@ -749,15 +752,18 @@ else
         _spellOpen = name;
         _spellInfo = null;
         _spellLoading = true;
+        DndMcpAICsharpFun.Features.LevelUp.SpellInfo? info;
         try
         {
-            _spellInfo = await SpellSvc.GetAsync(name, _edition, CancellationToken.None);
+            info = await SpellSvc.GetAsync(name, _edition, CancellationToken.None);
         }
         catch (Exception)
         {
-            _spellInfo = null;
+            info = null;
         }
-        if (_spellOpen == name) _spellLoading = false;
+        if (_spellOpen != name) return; // another spell was opened while this one was looked up
+        _spellInfo = info;
+        _spellLoading = false;
     }
 
     private void CloseSpell() { _spellOpen = null; _spellInfo = null; _spellLoading = false; }
@@ -938,6 +944,12 @@ else
     private void ApplyAccess(DndMcpAICsharpFun.Features.Campaigns.Access.CampaignAccessInfo access)
     {
         _canEdit = HeroPageRules.CanEditHero(access, _hero!.UserId, _userId);
+        _canSeeSheets = _hero.UserId == _userId || access.CanRunSessionPrep;
+        if (!_canSeeSheets)
+        {
+            _viewingSnapshot = null;
+            _critique = null;
+        }
         if (!OwnerButtons)
         {
             _confirmDelete = false;
@@ -1088,7 +1100,7 @@ else
     {
         await LoadHeroAsync();
         if (_hero is null || _notFound) return;
-        if (Edit && !_editMode) await EnterEdit();
+        if (Edit && _canEdit && !_editMode) await EnterEdit();
         else if (!Edit && _editMode) LeaveEdit();
     }
 
@@ -1153,6 +1165,7 @@ else
 
         string campaignName = _campaignName;
         var canEdit = true;
+        var canSeeSheets = hero.UserId == _userId;
         var picker = new HeroMovePicker(new CampaignDetailSource(CampaignRepo, HeroRepo, MemberSvc), _userId, edition, Log);
         if (hero.CampaignId is long heroCampaignId)
         {
@@ -1172,6 +1185,7 @@ else
                     ? DndMcpAICsharpFun.Features.Campaigns.Access.RowOwner.CampaignOwner
                     : DndMcpAICsharpFun.Features.Campaigns.Access.RowOwner.OtherMember;
             canEdit = access?.CanEdit(DndMcpAICsharpFun.Features.Campaigns.Access.CampaignTable.Heroes, owner) ?? false;
+            canSeeSheets |= access?.CanRunSessionPrep == true;
         }
         else
         {
@@ -1210,6 +1224,7 @@ else
         _campaignName = campaignName;
         _picker = picker;
         _canEdit = canEdit;
+        _canSeeSheets = canSeeSheets;
         _snapshots = snapshots;
     }
 
@@ -1424,6 +1439,7 @@ else
 
     private async Task ConfirmSaveAsync()
     {
+        if (_saving) return; // a second click while the first save runs
         // Languages are the book's: one added in this edit must be on the edition's list.
         if (DndMcpAICsharpFun.Features.LevelUp.LanguageEdits.FirstRefused(
                 LanguageCat, _edition, _hero?.LatestSnapshot?.Sheet.Languages, _editSheet.Languages) is { } notBook)
@@ -1472,6 +1488,19 @@ else
             _saving = false;
         }
     }
+
+    private RenderFragment SnapshotLine(HeroSnapshotMeta snap) => @<text>
+        @if (snap.SessionNumber > 0)
+        {
+            <b>Session @snap.SessionNumber</b>
+            @if (!string.IsNullOrEmpty(snap.SessionLabel)) { <span>— @snap.SessionLabel</span> }
+        }
+        else
+        {
+            <b>@(string.IsNullOrEmpty(snap.SessionLabel) ? $"Level {snap.Level}" : snap.SessionLabel)</b>
+        }
+        <small>Level @snap.Level · @snap.CreatedAt.ToString("yyyy-MM-dd")</small>
+    </text>;
 
     private async Task ViewSnapshotAsync(long snapshotId)
     {
