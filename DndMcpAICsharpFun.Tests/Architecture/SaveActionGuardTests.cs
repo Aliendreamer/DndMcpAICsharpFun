@@ -14,7 +14,6 @@ public sealed class SaveActionGuardTests
         ["Components/BuildLinkPanel.razor"] = 2,
         ["Components/DiceBox.razor"] = 1,
         ["Components/EncounterPanel.razor"] = 1,
-        ["Components/EncounterSaveBar.razor"] = 1,
         ["Components/InitiativeTracker.razor"] = 2,
         ["Components/LevelUpWizard.razor"] = 5,
         ["Components/PlayerFightPanel.razor"] = 1,

@@ -11,26 +11,26 @@
     {
         <input type="text" class="enc-save-name" aria-label="@EncounterLibraryRules.NameLabel" placeholder="@EncounterLibraryRules.NameLabel"
                maxlength="@EncounterLibraryRepository.MaxNameLength" @bind="_name" @bind:event="oninput" />
-        <button type="button" class="btn btn--primary enc-save-ok" disabled="@_busy" @onclick="SaveAsync">@EncounterLibraryRules.SaveConfirmText</button>
-        <button type="button" class="btn btn--ghost enc-save-cancel" disabled="@_busy" @onclick="Close">@EncounterLibraryRules.CancelText</button>
+        <button type="button" class="btn btn--primary enc-save-ok" disabled="@_save.Busy" @onclick="SaveAsync">@EncounterLibraryRules.SaveConfirmText</button>
+        <button type="button" class="btn btn--ghost enc-save-cancel" disabled="@_save.Busy" @onclick="Close">@EncounterLibraryRules.CancelText</button>
     }
     else
     {
         @if (Editing)
         {
             <span class="enc-save-editing muted">@EncounterLibraryRules.EditingText <strong>“@LoadedName”</strong></span>
-            <button type="button" class="btn btn--primary enc-save-update" disabled="@_busy" @onclick="UpdateAsync">@EncounterLibraryRules.UpdateText(LoadedName!)</button>
-            <button type="button" class="btn enc-save-open" disabled="@_busy" @onclick="Open">@EncounterLibraryRules.SaveAsNewText</button>
-            <button type="button" class="btn btn--ghost enc-save-stop" disabled="@_busy" @onclick="StopEditingAsync">@EncounterLibraryRules.StopEditingText</button>
+            <button type="button" class="btn btn--primary enc-save-update" disabled="@_save.Busy" @onclick="UpdateAsync">@EncounterLibraryRules.UpdateText(LoadedName!)</button>
+            <button type="button" class="btn enc-save-open" disabled="@_save.Busy" @onclick="Open">@EncounterLibraryRules.SaveAsNewText</button>
+            <button type="button" class="btn btn--ghost enc-save-stop" disabled="@_save.Busy" @onclick="StopEditingAsync">@EncounterLibraryRules.StopEditingText</button>
         }
         else
         {
-            <button type="button" class="btn enc-save-open" disabled="@_busy" @onclick="Open">@EncounterLibraryRules.SaveText</button>
+            <button type="button" class="btn enc-save-open" disabled="@_save.Busy" @onclick="Open">@EncounterLibraryRules.SaveText</button>
         }
     }
-    @if (_message is not null)
+    @if (_save.Message is not null)
     {
-        <span class="@(_failed ? "error" : "muted") enc-save-message" role="@(_failed ? "alert" : "status")">@_message</span>
+        <span class="@(_save.Failed ? "error" : "muted") enc-save-message" role="@(_save.Failed ? "alert" : "status")">@_save.Message</span>
     }
 </div>
 
@@ -48,16 +48,14 @@
     [Parameter] public EventCallback OnStopEditing { get; set; }
     [Parameter] public EventCallback OnLookOnly { get; set; }
 
+    private readonly UiAction _save = new();
     private bool _open;
-    private bool _busy;
-    private bool _failed;
     private string _name = "";
-    private string? _message;
 
     private void Open()
     {
         _name = "";
-        _message = null;
+        _save.Clear();
         _open = true;
     }
 
@@ -67,7 +65,7 @@
 
     private async Task StopEditingAsync()
     {
-        _message = null;
+        _save.Clear();
         await OnStopEditing.InvokeAsync();
     }
 
@@ -77,40 +75,17 @@
     private Task UpdateAsync() => RunAsync(
         () => Repo.UpdateAsync(LoadedId!.Value, State.ToDraft(LoadedName!), CancellationToken.None), LoadedName!, EncounterLibraryRules.UpdatedText, OnUpdated);
 
-    private async Task RunAsync(Func<Task<EncounterResult>> write, string name, string done, EventCallback<(long Id, string Name)> after)
-    {
-        if (_busy) return;
-        _busy = true;
-        _message = null;
-        _failed = false;
-        try
+    private Task RunAsync(Func<Task<EncounterResult>> write, string name, string done, EventCallback<(long Id, string Name)> after) =>
+        _save.RunAsync(async () =>
         {
             var result = await write();
-            if (result.Error is not null)
-            {
-                _failed = true;
-                _message = result.Error;
-            }
-            else
-            {
-                _open = false;
-                _message = done;
-                await after.InvokeAsync((result.Id!.Value, name));
-            }
-        }
-        catch (Exception ex) when (LookOnlyText.IsLookOnly(ex))
+            if (result.Error is not null) return result.Error;
+            _open = false;
+            await after.InvokeAsync((result.Id!.Value, name));
+            return null;
+        }, new UiActionOptions(EncounterLibraryRules.FailedText, ex => Log.LogWarning(ex, "Saving an encounter to the library failed"))
         {
-            await OnLookOnly.InvokeAsync();
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            Log.LogWarning(ex, "Saving an encounter to the library failed");
-            _failed = true;
-            _message = EncounterLibraryRules.FailedText;
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
+            Done = done,
+            OnLookOnly = () => OnLookOnly.InvokeAsync(),
+        });
 }
