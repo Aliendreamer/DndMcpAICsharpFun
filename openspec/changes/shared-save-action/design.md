@@ -46,7 +46,9 @@ See proposal.md for why. The copies look alike but differ in ways that matter:
    with the guarded actions, so there `UiAction` only holds the lock, for `GuardedAsync` and `AddMonstersAsync`.
 9. **The campaign page has one `UiAction` per area:** members (invite, remove, leave, visibility, admin delete, add hero),
    Bastions, new note, and existing notes (edit, delete). `OnceAsync` goes away. `CampaignDetailModel.GuardAsync` stays for the settings,
-   which must not be ignored. The model keeps its `Notice`; each action clears it when it starts.
+   which must not be ignored; they are saved one after another, because each books save writes the whole list. Notes and Bastions keep
+   `GuardAsync` inside their action, so a failure stays in the notice line. The model keeps its `Notice`; each action clears it when it starts.
+   In the players' fight panel a typed initiative or concentration waits for the running change in the same way.
 10. **Inviting keeps the typed email when it does not succeed.** Today it is cleared on every outcome, so
     `CampaignDetailModel.InviteAsync` returns whether it worked.
 11. **`ActionMessage.razor`** draws the message with the existing classes: `error` with `role="alert"` when it failed, else

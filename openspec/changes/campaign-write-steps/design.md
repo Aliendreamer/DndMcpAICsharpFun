@@ -42,7 +42,7 @@ the fight and dice actors, which have their own rules.
 5. **What maps to what:** 42501, 23503, 0 rows and `DbUpdateConcurrencyException` → `Refused`; 23505 → `Conflict` with
    the constraint's name; everything else is not caught. `LookOnlyException` passes through, so pages show the look-only line.
 6. **`announce` is required and runs only after `Saved`.** `LiveSignal` is `Campaign(campaignId, part, itemId)` or
-   `Invites(userId)`. A write that tells nobody returns `LiveSignals.None("reason")`. Building the list runs under
+   `Invites(userId)`. A write that tells nobody returns `LiveSignal.None("reason")`. Building the list runs under
    `LiveLookup.AfterCommitAsync`: a failure there is logged and the save stands.
 7. **`HistoryRepository` and `NoteRepository` keep their public methods** (`long?` and `bool`), mapping the result
    inside. A new repository, such as the one for Maps, may return `WriteResult` to its page.
