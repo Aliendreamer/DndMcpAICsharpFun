@@ -120,6 +120,7 @@ public sealed class LevelUpChoiceRulesTests
 
     [Theory]
     [InlineData("Combat Superiority")]
+    [InlineData("Extra maneuvers")]
     public async Task AFeatureThatNamesManeuvers_WithNoCountAtThisLevel_GivesTheNote(string feature)
     {
         var (engine, data) = Engine();
@@ -144,6 +145,25 @@ public sealed class LevelUpChoiceRulesTests
 
         plan.Choices.Should().Contain(c => c.Key == "maneuvers");
         plan.Notes.Should().NotContain(NotOnFile);
+    }
+
+    // "Elegant Maneuver" and "Warding Maneuver" are features, not picks from a list.
+    [Theory]
+    [InlineData("scag", "Swashbuckler", "Rogue", 12)]
+    [InlineData("xge", "Swashbuckler", "Rogue", 12)]
+    [InlineData("xge", "Cavalier", "Fighter", 6)]
+    public async Task AFeatureCalledAManeuver_AsksForNoManeuvers(string book, string subclass, string cls, int level)
+    {
+        var (engine, data) = Engine();
+        data.Subclasses[subclass] = CanonicalBooks.LoadSubclass(book, subclass);
+
+        var plan = await engine.PlanStepAsync(Sheet(cls, subclass, level), cls, DndVersion.Edition2014, Ct);
+        var saved = await engine.ApplyStepAsync(Sheet(cls, subclass, level), Step(cls), DndVersion.Edition2014, Ct);
+
+        plan.Features.Should().Contain(f => f.Name.EndsWith(" Maneuver"));
+        plan.Choices.Should().NotContain(c => c.Key == "maneuvers");
+        plan.Notes.Should().BeEmpty();
+        saved.Sheet.LevelHistory.Should().ContainSingle();
     }
 
     [Fact]

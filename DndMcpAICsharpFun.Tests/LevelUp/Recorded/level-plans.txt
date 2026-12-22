@@ -3042,11 +3042,7 @@ choice asi | AbilityScoreOrFeat | Ability Score Improvement or a feat | count 1 
 -- level 7: Fighter 7 | hp 7 | d10
 gains Martial Archetype feature | 
 gains Extra Maneuvers | PHB
-choice maneuvers | ClassSpecific | Maneuvers | count 2 | typed allowed
-  options: Maneuver 01..40
-  from: Test book
-  taken: (none)
-  answer: Maneuver 01,Maneuver 02
+note The number of maneuvers for Old Tactician is not on file; none are asked for.
 -- level 8: Fighter 8 | hp 7 | d10
 gains Ability Score Improvement | 
 choice asi | AbilityScoreOrFeat | Ability Score Improvement or a feat | count 1 | list only
@@ -3059,11 +3055,7 @@ gains Indomitable |
 -- level 10: Fighter 10 | hp 7 | d10
 gains Martial Archetype feature | 
 gains Extra Maneuvers | PHB
-choice maneuvers | ClassSpecific | Maneuvers | count 2 | typed allowed
-  options: Maneuver 01..40
-  from: Test book
-  taken: Maneuver 01..02
-  answer: Maneuver 03,Maneuver 04
+note The number of maneuvers for Old Tactician is not on file; none are asked for.
 -- level 11: Fighter 11 | hp 7 | d10
 gains Extra Attack (2) | 
 -- level 12: Fighter 12 | hp 7 | d10
@@ -3127,14 +3119,10 @@ feature Extra Attack | Fighter 5
 feature Ability Score Improvement | Fighter 6
 feature Martial Archetype feature | Fighter 7
 feature Extra Maneuvers | PHB, Fighter 7
-feature Maneuver 01 | Maneuvers, Fighter 7
-feature Maneuver 02 | Maneuvers, Fighter 7
 feature Ability Score Improvement | Fighter 8
 feature Indomitable | Fighter 9
 feature Martial Archetype feature | Fighter 10
 feature Extra Maneuvers | PHB, Fighter 10
-feature Maneuver 03 | Maneuvers, Fighter 10
-feature Maneuver 04 | Maneuvers, Fighter 10
 feature Extra Attack (2) | Fighter 11
 feature Ability Score Improvement | Fighter 12
 feature Indomitable (two uses) | Fighter 13
@@ -3146,6 +3134,8 @@ feature Indomitable (three uses) | Fighter 17
 feature Martial Archetype feature | Fighter 18
 feature Ability Score Improvement | Fighter 19
 feature Extra Attack (3) | Fighter 20
+warning The number of maneuvers for Old Tactician is not on file; none are asked for.
+warning The number of maneuvers for Old Tactician is not on file; none are asked for.
 warning The number of maneuvers for Old Tactician is not on file; none are asked for.
 == phb14 | Sorcerer / Old Tactician
 -- level 1: Sorcerer 1 | hp 7 | d6
@@ -3181,16 +3171,12 @@ choice spells | Spells | New spells (1) | count 1 | list only
 -- level 3: Sorcerer 3 | hp 5 | d6
 gains Metamagic | 
 gains Extra Maneuvers | PHB
+note The number of maneuvers for Old Tactician is not on file; none are asked for.
 choice metamagic | ClassSpecific | Metamagic | count 2 | typed allowed
   options: Metamagic 01..40
   from: Test book
   taken: (none)
   answer: Metamagic 01,Metamagic 02
-choice maneuvers | ClassSpecific | Maneuvers | count 3 | typed allowed
-  options: Maneuver 01..40
-  from: Test book
-  taken: (none)
-  answer: Maneuver 01,Maneuver 02,Maneuver 03
 choice spells | Spells | New spells (1) | count 1 | list only
   options: Sorcerer spell 1-01..40; Sorcerer spell 2-01..40
   from: Test book
@@ -3214,9 +3200,7 @@ feature Metamagic | Sorcerer 3
 feature Extra Maneuvers | PHB, Sorcerer 3
 feature Metamagic 01 | Metamagic, Sorcerer 3
 feature Metamagic 02 | Metamagic, Sorcerer 3
-feature Maneuver 01 | Maneuvers, Sorcerer 3
-feature Maneuver 02 | Maneuvers, Sorcerer 3
-feature Maneuver 03 | Maneuvers, Sorcerer 3
+warning The number of maneuvers for Old Tactician is not on file; none are asked for.
 == phb14 | Fighter / Drill Master
 -- level 1: Fighter 1 | hp 11 | d10
 gains Fighting Style | 
@@ -6910,11 +6894,7 @@ choice asi | AbilityScoreOrFeat | Ability Score Improvement or a feat | count 1 
 -- level 7: Fighter 7 | hp 7 | d10
 gains Subclass Feature | XPHB
 gains Extra Maneuvers | XPHB
-choice maneuvers | ClassSpecific | Maneuvers | count 2 | typed allowed
-  options: Maneuver 01..40
-  from: Test book
-  taken: (none)
-  answer: Maneuver 01,Maneuver 02
+note The number of maneuvers for Old Tactician is not on file; none are asked for.
 -- level 8: Fighter 8 | hp 7 | d10
 gains Ability Score Improvement | XPHB
 choice asi | AbilityScoreOrFeat | Ability Score Improvement or a feat | count 1 | list only
@@ -6928,11 +6908,7 @@ gains Tactical Master | XPHB
 -- level 10: Fighter 10 | hp 7 | d10
 gains Subclass Feature | XPHB
 gains Extra Maneuvers | XPHB
-choice maneuvers | ClassSpecific | Maneuvers | count 2 | typed allowed
-  options: Maneuver 01..40
-  from: Test book
-  taken: Maneuver 01..02
-  answer: Maneuver 03,Maneuver 04
+note The number of maneuvers for Old Tactician is not on file; none are asked for.
 choice weaponMastery | ClassSpecific | Weapon Mastery | count 1 | list only
   options: Weapon 05..40
   from: 
@@ -7013,15 +6989,11 @@ feature Tactical Shift | XPHB, Fighter 5
 feature Ability Score Improvement | XPHB, Fighter 6
 feature Subclass Feature | XPHB, Fighter 7
 feature Extra Maneuvers | XPHB, Fighter 7
-feature Maneuver 01 | Maneuvers, Fighter 7
-feature Maneuver 02 | Maneuvers, Fighter 7
 feature Ability Score Improvement | XPHB, Fighter 8
 feature Indomitable | XPHB, Fighter 9
 feature Tactical Master | XPHB, Fighter 9
 feature Subclass Feature | XPHB, Fighter 10
 feature Extra Maneuvers | XPHB, Fighter 10
-feature Maneuver 03 | Maneuvers, Fighter 10
-feature Maneuver 04 | Maneuvers, Fighter 10
 feature Weapon Mastery: Weapon 05 | Fighter 10
 feature Two Extra Attacks | XPHB, Fighter 11
 feature Ability Score Improvement | XPHB, Fighter 12
@@ -7037,6 +7009,8 @@ feature Subclass Feature | XPHB, Fighter 18
 feature Epic Boon | XPHB, Fighter 19
 feature EpicBoon 01 | Epic Boon, Fighter 19
 feature Three Extra Attacks | XPHB, Fighter 20
+warning The number of maneuvers for Old Tactician is not on file; none are asked for.
+warning The number of maneuvers for Old Tactician is not on file; none are asked for.
 warning The number of maneuvers for Old Tactician is not on file; none are asked for.
 == phb24 | Sorcerer / Old Tactician
 -- level 1: Sorcerer 1 | hp 7 | d6

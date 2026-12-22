@@ -55,7 +55,6 @@ internal static class LevelChoices
             ChoiceKeys.Subclass => o.Kind == OpenChoiceKind.Subclass,
             ChoiceKeys.Asi => o.Kind == OpenChoiceKind.AbilityScoreOrFeat,
             ChoiceKeys.Metamagic => Marked(o, "Metamagic"),
-            ChoiceKeys.Maneuvers => Marked(o, "Maneuver"),
             ChoiceKeys.Expertise => Marked(o, "Expertise"),
             ChoiceKeys.FightingStyle => Marked(o, "Fighting Style"),
             _ => false,

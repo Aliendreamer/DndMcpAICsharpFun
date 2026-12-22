@@ -53,11 +53,11 @@ public sealed partial class LevelPlanRecordingTests
         yield return new Walk("Fighter / Eldritch Knight", "Eldritch Knight", Only("Fighter"));
         yield return new Walk("Rogue / Arcane Trickster", "Arcane Trickster", Only("Rogue"));
         yield return new Walk("Bard / College of Swords", "College of Swords", Only("Bard"));
-        // Maneuvers asked for by a feature name, with no progression on file.
+        // Features that name maneuvers, with no progression on file: a note, and nothing is asked.
         yield return new Walk("Fighter / Old Tactician", "Old Tactician", Only("Fighter"));
-        // A subclass held before level 3 (the 2014 Sorcerer picks at 1), for the count a feature name gives there.
+        // A subclass held before level 3 (the 2014 Sorcerer picks at 1).
         yield return new Walk("Sorcerer / Old Tactician", "Old Tactician", [.. Enumerable.Repeat("Sorcerer", 3)]);
-        // A table and a feature name ask for maneuvers at once, with different counts: the table's wins.
+        // A table and a feature name at the same level: the table's count is asked, with no note.
         yield return new Walk("Fighter / Drill Master", "Drill Master", [.. Enumerable.Repeat("Fighter", 7)]);
         yield return new Walk("Fighter taking feats", "Plain Path", Only("Fighter"), Feats: true);
         yield return new Walk("Fighter 1, Rogue 6, Bard 6, Warlock 7", "Plain Path",

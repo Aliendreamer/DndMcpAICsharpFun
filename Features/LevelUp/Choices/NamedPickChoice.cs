@@ -51,12 +51,8 @@ internal sealed class ManeuversChoice() : NamedPickChoice(ChoiceKeys.Maneuvers, 
                     || f.Name.Equals("Battle Master", StringComparison.OrdinalIgnoreCase)
                     || f.Name.EndsWith("Maneuvers", StringComparison.OrdinalIgnoreCase)));
 
-    // The subclass table's count wins over the one a feature name stands for.
-    protected override (int Count, string? ListClass) Due(LevelChoiceContext ctx)
-    {
-        if (ctx.SubclassPick("MV:") is { } fromTable) return (fromTable, null);
-        return (ctx.Asks("Maneuver") ? ctx.ClassLevel <= 3 ? 3 : 2 : 0, null);
-    }
+    // Only the subclass table gives a count: a feature's name alone never asks.
+    protected override (int Count, string? ListClass) Due(LevelChoiceContext ctx) => (ctx.SubclassPick("MV:") ?? 0, null);
 }
 
 internal sealed class FightingStyleChoice() : NamedPickChoice(ChoiceKeys.FightingStyle, "Fighting Style", ChoiceListKind.FightingStyle)

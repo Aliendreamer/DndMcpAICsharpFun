@@ -13,7 +13,7 @@ namespace DndMcpAICsharpFun.Features.CharacterAdvice;
 public sealed class LevelUpPlanner
 {
     private static readonly string[] ClassSpecificMarkers =
-        ["Eldritch Invocation", "Metamagic", "Maneuver", "Expertise", "Fighting Style"];
+        ["Eldritch Invocation", "Metamagic", "Expertise", "Fighting Style"];
 
     public LevelUpDelta Plan(
         CharacterSheet sheet, string targetClass,
