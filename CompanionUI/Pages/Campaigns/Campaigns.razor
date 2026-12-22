@@ -4,6 +4,7 @@
 <SignedOutGuard />
 @using Microsoft.AspNetCore.Authorization
 @using System.Security.Claims
+@using DndMcpAICsharpFun.CompanionUI.Live
 @using DndMcpAICsharpFun.Domain
 @using DndMcpAICsharpFun.Features.Campaigns
 @using DndMcpAICsharpFun.Features.Lore
@@ -202,12 +203,9 @@
             {
                 <p class="error">No rulebooks for this edition are selected — rules answers will have nothing to draw on.</p>
             }
-            @if (!string.IsNullOrEmpty(_createError))
-            {
-                <p class="error">@_createError</p>
-            }
+            <ActionMessage Of="_create" />
             <div class="form-actions">
-                <button class="btn-primary" disabled="@_creating" @onclick="CreateAsync">Create</button>
+                <button class="btn-primary" disabled="@_create.Busy" @onclick="CreateAsync">Create</button>
                 <button @onclick="CancelCreate">Cancel</button>
             </div>
         </div>
@@ -225,8 +223,7 @@
     private string _newSetting = "";
     private DndVersion _newEdition = DndVersion.Edition2014;
     private HashSet<string> _newBookKeys = CampaignScopeResolver.CoreBooksFor(DndVersion.Edition2014).ToHashSet();
-    private string _createError = "";
-    private bool _creating;
+    private readonly UiAction _create = new();
 
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
 
@@ -259,7 +256,7 @@
     private void CancelCreate()
     {
         _showCreateForm = false;
-        _createError = "";
+        _create.Clear();
     }
 
     private async Task LoadAsync() => await _model!.LoadAsync(CancellationToken.None);
@@ -311,35 +308,28 @@
 
     private async Task CreateAsync()
     {
-        if (_creating) return;
-        if (string.IsNullOrWhiteSpace(_newName))
+        var created = await _create.RunAsync(async () =>
         {
-            _createError = "Name is required.";
-            return;
-        }
-        _creating = true;
-        try
-        {
-            await CampaignRepo.CreateAsync(_userId, _newName.Trim(), _newDescription.Trim(),
-                string.IsNullOrWhiteSpace(_newSetting) ? null : _newSetting,
-                _newEdition, _newBookKeys.ToList());
-        }
-        catch (Exception ex) when (ex is ArgumentException || LookOnlyText.IsLookOnly(ex))
-        {
-            _createError = ex.Message;
-            return;
-        }
-        finally
-        {
-            _creating = false;
-        }
-        _newName = "";
-        _newDescription = "";
-        _newSetting = "";
-        _newEdition = DndVersion.Edition2014;
-        _newBookKeys = CampaignScopeResolver.CoreBooksFor(_newEdition).ToHashSet();
-        _createError = "";
-        _showCreateForm = false;
-        await LoadAsync();
+            if (string.IsNullOrWhiteSpace(_newName)) return "Name is required.";
+            try
+            {
+                await CampaignRepo.CreateAsync(_userId, _newName.Trim(), _newDescription.Trim(),
+                    string.IsNullOrWhiteSpace(_newSetting) ? null : _newSetting,
+                    _newEdition, _newBookKeys.ToList());
+            }
+            catch (ArgumentException ex)
+            {
+                return ex.Message;
+            }
+            _newName = "";
+            _newDescription = "";
+            _newSetting = "";
+            _newEdition = DndVersion.Edition2014;
+            _newBookKeys = CampaignScopeResolver.CoreBooksFor(_newEdition).ToHashSet();
+            _showCreateForm = false;
+            return null;
+        }, new UiActionOptions("The campaign couldn't be created. Try again.",
+            ex => Log.LogWarning(ex, "Campaigns page: create failed")));
+        if (created) await LoadAsync();
     }
 }
