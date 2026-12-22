@@ -38,7 +38,13 @@ public sealed partial class MapLibraryPageTests(PostgresFixture pg) : IAsyncLife
     private readonly FakeMapGenerator _generator = new(); // no image server unless a test sets one up
     private readonly RecordingAnnouncer _live = new();
 
-    public async ValueTask InitializeAsync() => await MapWorld.ResetAsync(pg);
+    private GatedDbFactory _db = null!; // the page's own reads and writes; seeding goes around it
+
+    public async ValueTask InitializeAsync()
+    {
+        await MapWorld.ResetAsync(pg);
+        _db = new GatedDbFactory(new TestDb(pg));
+    }
 
     public ValueTask DisposeAsync()
     {
@@ -53,7 +59,7 @@ public sealed partial class MapLibraryPageTests(PostgresFixture pg) : IAsyncLife
         auth.SetAuthorized($"user{user}");
         auth.SetClaims(new Claim(ClaimTypes.NameIdentifier, user.ToString()));
         _ctx.Services.AddLogging();
-        var library = new MapLibraryRepository(new TestDb(pg), TimeProvider.System, _live);
+        var library = new MapLibraryRepository(_db, TimeProvider.System, _live);
         _ctx.Services.AddSingleton(library);
         _ctx.Services.AddSingleton<IMapService>(new MapService(
             _store, new MapImages(), library, pg.Session, NullLogger<MapService>.Instance));
@@ -376,7 +382,7 @@ public sealed partial class MapLibraryPageTests(PostgresFixture pg) : IAsyncLife
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = Render();
 
-        Press(cut, "Doomed", "Delete");
+        AskDelete(cut, "Doomed");
         cut.Markup.Should().Contain(MapLibraryText.DeleteConfirmText);
         Names(cut).Should().Equal("Doomed");
 
@@ -394,11 +400,115 @@ public sealed partial class MapLibraryPageTests(PostgresFixture pg) : IAsyncLife
         var seeded = await SeedAsync(OwnerId, "Doomed");
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = Render();
-        Press(cut, "Doomed", "Delete");
+        AskDelete(cut, "Doomed");
         await using (var db = pg.NewContext())
             await db.LibraryMaps.Where(m => m.Id == seeded[0].Id).ExecuteDeleteAsync(Ct);
 
         Press(cut, "Doomed", "Confirm delete");
+
+        cut.WaitForAssertion(
+            () => cut.Find("[role=alert]").TextContent.Should().Be(MapLibraryText.ChangeRefusedText), Wait);
+        cut.FindAll(".map-card").Should().BeEmpty();
+    }
+
+    // ----- where a map is used -----
+
+    private async Task<long> CampaignNamedAsync(string name)
+    {
+        var id = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await using var db = pg.NewContext();
+        await db.Campaigns.Where(x => x.Id == id).ExecuteUpdateAsync(s => s.SetProperty(x => x.Name, name), Ct);
+        return id;
+    }
+
+    private static void AskDelete(IRenderedComponent<MapLibrary> cut, string name)
+    {
+        Press(cut, name, "Delete");
+        cut.WaitForAssertion(
+            () => Card(cut, name).QuerySelectorAll("button").Select(b => b.TextContent.Trim()).Should()
+                .Contain("Confirm delete"),
+            Wait);
+    }
+
+    [Fact]
+    public async Task A_card_says_which_campaigns_use_its_map()
+    {
+        var maps = await SeedAsync(OwnerId, "Used", "Unused");
+        await MapWorld.LinkAsync(pg, await CampaignNamedAsync("Wild Coast"), maps[0].Id);
+        await MapWorld.LinkAsync(pg, await CampaignNamedAsync("<b>Ash</b>"), maps[0].Id);
+        using var user = pg.Session.RunAsUser(OwnerId);
+
+        var cut = Render();
+
+        Card(cut, "Used").QuerySelector(".map-used")!.TextContent.Trim().Should().Be("Used in: <b>Ash</b>, Wild Coast");
+        Card(cut, "Unused").QuerySelector(".map-used")!.TextContent.Trim().Should().Be("Not in a campaign yet");
+        cut.FindAll("b").Should().BeEmpty("a name is text, never markup");
+    }
+
+    [Fact]
+    public async Task The_delete_question_names_the_campaigns_as_they_are_when_delete_is_pressed()
+    {
+        var maps = await SeedAsync(OwnerId, "Doomed");
+        var gone = await CampaignNamedAsync("Left already");
+        await MapWorld.LinkAsync(pg, gone, maps[0].Id);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render();
+
+        await using (var db = pg.NewContext())
+            await db.CampaignMaps.Where(m => m.CampaignId == gone).ExecuteDeleteAsync(Ct);
+        await MapWorld.LinkAsync(pg, await CampaignNamedAsync("Wild Coast"), maps[0].Id);
+        await MapWorld.LinkAsync(pg, await CampaignNamedAsync("Ash"), maps[0].Id);
+        var gate = _db.Hold();
+        Press(cut, "Doomed", "Delete");
+        await cut.InvokeAsync(() => { });
+        cut.Markup.Should().NotContain(MapLibraryText.DeleteConfirmText, "the campaigns are not read yet");
+        gate.SetResult();
+
+        cut.WaitForAssertion(
+            () => Card(cut, "Doomed").TextContent.Should()
+                .Contain("Delete this map for good? It also leaves: Ash, Wild Coast."),
+            Wait);
+        (await MapWorld.LibraryRowsAsync(pg)).Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task The_delete_question_of_an_unused_map_names_no_campaign()
+    {
+        await SeedAsync(OwnerId, "Doomed");
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render();
+
+        AskDelete(cut, "Doomed");
+
+        Card(cut, "Doomed").QuerySelector(".map-actions .muted")!.TextContent.Trim().Should()
+            .Be(MapLibraryText.DeleteConfirmText);
+    }
+
+    [Fact]
+    public async Task Delete_asks_nothing_when_the_campaigns_cannot_be_read()
+    {
+        await SeedAsync(OwnerId, "Doomed");
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render();
+        _db.Fail();
+
+        Press(cut, "Doomed", "Delete");
+
+        cut.WaitForAssertion(
+            () => cut.Find("[role=alert]").TextContent.Should().Be(CampaignDetailModel.FailureNotice), Wait);
+        cut.Markup.Should().NotContain("Confirm delete");
+    }
+
+    [Fact]
+    public async Task Delete_of_a_map_that_went_before_the_press_takes_its_card_away_and_says_so()
+    {
+        var maps = await SeedAsync(OwnerId, "Doomed");
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render();
+        await using (var db = pg.NewContext())
+            await db.LibraryMaps.Where(m => m.Id == maps[0].Id).ExecuteDeleteAsync(Ct);
+
+        Press(cut, "Doomed", "Delete");
 
         cut.WaitForAssertion(
             () => cut.Find("[role=alert]").TextContent.Should().Be(MapLibraryText.ChangeRefusedText), Wait);

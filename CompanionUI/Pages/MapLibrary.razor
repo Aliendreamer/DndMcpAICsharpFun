@@ -89,17 +89,18 @@
                     {
                         <span class="map-name">@map.Name</span>
                     }
+                    <span class="muted map-used">@MapLibraryText.UsedInText(map.UsedIn)</span>
                     <span class="map-actions">
                         @if (_deleteId == map.Id)
                         {
-                            <span class="muted">@MapLibraryText.DeleteConfirmText</span>
+                            <span class="muted">@MapLibraryText.DeleteQuestion(map.UsedIn)</span>
                             <button type="button" class="btn btn--danger" disabled="@_act.Busy" @onclick="() => DeleteAsync(map.Id)">Confirm delete</button>
                             <button type="button" class="btn btn--ghost" disabled="@_act.Busy" @onclick="() => _deleteId = null">Cancel</button>
                         }
                         else
                         {
                             <button type="button" class="btn btn--ghost" @onclick="() => BeginRename(map)">Rename</button>
-                            <button type="button" class="btn btn--danger" @onclick="() => _deleteId = map.Id">Delete</button>
+                            <button type="button" class="btn btn--danger" disabled="@_act.Busy" @onclick="() => AskDeleteAsync(map.Id)">Delete</button>
                         }
                     </span>
                 </div>
@@ -183,12 +184,14 @@
         }
     }
 
-    // As many maps as were loaded before, and as far down as an open rename or large picture, so a reload drops neither.
-    private async Task LoadAsync()
+    // As many maps as were loaded before, and as far down as an open rename, large picture or delete question (or the
+    // one about to be asked, `asked`), so a reload drops none of them.
+    private async Task LoadAsync(long? asked = null)
     {
         var ticket = _reads.Begin();
         var want = Math.Max(_maps.Count, _want);
-        var reach = Math.Min(_renameId ?? long.MaxValue, _openId ?? long.MaxValue);
+        long?[] held = [_renameId, _openId, _deleteId, asked];
+        var reach = held.Min() ?? long.MaxValue;
         var list = new List<LibraryMapView>();
         var more = false;
         try
@@ -288,6 +291,17 @@
         return saved ? null : MapLibraryText.ChangeRefusedText;
     });
 
+    // This page has no live updates: the library is read again, so that the question names the campaigns as they are now.
+    private Task AskDeleteAsync(long mapId) => RunAsync(_act, "reading a map's campaigns", async () =>
+    {
+        _deleteId = null;
+        await LoadAsync(mapId);
+        if (_readError is not null) return null; // shown already, and nothing to ask
+        if (_maps.All(m => m.Id != mapId)) return MapLibraryText.ChangeRefusedText;
+        _deleteId = mapId;
+        return null;
+    });
+
     private Task DeleteAsync(long mapId) => RunAsync(_act, "deleting a map", async () =>
     {
         var deleted = await MapSvc.DeleteAsync(_userId, mapId, CancellationToken.None);
@@ -311,7 +325,7 @@
         Generator.DrawAsync(_userId, request, ct);
 
     private Task KeepAsync() => RunAsync(_draw.Keeping, "keeping a map", () => _draw.KeepAsync(
-        (name, picture) => MapSvc.KeepAsync(_userId, name, picture, CancellationToken.None), LoadAsync));
+        (name, picture) => MapSvc.KeepAsync(_userId, name, picture, CancellationToken.None), () => LoadAsync()));
 
     private void CloseLarge()
     {
