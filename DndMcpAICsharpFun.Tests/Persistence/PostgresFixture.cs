@@ -101,7 +101,19 @@ public sealed class PostgresFixture : IAsyncLifetime
     {
         await using var conn = new NpgsqlConnection(Container.GetConnectionString());
         await conn.OpenAsync();
-        await _respawner.ResetAsync(conn);
+        // A late write of the test before (a fight's background save) can deadlock with the deletes; emptying again is safe.
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await _respawner.ResetAsync(conn);
+                break;
+            }
+            catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.DeadlockDetected && attempt < 5)
+            {
+                await Task.Delay(100 * attempt);
+            }
+        }
 
         // Akka's journal and snapshot tables (schema akka) are made by the first actor system that runs; clear what exists.
         await using var akka = new NpgsqlCommand("""

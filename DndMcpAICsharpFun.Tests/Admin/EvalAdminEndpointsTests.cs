@@ -61,6 +61,7 @@ public sealed class EvalAdminEndpointsTests
         builder.WebHost.UseTestServer();
         builder.Services.AddSingleton(runner);
         builder.Services.AddSingleton<IEvalUserResolver>(new FakeUsers(testUser));
+        builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.Configure<AdminOptions>(o => o.ApiKey = ValidKey);
         builder.Services.Configure<ChatModelOptions>(o => o.Model = "qwen-test");
         var app = builder.Build();

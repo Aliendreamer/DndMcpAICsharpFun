@@ -14,7 +14,7 @@ public sealed class AdminApiKeyMiddlewareTests
         bool nextCalled = false;
         RequestDelegate next = _ => { nextCalled = true; return Task.CompletedTask; };
         var opts = Options.Create(new AdminOptions { ApiKey = ValidKey });
-        var middleware = new AdminApiKeyMiddleware(next, opts);
+        var middleware = new AdminApiKeyMiddleware(next, opts, TimeProvider.System);
 
         var context = new DefaultHttpContext();
         context.Request.Headers["X-Admin-Api-Key"] = ValidKey;
@@ -31,7 +31,7 @@ public sealed class AdminApiKeyMiddlewareTests
         bool nextCalled = false;
         RequestDelegate next = _ => { nextCalled = true; return Task.CompletedTask; };
         var opts = Options.Create(new AdminOptions { ApiKey = ValidKey });
-        var middleware = new AdminApiKeyMiddleware(next, opts);
+        var middleware = new AdminApiKeyMiddleware(next, opts, TimeProvider.System);
 
         var context = new DefaultHttpContext();
 
@@ -47,7 +47,7 @@ public sealed class AdminApiKeyMiddlewareTests
         bool nextCalled = false;
         RequestDelegate next = _ => { nextCalled = true; return Task.CompletedTask; };
         var opts = Options.Create(new AdminOptions { ApiKey = ValidKey });
-        var middleware = new AdminApiKeyMiddleware(next, opts);
+        var middleware = new AdminApiKeyMiddleware(next, opts, TimeProvider.System);
 
         var context = new DefaultHttpContext();
         context.Request.Headers["X-Admin-Api-Key"] = "wrong-key";
@@ -66,7 +66,7 @@ public sealed class AdminApiKeyMiddlewareTests
         bool nextCalled = false;
         RequestDelegate next = _ => { nextCalled = true; return Task.CompletedTask; };
         var opts = Options.Create(new AdminOptions { ApiKey = configuredKey! });
-        var middleware = new AdminApiKeyMiddleware(next, opts);
+        var middleware = new AdminApiKeyMiddleware(next, opts, TimeProvider.System);
 
         var context = new DefaultHttpContext();
 
@@ -84,7 +84,7 @@ public sealed class AdminApiKeyMiddlewareTests
         bool nextCalled = false;
         RequestDelegate next = _ => { nextCalled = true; return Task.CompletedTask; };
         var opts = Options.Create(new AdminOptions { ApiKey = configuredKey! });
-        var middleware = new AdminApiKeyMiddleware(next, opts);
+        var middleware = new AdminApiKeyMiddleware(next, opts, TimeProvider.System);
 
         var context = new DefaultHttpContext();
         // An attacker sending an empty header must not be admitted when the key is unconfigured.

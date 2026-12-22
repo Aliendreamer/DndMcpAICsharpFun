@@ -7,13 +7,13 @@ using Microsoft.Extensions.Options;
 namespace DndMcpAICsharpFun.Features.Admin;
 
 public sealed class AdminApiKeyMiddleware(
-    RequestDelegate next, IOptions<AdminOptions> options, TimeProvider? time = null, IConfiguration? config = null)
+    RequestDelegate next, IOptions<AdminOptions> options, TimeProvider time, IConfiguration? config = null)
 {
     private const string HeaderName = "X-Admin-Api-Key";
     private readonly string _apiKey = options.Value.ApiKey;
 
     // Also covers /metrics and unknown /admin paths, which no rate limit policy reaches.
-    private readonly FailedKeyBudget _failures = new(config, time ?? TimeProvider.System);
+    private readonly FailedKeyBudget _failures = new(config, time);
 
     public async Task InvokeAsync(HttpContext context)
     {

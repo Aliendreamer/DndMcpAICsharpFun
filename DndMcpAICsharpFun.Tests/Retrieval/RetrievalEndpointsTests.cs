@@ -44,6 +44,7 @@ public sealed class RetrievalEndpointsTests : IAsyncLifetime
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.Services.AddSingleton(_retrievalService);
+        builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.Configure<AdminOptions>(o => o.ApiKey = ValidApiKey);
 
         _app = builder.Build();

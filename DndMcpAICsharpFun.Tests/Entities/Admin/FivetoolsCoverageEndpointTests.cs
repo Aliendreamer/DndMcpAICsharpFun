@@ -99,6 +99,7 @@ public sealed class FivetoolsCoverageEndpointTests : IDisposable
         builder.Services.AddSingleton(Substitute.For<IIngestionQueue>());
         builder.Services.AddSingleton(Substitute.For<IBookDeletionService>());
         builder.Services.AddSingleton<ILogger<RegisterBookRequest>>(Microsoft.Extensions.Logging.Abstractions.NullLogger<RegisterBookRequest>.Instance);
+        builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.Configure<AdminOptions>(o => o.ApiKey = ValidKey);
         builder.Services.Configure<IngestionOptions>(o => o.BooksPath = Path.GetTempPath());
         builder.Services.Configure<EntityExtractionOptions>(o => o.CanonicalDirectory = _canonicalDir);

@@ -47,6 +47,7 @@ public sealed class NeedsReviewEndpointsTests
         builder.Services.AddSingleton(svc);
 
         // AdminApiKeyMiddleware reads AdminOptions.ApiKey.
+        builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.Configure<AdminOptions>(o => o.ApiKey = ValidKey);
 
         var app = builder.Build();
