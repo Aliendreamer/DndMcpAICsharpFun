@@ -61,7 +61,7 @@ public static class CraftingMath
         }
 
         var effectiveCrafters = Math.Clamp(crafters, 1, 2);
-        var totalDays = (purchaseCostGp + 9) / 10;
+        var totalDays = purchaseCostGp / 10 + (purchaseCostGp % 10 > 0 ? 1 : 0); // no "+ 9": that overflows
         var days = (totalDays + effectiveCrafters - 1) / effectiveCrafters;
         return new NonmagicalCraft2024(purchaseCostGp / 2, days, effectiveCrafters);
     }

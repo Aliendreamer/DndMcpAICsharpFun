@@ -75,6 +75,7 @@ public sealed class CraftingMathTests
     [InlineData(55, 27, 6)]    // 5.5 days rounds up; materials round down
     [InlineData(1500, 750, 150)] // Plate Armor example: 750 GP materials
     [InlineData(1, 0, 1)]
+    [InlineData(int.MaxValue, 1073741823, 214748365)]
     public void CraftNonmagical2024_SoloCrafter(int cost, int materials, int days)
     {
         var r = CraftingMath.CraftNonmagical2024(cost);

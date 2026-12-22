@@ -80,10 +80,9 @@ public sealed class CompanionToolAnswerTests(PostgresFixture pg) : IAsyncLifetim
         (await Craft(DndVersion.Edition2024, 1500, null, crafters)).Should().Be(start + Phb24 + end);
 
     [Fact]
-    public async Task The_largest_market_value_gives_a_negative_number_of_days_in_2024() =>
-        // Looks wrong: the rounding up overflows. Pinned as it is today.
+    public async Task The_largest_market_value_is_still_counted_right_in_2024() =>
         (await Craft(DndVersion.Edition2024, int.MaxValue, null, null)).Should().Be(
-            "{\"kind\":\"nonmagical\",\"materialsGp\":1073741823,\"days\":-214748364,\"crafters\":1," + Phb24 + "}");
+            "{\"kind\":\"nonmagical\",\"materialsGp\":1073741823,\"days\":214748365,\"crafters\":1," + Phb24 + "}");
 
     [Theory]
     [InlineData("common", "Common", 1, 5, 50)]
