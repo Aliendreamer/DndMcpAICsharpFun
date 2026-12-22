@@ -298,17 +298,19 @@ public sealed class MapGeneratorTests
         using var rig = new DrawingRig(clock);
         rig.Servers.NothingLoaded = true;
         rig.Servers.FreeMiB.Enqueue(800);
-        var started = clock.GetUtcNow();
 
         var drawing = rig.Generator().DrawAsync(1, 2, Request(), Ct);
-        while (!drawing.IsCompleted && clock.GetUtcNow() - started < TimeSpan.FromSeconds(60))
+        // The clock stands still until the card is asked back, so a busy machine cannot use up the drawing's own limit.
+        while (!drawing.IsCompleted && !rig.Servers.ComfyCalls.Contains("comfy POST /free")) await Task.Delay(5, Ct);
+        for (var i = 0; i < 60 && !drawing.IsCompleted; i++)
         {
             clock.Advance(TimeSpan.FromMilliseconds(500));
             await Task.Delay(5, Ct);
         }
 
-        (await ReasonAsync(drawing)).Should().Be("a picture");
-        (clock.GetUtcNow() - started).Should().BeLessThan(TimeSpan.FromSeconds(20));
+        (await ReasonAsync(drawing.WaitAsync(TimeSpan.FromSeconds(30), Ct))).Should().Be("a picture");
+        // Once before the drawing, then every half second for 10 seconds at most.
+        rig.Servers.ComfyCalls.Count(c => c == "comfy GET /system_stats").Should().BeInRange(3, 22);
         ShouldBeOpen(rig);
     }
 
