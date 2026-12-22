@@ -5,6 +5,7 @@ using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Equipment;
 using DndMcpAICsharpFun.Features.Live;
+using DndMcpAICsharpFun.Features.Resolution;
 
 using NSubstitute;
 
@@ -95,6 +96,48 @@ public sealed class HeroPageModelLiveTests
         model.Editing.Should().BeFalse();
         model.NoticeVisible.Should().BeFalse();
         model.Hero!.LatestSnapshot!.Id.Should().Be(2, "with the editor closed the newer sheet is simply taken");
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public async Task An_editor_still_loading_when_the_right_to_edit_is_lost_does_not_open(bool readingTheRules, bool newVersion)
+    {
+        var model = await OpenedAsync(CoDm);
+        if (newVersion) await model.SyncEditorAsync(true);
+        var rules = new TaskCompletionSource<Func<string, MulticlassRules.MulticlassInfo?>>();
+        var catalog = new TaskCompletionSource<IReadOnlyList<CatalogItem>>();
+        if (readingTheRules) _source.ClassRules = rules.Task;
+        else _source.Catalog = catalog.Task;
+        var opening = newVersion ? model.LoadNewVersionAsync() : model.SyncEditorAsync(true);
+
+        _source.Access = AccessFor(Viewer);
+        var step = await model.OnLiveAsync(new LiveChange(null, null));
+        rules.SetResult(_ => null);
+        catalog.SetResult([]);
+        await opening;
+
+        step.Should().Be(new HeroPageStep.OwnPage());
+        model.Editing.Should().BeFalse();
+        model.EditBase.Should().BeNull();
+        model.Editor.Opening.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task An_editor_left_while_it_is_still_loading_does_not_open()
+    {
+        var model = await OpenedAsync(Owner);
+        var catalog = new TaskCompletionSource<IReadOnlyList<CatalogItem>>();
+        _source.Catalog = catalog.Task;
+        var opening = model.SyncEditorAsync(true);
+
+        await model.SyncEditorAsync(false);
+        catalog.SetResult([]);
+        await opening;
+
+        model.Editing.Should().BeFalse();
     }
 
     [Fact]

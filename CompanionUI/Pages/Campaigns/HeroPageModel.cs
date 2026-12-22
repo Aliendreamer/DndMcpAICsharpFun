@@ -52,6 +52,7 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
     private readonly PageLifetime _life = new();
     private long _heroId = -1;
     private long _opens;
+    private object? _opening; // the editor being loaded; leaving it or opening it again makes the earlier one stale
     private long _sheetAsks; // only the latest ask for an old sheet is taken
     private long _spellAsks; // and for a spell's text
     private long _reviewAsks;
@@ -147,7 +148,7 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
     {
         if (Hero is null || NotFound) return;
         if (wanted && CanEdit && !Editing) await OpenEditorAsync();
-        else if (!wanted && Editing) LeaveEditor();
+        else if (!wanted && (Editing || _opening is not null)) LeaveEditor();
     }
 
     public Task ToggleAttuneAsync(string item) => Editor.ToggleAttuneAsync(item, Edition);
@@ -354,20 +355,32 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
 
     private async Task OpenEditorAsync()
     {
-        if (Editor.Opening) return;
+        if (Editor.Opening || !CanEdit) return;
+        var mine = _opening = new object();
+        try
+        {
+            await OpenEditorAsync(mine);
+        }
+        finally
+        {
+            if (_opening == mine) _opening = null;
+        }
+    }
+
+    private async Task OpenEditorAsync(object mine)
+    {
         // Anything raised from here on is about the copy being made now, so the old notice goes first.
         Changes.Clear();
-        var open = _opens;
         var heroId = _heroId;
         var edition = Edition;
         Editor.BeginOpening(); // the first await below re-renders the button as "Loading…"
         var rules = await Editor.ReadRulesAsync(edition, heroId);
-        if (open != _opens) return;
+        if (_opening != mine) return;
         Editor.EndOpening();
         var saved = Hero!.LatestSnapshot?.Sheet;
         var baseSnapshotId = Hero.LatestSnapshot?.Id;
         var copy = await Editor.PrepareAsync(saved, rules, edition, heroId);
-        if (open != _opens) return;
+        if (_opening != mine) return;
         Editor.Take(copy);
         EditBase = baseSnapshotId;
         // A snapshot saved while the editor was opening (the page took it, or a notice was raised for it) is newer than
@@ -386,6 +399,8 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
         Editing = false;
         EditBase = null;
         Changes.Clear();
+        _opening = null; // one still loading does not open any more
+        Editor.EndOpening();
         Editor.Close();
         _save.Clear();
     }
@@ -678,7 +693,7 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
     {
         SetRights(access);
         if (!CanSeeSheets) ViewingSnapshot = null;
-        var closed = !CanEdit && Editing && _life.MayNavigate;
+        var closed = !CanEdit && (Editing || _opening is not null) && _life.MayNavigate;
         // The editor closes here, not when the address changes: the reload after this must see it closed.
         if (closed) LeaveEditor();
         if (!Tabs.Contains(Tab)) Tab = SheetTab;
