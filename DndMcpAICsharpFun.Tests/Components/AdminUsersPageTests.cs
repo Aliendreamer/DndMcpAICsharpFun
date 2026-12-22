@@ -69,12 +69,14 @@ public sealed class AdminUsersPageTests(PostgresFixture pg) : IAsyncLifetime
 
     private static string Toast(IRenderedComponent<AdminUsers> cut) => cut.Find(".toast").TextContent;
 
-    private static void FillNewUser(IRenderedComponent<AdminUsers> cut)
+    // Looked up and typed on the renderer's thread: a render between the two would drop the text.
+    private static async Task FillNewUserAsync(IRenderedComponent<AdminUsers> cut)
     {
-        cut.Find(".admin-toolbar button").Click();
+        await cut.InvokeAsync(() => cut.Find(".admin-toolbar button").Click());
         cut.WaitForAssertion(() => cut.FindAll(".admin-form input").Should().HaveCount(2), Wait);
-        cut.FindAll(".admin-form input")[0].Input("bob");
-        cut.FindAll(".admin-form input")[1].Input("b@x.test");
+        await cut.InvokeAsync(() => cut.FindAll(".admin-form input")[0].Input("bob"));
+        await cut.InvokeAsync(() => cut.FindAll(".admin-form input")[1].Input("b@x.test"));
+        cut.WaitForAssertion(() => cut.Find(".admin-form .btn--primary").HasAttribute("disabled").Should().BeFalse(), Wait);
     }
 
     [Fact]
@@ -125,7 +127,7 @@ public sealed class AdminUsersPageTests(PostgresFixture pg) : IAsyncLifetime
         var gate = new TaskCompletionSource<string>();
         _kc.CreateUserAsync("bob", "b@x.test", Arg.Any<CancellationToken>()).Returns(gate.Task);
         var cut = Render();
-        FillNewUser(cut);
+        await FillNewUserAsync(cut);
         AngleSharp.Dom.IElement Create() => cut.Find(".admin-form .btn--primary");
 
         Create().Click();
@@ -140,11 +142,11 @@ public sealed class AdminUsersPageTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public void A_failed_create_keeps_what_was_typed()
+    public async Task A_failed_create_keeps_what_was_typed()
     {
         _kc.CreateUserAsync("bob", "b@x.test", Arg.Any<CancellationToken>()).ThrowsAsync(new KeycloakAdminException("down"));
         var cut = Render();
-        FillNewUser(cut);
+        await FillNewUserAsync(cut);
 
         cut.Find(".admin-form .btn--primary").Click();
 

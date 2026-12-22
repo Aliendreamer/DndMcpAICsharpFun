@@ -209,7 +209,7 @@ public sealed class FightActorTests(PostgresFixture pg) : IAsyncLifetime
         await fight.TellAsync(new CampaignRowsChanged(_campaign));
 
         await Wait.UntilAsync(
-            () => Task.FromResult(fight.Announcer.Items.Any(i => i.Part == CampaignPart.Combat)), "the announcement after the removal");
+            () => Task.FromResult(Volatile.Read(ref read) is not null), "the announcement after the removal"); // recorded first, then read
         (await read!).State!.Fighters.Select(f => f.Name).Should().Equal("Thorn");
         await fight.GetAsync();
         fight.Announcer.Items.Count(i => i.Part == CampaignPart.Combat).Should().Be(1);

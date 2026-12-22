@@ -202,8 +202,8 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         WaitForRows(cut, 2);
 
         // What an arrow next to the field (or Enter) sends: input and change, and no blur.
-        TrackerRow(cut, RealName).QuerySelector("input.c-amount")!.Input("5");
-        TrackerRow(cut, RealName).QuerySelector("input.c-amount")!.Change("5");
+        await cut.InvokeAsync(() => TrackerRow(cut, RealName).QuerySelector("input.c-amount")!.Input("5"));
+        await cut.InvokeAsync(() => TrackerRow(cut, RealName).QuerySelector("input.c-amount")!.Change("5"));
         var boss = (await fight.FightAsync()).Fighters.Single(f => f.Name == RealName);
         await fight.DoAsync(FightHarness.CoDm, new AdjustHp(boss.Id, -11));
         await cut.InvokeAsync(() => cut.Instance.ReloadFromLiveAsync());

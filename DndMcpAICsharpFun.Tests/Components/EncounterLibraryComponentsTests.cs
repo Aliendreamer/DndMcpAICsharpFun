@@ -170,8 +170,8 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
         cut.Find("button.enc-save-ok").Click();
         cut.WaitForAssertion(() => cut.Find(".enc-save-message").TextContent.Should().Be(EncounterLibraryRepository.NameTaken), Wait);
 
-        cut.Find("button.enc-save-cancel").Click();
-        cut.Find(".enc-save-editing").TextContent.Should().Contain("Editing").And.Contain("Taken");
+        await cut.InvokeAsync(() => cut.Find("button.enc-save-cancel").Click());
+        cut.WaitForAssertion(() => cut.Find(".enc-save-editing").TextContent.Should().Contain("Editing").And.Contain("Taken"), Wait);
         cut.Find("button.enc-save-open").TextContent.Should().Be(EncounterLibraryRules.SaveAsNewText);
         cut.Find("button.enc-save-update").TextContent.Should().Contain("Taken");
         cut.Find("button.enc-save-update").Click();
