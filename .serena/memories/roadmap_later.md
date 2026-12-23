@@ -305,7 +305,8 @@ session, we will expect tags like fight round history rolls some template and we
 confirmed the idea ("yes you got the idea"); not started, no spec yet, suggested after the rests (47). Idea: paste a text on the
 Sessions tab; tags such as #session, #history, #fight, #fighters, #round, #roll, #note are read by plain code, a story without tags is
 first turned into the template by the model (GPU); a preview marks what is unclear and can be corrected; Save creates everything in
-one go or nothing. Suggested rules: Owner and Co-DMs only; notes private to whoever pastes; a pasted fight is a record and never
-changes a hero's state; a pasted roll is marked "typed in"; names are matched to the campaign's heroes and our monsters, an unknown
+one go or nothing. Suggested rules: Owner and Co-DMs only; notes private to whoever pastes; a pasted fight
+adjusts the heroes' hit points (OWNER 2026-12-23: "we should adjust values for hp at least"; suggested: the preview shows each hero's
+HP before and after, with a tick to leave one out, for example for an old session; spell slots and the rest are still open); a pasted roll is marked "typed in"; names are matched to the campaign's heroes and our monsters, an unknown
 one is asked, never guessed. Found 2026-12-23: sessions, history, notes and rolls have tables; a finished fight keeps only a summary
 (name, number of rounds, fighters), so what happened in each round is new data; fights on the Game table could then keep it too.
