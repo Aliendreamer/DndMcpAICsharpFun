@@ -276,4 +276,16 @@ exhaustion on the sheet, and how often a feature was used (Second Wind, Rage, Ch
 warlock pact slots share the one `SpellSlots` array with normal slots, but come back on a short rest; the 2014 and 2024 rest
 rules differ (rule entries `phb14.rule.short-rest`/`long-rest`, `phb24.rule.short-rest`/`long-rest`); which features come
 back on which rest is mostly rules text, so check 5etools for structured data and never guess; who may rest whom (player
-their own hero, DM the party); a rest during a running fight; a rest as an entry in the session journal.
+their own hero, DM the party); a rest during a running fight; a rest as an entry in the session journal. OWNER 2026-12-23: the
+split into four specs is ok (current state, rests, feature uses, Game table); internet sources are allowed for the feature
+uses. Checked: github.com/foundryvtt/dnd5e `packs/_source` (code MIT, items marked CC-BY-4.0, so credit is needed) has count
+and recovery for 48 of 138 PHB/XPHB features that name a rest: 2014 classes 10/19, subclasses 5/26; 2024 classes 26/34,
+subclasses 7/59 (SRD only). The owner is looking at the repository; import nothing before they say so.
+48. TRY `IDecisionClient` (owner, 2026-12-23; link https://msft.it/6010xZiWs, article
+https://devblogs.microsoft.com/dotnet/decisions-dotnet-preview/). Experimental API in Microsoft.Extensions.AI 11.1.0 (we are on
+11.0.1; warning MEAI001): ask a decision model closed questions (yes/no, choice, score) and get a probability for every
+allowed answer, so the app acts when the model is sure and asks when it isn't. Hosted (OpenAI/Azure, Microsoft Foundry) or
+local: the article says llama.cpp and Ollama serve open decision models such as LiquidAI d1. Not started, not brainstormed.
+Places to look at here: the chat's `QueryRouter` (which tools to offer), the "which book do you want?" question, and grading
+answers in the eval. To check first: does our Ollama version serve such a model, and does it fit beside the chat model on
+the 8 GB card; a change to the chat needs an eval run the owner agreed to. Related: 35 (dropped).
