@@ -2,31 +2,42 @@ using DndMcpAICsharpFun.Features.Live;
 
 namespace DndMcpAICsharpFun.CompanionUI.Live;
 
-/// <summary>What the campaign page reads again for one live change. A catch-up (no part) reads everything.</summary>
-public readonly record struct CampaignPagePlan(bool Access, bool Campaign, bool Members, bool Heroes, bool Notes, bool Bastions, bool History = false)
+/// <summary>
+/// What the campaign page reads again for one live change. A catch-up (no part) reads everything. Sessions is the list of
+/// sessions; Journal is the open session's journal, which shows rows of most parts.
+/// </summary>
+public readonly record struct CampaignPagePlan(
+    bool Access, bool Campaign, bool Members, bool Heroes, bool Notes, bool Bastions, bool History = false,
+    bool Sessions = false, bool Journal = false)
 {
     public static CampaignPagePlan For(LiveChange change) => change.Part switch
     {
-        null => new(true, true, true, true, true, true, true),
-        CampaignPart.Members => new(true, false, true, true, true, true, true), // a role change may open or close History and Notes
+        null => new(true, true, true, true, true, true, true, true, true),
+        CampaignPart.Members => new(true, false, true, true, true, true, true, true, true), // a role change may open or close History and Notes
         CampaignPart.Settings => new(true, true, false, true, false, true), // heroes: the add-hero picker follows the edition
         CampaignPart.Deleted => new(true, false, false, false, false, false),
         CampaignPart.Party => new(false, false, false, true, false, true), // a level-up changes the Bastion slot counts
-        CampaignPart.Notes => new(false, false, false, false, true, false),
+        CampaignPart.Notes => new(false, false, false, false, true, false, Journal: true),
         CampaignPart.Bastions => new(false, false, false, false, false, true),
-        CampaignPart.History => new(false, false, false, false, false, false, true),
-        _ => default, // the log and the fight are not on this page
+        CampaignPart.History => new(false, false, false, false, false, false, true, Journal: true),
+        // Linking and deleting a session change what history entries and notes say about theirs.
+        CampaignPart.Sessions => new(false, false, false, false, true, false, true, true, true),
+        CampaignPart.Log or CampaignPart.Rolls or CampaignPart.Encounters or CampaignPart.Combat =>
+            new(false, false, false, false, false, false, Journal: true),
+        _ => default,
     };
 }
 
 /// <summary>What the Game table reads again for one live change.</summary>
-public readonly record struct TablePlan(bool Access, bool Campaign, bool Log, bool Tracker, bool Rolls = false, bool Encounters = false, bool Map = false)
+public readonly record struct TablePlan(
+    bool Access, bool Campaign, bool Log, bool Tracker, bool Rolls = false, bool Encounters = false, bool Map = false,
+    bool Session = false)
 {
     // Encounters: the DM's list of encounters kept in the campaign. Rolls: the box and history for a roll, and the picker's heroes and role for a settings, member or party change.
     public static TablePlan For(LiveChange change) => change.Part switch
     {
-        null => new(true, true, true, true, true, true, true),
-        CampaignPart.Members => new(true, false, true, true, true, Map: true), // a role change opens or closes the hidden maps
+        null => new(true, true, true, true, true, true, true, true),
+        CampaignPart.Members => new(true, false, true, true, true, Map: true, Session: true), // a role change opens or closes the hidden maps
         CampaignPart.Settings => new(true, true, false, false, true, Map: true), // the public switch opens or closes the shown map
         CampaignPart.Deleted => new(true, false, false, false),
         CampaignPart.Log => new(false, false, true, false, true), // a revealed or deleted Roll entry changes the box too
@@ -35,6 +46,7 @@ public readonly record struct TablePlan(bool Access, bool Campaign, bool Log, bo
         CampaignPart.Party => new(false, false, false, false, true),
         CampaignPart.Encounters => new(false, false, false, false, false, true), // the campaign's saved encounters list
         CampaignPart.Maps => new(false, false, false, false, Map: true),
+        CampaignPart.Sessions => new(false, false, false, false, Session: true),
         _ => default,
     };
 }
