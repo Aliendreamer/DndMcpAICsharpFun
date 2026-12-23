@@ -307,6 +307,8 @@ Sessions tab; tags such as #session, #history, #fight, #fighters, #round, #roll,
 first turned into the template by the model (GPU); a preview marks what is unclear and can be corrected; Save creates everything in
 one go or nothing. Suggested rules: Owner and Co-DMs only; notes private to whoever pastes; a pasted fight
 adjusts the heroes' hit points (OWNER 2026-12-23: "we should adjust values for hp at least"; suggested: the preview shows each hero's
-HP before and after, with a tick to leave one out, for example for an old session; spell slots and the rest are still open); a pasted roll is marked "typed in"; names are matched to the campaign's heroes and our monsters, an unknown
+HP before and after, with a tick to leave one out, for example for an old session; spell slots and the rest are still open); treasure
+found in the story goes to the heroes too (OWNER 2026-12-23: "this is what make it comple and treasures ect"; how is still open, see also
+45). Found: a hero has an equipment list and experience points, but nowhere to keep gold, so coins need a new field; a pasted roll is marked "typed in"; names are matched to the campaign's heroes and our monsters, an unknown
 one is asked, never guessed. Found 2026-12-23: sessions, history, notes and rolls have tables; a finished fight keeps only a summary
 (name, number of rounds, fighters), so what happened in each round is new data; fights on the Game table could then keep it too.
