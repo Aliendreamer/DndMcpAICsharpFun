@@ -307,12 +307,15 @@ public sealed class MapsTabTests(PostgresFixture pg) : IAsyncLifetime
         using var user = pg.Session.RunAsUser(CoDmId);
         var cut = Render(c, CoDmId);
 
+        // A click may be queued while the page still draws, so each step waits for what the one before shows.
         Press(cut, "Old crypt", "Remove");
-        cut.Markup.Should().Contain("It stays in its owner");
+        cut.WaitForAssertion(() => cut.Markup.Should().Contain("It stays in its owner"), Wait);
         Press(cut, "Old crypt", "Cancel");
+        cut.WaitForAssertion(() => cut.Markup.Should().NotContain("It stays in its owner"), Wait);
         Names(cut).Should().Equal("Old crypt");
 
         Press(cut, "Old crypt", "Remove");
+        cut.WaitForAssertion(() => cut.Markup.Should().Contain("It stays in its owner"), Wait);
         Press(cut, "Old crypt", "Confirm remove");
 
         cut.WaitForAssertion(() => cut.FindAll(".map-card").Should().BeEmpty(), Wait);

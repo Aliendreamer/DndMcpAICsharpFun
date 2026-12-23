@@ -102,6 +102,7 @@ public sealed partial class MapLibraryPageTests
 
         Create(cut);
 
+        cut.WaitForAssertion(() => _generator.Drawings.Should().ContainSingle(), Wait);
         _generator.Drawings.Single().Request.Should().Be(new MapRequest(
             "", MapKind.Dungeon, MapPlace.Underground, MapLight.Torchlight, MapShape.Square));
     }
