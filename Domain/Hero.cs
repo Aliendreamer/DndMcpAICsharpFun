@@ -13,6 +13,9 @@ public sealed record Hero(long Id, long? CampaignId, string Name, DateTime Creat
 
     /// <summary>Latest snapshot, populated by the repository as a projection (not a mapped column).</summary>
     public HeroSnapshot? LatestSnapshot { get; set; }
+
+    /// <summary>What the hero has used up now (not mapped either); filled wherever <see cref="LatestSnapshot"/> is.</summary>
+    public HeroState? State { get; set; }
 }
 
 public sealed record HeroSnapshot(long Id, long HeroId, int SessionNumber, string SessionLabel, int Level, DateTime CreatedAt, CharacterSheet Sheet);

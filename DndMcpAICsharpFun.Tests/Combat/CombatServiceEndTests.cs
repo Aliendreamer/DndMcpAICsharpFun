@@ -42,11 +42,9 @@ public sealed class CombatServiceEndTests(PostgresFixture pg) : IAsyncLifetime
         await NewService().EndCombatAsync(combatId, campaignId, userId,
             new Dictionary<long, int> { [aria.Id] = 4 });
 
-        // A NEW snapshot is appended with the approved HP; the original snapshot is preserved.
-        var snapshots = await _heroes.GetSnapshotsAsync(userId, heroId);
-        snapshots.Should().HaveCountGreaterThanOrEqualTo(2);
-        var hero = await _heroes.GetByIdAsync(heroId);
-        hero!.LatestSnapshot!.Sheet.CurrentHitPoints.Should().Be(4);
+        // The approved HP goes to the hero's state; no version is added.
+        (await _heroes.GetSnapshotsAsync(userId, heroId)).Should().HaveCount(2);
+        (await _heroes.GetByIdAsync(heroId))!.State!.CurrentHp.Should().Be(4);
 
         // The combat is ended and a breadcrumb is in the log.
         (await _combats.GetByIdAsync(combatId, campaignId, userId))!.Status.Should().Be(CombatStatus.Ended);
@@ -78,10 +76,27 @@ public sealed class CombatServiceEndTests(PostgresFixture pg) : IAsyncLifetime
         var skipped = await NewService().EndCombatAsync(combatId, c, owner, new Dictionary<long, int> { [combatant.Id] = 3 });
 
         skipped.Should().BeEmpty();
-        var latest = (await _heroes.GetByIdAsync(pip))!.LatestSnapshot!;
-        latest.SessionLabel.Should().Be("Post-combat: Ambush");
-        latest.Sheet.Should().BeEquivalentTo(
-            new CharacterSheet { MaxHitPoints = 12, CurrentHitPoints = 3, Strength = 17, Race = "Gnome" });
+        var saved = (await _heroes.GetByIdAsync(pip))!;
+        saved.State!.CurrentHp.Should().Be(3);
+        saved.LatestSnapshot!.SessionLabel.Should().Be("Created");
+        saved.LatestSnapshot.Sheet.Should().BeEquivalentTo(
+            new CharacterSheet { MaxHitPoints = 12, CurrentHitPoints = 12, Strength = 17, Race = "Gnome" });
+
+        // The end is retried after a failure: the same HP again is harmless, and a negative one counts as 0.
+        await using (var db = pg.NewContext())
+            await db.Combats.Where(x => x.Id == combatId)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, CombatStatus.Active), TestContext.Current.CancellationToken);
+        (await _heroes.SaveFightHpAsync(combatant.Id, 3)).Should().BeTrue();
+        (await _heroes.SaveFightHpAsync(combatant.Id, 3)).Should().BeTrue();
+        (await pg.HeroStateAsync(pip)).CurrentHp.Should().Be(3);
+        (await _heroes.SaveFightHpAsync(combatant.Id, -5)).Should().BeTrue();
+        (await pg.HeroStateAsync(pip)).CurrentHp.Should().Be(0);
+        await using (var db = pg.NewContext())
+        {
+            (await db.HeroSnapshots.CountAsync(TestContext.Current.CancellationToken)).Should().Be(1);
+            await db.Combats.Where(x => x.Id == combatId)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, CombatStatus.Ended), TestContext.Current.CancellationToken);
+        }
         (await _combats.GetByIdAsync(combatId, c, owner))!.Status.Should().Be(CombatStatus.Ended);
 
         // The DM still can't change the sheet itself, and an ended fight can't be used to set HP again.

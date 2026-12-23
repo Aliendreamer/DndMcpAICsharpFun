@@ -97,9 +97,7 @@ public sealed class FightLifecycleTests(PostgresFixture pg) : IAsyncLifetime
         ended.Refusal.Should().Be(FightRefusal.None);
         ended.NotSaved.Should().BeEmpty("the HP was saved before the log entry failed");
         (await fight.CombatRowAsync(combatId))!.Status.Should().Be(CombatStatus.Ended);
-        await using (var db = pg.NewContext())
-            db.HeroSnapshots.Where(s => s.HeroId == heroId).AsEnumerable().MaxBy(s => s.Id)!
-                .Sheet.CurrentHitPoints.Should().Be(19);
+        (await pg.HeroStateAsync(heroId)).CurrentHp.Should().Be(19);
         fight.Logs.Items.Should().Contain(l => l.Level == LogLevel.Warning && l.Message.Contains(combatId.ToString()));
         (await fight.GetAsync()).Refusal.Should().Be(FightRefusal.NoFight);
         await Wait.UntilAsync(async () => await fight.CountAsync("journal", $"fight-{combatId}") == 0, "the journal to go");
@@ -126,9 +124,7 @@ public sealed class FightLifecycleTests(PostgresFixture pg) : IAsyncLifetime
         var ended = await fight.AskAsync<FightEnded>(new EndFight(_campaign, FightHarness.Dm, new Dictionary<long, int>()));
         ended.Refusal.Should().Be(FightRefusal.None);
         ended.NotSaved.Should().BeEmpty();
-        await using var db = pg.NewContext();
-        db.HeroSnapshots.Where(s => s.HeroId == heroId).AsEnumerable().MaxBy(s => s.Id)!
-            .Sheet.CurrentHitPoints.Should().Be(19);
+        (await pg.HeroStateAsync(heroId)).CurrentHp.Should().Be(19);
     }
 
     [Fact]

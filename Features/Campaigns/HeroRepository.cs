@@ -46,7 +46,7 @@ public sealed class HeroRepository(
         await using var db = await dbf.CreateDbContextAsync();
         var hero = await db.Heroes.AsNoTracking().FirstOrDefaultAsync(h => h.Id == id);
         if (hero is null) return null;
-        hero.LatestSnapshot = await LatestSnapshotAsync(db, hero.Id);
+        await AttachLatestAsync(db, hero);
         return hero;
     }
 
@@ -199,7 +199,7 @@ public sealed class HeroRepository(
         if (row is null) return null;
         var edition = row.CampaignEdition ?? row.Hero.PracticeEdition;
         if (edition is null) return null;
-        row.Hero.LatestSnapshot = await LatestSnapshotAsync(db, row.Hero.Id);
+        await AttachLatestAsync(db, row.Hero);
         return (row.Hero, edition.Value);
     }
 
@@ -220,7 +220,7 @@ public sealed class HeroRepository(
         if (row is null) return null;
         var edition = row.CampaignEdition ?? row.Hero.PracticeEdition;
         if (edition is null) return null;
-        row.Hero.LatestSnapshot = await LatestSnapshotAsync(db, row.Hero.Id);
+        await AttachLatestAsync(db, row.Hero);
         return (row.Hero, edition.Value);
     }
 
@@ -346,7 +346,8 @@ public sealed class HeroRepository(
     }
 
     /// <summary>Writes the HP the DM approved at the end of an active fight onto the combatant's hero, whoever plays it.
-    /// The database checks the caller (Owner or Co-DM) and changes nothing else on the sheet; false when it refused.</summary>
+    /// The database checks the caller (Owner or Co-DM) and changes only the hero's current hit points; false when it
+    /// refused.</summary>
     public async Task<bool> SaveFightHpAsync(long combatantId, int hp)
     {
         await using var db = await dbf.CreateDbContextAsync();
@@ -412,7 +413,13 @@ public sealed class HeroRepository(
             .OrderByDescending(s => s.CreatedAt)
             .FirstOrDefaultAsync();
 
-    // Load every hero's latest snapshot in ONE query instead of one query per hero (NET-02).
+    private static async Task AttachLatestAsync(AppDbContext db, Hero hero)
+    {
+        hero.LatestSnapshot = await LatestSnapshotAsync(db, hero.Id);
+        hero.State = await db.HeroStates.AsNoTracking().FirstOrDefaultAsync(s => s.HeroId == hero.Id);
+    }
+
+    // Load every hero's latest snapshot and state in one query each instead of one query per hero (NET-02).
     private static async Task AttachLatestSnapshotsAsync(AppDbContext db, IReadOnlyCollection<Hero> heroes)
     {
         if (heroes.Count == 0) return;
@@ -423,8 +430,14 @@ public sealed class HeroRepository(
             .Select(g => g.OrderByDescending(s => s.CreatedAt).First())
             .ToListAsync();
         var byHero = latest.ToDictionary(s => s.HeroId);
+        var states = await db.HeroStates.AsNoTracking()
+            .Where(s => heroIds.Contains(s.HeroId))
+            .ToDictionaryAsync(s => s.HeroId);
         foreach (var h in heroes)
+        {
             h.LatestSnapshot = byHero.GetValueOrDefault(h.Id);
+            h.State = states.GetValueOrDefault(h.Id);
+        }
     }
 }
 

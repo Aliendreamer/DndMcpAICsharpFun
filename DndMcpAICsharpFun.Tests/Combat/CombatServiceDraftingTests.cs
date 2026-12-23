@@ -39,7 +39,8 @@ public sealed class CombatServiceDraftingTests(PostgresFixture pg) : IAsyncLifet
         var campaignId = await _campaigns.CreateAsync(userId, "Camp", "");
         var heroId = await _heroes.CreateAsync(campaignId, "Aria");
         await _heroes.SaveSnapshotAsync(userId, heroId, 1, "S1",
-            new CharacterSheet { MaxHitPoints = 12, CurrentHitPoints = 9, ArmorClass = 15, Initiative = 3 });
+            new CharacterSheet { MaxHitPoints = 12, ArmorClass = 15, Initiative = 3 });
+        await pg.SetHeroHpAsync(heroId, 9);
         var combatId = (await _combats.StartAsync(userId, campaignId, "Fight", DndVersion.Edition2014))!.Value;
 
         await NewService().DraftPartyAsync(combatId, campaignId, userId);
@@ -54,6 +55,22 @@ public sealed class CombatServiceDraftingTests(PostgresFixture pg) : IAsyncLifet
         aria.Ac.Should().Be(15);
         aria.InitiativeRoll.Should().BeNull();
         aria.InitiativeModifier.Should().Be(3);
+    }
+
+    [Fact]
+    public async Task A_hero_with_more_hit_points_than_its_sheet_allows_is_drafted_with_the_maximum()
+    {
+        var userId = await _users.CreateAsync("dm", TestContext.Current.CancellationToken);
+        using var _ = pg.Session.RunAsUser(userId);
+        var campaignId = await _campaigns.CreateAsync(userId, "Camp", "");
+        var heroId = await _heroes.CreateAsync(campaignId, "Aria");
+        await _heroes.SaveSnapshotAsync(userId, heroId, 1, "S1", new CharacterSheet { MaxHitPoints = 12 });
+        await pg.SetHeroHpAsync(heroId, 30);
+        var combatId = (await _combats.StartAsync(userId, campaignId, "Fight", DndVersion.Edition2014))!.Value;
+
+        await NewService().DraftPartyAsync(combatId, campaignId, userId);
+
+        (await _combats.GetCombatantsAsync(combatId, campaignId, userId)).Single().CurrentHp.Should().Be(12);
     }
 
     [Fact]

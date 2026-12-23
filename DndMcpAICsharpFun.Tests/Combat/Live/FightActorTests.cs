@@ -80,9 +80,7 @@ public sealed class FightActorTests(PostgresFixture pg) : IAsyncLifetime
 
         ended.Refusal.Should().Be(FightRefusal.None);
         (await fight.CombatRowAsync(combatId))!.Status.Should().Be(DndMcpAICsharpFun.Features.Combat.CombatStatus.Ended);
-        await using var db = pg.NewContext();
-        var latest = db.HeroSnapshots.Where(s => s.HeroId == heroId).AsEnumerable().MaxBy(s => s.Id)!;
-        latest.Sheet.CurrentHitPoints.Should().Be(19);
+        (await pg.HeroStateAsync(heroId)).CurrentHp.Should().Be(19);
         (await fight.GetAsync()).Refusal.Should().Be(FightRefusal.NoFight);
     }
 

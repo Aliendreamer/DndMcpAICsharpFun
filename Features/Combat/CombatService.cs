@@ -40,7 +40,7 @@ public sealed partial class CombatService(
                 // Breaks ties on the rolled total; it cannot be edited afterwards.
                 InitiativeModifier = sheet?.Initiative ?? 0,
                 MaxHp = sheet?.MaxHitPoints ?? 0,
-                CurrentHp = sheet?.CurrentHitPoints ?? 0,
+                CurrentHp = Math.Min(hero.State?.CurrentHp ?? 0, sheet?.MaxHitPoints ?? 0),
                 Ac = sheet?.ArmorClass,
             });
         }
@@ -100,8 +100,8 @@ public sealed partial class CombatService(
     }
 
     /// <summary>
-    /// Ends a combat: for each player combatant linked to a hero, appends a new <c>HeroSnapshot</c>
-    /// that clones the hero's latest sheet with <c>CurrentHitPoints</c> set to the DM-approved value
+    /// Ends a combat: for each player combatant linked to a hero, sets the hero's current hit points (no new
+    /// version of the sheet) to the DM-approved value
     /// (falling back to the combatant's tracked HP if not in the map); then marks the combat ended and
     /// drops a Combat breadcrumb in the campaign log. Callers invoke this only after the DM approves
     /// the end-combat review — nothing here re-prompts; the approval gate lives in the UI.

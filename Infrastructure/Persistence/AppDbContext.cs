@@ -201,6 +201,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         modelBuilder.Entity<Hero>(e =>
         {
             e.Ignore(h => h.LatestSnapshot);
+            e.Ignore(h => h.State);
             e.HasIndex(h => h.CampaignId);
             e.HasIndex(h => h.UserId);
             e.HasOne<PopularBuild>().WithMany().HasForeignKey(h => h.BuildId).OnDelete(DeleteBehavior.SetNull);
