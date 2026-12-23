@@ -200,7 +200,7 @@ public static class HeroStateRules
     private static int Left(int total, int used) => total - Math.Clamp(used, 0, total);
 
     /// <summary>One die per class level; a size of the same number is one pool, the largest size first.</summary>
-    private static (SortedDictionary<int, int> Dice, List<string> Unknown) HitDicePools(
+    internal static (SortedDictionary<int, int> Dice, List<string> Unknown) HitDicePools(
         CharacterSheet sheet, IReadOnlyDictionary<string, int?> hitDieByClass)
     {
         var dice = new SortedDictionary<int, int>(Comparer<int>.Create((a, b) => b.CompareTo(a)));
@@ -215,7 +215,7 @@ public static class HeroStateRules
         return (dice, unknown);
     }
 
-    private static HeroState Copy(HeroState s)
+    internal static HeroState Copy(HeroState s)
     {
         var slots = new int[HeroState.SlotLevels];
         Array.Copy(s.UsedSlots, slots, Math.Min(s.UsedSlots.Length, slots.Length));
@@ -224,6 +224,8 @@ public static class HeroStateRules
             HeroId = s.HeroId, CurrentHp = s.CurrentHp, TempHp = s.TempHp, UsedSlots = slots,
             UsedPactSlots = s.UsedPactSlots, SpentHitDice = new Dictionary<int, int>(s.SpentHitDice),
             Exhaustion = s.Exhaustion, UpdatedAt = s.UpdatedAt,
+            // Both are never changed in place, so they can be shared.
+            ShortRest = s.ShortRest, LastLongRestAt = s.LastLongRestAt,
         };
     }
 }

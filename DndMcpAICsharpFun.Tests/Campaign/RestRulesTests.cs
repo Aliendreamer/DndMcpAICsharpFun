@@ -1,0 +1,393 @@
+using AwesomeAssertions;
+
+using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Campaigns.Rests;
+using DndMcpAICsharpFun.Features.Campaigns.State;
+
+using Xunit;
+
+namespace DndMcpAICsharpFun.Tests.Campaign;
+
+/// <summary>The pure rules of short and long rests in both editions.</summary>
+public sealed class RestRulesTests
+{
+    private const DndVersion Old = DndVersion.Edition2014;
+    private const DndVersion New = DndVersion.Edition2024;
+
+    private static readonly IReadOnlyDictionary<string, int?> Dice = new Dictionary<string, int?>
+    {
+        ["Fighter"] = 10, ["Wizard"] = 6, ["Sorcerer"] = 6, ["Warlock"] = 8, ["Homebrew"] = null,
+    };
+
+    private static CharacterSheet Sheet(int maxHp = 44, int con = 14, int[]? slots = null, params (string Class, int Level)[] classes) => new()
+    {
+        MaxHitPoints = maxHp,
+        Constitution = con,
+        SpellSlots = slots ?? new int[9],
+        Classes = (classes.Length > 0 ? classes : [("Fighter", 5)])
+            .Select(c => new ClassLevel { Class = c.Class, Level = c.Level }).ToList(),
+    };
+
+    private static int[] Slots(params int[] first) => [.. first, .. new int[9 - first.Length]];
+
+    private static HeroState State(int hp = 44, int temp = 0, int exhaustion = 0, params (int Size, int Spent)[] spent) => new()
+    {
+        HeroId = 1, CurrentHp = hp, TempHp = temp, Exhaustion = exhaustion,
+        SpentHitDice = spent.ToDictionary(s => s.Size, s => s.Spent),
+    };
+
+    private static HeroState Open(HeroState state, params RolledHitDie[] rolls)
+    {
+        state.ShortRest = new OpenShortRest(new DateTime(2026, 12, 23, 10, 0, 0, DateTimeKind.Utc), rolls, 7);
+        return state;
+    }
+
+    private static RestOutcome Long(CharacterSheet sheet, HeroState state, DndVersion edition, LongRestOptions? options = null) =>
+        RestRules.Long(sheet, state, Dice, edition, options ?? new LongRestOptions());
+
+    private static (HeroState Next, RolledHitDie? Roll, RestRefusal Refusal) Roll(
+        CharacterSheet sheet, HeroState state, DndVersion edition, int size, int face) =>
+        RestRules.RollHitDie(sheet, state, Dice, edition, size, face);
+
+    private static RestRefusal CanStart(RestKind kind, HeroState state, DndVersion edition) =>
+        RestRules.CanStart(kind, HeroStateRules.Read(Sheet(), state, Dice), edition);
+
+    [Theory]
+    [InlineData(RestKind.Long, Old, RestRefusal.NoHitPoints)]
+    [InlineData(RestKind.Short, Old, RestRefusal.None)]
+    [InlineData(RestKind.Long, New, RestRefusal.NoHitPoints)]
+    [InlineData(RestKind.Short, New, RestRefusal.NoHitPoints)]
+    public void At_0_hit_points_only_a_2014_short_rest_can_start(RestKind kind, DndVersion edition, RestRefusal refusal)
+    {
+        CanStart(kind, State(hp: 0), edition).Should().Be(refusal);
+        CanStart(kind, State(hp: 1), edition).Should().Be(RestRefusal.None);
+    }
+
+    [Theory]
+    [InlineData(RestKind.Long, Old)]
+    [InlineData(RestKind.Short, Old)]
+    [InlineData(RestKind.Long, New)]
+    [InlineData(RestKind.Short, New)]
+    public void Exhaustion_6_is_death_and_allows_no_rest(RestKind kind, DndVersion edition)
+    {
+        CanStart(kind, State(exhaustion: 6), edition).Should().Be(RestRefusal.Dead);
+    }
+
+    [Fact]
+    public void A_refused_long_rest_gives_nothing_and_leaves_the_state()
+    {
+        var state = State(hp: 0, temp: 3, spent: (10, 2));
+
+        var outcome = Long(Sheet(), state, Old);
+
+        outcome.Refusal.Should().Be(RestRefusal.NoHitPoints);
+        outcome.Gains.Nothing.Should().BeTrue();
+        outcome.Next.Should().BeEquivalentTo(state);
+        Long(Sheet(), State(exhaustion: 6), New).Refusal.Should().Be(RestRefusal.Dead);
+    }
+
+    [Theory]
+    [InlineData(Old, 14, 7, 9)]
+    [InlineData(New, 14, 7, 9)]
+    [InlineData(Old, 6, 1, 0)]
+    [InlineData(New, 6, 1, 1)]
+    [InlineData(Old, 6, 2, 0)]
+    [InlineData(New, 6, 2, 1)]
+    [InlineData(Old, 0, 4, 4)]
+    [InlineData(New, 0, 4, 4)]
+    public void A_hit_die_gives_the_roll_and_the_constitution_modifier(DndVersion edition, int con, int face, int gained)
+    {
+        var (next, roll, refusal) = Roll(Sheet(con: con), Open(State(hp: 21)), edition, 10, face);
+
+        refusal.Should().Be(RestRefusal.None);
+        roll.Should().Be(new RolledHitDie(10, face, gained));
+        next.CurrentHp.Should().Be(21 + gained);
+        next.SpentHitDice[10].Should().Be(1);
+        next.ShortRest!.Rolls.Should().Equal(roll);
+        next.ShortRest.LogEntryId.Should().Be(7);
+    }
+
+    [Fact]
+    public void A_roll_gains_at_most_what_is_missing_and_keeps_the_earlier_rolls()
+    {
+        var first = new RolledHitDie(10, 3, 5);
+
+        var (next, roll, _) = Roll(Sheet(), Open(State(hp: 40, spent: (10, 1)), first), Old, 10, 10);
+
+        roll!.Gained.Should().Be(4);
+        next.CurrentHp.Should().Be(44);
+        next.ShortRest!.Rolls.Should().Equal(first, roll);
+        next.SpentHitDice[10].Should().Be(2);
+    }
+
+    [Fact]
+    public void No_die_is_rolled_at_full_hit_points()
+    {
+        var (next, roll, refusal) = Roll(Sheet(), Open(State(hp: 44)), New, 10, 5);
+
+        refusal.Should().Be(RestRefusal.FullHp);
+        roll.Should().BeNull();
+        next.SpentHitDice.Should().BeEmpty();
+        next.ShortRest!.Rolls.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_die_needs_an_open_short_rest()
+    {
+        Roll(Sheet(), State(hp: 10), Old, 10, 5).Refusal.Should().Be(RestRefusal.NotOpen);
+    }
+
+    [Theory]
+    [InlineData(10)]
+    [InlineData(6)]
+    public void Without_a_die_of_the_size_left_the_hero_is_told_so_even_at_full_hit_points(int size)
+    {
+        // The second of two presses for the last die: the first may have filled the hit points.
+        Roll(Sheet(), Open(State(hp: 44, spent: (10, 5))), Old, size, 3).Refusal.Should().Be(RestRefusal.NoDiceLeft);
+    }
+
+    [Fact]
+    public void A_class_without_a_known_die_has_none_to_roll()
+    {
+        var sheet = Sheet(classes: [("Homebrew", 3)]);
+
+        Roll(sheet, Open(State(hp: 10)), Old, 8, 3).Refusal.Should().Be(RestRefusal.NoDiceLeft);
+    }
+
+    [Theory]
+    [InlineData(Old, RestRefusal.None)]
+    [InlineData(New, RestRefusal.NoHitPoints)]
+    public void A_hero_brought_to_0_during_the_rest_rolls_only_by_2014(DndVersion edition, RestRefusal refusal)
+    {
+        Roll(Sheet(), Open(State(hp: 0)), edition, 10, 5).Refusal.Should().Be(refusal);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(11)]
+    public void A_face_that_is_not_on_the_die_is_a_programming_error(int face)
+    {
+        var roll = () => Roll(Sheet(), Open(State(hp: 10)), Old, 10, face);
+
+        roll.Should().Throw<ArgumentOutOfRangeException>();
+    }
+
+    [Fact]
+    public void Finishing_a_short_rest_gives_the_warlock_slots_and_closes_it()
+    {
+        var sheet = Sheet(slots: Slots(4, 4), classes: [("Warlock", 3), ("Sorcerer", 3)]);
+        var state = Open(State(hp: 30, temp: 4, exhaustion: 2, spent: (8, 1)), new RolledHitDie(8, 5, 7), new RolledHitDie(6, 1, 2));
+        state.UsedPactSlots = 2;
+        state.UsedSlots[0] = 3;
+
+        var outcome = RestRules.FinishShort(sheet, state, Dice);
+
+        outcome.Refusal.Should().Be(RestRefusal.None);
+        outcome.Gains.Should().BeEquivalentTo(new RestGains(9, 0, [], 2, new Dictionary<int, int>(), 0));
+        outcome.Next.UsedPactSlots.Should().Be(0);
+        outcome.Next.ShortRest.Should().BeNull();
+        (outcome.Next.CurrentHp, outcome.Next.TempHp, outcome.Next.Exhaustion).Should().Be((30, 4, 2));
+        outcome.Next.UsedSlots[0].Should().Be(3);
+        outcome.Next.SpentHitDice[8].Should().Be(1);
+    }
+
+    [Fact]
+    public void Finishing_needs_an_open_rest_and_a_living_hero()
+    {
+        RestRules.FinishShort(Sheet(), State(), Dice).Refusal.Should().Be(RestRefusal.NotOpen);
+        RestRules.FinishShort(Sheet(), Open(State(exhaustion: 6)), Dice).Refusal.Should().Be(RestRefusal.Dead);
+    }
+
+    [Theory]
+    [InlineData(Old)]
+    [InlineData(New)]
+    public void A_long_rest_gives_back_hit_points_and_all_slots_and_ends_temporary_hit_points(DndVersion edition)
+    {
+        var sheet = Sheet(slots: Slots(4, 4), classes: [("Warlock", 3), ("Sorcerer", 3)]);
+        var state = State(hp: 20, temp: 6, exhaustion: 3);
+        state.UsedSlots[0] = 3;
+        state.UsedPactSlots = 1;
+
+        var outcome = Long(sheet, state, edition);
+
+        outcome.Refusal.Should().Be(RestRefusal.None);
+        outcome.Gains.Should().BeEquivalentTo(
+            new RestGains(24, 6, [new SlotsLeft(1, 3, 4)], 1, new Dictionary<int, int>(), 1));
+        (outcome.Next.CurrentHp, outcome.Next.TempHp, outcome.Next.Exhaustion).Should().Be((44, 0, 2));
+        outcome.Next.UsedSlots.Should().OnlyContain(u => u == 0);
+        outcome.Next.UsedPactSlots.Should().Be(0);
+    }
+
+    [Fact]
+    public void The_gains_of_a_long_rest_are_listed_before_anything_changes()
+    {
+        var state = State(hp: 34);
+        state.UsedSlots[0] = 2;
+
+        var outcome = Long(Sheet(slots: Slots(4), classes: [("Wizard", 5)]), state, New);
+
+        outcome.Gains.Hp.Should().Be(10);
+        outcome.Gains.Slots.Should().Equal(new SlotsLeft(1, 2, 4));
+        (state.CurrentHp, state.UsedSlots[0]).Should().Be((34, 2));
+    }
+
+    [Theory]
+    [InlineData(Old, 8, 6, 4, 2)]
+    [InlineData(New, 8, 6, 6, 0)]
+    [InlineData(Old, 1, 1, 1, 0)]
+    [InlineData(New, 1, 1, 1, 0)]
+    [InlineData(Old, 5, 4, 2, 2)]
+    [InlineData(Old, 8, 2, 2, 0)]
+    public void Hit_dice_come_back_by_half_in_2014_and_all_in_2024(DndVersion edition, int level, int spent, int back, int left)
+    {
+        var sheet = Sheet(classes: [("Fighter", level)]);
+        var state = State(spent: (10, spent));
+
+        RestRules.HitDiceBack(sheet, state, Dice, edition).Should().Be(back);
+        var outcome = Long(sheet, state, edition);
+
+        outcome.Gains.HitDice.Should().Equal(new Dictionary<int, int> { [10] = back });
+        outcome.Next.SpentHitDice.GetValueOrDefault(10).Should().Be(left);
+    }
+
+    [Fact]
+    public void The_2014_half_counts_levels_without_a_known_die_but_only_known_dice_come_back()
+    {
+        var sheet = Sheet(classes: [("Fighter", 4), ("Homebrew", 4)]);
+
+        RestRules.HitDiceBack(sheet, State(spent: (10, 4)), Dice, Old).Should().Be(4);
+        RestRules.HitDiceBack(Sheet(classes: [("Homebrew", 4)]), State(spent: (10, 4)), Dice, Old).Should().Be(0);
+    }
+
+    [Fact]
+    public void The_largest_dice_come_back_first_in_2014()
+    {
+        var outcome = Long(Sheet(classes: [("Wizard", 4), ("Fighter", 4)]), State(spent: [(10, 3), (6, 3)]), Old);
+
+        outcome.Gains.HitDice.Should().Equal(new Dictionary<int, int> { [10] = 3, [6] = 1 });
+        outcome.Next.SpentHitDice[10].Should().Be(0);
+        outcome.Next.SpentHitDice[6].Should().Be(2);
+    }
+
+    [Fact]
+    public void A_choice_of_the_same_number_of_dice_is_taken()
+    {
+        var options = new LongRestOptions(HitDice: new Dictionary<int, int> { [10] = 1, [6] = 3 });
+
+        var outcome = Long(Sheet(classes: [("Wizard", 4), ("Fighter", 4)]), State(spent: [(10, 3), (6, 3)]), Old, options);
+
+        outcome.Refusal.Should().Be(RestRefusal.None);
+        outcome.Gains.HitDice.Should().Equal(new Dictionary<int, int> { [10] = 1, [6] = 3 });
+        outcome.Next.SpentHitDice[10].Should().Be(2);
+        outcome.Next.SpentHitDice[6].Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(1, 2)] // too few
+    [InlineData(3, 2)] // too many
+    [InlineData(0, 4)] // more d6 than are spent
+    [InlineData(5, -1)] // a negative number
+    public void Any_other_choice_of_dice_is_refused(int tens, int sixes)
+    {
+        var state = State(hp: 10, spent: [(10, 3), (6, 3)]);
+        var options = new LongRestOptions(HitDice: new Dictionary<int, int> { [10] = tens, [6] = sixes });
+
+        var outcome = Long(Sheet(classes: [("Wizard", 4), ("Fighter", 4)]), state, Old, options);
+
+        outcome.Refusal.Should().Be(RestRefusal.WrongDice);
+        outcome.Next.Should().BeEquivalentTo(state);
+    }
+
+    [Fact]
+    public void A_die_the_hero_has_not_cannot_be_chosen()
+    {
+        var options = new LongRestOptions(HitDice: new Dictionary<int, int> { [12] = 1, [10] = 1 });
+
+        Long(Sheet(classes: [("Fighter", 4)]), State(spent: (10, 4)), Old, options).Refusal
+            .Should().Be(RestRefusal.WrongDice);
+    }
+
+    [Theory]
+    [InlineData(Old, true, 1)]
+    [InlineData(Old, false, 2)]
+    [InlineData(New, true, 1)]
+    [InlineData(New, false, 1)]
+    public void Exhaustion_goes_down_one_level_and_in_2014_only_with_food(DndVersion edition, bool ate, int after)
+    {
+        var outcome = Long(Sheet(), State(exhaustion: 2), edition, new LongRestOptions(ate));
+
+        outcome.Next.Exhaustion.Should().Be(after);
+        outcome.Gains.Exhaustion.Should().Be(2 - after);
+    }
+
+    [Fact]
+    public void A_long_rest_of_a_fresh_hero_gives_nothing()
+    {
+        var outcome = Long(Sheet(), State(), Old);
+
+        outcome.Refusal.Should().Be(RestRefusal.None);
+        outcome.Gains.Nothing.Should().BeTrue();
+    }
+
+    [Fact]
+    public void A_long_rest_closes_an_open_short_rest_whatever_was_rolled()
+    {
+        var state = Open(State(hp: 30, spent: (10, 2)), new RolledHitDie(10, 7, 9));
+
+        var outcome = Long(Sheet(), state, Old);
+
+        outcome.Refusal.Should().Be(RestRefusal.None);
+        outcome.Next.ShortRest.Should().BeNull();
+        outcome.Gains.Hp.Should().Be(14);
+    }
+
+    [Fact]
+    public void A_level_removed_during_a_rest_leaves_no_die_above_the_total_and_nothing_negative()
+    {
+        var sheet = Sheet(maxHp: 20, classes: [("Fighter", 2)]);
+        var state = Open(State(hp: 30, spent: (10, 4)), new RolledHitDie(10, 7, 9));
+
+        Roll(sheet, state, Old, 10, 5).Refusal.Should().Be(RestRefusal.NoDiceLeft);
+        RestRules.HitDiceBack(sheet, state, Dice, New).Should().Be(2);
+        var outcome = Long(sheet, state, Old);
+
+        outcome.Gains.Hp.Should().Be(0);
+        outcome.Gains.HitDice.Should().Equal(new Dictionary<int, int> { [10] = 1 });
+        outcome.Next.SpentHitDice[10].Should().Be(1);
+        outcome.Next.CurrentHp.Should().Be(20);
+        RestRules.FinishShort(sheet, state, Dice).Gains.PactSlots.Should().Be(0);
+    }
+
+    [Fact]
+    public void A_rest_never_changes_its_input()
+    {
+        static HeroState Before()
+        {
+            var state = Open(State(hp: 20, temp: 3, exhaustion: 1, spent: (10, 2)), new RolledHitDie(10, 2, 4));
+            state.UsedSlots[0] = 1;
+            state.UsedPactSlots = 1;
+            return state;
+        }
+
+        var sheet = Sheet(slots: Slots(4, 4), classes: [("Warlock", 3), ("Fighter", 3)]);
+        var state = Before();
+
+        Long(sheet, state, Old).Refusal.Should().Be(RestRefusal.None);
+        Roll(sheet, state, Old, 10, 5).Refusal.Should().Be(RestRefusal.None);
+        RestRules.FinishShort(sheet, state, Dice).Refusal.Should().Be(RestRefusal.None);
+
+        state.Should().BeEquivalentTo(Before());
+    }
+
+    [Fact]
+    public void A_step_of_the_now_panel_keeps_the_open_rest_and_the_last_long_rest()
+    {
+        var state = Open(State(hp: 20));
+        state.LastLongRestAt = new DateTime(2026, 12, 22, 0, 0, 0, DateTimeKind.Utc);
+
+        var (next, _) = HeroStateRules.Apply(Sheet(), state, new HeroStep.Damage(3), Dice);
+
+        next.ShortRest.Should().Be(state.ShortRest);
+        next.LastLongRestAt.Should().Be(state.LastLongRestAt);
+    }
+}

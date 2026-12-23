@@ -21,5 +21,10 @@ public sealed class HeroState
     public Dictionary<int, int> SpentHitDice { get; set; } = [];
 
     public int Exhaustion { get; set; }
+
+    /// <summary>The open short rest; null when there is none.</summary>
+    public OpenShortRest? ShortRest { get; set; }
+
+    public DateTime? LastLongRestAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 }

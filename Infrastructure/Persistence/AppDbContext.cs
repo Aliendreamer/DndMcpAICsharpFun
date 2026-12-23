@@ -238,6 +238,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.HasKey(s => s.HeroId);
             e.HasOne<Hero>().WithOne().HasForeignKey<HeroState>(s => s.HeroId).OnDelete(DeleteBehavior.Cascade);
             JsonColumn(e.Property(s => s.SpentHitDice), () => new Dictionary<int, int>());
+            // Not stored yet: the columns come with the HeroRests migration.
+            e.Ignore(s => s.ShortRest);
+            e.Ignore(s => s.LastLongRestAt);
             e.ToTable(t =>
             {
                 t.HasCheckConstraint("CK_HeroStates_NotNegative",
