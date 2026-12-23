@@ -300,3 +300,12 @@ github.com/safety-orange/Imports-for-MPMB-s-Character-Sheet (JS; both PHBs witho
 licence stated) and (d) github.com/morepurplemorebetter/MPMBs-Character-Record-Sheet (JS, free-rules part; GPL-3.0). From (b), (c)
 and (d) take only facts such as numbers, checked against our own books, never their text or code; read the files as data, never run
 them.
+50. A SESSION FROM ITS STORY (owner, 2026-12-23: "if text is given with rounds story our model should be able to reproduce campaign
+session, we will expect tags like fight round history rolls some template and we … should be able to create the objects"). The owner
+confirmed the idea ("yes you got the idea"); not started, no spec yet, suggested after the rests (47). Idea: paste a text on the
+Sessions tab; tags such as #session, #history, #fight, #fighters, #round, #roll, #note are read by plain code, a story without tags is
+first turned into the template by the model (GPU); a preview marks what is unclear and can be corrected; Save creates everything in
+one go or nothing. Suggested rules: Owner and Co-DMs only; notes private to whoever pastes; a pasted fight is a record and never
+changes a hero's state; a pasted roll is marked "typed in"; names are matched to the campaign's heroes and our monsters, an unknown
+one is asked, never guessed. Found 2026-12-23: sessions, history, notes and rolls have tables; a finished fight keeps only a summary
+(name, number of rounds, fighters), so what happened in each round is new data; fights on the Game table could then keep it too.
