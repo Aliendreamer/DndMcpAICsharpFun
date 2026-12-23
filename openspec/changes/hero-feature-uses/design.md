@@ -21,14 +21,16 @@
 
 ## The 15 no source has
 
-Read in our books; every rule is there.
+No source has a use count for these that the comparison could read by name. The rule of each is in our books, and each was found online too
+(2026-12-23): eleven in the texts of the sources above or in a class guide, four on other pages (D&D Beyond, Wargamer, a copy of the 2014 text). The
+check corrected one: Phantasmal Creatures counts per spell.
 
 | Feature | Edition | Rule | Handling |
 | --- | --- | --- | --- |
 | Sorcery Points | 2014 | all back on a long rest | counter, maximum from the class table |
 | Dread Ambusher | 2024 | Wisdom modifier times (at least once), long rest | counter |
 | Signature Spells | 2024 | each of the two spells once, short or long rest | a counter per spell |
-| Phantasmal Creatures | 2024 | once without a slot for either spell, long rest | one counter |
+| Phantasmal Creatures | 2024 | each of the two spells once without a slot, long rest | a counter per spell |
 | Master Transmuter | 2014 | the stone can't be remade before a long rest | one use, long rest |
 | Font of Inspiration | 2014, 2024 | Bardic Inspiration also comes back on a short rest | changes that counter (2 of the 15) |
 | Improved Warding Flare | 2024 | Warding Flare also comes back on a short rest | changes that counter |
