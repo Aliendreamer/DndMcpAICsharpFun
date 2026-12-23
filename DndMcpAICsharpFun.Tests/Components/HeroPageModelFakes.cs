@@ -184,7 +184,7 @@ internal sealed class FakeHeroPageSource : IHeroPageSource
     public Task<HeroStepResult> Step { get; set; } = Task.FromResult(new HeroStepResult(null, StepRefusal.None));
     public List<(long HeroId, HeroStep Step)> Steps { get; } = [];
 
-    public Task<HeroNowRead?> NowAsync(long heroId, CancellationToken ct)
+    public Task<HeroNowRead?> NowAsync(long heroId, long userId, CancellationToken ct)
     {
         NowReads++;
         return Nows.GetValueOrDefault(heroId) ?? Task.FromResult<HeroNowRead?>(null);

@@ -52,6 +52,31 @@ public sealed class FightService(
         return reply.State is { } state ? PlayerFightViews.For(state, new FightCaller(userId, info.Role)) : null;
     }
 
+    /// <summary>
+    /// The hit points of the heroes in the running fight, by hero id; empty when none runs. The DM gets every hero, anyone
+    /// else those whose numbers their own view of the fight shows.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<long, FightHp>> HeroHpAsync(long campaignId, long userId)
+    {
+        var info = await LiveAsync(campaignId, userId);
+        if (info is null) return FightHeroHp.None;
+
+        var reply = await AskAsync<FightReply>(new GetFight(campaignId));
+        if (reply.State is not { } state) return FightHeroHp.None;
+
+        var shown = IsDm(info.Role)
+            ? state.Fighters.Select(f => f.Id).ToHashSet()
+            : PlayerFightViews.For(state, new FightCaller(userId, info.Role)).Fighters
+                .Where(f => f.CurrentHp is not null).Select(f => f.Id).ToHashSet();
+        var hp = new Dictionary<long, FightHp>();
+        foreach (var f in state.Fighters)
+        {
+            if (f.HeroId is { } hero && shown.Contains(f.Id)) hp[hero] = new FightHp(f.CurrentHp, f.MaxHp);
+        }
+
+        return hp;
+    }
+
     public async Task<FightRefusal> SendAsync(long campaignId, long userId, FightCommand command)
     {
         if (session.IsReadOnly) return FightRefusal.LookOnly;

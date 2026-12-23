@@ -123,7 +123,7 @@ public sealed class HeroPageModelNowTests
     [InlineData(StepRefusal.NothingLeft, "None left.")]
     [InlineData(StepRefusal.AlreadyFull, "Nothing to give back.")]
     [InlineData(StepRefusal.InvalidAmount, "Enter a number from 1 to 9999.")]
-    [InlineData(StepRefusal.InFight, "In a fight: hit points are changed on the Game table.")]
+    [InlineData(StepRefusal.InFight, "In a fight: HP changes on the Game table.")]
     [InlineData(StepRefusal.NotAllowed, "You can't change this hero.")]
     public async Task Each_refusal_has_its_sentence(StepRefusal refusal, string text)
     {

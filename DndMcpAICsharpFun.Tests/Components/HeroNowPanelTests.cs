@@ -29,11 +29,11 @@ public sealed class HeroNowPanelTests : IAsyncDisposable
         exhaustion);
 
     private async Task<(IRenderedComponent<HeroNowPanel> Cut, HeroPageModel Model)> RenderAsync(
-        HeroNow? now = null, long reader = Owner, bool inFight = false)
+        HeroNow? now = null, long reader = Owner, bool inFight = false, bool hpFromFight = false)
     {
         _source.Access = AccessFor(reader);
         _source.Reads[HeroId] = Task.FromResult<HeroRead?>(Read(HeroId, Owner, AccessFor(reader)));
-        _source.Nows[HeroId] = Task.FromResult<HeroNowRead?>(new HeroNowRead(now ?? Full(), inFight, CampaignId));
+        _source.Nows[HeroId] = Task.FromResult<HeroNowRead?>(new HeroNowRead(now ?? Full(), inFight, CampaignId, hpFromFight));
         var model = new HeroPageModel(_source, new FakeHeroPagePanels(), reader, new ListLogger());
         await model.OpenAsync(HeroId, Ct);
         return (_ctx.Render<HeroNowPanel>(p => p.Add(c => c.Model, model)), model);
@@ -163,14 +163,22 @@ public sealed class HeroNowPanelTests : IAsyncDisposable
     [Fact]
     public async Task In_a_fight_the_hit_points_are_locked_and_the_rest_stays()
     {
-        var (cut, _) = await RenderAsync(inFight: true);
+        var (cut, _) = await RenderAsync(inFight: true, hpFromFight: true);
 
-        cut.Markup.Should().Contain("In a fight: hit points are changed on the Game table.");
+        cut.Markup.Should().Contain("In a fight: HP changes on the Game table.");
         cut.Find($"a[href='/campaigns/{CampaignId}/table']").TextContent.Should().Be("Open the Game table");
         cut.FindAll("input").Should().BeEmpty();
         cut.FindAll("button").Should().NotContain(b => b.TextContent.Trim() == "Damage");
         cut.FindAll("button[aria-label^='Level 1 slot']").Should().HaveCount(4);
         cut.FindAll("button[aria-label='Raise exhaustion']").Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Hit_points_from_before_the_fight_are_named_as_such()
+    {
+        var (cut, _) = await RenderAsync(inFight: true);
+
+        cut.Markup.Should().Contain("In a fight: this is the HP from before it. HP changes on the Game table.");
     }
 
     [Fact]

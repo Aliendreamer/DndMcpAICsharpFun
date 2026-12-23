@@ -58,6 +58,7 @@ internal static class AkkaExtensions
         services.AddSingleton<ITableNotifier, TableNotifier>();
         // The one door pages use; it lives here because it needs the table actors registered above.
         services.AddSingleton<FightService>();
+        services.AddSingleton<IFightHeroHp, FightHeroHp>();
         services.AddSingleton<RollService>();
         // After the actor system's own hosted service, so its tables exist; it does not hold the start.
         services.AddHostedService<FightJournalCleanup>();

@@ -5,6 +5,7 @@ using DndMcpAICsharpFun.Features.Campaigns.Access;
 using DndMcpAICsharpFun.Features.Campaigns.Members;
 using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.CharacterAdvice;
+using DndMcpAICsharpFun.Features.Combat.Live;
 using DndMcpAICsharpFun.Features.Equipment;
 using DndMcpAICsharpFun.Features.LevelUp;
 using DndMcpAICsharpFun.Features.PopularBuilds;
@@ -57,8 +58,8 @@ public interface IHeroPageSource
 
     // ----- the current state
 
-    /// <summary>The hero's hit points, slots, Hit Dice and exhaustion. Null: hidden or gone.</summary>
-    Task<HeroNowRead?> NowAsync(long heroId, CancellationToken ct);
+    /// <summary>The hero's hit points (the fight's own while it is in one), slots, Hit Dice and exhaustion. Null: hidden or gone.</summary>
+    Task<HeroNowRead?> NowAsync(long heroId, long userId, CancellationToken ct);
     Task<HeroStepResult> StepAsync(long heroId, HeroStep step, CancellationToken ct);
 }
 
@@ -66,9 +67,17 @@ public sealed class HeroPageSource(
     HeroRepository heroes, CampaignRepository campaigns, CampaignAccess access, CampaignMemberService members,
     BastionService bastions, BuildFollowService builds, ISpellInfoService spells, IClassDataSource classData,
     LevelUpEngine engine, HeroLevelUpService levelUps, IEquipmentCatalog equipment, ILanguageCatalog languages,
-    BuildCritiqueService critiques, HeroStateRepository states, ILogger<HeroPageSource> log) : IHeroPageSource
+    BuildCritiqueService critiques, HeroStateRepository states, IFightHeroHp fightHp, ILogger<HeroPageSource> log) : IHeroPageSource
 {
-    public Task<HeroNowRead?> NowAsync(long heroId, CancellationToken ct) => states.ReadAsync(heroId, ct);
+    public async Task<HeroNowRead?> NowAsync(long heroId, long userId, CancellationToken ct)
+    {
+        var read = await states.ReadAsync(heroId, ct);
+        if (read is not { InFight: true, CampaignId: { } campaignId }) return read;
+
+        return (await fightHp.ReadAsync(campaignId, userId)).TryGetValue(heroId, out var hp)
+            ? read with { Now = read.Now with { CurrentHp = hp.Current, MaxHp = hp.Max }, HpFromFight = true }
+            : read;
+    }
 
     public Task<HeroStepResult> StepAsync(long heroId, HeroStep step, CancellationToken ct) =>
         states.StepAsync(heroId, step, ct);

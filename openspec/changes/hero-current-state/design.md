@@ -16,7 +16,9 @@
 7. **Who changes it**: the hero's owner, and the Owner and Co-DMs of the hero's live campaign for every hero in it. *Why DMs too:* they already set every
    hero's HP at the end of a fight, and a party rest needs it. Everyone who can read the hero's sheet can read the state.
 8. **During a fight the hero is in**, the fight holds the hit points. The panel then shows them locked, with a link to the Game table. Slots, Hit Dice
-   and exhaustion stay usable.
+   and exhaustion stay usable. The numbers shown are the fight's own, read through `FightService.HeroHpAsync` (`IFightHeroHp`), which hides from players
+   what their view of the fight hides. *Why:* the owner's rule (2026-12-23) that the hero page in the campaign has to be correct; the row follows only at
+   the end of the fight.
 9. **A new maximum**: a hero that had all its hit points keeps all of them when a practice hero's maximum changes, or when it had no maximum before.
    Otherwise the current hit points stay. **Old versions** keep the hit points they were saved with, but show only the maximum. A new version still writes the current HP, so older exports
    keep their format.

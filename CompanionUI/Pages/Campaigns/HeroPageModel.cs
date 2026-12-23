@@ -160,7 +160,7 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
         var failed = false;
         try
         {
-            read = await source.NowAsync(heroId, ct);
+            read = await source.NowAsync(heroId, userId, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

@@ -64,6 +64,8 @@ public sealed class LiveReloadPlanTests
         CampaignPagePlan.For(Of(CampaignPart.Notes)).Should()
             .Be(new CampaignPagePlan(false, false, false, false, true, false, Journal: true));
         CampaignPagePlan.For(Of(CampaignPart.Bastions)).Should().Be(new CampaignPagePlan(false, false, false, false, false, true));
+        CampaignPagePlan.For(Of(CampaignPart.Combat)).Should()
+            .Be(new CampaignPagePlan(false, false, false, true, false, false, Journal: true), "the hero cards show the fight's hit points");
         CampaignPagePlan.For(Of(CampaignPart.Maps)).Should().Be(default(CampaignPagePlan));
     }
 

@@ -26,7 +26,7 @@
         @if (read.InFight)
         {
             <p class="muted">
-                @HeroNowPanelRules.InFightText
+                @(read.HpFromFight ? HeroNowPanelRules.InFightText : HeroNowPanelRules.InFightOldHpText)
                 @if (Model.GameTableHref is { } table)
                 {
                     <a href="@table">@HeroNowPanelRules.GameTableText</a>
@@ -88,8 +88,8 @@
             </div>
         }
         <div class="now-row now-exhaustion">
+            <b class="now-label">Exhaustion</b>
             <span class="now-group">
-                <b class="now-label">Exhaustion</b>
                 <span class="data">@now.Exhaustion</span>
                 @if (can)
                 {
@@ -118,7 +118,7 @@
 
     // One dot a slot, the ones left first: filled and hollow differ in shape, not only in colour.
     private RenderFragment Dots(SlotsLeft slot, string kind, HeroStep spend, HeroStep restore, bool can, bool busy) => @<span class="now-group">
-        <span class="now-level">@slot.SlotLevel</span>
+        <span class="now-level">Lv @slot.SlotLevel</span>
         @{ var label = $"Level {slot.SlotLevel} {kind}, {slot.Left} of {slot.Total} left"; }
         @if (can)
         {

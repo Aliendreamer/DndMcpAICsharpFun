@@ -7,12 +7,14 @@
 @using DndMcpAICsharpFun.CompanionUI.Live
 @using DndMcpAICsharpFun.Domain
 @using DndMcpAICsharpFun.Features.Campaigns
+@using DndMcpAICsharpFun.Features.Combat.Live
 @using DndMcpAICsharpFun.Features.Lore
 @using DndMcpAICsharpFun.Features.Retrieval
 @attribute [Authorize]
 @implements IDisposable
 @inject CampaignRepository CampaignRepo
 @inject HeroRepository HeroRepo
+@inject IFightHeroHp FightHp
 @inject NoteRepository NoteRepo
 @inject DndMcpAICsharpFun.Features.Campaigns.Access.CampaignAccess Access
 @inject DndMcpAICsharpFun.Features.Campaigns.Members.CampaignMemberService MemberSvc
@@ -116,7 +118,7 @@ else
                         <span class="entity-card-line">@HeroSummary.ClassLine(sheet)</span>
                         @if (sheet is { MaxHitPoints: > 0 })
                         {
-                            <span class="entity-card-stats">HP @HeroSummary.CurrentHp(hero) / @sheet.MaxHitPoints · AC @sheet.ArmorClass</span>
+                            <span class="entity-card-stats">HP @HeroCardHp.Text(hero, _fightHp) · AC @sheet.ArmorClass</span>
                         }
                     </a>
                 }
@@ -454,6 +456,7 @@ else
     private string _inviteEmail = "";
     private CampaignRole _inviteRole = CampaignRole.Player;
     private List<Hero> _heroes = [];
+    private IReadOnlyDictionary<long, FightHp> _fightHp = FightHeroHp.None;
     private long _userId;
     private DndVersion _edition;
     private HashSet<string> _bookKeys = [];
@@ -551,7 +554,8 @@ else
     {
         var ticket = _heroReads.Begin();
         var heroes = await HeroRepo.GetByCampaignAsync(Id, _userId);
-        if (_heroReads.Accept(ticket)) _heroes = heroes;
+        var fightHp = heroes.Count == 0 ? FightHeroHp.None : await FightHp.ReadAsync(Id, _userId);
+        if (_heroReads.Accept(ticket)) (_heroes, _fightHp) = (heroes, fightHp);
     }
 
     // The note being edited stays in the list even when it was deleted in another tab: the form stays and saving says so.

@@ -22,7 +22,8 @@ public readonly record struct CampaignPagePlan(
         CampaignPart.History => new(false, false, false, false, false, false, true, Journal: true),
         // Linking and deleting a session change what history entries and notes say about theirs.
         CampaignPart.Sessions => new(false, false, false, false, true, false, true, true, true),
-        CampaignPart.Log or CampaignPart.Rolls or CampaignPart.Encounters or CampaignPart.Combat =>
+        CampaignPart.Combat => new(false, false, false, true, false, false, Journal: true), // the hero cards show the fight's hit points
+        CampaignPart.Log or CampaignPart.Rolls or CampaignPart.Encounters =>
             new(false, false, false, false, false, false, Journal: true),
         _ => default,
     };

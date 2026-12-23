@@ -25,6 +25,7 @@ public sealed class HeroesPageTests(PostgresFixture pg) : IAsyncLifetime
 
     private readonly BunitContext _ctx = new();
     private HeroRepository _heroes = null!;
+    private readonly FakeFightHp _fightHp = new();
 
     public async ValueTask InitializeAsync()
     {
@@ -64,6 +65,7 @@ public sealed class HeroesPageTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(builds);
         _ctx.Services.AddSingleton(new BuildFollowService(heroes, builds));
         _ctx.Services.AddSingleton(new HeroTransferService(heroes));
+        _ctx.Services.AddSingleton<DndMcpAICsharpFun.Features.Combat.Live.IFightHeroHp>(_fightHp);
         var cut = _ctx.Render<Heroes>();
         cut.WaitForAssertion(() => cut.Find(".heroes-page"), TimeSpan.FromSeconds(10));
         return cut;
@@ -90,6 +92,8 @@ public sealed class HeroesPageTests(PostgresFixture pg) : IAsyncLifetime
         cut.Find("button.hero-export").Click();
 
         var export = await new HeroTransferService(_heroes).ExportAsync(me, mine);
+        cut.WaitForAssertion(
+            () => _ctx.JSInterop.Invocations.Should().ContainSingle(i => i.Identifier == Heroes.DownloadFunction), TimeSpan.FromSeconds(10));
         var call = _ctx.JSInterop.Invocations.Single(i => i.Identifier == Heroes.DownloadFunction);
         call.Arguments[0].Should().Be("aria-the-bold.hero.json");
         call.Arguments[1].Should().Be(export!.Json);

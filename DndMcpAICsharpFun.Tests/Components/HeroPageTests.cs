@@ -45,6 +45,7 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
     private readonly IEntityRetrievalService _retrieval = Substitute.For<IEntityRetrievalService>(); // the build review
     private GatedDbFactory _db = null!; // the page's hero reads and writes
     private readonly SourceLog _sourceLog = new();
+    private readonly FakeFightHp _fightHp = new();
 
     private sealed class SourceLog : ILogger<HeroPageSource>
     {
@@ -115,6 +116,7 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(pg.Session);
         _ctx.Services.AddSingleton(new HeroSummaryService(new PopularBuildRepository(db), data));
         _ctx.Services.AddSingleton(new DndMcpAICsharpFun.Features.Campaigns.State.HeroStateRepository(db, data, TimeProvider.System));
+        _ctx.Services.AddSingleton<DndMcpAICsharpFun.Features.Combat.Live.IFightHeroHp>(_fightHp);
         _ctx.Services.AddScoped<IHeroPageSource, HeroPageSource>();
         _ctx.Services.AddSingleton<ILogger<HeroPageSource>>(_sourceLog);
         var query = edit ? "?edit=true" : "";
@@ -176,6 +178,36 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
         await using var db = pg.NewContext();
         (await db.HeroStates.SingleAsync(s => s.HeroId == hero, Ct)).UsedSlots[0].Should().Be(1);
         (await db.HeroSnapshots.CountAsync(s => s.HeroId == hero, Ct)).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task In_a_fight_the_panel_shows_the_hit_points_of_the_fight_and_follows_them()
+    {
+        var (c, hero) = await SeedCasterAsync();
+        await using (var seed = pg.NewContext())
+        {
+            var fight = seed.Combats.Add(new global::DndMcpAICsharpFun.Features.Combat.Combat
+            {
+                UserId = OwnerId, CampaignId = c, Name = "Fight", Edition = DndVersion.Edition2014,
+                Status = DndMcpAICsharpFun.Features.Combat.CombatStatus.Active, CreatedAt = DateTime.UtcNow,
+            }).Entity;
+            await seed.SaveChangesAsync(Ct);
+            seed.Combatants.Add(new DndMcpAICsharpFun.Features.Combat.Combatant
+            {
+                CombatId = fight.Id, HeroId = hero, Name = "Mira", IsPlayer = true, MaxHp = 30, CurrentHp = 12,
+            });
+            await seed.SaveChangesAsync(Ct);
+        }
+        _fightHp.Hp[hero] = new(12, 30);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render(c, hero, OwnerId);
+        cut.WaitForAssertion(() => cut.Find(".now-hp").TextContent.Should().Contain("12 / 30"), Wait);
+
+        _fightHp.Hp[hero] = new(4, 28);
+        await LiveAsync(cut, CampaignPart.Combat);
+
+        cut.WaitForAssertion(() => cut.Find(".now-hp").TextContent.Should().Contain("4 / 28"), Wait);
+        cut.Find(".now-panel").TextContent.Should().Contain("In a fight: HP changes on the Game table.");
     }
 
     [Fact]

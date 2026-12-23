@@ -14,6 +14,7 @@ using DndMcpAICsharpFun.Features.Campaigns.Members;
 using DndMcpAICsharpFun.Features.Campaigns.Sessions;
 using DndMcpAICsharpFun.Features.Chat;
 using DndMcpAICsharpFun.Features.Combat;
+using DndMcpAICsharpFun.Features.Combat.Live;
 using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.Encounters;
 using DndMcpAICsharpFun.Features.Maps;
@@ -50,6 +51,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
     private readonly FusionCache _cache = new(new FusionCacheOptions());
     private readonly Combat.Live.RecordingAnnouncer _live = new();
     private FightHarness? _fight;
+    private readonly FakeFightHp _fightHp = new();
 
     private GatedDbFactory _db = null!; // what the campaign pages read and write through
     private GatedDbFactory _sessionDb = null!; // the sessions alone, to hold back or break them
@@ -84,6 +86,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         var heroes = new HeroRepository(db, TimeProvider.System, pg.Gate);
         _ctx.Services.AddSingleton(campaigns);
         _ctx.Services.AddSingleton(heroes);
+        _ctx.Services.AddSingleton<IFightHeroHp>(_fightHp);
         _ctx.Services.AddSingleton(new NoteRepository(db, TimeProvider.System));
         _ctx.Services.AddSingleton(new HistoryRepository(db, TimeProvider.System, _live));
         _ctx.Services.AddSingleton(new SessionRepository(_sessionDb, TimeProvider.System, pg.Gate, _live));
@@ -116,6 +119,25 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         var cut = _ctx.Render<CampaignDetail>(p => p.Add(c => c.Id, campaign));
         cut.WaitForAssertion(() => cut.Find(".campaign-detail"), TimeSpan.FromSeconds(10));
         return cut;
+    }
+
+    [Fact]
+    public async Task A_hero_card_follows_the_hit_points_of_the_running_fight()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        var sheet = ComponentWorld.PlainSheet();
+        (sheet.MaxHitPoints, sheet.CurrentHitPoints) = (30, 30);
+        var hero = await ComponentWorld.HeroAsync(pg, c, PlayerId, "Mira", sheet);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = RenderDetail(c, OwnerId);
+        cut.WaitForAssertion(() => cut.Find(".entity-card-stats").TextContent.Should().Contain("HP 30 / 30"), TimeSpan.FromSeconds(10));
+
+        _fightHp.Hp[hero] = new FightHp(18, 30);
+        var live = cut.FindComponent<DndMcpAICsharpFun.CompanionUI.Components.LiveUpdates>().Instance;
+        await cut.InvokeAsync(() => live.OnChanged.InvokeAsync(
+            new DndMcpAICsharpFun.CompanionUI.Live.LiveChange(DndMcpAICsharpFun.Features.Live.CampaignPart.Combat, null)));
+
+        cut.WaitForAssertion(() => cut.Find(".entity-card-stats").TextContent.Should().Contain("HP 18 / 30"), TimeSpan.FromSeconds(10));
     }
 
     [Theory]

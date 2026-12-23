@@ -6,7 +6,9 @@ namespace DndMcpAICsharpFun.CompanionUI.Live;
 public static class HeroNowPanelRules
 {
     public const string Title = "Now";
-    public const string InFightText = "In a fight: hit points are changed on the Game table.";
+    public const string InFightText = "In a fight: HP changes on the Game table.";
+    /// <summary>When the fight's own numbers can't be had: it did not answer, or the DM hid the hero.</summary>
+    public const string InFightOldHpText = "In a fight: this is the HP from before it. HP changes on the Game table.";
     public const string GameTableText = "Open the Game table";
     public const string UnreadText = "The hit points and slots couldn't be read.";
     public const string FailedText = "That couldn't be saved. Try again.";

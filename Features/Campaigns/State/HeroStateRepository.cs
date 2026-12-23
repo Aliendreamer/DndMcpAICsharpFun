@@ -8,8 +8,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DndMcpAICsharpFun.Features.Campaigns.State;
 
-/// <summary>A hero's state as read; <see cref="CampaignId"/> is null for a practice hero.</summary>
-public sealed record HeroNowRead(HeroNow Now, bool InFight, long? CampaignId);
+/// <summary>
+/// A hero's state as read; <see cref="CampaignId"/> is null for a practice hero. In a fight the stored hit points are those
+/// from before it; <see cref="HpFromFight"/> says that the ones here are the fight's own.
+/// </summary>
+public sealed record HeroNowRead(HeroNow Now, bool InFight, long? CampaignId, bool HpFromFight = false);
 
 /// <summary>The outcome of a step. <see cref="Now"/> is null only when the change is not allowed.</summary>
 public sealed record HeroStepResult(HeroNow? Now, StepRefusal Refusal);

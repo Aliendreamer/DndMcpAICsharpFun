@@ -8,8 +8,11 @@
 @using Microsoft.JSInterop
 @using DndMcpAICsharpFun.Features.Campaigns
 @attribute [Authorize]
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Features.Combat.Live
 @using DndMcpAICsharpFun.Features.PopularBuilds
 @inject HeroRepository HeroRepo
+@inject IFightHeroHp FightHp
 @inject PopularBuildRepository BuildRepo
 @inject BuildFollowService BuildFollow
 @inject HeroTransferService Transfer
@@ -56,7 +59,7 @@
                             <span class="entity-card-line">@HeroSummary.ClassLine(sheet)</span>
                             @if (sheet is { MaxHitPoints: > 0 })
                             {
-                                <span class="entity-card-stats">HP @HeroSummary.CurrentHp(h.Hero) / @sheet.MaxHitPoints · AC @sheet.ArmorClass</span>
+                                <span class="entity-card-stats">HP @HeroCardHp.Text(h.Hero, _fightHp) · AC @sheet.ArmorClass</span>
                             }
                             <span class="entity-card-meta">Practice · @(h.Hero.PracticeEdition is { } ed ? BuildEdition.Text(ed) : "")</span>
                             @if (MarkerFor(h) is { } marker)
@@ -85,7 +88,7 @@
                             <span class="entity-card-line">@HeroSummary.ClassLine(sheet)</span>
                             @if (sheet is { MaxHitPoints: > 0 })
                             {
-                                <span class="entity-card-stats">HP @HeroSummary.CurrentHp(h.Hero) / @sheet.MaxHitPoints · AC @sheet.ArmorClass</span>
+                                <span class="entity-card-stats">HP @HeroCardHp.Text(h.Hero, _fightHp) · AC @sheet.ArmorClass</span>
                             }
                             <span class="entity-card-meta">@h.CampaignName</span>
                             @if (MarkerFor(h) is { } marker)
@@ -111,6 +114,7 @@
     public const string ImportReadError = "The file could not be read.";
 
     private List<HeroWithCampaign>? _heroes;
+    private IReadOnlyDictionary<long, FightHp> _fightHp = FightHeroHp.None;
     private long _userId;
     private string? _importError;
     private Dictionary<int, PopularBuild> _builds = [];
@@ -129,7 +133,12 @@
         var heroes = await HeroRepo.GetAllByUserAsync(_userId);
         var ids = heroes.Where(h => h.Hero.BuildId is not null).Select(h => h.Hero.BuildId!.Value).Distinct().ToList();
         _builds = ids.Count == 0 ? new Dictionary<int, PopularBuild>() : new Dictionary<int, PopularBuild>(await BuildRepo.GetManyAsync(ids));
-        _heroes = heroes;
+        Dictionary<long, FightHp> fightHp = [];
+        foreach (var campaignId in heroes.Select(h => h.Hero.CampaignId).OfType<long>().Distinct())
+        {
+            foreach (var (heroId, hp) in await FightHp.ReadAsync(campaignId, _userId)) fightHp[heroId] = hp;
+        }
+        (_heroes, _fightHp) = (heroes, fightHp);
     }
 
     private async Task ExportAsync(long heroId)

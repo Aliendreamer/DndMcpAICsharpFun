@@ -230,6 +230,48 @@ public sealed class FightServiceTests(PostgresFixture pg) : IAsyncLifetime
         view.Fighters.Single(f => f.Id == orc).Concentration.Should().BeNull();
     }
 
+    // The hero page and the hero cards show the fight's hit points; the hero's own row follows only at the end.
+    [Fact]
+    public async Task Heroes_hit_points_come_from_the_fight_and_a_hidden_hero_only_to_the_DM()
+    {
+        var campaign = await CampaignAsync();
+        await using var fight = await FightHarness.StartAsync(pg, campaign);
+        var miraHero = await fight.HeroAsync("Mira", 30, 30);
+        var tobHero = await fight.HeroAsync("Tob", 20, 20);
+        await fight.StartFightAsync();
+        await fight.AskAsync<FightReply>(new AddParty(campaign, FightHarness.Dm));
+        await fight.AskAsync<FightReply>(new AddFighter(campaign, FightHarness.Dm, "Orc", 15, false, null, false));
+        var state = await fight.FightAsync();
+        await fight.DoAsync(FightHarness.Dm, new AdjustHp(Named(state, "Mira").Id, -12));
+        await fight.DoAsync(FightHarness.Dm, new SetHidden(Named(state, "Tob").Id, true));
+
+        using (fight.AsUser(CampaignAccessWorld.OwnerId))
+        {
+            (await fight.Service.HeroHpAsync(campaign, CampaignAccessWorld.OwnerId)).Should().BeEquivalentTo(
+                new Dictionary<long, FightHp> { [miraHero] = new(18, 30), [tobHero] = new(20, 20) });
+        }
+        using (fight.AsUser(CampaignAccessWorld.PlayerId))
+        {
+            (await fight.Service.HeroHpAsync(campaign, CampaignAccessWorld.PlayerId)).Should().BeEquivalentTo(
+                new Dictionary<long, FightHp> { [miraHero] = new(18, 30) });
+        }
+        using (fight.AsUser(CampaignAccessWorld.StrangerId))
+        {
+            (await fight.Service.HeroHpAsync(campaign, CampaignAccessWorld.StrangerId)).Should().BeEmpty();
+        }
+    }
+
+    [Fact]
+    public async Task Without_a_fight_no_hero_has_fight_hit_points()
+    {
+        var campaign = await CampaignAsync();
+        await using var fight = await FightHarness.StartAsync(pg, campaign);
+        await fight.HeroAsync("Mira", 30, 30);
+        using var _ = fight.AsUser(CampaignAccessWorld.OwnerId);
+
+        (await fight.Service.HeroHpAsync(campaign, CampaignAccessWorld.OwnerId)).Should().BeEmpty();
+    }
+
     [Fact]
     public async Task A_player_made_viewer_is_refused_at_once()
     {
