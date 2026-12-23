@@ -265,3 +265,12 @@ CR band, the server dice (`CryptoRandomSource`), magic item entities for the rol
 the saved encounter (keep the reward with it), the advisor pattern (model may theme it, code rolls). The Magic
 Items by Rarity book (22) is text only and badly read (columns merged, every chunk titled "Common Items Uncommon
 Items"); the 5etools tables make it unnecessary for this.
+47. SHORT AND LONG REST (owner, 2026-12-23: "put on the roadmap short long rest we dont handle this"). Not started, not
+brainstormed; before or after 1.0.0 is the owner's call. Found 2026-12-23, what exists: the hero sheet has
+`CurrentHitPoints` (changed by hand in the hero editor or by the HP review when a fight ends) and `UsedSpellSlots` (shown
+as left/total on the hero page, but nothing in the app changes it). Missing: any rest action, spent Hit Dice, temporary HP,
+exhaustion on the sheet, and how often a feature was used (Second Wind, Rage, Channel Divinity …). To decide or watch:
+warlock pact slots share the one `SpellSlots` array with normal slots, but come back on a short rest; the 2014 and 2024 rest
+rules differ (rule entries `phb14.rule.short-rest`/`long-rest`, `phb24.rule.short-rest`/`long-rest`); which features come
+back on which rest is mostly rules text, so check 5etools for structured data and never guess; who may rest whom (player
+their own hero, DM the party); a rest during a running fight; a rest as an entry in the session journal.
