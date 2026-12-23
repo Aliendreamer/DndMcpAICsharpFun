@@ -70,6 +70,92 @@ public sealed class RlsNonSuperuserOwnerTests(PostgresFixture pg) : IAsyncLifeti
             .AddInterceptors(new DbSessionInterceptor(session)).Options);
 
     [Fact]
+    public async Task The_open_session_is_found_under_forced_row_security_for_every_writer()
+    {
+        var session = new DbSessionContext(NullLogger<DbSessionContext>.Instance);
+        long campaign, open;
+        using (session.EnterSystemMode("test-seed"))
+        {
+            await using var seed = AppContext(session);
+            foreach (var id in new long[] { 1, 2 })
+                seed.Users.Add(new DndMcpAICsharpFun.Domain.User(id, $"user{id}")
+                {
+                    KeycloakSubject = $"sub-{id}", Email = $"user{id}@example.com", CreatedAt = DateTimeOffset.UtcNow,
+                });
+            await seed.SaveChangesAsync(Ct);
+            await seed.Database.ExecuteSqlAsync($"""
+                INSERT INTO "Campaigns" ("UserId","Name","Description","CreatedAt","Edition","AllowedBookKeys","UsesBastions","IsPublic")
+                VALUES (1,'Mine','',now(),0,'[]',false,false)
+                """, Ct);
+            campaign = await seed.Campaigns.Select(c => c.Id).SingleAsync(Ct);
+            await seed.Database.ExecuteSqlAsync($"""
+                INSERT INTO "CampaignMembers" ("CampaignId","UserId","Role","Status","InvitedAt","RespondedAt")
+                VALUES ({campaign},1,'Owner','Accepted',now(),now()), ({campaign},2,'Player','Accepted',now(),now())
+                """, Ct);
+            await seed.Database.ExecuteSqlAsync($"""
+                INSERT INTO "CampaignSessions" ("CampaignId","Title","StartedAt","CreatedAt","UpdatedAt")
+                VALUES ({campaign},'',now(),now(),now())
+                """, Ct);
+            open = await seed.CampaignSessions.Select(s => s.Id).SingleAsync(Ct);
+        }
+
+        // A player's roll and note, a DM's history entry.
+        using (session.RunAsUser(2))
+        {
+            await using var db = AppContext(session);
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO "CampaignLogEntries" ("CampaignId","UserId","Kind","Hidden","CreatedAt","PayloadJson")
+                VALUES ({campaign},2,'Roll',false,now(),'player')
+                """, Ct);
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO "Notes" ("UserId","CampaignId","Title","Content","CreatedAt","UpdatedAt")
+                VALUES (2,{campaign},'mine','x',now(),now())
+                """, Ct);
+        }
+
+        using (session.RunAsUser(1))
+        {
+            await using var db = AppContext(session);
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO "CampaignHistoryEntries"
+                    ("CampaignId","Title","SessionDate","Body","CreatedByUserId","CreatedAt","UpdatedAt")
+                VALUES ({campaign},'t',current_date,'',1,now(),now())
+                """, Ct);
+            (await db.Database.SqlQuery<DateTime?>($"SELECT app_session_last_activity({campaign}, {open}) AS \"Value\"")
+                .SingleAsync(Ct)).Should().NotBeNull();
+        }
+
+        // A system-mode roll, through the app's login and through the owner's.
+        using (session.EnterSystemMode("test"))
+        {
+            await using var db = AppContext(session);
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO "CampaignLogEntries" ("CampaignId","UserId","Kind","Hidden","CreatedAt","PayloadJson")
+                VALUES ({campaign},2,'Roll',false,now(),'system')
+                """, Ct);
+        }
+
+        await using (var owner = OwnerContext())
+        {
+            await owner.Database.OpenConnectionAsync(Ct);
+            await owner.Database.ExecuteSqlRawAsync("SELECT set_config('app.mode', 'system', false)", Ct);
+            await owner.Database.ExecuteSqlAsync($"""
+                INSERT INTO "CampaignLogEntries" ("CampaignId","UserId","Kind","Hidden","CreatedAt","PayloadJson")
+                VALUES ({campaign},2,'Roll',false,now(),'owner')
+                """, Ct);
+        }
+
+        using (session.EnterSystemMode("test-read"))
+        {
+            await using var db = AppContext(session);
+            (await db.CampaignLogEntries.Select(e => e.SessionId).ToListAsync(Ct))
+                .Should().Equal(open, open, open);
+            (await db.Notes.Select(n => n.SessionId).SingleAsync(Ct)).Should().Be(open);
+            (await db.CampaignHistoryEntries.Select(e => e.SessionId).SingleAsync(Ct)).Should().Be(open);
+        }
+    }
+
+    [Fact]
     public async Task Helpers_work_and_the_owner_is_bound_by_the_policies()
     {
         var session = new DbSessionContext(NullLogger<DbSessionContext>.Instance);
