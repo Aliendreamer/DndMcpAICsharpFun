@@ -67,12 +67,13 @@ public partial class _20261223195455_HeroStates : Migration
             "FROM public.\"Heroes\" h") + ";");
         migrationBuilder.Sql("SELECT set_config('app.mode', '', true);");
 
-        // Heroes from now on: the row comes with the first version. SECURITY DEFINER, so whoever saved it may.
+        // Heroes from now on: the row comes with the first version. SECURITY DEFINER, so whoever saved it may. No foreign key
+        // ties a version to its hero, so one without a hero is left alone.
         migrationBuilder.Sql($"""
             CREATE FUNCTION app_hero_state_create() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
             SET search_path = public, pg_temp AS $fn$
             BEGIN
-                {InsertState("NEW.\"HeroId\"", SheetHp("NEW.\"CharacterJson\""), "")}
+                {InsertState("h.\"Id\"", SheetHp("NEW.\"CharacterJson\""), "FROM public.\"Heroes\" h WHERE h.\"Id\" = NEW.\"HeroId\"")}
                 ON CONFLICT ("HeroId") DO NOTHING;
                 RETURN NULL;
             END
