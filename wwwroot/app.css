@@ -1086,7 +1086,8 @@ svg.icon { width: 1.25em; height: 1.25em; flex: 0 0 auto; }
     transition: filter .12s ease;
 }
 
-.btn-primary:hover { filter: brightness(1.1); }
+.btn-primary:hover:not(:disabled) { filter: brightness(1.1); }
+.btn-primary:disabled { opacity: .55; cursor: default; box-shadow: none; }
 
 .btn-danger {
     background: transparent;
