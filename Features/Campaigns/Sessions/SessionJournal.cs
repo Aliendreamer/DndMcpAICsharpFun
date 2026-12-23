@@ -1,0 +1,70 @@
+using DndMcpAICsharpFun.CompanionUI.Live;
+using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Infrastructure.Persistence;
+
+using Microsoft.EntityFrameworkCore;
+
+namespace DndMcpAICsharpFun.Features.Campaigns.Sessions;
+
+/// <summary>What a row of the journal is; rows of the same moment are ordered in this order.</summary>
+public enum JournalKind { History, Note, Encounter, Fight, Roll, SavedEncounterRating }
+
+/// <summary>
+/// One row of a session's journal. <paramref name="Id"/> is the id of the original (for an encounter, the campaign's
+/// copy) and <paramref name="At"/> when it was made (for an encounter, when it was put into the session).
+/// </summary>
+public sealed record JournalItem(JournalKind Kind, long Id, DateTime At, string Title, string? Detail);
+
+/// <summary>
+/// What happened in a session, in order. Every source is read as the caller, so each keeps its own rule, and nothing
+/// says how much the caller cannot see.
+/// </summary>
+public sealed class SessionJournal(IDbContextFactory<AppDbContext> dbf, CampaignAccess access)
+{
+    /// <summary>Null when the session is gone or the caller may not read it.</summary>
+    public async Task<IReadOnlyList<JournalItem>?> ReadAsync(long userId, long campaignId, long sessionId, CancellationToken ct)
+    {
+        if (await access.ForAsync(campaignId, userId, ct) is not { CanSee: true } info) return null;
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        if (!await db.CampaignSessions.AnyAsync(s => s.Id == sessionId && s.CampaignId == campaignId, ct)) return null;
+
+        var history = await db.CampaignHistoryEntries.AsNoTracking()
+            .Where(e => e.CampaignId == campaignId && e.SessionId == sessionId)
+            .Select(e => new JournalItem(JournalKind.History, e.Id, e.CreatedAt, e.Title, null))
+            .ToListAsync(ct);
+        var notes = await db.Notes.AsNoTracking()
+            .Where(n => n.CampaignId == campaignId && n.SessionId == sessionId && n.UserId == userId)
+            .Select(n => new JournalItem(JournalKind.Note, n.Id, n.CreatedAt, n.Title, null))
+            .ToListAsync(ct);
+        var encounters = await (
+            from link in db.CampaignSessionEncounters.AsNoTracking()
+            join copy in db.CampaignEncounters.AsNoTracking() on link.CampaignEncounterId equals copy.Id
+            where link.CampaignId == campaignId && link.SessionId == sessionId
+            select new { copy.Id, link.AddedAt, copy.Name, copy.Rated, copy.Monsters }).ToListAsync(ct);
+        var seesHidden = CampaignPermissions.CanReadLogEntry(info.Viewer, hidden: true);
+        var log = await db.CampaignLogEntries.AsNoTracking()
+            .Where(e => e.CampaignId == campaignId && e.SessionId == sessionId && (seesHidden || !e.Hidden))
+            .ToListAsync(ct);
+
+        return history
+            .Concat(notes)
+            .Concat(encounters.Select(e => new JournalItem(
+                JournalKind.Encounter, e.Id, e.AddedAt, e.Name, EncounterLibraryRules.Summary(e.Rated, e.Monsters))))
+            .Concat(log.Select(FromLog).OfType<JournalItem>())
+            .OrderBy(i => i.At).ThenBy(i => i.Kind).ThenBy(i => i.Id)
+            .ToList();
+    }
+
+    private static JournalItem? FromLog(CampaignLogEntry e)
+    {
+        if (CampaignLogTexts.Read(e) is not { } text) return null;
+        var kind = e.Kind switch
+        {
+            CampaignLogKind.Combat => JournalKind.Fight,
+            CampaignLogKind.Roll => JournalKind.Roll,
+            _ => JournalKind.SavedEncounterRating,
+        };
+        return new JournalItem(kind, e.Id, e.CreatedAt, text.Title, text.Detail);
+    }
+}
