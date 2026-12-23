@@ -217,35 +217,6 @@ condition on each combatant carries its own independent count.
 - **WHEN** a combatant record stored in the previous conditions format (no durations) is read back
 - **THEN** its conditions SHALL be present as indefinite (no rounds-remaining), unchanged in membership
 
-### Requirement: DM-approval-gated HP write-back on combat end
-
-Ending a combat SHALL open a review of each player combatant's proposed post-fight HP, editable by
-the DM, and SHALL NOT write to any hero sheet until the DM approves. On approval, for each player
-combatant that has a `HeroId`, the system SHALL append a new `HeroSnapshot` that clones the hero's
-latest sheet with `CurrentHitPoints` set to the approved value; prior snapshots SHALL be preserved.
-The combat SHALL then be marked `Ended`. Cancelling the review SHALL leave the combat active and
-write nothing. When no combatant is linked to a hero, the review SHALL only ask whether to end the fight.
-
-#### Scenario: Ending a fight without heroes
-
-- **WHEN** the DM presses "End fight" and no combatant has a `HeroId`
-- **THEN** the page SHALL ask "End this fight?" with "End fight" and "Cancel", and show no HP review
-
-#### Scenario: Approving write-back appends a new snapshot per linked hero
-
-- **WHEN** the DM approves the end-combat review
-- **THEN** each player combatant with a `HeroId` SHALL get a new `HeroSnapshot` with the approved `CurrentHitPoints`, prior snapshots SHALL remain, and the combat SHALL be `Ended`
-
-#### Scenario: Cancelling writes nothing and keeps the combat active
-
-- **WHEN** the DM cancels the end-combat review
-- **THEN** no hero snapshot SHALL be written and the combat SHALL remain `Active`
-
-#### Scenario: A player combatant without a linked hero does not write back
-
-- **WHEN** the end-combat review is approved and a player combatant has no `HeroId`
-- **THEN** no snapshot SHALL be written for that combatant
-
 ### Requirement: Per-campaign play page hosts the table-play tools
 
 The system SHALL provide an authorized play page at `/campaigns/{id}/table` that resolves the
@@ -297,14 +268,40 @@ copies already in the fight, and SHALL carry their stat block's armor class when
 Ending a fight SHALL save the HP the Owner or Co-DM approved onto every hero in it, other players' heroes included. The
 save SHALL go through the database function `app_save_fight_hp`, which SHALL refuse callers other than the campaign's
 Owner or Co-DM, ended fights, archived campaigns and heroes no longer in the campaign, and SHALL change only the hero's
-current hit points in a new snapshot. A hero whose HP could not be saved SHALL be named on the page.
+current hit points. A hero whose HP could not be saved SHALL be named on the page.
 
 #### Scenario: The DM ends a fight with another player's hero in it
 
 - **WHEN** the Owner or a Co-DM approves 3 HP for a player's hero and ends the fight
-- **THEN** the hero's latest snapshot SHALL have 3 current hit points and be otherwise unchanged
+- **THEN** the hero SHALL have 3 current hit points and be otherwise unchanged
 
 #### Scenario: Others cannot set a hero's fight HP
 
 - **WHEN** a Player, a Viewer or a non-member calls the save for a combatant
-- **THEN** it SHALL be refused and no snapshot SHALL be added
+- **THEN** it SHALL be refused and nothing SHALL change
+
+### Requirement: The DM approves the hit points at the end of a fight
+
+Ending a combat SHALL open a review of each hero's hit points, editable by the DM, and SHALL write nothing until the DM approves. Approval SHALL set the
+current hit points of each hero in the fight, SHALL NOT add a `HeroSnapshot`, and SHALL mark the combat `Ended`. Without a hero in the fight, the review
+SHALL only ask whether to end it.
+
+#### Scenario: Ending a fight without heroes
+
+- **WHEN** the DM presses "End fight" and no combatant has a `HeroId`
+- **THEN** the page SHALL ask "End this fight?" with "End fight" and "Cancel", and show no HP review
+
+#### Scenario: Approving saves the hit points
+
+- **WHEN** the DM approves the end-combat review
+- **THEN** each hero in the fight SHALL have the approved hit points, no hero SHALL have a new version, and the combat SHALL be `Ended`
+
+#### Scenario: Cancelling writes nothing and keeps the combat active
+
+- **WHEN** the DM cancels the end-combat review
+- **THEN** no hero SHALL be changed and the combat SHALL remain `Active`
+
+#### Scenario: A player combatant without a linked hero does not write back
+
+- **WHEN** the end-combat review is approved and a player combatant has no `HeroId`
+- **THEN** nothing SHALL be saved for that combatant

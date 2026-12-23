@@ -1,0 +1,100 @@
+# hero-current-state Specification
+
+## Purpose
+TBD - created by archiving change hero-current-state. Update Purpose after archive.
+
+## Requirements
+
+### Requirement: A hero has a current state apart from the sheet
+
+Each hero SHALL have current hit points, temporary hit points, used spell slots, used warlock slots, spent Hit Dice per die size and an exhaustion level
+from 0 to 6. Changing them SHALL NOT add a version of the hero. No value SHALL go below zero or above what the sheet allows.
+
+#### Scenario: Spending a slot
+
+- **WHEN** a Wizard with three level 1 slots spends one
+- **THEN** the page shows two left, and the hero's history has no new version
+
+#### Scenario: Two presses at once
+
+- **WHEN** two people spend the last level 3 slot at the same moment
+- **THEN** one succeeds and the other is told that none is left
+
+#### Scenario: Heroes from before
+
+- **WHEN** a hero saved before this change with 12 of 30 hit points is opened
+- **THEN** it has 12 hit points and nothing else spent
+
+### Requirement: Warlock slots are counted on their own
+
+A hero with Warlock levels SHALL show the slots of Pact Magic apart from the slots of other classes.
+
+#### Scenario: Warlock and Sorcerer
+
+- **WHEN** a hero is Warlock 3 and Sorcerer 3
+- **THEN** the panel shows two level 2 warlock slots, and four level 1 and two level 2 normal slots
+
+### Requirement: Temporary hit points take damage first
+
+Damage SHALL reduce temporary hit points before hit points. New temporary hit points SHALL replace the old only when they are higher. Healing SHALL NOT
+change temporary hit points.
+
+#### Scenario: Damage with temporary hit points
+
+- **WHEN** a hero with 20 hit points and 5 temporary takes 8 damage
+- **THEN** it has 17 hit points and none temporary
+
+#### Scenario: A smaller amount is offered
+
+- **WHEN** a hero with 8 temporary hit points gets 5
+- **THEN** it still has 8
+
+### Requirement: Hit Dice come from the hero's classes
+
+A hero SHALL have one Hit Die per level, of the size its class gives. A class whose die is not in the books SHALL show "Hit Die unknown" and SHALL NOT be
+given a guessed size.
+
+#### Scenario: Two classes
+
+- **WHEN** a hero is Fighter 3 and Wizard 2
+- **THEN** the panel shows three d10 and two d6
+
+### Requirement: Only the owner and the DMs change a hero's state
+
+The hero's owner, and the Owner and Co-DMs of its live campaign, SHALL be able to change the state. Everyone who can read the sheet SHALL be able to read
+it. The database SHALL enforce both.
+
+#### Scenario: Another player
+
+- **WHEN** a Player tries to change another member's hero
+- **THEN** it is refused and nothing changes
+
+#### Scenario: Seen at once
+
+- **WHEN** the DM heals a hero while its owner has the page open
+- **THEN** the owner sees the new hit points without a reload
+
+#### Scenario: Looking as another user
+
+- **WHEN** an admin viewing as a user presses a slot
+- **THEN** nothing changes and the look-only notice is shown
+
+### Requirement: A running fight holds the hit points
+
+While a hero is in a running fight, its hit points SHALL be changed only there. The panel and the hero cards SHALL show the fight's hit points as they are
+now, and the panel SHALL say so and link to the Game table. When the fight's numbers can't be had, the panel SHALL say that the hit points are from before it.
+
+#### Scenario: Hero in a fight
+
+- **WHEN** the owner opens the hero page during the fight
+- **THEN** hit points are locked with a link to the Game table, and slots can still be spent
+
+#### Scenario: The hero is hit while its page is open
+
+- **WHEN** a hero with 40 hit points takes 15 damage in the fight
+- **THEN** its open page and its card on the Party tab show 25 without a reload
+
+#### Scenario: The DM hid the hero in the fight
+
+- **WHEN** a player opens the page of a hero the DM hid in the fight
+- **THEN** the panel shows the hit points from before the fight and says so
