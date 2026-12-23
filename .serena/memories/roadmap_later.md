@@ -265,8 +265,11 @@ CR band, the server dice (`CryptoRandomSource`), magic item entities for the rol
 the saved encounter (keep the reward with it), the advisor pattern (model may theme it, code rolls). The Magic
 Items by Rarity book (22) is text only and badly read (columns merged, every chunk titled "Common Items Uncommon
 Items"); the 5etools tables make it unnecessary for this.
-47. SHORT AND LONG REST (owner, 2026-12-23: "put on the roadmap short long rest we dont handle this"). Not started, not
-brainstormed; before or after 1.0.0 is the owner's call. Found 2026-12-23, what exists: the hero sheet has
+47. SHORT AND LONG REST (owner, 2026-12-23: "put on the roadmap short long rest we dont handle this"). OWNER 2026-12-23:
+build it BEFORE 1.0.0 (the release is postponed for it), as several specs ("multispec big change"), and cover how rests affect
+heroes. Not started. Every save of a hero adds a `HeroSnapshots` row, so spending a slot must not go through a snapshot.
+Use counts as data: 5etools `class/foundry.json` has them for at most a quarter of the PHB/XPHB features that name a rest
+(2014 classes: 1 of 27); class table columns give Rages, Ki/Focus, Sorcery Points, Channel Divinity. Found 2026-12-23, what exists: the hero sheet has
 `CurrentHitPoints` (changed by hand in the hero editor or by the HP review when a fight ends) and `UsedSpellSlots` (shown
 as left/total on the hero page, but nothing in the app changes it). Missing: any rest action, spent Hit Dice, temporary HP,
 exhaustion on the sheet, and how often a feature was used (Second Wind, Rage, Channel Divinity …). To decide or watch:
