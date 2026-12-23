@@ -40,6 +40,7 @@ public sealed partial class FightActor : ReceivePersistentActor
     private FightState? _state;
     private bool _rowDirty;
     private bool _reconcilePending;
+    private bool _tellAfterSync;
     private bool _ended;
     private ICancelable? _syncTimer;
     private ICancelable? _deleteTimer;
@@ -250,6 +251,9 @@ public sealed partial class FightActor : ReceivePersistentActor
             Sender.Tell(new FightReply(FightRefusal.None, _state));
             return;
         }
+        // A hero's page asks the tables whether the hero is in the fight, so it is told again once the row is gone.
+        if (change.Removed is { } removed && _state.Fighters.Any(f => f.HeroId is not null && removed.Contains(f.Id)))
+            _tellAfterSync = true;
         Store(change, Sender);
     }
 
@@ -307,6 +311,11 @@ public sealed partial class FightActor : ReceivePersistentActor
             await _svc.Combats.SyncFightAsync(_state, _dirty.ToArray(), _cts.Token);
             _dirty.Clear();
             _rowDirty = false;
+            if (_tellAfterSync)
+            {
+                _tellAfterSync = false;
+                _svc.Live.CampaignChanged(_campaignId, CampaignPart.Combat);
+            }
             return true;
         }
         catch (Exception ex) when (!_cts.IsCancellationRequested)

@@ -135,6 +135,25 @@ public sealed class FightActorTests(PostgresFixture pg) : IAsyncLifetime
         again.State!.Fighters.Select(f => f.Name).Should().Equal("Mira");
     }
 
+    // An open hero page asks the tables whether the hero is still in the fight, and they follow a moment later.
+    [Fact]
+    public async Task Removing_a_hero_is_announced_again_once_its_row_is_gone()
+    {
+        await using var fight = await FightHarness.StartAsync(pg, _campaign);
+        await fight.HeroAsync("Mira", 30, 30);
+        var combatId = (await fight.StartFightAsync()).State!.CombatId;
+        var mira = Named((await fight.AskAsync<FightReply>(new AddParty(_campaign, FightHarness.Dm))).State!, "Mira");
+        await Wait.UntilAsync(async () => (await fight.RowsAsync(combatId)).Count == 1, "the hero's row");
+        fight.Announcer.Clear();
+
+        await fight.DoAsync(FightHarness.Dm, new RemoveFighter(mira.Id));
+
+        await Wait.UntilAsync(
+            () => Task.FromResult(fight.Announcer.Items.Count(i => i.Part == CampaignPart.Combat) == 2),
+            "the announcement after the row is gone");
+        (await fight.RowsAsync(combatId)).Should().BeEmpty();
+    }
+
     [Fact]
     public async Task A_player_cannot_start_add_or_end()
     {
