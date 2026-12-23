@@ -113,7 +113,6 @@ public sealed class RestRepository(
 
     // ---- the party ----
 
-    /// <summary>A long rest, at once, for those of the campaign's <paramref name="heroIds"/> who may take one.</summary>
     /// <summary>Every hero of the campaign the user sees, each as <see cref="ReadAsync"/> with the first choices reads
     /// it, in one query per kind of row.</summary>
     public async Task<IReadOnlyList<PartyRestRead>> PartyReadAsync(long campaignId, CancellationToken ct)
