@@ -1,7 +1,7 @@
 # map-library Specification
 
 ## Purpose
-TBD - created by archiving change map-library. Update Purpose after archive.
+Every user's own collection of maps, uploaded or drawn, which campaigns link to.
 
 ## Requirements
 

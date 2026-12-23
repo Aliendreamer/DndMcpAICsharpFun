@@ -1,7 +1,7 @@
 # campaign-maps Specification
 
 ## Purpose
-TBD - created by archiving change campaign-maps. Update Purpose after archive.
+The maps linked to a campaign: who adds and removes them, what players and viewers see, and the one map on the Game table.
 
 ## Requirements
 

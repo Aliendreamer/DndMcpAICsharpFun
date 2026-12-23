@@ -1,7 +1,7 @@
 # map-generation Specification
 
 ## Purpose
-TBD - created by archiving change campaign-maps. Update Purpose after archive.
+Drawing a map from a description on the user's Maps page, sharing one graphics card with the chat model, and keeping the result only on request.
 
 ## Requirements
 
