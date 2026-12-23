@@ -200,8 +200,40 @@ public partial class _20261223001215_CampaignSessions : Migration
             USING ({Sys} OR ({dmLive}));
             """);
 
-        // A row added without a session gets the open one, whoever adds it. A definer function, so that the look-up
-        // works under forced row-level security; the key lock keeps the session from being deleted before the insert.
+        // The last thing that happened in a session before its first quiet of 12 hours (SessionRepository.QuietTime):
+        // what comes after such a quiet, such as a fight begun a week later or an entry linked by hand, does not count.
+        // It checks no role and runs as its caller, and only the two functions below may call it.
+        migrationBuilder.Sql("""
+            CREATE FUNCTION app_session_activity(cid bigint, sid bigint) RETURNS timestamptz LANGUAGE sql STABLE
+            SET search_path = public, pg_temp AS $fn$
+                WITH s AS (
+                    SELECT "StartedAt" AS began FROM public."CampaignSessions" WHERE "Id" = sid AND "CampaignId" = cid
+                ), seen(at) AS (
+                    SELECT began FROM s
+                    UNION ALL SELECT l."CreatedAt" FROM public."CampaignLogEntries" l
+                      WHERE l."CampaignId" = cid AND l."SessionId" = sid
+                    UNION ALL SELECT h."CreatedAt" FROM public."CampaignHistoryEntries" h
+                      WHERE h."CampaignId" = cid AND h."SessionId" = sid
+                    UNION ALL SELECT n."CreatedAt" FROM public."Notes" n
+                      WHERE n."CampaignId" = cid AND n."SessionId" = sid
+                    UNION ALL SELECT t.at FROM public."Combats" c
+                      CROSS JOIN LATERAL (VALUES (c."CreatedAt"), (c."EndedAt")) t(at)
+                      WHERE c."CampaignId" = cid
+                    UNION ALL SELECT e."AddedAt" FROM public."CampaignSessionEncounters" e
+                      WHERE e."CampaignId" = cid AND e."SessionId" = sid
+                ), steps AS (
+                    SELECT seen.at, seen.at - lag(seen.at) OVER (ORDER BY seen.at) AS gap
+                      FROM seen, s WHERE seen.at >= s.began
+                )
+                SELECT max(at) FROM steps
+                 WHERE at < COALESCE((SELECT min(at) FROM steps WHERE gap >= interval '12 hours'), 'infinity')
+            $fn$;
+            """);
+        migrationBuilder.Sql("REVOKE ALL ON FUNCTION app_session_activity(bigint, bigint) FROM PUBLIC, dnd_app;");
+
+        // A row added without a session gets the open one, whoever adds it, unless that session was forgotten: quiet
+        // for 12 hours at the row's own time. A definer function, so that the look-up works under forced row-level
+        // security; the key lock keeps the session from being deleted before the insert.
         migrationBuilder.Sql("""
             CREATE FUNCTION app_fill_session() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
             SET search_path = public, pg_temp AS $fn$
@@ -209,6 +241,7 @@ public partial class _20261223001215_CampaignSessions : Migration
                 IF NEW."SessionId" IS NULL THEN
                     SELECT s."Id" INTO NEW."SessionId" FROM public."CampaignSessions" s
                      WHERE s."CampaignId" = NEW."CampaignId" AND s."EndedAt" IS NULL
+                       AND NEW."CreatedAt" - public.app_session_activity(s."CampaignId", s."Id") < interval '12 hours'
                        FOR KEY SHARE;
                 END IF;
                 RETURN NEW;
@@ -222,27 +255,13 @@ public partial class _20261223001215_CampaignSessions : Migration
                 FOR EACH ROW EXECUTE FUNCTION app_fill_session();
                 """);
 
-        // When a session last saw something: its Owner and Co-DMs get the time only, never the rows (another user's note
-        // counts too). Null for anyone else.
+        // The same for the Owner and Co-DMs, who get the time only, never the rows (another user's note counts too).
+        // Null for anyone else.
         migrationBuilder.Sql("""
             CREATE FUNCTION app_session_last_activity(cid bigint, sid bigint) RETURNS timestamptz LANGUAGE sql STABLE
             SECURITY DEFINER SET search_path = public, pg_temp AS $fn$
-                SELECT GREATEST(
-                    s."StartedAt",
-                    (SELECT max(l."CreatedAt") FROM public."CampaignLogEntries" l
-                      WHERE l."CampaignId" = cid AND l."SessionId" = sid),
-                    (SELECT max(h."CreatedAt") FROM public."CampaignHistoryEntries" h
-                      WHERE h."CampaignId" = cid AND h."SessionId" = sid),
-                    (SELECT max(n."CreatedAt") FROM public."Notes" n
-                      WHERE n."CampaignId" = cid AND n."SessionId" = sid),
-                    (SELECT max(t.at) FROM public."Combats" c
-                      CROSS JOIN LATERAL (VALUES (c."CreatedAt"), (c."EndedAt")) t(at)
-                      WHERE c."CampaignId" = cid AND t.at >= s."StartedAt"),
-                    (SELECT max(e."AddedAt") FROM public."CampaignSessionEncounters" e
-                      WHERE e."CampaignId" = cid AND e."SessionId" = sid))
-                  FROM public."CampaignSessions" s
-                 WHERE s."Id" = sid AND s."CampaignId" = cid
-                   AND (app_is_system() OR app_campaign_role(cid) IN ('Owner','CoDm'))
+                SELECT public.app_session_activity(cid, sid)
+                 WHERE app_is_system() OR app_campaign_role(cid) IN ('Owner','CoDm')
             $fn$;
             """);
         migrationBuilder.Sql("REVOKE ALL ON FUNCTION app_session_last_activity(bigint, bigint) FROM PUBLIC;");
@@ -260,6 +279,7 @@ public partial class _20261223001215_CampaignSessions : Migration
 
         migrationBuilder.Sql("DROP FUNCTION app_fill_session();");
         migrationBuilder.Sql("DROP FUNCTION app_session_last_activity(bigint, bigint);");
+        migrationBuilder.Sql("DROP FUNCTION app_session_activity(bigint, bigint);");
 
         migrationBuilder.DropTable(
             name: "CampaignSessionEncounters");

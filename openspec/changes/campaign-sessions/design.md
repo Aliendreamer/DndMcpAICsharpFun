@@ -20,7 +20,8 @@
 6. **"Run session"** starts or continues a session only for the Owner and Co-DMs; for everyone else it opens the Game table as today. A session that was
    opened by mistake can be deleted.
 7. **A forgotten "End session":** after 12 hours without a log entry, a fight that began or ended, or an encounter added to it, the next "Run session" ends the old session at its last entry and
-   starts a new one.
+   starts a new one. Its last entry is the last one before the first quiet of 12 hours:
+   what comes after (a fight begun without "Run session", a link made by hand) does not count.
 8. **Existing data:** history, notes and log entries from before stay without a session and can be linked by hand.
 
 ## Risks

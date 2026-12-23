@@ -257,6 +257,85 @@ public sealed class SessionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         (await PageAsync(c)).Sessions[1].EndedAt.Should().Be(first.StartedAt);
     }
 
+    /// <summary>The trigger's own 12 hours, held against <see cref="SessionRepository.QuietTime"/> to the second.</summary>
+    [Theory]
+    [InlineData(-1, true)]
+    [InlineData(0, false)]
+    public async Task A_row_is_linked_only_while_the_open_session_is_not_quiet(int secondsFromQuietTime, bool linked)
+    {
+        var c = await _w.CampaignAsync();
+        var open = await _w.RunAsync(c);
+        _w.Clock.Advance(SessionRepository.QuietTime + TimeSpan.FromSeconds(secondsFromQuietTime));
+
+        var roll = await _w.RollAsync(c);
+        var history = await _w.HistoryAsync(c);
+        var note = await _w.NoteAsync(c);
+
+        var expected = linked ? open.Id : (long?)null;
+        (await SessionOfLogAsync(roll)).Should().Be(expected);
+        (await SessionOfHistoryAsync(history)).Should().Be(expected);
+        (await SessionOfNoteAsync(note)).Should().Be(expected);
+    }
+
+    [Fact]
+    public async Task A_roll_a_day_later_does_not_wake_a_forgotten_session()
+    {
+        var c = await _w.CampaignAsync();
+        var first = await _w.RunAsync(c);
+        _w.Clock.Advance(TimeSpan.FromHours(1));
+        await _w.RollAsync(c);
+        var last = _w.Now;
+        _w.Clock.Advance(TimeSpan.FromHours(13));
+
+        var late = await _w.RollAsync(c);
+        var second = await _w.RunAsync(c);
+
+        (await SessionOfLogAsync(late)).Should().BeNull();
+        second.Id.Should().NotBe(first.Id);
+        (await PageAsync(c)).Sessions[1].EndedAt.Should().Be(last);
+    }
+
+    /// <summary>A fight begun on the table, and a row put into the session by hand, come after the quiet too.</summary>
+    [Fact]
+    public async Task Nothing_after_the_quiet_wakes_a_forgotten_session()
+    {
+        var c = await _w.CampaignAsync();
+        var first = await _w.RunAsync(c);
+        var encounter = await _w.EncounterAsync(c);
+        var entry = await _w.HistoryAsync(c);
+        var last = _w.Now;
+        _w.Clock.Advance(TimeSpan.FromHours(13));
+
+        await _w.FightAsync(c, _w.Now);
+        (await DmAsync(s => s.LinkEncounterAsync(c, encounter, first.Id, Ct))).Should().BeTrue();
+        var late = await _w.HistoryAsync(c);
+        (await DmAsync(s => s.LinkHistoryAsync(c, late, first.Id, Ct))).Should().BeTrue();
+        var roll = await _w.RollAsync(c);
+        var second = await _w.RunAsync(c);
+
+        (await SessionOfHistoryAsync(entry)).Should().Be(first.Id);
+        (await SessionOfLogAsync(roll)).Should().BeNull();
+        second.Id.Should().NotBe(first.Id);
+        (await PageAsync(c)).Sessions[1].EndedAt.Should().Be(last);
+    }
+
+    [Fact]
+    public async Task The_app_cannot_ask_for_a_sessions_activity_past_the_role_check()
+    {
+        var c = await _w.CampaignAsync();
+        var open = await _w.RunAsync(c);
+
+        var ask = () => _w.AsAsync(OwnerId, async () =>
+        {
+            await using var db = new TestDb(pg).CreateDbContext();
+            return await db.Database
+                .SqlQuery<DateTime?>($"SELECT app_session_activity({c}, {open.Id}) AS \"Value\"")
+                .SingleAsync(Ct);
+        });
+
+        (await ask.Should().ThrowAsync<PostgresException>()).Which.SqlState.Should().Be("42501");
+    }
+
     // ---- past sessions, names, numbers ----
 
     [Fact]
