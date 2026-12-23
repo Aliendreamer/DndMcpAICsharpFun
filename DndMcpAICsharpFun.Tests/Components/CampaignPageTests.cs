@@ -518,6 +518,41 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         (await SessionsAsync()).Should().Be(0);
     }
 
+    [Fact]
+    public async Task A_note_goes_into_the_open_session_unless_none_is_picked_and_can_be_moved()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await SeedOwnerAccountAsync();
+        var session = await RunSessionAsync(c);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = OpenAddNote(c, OwnerId, "Linked");
+        string Picked() => cut.Find(".session-select select").GetAttribute("value") ?? "";
+        async Task<long?> SessionOfAsync(string title)
+        {
+            await using var db = pg.NewContext();
+            return (await db.Notes.SingleAsync(n => n.Title == title, Ct)).SessionId;
+        }
+
+        Picked().Should().Be($"{session.Id}");
+        Press(cut, "Save");
+        cut.WaitForAssertion(() => cut.FindAll(".add-note-form").Should().BeEmpty(), Wait);
+        (await SessionOfAsync("Linked")).Should().Be(session.Id);
+
+        Press(cut, "+ Add Note");
+        cut.Find(".add-note-form input").Change("Loose");
+        cut.Find(".session-select select").Change("");
+        Press(cut, "Save");
+        cut.WaitForAssertion(() => cut.FindAll(".add-note-form").Should().BeEmpty(), Wait);
+        (await SessionOfAsync("Loose")).Should().BeNull();
+
+        cut.Find("button[aria-label='Edit Loose']").Click();
+        Picked().Should().BeEmpty();
+        cut.Find(".session-select select").Change($"{session.Id}");
+        Press(cut, "Save");
+        cut.WaitForAssertion(() => cut.FindAll(".session-select").Should().BeEmpty(), Wait);
+        (await SessionOfAsync("Loose")).Should().Be(session.Id);
+    }
+
     // ---- the session on the Game table ----
 
     private async Task<SessionView> RunSessionAsync(long campaign, string title = "")

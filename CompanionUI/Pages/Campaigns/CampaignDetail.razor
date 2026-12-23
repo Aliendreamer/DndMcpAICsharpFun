@@ -247,6 +247,7 @@ else
                     {
                         <input @bind="_editTitle" @bind:event="oninput" placeholder="Title" aria-label="Title" maxlength="@NoteRepository.TitleMax" />
                         <textarea @bind="_editContent" @bind:event="oninput" placeholder="Write a note..." aria-label="Note" rows="3" maxlength="@NoteRepository.ContentMax"></textarea>
+                        <SessionSelect Choices="_noteSessions" Value="_editNoteSession.Shown(note.SessionId)" ValueChanged="_editNoteSession.Pick" />
                         @if (!string.IsNullOrEmpty(_noteAct.Message))
                         {
                             <p class="error">@_noteAct.Message</p>
@@ -282,6 +283,7 @@ else
             <div class="add-note-form">
                 <input @bind="_noteTitle" placeholder="Title" aria-label="Title" maxlength="@NoteRepository.TitleMax" />
                 <textarea @bind="_noteContent" placeholder="Write a note..." aria-label="Note" rows="3" maxlength="@NoteRepository.ContentMax"></textarea>
+                <SessionSelect Choices="_noteSessions" Value="_newNoteSession.Shown(_noteSessions.OpenId)" ValueChanged="_newNoteSession.Pick" />
                 @if (!string.IsNullOrEmpty(_newNoteAct.Message))
                 {
                     <p class="error">@_newNoteAct.Message</p>
@@ -476,6 +478,10 @@ else
     private string _noteTitle = "";
     private string _noteContent = "";
 
+    private SessionChoices _noteSessions = SessionChoices.Empty;
+    private readonly SessionChoice _newNoteSession = new();
+    private readonly SessionChoice _editNoteSession = new();
+    private readonly LatestRead _noteSessionReads = new();
     private long? _editingNoteId;
     private string _editTitle = "";
     private string _editContent = "";
@@ -550,6 +556,38 @@ else
         var ticket = _noteReads.Begin();
         var notes = await NoteRepo.GetByCampaignAsync(Id, _userId);
         if (_noteReads.Accept(ticket)) _noteList.Read(notes, _editingNote);
+        await LoadNoteSessionsAsync();
+    }
+
+    // The sessions the note forms offer; the edited note's own one is kept however old it is.
+    private async Task LoadNoteSessionsAsync()
+    {
+        if (_model?.CanWriteNotes != true) return;
+        var ticket = _noteSessionReads.Begin();
+        var edited = _notes.FirstOrDefault(n => n.Id == _editingNoteId)?.SessionId;
+        try
+        {
+            var choices = await SessionChoices.ReadAsync(
+                Sessions, Id, _editNoteSession.Shown(edited), CancellationToken.None);
+            if (!_noteSessionReads.Accept(ticket)) return;
+            _noteSessions = choices;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Reading the sessions of campaign {CampaignId} failed", Id);
+            return;
+        }
+
+        // a session deleted elsewhere cannot stay picked
+        if (!_noteSessions.Has(_newNoteSession.Id)) _newNoteSession.Reset();
+        if (!_noteSessions.Has(_editNoteSession.Id)) _editNoteSession.Reset();
+    }
+
+    // A refused save: say so when it was the picked session that is gone.
+    private async Task<string> RefusedNoteAsync(SessionPick? pick, string otherwise)
+    {
+        await LoadNoteSessionsAsync();
+        return pick is not null && !_noteSessions.Has(pick.SessionId) ? SessionText.PickDeleted : otherwise;
     }
 
     // keepForms: a live reload keeps an open "remove" question and the picked Bastion while they still exist.
@@ -898,14 +936,23 @@ else
         _showAddNote = true;
     }
 
-    private void CancelAddNote() { _showAddNote = false; _noteTitle = ""; _noteContent = ""; _newNoteAct.Clear(); }
+    private void CancelAddNote()
+    {
+        _showAddNote = false;
+        _noteTitle = "";
+        _noteContent = "";
+        _newNoteSession.Reset();
+        _newNoteAct.Clear();
+    }
 
     private Task AddNoteAsync() => ActGuardedAsync(_newNoteAct, "add note", async () =>
     {
         if (string.IsNullOrWhiteSpace(_noteTitle)) return "Title is required.";
         if (NoteRepository.Validate(_noteTitle.Trim(), _noteContent.Trim()) is { } problem) return problem;
-        if (await NoteRepo.CreateAsync(_userId, Id, _noteTitle.Trim(), _noteContent.Trim()) is null)
-            return CampaignDetailModel.FailureNotice; // refused: the typed note stays
+        // what the select shows is what is saved
+        var pick = _noteSessions.Sessions.Count == 0 ? null : new SessionPick(_newNoteSession.Shown(_noteSessions.OpenId));
+        if (await NoteRepo.CreateAsync(_userId, Id, _noteTitle.Trim(), _noteContent.Trim(), pick) is null)
+            return await RefusedNoteAsync(pick, CampaignDetailModel.FailureNotice); // refused: the typed note stays
         await LoadNotesAsync();
         CancelAddNote();
         return null;
@@ -919,13 +966,16 @@ else
         return null;
     });
 
-    private void BeginEditNote(Note note)
+    private async Task BeginEditNote(Note note)
     {
+        _editNoteSession.Reset();
         _editingNote = note;
         _editingNoteId = note.Id;
         _editTitle = note.Title;
         _editContent = note.Content;
         _noteAct.Clear();
+        // the note's session may be older than the ones read
+        if (!_noteSessions.Has(note.SessionId)) await LoadNoteSessionsAsync();
     }
 
     private void CancelEditNote()
@@ -942,12 +992,15 @@ else
     {
         if (string.IsNullOrWhiteSpace(_editTitle)) return "Title is required.";
         if (NoteRepository.Validate(_editTitle.Trim(), _editContent.Trim()) is { } problem) return problem;
-        var saved = await NoteRepo.UpdateAsync(noteId, Id, _userId, _editTitle.Trim(), _editContent.Trim());
+        // an untouched select leaves the session as it is now
+        var pick = _editNoteSession.Picked ? new SessionPick(_editNoteSession.Id) : null;
+        var saved = await NoteRepo.UpdateAsync(noteId, Id, _userId, _editTitle.Trim(), _editContent.Trim(), pick);
         if (!saved)
         {
             // Deleted or changed in another tab: the form and what was typed stay, and the note says why it was not saved.
+            var refusal = await RefusedNoteAsync(pick, CampaignDetailModel.NoteGoneText);
             await LoadNotesAsync();
-            return CampaignDetailModel.NoteGoneText;
+            return refusal;
         }
         CancelEditNote();
         await LoadNotesAsync();

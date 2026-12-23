@@ -38,6 +38,50 @@ public static class SessionText
     public static string Rolls(int count) => $"{count} rolls";
 }
 
+/// <summary>
+/// The sessions a "Session" select offers: the newest page, the open one, and the one the edited row is in. Empty (no
+/// select) when the campaign has none.
+/// </summary>
+public sealed record SessionChoices(IReadOnlyList<SessionView> Sessions, long? OpenId)
+{
+    public static readonly SessionChoices Empty = new([], null);
+
+    public bool Has(long? id) => id is null || Sessions.Any(s => s.Id == id);
+
+    public static async Task<SessionChoices> ReadAsync(
+        SessionRepository repo, long campaignId, long? also, CancellationToken ct)
+    {
+        var sessions = (await repo.ListPageAsync(campaignId, null, ct)).Sessions.ToList();
+        var open = sessions.FirstOrDefault(s => s.EndedAt is null) ?? await repo.OpenAsync(campaignId, ct);
+        if (open is not null && sessions.All(s => s.Id != open.Id)) sessions.Add(open);
+        if (also is { } id && sessions.All(s => s.Id != id) && await repo.GetAsync(campaignId, id, ct) is { } extra)
+            sessions.Add(extra);
+        return new SessionChoices([.. sessions.OrderByDescending(s => s.Number)], open?.Id);
+    }
+}
+
+/// <summary>What one form's "Session" select holds: until the user picks, it shows what the form would get by itself.</summary>
+public sealed class SessionChoice
+{
+    public bool Picked { get; private set; }
+
+    public long? Id { get; private set; }
+
+    public long? Shown(long? otherwise) => Picked ? Id : otherwise;
+
+    public void Pick(long? id)
+    {
+        Picked = true;
+        Id = id;
+    }
+
+    public void Reset()
+    {
+        Picked = false;
+        Id = null;
+    }
+}
+
 /// <summary>Times in the reader's own time zone, which only the browser knows.</summary>
 public static class BrowserTimes
 {

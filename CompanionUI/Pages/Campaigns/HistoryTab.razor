@@ -6,7 +6,9 @@
 @using DndMcpAICsharpFun.CompanionUI.Live
 @using DndMcpAICsharpFun.Domain
 @using DndMcpAICsharpFun.Features.Campaigns
+@using DndMcpAICsharpFun.Features.Campaigns.Sessions
 @inject HistoryRepository Repo
+@inject SessionRepository SessionRepo
 @inject TimeProvider Time
 @inject ILogger<HistoryTab> Log
 @inject IJSRuntime JS
@@ -27,6 +29,7 @@
                     <input type="date" @bind="Form.Date" aria-label="Session date" />
                 </div>
                 <textarea @bind="Form.Body" @bind:event="oninput" placeholder="What happened..." aria-label="What happened" rows="6" maxlength="@HistoryRepository.BodyMax"></textarea>
+                <SessionSelect Choices="_choices" Value="Form.Session.Shown(_choices.OpenId)" ValueChanged="Form.Session.Pick" />
                 <div class="history-actions">
                     <button type="button" class="btn btn--primary" disabled="@_act.Busy" @onclick="AddAsync">Save</button>
                     <button type="button" class="btn btn--ghost" @onclick="CancelAdd">Cancel</button>
@@ -50,6 +53,7 @@
                         <input type="date" @bind="_editDate" aria-label="Session date" />
                     </div>
                     <textarea @bind="_editBody" @bind:event="oninput" aria-label="What happened" rows="6" maxlength="@HistoryRepository.BodyMax"></textarea>
+                    <SessionSelect Choices="_choices" Value="_editSession.Shown(entry.SessionId)" ValueChanged="_editSession.Pick" />
                     <div class="history-actions">
                         <button type="button" class="btn btn--primary" disabled="@_act.Busy" @onclick="() => SaveEditAsync(entry.Id)">Save</button>
                         <button type="button" class="btn btn--ghost" @onclick="CancelEdit">Cancel</button>
@@ -116,7 +120,12 @@
         public string Title { get; set; } = "";
         public string Body { get; set; } = "";
         public DateOnly Date { get; set; }
+        public SessionChoice Session { get; } = new();
     }
+
+    private SessionChoices _choices = SessionChoices.Empty;
+    private readonly SessionChoice _editSession = new();
+    private readonly LatestRead _choiceReads = new();
 
     [Parameter] public AddForm Form { get; set; } = new();
 
@@ -187,6 +196,38 @@
         _entries = list;
         _hasOlder = more;
         _loaded = true;
+        await ReadChoicesAsync();
+    }
+
+    // The sessions the forms offer; the edited entry's own one is kept however old it is.
+    private async Task ReadChoicesAsync()
+    {
+        if (!CanWrite) return;
+        var ticket = _choiceReads.Begin();
+        var edited = _editingId is { } id ? _entries.FirstOrDefault(e => e.Id == id)?.SessionId : null;
+        try
+        {
+            var choices = await SessionChoices.ReadAsync(
+                SessionRepo, CampaignId, _editSession.Shown(edited), CancellationToken.None);
+            if (!_choiceReads.Accept(ticket)) return;
+            _choices = choices;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Reading the sessions of campaign {CampaignId} failed", CampaignId);
+            return;
+        }
+
+        // a session deleted elsewhere cannot stay picked
+        if (!_choices.Has(Form.Session.Id)) Form.Session.Reset();
+        if (!_choices.Has(_editSession.Id)) _editSession.Reset();
+    }
+
+    // A refused save: say so when it was the picked session that is gone.
+    private async Task<string> RefusedAsync(SessionPick? pick, string otherwise)
+    {
+        await ReadChoicesAsync();
+        return pick is not null && !_choices.Has(pick.SessionId) ? SessionText.PickDeleted : otherwise;
     }
 
     private Task ShowOlderAsync() => RunAsync("reading older entries", async () =>
@@ -228,6 +269,7 @@
     {
         Form.Open = false;
         Form.Title = Form.Body = "";
+        Form.Session.Reset();
         _act.Clear();
     }
 
@@ -237,16 +279,19 @@
         await RunAsync("adding an entry", async () =>
         {
             if (HistoryRepository.Validate(Form.Title, Form.Body) is { } problem) return problem;
-            if (await Repo.AddAsync(UserId, CampaignId, Form.Title.Trim(), Form.Date, Form.Body) is null)
-                return CampaignDetailModel.FailureNotice;
+            // what the select shows is what is saved
+            var pick = _choices.Sessions.Count == 0 ? null : new SessionPick(Form.Session.Shown(_choices.OpenId));
+            if (await Repo.AddAsync(UserId, CampaignId, Form.Title.Trim(), Form.Date, Form.Body, pick) is null)
+                return await RefusedAsync(pick, CampaignDetailModel.FailureNotice);
             CancelAdd();
             await LoadAsync();
             return null;
         });
     }
 
-    private void BeginEdit(CampaignHistoryEntry entry)
+    private async Task BeginEdit(CampaignHistoryEntry entry)
     {
+        _editSession.Reset();
         _act.Clear();
         _deleteId = null;
         _editing = entry;
@@ -254,6 +299,8 @@
         _editTitle = entry.Title;
         _editDate = entry.SessionDate;
         _editBody = entry.Body;
+        // the entry's session may be older than the ones read
+        if (!_choices.Has(entry.SessionId)) await ReadChoicesAsync();
     }
 
     private void CancelEdit()
@@ -277,10 +324,13 @@
         await RunAsync("saving an entry", async () =>
         {
             if (HistoryRepository.Validate(_editTitle, _editBody) is { } problem) return problem;
-            var saved = await Repo.UpdateAsync(id, CampaignId, _editTitle.Trim(), _editDate, _editBody);
+            // an untouched select leaves the session as it is now
+            var pick = _editSession.Picked ? new SessionPick(_editSession.Id) : null;
+            var saved = await Repo.UpdateAsync(id, CampaignId, _editTitle.Trim(), _editDate, _editBody, pick);
             if (saved) CancelEdit();
+            var refusal = saved ? null : await RefusedAsync(pick, CampaignDetailModel.HistoryGoneText);
             await LoadAsync(); // a refused edit reads the list again too
-            return saved ? null : CampaignDetailModel.HistoryGoneText;
+            return refusal;
         });
     }
 

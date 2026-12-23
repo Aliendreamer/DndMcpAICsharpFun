@@ -1,0 +1,25 @@
+@* The "Session" select of a history entry's or a note's form; nothing when the campaign has no session. *@
+@using DndMcpAICsharpFun.CompanionUI.Live
+
+@if (Choices.Sessions.Count > 0)
+{
+    <label class="session-select">
+        @SessionText.SelectLabel
+        <select value="@(Value?.ToString() ?? "")" @onchange="ChangedAsync">
+            <option value="">@SessionText.None</option>
+            @foreach (var session in Choices.Sessions)
+            {
+                <option value="@session.Id" @key="session.Id">@SessionText.Title(session)</option>
+            }
+        </select>
+    </label>
+}
+
+@code {
+    [Parameter, EditorRequired] public SessionChoices Choices { get; set; } = SessionChoices.Empty;
+    [Parameter] public long? Value { get; set; }
+    [Parameter] public EventCallback<long?> ValueChanged { get; set; }
+
+    private Task ChangedAsync(ChangeEventArgs e) =>
+        ValueChanged.InvokeAsync(long.TryParse(e.Value?.ToString(), out var id) ? id : null);
+}

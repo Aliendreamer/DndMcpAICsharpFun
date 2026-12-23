@@ -2,8 +2,10 @@ using AwesomeAssertions;
 
 using Bunit;
 
+using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.Campaigns.Sessions;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 using DndMcpAICsharpFun.Tests.Persistence;
 using DndMcpAICsharpFun.Tests.TestDoubles;
@@ -46,6 +48,7 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         _ctx.Services.AddLogging();
         _ctx.Services.AddSingleton(new HistoryRepository(_db, TimeProvider.System, _live));
+        _ctx.Services.AddSingleton(new SessionRepository(new TestDb(pg), TimeProvider.System, pg.Gate, _live));
         _ctx.Services.AddSingleton(TimeProvider.System);
         return _ctx.Render<HistoryTab>(p => p
             .Add(c => c.CampaignId, campaign)
@@ -98,6 +101,117 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
 
         cut.WaitForAssertion(() => Titles(cut).Should().Equal("Session one", "Old"), TimeSpan.FromSeconds(10));
         cut.FindAll(".add-history-form").Should().BeEmpty();
+    }
+
+    // ---- the session select ----
+
+    private SessionRepository Sessions() => new(new TestDb(pg), TimeProvider.System, pg.Gate);
+
+    private async Task<long> PastSessionAsync(long campaign, int daysAgo, string title = "")
+    {
+        using var user = pg.Session.RunAsUser(OwnerId);
+        return (await Sessions().AddPastAsync(
+            OwnerId, campaign, title, DateTime.UtcNow.AddDays(-daysAgo), Xunit.TestContext.Current.CancellationToken))!.Value;
+    }
+
+    private async Task<long> OpenSessionAsync(long campaign)
+    {
+        using var user = pg.Session.RunAsUser(OwnerId);
+        return (await Sessions().RunAsync(OwnerId, campaign, Xunit.TestContext.Current.CancellationToken))!.Id;
+    }
+
+    private async Task<long?[]> SessionsOfEntriesAsync()
+    {
+        await using var db = pg.NewContext();
+        return [.. await db.CampaignHistoryEntries.OrderBy(e => e.Id).Select(e => e.SessionId)
+            .ToListAsync(Xunit.TestContext.Current.CancellationToken)];
+    }
+
+    private static string Picked(IRenderedComponent<HistoryTab> cut) =>
+        cut.Find(".session-select select").GetAttribute("value") ?? "";
+
+    private static string[] Options(IRenderedComponent<HistoryTab> cut) =>
+        [.. cut.FindAll(".session-select option").Select(o => o.TextContent)];
+
+    [Fact]
+    public async Task Without_sessions_there_is_no_session_select()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await SeedAsync(c, "Old", new DateOnly(2020, 1, 1));
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render(c, OwnerId, canWrite: true);
+
+        OpenAddForm(cut);
+        cut.Find(".history-card button.note-edit").Click();
+
+        cut.FindAll(".session-select").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task The_add_form_preselects_the_open_session_and_none_can_be_picked()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await PastSessionAsync(c, 7, "Before");
+        var open = await OpenSessionAsync(c);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render(c, OwnerId, canWrite: true);
+
+        OpenAddForm(cut);
+        Options(cut).Should().Equal(SessionText.None, "Session 2", "1 · Before");
+        Picked(cut).Should().Be($"{open}");
+        cut.Find(".add-history-form input[placeholder=Title]").Input("Linked");
+        Click(cut, ".add-history-form button", "Save");
+        cut.WaitForAssertion(() => Titles(cut).Should().Equal("Linked"), TimeSpan.FromSeconds(10));
+
+        OpenAddForm(cut);
+        cut.Find(".session-select select").Change("");
+        cut.Find(".add-history-form input[placeholder=Title]").Input("Loose");
+        Click(cut, ".add-history-form button", "Save");
+        cut.WaitForAssertion(() => Titles(cut).Should().HaveCount(2), TimeSpan.FromSeconds(10));
+
+        (await SessionsOfEntriesAsync()).Should().Equal(open, null);
+    }
+
+    [Fact]
+    public async Task The_edit_form_shows_the_entrys_session_however_old_and_saves_both_together()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        var old = await PastSessionAsync(c, 100, "Long ago");
+        for (var i = 20; i >= 1; i--) await PastSessionAsync(c, i);
+        var id = await SeedAsync(c, "Entry", new DateOnly(2024, 5, 1));
+        using (pg.Session.RunAsUser(OwnerId))
+            await Sessions().LinkHistoryAsync(c, id, old, Xunit.TestContext.Current.CancellationToken);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render(c, OwnerId, canWrite: true);
+
+        cut.Find(".history-card button.note-edit").Click();
+        cut.WaitForAssertion(() => Options(cut).Should().HaveCount(22).And.EndWith("1 · Long ago"), TimeSpan.FromSeconds(10));
+        Picked(cut).Should().Be($"{old}");
+        cut.Find(".session-select select").Change("");
+        cut.Find(".history-card input[placeholder=Title]").Input("Changed");
+        Click(cut, ".history-card button", "Save");
+
+        cut.WaitForAssertion(() => Titles(cut).Should().Equal("Changed"), TimeSpan.FromSeconds(10));
+        (await SessionsOfEntriesAsync()).Should().Equal([null]);
+    }
+
+    [Fact]
+    public async Task A_picked_session_deleted_elsewhere_is_said_and_the_text_stays()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        var past = await PastSessionAsync(c, 1);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render(c, OwnerId, canWrite: true);
+        OpenAddForm(cut);
+        cut.Find(".session-select select").Change($"{past}");
+        cut.Find(".add-history-form input[placeholder=Title]").Input("Kept");
+        await Sessions().DeleteAsync(c, past, Xunit.TestContext.Current.CancellationToken);
+
+        Click(cut, ".add-history-form button", "Save");
+
+        cut.WaitForAssertion(() => cut.Find("p.error").TextContent.Should().Be(SessionText.PickDeleted), TimeSpan.FromSeconds(10));
+        cut.Find(".add-history-form input[placeholder=Title]").GetAttribute("value").Should().Be("Kept");
+        (await SessionsOfEntriesAsync()).Should().BeEmpty();
     }
 
     [Fact]
