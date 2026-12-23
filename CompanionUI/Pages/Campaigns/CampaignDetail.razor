@@ -120,6 +120,10 @@ else
                         {
                             <span class="entity-card-stats">HP @HeroCardHp.Text(hero, _fightHp) · AC @sheet.ArmorClass</span>
                         }
+                        @if (hero.State?.ShortRest is not null)
+                        {
+                            <span class="entity-card-meta">@RestTexts.OpenOnCard</span>
+                        }
                     </a>
                 }
                 @if (_model.CanAddHero)
@@ -151,6 +155,10 @@ else
                     {
                         <button class="entity-card add-card" disabled="@_memberAct.Busy" @onclick="ShowAddHeroAsync">+ Add hero</button>
                     }
+                }
+                @if (_model.CanRestParty && _heroes.Count > 0)
+                {
+                    <PartyRestCard @key="nameof(PartyRestCard)" CampaignId="Id" Heroes="_heroes" Changed="LoadHeroesAsync" />
                 }
             </div>
         }

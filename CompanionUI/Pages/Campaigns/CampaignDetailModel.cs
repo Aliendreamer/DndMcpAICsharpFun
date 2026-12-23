@@ -197,6 +197,9 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
 
     public bool CanAddHero => _access.CanEdit(TableKind.Heroes, RowOwner.Self);
 
+    /// <summary>A rest for the party: the Owner and Co-DMs of a live campaign.</summary>
+    public bool CanRestParty => _access.Role is CampaignRole.Owner or CampaignRole.CoDm && !_access.IsArchived;
+
     public bool CanAddBastion =>
         CampaignPermissions.Allows(_access.Viewer, TableKind.Bastions, CampaignAction.Create, RowOwner.Self, _access.IsArchived);
 

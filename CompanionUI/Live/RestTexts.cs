@@ -20,6 +20,11 @@ public static class RestTexts
     public const string NothingText = "Nothing to give back.";
     public const string ComesBackText = "Comes back when you finish:";
     public const string FailedText = "That couldn't be saved. Try again.";
+    public const string PartyTitle = "Party rest";
+    public const string OpenOnCard = "Short rest open";
+    public const string FinishAllText = "Finish for everyone";
+    public const string NobodyText = "Nobody rested.";
+    public const string NothingFinishedText = "No short rest was finished.";
 
     /// <summary>The sentence for a rest step not taken; null when it was.</summary>
     public static string? Refusal(RestRefusal refusal) => refusal switch
@@ -77,6 +82,27 @@ public static class RestTexts
 
     public static string LastLongRest(DateTime at) =>
         $"Last long rest: {at.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
+
+    public static string PartyLongQuestion(int heroes) =>
+        $"Take a long rest with {(heroes == 1 ? "1 hero" : $"{heroes} heroes")}?";
+
+    public static string ShortOpen(IEnumerable<string> names) => $"{ShortTitle} open: {string.Join(", ", names)}.";
+
+    public static string Rested(IEnumerable<string> names) => $"Rested: {string.Join(", ", names)}.";
+
+    public static string NotRested(IEnumerable<(string Name, RestRefusal Reason)> heroes) =>
+        $"Not rested: {string.Join(", ", heroes.Select(h => $"{h.Name} ({Reason(h.Reason)})"))}.";
+
+    /// <summary>The few words after a hero's name when a party rest left it out.</summary>
+    private static string Reason(RestRefusal refusal) => refusal switch
+    {
+        RestRefusal.NoHitPoints => "0 HP",
+        RestRefusal.Dead => "exhaustion 6",
+        RestRefusal.InFight => "in a fight",
+        RestRefusal.NotOpen => "no rest open",
+        RestRefusal.NotAllowed => "not allowed",
+        _ => "not now",
+    };
 
     private static string Count(int number, string what) => $"{number} {what}{(number == 1 ? "" : "s")}";
 }

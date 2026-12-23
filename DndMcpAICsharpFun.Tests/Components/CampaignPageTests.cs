@@ -11,12 +11,14 @@ using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Bastions;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Members;
+using DndMcpAICsharpFun.Features.Campaigns.Rests;
 using DndMcpAICsharpFun.Features.Campaigns.Sessions;
 using DndMcpAICsharpFun.Features.Chat;
 using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Combat.Live;
 using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.Encounters;
+using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Features.Maps;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
@@ -95,6 +97,8 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(new CampaignMemberService(db, pg.Gate, _live));
         _ctx.Services.AddSingleton(TimeProvider.System);
         _ctx.Services.AddSingleton(pg.Session);
+        _ctx.Services.AddSingleton(new RestRepository(
+            db, PartyRestCardTests.Classes(), new CryptoRandomSource(), TimeProvider.System, _live));
         var maps = new MapRepository(db, TimeProvider.System, _live);
         _ctx.Services.AddSingleton(maps);
         var library = new MapLibraryRepository(db, TimeProvider.System, _live);
@@ -138,6 +142,113 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
             new DndMcpAICsharpFun.CompanionUI.Live.LiveChange(DndMcpAICsharpFun.Features.Live.CampaignPart.Combat, null)));
 
         cut.WaitForAssertion(() => cut.Find(".entity-card-stats").TextContent.Should().Contain("HP 18 / 30"), TimeSpan.FromSeconds(10));
+    }
+
+    // ---- party rest ----
+
+    private static string[] PartyRestButtons(IRenderedComponent<CampaignDetail> cut) =>
+        [.. cut.FindAll(".party-grid button").Select(b => b.TextContent.Trim()).Where(t => t == RestTexts.PartyTitle)];
+
+    private async Task<long> RestingHeroAsync(long campaign, string name, bool open = false)
+    {
+        var sheet = ComponentWorld.PlainSheet();
+        (sheet.MaxHitPoints, sheet.CurrentHitPoints) = (30, 10);
+        var hero = await ComponentWorld.HeroAsync(pg, campaign, PlayerId, name, sheet);
+        if (open) await SetShortRestAsync(hero, new OpenShortRest(DateTime.UtcNow, [], null));
+        return hero;
+    }
+
+    private async Task SetShortRestAsync(long hero, OpenShortRest? rest)
+    {
+        await using var db = pg.NewContext();
+        var row = await db.HeroStates.AsTracking().SingleAsync(s => s.HeroId == hero, Ct);
+        row.ShortRest = rest;
+        await db.SaveChangesAsync(Ct);
+    }
+
+    private static Task LiveAsync(IRenderedComponent<CampaignDetail> cut, CampaignPart part)
+    {
+        var live = cut.FindComponent<DndMcpAICsharpFun.CompanionUI.Components.LiveUpdates>().Instance;
+        return cut.InvokeAsync(() => live.OnChanged.InvokeAsync(new LiveChange(part, null)));
+    }
+
+    [Theory]
+    [InlineData(OwnerId, false, true)]
+    [InlineData(CoDmId, false, true)]
+    [InlineData(PlayerId, false, false)]
+    [InlineData(ViewerId, false, false)]
+    [InlineData(OwnerId, true, false)]
+    public async Task The_party_rest_card_is_for_who_runs_a_live_campaign(long who, bool archived, bool shown)
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: archived);
+        await RestingHeroAsync(c, "Alda");
+        using var user = pg.Session.RunAsUser(who);
+
+        var cut = RenderDetail(c, who);
+
+        cut.WaitForAssertion(() => cut.Find(".entity-card-name"), Wait);
+        PartyRestButtons(cut).Should().HaveCount(shown ? 1 : 0);
+    }
+
+    [Fact]
+    public async Task A_campaign_without_heroes_has_no_party_rest_card()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var user = pg.Session.RunAsUser(OwnerId);
+
+        var cut = RenderDetail(c, OwnerId);
+
+        PartyRestButtons(cut).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_hero_card_says_its_short_rest_is_open_until_a_fight_closes_it()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        var hero = await RestingHeroAsync(c, "Alda", open: true);
+        using var user = pg.Session.RunAsUser(ViewerId);
+        var cut = RenderDetail(c, ViewerId);
+        cut.WaitForAssertion(
+            () => cut.Find("a.entity-card .entity-card-meta").TextContent.Should().Be(RestTexts.OpenOnCard), Wait);
+
+        await SetShortRestAsync(hero, null);
+        await LiveAsync(cut, CampaignPart.Combat);
+
+        cut.WaitForAssertion(() => cut.FindAll("a.entity-card .entity-card-meta").Should().BeEmpty(), Wait);
+    }
+
+    [Fact]
+    public async Task A_live_change_keeps_the_open_party_rest_card_and_its_question()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await RestingHeroAsync(c, "Alda");
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = RenderDetail(c, OwnerId);
+        cut.WaitForAssertion(() => PartyRestButtons(cut).Should().HaveCount(1), Wait);
+        Press(cut, RestTexts.PartyTitle);
+        Press(cut, RestTexts.LongTitle);
+
+        await RestingHeroAsync(c, "Bren");
+        await LiveAsync(cut, CampaignPart.Party);
+
+        cut.WaitForAssertion(() => cut.Find(".party-rest").TextContent.Should().Contain("Take a long rest with 2 heroes?"), Wait);
+    }
+
+    [Fact]
+    public async Task A_party_short_rest_shows_on_the_hero_cards_at_once()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await RestingHeroAsync(c, "Alda");
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = RenderDetail(c, OwnerId);
+        cut.WaitForAssertion(() => PartyRestButtons(cut).Should().HaveCount(1), Wait);
+        Press(cut, RestTexts.PartyTitle);
+
+        Press(cut, RestTexts.ShortTitle);
+
+        cut.WaitForAssertion(
+            () => cut.Find("a.entity-card .entity-card-meta").TextContent.Should().Be(RestTexts.OpenOnCard), Wait);
+        cut.Find(".party-rest").TextContent.Should().Contain("Short rest open: Alda.");
     }
 
     [Theory]

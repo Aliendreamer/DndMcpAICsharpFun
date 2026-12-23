@@ -1,0 +1,154 @@
+@* The DM's "Party rest" card on the campaign's Party tab. Its ticks and questions stay over a live reload. *@
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Features.Campaigns.Rests
+@inject RestRepository Rests
+@inject ILogger<PartyRestCard> Log
+
+@{
+    var busy = _act.Busy;
+    var open = Heroes.Where(h => h.State?.ShortRest is not null).Select(h => h.Name).ToList();
+}
+
+@if (!_form && open.Count == 0 && _lines.Count == 0 && _act.Message is null)
+{
+    <button type="button" class="entity-card add-card" disabled="@busy" @onclick="OpenForm">@RestTexts.PartyTitle</button>
+}
+else
+{
+    <div class="entity-card add-card party-rest">
+        @if (_form)
+        {
+            var ticked = Ticked();
+            <span class="entity-card-name">@RestTexts.PartyTitle</span>
+            <ul class="party-rest-heroes">
+                @foreach (var hero in Heroes)
+                {
+                    <li @key="hero.Id">
+                        <label class="rest-check">
+                            <input type="checkbox" checked="@(!_unticked.Contains(hero.Id))" disabled="@busy"
+                                   @onchange="e => Tick(hero.Id, e.Value is true)" />
+                            @hero.Name
+                        </label>
+                    </li>
+                }
+            </ul>
+            @if (_asking)
+            {
+                <span>@RestTexts.PartyLongQuestion(ticked.Count)</span>
+                <div class="rest-row">
+                    <button type="button" class="btn" disabled="@busy" @onclick="() => _asking = false">@RestTexts.CancelText</button>
+                    <button type="button" class="btn" disabled="@(busy || ticked.Count == 0)" @onclick="LongAsync">@RestTexts.TakeLongText</button>
+                </div>
+            }
+            else
+            {
+                <div class="rest-row">
+                    <button type="button" class="btn" disabled="@(busy || ticked.Count == 0)" @onclick="ShortAsync">@RestTexts.ShortTitle</button>
+                    <button type="button" class="btn" disabled="@(busy || ticked.Count == 0)" @onclick="() => _asking = true">@RestTexts.LongTitle</button>
+                    <button type="button" class="btn" disabled="@busy" @onclick="CloseForm">@RestTexts.CancelText</button>
+                </div>
+            }
+        }
+        else
+        {
+            <button type="button" class="btn" disabled="@busy" @onclick="OpenForm">@RestTexts.PartyTitle</button>
+        }
+        @if (open.Count > 0)
+        {
+            <p class="party-rest-line" role="status">@RestTexts.ShortOpen(open)</p>
+        }
+        @foreach (var line in _lines)
+        {
+            <p class="party-rest-line" role="status">@line</p>
+        }
+        <ActionMessage Of="_act" Class="party-rest-line" />
+        @if (open.Count > 0)
+        {
+            <button type="button" class="btn" disabled="@busy" @onclick="FinishAsync">@RestTexts.FinishAllText</button>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public long CampaignId { get; set; }
+
+    /// <summary>The campaign's heroes with their state, as the page last read them.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<Hero> Heroes { get; set; } = [];
+
+    /// <summary>A rest call ran: the page reads the heroes again.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private readonly UiAction _act = new();
+    private bool _form;
+    private bool _asking;
+    // Who is left out, not who is in: a hero that appears while the form is open is ticked.
+    private readonly HashSet<long> _unticked = [];
+    private List<string> _lines = []; // what the last call did
+
+    private List<long> Ticked() => [.. Heroes.Select(h => h.Id).Where(id => !_unticked.Contains(id))];
+
+    private void OpenForm()
+    {
+        _unticked.Clear();
+        _lines = [];
+        _act.Clear();
+        (_form, _asking) = (true, false);
+    }
+
+    private void CloseForm() => (_form, _asking) = (false, false);
+
+    private void Tick(long heroId, bool on)
+    {
+        if (on) _unticked.Remove(heroId);
+        else _unticked.Add(heroId);
+    }
+
+    private Task LongAsync()
+    {
+        var ids = Ticked();
+        return RunAsync(() => Rests.PartyLongAsync(CampaignId, ids, CancellationToken.None), RestTexts.NobodyText);
+    }
+
+    // Who has the rest open is the standing line, read from the heroes; only those left out are added.
+    private Task ShortAsync()
+    {
+        var ids = Ticked();
+        return RunAsync(() => Rests.PartyShortAsync(CampaignId, ids, CancellationToken.None),
+            RestTexts.NobodyText, nameRested: false);
+    }
+
+    private Task FinishAsync() =>
+        RunAsync(() => Rests.FinishPartyShortAsync(CampaignId, CancellationToken.None), RestTexts.NothingFinishedText);
+
+    private Task RunAsync(Func<Task<PartyRestResult>> call, string nothing, bool nameRested = true) => _act.RunAsync(
+        async () =>
+        {
+            _lines = [];
+            // The names as pressed: a hero may leave the list while the call runs.
+            var names = Heroes.Select(h => (h.Id, h.Name)).ToList();
+            var result = await call();
+            _lines = Lines(result, names, nothing, nameRested);
+            CloseForm();
+            return null;
+        },
+        new UiActionOptions(
+            RestTexts.FailedText,
+            ex => Log.LogWarning(ex, "A party rest of campaign {CampaignId} failed", CampaignId))
+        {
+            After = () => Changed.InvokeAsync(),
+        });
+
+    private static List<string> Lines(
+        PartyRestResult result, IReadOnlyList<(long Id, string Name)> names, string nothing, bool nameRested)
+    {
+        if (result.Rested.Count == 0 && result.NotRested.Count == 0) return [nothing];
+
+        var parts = new List<string>();
+        if (nameRested && result.Rested.Count > 0)
+            parts.Add(RestTexts.Rested(names.Where(n => result.Rested.Contains(n.Id)).Select(n => n.Name)));
+        if (result.NotRested.Count > 0)
+            parts.Add(RestTexts.NotRested(result.NotRested.Select(n => (n.Name, n.Reason))));
+        return parts.Count == 0 ? [] : [string.Join(" ", parts)];
+    }
+}

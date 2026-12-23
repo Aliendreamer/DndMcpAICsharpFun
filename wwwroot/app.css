@@ -2612,6 +2612,13 @@ polyline.quality-line { fill: none; }
 .rest-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) 16px; }
 .rest-row .btn { min-height: 36px; justify-content: center; }
 .rest-check { display: inline-flex; align-items: center; gap: var(--s2); min-height: 32px; align-self: flex-start; }
+/* the party rest card of the campaign page (PartyRestCard.razor): long lists scroll inside it */
+.party-rest, .party-rest:hover { align-items: stretch; cursor: default; transform: none; gap: var(--s2); font-size: var(--fs-sm); }
+.party-rest .entity-card-name { color: var(--text); }
+.party-rest-heroes { list-style: none; margin: 0; padding: 0; max-height: 160px; overflow-y: auto; }
+.party-rest-line { margin: 0; max-height: 4.5em; overflow-y: auto; }
+.party-rest > .btn { min-height: 36px; justify-content: center; }
+.party-rest .btn:disabled { opacity: .5; cursor: default; }
 
 /* keyboard focus on buttons: many set their own box-shadow, which hides the ring of :focus-visible above.
    Kept last so it wins over equal specificity. */
