@@ -324,3 +324,8 @@ OWNER 2026-12-23: the DM may correct the WHOLE sheet ("all, as errors happen"); 
 corrections are possible only outside a session (read as: while the campaign has no open session). Damage, healing and spending during
 play are not corrections and write no event. To settle in the spec: a session someone forgot to end blocks corrections, so the page
 must say so and offer to end it. Used by 50 when a pasted story got something wrong.
+52. MOBILE FRIENDLY (owner, 2026-12-23: "put mobile friendly we are not currently"). Not started, no spec yet. Found 2026-12-23: the
+pages have rules for narrow screens and the audit of 2026-12-22 found no sideways scrolling at 390 px, but that is "fits", not "good to
+use": nobody checked it on a real phone (touch targets, typing with the keyboard open, long pages, the Game table in play). A phone
+can't sign in today: Keycloak's public address is `http://localhost:8180`, which on a phone is the phone itself. Open: which pages
+matter most (players at the table: hero page, Game table, dice?), and how a phone reaches the app. Related: 25 (a separate mobile app).
