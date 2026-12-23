@@ -197,10 +197,12 @@ public static class FightRules
         FightTurn? turn = null;
         if (state.CurrentTurnId == c.FighterId)
         {
-            // The turn moves to the next fighter in order (the first after the last); the only fighter leaves nobody.
+            // The turn moves to the next fighter who takes one (the first after the last); the only fighter leaves nobody.
             var ordered = CombatantOrder.Sort(state.Fighters);
             var at = ordered.ToList().FindIndex(f => f.Id == c.FighterId);
-            long? next = ordered.Count > 1 ? ordered[(at + 1) % ordered.Count].Id : null;
+            var others = ordered.Where(f => f.Id != c.FighterId).ToList();
+            // Without the removed fighter, the one after it stands at its place.
+            long? next = others.Count > 0 ? others[NextStanding(others, at - 1).Next].Id : null;
             turn = new FightTurn(state.Round, next, state.FirstTurnPassed);
         }
         return (FightRefusal.None, new FightChanged(null, [c.FighterId], turn, null));
@@ -235,6 +237,21 @@ public static class FightRules
         return Advance(state) is { } change ? (FightRefusal.None, change) : Unchanged;
     }
 
+    /// <summary>A monster at 0 HP gets no turn. A player does (death saves), and so does a monster whose HP was never set.</summary>
+    private static bool SkipsTurn(Fighter f) => f is { IsPlayer: false, MaxHp: > 0, CurrentHp: 0 };
+
+    // The first fighter after "at" (-1: from the top) who takes a turn, going round once and back to "at" itself last;
+    // Wrapped says the end of the order was passed. When nobody takes one, it is simply the next in order.
+    private static (int Next, bool Wrapped) NextStanding(IReadOnlyList<Fighter> ordered, int at)
+    {
+        for (var step = 1; step <= ordered.Count; step++)
+        {
+            var i = at + step;
+            if (!SkipsTurn(ordered[i % ordered.Count])) return (i % ordered.Count, i >= ordered.Count);
+        }
+        return ((at + 1) % ordered.Count, at + 1 >= ordered.Count);
+    }
+
     // One pass of the turn, shared by the DM's next turn and a player's end turn. A tracked fighter that no longer exists
     // re-anchors to the top without a new round. A new round ticks every timed condition and drops the ones that reach 0.
     private static FightChanged? Advance(FightState state)
@@ -247,12 +264,11 @@ public static class FightRules
         for (var i = 0; i < ordered.Count; i++)
             if (ordered[i].Id == currentId) { at = i; break; }
 
-        var next = at + 1;
+        var (next, wrapped) = NextStanding(ordered, at);
         var round = state.Round;
         List<Fighter>? ticked = null;
-        if (next >= ordered.Count)
+        if (wrapped)
         {
-            next = 0;
             round++;
             ticked = [];
             foreach (var f in state.Fighters)

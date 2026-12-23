@@ -119,6 +119,11 @@ public static class FightTrackerRules
     public const string NamePlaceholder = "Fight name";
     public const string ConcentrationPlaceholder = "Concentrating on…";
     public const string ConcentrationLabel = "Concentration";
+    public const string ReviewHpText = "End fight: review player HP";
+    public const string ApproveAndEndText = "Approve & end";
+    /// <summary>Asked instead of the review when no hero is in the fight: there is no HP to approve.</summary>
+    public const string EndQuestionText = "End this fight?";
+    public const string EndText = "End fight";
     public const string ConfirmYes = "Yes";
     public const string ConfirmNo = "No";
 

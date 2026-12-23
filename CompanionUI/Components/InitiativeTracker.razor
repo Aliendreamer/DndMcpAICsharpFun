@@ -212,25 +212,28 @@
         @if (_ending)
         {
             <div class="end-review">
-                <h3 class="end-review-title">End fight: review player HP</h3>
+                <h3 class="end-review-title">@(HasHeroes ? FightTrackerRules.ReviewHpText : FightTrackerRules.EndQuestionText)</h3>
                 @if (_reviewNotice is not null)
                 {
                     <p class="muted" role="status">@_reviewNotice</p>
                 }
-                <div class="end-review-list">
-                    @foreach (var c in _combatants.Where(c => c is { IsPlayer: true, HeroId: not null }))
-                    {
-                        var reviewed = c;
-                        <div class="hp-review-row" @key="c.Id">
-                            <span class="hp-review-name">@c.Name</span>
-                            <span class="muted">now @c.CurrentHp</span>
-                            <span class="num-field"><input type="number" class="hp-review-input" aria-label="Approved HP for @(c.Name)"
-                                   value="@_review.HpFor(c)" @onchange="e => SetApprovedHp(reviewed, e.Value?.ToString())" /><NumberArrows /></span>
-                        </div>
-                    }
-                </div>
+                @if (HasHeroes)
+                {
+                    <div class="end-review-list">
+                        @foreach (var c in _combatants.Where(c => c is { IsPlayer: true, HeroId: not null }))
+                        {
+                            var reviewed = c;
+                            <div class="hp-review-row" @key="c.Id">
+                                <span class="hp-review-name">@c.Name</span>
+                                <span class="muted">now @c.CurrentHp</span>
+                                <span class="num-field"><input type="number" class="hp-review-input" aria-label="Approved HP for @(c.Name)"
+                                       value="@_review.HpFor(c)" @onchange="e => SetApprovedHp(reviewed, e.Value?.ToString())" /><NumberArrows /></span>
+                            </div>
+                        }
+                    </div>
+                }
                 <div class="end-review-actions">
-                    <button type="button" class="btn btn--primary" disabled="@_act.Busy" @onclick="ConfirmEndAsync">Approve &amp; end</button>
+                    <button type="button" class="btn btn--primary" disabled="@_act.Busy" @onclick="ConfirmEndAsync">@(HasHeroes ? FightTrackerRules.ApproveAndEndText : FightTrackerRules.EndText)</button>
                     <button type="button" class="btn btn--ghost" @onclick="CancelEndAsync">Cancel</button>
                 </div>
             </div>
@@ -305,6 +308,8 @@
     private long? _shownCombatId;
     private string? _reviewNotice;
     private readonly FightEndReview _review = new();
+    // Only a hero's HP is saved at the end, so only a hero is reviewed.
+    private bool HasHeroes => _combatants.Any(c => c is { IsPlayer: true, HeroId: not null });
 
     private void SetApprovedHp(Combatant c, string? raw)
     {

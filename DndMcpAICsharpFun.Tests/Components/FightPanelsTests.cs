@@ -232,6 +232,39 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Ending_a_fight_without_heroes_asks_only_whether_to_end_it()
+    {
+        var (fight, campaign) = await FightAsync();
+        using var user = fight.AsUser(OwnerId);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        WaitForRows(cut, 2);
+
+        await cut.Find("button.fight-end").ClickAsync(new());
+
+        cut.Find(".end-review-title").TextContent.Should().Be(FightTrackerRules.EndQuestionText);
+        cut.FindAll(".end-review-list").Should().BeEmpty();
+        cut.Find(".end-review-actions .btn--primary").TextContent.Should().Be(FightTrackerRules.EndText);
+        await cut.Find(".end-review-actions .btn--primary").ClickAsync(new());
+        cut.WaitForAssertion(() => cut.Find(".fight-empty").Should().NotBeNull(), TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task Ending_a_fight_with_heroes_asks_to_review_their_hp()
+    {
+        var (fight, campaign) = await FightAsync();
+        await AddPartyAsync(fight, campaign);
+        using var user = fight.AsUser(OwnerId);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        WaitForRows(cut, 4);
+
+        await cut.Find("button.fight-end").ClickAsync(new());
+
+        cut.Find(".end-review-title").TextContent.Should().Be(FightTrackerRules.ReviewHpText);
+        cut.FindAll(".hp-review-row").Should().HaveCount(2);
+        cut.Find(".end-review-actions .btn--primary").TextContent.Should().Be(FightTrackerRules.ApproveAndEndText);
+    }
+
+    [Fact]
     public async Task A_dm_in_a_look_only_view_is_refused_and_told_so()
     {
         var (fight, campaign) = await FightAsync();

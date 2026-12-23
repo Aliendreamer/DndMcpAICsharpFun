@@ -2463,7 +2463,7 @@ polyline.quality-line { fill: none; }
 .enc-lib-filter { min-height: 40px; }
 .enc-lib-empty { margin: var(--s4) 0; padding: var(--s5); text-align: center; border: 1px dashed var(--border); border-radius: var(--r-md); }
 .encounter-panel { display: flex; flex-direction: column; gap: var(--s3); }
-.monster-picker { display: flex; flex-direction: column; gap: var(--s2); }
+.monster-picker { display: flex; flex-direction: column; gap: var(--s2); container: monsters / inline-size; }
 .monster-picker-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
 .monster-picker-title { font-weight: 600; }
 .monster-picker-title .muted { font-weight: 400; font-size: var(--fs-sm); }
@@ -2487,8 +2487,16 @@ polyline.quality-line { fill: none; }
 .encounter-budget-band .budget-xp { font-family: var(--font-data); }
 .encounter-budget-band.target strong { color: var(--ember); }
 .encounter-fill-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s2); }
-.encounter-monsters { max-height: 16rem; overflow-y: auto; display: flex; flex-direction: column; gap: var(--s1); }
+.encounter-monsters { max-height: 16rem; overflow-y: auto; display: flex; flex-direction: column; gap: var(--s1); container: chosen / inline-size; }
 .encounter-monster .enc-row { display: flex; align-items: center; gap: var(--s2); }
+/* narrow: the name takes the first line, the count, XP and remove button the second */
+@container chosen (max-width: 480px) {
+    .encounter-monster .enc-row { flex-wrap: wrap; padding-bottom: var(--s1); }
+    .encounter-monster .encounter-monster-head { flex-basis: 100%; }
+    .encounter-monster .die-count.enc-count { margin-left: var(--s2); }
+    .encounter-monster .enc-xp { margin-left: auto; }
+    .encounter-monster .enc-remove { margin-right: var(--s2); }
+}
 .encounter-monster .encounter-monster-head { flex: 1 1 auto; min-width: 0; text-align: left; }
 .encounter-monster .die-count.enc-count { flex: 0 0 5.5rem; min-width: 5.5rem; }
 .enc-count .die-count input, .enc-count input { min-height: 40px; }
@@ -2552,8 +2560,8 @@ polyline.quality-line { fill: none; }
     .scratch-layout--build { grid-template-columns: minmax(0, 1fr); }
     .scratch-tabpanel { flex: none; }
 }
-/* phone: the monster list's number columns narrow so a row fits; the whole row adds, so the "+ Add" mark goes */
-@media (max-width: 480px) {
+/* narrow (a phone, or the Game table's side panel): the number columns narrow so the name fits; the whole row adds, so the "+ Add" mark goes */
+@container monsters (max-width: 480px) {
     .monster-picker-cols, .monster-option { grid-template-columns: minmax(0, 1fr) 2.2rem 3.2rem 1.8rem 2.4rem 0; gap: var(--s1); padding-left: var(--s2); padding-right: 0; }
     .monster-option .mo-add { display: none; }
     .monster-picker-cols > span:last-child { display: none; }

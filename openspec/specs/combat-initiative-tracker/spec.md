@@ -129,7 +129,9 @@ using the injected `IRandomSource`, with `InitiativeModifier` defaulting to 0 an
 DM-editable. The current turn SHALL be tracked by combatant identity (`CurrentTurnCombatantId`, null
 before the first advance meaning the top of the order is current). Advancing the turn SHALL move the
 current turn to the next combatant in order, wrapping to the first and incrementing `Round` when it
-passes the end. When advancing rolls the round over (increments `Round`), every combatant's timed
+passes the end. Advancing, ending a player's turn and removing the current combatant SHALL pass over
+monsters at 0 HP (with a maximum HP above 0); a player at 0 HP SHALL keep their turn, and when no
+combatant takes a turn the marker SHALL move one place. When advancing rolls the round over (increments `Round`), every combatant's timed
 conditions SHALL decrement by 1 and any that reach 0 SHALL be removed; indefinite conditions SHALL NOT
 change. Removing the combatant whose turn it currently is SHALL re-anchor the current turn to the next
 combatant in order (wrapping to the first if it was last, and clearing the current turn when it was
@@ -144,6 +146,16 @@ turn.
 
 - **WHEN** the turn is advanced while the current turn is on the last combatant in order
 - **THEN** the current turn SHALL wrap to the first combatant and `Round` SHALL increment by 1
+
+#### Scenario: A dead monster gets no turn
+
+- **WHEN** the turn is advanced and the next combatant in order is a monster at 0 HP
+- **THEN** the current turn SHALL move to the first combatant after it that is not a monster at 0 HP, and passing the end of the order on the way SHALL increment `Round` by 1
+
+#### Scenario: A player at 0 HP keeps their turn
+
+- **WHEN** the turn is advanced and the next combatant in order is a player at 0 HP
+- **THEN** the current turn SHALL be that player's
 
 #### Scenario: Monster initiative is auto-rolled over the injected RNG
 
@@ -212,7 +224,12 @@ the DM, and SHALL NOT write to any hero sheet until the DM approves. On approval
 combatant that has a `HeroId`, the system SHALL append a new `HeroSnapshot` that clones the hero's
 latest sheet with `CurrentHitPoints` set to the approved value; prior snapshots SHALL be preserved.
 The combat SHALL then be marked `Ended`. Cancelling the review SHALL leave the combat active and
-write nothing.
+write nothing. When no combatant is linked to a hero, the review SHALL only ask whether to end the fight.
+
+#### Scenario: Ending a fight without heroes
+
+- **WHEN** the DM presses "End fight" and no combatant has a `HeroId`
+- **THEN** the page SHALL ask "End this fight?" with "End fight" and "Cancel", and show no HP review
 
 #### Scenario: Approving write-back appends a new snapshot per linked hero
 

@@ -164,6 +164,63 @@ public sealed class FightRulesTests
     }
 
     [Fact]
+    public void Next_turn_skips_monsters_at_zero_hp()
+    {
+        var s = S(1, 1, true, F(1, roll: 20, max: 10, hp: 10), F(2, roll: 15, max: 7, hp: 0), F(3, roll: 10, max: 7, hp: 0), F(4, roll: 5, max: 7, hp: 7));
+        s = Run(s, Dm, new NextTurn());
+        s.CurrentTurnId.Should().Be(4);
+        s.Round.Should().Be(1);
+    }
+
+    [Fact]
+    public void Next_turn_stops_at_a_player_at_zero_hp_who_rolls_death_saves()
+    {
+        var s = Run(S(1, 1, true, F(1, roll: 20, max: 10, hp: 10), F(2, roll: 15, player: true, max: 20, hp: 0)), Dm, new NextTurn());
+        s.CurrentTurnId.Should().Be(2);
+    }
+
+    [Fact]
+    public void Next_turn_stops_at_a_monster_whose_hp_was_never_set()
+    {
+        var s = Run(S(1, 1, true, F(1, roll: 20, max: 10, hp: 10), F(2, roll: 15, max: 0, hp: 0)), Dm, new NextTurn());
+        s.CurrentTurnId.Should().Be(2);
+    }
+
+    [Fact]
+    public void Skipping_dead_monsters_past_the_end_starts_one_new_round_and_ticks_conditions_once()
+    {
+        var s = S(1, 2, true, F(1, roll: 20, max: 7, hp: 0), F(2, roll: 15, max: 10, hp: 10, conditions: new ConditionTimer(Condition.Poisoned, 3)),
+            F(3, roll: 10, max: 7, hp: 0));
+        s = Run(s, Dm, new NextTurn());
+        s.CurrentTurnId.Should().Be(2); // the only one standing goes again
+        s.Round.Should().Be(2);
+        Of(s, 2).Conditions.Should().Equal(new ConditionTimer(Condition.Poisoned, 2));
+    }
+
+    [Fact]
+    public void Next_turn_still_moves_one_step_when_every_monster_is_dead()
+    {
+        var s = Run(S(1, 1, true, F(1, roll: 20, max: 7, hp: 0), F(2, roll: 15, max: 7, hp: 0)), Dm, new NextTurn());
+        s.CurrentTurnId.Should().Be(2);
+        s.Round.Should().Be(1);
+    }
+
+    [Fact]
+    public void A_player_ending_their_turn_skips_dead_monsters_too()
+    {
+        var s = S(1, 1, true, F(1, roll: 20, player: true, max: 20, hp: 20, heroId: 3, owner: MiraUser), F(2, roll: 15, max: 7, hp: 0), F(3, roll: 10, max: 7, hp: 7));
+        Run(s, Mira, new EndMyTurn(1, 1)).CurrentTurnId.Should().Be(3);
+    }
+
+    [Fact]
+    public void Removing_the_current_fighter_passes_the_turn_over_dead_monsters()
+    {
+        var s = Run(S(1, 1, true, F(1, roll: 20), F(2, roll: 15, max: 7, hp: 0), F(3, roll: 10, max: 7, hp: 7)), Dm, new RemoveFighter(1));
+        s.CurrentTurnId.Should().Be(3);
+        s.Round.Should().Be(1);
+    }
+
+    [Fact]
     public void Next_turn_with_nobody_in_the_fight_changes_nothing() =>
         Refused(S(), Dm, new NextTurn(), FightRefusal.None);
 
