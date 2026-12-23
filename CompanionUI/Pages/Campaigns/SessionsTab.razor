@@ -133,6 +133,16 @@
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
+    protected override void OnParametersSet()
+    {
+        // The role no longer allows writing: open forms and questions close.
+        if (CanWrite) return;
+        State.Adding = false;
+        State.Title = "";
+        _renameId = null;
+        _deleteId = null;
+    }
+
     /// <summary>A live change. Called only from the page's callback, so the reads run as this page's user.</summary>
     public async Task ReloadFromLiveAsync(bool list, bool journal)
     {

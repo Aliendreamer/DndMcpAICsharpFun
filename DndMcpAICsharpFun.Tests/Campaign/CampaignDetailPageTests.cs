@@ -41,7 +41,9 @@ public sealed class CampaignDetailPageTests
     [Fact]
     public void Tabs_run_party_history_notes_and_the_notes_tab_is_for_writers_only()
     {
-        Model(CampaignRole.Owner).Tabs.Take(3).Should().Equal(CampaignDetailModel.PartyTab, CampaignDetailModel.HistoryTab, CampaignDetailModel.NotesTab);
+        Model(CampaignRole.Owner).Tabs.Take(4).Should().Equal(
+            CampaignDetailModel.PartyTab, CampaignDetailModel.SessionsTab, CampaignDetailModel.HistoryTab,
+            CampaignDetailModel.NotesTab);
         Model(CampaignRole.Player).Tabs.Should().Contain(CampaignDetailModel.NotesTab);
         Model(CampaignRole.Viewer).Tabs.Should().Contain(CampaignDetailModel.HistoryTab).And.NotContain(CampaignDetailModel.NotesTab);
         Model(CampaignRole.Viewer, isPublic: true, member: false).Tabs.Should().NotContain(CampaignDetailModel.NotesTab);

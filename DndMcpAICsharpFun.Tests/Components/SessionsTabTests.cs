@@ -352,6 +352,28 @@ public sealed class SessionsTabTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Losing_the_role_closes_the_forms_and_questions()
+    {
+        var c = await _w.CampaignAsync();
+        await PastAsync(c, "a", 2);
+        await PastAsync(c, "b", 1);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render(c);
+        await cut.InvokeAsync(() => cut.FindAll(".session-head .note-edit")[0].Click());
+        await cut.InvokeAsync(() => cut.FindAll(".session-head .note-del")[0].Click());
+        await OpenAddFormAsync(cut);
+
+        cut.Render(p => p.Add(x => x.CanWrite, false));
+
+        cut.FindAll("input").Should().BeEmpty();
+        cut.FindAll("button").Select(b => b.ClassName).Should().Equal("session-open", "session-open");
+
+        cut.Render(p => p.Add(x => x.CanWrite, true));
+        cut.FindAll("input").Should().BeEmpty("what was open does not come back");
+        cut.Markup.Should().NotContain(SessionText.DeleteConfirm);
+    }
+
+    [Fact]
     public async Task A_session_deleted_elsewhere_closes_its_journal_with_a_sentence()
     {
         var c = await _w.CampaignAsync();
