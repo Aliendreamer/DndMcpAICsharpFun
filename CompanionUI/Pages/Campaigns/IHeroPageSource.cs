@@ -3,6 +3,7 @@ using DndMcpAICsharpFun.Features.Bastions;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
 using DndMcpAICsharpFun.Features.Campaigns.Members;
+using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.CharacterAdvice;
 using DndMcpAICsharpFun.Features.Equipment;
 using DndMcpAICsharpFun.Features.LevelUp;
@@ -53,14 +54,25 @@ public interface IHeroPageSource
     Task UnlinkBuildAsync(long heroId, long userId);
     Task DeleteAsync(long heroId, long userId);
     Task<BuildCritique> CritiqueAsync(long snapshotId, long userId, CancellationToken ct);
+
+    // ----- the current state
+
+    /// <summary>The hero's hit points, slots, Hit Dice and exhaustion. Null: hidden or gone.</summary>
+    Task<HeroNowRead?> NowAsync(long heroId, CancellationToken ct);
+    Task<HeroStepResult> StepAsync(long heroId, HeroStep step, CancellationToken ct);
 }
 
 public sealed class HeroPageSource(
     HeroRepository heroes, CampaignRepository campaigns, CampaignAccess access, CampaignMemberService members,
     BastionService bastions, BuildFollowService builds, ISpellInfoService spells, IClassDataSource classData,
     LevelUpEngine engine, HeroLevelUpService levelUps, IEquipmentCatalog equipment, ILanguageCatalog languages,
-    BuildCritiqueService critiques, ILogger<HeroPageSource> log) : IHeroPageSource
+    BuildCritiqueService critiques, HeroStateRepository states, ILogger<HeroPageSource> log) : IHeroPageSource
 {
+    public Task<HeroNowRead?> NowAsync(long heroId, CancellationToken ct) => states.ReadAsync(heroId, ct);
+
+    public Task<HeroStepResult> StepAsync(long heroId, HeroStep step, CancellationToken ct) =>
+        states.StepAsync(heroId, step, ct);
+
     public Task<HeroBuildStatus?> BuildStatusAsync(long heroId, long userId) => builds.StatusAsync(heroId, userId);
 
     public Task UnlinkBuildAsync(long heroId, long userId) => builds.UnlinkAsync(heroId, userId);

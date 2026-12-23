@@ -1,0 +1,31 @@
+using DndMcpAICsharpFun.Features.Campaigns.State;
+
+namespace DndMcpAICsharpFun.CompanionUI.Live;
+
+/// <summary>The words of the hero page's "Now" panel.</summary>
+public static class HeroNowPanelRules
+{
+    public const string Title = "Now";
+    public const string InFightText = "In a fight: hit points are changed on the Game table.";
+    public const string GameTableText = "Open the Game table";
+    public const string UnreadText = "The hit points and slots couldn't be read.";
+    public const string FailedText = "That couldn't be saved. Try again.";
+    public const string InvalidAmountText = "Enter a number from 1 to 9999.";
+    public const string DeathText = "dies at level 6";
+    public const string AmountLabel = "Amount";
+    public const string DamageText = "Damage";
+    public const string HealText = "Heal";
+    public const string TempText = "Temp HP";
+
+    /// <summary>The sentence for a step not taken; null when it was.</summary>
+    public static string? RefusalText(StepRefusal refusal) => refusal switch
+    {
+        StepRefusal.None => null,
+        StepRefusal.NothingLeft => "None left.",
+        StepRefusal.AlreadyFull => "Nothing to give back.",
+        StepRefusal.InvalidAmount => InvalidAmountText,
+        StepRefusal.InFight => InFightText,
+        StepRefusal.NotAllowed => "You can't change this hero.",
+        _ => FailedText,
+    };
+}

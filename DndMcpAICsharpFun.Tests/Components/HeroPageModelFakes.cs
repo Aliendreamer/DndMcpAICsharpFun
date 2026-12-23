@@ -1,6 +1,7 @@
 using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.CharacterAdvice;
 using DndMcpAICsharpFun.Features.Equipment;
 using DndMcpAICsharpFun.Features.LevelUp;
@@ -172,6 +173,28 @@ internal sealed class FakeHeroPageSource : IHeroPageSource
 
     public Task<BuildCritique> CritiqueAsync(long snapshotId, long userId, CancellationToken ct) =>
         Critique ?? Task.FromResult(new BuildCritique(snapshotId, [], []));
+
+    // ----- the current state
+
+    /// <summary>What a read of each hero's state answers; one not listed has none. Counted apart from <see cref="Calls"/>.</summary>
+    public Dictionary<long, Task<HeroNowRead?>> Nows { get; } = [];
+    public int NowReads { get; private set; }
+
+    /// <summary>What a step answers; taken steps are saved by default.</summary>
+    public Task<HeroStepResult> Step { get; set; } = Task.FromResult(new HeroStepResult(null, StepRefusal.None));
+    public List<(long HeroId, HeroStep Step)> Steps { get; } = [];
+
+    public Task<HeroNowRead?> NowAsync(long heroId, CancellationToken ct)
+    {
+        NowReads++;
+        return Nows.GetValueOrDefault(heroId) ?? Task.FromResult<HeroNowRead?>(null);
+    }
+
+    public Task<HeroStepResult> StepAsync(long heroId, HeroStep step, CancellationToken ct)
+    {
+        Steps.Add((heroId, step));
+        return Step;
+    }
 }
 
 /// <summary>Common and Elvish are the books' languages.</summary>

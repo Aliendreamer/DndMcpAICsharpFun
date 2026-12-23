@@ -65,8 +65,11 @@ public readonly record struct MapsPagePlan(bool Access, bool Maps)
     };
 }
 
-/// <summary>What a hero page reads again. A Party change counts when it names this hero (or no hero).</summary>
-public readonly record struct HeroPagePlan(bool Access, bool Reload)
+/// <summary>
+/// What a hero page reads again. A Party change counts when it names this hero (or no hero). Now is the current state
+/// alone; a Reload reads it too.
+/// </summary>
+public readonly record struct HeroPagePlan(bool Access, bool Reload, bool Now = false)
 {
     public static HeroPagePlan For(LiveChange change, long heroId) => change.Part switch
     {
@@ -76,6 +79,7 @@ public readonly record struct HeroPagePlan(bool Access, bool Reload)
         CampaignPart.Deleted => new(true, false),
         CampaignPart.Party => change.ItemId is null || change.ItemId == heroId ? new(false, true) : default,
         CampaignPart.Bastions => new(false, true), // the Bastion links of the hero
+        CampaignPart.Combat => new(false, false, Now: true), // a running fight holds the hit points
         _ => default,
     };
 }

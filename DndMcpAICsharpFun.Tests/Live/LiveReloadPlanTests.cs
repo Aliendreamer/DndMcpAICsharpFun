@@ -120,6 +120,8 @@ public sealed class LiveReloadPlanTests
         HeroPagePlan.For(Of(CampaignPart.Party), 5).Reload.Should().BeTrue();
         HeroPagePlan.For(Of(CampaignPart.Notes), 5).Should().Be(default(HeroPagePlan));
         HeroPagePlan.For(Of(CampaignPart.Log), 5).Should().Be(default(HeroPagePlan));
+        // A fight starting or ending locks or unlocks the hero's hit points.
+        HeroPagePlan.For(Of(CampaignPart.Combat), 5).Should().Be(new HeroPagePlan(false, false, Now: true));
         HeroPagePlan.For(Of(CampaignPart.Bastions, 9), 5).Reload.Should().BeTrue();
         HeroPagePlan.For(Of(CampaignPart.Members), 5).Should().Be(new HeroPagePlan(true, true));
         HeroPagePlan.For(Of(CampaignPart.Settings), 5).Should().Be(new HeroPagePlan(true, true));

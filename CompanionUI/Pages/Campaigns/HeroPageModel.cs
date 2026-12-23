@@ -1,7 +1,10 @@
+using System.Globalization;
+
 using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Bastions;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.CharacterAdvice;
 using DndMcpAICsharpFun.Features.LevelUp;
 using DndMcpAICsharpFun.Features.PopularBuilds;
@@ -61,6 +64,9 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
     private UiAction _delete = new();
     private UiAction _move = new();
     private UiAction _unlink = new();
+    private UiAction _now = new();
+    private readonly LatestRead _nowReads = new();
+    private CampaignAccessInfo? _rights; // the reader's, in the hero's campaign
 
     public HeroEditor Editor { get; } = new(source, log);
 
@@ -80,6 +86,93 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
     public bool CanSeeSheets { get; private set; }
 
     public bool OwnerButtons => Hero is not null && HeroPageRules.ShowOwnerOnlyButtons(Hero.UserId, userId, CanEdit);
+
+    // ----- the current state ----------------------------------------------------------------------------------------
+
+    /// <summary>The hero's hit points, slots, Hit Dice and exhaustion; null while unread or after a failed read.</summary>
+    public HeroNowRead? Now { get; private set; }
+
+    public bool NowFailed { get; private set; }
+
+    /// <summary>What is typed in the field of Damage, Heal and Temp HP.</summary>
+    public string Amount { get; set; } = "";
+
+    public UiAction NowAction => _now;
+
+    // The database's rule (app_hero_state_writable): the hero's owner, or the Owner or a Co-DM of its campaign, and
+    // nobody in an archived one. This only hides the buttons.
+    public bool CanChangeNow => Hero is not null && (Hero.CampaignId is null
+        ? Hero.UserId == userId
+        : _rights is { IsArchived: false } rights && (Hero.UserId == userId || rights.CanRunSessionPrep));
+
+    /// <summary>The Game table of the hero's campaign, for who can open it; else null.</summary>
+    public string? GameTableHref =>
+        Hero?.CampaignId is long id && _rights?.CanSee == true ? $"/campaigns/{id}/table" : null;
+
+    public Task ChangeHpAsync(Func<int, HeroStep> change)
+    {
+        var typed = Amount;
+        if (!int.TryParse(typed.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var amount))
+        {
+            return _now.RunAsync(() => Task.FromResult<string?>(HeroNowPanelRules.InvalidAmountText), NowOptions());
+        }
+
+        var open = _opens;
+        return TakeAsync(change(amount), () =>
+        {
+            // A number typed while the step was saving is the next one: it stays.
+            if (open == _opens && Amount == typed) Amount = "";
+        });
+    }
+
+    public Task StepAsync(HeroStep step) => TakeAsync(step, null);
+
+    private async Task TakeAsync(HeroStep step, Action? saved)
+    {
+        var heroId = _heroId;
+        var options = NowOptions();
+        if (await _now.RunAsync(async () =>
+                HeroNowPanelRules.RefusalText((await source.StepAsync(heroId, step, CancellationToken.None)).Refusal), options))
+        {
+            saved?.Invoke();
+        }
+    }
+
+    // The state is read again after every press, saved or not: a refusal means the page showed something old.
+    private UiActionOptions NowOptions()
+    {
+        var open = _opens;
+        var heroId = _heroId;
+        return new UiActionOptions(
+            HeroNowPanelRules.FailedText, ex => log.LogWarning(ex, "Changing the state of hero {HeroId} failed", heroId))
+        {
+            After = () => open == _opens ? ReadNowAsync() : Task.CompletedTask,
+        };
+    }
+
+    // Never throws: the rest of the page works without the state.
+    private async Task ReadNowAsync(CancellationToken ct = default)
+    {
+        var heroId = _heroId;
+        var open = _opens;
+        var ticket = _nowReads.Begin();
+        HeroNowRead? read = null;
+        var failed = false;
+        try
+        {
+            read = await source.NowAsync(heroId, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log.LogWarning(ex, "Hero page: reading the current state of hero {HeroId} failed", heroId);
+            failed = true;
+        }
+        if (open != _opens || !_nowReads.Accept(ticket)) return;
+        // The fight is over, so what it refused no longer holds.
+        if (Now?.InFight == true && read?.InFight == false) _now.Clear();
+        Now = read;
+        NowFailed = failed;
+    }
 
     public string[] Tabs => Hero?.LatestSnapshot is null ? NoSheetTabs : CanEdit ? FullTabs : ReadOnlyTabs;
 
@@ -199,6 +292,7 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
             EditBase = Hero?.LatestSnapshot?.Id;
             Editor.SessionLabel = "";
             DropReview(); // the saved sheet is new, so an earlier critique no longer describes it
+            await ReadNowAsync(); // and it may hold new limits
             return null;
         }, options);
         return step;
@@ -303,6 +397,7 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
         BuildStatus = build;
         DropReview();
         Changes.Clear();
+        await ReadNowAsync();
     }
 
     public async Task ReviewBuildAsync()
@@ -452,6 +547,7 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
         // The planner is gone: the notice no longer applies, and what was held back is read now.
         Changes.Clear();
         await SafeLive.TryAsync(() => ReloadSameHeroAsync(), log, "read the hero again after the planner closed");
+        await ReadNowAsync();
         return GoPracticeIfLeft();
     }
 
@@ -468,7 +564,12 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
         CanEdit = false;
         Picker = source.MovePicker(userId, Edition);
         _life.StopLeaving();
-        (_save, _delete, _move, _unlink) = (new(), new(), new(), new());
+        (_save, _delete, _move, _unlink, _now) = (new(), new(), new(), new(), new());
+        _nowReads.Supersede();
+        Now = null;
+        NowFailed = false;
+        Amount = "";
+        _rights = null;
         LeaveEditor();
         Editor.Forget();
         LoadingNew = false;
@@ -504,6 +605,9 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
             }
             if (open != _opens) return new HeroPageStep.Stay();
         }
+
+        await ReadNowAsync(ct);
+        if (open != _opens) return new HeroPageStep.Stay();
 
         Hero = hero;
         Edition = read.Edition;
@@ -561,8 +665,13 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
         if (plan.Reload)
         {
             await ReloadSameHeroAsync(prefetched, prefetchTicket);
+            await ReadNowAsync();
             // After the sheet: the panel's "known" spells and the loadouts follow the same change.
             await panels.ReloadLoadoutsAsync();
+        }
+        else if (plan.Now)
+        {
+            await ReadNowAsync();
         }
         return Shows(heroId) ? step : new HeroPageStep.Stay();
     }
@@ -616,6 +725,7 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
         Edition = read.Edition;
         DropReview();
         Changes.Clear();
+        await ReadNowAsync();
         if (Editing) return true;
         if (Tab == LevelUpTab && Hero.LatestSnapshot is { } latest) await panels.RestartPlanAsync(latest.Sheet);
         return false;
@@ -725,6 +835,7 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
 
     private void SetRights(CampaignAccessInfo? access)
     {
+        _rights = access;
         CanEdit = HeroPageRules.CanEditHero(access, Hero!.UserId, userId);
         CanSeeSheets = Hero.UserId == userId || access?.CanRunSessionPrep == true;
         // What was open for a right that is gone closes with it.
