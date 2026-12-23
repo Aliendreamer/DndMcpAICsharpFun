@@ -280,7 +280,9 @@ their own hero, DM the party); a rest during a running fight; a rest as an entry
 split into four specs is ok (current state, rests, feature uses, Game table); internet sources are allowed for the feature
 uses. Checked: github.com/foundryvtt/dnd5e `packs/_source` (code MIT, items marked CC-BY-4.0, so credit is needed) has count
 and recovery for 48 of 138 PHB/XPHB features that name a rest: 2014 classes 10/19, subclasses 5/26; 2024 classes 26/34,
-subclasses 7/59 (SRD only). The owner is looking at the repository; import nothing before they say so.
+subclasses 7/59 (SRD only). With the sources of 49 added, 123 of 138 have a recovery (99 in two or more sources; they agree on
+the short rest in 93 of those 99, and the 6 others are "one use back on a short rest" details). The 15 left, and every number,
+are checked against the rules text in our own books.
 48. TRY `IDecisionClient` (owner, 2026-12-23; link https://msft.it/6010xZiWs, article
 https://devblogs.microsoft.com/dotnet/decisions-dotnet-preview/). Experimental API in Microsoft.Extensions.AI 11.1.0 (we are on
 11.0.1; warning MEAI001): ask a decision model closed questions (yes/no, choice, score) and get a probability for every
@@ -289,3 +291,12 @@ local: the article says llama.cpp and Ollama serve open decision models such as 
 Places to look at here: the chat's `QueryRouter` (which tools to offer), the "which book do you want?" question, and grading
 answers in the eval. To check first: does our Ollama version serve such a model, and does it fit beside the chat model on
 the 8 GB card; a change to the chat needs an eval run the owner agreed to. Related: 35 (dropped).
+49. CHECK OTHER PROJECTS' DATA FOR WHAT WE ARE MISSING (owner, 2026-12-23: "check their data as we did with 5etools for things
+we are missing"). Not started, except the use counts for 47. Compare field by field with `books/canonical`, list the gaps,
+the owner picks what to fill. Sources found 2026-12-23: (a) github.com/foundryvtt/dnd5e `packs/_source` (YAML; free rules only,
+both editions; code MIT, items CC-BY-4.0: credit needed); (b) github.com/AuroraLegacy/elements (XML; both Player's Handbooks with
+every subclass, plus Xanathar, Tasha and other books; no licence stated); (c)
+github.com/safety-orange/Imports-for-MPMB-s-Character-Sheet (JS; both PHBs without the free-rules part, plus most other books; no
+licence stated) and (d) github.com/morepurplemorebetter/MPMBs-Character-Record-Sheet (JS, free-rules part; GPL-3.0). From (b), (c)
+and (d) take only facts such as numbers, checked against our own books, never their text or code; read the files as data, never run
+them.
