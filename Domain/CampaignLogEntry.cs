@@ -5,6 +5,7 @@ public enum CampaignLogKind
     Roll,
     Encounter,
     Combat,
+    Rest,
 }
 
 public sealed class CampaignLogEntry

@@ -2,6 +2,7 @@ using AwesomeAssertions;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.Campaigns.Rests;
 using DndMcpAICsharpFun.Features.Campaigns.Sessions;
 using DndMcpAICsharpFun.Tests.Persistence;
 
@@ -143,6 +144,29 @@ public sealed class SessionJournalTests(PostgresFixture pg) : IAsyncLifetime
         var items = await ReadAsync(OwnerId, c, session);
 
         Keys(items).Should().Equal((JournalKind.History, history), (JournalKind.Roll, second), (JournalKind.Roll, third));
+    }
+
+    [Fact]
+    public async Task A_rest_is_a_row_of_the_session_it_was_taken_in()
+    {
+        var c = await _w.CampaignAsync();
+        var session = (await _w.RunAsync(c)).Id;
+        long id;
+        await using (var db = pg.NewContext())
+        {
+            var entry = new CampaignLogEntry
+            {
+                CampaignId = c, UserId = OwnerId, Kind = CampaignLogKind.Rest, CreatedAt = _w.Now,
+                PayloadJson = RestLog.Write(new RestLogPayload(RestKind.Long, [new(1, "Alda", null)])),
+            };
+            db.CampaignLogEntries.Add(entry);
+            await db.SaveChangesAsync(Ct);
+            id = entry.Id;
+        }
+
+        var items = await ReadAsync(ViewerId, c, session);
+
+        items.Should().Equal(new JournalItem(JournalKind.Rest, id, _w.Now, "Long rest", "Alda"));
     }
 
     [Fact]

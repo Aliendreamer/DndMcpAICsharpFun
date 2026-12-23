@@ -1,0 +1,411 @@
+using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Campaigns.State;
+using DndMcpAICsharpFun.Features.Campaigns.Writes;
+using DndMcpAICsharpFun.Features.Dice;
+using DndMcpAICsharpFun.Features.LevelUp;
+using DndMcpAICsharpFun.Features.Live;
+using DndMcpAICsharpFun.Infrastructure.Persistence;
+
+using Microsoft.EntityFrameworkCore;
+
+namespace DndMcpAICsharpFun.Features.Campaigns.Rests;
+
+/// <summary>The outcome of one hero's rest step. <see cref="Now"/> is null only when the change is not allowed.</summary>
+public sealed record RestResult(HeroNow? Now, RestRefusal Refusal, RolledHitDie? Roll = null, RestGains? Gains = null);
+
+/// <summary>Who of a party call rested (or has the rest open), and who did not and why.</summary>
+public sealed record PartyRestResult(
+    IReadOnlyList<long> Rested, IReadOnlyList<(long HeroId, string Name, RestRefusal Reason)> NotRested);
+
+/// <summary>
+/// Short and long rests, for one hero or the party. Row-level security decides who may; each call is one transaction
+/// that holds the heroes' state rows, so a second press, another rest or joining a fight waits and then sees the outcome.
+/// A campaign's finished rest is written to its log in the same transaction. A look-only session throws
+/// <c>LookOnlyException</c>.
+/// </summary>
+public sealed class RestRepository(
+    IDbContextFactory<AppDbContext> dbf, IClassDataSource classes, IRandomSource random, TimeProvider time,
+    ILiveAnnouncer? live = null, ILogger<RestRepository>? logger = null)
+{
+    private readonly CampaignWriter _write = new(dbf, live);
+
+    private static readonly PartyRestResult NobodyRested = new([], []);
+
+    private static readonly IReadOnlyDictionary<string, int?> NoDice = new Dictionary<string, int?>();
+
+    /// <summary>Null when the hero is hidden or gone. A hit dice choice that does not add up gives an empty long
+    /// preview and <see cref="RestRefusal.WrongDice"/>.</summary>
+    public async Task<HeroRestRead?> ReadAsync(long heroId, LongRestOptions options, CancellationToken ct)
+    {
+        HeroInfo? hero;
+        HeroState state;
+        bool inFight;
+        await using (var db = await dbf.CreateDbContextAsync(ct))
+        {
+            hero = await HeroStateAccess.HeroAsync(db, heroId, ct);
+            if (hero is null) return null;
+            state = await HeroStateAccess.StateAsync(db, heroId, ct);
+            inFight = await HeroStateAccess.InFightAsync(db, heroId, ct);
+        }
+
+        var dice = await HeroStateAccess.HitDiceAsync(classes, logger, hero, ct);
+        return RestReads.Of(hero, state, dice, inFight, options);
+    }
+
+    // ---- one hero ----
+
+    public Task<RestResult> StartShortAsync(long heroId, CancellationToken ct) => ChangeAsync(heroId, null,
+        (hero, row, dice) =>
+        {
+            if (row.ShortRest is not null) return Step.Refused(row, RestRefusal.AlreadyOpen);
+            var refusal = RestRules.CanStart(RestKind.Short, HeroStateRules.Read(hero.Sheet, row, dice), hero.Edition);
+            if (refusal != RestRefusal.None) return Step.Refused(row, refusal);
+            var next = HeroStateRules.Copy(row);
+            next.ShortRest = new OpenShortRest(Now(), [], null);
+            return new Step(next);
+        }, ct);
+
+    public Task<RestResult> RollAsync(long heroId, int size, CancellationToken ct) => ChangeAsync(heroId, null,
+        (hero, row, dice) =>
+        {
+            // A size that is no die has no pool, which the rules refuse whatever the face.
+            var face = size is > 1 and <= 100 ? random.Next(1, size + 1) : 1;
+            var (next, roll, refusal) = RestRules.RollHitDie(hero.Sheet, row, dice, hero.Edition, size, face);
+            return new Step(next, refusal, roll);
+        }, ct);
+
+    public Task<RestResult> FinishShortAsync(long heroId, CancellationToken ct) => ChangeAsync(heroId, RestKind.Short,
+        (hero, row, dice) =>
+        {
+            var outcome = RestRules.FinishShort(hero.Sheet, row, dice);
+            return new Step(outcome.Next, outcome.Refusal, Gains: outcome.Refusal == RestRefusal.None ? outcome.Gains : null);
+        }, ct);
+
+    /// <summary>Closes the open rest: what was rolled stays, nothing else is given.</summary>
+    public Task<RestResult> CancelShortAsync(long heroId, CancellationToken ct) => ChangeAsync(heroId, null,
+        (_, row, _) =>
+        {
+            if (row.ShortRest is null) return Step.Refused(row, RestRefusal.NotOpen);
+            var next = HeroStateRules.Copy(row);
+            next.ShortRest = null;
+            return new Step(next);
+        }, ct);
+
+    /// <summary>Takes the long rest the page showed: <paramref name="seenStamp"/> is its
+    /// <see cref="HeroRestRead.StateStamp"/>.</summary>
+    public Task<RestResult> LongAsync(long heroId, LongRestOptions options, DateTime seenStamp, CancellationToken ct) =>
+        ChangeAsync(heroId, RestKind.Long, (hero, row, dice) =>
+        {
+            if (row.UpdatedAt != seenStamp) return Step.Refused(row, RestRefusal.Changed);
+            var outcome = RestRules.Long(hero.Sheet, row, dice, hero.Edition, options);
+            if (outcome.Refusal != RestRefusal.None) return Step.Refused(row, outcome.Refusal);
+            outcome.Next.LastLongRestAt = Now();
+            return new Step(outcome.Next, Gains: outcome.Gains);
+        }, ct);
+
+    // ---- the party ----
+
+    /// <summary>A long rest, at once, for those of the campaign's <paramref name="heroIds"/> who may take one.</summary>
+    public async Task<PartyRestResult> PartyLongAsync(long campaignId, IReadOnlyList<long> heroIds, CancellationToken ct)
+    {
+        var dice = await PartyDiceAsync(heroIds, ct);
+        return await PartyAsync(campaignId, heroIds, async db =>
+        {
+            var rested = new List<long>();
+            var notRested = new List<(long, string, RestRefusal)>();
+            var log = new List<(RestLogHero Hero, long? EntryId)>();
+            var wrote = false;
+            foreach (var row in await LockPartyAsync(db, campaignId, heroIds, ct))
+            {
+                var hero = (await HeroStateAccess.HeroAsync(db, row.HeroId, ct))!;
+                if (await HeroStateAccess.InFightAsync(db, row.HeroId, ct))
+                {
+                    notRested.Add((hero.Id, hero.Name, RestRefusal.InFight));
+                    continue;
+                }
+
+                var outcome = RestRules.Long(hero.Sheet, row, dice.GetValueOrDefault(hero.Id, NoDice), hero.Edition,
+                    new LongRestOptions());
+                if (outcome.Refusal != RestRefusal.None)
+                {
+                    notRested.Add((hero.Id, hero.Name, outcome.Refusal));
+                    continue;
+                }
+
+                outcome.Next.LastLongRestAt = Now();
+                await HeroStateAccess.SaveAsync(db, row, outcome.Next, time, ct);
+                rested.Add(hero.Id);
+                log.Add((new RestLogHero(hero.Id, hero.Name, RestLine.From(outcome.Gains)), null));
+            }
+
+            if (log.Count > 0) wrote = await JournalAsync(db, campaignId, RestKind.Long, log, ct);
+            return (new PartyRestResult(rested, notRested), wrote);
+        }, ct);
+    }
+
+    /// <summary>Opens a short rest for each of the campaign's <paramref name="heroIds"/> who may take one; a rest that
+    /// is open already joins, with what was rolled. The players roll their own.</summary>
+    public Task<PartyRestResult> PartyShortAsync(long campaignId, IReadOnlyList<long> heroIds, CancellationToken ct) =>
+        PartyAsync(campaignId, heroIds, async db =>
+        {
+            var joining = new List<(HeroState Row, HeroInfo Hero)>();
+            var notRested = new List<(long, string, RestRefusal)>();
+            foreach (var row in await LockPartyAsync(db, campaignId, heroIds, ct))
+            {
+                var hero = (await HeroStateAccess.HeroAsync(db, row.HeroId, ct))!;
+                var refusal = await HeroStateAccess.InFightAsync(db, row.HeroId, ct) ? RestRefusal.InFight
+                    : row.ShortRest is not null ? RestRefusal.None
+                    : RestRules.CanStart(
+                        RestKind.Short, HeroStateRules.Read(hero.Sheet, row, NoDice), hero.Edition);
+                if (refusal == RestRefusal.None) joining.Add((row, hero));
+                else notRested.Add((hero.Id, hero.Name, refusal));
+            }
+
+            if (joining.Count == 0) return (new PartyRestResult([], notRested), false);
+
+            var entry = await AddEntryAsync(db, campaignId, RestKind.Short,
+                [.. joining.Select(j => new RestLogHero(j.Hero.Id, j.Hero.Name, null))], ct);
+            foreach (var (row, _) in joining)
+            {
+                var next = HeroStateRules.Copy(row);
+                next.ShortRest = (row.ShortRest ?? new OpenShortRest(Now(), [], null)) with { LogEntryId = entry };
+                await HeroStateAccess.SaveAsync(db, row, next, time, ct);
+            }
+
+            return (new PartyRestResult([.. joining.Select(j => j.Hero.Id)], notRested), true);
+        }, ct);
+
+    /// <summary>Finishes every open short rest of the campaign's heroes.</summary>
+    public Task<PartyRestResult> FinishPartyShortAsync(long campaignId, CancellationToken ct) =>
+        PartyAsync(campaignId, [], async db =>
+        {
+            // A rest finished or cancelled while this waits for its row is no longer open, and left out.
+            var rows = await db.HeroStates
+                .FromSql($"""
+                    SELECT s.* FROM "HeroStates" s JOIN "Heroes" h ON h."Id" = s."HeroId"
+                     WHERE h."CampaignId" = {campaignId} AND s."ShortRest" IS NOT NULL
+                     ORDER BY s."HeroId" FOR UPDATE OF s
+                    """)
+                .AsTracking().ToListAsync(ct);
+            var rested = new List<long>();
+            var notRested = new List<(long, string, RestRefusal)>();
+            var log = new List<(RestLogHero Hero, long? EntryId)>();
+            var wrote = false;
+            foreach (var row in rows)
+            {
+                var hero = (await HeroStateAccess.HeroAsync(db, row.HeroId, ct))!;
+                if (await HeroStateAccess.InFightAsync(db, row.HeroId, ct))
+                {
+                    notRested.Add((hero.Id, hero.Name, RestRefusal.InFight));
+                    continue;
+                }
+
+                // No Hit Dice come back on a short rest, so the books are not asked.
+                var outcome = RestRules.FinishShort(hero.Sheet, row, NoDice);
+                if (outcome.Refusal != RestRefusal.None)
+                {
+                    notRested.Add((hero.Id, hero.Name, outcome.Refusal));
+                    continue;
+                }
+
+                var entry = row.ShortRest!.LogEntryId;
+                await HeroStateAccess.SaveAsync(db, row, outcome.Next, time, ct);
+                rested.Add(hero.Id);
+                log.Add((new RestLogHero(hero.Id, hero.Name, RestLine.From(outcome.Gains)), entry));
+            }
+
+            if (log.Count > 0) wrote = await JournalAsync(db, campaignId, RestKind.Short, log, ct);
+            return (new PartyRestResult(rested, notRested), wrote);
+        }, ct);
+
+    // ---- shared ----
+
+    /// <summary>What a rule makes of the locked state.</summary>
+    private sealed record Step(
+        HeroState Next, RestRefusal Refusal = RestRefusal.None, RolledHitDie? Roll = null, RestGains? Gains = null)
+    {
+        public static Step Refused(HeroState state, RestRefusal refusal) => new(state, refusal);
+    }
+
+    private sealed record Told(long? CampaignId, bool Log);
+
+    private DateTime Now() => time.GetUtcNow().UtcDateTime;
+
+    private static IReadOnlyList<LiveSignal> Signals(long campaignId, IReadOnlyList<long> heroIds, bool log)
+    {
+        var signals = heroIds.Select(id => LiveSignal.Campaign(campaignId, CampaignPart.Party, id)).ToList();
+        if (log) signals.Add(LiveSignal.Campaign(campaignId, CampaignPart.Log));
+        return signals;
+    }
+
+    /// <summary>One hero's locked read-change-save. A step with gains finishes a rest of kind
+    /// <paramref name="journal"/>, which a campaign's log keeps.</summary>
+    private async Task<RestResult> ChangeAsync(
+        long heroId, RestKind? journal,
+        Func<HeroInfo, HeroState, IReadOnlyDictionary<string, int?>, Step> rule, CancellationToken ct)
+    {
+        var notAllowed = new RestResult(null, RestRefusal.NotAllowed);
+        // The books are asked before the row is locked, never while it is.
+        IReadOnlyDictionary<string, int?> dice;
+        await using (var db = await dbf.CreateDbContextAsync(ct))
+        {
+            var hero = await HeroStateAccess.HeroAsync(db, heroId, ct);
+            if (hero is null) return notAllowed;
+            dice = await HeroStateAccess.HitDiceAsync(classes, logger, hero, ct);
+        }
+
+        var result = notAllowed;
+        var written = await _write.RunInTransactionAsync(
+            async db =>
+            {
+                // Set on every way through, so nothing is left of a try that lost its connection.
+                result = notAllowed;
+
+                var row = await HeroStateAccess.LockAsync(db, heroId, ct);
+                var hero = row is null ? null : await HeroStateAccess.HeroAsync(db, heroId, ct);
+                if (row is null || hero is null) return Change.Nothing<Told>();
+
+                if (await HeroStateAccess.InFightAsync(db, heroId, ct))
+                {
+                    result = new RestResult(HeroStateRules.Read(hero.Sheet, row, dice), RestRefusal.InFight);
+                    return Change.Nothing<Told>();
+                }
+
+                // Read before the save: finishing clears it.
+                var entry = row.ShortRest?.LogEntryId;
+                var step = rule(hero, row, dice);
+                result = new RestResult(
+                    HeroStateRules.Read(hero.Sheet, step.Next, dice), step.Refusal, step.Roll, step.Gains);
+                if (step.Refusal != RestRefusal.None) return Change.Nothing<Told>();
+
+                if (!await HeroStateAccess.SaveAsync(db, row, step.Next, time, ct)) return Change.Nothing<Told>();
+
+                var log = journal is { } kind && step.Gains is { } gains && hero.CampaignId is { } campaignId
+                          && await JournalAsync(db, campaignId, kind,
+                              [(new RestLogHero(hero.Id, hero.Name, RestLine.From(gains)),
+                                  kind == RestKind.Short ? entry : null)], ct);
+                return Change.Done(new Told(hero.CampaignId, log));
+            },
+            told => told.CampaignId is { } c
+                ? Signals(c, [heroId], told.Log)
+                : LiveSignal.None("a practice hero has no campaign to tell"),
+            ct);
+
+        return written is Refused or Conflict ? notAllowed : result;
+    }
+
+    /// <summary>A call for the party: one transaction, for the campaign's Owner and Co-DMs only. Anyone else is told
+    /// <see cref="RestRefusal.NotAllowed"/> for the named heroes they can see.</summary>
+    private async Task<PartyRestResult> PartyAsync(
+        long campaignId, IReadOnlyList<long> heroIds,
+        Func<AppDbContext, Task<(PartyRestResult Result, bool Log)>> rest, CancellationToken ct)
+    {
+        var result = NobodyRested;
+        var written = await _write.RunInTransactionAsync(
+            async db =>
+            {
+                result = NobodyRested;
+                if (!await RunsPartyAsync(db, campaignId, ct))
+                {
+                    result = new PartyRestResult([], await RefusedAsync(db, campaignId, heroIds, ct));
+                    return Change.Nothing<bool>();
+                }
+
+                (result, var log) = await rest(db);
+                return result.Rested.Count > 0 ? Change.Done(log) : Change.Nothing<bool>();
+            },
+            log => Signals(campaignId, result.Rested, log),
+            ct);
+
+        return written is Refused or Conflict ? NobodyRested : result;
+    }
+
+    /// <summary>The database is asked, as its policies ask it.</summary>
+    private static Task<bool> RunsPartyAsync(AppDbContext db, long campaignId, CancellationToken ct) =>
+        db.Database.SqlQuery<bool>($"""
+            SELECT (NOT app_campaign_archived({campaignId})
+                    AND COALESCE(app_campaign_role({campaignId}) IN ('Owner','CoDm'), false)) AS "Value"
+            """).SingleAsync(ct);
+
+    private static async Task<IReadOnlyList<(long, string, RestRefusal)>> RefusedAsync(
+        AppDbContext db, long campaignId, IReadOnlyList<long> heroIds, CancellationToken ct)
+    {
+        var heroes = await db.Heroes.AsNoTracking()
+            .Where(h => h.CampaignId == campaignId && heroIds.Contains(h.Id))
+            .OrderBy(h => h.Id).Select(h => new { h.Id, h.Name }).ToListAsync(ct);
+        return [.. heroes.Select(h => (h.Id, h.Name, RestRefusal.NotAllowed))];
+    }
+
+    /// <summary>The rows of those heroes that are the campaign's, locked in the order of their ids, so two calls cannot
+    /// wait for each other.</summary>
+    private static Task<List<HeroState>> LockPartyAsync(
+        AppDbContext db, long campaignId, IReadOnlyList<long> heroIds, CancellationToken ct)
+    {
+        var ids = heroIds.ToArray();
+        return db.HeroStates
+            .FromSql($"""
+                SELECT s.* FROM "HeroStates" s JOIN "Heroes" h ON h."Id" = s."HeroId"
+                 WHERE h."CampaignId" = {campaignId} AND s."HeroId" = ANY({ids})
+                 ORDER BY s."HeroId" FOR UPDATE OF s
+                """)
+            .AsTracking().ToListAsync(ct);
+    }
+
+    private async Task<Dictionary<long, IReadOnlyDictionary<string, int?>>> PartyDiceAsync(
+        IReadOnlyList<long> heroIds, CancellationToken ct)
+    {
+        var heroes = new List<HeroInfo>();
+        await using (var db = await dbf.CreateDbContextAsync(ct))
+        {
+            foreach (var id in heroIds.Distinct())
+                if (await HeroStateAccess.HeroAsync(db, id, ct) is { } hero)
+                    heroes.Add(hero);
+        }
+
+        var dice = new Dictionary<long, IReadOnlyDictionary<string, int?>>();
+        foreach (var hero in heroes)
+            dice[hero.Id] = await HeroStateAccess.HitDiceAsync(classes, logger, hero, ct);
+        return dice;
+    }
+
+    /// <summary>Writes finished rests to the campaign's log: each into the party entry that names it, the others (and
+    /// those whose entry is gone) together into a new one. True: every call writes something.</summary>
+    private async Task<bool> JournalAsync(
+        AppDbContext db, long campaignId, RestKind kind, IReadOnlyList<(RestLogHero Hero, long? EntryId)> heroes,
+        CancellationToken ct)
+    {
+        var alone = new List<RestLogHero>();
+        foreach (var (hero, entry) in heroes)
+        {
+            if (entry is not { } id || !await AddLineAsync(db, hero, id, ct)) alone.Add(hero);
+        }
+
+        if (alone.Count > 0) await AddEntryAsync(db, campaignId, kind, alone, ct);
+        return true;
+    }
+
+    private static Task<bool> AddLineAsync(AppDbContext db, RestLogHero hero, long entryId, CancellationToken ct)
+    {
+        var line = RestLog.Write(hero.Gains!);
+        return db.Database
+            .SqlQuery<bool>($"""SELECT app_rest_log_add({hero.HeroId}, {entryId}, {line}::jsonb) AS "Value" """)
+            .SingleAsync(ct);
+    }
+
+    /// <summary>A revealed entry, written as the caller.</summary>
+    private async Task<long> AddEntryAsync(
+        AppDbContext db, long campaignId, RestKind kind, IReadOnlyList<RestLogHero> heroes, CancellationToken ct)
+    {
+        var entry = new CampaignLogEntry
+        {
+            CampaignId = campaignId,
+            UserId = await db.Database.SqlQuery<long>($"""SELECT app_user_id() AS "Value" """).SingleAsync(ct),
+            Kind = CampaignLogKind.Rest,
+            CreatedAt = Now(),
+            PayloadJson = RestLog.Write(new RestLogPayload(kind, heroes)),
+        };
+        db.CampaignLogEntries.Add(entry);
+        await db.SaveChangesAsync(ct);
+        return entry.Id;
+    }
+}

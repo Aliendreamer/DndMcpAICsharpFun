@@ -91,6 +91,16 @@ public sealed class CampaignPermissionsTests
     }
 
     [Fact]
+    public void Player_adds_an_own_unhidden_rest_as_a_roll()
+    {
+        var v = As(CampaignRole.Player);
+
+        CampaignPermissions.CanAddLogEntry(v, CampaignLogKind.Rest, false, RowOwner.Self, false).Should().BeTrue();
+        CampaignPermissions.CanAddLogEntry(v, CampaignLogKind.Rest, true, RowOwner.Self, false).Should().BeFalse();
+        CampaignPermissions.CanAddLogEntry(v, CampaignLogKind.Rest, false, RowOwner.OtherMember, false).Should().BeFalse();
+    }
+
+    [Fact]
     public void History_is_read_by_any_role_or_admin_and_written_by_dm_of_a_live_campaign()
     {
         foreach (var role in Enum.GetValues<CampaignRole>())

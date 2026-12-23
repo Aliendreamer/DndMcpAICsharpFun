@@ -1,0 +1,102 @@
+using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.LevelUp;
+using DndMcpAICsharpFun.Infrastructure.Persistence;
+
+using Microsoft.EntityFrameworkCore;
+
+namespace DndMcpAICsharpFun.Features.Campaigns.State;
+
+/// <summary>A hero with its newest sheet.</summary>
+internal sealed record HeroInfo(long Id, long? CampaignId, DndVersion Edition, string Name, CharacterSheet Sheet);
+
+/// <summary>The reads and the locked read-change-save of a hero's state, shared by its steps and its rests.</summary>
+internal static partial class HeroStateAccess
+{
+    /// <summary>Null when the user cannot see the hero.</summary>
+    public static async Task<HeroInfo?> HeroAsync(AppDbContext db, long heroId, CancellationToken ct)
+    {
+        var hero = await db.Heroes.AsNoTracking().FirstOrDefaultAsync(h => h.Id == heroId, ct);
+        if (hero is null) return null;
+
+        var edition = hero.CampaignId is { } campaignId
+            ? await db.Campaigns.AsNoTracking().Where(c => c.Id == campaignId)
+                .Select(c => (DndVersion?)c.Edition).FirstOrDefaultAsync(ct)
+            : hero.PracticeEdition;
+        var sheet = await db.HeroSnapshots.AsNoTracking().Where(s => s.HeroId == heroId)
+            .OrderByDescending(s => s.CreatedAt).ThenByDescending(s => s.Id)
+            .Select(s => s.Sheet).FirstOrDefaultAsync(ct);
+        return new HeroInfo(
+            hero.Id, hero.CampaignId, edition ?? DndVersion.Edition2014, hero.Name, sheet ?? new CharacterSheet());
+    }
+
+    /// <summary>The hero's state as stored, without a lock.</summary>
+    public static async Task<HeroState> StateAsync(AppDbContext db, long heroId, CancellationToken ct) =>
+        await db.HeroStates.AsNoTracking().FirstOrDefaultAsync(s => s.HeroId == heroId, ct)
+        ?? new HeroState { HeroId = heroId };
+
+    /// <summary>The hero's state row, held until the transaction ends. Row-level security gives no row to lock to someone
+    /// who may not change it.</summary>
+    public static async Task<HeroState?> LockAsync(AppDbContext db, long heroId, CancellationToken ct)
+    {
+        var rows = await db.HeroStates
+            .FromSql($"""SELECT * FROM "HeroStates" WHERE "HeroId" = {heroId} FOR UPDATE""")
+            .AsTracking().ToListAsync(ct);
+        return rows.SingleOrDefault();
+    }
+
+    /// <summary>Asked after the row is locked: joining a fight locks it too, so the answer holds until the end.</summary>
+    public static Task<bool> InFightAsync(AppDbContext db, long heroId, CancellationToken ct) =>
+        db.Database.SqlQuery<bool>($"""SELECT app_hero_in_fight({heroId}) AS "Value" """).SingleAsync(ct);
+
+    /// <summary>Copies <paramref name="next"/> onto the locked row and saves it; false when nothing differs.</summary>
+    public static async Task<bool> SaveAsync(
+        AppDbContext db, HeroState row, HeroState next, TimeProvider time, CancellationToken ct)
+    {
+        row.CurrentHp = next.CurrentHp;
+        row.TempHp = next.TempHp;
+        row.UsedSlots = next.UsedSlots;
+        row.UsedPactSlots = next.UsedPactSlots;
+        row.SpentHitDice = next.SpentHitDice;
+        row.Exhaustion = next.Exhaustion;
+        row.ShortRest = next.ShortRest;
+        row.LastLongRestAt = next.LastLongRestAt;
+        db.ChangeTracker.DetectChanges();
+        if (!db.ChangeTracker.HasChanges()) return false;
+
+        row.UpdatedAt = time.GetUtcNow().UtcDateTime;
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    /// <summary>The Hit Die of each of the hero's classes, from the class entry; null where the books give none.</summary>
+    public static async Task<IReadOnlyDictionary<string, int?>> HitDiceAsync(
+        IClassDataSource classes, ILogger? logger, HeroInfo hero, CancellationToken ct)
+    {
+        var dice = new Dictionary<string, int?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in hero.Sheet.Classes.Select(c => c.Class).Where(n => !string.IsNullOrWhiteSpace(n)))
+        {
+            if (!dice.ContainsKey(name))
+                dice[name] = await HitDieAsync(classes, logger, hero, name, ct);
+        }
+
+        return dice;
+    }
+
+    /// <summary>A search that is down makes the die unknown, so slots, hit points and exhaustion keep working.</summary>
+    private static async Task<int?> HitDieAsync(
+        IClassDataSource classes, ILogger? logger, HeroInfo hero, string className, CancellationToken ct)
+    {
+        try
+        {
+            return (await classes.GetClassAsync(className, hero.Edition, ct))?.Fields.Hd?.Faces;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            if (logger is not null) LogHitDieUnknown(logger, hero.Id);
+            return null;
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "A Hit Die of hero {HeroId} could not be looked up")]
+    private static partial void LogHitDieUnknown(ILogger logger, long heroId);
+}

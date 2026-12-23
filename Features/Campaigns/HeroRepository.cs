@@ -429,11 +429,10 @@ public sealed class HeroRepository(
 
         var oldMax = (await LatestSnapshotAsync(db, heroId))?.Sheet.MaxHitPoints ?? 0;
         var hp = HeroStateRules.HpAfterNewMaximum(state.CurrentHp, oldMax, sheet.MaxHitPoints, practice);
-        if (hp != state.CurrentHp)
-        {
-            state.CurrentHp = hp;
-            state.UpdatedAt = now;
-        }
+        state.CurrentHp = hp;
+        // Every new version counts as a change of the hero, also with the same hit points: a long rest previewed from
+        // the older sheet must not go through.
+        state.UpdatedAt = now;
 
         var copy = JsonSerializer.Deserialize<CharacterSheet>(JsonSerializer.Serialize(sheet))!;
         copy.CurrentHitPoints = hp;

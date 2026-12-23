@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Campaigns.Rests;
 
 namespace DndMcpAICsharpFun.Features.Campaigns;
 
@@ -38,6 +39,13 @@ public static class CampaignLogTexts
                 var count = payload.Combatants?.Count ?? 0;
                 return new LogText(
                     payload.CombatName ?? "", $"{Counted(payload.Rounds, "round")} · {Counted(count, "combatant")}");
+            }
+
+            if (e.Kind == CampaignLogKind.Rest)
+            {
+                var payload = RestLog.Read(e.PayloadJson);
+                if (payload?.Heroes is null) return null;
+                return new LogText(RestLog.Title(payload.Kind), RestLog.Detail(payload.Heroes));
             }
 
             var encounter = JsonSerializer.Deserialize<EncounterLogPayload>(e.PayloadJson);

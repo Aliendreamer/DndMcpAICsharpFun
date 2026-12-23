@@ -1,0 +1,49 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace DndMcpAICsharpFun.Features.Campaigns.Rests;
+
+/// <summary>What one hero got back, as counts.</summary>
+public sealed record RestLine(int Hp, int Slots, int PactSlots, int HitDice, int Exhaustion, int TempHpLost)
+{
+    public static RestLine From(RestGains gains) => new(
+        gains.Hp, gains.Slots.Sum(s => s.Left), gains.PactSlots, gains.HitDice.Values.Sum(), gains.Exhaustion,
+        gains.TempHpLost);
+}
+
+/// <summary>A hero of a rest's log entry; <see cref="Gains"/> is null until it finishes, and stays so when cancelled.</summary>
+public sealed record RestLogHero(long HeroId, string Name, RestLine? Gains);
+
+/// <summary>The payload of a <c>Rest</c> log entry. The database's <c>app_rest_log_add</c> knows its property names.</summary>
+public sealed record RestLogPayload(
+    [property: JsonConverter(typeof(JsonStringEnumConverter<RestKind>))] RestKind Kind,
+    IReadOnlyList<RestLogHero> Heroes);
+
+/// <summary>Reading, writing and the words of a rest's log entry.</summary>
+public static class RestLog
+{
+    public static string Write(RestLogPayload payload) => JsonSerializer.Serialize(payload);
+
+    public static string Write(RestLine line) => JsonSerializer.Serialize(line);
+
+    /// <summary>Throws on JSON that is no payload, as the other log payloads do.</summary>
+    public static RestLogPayload? Read(string json) => JsonSerializer.Deserialize<RestLogPayload>(json);
+
+    public static string Title(RestKind kind) => kind == RestKind.Short ? "Short rest" : "Long rest";
+
+    /// <summary>"Alda +9 HP, 2 warlock slots · Bren".</summary>
+    public static string Detail(IReadOnlyList<RestLogHero> heroes) => string.Join(" · ", heroes.Select(Hero));
+
+    private static string Hero(RestLogHero hero)
+    {
+        if (hero.Gains is not { } g) return hero.Name;
+        var parts = new List<string>();
+        if (g.Hp > 0) parts.Add($"+{g.Hp} HP");
+        if (g.Slots > 0) parts.Add(CampaignLogTexts.Counted(g.Slots, "spell slot"));
+        if (g.PactSlots > 0) parts.Add(CampaignLogTexts.Counted(g.PactSlots, "warlock slot"));
+        if (g.HitDice > 0) parts.Add(g.HitDice == 1 ? "1 Hit Die" : $"{g.HitDice} Hit Dice");
+        if (g.Exhaustion > 0) parts.Add($"{CampaignLogTexts.Counted(g.Exhaustion, "level")} of exhaustion");
+        if (g.TempHpLost > 0) parts.Add("temporary HP ended");
+        return parts.Count == 0 ? hero.Name : $"{hero.Name} {string.Join(", ", parts)}";
+    }
+}

@@ -63,7 +63,8 @@ public sealed class HeroStatesMigrationTests(PostgresFixture pg) : IAsyncLifetim
     }
 
     private static async Task<int> HpAsync(AppDbContext db, long hero) =>
-        (await db.HeroStates.AsNoTracking().SingleAsync(s => s.HeroId == hero, Ct)).CurrentHp;
+        // Only the columns this migration made: the model has later ones.
+        await db.HeroStates.Where(s => s.HeroId == hero).Select(s => s.CurrentHp).SingleAsync(Ct);
 
     [Fact]
     public async Task Existing_heroes_keep_their_newest_hit_points_and_Down_followed_by_Up_works()
@@ -84,9 +85,10 @@ public sealed class HeroStatesMigrationTests(PostgresFixture pg) : IAsyncLifetim
         (await HpAsync(db, missing)).Should().Be(0);
         (await HpAsync(db, negative)).Should().Be(0);
         (await HpAsync(db, broken)).Should().Be(0);
-        var state = await db.HeroStates.AsNoTracking().SingleAsync(s => s.HeroId == hurt, Ct);
-        state.Should().Match<DndMcpAICsharpFun.Domain.HeroState>(s =>
-            s.TempHp == 0 && s.UsedPactSlots == 0 && s.Exhaustion == 0);
+        var state = await db.HeroStates.Where(s => s.HeroId == hurt)
+            .Select(s => new { s.TempHp, s.UsedPactSlots, s.Exhaustion, s.UsedSlots, s.SpentHitDice })
+            .SingleAsync(Ct);
+        (state.TempHp, state.UsedPactSlots, state.Exhaustion).Should().Be((0, 0, 0));
         state.UsedSlots.Should().Equal(new int[9]);
         state.SpentHitDice.Should().BeEmpty();
 

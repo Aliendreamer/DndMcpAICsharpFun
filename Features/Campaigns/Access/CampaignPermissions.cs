@@ -105,7 +105,7 @@ public static class CampaignPermissions
     public static bool CanReadLogEntry(CampaignViewer v, bool hidden) =>
         v.IsAdmin || v.Role is CampaignRole.Owner or CampaignRole.CoDm || (v.Role is not null && !hidden);
 
-    /// <summary>An entry is always inserted as oneself; a Player adds only a non-hidden Roll.</summary>
+    /// <summary>An entry is always inserted as oneself; a Player adds only a non-hidden Roll or Rest.</summary>
     public static bool CanAddLogEntry(CampaignViewer v, CampaignLogKind kind, bool hidden, RowOwner author, bool archived)
     {
         var mine = author == RowOwner.Self || (author == RowOwner.CampaignOwner && v.Role == CampaignRole.Owner);
@@ -113,7 +113,7 @@ public static class CampaignPermissions
         return v.Role switch
         {
             CampaignRole.Owner or CampaignRole.CoDm => true,
-            CampaignRole.Player => kind == CampaignLogKind.Roll && !hidden,
+            CampaignRole.Player => kind is CampaignLogKind.Roll or CampaignLogKind.Rest && !hidden,
             _ => false,
         };
     }
