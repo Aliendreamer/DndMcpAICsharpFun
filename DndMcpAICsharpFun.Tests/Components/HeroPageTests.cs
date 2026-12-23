@@ -297,17 +297,17 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
         using var user = pg.Session.RunAsUser(PlayerId);
         var cut = Render(c, hero, PlayerId, edit: true);
         cut.WaitForAssertion(() => Offers(cut, "Save Character").Should().BeTrue(), Wait);
-        AngleSharp.Dom.IElement CurrentHp() =>
-            cut.FindAll(".edit-grid label").Single(l => l.TextContent.Trim().StartsWith("Current HP", StringComparison.Ordinal))
+        AngleSharp.Dom.IElement ArmorClass() =>
+            cut.FindAll(".edit-grid label").Single(l => l.TextContent.Trim().StartsWith("AC", StringComparison.Ordinal))
                 .QuerySelector("input")!;
-        CurrentHp().Change("7");
+        ArmorClass().Change("17");
 
         using (pg.Session.RunAsUser(OwnerId))
             (await Members().RemoveAsync(c, OwnerId, PlayerId, Ct)).Should().BeTrue();
         await LiveAsync(cut, CampaignPart.Members);
 
         cut.WaitForAssertion(() => cut.Markup.Should().Contain(HeroLiveAccess.LeftCampaignText), Wait);
-        CurrentHp().GetAttribute("value").Should().Be("7");
+        ArmorClass().GetAttribute("value").Should().Be("17");
 
         Press(cut, "button", "Save Character");
         Press(cut, "button", "Save Snapshot");
@@ -317,7 +317,7 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
         nav.History.First().Options.ReplaceHistoryEntry.Should().BeTrue();
         await using var db = pg.NewContext();
         var saved = await db.HeroSnapshots.Where(s => s.HeroId == hero).OrderByDescending(s => s.Id).FirstAsync(Ct);
-        saved.Sheet.CurrentHitPoints.Should().Be(7);
+        saved.Sheet.ArmorClass.Should().Be(17);
         (await db.Heroes.SingleAsync(h => h.Id == hero, Ct)).CampaignId.Should().BeNull();
     }
 

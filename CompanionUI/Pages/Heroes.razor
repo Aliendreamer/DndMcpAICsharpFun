@@ -56,7 +56,7 @@
                             <span class="entity-card-line">@HeroSummary.ClassLine(sheet)</span>
                             @if (sheet is { MaxHitPoints: > 0 })
                             {
-                                <span class="entity-card-stats">HP @sheet.CurrentHitPoints / @sheet.MaxHitPoints · AC @sheet.ArmorClass</span>
+                                <span class="entity-card-stats">HP @HeroSummary.CurrentHp(h.Hero) / @sheet.MaxHitPoints · AC @sheet.ArmorClass</span>
                             }
                             <span class="entity-card-meta">Practice · @(h.Hero.PracticeEdition is { } ed ? BuildEdition.Text(ed) : "")</span>
                             @if (MarkerFor(h) is { } marker)
@@ -85,7 +85,7 @@
                             <span class="entity-card-line">@HeroSummary.ClassLine(sheet)</span>
                             @if (sheet is { MaxHitPoints: > 0 })
                             {
-                                <span class="entity-card-stats">HP @sheet.CurrentHitPoints / @sheet.MaxHitPoints · AC @sheet.ArmorClass</span>
+                                <span class="entity-card-stats">HP @HeroSummary.CurrentHp(h.Hero) / @sheet.MaxHitPoints · AC @sheet.ArmorClass</span>
                             }
                             <span class="entity-card-meta">@h.CampaignName</span>
                             @if (MarkerFor(h) is { } marker)

@@ -95,6 +95,21 @@ public sealed class HeroesPageTests(PostgresFixture pg) : IAsyncLifetime
         call.Arguments[1].Should().Be(export!.Json);
     }
 
+    [Theory]
+    [InlineData(7, "HP 7 / 20")]
+    [InlineData(35, "HP 20 / 20")]
+    public async Task A_card_shows_the_current_hit_points_at_most_the_maximum(int stored, string expected)
+    {
+        var me = await UserAsync("me");
+        using var _ = pg.Session.RunAsUser(me);
+        var hero = await _heroes.CreatePracticeAsync(me, "Aria", DndVersion.Edition2024, Sheet());
+        await pg.SetHeroHpAsync(hero, stored);
+
+        var cut = Render(me);
+
+        cut.WaitForAssertion(() => cut.Find(".entity-card-stats").TextContent.Should().Contain(expected), TimeSpan.FromSeconds(10));
+    }
+
     [Fact]
     public async Task Importing_a_good_file_adds_the_hero_to_the_list()
     {

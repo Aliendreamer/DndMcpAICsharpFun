@@ -116,7 +116,7 @@ else
                         <span class="entity-card-line">@HeroSummary.ClassLine(sheet)</span>
                         @if (sheet is { MaxHitPoints: > 0 })
                         {
-                            <span class="entity-card-stats">HP @sheet.CurrentHitPoints / @sheet.MaxHitPoints · AC @sheet.ArmorClass</span>
+                            <span class="entity-card-stats">HP @HeroSummary.CurrentHp(hero) / @sheet.MaxHitPoints · AC @sheet.ArmorClass</span>
                         }
                     </a>
                 }
