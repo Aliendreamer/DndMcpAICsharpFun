@@ -31,6 +31,10 @@ Temporary HP ending on a long rest is in the chapters on damage and healing.
 6. **"One long rest a day" isn't enforced.** The app doesn't know the time in the game. The dialog shows when the hero last rested.
 7. **Party rest**: the DM ticks heroes, all at the start. A long rest is done at once for those who may take it, and names those who may not. A short rest
    opens one for each hero; players roll and finish their own, and the DM can finish it for everyone.
+   - The card lists what comes back, from one read of the whole party: under the long rest question one line per ticked hero, and under the open short
+     rests what finishing gives. A hero that changed since its line was shown is not rested ("changed meanwhile").
+   - A second short rest call leaves a hero alone whose open rest is in a party entry already; the new entry names only the others, and there is none
+     when there are no others.
 8. **No rest in a fight.** A hero in a running fight can't start one. When a hero with an open short rest joins a fight, the rest closes as if cancelled.
 9. **Journal**: one entry per rest with the names and what each hero got back; a party rest is one entry. Practice heroes have no log. Exact hit points
    aren't in the entry of a public campaign beyond what its readers already see on the sheets.

@@ -2616,6 +2616,7 @@ polyline.quality-line { fill: none; }
 .party-rest, .party-rest:hover { align-items: stretch; cursor: default; transform: none; gap: var(--s2); font-size: var(--fs-sm); }
 .party-rest .entity-card-name { color: var(--text); }
 .party-rest-heroes { list-style: none; margin: 0; padding: 0; max-height: 160px; overflow-y: auto; }
+.party-rest-list { list-style: none; margin: 0; padding: 0; max-height: 7.5em; overflow-y: auto; overflow-wrap: anywhere; }
 .party-rest-line { margin: 0; max-height: 4.5em; overflow-y: auto; }
 .party-rest > .btn { min-height: 36px; justify-content: center; }
 .party-rest .btn:disabled { opacity: .5; cursor: default; }

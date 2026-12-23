@@ -37,7 +37,8 @@ public static class RestTexts
         RestRefusal.AlreadyOpen => "A short rest is open already.",
         RestRefusal.NoDiceLeft => "No Hit Die of that size is left.",
         RestRefusal.FullHp => "Already at full HP.",
-        RestRefusal.WrongDice => "Choose the right number of Hit Dice.",
+        // The page only sends a choice that adds up, so the dice are no longer what it showed.
+        RestRefusal.WrongDice => "The Hit Dice changed meanwhile. Look again.",
         RestRefusal.Changed => "This hero changed meanwhile. Look again.",
         RestRefusal.NotAllowed => "You can't rest this hero.",
         _ => FailedText,
@@ -78,7 +79,26 @@ public static class RestTexts
 
     public static string UnknownDie(string className) => $"{className}: Hit Die unknown";
 
-    public static string Choose(int number) => $"Choose {number} in all";
+    public static string Choose(int number) =>
+        number == 1 ? "Choose which Hit Die comes back" : $"Choose which {number} Hit Dice come back";
+
+    /// <summary>One hero under the party's long rest question.</summary>
+    public static string PartyPreview(string name, HeroRestRead rest)
+    {
+        if (rest.LongRefusal != RestRefusal.None) return $"{name}: {Reason(rest.LongRefusal)}, no rest";
+        var lines = Gains(rest.LongPreview);
+        return $"{name}: {(lines.Count == 0 ? "nothing to give back" : string.Join(", ", lines))}";
+    }
+
+    /// <summary>One hero with an open short rest, and what finishing gives; the hit points came with the rolls.</summary>
+    public static string PartyOpen(string name, HeroRestRead? rest)
+    {
+        var lines = rest is null ? [] : Gains(rest.ShortPreview with { Hp = 0 });
+        return lines.Count == 0 ? name : $"{name}: {string.Join(", ", lines)} when finished";
+    }
+
+    public static string UnknownDice(IEnumerable<(string Name, IReadOnlyList<string> Classes)> heroes) =>
+        $"Hit Dice unknown: {string.Join(", ", heroes.Select(h => $"{h.Name} ({string.Join(", ", h.Classes)})"))}.";
 
     public static string LastLongRest(DateTime at) =>
         $"Last long rest: {at.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
@@ -86,7 +106,10 @@ public static class RestTexts
     public static string PartyLongQuestion(int heroes) =>
         $"Take a long rest with {(heroes == 1 ? "1 hero" : $"{heroes} heroes")}?";
 
-    public static string ShortOpen(IEnumerable<string> names) => $"{ShortTitle} open: {string.Join(", ", names)}.";
+    public const string ShortOpenTitle = "Short rest open:";
+    public const string FedText = "They count as having eaten and drunk.";
+    public const string ShortClosedByLongText = "A short rest is open. A long rest closes it.";
+    public const string UnreadText = "The rests couldn't be read. Try again.";
 
     public static string Rested(IEnumerable<string> names) => $"Rested: {string.Join(", ", names)}.";
 
@@ -101,6 +124,7 @@ public static class RestTexts
         RestRefusal.InFight => "in a fight",
         RestRefusal.NotOpen => "no rest open",
         RestRefusal.NotAllowed => "not allowed",
+        RestRefusal.Changed => "changed meanwhile",
         _ => "not now",
     };
 

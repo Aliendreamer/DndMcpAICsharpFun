@@ -6,6 +6,7 @@ using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Rests;
 using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.Combat;
+using DndMcpAICsharpFun.Features.Combat.Live;
 using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.LevelUp;
 using DndMcpAICsharpFun.Features.Live;
@@ -20,7 +21,10 @@ using NSubstitute;
 
 using static DndMcpAICsharpFun.Tests.Campaign.CampaignAccessWorld;
 
+using CommandProbe = DndMcpAICsharpFun.Tests.Combat.Live.CommandProbe;
 using Fight = DndMcpAICsharpFun.Features.Combat.Combat;
+using FightHarness = DndMcpAICsharpFun.Tests.Combat.Live.FightHarness;
+using ProbeDb = DndMcpAICsharpFun.Tests.Combat.Live.ProbeDb;
 
 namespace DndMcpAICsharpFun.Tests.Campaign;
 
@@ -165,6 +169,24 @@ public sealed class RestRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         return [.. tasks];
     }
 
+    /// <summary>The stamps a party card read now would hand back.</summary>
+    private async Task<Dictionary<long, DateTime>> SeenAsync(params long[] heroIds)
+    {
+        var seen = new Dictionary<long, DateTime>();
+        foreach (var id in heroIds) seen[id] = (await StoredAsync(id)).UpdatedAt;
+        return seen;
+    }
+
+    /// <summary>A level 5 warlock with 21 of 44 hit points and one of its two Pact Magic slots used.</summary>
+    private static CharacterSheet Warlock() => new()
+    {
+        CurrentHitPoints = 21,
+        MaxHitPoints = 44,
+        Constitution = 14,
+        SpellSlots = [0, 0, 2, 0, 0, 0, 0, 0, 0],
+        Classes = [new ClassLevel { Class = "Warlock", Level = 5 }],
+    };
+
     // ---- who ----
 
     [Theory]
@@ -211,7 +233,7 @@ public sealed class RestRepositoryTests(PostgresFixture pg) : IAsyncLifetime
             await Rests().FinishShortAsync(hero, Ct), await Rests().CancelShortAsync(hero, Ct),
             await Rests().LongAsync(hero, new LongRestOptions(), before.UpdatedAt, Ct),
         ];
-        var party = await Rests().PartyLongAsync(c, [hero], Ct);
+        var party = await Rests().PartyLongAsync(c, new Dictionary<long, DateTime> { [hero] = before.UpdatedAt }, Ct);
 
         results.Should().OnlyContain(r => r.Refusal == RestRefusal.NotAllowed && r.Now == null);
         party.Rested.Should().BeEmpty();
@@ -231,7 +253,7 @@ public sealed class RestRepositoryTests(PostgresFixture pg) : IAsyncLifetime
 
         PartyRestResult[] results =
         [
-            await Rests().PartyLongAsync(c, [hero], Ct), await Rests().PartyShortAsync(c, [hero], Ct),
+            await Rests().PartyLongAsync(c, await SeenAsync(hero), Ct), await Rests().PartyShortAsync(c, [hero], Ct),
         ];
         (await Rests().StartShortAsync(hero, Ct)).Refusal.Should().Be(RestRefusal.None);
         var finish = await Rests().FinishPartyShortAsync(c, Ct);
@@ -255,7 +277,8 @@ public sealed class RestRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         using var _ = pg.Session.RunAsUser(OwnerId, readOnly: true);
 
         await FluentActions.Awaiting(() => Rests().StartShortAsync(hero, Ct)).Should().ThrowAsync<LookOnlyException>();
-        await FluentActions.Awaiting(() => Rests().PartyLongAsync(c, [hero], Ct)).Should().ThrowAsync<LookOnlyException>();
+        var seen = await SeenAsync(hero);
+        await FluentActions.Awaiting(() => Rests().PartyLongAsync(c, seen, Ct)).Should().ThrowAsync<LookOnlyException>();
         (await Rests().ReadAsync(hero, new LongRestOptions(), Ct)).Should().NotBeNull();
         (await EntriesAsync()).Should().BeEmpty();
     }
@@ -263,7 +286,7 @@ public sealed class RestRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     // ---- one hero ----
 
     [Fact]
-    public async Task A_rolled_die_is_saved_at_once_and_the_slots_wait_for_the_finish()
+    public async Task A_rolled_die_is_saved_at_once()
     {
         var (_, hero) = await WorldAsync();
         using var _ = As(PlayerId);
@@ -316,9 +339,9 @@ public sealed class RestRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Cancelling_keeps_the_rolled_hit_points_and_gives_nothing_else()
     {
-        var (_, hero) = await WorldAsync();
+        var (_, hero) = await WorldAsync(sheet: Warlock());
         using var _ = As(PlayerId);
-        await States().StepAsync(hero, new HeroStep.SpendSlot(1), Ct);
+        await States().StepAsync(hero, new HeroStep.SpendPactSlot(), Ct);
         _faces.Next_.Enqueue(7);
         await Rests().StartShortAsync(hero, Ct);
         await Rests().RollAsync(hero, 10, Ct);
@@ -328,8 +351,43 @@ public sealed class RestRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         var state = await StoredAsync(hero);
         state.ShortRest.Should().BeNull();
         state.CurrentHp.Should().Be(30);
-        state.UsedSlots[0].Should().Be(1);
+        state.UsedPactSlots.Should().Be(1);
         (await EntriesAsync()).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Finishing_gives_a_warlock_its_pact_slots_back_and_not_before()
+    {
+        var (_, hero) = await WorldAsync(sheet: Warlock());
+        using var _ = As(PlayerId);
+        await States().StepAsync(hero, new HeroStep.SpendPactSlot(), Ct);
+        await Rests().StartShortAsync(hero, Ct);
+        await Rests().RollAsync(hero, 10, Ct);
+        (await StoredAsync(hero)).UsedPactSlots.Should().Be(1);
+
+        var finished = await Rests().FinishShortAsync(hero, Ct);
+
+        finished.Gains!.PactSlots.Should().Be(1);
+        (await StoredAsync(hero)).UsedPactSlots.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task A_long_rest_is_refused_when_the_Hit_Die_is_not_found_at_the_press()
+    {
+        var (_, hero) = await WorldAsync();
+        using var _ = As(PlayerId);
+        await States().StepAsync(hero, new HeroStep.SpendHitDie(10), Ct);
+        var read = (await Rests().ReadAsync(hero, new LongRestOptions(), Ct))!;
+        var down = Substitute.For<IClassDataSource>();
+        down.GetClassAsync(Arg.Any<string>(), Arg.Any<DndVersion>(), Arg.Any<CancellationToken>())
+            .Returns<ClassData?>(_ => throw new InvalidOperationException("down"));
+        var rests = new RestRepository(new TestDb(pg), down, _faces, _w.Clock, Live);
+
+        var result = await rests.LongAsync(
+            hero, new LongRestOptions(HitDice: read.LongPreview.HitDice), read.StateStamp, Ct);
+
+        result.Refusal.Should().Be(RestRefusal.WrongDice);
+        (await StoredAsync(hero)).LastLongRestAt.Should().BeNull();
     }
 
     [Fact]
@@ -474,7 +532,7 @@ public sealed class RestRepositoryTests(PostgresFixture pg) : IAsyncLifetime
             await Rests().LongAsync(hero, new LongRestOptions(), stamp, Ct),
         ];
         var shortParty = await Rests().PartyShortAsync(c, [hero], Ct);
-        var longParty = await Rests().PartyLongAsync(c, [hero], Ct);
+        var longParty = await Rests().PartyLongAsync(c, await SeenAsync(hero), Ct);
         var read = await Rests().ReadAsync(hero, new LongRestOptions(), Ct);
 
         results.Should().OnlyContain(r => r.Refusal == RestRefusal.InFight);
@@ -576,7 +634,7 @@ public sealed class RestRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         Live.Campaigns.Clear();
         using var _ = As(CoDmId);
 
-        var result = await Rests().PartyLongAsync(c, [elsewhere, cole, bren, alda], Ct);
+        var result = await Rests().PartyLongAsync(c, await SeenAsync(elsewhere, cole, bren, alda), Ct);
 
         result.Rested.Should().Equal(alda, bren);
         result.NotRested.Should().Equal((cole, "Cole", RestRefusal.NoHitPoints));
@@ -595,6 +653,141 @@ public sealed class RestRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_second_party_short_rest_leaves_open_ones_in_their_entry()
+    {
+        var c = await _w.CampaignAsync();
+        var alda = await HeroAsync(c);
+        var bren = await HeroAsync(c, OwnerId, "Bren");
+        using var _ = As(OwnerId);
+        await Rests().PartyShortAsync(c, [alda, bren], Ct);
+        var first = (await EntriesAsync()).Single().Entry.Id;
+        var cole = await HeroAsync(c, OwnerId, "Cole");
+        var dara = await HeroAsync(c, OwnerId, "Dara");
+        await Rests().StartShortAsync(dara, Ct);
+        var before = await StoredAsync(alda);
+        Live.Campaigns.Clear();
+        _w.Clock.Advance(TimeSpan.FromMinutes(1));
+
+        var second = await Rests().PartyShortAsync(c, [alda, bren, cole, dara], Ct);
+
+        second.Rested.Should().Equal(alda, bren, cole, dara);
+        var entries = await EntriesAsync();
+        entries.Select(e => CampaignLogTexts.Read(e.Entry)!.Line)
+            .Should().Equal("Short rest · Alda · Bren", "Short rest · Cole · Dara");
+        (await StoredAsync(alda)).ShortRest!.LogEntryId.Should().Be(first);
+        (await StoredAsync(alda)).UpdatedAt.Should().Be(before.UpdatedAt);
+        (await StoredAsync(dara)).ShortRest!.LogEntryId.Should().Be(entries[1].Entry.Id);
+        Live.Campaigns.Should().Equal(
+            (c, CampaignPart.Party, cole), (c, CampaignPart.Party, dara), (c, CampaignPart.Log, null));
+
+        // Nobody is new: no third entry, nothing saved.
+        Live.Campaigns.Clear();
+        var third = await Rests().PartyShortAsync(c, [alda, cole], Ct);
+
+        third.Rested.Should().Equal(alda, cole);
+        (await EntriesAsync()).Should().HaveCount(2);
+        Live.Campaigns.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_party_long_rest_leaves_out_a_hero_that_changed_since_the_card_showed_it()
+    {
+        var c = await _w.CampaignAsync();
+        var alda = await HeroAsync(c);
+        var bren = await HeroAsync(c, OwnerId, "Bren");
+        using var _ = As(OwnerId);
+        var seen = await SeenAsync(alda, bren);
+        _w.Clock.Advance(TimeSpan.FromMinutes(1));
+        await States().StepAsync(bren, new HeroStep.Damage(1), Ct);
+
+        var result = await Rests().PartyLongAsync(c, seen, Ct);
+
+        result.Rested.Should().Equal(alda);
+        result.NotRested.Should().Equal((bren, "Bren", RestRefusal.Changed));
+        (await StoredAsync(bren)).LastLongRestAt.Should().BeNull();
+        (await OnlyLineAsync()).Should().Be("Long rest · Alda +23 HP");
+    }
+
+    [Fact]
+    public async Task A_party_long_rest_names_a_hero_with_spent_dice_of_an_unknown_Hit_Die()
+    {
+        var c = await _w.CampaignAsync();
+        var sheet = Sheet();
+        sheet.Classes = [new ClassLevel { Class = "Artificer", Level = 5 }];
+        var alda = await HeroAsync(c, sheet: sheet);
+        var bren = await HeroAsync(c, OwnerId, "Bren", sheet);
+        await using (var db = pg.NewContext())
+        {
+            var row = await db.HeroStates.AsTracking().SingleAsync(s => s.HeroId == alda, Ct);
+            row.SpentHitDice = new Dictionary<int, int> { [8] = 1 };
+            await db.SaveChangesAsync(Ct);
+        }
+
+        var none = Substitute.For<IClassDataSource>();
+        var rests = new RestRepository(new TestDb(pg), none, _faces, _w.Clock, Live);
+        using var _ = As(OwnerId);
+
+        var result = await rests.PartyLongAsync(c, await SeenAsync(alda, bren), Ct);
+
+        result.Rested.Should().Equal(alda, bren);
+        var (hero, name, classes) = result.UnknownDice.Should().ContainSingle().Subject;
+        (hero, name).Should().Be((alda, "Alda"));
+        classes.Should().Equal("Artificer");
+    }
+
+    [Fact]
+    public async Task The_party_read_is_each_heros_own_read_in_the_same_number_of_queries()
+    {
+        var c = await _w.CampaignAsync();
+        var alda = await HeroAsync(c, sheet: Warlock());
+        using var _ = As(OwnerId);
+        var probe = new CommandProbe();
+        var rests = new RestRepository(new ProbeDb(pg, probe), Classes(), _faces, _w.Clock, Live);
+        (await rests.PartyReadAsync(c, Ct)).Should().ContainSingle();
+        var forOne = probe.Count;
+
+        var bren = await HeroAsync(c, OwnerId, "Bren");
+        var cole = await HeroAsync(c, PlayerId, "Cole", Sheet(current: 0));
+        await States().StepAsync(alda, new HeroStep.SpendPactSlot(), Ct);
+        await Rests().StartShortAsync(bren, Ct);
+        await using (var db = pg.NewContext())
+        {
+            db.HeroSnapshots.Add(new HeroSnapshot(0, bren, 2, "M", 6, _w.Now.AddMinutes(1), Sheet(level: 6)));
+            await db.SaveChangesAsync(Ct);
+        }
+
+        await JoinFightAsync(c, await ActiveFightAsync(c), cole);
+        var before = probe.Count;
+
+        var party = await rests.PartyReadAsync(c, Ct);
+
+        (probe.Count - before).Should().Be(forOne);
+        party.Select(p => (p.HeroId, p.Name)).Should().Equal((alda, "Alda"), (bren, "Bren"), (cole, "Cole"));
+        foreach (var hero in party)
+            hero.Rest.Should().BeEquivalentTo(await Rests().ReadAsync(hero.HeroId, new LongRestOptions(), Ct));
+        party[2].Rest.LongRefusal.Should().Be(RestRefusal.InFight);
+    }
+
+    [Fact]
+    public async Task A_Hit_Die_rolled_while_the_party_joins_a_fight_counts_in_the_fight()
+    {
+        var (c, hero) = await WorldAsync();
+        await using var fight = await FightHarness.StartAsync(pg, c);
+        var combatId = (await fight.StartFightAsync()).State!.CombatId;
+        using (As(PlayerId))
+            await Rests().StartShortAsync(hero, Ct);
+        _faces.Next_.Enqueue(7);
+
+        // The roll is first in line for the row, so it commits after the party was read and before the fighter is stored.
+        await WhileRowHeldAsync(hero,
+            () => AsAsync(PlayerId, () => Rests().RollAsync(hero, 10, Ct)),
+            () => fight.AskAsync<FightReply>(new AddParty(c, FightHarness.Dm)));
+
+        (await fight.FightAsync()).Fighters.Single().CurrentHp.Should().Be(30);
+        (await fight.RowsAsync(combatId)).Single().CurrentHp.Should().Be(30);
+    }
+
+    [Fact]
     public async Task A_party_rest_that_rests_nobody_has_no_entry()
     {
         var (c, hero) = await WorldAsync(sheet: Sheet(current: 0));
@@ -603,7 +796,7 @@ public sealed class RestRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         using var _ = As(OwnerId);
 
         var shortRest = await Rests().PartyShortAsync(c, [hero], Ct);
-        var longRest = await Rests().PartyLongAsync(c, [hero], Ct);
+        var longRest = await Rests().PartyLongAsync(c, await SeenAsync(hero), Ct);
 
         shortRest.NotRested.Should().Equal((hero, "Alda", RestRefusal.Dead));
         longRest.NotRested.Should().Equal((hero, "Alda", RestRefusal.Dead));

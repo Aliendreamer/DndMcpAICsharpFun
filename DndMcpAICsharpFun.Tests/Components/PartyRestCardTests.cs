@@ -56,8 +56,10 @@ public sealed class PartyRestCardTests(PostgresFixture pg) : IAsyncLifetime
     {
         var source = Substitute.For<IClassDataSource>();
         source.GetClassAsync(Arg.Any<string>(), Arg.Any<DndVersion>(), Arg.Any<CancellationToken>())
-            .Returns(call => new ClassData(call.ArgAt<string>(0), call.ArgAt<DndVersion>(1),
-                new ClassFields(new HitDice(1, 8), null, null, null, null, null, null), []));
+            .Returns(call => call.ArgAt<string>(0) == "Artificer"
+                ? null
+                : new ClassData(call.ArgAt<string>(0), call.ArgAt<DndVersion>(1),
+                    new ClassFields(new HitDice(1, 8), null, null, null, null, null, null), []));
         return source;
     }
 
@@ -109,6 +111,23 @@ public sealed class PartyRestCardTests(PostgresFixture pg) : IAsyncLifetime
 
     private static string[] Lines(IRenderedComponent<PartyRestCard> cut) =>
         [.. cut.FindAll("[role=status], [role=alert]").Select(e => e.TextContent.Trim())];
+
+    private static string[] OpenLines(IRenderedComponent<PartyRestCard> cut) =>
+        [.. cut.FindAll(".party-rest-open li").Select(e => e.TextContent.Trim())];
+
+    private static string[] Preview(IRenderedComponent<PartyRestCard> cut) =>
+        [.. cut.FindAll(".party-rest-preview li").Select(e => e.TextContent.Trim())];
+
+    private static string[] Gold(IRenderedComponent<PartyRestCard> cut) =>
+        [.. cut.FindAll("button.btn--primary").Select(b => b.TextContent.Trim())];
+
+    private async Task SetStateAsync(long hero, Action<HeroState> change)
+    {
+        await using var db = pg.NewContext();
+        var row = await db.HeroStates.AsTracking().SingleAsync(s => s.HeroId == hero, Ct);
+        change(row);
+        await db.SaveChangesAsync(Ct);
+    }
 
     private async Task<int> HpAsync(long hero) => (await pg.HeroStateAsync(hero)).CurrentHp;
 
@@ -165,6 +184,7 @@ public sealed class PartyRestCardTests(PostgresFixture pg) : IAsyncLifetime
 
         cut.Markup.Should().Contain("Take a long rest with 3 heroes?");
         (await HpAsync(alda)).Should().Be(10);
+        cut.WaitForAssertion(() => Preview(cut).Should().HaveCount(3), Wait);
 
         Press(cut, "Take the long rest");
 
@@ -193,6 +213,7 @@ public sealed class PartyRestCardTests(PostgresFixture pg) : IAsyncLifetime
         (await HpAsync(alda)).Should().Be(10);
 
         Press(cut, "Long rest");
+        cut.WaitForAssertion(() => Preview(cut).Should().HaveCount(1), Wait);
         Press(cut, "Take the long rest");
 
         cut.WaitForAssertion(() => Lines(cut).Should().Equal("Rested: Alda."), Wait);
@@ -220,14 +241,120 @@ public sealed class PartyRestCardTests(PostgresFixture pg) : IAsyncLifetime
         cut.WaitForAssertion(() => _changed.Should().Be(1), Wait);
         await ReloadAsync(cut);
 
-        Lines(cut).Should().Equal("Short rest open: Alda, Bren.", "Not rested: Cole (exhaustion 6).");
+        cut.WaitForAssertion(() => OpenLines(cut).Should().Equal("Alda", "Bren"), Wait);
+        Lines(cut).Should().Equal("Short rest open:", "Not rested: Cole (exhaustion 6).");
+        Gold(cut).Should().Equal("Finish for everyone");
 
         Press(cut, "Finish for everyone");
         cut.WaitForAssertion(() => _changed.Should().Be(2), Wait);
         await ReloadAsync(cut);
 
-        Lines(cut).Should().Equal("Rested: Alda, Bren.");
+        cut.WaitForAssertion(() => Lines(cut).Should().Equal("Rested: Alda, Bren."), Wait);
+        OpenLines(cut).Should().BeEmpty();
         cut.FindAll("button").Select(b => b.TextContent.Trim()).Should().Equal("Party rest");
+    }
+
+    [Fact]
+    public async Task The_long_question_lists_what_each_ticked_hero_gets_back()
+    {
+        var alda = await HeroAsync("Alda");
+        await HeroAsync("Bren", hp: 30);
+        await HeroAsync("Cole", hp: 0);
+        await HeroAsync("Dara");
+        await SetStateAsync(alda, s => s.Exhaustion = 1);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = await RenderAsync();
+        Press(cut, "Party rest");
+        Tick(cut, "Dara", false);
+
+        Press(cut, "Long rest");
+
+        cut.WaitForAssertion(() => Preview(cut).Should().Equal(
+            "Alda: +20 HP, 1 level of exhaustion", "Bren: nothing to give back", "Cole: 0 HP, no rest"), Wait);
+        cut.Markup.Should().Contain("They count as having eaten and drunk.");
+        Gold(cut).Should().Equal("Take the long rest");
+
+        Tick(cut, "Alda", false);
+
+        cut.WaitForAssertion(() => Preview(cut).Should().HaveCount(2), Wait);
+        cut.Markup.Should().NotContain("eaten and drunk");
+    }
+
+    [Fact]
+    public async Task A_hero_that_changed_since_it_was_listed_is_left_out_and_the_others_rest()
+    {
+        var alda = await HeroAsync("Alda");
+        var bren = await HeroAsync("Bren");
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = await RenderAsync();
+        Press(cut, "Party rest");
+        Press(cut, "Long rest");
+        cut.WaitForAssertion(() => Preview(cut).Should().HaveCount(2), Wait);
+        await SetStateAsync(bren, s => (s.CurrentHp, s.UpdatedAt) = (5, s.UpdatedAt.AddSeconds(1)));
+
+        Press(cut, "Take the long rest");
+
+        cut.WaitForAssertion(
+            () => Lines(cut).Should().Equal("Rested: Alda. Not rested: Bren (changed meanwhile)."), Wait);
+        (await HpAsync(alda)).Should().Be(30);
+        (await HpAsync(bren)).Should().Be(5);
+    }
+
+    [Fact]
+    public async Task A_reload_lists_the_new_values_and_keeps_the_question()
+    {
+        var alda = await HeroAsync("Alda");
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = await RenderAsync();
+        Press(cut, "Party rest");
+        Press(cut, "Long rest");
+        cut.WaitForAssertion(() => Preview(cut).Should().Equal("Alda: +20 HP"), Wait);
+        await SetStateAsync(alda, s => (s.CurrentHp, s.UpdatedAt) = (5, s.UpdatedAt.AddSeconds(1)));
+
+        await ReloadAsync(cut);
+
+        cut.WaitForAssertion(() => Preview(cut).Should().Equal("Alda: +25 HP"), Wait);
+        Press(cut, "Take the long rest");
+        cut.WaitForAssertion(() => Lines(cut).Should().Equal("Rested: Alda."), Wait);
+    }
+
+    [Fact]
+    public async Task An_open_rest_is_listed_with_what_finishing_gives()
+    {
+        var sheet = ComponentWorld.PlainSheet();
+        (sheet.MaxHitPoints, sheet.CurrentHitPoints) = (30, 10);
+        sheet.Classes = [new ClassLevel { Class = "Warlock", Level = 1 }];
+        sheet.SpellSlots = [1, 0, 0, 0, 0, 0, 0, 0, 0];
+        var alda = await ComponentWorld.HeroAsync(pg, _campaign, PlayerId, "Alda", sheet);
+        var bren = await HeroAsync("Bren");
+        await SetStateAsync(alda, s => (s.UsedPactSlots, s.ShortRest) = (1, new(DateTime.UtcNow, [], null)));
+        await SetStateAsync(bren, s => s.ShortRest = new(DateTime.UtcNow, [], null));
+        using var user = pg.Session.RunAsUser(OwnerId);
+
+        var cut = await RenderAsync();
+
+        cut.WaitForAssertion(
+            () => OpenLines(cut).Should().Equal("Alda: 1 warlock slot when finished", "Bren"), Wait);
+    }
+
+    [Fact]
+    public async Task A_hero_with_spent_dice_of_an_unknown_Hit_Die_is_named_in_the_result()
+    {
+        var sheet = ComponentWorld.PlainSheet();
+        (sheet.MaxHitPoints, sheet.CurrentHitPoints) = (30, 10);
+        sheet.Classes = [new ClassLevel { Class = "Artificer", Level = 2 }];
+        var alda = await ComponentWorld.HeroAsync(pg, _campaign, PlayerId, "Alda", sheet);
+        await SetStateAsync(alda, s => s.SpentHitDice = new() { [8] = 1 });
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = await RenderAsync();
+        Press(cut, "Party rest");
+        Press(cut, "Long rest");
+        cut.WaitForAssertion(() => Preview(cut).Should().HaveCount(1), Wait);
+
+        Press(cut, "Take the long rest");
+
+        cut.WaitForAssertion(
+            () => Lines(cut).Should().Equal("Rested: Alda.", "Hit Dice unknown: Alda (Artificer)."), Wait);
     }
 
     [Fact]
@@ -275,6 +402,7 @@ public sealed class PartyRestCardTests(PostgresFixture pg) : IAsyncLifetime
         var cut = await RenderAsync();
         Press(cut, "Party rest");
         Press(cut, "Long rest");
+        cut.WaitForAssertion(() => Preview(cut).Should().HaveCount(1), Wait);
         var gate = _db.Hold();
 
         Press(cut, "Take the long rest");

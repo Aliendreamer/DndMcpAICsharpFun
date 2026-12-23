@@ -248,7 +248,8 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
 
         cut.WaitForAssertion(
             () => cut.Find("a.entity-card .entity-card-meta").TextContent.Should().Be(RestTexts.OpenOnCard), Wait);
-        cut.Find(".party-rest").TextContent.Should().Contain("Short rest open: Alda.");
+        cut.WaitForAssertion(
+            () => cut.FindAll(".party-rest-open li").Select(li => li.TextContent).Should().Equal("Alda"), Wait);
     }
 
     [Theory]

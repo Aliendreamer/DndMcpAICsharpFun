@@ -1,4 +1,5 @@
-@* The DM's "Party rest" card on the campaign's Party tab. Its ticks and questions stay over a live reload. *@
+@* The DM's "Party rest" card on the campaign's Party tab. Its ticks and questions stay over a live reload. What it lists
+   comes from its own read of the rests, taken again with the heroes and after every call. *@
 @using DndMcpAICsharpFun.CompanionUI.Live
 @using DndMcpAICsharpFun.Domain
 @using DndMcpAICsharpFun.Features.Campaigns.Rests
@@ -7,7 +8,7 @@
 
 @{
     var busy = _act.Busy;
-    var open = Heroes.Where(h => h.State?.ShortRest is not null).Select(h => h.Name).ToList();
+    var open = Heroes.Where(h => h.State?.ShortRest is not null).ToList();
 }
 
 @if (!_form && open.Count == 0 && _lines.Count == 0 && _act.Message is null)
@@ -36,16 +37,34 @@ else
             @if (_asking)
             {
                 <span>@RestTexts.PartyLongQuestion(ticked.Count)</span>
+                var listed = Heroes.Where(h => ticked.Contains(h.Id) && _reads.ContainsKey(h.Id))
+                    .Select(h => (h.Name, Read: _reads[h.Id].Rest)).ToList();
+                <ul class="party-rest-list party-rest-preview">
+                    @foreach (var (name, rest) in listed)
+                    {
+                        <li>@RestTexts.PartyPreview(name, rest)</li>
+                    }
+                </ul>
+                @if (listed.Any(l => l.Read is
+                    { Edition: DndVersion.Edition2014, LongRefusal: RestRefusal.None, LongPreview.Exhaustion: > 0 }))
+                {
+                    <span class="muted">@RestTexts.FedText</span>
+                }
+                @if (_unread)
+                {
+                    <p class="party-rest-line" role="alert">@RestTexts.UnreadText</p>
+                }
                 <div class="rest-row">
                     <button type="button" class="btn" disabled="@busy" @onclick="() => _asking = false">@RestTexts.CancelText</button>
-                    <button type="button" class="btn" disabled="@(busy || ticked.Count == 0)" @onclick="LongAsync">@RestTexts.TakeLongText</button>
+                    <button type="button" class="btn btn--primary" disabled="@(busy || ticked.Count == 0 || listed.Count < ticked.Count)"
+                            @onclick="LongAsync">@RestTexts.TakeLongText</button>
                 </div>
             }
             else
             {
                 <div class="rest-row">
                     <button type="button" class="btn" disabled="@(busy || ticked.Count == 0)" @onclick="ShortAsync">@RestTexts.ShortTitle</button>
-                    <button type="button" class="btn" disabled="@(busy || ticked.Count == 0)" @onclick="() => _asking = true">@RestTexts.LongTitle</button>
+                    <button type="button" class="btn" disabled="@(busy || ticked.Count == 0)" @onclick="AskLongAsync">@RestTexts.LongTitle</button>
                     <button type="button" class="btn" disabled="@busy" @onclick="CloseForm">@RestTexts.CancelText</button>
                 </div>
             }
@@ -56,7 +75,13 @@ else
         }
         @if (open.Count > 0)
         {
-            <p class="party-rest-line" role="status">@RestTexts.ShortOpen(open)</p>
+            <p class="party-rest-line" role="status">@RestTexts.ShortOpenTitle</p>
+            <ul class="party-rest-list party-rest-open">
+                @foreach (var hero in open)
+                {
+                    <li @key="hero.Id">@RestTexts.PartyOpen(hero.Name, _reads.GetValueOrDefault(hero.Id)?.Rest)</li>
+                }
+            </ul>
         }
         @foreach (var line in _lines)
         {
@@ -65,7 +90,7 @@ else
         <ActionMessage Of="_act" Class="party-rest-line" />
         @if (open.Count > 0)
         {
-            <button type="button" class="btn" disabled="@busy" @onclick="FinishAsync">@RestTexts.FinishAllText</button>
+            <button type="button" class="btn btn--primary" disabled="@busy" @onclick="FinishAsync">@RestTexts.FinishAllText</button>
         }
     </div>
 }
@@ -86,7 +111,43 @@ else
     private readonly HashSet<long> _unticked = [];
     private List<string> _lines = []; // what the last call did
 
+    private Dictionary<long, PartyRestRead> _reads = [];
+    private bool _unread; // the last read failed
+    private readonly LatestRead _latest = new();
+    private IReadOnlyList<Hero>? _readFor;
+
     private List<long> Ticked() => [.. Heroes.Select(h => h.Id).Where(id => !_unticked.Contains(id))];
+
+    // A new list means the page read the heroes again.
+    protected override async Task OnParametersSetAsync()
+    {
+        if (ReferenceEquals(_readFor, Heroes)) return;
+        _readFor = Heroes;
+        if (_asking || Heroes.Any(h => h.State?.ShortRest is not null)) await ReadAsync();
+    }
+
+    private async Task ReadAsync()
+    {
+        var ticket = _latest.Begin();
+        try
+        {
+            var reads = await Rests.PartyReadAsync(CampaignId, CancellationToken.None);
+            if (_latest.Accept(ticket)) (_reads, _unread) = (reads.ToDictionary(r => r.HeroId), false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Reading the rests of campaign {CampaignId} failed", CampaignId);
+            if (_latest.Accept(ticket)) _unread = true;
+        }
+    }
+
+    // Read as it is asked, so the question never lists old numbers.
+    private Task AskLongAsync()
+    {
+        _asking = true;
+        _reads = [];
+        return ReadAsync();
+    }
 
     private void OpenForm()
     {
@@ -104,10 +165,11 @@ else
         else _unticked.Add(heroId);
     }
 
+    // The stamps of what the question lists: a hero that changed since is left out.
     private Task LongAsync()
     {
-        var ids = Ticked();
-        return RunAsync(() => Rests.PartyLongAsync(CampaignId, ids, CancellationToken.None), RestTexts.NobodyText);
+        var seen = Ticked().Where(_reads.ContainsKey).ToDictionary(id => id, id => _reads[id].Rest.StateStamp);
+        return RunAsync(() => Rests.PartyLongAsync(CampaignId, seen, CancellationToken.None), RestTexts.NobodyText);
     }
 
     // Who has the rest open is the standing line, read from the heroes; only those left out are added.
@@ -136,7 +198,11 @@ else
             RestTexts.FailedText,
             ex => Log.LogWarning(ex, "A party rest of campaign {CampaignId} failed", CampaignId))
         {
-            After = () => Changed.InvokeAsync(),
+            After = async () =>
+            {
+                await ReadAsync();
+                await Changed.InvokeAsync();
+            },
         });
 
     private static List<string> Lines(
@@ -149,6 +215,9 @@ else
             parts.Add(RestTexts.Rested(names.Where(n => result.Rested.Contains(n.Id)).Select(n => n.Name)));
         if (result.NotRested.Count > 0)
             parts.Add(RestTexts.NotRested(result.NotRested.Select(n => (n.Name, n.Reason))));
-        return parts.Count == 0 ? [] : [string.Join(" ", parts)];
+        List<string> lines = parts.Count == 0 ? [] : [string.Join(" ", parts)];
+        if (result.UnknownDice.Count > 0)
+            lines.Add(RestTexts.UnknownDice(result.UnknownDice.Select(u => (u.Name, u.Classes))));
+        return lines;
     }
 }
