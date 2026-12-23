@@ -14,7 +14,8 @@
    - rolls and fights: as in the log, hidden ones only for those who see them there
 4. **Who writes.** The Owner and Co-DMs of a live campaign start, end, rename, add and delete sessions. A note is linked by its writer.
 5. **Automatic links.** A trigger sets the open session when a history entry, note or log entry is added without one, so no page and no service can
-   forget it. An encounter is linked when it is added to the fight from the campaign's list. A foreign key over campaign and session keeps a
+   forget it. A session quiet for 12 hours takes nothing more: a roll made before the next "Run session" stays outside, and does not
+   wake the old session up. An encounter is linked when it is added to the fight from the campaign's list. A foreign key over campaign and session keeps a
    row from pointing at another campaign's session.
 6. **"Run session"** starts or continues a session only for the Owner and Co-DMs; for everyone else it opens the Game table as today. A session that was
    opened by mistake can be deleted.
