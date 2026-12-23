@@ -1,0 +1,306 @@
+@* The campaign's sessions, newest first, 20 at a time; pressing one opens its journal under it, one at a time. Everyone who
+   sees the campaign reads; the Owner and Co-DMs of a live campaign add, rename and delete (CanWrite hides the controls, the
+   database decides). The page's live callback calls ReloadFromLiveAsync: forms, typed text and the open journal stay. *@
+@implements IDisposable
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Features.Campaigns.Sessions
+@inject SessionRepository Repo
+@inject TimeProvider Time
+@inject ILogger<SessionsTab> Log
+@inject IJSRuntime JS
+
+<div class="campaign-tab sessions-tab">
+    @if ((_act.Message ?? _readError) is { Length: > 0 } error)
+    {
+        <p class="error" role="alert">@error</p>
+    }
+    @if (_closedAsDeleted)
+    {
+        <p class="muted session-deleted" role="status">@SessionText.Deleted</p>
+    }
+
+    @if (CanWrite)
+    {
+        @if (State.Adding)
+        {
+            <div class="add-history-form add-session-form">
+                <div class="history-fields">
+                    <input @bind="State.Title" @bind:event="oninput" placeholder="Title" aria-label="Title" maxlength="@SessionRepository.TitleMax" />
+                    <input type="date" @bind="State.Date" aria-label="Session date" />
+                </div>
+                <div class="history-actions">
+                    <button type="button" class="btn btn--primary" disabled="@_act.Busy" @onclick="AddAsync">Save</button>
+                    <button type="button" class="btn btn--ghost" @onclick="CancelAdd">Cancel</button>
+                </div>
+            </div>
+        }
+        else
+        {
+            <button type="button" @onclick="BeginAdd">@SessionText.AddPast</button>
+        }
+    }
+
+    <div class="session-list">
+        @foreach (var row in _sessions)
+        {
+            var session = row.Session;
+            var title = SessionText.Title(session);
+            var open = State.OpenId == session.Id;
+            <div class="history-card session-card" @key="session.Id">
+                @if (_renameId == session.Id)
+                {
+                    <div class="history-fields">
+                        <input @bind="_renameTitle" @bind:event="oninput" placeholder="Title" aria-label="Title" maxlength="@SessionRepository.TitleMax" />
+                    </div>
+                    <div class="history-actions">
+                        <button type="button" class="btn btn--primary" disabled="@_act.Busy" @onclick="() => RenameAsync(session.Id)">Save</button>
+                        <button type="button" class="btn btn--ghost" @onclick="CancelRename">Cancel</button>
+                    </div>
+                }
+                <div class="history-head session-head">
+                    <button type="button" class="session-open" aria-expanded="@(open ? "true" : "false")" @onclick="() => Toggle(session.Id)">@title</button>
+                    <span class="history-date">@row.Date</span>
+                    @if (session.EndedAt is null)
+                    {
+                        <span class="badge">open</span>
+                    }
+                    @if (CanWrite && _renameId != session.Id)
+                    {
+                        <span class="note-actions">
+                            @if (_deleteId == session.Id)
+                            {
+                                <span class="muted">@SessionText.DeleteConfirm</span>
+                                <button type="button" class="btn btn--danger" disabled="@_act.Busy" @onclick="() => DeleteAsync(session.Id)">Confirm delete</button>
+                                <button type="button" class="btn btn--ghost" disabled="@_act.Busy" @onclick="() => _deleteId = null">Cancel</button>
+                            }
+                            else
+                            {
+                                <button type="button" class="note-edit" title="Rename" aria-label="Rename @title" @onclick="() => BeginRename(session)">✎</button>
+                                <button type="button" class="note-del" title="Delete" aria-label="Delete @title" @onclick="() => _deleteId = session.Id">✕</button>
+                            }
+                        </span>
+                    }
+                </div>
+                @if (open)
+                {
+                    <SessionJournalView @ref="_journal" CampaignId="CampaignId" UserId="UserId" Session="session" CanWrite="CanWrite"
+                                        OnOpenTab="OnOpenTab" OnGone="GoneAsync" />
+                }
+            </div>
+        }
+        @if (_loaded && _sessions.Count == 0)
+        {
+            <p class="muted">@SessionText.Empty</p>
+        }
+        @if (_hasOlder)
+        {
+            <button type="button" class="btn btn--ghost history-older" disabled="@_act.Busy" @onclick="ShowOlderAsync">@CampaignDetailModel.ShowOlderText</button>
+        }
+    </div>
+</div>
+
+@code {
+    /// <summary>What survives a switch to another tab: the add form and the open journal.</summary>
+    public sealed class Kept
+    {
+        public bool Adding { get; set; }
+        public string Title { get; set; } = "";
+        public DateOnly Date { get; set; }
+        public long? OpenId { get; set; }
+    }
+
+    private sealed record Row(SessionView Session, string Date);
+
+    [Parameter, EditorRequired] public long CampaignId { get; set; }
+    [Parameter, EditorRequired] public long UserId { get; set; }
+    [Parameter] public bool CanWrite { get; set; }
+    [Parameter] public EventCallback<string> OnOpenTab { get; set; }
+    [Parameter] public Kept State { get; set; } = new();
+
+    private readonly UiAction _act = new();
+    private readonly LatestRead _reads = new();
+    private List<Row> _sessions = [];
+    private SessionJournalView? _journal;
+    private string? _readError;
+    private bool _loaded;
+    private bool _hasOlder;
+    private int _want = SessionRepository.PageSize;
+    private long? _deleteId;
+    private long? _renameId;
+    private string _renameTitle = "";
+    private bool _closedAsDeleted;
+    private bool _disposed;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    /// <summary>A live change. Called only from the page's callback, so the reads run as this page's user.</summary>
+    public async Task ReloadFromLiveAsync(bool list, bool journal)
+    {
+        if (_disposed) return;
+        if (list) await LoadAsync();
+        if (journal && State.OpenId is not null && _journal is not null) await _journal.ReloadAsync();
+        StateHasChanged();
+    }
+
+    private async Task LoadAsync()
+    {
+        var ticket = _reads.Begin();
+        // Read on until the open and the renamed session are in the list, so new ones do not push them out of it.
+        long[] wanted = [.. new[] { State.OpenId, _renameId }.OfType<long>()];
+        var list = new List<SessionView>();
+        var rows = new List<Row>();
+        bool more;
+        try
+        {
+            SessionCursor? cursor = null;
+            do
+            {
+                var page = await Repo.ListPageAsync(CampaignId, cursor, CancellationToken.None);
+                list.AddRange(page.Sessions);
+                more = page.HasOlder;
+                cursor = list.Count > 0 ? new SessionCursor(list[^1].StartedAt, list[^1].Id) : null;
+            }
+            while (more && (list.Count < _want || wanted.Any(id => list.All(s => s.Id != id))));
+
+            var local = await BrowserTimes.ToLocalAsync(JS, [.. list.Select(s => s.StartedAt)], Log);
+            rows.AddRange(list.Select((s, i) => new Row(s, local[i].ToString("yyyy-MM-dd"))));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Reading the sessions of campaign {CampaignId} failed", CampaignId);
+            _readError = CampaignDetailModel.FailureNotice;
+            return;
+        }
+
+        if (!_reads.Accept(ticket)) return;
+        _readError = null;
+        // the session being renamed stays when it was deleted elsewhere: saving it says so
+        if (_renameId is { } renamed && rows.All(r => r.Session.Id != renamed)
+            && _sessions.FirstOrDefault(r => r.Session.Id == renamed) is { } kept)
+        {
+            rows.Add(kept);
+            rows = [.. rows.OrderByDescending(r => r.Session.StartedAt).ThenByDescending(r => r.Session.Id)];
+        }
+        if (State.OpenId is { } open && wanted.Contains(open) && list.All(s => s.Id != open)) Close();
+        _sessions = rows;
+        _hasOlder = more;
+        _loaded = true;
+    }
+
+    private void Close()
+    {
+        State.OpenId = null;
+        _journal = null;
+        _closedAsDeleted = true;
+    }
+
+    private async Task GoneAsync(long sessionId)
+    {
+        if (State.OpenId != sessionId) return;
+        Close();
+        await LoadAsync();
+    }
+
+    private void Toggle(long id)
+    {
+        _closedAsDeleted = false;
+        _journal = null;
+        State.OpenId = State.OpenId == id ? null : id;
+    }
+
+    private Task ShowOlderAsync() => RunAsync("reading older sessions", async () =>
+    {
+        _want = _sessions.Count + SessionRepository.PageSize;
+        await LoadAsync();
+        return null;
+    });
+
+    private Task<bool> RunAsync(string action, Func<Task<string?>> work) =>
+        _act.RunAsync(work, new UiActionOptions(
+            CampaignDetailModel.FailureNotice,
+            ex => Log.LogWarning(ex, "Sessions of campaign {CampaignId}: {Action} failed", CampaignId, action)));
+
+    private async Task BeginAdd()
+    {
+        _act.Clear();
+        // asked before the form opens, so a late answer never replaces a date the user picked
+        State.Date = await BrowserTimes.TodayAsync(JS, Time, Log);
+        State.Adding = CanWrite;
+    }
+
+    private void CancelAdd()
+    {
+        State.Adding = false;
+        State.Title = "";
+        _act.Clear();
+    }
+
+    private async Task AddAsync()
+    {
+        if (!CanWrite) return;
+        await RunAsync("adding a session", async () =>
+        {
+            if (SessionRepository.Validate(State.Title) is { } problem) return problem;
+            var today = await BrowserTimes.TodayAsync(JS, Time, Log);
+            if (State.Date > today) return SessionText.FutureDate;
+            // Today is this moment. An earlier day is noon UTC, which shows as that day in every time zone.
+            var now = Time.GetUtcNow().UtcDateTime;
+            var noon = new DateTime(State.Date, new TimeOnly(12, 0), DateTimeKind.Utc);
+            var at = State.Date == today || noon > now ? now : noon;
+            if (await Repo.AddPastAsync(UserId, CampaignId, State.Title, at, CancellationToken.None) is null)
+                return CampaignDetailModel.FailureNotice;
+            CancelAdd();
+            await LoadAsync();
+            return null;
+        });
+    }
+
+    private void BeginRename(SessionView session)
+    {
+        _act.Clear();
+        _deleteId = null;
+        _renameId = session.Id;
+        _renameTitle = session.Title;
+    }
+
+    private void CancelRename()
+    {
+        _renameId = null;
+        _act.Clear();
+    }
+
+    private async Task RenameAsync(long id)
+    {
+        if (!CanWrite) return;
+        await RunAsync("renaming a session", async () =>
+        {
+            if (SessionRepository.Validate(_renameTitle) is { } problem) return problem;
+            var saved = await Repo.RenameAsync(CampaignId, id, _renameTitle, CancellationToken.None);
+            if (saved) _renameId = null;
+            await LoadAsync(); // a refused rename reads the list again too
+            return saved ? null : SessionText.Gone;
+        });
+    }
+
+    private async Task DeleteAsync(long id)
+    {
+        if (!CanWrite) return;
+        await RunAsync("deleting a session", async () =>
+        {
+            try
+            {
+                var deleted = await Repo.DeleteAsync(CampaignId, id, CancellationToken.None);
+                // the reader's own delete: the journal closes without a sentence
+                if (deleted && State.OpenId == id) Toggle(id);
+                await LoadAsync();
+                return deleted ? null : CampaignDetailModel.FailureNotice;
+            }
+            finally
+            {
+                if (_deleteId == id) _deleteId = null;
+            }
+        });
+    }
+
+    public void Dispose() => _disposed = true;
+}

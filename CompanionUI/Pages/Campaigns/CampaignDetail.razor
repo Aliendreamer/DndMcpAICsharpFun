@@ -20,6 +20,8 @@
 @inject DndMcpAICsharpFun.Features.Bastions.BastionService BastionSvc
 @inject TimeProvider Time
 @inject NavigationManager Nav
+@inject DndMcpAICsharpFun.Features.Campaigns.Sessions.SessionRepository Sessions
+@inject DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.DbSessionContext Session
 
 <PageTitle>@(_campaign?.Name ?? "Campaign")</PageTitle>
 <LookOnlyBar Message="@LookOnlyMessage" OnDismiss="() => LookOnlyMessage = null" />
@@ -37,9 +39,18 @@ else
         <div class="page-head">
             <h1>@_campaign.Name</h1>
             <p class="run-session">
-                @if (_model.CanOpenTable)
+                @if (_model.CanWriteSessions && !Session.IsReadOnly)
                 {
-                    <a class="button" href="/campaigns/@Id/table">▶ Run session</a>
+                    <button type="button" class="button" disabled="@(_runAct.Busy || _life.Leaving)" @onclick="RunSessionAsync">@SessionText.Run</button>
+                    @if (_runAct.Failed)
+                    {
+                        <span class="error" role="alert">@_runAct.Message</span>
+                        <a class="btn btn--ghost" href="/campaigns/@Id/table">@SessionText.OpenTable</a>
+                    }
+                }
+                else if (_model.CanOpenTable)
+                {
+                    <a class="button" href="/campaigns/@Id/table">@SessionText.Run</a>
                 }
                 @if (_model.CanLeave && !_model.LeaveConfirming)
                 {
@@ -214,6 +225,11 @@ else
                     }
                 </div>
             </div>
+        }
+        else if (ActiveTab == CampaignDetailModel.SessionsTab)
+        {
+            <SessionsTab @ref="_sessionsTab" CampaignId="Id" UserId="_userId" CanWrite="_model.CanWriteSessions" State="_sessionsKept"
+                         OnOpenTab="Open" />
         }
         else if (ActiveTab == CampaignDetailModel.HistoryTab)
         {
@@ -416,6 +432,9 @@ else
 
     private void Open(string tab) => _tab = tab;
 
+    private SessionsTab? _sessionsTab;
+    private readonly SessionsTab.Kept _sessionsKept = new();
+    private readonly UiAction _runAct = new();
     private HistoryTab? _historyTab;
     private readonly HistoryTab.AddForm _historyForm = new();
 
@@ -584,7 +603,26 @@ else
         if (plan.Notes) await LoadNotesAsync();
         if (plan.Bastions) await LoadBastionsAsync(keepForms: true);
         if (plan.History && _historyTab is not null) await _historyTab.ReloadFromLiveAsync();
+        if ((plan.Sessions || plan.Journal) && ActiveTab == CampaignDetailModel.SessionsTab && _sessionsTab is not null)
+        {
+            StateHasChanged(); // the tab reads with the role the page has just read
+            await _sessionsTab.ReloadFromLiveAsync(plan.Sessions, plan.Journal);
+        }
     }
+
+    // Starts the session, or continues the open one, and goes to the table. A failure leaves a link to the table.
+    private Task RunSessionAsync() => _runAct.RunAsync(
+        async () =>
+        {
+            if (await Sessions.RunAsync(_userId, Id, CancellationToken.None) is null) return SessionText.RunFailed;
+            if (!_life.MayNavigate) return null;
+            _life.BeginLeaving(); // the button stays locked until the table is there
+            Nav.NavigateTo($"/campaigns/{Id}/table");
+            return null;
+        },
+        new UiActionOptions(
+            SessionText.RunFailed,
+            ex => Log.LogWarning(ex, "Starting a session of campaign {CampaignId} failed", Id)));
 
     private void CloseFormsTheRoleNoLongerAllows()
     {

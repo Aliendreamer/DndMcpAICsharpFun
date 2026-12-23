@@ -78,6 +78,7 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
     public const string FailureNotice = "Something went wrong — try again.";
 
     public const string PartyTab = "Party";
+    public const string SessionsTab = "Sessions";
     public const string HistoryTab = "History";
     public const string NotesTab = "Notes";
     public const string MapsTab = "Maps";
@@ -211,6 +212,11 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
     /// <summary>The game table opens for anyone who may see the campaign; what it shows depends on the role (<see cref="CampaignTableModel"/>).</summary>
     public bool CanOpenTable => _access.CanSee;
 
+    public bool CanReadSessions => CampaignPermissions.CanReadSessions(_access.Viewer);
+
+    /// <summary>The Owner and Co-DMs of a live campaign: "Run session" starts or continues a session for them.</summary>
+    public bool CanWriteSessions => CampaignPermissions.CanWriteSessions(_access.Viewer, _access.IsArchived);
+
     public string CreateHeroHref => $"/heroes/new?campaign={_access.CampaignId}";
 
     /// <summary>The campaign page with one tab open, for links from other pages.</summary>
@@ -223,6 +229,7 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
         get
         {
             var tabs = new List<string> { PartyTab };
+            if (CanReadSessions) tabs.Add(SessionsTab);
             if (CanReadHistory) tabs.Add(HistoryTab);
             if (CanSeeNotes) tabs.Add(NotesTab);
             tabs.Add(MapsTab);

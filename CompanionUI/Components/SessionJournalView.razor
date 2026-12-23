@@ -1,0 +1,191 @@
+@* One session's journal, under its title on the Sessions tab: what happened, in order, as this reader may see it. Rolls
+   that follow each other fold into one line. Links to the campaign page's own tabs open the tab in place. The tab calls
+   ReloadAsync from the page's live callback. *@
+@implements IDisposable
+@using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns
+@using DndMcpAICsharpFun.Features.Campaigns.Sessions
+@inject SessionJournal Journal
+@inject SessionRepository Repo
+@inject IJSRuntime JS
+@inject ILogger<SessionJournalView> Log
+
+<div class="session-journal">
+    <ActionMessage Of="_remove" />
+    @if (_failed)
+    {
+        <p class="error" role="alert">@CampaignDetailModel.FailureNotice</p>
+    }
+    @if (_items is null)
+    {
+        @if (!_failed)
+        {
+            <p class="muted">@PanelText.Loading</p>
+        }
+    }
+    else if (_items.Count == 0)
+    {
+        <p class="muted journal-empty">@(Session.EndedAt is null ? SessionText.NothingOpen : SessionText.NothingEnded)</p>
+    }
+    else
+    {
+        <ul class="journal">
+            @foreach (var group in _groups)
+            {
+                var first = group[0];
+                if (group.Count == 1)
+                {
+                    @Row(first)
+                }
+                else
+                {
+                    var open = _unfolded.Contains(first.Item.Id);
+                    <li class="journal-row journal-fold" @key="@($"fold-{first.Item.Id}")">
+                        <span class="journal-time">@Time(first)</span>
+                        <span class="journal-kind">@SessionText.Kind(JournalKind.Roll)</span>
+                        <button type="button" class="btn btn--ghost journal-fold-open" aria-expanded="@(open ? "true" : "false")"
+                                @onclick="() => Fold(first.Item.Id)">@SessionText.Rolls(group.Count)</button>
+                    </li>
+                    if (open)
+                    {
+                        foreach (var line in group)
+                        {
+                            @Row(line)
+                        }
+                    }
+                }
+            }
+        </ul>
+    }
+</div>
+
+@code {
+    private sealed record Line(JournalItem Item, DateTime Local);
+
+    [Parameter, EditorRequired] public long CampaignId { get; set; }
+    [Parameter, EditorRequired] public long UserId { get; set; }
+    [Parameter, EditorRequired] public SessionView Session { get; set; } = default!;
+    /// <summary>Owner or Co-DM of a live campaign: encounters can be taken out of the session.</summary>
+    [Parameter] public bool CanWrite { get; set; }
+    [Parameter] public EventCallback<string> OnOpenTab { get; set; }
+    /// <summary>The session is gone or no longer readable.</summary>
+    [Parameter] public EventCallback<long> OnGone { get; set; }
+
+    private List<Line>? _items;
+    private List<List<Line>> _groups = [];
+    private DateTime _startedLocal;
+    private readonly HashSet<long> _unfolded = [];
+    private readonly LatestRead _reads = new();
+    private readonly UiAction _remove = new();
+    private bool _failed;
+    private bool _disposed;
+
+    private RenderFragment Row(Line line) => __builder =>
+    {
+        var item = line.Item;
+        var tab = TabOf(item.Kind);
+        var kind = SessionText.Kind(item.Kind);
+        <li class="journal-row" @key="@($"{item.Kind}-{item.Id}")">
+            <span class="journal-time">@Time(line)</span>
+            <span class="journal-kind">@kind</span>
+            @if (item.Title.Length > 0)
+            {
+                <span class="journal-title">@item.Title</span>
+            }
+            @if (!string.IsNullOrEmpty(item.Detail))
+            {
+                <span class="journal-detail muted">@item.Detail</span>
+            }
+            <span class="journal-actions">
+                @if (tab is null)
+                {
+                    <a class="journal-link" href="/campaigns/@CampaignId/table" aria-label="Open @kind @item.Title">Open</a>
+                }
+                else
+                {
+                    <a class="journal-link" href="@CampaignDetailModel.TabHref(CampaignId, tab)" aria-label="Open @kind @item.Title"
+                       @onclick="() => OnOpenTab.InvokeAsync(tab)" @onclick:preventDefault>Open</a>
+                }
+                @if (CanWrite && item.Kind == JournalKind.Encounter)
+                {
+                    <button type="button" class="btn btn--ghost" disabled="@_remove.Busy" aria-label="Remove @item.Title from the session"
+                            @onclick="() => RemoveAsync(item.Id)">Remove</button>
+                }
+            </span>
+        </li>
+    };
+
+    private static string? TabOf(JournalKind kind) => kind switch
+    {
+        JournalKind.History => CampaignDetailModel.HistoryTab,
+        JournalKind.Note => CampaignDetailModel.NotesTab,
+        _ => null, // fights, rolls, ratings and encounters are on the Game table
+    };
+
+    // The day is said only when it is not the session's own.
+    private string Time(Line line) =>
+        line.Local.ToString(line.Local.Date == _startedLocal.Date ? "HH:mm" : "MM-dd HH:mm");
+
+    private void Fold(long first)
+    {
+        if (!_unfolded.Remove(first)) _unfolded.Add(first);
+    }
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    public async Task ReloadAsync()
+    {
+        if (_disposed) return;
+        await LoadAsync();
+        StateHasChanged();
+    }
+
+    private async Task LoadAsync()
+    {
+        var ticket = _reads.Begin();
+        IReadOnlyList<JournalItem>? items;
+        IReadOnlyList<DateTime> local;
+        try
+        {
+            items = await Journal.ReadAsync(UserId, CampaignId, Session.Id, CancellationToken.None);
+            local = items is null ? [] : await BrowserTimes.ToLocalAsync(JS, [Session.StartedAt, .. items.Select(i => i.At)], Log);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Reading the journal of a session of campaign {CampaignId} failed", CampaignId);
+            _failed = true;
+            return;
+        }
+
+        if (_disposed || !_reads.Accept(ticket)) return;
+        _failed = false;
+        if (items is null)
+        {
+            await OnGone.InvokeAsync(Session.Id);
+            return;
+        }
+
+        _startedLocal = local[0];
+        _items = [.. items.Select((item, i) => new Line(item, local[i + 1]))];
+        _groups = [];
+        foreach (var line in _items)
+        {
+            if (line.Item.Kind == JournalKind.Roll && _groups.Count > 0 && _groups[^1][0].Item.Kind == JournalKind.Roll)
+                _groups[^1].Add(line);
+            else
+                _groups.Add([line]);
+        }
+    }
+
+    private Task RemoveAsync(long encounterId) => _remove.RunAsync(
+        async () => await Repo.UnlinkEncounterAsync(CampaignId, encounterId, Session.Id, CancellationToken.None)
+            ? null
+            : CampaignDetailModel.FailureNotice,
+        new UiActionOptions(
+            CampaignDetailModel.FailureNotice,
+            ex => Log.LogWarning(ex, "Taking an encounter out of a session of campaign {CampaignId} failed", CampaignId))
+        {
+            After = LoadAsync,
+        });
+
+    public void Dispose() => _disposed = true;
+}

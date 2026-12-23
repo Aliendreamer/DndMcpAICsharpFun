@@ -17,6 +17,13 @@ window.localDate = () => {
     return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 };
 
+// ISO times as yyyy-MM-dd HH:mm in the browser's own zone (the session journal).
+window.localTimes = (isos) => isos.map((iso) => {
+    const d = new Date(iso);
+    const two = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
+});
+
 // Brings the first line of the newest answer to the top of the message list.
 window.scrollToLastAnswer = (elementId) => {
     const list = document.getElementById(elementId);

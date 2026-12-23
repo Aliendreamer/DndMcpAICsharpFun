@@ -5,11 +5,13 @@ using AwesomeAssertions;
 using Bunit;
 using Bunit.TestDoubles;
 
+using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Bastions;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Members;
+using DndMcpAICsharpFun.Features.Campaigns.Sessions;
 using DndMcpAICsharpFun.Features.Chat;
 using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Dice;
@@ -82,6 +84,8 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(heroes);
         _ctx.Services.AddSingleton(new NoteRepository(db, TimeProvider.System));
         _ctx.Services.AddSingleton(new HistoryRepository(db, TimeProvider.System, _live));
+        _ctx.Services.AddSingleton(new SessionRepository(db, TimeProvider.System, pg.Gate, _live));
+        _ctx.Services.AddSingleton(new SessionJournal(db, pg.Gate));
         _ctx.Services.AddSingleton(pg.Gate);
         _ctx.Services.AddSingleton(new CampaignMemberService(db, pg.Gate, _live));
         _ctx.Services.AddSingleton(TimeProvider.System);
@@ -321,7 +325,9 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
 
         var cut = RenderDetail(c, OwnerId);
 
-        Tabs(cut).Take(3).Should().Equal(CampaignDetailModel.PartyTab, CampaignDetailModel.HistoryTab, CampaignDetailModel.NotesTab);
+        Tabs(cut).Take(4).Should().Equal(
+            CampaignDetailModel.PartyTab, CampaignDetailModel.SessionsTab, CampaignDetailModel.HistoryTab,
+            CampaignDetailModel.NotesTab);
         cut.FindAll("button.page-tab").Single(t => t.TextContent.Trim() == CampaignDetailModel.NotesTab).Click();
         cut.WaitForAssertion(() => cut.Markup.Should().Contain(CampaignDetailModel.NotesHintText), TimeSpan.FromSeconds(10));
         cut.FindAll("select").Should().BeEmpty();
@@ -380,6 +386,134 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         cut.WaitForAssertion(() => cut.Find(".add-history-form"), TimeSpan.FromSeconds(5));
         cut.Find(".add-history-form input[placeholder=Title]").GetAttribute("value").Should().Be("Session 7");
         cut.Find(".add-history-form textarea").GetAttribute("value").Should().Be("The bridge fell.");
+    }
+
+    // ---- sessions ----
+
+    /// <summary>A session names who started it, so their account has to exist.</summary>
+    private async Task SeedUserAsync(long id)
+    {
+        await using var db = pg.NewContext();
+        db.Users.Add(new User(id, $"user{id}"));
+        await db.SaveChangesAsync(Ct);
+    }
+
+    private async Task<int> SessionsAsync()
+    {
+        await using var db = pg.NewContext();
+        return await db.CampaignSessions.CountAsync(Ct);
+    }
+
+    private IReadOnlyList<string> Navigations() =>
+        [.. ((BunitNavigationManager)_ctx.Services.GetRequiredService<NavigationManager>()).History.Select(h => h.Uri)];
+
+    private static AngleSharp.Dom.IElement? RunButton(IRenderedComponent<CampaignDetail> cut) =>
+        cut.FindAll(".run-session button").SingleOrDefault(b => b.TextContent.Trim() == SessionText.Run);
+
+    private static Task ChangedAsync(IRenderedComponent<CampaignDetail> cut, DndMcpAICsharpFun.Features.Live.CampaignPart part)
+    {
+        var live = cut.FindComponent<DndMcpAICsharpFun.CompanionUI.Components.LiveUpdates>().Instance;
+        return cut.InvokeAsync(() => live.OnChanged.InvokeAsync(new DndMcpAICsharpFun.CompanionUI.Live.LiveChange(part, null)));
+    }
+
+    [Theory]
+    [InlineData(OwnerId)]
+    [InlineData(ViewerId)]
+    public async Task A_link_opens_the_sessions_tab_and_a_live_change_reads_it_again(long who)
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await SeedOwnerAccountAsync();
+        using var user = pg.Session.RunAsUser(who);
+
+        var cut = RenderDetail(c, who, CampaignDetailModel.TabHref(c, CampaignDetailModel.SessionsTab));
+
+        cut.WaitForAssertion(() => cut.Find(".sessions-tab").TextContent.Should().Contain(SessionText.Empty), Wait);
+        Tabs(cut)[1].Should().Be(CampaignDetailModel.SessionsTab);
+        using (pg.Session.RunAsUser(OwnerId))
+            await new SessionRepository(new TestDb(pg), TimeProvider.System, pg.Gate).RunAsync(OwnerId, c, Ct);
+        await ChangedAsync(cut, DndMcpAICsharpFun.Features.Live.CampaignPart.Sessions);
+
+        cut.WaitForAssertion(() => cut.Find(".session-open").TextContent.Trim().Should().Be("Session 1"), Wait);
+    }
+
+    [Fact]
+    public async Task A_link_in_a_journal_opens_that_tab_of_the_page()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await SeedOwnerAccountAsync();
+        using var user = pg.Session.RunAsUser(OwnerId);
+        await new SessionRepository(new TestDb(pg), TimeProvider.System, pg.Gate).RunAsync(OwnerId, c, Ct);
+        await new HistoryRepository(new TestDb(pg), TimeProvider.System)
+            .AddAsync(OwnerId, c, "Met the duke", new DateOnly(2026, 1, 1), "b");
+        var cut = RenderDetail(c, OwnerId, CampaignDetailModel.TabHref(c, CampaignDetailModel.SessionsTab));
+        cut.WaitForAssertion(() => cut.Find(".session-open"), Wait);
+        await cut.InvokeAsync(() => cut.Find(".session-open").Click());
+        cut.WaitForAssertion(() => cut.Find(".journal-link"), Wait);
+
+        await cut.InvokeAsync(() => cut.Find(".journal-link").Click());
+        cut.WaitForAssertion(() => cut.Find(".history-tab"), Wait);
+
+        OpenTab(cut, CampaignDetailModel.SessionsTab);
+        cut.WaitForAssertion(() => cut.Find(".journal-link"), Wait);
+    }
+
+    [Theory]
+    [InlineData(OwnerId)]
+    [InlineData(CoDmId)]
+    public async Task Run_session_starts_one_session_and_goes_to_the_table_once(long dm)
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await SeedUserAsync(dm);
+        using var user = pg.Session.RunAsUser(dm);
+        var cut = RenderDetail(c, dm);
+        var before = Navigations().Count;
+
+        var gate = _db.Hold();
+        await cut.InvokeAsync(() => RunButton(cut)!.Click());
+        await cut.InvokeAsync(() => RunButton(cut)!.Click());
+        _db.Before = null;
+        await cut.InvokeAsync(() => gate.SetResult());
+
+        cut.WaitForAssertion(() => Navigations().Count.Should().Be(before + 1), Wait);
+        Navigations()[0].Should().EndWith($"/campaigns/{c}/table");
+        await cut.InvokeAsync(() => { });
+        (await SessionsAsync()).Should().Be(1);
+        Navigations().Should().HaveCount(before + 1);
+    }
+
+    [Theory]
+    [InlineData(PlayerId, false, false)]
+    [InlineData(ViewerId, false, false)]
+    [InlineData(OwnerId, true, false)]
+    [InlineData(OwnerId, false, true)]
+    public async Task Run_session_is_a_plain_link_for_others_in_an_archived_campaign_and_in_a_look_only_view(
+        long who, bool archived, bool lookOnly)
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived);
+        using var user = pg.Session.RunAsUser(who, readOnly: lookOnly);
+
+        var cut = RenderDetail(c, who);
+
+        RunButton(cut).Should().BeNull();
+        cut.Find(".run-session a.button").GetAttribute("href").Should().Be($"/campaigns/{c}/table");
+    }
+
+    [Fact]
+    public async Task A_session_that_cannot_start_says_so_and_still_offers_the_table()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await SeedOwnerAccountAsync();
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = RenderDetail(c, OwnerId);
+        var before = Navigations().Count;
+
+        _db.Fail();
+        await cut.InvokeAsync(() => RunButton(cut)!.Click());
+
+        cut.WaitForAssertion(() => cut.Find(".run-session .error").TextContent.Should().Be(SessionText.RunFailed), Wait);
+        cut.Find(".run-session a").GetAttribute("href").Should().Be($"/campaigns/{c}/table");
+        Navigations().Should().HaveCount(before);
+        (await SessionsAsync()).Should().Be(0);
     }
 
     // ---- invites on the Campaigns page ----

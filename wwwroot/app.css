@@ -1263,6 +1263,9 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 .run-session .button:hover { filter: brightness(1.1); text-decoration: none; }
 .run-session { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .run-session a.btn:hover { text-decoration: none; }
+/* the same button for those whose press also starts the session */
+.run-session button.button { border: none; cursor: pointer; font-family: inherit; }
+.run-session .error { margin: 0; }
 
 /* Campaign notes */
 .notes-list { display: flex; flex-direction: column; gap: 10px; margin: 8px 0 16px; }
@@ -1279,12 +1282,35 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 .notes-hint { margin: 0; font-size: var(--fs-sm); }
 
 /* Campaign History and Members tabs: the list scrolls inside the tab, the page keeps its height */
-.campaign-detail:has(> :is(.history-tab, .members-tab, .maps-tab)) { flex: 1 1 0; min-height: 0; }
-.campaign-detail:has(> :is(.history-tab, .members-tab, .maps-tab)) > :not(.campaign-tab) { flex-shrink: 0; }
+.campaign-detail:has(> :is(.history-tab, .members-tab, .maps-tab, .sessions-tab)) { flex: 1 1 0; min-height: 0; }
+.campaign-detail:has(> :is(.history-tab, .members-tab, .maps-tab, .sessions-tab)) > :not(.campaign-tab) { flex-shrink: 0; }
 /* the tab itself scrolls only when what is around the list leaves it less than its smallest height */
-:is(.history-tab, .members-tab) { flex: 1 1 0; min-height: 0; overflow-y: auto; }
-:is(.history-tab, .members-tab) > * { flex-shrink: 0; }
-.history-tab > .campaign-history-list, .members-tab > .member-list { flex: 1 1 0; min-height: 8rem; overflow-y: auto; }
+:is(.history-tab, .members-tab, .sessions-tab) { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+:is(.history-tab, .members-tab, .sessions-tab) > * { flex-shrink: 0; }
+.history-tab > .campaign-history-list, .members-tab > .member-list, .sessions-tab > .session-list { flex: 1 1 0; min-height: 8rem; overflow-y: auto; }
+
+/* Sessions tab: a card per session, the open one with its journal under the head */
+.session-list { display: flex; flex-direction: column; gap: 10px; margin: 8px 0 0; }
+.session-list > * { flex-shrink: 0; }
+.session-head { flex-wrap: wrap; }
+.session-head .session-open {
+    background: transparent; border: none; padding: 0; color: var(--text); font: inherit; font-weight: 600;
+    text-align: left; cursor: pointer; min-width: 0; overflow-wrap: anywhere;
+}
+.session-head .session-open:hover { color: var(--ember); }
+.session-journal { margin-top: var(--s2); }
+.session-journal > p { margin: 0; }
+.journal { list-style: none; margin: 0; padding: 0; }
+.journal-row {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s3); padding: var(--s2) 0;
+    border-top: 1px solid var(--border); font-size: var(--fs-sm); overflow-wrap: anywhere;
+}
+.journal-time { font-family: var(--font-data); font-size: var(--fs-xs); color: var(--muted); }
+.journal-kind { color: var(--ember); min-width: 4.5rem; }
+.journal-title, .journal-detail { min-width: 0; }
+.journal-actions { display: flex; align-items: center; gap: var(--s2); margin-left: auto; }
+.journal-actions a { color: var(--arcane); }
+.journal-actions .btn, .journal-fold-open { padding: 2px 10px; font-size: var(--fs-xs); }
 .campaign-history-list { display: flex; flex-direction: column; gap: 10px; margin: 8px 0 0; }
 .history-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); padding: var(--s3) var(--s4); }
 .history-head { display: flex; align-items: center; gap: var(--s3); }
