@@ -17,11 +17,18 @@ public sealed class EmbeddingPipelineTests
     private static async Task<List<Activity>> EmbedAsync(bool traced, string[] inputs)
     {
         var started = new List<Activity>();
+        // The listener hears every test running now; only this one's spans carry this trace.
+        using var test = new Activity("embedding test").SetIdFormat(ActivityIdFormat.W3C).Start();
+        var trace = test.TraceId;
         using var listener = new ActivityListener
         {
             ShouldListenTo = s => s.Name == AiTelemetry.SourceName,
             Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
-            ActivityStopped = a => { lock (started) started.Add(a); },
+            ActivityStopped = a =>
+            {
+                if (a.TraceId != trace) return;
+                lock (started) started.Add(a);
+            },
         };
         ActivitySource.AddActivityListener(listener);
 

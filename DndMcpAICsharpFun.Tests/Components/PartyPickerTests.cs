@@ -46,8 +46,8 @@ public sealed class PartyPickerTests(PostgresFixture pg) : IAsyncLifetime
         var seen = new List<PartySelection>();
         var cut = RenderPicker(OwnerId, seen);
 
-        cut.Find("input.party-size").Input("3");
-        cut.Find("input.party-level").Input("7");
+        cut.Do(() => cut.Find("input.party-size").Input("3"));
+        cut.Do(() => cut.Find("input.party-level").Input("7"));
 
         seen[^1].Levels.Should().Equal(7, 7, 7);
         seen[^1].Entries.Should().BeNull();
@@ -80,10 +80,10 @@ public sealed class PartyPickerTests(PostgresFixture pg) : IAsyncLifetime
         var seen = new List<PartySelection>();
         var cut = RenderPicker(PlayerId, seen);
 
-        cut.Find("input.party-mode-real").Change(true);
+        cut.Do(() => cut.Find("input.party-mode-real").Change(true));
         cut.WaitForAssertion(() => cut.Find("select.party-add-hero").Children.Select(o => o.TextContent.Trim()).Should()
             .BeEquivalentTo("Choose a hero…", "Brann — Fighter 5 (World)", "Solo — Cleric 3 (no campaign)"), Wait);
-        cut.Find("select.party-add-hero").Change(brann.ToString());
+        cut.Do(() => cut.Find("select.party-add-hero").Change(brann.ToString()));
 
         cut.WaitForAssertion(() =>
         {
@@ -93,11 +93,11 @@ public sealed class PartyPickerTests(PostgresFixture pg) : IAsyncLifetime
         }, Wait);
         cut.Find("select.party-add-hero").Children.Select(o => o.TextContent.Trim()).Should().NotContain("Brann — Fighter 5 (World)");
 
-        cut.Find(".party-bless").Change(true);
-        cut.Find("input.party-concentrating").Change("Haste");
+        cut.Do(() => cut.Find(".party-bless").Change(true));
+        cut.Do(() => cut.Find("input.party-concentrating").Change("Haste"));
         seen[^1].Entries!.Single().Should().Match<PartyEntry>(e => e.Blessed && e.Concentrating == "Haste");
 
-        cut.Find(".party-hero .chip-x").Click();
+        cut.Do(() => cut.Find(".party-hero .chip-x").Click());
         seen[^1].Levels.Should().BeEmpty();
         cut.Find(".party-empty");
     }
@@ -112,8 +112,8 @@ public sealed class PartyPickerTests(PostgresFixture pg) : IAsyncLifetime
         var seen = new List<PartySelection>();
         var cut = RenderPicker(PlayerId, seen);
 
-        cut.Find("input.party-mode-real").Change(true);
-        cut.Find("select.party-add-campaign").Change(c.ToString());
+        cut.Do(() => cut.Find("input.party-mode-real").Change(true));
+        cut.Do(() => cut.Find("select.party-add-campaign").Change(c.ToString()));
 
         cut.WaitForAssertion(() => seen[^1].Levels.Should().BeEquivalentTo([4, 3]), Wait);
         cut.FindAll(".party-hero").Should().HaveCount(2);
@@ -198,12 +198,12 @@ public sealed class PartyPickerTests(PostgresFixture pg) : IAsyncLifetime
         cut.Find("button.enc-comment").HasAttribute("disabled").Should().BeTrue();
         cut.Find("button.enc-suggest").HasAttribute("disabled").Should().BeFalse();
 
-        cut.Find("input.enc-request").Input("deadly undead ambush");
-        cut.Find("button.enc-suggest").Click();
+        cut.Do(() => cut.Find("input.enc-request").Input("deadly undead ambush"));
+        cut.Do(() => cut.Find("button.enc-suggest").Click());
 
         cut.WaitForAssertion(() => cut.Find(".enc-proposal-changes").TextContent.Should().Contain("+2 Ghoul"), Wait);
         cut.Find(".enc-proposal-rating").TextContent.Should().Contain("Adjusted XP");
-        cut.Find("button.enc-apply").Click();
+        cut.Do(() => cut.Find("button.enc-apply").Click());
         cut.FindAll(".encounter-monster-line").Single().TextContent.Should().Contain("Ghoul");
         cut.Find("button.enc-comment").HasAttribute("disabled").Should().BeFalse();
         chat.Prompts.Single().Should().Contain("Monsters: none yet").And.Contain("deadly undead ambush");
@@ -217,7 +217,7 @@ public sealed class PartyPickerTests(PostgresFixture pg) : IAsyncLifetime
 
         cut.Find("select.encounter-theme").Children.Select(o => o.TextContent.Trim()).Should().Equal("Any", "Beast", "Undead");
         cut.Markup.Should().NotContain("(for Fill)");
-        cut.Find("select.encounter-theme").Change("undead");
+        cut.Do(() => cut.Find("select.encounter-theme").Change("undead"));
 
         cut.FindAll(".monster-option").Select(o => o.TextContent.Split(" ·")[0]).Should().Equal("Zombie", "Ghoul");
     }
@@ -230,7 +230,7 @@ public sealed class PartyPickerTests(PostgresFixture pg) : IAsyncLifetime
         var cut = _ctx.Render<EncounterPanel>(p => p.Add(c => c.UserId, OwnerId).Add(c => c.PartyLevels, [5])
             .Add(c => c.Edition, DndVersion.Edition2014).Add(c => c.PartyEntries, [new PartyEntry(hero, true, "Bless")]));
 
-        cut.Find("button.enc-suggest").Click();
+        cut.Do(() => cut.Find("button.enc-suggest").Click());
 
         cut.WaitForAssertion(() => chat.Prompts.Should().ContainSingle(), Wait);
         chat.Prompts[0].Should().Contain("Brann").And.Contain("AC 18").And.Contain("HP 44").And.Contain("Longsword: +6 to hit, 1d8+3")

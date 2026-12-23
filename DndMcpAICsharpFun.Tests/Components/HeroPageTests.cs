@@ -330,7 +330,7 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = Render(c, hero, OwnerId, edit: true);
         cut.WaitForAssertion(() => Offers(cut, "Save Character").Should().BeTrue(), Wait);
-        cut.FindAll("button").Single(b => b.TextContent.Trim() == "Save Character").Click();
+        cut.Do(() => cut.FindAll("button").Single(b => b.TextContent.Trim() == "Save Character").Click());
         AngleSharp.Dom.IElement Save() => cut.FindAll("button").Single(b => b.TextContent.Trim() == "Save Snapshot");
 
         var gate = _db.Hold();

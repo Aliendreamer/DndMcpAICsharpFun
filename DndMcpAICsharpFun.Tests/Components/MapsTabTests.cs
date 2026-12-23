@@ -94,10 +94,10 @@ public sealed class MapsTabTests(PostgresFixture pg) : IAsyncLifetime
         cut.FindAll(".map-card").Single(c => c.QuerySelector(".map-name")?.TextContent.Trim() == name);
 
     private static void Press(IRenderedComponent<MapsTab> cut, string name, string button) =>
-        Card(cut, name).QuerySelectorAll("button").Single(b => b.TextContent.Trim() == button).Click();
+        cut.Do(() => Card(cut, name).QuerySelectorAll("button").Single(b => b.TextContent.Trim() == button).Click());
 
     private static void Tick(IRenderedComponent<MapsTab> cut, string name, string box, bool value) =>
-        Card(cut, name).QuerySelector($"input.{box}")!.Change(value);
+        cut.Do(() => Card(cut, name).QuerySelector($"input.{box}")!.Change(value));
 
     private static bool Ticked(IRenderedComponent<MapsTab> cut, string name, string box) =>
         Card(cut, name).QuerySelector($"input.{box}")!.HasAttribute("checked");
@@ -365,12 +365,12 @@ public sealed class MapsTabTests(PostgresFixture pg) : IAsyncLifetime
 
     private static void OpenPicker(IRenderedComponent<MapsTab> cut)
     {
-        Button(cut, AddMapText).Click();
+        cut.Do(() => Button(cut, AddMapText).Click());
         cut.WaitForAssertion(
             () => cut.FindAll(".map-picker .map-card, .map-picker .map-empty").Should().NotBeEmpty(), Wait);
     }
 
-    private static void Done(IRenderedComponent<MapsTab> cut) => Button(cut, "Done").Click();
+    private static void Done(IRenderedComponent<MapsTab> cut) => cut.Do(() => Button(cut, "Done").Click());
 
     private static bool Added(IRenderedComponent<MapsTab> cut, string name) =>
         Card(cut, name).QuerySelector(".map-added") is not null;
@@ -449,8 +449,8 @@ public sealed class MapsTabTests(PostgresFixture pg) : IAsyncLifetime
         var gate = _db.Hold();
         var calls = _db.Calls;
 
-        Card(cut, "Old crypt").QuerySelector("button")!.Click();
-        Card(cut, "Old crypt").QuerySelector("button")!.Click(); // bUnit presses a disabled button too
+        cut.Do(() => Card(cut, "Old crypt").QuerySelector("button")!.Click());
+        cut.Do(() => Card(cut, "Old crypt").QuerySelector("button")!.Click()); // bUnit presses a disabled button too
         await cut.InvokeAsync(() => { });
 
         _db.Calls.Should().Be(calls + 1);
@@ -588,7 +588,7 @@ public sealed class MapsTabTests(PostgresFixture pg) : IAsyncLifetime
         var cut = Render(c, OwnerId);
         OpenPicker(cut);
         Names(cut).Should().HaveCount(MapLibraryRepository.PageSize);
-        cut.Find("button.map-older").Click();
+        cut.Do(() => cut.Find("button.map-older").Click());
         cut.WaitForAssertion(() => Names(cut).Should().HaveCount(30), Wait);
         var picker = cut.FindComponent<MapPicker>().Instance;
 
@@ -615,7 +615,7 @@ public sealed class MapsTabTests(PostgresFixture pg) : IAsyncLifetime
         var cut = Render(c, OwnerId);
         _db.Fail();
 
-        Button(cut, AddMapText).Click();
+        cut.Do(() => Button(cut, AddMapText).Click());
 
         cut.WaitForAssertion(
             () => cut.Find("[role=alert]").TextContent.Should().Be(CampaignDetailModel.FailureNotice), Wait);
@@ -645,7 +645,7 @@ public sealed class MapsTabTests(PostgresFixture pg) : IAsyncLifetime
         Names(cut).Should().HaveCount(MapRepository.PageSize);
         Names(cut)[0].Should().Be("M29");
 
-        cut.Find("button.map-older").Click();
+        cut.Do(() => cut.Find("button.map-older").Click());
         cut.WaitForAssertion(() => Names(cut).Should().HaveCount(30), Wait);
         cut.FindAll("button.map-older").Should().BeEmpty();
 
@@ -708,7 +708,7 @@ public sealed class MapsTabTests(PostgresFixture pg) : IAsyncLifetime
         var seeded = await SeedAsync(c, shown: true, "Old crypt", "Harbour");
         using var user = pg.Session.RunAsUser(PlayerId);
         var cut = Render(c, PlayerId);
-        Card(cut, "Old crypt").QuerySelector("button.map-thumb")!.Click();
+        cut.Do(() => Card(cut, "Old crypt").QuerySelector("button.map-thumb")!.Click());
 
         await using (var db = pg.NewContext())
             await db.CampaignMaps.Where(m => m.Id == seeded[0].LinkId)

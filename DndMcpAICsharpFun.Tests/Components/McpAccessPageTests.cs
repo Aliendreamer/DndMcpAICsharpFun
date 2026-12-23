@@ -68,13 +68,13 @@ public sealed class McpAccessPageTests(PostgresFixture pg) : IAsyncLifetime
     {
         using var _ = pg.Session.RunAsUser(_user);
         var cut = Render();
-        cut.Find(".mcp-create input").Change("Desktop");
+        cut.Do(() => cut.Find(".mcp-create input").Change("Desktop"));
         var before = _db.Calls;
         var gate = _db.Hold();
 
-        Create(cut).Click();
+        cut.Do(() => Create(cut).Click());
         cut.WaitForAssertion(() => Create(cut).HasAttribute("disabled").Should().BeTrue(), Wait);
-        Create(cut).Click();
+        cut.Do(() => Create(cut).Click());
         await cut.InvokeAsync(() => { });
         _db.Calls.Should().Be(before + 1);
         _db.Before = null;
@@ -91,7 +91,7 @@ public sealed class McpAccessPageTests(PostgresFixture pg) : IAsyncLifetime
         using var _ = pg.Session.RunAsUser(_user);
         var cut = Render();
 
-        Create(cut).Click();
+        cut.Do(() => Create(cut).Click());
 
         cut.WaitForAssertion(() => cut.Find(".mcp-create p.error").TextContent.Should().Be("Name must be 1 to 100 characters."), Wait);
         (await KeysAsync()).Should().Be(0);
@@ -102,14 +102,14 @@ public sealed class McpAccessPageTests(PostgresFixture pg) : IAsyncLifetime
     {
         using var _ = pg.Session.RunAsUser(_user);
         var cut = Render();
-        cut.Find(".mcp-create input").Change("Desktop");
-        Create(cut).Click();
+        cut.Do(() => cut.Find(".mcp-create input").Change("Desktop"));
+        cut.Do(() => Create(cut).Click());
         cut.WaitForAssertion(() => cut.Find(".mcp-secret-key"), Wait);
         var shown = cut.Find(".mcp-secret-key").TextContent;
-        cut.Find(".mcp-create input").Change("Laptop");
+        cut.Do(() => cut.Find(".mcp-create input").Change("Laptop"));
         _db.Fail();
 
-        Create(cut).Click();
+        cut.Do(() => Create(cut).Click());
 
         cut.WaitForAssertion(() => cut.Find(".mcp-create p.error").TextContent.Should().Be("The key couldn't be created. Try again."), Wait);
         cut.Find(".mcp-secret-key").TextContent.Should().Be(shown);
@@ -122,11 +122,11 @@ public sealed class McpAccessPageTests(PostgresFixture pg) : IAsyncLifetime
     {
         using var _ = pg.Session.RunAsUser(_user);
         var cut = Render();
-        cut.Find(".mcp-create input").Change("Desktop");
+        cut.Do(() => cut.Find(".mcp-create input").Change("Desktop"));
         var made = 0;
         _db.Before = () => ++made == 1 ? Task.CompletedTask : Task.FromException(new InvalidOperationException("db down"));
 
-        Create(cut).Click();
+        cut.Do(() => Create(cut).Click());
 
         cut.WaitForAssertion(() => cut.Find(".mcp-create p.error").TextContent
             .Should().Be("The key was made, but the list couldn't be read again. Reload the page."), Wait);
@@ -136,10 +136,10 @@ public sealed class McpAccessPageTests(PostgresFixture pg) : IAsyncLifetime
     private IRenderedComponent<McpAccess> RenderWithKeyToRevoke()
     {
         var cut = Render();
-        cut.Find(".mcp-create input").Change("Desktop");
-        Create(cut).Click();
+        cut.Do(() => cut.Find(".mcp-create input").Change("Desktop"));
+        cut.Do(() => Create(cut).Click());
         cut.WaitForAssertion(() => cut.Find(".mcp-row-actions button"), Wait);
-        cut.Find(".mcp-row-actions button").Click();
+        cut.Do(() => cut.Find(".mcp-row-actions button").Click());
         cut.WaitForAssertion(() => cut.Find(".mcp-row-actions .btn-danger"), Wait);
         return cut;
     }
@@ -210,10 +210,10 @@ public sealed class McpAccessPageTests(PostgresFixture pg) : IAsyncLifetime
     {
         using var _ = pg.Session.RunAsUser(_user);
         var cut = Render();
-        cut.Find(".mcp-create input").Change("Desktop");
+        cut.Do(() => cut.Find(".mcp-create input").Change("Desktop"));
         _db.Before = () => Task.FromException(new LookOnlyException());
 
-        Create(cut).Click();
+        cut.Do(() => Create(cut).Click());
 
         cut.WaitForAssertion(() => cut.Find(".mcp-create p.error").TextContent.Should().Be(LookOnlyException.Text), Wait);
         (await KeysAsync()).Should().Be(0);

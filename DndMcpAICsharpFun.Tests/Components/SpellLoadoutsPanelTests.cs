@@ -59,7 +59,7 @@ public sealed class SpellLoadoutsPanelTests(PostgresFixture pg) : IAsyncLifetime
     private static void Create(IRenderedComponent<SpellLoadoutsPanel> cut, string name, params string[] spells)
     {
         cut.WaitForAssertion(() => cut.Find("button:contains('New loadout')").HasAttribute("disabled").Should().BeFalse(), TimeSpan.FromSeconds(10));
-        cut.Find("button:contains('New loadout')").Click();
+        cut.Do(() => cut.Find("button:contains('New loadout')").Click());
         Retry(cut, () => cut.Find("input[type=text]").Input(name));
         foreach (var s in spells)
             Retry(cut, () => cut.FindAll("label.loadout-pick").Single(l => l.TextContent.Trim() == s).QuerySelector("input")!.Change(true));
@@ -85,7 +85,7 @@ public sealed class SpellLoadoutsPanelTests(PostgresFixture pg) : IAsyncLifetime
         cut.Find("li.loadout-row .loadout-spells").TextContent.Should().Contain("Fireball").And.Contain("Bless");
         _active.Should().BeEmpty();
 
-        cut.Find("button[aria-label='Use Dungeon']").Click();
+        cut.Do(() => cut.Find("button[aria-label='Use Dungeon']").Click());
         cut.WaitForAssertion(() => cut.FindAll("span.loadout-active").Should().ContainSingle(), TimeSpan.FromSeconds(10));
         _active.Should().BeEquivalentTo("Fireball", "Bless");
     }
@@ -120,9 +120,9 @@ public sealed class SpellLoadoutsPanelTests(PostgresFixture pg) : IAsyncLifetime
         Create(cut, "Two", "Shield");
         cut.WaitForAssertion(() => Names(cut).Should().Equal("One", "Two"), TimeSpan.FromSeconds(10));
 
-        cut.Find("button[aria-label='Use One']").Click();
+        cut.Do(() => cut.Find("button[aria-label='Use One']").Click());
         cut.WaitForAssertion(() => _active.Should().BeEquivalentTo("Fireball"), TimeSpan.FromSeconds(10));
-        cut.Find("button[aria-label='Use Two']").Click();
+        cut.Do(() => cut.Find("button[aria-label='Use Two']").Click());
 
         cut.WaitForAssertion(() => _active.Should().BeEquivalentTo("Shield"), TimeSpan.FromSeconds(10));
         cut.FindAll("span.loadout-active").Should().ContainSingle();
@@ -143,7 +143,7 @@ public sealed class SpellLoadoutsPanelTests(PostgresFixture pg) : IAsyncLifetime
         Retry(cut, () => cut.Find("div.loadout-editor-actions button").Click());
         cut.WaitForAssertion(() => Names(cut).Should().Equal("New"), TimeSpan.FromSeconds(10));
 
-        cut.Find("button[aria-label='Delete New']").Click();
+        cut.Do(() => cut.Find("button[aria-label='Delete New']").Click());
         cut.WaitForAssertion(() => cut.FindAll("li.loadout-row").Should().BeEmpty(), TimeSpan.FromSeconds(10));
     }
 
@@ -236,8 +236,8 @@ public sealed class SpellLoadoutsPanelTests(PostgresFixture pg) : IAsyncLifetime
 
         var calls = db.Calls;
         var gate = db.Hold();
-        cut.Find("div.loadout-editor-actions button").Click();
-        cut.Find("div.loadout-editor-actions button").Click();
+        cut.Do(() => cut.Find("div.loadout-editor-actions button").Click());
+        cut.Do(() => cut.Find("div.loadout-editor-actions button").Click());
         await cut.InvokeAsync(() => { }); // a click can still be queued behind a render
         (db.Calls - calls).Should().Be(1);
         cut.Find("div.loadout-editor-actions button").HasAttribute("disabled").Should().BeTrue();

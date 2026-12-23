@@ -286,7 +286,7 @@ public sealed class SessionsTabTests(PostgresFixture pg) : IAsyncLifetime
         cut.WaitForAssertion(() => cut.Find("p.error").TextContent.Should().Be(SessionText.FutureDate), Wait);
         (await StartsAsync()).Should().BeEmpty();
 
-        cut.Find(".add-session-form input[placeholder=Title]").Input("Tonight");
+        cut.Do(() => cut.Find(".add-session-form input[placeholder=Title]").Input("Tonight"));
         date().Change(today.ToString("yyyy-MM-dd"));
         await PressAsync(cut, "Save");
         cut.WaitForAssertion(() => Titles(cut).Should().Equal("1 · Tonight"), Wait);
@@ -311,7 +311,7 @@ public sealed class SessionsTabTests(PostgresFixture pg) : IAsyncLifetime
         var cut = Render(c);
 
         await cut.InvokeAsync(() => cut.Find(".session-head .note-edit").Click());
-        cut.Find(".session-card input[placeholder=Title]").Input("Named");
+        cut.Do(() => cut.Find(".session-card input[placeholder=Title]").Input("Named"));
         await PressAsync(cut, "Save");
         cut.WaitForAssertion(() => Titles(cut).Should().Equal("1 · Named"), Wait);
 
@@ -336,9 +336,9 @@ public sealed class SessionsTabTests(PostgresFixture pg) : IAsyncLifetime
         var cut = Render(c);
         await OpenAsync(cut, "1 · old");
         await cut.InvokeAsync(() => cut.Find(".session-head .note-edit").Click());
-        cut.Find(".session-card input[placeholder=Title]").Input("half typed");
+        cut.Do(() => cut.Find(".session-card input[placeholder=Title]").Input("half typed"));
         await OpenAddFormAsync(cut);
-        cut.Find(".add-session-form input[placeholder=Title]").Input("also typed");
+        cut.Do(() => cut.Find(".add-session-form input[placeholder=Title]").Input("also typed"));
 
         await _w.RunAsync(c);
         await _w.AsAsync(OwnerId, async () => await _w.Sessions.RenameAsync(

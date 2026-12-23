@@ -60,13 +60,13 @@ public sealed class BastionsPageTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(Service(_db));
         var cut = _ctx.Render<BastionsPage>();
         cut.WaitForAssertion(() => cut.Find(".heroes-page").TextContent.Should().Contain("No Bastions yet."), Wait);
-        cut.Find("button:contains('New Bastion')").Click();
+        cut.Do(() => cut.Find("button:contains('New Bastion')").Click());
         cut.WaitForAssertion(() => cut.Find(".save-prompt"), Wait);
         return cut;
     }
 
     private static AngleSharp.Dom.IElement Create(IRenderedComponent<BastionsPage> cut) => cut.Find(".save-prompt .btn--primary");
-    private static void Name(IRenderedComponent<BastionsPage> cut, string name) => cut.Find(".save-prompt input").Input(name);
+    private static void Name(IRenderedComponent<BastionsPage> cut, string name) => cut.Do(() => cut.Find(".save-prompt input").Input(name));
     private static string Error(IRenderedComponent<BastionsPage> cut) => cut.Find(".save-prompt p.error").TextContent;
     private string Uri => _ctx.Services.GetRequiredService<NavigationManager>().Uri;
 
@@ -86,9 +86,9 @@ public sealed class BastionsPageTests(PostgresFixture pg) : IAsyncLifetime
         var before = _db.Calls;
         var gate = _db.Hold();
 
-        Create(cut).Click();
+        cut.Do(() => Create(cut).Click());
         cut.WaitForAssertion(() => Create(cut).HasAttribute("disabled").Should().BeTrue(), Wait);
-        Create(cut).Click();
+        cut.Do(() => Create(cut).Click());
         await cut.InvokeAsync(() => { });
         _db.Calls.Should().Be(before + 1);
         _db.Before = null;
@@ -104,13 +104,13 @@ public sealed class BastionsPageTests(PostgresFixture pg) : IAsyncLifetime
         using var _ = pg.Session.RunAsUser(_user);
         var cut = Render();
 
-        Create(cut).Click();
+        cut.Do(() => Create(cut).Click());
 
         cut.WaitForAssertion(() => Error(cut).Should().Be(BastionService.ValidateName("")), Wait);
         Create(cut).HasAttribute("disabled").Should().BeFalse();
-        cut.Find(".save-prompt .btn--ghost").Click();
+        cut.Do(() => cut.Find(".save-prompt .btn--ghost").Click());
         cut.WaitForAssertion(() => cut.FindAll(".save-prompt").Should().BeEmpty(), Wait);
-        cut.Find("button:contains('New Bastion')").Click();
+        cut.Do(() => cut.Find("button:contains('New Bastion')").Click());
         cut.WaitForAssertion(() => cut.Find(".save-prompt"), Wait);
         cut.FindAll(".save-prompt p.error").Should().BeEmpty();
     }
@@ -123,7 +123,7 @@ public sealed class BastionsPageTests(PostgresFixture pg) : IAsyncLifetime
         Name(cut, "Keep");
         _db.Fail();
 
-        Create(cut).Click();
+        cut.Do(() => Create(cut).Click());
 
         cut.WaitForAssertion(() => Error(cut).Should().Be("The Bastion couldn't be created. Try again."), Wait);
         cut.Find(".save-prompt input").GetAttribute("value").Should().Be("Keep");
@@ -138,7 +138,7 @@ public sealed class BastionsPageTests(PostgresFixture pg) : IAsyncLifetime
         Name(cut, "Keep");
         _db.Before = () => Task.FromException(new LookOnlyException());
 
-        Create(cut).Click();
+        cut.Do(() => Create(cut).Click());
 
         cut.WaitForAssertion(() => Error(cut).Should().Be(LookOnlyException.Text), Wait);
     }

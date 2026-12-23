@@ -95,12 +95,12 @@ public sealed partial class MapLibraryPageTests(PostgresFixture pg) : IAsyncLife
         cut.FindAll(".map-card").Single(c => c.QuerySelector(".map-name")?.TextContent.Trim() == name);
 
     private static void Press(IRenderedComponent<MapLibrary> cut, string name, string button) =>
-        Card(cut, name).QuerySelectorAll("button").Single(b => b.TextContent.Trim() == button).Click();
+        cut.Do(() => Card(cut, name).QuerySelectorAll("button").Single(b => b.TextContent.Trim() == button).Click());
 
     private static string? Typed(IRenderedComponent<MapLibrary> cut, string selector) =>
         cut.Find(selector).GetAttribute("value");
 
-    private static void Submit(IRenderedComponent<MapLibrary> cut) => cut.Find("form.map-upload").Submit();
+    private static void Submit(IRenderedComponent<MapLibrary> cut) => cut.Do(() => cut.Find("form.map-upload").Submit());
 
     private static void PickFile(IRenderedComponent<MapLibrary> cut, byte[] bytes, string fileName) =>
         cut.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromBinary(bytes, fileName));
@@ -214,7 +214,7 @@ public sealed partial class MapLibraryPageTests(PostgresFixture pg) : IAsyncLife
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = Render();
         var input = cut.FindComponent<InputFile>().Instance;
-        cut.Find("input.map-name-input").Input("Old crypt");
+        cut.Do(() => cut.Find("input.map-name-input").Input("Old crypt"));
         PickFile(cut, Png(), "scan-7.png");
         Typed(cut, "input.map-name-input").Should().Be("Old crypt", "a typed name is kept");
 
@@ -245,7 +245,7 @@ public sealed partial class MapLibraryPageTests(PostgresFixture pg) : IAsyncLife
     {
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = Render();
-        cut.Find("input.map-name-input").Input("Old crypt");
+        cut.Do(() => cut.Find("input.map-name-input").Input("Old crypt"));
         PickFile(cut, [1, 2, 3, 4], "map.png");
 
         Submit(cut);
@@ -260,7 +260,7 @@ public sealed partial class MapLibraryPageTests(PostgresFixture pg) : IAsyncLife
     {
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = Render();
-        cut.Find("input.map-name-input").Input("Old crypt");
+        cut.Do(() => cut.Find("input.map-name-input").Input("Old crypt"));
 
         Submit(cut);
 
@@ -345,13 +345,13 @@ public sealed partial class MapLibraryPageTests(PostgresFixture pg) : IAsyncLife
         var cut = Render();
 
         Press(cut, "Old crypt", "Rename");
-        cut.Find("input.map-rename-input").Input("  ");
-        cut.Find("form.map-rename").Submit();
+        cut.Do(() => cut.Find("input.map-rename-input").Input("  "));
+        cut.Do(() => cut.Find("form.map-rename").Submit());
         cut.WaitForAssertion(
             () => cut.Find("[role=alert]").TextContent.Should().Be(MapLibraryRepository.NameMissing), Wait);
 
-        cut.Find("input.map-rename-input").Input("Deep crypt");
-        cut.Find("form.map-rename").Submit();
+        cut.Do(() => cut.Find("input.map-rename-input").Input("Deep crypt"));
+        cut.Do(() => cut.Find("form.map-rename").Submit());
 
         cut.WaitForAssertion(() => Names(cut).Should().Equal("Deep crypt"), Wait);
         cut.FindAll("form.map-rename").Should().BeEmpty();
@@ -364,9 +364,9 @@ public sealed partial class MapLibraryPageTests(PostgresFixture pg) : IAsyncLife
         using var user = pg.Session.RunAsUser(OwnerId, readOnly: true);
         var cut = Render();
         Press(cut, "Old crypt", "Rename");
-        cut.Find("input.map-rename-input").Input("Deep crypt");
+        cut.Do(() => cut.Find("input.map-rename-input").Input("Deep crypt"));
 
-        cut.Find("form.map-rename").Submit();
+        cut.Do(() => cut.Find("form.map-rename").Submit());
 
         cut.WaitForAssertion(() => cut.Find(".look-only-bar").TextContent.Should().Contain(LookOnlyException.Text), Wait);
         (await MapWorld.LibraryRowsAsync(pg)).Single().Name.Should().Be("Old crypt");
@@ -528,7 +528,7 @@ public sealed partial class MapLibraryPageTests(PostgresFixture pg) : IAsyncLife
         Names(cut).Should().HaveCount(MapLibraryRepository.PageSize);
         Names(cut)[0].Should().Be("M29");
 
-        cut.Find("button.map-older").Click();
+        cut.Do(() => cut.Find("button.map-older").Click());
         cut.WaitForAssertion(() => Names(cut).Should().HaveCount(30), Wait);
         cut.FindAll("button.map-older").Should().BeEmpty();
 

@@ -182,18 +182,19 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         var cut = RenderDetail(c, OwnerId, CampaignDetailModel.TabHref(c, CampaignDetailModel.MapsTab));
         cut.WaitForAssertion(() => cut.Find(".maps-tab .map-empty"), TimeSpan.FromSeconds(10));
 
-        cut.FindAll(".maps-tab button").Single(b => b.TextContent.Trim() == "+ Add map").Click();
+        cut.Do(() => cut.FindAll(".maps-tab button").Single(b => b.TextContent.Trim() == "+ Add map").Click());
         cut.WaitForAssertion(() => cut.Find(".map-picker .map-card button"), TimeSpan.FromSeconds(10));
-        cut.Find(".map-picker .map-card button").Click();
+        cut.Do(() => cut.Find(".map-picker .map-card button").Click());
         cut.WaitForAssertion(() => cut.Find(".map-picker .map-added"), TimeSpan.FromSeconds(10));
-        cut.FindAll("button").Single(b => b.TextContent.Trim() == "Done").Click();
+        Press(cut, "Done");
 
-        cut.FindAll(".maps-tab .map-card .map-name").Select(n => n.TextContent.Trim()).Should().Equal("Old crypt");
+        cut.WaitForAssertion(
+            () => cut.FindAll(".maps-tab .map-card .map-name").Select(n => n.TextContent.Trim()).Should().Equal("Old crypt"), Wait);
     }
 
     private static void OpenMembers(IRenderedComponent<CampaignDetail> cut)
     {
-        cut.FindAll("button.page-tab").Single(t => t.TextContent.Trim() == CampaignDetailModel.MembersTab).Click();
+        cut.Do(() => cut.FindAll("button.page-tab").Single(t => t.TextContent.Trim() == CampaignDetailModel.MembersTab).Click());
         cut.WaitForAssertion(() => cut.Find(".members-tab"), TimeSpan.FromSeconds(10));
     }
 
@@ -252,7 +253,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         var cut = RenderDetail(c, OwnerId);
         OpenMembers(cut);
 
-        MemberRow(cut, "Player").QuerySelector("select")!.Change(nameof(CampaignRole.Viewer));
+        cut.Do(() => MemberRow(cut, "Player").QuerySelector("select")!.Change(nameof(CampaignRole.Viewer)));
 
         // The list is read again after the save: the Player row is gone and the former Player is a second Viewer.
         cut.WaitForAssertion(() => cut.FindAll("li.member-row .role-chip").Count(r => r.TextContent.Trim() == "Viewer").Should().Be(2), TimeSpan.FromSeconds(10));
@@ -266,11 +267,11 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         using var user = pg.Session.RunAsUser(OwnerId);
         await new NoteRepository(new TestDb(pg), TimeProvider.System).CreateAsync(OwnerId, c, "t", "c");
         var cut = RenderDetail(c, OwnerId);
-        cut.FindAll("button.page-tab").Single(t => t.TextContent.Trim() == CampaignDetailModel.NotesTab).Click();
+        cut.Do(() => cut.FindAll("button.page-tab").Single(t => t.TextContent.Trim() == CampaignDetailModel.NotesTab).Click());
         cut.WaitForAssertion(() => cut.Find(".note-card button.note-edit"), TimeSpan.FromSeconds(10));
 
-        cut.Find(".note-card button.note-edit").Click();
-        cut.FindAll("button").Single(b => b.TextContent.Trim() == "+ Add Note").Click();
+        cut.Do(() => cut.Find(".note-card button.note-edit").Click());
+        cut.Do(() => cut.FindAll("button").Single(b => b.TextContent.Trim() == "+ Add Note").Click());
 
         cut.FindAll("textarea").Select(t => t.GetAttribute("maxlength")).Should()
             .Equal($"{HistoryRepository.BodyMax}", $"{HistoryRepository.BodyMax}");
@@ -286,11 +287,11 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         var cut = RenderDetail(c, OwnerId);
         OpenMembers(cut);
 
-        MemberRow(cut, "Viewer").QuerySelectorAll("button").Single(b => b.TextContent == "Remove").Click();
+        cut.Do(() => MemberRow(cut, "Viewer").QuerySelectorAll("button").Single(b => b.TextContent == "Remove").Click());
         cut.WaitForAssertion(() => MemberRow(cut, "Viewer").QuerySelectorAll("button").Should().Contain(b => b.TextContent == "Confirm remove"), TimeSpan.FromSeconds(10));
         (await StatusOfAsync(c, ViewerId)).Should().Be(MembershipStatus.Accepted, "nothing is removed before the question is answered");
 
-        MemberRow(cut, "Viewer").QuerySelectorAll("button").Single(b => b.TextContent == "Confirm remove").Click();
+        cut.Do(() => MemberRow(cut, "Viewer").QuerySelectorAll("button").Single(b => b.TextContent == "Confirm remove").Click());
 
         cut.WaitForAssertion(() => cut.FindAll("li.member-row").Should().HaveCount(3), TimeSpan.FromSeconds(10));
         (await StatusOfAsync(c, ViewerId)).Should().BeNull();
@@ -352,7 +353,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         Tabs(cut).Take(4).Should().Equal(
             CampaignDetailModel.PartyTab, CampaignDetailModel.SessionsTab, CampaignDetailModel.HistoryTab,
             CampaignDetailModel.NotesTab);
-        cut.FindAll("button.page-tab").Single(t => t.TextContent.Trim() == CampaignDetailModel.NotesTab).Click();
+        cut.Do(() => cut.FindAll("button.page-tab").Single(t => t.TextContent.Trim() == CampaignDetailModel.NotesTab).Click());
         cut.WaitForAssertion(() => cut.Markup.Should().Contain(CampaignDetailModel.NotesHintText), TimeSpan.FromSeconds(10));
         cut.FindAll("select").Should().BeEmpty();
         cut.Markup.Should().NotContain("Visible to");
@@ -369,7 +370,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         var cut = RenderDetail(c, who);
 
         Tabs(cut).Should().Contain(CampaignDetailModel.HistoryTab).And.NotContain(CampaignDetailModel.NotesTab);
-        cut.FindAll("button.page-tab").Single(t => t.TextContent.Trim() == CampaignDetailModel.HistoryTab).Click();
+        cut.Do(() => cut.FindAll("button.page-tab").Single(t => t.TextContent.Trim() == CampaignDetailModel.HistoryTab).Click());
         cut.WaitForAssertion(() => cut.Find(".history-tab"), TimeSpan.FromSeconds(10));
         cut.FindAll("button").Where(b => b.TextContent.Trim() == CampaignDetailModel.AddHistoryText).Should().BeEmpty();
     }
@@ -381,7 +382,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         using var user = pg.Session.RunAsUser(OwnerId);
 
         var cut = RenderDetail(c, OwnerId);
-        cut.FindAll("button.page-tab").Single(t => t.TextContent.Trim() == CampaignDetailModel.HistoryTab).Click();
+        cut.Do(() => cut.FindAll("button.page-tab").Single(t => t.TextContent.Trim() == CampaignDetailModel.HistoryTab).Click());
 
         cut.WaitForAssertion(() => cut.Find(".history-tab"), TimeSpan.FromSeconds(10));
         cut.FindAll("button").Where(b => b.TextContent.Trim() == CampaignDetailModel.AddHistoryText).Should().BeEmpty();
@@ -394,11 +395,11 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = RenderDetail(c, OwnerId);
         _ctx.JSInterop.Mode = JSRuntimeMode.Loose;
-        void Open(string tab) => cut.FindAll("button.page-tab").Single(t => t.TextContent.Trim() == tab).Click();
+        void Open(string tab) => cut.Do(() => cut.FindAll("button.page-tab").Single(t => t.TextContent.Trim() == tab).Click());
         Open(CampaignDetailModel.HistoryTab);
         cut.WaitForAssertion(
             () => cut.FindAll("button").Single(b => b.TextContent.Trim() == CampaignDetailModel.AddHistoryText), TimeSpan.FromSeconds(10));
-        cut.FindAll("button").Single(b => b.TextContent.Trim() == CampaignDetailModel.AddHistoryText).Click();
+        cut.Do(() => cut.FindAll("button").Single(b => b.TextContent.Trim() == CampaignDetailModel.AddHistoryText).Click());
         cut.WaitForAssertion(() => cut.Find(".add-history-form"), TimeSpan.FromSeconds(10));
         // The page may still re-render after opening: an element found before that is stale, so typing is tried again.
         cut.WaitForAssertion(() => cut.Find(".add-history-form input[placeholder=Title]").Input("Session 7"), TimeSpan.FromSeconds(10));
@@ -561,15 +562,15 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         (await SessionOfAsync("Linked")).Should().Be(session.Id);
 
         Press(cut, "+ Add Note");
-        cut.Find(".add-note-form input").Change("Loose");
-        cut.Find(".session-select select").Change("");
+        cut.Do(() => cut.Find(".add-note-form input").Change("Loose"));
+        cut.Do(() => cut.Find(".session-select select").Change(""));
         Press(cut, "Save");
         cut.WaitForAssertion(() => cut.FindAll(".add-note-form").Should().BeEmpty(), Wait);
         (await SessionOfAsync("Loose")).Should().BeNull();
 
-        cut.Find("button[aria-label='Edit Loose']").Click();
+        cut.Do(() => cut.Find("button[aria-label='Edit Loose']").Click());
         Picked().Should().BeEmpty();
-        cut.Find(".session-select select").Change($"{session.Id}");
+        cut.Do(() => cut.Find(".session-select select").Change($"{session.Id}"));
         Press(cut, "Save");
         cut.WaitForAssertion(() => cut.FindAll(".session-select").Should().BeEmpty(), Wait);
         (await SessionOfAsync("Loose")).Should().Be(session.Id);
@@ -741,12 +742,12 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         using var user = pg.Session.RunAsUser(StrangerId);
         var cut = RenderCampaigns(StrangerId);
 
-        cut.FindAll("button.page-tab").Single(t => t.TextContent.Contains(CampaignsPageModel.InvitesTab)).Click();
+        cut.Do(() => cut.FindAll("button.page-tab").Single(t => t.TextContent.Contains(CampaignsPageModel.InvitesTab)).Click());
 
         cut.WaitForAssertion(() => cut.Find(".campaign-card h3").TextContent.Should().Contain("Dragon Heist"), TimeSpan.FromSeconds(10));
         cut.FindAll(".campaign-card-actions button").Select(b => b.TextContent.Trim()).Should().Equal("Accept", "Decline");
 
-        cut.FindAll(".campaign-card-actions button").Single(b => b.TextContent.Trim() == "Accept").Click();
+        cut.Do(() => cut.FindAll(".campaign-card-actions button").Single(b => b.TextContent.Trim() == "Accept").Click());
 
         cut.WaitForAssertion(() => cut.FindAll(".campaign-card").Should().BeEmpty(), TimeSpan.FromSeconds(10));
         (await StatusOfAsync(c, StrangerId)).Should().Be(MembershipStatus.Accepted);
@@ -761,10 +762,10 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         using (pg.Session.RunAsUser(StrangerId, readOnly: true))
         {
             var cut = RenderCampaigns(StrangerId);
-            cut.FindAll("button.page-tab").Single(t => t.TextContent.Contains(CampaignsPageModel.InvitesTab)).Click();
+            cut.Do(() => cut.FindAll("button.page-tab").Single(t => t.TextContent.Contains(CampaignsPageModel.InvitesTab)).Click());
             cut.WaitForAssertion(() => cut.FindAll(".campaign-card").Should().ContainSingle(), TimeSpan.FromSeconds(10));
 
-            cut.FindAll(".campaign-card-actions button").Single(b => b.TextContent.Trim() == "Accept").Click();
+            cut.Do(() => cut.FindAll(".campaign-card-actions button").Single(b => b.TextContent.Trim() == "Accept").Click());
 
             // The Campaigns page model catches the refusal and says it as the page's notice (the bar is for refusals that reach the page).
             cut.WaitForAssertion(() => cut.Find("div.campaigns-page > p.muted").TextContent.Should().Be(LookOnlyException.Text), TimeSpan.FromSeconds(10));
@@ -899,7 +900,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         if (who == OwnerId)
         {
             cut.WaitForAssertion(() => cut.Find("input.fight-start-name"), TimeSpan.FromSeconds(10));
-            cut.Find("input.fight-start-name").Input("17");
+            cut.Do(() => cut.Find("input.fight-start-name").Input("17"));
         }
 
         await PutOnTableAsync(c, next);
@@ -927,7 +928,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         WaitForMapPanel(cut);
         await PressTab(cut, ".table-main", "Map");
 
-        cut.Find(".table-map-item input.map-ontable").Change(true);
+        cut.Do(() => cut.Find(".table-map-item input.map-ontable").Change(true));
         cut.WaitForAssertion(() => cut.Find(".table-map-view img"), TimeSpan.FromSeconds(10));
         await ChangedAsync(cut, DndMcpAICsharpFun.Features.Live.CampaignPart.Maps);
 
@@ -1046,11 +1047,12 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
 
     // ---- forms that must not repeat, lie or lose what was typed ----
 
-    private static void OpenTab(IRenderedComponent<CampaignDetail> cut, string tab) =>
-        cut.FindAll("button.page-tab").Single(t => t.TextContent.Trim() == tab).Click();
+    private static void ClickOn(IRenderedComponent<CampaignDetail> cut, string selector, string text) =>
+        cut.Do(() => cut.FindAll(selector).Single(e => e.TextContent.Trim() == text).Click());
 
-    private static void Press(IRenderedComponent<CampaignDetail> cut, string text) =>
-        cut.FindAll("button").Single(b => b.TextContent.Trim() == text).Click();
+    private static void OpenTab(IRenderedComponent<CampaignDetail> cut, string tab) => ClickOn(cut, "button.page-tab", tab);
+
+    private static void Press(IRenderedComponent<CampaignDetail> cut, string text) => ClickOn(cut, "button", text);
 
     private static TimeSpan Wait => TimeSpan.FromSeconds(10);
 
@@ -1065,7 +1067,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         var cut = RenderDetail(campaign, user);
         OpenTab(cut, CampaignDetailModel.NotesTab);
         Press(cut, "+ Add Note");
-        cut.Find(".add-note-form input").Change(title);
+        cut.Do(() => cut.Find(".add-note-form input").Change(title));
         return cut;
     }
 
@@ -1112,7 +1114,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         await using (var db = pg.NewContext())
             await db.Campaigns.Where(x => x.Id == c).ExecuteUpdateAsync(s => s.SetProperty(x => x.ArchivedAt, DateTime.UtcNow), Ct);
 
-        cut.Find("button.note-del").Click();
+        cut.Do(() => cut.Find("button.note-del").Click());
 
         cut.WaitForAssertion(() => cut.Find("p.error").TextContent.Should().Be(CampaignDetailModel.FailureNotice), Wait);
     }
@@ -1125,10 +1127,11 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         var cut = RenderDetail(c, OwnerId);
         OpenTab(cut, CampaignDetailModel.SettingsTab);
         AngleSharp.Dom.IElement Box() => cut.FindAll(".book-group input[type=checkbox]")[0];
+        cut.WaitForAssertion(() => cut.FindAll(".book-group input[type=checkbox]").Should().NotBeEmpty(), Wait);
         var was = Box().HasAttribute("checked");
 
         _db.Fail();
-        Box().Change(!was);
+        await cut.InvokeAsync(() => Box().Change(!was));
 
         cut.WaitForAssertion(() => cut.Find("p.error[role=alert]").TextContent.Should().Be(CampaignDetailModel.FailureNotice), Wait);
         Box().HasAttribute("checked").Should().Be(was);
@@ -1143,10 +1146,11 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         var cut = RenderDetail(c, OwnerId);
         OpenTab(cut, CampaignDetailModel.SettingsTab);
         AngleSharp.Dom.IElement Select() => cut.FindAll("label.campaign-setting select")[0];
+        cut.WaitForAssertion(() => cut.FindAll("label.campaign-setting select").Should().NotBeEmpty(), Wait);
         var before = Select().GetAttribute("blazor:onchange");
 
         _db.Fail();
-        Select().Change("");
+        await cut.InvokeAsync(() => Select().Change(""));
 
         cut.WaitForAssertion(() => cut.Find("p.error[role=alert]").TextContent.Should().Be(CampaignDetailModel.FailureNotice), Wait);
         Select().GetAttribute("blazor:onchange").Should().NotBe(before);
@@ -1195,7 +1199,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         Press(cut, "+ Add Note");
         cut.FindAll("button.note-edit, button.note-del").Should().HaveCount(2)
             .And.OnlyContain(b => b.HasAttribute("aria-label"));
-        cut.Find("button.note-edit").Click();
+        cut.Do(() => cut.Find("button.note-edit").Click());
         AllNamed();
         OpenMembers(cut);
         AllNamed();
@@ -1230,8 +1234,8 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
 
     private static void Invite(IRenderedComponent<CampaignDetail> cut, string email)
     {
-        cut.Find(".invite-form input[type=email]").Change(email);
-        cut.Find(".invite-form button").Click();
+        cut.Do(() => cut.Find(".invite-form input[type=email]").Change(email));
+        cut.Do(() => cut.Find(".invite-form button").Click());
     }
 
     private static string? EmailIn(IRenderedComponent<CampaignDetail> cut) =>
@@ -1260,8 +1264,8 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
         using var user = pg.Session.RunAsUser(PlayerId);
         var cut = await WithNoteAsync(c, PlayerId);
-        cut.Find("button.note-edit").Click();
-        cut.Find(".note-card input").Input("New title");
+        cut.Do(() => cut.Find("button.note-edit").Click());
+        cut.Do(() => cut.Find(".note-card input").Input("New title"));
 
         var gate = _db.Hold();
         var before = _db.Calls;
@@ -1287,8 +1291,8 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
 
         var gate = _db.Hold();
         var before = _db.Calls;
-        cut.Find("button.note-del").Click();
-        cut.Find("button.note-del").Click();
+        cut.Do(() => cut.Find("button.note-del").Click());
+        cut.Do(() => cut.Find("button.note-del").Click());
         await cut.InvokeAsync(() => { }); // a click can still be queued behind a render
         (_db.Calls - before).Should().Be(1);
         _db.Before = null;
@@ -1304,7 +1308,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
         using var user = pg.Session.RunAsUser(PlayerId);
         var cut = OpenAddNote(c, PlayerId, "Kept");
-        cut.Find(".add-note-form textarea").Change("and this");
+        cut.Do(() => cut.Find(".add-note-form textarea").Change("and this"));
         await using (var db = pg.NewContext())
             await db.CampaignMembers.Where(m => m.CampaignId == c && m.UserId == PlayerId).ExecuteDeleteAsync(Ct);
 
@@ -1330,7 +1334,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
 
         Press(cut, "Save");
         cut.WaitForAssertion(() => cut.Find(".add-note-form .error").TextContent.Should().Be("Title is required."), Wait);
-        cut.Find(".add-note-form input").Change("Named");
+        cut.Do(() => cut.Find(".add-note-form input").Change("Named"));
         Press(cut, "Save");
 
         cut.WaitForAssertion(() => cut.FindAll(".add-note-form").Should().BeEmpty(), Wait);
@@ -1431,17 +1435,17 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = RenderDetail(c, OwnerId);
         OpenMembers(cut);
-        cut.Find(".invite-form input[type=email]").Change(Invitee);
+        cut.Do(() => cut.Find(".invite-form input[type=email]").Change(Invitee));
 
         var gate = _db.Hold();
         var before = _db.Calls;
-        cut.Find(".invite-form button").Click();
-        cut.Find(".invite-form button").Click();
+        cut.Do(() => cut.Find(".invite-form button").Click());
+        cut.Do(() => cut.Find(".invite-form button").Click());
         await cut.InvokeAsync(() => { }); // a click can still be queued behind a render
         (_db.Calls - before).Should().Be(1);
         cut.Find(".invite-form button").HasAttribute("disabled").Should().BeTrue();
         cut.FindAll("ul.member-list button").Should().OnlyContain(b => b.HasAttribute("disabled"));
-        MemberRow(cut, "Player").QuerySelector("select")!.Change(nameof(CampaignRole.Viewer));
+        cut.Do(() => MemberRow(cut, "Player").QuerySelector("select")!.Change(nameof(CampaignRole.Viewer)));
         _db.Before = null;
         gate.SetResult();
 
@@ -1487,7 +1491,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         var cut = RenderDetail(c, PlayerId);
         Press(cut, "+ Add hero");
         cut.WaitForAssertion(() => cut.Find(".party-add select"), Wait);
-        cut.Find(".party-add select").Change(hero.ToString());
+        cut.Do(() => cut.Find(".party-add select").Change(hero.ToString()));
 
         var gate = _db.Hold();
         var before = _db.Calls;
@@ -1538,24 +1542,24 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
             case "add note":
                 OpenTab(cut, CampaignDetailModel.NotesTab);
                 Press(cut, "+ Add Note");
-                cut.Find(".add-note-form input").Change(typed = "Typed");
+                cut.Do(() => cut.Find(".add-note-form input").Change(typed = "Typed"));
                 kept = () => cut.Find(".add-note-form input").GetAttribute("value");
                 Press(cut, "Save");
                 break;
             case "edit note":
                 OpenTab(cut, CampaignDetailModel.NotesTab);
-                cut.Find("button.note-edit").Click();
-                cut.Find(".note-card input").Input(typed = "Typed");
+                cut.Do(() => cut.Find("button.note-edit").Click());
+                cut.Do(() => cut.Find(".note-card input").Input(typed = "Typed"));
                 kept = () => cut.Find(".note-card input").GetAttribute("value");
                 Press(cut, "Save");
                 break;
             case "delete note":
                 OpenTab(cut, CampaignDetailModel.NotesTab);
-                cut.Find("button.note-del").Click();
+                cut.Do(() => cut.Find("button.note-del").Click());
                 break;
             case "create bastion":
                 OpenTab(cut, CampaignDetailModel.BastionsTab);
-                cut.Find("input[aria-label='Bastion name']").Input(typed = "Typed");
+                cut.Do(() => cut.Find("input[aria-label='Bastion name']").Input(typed = "Typed"));
                 kept = () => cut.Find("input[aria-label='Bastion name']").GetAttribute("value");
                 Press(cut, "Create");
                 break;
@@ -1567,8 +1571,8 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
                 break;
             default:
                 OpenMembers(cut);
-                MemberRow(cut, "Viewer").QuerySelectorAll("button").Single(b => b.TextContent == "Remove").Click();
-                MemberRow(cut, "Viewer").QuerySelectorAll("button").Single(b => b.TextContent == "Confirm remove").Click();
+                cut.Do(() => MemberRow(cut, "Viewer").QuerySelectorAll("button").Single(b => b.TextContent == "Remove").Click());
+                cut.Do(() => MemberRow(cut, "Viewer").QuerySelectorAll("button").Single(b => b.TextContent == "Confirm remove").Click());
                 break;
         }
 
@@ -1605,11 +1609,11 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = RenderCampaigns(OwnerId);
         Press(cut, "+ New Campaign");
-        cut.Find(".create-form input").Change("Once");
+        cut.Do(() => cut.Find(".create-form input").Change("Once"));
 
         var gate = _db.Hold();
-        cut.Find(".create-form button.btn-primary").Click();
-        cut.Find(".create-form button.btn-primary").Click();
+        cut.Do(() => cut.Find(".create-form button.btn-primary").Click());
+        cut.Do(() => cut.Find(".create-form button.btn-primary").Click());
         _db.Before = null;
         gate.SetResult();
 
@@ -1641,8 +1645,8 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     private static void OpenPublic(IRenderedComponent<CampaignsPage> cut) =>
-        cut.FindAll("button.page-tab").Single(t => t.TextContent.Trim() == CampaignsPageModel.PublicTab).Click();
+        cut.Do(() => cut.FindAll("button.page-tab").Single(t => t.TextContent.Trim() == CampaignsPageModel.PublicTab).Click());
 
     private static void Press(IRenderedComponent<CampaignsPage> cut, string text) =>
-        cut.FindAll("button").Single(b => b.TextContent.Trim() == text).Click();
+        cut.Do(() => cut.FindAll("button").Single(b => b.TextContent.Trim() == text).Click());
 }

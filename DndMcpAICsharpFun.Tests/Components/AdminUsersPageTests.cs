@@ -86,9 +86,9 @@ public sealed class AdminUsersPageTests(PostgresFixture pg) : IAsyncLifetime
         _kc.SendUpdatePasswordEmailAsync("kc-alice", Arg.Any<CancellationToken>()).Returns(gate.Task);
         var cut = Render();
 
-        Reset(cut).Click();
+        cut.Do(() => Reset(cut).Click());
         cut.WaitForAssertion(() => Reset(cut).HasAttribute("disabled").Should().BeTrue(), Wait);
-        Reset(cut).Click();
+        cut.Do(() => Reset(cut).Click());
         await cut.InvokeAsync(() => { });
         gate.SetResult();
 
@@ -103,7 +103,7 @@ public sealed class AdminUsersPageTests(PostgresFixture pg) : IAsyncLifetime
         _kc.SendUpdatePasswordEmailAsync("kc-alice", Arg.Any<CancellationToken>()).ThrowsAsync(new KeycloakAdminException("down"));
         var cut = Render();
 
-        Reset(cut).Click();
+        cut.Do(() => Reset(cut).Click());
 
         cut.WaitForAssertion(() => Toast(cut).Should().Be("down"), Wait);
         Reset(cut).HasAttribute("disabled").Should().BeFalse();
@@ -115,7 +115,7 @@ public sealed class AdminUsersPageTests(PostgresFixture pg) : IAsyncLifetime
         _kc.SendUpdatePasswordEmailAsync("kc-alice", Arg.Any<CancellationToken>()).ThrowsAsync(new InvalidOperationException("boom"));
         var cut = Render();
 
-        Reset(cut).Click();
+        cut.Do(() => Reset(cut).Click());
 
         cut.WaitForAssertion(() => Toast(cut).Should().Be("The action failed."), Wait);
         Reset(cut).HasAttribute("disabled").Should().BeFalse();
@@ -148,7 +148,7 @@ public sealed class AdminUsersPageTests(PostgresFixture pg) : IAsyncLifetime
         var cut = Render();
         await FillNewUserAsync(cut);
 
-        cut.Find(".admin-form .btn--primary").Click();
+        cut.Do(() => cut.Find(".admin-form .btn--primary").Click());
 
         cut.WaitForAssertion(() => Toast(cut).Should().Be("down"), Wait);
         cut.FindAll(".admin-form input")[0].GetAttribute("value").Should().Be("bob");

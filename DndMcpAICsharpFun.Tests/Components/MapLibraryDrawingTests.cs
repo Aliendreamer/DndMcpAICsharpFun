@@ -27,14 +27,14 @@ public sealed partial class MapLibraryPageTests
     }
 
     private static void Describe(IRenderedComponent<MapLibrary> cut, string text = Description) =>
-        cut.Find("textarea.map-draw-text").Input(text);
+        cut.Do(() => cut.Find("textarea.map-draw-text").Input(text));
 
-    private static void Create(IRenderedComponent<MapLibrary> cut) => cut.Find("form.map-draw").Submit();
+    private static void Create(IRenderedComponent<MapLibrary> cut) => cut.Do(() => cut.Find("form.map-draw").Submit());
 
     private static AngleSharp.Dom.IElement DraftButton(IRenderedComponent<MapLibrary> cut, string text) =>
         cut.FindAll(".map-draft button").Single(b => b.TextContent.Trim() == text);
 
-    private static void Keep(IRenderedComponent<MapLibrary> cut) => cut.Find("form.map-draft-form").Submit();
+    private static void Keep(IRenderedComponent<MapLibrary> cut) => cut.Do(() => cut.Find("form.map-draft-form").Submit());
 
     // A press can be queued behind a render, so the drawing may start a moment later.
     private void WaitForDrawing(IRenderedComponent<MapLibrary> cut, int drawing) =>
@@ -139,7 +139,7 @@ public sealed partial class MapLibraryPageTests
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = WithPicture();
 
-        cut.Find(".map-draft button.map-thumb").Click();
+        cut.Do(() => cut.Find(".map-draft button.map-thumb").Click());
         cut.Find(".map-dialog img").GetAttribute("src").Should().Be("data:image/webp;base64,AQID");
         cut.Find("[role=dialog]").KeyDown("Escape");
 
@@ -211,7 +211,7 @@ public sealed partial class MapLibraryPageTests
         };
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = WithPicture();
-        cut.Find("input.map-draft-name").Input("The drowned altar");
+        cut.Do(() => cut.Find("input.map-draft-name").Input("The drowned altar"));
 
         Keep(cut);
         await saving.Task.WaitAsync(Wait, Ct);
@@ -232,7 +232,7 @@ public sealed partial class MapLibraryPageTests
     {
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = WithPicture();
-        cut.Find("input.map-draft-name").Input("  ");
+        cut.Do(() => cut.Find("input.map-draft-name").Input("  "));
 
         Keep(cut);
 
@@ -275,18 +275,18 @@ public sealed partial class MapLibraryPageTests
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = RenderDrawing();
         Describe(cut);
-        cut.Find("select.map-draw-kind").Change(nameof(MapKind.Cave));
-        cut.Find("select.map-draw-place").Change(nameof(MapPlace.Snow));
-        cut.Find("select.map-draw-light").Change(nameof(MapLight.Moonlight));
-        cut.Find("select.map-draw-shape").Change(nameof(MapShape.Wide));
+        cut.Do(() => cut.Find("select.map-draw-kind").Change(nameof(MapKind.Cave)));
+        cut.Do(() => cut.Find("select.map-draw-place").Change(nameof(MapPlace.Snow)));
+        cut.Do(() => cut.Find("select.map-draw-light").Change(nameof(MapLight.Moonlight)));
+        cut.Do(() => cut.Find("select.map-draw-shape").Change(nameof(MapShape.Wide)));
         Create(cut);
         End(cut, Drawn());
         cut.Find("input.map-draft-name").GetAttribute("value").Should().Be("Cave map");
-        cut.Find("input.map-draft-name").Input("Ice hole");
+        cut.Do(() => cut.Find("input.map-draft-name").Input("Ice hole"));
         Describe(cut, "something else");
-        cut.Find("select.map-draw-kind").Change(nameof(MapKind.Town));
+        cut.Do(() => cut.Find("select.map-draw-kind").Change(nameof(MapKind.Town)));
 
-        DraftButton(cut, "Try again").Click();
+        cut.Do(() => DraftButton(cut, "Try again").Click());
 
         WaitForDrawing(cut, 1);
         cut.WaitForAssertion(() => cut.FindAll(".map-draft img").Should().BeEmpty(), Wait);
@@ -303,7 +303,7 @@ public sealed partial class MapLibraryPageTests
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = WithPicture();
 
-        DraftButton(cut, "Discard").Click();
+        cut.Do(() => DraftButton(cut, "Discard").Click());
 
         cut.FindAll(".map-draft").Should().BeEmpty();
         cut.Find("textarea.map-draw-text").GetAttribute("value").Should().Be(Description);
@@ -332,7 +332,7 @@ public sealed partial class MapLibraryPageTests
     {
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = WithPicture();
-        cut.Find("input.map-draft-name").Input("Half typed");
+        cut.Do(() => cut.Find("input.map-draft-name").Input("Half typed"));
 
         await cut.InvokeAsync(() => PickFile(cut, Png(), "harbour.png"));
         await cut.InvokeAsync(() => Submit(cut));

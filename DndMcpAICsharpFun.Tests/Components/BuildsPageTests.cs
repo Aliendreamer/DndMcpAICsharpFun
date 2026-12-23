@@ -70,20 +70,20 @@ public sealed class BuildsPageTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(new BuildRequirementService(data));
         var cut = _ctx.Render<CompanionUI.Pages.Builds>();
         cut.WaitForAssertion(() => cut.Find(".builds-item"), Wait);
-        cut.Find(".builds-item").Click();
+        cut.Do(() => cut.Find(".builds-item").Click());
         cut.WaitForAssertion(() => cut.Find(".builds-detail h2"), Wait);
         return cut;
     }
 
     private static void Edit(IRenderedComponent<CompanionUI.Pages.Builds> cut)
     {
-        Button(cut, "Edit").Click();
+        cut.Do(() => Button(cut, "Edit").Click());
         cut.WaitForAssertion(() => cut.Find(".builds-form"), Wait);
     }
 
     private static void AskDelete(IRenderedComponent<CompanionUI.Pages.Builds> cut)
     {
-        Button(cut, "Delete").Click();
+        cut.Do(() => Button(cut, "Delete").Click());
         cut.WaitForAssertion(() => cut.Find(".builds-confirm"), Wait);
     }
 
@@ -102,9 +102,9 @@ public sealed class BuildsPageTests(PostgresFixture pg) : IAsyncLifetime
         var before = _db.Calls;
         var gate = _db.Hold();
 
-        Button(cut, "Save").Click();
+        cut.Do(() => Button(cut, "Save").Click());
         cut.WaitForAssertion(() => Button(cut, "Save").HasAttribute("disabled").Should().BeTrue(), Wait);
-        Button(cut, "Save").Click();
+        cut.Do(() => Button(cut, "Save").Click());
         await cut.InvokeAsync(() => { });
         _db.Calls.Should().Be(before + 1);
         _db.Before = null;
@@ -119,14 +119,14 @@ public sealed class BuildsPageTests(PostgresFixture pg) : IAsyncLifetime
         await SeedAsync();
         var cut = Render();
         Edit(cut);
-        cut.Find(".builds-form input[type=text]").Input("Not A Slug");
+        cut.Do(() => cut.Find(".builds-form input[type=text]").Input("Not A Slug"));
 
-        Button(cut, "Save").Click();
+        cut.Do(() => Button(cut, "Save").Click());
 
         cut.WaitForAssertion(() => Errors(cut).Should().NotBeEmpty(), Wait);
         cut.Find(".builds-form input[type=text]").GetAttribute("value").Should().Be("Not A Slug");
         Button(cut, "Save").HasAttribute("disabled").Should().BeFalse();
-        Button(cut, "Cancel").Click();
+        cut.Do(() => Button(cut, "Cancel").Click());
         cut.WaitForAssertion(() => Errors(cut).Should().BeEmpty(), Wait);
     }
 
@@ -138,7 +138,7 @@ public sealed class BuildsPageTests(PostgresFixture pg) : IAsyncLifetime
         Edit(cut);
         _db.Fail();
 
-        Button(cut, "Save").Click();
+        cut.Do(() => Button(cut, "Save").Click());
 
         cut.WaitForAssertion(() => Errors(cut).Should().Equal("Couldn't save the build. Try again."), Wait);
         Button(cut, "Save").HasAttribute("disabled").Should().BeFalse();
@@ -153,9 +153,9 @@ public sealed class BuildsPageTests(PostgresFixture pg) : IAsyncLifetime
         var before = _db.Calls;
         var gate = _db.Hold();
 
-        cut.Find(".builds-confirm .btn--danger").Click();
+        cut.Do(() => cut.Find(".builds-confirm .btn--danger").Click());
         cut.WaitForAssertion(() => cut.Find(".builds-confirm .btn--danger").HasAttribute("disabled").Should().BeTrue(), Wait);
-        cut.Find(".builds-confirm .btn--danger").Click();
+        cut.Do(() => cut.Find(".builds-confirm .btn--danger").Click());
         await cut.InvokeAsync(() => { });
         _db.Calls.Should().Be(before + 1);
         _db.Before = null;
@@ -172,7 +172,7 @@ public sealed class BuildsPageTests(PostgresFixture pg) : IAsyncLifetime
         AskDelete(cut);
         _db.Fail();
 
-        cut.Find(".builds-confirm .btn--danger").Click();
+        cut.Do(() => cut.Find(".builds-confirm .btn--danger").Click());
 
         cut.WaitForAssertion(() => Errors(cut).Should().Equal("Couldn't delete the build. Try again."), Wait);
         cut.Find(".builds-confirm .btn--danger").HasAttribute("disabled").Should().BeFalse();

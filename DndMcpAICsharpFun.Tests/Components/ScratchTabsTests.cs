@@ -39,7 +39,7 @@ public sealed class ScratchTabsTests : IDisposable
         ScratchTab? seen = null;
         var cut = Render(ScratchTab.Build, t => seen = t);
 
-        cut.Find("#tab-library").Click();
+        cut.Do(() => cut.Find("#tab-library").Click());
 
         seen.Should().Be(ScratchTab.Library);
         cut.Find("#tab-library").GetAttribute("aria-selected").Should().Be("true");

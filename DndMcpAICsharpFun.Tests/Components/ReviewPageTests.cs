@@ -97,8 +97,8 @@ public sealed class ReviewPageTests : IDisposable
 
     private static void TypeNameAndReason(IRenderedComponent<Review> cut)
     {
-        cut.Find("textarea#f-name").Change("Goblin Chief");
-        cut.Find(".review-actions input").Change("typo");
+        cut.Do(() => cut.Find("textarea#f-name").Change("Goblin Chief"));
+        cut.Do(() => cut.Find(".review-actions input").Change("typo"));
     }
 
     [Fact]

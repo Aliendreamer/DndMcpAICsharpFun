@@ -57,7 +57,7 @@ public sealed class CampaignsListPageTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(new CampaignMemberService(_db, pg.Gate, new RecordingAnnouncer()));
         var cut = _ctx.Render<CampaignsPage>();
         cut.WaitForAssertion(() => cut.Find(".campaigns-body p.muted").TextContent.Should().Contain("No campaigns yet"), Wait);
-        cut.Find("button:contains('New Campaign')").Click();
+        cut.Do(() => cut.Find("button:contains('New Campaign')").Click());
         cut.WaitForAssertion(() => cut.Find(".create-form"), Wait);
         return cut;
     }
@@ -70,7 +70,7 @@ public sealed class CampaignsListPageTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     private static AngleSharp.Dom.IElement Create(IRenderedComponent<CampaignsPage> cut) => cut.Find(".create-form .btn-primary");
-    private static void Name(IRenderedComponent<CampaignsPage> cut, string name) => cut.Find(".create-form input").Change(name);
+    private static void Name(IRenderedComponent<CampaignsPage> cut, string name) => cut.Do(() => cut.Find(".create-form input").Change(name));
     private static string Error(IRenderedComponent<CampaignsPage> cut) => cut.Find(".create-form p.error").TextContent;
 
     [Fact]
@@ -82,9 +82,9 @@ public sealed class CampaignsListPageTests(PostgresFixture pg) : IAsyncLifetime
         var before = _db.Calls;
         var gate = _db.Hold();
 
-        Create(cut).Click();
+        cut.Do(() => Create(cut).Click());
         cut.WaitForAssertion(() => Create(cut).HasAttribute("disabled").Should().BeTrue(), Wait);
-        Create(cut).Click();
+        cut.Do(() => Create(cut).Click());
         await cut.InvokeAsync(() => { });
         _db.Calls.Should().Be(before + 1);
         _db.Before = null;
@@ -101,12 +101,12 @@ public sealed class CampaignsListPageTests(PostgresFixture pg) : IAsyncLifetime
         using var _ = pg.Session.RunAsUser(_user);
         var cut = Render();
 
-        Create(cut).Click();
+        cut.Do(() => Create(cut).Click());
 
         cut.WaitForAssertion(() => Error(cut).Should().Be("Name is required."), Wait);
-        cut.Find(".create-form button:contains('Cancel')").Click();
+        cut.Do(() => cut.Find(".create-form button:contains('Cancel')").Click());
         cut.WaitForAssertion(() => cut.FindAll(".create-form").Should().BeEmpty(), Wait);
-        cut.Find("button:contains('New Campaign')").Click();
+        cut.Do(() => cut.Find("button:contains('New Campaign')").Click());
         cut.WaitForAssertion(() => cut.Find(".create-form"), Wait);
         cut.FindAll(".create-form p.error").Should().BeEmpty();
     }
@@ -119,7 +119,7 @@ public sealed class CampaignsListPageTests(PostgresFixture pg) : IAsyncLifetime
         Name(cut, "Strahd");
         _db.Fail();
 
-        Create(cut).Click();
+        cut.Do(() => Create(cut).Click());
 
         cut.WaitForAssertion(() => Error(cut).Should().Be("The campaign couldn't be created. Try again."), Wait);
         cut.Find(".create-form input").GetAttribute("value").Should().Be("Strahd");
@@ -134,8 +134,8 @@ public sealed class CampaignsListPageTests(PostgresFixture pg) : IAsyncLifetime
         await pg.MemberAsync(campaign, _user, CampaignRole.Player, MembershipStatus.Invited);
         using var _ = pg.Session.RunAsUser(_user);
         var cut = Render();
-        cut.Find(".create-form button:contains('Cancel')").Click();
-        cut.Find(".page-tab[data-name='Invites']").Click();
+        cut.Do(() => cut.Find(".create-form button:contains('Cancel')").Click());
+        cut.Do(() => cut.Find(".page-tab[data-name='Invites']").Click());
         cut.WaitForAssertion(() => cut.Find(".campaign-card-actions .btn-primary"), Wait);
         var before = _db.Calls;
         var gate = _db.Hold();
@@ -161,7 +161,7 @@ public sealed class CampaignsListPageTests(PostgresFixture pg) : IAsyncLifetime
         Name(cut, "Strahd");
         _db.Before = () => Task.FromException(new LookOnlyException());
 
-        Create(cut).Click();
+        cut.Do(() => Create(cut).Click());
 
         cut.WaitForAssertion(() => Error(cut).Should().Be(LookOnlyException.Text), Wait);
     }

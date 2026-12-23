@@ -69,7 +69,7 @@ public sealed class BastionDetailPageTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     private static void ChooseHero(IRenderedComponent<BastionPage> cut, long hero) =>
-        cut.Find("select[aria-label='Hero to link']").Change(hero.ToString());
+        cut.Do(() => cut.Find("select[aria-label='Hero to link']").Change(hero.ToString()));
 
     // Holds the database, presses the button twice and lets go: only one context may have been asked for while held.
     private async Task PressTwiceAsync(IRenderedComponent<BastionPage> cut, Func<AngleSharp.Dom.IElement> button)
@@ -90,7 +90,7 @@ public sealed class BastionDetailPageTests(PostgresFixture pg) : IAsyncLifetime
     {
         using var _ = pg.Session.RunAsUser(_world.User);
         var cut = Render();
-        cut.Find(".hero-toolbar input").Change("Tower");
+        cut.Do(() => cut.Find(".hero-toolbar input").Change("Tower"));
 
         await PressTwiceAsync(cut, () => Button(cut, "Save Bastion"));
 
@@ -103,13 +103,13 @@ public sealed class BastionDetailPageTests(PostgresFixture pg) : IAsyncLifetime
     {
         using var _ = pg.Session.RunAsUser(_world.User);
         var cut = Render();
-        cut.Find(".hero-toolbar input").Change("");
+        cut.Do(() => cut.Find(".hero-toolbar input").Change(""));
 
-        Button(cut, "Save Bastion").Click();
+        cut.Do(() => Button(cut, "Save Bastion").Click());
 
         cut.WaitForAssertion(() => Errors(cut).Should().Equal("The Bastion needs a name."), Wait);
         Button(cut, "Save Bastion").HasAttribute("disabled").Should().BeFalse();
-        cut.Find("select").Change("7");
+        cut.Do(() => cut.Find("select").Change("7"));
         cut.WaitForAssertion(() => Errors(cut).Should().BeEmpty(), Wait);
     }
 
@@ -118,10 +118,10 @@ public sealed class BastionDetailPageTests(PostgresFixture pg) : IAsyncLifetime
     {
         using var _ = pg.Session.RunAsUser(_world.User);
         var cut = Render();
-        cut.Find(".hero-toolbar input").Change("Tower");
+        cut.Do(() => cut.Find(".hero-toolbar input").Change("Tower"));
         _db.Fail();
 
-        Button(cut, "Save Bastion").Click();
+        cut.Do(() => Button(cut, "Save Bastion").Click());
 
         cut.WaitForAssertion(() => Errors(cut).Should().Equal("The Bastion couldn't be saved. Try again."), Wait);
         cut.Find(".hero-toolbar input").GetAttribute("value").Should().Be("Tower");
@@ -150,7 +150,7 @@ public sealed class BastionDetailPageTests(PostgresFixture pg) : IAsyncLifetime
         ChooseHero(cut, _world.Hero);
         _db.Fail();
 
-        Button(cut, "Link hero").Click();
+        cut.Do(() => Button(cut, "Link hero").Click());
 
         cut.WaitForAssertion(() => Errors(cut).Should().Equal("That didn't work. Try again."), Wait);
         Button(cut, "Link hero").HasAttribute("disabled").Should().BeFalse();
@@ -163,10 +163,10 @@ public sealed class BastionDetailPageTests(PostgresFixture pg) : IAsyncLifetime
         var cut = Render();
         ChooseHero(cut, _world.Hero);
         var gate = _db.Hold();
-        Button(cut, "Link hero").Click();
+        cut.Do(() => Button(cut, "Link hero").Click());
         cut.WaitForAssertion(() => Button(cut, "Link hero").HasAttribute("disabled").Should().BeTrue(), Wait);
 
-        cut.FindAll("select").Single(s => s.TextContent.Contains("Phandalin")).Change(_world.Campaign.ToString());
+        cut.Do(() => cut.FindAll("select").Single(s => s.TextContent.Contains("Phandalin")).Change(_world.Campaign.ToString()));
         _db.Before = null;
         gate.SetResult();
 
@@ -184,7 +184,7 @@ public sealed class BastionDetailPageTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.GetRequiredService<NavigationManager>().NavigateTo($"bastions/{_world.Bastion}");
         cut.Render(p => p.Add(c => c.Id, _world.Bastion));
         cut.WaitForAssertion(() => Button(cut, "Delete Bastion"), Wait);
-        Button(cut, "Delete Bastion").Click();
+        cut.Do(() => Button(cut, "Delete Bastion").Click());
         cut.WaitForAssertion(() => cut.Find(".hero-delete-confirm"), Wait);
 
         await PressTwiceAsync(cut, () => cut.Find(".hero-delete-confirm .btn--danger"));
@@ -200,11 +200,11 @@ public sealed class BastionDetailPageTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.GetRequiredService<NavigationManager>().NavigateTo($"bastions/{_world.Bastion}");
         cut.Render(p => p.Add(c => c.Id, _world.Bastion));
         cut.WaitForAssertion(() => Button(cut, "Delete Bastion"), Wait);
-        Button(cut, "Delete Bastion").Click();
+        cut.Do(() => Button(cut, "Delete Bastion").Click());
         cut.WaitForAssertion(() => cut.Find(".hero-delete-confirm"), Wait);
         _db.Fail();
 
-        cut.Find(".hero-delete-confirm .btn--danger").Click();
+        cut.Do(() => cut.Find(".hero-delete-confirm .btn--danger").Click());
 
         cut.WaitForAssertion(() => Errors(cut).Should().Equal("The Bastion couldn't be deleted. Try again."), Wait);
         cut.Find(".hero-delete-confirm .btn--danger").HasAttribute("disabled").Should().BeFalse();

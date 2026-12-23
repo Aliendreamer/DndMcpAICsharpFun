@@ -89,7 +89,7 @@ public sealed class HeroesPageTests(PostgresFixture pg) : IAsyncLifetime
 
         cut.WaitForAssertion(() => cut.FindAll("button.hero-export").Should().ContainSingle(), TimeSpan.FromSeconds(10));
         cut.Markup.Should().NotContain("Not Mine");
-        cut.Find("button.hero-export").Click();
+        cut.Do(() => cut.Find("button.hero-export").Click());
 
         var export = await new HeroTransferService(_heroes).ExportAsync(me, mine);
         cut.WaitForAssertion(

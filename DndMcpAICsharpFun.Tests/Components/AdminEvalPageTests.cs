@@ -94,11 +94,11 @@ public sealed class AdminEvalPageTests(PostgresFixture pg) : IAsyncLifetime
         var gate = new TaskCompletionSource();
         _status.Before = () => gate.Task;
 
-        Button(cut, "Import reports").Click();
+        cut.Do(() => Button(cut, "Import reports").Click());
         cut.WaitForAssertion(() => Button(cut, "Import reports").HasAttribute("disabled").Should().BeTrue(), Wait);
         Button(cut, "Start run").HasAttribute("disabled").Should().BeTrue();
         cut.Find("select").HasAttribute("disabled").Should().BeTrue();
-        Button(cut, "Import reports").Click();
+        cut.Do(() => Button(cut, "Import reports").Click());
         await cut.InvokeAsync(() => { });
         _status.Calls.Should().Be(1);
         gate.SetResult();
@@ -113,7 +113,7 @@ public sealed class AdminEvalPageTests(PostgresFixture pg) : IAsyncLifetime
         var cut = Render();
         _status.Before = () => Task.FromException(new InvalidOperationException("boom"));
 
-        Button(cut, "Import reports").Click();
+        cut.Do(() => Button(cut, "Import reports").Click());
 
         cut.WaitForAssertion(() => Notice(cut).TextContent.Should().Be("Could not import reports: boom"), Wait);
         Notice(cut).ClassList.Should().Contain("toast--error");
@@ -125,15 +125,15 @@ public sealed class AdminEvalPageTests(PostgresFixture pg) : IAsyncLifetime
     {
         var cut = Render();
         _status.Active = false;
-        Button(cut, "Start run").Click();
+        cut.Do(() => Button(cut, "Start run").Click());
         cut.WaitForAssertion(() => Button(cut, "Start"), Wait);
 
-        Button(cut, "Start").Click();
+        cut.Do(() => Button(cut, "Start").Click());
 
         cut.WaitForAssertion(() => Notice(cut).TextContent.Should().Be("Your account is no longer active; nothing was started."), Wait);
         Notice(cut).ClassList.Should().Contain("toast--warn");
         _status.Active = true;
-        Button(cut, "Import reports").Click();
+        cut.Do(() => Button(cut, "Import reports").Click());
         cut.WaitForAssertion(() => cut.FindAll(".admin-body > .toast").Should().BeEmpty(), Wait);
     }
 
@@ -141,11 +141,11 @@ public sealed class AdminEvalPageTests(PostgresFixture pg) : IAsyncLifetime
     public async Task A_failed_start_is_told_and_no_run_is_left_behind()
     {
         var cut = Render();
-        Button(cut, "Start run").Click();
+        cut.Do(() => Button(cut, "Start run").Click());
         cut.WaitForAssertion(() => Button(cut, "Start"), Wait);
         _db.Fail();
 
-        Button(cut, "Start").Click();
+        cut.Do(() => Button(cut, "Start").Click());
 
         cut.WaitForAssertion(() => Notice(cut).TextContent.Should().Be("Could not start the run: db down"), Wait);
         Notice(cut).ClassList.Should().Contain("toast--error");
@@ -166,9 +166,9 @@ public sealed class AdminEvalPageTests(PostgresFixture pg) : IAsyncLifetime
         var gate = new TaskCompletionSource();
         _status.Before = () => gate.Task;
 
-        Button(cut, "Cancel run").Click();
+        cut.Do(() => Button(cut, "Cancel run").Click());
         cut.WaitForAssertion(() => Button(cut, "Cancel run").HasAttribute("disabled").Should().BeTrue(), Wait);
-        Button(cut, "Cancel run").Click();
+        cut.Do(() => Button(cut, "Cancel run").Click());
         await cut.InvokeAsync(() => { });
         _status.Calls.Should().Be(before + 1);
         _status.Active = false;

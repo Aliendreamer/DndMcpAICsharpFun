@@ -89,7 +89,7 @@ public sealed class TableMapPanelTests(PostgresFixture pg) : IAsyncLifetime
         cut.FindAll(".table-map-item").Single(i => i.QuerySelector(".map-name")!.TextContent.Trim() == name);
 
     private static void Tick(IRenderedComponent<TableMapPanel> cut, string name, bool value) =>
-        Item(cut, name).QuerySelector("input.map-ontable")!.Change(value);
+        cut.Do(() => Item(cut, name).QuerySelector("input.map-ontable")!.Change(value));
 
     private static bool Ticked(IRenderedComponent<TableMapPanel> cut, string name) =>
         Item(cut, name).QuerySelector("input.map-ontable")!.HasAttribute("checked");
@@ -136,11 +136,11 @@ public sealed class TableMapPanelTests(PostgresFixture pg) : IAsyncLifetime
         cut.Find(".table-map-view").ClassList.Should().NotContain("full");
 
         cut.Find("button.table-map-size").TextContent.Trim().Should().Be("Full size");
-        cut.Find("button.table-map-size").Click();
+        cut.Do(() => cut.Find("button.table-map-size").Click());
 
         cut.Find(".table-map-view").ClassList.Should().Contain("full");
         cut.Find("button.table-map-size").TextContent.Trim().Should().Be("Fit");
-        cut.Find("button.table-map-size").Click();
+        cut.Do(() => cut.Find("button.table-map-size").Click());
         cut.Find(".table-map-view").ClassList.Should().NotContain("full");
     }
 
@@ -241,7 +241,7 @@ public sealed class TableMapPanelTests(PostgresFixture pg) : IAsyncLifetime
         var cut = Render(c, canWrite: true);
         cut.FindAll(".table-map-item").Should().HaveCount(MapRepository.PageSize);
 
-        cut.Find("button.map-older").Click();
+        cut.Do(() => cut.Find("button.map-older").Click());
         cut.WaitForAssertion(() => cut.FindAll(".table-map-item").Should().HaveCount(30), Wait);
         cut.FindAll("button.map-older").Should().BeEmpty();
 

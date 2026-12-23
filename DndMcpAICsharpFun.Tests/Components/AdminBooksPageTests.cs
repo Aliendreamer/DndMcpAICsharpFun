@@ -111,8 +111,8 @@ public sealed class AdminBooksPageTests : IDisposable
         _tracker.GetByIdAsync(2, Arg.Any<CancellationToken>()).Returns(b);
         var cut = Render(a, b);
         var opening = CoverageButton(cut, 0).ClickAsync(new());
-        cut.Find(".spell-close").Click();
-        CoverageButton(cut, 1).Click();
+        cut.Do(() => cut.Find(".spell-close").Click());
+        cut.Do(() => CoverageButton(cut, 1).Click());
         cut.WaitForAssertion(() => cut.Find(".spell-dialog").TextContent.Should().Contain("no 5etools source key"), TimeSpan.FromSeconds(10));
 
         if (fails) first.SetException(new InvalidOperationException("boom"));
@@ -127,7 +127,7 @@ public sealed class AdminBooksPageTests : IDisposable
     public void A_dialog_takes_the_focus_and_closes_on_escape()
     {
         var cut = Render(Book(1, "PHB"));
-        cut.FindAll("button").Single(b => b.TextContent.Trim() == "Register book").Click();
+        cut.Do(() => cut.FindAll("button").Single(b => b.TextContent.Trim() == "Register book").Click());
         cut.WaitForAssertion(() => _ctx.JSInterop.VerifyFocusAsyncInvoke());
 
         cut.Find(".spell-dialog").KeyDown(new KeyboardEventArgs { Key = "Escape" });

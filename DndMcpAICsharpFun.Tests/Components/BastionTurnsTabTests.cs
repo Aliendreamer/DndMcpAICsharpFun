@@ -63,18 +63,18 @@ public sealed class BastionTurnsTabTests(PostgresFixture pg) : IAsyncLifetime
     private static string[] Statuses(IRenderedComponent<BastionTurnsTab> cut) => [.. cut.FindAll("p[role=status]").Select(e => e.TextContent)];
 
     private static void Spend(IRenderedComponent<BastionTurnsTab> cut, int gp) =>
-        cut.Find("input[aria-label='GP to spend from the Stores']").Change(gp.ToString());
+        cut.Do(() => cut.Find("input[aria-label='GP to spend from the Stores']").Change(gp.ToString()));
 
     private static void Give(IRenderedComponent<BastionTurnsTab> cut, long hero) =>
-        cut.Find("select[aria-label='Give Potion to']").Change(hero.ToString());
+        cut.Do(() => cut.Find("select[aria-label='Give Potion to']").Change(hero.ToString()));
 
     private async Task PressTwiceAsync(IRenderedComponent<BastionTurnsTab> cut, string button)
     {
         var before = _db.Calls;
         var gate = _db.Hold();
-        Button(cut, button).Click();
+        cut.Do(() => Button(cut, button).Click());
         cut.WaitForAssertion(() => Button(cut, button).HasAttribute("disabled").Should().BeTrue(), Wait);
-        Button(cut, button).Click();
+        cut.Do(() => Button(cut, button).Click());
         await cut.InvokeAsync(() => { });
         _db.Calls.Should().Be(before + 1);
         _db.Before = null;
@@ -101,7 +101,7 @@ public sealed class BastionTurnsTabTests(PostgresFixture pg) : IAsyncLifetime
         var cut = await RenderAsync();
         await TouchAsync();
 
-        Button(cut, "Take turn").Click();
+        cut.Do(() => Button(cut, "Take turn").Click());
 
         cut.WaitForAssertion(() => Errors(cut).Should().Equal(BastionRepository.StaleMessage), Wait);
         Button(cut, "Reload").Should().NotBeNull();
@@ -115,7 +115,7 @@ public sealed class BastionTurnsTabTests(PostgresFixture pg) : IAsyncLifetime
         var cut = await RenderAsync();
         _db.Fail();
 
-        Button(cut, "Take turn").Click();
+        cut.Do(() => Button(cut, "Take turn").Click());
 
         cut.WaitForAssertion(() => Errors(cut).Should().Equal("The turn couldn't be taken. Try again."), Wait);
         Button(cut, "Take turn").HasAttribute("disabled").Should().BeFalse();
@@ -141,12 +141,12 @@ public sealed class BastionTurnsTabTests(PostgresFixture pg) : IAsyncLifetime
         var cut = await RenderAsync();
         Spend(cut, 900);
 
-        Button(cut, "Spend").Click();
+        cut.Do(() => Button(cut, "Spend").Click());
 
         cut.WaitForAssertion(() => Errors(cut).Should().ContainSingle(), Wait);
         cut.Find("input[aria-label='GP to spend from the Stores']").GetAttribute("value").Should().Be("900");
         Spend(cut, 100);
-        Button(cut, "Spend").Click();
+        cut.Do(() => Button(cut, "Spend").Click());
         cut.WaitForAssertion(() => Statuses(cut).Should().Equal("Spent 100 GP from the Stores."), Wait);
         Errors(cut).Should().BeEmpty();
     }
@@ -159,7 +159,7 @@ public sealed class BastionTurnsTabTests(PostgresFixture pg) : IAsyncLifetime
         Spend(cut, 100);
         _db.Fail();
 
-        Button(cut, "Spend").Click();
+        cut.Do(() => Button(cut, "Spend").Click());
 
         cut.WaitForAssertion(() => Errors(cut).Should().Equal("That didn't work. Try again."), Wait);
         Button(cut, "Spend").HasAttribute("disabled").Should().BeFalse();
@@ -170,14 +170,14 @@ public sealed class BastionTurnsTabTests(PostgresFixture pg) : IAsyncLifetime
     {
         using var _ = pg.Session.RunAsUser(_world.User);
         var cut = await RenderAsync();
-        Button(cut, "Maintain").Click();
+        cut.Do(() => Button(cut, "Maintain").Click());
         cut.WaitForAssertion(() => cut.Find("input[type=checkbox]"), Wait);
-        cut.Find("input[type=checkbox]").Change(false);
-        Button(cut, "Take turn").Click();
+        cut.Do(() => cut.Find("input[type=checkbox]").Change(false));
+        cut.Do(() => Button(cut, "Take turn").Click());
         cut.WaitForAssertion(() => Errors(cut).Should().Equal("The event roll must be a number from 1 to 100."), Wait);
         Spend(cut, 100);
 
-        Button(cut, "Spend").Click();
+        cut.Do(() => Button(cut, "Spend").Click());
 
         cut.WaitForAssertion(() => Statuses(cut).Should().Equal("Spent 100 GP from the Stores."), Wait);
         Errors(cut).Should().BeEmpty();
@@ -190,7 +190,7 @@ public sealed class BastionTurnsTabTests(PostgresFixture pg) : IAsyncLifetime
         var cut = await RenderAsync();
         Spend(cut, 100);
         var gate = _db.Hold();
-        Button(cut, "Spend").Click();
+        cut.Do(() => Button(cut, "Spend").Click());
         cut.WaitForAssertion(() => Button(cut, "Spend").HasAttribute("disabled").Should().BeTrue(), Wait);
 
         Give(cut, _world.Hero);

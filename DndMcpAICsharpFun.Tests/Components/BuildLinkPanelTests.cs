@@ -62,7 +62,7 @@ public sealed class BuildLinkPanelTests(PostgresFixture pg) : IAsyncLifetime
             .Add(c => c.OnLinked, () => _linked++)
             .Add(c => c.OnCancel, () => _cancelled++));
         cut.WaitForAssertion(() => cut.Find("select"), TimeSpan.FromSeconds(10));
-        cut.Find("select").Change(build.ToString());
+        cut.Do(() => cut.Find("select").Change(build.ToString()));
         cut.WaitForAssertion(() => Link(cut).HasAttribute("disabled").Should().BeFalse(), TimeSpan.FromSeconds(10));
         return (cut, db, hero, build);
     }

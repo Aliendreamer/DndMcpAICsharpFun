@@ -222,7 +222,7 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         WaitForRows(cut, 2);
         var before = await fight.FightAsync();
 
-        cut.Find("button.fight-next").Click();
+        cut.Do(() => cut.Find("button.fight-next").Click());
 
         await Wait.UntilAsync(async () =>
         {
@@ -276,7 +276,7 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
             cut = RenderTracker(fight, campaign, OwnerId);
             WaitForRows(cut, 2);
 
-            cut.Find("button.fight-next").Click();
+            cut.Do(() => cut.Find("button.fight-next").Click());
 
             cut.WaitForAssertion(() => cut.Find("p.fight-error").TextContent.Should().Be(LookOnlyException.Text), TimeSpan.FromSeconds(10));
         }
@@ -296,7 +296,7 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         cut.Find(".fight-empty").TextContent.Should().Contain("No fight running");
         cut.FindAll("li.combatant").Should().BeEmpty();
 
-        cut.Find("button.btn--primary").Click(); // "Start fight"
+        cut.Do(() => cut.Find("button.btn--primary").Click()); // "Start fight"
 
         cut.WaitForAssertion(() => cut.Find("p.fight-error").TextContent.Should().Be(FightTrackerRules.WriteFailedText), TimeSpan.FromSeconds(10));
         cut.FindAll("li.combatant").Should().BeEmpty();
@@ -348,7 +348,7 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         cut.FindAll($"button[aria-label='Hit {PlayerName}']").Should().BeEmpty("a monster has no player controls");
         cut.FindAll("button").Where(b => b.TextContent is "Next turn" or "Start fight").Should().BeEmpty();
 
-        cut.Find("button[aria-label='Hit Mira']").Click();
+        cut.Do(() => cut.Find("button[aria-label='Hit Mira']").Click());
 
         cut.WaitForAssertion(() => PanelRow(cut, "Mira").QuerySelector(".c-hp-text")!.TextContent.Should().Be("19/20"), TimeSpan.FromSeconds(10));
         (await fight.FightAsync()).Fighters.Single(f => f.Name == "Mira").CurrentHp.Should().Be(19);
@@ -504,7 +504,7 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         var cut = RenderTracker(fight, campaign, OwnerId);
         WaitForRows(cut, 2);
 
-        TrackerRow(cut, RealName).QuerySelector("input.c-concentration")!.Change("Hold Person");
+        cut.Do(() => TrackerRow(cut, RealName).QuerySelector("input.c-concentration")!.Change("Hold Person"));
 
         await Wait.UntilAsync(async () => await ConcentrationOfAsync(fight, RealName) == "Hold Person", "concentration saved");
         cut.WaitForAssertion(
@@ -522,20 +522,20 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         var cut = RenderTracker(fight, campaign, OwnerId);
         WaitForRows(cut, 2);
 
-        TrackerRow(cut, RealName).QuerySelector("input.c-concentration")!.Change("Haste");
+        cut.Do(() => TrackerRow(cut, RealName).QuerySelector("input.c-concentration")!.Change("Haste"));
 
         cut.WaitForAssertion(
             () => TrackerRow(cut, RealName).QuerySelector(".c-conc-confirm")!.TextContent.Should().Contain("Casting Haste ends concentration on Bless"),
             TimeSpan.FromSeconds(10));
         (await ConcentrationOfAsync(fight, RealName)).Should().Be("Bless", "nothing is sent before the answer");
 
-        TrackerRow(cut, RealName).QuerySelector("button.c-conc-no")!.Click();
+        cut.Do(() => TrackerRow(cut, RealName).QuerySelector("button.c-conc-no")!.Click());
         cut.WaitForAssertion(() => TrackerRow(cut, RealName).QuerySelector(".c-conc-confirm").Should().BeNull());
         (await ConcentrationOfAsync(fight, RealName)).Should().Be("Bless");
 
-        TrackerRow(cut, RealName).QuerySelector("input.c-concentration")!.Change("Haste");
+        cut.Do(() => TrackerRow(cut, RealName).QuerySelector("input.c-concentration")!.Change("Haste"));
         cut.WaitForAssertion(() => TrackerRow(cut, RealName).QuerySelector("button.c-conc-yes").Should().NotBeNull());
-        TrackerRow(cut, RealName).QuerySelector("button.c-conc-yes")!.Click();
+        cut.Do(() => TrackerRow(cut, RealName).QuerySelector("button.c-conc-yes")!.Click());
 
         await Wait.UntilAsync(async () => await ConcentrationOfAsync(fight, RealName) == "Haste", "replaced");
         cut.WaitForAssertion(() => TrackerRow(cut, RealName).QuerySelector(".c-conc-confirm").Should().BeNull(), TimeSpan.FromSeconds(10));
@@ -551,7 +551,7 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         var cut = RenderTracker(fight, campaign, OwnerId);
         WaitForRows(cut, 2);
 
-        TrackerRow(cut, RealName).QuerySelector("input.c-concentration")!.Change("");
+        cut.Do(() => TrackerRow(cut, RealName).QuerySelector("input.c-concentration")!.Change(""));
 
         await Wait.UntilAsync(async () => await ConcentrationOfAsync(fight, RealName) is null, "cleared");
     }
@@ -566,7 +566,7 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         var cut = RenderTracker(fight, campaign, OwnerId);
         WaitForRows(cut, 2);
 
-        TrackerRow(cut, RealName).QuerySelector("input.c-amount")!.Change("24");
+        cut.Do(() => TrackerRow(cut, RealName).QuerySelector("input.c-amount")!.Change("24"));
         await PressHitAsync(cut); // Hit
 
         cut.WaitForAssertion(
@@ -587,7 +587,7 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         var cut = RenderTracker(fight, campaign, OwnerId);
         WaitForRows(cut, 2);
 
-        TrackerRow(cut, RealName).QuerySelector("input.c-amount")!.Change(SecretHp.ToString());
+        cut.Do(() => TrackerRow(cut, RealName).QuerySelector("input.c-amount")!.Change(SecretHp.ToString()));
         await PressHitAsync(cut);
 
         await Wait.UntilAsync(async () => await ConcentrationOfAsync(fight, RealName) is null, "ended at 0 HP");
@@ -603,14 +603,14 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         using var user = fight.AsUser(OwnerId);
         var cut = RenderTracker(fight, campaign, OwnerId);
         WaitForRows(cut, 2);
-        TrackerRow(cut, RealName).QuerySelector("input.c-concentration")!.Input("Blu");
+        cut.Do(() => TrackerRow(cut, RealName).QuerySelector("input.c-concentration")!.Input("Blu"));
         var id = await FighterIdAsync(fight, RealName);
         (await fight.Service.SendAsync(campaign, OwnerId, new AdjustHp(id, -5))).Should().Be(FightRefusal.None);
 
         await cut.InvokeAsync(() => cut.Instance.ReloadFromLiveAsync());
 
         TrackerRow(cut, RealName).QuerySelector(".c-hp-text")!.TextContent.Should().Contain($"{SecretHp} ", "the reload waits while a name is typed");
-        TrackerRow(cut, RealName).QuerySelector("input.c-concentration")!.Change("Bless");
+        cut.Do(() => TrackerRow(cut, RealName).QuerySelector("input.c-concentration")!.Change("Bless"));
         await Wait.UntilAsync(async () => await ConcentrationOfAsync(fight, RealName) == "Bless", "typed name saved");
     }
 
@@ -632,12 +632,12 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         PanelRow(cut, "Brom").QuerySelector(".pf-conc")!.TextContent.Should().Contain("Bane");
         PanelRow(cut, PlayerName).QuerySelector("input.c-concentration").Should().BeNull();
 
-        PanelRow(cut, "Mira").QuerySelector("input.c-concentration")!.Change("Bless");
+        cut.Do(() => PanelRow(cut, "Mira").QuerySelector("input.c-concentration")!.Change("Bless"));
         await Wait.UntilAsync(async () => await ConcentrationOfAsync(fight, "Mira") == "Bless", "player set it");
 
         cut.WaitForAssertion(() => PanelRow(cut, "Mira").QuerySelector("input.c-concentration")!.GetAttribute("value").Should().Be("Bless"),
             TimeSpan.FromSeconds(10));
-        PanelRow(cut, "Mira").QuerySelector("input.c-concentration")!.Change("");
+        cut.Do(() => PanelRow(cut, "Mira").QuerySelector("input.c-concentration")!.Change(""));
         await Wait.UntilAsync(async () => await ConcentrationOfAsync(fight, "Mira") is null, "player cleared it");
     }
 
@@ -669,7 +669,7 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         var cut = RenderTracker(fight, campaign, OwnerId, DndVersion.Edition2024); // the campaign is now 2024
         WaitForRows(cut, 2);
 
-        TrackerRow(cut, RealName).QuerySelector("input.c-amount")!.Change("70");
+        cut.Do(() => TrackerRow(cut, RealName).QuerySelector("input.c-amount")!.Change("70"));
         await PressHitAsync(cut);
 
         cut.WaitForAssertion(
@@ -686,7 +686,7 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         (await fight.Service.SetConcentrationAsync(campaign, OwnerId, id, "Bless")).Should().Be(FightRefusal.None);
         var cut = RenderTracker(fight, campaign, OwnerId);
         WaitForRows(cut, 2);
-        TrackerRow(cut, RealName).QuerySelector("input.c-concentration")!.Change("Haste");
+        cut.Do(() => TrackerRow(cut, RealName).QuerySelector("input.c-concentration")!.Change("Haste"));
         cut.WaitForAssertion(() => TrackerRow(cut, RealName).QuerySelector(".c-conc-confirm").Should().NotBeNull(), TimeSpan.FromSeconds(10));
         (await fight.Service.SetConcentrationAsync(campaign, OwnerId, id, null)).Should().Be(FightRefusal.None);
 

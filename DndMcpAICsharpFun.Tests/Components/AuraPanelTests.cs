@@ -137,7 +137,7 @@ public sealed class AuraPanelTests(PostgresFixture pg) : IAsyncLifetime
         using var _ = pg.Session.RunAsUser(OwnerId);
         var cut = Render(c, OwnerId, CampaignRole.Owner);
 
-        MiraSwitch(cut).Change(true);
+        cut.Do(() => MiraSwitch(cut).Change(true));
 
         // The panel is done when the switch is free again and shows the saved state.
         cut.WaitForAssertion(() =>
@@ -155,7 +155,7 @@ public sealed class AuraPanelTests(PostgresFixture pg) : IAsyncLifetime
         using var _ = pg.Session.RunAsUser(OwnerId);
         var cut = Render(c, OwnerId, CampaignRole.Owner);
 
-        MiraSwitch(cut).Change(true);
+        cut.Do(() => MiraSwitch(cut).Change(true));
 
         // Done when the switch is free again and the refusal is told.
         cut.WaitForAssertion(() =>

@@ -156,7 +156,7 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
 
     private static void Build(IRenderedComponent<EncounterPanel> cut)
     {
-        cut.Find("button.encounter-fill").Click();
+        cut.Do(() => cut.Find("button.encounter-fill").Click());
         cut.WaitForAssertion(() => cut.FindAll(".encounter-monster").Should().NotBeEmpty(), TimeSpan.FromSeconds(10));
     }
 
@@ -229,18 +229,18 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         cut.WaitForAssertion(() => cut.Find("button.encounter-simulate"));
         cut.FindAll(".encounter-sim-log").Should().BeEmpty();
 
-        cut.Find("button.encounter-simulate").Click();
+        cut.Do(() => cut.Find("button.encounter-simulate").Click());
 
         cut.Find(".encounter-sim-summary").TextContent.Should().MatchRegex("wins in round|Still going");
         cut.FindAll(".encounter-sim-log").Should().BeEmpty("the rounds open in a popup");
-        cut.Find("button.encounter-sim-open").Click();
+        cut.Do(() => cut.Find("button.encounter-sim-open").Click());
         cut.Find(".sim-dialog .sim-init li").Should().NotBeNull();
         cut.FindAll(".sim-dialog .sim-table tbody tr").Should().NotBeEmpty();
-        cut.Find(".sim-dialog .spell-close").Click();
+        cut.Do(() => cut.Find(".sim-dialog .spell-close").Click());
         cut.FindAll(".sim-dialog").Should().BeEmpty();
         cut.Find("button.encounter-simulate").TextContent.Should().Contain("Simulate again");
 
-        cut.Find("button.enc-count-up").Click();
+        cut.Do(() => cut.Find("button.enc-count-up").Click());
 
         cut.FindAll("button.encounter-sim-open").Should().BeEmpty("the monsters changed since it was played");
     }
@@ -281,7 +281,7 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         Setup();
         var cut = Render();
 
-        cut.Find("select.encounter-environment").Change("desert");
+        cut.Do(() => cut.Find("select.encounter-environment").Change("desert"));
         Build(cut);
 
         cut.Find(".encounter-environment-used").TextContent.Should().Contain("Desert");
@@ -295,15 +295,15 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         var cut = Render();
         cut.Find("button.encounter-fill").TextContent.Trim().Should().Be("Fill for me");
 
-        cut.Find("select.encounter-environment").Change("forest");
-        cut.Find("select.encounter-theme").Change("wild");
+        cut.Do(() => cut.Find("select.encounter-environment").Change("forest"));
+        cut.Do(() => cut.Find("select.encounter-theme").Change("wild"));
         Build(cut);
         source.Calls.Should().HaveCount(1);
         MonsterNames(cut).Should().NotContain("Ogre");
 
         // Only the second build can produce an Ogre.
         source.Pool = [Mon("Ogre", 2, 450, 11, 59, "forest")];
-        cut.Find("button.encounter-fill").Click();
+        cut.Do(() => cut.Find("button.encounter-fill").Click());
 
         cut.WaitForAssertion(() =>
         {
@@ -322,10 +322,10 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         var cut = Render(add: (_, _, _) => Task.FromResult(true));
         Build(cut);
 
-        cut.Find("button.encounter-add-btn").Click();
+        cut.Do(() => cut.Find("button.encounter-add-btn").Click());
         cut.WaitForAssertion(() => cut.Find("button.encounter-add-btn").TextContent.Trim().Should().Be("Added"), TimeSpan.FromSeconds(10));
 
-        cut.Find("button.encounter-fill").Click();
+        cut.Do(() => cut.Find("button.encounter-fill").Click());
 
         cut.WaitForAssertion(() =>
         {
@@ -343,10 +343,10 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         var cut = Render(campaign);
         Build(cut);
 
-        cut.FindAll("button").Single(b => b.TextContent.Trim() == "Save to log").Click();
+        cut.Do(() => cut.FindAll("button").Single(b => b.TextContent.Trim() == "Save to log").Click());
         cut.WaitForAssertion(() => cut.Markup.Should().Contain("Saved to the log."), TimeSpan.FromSeconds(10));
 
-        cut.Find("button.encounter-fill").Click();
+        cut.Do(() => cut.Find("button.encounter-fill").Click());
 
         cut.WaitForAssertion(() =>
         {
@@ -361,15 +361,15 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
     {
         var (_, store) = Setup();
         var cut = Render();
-        cut.Find("select.encounter-environment").Change("forest");
+        cut.Do(() => cut.Find("select.encounter-environment").Change("forest"));
         Build(cut);
         store.Loads.Should().Be(0);
 
-        cut.FindAll(".encounter-monster-head").First().Click();
+        cut.Do(() => cut.FindAll(".encounter-monster-head").First().Click());
         cut.WaitForAssertion(() => cut.FindAll(".encounter-monster .entry-card-body").Should().ContainSingle(), TimeSpan.FromSeconds(10));
-        cut.FindAll(".encounter-monster-head").First().Click();
+        cut.Do(() => cut.FindAll(".encounter-monster-head").First().Click());
         cut.WaitForAssertion(() => cut.FindAll(".encounter-monster .entry-card").Should().BeEmpty(), TimeSpan.FromSeconds(10));
-        cut.FindAll(".encounter-monster-head").First().Click();
+        cut.Do(() => cut.FindAll(".encounter-monster-head").First().Click());
         cut.WaitForAssertion(() => cut.FindAll(".encounter-monster .entry-card-body").Should().ContainSingle(), TimeSpan.FromSeconds(10));
 
         store.Loads.Should().Be(1);
@@ -381,13 +381,13 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         var (_, store) = Setup();
         store.FailFirst = true;
         var cut = Render();
-        cut.Find("select.encounter-environment").Change("forest");
+        cut.Do(() => cut.Find("select.encounter-environment").Change("forest"));
         Build(cut);
 
-        cut.FindAll(".encounter-monster-head").First().Click();
+        cut.Do(() => cut.FindAll(".encounter-monster-head").First().Click());
         cut.WaitForAssertion(() => cut.Markup.Should().Contain("No stat block found"), TimeSpan.FromSeconds(10));
-        cut.FindAll(".encounter-monster-head").First().Click(); // close
-        cut.FindAll(".encounter-monster-head").First().Click(); // open again: loads again
+        cut.Do(() => cut.FindAll(".encounter-monster-head").First().Click()); // close
+        cut.Do(() => cut.FindAll(".encounter-monster-head").First().Click()); // open again: loads again
 
         cut.WaitForAssertion(() => cut.FindAll(".encounter-monster .entry-card-body").Should().ContainSingle(), TimeSpan.FromSeconds(10));
         store.Loads.Should().Be(2);
@@ -409,7 +409,7 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
     private static void PickByName(IRenderedComponent<EncounterPanel> cut, string name)
     {
         OpenPicker(cut);
-        cut.FindAll(".monster-option").Single(o => o.TextContent.StartsWith(name + " ·")).Click();
+        cut.Do(() => cut.FindAll(".monster-option").Single(o => o.TextContent.StartsWith(name + " ·")).Click());
     }
 
     private static string Count(IRenderedComponent<EncounterPanel> cut, int row = 0) =>
@@ -431,13 +431,13 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
             "Dire Wolf · CR 1 · XP 200 · AC 14 · HP 37",
             "Mummy · CR 3 · XP 700 · AC 11 · HP 58");
 
-        cut.Find("select.encounter-environment").Change("desert");
+        cut.Do(() => cut.Find("select.encounter-environment").Change("desert"));
         Options(cut).Select(o => o.Split(" ·")[0]).Should().Equal("Jackal", "Scorpion", "Mummy");
 
-        cut.Find("select.encounter-cr-min").Change("0.25");
+        cut.Do(() => cut.Find("select.encounter-cr-min").Change("0.25"));
         Options(cut).Select(o => o.Split(" ·")[0]).Should().Equal("Scorpion", "Mummy");
 
-        cut.Find("select.encounter-cr-max").Change("0.5");
+        cut.Do(() => cut.Find("select.encounter-cr-max").Change("0.5"));
         Options(cut).Select(o => o.Split(" ·")[0]).Should().Equal("Scorpion");
     }
 
@@ -457,10 +457,10 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         var cut = Render();
         OpenPicker(cut);
 
-        cut.Find("input.monster-picker-input").Input("wolf");
+        cut.Do(() => cut.Find("input.monster-picker-input").Input("wolf"));
 
         Options(cut).Select(o => o.Split(" ·")[0]).Should().Equal("Wolf", "Dire Wolf");
-        cut.Find("input.monster-picker-input").Input("zzz");
+        cut.Do(() => cut.Find("input.monster-picker-input").Input("zzz"));
         cut.Find(".monster-picker-empty").TextContent.Should().Contain("No monster matches");
     }
 
@@ -471,12 +471,12 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         var cut = Render();
         cut.Find("button.encounter-clear").HasAttribute("disabled").Should().BeTrue();
         cut.WaitForAssertion(() => cut.FindAll(".monster-option").Should().NotBeEmpty(), Wait);
-        cut.Find("select.encounter-environment").Change("desert");
+        cut.Do(() => cut.Find("select.encounter-environment").Change("desert"));
         PickByName(cut, "Jackal");
         PickByName(cut, "Mummy");
         cut.FindAll(".encounter-monster-line").Should().HaveCount(2);
 
-        cut.Find("button.encounter-clear").Click();
+        cut.Do(() => cut.Find("button.encounter-clear").Click());
 
         cut.FindAll(".encounter-monster-line").Should().BeEmpty();
         cut.Find(".encounter-empty").Should().NotBeNull();
@@ -502,7 +502,7 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         cut.Find(".encounter-monster-line").TextContent.Should().StartWith("Goblin");
         cut.FindAll(".monster-option").Should().HaveCount(6, "the list stays open after a pick");
 
-        cut.Find("input.monster-picker-input").Input("wolf");
+        cut.Do(() => cut.Find("input.monster-picker-input").Input("wolf"));
         cut.FindAll(".monster-option").Should().HaveCount(2);
         cut.Find("input.monster-picker-input").KeyDown(new KeyboardEventArgs { Key = "Escape" });
         cut.FindAll(".monster-option").Should().HaveCount(6, "Esc clears the filter");
@@ -522,15 +522,15 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         cut.Find(".encounter-thresholds").TextContent.Should().Contain("Easy 2000").And.Contain("Medium 3000").And.Contain("Hard 4400");
         cut.Find("button.enc-count-down").HasAttribute("disabled").Should().BeTrue("the count stops at 1; the cross removes");
 
-        cut.Find("input.enc-count-input").Change("3");
+        cut.Do(() => cut.Find("input.enc-count-input").Change("3"));
         cut.Find(".encounter-rating-line").TextContent.Should().Contain("Easy").And.Contain("Total XP 2100");
         cut.Find(".encounter-room").TextContent.Should().Be("+900 XP to Medium");
         cut.Find(".enc-xp").TextContent.Should().Be("2100 XP");
 
-        cut.Find("button.enc-count-up").Click();
+        cut.Do(() => cut.Find("button.enc-count-up").Click());
         Count(cut).Should().Be("4");
-        cut.Find("button.enc-count-down").Click();
-        cut.Find("button.enc-count-down").Click();
+        cut.Do(() => cut.Find("button.enc-count-down").Click());
+        cut.Do(() => cut.Find("button.enc-count-down").Click());
         Count(cut).Should().Be("2");
         cut.Find(".encounter-room").TextContent.Should().Be("+1600 XP to Medium");
 
@@ -539,9 +539,9 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         PickByName(cut, "Mummy");
         Count(cut).Should().Be("3", "picking a monster already in the list adds one");
 
-        cut.FindAll("button.enc-remove")[0].Click();
+        cut.Do(() => cut.FindAll("button.enc-remove")[0].Click());
         cut.FindAll(".encounter-monster").Should().ContainSingle();
-        cut.FindAll("button.enc-remove")[0].Click();
+        cut.Do(() => cut.FindAll("button.enc-remove")[0].Click());
         cut.Find(".encounter-empty");
         cut.FindAll(".encounter-rating").Should().BeEmpty();
     }
@@ -558,7 +558,7 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         var cut = Render();
         PickByName(cut, "Goblin");
 
-        cut.Find("input.enc-count-input").Change(typed);
+        cut.Do(() => cut.Find("input.enc-count-input").Change(typed));
 
         Count(cut).Should().Be(expected);
     }
@@ -571,9 +571,9 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         Build(cut);
         var before = cut.FindAll(".encounter-monster").Count;
 
-        cut.FindAll("button.enc-count-up")[0].Click();
+        cut.Do(() => cut.FindAll("button.enc-count-up")[0].Click());
         cut.Find(".encounter-rating").TextContent.Should().Contain("Total XP");
-        cut.FindAll("button.enc-remove")[0].Click();
+        cut.Do(() => cut.FindAll("button.enc-remove")[0].Click());
 
         cut.FindAll(".encounter-monster").Count.Should().Be(before - 1);
     }
@@ -600,7 +600,7 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         var cut = Render();
         PickByName(cut, "Mummy");
 
-        cut.Find("button.enc-comment").Click();
+        cut.Do(() => cut.Find("button.enc-comment").Click());
 
         cut.WaitForAssertion(() => cut.Find(".enc-comment-text").TextContent.Should().Be("The mummy's rot is rough on a level 5 party."), Wait);
         Chat.Calls.Should().Be(1);
@@ -619,9 +619,9 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
             """;
         var cut = Render();
         PickByName(cut, "Mummy");
-        cut.Find("input.enc-request").Input("make it harder");
+        cut.Do(() => cut.Find("input.enc-request").Input("make it harder"));
 
-        cut.Find("button.enc-suggest").Click();
+        cut.Do(() => cut.Find("button.enc-suggest").Click());
 
         cut.WaitForAssertion(() => cut.FindAll(".enc-proposal").Should().HaveCount(2), Wait);
         var first = cut.FindAll(".enc-proposal")[0];
@@ -630,7 +630,7 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
             .And.Contain("Medium · Adjusted XP 3500");
         cut.FindAll(".enc-proposal")[1].TextContent.Should().Contain("+6 Wolf").And.NotContain("Imaginary");
 
-        cut.FindAll("button.enc-apply")[0].Click();
+        cut.Do(() => cut.FindAll("button.enc-apply")[0].Click());
 
         cut.Find(".encounter-rating-line").TextContent.Should().Contain("Medium").And.Contain("Adjusted XP 3500");
         cut.FindAll(".enc-proposal").Should().BeEmpty("the list changed, so the old proposals are gone");
@@ -643,9 +643,9 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         Chat.Answer = """{"proposals":[{"title":"Heavier","note":"More mummies.","changes":[{"op":"add","monster":"Mummy","count":1}]}]}""";
         var cut = Render();
         PickByName(cut, "Mummy");
-        cut.Find("select.enc-aim-select").Change(Difficulty.Hard.ToString());
+        cut.Do(() => cut.Find("select.enc-aim-select").Change(Difficulty.Hard.ToString()));
 
-        cut.Find("button.enc-suggest").Click();
+        cut.Do(() => cut.Find("button.enc-suggest").Click());
 
         cut.WaitForAssertion(() => cut.Find(".enc-proposal").TextContent.Should().Contain("counts set by the app to reach Hard"), Wait);
         cut.Find("select.encounter-target").GetAttribute("value").Should().Be(Difficulty.Medium.ToString(), "the Target select is untouched");
@@ -659,7 +659,7 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         Chat.Gate = new TaskCompletionSource();
         var cut = Render();
         PickByName(cut, "Mummy");
-        cut.Find("button.enc-suggest").Click();
+        cut.Do(() => cut.Find("button.enc-suggest").Click());
         cut.WaitForAssertion(() => Chat.Calls.Should().Be(1), Wait);
 
         PickByName(cut, "Wolf");
@@ -817,7 +817,7 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
             .Add(c => c.UserId, OwnerId).Add(c => c.PartyLevels, []).Add(c => c.PartyEntries, [])
             .Add(c => c.Edition, DndVersion.Edition2024));
 
-        cut.Find("button.encounter-fill").Click();
+        cut.Do(() => cut.Find("button.encounter-fill").Click());
 
         cut.WaitForAssertion(() => cut.Find("p.error").TextContent.Should().Be("Pick at least one hero."), Wait);
     }
@@ -847,9 +847,9 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         var cut = Render();
         PickByName(cut, "Mummy");
         cut.WaitForAssertion(() => cut.Find("button.encounter-simulate"), Wait);
-        cut.Find("button.encounter-simulate").Click();
+        cut.Do(() => cut.Find("button.encounter-simulate").Click());
 
-        cut.Find("button.encounter-sim-open").Click();
+        cut.Do(() => cut.Find("button.encounter-sim-open").Click());
 
         cut.WaitForAssertion(() => _ctx.JSInterop.VerifyFocusAsyncInvoke(), Wait);
     }
@@ -862,7 +862,7 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         var cut = Render();
         PickByName(cut, "Mummy");
 
-        cut.Find("button.enc-suggest").Click();
+        cut.Do(() => cut.Find("button.enc-suggest").Click());
 
         cut.WaitForAssertion(() => cut.Find(".enc-advisor-error").TextContent.Should().Be(EncounterAdvisor.Unreadable), Wait);
         cut.FindAll(".enc-proposal").Should().BeEmpty();

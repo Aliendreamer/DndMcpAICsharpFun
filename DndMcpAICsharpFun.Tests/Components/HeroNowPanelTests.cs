@@ -94,7 +94,7 @@ public sealed class HeroNowPanelTests : IAsyncDisposable
     {
         var (cut, model) = await RenderAsync();
 
-        cut.Find("input[aria-label='Amount']").Change("8");
+        cut.Do(() => cut.Find("input[aria-label='Amount']").Change("8"));
         await Button(cut, button).ClickAsync(new());
 
         HeroStep expected = button switch
@@ -187,7 +187,7 @@ public sealed class HeroNowPanelTests : IAsyncDisposable
         var (cut, _) = await RenderAsync();
         _source.Step = Task.FromResult(new HeroStepResult(null, StepRefusal.InFight));
         _source.Nows[HeroId] = Task.FromResult<HeroNowRead?>(new HeroNowRead(Full(), true, CampaignId));
-        cut.Find("input[aria-label='Amount']").Change("2");
+        cut.Do(() => cut.Find("input[aria-label='Amount']").Change("2"));
 
         await Button(cut, "Damage").ClickAsync(new());
 

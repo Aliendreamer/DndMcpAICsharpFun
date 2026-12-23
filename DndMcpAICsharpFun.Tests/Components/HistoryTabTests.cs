@@ -75,7 +75,7 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
         [.. cut.FindAll(".history-card .history-head strong").Select(t => t.TextContent.Trim())];
 
     private static void Click(IRenderedComponent<HistoryTab> cut, string selector, string text) =>
-        cut.FindAll(selector).Single(b => b.TextContent.Trim() == text).Click();
+        cut.Do(() => cut.FindAll(selector).Single(b => b.TextContent.Trim() == text).Click());
 
     // The form opens only after the page has asked the browser for its date, so it may not be there right after the click.
     private static void OpenAddForm(IRenderedComponent<HistoryTab> cut)
@@ -95,8 +95,8 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
         OpenAddForm(cut);
         cut.Find(".add-history-form input[type=date]").GetAttribute("value").Should()
             .Be(DateOnly.FromDateTime(DateTime.Now).ToString("yyyy-MM-dd"));
-        cut.Find(".add-history-form input[placeholder=Title]").Input("Session one");
-        cut.Find(".add-history-form textarea").Input("The party met.");
+        cut.Do(() => cut.Find(".add-history-form input[placeholder=Title]").Input("Session one"));
+        cut.Do(() => cut.Find(".add-history-form textarea").Input("The party met."));
         Click(cut, ".add-history-form button", "Save");
 
         cut.WaitForAssertion(() => Titles(cut).Should().Equal("Session one", "Old"), TimeSpan.FromSeconds(10));
@@ -142,7 +142,7 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
         var cut = Render(c, OwnerId, canWrite: true);
 
         OpenAddForm(cut);
-        cut.Find(".history-card button.note-edit").Click();
+        cut.Do(() => cut.Find(".history-card button.note-edit").Click());
 
         cut.FindAll(".session-select").Should().BeEmpty();
     }
@@ -159,13 +159,13 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
         OpenAddForm(cut);
         Options(cut).Should().Equal(SessionText.None, "Session 2", "1 · Before");
         Picked(cut).Should().Be($"{open}");
-        cut.Find(".add-history-form input[placeholder=Title]").Input("Linked");
+        cut.Do(() => cut.Find(".add-history-form input[placeholder=Title]").Input("Linked"));
         Click(cut, ".add-history-form button", "Save");
         cut.WaitForAssertion(() => Titles(cut).Should().Equal("Linked"), TimeSpan.FromSeconds(10));
 
         OpenAddForm(cut);
-        cut.Find(".session-select select").Change("");
-        cut.Find(".add-history-form input[placeholder=Title]").Input("Loose");
+        cut.Do(() => cut.Find(".session-select select").Change(""));
+        cut.Do(() => cut.Find(".add-history-form input[placeholder=Title]").Input("Loose"));
         Click(cut, ".add-history-form button", "Save");
         cut.WaitForAssertion(() => Titles(cut).Should().HaveCount(2), TimeSpan.FromSeconds(10));
 
@@ -184,11 +184,11 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = Render(c, OwnerId, canWrite: true);
 
-        cut.Find(".history-card button.note-edit").Click();
+        cut.Do(() => cut.Find(".history-card button.note-edit").Click());
         cut.WaitForAssertion(() => Options(cut).Should().HaveCount(22).And.EndWith("1 · Long ago"), TimeSpan.FromSeconds(10));
         Picked(cut).Should().Be($"{old}");
-        cut.Find(".session-select select").Change("");
-        cut.Find(".history-card input[placeholder=Title]").Input("Changed");
+        cut.Do(() => cut.Find(".session-select select").Change(""));
+        cut.Do(() => cut.Find(".history-card input[placeholder=Title]").Input("Changed"));
         Click(cut, ".history-card button", "Save");
 
         cut.WaitForAssertion(() => Titles(cut).Should().Equal("Changed"), TimeSpan.FromSeconds(10));
@@ -203,8 +203,8 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = Render(c, OwnerId, canWrite: true);
         OpenAddForm(cut);
-        cut.Find(".session-select select").Change($"{past}");
-        cut.Find(".add-history-form input[placeholder=Title]").Input("Kept");
+        cut.Do(() => cut.Find(".session-select select").Change($"{past}"));
+        cut.Do(() => cut.Find(".add-history-form input[placeholder=Title]").Input("Kept"));
         await Sessions().DeleteAsync(c, past, Xunit.TestContext.Current.CancellationToken);
 
         Click(cut, ".add-history-form button", "Save");
@@ -223,7 +223,7 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
         var cut = Render(c, OwnerId, canWrite: true);
 
         OpenAddForm(cut);
-        cut.Find(".history-card button.note-edit").Click();
+        cut.Do(() => cut.Find(".history-card button.note-edit").Click());
 
         cut.FindAll("textarea").Select(t => t.GetAttribute("maxlength")).Should()
             .Equal($"{HistoryRepository.BodyMax}", $"{HistoryRepository.BodyMax}");
@@ -286,7 +286,7 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = Render(c, OwnerId, canWrite: true);
 
-        cut.Find("button.note-del").Click();
+        cut.Do(() => cut.Find("button.note-del").Click());
         cut.Markup.Should().Contain(CampaignDetailModel.DeleteHistoryConfirmText);
         Titles(cut).Should().Equal("Doomed");
 
@@ -303,8 +303,8 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = Render(c, OwnerId, canWrite: true);
         OpenAddForm(cut);
-        cut.Find(".add-history-form input[placeholder=Title]").Input("Half written");
-        cut.Find(".add-history-form textarea").Input("still typing");
+        cut.Do(() => cut.Find(".add-history-form input[placeholder=Title]").Input("Half written"));
+        cut.Do(() => cut.Find(".add-history-form textarea").Input("still typing"));
 
         await SeedAsync(c, "From the other DM", new DateOnly(2024, 6, 1));
         await cut.InvokeAsync(() => cut.Instance.ReloadFromLiveAsync());
@@ -321,8 +321,8 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
         await SeedAsync(c, "Mine", new DateOnly(2024, 5, 1));
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = Render(c, OwnerId, canWrite: true);
-        cut.Find("button.note-edit").Click();
-        cut.Find(".history-card input[placeholder=Title]").Input("Mine, edited");
+        cut.Do(() => cut.Find("button.note-edit").Click());
+        cut.Do(() => cut.Find(".history-card input[placeholder=Title]").Input("Mine, edited"));
 
         await SeedAsync(c, "Other", new DateOnly(2024, 6, 1));
         await cut.InvokeAsync(() => cut.Instance.ReloadFromLiveAsync());
@@ -353,7 +353,7 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
         var id = await SeedAsync(c, "Gone soon", new DateOnly(2024, 5, 1));
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = Render(c, OwnerId, canWrite: true);
-        cut.Find("button.note-edit").Click();
+        cut.Do(() => cut.Find("button.note-edit").Click());
         (await Repo().DeleteAsync(id, c)).Should().BeTrue();
 
         await cut.InvokeAsync(() => cut.Instance.ReloadFromLiveAsync());
@@ -376,7 +376,7 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = Render(c, OwnerId, canWrite: true);
         OpenAddForm(cut);
-        cut.Find(".add-history-form input[placeholder=Title]").Input("Once");
+        cut.Do(() => cut.Find(".add-history-form input[placeholder=Title]").Input("Once"));
 
         var gate = _db.Hold();
         Click(cut, ".add-history-form button", "Save");
@@ -395,7 +395,7 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
         await SeedAsync(c, "Doomed", new DateOnly(2024, 5, 1));
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = Render(c, OwnerId, canWrite: true);
-        cut.Find("button.note-del").Click();
+        cut.Do(() => cut.Find("button.note-del").Click());
 
         var gate = _db.Hold();
         var before = _db.Calls;
@@ -420,7 +420,7 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
         using var user = pg.Session.RunAsUser(OwnerId, readOnly: true);
         var cut = Render(c, OwnerId, canWrite: true);
         OpenAddForm(cut);
-        cut.Find(".add-history-form input[placeholder=Title]").Input("Typed");
+        cut.Do(() => cut.Find(".add-history-form input[placeholder=Title]").Input("Typed"));
 
         Click(cut, ".add-history-form button", "Save");
 
@@ -436,11 +436,11 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = Render(c, OwnerId, canWrite: true);
         OpenAddForm(cut);
-        cut.Find(".add-history-form textarea").Input("The party met.");
+        cut.Do(() => cut.Find(".add-history-form textarea").Input("The party met."));
 
         Click(cut, ".add-history-form button", "Save");
         cut.WaitForAssertion(() => cut.Find("p.error[role=alert]").TextContent.Should().Be(HistoryRepository.Validate("", "x")), TimeSpan.FromSeconds(10));
-        cut.Find(".add-history-form input[placeholder=Title]").Input("Named");
+        cut.Do(() => cut.Find(".add-history-form input[placeholder=Title]").Input("Named"));
         Click(cut, ".add-history-form button", "Save");
 
         cut.WaitForAssertion(() => cut.FindAll(".add-history-form").Should().BeEmpty(), TimeSpan.FromSeconds(10));
@@ -491,7 +491,7 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
         var id = await SeedAsync(c, "Gone soon", new DateOnly(2024, 5, 1));
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = Render(c, OwnerId, canWrite: true);
-        cut.Find("button.note-edit").Click();
+        cut.Do(() => cut.Find("button.note-edit").Click());
         (await Repo().DeleteAsync(id, c)).Should().BeTrue();
         await cut.InvokeAsync(() => cut.Instance.ReloadFromLiveAsync());
 
@@ -524,11 +524,11 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
         var cut = Render(c, OwnerId, canWrite: true);
 
         OpenAddForm(cut);
-        cut.Find(".history-card button.note-edit").Click();
+        cut.Do(() => cut.Find(".history-card button.note-edit").Click());
 
         cut.FindAll("input, textarea, select").Should().HaveCount(6)
             .And.OnlyContain(f => !string.IsNullOrEmpty(f.GetAttribute("aria-label")));
-        cut.Find(".history-card button.btn--ghost").Click(); // leave the edit: the icon buttons come back
+        cut.Do(() => cut.Find(".history-card button.btn--ghost").Click()); // leave the edit: the icon buttons come back
         cut.FindAll("button.note-edit, button.note-del").Should().HaveCount(2)
             .And.OnlyContain(b => !string.IsNullOrEmpty(b.GetAttribute("aria-label")));
     }
