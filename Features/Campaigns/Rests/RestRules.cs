@@ -41,11 +41,11 @@ public static class RestRules
         return needsHp && now.CurrentHp <= 0 ? RestRefusal.NoHitPoints : RestRefusal.None;
     }
 
-    /// <summary>How many spent Hit Dice a long rest gives back, all sizes together.</summary>
     /// <summary>What a rolled Hit Die adds. A Constitution score of 0 is one nobody filled in.</summary>
     public static int HitDieModifier(CharacterSheet sheet) =>
         sheet.Constitution > 0 ? CharacterSheet.Modifier(sheet.Constitution) : 0;
 
+    /// <summary>How many spent Hit Dice a long rest gives back, all sizes together.</summary>
     public static int HitDiceBack(
         CharacterSheet sheet, HeroState state, IReadOnlyDictionary<string, int?> hitDie, DndVersion edition)
     {
