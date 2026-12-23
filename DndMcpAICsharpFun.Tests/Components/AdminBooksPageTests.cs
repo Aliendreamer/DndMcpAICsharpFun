@@ -128,7 +128,7 @@ public sealed class AdminBooksPageTests : IDisposable
     {
         var cut = Render(Book(1, "PHB"));
         cut.FindAll("button").Single(b => b.TextContent.Trim() == "Register book").Click();
-        _ctx.JSInterop.VerifyFocusAsyncInvoke();
+        cut.WaitForAssertion(() => _ctx.JSInterop.VerifyFocusAsyncInvoke());
 
         cut.Find(".spell-dialog").KeyDown(new KeyboardEventArgs { Key = "Escape" });
 

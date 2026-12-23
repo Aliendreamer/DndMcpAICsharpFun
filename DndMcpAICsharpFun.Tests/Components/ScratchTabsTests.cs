@@ -54,7 +54,7 @@ public sealed class ScratchTabsTests : IDisposable
 
         cut.Find("[role=tablist]").KeyDown(new KeyboardEventArgs { Key = "ArrowRight" });
 
-        _ctx.JSInterop.VerifyFocusAsyncInvoke();
+        cut.WaitForAssertion(() => _ctx.JSInterop.VerifyFocusAsyncInvoke());
     }
 
     [Fact]

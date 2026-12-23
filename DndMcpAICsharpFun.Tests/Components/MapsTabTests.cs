@@ -693,6 +693,7 @@ public sealed class MapsTabTests(PostgresFixture pg) : IAsyncLifetime
         cut.Find("[role=dialog]").KeyDown("Escape");
 
         cut.FindAll("[role=dialog]").Should().BeEmpty();
+        cut.WaitForAssertion(() => _ctx.JSInterop.VerifyFocusAsyncInvoke(calledTimes: 2));
         var focused = _ctx.JSInterop.VerifyFocusAsyncInvoke(calledTimes: 2);
         focused[1].Arguments[0].Should().BeOfType<ElementReference>().Which.Id.Should().Be(reference);
     }

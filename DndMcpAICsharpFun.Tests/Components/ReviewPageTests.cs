@@ -170,11 +170,12 @@ public sealed class ReviewPageTests : IDisposable
     public async Task The_full_size_page_takes_the_focus_and_closes_on_escape()
     {
         var cut = await RenderAsync();
-        cut.Find(".review-image-wrap").Click();
-        _ctx.JSInterop.VerifyFocusAsyncInvoke();
+        await cut.InvokeAsync(() => cut.Find(".review-image-wrap").Click());
+        // the focus moves after the draw, which can still be going on
+        cut.WaitForAssertion(() => _ctx.JSInterop.VerifyFocusAsyncInvoke());
 
-        cut.Find(".review-zoom").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        await cut.InvokeAsync(() => cut.Find(".review-zoom").KeyDown(new KeyboardEventArgs { Key = "Escape" }));
 
-        cut.FindAll(".review-zoom").Should().BeEmpty();
+        cut.WaitForAssertion(() => cut.FindAll(".review-zoom").Should().BeEmpty());
     }
 }

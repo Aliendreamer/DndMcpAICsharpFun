@@ -851,7 +851,7 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
 
         cut.Find("button.encounter-sim-open").Click();
 
-        _ctx.JSInterop.VerifyFocusAsyncInvoke();
+        cut.WaitForAssertion(() => _ctx.JSInterop.VerifyFocusAsyncInvoke(), Wait);
     }
 
     [Fact]

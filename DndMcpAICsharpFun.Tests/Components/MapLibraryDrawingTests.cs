@@ -143,7 +143,7 @@ public sealed partial class MapLibraryPageTests
         cut.Find("[role=dialog]").KeyDown("Escape");
 
         cut.FindAll("[role=dialog]").Should().BeEmpty();
-        _ctx.JSInterop.VerifyFocusAsyncInvoke(calledTimes: 2);
+        cut.WaitForAssertion(() => _ctx.JSInterop.VerifyFocusAsyncInvoke(calledTimes: 2));
     }
 
     [Fact]
