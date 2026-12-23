@@ -319,5 +319,8 @@ discussing); (3) experience points are added too; (4) fights on the Game table k
 write as event in the history of the campaign"). Not started, no spec yet. Found 2026-12-23: today nobody edits another player's hero
 (`CampaignPermissions`, table Heroes: own heroes, and a Co-DM the Owner's); `hero-current-state` lets Owner and Co-DMs change hit points,
 slots, Hit Dice and exhaustion of every hero in the campaign, but writes no event; items are on the sheet, so they need a new right.
-The history holds only entries the DM writes, so an automatic event (who, which hero, what, before and after) is new. Open: only health
-and items or the whole sheet; every DM change an event or only corrections. Used by 50 when a pasted story got something wrong.
+The history holds only entries the DM writes, so an automatic event (who, which hero, what, before and after) is new.
+OWNER 2026-12-23: the DM may correct the WHOLE sheet ("all, as errors happen"); an event is written only for a manual correction, and
+corrections are possible only outside a session (read as: while the campaign has no open session). Damage, healing and spending during
+play are not corrections and write no event. To settle in the spec: a session someone forgot to end blocks corrections, so the page
+must say so and offer to end it. Used by 50 when a pasted story got something wrong.
