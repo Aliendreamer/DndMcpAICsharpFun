@@ -330,3 +330,10 @@ use": nobody checked it on a real phone (touch targets, typing with the keyboard
 2026-12-23: ALL pages, "it is just being responsive"; 25 (the separate mobile app) is a completely different story and stays as it is.
 Not part of this: the dev setup's sign-in address is `http://localhost:8180`, which only works on the same computer; a deployed app has
 a real address, so that belongs to the production setup.
+53. WHO IS ONLINE, AND "NOT PARTICIPATING" (owner, 2026-12-23: "show icons for the people online in teh session and add not
+participating status so if you ae such you dont get exp items ect"). Not started, discuss before a spec. Two parts: (a) icons of the
+people who are online in the session; (b) a "not participating" status: whoever has it gets no experience, items and the like from that
+session. Found: the live hub knows when a page connects and disconnects, but the app keeps no list of who is online and a session keeps
+no list of who took part. The app gives out no experience or treasure yet, so (b) works together with 50 (treasure and experience from a
+session) and should also be asked by 47 (a party rest) and the fight's "+ Party". Open: who sets the status (the player, the DM or both),
+whether it is per session, and whether being offline sets it by itself.
