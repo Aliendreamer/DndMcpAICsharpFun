@@ -688,11 +688,11 @@ public sealed class MapsTabTests(PostgresFixture pg) : IAsyncLifetime
         var reference = thumb.GetAttribute("blazor:elementreference");
         reference.Should().NotBeNullOrEmpty();
         thumb.Click();
-        cut.Find(".map-dialog img").GetAttribute("src").Should().EndWith("/image?size=full");
+        cut.WaitForAssertion(() => cut.Find(".map-dialog img").GetAttribute("src").Should().EndWith("/image?size=full"));
 
         cut.Find("[role=dialog]").KeyDown("Escape");
 
-        cut.FindAll("[role=dialog]").Should().BeEmpty();
+        cut.WaitForAssertion(() => cut.FindAll("[role=dialog]").Should().BeEmpty());
         cut.WaitForAssertion(() => _ctx.JSInterop.VerifyFocusAsyncInvoke(calledTimes: 2));
         var focused = _ctx.JSInterop.VerifyFocusAsyncInvoke(calledTimes: 2);
         focused[1].Arguments[0].Should().BeOfType<ElementReference>().Which.Id.Should().Be(reference);
