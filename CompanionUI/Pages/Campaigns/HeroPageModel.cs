@@ -172,6 +172,7 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             log.LogWarning(ex, "Hero page: reading the current state of hero {HeroId} failed", heroId);
+            read = null; // half a read would offer rests from the wrong list
             failed = true;
         }
         if (open != _opens || !_nowReads.Accept(ticket)) return;
@@ -184,6 +185,12 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
         Now = read;
         _unfed = unfed;
         NowFailed = failed;
+        // A fight ends what was about a rest: the form and its choices are not current afterwards.
+        if (read?.InFight == true)
+        {
+            RestForm = null;
+            RestDone = null;
+        }
         // An open rest (started here, or called by the DM) stands in for the start form and the last rest's line.
         if (read?.Rest?.Open is not null)
         {
@@ -274,7 +281,9 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
     public Task TakeLongRestAsync()
     {
         if (!CanTakeLongRest) return Task.CompletedTask;
-        var options = new LongRestOptions(!AsksAboutFood || AteAndDrank, ChoosesDice ? DiceChoice : null);
+        // The dice shown are sent: a class lookup that fails at the press then refuses the rest, not the dice alone.
+        var options = new LongRestOptions(
+            !AsksAboutFood || AteAndDrank, ChoosesDice ? DiceChoice : LongRead!.LongPreview.HitDice);
         var stamp = LongRead!.StateStamp;
         return RunRestAsync(id => source.LongRestAsync(id, options, stamp, CancellationToken.None), RestKind.Long);
     }

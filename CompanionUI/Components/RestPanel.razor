@@ -18,6 +18,10 @@
                 {
                     <span class="muted">@RestTexts.LastLongRest(last)</span>
                 }
+                @if (rest.Open is not null)
+                {
+                    <span class="muted">@RestTexts.ShortClosedByLongText</span>
+                }
                 @if (longRest.LongRefusal != RestRefusal.None)
                 {
                     <p>@RestTexts.Refusal(longRest.LongRefusal)</p>
@@ -64,7 +68,7 @@
                 }
                 <div class="rest-row">
                     <button type="button" class="btn" disabled="@busy" @onclick="Model.CloseRestForm">@RestTexts.CancelText</button>
-                    <button type="button" class="btn" disabled="@(busy || !Model.CanTakeLongRest)"
+                    <button type="button" class="btn btn--primary" disabled="@(busy || !Model.CanTakeLongRest)"
                             @onclick="() => RunAsync(Model.TakeLongRestAsync)">@RestTexts.TakeLongText</button>
                 </div>
             }
@@ -122,7 +126,7 @@
                     <div class="rest-row">
                         <button type="button" class="btn" disabled="@busy"
                                 @onclick="() => RunAsync(Model.CancelShortRestAsync)">@RestTexts.CancelRestText</button>
-                        <button type="button" class="btn" disabled="@(busy || refused)"
+                        <button type="button" class="btn btn--primary" disabled="@(busy || refused)"
                                 @onclick="() => RunAsync(Model.FinishShortRestAsync)">@RestTexts.FinishText</button>
                     </div>
                 }
@@ -130,7 +134,7 @@
                 {
                     <div class="rest-row">
                         <button type="button" class="btn" disabled="@busy" @onclick="Model.CloseRestForm">@RestTexts.CancelText</button>
-                        <button type="button" class="btn" disabled="@(busy || refused)"
+                        <button type="button" class="btn btn--primary" disabled="@(busy || refused)"
                                 @onclick="() => RunAsync(Model.StartShortRestAsync)">@RestTexts.StartShortText</button>
                     </div>
                 }

@@ -137,7 +137,7 @@ public sealed class RestPanelTests : IAsyncDisposable
         Press(cut, "Long rest");
 
         cut.WaitForAssertion(() => Lines(cut).Should().Equal("+23 HP"));
-        Box(cut).Should().Contain("Choose 4 in all").And.Contain("3 of 3 d10").And.Contain("1 of 3 d6");
+        Box(cut).Should().Contain("Choose which 4 Hit Dice come back").And.Contain("3 of 3 d10").And.Contain("1 of 3 d6");
         Locked(cut, "Take the long rest").Should().BeFalse();
 
         cut.Do(() => cut.Find(".rest-box button[aria-label='One d10 Hit Die less']").Click());
@@ -146,6 +146,50 @@ public sealed class RestPanelTests : IAsyncDisposable
         Lines(cut).Should().Equal("+23 HP");
         cut.Find(".rest-box button[aria-label='One d10 Hit Die more']").HasAttribute("disabled").Should().BeFalse();
         cut.Find(".rest-box button[aria-label='One d6 Hit Die more']").HasAttribute("disabled").Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task One_die_to_choose_is_asked_in_the_singular()
+    {
+        var rest = RestData.Rest(RestData.Gains(dice: new() { [10] = 1 }), diceBack: 1);
+        var (cut, _) = await RenderAsync(RestData.Read(
+            rest, RestData.Hero(dice: [new HitDiceLeft(10, 4, 5), new HitDiceLeft(6, 2, 3)])));
+
+        Press(cut, "Long rest");
+
+        cut.WaitForAssertion(() => Box(cut).Should().Contain("Choose which Hit Die comes back"));
+    }
+
+    [Fact]
+    public async Task The_long_form_says_an_open_short_rest_will_be_closed()
+    {
+        const string line = "A short rest is open. A long rest closes it.";
+        var (cut, _) = await RenderAsync();
+        Press(cut, "Long rest");
+        Box(cut).Should().NotContain(line);
+
+        var (open, _) = await RenderAsync(RestData.Read(RestData.Rest(open: RestData.Open())));
+        Press(open, "Long rest");
+
+        open.WaitForAssertion(() => open.Find(".rest-box .muted").TextContent.Should().Be(line));
+    }
+
+    [Fact]
+    public async Task The_buttons_that_complete_a_rest_are_the_gold_ones()
+    {
+        static string[] Gold(IRenderedComponent<HeroNowPanel> cut) =>
+            [.. cut.FindAll(".rest-box button.btn--primary").Select(b => b.TextContent.Trim())];
+
+        var (cut, _) = await RenderAsync();
+        Gold(cut).Should().BeEmpty();
+        Press(cut, "Long rest");
+        cut.WaitForAssertion(() => Gold(cut).Should().Equal("Take the long rest"));
+        Press(cut, "Cancel");
+        Press(cut, "Short rest");
+        cut.WaitForAssertion(() => Gold(cut).Should().Equal("Start the short rest"));
+
+        var (open, _) = await RenderAsync(RestData.Read(RestData.Rest(open: RestData.Open())));
+        Gold(open).Should().Equal("Finish rest");
     }
 
     [Fact]

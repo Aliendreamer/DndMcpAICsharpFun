@@ -104,7 +104,7 @@ public sealed class HeroPageModelRestTests
         await model.TakeLongRestAsync();
 
         _source.LongRests.Should().ContainSingle().Which.Stamp.Should().Be(RestData.Stamp);
-        _source.LongRests[0].Options.HitDice.Should().BeNull();
+        _source.LongRests[0].Options.HitDice.Should().BeEmpty();
         model.RestForm.Should().BeNull();
         model.RestDone.Should().Be("Long rest taken: +23 HP, 1 warlock slot.");
     }
@@ -335,6 +335,54 @@ public sealed class HeroPageModelRestTests
 
         model.RestAction.Message.Should().Be("No Hit Die of that size is left.");
         model.RestAction.Failed.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task The_previewed_dice_are_sent_and_a_mismatch_says_they_changed()
+    {
+        var dice = new Dictionary<int, int> { [10] = 1 };
+        var model = await OpenedAsync(RestData.Read(RestData.Rest(RestData.Gains(dice: dice), diceBack: 1)));
+        model.OpenLongForm();
+        _source.Rested = Task.FromResult(new RestResult(null, RestRefusal.WrongDice));
+
+        await model.TakeLongRestAsync();
+
+        _source.LongRests.Single().Options.HitDice.Should().BeEquivalentTo(dice);
+        model.RestAction.Message.Should().Be("The Hit Dice changed meanwhile. Look again.");
+    }
+
+    [Fact]
+    public async Task A_failed_read_of_the_rest_without_food_hides_the_state_and_its_rests()
+    {
+        _source.Rest = _ => throw new InvalidOperationException("down");
+
+        var model = await OpenedAsync(RestData.Read(now: RestData.Hero(exhaustion: 2)));
+
+        model.NowFailed.Should().BeTrue();
+        model.Now.Should().BeNull();
+        model.CanRest.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_fight_drops_the_open_form_and_the_line_of_the_last_rest()
+    {
+        var model = await OpenedAsync();
+        model.OpenLongForm();
+        Answer(RestData.Read(inFight: true));
+        await model.OnLiveAsync(Combat);
+        Answer(RestData.Read());
+        await model.OnLiveAsync(Combat);
+
+        model.RestForm.Should().BeNull();
+
+        _source.Rested = Task.FromResult(new RestResult(null, RestRefusal.None, Gains: RestData.Gains(hp: 9)));
+        model.OpenLongForm();
+        await model.TakeLongRestAsync();
+        model.RestDone.Should().NotBeNull();
+        Answer(RestData.Read(inFight: true));
+        await model.OnLiveAsync(Combat);
+
+        model.RestDone.Should().BeNull();
     }
 
     [Fact]
