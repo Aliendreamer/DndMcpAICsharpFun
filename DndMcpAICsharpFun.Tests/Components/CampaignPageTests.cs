@@ -52,11 +52,13 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
     private FightHarness? _fight;
 
     private GatedDbFactory _db = null!; // what the campaign pages read and write through
+    private GatedDbFactory _sessionDb = null!; // the sessions alone, to hold back or break them
 
     public async ValueTask InitializeAsync()
     {
         await pg.ResetAsync();
         _db = new GatedDbFactory(new TestDb(pg));
+        _sessionDb = new GatedDbFactory(new TestDb(pg));
     }
 
     public async ValueTask DisposeAsync()
@@ -84,7 +86,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(heroes);
         _ctx.Services.AddSingleton(new NoteRepository(db, TimeProvider.System));
         _ctx.Services.AddSingleton(new HistoryRepository(db, TimeProvider.System, _live));
-        _ctx.Services.AddSingleton(new SessionRepository(db, TimeProvider.System, pg.Gate, _live));
+        _ctx.Services.AddSingleton(new SessionRepository(_sessionDb, TimeProvider.System, pg.Gate, _live));
         _ctx.Services.AddSingleton(new SessionJournal(db, pg.Gate));
         _ctx.Services.AddSingleton(pg.Gate);
         _ctx.Services.AddSingleton(new CampaignMemberService(db, pg.Gate, _live));
@@ -468,10 +470,10 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         var cut = RenderDetail(c, dm);
         var before = Navigations().Count;
 
-        var gate = _db.Hold();
+        var gate = _sessionDb.Hold();
         await cut.InvokeAsync(() => RunButton(cut)!.Click());
         await cut.InvokeAsync(() => RunButton(cut)!.Click());
-        _db.Before = null;
+        _sessionDb.Before = null;
         await cut.InvokeAsync(() => gate.SetResult());
 
         cut.WaitForAssertion(() => Navigations().Count.Should().Be(before + 1), Wait);
@@ -507,13 +509,159 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         var cut = RenderDetail(c, OwnerId);
         var before = Navigations().Count;
 
-        _db.Fail();
+        _sessionDb.Fail();
         await cut.InvokeAsync(() => RunButton(cut)!.Click());
 
         cut.WaitForAssertion(() => cut.Find(".run-session .error").TextContent.Should().Be(SessionText.RunFailed), Wait);
         cut.Find(".run-session a").GetAttribute("href").Should().Be($"/campaigns/{c}/table");
         Navigations().Should().HaveCount(before);
         (await SessionsAsync()).Should().Be(0);
+    }
+
+    // ---- the session on the Game table ----
+
+    private async Task<SessionView> RunSessionAsync(long campaign, string title = "")
+    {
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var sessions = new SessionRepository(new TestDb(pg), TimeProvider.System, pg.Gate);
+        var session = (await sessions.RunAsync(OwnerId, campaign, Ct))!;
+        if (title.Length > 0) await sessions.RenameAsync(campaign, session.Id, title, Ct);
+        return session;
+    }
+
+    private async Task<DateTime?> EndOfAsync(long session)
+    {
+        await using var db = pg.NewContext();
+        return await db.CampaignSessions.Where(s => s.Id == session).Select(s => s.EndedAt).SingleAsync(Ct);
+    }
+
+    private static Task PressTextAsync(IRenderedComponent<CampaignTable> cut, string selector, string text) =>
+        cut.InvokeAsync(() => cut.FindAll(selector).Single(b => b.TextContent.Trim() == text).Click());
+
+    [Theory]
+    [InlineData(OwnerId, true)]
+    [InlineData(CoDmId, true)]
+    [InlineData(PlayerId, false)]
+    [InlineData(ViewerId, false)]
+    public async Task The_table_names_the_open_session_for_everyone_and_only_dms_can_end_it(long who, bool dm)
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await SeedOwnerAccountAsync();
+        await RunSessionAsync(c, "The broken bridge");
+        using var user = pg.Session.RunAsUser(who);
+
+        var cut = await RenderTableAsync(c, who);
+
+        cut.WaitForAssertion(
+            () => cut.Find(".table-session-name").TextContent.Should().Be("Session 1 · The broken bridge"), Wait);
+        cut.FindAll(".table-session button").Select(b => b.TextContent.Trim())
+            .Should().Equal(dm ? [SessionText.End] : []);
+    }
+
+    [Fact]
+    public async Task End_session_asks_first_and_then_the_line_is_gone()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await SeedOwnerAccountAsync();
+        var session = await RunSessionAsync(c);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = await RenderTableAsync(c, OwnerId);
+        cut.WaitForAssertion(() => cut.Find(".table-session-name"), Wait);
+
+        await PressTextAsync(cut, ".table-session button", SessionText.End);
+        cut.Find(".table-session").TextContent.Should().Contain(SessionText.EndConfirm);
+        (await EndOfAsync(session.Id)).Should().BeNull();
+        await PressTextAsync(cut, ".table-session button.btn--danger", SessionText.End);
+
+        cut.WaitForAssertion(() => cut.FindAll(".table-session-name").Should().BeEmpty(), Wait);
+        (await EndOfAsync(session.Id)).Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task The_table_reads_its_session_line_again_on_a_live_change()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await SeedOwnerAccountAsync();
+        using var user = pg.Session.RunAsUser(PlayerId);
+        var cut = await RenderTableAsync(c, PlayerId);
+        cut.FindAll(".table-session-name").Should().BeEmpty();
+
+        await RunSessionAsync(c);
+        await ChangedAsync(cut, DndMcpAICsharpFun.Features.Live.CampaignPart.Sessions);
+
+        cut.WaitForAssertion(() => cut.Find(".table-session-name").TextContent.Should().Be("Session 1"), Wait);
+    }
+
+    private async Task<long> CampaignEncounterAsync(long campaign)
+    {
+        await using var db = pg.NewContext();
+        var row = new CampaignEncounter
+        {
+            CampaignId = campaign, Name = "Ambush", AddedAt = DateTime.UtcNow, Rated = Difficulty.Hard,
+            Monsters = [new EncounterMonster("mm.goblin", "Goblin", 2, 0.25, 50)],
+        };
+        db.CampaignEncounters.Add(row);
+        await db.SaveChangesAsync(Ct);
+        return row.Id;
+    }
+
+    private async Task<int> LinksAsync()
+    {
+        await using var db = pg.NewContext();
+        return await db.CampaignSessionEncounters.CountAsync(Ct);
+    }
+
+    private async Task<int> FightersAsync()
+    {
+        await using var db = pg.NewContext();
+        return await db.Combatants.CountAsync(Ct);
+    }
+
+    /// <summary>Presses "Add to fight" and waits until it is done: the monsters are in and the button is free again.</summary>
+    private static async Task AddToFightAsync(IRenderedComponent<CampaignTable> cut)
+    {
+        await cut.InvokeAsync(() => cut.Find(".camp-enc-row button.btn--primary").Click());
+        cut.WaitForAssertion(() =>
+        {
+            cut.FindAll(".combatant").Should().NotBeEmpty();
+            cut.Find(".camp-enc-row button.btn--primary").HasAttribute("disabled").Should().BeFalse();
+        }, Wait);
+    }
+
+    [Fact]
+    public async Task An_encounter_added_to_the_fight_is_linked_to_the_open_session()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await SeedOwnerAccountAsync();
+        var session = await RunSessionAsync(c);
+        var encounter = await CampaignEncounterAsync(c);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = await RenderTableAsync(c, OwnerId);
+        cut.WaitForAssertion(() => cut.Find(".camp-enc-row"), Wait);
+
+        await AddToFightAsync(cut);
+
+        await using var db = pg.NewContext();
+        var link = await db.CampaignSessionEncounters.SingleAsync(Ct);
+        (link.SessionId, link.CampaignEncounterId).Should().Be((session.Id, encounter));
+    }
+
+    [Fact]
+    public async Task A_link_that_fails_does_not_stop_the_fight()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await SeedOwnerAccountAsync();
+        await RunSessionAsync(c);
+        await CampaignEncounterAsync(c);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = await RenderTableAsync(c, OwnerId);
+        cut.WaitForAssertion(() => cut.Find(".camp-enc-row"), Wait);
+
+        _sessionDb.Fail();
+        await AddToFightAsync(cut);
+
+        cut.FindAll(".camp-enc .error").Should().BeEmpty();
+        (await LinksAsync()).Should().Be(0);
     }
 
     // ---- invites on the Campaigns page ----

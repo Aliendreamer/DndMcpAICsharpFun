@@ -573,6 +573,8 @@ public sealed class CampaignTableModel(CampaignAccessInfo initial)
     public bool CanRoll => ShowDice && access.Role is CampaignRole.Owner or CampaignRole.CoDm or CampaignRole.Player;
     public CampaignRole? Role => access.Role;
     public bool ShowLog => access.CanSee;
+    /// <summary>The Owner and Co-DMs of a live campaign end the session from the head line.</summary>
+    public bool CanWriteSessions => CampaignPermissions.CanWriteSessions(access.Viewer, access.IsArchived);
 
     public bool CanChangeLog => CampaignPermissions.CanChangeLogEntry(access.Viewer, access.IsArchived);
 

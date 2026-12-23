@@ -14,6 +14,8 @@
 @inject CampaignRepository CampaignRepo
 @inject DndMcpAICsharpFun.Features.Campaigns.Access.CampaignAccess Access
 @inject NavigationManager Nav
+@inject DndMcpAICsharpFun.Features.Campaigns.Sessions.SessionRepository Sessions
+@inject ILogger<CampaignTable> Log
 
 <PageTitle>@(_campaign?.Name ?? "Table") — Game table</PageTitle>
 <LookOnlyBar Message="@LookOnlyMessage" OnDismiss="() => LookOnlyMessage = null" />
@@ -30,6 +32,8 @@ else
         <div class="table-head">
             <Breadcrumbs Items="@([("Campaigns", "/campaigns"), (_campaign.Name, $"/campaigns/{Id}"), ("Game table", null)])" />
             <h1>Game table</h1>
+            <TableSession @ref="_tableSession" CampaignId="Id" CanEnd="_model.CanWriteSessions"
+                          OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
         </div>
 
         @if (_model.ArchivedNotice)
@@ -103,6 +107,7 @@ else
     private CampaignTableModel? _model;
     private long _userId;
     private CampaignLog? _log;
+    private TableSession? _tableSession;
     private InitiativeTracker? _tracker;
     private PlayerFightPanel? _playerFight;
     private DiceBox? _diceBox;
@@ -233,6 +238,11 @@ else
             var campaign = await CampaignRepo.GetByIdAsync(Id, _userId);
             if (campaign is not null && _campaignReads.Accept(ticket)) _campaign = campaign;
         }
+        if (plan.Session && _tableSession is not null)
+        {
+            StateHasChanged(); // the line's button follows the role just read
+            await _tableSession.ReloadFromLiveAsync();
+        }
         if (plan.Log && _model.ShowLog) await RefreshLog();
         // The list of encounters kept here follows other DMs' saves; the panel keeps its options and picker.
         if (plan.Encounters && _model.ShowEncounter && _campaignEncounters is not null) await _campaignEncounters.ReloadFromLiveAsync();
@@ -260,7 +270,24 @@ else
     private async Task<bool> AddSavedToFightAsync(CampaignEncounterView saved, bool rollHp, bool hidden)
     {
         if (_tracker is null) return false;
-        return await _tracker.AddMonstersAsync(EncounterMonster.Flatten(saved.Monsters), rollHp, saved.Name, hidden);
+        var added = await _tracker.AddMonstersAsync(EncounterMonster.Flatten(saved.Monsters), rollHp, saved.Name, hidden);
+        if (added) await LinkToSessionAsync(saved.Id);
+        return added;
+    }
+
+    // The session's journal lists what was fought. The fight has the monsters already: a failed link changes nothing here.
+    private async Task LinkToSessionAsync(long campaignEncounterId)
+    {
+        try
+        {
+            if (await Sessions.TakingAsync(Id, CancellationToken.None) is { } open
+                && !await Sessions.LinkEncounterAsync(Id, campaignEncounterId, open.Id, CancellationToken.None))
+                Log.LogWarning("An encounter of campaign {CampaignId} was not linked to the open session", Id);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Linking an encounter of campaign {CampaignId} to the open session failed", Id);
+        }
     }
 
     private async Task<bool> AddToFightAsync(BuiltEncounter built, bool rollHp, bool hidden)

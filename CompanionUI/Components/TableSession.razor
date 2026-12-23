@@ -1,0 +1,85 @@
+@* The Game table's head line: the open session for everyone, and "End session" with a confirm for the Owner and Co-DMs.
+   The page's live callback calls ReloadFromLiveAsync. *@
+@implements IDisposable
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Features.Campaigns.Sessions
+@inject SessionRepository Repo
+@inject ILogger<TableSession> Log
+
+@if (_open is not null || _act.Failed)
+{
+    <div class="table-session">
+        @if (_open is { } session)
+        {
+            <span class="table-session-name">@SessionText.Heading(session)</span>
+            @if (CanEnd)
+            {
+                @if (_confirming == session.Id)
+                {
+                    <span class="muted">@SessionText.EndConfirm</span>
+                    <button type="button" class="btn btn--danger" disabled="@_act.Busy" @onclick="() => EndAsync(session.Id)">@SessionText.End</button>
+                    <button type="button" class="btn btn--ghost" disabled="@_act.Busy" @onclick="() => _confirming = null">Cancel</button>
+                }
+                else
+                {
+                    <button type="button" class="btn btn--ghost" @onclick="() => _confirming = session.Id">@SessionText.End</button>
+                }
+            }
+        }
+        <ActionMessage Of="_act" />
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public long CampaignId { get; set; }
+    [Parameter] public bool CanEnd { get; set; }
+    /// <summary>A change was refused while an admin is only looking: the page shows its Look only bar.</summary>
+    [Parameter] public EventCallback OnLookOnly { get; set; }
+
+    private SessionView? _open;
+    private long? _confirming; // the session the question is about
+    private readonly UiAction _act = new();
+    private readonly LatestRead _reads = new();
+    private bool _disposed;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    public async Task ReloadFromLiveAsync()
+    {
+        if (_disposed) return;
+        _act.Clear();
+        await LoadAsync();
+        StateHasChanged();
+    }
+
+    private async Task LoadAsync()
+    {
+        var ticket = _reads.Begin();
+        try
+        {
+            var open = await Repo.OpenAsync(CampaignId, CancellationToken.None);
+            if (_reads.Accept(ticket)) _open = open;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The table works without the line; the next change reads again.
+            Log.LogWarning(ex, "Reading the open session of campaign {CampaignId} failed", CampaignId);
+        }
+    }
+
+    private Task EndAsync(long sessionId) => _act.RunAsync(
+        async () => await Repo.EndAsync(CampaignId, sessionId, CancellationToken.None) ? null : SessionText.EndFailed,
+        new UiActionOptions(
+            SessionText.EndFailed,
+            ex => Log.LogWarning(ex, "Ending a session of campaign {CampaignId} failed", CampaignId))
+        {
+            After = async () =>
+            {
+                _confirming = null;
+                await LoadAsync();
+            },
+            OnLookOnly = () => OnLookOnly.InvokeAsync(),
+        });
+
+    public void Dispose() => _disposed = true;
+}
