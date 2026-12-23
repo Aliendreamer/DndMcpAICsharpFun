@@ -11,6 +11,7 @@ using DndMcpAICsharpFun.Tests.Persistence;
 using DndMcpAICsharpFun.Tests.TestDoubles;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 using NSubstitute;
 
@@ -27,6 +28,16 @@ public sealed class HeroStateRepositoryTests(PostgresFixture pg) : IAsyncLifetim
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private readonly RecordingAnnouncer _live = new();
+
+    private sealed class CollectingLogger<T> : ILogger<T>
+    {
+        public List<(LogLevel Level, string Message)> Items { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) => Items.Add((logLevel, formatter(state, exception) + exception));
+    }
 
     private static IClassDataSource Classes()
     {
@@ -364,6 +375,44 @@ public sealed class HeroStateRepositoryTests(PostgresFixture pg) : IAsyncLifetim
 
         (await Repo().ReadAsync(hero, Ct))!.Now.Slots.Should().Equal(new SlotsLeft(1, 1, 1));
         _live.Campaigns.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Books_that_cannot_be_reached_leave_the_die_unknown_and_everything_else_working()
+    {
+        var (_, hero) = await WorldAsync();
+        var broken = Substitute.For<IClassDataSource>();
+        broken.GetClassAsync(Arg.Any<string>(), Arg.Any<DndVersion>(), Arg.Any<CancellationToken>())
+            .Returns<Task<ClassData?>>(_ => throw new HttpRequestException("search is down"));
+        var log = new CollectingLogger<HeroStateRepository>();
+        var repo = new HeroStateRepository(new TestDb(pg), broken, TimeProvider.System, _live, log);
+        using var _ = pg.Session.RunAsUser(PlayerId);
+
+        var read = await repo.ReadAsync(hero, Ct);
+        var slot = await repo.StepAsync(hero, new HeroStep.SpendSlot(1), Ct);
+        var damage = await repo.StepAsync(hero, new HeroStep.Damage(2), Ct);
+        var die = await repo.StepAsync(hero, new HeroStep.SpendHitDie(6), Ct);
+
+        read!.Now.ClassesWithoutHitDie.Should().Equal("Wizard");
+        read.Now.HitDice.Should().BeEmpty();
+        slot.Refusal.Should().Be(StepRefusal.None);
+        damage.Now!.CurrentHp.Should().Be(10);
+        die.Refusal.Should().Be(StepRefusal.NothingLeft);
+        log.Items.Should().NotBeEmpty().And.OnlyContain(l =>
+            l.Level == LogLevel.Warning && l.Message.Contains(hero.ToString()) && !l.Message.Contains("Wizard"));
+    }
+
+    [Fact]
+    public async Task A_cancelled_class_lookup_is_not_swallowed()
+    {
+        var (_, hero) = await WorldAsync();
+        var cancelled = Substitute.For<IClassDataSource>();
+        cancelled.GetClassAsync(Arg.Any<string>(), Arg.Any<DndVersion>(), Arg.Any<CancellationToken>())
+            .Returns<Task<ClassData?>>(_ => throw new OperationCanceledException());
+        var repo = new HeroStateRepository(new TestDb(pg), cancelled, TimeProvider.System, _live);
+        using var _ = pg.Session.RunAsUser(PlayerId);
+
+        await FluentActions.Awaiting(() => repo.ReadAsync(hero, Ct)).Should().ThrowAsync<OperationCanceledException>();
     }
 
     [Fact]

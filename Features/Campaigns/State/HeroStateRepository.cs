@@ -18,8 +18,9 @@ public sealed record HeroStepResult(HeroNow? Now, StepRefusal Refusal);
 /// Reads and changes a hero's state. Row-level security decides who may do either; a step holds the hero's row while the
 /// rule checks the limit, so two presses at once both count and neither overwrites the other.
 /// </summary>
-public sealed class HeroStateRepository(
-    IDbContextFactory<AppDbContext> dbf, IClassDataSource classes, TimeProvider time, ILiveAnnouncer? live = null)
+public sealed partial class HeroStateRepository(
+    IDbContextFactory<AppDbContext> dbf, IClassDataSource classes, TimeProvider time, ILiveAnnouncer? live = null,
+    ILogger<HeroStateRepository>? logger = null)
 {
     private readonly CampaignWriter _write = new(dbf, live);
 
@@ -100,7 +101,7 @@ public sealed class HeroStateRepository(
         return written is Refused or Conflict ? new HeroStepResult(null, StepRefusal.NotAllowed) : result;
     }
 
-    private sealed record HeroInfo(long? CampaignId, DndVersion Edition, CharacterSheet Sheet);
+    private sealed record HeroInfo(long Id, long? CampaignId, DndVersion Edition, CharacterSheet Sheet);
 
     /// <summary>The hero with its newest sheet; null when the user cannot see it.</summary>
     private static async Task<HeroInfo?> HeroAsync(AppDbContext db, long heroId, CancellationToken ct)
@@ -115,7 +116,7 @@ public sealed class HeroStateRepository(
         var sheet = await db.HeroSnapshots.AsNoTracking().Where(s => s.HeroId == heroId)
             .OrderByDescending(s => s.CreatedAt).ThenByDescending(s => s.Id)
             .Select(s => s.Sheet).FirstOrDefaultAsync(ct);
-        return new HeroInfo(hero.CampaignId, edition ?? DndVersion.Edition2014, sheet ?? new CharacterSheet());
+        return new HeroInfo(hero.Id, hero.CampaignId, edition ?? DndVersion.Edition2014, sheet ?? new CharacterSheet());
     }
 
     private static Task<bool> InFightAsync(AppDbContext db, long heroId, CancellationToken ct) =>
@@ -128,9 +129,26 @@ public sealed class HeroStateRepository(
         foreach (var name in hero.Sheet.Classes.Select(c => c.Class).Where(n => !string.IsNullOrWhiteSpace(n)))
         {
             if (!dice.ContainsKey(name))
-                dice[name] = (await classes.GetClassAsync(name, hero.Edition, ct))?.Fields.Hd?.Faces;
+                dice[name] = await HitDieAsync(hero, name, ct);
         }
 
         return dice;
     }
+
+    /// <summary>A search that is down makes the die unknown, so slots, hit points and exhaustion keep working.</summary>
+    private async Task<int?> HitDieAsync(HeroInfo hero, string className, CancellationToken ct)
+    {
+        try
+        {
+            return (await classes.GetClassAsync(className, hero.Edition, ct))?.Fields.Hd?.Faces;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            if (logger is not null) LogHitDieUnknown(logger, hero.Id);
+            return null;
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "A Hit Die of hero {HeroId} could not be looked up")]
+    private static partial void LogHitDieUnknown(ILogger logger, long heroId);
 }
