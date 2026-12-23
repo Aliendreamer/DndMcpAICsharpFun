@@ -76,18 +76,28 @@ public sealed class WeaponLookupTests
         [.. (await Find(l, equipment)).Select(w => w.Name)];
 
     [Fact]
-    public async Task A_failing_store_gives_no_weapons_and_is_tried_again_after_the_short_empty_duration()
+    public async Task A_failing_store_gives_no_weapons_and_the_empty_answer_is_cached()
     {
         var store = Store();
         store.Throws = true;
-        var lookup = Lookup(store, TimeSpan.FromMilliseconds(100));
+        var lookup = Lookup(store);
 
         (await Find(lookup, "Longsword")).Should().BeEmpty();
         (await Find(lookup, "Longsword")).Should().BeEmpty();
-        store.ListCalls.Should().Be(1, "the empty answer is cached briefly");
+
+        store.ListCalls.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task A_failing_store_is_tried_again_after_the_short_empty_duration()
+    {
+        var store = Store();
+        store.Throws = true;
+        var lookup = Lookup(store, TimeSpan.FromMilliseconds(1));
+        (await Find(lookup, "Longsword")).Should().BeEmpty();
 
         store.Throws = false;
-        await Task.Delay(300, TestContext.Current.CancellationToken);
+        await Task.Delay(100, TestContext.Current.CancellationToken);
         (await Names(lookup, "Longsword")).Should().Equal("Longsword");
     }
 
