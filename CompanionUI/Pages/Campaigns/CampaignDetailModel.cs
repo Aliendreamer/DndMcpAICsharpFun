@@ -18,6 +18,7 @@ public interface ICampaignDetailSource
     Task<bool> LeaveAsync(long campaignId, long userId, CancellationToken ct);
     Task<IReadOnlyList<Hero>> PracticeHeroesAsync(long userId, DndVersion edition, CancellationToken ct);
     Task<MoveResult> MoveHeroInAsync(long heroId, long campaignId, long userId, CancellationToken ct);
+    Task<HeroCopyResult> CopyHeroInAsync(long snapshotId, long campaignId, string name, long userId, CancellationToken ct);
     Task<bool> SetPublicAsync(long campaignId, long ownerId, bool isPublic, CancellationToken ct);
     Task<OwnerEditResult> SetBooksAsync(long campaignId, long ownerId, DndVersion edition, IReadOnlyList<string> bookKeys, CancellationToken ct);
     Task<OwnerEditResult> SetUsesBastionsAsync(long campaignId, long ownerId, bool uses, CancellationToken ct);
@@ -48,6 +49,9 @@ public sealed class CampaignDetailSource(
 
     public Task<MoveResult> MoveHeroInAsync(long heroId, long campaignId, long userId, CancellationToken ct) =>
         heroes.MoveToCampaignAsync(heroId, campaignId, userId);
+
+    public Task<HeroCopyResult> CopyHeroInAsync(long snapshotId, long campaignId, string name, long userId, CancellationToken ct) =>
+        heroes.CopyToCampaignAsync(snapshotId, campaignId, name, userId);
 
     public Task<bool> SetPublicAsync(long campaignId, long ownerId, bool isPublic, CancellationToken ct) =>
         campaigns.SetPublicAsync(campaignId, ownerId, isPublic);

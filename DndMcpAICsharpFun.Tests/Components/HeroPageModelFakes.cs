@@ -81,6 +81,8 @@ internal sealed class FakeHeroPageSource : IHeroPageSource
 
     public HeroMovePicker MovePicker(long userId, DndVersion edition) => new(Campaigns, userId, edition);
 
+    public HeroCopyForm CopyForm(long userId) => new(Campaigns, userId);
+
     // ----- the editor and saving
 
     public ILanguageCatalog Languages { get; } = new FakeLanguages();

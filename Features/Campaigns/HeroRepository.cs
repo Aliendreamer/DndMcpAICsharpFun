@@ -15,6 +15,9 @@ namespace DndMcpAICsharpFun.Features.Campaigns;
 public sealed class HeroRepository(
     IDbContextFactory<AppDbContext> dbf, TimeProvider time, CampaignAccess access, ILiveAnnouncer? live = null)
 {
+    /// <summary>The label of a copied hero's first version.</summary>
+    public const string CopiedLabel = "Copied";
+
     private readonly CampaignWriter _write = new(dbf, live);
 
     /// <summary>The campaign's heroes, empty when the caller has no role in it (nor admin).</summary>
@@ -299,6 +302,53 @@ public sealed class HeroRepository(
         return Moved(result, notMoved);
     }
 
+    /// <summary>Copies a saved version of the user's own hero into a live campaign of the same edition where they are Owner,
+    /// Co-DM or Player: a new hero with that sheet, full hit points and nothing used up. The original is not touched. Only
+    /// the hero's owner may, also when its own campaign is archived; any other version reads as not found.</summary>
+    public async Task<HeroCopyResult> CopyToCampaignAsync(long snapshotId, long campaignId, string name, long userId)
+    {
+        var trimmed = name.Trim();
+        if (trimmed.Length is 0 or > HeroJson.MaxNameLength) return new(null, HeroCopyRefusal.BadName);
+        if (!access.IsSessionUser(userId)) return new(null, HeroCopyRefusal.NotFound);
+        await using var db = await dbf.CreateDbContextAsync();
+        var source = await (
+            from s in db.HeroSnapshots.AsNoTracking()
+            join h in db.Heroes.AsNoTracking() on s.HeroId equals h.Id
+            join c in db.Campaigns.AsNoTracking() on h.CampaignId equals c.Id into cs
+            from c in cs.DefaultIfEmpty()
+            where s.Id == snapshotId && h.UserId == userId
+            select new { s.Sheet, h.BuildId, CampaignEdition = (DndVersion?)c.Edition, h.PracticeEdition }).FirstOrDefaultAsync();
+        if (source is null) return new(null, HeroCopyRefusal.NotFound);
+        var target = await access.ForAsync(campaignId, userId);
+        if (target is not { CanUseInChat: true }) return new(null, HeroCopyRefusal.NotFound);
+        if (target.IsFrozen) return new(null, HeroCopyRefusal.Frozen);
+        if (target.Edition != (source.CampaignEdition ?? source.PracticeEdition)) return new(null, HeroCopyRefusal.EditionMismatch);
+
+        // The state row is made from the first version, which has to say "full".
+        var sheet = source.Sheet;
+        sheet.CurrentHitPoints = sheet.MaxHitPoints;
+        var result = await _write.RunInTransactionAsync(
+            async write =>
+            {
+                var now = time.GetUtcNow().UtcDateTime;
+                var copy = new Hero(0, campaignId, trimmed, now) { UserId = userId, BuildId = source.BuildId };
+                write.Heroes.Add(copy);
+                await write.SaveChangesAsync(); // the version needs the hero's id
+                write.HeroSnapshots.Add(new HeroSnapshot(0, copy.Id, 0, CopiedLabel, sheet.Level, now, sheet));
+                await write.SaveChangesAsync();
+                return Change.Done(copy.Id);
+            },
+            heroId => PartySignals(campaignId, heroId),
+            CancellationToken.None);
+        return result switch
+        {
+            Saved<long> saved => new(saved.Value, HeroCopyRefusal.None),
+            Refused { Constraint: null } or NothingToChange => new(null, HeroCopyRefusal.NotFound),
+            Refused refused => throw WriteRejected.By(refused.Constraint),
+            Conflict conflict => throw WriteRejected.By(conflict.Constraint),
+        };
+    }
+
     /// <summary>How a move ended: done, left as it was for <paramref name="notMoved"/>, or refused by the database.</summary>
     private static MoveResult Moved(WriteResult<bool> result, MoveResult notMoved) => result switch
     {
@@ -487,3 +537,8 @@ public sealed class HeroRepository(
 }
 
 public enum MoveResult { Moved, NotFound, EditionMismatch, AlreadyInCampaign, Frozen }
+
+public enum HeroCopyRefusal { None, BadName, NotFound, EditionMismatch, Frozen }
+
+/// <summary>The new hero's id, or why there is none.</summary>
+public sealed record HeroCopyResult(long? HeroId, HeroCopyRefusal Refusal);

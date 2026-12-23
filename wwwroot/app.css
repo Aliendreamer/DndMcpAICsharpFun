@@ -920,6 +920,10 @@ svg.icon { width: 1.25em; height: 1.25em; flex: 0 0 auto; }
 }
 .save-prompt label input { width: 100%; }
 .save-prompt-buttons { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.hero-copy p { margin: 0; }
+.hero-copy-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: var(--s3); }
+.hero-copy-fields label { min-width: 0; }
+.hero-copy-fields select { width: 100%; min-width: 0; }
 .save-prompt label { display: flex; flex-direction: column; gap: var(--s1); font-size: var(--fs-sm); color: var(--muted); }
 
 .sheet-section > .btn { align-self: flex-start; }

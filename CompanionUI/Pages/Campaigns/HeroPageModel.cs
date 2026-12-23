@@ -63,6 +63,7 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
     private UiAction _save = new();
     private UiAction _delete = new();
     private UiAction _move = new();
+    private UiAction _copy = new();
     private UiAction _unlink = new();
     private UiAction _now = new();
     private readonly LatestRead _nowReads = new();
@@ -216,8 +217,16 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
     public bool BuildLinkOpen { get; private set; }
     public string? BuildLinkError => _unlink.Message;
 
-    // Delete, move and unlink wait for each other.
-    public bool OwnerActionRunning => _delete.Busy || _move.Busy || _unlink.Busy;
+    // Delete, move, copy and unlink wait for each other.
+    public bool OwnerActionRunning => _delete.Busy || _move.Busy || _copy.Busy || _unlink.Busy;
+
+    /// <summary>The open "Copy to campaign" form, or null.</summary>
+    public HeroCopyForm? CopyForm { get; private set; }
+
+    public string? CopyError => _copy.Message;
+
+    // Reading the own hero is enough: a Viewer or the owner of a hero in an archived campaign may copy it elsewhere.
+    public bool CanCopy => Hero is not null && Hero.UserId == userId && Snapshots.Count > 0;
 
     public BuildCritique? Critique { get; private set; }
     public string? CritiqueError { get; private set; }
@@ -348,6 +357,55 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
             if (open != _opens) return null;
             _life.BeginLeaving();
             step = new HeroPageStep.GoTo($"/campaigns/{target}/heroes/{heroId}", ForceLoad: true);
+            return null;
+        }, options);
+        return step;
+    }
+
+    /// <summary>Opens the form with the newest version and the hero's name, and reads the campaigns to choose from.</summary>
+    public async Task StartCopyAsync()
+    {
+        if (!CanCopy || OwnerActionRunning || CopyForm is not null) return;
+        _copy.Clear();
+        var form = source.CopyForm(userId);
+        form.Name = Hero!.Name;
+        form.SnapshotId = Snapshots.MaxBy(s => (s.CreatedAt, s.Id))!.Id;
+        CopyForm = form;
+        var copy = _copy;
+        var heroId = _heroId;
+        // A failure shows in the form; the campaigns stay unread and Copy stays locked.
+        await copy.RunAsync(async () =>
+        {
+            await form.LoadAsync(Edition, Hero.CampaignId, CancellationToken.None);
+            return null;
+        }, new UiActionOptions(
+            HeroCopyForm.ListFailedText,
+            ex => log.LogWarning(ex, "Hero page: listing campaigns to copy hero {HeroId} into failed", heroId)));
+    }
+
+    public void CancelCopy()
+    {
+        if (_copy.Busy) return;
+        _copy.Clear();
+        CopyForm = null;
+    }
+
+    public async Task<HeroPageStep> CopyAsync()
+    {
+        HeroPageStep step = new HeroPageStep.Stay();
+        if (OwnerActionRunning || CopyForm is not { Ready: true } form) return step;
+        var open = _opens;
+        var heroId = _heroId;
+        var target = form.CampaignId;
+        var options = new UiActionOptions(
+            HeroCopyForm.FailureNotice, ex => log.LogWarning(ex, "Hero page: copying hero {HeroId} failed", heroId));
+        await _copy.RunAsync(async () =>
+        {
+            var result = await form.CopyAsync(CancellationToken.None);
+            if (result.HeroId is not { } copyId) return HeroCopyForm.Message(result.Refusal);
+            if (open != _opens) return null;
+            _life.BeginLeaving();
+            step = new HeroPageStep.GoTo($"/campaigns/{target}/heroes/{copyId}", ForceLoad: true);
             return null;
         }, options);
         return step;
@@ -564,7 +622,8 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
         CanEdit = false;
         Picker = source.MovePicker(userId, Edition);
         _life.StopLeaving();
-        (_save, _delete, _move, _unlink, _now) = (new(), new(), new(), new(), new());
+        (_save, _delete, _move, _copy, _unlink, _now) = (new(), new(), new(), new(), new(), new());
+        CopyForm = null;
         _nowReads.Supersede();
         Now = null;
         NowFailed = false;

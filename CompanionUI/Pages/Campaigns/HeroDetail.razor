@@ -138,7 +138,57 @@ else
                     </div>
                 }
             }
+            @if (!EditMode && _model.CanCopy && _model.CopyForm is null && !_model.DeleteAsked)
+            {
+                <button type="button" class="btn btn--ghost" disabled="@_model.OwnerActionRunning" @onclick="_model.StartCopyAsync">Copy to campaign</button>
+            }
         </div>
+        @if (!EditMode && _model.CopyForm is { } copy)
+        {
+            <div class="save-prompt hero-copy">
+                <p class="muted">@HeroCopyForm.FreshText</p>
+                @if (copy.Targets is { Count: 0 })
+                {
+                    <p class="muted">You have no other @(_model.Edition == DndVersion.Edition2024 ? "2024" : "2014") campaign to copy this hero into.</p>
+                }
+                else if (copy.Targets is { } targets)
+                {
+                    <div class="hero-copy-fields">
+                        <label>Campaign
+                            <select disabled="@_model.OwnerActionRunning" @bind="copy.CampaignId">
+                                <option value="0">Choose…</option>
+                                @foreach (var c in targets)
+                                {
+                                    <option @key="c.Id" value="@c.Id">@c.Name</option>
+                                }
+                            </select>
+                        </label>
+                        <label>Version
+                            <select disabled="@_model.OwnerActionRunning" @bind="copy.SnapshotId">
+                                @foreach (var v in _model.Snapshots)
+                                {
+                                    <option @key="v.Id" value="@v.Id">@HeroCopyForm.VersionText(v)</option>
+                                }
+                            </select>
+                        </label>
+                        <label>Name
+                            <input maxlength="@HeroCopyForm.NameMax" disabled="@_model.OwnerActionRunning" @bind="copy.Name" @bind:event="oninput" />
+                        </label>
+                    </div>
+                }
+                @if (_model.CopyError is not null)
+                {
+                    <p class="error" role="alert">@_model.CopyError</p>
+                }
+                <div class="save-prompt-buttons">
+                    @if (copy.Targets is { Count: > 0 })
+                    {
+                        <button type="button" class="btn-primary" disabled="@(_model.OwnerActionRunning || !copy.Ready)" @onclick="CopyAsync">Copy</button>
+                    }
+                    <button type="button" disabled="@_model.OwnerActionRunning" @onclick="_model.CancelCopy">Cancel</button>
+                </div>
+            </div>
+        }
         <EditNoticeBar Visible="_model.NoticeVisible" Text="@EditNotice.HeroText" Busy="_model.LoadingNew"
                        OnLoad="_model.LoadNewVersionAsync" OnKeep="_model.Changes.KeepEditing" />
         @if (_model.LiveError is not null)
@@ -760,6 +810,8 @@ else
     private async Task DeleteAsync() => Go(await _model.DeleteAsync());
 
     private async Task MoveAsync() => Go(await _model.MoveAsync());
+
+    private async Task CopyAsync() => Go(await _model.CopyAsync());
 
     // The one place a step of the model is carried out; a page that was left never navigates.
     private void Go(HeroPageStep step)

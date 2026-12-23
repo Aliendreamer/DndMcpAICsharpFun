@@ -364,6 +364,23 @@ public sealed class CampaignAnnouncementTests(PostgresFixture pg) : IAsyncLifeti
     }
 
     [Fact]
+    public async Task A_copied_hero_announces_Party_for_the_campaign_it_comes_into_only()
+    {
+        var from = await pg.CampaignAsync(OwnerId);
+        var to = await pg.CampaignAsync(OwnerId);
+        var hero = await HeroAsync(from, OwnerId);
+
+        using (pg.Session.RunAsUser(OwnerId))
+        {
+            var version = (await Heroes().GetSnapshotsAsync(OwnerId, hero))[0].Id;
+            (await Heroes().CopyToCampaignAsync(version, from + to + 1000, "X", OwnerId)).HeroId.Should().BeNull();
+            var copy = await Heroes().CopyToCampaignAsync(version, to, "Copy", OwnerId);
+
+            _live.Campaigns.Should().Equal(Msg(to, CampaignPart.Party, copy.HeroId));
+        }
+    }
+
+    [Fact]
     public async Task Refused_hero_moves_announce_nothing()
     {
         var c = await pg.CampaignAsync(OwnerId);

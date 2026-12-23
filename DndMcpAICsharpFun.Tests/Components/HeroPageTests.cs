@@ -135,6 +135,10 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
 
     private CampaignMemberService Members() => new(new TestDb(pg), pg.Gate, new RecordingAnnouncer());
 
+    // Finds and clicks on the page's own thread, so no render comes between the two.
+    private static Task ClickAsync(IRenderedComponent<HeroDetail> cut, Func<AngleSharp.Dom.IElement> button) =>
+        cut.InvokeAsync(() => button().ClickAsync(new()));
+
     // The message another user's change sends to the open page.
     private static Task LiveAsync(IRenderedComponent<HeroDetail> cut, CampaignPart part, long? item = null)
     {
@@ -172,7 +176,7 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
         cut.Find(".combat-stats").TextContent.Should().Contain("Max HP").And.NotContain("12");
         cut.FindAll(".spell-slots").Should().BeEmpty();
 
-        await cut.Find("button[aria-label='Level 1 slot, 3 of 3 left: spend one']").ClickAsync(new());
+        await ClickAsync(cut, () => cut.Find("button[aria-label='Level 1 slot, 3 of 3 left: spend one']"));
 
         cut.WaitForAssertion(() => cut.FindAll("button[aria-label^='Level 1 slot, 2 of 3 left']").Should().HaveCount(3), Wait);
         await using var db = pg.NewContext();
@@ -208,6 +212,42 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
 
         cut.WaitForAssertion(() => cut.Find(".now-hp").TextContent.Should().Contain("4 / 28"), Wait);
         cut.Find(".now-panel").TextContent.Should().Contain("In a fight: HP changes on the Game table.");
+    }
+
+    [Fact]
+    public async Task The_owner_copies_the_hero_into_another_campaign_and_lands_on_the_copy()
+    {
+        var (c, hero) = await SeedCasterAsync();
+        var target = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render(c, hero, OwnerId);
+
+        await ClickAsync(cut, () => cut.FindAll(".hero-toolbar button").Single(b => b.TextContent.Trim() == "Copy to campaign"));
+        cut.WaitForAssertion(() => cut.FindAll(".hero-copy select").Should().HaveCount(2), Wait);
+        cut.FindAll(".hero-copy select option").Select(o => o.GetAttribute("value")).Should().NotContain(c.ToString());
+        await cut.FindAll(".hero-copy select")[0].ChangeAsync(new() { Value = target.ToString() });
+        cut.WaitForAssertion(() => cut.Find(".hero-copy .btn-primary").HasAttribute("disabled").Should().BeFalse(), Wait);
+        await ClickAsync(cut, () => cut.Find(".hero-copy .btn-primary"));
+
+        await using var db = pg.NewContext();
+        var copy = await db.Heroes.SingleAsync(h => h.CampaignId == target, Ct);
+        var nav = _ctx.Services.GetRequiredService<NavigationManager>();
+        cut.WaitForAssertion(() => nav.Uri.Should().EndWith($"/campaigns/{target}/heroes/{copy.Id}"), Wait);
+        copy.Name.Should().Be("Mira");
+        (await db.HeroStates.SingleAsync(s => s.HeroId == copy.Id, Ct)).CurrentHp.Should().Be(30);
+        (await db.HeroStates.SingleAsync(s => s.HeroId == hero, Ct)).CurrentHp.Should().Be(12);
+    }
+
+    [Fact]
+    public async Task Another_members_hero_has_no_copy_button()
+    {
+        var (c, hero) = await SeedAsync(PlayerId);
+        using var user = pg.Session.RunAsUser(OwnerId);
+
+        var cut = Render(c, hero, OwnerId);
+
+        cut.WaitForAssertion(() => cut.Find(".now-panel"), Wait);
+        cut.FindAll(".hero-toolbar button").Select(b => b.TextContent.Trim()).Should().NotContain("Copy to campaign");
     }
 
     [Fact]

@@ -32,6 +32,7 @@ public interface IHeroPageSource
     /// <summary>The spell of that name in the edition, or null when the books on file do not have it.</summary>
     Task<SpellInfo?> SpellAsync(string name, DndVersion edition, CancellationToken ct);
     HeroMovePicker MovePicker(long userId, DndVersion edition);
+    HeroCopyForm CopyForm(long userId);
 
     // ----- the editor and saving
 
@@ -164,4 +165,6 @@ public sealed class HeroPageSource(
 
     public HeroMovePicker MovePicker(long userId, DndVersion edition) =>
         new(new CampaignDetailSource(campaigns, heroes, members), userId, edition, log);
+
+    public HeroCopyForm CopyForm(long userId) => new(new CampaignDetailSource(campaigns, heroes, members), userId);
 }
