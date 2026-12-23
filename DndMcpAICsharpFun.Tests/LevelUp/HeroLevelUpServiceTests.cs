@@ -718,14 +718,14 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
         using var _ = pg.Session.RunAsUser(1);
         var id = await PracticeHeroAsync();
         var before = await LatestAsync(id);
-        before.CurrentHitPoints = before.MaxHitPoints;
-        await EditByHandAsync(id, s => s.CurrentHitPoints = s.MaxHitPoints);
+        await pg.SetHeroHpAsync(id, before.MaxHitPoints);
 
         await Service().CommitStepAsync(id, 1, 1, Fighter(), Ct);
 
         var saved = await LatestAsync(id);
         saved.MaxHitPoints.Should().BeGreaterThan(before.MaxHitPoints);
         saved.CurrentHitPoints.Should().Be(saved.MaxHitPoints);
+        (await pg.HeroStateAsync(id)).CurrentHp.Should().Be(saved.MaxHitPoints);
     }
 
     [Fact]
@@ -733,11 +733,12 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     {
         using var _ = pg.Session.RunAsUser(1);
         var id = await PracticeHeroAsync();
-        await EditByHandAsync(id, s => s.CurrentHitPoints = s.MaxHitPoints - 3);
-        var hurt = (await LatestAsync(id)).CurrentHitPoints;
+        var hurt = (await LatestAsync(id)).MaxHitPoints - 3;
+        await pg.SetHeroHpAsync(id, hurt);
 
         await Service().CommitStepAsync(id, 1, 1, Fighter(), Ct);
 
+        (await pg.HeroStateAsync(id)).CurrentHp.Should().Be(hurt);
         (await LatestAsync(id)).CurrentHitPoints.Should().Be(hurt);
     }
 
@@ -754,6 +755,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
         var saved = await LatestAsync(id);
         saved.MaxHitPoints.Should().BeGreaterThan(44);
         saved.CurrentHitPoints.Should().Be(44);
+        (await pg.HeroStateAsync(id)).CurrentHp.Should().Be(44);
     }
 
     [Fact]

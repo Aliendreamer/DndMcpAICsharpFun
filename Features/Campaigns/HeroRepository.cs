@@ -1,5 +1,8 @@
+using System.Text.Json;
+
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.Campaigns.Writes;
 using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
@@ -109,20 +112,23 @@ public sealed class HeroRepository(
         return heroId;
     }
 
-    /// <summary>Creates a hero with no campaign, owned by <paramref name="userId"/>, plus its first snapshot.</summary>
+    /// <summary>Creates a hero with no campaign, owned by <paramref name="userId"/>, plus its first snapshot. An imported
+    /// <paramref name="state"/> is stored with them, so no hero exists with half its data.</summary>
     public async Task<long> CreatePracticeAsync(
-        long userId, string name, DndVersion edition, CharacterSheet sheet, string snapshotLabel = "Created", int? buildId = null)
+        long userId, string name, DndVersion edition, CharacterSheet sheet, string snapshotLabel = "Created", int? buildId = null,
+        HeroState? state = null)
     {
         await using var db = await dbf.CreateDbContextAsync();
         var now = time.GetUtcNow().UtcDateTime;
         return await AddHeroWithFirstSnapshotAsync(db,
             () => new Hero(0, null, name, now) { UserId = userId, PracticeEdition = edition, BuildId = buildId },
-            id => new HeroSnapshot(0, id, 0, snapshotLabel, sheet.Level, now, sheet));
+            id => new HeroSnapshot(0, id, 0, snapshotLabel, sheet.Level, now, sheet), state);
     }
 
     /// <summary>Saves the hero and its first snapshot in one transaction: the snapshot needs the hero's generated id, so
     /// it is two saves, and a failure of the second must not leave a hero without a snapshot.</summary>
-    private static async Task<long> AddHeroWithFirstSnapshotAsync(AppDbContext db, Func<Hero> newHero, Func<long, HeroSnapshot> newSnapshot)
+    private static async Task<long> AddHeroWithFirstSnapshotAsync(
+        AppDbContext db, Func<Hero> newHero, Func<long, HeroSnapshot> newSnapshot, HeroState? state = null)
     {
         // The context retries on failure, which forbids a raw user-initiated transaction outside an execution strategy.
         var strategy = db.Database.CreateExecutionStrategy();
@@ -135,6 +141,18 @@ public sealed class HeroRepository(
             await db.SaveChangesAsync();
             db.HeroSnapshots.Add(newSnapshot(hero.Id));
             await db.SaveChangesAsync();
+            if (state is not null)
+            {
+                // The first version made the row; the given state replaces what it started with.
+                var row = await db.HeroStates.AsTracking().SingleAsync(s => s.HeroId == hero.Id);
+                row.CurrentHp = state.CurrentHp;
+                row.TempHp = state.TempHp;
+                row.UsedSlots = state.UsedSlots;
+                row.UsedPactSlots = state.UsedPactSlots;
+                row.SpentHitDice = state.SpentHitDice;
+                row.Exhaustion = state.Exhaustion;
+                await db.SaveChangesAsync();
+            }
             await tx.CommitAsync();
             return hero.Id;
         });
@@ -325,10 +343,12 @@ public sealed class HeroRepository(
             .Select(h => new { h.UserId, h.CampaignId }).FirstOrDefaultAsync();
         if (hero is null || !await CanChangeAsync(hero.UserId, hero.CampaignId, userId))
             throw new UnauthorizedAccessException("Hero not found");
-        var result = await _write.RunAsync(
+        var result = await _write.RunInTransactionAsync(
             async write =>
             {
-                write.HeroSnapshots.Add(new HeroSnapshot(0, heroId, sessionNumber, sessionLabel, sheet.Level, time.GetUtcNow().UtcDateTime, sheet));
+                var now = time.GetUtcNow().UtcDateTime;
+                var saved = await WithCurrentHpAsync(write, heroId, hero.CampaignId is null, sheet, now);
+                write.HeroSnapshots.Add(new HeroSnapshot(0, heroId, sessionNumber, sessionLabel, saved.Level, now, saved));
                 await write.SaveChangesAsync();
                 return Change.Done(true);
             },
@@ -343,6 +363,31 @@ public sealed class HeroRepository(
             default: // a foreign key or uniqueness rule
                 throw WriteRejected.By(result is Refused refused ? refused.Constraint : null);
         }
+    }
+
+    /// <summary>The sheet to store: the hero's state says what the current hit points are (moved to the new maximum), and
+    /// the version gets a copy of them; the caller's sheet is left alone. The state row is held until the save is stored,
+    /// so a step pressed at the same moment waits and is not lost. Someone who may not change the hero gets no row, and
+    /// the insert that follows is refused.</summary>
+    private static async Task<CharacterSheet> WithCurrentHpAsync(
+        AppDbContext db, long heroId, bool practice, CharacterSheet sheet, DateTime now)
+    {
+        var rows = await db.HeroStates
+            .FromSql($"""SELECT * FROM "HeroStates" WHERE "HeroId" = {heroId} FOR UPDATE""")
+            .AsTracking().ToListAsync();
+        if (rows.SingleOrDefault() is not { } state) return sheet;
+
+        var oldMax = (await LatestSnapshotAsync(db, heroId))?.Sheet.MaxHitPoints ?? 0;
+        var hp = HeroStateRules.HpAfterNewMaximum(state.CurrentHp, oldMax, sheet.MaxHitPoints, practice);
+        if (hp != state.CurrentHp)
+        {
+            state.CurrentHp = hp;
+            state.UpdatedAt = now;
+        }
+
+        var copy = JsonSerializer.Deserialize<CharacterSheet>(JsonSerializer.Serialize(sheet))!;
+        copy.CurrentHitPoints = hp;
+        return copy;
     }
 
     /// <summary>Writes the HP the DM approved at the end of an active fight onto the combatant's hero, whoever plays it.

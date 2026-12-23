@@ -29,7 +29,6 @@ public sealed class HeroLevelUpService(LevelUpEngine engine, IClassDataSource cl
         long heroId, long userId, int expectedLevel, LevelStep step, CancellationToken ct)
     {
         var (sheet, edition) = await LoadAsync(heroId, userId);
-        var practice = (await heroes.GetVisibleAsync(heroId, userId))?.Hero.CampaignId is null;
         if (sheet.Level != expectedLevel)
             throw new ArgumentException(
                 $"The hero is now level {sheet.Level}, not {expectedLevel} (it changed in another tab). Reload the page to continue.");
@@ -45,10 +44,6 @@ public sealed class HeroLevelUpService(LevelUpEngine engine, IClassDataSource cl
                 throw new ArgumentException("Feat data isn't loaded yet — try again in a moment");
 
         var result = Complete(await engine.ApplyStepAsync(await PrepareAsync(sheet, edition, ct), step, edition, ct));
-        // A practice hero that was at full health stays at full health at the new maximum. A campaign hero's
-        // current hit points belong to the table and are never touched.
-        if (practice && sheet.CurrentHitPoints == sheet.MaxHitPoints)
-            result.Sheet.CurrentHitPoints = result.Sheet.MaxHitPoints;
         var taken = result.Sheet.LevelHistory.LastOrDefault();
         var classLevel = result.Sheet.Classes
             .FirstOrDefault(c => string.Equals(c.Class, taken?.Class, StringComparison.OrdinalIgnoreCase))?.Level ?? taken?.ClassLevel ?? 0;
@@ -76,7 +71,7 @@ public sealed class HeroLevelUpService(LevelUpEngine engine, IClassDataSource cl
         var (sheet, edition) = await LoadAsync(heroId, userId);
         EnsureCurrent(sheet, expectedLevel);
         var result = await engine.ChangeStepClassAsync(await PrepareAsync(sheet, edition, ct), level, newClass, edition, ct);
-        await SaveEditedAsync(heroId, userId, sheet, result);
+        await SaveEditedAsync(heroId, userId, result);
         return result;
     }
 
@@ -88,7 +83,7 @@ public sealed class HeroLevelUpService(LevelUpEngine engine, IClassDataSource cl
         var (sheet, edition) = await LoadAsync(heroId, userId);
         EnsureCurrent(sheet, expectedLevel);
         var result = await engine.SetHpRollAsync(await PrepareAsync(sheet, edition, ct), level, roll, edition, ct);
-        await SaveEditedAsync(heroId, userId, sheet, result, "Edited HP roll");
+        await SaveEditedAsync(heroId, userId, result, "Edited HP roll");
         return result;
     }
 
@@ -100,7 +95,7 @@ public sealed class HeroLevelUpService(LevelUpEngine engine, IClassDataSource cl
         var (sheet, edition) = await LoadAsync(heroId, userId);
         EnsureCurrent(sheet, expectedLevel);
         var result = await engine.RemoveClassAsync(await PrepareAsync(sheet, edition, ct), removed, reassignTo, edition, ct);
-        await SaveEditedAsync(heroId, userId, sheet, result);
+        await SaveEditedAsync(heroId, userId, result);
         return result;
     }
 
@@ -152,17 +147,13 @@ public sealed class HeroLevelUpService(LevelUpEngine engine, IClassDataSource cl
         var (sheet, edition) = await LoadAsync(heroId, userId);
         EnsureCurrent(sheet, expectedLevel);
         var result = await engine.AnswerStepAsync(await PrepareAsync(sheet, edition, ct), level, answers, edition, ct);
-        await SaveEditedAsync(heroId, userId, sheet, result, $"Answered level {level}");
+        await SaveEditedAsync(heroId, userId, result, $"Answered level {level}");
         return result;
     }
 
-    private async Task SaveEditedAsync(
-        long heroId, long userId, CharacterSheet before, ReplayResult result, string label = "Edited classes")
+    private async Task SaveEditedAsync(long heroId, long userId, ReplayResult result, string label = "Edited classes")
     {
         Complete(result);
-        var practice = (await heroes.GetVisibleAsync(heroId, userId))?.Hero.CampaignId is null;
-        if (practice && before.CurrentHitPoints == before.MaxHitPoints)
-            result.Sheet.CurrentHitPoints = result.Sheet.MaxHitPoints;
         await heroes.SaveSnapshotAsync(userId, heroId, 0, label, result.Sheet);
     }
 
