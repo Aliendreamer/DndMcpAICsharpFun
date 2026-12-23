@@ -40,7 +40,7 @@ public sealed partial class CombatService(
                 // Breaks ties on the rolled total; it cannot be edited afterwards.
                 InitiativeModifier = sheet?.Initiative ?? 0,
                 MaxHp = sheet?.MaxHitPoints ?? 0,
-                CurrentHp = Math.Min(hero.State?.CurrentHp ?? 0, sheet?.MaxHitPoints ?? 0),
+                // CurrentHp comes from the hero's state as the fighter is stored.
                 Ac = sheet?.ArmorClass,
             });
         }

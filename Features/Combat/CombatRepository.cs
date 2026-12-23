@@ -1,5 +1,6 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.Campaigns.Writes;
 using DndMcpAICsharpFun.Features.Combat.Live;
 using DndMcpAICsharpFun.Features.Live;
@@ -222,20 +223,39 @@ public sealed class CombatRepository(
     }
 
 
+    /// <summary>
+    /// A hero's fighter starts with the hit points its state holds (at most its maximum), not with those the caller read:
+    /// the state row is locked, so a rest or a change being saved is waited for. Joining the fight locks the same row.
+    /// </summary>
     public async Task<long> AddCombatantAsync(long combatId, long campaignId, long userId, Combatant combatant)
     {
         if (!await CanRunAsync(campaignId, userId)) return 0;
-        await using var db = await dbf.CreateDbContextAsync();
-        if (!await IsActiveAsync(db, combatId, campaignId)) return 0;
+        var result = await _write.RunInTransactionAsync(
+            async db =>
+            {
+                if (!await IsActiveAsync(db, combatId, campaignId)) return Change.Nothing<long>();
 
-        combatant.CombatId = combatId;
-        combatant.AddedOrder = (await db.Combatants
-            .Where(x => x.CombatId == combatId)
-            .MaxAsync(x => (int?)x.AddedOrder) ?? -1) + 1;
-        db.Combatants.Add(combatant);
-        await db.SaveChangesAsync();
-        Announce(campaignId);
-        return combatant.Id;
+                combatant.Id = 0; // a try that lost its connection may have set it
+                combatant.CombatId = combatId;
+                if (combatant.HeroId is { } heroId
+                    && await HeroStateAccess.LockAsync(db, heroId, CancellationToken.None) is { } state)
+                    combatant.CurrentHp = Math.Min(state.CurrentHp, combatant.MaxHp);
+                combatant.AddedOrder = (await db.Combatants
+                    .Where(x => x.CombatId == combatId)
+                    .MaxAsync(x => (int?)x.AddedOrder) ?? -1) + 1;
+                db.Combatants.Add(combatant);
+                await db.SaveChangesAsync();
+                return Change.Done(combatant.Id);
+            },
+            _ => [LiveSignal.Campaign(campaignId, CampaignPart.Combat)],
+            CancellationToken.None);
+        return result switch
+        {
+            Saved<long> saved => saved.Value,
+            Refused { Constraint: null } or NothingToChange => 0,
+            Refused refused => throw WriteRejected.By(refused.Constraint),
+            Conflict conflict => throw WriteRejected.By(conflict.Constraint),
+        };
     }
 
     private static Task<bool> IsActiveAsync(AppDbContext db, long combatId, long campaignId) =>
