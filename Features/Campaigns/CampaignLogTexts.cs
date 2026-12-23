@@ -1,0 +1,54 @@
+using System.Text.Json;
+
+using DndMcpAICsharpFun.Domain;
+
+namespace DndMcpAICsharpFun.Features.Campaigns;
+
+/// <summary>A log entry's words: its title (the label, or a fight's name; may be empty) and what happened.</summary>
+public sealed record LogText(string Title, string Detail)
+{
+    /// <summary>The one line the log shows.</summary>
+    public string Line => string.IsNullOrWhiteSpace(Title) ? Detail : $"{Title} · {Detail}";
+}
+
+/// <summary>The words of the campaign's log, shared by the log and the session journal.</summary>
+public static class CampaignLogTexts
+{
+    /// <summary>"1 round", "2 rounds".</summary>
+    public static string Counted(int n, string word) => n == 1 ? $"1 {word}" : $"{n} {word}s";
+
+    /// <summary>Null for a malformed or partial entry: it is left out rather than allowed to break the page.</summary>
+    public static LogText? Read(CampaignLogEntry e)
+    {
+        try
+        {
+            if (e.Kind == CampaignLogKind.Roll)
+            {
+                var payload = JsonSerializer.Deserialize<RollLogPayload>(e.PayloadJson);
+                if (payload is null) return null;
+                // The breakdown already ends with the total.
+                var roll = string.IsNullOrWhiteSpace(payload.Breakdown) ? payload.Total.ToString() : payload.Breakdown;
+                return new LogText(e.Label ?? "", roll);
+            }
+
+            if (e.Kind == CampaignLogKind.Combat)
+            {
+                var payload = JsonSerializer.Deserialize<CombatLogPayload>(e.PayloadJson);
+                if (payload is null) return null;
+                var count = payload.Combatants?.Count ?? 0;
+                return new LogText(
+                    payload.CombatName ?? "", $"{Counted(payload.Rounds, "round")} · {Counted(count, "combatant")}");
+            }
+
+            var encounter = JsonSerializer.Deserialize<EncounterLogPayload>(e.PayloadJson);
+            if (encounter is null || encounter.Monsters is null) return null;
+            var names = string.Join(", ", encounter.Monsters.Select(m => m?.Name ?? "?"));
+            return new LogText(e.Label ?? "", $"{encounter.Difficulty} · {names}");
+        }
+        catch (Exception)
+        {
+            // Bad JSON, an unexpected shape or a null field.
+            return null;
+        }
+    }
+}
