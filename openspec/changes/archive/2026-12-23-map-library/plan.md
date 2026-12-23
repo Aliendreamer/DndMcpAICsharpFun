@@ -98,16 +98,16 @@ MapEndpoints.LibraryImageUrl(long mapId, MapImageSize size); // "/maps/{id}/imag
 
 **Steps:**
 
-- [ ] Tests first, one file at a time, each seen failing: policy matrix for `Maps` and for the links (owner of the map, Co-DM, player, viewer, public
+- [x] Tests first, one file at a time, each seen failing: policy matrix for `Maps` and for the links (owner of the map, Co-DM, player, viewer, public
   reader, admin, stranger; live and archived); the five Review Focus lines marked task 1; leaving, removal and Viewer drop the links while Player keeps
   them; purge removes the maps; rename and delete announce once per campaign that uses the map, and nothing when refused; limits under two calls at once.
-- [ ] Entities, context, migration, repositories, service (lock 7004 per user, 7003 per campaign as before), store path `{userId}/{key}/…`
+- [x] Entities, context, migration, repositories, service (lock 7004 per user, 7003 per campaign as before), store path `{userId}/{key}/…`
   (`MapImageRef.UserId`), cleanup worker, generator, both routes with the same headers and rate limit, `.http` and Insomnia.
-- [ ] `UserPurgeService`: `LibraryMap` is covered (deleted by user id) and announced to the campaigns that used its maps, as its other deletes are.
-- [ ] Pages, moved without new design: `/maps` gets the prompt, draft card, upload, rename, delete and the large view from `MapsTab.razor`; it has
+- [x] `UserPurgeService`: `LibraryMap` is covered (deleted by user id) and announced to the campaigns that used its maps, as its other deletes are.
+- [x] Pages, moved without new design: `/maps` gets the prompt, draft card, upload, rename, delete and the large view from `MapsTab.razor`; it has
   `[Authorize]`, `SignedOutGuard`, `LookOnlyBar`. `MapsTab.razor` keeps the list, "Visible" (was "Players"), "On table", the large view, and gets
   "Remove" with a confirm. `CampaignDetail.razor` renders the tab like the others (no more hidden tab, `_mapsOpened` goes).
-- [ ] The existing component tests follow their page: `CampaignMapsDrawingTests` and the upload, rename and delete tests become `MapLibraryPageTests`
+- [x] The existing component tests follow their page: `CampaignMapsDrawingTests` and the upload, rename and delete tests become `MapLibraryPageTests`
   and `MapLibraryDrawingTests`; the rest stays as `MapsTabTests`. No test is dropped without a line in the report saying why.
 
 ### Task 2: The pages as designed
@@ -123,19 +123,19 @@ MapEndpoints.LibraryImageUrl(long mapId, MapImageSize size); // "/maps/{id}/imag
 
 **Steps:**
 
-- [ ] Sidebar: "Maps" (`/maps`) after "Bastions", icon `map-pin` from Lucide.
-- [ ] Library card: picture, name, "Used in: A, B" (or "Not in a campaign yet"), Rename, Delete. The confirm of a used map reads "Delete this map for
+- [x] Sidebar: "Maps" (`/maps`) after "Bastions", icon `map-pin` from Lucide.
+- [x] Library card: picture, name, "Used in: A, B" (or "Not in a campaign yet"), Rename, Delete. The confirm of a used map reads "Delete this map for
   good? It also leaves: A, B."
-- [ ] Maps tab for those who may write: "+ Add map" opens `MapPicker` in place of the list: the user's library as cards, maps already in the campaign
+- [x] Maps tab for those who may write: "+ Add map" opens `MapPicker` in place of the list: the user's library as cards, maps already in the campaign
   marked "Added" without a button, "Show older", "Done". Each "Add" goes through `UiAction`. An empty library says "Your library is empty." with a link
   to `/maps`. The picker closes when the role is lost.
-- [ ] Texts for results: full "A campaign holds at most 100 maps. Remove one first."; refused as the other map changes.
-- [ ] Game table: the strip and "All maps" link work over the links; texts say "Visible".
-- [ ] Component tests: add, add twice, full, lost role while the picker is open, live change while the picker is open (it stays), delete warning names the
+- [x] Texts for results: full "A campaign holds at most 100 maps. Remove one first."; refused as the other map changes.
+- [x] Game table: the strip and "All maps" link work over the links; texts say "Visible".
+- [x] Component tests: add, add twice, full, lost role while the picker is open, live change while the picker is open (it stays), delete warning names the
   campaigns, viewer sees no buttons.
-- [ ] README and CLAUDE.md sections on maps.
+- [x] README and CLAUDE.md sections on maps.
 
 ### Task 3: Finish (coordinator)
 
-- [ ] Review of both diffs, full suite in parallel parts, app rebuilt, browser check with temporary data at 1280 and 390 px as DM and (view as) viewer.
-- [ ] `tasks.md` ticked, change archived.
+- [x] Review of both diffs, full suite in parallel parts, app rebuilt, browser check with temporary data at 1280 and 390 px as DM and (view as) viewer.
+- [x] `tasks.md` ticked, change archived.
