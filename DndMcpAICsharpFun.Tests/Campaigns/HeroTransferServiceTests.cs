@@ -6,6 +6,8 @@ using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Tests.Campaign;
 using DndMcpAICsharpFun.Tests.Persistence;
 
+using Microsoft.EntityFrameworkCore;
+
 namespace DndMcpAICsharpFun.Tests.Campaigns;
 
 [Collection("postgres")]
@@ -52,6 +54,61 @@ public sealed class HeroTransferServiceTests(PostgresFixture pg) : IAsyncLifetim
         hero.LatestSnapshot!.SessionLabel.Should().Be("Imported");
         System.Text.Json.JsonSerializer.Serialize(hero.LatestSnapshot.Sheet)
             .Should().Be(System.Text.Json.JsonSerializer.Serialize(Sheet()));
+    }
+
+    [Fact]
+    public async Task Export_then_import_keeps_the_current_state()
+    {
+        var user = await _users.CreateAsync("a", TestContext.Current.CancellationToken);
+        using var _ = pg.Session.RunAsUser(user);
+        var heroId = await _heroes.CreatePracticeAsync(user, "Aria", DndVersion.Edition2024, Sheet());
+        await using (var db = pg.NewContext())
+        {
+            var row = await db.HeroStates.AsTracking().SingleAsync(s => s.HeroId == heroId, TestContext.Current.CancellationToken);
+            (row.CurrentHp, row.TempHp, row.UsedPactSlots, row.Exhaustion) = (7, 4, 1, 2);
+            row.UsedSlots = [2, 1, 0, 0, 0, 0, 0, 0, 0];
+            row.SpentHitDice = new Dictionary<int, int> { [6] = 2 };
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var export = await Service().ExportAsync(user, heroId);
+        var result = await Service().ImportAsync(user, export!.Json);
+
+        result.Error.Should().BeNull();
+        var imported = await pg.HeroStateAsync(result.HeroId!.Value);
+        imported.Should().BeEquivalentTo(await pg.HeroStateAsync(heroId), o => o.Excluding(s => s.HeroId).Excluding(s => s.UpdatedAt));
+        imported.CurrentHp.Should().Be(7);
+    }
+
+    [Fact]
+    public async Task A_file_without_a_state_starts_with_its_hit_points_and_nothing_spent()
+    {
+        var user = await _users.CreateAsync("a", TestContext.Current.CancellationToken);
+        using var _ = pg.Session.RunAsUser(user);
+        var sheet = Sheet();
+        sheet.CurrentHitPoints = 6;
+
+        var result = await Service().ImportAsync(user, HeroJson.Write("Old", DndVersion.Edition2014, sheet));
+
+        var state = await pg.HeroStateAsync(result.HeroId!.Value);
+        state.CurrentHp.Should().Be(6);
+        state.TempHp.Should().Be(0);
+        state.UsedSlots.Should().Equal(new int[9]);
+        state.SpentHitDice.Should().BeEmpty();
+        state.Exhaustion.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task A_file_with_a_bad_state_creates_nothing()
+    {
+        var user = await _users.CreateAsync("a", TestContext.Current.CancellationToken);
+        using var _ = pg.Session.RunAsUser(user);
+        var json = HeroJson.Write("Pip", DndVersion.Edition2014, Sheet(), new HeroState { Exhaustion = 7 });
+
+        var result = await Service().ImportAsync(user, json);
+
+        result.Error.Should().Be(HeroJson.StateError);
+        (await _heroes.GetAllByUserAsync(user)).Should().BeEmpty();
     }
 
     [Fact]

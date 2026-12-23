@@ -5,12 +5,14 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.Mcp;
 
 namespace DndMcpAICsharpFun.Features.Campaigns;
 
-/// <summary>What a hero file held: the checked values, or the one plain message why it was refused.</summary>
-public sealed record HeroImport(string? Name, DndVersion Edition, CharacterSheet? Sheet, string? Error);
+/// <summary>What a hero file held: the checked values, or the one plain message why it was refused.
+/// <see cref="State"/> is null for a file without one: the hero starts with the sheet's hit points and nothing spent.</summary>
+public sealed record HeroImport(string? Name, DndVersion Edition, CharacterSheet? Sheet, string? Error, HeroState? State = null);
 
 /// <summary>The hero file format (<c>dnd-hero</c> version 1): writing, and reading with every check. Never logs content.</summary>
 public static class HeroJson
@@ -44,13 +46,60 @@ public static class HeroJson
     public const string ArmorClassError = "Armor class must be between 1 and 40.";
     public const string NulError = "The file holds a character that cannot be saved.";
 
+    public const string StateError = "The hero's current state in the file could not be read, or a value in it is out of range.";
+
+    /// <summary>The die sizes a state may have spent.</summary>
+    private static readonly int[] HitDieSizes = [4, 6, 8, 10, 12, 20];
+
     private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true };
 
-    public static string Write(string name, DndVersion edition, CharacterSheet sheet)
+    /// <summary>With a <paramref name="state"/>, the sheet in the file carries its current hit points (at most the maximum)
+    /// and the rest goes into the optional <c>state</c> object, so the format reads both ways.</summary>
+    public static string Write(string name, DndVersion edition, CharacterSheet sheet, HeroState? state = null)
     {
+        if (state is not null)
+        {
+            sheet = JsonSerializer.Deserialize<CharacterSheet>(JsonSerializer.Serialize(sheet))!;
+            sheet.CurrentHitPoints = WithinMaximum(state.CurrentHp, sheet);
+        }
+
         var file = new HeroFile(FormatName, FormatVersion, name,
-            edition == DndVersion.Edition2024 ? McpEditionRules.Edition2024Text : McpEditionRules.Edition2014Text, sheet);
+            edition == DndVersion.Edition2024 ? McpEditionRules.Edition2024Text : McpEditionRules.Edition2014Text, sheet,
+            state is null
+                ? null
+                : new StateFile(state.TempHp, state.UsedSlots, state.UsedPactSlots, state.SpentHitDice, state.Exhaustion));
         return JsonSerializer.Serialize(file, WriteOptions);
+    }
+
+    private static int WithinMaximum(int hp, CharacterSheet sheet) => Math.Clamp(hp, 0, Math.Max(0, sheet.MaxHitPoints));
+
+    /// <summary>The file's state within the limits of the table; false when it cannot be read or is out of them.</summary>
+    private static bool TryReadState(JsonElement root, CharacterSheet sheet, out HeroState? state)
+    {
+        state = null;
+        if (!root.TryGetProperty("state", out var el) || el.ValueKind == JsonValueKind.Null) return true;
+        if (el.ValueKind != JsonValueKind.Object) return false;
+
+        StateFile? file;
+        try { file = el.Deserialize<StateFile>(); }
+        catch (Exception e) when (e is JsonException or ArgumentException) { return false; }
+        if (file is null) return false;
+
+        var slots = file.UsedSlots ?? new int[HeroState.SlotLevels];
+        var dice = file.SpentHitDice ?? [];
+        if (file.TempHp is < 0 or > HeroStateRules.MaxAmount
+            || !SlotsOk(slots, 0)
+            || file.UsedPactSlots is < 0 or > MaxSlots
+            || dice.Any(d => !HitDieSizes.Contains(d.Key) || d.Value is < 0 or > MaxSlots)
+            || file.Exhaustion is < 0 or > HeroStateRules.MaxExhaustion)
+            return false;
+
+        state = new HeroState
+        {
+            CurrentHp = WithinMaximum(sheet.CurrentHitPoints, sheet), TempHp = file.TempHp, UsedSlots = slots,
+            UsedPactSlots = file.UsedPactSlots, SpentHitDice = dice, Exhaustion = file.Exhaustion,
+        };
+        return true;
     }
 
     public static HeroImport Read(string json)
@@ -84,6 +133,7 @@ public static class HeroJson
 
             var problem = Normalize(sheet) ?? CheckSheet(sheet);
             if (problem is not null) return Refuse(problem);
+            if (!TryReadState(root, sheet, out var state)) return Refuse(StateError);
             // An imported hero starts with no edit history: the level-up replay builds its own on the first level.
             sheet.Baseline = null;
             sheet.HandEdits = null;
@@ -92,7 +142,7 @@ public static class HeroJson
             // With classes but no history, a kept origin or starting scores would make the replay rebuild the hero from
             // level 0 and wipe its classes; without them the hero levels up from its sheet like one made before histories.
             if (sheet.Classes.Count > 0) { sheet.Origin = null; sheet.BaseScores = null; }
-            return new HeroImport(name, edition, sheet, null);
+            return new HeroImport(name, edition, sheet, null, state);
         }
         catch (JsonException) { return Refuse(NotJsonError); }
         catch (InvalidOperationException) { return Refuse(SheetBadError); }
@@ -188,5 +238,14 @@ public static class HeroJson
         [property: JsonPropertyName("version")] int Version,
         [property: JsonPropertyName("name")] string Name,
         [property: JsonPropertyName("edition")] string Edition,
-        [property: JsonPropertyName("sheet")] CharacterSheet Sheet);
+        [property: JsonPropertyName("sheet")] CharacterSheet Sheet,
+        [property: JsonPropertyName("state"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StateFile? State);
+
+    /// <summary>The hero's current state in a file; the current hit points stay in the sheet.</summary>
+    private sealed record StateFile(
+        [property: JsonPropertyName("tempHp")] int TempHp,
+        [property: JsonPropertyName("usedSlots")] int[]? UsedSlots,
+        [property: JsonPropertyName("usedPactSlots")] int UsedPactSlots,
+        [property: JsonPropertyName("spentHitDice")] Dictionary<int, int>? SpentHitDice,
+        [property: JsonPropertyName("exhaustion")] int Exhaustion);
 }

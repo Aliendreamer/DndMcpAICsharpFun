@@ -42,6 +42,81 @@ public sealed class HeroJsonTests
         JsonSerializer.Serialize(read.Sheet).Should().Be(JsonSerializer.Serialize(sheet));
     }
 
+    private static HeroState State() => new()
+    {
+        CurrentHp = 7, TempHp = 5, UsedSlots = [2, 1, 0, 0, 0, 0, 0, 0, 0], UsedPactSlots = 1,
+        SpentHitDice = new Dictionary<int, int> { [6] = 2 }, Exhaustion = 3,
+    };
+
+    [Fact]
+    public void The_current_state_round_trips_and_the_sheet_carries_the_current_hit_points()
+    {
+        var sheet = Good();
+        var read = HeroJson.Read(HeroJson.Write("Aria", DndVersion.Edition2024, sheet, State()));
+
+        read.Error.Should().BeNull();
+        read.State.Should().BeEquivalentTo(State());
+        read.Sheet!.CurrentHitPoints.Should().Be(7);
+        sheet.CurrentHitPoints.Should().Be(20, "the caller's sheet is left alone");
+    }
+
+    [Fact]
+    public void Exported_hit_points_are_at_most_the_maximum()
+    {
+        var state = State();
+        state.CurrentHp = 50;
+
+        var read = HeroJson.Read(HeroJson.Write("Aria", DndVersion.Edition2024, Good(), state));
+
+        read.Sheet!.CurrentHitPoints.Should().Be(20);
+        read.State!.CurrentHp.Should().Be(20);
+    }
+
+    [Fact]
+    public void A_file_without_a_state_has_none()
+    {
+        File().ContainsKey("state").Should().BeFalse();
+        Read(File()).State.Should().BeNull();
+        Read(File(f => f["state"] = null)).State.Should().BeNull();
+    }
+
+    [Fact]
+    public void Missing_parts_of_a_state_are_nothing_spent()
+    {
+        var read = Read(File(f => f["state"] = new JsonObject { ["exhaustion"] = 1 }));
+
+        read.Error.Should().BeNull();
+        read.State.Should().BeEquivalentTo(new HeroState { CurrentHp = 20, Exhaustion = 1 });
+    }
+
+    [Theory]
+    [InlineData("5")]
+    [InlineData("[]")]
+    [InlineData("""{"tempHp":-1}""")]
+    [InlineData("""{"tempHp":10000}""")]
+    [InlineData("""{"tempHp":99999999999}""")]
+    [InlineData("""{"tempHp":"five"}""")]
+    [InlineData("""{"usedSlots":[1,0,0,0,0,0,0,0,0,0]}""")]
+    [InlineData("""{"usedSlots":[1]}""")]
+    [InlineData("""{"usedSlots":[-1,0,0,0,0,0,0,0,0]}""")]
+    [InlineData("""{"usedSlots":[100,0,0,0,0,0,0,0,0]}""")]
+    [InlineData("""{"usedSlots":[null,0,0,0,0,0,0,0,0]}""")]
+    [InlineData("""{"usedPactSlots":-1}""")]
+    [InlineData("""{"usedPactSlots":100}""")]
+    [InlineData("""{"spentHitDice":{"7":1}}""")]
+    [InlineData("""{"spentHitDice":{"d6":1}}""")]
+    [InlineData("""{"spentHitDice":{"6":-1}}""")]
+    [InlineData("""{"spentHitDice":{"6":100}}""")]
+    [InlineData("""{"exhaustion":7}""")]
+    [InlineData("""{"exhaustion":-1}""")]
+    public void A_bad_state_is_refused_with_a_message(string state)
+    {
+        var read = Read(File(f => f["state"] = JsonNode.Parse(state)));
+
+        read.Error.Should().Be(HeroJson.StateError);
+        read.Sheet.Should().BeNull();
+    }
+
     [Fact]
     public void A_nul_character_in_the_name_or_the_sheet_is_refused()
     {

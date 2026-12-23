@@ -21,14 +21,14 @@ public sealed class HeroTransferService(HeroRepository heroes)
         if (!heroes.IsSessionUser(userId)) return null;
         var found = await heroes.GetForUserAsync(heroId, userId);
         if (found is not { } f || f.Hero.LatestSnapshot is not { } snapshot) return null;
-        return new HeroExport(Slug(f.Hero.Name) + FileSuffix, HeroJson.Write(f.Hero.Name, f.Edition, snapshot.Sheet));
+        return new HeroExport(Slug(f.Hero.Name) + FileSuffix, HeroJson.Write(f.Hero.Name, f.Edition, snapshot.Sheet, f.Hero.State));
     }
 
     public async Task<HeroImportResult> ImportAsync(long userId, string json)
     {
         var read = HeroJson.Read(json);
         if (read.Error is not null) return new HeroImportResult(null, read.Error);
-        var id = await heroes.CreatePracticeAsync(userId, read.Name!, read.Edition, read.Sheet!, ImportedLabel);
+        var id = await heroes.CreatePracticeAsync(userId, read.Name!, read.Edition, read.Sheet!, ImportedLabel, state: read.State);
         return new HeroImportResult(id, null);
     }
 
