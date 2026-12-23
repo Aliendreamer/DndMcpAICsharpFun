@@ -129,10 +129,31 @@ public sealed class LevelUpChoiceRulesTests
     [Theory]
     [InlineData("phb14", DndVersion.Edition2014)]
     [InlineData("phb24", DndVersion.Edition2024)]
-    public async Task ABattleMasterFromTheBooks_HasNoCountOnFile_AndSaysSo_AlsoInAReplay(string book, DndVersion edition)
+    public async Task ABattleMasterFromTheBooks_AsksForTheBooksManeuvers_AndIsRefusedWithoutThem(string book, DndVersion edition)
     {
         var (engine, data) = Engine();
         data.Subclasses["Battle Master"] = CanonicalBooks.LoadSubclass(book, "Battle Master");
+
+        var plan = await engine.PlanStepAsync(Sheet("Fighter", "", 2), "Fighter", edition, Ct, "Battle Master");
+        var act = () => engine.ApplyStepAsync(
+            Sheet("Fighter", "", 2), Step("Fighter", ("subclass", "Battle Master")), edition, Ct);
+
+        plan.Choices.Should().ContainSingle(c => c.Key == "maneuvers").Which.Count.Should().Be(3);
+        plan.Notes.Should().NotContain(NotOnFile);
+        await act.Should().ThrowAsync<ArgumentException>().WithMessage("Missing choice(s) for this level: Maneuvers.");
+    }
+
+    // A book that keeps the maneuvers only in its texts, with no table to count from.
+    private static SubclassFields BattleMasterWithoutACount(string book) =>
+        CanonicalBooks.LoadSubclass(book, "Battle Master") with { OptionalfeatureProgression = null };
+
+    [Theory]
+    [InlineData("phb14", DndVersion.Edition2014)]
+    [InlineData("phb24", DndVersion.Edition2024)]
+    public async Task ABattleMasterWithoutACount_SaysSo_AlsoInAReplay(string book, DndVersion edition)
+    {
+        var (engine, data) = Engine();
+        data.Subclasses["Battle Master"] = BattleMasterWithoutACount(book);
 
         var plan = await engine.PlanStepAsync(Sheet("Fighter", "", 2), "Fighter", edition, Ct, "Battle Master");
         var saved = await engine.ApplyStepAsync(
@@ -150,7 +171,7 @@ public sealed class LevelUpChoiceRulesTests
     public async Task ABattleMasterWithoutACount_IsQuiet_AtALevelThatGivesNoManeuvers(int level)
     {
         var (engine, data) = Engine();
-        data.Subclasses["Battle Master"] = CanonicalBooks.LoadSubclass("phb14", "Battle Master");
+        data.Subclasses["Battle Master"] = BattleMasterWithoutACount("phb14");
 
         var plan = await engine.PlanStepAsync(
             Sheet("Fighter", "Battle Master", level), "Fighter", DndVersion.Edition2014, Ct);
