@@ -44,28 +44,38 @@ public sealed class NoteRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
     /// The new note's id, or null when the text is too long or the user may not write notes there (Viewer, non-member,
     /// archived).
     /// </summary>
-    public async Task<long?> CreateAsync(long userId, long campaignId, string title, string content)
+    public async Task<long?> CreateAsync(
+        long userId, long campaignId, string title, string content, SessionPick? session = null)
     {
         if (Validate(title, content) is not null) return null;
-        var result = await _write.RunAsync(
-            async db =>
+
+        async Task<Change<long>> Insert(AppDbContext db)
+        {
+            var now = time.GetUtcNow().UtcDateTime;
+            var note = new Note
             {
-                var now = time.GetUtcNow().UtcDateTime;
-                var note = new Note
-                {
-                    UserId = userId,
-                    CampaignId = campaignId,
-                    Title = title,
-                    Content = content,
-                    CreatedAt = now,
-                    UpdatedAt = now,
-                };
-                db.Notes.Add(note);
-                await db.SaveChangesAsync();
-                return Change.Done(note.Id);
-            },
-            _ => Changed(campaignId),
-            CancellationToken.None);
+                UserId = userId,
+                CampaignId = campaignId,
+                Title = title,
+                Content = content,
+                CreatedAt = now,
+                UpdatedAt = now,
+                SessionId = session?.SessionId,
+            };
+            db.Notes.Add(note);
+            await db.SaveChangesAsync();
+            // The database gave the empty session the open one; "none" was picked.
+            if (session is { SessionId: null })
+                await db.Notes.Where(n => n.Id == note.Id)
+                    .ExecuteUpdateAsync(s => s.SetProperty(n => n.SessionId, (long?)null));
+            return Change.Done(note.Id);
+        }
+
+        IReadOnlyList<LiveSignal> Announce(long _) => Changed(campaignId, session?.SessionId is not null);
+
+        var result = session is null
+            ? await _write.RunAsync(Insert, Announce, CancellationToken.None)
+            : await _write.RunInTransactionAsync(Insert, Announce, CancellationToken.None);
         return result is Saved<long> saved ? saved.Value : null;
     }
 
@@ -73,21 +83,32 @@ public sealed class NoteRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
     /// Only the author edits a note; false when the text is too long, the note is not theirs or not visible to them, or the
     /// campaign is frozen.
     /// </summary>
-    public async Task<bool> UpdateAsync(long id, long campaignId, long userId, string title, string content)
+    public async Task<bool> UpdateAsync(
+        long id, long campaignId, long userId, string title, string content, SessionPick? session = null)
     {
         if (Validate(title, content) is not null) return false;
         var now = time.GetUtcNow().UtcDateTime;
-        return await _write.RunAsync(
-            async db => Change.Rows(
-                await db.Notes
-                    .Where(n => n.Id == id && n.CampaignId == campaignId && n.UserId == userId)
-                    .ExecuteUpdateAsync(s => s
-                        .SetProperty(n => n.Title, title)
-                        .SetProperty(n => n.Content, content)
-                        .SetProperty(n => n.UpdatedAt, now)),
-                true),
-            _ => Changed(campaignId),
-            CancellationToken.None) is Saved<bool>;
+
+        // The value says whether the note moved to another session.
+        async Task<Change<bool>> Save(AppDbContext db)
+        {
+            var row = db.Notes.Where(n => n.Id == id && n.CampaignId == campaignId && n.UserId == userId);
+            var moves = session is not null && await row.AnyAsync(n => n.SessionId != session.SessionId);
+            var changed = await row.ExecuteUpdateAsync(s => s
+                .SetProperty(n => n.Title, title)
+                .SetProperty(n => n.Content, content)
+                .SetProperty(n => n.UpdatedAt, now));
+            if (changed > 0 && session is not null)
+                await row.ExecuteUpdateAsync(s => s.SetProperty(n => n.SessionId, session.SessionId));
+            return Change.Rows(changed, moves);
+        }
+
+        IReadOnlyList<LiveSignal> Announce(bool moved) => Changed(campaignId, moved);
+
+        var result = session is null
+            ? await _write.RunAsync(Save, Announce, CancellationToken.None)
+            : await _write.RunInTransactionAsync(Save, Announce, CancellationToken.None);
+        return result is Saved<bool>;
     }
 
     /// <summary>Only the author deletes a note; false when nothing was deleted.</summary>
@@ -101,6 +122,8 @@ public sealed class NoteRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
             _ => Changed(campaignId),
             CancellationToken.None) is Saved<bool>;
 
-    private static IReadOnlyList<LiveSignal> Changed(long campaignId) =>
-        [LiveSignal.Campaign(campaignId, CampaignPart.Notes)];
+    private static IReadOnlyList<LiveSignal> Changed(long campaignId, bool session = false) =>
+        session
+            ? [LiveSignal.Campaign(campaignId, CampaignPart.Notes), LiveSignal.Campaign(campaignId, CampaignPart.Sessions)]
+            : [LiveSignal.Campaign(campaignId, CampaignPart.Notes)];
 }

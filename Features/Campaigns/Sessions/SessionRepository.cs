@@ -64,6 +64,32 @@ public sealed class SessionRepository(
             .FirstOrDefaultAsync(ct);
     }
 
+    /// <summary>One session of the campaign, or null when it is gone or the caller may not see it.</summary>
+    public async Task<SessionView?> GetAsync(long campaignId, long sessionId, CancellationToken ct)
+    {
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        return await Views(db, db.CampaignSessions.AsNoTracking().Where(s => s.Id == sessionId && s.CampaignId == campaignId))
+            .FirstOrDefaultAsync(ct);
+    }
+
+    /// <summary>
+    /// The open session while it still takes what happens: null when there is none, when it was forgotten
+    /// (<see cref="QuietTime"/>), and for anyone but the Owner and Co-DMs.
+    /// </summary>
+    public async Task<SessionView?> TakingAsync(long campaignId, CancellationToken ct)
+    {
+        if (await OpenAsync(campaignId, ct) is not { } open) return null;
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        var last = await LastActivityAsync(db, campaignId, open.Id, ct);
+        return last is { } at && time.GetUtcNow().UtcDateTime - at < QuietTime ? open : null;
+    }
+
+    // Measured in the database: it counts rows the caller cannot read, such as another user's note.
+    private static Task<DateTime?> LastActivityAsync(AppDbContext db, long campaignId, long sessionId, CancellationToken ct) =>
+        db.Database
+            .SqlQuery<DateTime?>($"SELECT app_session_last_activity({campaignId}, {sessionId}) AS \"Value\"")
+            .SingleAsync(ct);
+
     /// <summary>
     /// Continues the open session, or starts one; a session quiet for <see cref="QuietTime"/> is first ended at its last
     /// activity. Null when the caller is not the Owner or a Co-DM of a live campaign.
@@ -84,10 +110,7 @@ public sealed class SessionRepository(
                     .FirstOrDefaultAsync(s => s.CampaignId == campaignId && s.EndedAt == null, ct);
                 if (open is not null)
                 {
-                    // Measured in the database: it counts rows the caller cannot read, such as another user's note.
-                    var last = await db.Database
-                        .SqlQuery<DateTime?>($"SELECT app_session_last_activity({campaignId}, {open.Id}) AS \"Value\"")
-                        .SingleAsync(ct) ?? open.StartedAt;
+                    var last = await LastActivityAsync(db, campaignId, open.Id, ct) ?? open.StartedAt;
                     if (now - last < QuietTime) return Change.Done(new Ran(open.Id, Started: false));
 
                     await db.CampaignSessions.Where(s => s.Id == open.Id && s.EndedAt == null)

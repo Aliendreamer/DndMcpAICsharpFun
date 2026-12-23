@@ -60,50 +60,72 @@ public sealed class HistoryRepository(IDbContextFactory<AppDbContext> dbf, TimeP
     }
 
     /// <summary>The new entry's id, or null when the text is invalid or the user may not write history there.</summary>
-    public async Task<long?> AddAsync(long userId, long campaignId, string title, DateOnly sessionDate, string body)
+    public async Task<long?> AddAsync(
+        long userId, long campaignId, string title, DateOnly sessionDate, string body, SessionPick? session = null)
     {
         if (Validate(title, body) is not null) return null;
-        var result = await _write.RunAsync(
-            async db =>
+
+        async Task<Change<long>> Insert(AppDbContext db)
+        {
+            var now = time.GetUtcNow().UtcDateTime;
+            var entry = new CampaignHistoryEntry
             {
-                var now = time.GetUtcNow().UtcDateTime;
-                var entry = new CampaignHistoryEntry
-                {
-                    CampaignId = campaignId,
-                    Title = title.Trim(),
-                    SessionDate = sessionDate,
-                    Body = body,
-                    CreatedByUserId = userId,
-                    CreatedAt = now,
-                    UpdatedAt = now,
-                };
-                db.CampaignHistoryEntries.Add(entry);
-                await db.SaveChangesAsync();
-                return Change.Done(entry.Id);
-            },
-            _ => Changed(campaignId),
-            CancellationToken.None);
+                CampaignId = campaignId,
+                Title = title.Trim(),
+                SessionDate = sessionDate,
+                Body = body,
+                CreatedByUserId = userId,
+                CreatedAt = now,
+                UpdatedAt = now,
+                SessionId = session?.SessionId,
+            };
+            db.CampaignHistoryEntries.Add(entry);
+            await db.SaveChangesAsync();
+            // The database gave the empty session the open one; "none" was picked.
+            if (session is { SessionId: null })
+                await db.CampaignHistoryEntries.Where(e => e.Id == entry.Id)
+                    .ExecuteUpdateAsync(s => s.SetProperty(e => e.SessionId, (long?)null));
+            return Change.Done(entry.Id);
+        }
+
+        IReadOnlyList<LiveSignal> Announce(long _) => Changed(campaignId, session?.SessionId is not null);
+
+        var result = session is null
+            ? await _write.RunAsync(Insert, Announce, CancellationToken.None)
+            : await _write.RunInTransactionAsync(Insert, Announce, CancellationToken.None);
         return result is Saved<long> saved ? saved.Value : null;
     }
 
     /// <summary>False when the text is invalid, the entry is not visible, or the user may not change it.</summary>
-    public async Task<bool> UpdateAsync(long id, long campaignId, string title, DateOnly sessionDate, string body)
+    public async Task<bool> UpdateAsync(
+        long id, long campaignId, string title, DateOnly sessionDate, string body, SessionPick? session = null)
     {
         if (Validate(title, body) is not null) return false;
         var now = time.GetUtcNow().UtcDateTime;
         var trimmed = title.Trim();
-        return await _write.RunAsync(
-            async db => Change.Rows(
-                await db.CampaignHistoryEntries
-                    .Where(e => e.Id == id && e.CampaignId == campaignId)
-                    .ExecuteUpdateAsync(s => s
-                        .SetProperty(e => e.Title, trimmed)
-                        .SetProperty(e => e.SessionDate, sessionDate)
-                        .SetProperty(e => e.Body, body)
-                        .SetProperty(e => e.UpdatedAt, now)),
-                true),
-            _ => Changed(campaignId),
-            CancellationToken.None) is Saved<bool>;
+
+        // The value says whether the entry moved to another session.
+        async Task<Change<bool>> Save(AppDbContext db)
+        {
+            var row = db.CampaignHistoryEntries.Where(e => e.Id == id && e.CampaignId == campaignId);
+            var moves = session is not null
+                && await row.AnyAsync(e => e.SessionId != session.SessionId);
+            var changed = await row.ExecuteUpdateAsync(s => s
+                .SetProperty(e => e.Title, trimmed)
+                .SetProperty(e => e.SessionDate, sessionDate)
+                .SetProperty(e => e.Body, body)
+                .SetProperty(e => e.UpdatedAt, now));
+            if (changed > 0 && session is not null)
+                await row.ExecuteUpdateAsync(s => s.SetProperty(e => e.SessionId, session.SessionId));
+            return Change.Rows(changed, moves);
+        }
+
+        IReadOnlyList<LiveSignal> Announce(bool moved) => Changed(campaignId, moved);
+
+        var result = session is null
+            ? await _write.RunAsync(Save, Announce, CancellationToken.None)
+            : await _write.RunInTransactionAsync(Save, Announce, CancellationToken.None);
+        return result is Saved<bool>;
     }
 
     /// <summary>False when nothing was deleted (not visible, or the user may not delete it).</summary>
@@ -117,6 +139,9 @@ public sealed class HistoryRepository(IDbContextFactory<AppDbContext> dbf, TimeP
             _ => Changed(campaignId),
             CancellationToken.None) is Saved<bool>;
 
-    private static IReadOnlyList<LiveSignal> Changed(long campaignId) =>
-        [LiveSignal.Campaign(campaignId, CampaignPart.History)];
+
+    private static IReadOnlyList<LiveSignal> Changed(long campaignId, bool session = false) =>
+        session
+            ? [LiveSignal.Campaign(campaignId, CampaignPart.History), LiveSignal.Campaign(campaignId, CampaignPart.Sessions)]
+            : [LiveSignal.Campaign(campaignId, CampaignPart.History)];
 }

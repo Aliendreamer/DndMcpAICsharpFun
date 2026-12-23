@@ -336,6 +336,74 @@ public sealed class SessionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         (await ask.Should().ThrowAsync<PostgresException>()).Which.SqlState.Should().Be("42501");
     }
 
+    // ---- picking a session with the text ----
+
+    [Fact]
+    public async Task The_session_picked_on_adding_wins_over_the_open_one()
+    {
+        var c = await _w.CampaignAsync();
+        var past = (await PastAsync(c, "x", _w.Now.AddDays(-1)))!.Value;
+        await _w.RunAsync(c);
+        _w.Live.Campaigns.Clear();
+        var date = DateOnly.FromDateTime(_w.Now);
+
+        var history = await _w.AsAsync(OwnerId, () => new HistoryRepository(new TestDb(pg), _w.Clock, _w.Live)
+            .AddAsync(OwnerId, c, "t", date, "b", new SessionPick(past)));
+        var none = await _w.AsAsync(OwnerId, () => new HistoryRepository(new TestDb(pg), _w.Clock, _w.Live)
+            .AddAsync(OwnerId, c, "t", date, "b", new SessionPick(null)));
+        var note = await _w.AsAsync(PlayerId, () => new NoteRepository(new TestDb(pg), _w.Clock, _w.Live)
+            .CreateAsync(PlayerId, c, "t", "b", new SessionPick(null)));
+
+        (await SessionOfHistoryAsync(history!.Value)).Should().Be(past);
+        (await SessionOfHistoryAsync(none!.Value)).Should().BeNull();
+        (await SessionOfNoteAsync(note!.Value)).Should().BeNull();
+        Announced.Should().Equal(CampaignPart.History, CampaignPart.Sessions, CampaignPart.History, CampaignPart.Notes);
+    }
+
+    [Fact]
+    public async Task Saving_an_edit_changes_text_and_session_together()
+    {
+        var c = await _w.CampaignAsync();
+        var past = (await PastAsync(c, "x", _w.Now.AddDays(-1)))!.Value;
+        var other = await _w.CampaignAsync();
+        var theirs = (await _w.RunAsync(other)).Id;
+        var history = await _w.HistoryAsync(c);
+        var note = await _w.NoteAsync(c);
+        var date = DateOnly.FromDateTime(_w.Now);
+        var histories = new HistoryRepository(new TestDb(pg), _w.Clock, _w.Live);
+        var notes = new NoteRepository(new TestDb(pg), _w.Clock, _w.Live);
+        _w.Live.Campaigns.Clear();
+
+        (await _w.AsAsync(OwnerId, () => histories.UpdateAsync(history, c, "New", date, "n", new SessionPick(theirs))))
+            .Should().BeFalse("another campaign's session");
+        (await _w.AsAsync(OwnerId, () => histories.UpdateAsync(history, c, "New", date, "n", new SessionPick(past))))
+            .Should().BeTrue();
+        (await _w.AsAsync(PlayerId, () => notes.UpdateAsync(note, c, PlayerId, "New", "n", new SessionPick(past))))
+            .Should().BeTrue();
+        (await _w.AsAsync(PlayerId, () => notes.UpdateAsync(note, c, PlayerId, "Newer", "n", new SessionPick(past))))
+            .Should().BeTrue("the same session again");
+
+        (await SessionOfHistoryAsync(history)).Should().Be(past);
+        (await SessionOfNoteAsync(note)).Should().Be(past);
+        Announced.Should().Equal(
+            CampaignPart.History, CampaignPart.Sessions, CampaignPart.Notes, CampaignPart.Sessions, CampaignPart.Notes);
+    }
+
+    [Fact]
+    public async Task The_taking_session_is_the_open_one_until_it_is_forgotten_and_is_for_dms_only()
+    {
+        var c = await _w.CampaignAsync();
+        var open = await _w.RunAsync(c);
+        Task<SessionView?> TakingAsync(long user) => _w.AsAsync(user, () => _w.Sessions.TakingAsync(c, Ct));
+
+        (await TakingAsync(CoDmId)).Should().Be(open);
+        (await TakingAsync(PlayerId)).Should().BeNull();
+        _w.Clock.Advance(SessionRepository.QuietTime);
+        (await TakingAsync(OwnerId)).Should().BeNull();
+        (await _w.AsAsync(ViewerId, () => _w.Sessions.GetAsync(c, open.Id, Ct))).Should().Be(open);
+        (await _w.AsAsync(StrangerId, () => _w.Sessions.GetAsync(c, open.Id, Ct))).Should().BeNull();
+    }
+
     // ---- past sessions, names, numbers ----
 
     [Fact]
