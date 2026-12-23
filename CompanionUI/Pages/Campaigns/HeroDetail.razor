@@ -192,6 +192,10 @@ else
 
             <div class="sheet-columns">
             <div class="sheet-col">
+            @if (!EditMode && _model.ViewingSnapshot is null && _model.Hero.LatestSnapshot is not null)
+            {
+                <HeroNowPanel @key="_model.Hero.Id" Model="_model" />
+            }
             @* Identity *@
             <div class="sheet-section identity-section">
                 @if (readOnly)
@@ -375,7 +379,7 @@ else
                 @if (readOnly)
                 {
                     <div class="combat-stats">
-                        <span><b>HP</b> @sheet.CurrentHitPoints / @(sheet.MaxHitPoints)@(HandEditNote(sheet.MaxHpAdjustment))</span>
+                        <span><b>Max HP</b> @(sheet.MaxHitPoints)@(HandEditNote(sheet.MaxHpAdjustment))</span>
                         <span><b>AC</b> @sheet.ArmorClass</span>
                         <span><b>Speed</b> @sheet.Speed ft</span>
                         <span><b>Initiative</b> @(sheet.Initiative >= 0 ? $"+{sheet.Initiative}" : $"{sheet.Initiative}")</span>
@@ -393,7 +397,6 @@ else
                         {
                             <label>Max HP <span class="num-field"><input type="number" @bind="EditSheet.MaxHitPoints" /><NumberArrows /></span></label>
                         }
-                        <label>Current HP <span class="num-field"><input type="number" @bind="EditSheet.CurrentHitPoints" /><NumberArrows /></span></label>
                         @if (_model.Editor.BasicsManaged)
                         {
                             <div class="slot-box"><span class="muted">AC<InfoTip Label="@($"AC {_model.Editor.CurrentAc}")" Text="@ValueBreakdown.ArmorClassText(EditSheet)" /></span><b class="data">@_model.Editor.CurrentAc</b></div>
@@ -439,15 +442,20 @@ else
                     @if (readOnly)
                     {
                         <p>Ability: @sheet.SpellcastingAbility · Save DC: @(sheet.SpellSaveDC)@(HandEditNote(sheet.SpellSaveDcAdjustment)) · Attack: +@(sheet.SpellAttackBonus)@(HandEditNote(sheet.SpellAttackAdjustment))</p>
-                        <div class="spell-slots">
-                            @for (int i = 0; i < 9; i++)
-                            {
-                                if (sheet.SpellSlots[i] > 0)
+                        @* The current version's slots are in the Now panel; an old one says what it had. *@
+                        @if (_model.ViewingSnapshot is not null && sheet.SpellSlots.Any(s => s > 0))
+                        {
+                            <p><b>Slots</b></p>
+                            <div class="spell-slots">
+                                @for (int i = 0; i < 9; i++)
                                 {
-                                    <span>Lv @(i + 1): @(sheet.SpellSlots[i] - sheet.UsedSpellSlots[i])/@(sheet.SpellSlots[i])@(HandEditNote(sheet.SpellSlotAdjustment.ElementAtOrDefault(i)))</span>
+                                    if (sheet.SpellSlots[i] > 0)
+                                    {
+                                        <span>Lv @(i + 1): @(sheet.SpellSlots[i])@(HandEditNote(sheet.SpellSlotAdjustment.ElementAtOrDefault(i)))</span>
+                                    }
                                 }
-                            }
-                        </div>
+                            </div>
+                        }
                         @if (sheet.SpellsKnown.Count > 0)
                         {
                             <p><b>Spells</b></p>

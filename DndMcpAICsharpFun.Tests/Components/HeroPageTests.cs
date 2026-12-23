@@ -146,6 +146,80 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
         return (c, await ComponentWorld.HeroAsync(pg, c, heroOwner, "Mira", Sheet()));
     }
 
+    // A hero with slots and hit points to spend; its first version makes the state.
+    private async Task<(long Campaign, long Hero)> SeedCasterAsync()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        var sheet = Sheet();
+        sheet.MaxHitPoints = 30;
+        sheet.CurrentHitPoints = 12;
+        sheet.SpellSlots = [3, 0, 0, 0, 0, 0, 0, 0, 0];
+        return (c, await ComponentWorld.HeroAsync(pg, c, OwnerId, "Mira", sheet));
+    }
+
+    [Fact]
+    public async Task The_current_sheet_starts_with_the_Now_panel_and_says_the_values_there_only()
+    {
+        var (c, hero) = await SeedCasterAsync();
+        using var user = pg.Session.RunAsUser(OwnerId);
+
+        var cut = Render(c, hero, OwnerId);
+
+        cut.WaitForAssertion(() => cut.Find(".sheet-col").Children[0].ClassList.Should().Contain("now-panel"), Wait);
+        cut.Find(".now-hp").TextContent.Should().Contain("12 / 30");
+        cut.Find(".combat-stats").TextContent.Should().Contain("Max HP").And.NotContain("12");
+        cut.FindAll(".spell-slots").Should().BeEmpty();
+
+        await cut.Find("button[aria-label='Level 1 slot, 3 of 3 left: spend one']").ClickAsync(new());
+
+        cut.WaitForAssertion(() => cut.FindAll("button[aria-label^='Level 1 slot, 2 of 3 left']").Should().HaveCount(3), Wait);
+        await using var db = pg.NewContext();
+        (await db.HeroStates.SingleAsync(s => s.HeroId == hero, Ct)).UsedSlots[0].Should().Be(1);
+        (await db.HeroSnapshots.CountAsync(s => s.HeroId == hero, Ct)).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task An_old_version_has_no_Now_panel_and_keeps_its_slots()
+    {
+        var (c, hero) = await SeedCasterAsync();
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render(c, hero, OwnerId);
+
+        OpenTab(cut, "History");
+        cut.WaitForAssertion(() => cut.Find("button.history-item").Click(), Wait);
+
+        cut.WaitForAssertion(() => cut.Find(".history-notice").Should().NotBeNull(), Wait);
+        cut.FindAll(".now-panel").Should().BeEmpty();
+        cut.Find(".spell-slots").TextContent.Trim().Should().Be("Lv 1: 3");
+    }
+
+    [Fact]
+    public async Task The_editor_has_no_Current_HP_and_no_Now_panel()
+    {
+        var (c, hero) = await SeedCasterAsync();
+        using var user = pg.Session.RunAsUser(OwnerId);
+
+        var cut = Render(c, hero, OwnerId, edit: true);
+
+        cut.WaitForAssertion(() => Offers(cut, "Save Character").Should().BeTrue(), Wait);
+        cut.Markup.Should().Contain("Max HP").And.NotContain("Current HP");
+        cut.FindAll(".now-panel").Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(PlayerId, false)]
+    [InlineData(CoDmId, true)]
+    public async Task The_database_and_the_panel_agree_on_who_may_press(long who, bool may)
+    {
+        var (c, hero) = await SeedCasterAsync();
+        using var user = pg.Session.RunAsUser(who);
+
+        var cut = Render(c, hero, who);
+
+        cut.WaitForAssertion(() => cut.Find(".now-hp").TextContent.Should().Contain("12 / 30"), Wait);
+        cut.FindAll(".now-panel button").Any().Should().Be(may);
+    }
+
     [Theory]
     [InlineData(PlayerId, OwnerId, false)]
     [InlineData(ViewerId, OwnerId, false)]

@@ -2585,3 +2585,21 @@ polyline.quality-line { fill: none; }
 /* keyboard focus on buttons: many set their own box-shadow, which hides the ring of :focus-visible above.
    Kept last so it wins over equal specificity. */
 button:focus-visible, .btn.btn--primary:focus-visible { outline: 2px solid var(--arcane); outline-offset: 2px; }
+
+/* hero sheet: the Now panel (HeroNowPanel.razor). Everything pressable is at least 32px high, and rows wrap. */
+.now-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); min-width: 0; }
+.now-label { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: .5px; }
+.now-hp .now-value { font-size: var(--fs-xl); font-weight: 700; }
+.now-change { gap: var(--s2); }
+.now-change .now-amount { flex: 1 1 80px; max-width: 110px; min-width: 0; height: 36px; -moz-appearance: textfield; appearance: textfield; }
+.now-amount::-webkit-outer-spin-button, .now-amount::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.now-change .btn { height: 36px; }
+.now-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s1); min-width: 0; }
+.now-level { color: var(--muted); font-family: var(--font-data); margin-right: var(--s1); }
+.btn.now-dot, .btn.now-step { justify-content: center; width: 32px; height: 32px; padding: 0; line-height: 1; }
+.btn.now-dot { background: transparent; color: var(--arcane); font-size: var(--fs-lg); }
+.btn.now-dot:hover:not(:disabled) { background: rgba(139,124,246,.22); }
+.btn.now-step { border-color: var(--border); font-size: var(--fs-md); }
+.now-panel .btn:disabled { opacity: .5; cursor: default; }
+.now-dots { color: var(--arcane); font-size: var(--fs-lg); letter-spacing: 3px; }
+.now-panel a { margin-left: var(--s1); }

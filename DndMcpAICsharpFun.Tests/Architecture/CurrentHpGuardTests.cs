@@ -6,11 +6,10 @@ namespace DndMcpAICsharpFun.Tests.Architecture;
 /// copies written at save time, so no new code may read them.</summary>
 public sealed class CurrentHpGuardTests
 {
-    /// <summary>The files that may name the sheet's fields: the sheet itself, the hero file, the two that write the copy,
-    /// and the hero page until the "Now" panel replaces its fields.</summary>
+    /// <summary>The files that may name the sheet's fields: the sheet itself, the hero file and the two that write the
+    /// copy.</summary>
     private static readonly string[] Listed =
     [
-        "CompanionUI/Pages/Campaigns/HeroDetail.razor",
         "Domain/CharacterSheet.cs",
         "Features/Campaigns/HeroJson.cs",
         "Features/Campaigns/HeroRepository.cs",
