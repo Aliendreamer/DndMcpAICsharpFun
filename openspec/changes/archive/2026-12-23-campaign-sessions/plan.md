@@ -81,10 +81,10 @@ fills an empty `SessionId` through a `SECURITY DEFINER` function; policies for s
 
 **Steps:**
 
-- [ ] Tests first: the policy matrix for sessions and encounter links; the Review Focus lines of task 1; the 12-hour rule with a fake clock (old session
+- [x] Tests first: the policy matrix for sessions and encounter links; the Review Focus lines of task 1; the 12-hour rule with a fake clock (old session
   ends at its last entry, or at its start when it is empty); numbering after adding a past session and after a delete; deleting keeps the entries;
   archived campaign; announcements once and none when refused.
-- [ ] Entities, migration, repository, journal.
+- [x] Entities, migration, repository, journal.
 
 ### Task 2: Pages
 
@@ -97,18 +97,18 @@ fills an empty `SessionId` through a `SECURITY DEFINER` function; policies for s
 
 **Steps:**
 
-- [ ] Tab "Sessions" after "Party". List newest first: number, title, date, "open" mark; "Show older". Pressing one opens its journal below it, one at a
+- [x] Tab "Sessions" after "Party". List newest first: number, title, date, "open" mark; "Show older". Pressing one opens its journal below it, one at a
   time. Rows: local time, kind, title, detail, link: History, Notes and Maps-style `?tab=` links on the campaign page, the Game table for fights,
   rolls and encounters. Rolls that follow each other fold into "12 rolls".
-- [ ] Owner and Co-DMs: "+ Add a past session" (title, date), rename, delete with "Its entries stay where they are.".
-- [ ] "Run session": for the Owner and Co-DMs a button that starts or continues and then opens the table; for others the link as today; in a look-only
+- [x] Owner and Co-DMs: "+ Add a past session" (title, date), rename, delete with "Its entries stay where they are.".
+- [x] "Run session": for the Owner and Co-DMs a button that starts or continues and then opens the table; for others the link as today; in a look-only
   view it only opens the table.
-- [ ] Game table head: "Session 3 · The broken bridge" for everyone while one is open, "End session" for the Owner and Co-DMs with a confirm.
-- [ ] An encounter added to the fight from the campaign's list is linked to the open session; a failed link never undoes or blocks the fight.
-- [ ] History entries (Owner, Co-DMs) and notes (writer): a "Session" select in the edit form, and in the add form where an open session is preselected.
-- [ ] README and CLAUDE.md.
+- [x] Game table head: "Session 3 · The broken bridge" for everyone while one is open, "End session" for the Owner and Co-DMs with a confirm.
+- [x] An encounter added to the fight from the campaign's list is linked to the open session; a failed link never undoes or blocks the fight.
+- [x] History entries (Owner, Co-DMs) and notes (writer): a "Session" select in the edit form, and in the add form where an open session is preselected.
+- [x] README and CLAUDE.md.
 
 ### Task 3: Finish (coordinator)
 
-- [ ] Review of both diffs, full suite in parallel parts, app rebuilt, browser check with temporary data at 1280 and 390 px as DM and viewer.
-- [ ] `tasks.md` ticked, change archived.
+- [x] Review of both diffs, full suite in parallel parts, app rebuilt, browser check with temporary data at 1280 and 390 px as DM and viewer.
+- [x] `tasks.md` ticked, change archived.
