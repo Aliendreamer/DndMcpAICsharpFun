@@ -252,8 +252,10 @@ else
                         {
                             <p class="error">@_noteAct.Message</p>
                         }
-                        <button disabled="@_noteAct.Busy" @onclick="() => SaveNoteEditAsync(note.Id)">Save</button>
-                        <button disabled="@_noteAct.Busy" @onclick="CancelEditNote">Cancel</button>
+                        <div class="history-actions">
+                            <button type="button" class="btn btn--primary" disabled="@_noteAct.Busy" @onclick="() => SaveNoteEditAsync(note.Id)">Save</button>
+                            <button type="button" class="btn btn--ghost" disabled="@_noteAct.Busy" @onclick="CancelEditNote">Cancel</button>
+                        </div>
                     }
                     else
                     {
@@ -288,8 +290,10 @@ else
                 {
                     <p class="error">@_newNoteAct.Message</p>
                 }
-                <button disabled="@_newNoteAct.Busy" @onclick="AddNoteAsync">Save</button>
-                <button disabled="@_newNoteAct.Busy" @onclick="CancelAddNote">Cancel</button>
+                <div class="history-actions">
+                    <button type="button" class="btn btn--primary" disabled="@_newNoteAct.Busy" @onclick="AddNoteAsync">Save</button>
+                    <button type="button" class="btn btn--ghost" disabled="@_newNoteAct.Busy" @onclick="CancelAddNote">Cancel</button>
+                </div>
             </div>
         }
         else if (_model.CanWriteNotes)

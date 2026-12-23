@@ -1046,8 +1046,6 @@ svg.icon { width: 1.25em; height: 1.25em; flex: 0 0 auto; }
 .campaign-card-actions button,
 .mcp-row-actions button,
 .form-actions button:not(.btn-primary),
-.add-note-form button,
-.note-card > button,
 .campaign-tab > button:not(.add-card) {
     display: inline-flex;
     align-items: center;
@@ -1066,8 +1064,6 @@ svg.icon { width: 1.25em; height: 1.25em; flex: 0 0 auto; }
 .campaign-card-actions button:hover,
 .mcp-row-actions button:hover,
 .form-actions button:not(.btn-primary):hover,
-.add-note-form button:hover,
-.note-card > button:hover,
 .campaign-tab > button:not(.add-card):hover { filter: brightness(1.12); }
 
 .btn-primary {
@@ -1285,7 +1281,10 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 .campaign-detail:has(> :is(.history-tab, .members-tab, .maps-tab, .sessions-tab)) { flex: 1 1 0; min-height: 0; }
 .campaign-detail:has(> :is(.history-tab, .members-tab, .maps-tab, .sessions-tab)) > :not(.campaign-tab) { flex-shrink: 0; }
 /* the tab itself scrolls only when what is around the list leaves it less than its smallest height */
-:is(.history-tab, .members-tab, .sessions-tab) { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+:is(.history-tab, .members-tab, .sessions-tab) {
+    flex: 1 1 0; min-height: 0; overflow-y: auto;
+    padding-inline: 4px; margin-inline: -4px; /* room for the focus frame, which scrolling cuts off */
+}
 :is(.history-tab, .members-tab, .sessions-tab) > * { flex-shrink: 0; }
 .history-tab > .campaign-history-list, .members-tab > .member-list, .sessions-tab > .session-list { flex: 1 1 0; min-height: 8rem; overflow-y: auto; }
 
@@ -1310,7 +1309,7 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 .journal-title, .journal-detail { min-width: 0; }
 .journal-actions { display: flex; align-items: center; gap: var(--s2); margin-left: auto; }
 .journal-actions a { color: var(--arcane); }
-.journal-actions .btn, .journal-fold-open { padding: 2px 10px; font-size: var(--fs-xs); }
+.journal-actions .btn, .btn.journal-fold-open { padding: 2px 10px; font-size: var(--fs-xs); }
 .campaign-history-list { display: flex; flex-direction: column; gap: 10px; margin: 8px 0 0; }
 .history-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); padding: var(--s3) var(--s4); }
 .history-head { display: flex; align-items: center; gap: var(--s3); }
@@ -1329,7 +1328,7 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 .history-actions { display: flex; gap: var(--s2); }
 .session-select { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); font-size: var(--fs-sm); color: var(--muted); min-width: 0; }
 .session-select select { flex: 1 1 12rem; min-width: 0; max-width: 24rem; }
-.history-card .session-select { margin-bottom: var(--s2); }
+:is(.history-card, .note-card) .session-select { margin-bottom: var(--s2); }
 .history-older { align-self: flex-start; }
 
 /* shared book/edition picker (Campaigns.razor create form + CampaignDetail.razor) */
