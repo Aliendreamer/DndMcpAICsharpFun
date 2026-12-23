@@ -315,3 +315,9 @@ one is asked, never guessed. Found 2026-12-23: sessions, history, notes and roll
 OWNER 2026-12-23, "yes to all 4": (1) spell slots and Hit Dice change too, not only hit points; (2) treasure: asked "a hero named in
 the story, or a shared party stash", read as both (a named hero gets it, the rest goes to a party stash, which is new; confirm when
 discussing); (3) experience points are added too; (4) fights on the Game table keep each round too. Still to be discussed before a spec.
+51. THE DM CORRECTS A HERO (owner, 2026-12-23: "dm should have right to edit hero if we mistakenly change health or items, but we will
+write as event in the history of the campaign"). Not started, no spec yet. Found 2026-12-23: today nobody edits another player's hero
+(`CampaignPermissions`, table Heroes: own heroes, and a Co-DM the Owner's); `hero-current-state` lets Owner and Co-DMs change hit points,
+slots, Hit Dice and exhaustion of every hero in the campaign, but writes no event; items are on the sheet, so they need a new right.
+The history holds only entries the DM writes, so an automatic event (who, which hero, what, before and after) is new. Open: only health
+and items or the whole sheet; every DM change an event or only corrections. Used by 50 when a pasted story got something wrong.
