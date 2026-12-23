@@ -1,0 +1,25 @@
+namespace DndMcpAICsharpFun.Domain;
+
+/// <summary>
+/// What a hero has used up, kept apart from the versions of its sheet: the sheet says how much there is, this says how
+/// much is used. One row per hero.
+/// </summary>
+public sealed class HeroState
+{
+    public const int SlotLevels = 9;
+
+    public long HeroId { get; set; }
+    public int CurrentHp { get; set; }
+    public int TempHp { get; set; }
+
+    /// <summary>Used spell slots of levels 1 to 9, Pact Magic not included.</summary>
+    public int[] UsedSlots { get; set; } = new int[SlotLevels];
+
+    public int UsedPactSlots { get; set; }
+
+    /// <summary>Spent Hit Dice: die size to number spent.</summary>
+    public Dictionary<int, int> SpentHitDice { get; set; } = [];
+
+    public int Exhaustion { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}
