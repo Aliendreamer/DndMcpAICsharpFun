@@ -6,8 +6,8 @@
    (0 to 6). It is made with the hero. *Why not in the sheet:* each save of a sheet is a new version, so an evening of play would bury the real ones.
 2. **The sheet says how much there is, the state how much is used.** Maximums are never stored in the state. When a sheet change lowers a maximum, the
    state is read as "at most the maximum".
-3. **Changes are steps, not whole rows.** "Spend one level 3 slot" is one database statement that checks the limit. Two people pressing at once both
-   count, and nobody overwrites the other.
+3. **Changes are steps, not whole rows.** "Spend one level 3 slot" locks the hero's row, applies one pure rule that checks the limit, and saves. Two people
+   pressing at once both count, and nobody overwrites the other. The rests reuse the same rules.
 4. **Warlock slots** are worked out from the class levels (`MulticlassSpellcasting.WarlockPact`) and taken out of the common `SpellSlots` array when shown.
    The array itself stays, so level-up and saved heroes don't change. Slots added by hand count as normal slots.
 5. **Hit Dice** come from the classes: Fighter 3 / Wizard 2 has 3d10 and 2d6. A class whose die the books don't give shows "Hit Die unknown" and can't be
@@ -17,7 +17,8 @@
    hero's HP at the end of a fight, and a party rest needs it. Everyone who can read the hero's sheet can read the state.
 8. **During a fight the hero is in**, the fight holds the hit points. The panel then shows them locked, with a link to the Game table. Slots, Hit Dice
    and exhaustion stay usable.
-9. **Old versions** keep the hit points they were saved with, but show only the maximum. A new version still writes the current HP, so older exports
+9. **A new maximum**: a hero that had all its hit points keeps all of them when a practice hero's maximum changes, or when it had no maximum before.
+   Otherwise the current hit points stay. **Old versions** keep the hit points they were saved with, but show only the maximum. A new version still writes the current HP, so older exports
    keep their format.
 10. **Export and import** carry the state in new, optional fields. A file without them starts with its own current HP and nothing else spent.
 11. Writes go through `CampaignWriter` and announce `CampaignPart.Party`. Buttons use `UiAction`.

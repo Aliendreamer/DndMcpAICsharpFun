@@ -4,7 +4,7 @@
 
 - [ ] 1.1 `HeroStates` with policies and limits, made with each hero, filled from the latest versions; tests for every role
 - [ ] 1.2 Rules as pure functions: maximums from the sheet, warlock slots apart, Hit Dice per size, damage, healing, temporary HP
-- [ ] 1.3 Repository with one statement per step, live announcement, two callers at once
+- [ ] 1.3 Repository with one locked step per change, live announcement, two callers at once
 
 ## 2. Readers and writers of current HP
 
