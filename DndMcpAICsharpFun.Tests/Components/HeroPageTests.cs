@@ -117,6 +117,8 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(new HeroSummaryService(new PopularBuildRepository(db), data));
         _ctx.Services.AddSingleton(new DndMcpAICsharpFun.Features.Campaigns.State.HeroStateRepository(db, data, TimeProvider.System));
         _ctx.Services.AddSingleton<DndMcpAICsharpFun.Features.Combat.Live.IFightHeroHp>(_fightHp);
+        _ctx.Services.AddSingleton(new DndMcpAICsharpFun.Features.Campaigns.Rests.RestRepository(
+            db, data, new DndMcpAICsharpFun.Features.Dice.CryptoRandomSource(), TimeProvider.System));
         _ctx.Services.AddScoped<IHeroPageSource, HeroPageSource>();
         _ctx.Services.AddSingleton<ILogger<HeroPageSource>>(_sourceLog);
         var query = edit ? "?edit=true" : "";
@@ -182,6 +184,23 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
         await using var db = pg.NewContext();
         (await db.HeroStates.SingleAsync(s => s.HeroId == hero, Ct)).UsedSlots[0].Should().Be(1);
         (await db.HeroSnapshots.CountAsync(s => s.HeroId == hero, Ct)).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task A_long_rest_from_the_page_gives_the_hit_points_back()
+    {
+        var (c, hero) = await SeedCasterAsync();
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render(c, hero, OwnerId);
+
+        Press(cut, ".rest-box button", "Long rest");
+        cut.WaitForAssertion(() => cut.Find(".rest-gains").TextContent.Should().Contain("+18 HP"), Wait);
+        Press(cut, ".rest-box button", "Take the long rest");
+
+        cut.WaitForAssertion(() => cut.Find(".now-hp").TextContent.Should().Contain("30 / 30"), Wait);
+        cut.Find(".rest-box [role=status]").TextContent.Should().Be("Long rest taken: +18 HP.");
+        await using var db = pg.NewContext();
+        (await db.HeroStates.SingleAsync(s => s.HeroId == hero, Ct)).CurrentHp.Should().Be(30);
     }
 
     [Fact]

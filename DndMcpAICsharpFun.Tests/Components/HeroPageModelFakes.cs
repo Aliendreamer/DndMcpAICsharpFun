@@ -1,6 +1,7 @@
 using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.Campaigns.Rests;
 using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.CharacterAdvice;
 using DndMcpAICsharpFun.Features.Equipment;
@@ -196,6 +197,38 @@ internal sealed class FakeHeroPageSource : IHeroPageSource
     {
         Steps.Add((heroId, step));
         return Step;
+    }
+
+    // ----- rests
+
+    /// <summary>What a read of the rest answers, by the food box; none when not set.</summary>
+    public Func<LongRestOptions, HeroRestRead?> Rest { get; set; } = _ => null;
+
+    /// <summary>What a rest call answers; taken by default.</summary>
+    public Task<RestResult> Rested { get; set; } = Task.FromResult(new RestResult(null, RestRefusal.None));
+
+    /// <summary>The rest calls, one line each.</summary>
+    public List<string> RestCalls { get; } = [];
+    public List<(LongRestOptions Options, DateTime Stamp)> LongRests { get; } = [];
+
+    public Task<HeroRestRead?> RestAsync(long heroId, LongRestOptions options, CancellationToken ct) =>
+        Task.FromResult(Rest(options));
+
+    public Task<RestResult> StartShortRestAsync(long heroId, CancellationToken ct) => Call($"start {heroId}");
+    public Task<RestResult> RollHitDieAsync(long heroId, int size, CancellationToken ct) => Call($"roll {heroId} d{size}");
+    public Task<RestResult> FinishShortRestAsync(long heroId, CancellationToken ct) => Call($"finish {heroId}");
+    public Task<RestResult> CancelShortRestAsync(long heroId, CancellationToken ct) => Call($"cancel {heroId}");
+
+    public Task<RestResult> LongRestAsync(long heroId, LongRestOptions options, DateTime seenStamp, CancellationToken ct)
+    {
+        LongRests.Add((options, seenStamp));
+        return Call($"long {heroId}");
+    }
+
+    private Task<RestResult> Call(string line)
+    {
+        RestCalls.Add(line);
+        return Rested;
     }
 }
 

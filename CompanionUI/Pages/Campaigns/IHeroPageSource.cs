@@ -3,6 +3,7 @@ using DndMcpAICsharpFun.Features.Bastions;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
 using DndMcpAICsharpFun.Features.Campaigns.Members;
+using DndMcpAICsharpFun.Features.Campaigns.Rests;
 using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.CharacterAdvice;
 using DndMcpAICsharpFun.Features.Combat.Live;
@@ -62,14 +63,40 @@ public interface IHeroPageSource
     /// <summary>The hero's hit points (the fight's own while it is in one), slots, Hit Dice and exhaustion. Null: hidden or gone.</summary>
     Task<HeroNowRead?> NowAsync(long heroId, long userId, CancellationToken ct);
     Task<HeroStepResult> StepAsync(long heroId, HeroStep step, CancellationToken ct);
+
+    // ----- rests
+
+    /// <summary>The rest as it would be with these choices. Null: hidden or gone.</summary>
+    Task<HeroRestRead?> RestAsync(long heroId, LongRestOptions options, CancellationToken ct);
+    Task<RestResult> StartShortRestAsync(long heroId, CancellationToken ct);
+    Task<RestResult> RollHitDieAsync(long heroId, int size, CancellationToken ct);
+    Task<RestResult> FinishShortRestAsync(long heroId, CancellationToken ct);
+    Task<RestResult> CancelShortRestAsync(long heroId, CancellationToken ct);
+    Task<RestResult> LongRestAsync(long heroId, LongRestOptions options, DateTime seenStamp, CancellationToken ct);
 }
 
 public sealed class HeroPageSource(
     HeroRepository heroes, CampaignRepository campaigns, CampaignAccess access, CampaignMemberService members,
     BastionService bastions, BuildFollowService builds, ISpellInfoService spells, IClassDataSource classData,
     LevelUpEngine engine, HeroLevelUpService levelUps, IEquipmentCatalog equipment, ILanguageCatalog languages,
-    BuildCritiqueService critiques, HeroStateRepository states, IFightHeroHp fightHp, ILogger<HeroPageSource> log) : IHeroPageSource
+    BuildCritiqueService critiques, HeroStateRepository states, IFightHeroHp fightHp, RestRepository rests,
+    ILogger<HeroPageSource> log) : IHeroPageSource
 {
+    public Task<HeroRestRead?> RestAsync(long heroId, LongRestOptions options, CancellationToken ct) =>
+        rests.ReadAsync(heroId, options, ct);
+
+    public Task<RestResult> StartShortRestAsync(long heroId, CancellationToken ct) => rests.StartShortAsync(heroId, ct);
+
+    public Task<RestResult> RollHitDieAsync(long heroId, int size, CancellationToken ct) =>
+        rests.RollAsync(heroId, size, ct);
+
+    public Task<RestResult> FinishShortRestAsync(long heroId, CancellationToken ct) => rests.FinishShortAsync(heroId, ct);
+
+    public Task<RestResult> CancelShortRestAsync(long heroId, CancellationToken ct) => rests.CancelShortAsync(heroId, ct);
+
+    public Task<RestResult> LongRestAsync(long heroId, LongRestOptions options, DateTime seenStamp, CancellationToken ct) =>
+        rests.LongAsync(heroId, options, seenStamp, ct);
+
     public async Task<HeroNowRead?> NowAsync(long heroId, long userId, CancellationToken ct)
     {
         var read = await states.ReadAsync(heroId, ct);

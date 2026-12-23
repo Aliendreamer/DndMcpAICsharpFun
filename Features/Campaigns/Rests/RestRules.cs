@@ -42,6 +42,10 @@ public static class RestRules
     }
 
     /// <summary>How many spent Hit Dice a long rest gives back, all sizes together.</summary>
+    /// <summary>What a rolled Hit Die adds. A Constitution score of 0 is one nobody filled in.</summary>
+    public static int HitDieModifier(CharacterSheet sheet) =>
+        sheet.Constitution > 0 ? CharacterSheet.Modifier(sheet.Constitution) : 0;
+
     public static int HitDiceBack(
         CharacterSheet sheet, HeroState state, IReadOnlyDictionary<string, int?> hitDie, DndVersion edition)
     {
@@ -106,8 +110,7 @@ public static class RestRules
         ArgumentOutOfRangeException.ThrowIfGreaterThan(face, size);
         if (now.CurrentHp >= now.MaxHp) return No(RestRefusal.FullHp);
 
-        // A score of 0 is one nobody filled in.
-        var modifier = sheet.Constitution > 0 ? CharacterSheet.Modifier(sheet.Constitution) : 0;
+        var modifier = HitDieModifier(sheet);
         var least = edition == DndVersion.Edition2024 ? 1 : 0;
         var gained = Math.Min(Math.Max(least, face + modifier), now.MaxHp - now.CurrentHp);
         var roll = new RolledHitDie(size, face, gained);

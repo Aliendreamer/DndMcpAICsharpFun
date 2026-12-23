@@ -1,0 +1,82 @@
+using System.Globalization;
+
+using DndMcpAICsharpFun.Features.Campaigns.Rests;
+using DndMcpAICsharpFun.Features.Campaigns.State;
+
+namespace DndMcpAICsharpFun.CompanionUI.Live;
+
+/// <summary>The words of short and long rests.</summary>
+public static class RestTexts
+{
+    public const string ShortTitle = "Short rest";
+    public const string LongTitle = "Long rest";
+    public const string StartShortText = "Start the short rest";
+    public const string TakeLongText = "Take the long rest";
+    public const string FinishText = "Finish rest";
+    public const string CancelRestText = "Cancel rest";
+    public const string CancelText = "Cancel";
+    public const string RolledStaysText = "Rolled HP stays.";
+    public const string AteText = "Ate and drank";
+    public const string NothingText = "Nothing to give back.";
+    public const string ComesBackText = "Comes back when you finish:";
+    public const string FailedText = "That couldn't be saved. Try again.";
+
+    /// <summary>The sentence for a rest step not taken; null when it was.</summary>
+    public static string? Refusal(RestRefusal refusal) => refusal switch
+    {
+        RestRefusal.None => null,
+        RestRefusal.NoHitPoints => "No rest at 0 HP.",
+        RestRefusal.Dead => "A hero with exhaustion 6 is dead.",
+        RestRefusal.InFight => "No rest during a fight.",
+        RestRefusal.NotOpen => "The short rest is no longer open.",
+        RestRefusal.AlreadyOpen => "A short rest is open already.",
+        RestRefusal.NoDiceLeft => "No Hit Die of that size is left.",
+        RestRefusal.FullHp => "Already at full HP.",
+        RestRefusal.WrongDice => "Choose the right number of Hit Dice.",
+        RestRefusal.Changed => "This hero changed meanwhile. Look again.",
+        RestRefusal.NotAllowed => "You can't rest this hero.",
+        _ => FailedText,
+    };
+
+    /// <summary>What a rest gives, one line each; empty when it gives nothing.
+    /// <paramref name="withHitDice"/> is false when the player is choosing the dice.</summary>
+    public static IReadOnlyList<string> Gains(RestGains gains, bool withHitDice = true)
+    {
+        var lines = new List<string>();
+        if (gains.Hp > 0) lines.Add($"+{gains.Hp} HP");
+        lines.AddRange(gains.Slots.Select(s => Count(s.Left, $"level {s.SlotLevel} slot")));
+        if (gains.PactSlots > 0) lines.Add(Count(gains.PactSlots, "warlock slot"));
+        if (withHitDice)
+            lines.AddRange(gains.HitDice.Where(d => d.Value > 0).OrderByDescending(d => d.Key)
+                .Select(d => $"{d.Value} {(d.Value == 1 ? "Hit Die" : "Hit Dice")} (d{d.Key})"));
+        if (gains.Exhaustion > 0) lines.Add(Count(gains.Exhaustion, "level") + " of exhaustion");
+        if (gains.TempHpLost > 0) lines.Add("temporary HP end");
+        return lines;
+    }
+
+    /// <summary>The line after a finished rest.</summary>
+    public static string Done(RestKind kind, RestGains gains)
+    {
+        var start = kind == RestKind.Long ? "Long rest taken" : "Short rest finished";
+        var lines = Gains(gains);
+        return lines.Count == 0 ? $"{start}." : $"{start}: {string.Join(", ", lines)}.";
+    }
+
+    /// <summary>"4 of 5 (d10), 2 of 2 (d6)".</summary>
+    public static string DiceLeft(IEnumerable<HitDiceLeft> dice) =>
+        "Hit Dice left: " + string.Join(", ", dice.Select(d => $"{d.Left} of {d.Total} (d{d.Size})"));
+
+    public static string RollButton(int size, int modifier) =>
+        modifier == 0 ? $"Roll a d{size}" : $"Roll a d{size} {(modifier > 0 ? "+" : "")}{modifier}";
+
+    public static string Rolled(int face, int gained) => $"rolled {face}, +{gained} HP";
+
+    public static string UnknownDie(string className) => $"{className}: Hit Die unknown";
+
+    public static string Choose(int number) => $"Choose {number} in all";
+
+    public static string LastLongRest(DateTime at) =>
+        $"Last long rest: {at.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
+
+    private static string Count(int number, string what) => $"{number} {what}{(number == 1 ? "" : "s")}";
+}

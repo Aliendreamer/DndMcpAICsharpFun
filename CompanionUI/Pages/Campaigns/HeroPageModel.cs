@@ -4,6 +4,7 @@ using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Bastions;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.Campaigns.Rests;
 using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.CharacterAdvice;
 using DndMcpAICsharpFun.Features.LevelUp;
@@ -66,6 +67,7 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
     private UiAction _copy = new();
     private UiAction _unlink = new();
     private UiAction _now = new();
+    private UiAction _rest = new();
     private readonly LatestRead _nowReads = new();
     private CampaignAccessInfo? _rights; // the reader's, in the hero's campaign
 
@@ -158,10 +160,14 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
         var open = _opens;
         var ticket = _nowReads.Begin();
         HeroNowRead? read = null;
+        HeroRestRead? unfed = null;
         var failed = false;
         try
         {
             read = await source.NowAsync(heroId, userId, ct);
+            // Read along with the state, so the food box changes the list without waiting.
+            if (read is { Rest.Edition: DndVersion.Edition2014, Now.Exhaustion: > 0 })
+                unfed = await source.RestAsync(heroId, new LongRestOptions(AteAndDrank: false), ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -170,9 +176,131 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
         }
         if (open != _opens || !_nowReads.Accept(ticket)) return;
         // The fight is over, so what it refused no longer holds.
-        if (Now?.InFight == true && read?.InFight == false) _now.Clear();
+        if (Now?.InFight == true && read?.InFight == false)
+        {
+            _now.Clear();
+            _rest.Clear();
+        }
         Now = read;
+        _unfed = unfed;
         NowFailed = failed;
+        // An open rest (started here, or called by the DM) stands in for the start form and the last rest's line.
+        if (read?.Rest?.Open is not null)
+        {
+            if (RestForm == RestKind.Short) RestForm = null;
+            RestDone = null;
+        }
+    }
+
+    // ----- rests ----------------------------------------------------------------------------------------------------
+
+    private Dictionary<int, int>? _diceChoice; // null: the largest first, as the rules give them
+    private HeroRestRead? _unfed; // the rest without food and drink, read with the state while that can matter
+
+    public UiAction RestAction => _rest;
+
+    // Who may change the state may rest the hero; a fight hides it.
+    public bool CanRest => CanChangeNow && Now is { InFight: false, Rest: not null };
+
+    /// <summary>The form the reader opened; an open short rest shows without one.</summary>
+    public RestKind? RestForm { get; private set; }
+
+    public bool AteAndDrank { get; private set; } = true;
+
+    /// <summary>The line about the rest just taken.</summary>
+    public string? RestDone { get; private set; }
+
+    /// <summary>The rest the long form shows, with the food box as it is; its stamp goes with the rest.</summary>
+    public HeroRestRead? LongRead => AteAndDrank ? Now?.Rest : _unfed ?? Now?.Rest;
+
+    public bool AsksAboutFood => Now is { Rest.Edition: DndVersion.Edition2014, Now.Exhaustion: > 0 };
+
+    /// <summary>Spent dice of several sizes, and fewer come back than are spent.</summary>
+    public bool ChoosesDice =>
+        LongRead is { } rest && SpentDice.Count() > 1 && SpentDice.Sum(d => d.Total - d.Left) > rest.HitDiceBack;
+
+    /// <summary>Per spent size, how many come back; never more than are spent.</summary>
+    public IReadOnlyDictionary<int, int> DiceChoice => SpentDice.ToDictionary(
+        d => d.Size,
+        d => Math.Min(
+            d.Total - d.Left, (_diceChoice ?? LongRead?.LongPreview.HitDice)?.GetValueOrDefault(d.Size) ?? 0));
+
+    public bool CanTakeLongRest =>
+        CanRest && LongRead is { LongRefusal: RestRefusal.None } rest
+        && (!ChoosesDice || DiceChoice.Values.Sum() == rest.HitDiceBack);
+
+    public int HitDieModifier => Hero?.LatestSnapshot is { } latest ? RestRules.HitDieModifier(latest.Sheet) : 0;
+
+    private IEnumerable<HitDiceLeft> SpentDice => Now?.Now.HitDice.Where(d => d.Left < d.Total) ?? [];
+
+    public void OpenShortForm() => OpenForm(RestKind.Short);
+
+    public void OpenLongForm() => OpenForm(RestKind.Long);
+
+    private void OpenForm(RestKind kind)
+    {
+        _rest.Clear();
+        RestDone = null;
+        AteAndDrank = true;
+        _diceChoice = null;
+        RestForm = kind;
+    }
+
+    public void CloseRestForm()
+    {
+        _rest.Clear();
+        RestForm = null;
+    }
+
+    public void SetAteAndDrank(bool value) => AteAndDrank = value;
+
+    public void ChooseDice(int size, int by)
+    {
+        var choice = DiceChoice.ToDictionary();
+        if (SpentDice.FirstOrDefault(d => d.Size == size) is not { } die) return;
+        choice[size] = Math.Clamp(choice[size] + by, 0, die.Total - die.Left);
+        _diceChoice = choice;
+    }
+
+    public Task StartShortRestAsync() => RunRestAsync(id => source.StartShortRestAsync(id, CancellationToken.None));
+
+    public Task RollHitDieAsync(int size) => RunRestAsync(id => source.RollHitDieAsync(id, size, CancellationToken.None));
+
+    public Task FinishShortRestAsync() =>
+        RunRestAsync(id => source.FinishShortRestAsync(id, CancellationToken.None), RestKind.Short);
+
+    public Task CancelShortRestAsync() => RunRestAsync(id => source.CancelShortRestAsync(id, CancellationToken.None));
+
+    public Task TakeLongRestAsync()
+    {
+        if (!CanTakeLongRest) return Task.CompletedTask;
+        var options = new LongRestOptions(!AsksAboutFood || AteAndDrank, ChoosesDice ? DiceChoice : null);
+        var stamp = LongRead!.StateStamp;
+        return RunRestAsync(id => source.LongRestAsync(id, options, stamp, CancellationToken.None), RestKind.Long);
+    }
+
+    // As with the state's buttons, it is read again whatever the answer. A call that finishes a rest names its kind.
+    private async Task RunRestAsync(Func<long, Task<RestResult>> call, RestKind? finishes = null)
+    {
+        if (_rest.Busy) return;
+        var heroId = _heroId;
+        var open = _opens;
+        RestDone = null;
+        var options = new UiActionOptions(
+            RestTexts.FailedText, ex => log.LogWarning(ex, "Resting hero {HeroId} failed", heroId))
+        {
+            After = () => open == _opens ? ReadNowAsync() : Task.CompletedTask,
+        };
+        await _rest.RunAsync(async () =>
+        {
+            var result = await call(heroId);
+            if (open == _opens && result.Refusal == RestRefusal.None && finishes is { } kind)
+            {
+                RestForm = null;
+                RestDone = result.Gains is { } gains ? RestTexts.Done(kind, gains) : null;
+            }
+            return RestTexts.Refusal(result.Refusal);
+        }, options);
     }
 
     public string[] Tabs => Hero?.LatestSnapshot is null ? NoSheetTabs : CanEdit ? FullTabs : ReadOnlyTabs;
@@ -628,6 +756,12 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
         Now = null;
         NowFailed = false;
         Amount = "";
+        _rest = new();
+        RestForm = null;
+        RestDone = null;
+        AteAndDrank = true;
+        _diceChoice = null;
+        _unfed = null;
         _rights = null;
         LeaveEditor();
         Editor.Forget();

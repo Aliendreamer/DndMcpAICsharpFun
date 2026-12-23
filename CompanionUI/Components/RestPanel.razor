@@ -1,0 +1,175 @@
+@* The short and long rests at the end of the "Now" panel. It only draws; the rules are in HeroPageModel. *@
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns
+@using DndMcpAICsharpFun.Features.Campaigns.Rests
+@using DndMcpAICsharpFun.Features.Campaigns.State
+
+@if (Model.CanRest || Model.RestAction.Message is not null)
+{
+    <div class="rest-box">
+        @if (Model.CanRest && Model.Now is { Rest: { } rest, Now: var now })
+        {
+            var busy = Model.RestAction.Busy;
+
+            @if (Model.RestForm == RestKind.Long && Model.LongRead is { } longRest)
+            {
+                <b class="rest-title">@RestTexts.LongTitle</b>
+                @if (longRest.LastLongRestAt is { } last)
+                {
+                    <span class="muted">@RestTexts.LastLongRest(last)</span>
+                }
+                @if (longRest.LongRefusal != RestRefusal.None)
+                {
+                    <p>@RestTexts.Refusal(longRest.LongRefusal)</p>
+                }
+                else
+                {
+                    var choosing = Model.ChoosesDice;
+                    var lines = RestTexts.Gains(longRest.LongPreview, withHitDice: !choosing);
+                    @if (lines.Count > 0)
+                    {
+                        @List(lines)
+                    }
+                    else if (!choosing)
+                    {
+                        <p>@RestTexts.NothingText</p>
+                    }
+                    @if (Model.AsksAboutFood)
+                    {
+                        <label class="rest-check">
+                            <input type="checkbox" checked="@Model.AteAndDrank" disabled="@busy"
+                                   @onchange="e => Model.SetAteAndDrank(e.Value is true)" />
+                            @RestTexts.AteText
+                        </label>
+                    }
+                    @if (choosing)
+                    {
+                        var choice = Model.DiceChoice;
+                        <p>@RestTexts.Choose(longRest.HitDiceBack)</p>
+                        <div class="rest-row">
+                            @foreach (var die in now.HitDice.Where(d => d.Left < d.Total))
+                            {
+                                var spent = die.Total - die.Left;
+                                var back = choice.GetValueOrDefault(die.Size);
+                                <span class="now-group" @key="die.Size">
+                                    <span class="data">@back of @spent d@(die.Size)</span>
+                                    <button type="button" class="btn now-step" aria-label="@($"One d{die.Size} Hit Die less")"
+                                            disabled="@(busy || back <= 0)" @onclick="() => Model.ChooseDice(die.Size, -1)">−</button>
+                                    <button type="button" class="btn now-step" aria-label="@($"One d{die.Size} Hit Die more")"
+                                            disabled="@(busy || back >= spent)" @onclick="() => Model.ChooseDice(die.Size, 1)">+</button>
+                                </span>
+                            }
+                        </div>
+                    }
+                }
+                <div class="rest-row">
+                    <button type="button" class="btn" disabled="@busy" @onclick="Model.CloseRestForm">@RestTexts.CancelText</button>
+                    <button type="button" class="btn" disabled="@(busy || !Model.CanTakeLongRest)"
+                            @onclick="() => RunAsync(Model.TakeLongRestAsync)">@RestTexts.TakeLongText</button>
+                </div>
+            }
+            else
+            {
+                var open = rest.Open;
+                var refused = rest.ShortRefusal != RestRefusal.None;
+                var starting = open is null && Model.RestForm == RestKind.Short;
+
+                @if (open is not null || starting)
+                {
+                    // Hit points came with the rolls, so finishing gives only the rest of it.
+                    var comes = RestTexts.Gains(rest.ShortPreview with { Hp = 0 });
+                    <b class="rest-title">@RestTexts.ShortTitle</b>
+                    @if (now.HitDice.Count > 0)
+                    {
+                        <span>@RestTexts.DiceLeft(now.HitDice)</span>
+                    }
+                    @foreach (var name in now.ClassesWithoutHitDie)
+                    {
+                        <span class="muted">@RestTexts.UnknownDie(name)</span>
+                    }
+                    @if (refused)
+                    {
+                        <p>@RestTexts.Refusal(rest.ShortRefusal)</p>
+                    }
+                    @if (open is not null)
+                    {
+                        <div class="rest-row">
+                            @foreach (var die in now.HitDice)
+                            {
+                                <button type="button" class="btn" @key="die.Size" disabled="@(busy || refused || die.Left <= 0)"
+                                        @onclick="() => RunAsync(() => Model.RollHitDieAsync(die.Size))">@RestTexts.RollButton(die.Size, Model.HitDieModifier)</button>
+                            }
+                        </div>
+                        @if (open.Rolls.Count > 0)
+                        {
+                            <ul class="rest-rolls">
+                                @foreach (var roll in open.Rolls)
+                                {
+                                    <li>@RestTexts.Rolled(roll.Face, roll.Gained)</li>
+                                }
+                            </ul>
+                        }
+                    }
+                    @if (comes.Count > 0)
+                    {
+                        <span class="muted">@RestTexts.ComesBackText</span>
+                        @List(comes)
+                    }
+                }
+                @if (open is not null)
+                {
+                    <span class="muted">@RestTexts.RolledStaysText</span>
+                    <div class="rest-row">
+                        <button type="button" class="btn" disabled="@busy"
+                                @onclick="() => RunAsync(Model.CancelShortRestAsync)">@RestTexts.CancelRestText</button>
+                        <button type="button" class="btn" disabled="@(busy || refused)"
+                                @onclick="() => RunAsync(Model.FinishShortRestAsync)">@RestTexts.FinishText</button>
+                    </div>
+                }
+                @if (starting)
+                {
+                    <div class="rest-row">
+                        <button type="button" class="btn" disabled="@busy" @onclick="Model.CloseRestForm">@RestTexts.CancelText</button>
+                        <button type="button" class="btn" disabled="@(busy || refused)"
+                                @onclick="() => RunAsync(Model.StartShortRestAsync)">@RestTexts.StartShortText</button>
+                    </div>
+                }
+                else
+                {
+                    <div class="rest-row">
+                        @if (open is null)
+                        {
+                            <button type="button" class="btn" disabled="@busy" @onclick="Model.OpenShortForm">@RestTexts.ShortTitle</button>
+                        }
+                        <button type="button" class="btn" disabled="@busy" @onclick="Model.OpenLongForm">@RestTexts.LongTitle</button>
+                    </div>
+                }
+            }
+            @if (Model.RestDone is { } done)
+            {
+                <p class="muted" role="status">@done</p>
+            }
+        }
+        <ActionMessage Of="Model.RestAction" />
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public HeroPageModel Model { get; set; } = default!;
+
+    /// <summary>A rest call changed the hero: the panel around this one draws its numbers again.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private async Task RunAsync(Func<Task> call)
+    {
+        await call();
+        await Changed.InvokeAsync();
+    }
+
+    private static RenderFragment List(IReadOnlyList<string> lines) => @<ul class="rest-gains">
+        @foreach (var line in lines)
+        {
+            <li>@line</li>
+        }
+    </ul>;
+}
