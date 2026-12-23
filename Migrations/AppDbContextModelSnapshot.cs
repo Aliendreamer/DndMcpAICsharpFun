@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261223001215_CampaignSessions";
+    public override string LastMigrationId => "20261223195455_HeroStates";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -764,6 +764,46 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("HeroSpellLoadouts");
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.HeroState", b =>
+            {
+                b.Property<long>("HeroId")
+                    .HasColumnType("bigint");
+
+                b.Property<int>("CurrentHp")
+                    .HasColumnType("integer");
+
+                b.Property<int>("Exhaustion")
+                    .HasColumnType("integer");
+
+                b.Property<string>("SpentHitDice")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<int>("TempHp")
+                    .HasColumnType("integer");
+
+                b.Property<DateTime>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int>("UsedPactSlots")
+                    .HasColumnType("integer");
+
+                b.PrimitiveCollection<int[]>("UsedSlots")
+                    .IsRequired()
+                    .HasColumnType("integer[]");
+
+                b.HasKey("HeroId");
+
+                b.ToTable("HeroStates", t =>
+                    {
+                        t.HasCheckConstraint("CK_HeroStates_Exhaustion", "\"Exhaustion\" BETWEEN 0 AND 6");
+
+                        t.HasCheckConstraint("CK_HeroStates_NotNegative", "\"CurrentHp\" >= 0 AND \"TempHp\" >= 0 AND \"UsedPactSlots\" >= 0");
+
+                        t.HasCheckConstraint("CK_HeroStates_UsedSlots", "cardinality(\"UsedSlots\") = 9 AND array_position(\"UsedSlots\", NULL) IS NULL AND 0 <= ALL (\"UsedSlots\")");
+                    });
             });
 
         modelBuilder.Entity("DndMcpAICsharpFun.Domain.IngestionRecord", b =>
@@ -1723,6 +1763,15 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("DndMcpAICsharpFun.Domain.Hero", null)
                     .WithMany()
                     .HasForeignKey("HeroId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.HeroState", b =>
+            {
+                b.HasOne("DndMcpAICsharpFun.Domain.Hero", null)
+                    .WithOne()
+                    .HasForeignKey("DndMcpAICsharpFun.Domain.HeroState", "HeroId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });

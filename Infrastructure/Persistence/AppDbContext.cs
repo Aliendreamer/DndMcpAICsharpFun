@@ -42,6 +42,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<BastionHero> BastionHeroes => Set<BastionHero>();
     public DbSet<HeroAuraState> HeroAuraStates => Set<HeroAuraState>();
     public DbSet<HeroSpellLoadout> HeroSpellLoadouts => Set<HeroSpellLoadout>();
+    public DbSet<HeroState> HeroStates => Set<HeroState>();
     public DbSet<SavedEncounter> SavedEncounters => Set<SavedEncounter>();
     public DbSet<CampaignEncounter> CampaignEncounters => Set<CampaignEncounter>();
     public DbSet<CampaignHistoryEntry> CampaignHistoryEntries => Set<CampaignHistoryEntry>();
@@ -229,6 +230,21 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
                     (a, b) => a != null && b != null && a.SequenceEqual(b),
                     v => v.Aggregate(0, (acc, s) => HashCode.Combine(acc, s)),
                     v => v.ToList()));
+        });
+
+        modelBuilder.Entity<HeroState>(e =>
+        {
+            e.HasKey(s => s.HeroId);
+            e.HasOne<Hero>().WithOne().HasForeignKey<HeroState>(s => s.HeroId).OnDelete(DeleteBehavior.Cascade);
+            JsonColumn(e.Property(s => s.SpentHitDice), () => new Dictionary<int, int>());
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_HeroStates_NotNegative",
+                    "\"CurrentHp\" >= 0 AND \"TempHp\" >= 0 AND \"UsedPactSlots\" >= 0");
+                t.HasCheckConstraint("CK_HeroStates_Exhaustion", "\"Exhaustion\" BETWEEN 0 AND 6");
+                t.HasCheckConstraint("CK_HeroStates_UsedSlots",
+                    "cardinality(\"UsedSlots\") = 9 AND array_position(\"UsedSlots\", NULL) IS NULL AND 0 <= ALL (\"UsedSlots\")");
+            });
         });
 
         modelBuilder.Entity<SavedEncounter>(e =>

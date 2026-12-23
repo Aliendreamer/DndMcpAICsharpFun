@@ -27,6 +27,8 @@ internal static class DatabaseExtensions
         services.AddSingleton<DndMcpAICsharpFun.Features.Campaigns.HeroTransferService>();
         services.AddSingleton<HeroAuraRepository>();
         services.AddSingleton<HeroSpellLoadoutRepository>();
+        // Scoped: the Hit Die sizes come from the scoped IClassDataSource.
+        services.AddScoped<DndMcpAICsharpFun.Features.Campaigns.State.HeroStateRepository>();
         services.AddSingleton<DndMcpAICsharpFun.Features.Encounters.EncounterLibraryRepository>();
         services.AddSingleton<McpApiKeyRepository>();
         services.AddFusionCache(DndMcpAICsharpFun.Features.Auth.ViewAs.ViewAsRepository.CacheName)
