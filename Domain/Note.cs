@@ -9,4 +9,6 @@ public sealed class Note
     public string Content { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
+    /// <summary>The session it belongs to; null for none.</summary>
+    public long? SessionId { get; set; }
 }

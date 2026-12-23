@@ -3,6 +3,7 @@ using AwesomeAssertions;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
 using DndMcpAICsharpFun.Features.Combat;
+using DndMcpAICsharpFun.Features.Encounters;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 using DndMcpAICsharpFun.Tests.Maps;
 
@@ -486,6 +487,114 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
                 .Should().Be(who == MatrixViewer.Owner, $"{who}");
     }
 
+    // ---- campaign sessions and their encounter links ----
+
+    public static TheoryData<MatrixViewer, CampaignAction, bool> SessionCases()
+    {
+        var data = new TheoryData<MatrixViewer, CampaignAction, bool>();
+        foreach (var who in Enum.GetValues<MatrixViewer>())
+            foreach (var action in Enum.GetValues<CampaignAction>())
+                foreach (var archived in new[] { false, true })
+                    data.Add(who, action, archived);
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(SessionCases))]
+    public async Task Session_policy_matches_oracle(MatrixViewer who, CampaignAction action, bool archived)
+    {
+        var c = CampaignOf(who, archived);
+        var now = Now;
+        var me = UserOf(who);
+        var id = _world!.Sessions[c];
+
+        Func<AppDbContext, Task<int>> run = action switch
+        {
+            CampaignAction.Read => async db => await db.CampaignSessions.AnyAsync(x => x.Id == id, Ct) ? 1 : 0,
+            CampaignAction.Create => async db =>
+            {
+                db.CampaignSessions.Add(new CampaignSession
+                {
+                    CampaignId = c, StartedAt = now, EndedAt = now, CreatedByUserId = me, CreatedAt = now, UpdatedAt = now,
+                });
+                return await db.SaveChangesAsync(Ct);
+            }
+            ,
+            CampaignAction.Change => db => db.CampaignSessions.Where(x => x.Id == id)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.Title, "Renamed"), Ct),
+            _ => db => db.CampaignSessions.Where(x => x.Id == id).ExecuteDeleteAsync(Ct),
+        };
+
+        var expected = action == CampaignAction.Read
+            ? CampaignPermissions.CanReadSessions(ViewerOf(who))
+            : CampaignPermissions.CanWriteSessions(ViewerOf(who), archived);
+
+        (await RunAsync(who, run)).Should().Be(expected, $"{who} {action} session, archived={archived}");
+    }
+
+    public static TheoryData<MatrixViewer, CampaignAction, bool> SessionLinkCases()
+    {
+        var data = new TheoryData<MatrixViewer, CampaignAction, bool>();
+        foreach (var who in Enum.GetValues<MatrixViewer>())
+            foreach (var action in new[] { CampaignAction.Read, CampaignAction.Create, CampaignAction.Remove })
+                foreach (var archived in new[] { false, true })
+                    data.Add(who, action, archived);
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(SessionLinkCases))]
+    public async Task Session_encounter_policy_matches_oracle(MatrixViewer who, CampaignAction action, bool archived)
+    {
+        var c = CampaignOf(who, archived);
+        var now = Now;
+        var session = _world!.Sessions[c];
+        var (linked, free) = _world.SessionEncounters[c];
+
+        Func<AppDbContext, Task<int>> run = action switch
+        {
+            CampaignAction.Read => async db =>
+                await db.CampaignSessionEncounters.AnyAsync(x => x.SessionId == session, Ct) ? 1 : 0,
+            CampaignAction.Create => async db =>
+            {
+                db.CampaignSessionEncounters.Add(new CampaignSessionEncounter
+                {
+                    CampaignId = c, SessionId = session, CampaignEncounterId = free, AddedAt = now,
+                });
+                return await db.SaveChangesAsync(Ct);
+            }
+            ,
+            _ => db => db.CampaignSessionEncounters.Where(x => x.SessionId == session && x.CampaignEncounterId == linked)
+                .ExecuteDeleteAsync(Ct),
+        };
+
+        var expected = action == CampaignAction.Read
+            ? CampaignPermissions.CanReadSessionEncounters(ViewerOf(who))
+            : CampaignPermissions.CanWriteSessionEncounters(ViewerOf(who), archived);
+
+        (await RunAsync(who, run)).Should().Be(expected, $"{who} {action} session encounter, archived={archived}");
+    }
+
+    [Theory]
+    [InlineData(MatrixViewer.Owner)]
+    [InlineData(MatrixViewer.CoDm)]
+    public async Task A_session_is_added_in_the_callers_own_name(MatrixViewer who)
+    {
+        var c = CampaignOf(who, false);
+        var now = Now;
+
+        (await RunAsync(who, async db =>
+        {
+            db.CampaignSessions.Add(new CampaignSession
+            {
+                CampaignId = c, StartedAt = now, EndedAt = now, CreatedByUserId = PlayerId, CreatedAt = now, UpdatedAt = now,
+            });
+            return await db.SaveChangesAsync(Ct);
+        })).Should().BeFalse();
+    }
+
     // ---- moves (WITH CHECK paths), reassignment and session rows ----
 
     private World W => _world!;
@@ -601,6 +710,8 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
         (await db.Notes.CountAsync(Ct)).Should().Be(0);
         (await db.CampaignMaps.CountAsync(Ct)).Should().Be(0);
         (await db.LibraryMaps.CountAsync(Ct)).Should().Be(0);
+        (await db.CampaignSessions.CountAsync(Ct)).Should().Be(0);
+        (await db.CampaignSessionEncounters.CountAsync(Ct)).Should().Be(0);
         (await db.Heroes.ExecuteUpdateAsync(s => s.SetProperty(x => x.Name, "x"), Ct)).Should().Be(0);
         (await db.Heroes.Where(x => x.Id == hero).ExecuteDeleteAsync(Ct)).Should().Be(0);
         db.Heroes.Add(new Hero(0, p, "Ghost", Now) { UserId = OwnerId });
@@ -640,6 +751,8 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
         public Dictionary<(long Campaign, bool Hidden), long> Logs { get; } = [];
         public Dictionary<(long Campaign, bool Shown), long> Maps { get; } = [];
         public Dictionary<long, long> Combats { get; } = [];
+        public Dictionary<long, long> Sessions { get; } = [];
+        public Dictionary<long, (long Linked, long Free)> SessionEncounters { get; } = [];
         public long ViewerCampaign { get; set; }
     }
 
@@ -731,6 +844,21 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
                 db.Combatants.Add(new Combatant { CombatId = combat.Id, Name = "Goblin", MaxHp = 7, CurrentHp = 7 });
                 await db.SaveChangesAsync(Ct);
                 world.Combats[c] = combat.Id;
+
+                // Ended, so that the rows the cases add are not linked to it by the trigger.
+                var session = new CampaignSession { CampaignId = c, StartedAt = now, EndedAt = now, CreatedAt = now, UpdatedAt = now };
+                db.CampaignSessions.Add(session);
+                var linked = new CampaignEncounter { CampaignId = c, Name = "Ambush", AddedAt = now };
+                var free = new CampaignEncounter { CampaignId = c, Name = "Lair", AddedAt = now };
+                db.CampaignEncounters.AddRange(linked, free);
+                await db.SaveChangesAsync(Ct);
+                db.CampaignSessionEncounters.Add(new CampaignSessionEncounter
+                {
+                    CampaignId = c, SessionId = session.Id, CampaignEncounterId = linked.Id, AddedAt = now,
+                });
+                await db.SaveChangesAsync(Ct);
+                world.Sessions[c] = session.Id;
+                world.SessionEncounters[c] = (linked.Id, free.Id);
             }
 
         // Campaign V: the Player is only a Viewer here (a move target the Player may not write to).

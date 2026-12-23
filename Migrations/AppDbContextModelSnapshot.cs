@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222232254_MapLibrary";
+    public override string LastMigrationId => "20261223001215_CampaignSessions";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -292,6 +292,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateOnly>("SessionDate")
                     .HasColumnType("date");
 
+                b.Property<long?>("SessionId")
+                    .HasColumnType("bigint");
+
                 b.Property<string>("Title")
                     .IsRequired()
                     .HasMaxLength(120)
@@ -303,6 +306,8 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.HasIndex("CreatedByUserId");
+
+                b.HasIndex("CampaignId", "SessionId");
 
                 b.HasIndex("CampaignId", "SessionDate", "Id")
                     .IsDescending(false, true, true);
@@ -343,10 +348,15 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("text");
 
+                b.Property<long?>("SessionId")
+                    .HasColumnType("bigint");
+
                 b.Property<long>("UserId")
                     .HasColumnType("bigint");
 
                 b.HasKey("Id");
+
+                b.HasIndex("CampaignId", "SessionId");
 
                 b.HasIndex("CampaignId", "UserId", "CreatedAt");
 
@@ -433,6 +443,81 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("UserId");
 
                 b.ToTable("CampaignMembers");
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.CampaignSession", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<long>("CampaignId")
+                    .HasColumnType("bigint");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<long?>("CreatedByUserId")
+                    .HasColumnType("bigint");
+
+                b.Property<DateTime?>("EndedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTime>("StartedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasMaxLength(120)
+                    .HasColumnType("character varying(120)");
+
+                b.Property<DateTime>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("Id");
+
+                b.HasIndex("CampaignId")
+                    .IsUnique()
+                    .HasDatabaseName("IX_CampaignSessions_Open")
+                    .HasFilter("\"EndedAt\" IS NULL");
+
+                b.HasIndex("CreatedByUserId");
+
+                b.HasIndex("CampaignId", "Id")
+                    .IsUnique();
+
+                b.HasIndex("CampaignId", "StartedAt", "Id")
+                    .IsDescending(false, true, true);
+
+                b.ToTable("CampaignSessions", t =>
+                    {
+                        t.HasCheckConstraint("CK_CampaignSessions_Title", "char_length(\"Title\") <= 120");
+                    });
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.CampaignSessionEncounter", b =>
+            {
+                b.Property<long>("SessionId")
+                    .HasColumnType("bigint");
+
+                b.Property<long>("CampaignEncounterId")
+                    .HasColumnType("bigint");
+
+                b.Property<DateTime>("AddedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<long>("CampaignId")
+                    .HasColumnType("bigint");
+
+                b.HasKey("SessionId", "CampaignEncounterId");
+
+                b.HasIndex("CampaignId", "CampaignEncounterId");
+
+                b.HasIndex("CampaignId", "SessionId");
+
+                b.ToTable("CampaignSessionEncounters");
             });
 
         modelBuilder.Entity("DndMcpAICsharpFun.Domain.ChatNotes", b =>
@@ -878,6 +963,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime>("CreatedAt")
                     .HasColumnType("timestamp with time zone");
 
+                b.Property<long?>("SessionId")
+                    .HasColumnType("bigint");
+
                 b.Property<string>("Title")
                     .IsRequired()
                     .HasColumnType("text");
@@ -891,6 +979,8 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.HasIndex("CampaignId");
+
+                b.HasIndex("CampaignId", "SessionId");
 
                 b.ToTable("Notes");
             });
@@ -1322,6 +1412,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("SourceEncounterId");
 
+                b.HasIndex("CampaignId", "Id")
+                    .IsUnique();
+
                 b.ToTable("CampaignEncounters");
             });
 
@@ -1586,6 +1679,20 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("CampaignId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.CampaignSession", b =>
+            {
+                b.HasOne("DndMcpAICsharpFun.Domain.Campaign", null)
+                    .WithMany()
+                    .HasForeignKey("CampaignId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("DndMcpAICsharpFun.Domain.User", null)
+                    .WithMany()
+                    .HasForeignKey("CreatedByUserId")
+                    .OnDelete(DeleteBehavior.SetNull);
             });
 
         modelBuilder.Entity("DndMcpAICsharpFun.Domain.Hero", b =>

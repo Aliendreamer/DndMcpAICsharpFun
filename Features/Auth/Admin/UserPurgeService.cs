@@ -72,6 +72,8 @@ public sealed class UserPurgeService(
         typeof(CampaignEncounter), // a copy kept in a campaign: no user id (the adder is a nulled pointer); removed with its campaign (cascade)
         typeof(HeroSpellLoadout), // spell names per hero, no user id; removed with its hero (cascade)
         typeof(CampaignMap), // no user id (the adder is a nulled pointer); removed with its library map or campaign (cascade)
+        typeof(CampaignSession), // the starter is a nulled pointer (CreatedByUserId); sessions stay and go with their campaign (cascade)
+        typeof(CampaignSessionEncounter), // no user id; removed with its session or campaign encounter (cascade)
     };
 
     /// <summary>

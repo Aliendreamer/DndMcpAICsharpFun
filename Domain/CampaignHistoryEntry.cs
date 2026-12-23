@@ -12,4 +12,6 @@ public sealed class CampaignHistoryEntry
     public long? CreatedByUserId { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
+    /// <summary>The session it belongs to; null for none.</summary>
+    public long? SessionId { get; set; }
 }

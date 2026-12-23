@@ -45,6 +45,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<SavedEncounter> SavedEncounters => Set<SavedEncounter>();
     public DbSet<CampaignEncounter> CampaignEncounters => Set<CampaignEncounter>();
     public DbSet<CampaignHistoryEntry> CampaignHistoryEntries => Set<CampaignHistoryEntry>();
+    public DbSet<CampaignSession> CampaignSessions => Set<CampaignSession>();
+    public DbSet<CampaignSessionEncounter> CampaignSessionEncounters => Set<CampaignSessionEncounter>();
     public DbSet<LibraryMap> LibraryMaps => Set<LibraryMap>();
     public DbSet<CampaignMap> CampaignMaps => Set<CampaignMap>();
     public DbSet<BastionTurn> BastionTurns => Set<BastionTurn>();
@@ -253,6 +255,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(x => x.Theme).HasMaxLength(200);
             e.HasIndex(x => x.CampaignId);
             e.HasIndex(x => x.SourceEncounterId);
+            // The target of the session link's foreign key over campaign and encounter.
+            e.HasIndex(x => new { x.CampaignId, x.Id }).IsUnique();
             e.HasOne<Campaign>().WithMany().HasForeignKey(x => x.CampaignId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<SavedEncounter>().WithMany().HasForeignKey(x => x.SourceEncounterId).OnDelete(DeleteBehavior.SetNull);
             e.Property(x => x.Monsters).HasColumnType("jsonb").HasConversion(JsonList<EncounterMonster>()).Metadata.SetValueComparer(ListComparer<EncounterMonster>());
@@ -331,6 +335,27 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         modelBuilder.Entity<Note>(e =>
         {
             e.HasIndex(n => n.CampaignId);
+            e.HasIndex(n => new { n.CampaignId, n.SessionId });
+        });
+
+        // The foreign keys (CampaignId, SessionId) on history, notes, log and encounter links are written by hand in the
+        // migration: EF cannot say "clear only SessionId" for a delete.
+        modelBuilder.Entity<CampaignSession>(e =>
+        {
+            e.Property(x => x.Title).HasMaxLength(120);
+            e.HasIndex(x => new { x.CampaignId, x.Id }).IsUnique();
+            e.HasIndex(x => new { x.CampaignId, x.StartedAt, x.Id }).IsDescending(false, true, true);
+            e.HasIndex(x => x.CampaignId).IsUnique().HasFilter("\"EndedAt\" IS NULL").HasDatabaseName("IX_CampaignSessions_Open");
+            e.HasOne<Campaign>().WithMany().HasForeignKey(x => x.CampaignId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.SetNull);
+            e.ToTable(t => t.HasCheckConstraint("CK_CampaignSessions_Title", "char_length(\"Title\") <= 120"));
+        });
+
+        modelBuilder.Entity<CampaignSessionEncounter>(e =>
+        {
+            e.HasKey(x => new { x.SessionId, x.CampaignEncounterId });
+            e.HasIndex(x => new { x.CampaignId, x.SessionId });
+            e.HasIndex(x => new { x.CampaignId, x.CampaignEncounterId });
         });
 
         modelBuilder.Entity<CampaignHistoryEntry>(e =>
@@ -338,6 +363,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(x => x.Title).HasMaxLength(120);
             e.Property(x => x.Body).HasColumnType("text");
             e.HasIndex(x => new { x.CampaignId, x.SessionDate, x.Id }).IsDescending(false, true, true);
+            e.HasIndex(x => new { x.CampaignId, x.SessionId });
             e.HasOne<Campaign>().WithMany().HasForeignKey(x => x.CampaignId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.SetNull);
             e.ToTable(t =>
@@ -427,6 +453,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(x => x.PayloadJson).HasColumnType("text");
             e.Property(x => x.Label);
             e.HasIndex(x => new { x.CampaignId, x.UserId, x.CreatedAt });
+            e.HasIndex(x => new { x.CampaignId, x.SessionId });
         });
 
         modelBuilder.Entity<Combat>(e =>

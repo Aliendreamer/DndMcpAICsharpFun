@@ -125,6 +125,20 @@ public static class CampaignPermissions
     public static bool CanWriteHistory(CampaignViewer v, bool archived) =>
         !archived && v.Role is CampaignRole.Owner or CampaignRole.CoDm;
 
+    /// <summary>Sessions are read like history: every member, public watchers included, and admin.</summary>
+    public static bool CanReadSessions(CampaignViewer v) => v.IsAdmin || v.Role is not null;
+
+    /// <summary>Sessions are run, renamed, added and deleted by Owner and Co-DM of a live campaign.</summary>
+    public static bool CanWriteSessions(CampaignViewer v, bool archived) =>
+        !archived && v.Role is CampaignRole.Owner or CampaignRole.CoDm;
+
+    /// <summary>The encounters of a session are for the Owner and Co-DMs, as the campaign's encounter list is.</summary>
+    public static bool CanReadSessionEncounters(CampaignViewer v) => v.Role is CampaignRole.Owner or CampaignRole.CoDm;
+
+    /// <summary>Encounters are linked and unlinked by Owner and Co-DM of a live campaign.</summary>
+    public static bool CanWriteSessionEncounters(CampaignViewer v, bool archived) =>
+        !archived && v.Role is CampaignRole.Owner or CampaignRole.CoDm;
+
     /// <summary>Owner and Co-DM read every map; everyone else who can see the campaign, admins included, only shown ones.</summary>
     public static bool CanReadMap(CampaignViewer v, bool shown) =>
         v.Role is CampaignRole.Owner or CampaignRole.CoDm || (shown && (v.IsAdmin || v.Role is not null));
