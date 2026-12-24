@@ -226,6 +226,94 @@ public sealed class FightEncounterTests(PostgresFixture pg) : IAsyncLifetime
         (await StoredAsync()).Should().Be((1, 8));
     }
 
+    /// <summary>A session of the campaign that began <paramref name="ago"/> and is still open.</summary>
+    private async Task<long> OpenSessionAsync(long campaign, TimeSpan ago)
+    {
+        await using var db = pg.NewContext();
+        var at = DateTime.UtcNow - ago;
+        var session = new CampaignSession { CampaignId = campaign, StartedAt = at, CreatedAt = at, UpdatedAt = at };
+        db.CampaignSessions.Add(session);
+        await db.SaveChangesAsync(Ct);
+        return session.Id;
+    }
+
+    private async Task<List<(long Session, long Encounter)>> SessionLinksAsync()
+    {
+        await using var db = pg.NewContext();
+        return (await db.CampaignSessionEncounters.AsNoTracking().ToListAsync(Ct))
+            .ConvertAll(l => (l.SessionId, l.CampaignEncounterId));
+    }
+
+    [Theory]
+    [InlineData(OwnerId)]
+    [InlineData(CoDmId)]
+    public async Task A_start_puts_the_encounter_into_the_open_session(long user)
+    {
+        var campaign = await CampaignAsync();
+        var encounter = await pg.EncounterAsync(campaign);
+        var session = await OpenSessionAsync(campaign, TimeSpan.FromHours(1));
+        await using var fight = await FightHarness.StartAsync(pg, campaign);
+
+        (await StartAsync(fight, encounter, user)).Should().Be(FightRefusal.None);
+
+        (await SessionLinksAsync()).Should().Equal((session, encounter));
+        fight.Announcer.Items.Should().Contain(i => i.Part == CampaignPart.Sessions);
+    }
+
+    [Fact]
+    public async Task A_forgotten_session_takes_no_encounter_and_the_fight_starts()
+    {
+        var campaign = await CampaignAsync();
+        var encounter = await pg.EncounterAsync(campaign);
+        await OpenSessionAsync(campaign, TimeSpan.FromDays(2));
+        await using var fight = await FightHarness.StartAsync(pg, campaign);
+
+        (await StartAsync(fight, encounter)).Should().Be(FightRefusal.None);
+
+        (await SessionLinksAsync()).Should().BeEmpty();
+        fight.Announcer.Items.Should().NotContain(i => i.Part == CampaignPart.Sessions);
+    }
+
+    // The other start is not committed yet, so this one sees no fight and runs into the unique index.
+    [Fact]
+    public async Task A_start_that_loses_the_race_at_the_database_leaves_no_second_fight_or_fighters()
+    {
+        var campaign = await CampaignAsync();
+        var encounter = await pg.EncounterAsync(campaign);
+        await OpenSessionAsync(campaign, TimeSpan.FromHours(1));
+        var repo = new CombatRepository(new TestDb(pg), TimeProvider.System, pg.Gate);
+        await using var other = pg.NewContext();
+        await using var tx = await other.Database.BeginTransactionAsync(Ct);
+        other.Combats.Add(new global::DndMcpAICsharpFun.Features.Combat.Combat
+        {
+            CampaignId = campaign, UserId = OwnerId, Name = "Theirs", Status = CombatStatus.Active, Round = 1,
+            CreatedAt = DateTime.UtcNow,
+        });
+        await other.SaveChangesAsync(Ct);
+
+        var mine = Task.Run(async () =>
+        {
+            using var _ = pg.Session.RunAsUser(OwnerId);
+            return await repo.StartWithFightersAsync(
+                OwnerId, campaign, encounter, "Mine", DndVersion.Edition2014,
+                [new Combatant { Name = "Ogre", MaxHp = 59, CurrentHp = 59 }]);
+        }, Ct);
+        await Wait.UntilAsync(async () =>
+        {
+            await using var db = pg.NewContext();
+            return await db.Database.SqlQueryRaw<int>(
+                """
+                SELECT count(*)::int AS "Value" FROM pg_stat_activity
+                 WHERE wait_event_type = 'Lock' AND query LIKE '%INSERT INTO "Combats"%'
+                """).SingleAsync(Ct) > 0;
+        }, "the second insert to wait for the first");
+        await tx.CommitAsync(Ct);
+
+        (await mine).Should().Be((FightRefusal.AlreadyRunning, 0L));
+        (await StoredAsync()).Should().Be((1, 0));
+        (await SessionLinksAsync()).Should().BeEmpty();
+    }
+
     [Fact]
     public async Task An_encounter_that_is_not_in_the_campaign_starts_nothing()
     {
@@ -319,6 +407,31 @@ public sealed class FightEncounterTests(PostgresFixture pg) : IAsyncLifetime
         (await HitAsync(fight, ogre, -7)).Should().Be(new HpAdjusted(FightRefusal.None, new HpStep(ogre, 41, 34, null)));
         (await HitAsync(fight, ogre, 0)).Should().Be(new HpAdjusted(FightRefusal.None, null));
         (await HitAsync(fight, ogre, -7, ViewerId)).Should().Be(new HpAdjusted(FightRefusal.NotAllowed, null));
+    }
+
+    [Fact]
+    public async Task An_undone_hit_is_undone_in_the_players_view_too()
+    {
+        var campaign = await CampaignAsync();
+        await using var fight = await FightHarness.StartAsync(pg, campaign);
+        await fight.StartFightAsync();
+        var ogre = (await fight.AddFighterAsync("Ogre", 41)).State!.Fighters.Single().Id;
+        await fight.DoAsync(FightHarness.Dm, new SetShowAll(true));
+
+        async Task<int?> SeenByThePlayerAsync()
+        {
+            using var _ = fight.AsUser(PlayerId);
+            return (await fight.Service.GetForPlayerAsync(campaign, PlayerId))!.Fighters.Single().CurrentHp;
+        }
+
+        var step = (await HitAsync(fight, ogre, -7)).Step!;
+        (await SeenByThePlayerAsync()).Should().Be(34);
+        fight.Announcer.Clear();
+
+        (await UndoAsync(fight, step)).Should().Be(FightRefusal.None);
+
+        (await SeenByThePlayerAsync()).Should().Be(41);
+        fight.Announcer.Items.Should().Contain(i => i.Part == CampaignPart.Combat);
     }
 
     [Fact]

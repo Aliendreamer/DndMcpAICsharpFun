@@ -1,5 +1,6 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.Campaigns.Sessions;
 using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.Campaigns.Writes;
 using DndMcpAICsharpFun.Features.Combat.Live;
@@ -205,7 +206,7 @@ public sealed class CombatRepository(
             async db =>
             {
                 if (await db.Combats.AnyAsync(c => c.CampaignId == campaignId && c.Status == CombatStatus.Active))
-                    return Change.Nothing<long>();
+                    return Change.Nothing<Started>();
 
                 var combat = new Combat
                 {
@@ -231,13 +232,17 @@ public sealed class CombatRepository(
                     await TakeHeroHpAsync(db, fighter);
                 db.Combatants.AddRange(fighters);
                 await db.SaveChangesAsync();
-                return Change.Done(combat.Id);
+                // Here and not after the answer: a start answered too late is committed all the same.
+                var linked = await SessionRepository.LinkToOpenSessionAsync(db, campaignId, campaignEncounterId, createdAt);
+                return Change.Done(new Started(combat.Id, linked));
             },
-            _ => [LiveSignal.Campaign(campaignId, CampaignPart.Combat)],
+            started => started.Linked
+                ? [LiveSignal.Campaign(campaignId, CampaignPart.Combat), LiveSignal.Campaign(campaignId, CampaignPart.Sessions)]
+                : [LiveSignal.Campaign(campaignId, CampaignPart.Combat)],
             CancellationToken.None);
         return result switch
         {
-            Saved<long> saved => (FightRefusal.None, saved.Value),
+            Saved<Started> saved => (FightRefusal.None, saved.Value.CombatId),
             // Conflict: the unique index rejected a second running fight that was started meanwhile.
             NothingToChange or Conflict => (FightRefusal.AlreadyRunning, 0),
             Refused { Constraint: null } => (FightRefusal.NotAllowed, 0),
@@ -247,6 +252,8 @@ public sealed class CombatRepository(
     }
 
     private const string EncounterKey = "FK_Combats_CampaignEncounters";
+
+    private sealed record Started(long CombatId, bool Linked);
 
     private static async Task TakeHeroHpAsync(AppDbContext db, Combatant combatant)
     {

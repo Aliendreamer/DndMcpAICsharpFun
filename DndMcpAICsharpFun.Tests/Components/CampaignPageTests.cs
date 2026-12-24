@@ -863,24 +863,6 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_link_that_fails_does_not_stop_the_fight()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        await SeedOwnerAccountAsync();
-        await RunSessionAsync(c);
-        await CampaignEncounterAsync(c);
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = await RenderTableAsync(c, OwnerId);
-        cut.WaitForAssertion(() => cut.Find(".start-enc-row"), Wait);
-
-        _sessionDb.Fail();
-        StartFight(cut);
-
-        cut.FindAll(".table-fight .error").Should().BeEmpty();
-        (await LinksAsync()).Should().Be(0);
-    }
-
-    [Fact]
     public async Task The_tables_start_list_follows_added_removed_and_defeated_encounters()
     {
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
@@ -888,6 +870,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         using var user = pg.Session.RunAsUser(CoDmId);
         var cut = await RenderTableAsync(c, CoDmId);
         cut.WaitForAssertion(() => StartNames(cut).Should().Equal("Ambush"), Wait);
+        cut.Find(".table-fight .start-enc-hint").TextContent.Should().Be("Players see the encounter's name unless Hidden is ticked.");
 
         await pg.FightOfAsync(c, first, defeated: true);
         await pg.EncounterAsync(c, "Bridge");

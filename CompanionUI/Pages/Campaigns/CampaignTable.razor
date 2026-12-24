@@ -14,8 +14,6 @@
 @inject CampaignRepository CampaignRepo
 @inject DndMcpAICsharpFun.Features.Campaigns.Access.CampaignAccess Access
 @inject NavigationManager Nav
-@inject DndMcpAICsharpFun.Features.Campaigns.Sessions.SessionRepository Sessions
-@inject ILogger<CampaignTable> Log
 
 <PageTitle>@(_campaign?.Name ?? "Table") — Game table</PageTitle>
 <LookOnlyBar Message="@LookOnlyMessage" OnDismiss="() => LookOnlyMessage = null" />
@@ -257,26 +255,6 @@ else
             await _log.RefreshAsync();
     }
 
-    private async Task<bool> StartEncounterAsync(CampaignEncounterView encounter, bool rollHp, bool hidden)
-    {
-        if (_tracker is null) return false;
-        var started = await _tracker.StartEncounterAsync(encounter, rollHp, hidden);
-        if (started) await LinkToSessionAsync(encounter.Id);
-        return started;
-    }
-
-    // The session's journal lists what was fought. The fight runs already: a failed link changes nothing here.
-    private async Task LinkToSessionAsync(long campaignEncounterId)
-    {
-        try
-        {
-            if (await Sessions.TakingAsync(Id, CancellationToken.None) is { } open
-                && !await Sessions.LinkEncounterAsync(Id, campaignEncounterId, open.Id, CancellationToken.None))
-                Log.LogWarning("An encounter of campaign {CampaignId} was not linked to the open session", Id);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            Log.LogWarning(ex, "Linking an encounter of campaign {CampaignId} to the open session failed", Id);
-        }
-    }
+    private Task<bool> StartEncounterAsync(CampaignEncounterView encounter, bool rollHp, bool hidden) =>
+        _tracker?.StartEncounterAsync(encounter, rollHp, hidden) ?? Task.FromResult(false);
 }

@@ -220,6 +220,22 @@ public sealed class SessionRepository(
         return result is Saved<bool> or NothingToChange;
     }
 
+    /// <summary>
+    /// Puts the encounter into the open session inside the caller's transaction, under the caller's own rows. No session,
+    /// or a forgotten one (<see cref="QuietTime"/>), adds nothing and is no error; the key lock keeps the session from
+    /// being deleted in between. True when a link was added.
+    /// </summary>
+    internal static async Task<bool> LinkToOpenSessionAsync(
+        AppDbContext db, long campaignId, long campaignEncounterId, DateTime now) =>
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO "CampaignSessionEncounters" ("SessionId", "CampaignEncounterId", "CampaignId", "AddedAt")
+            SELECT s."Id", {campaignEncounterId}, {campaignId}, {now} FROM "CampaignSessions" s
+             WHERE s."CampaignId" = {campaignId} AND s."EndedAt" IS NULL
+               AND {now} - app_session_last_activity(s."CampaignId", s."Id") < {QuietTime}
+               FOR KEY SHARE
+            ON CONFLICT DO NOTHING
+            """) > 0;
+
     /// <summary>False when there was no such link, or the caller may not remove it.</summary>
     public Task<bool> UnlinkEncounterAsync(long campaignId, long campaignEncounterId, long sessionId, CancellationToken ct) =>
         WriteAsync(campaignId, db => db.CampaignSessionEncounters
