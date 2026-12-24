@@ -6,6 +6,8 @@ using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Rests;
 using DndMcpAICsharpFun.Features.Campaigns.Sessions;
 using DndMcpAICsharpFun.Features.Campaigns.State;
+using DndMcpAICsharpFun.Features.Combat.Live;
+using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.LevelUp;
 using DndMcpAICsharpFun.Tests.Persistence;
@@ -53,8 +55,257 @@ public sealed class HeroPlaceRepositoryTests(PostgresFixture pg) : IAsyncLifetim
     private Task<HeroChangeResult> ChangeAsync(long user, long hero) =>
         AsAsync(user, () => Places.ChangeAsync(_campaign, hero, Ct));
 
-    private Task<HeroChangeResult> AnswerAsync(long dm, long user, bool allow) =>
-        AsAsync(dm, () => Places.AnswerAsync(_campaign, user, allow, Ct));
+    /// <summary>The answer to the request as it stands.</summary>
+    private async Task<HeroChangeResult> AnswerAsync(long dm, long user, bool allow)
+    {
+        long hero;
+        await using (var db = pg.NewContext())
+            hero = await db.HeroRequests.Where(r => r.CampaignId == _campaign && r.UserId == user)
+                .Select(r => r.HeroId).FirstOrDefaultAsync(Ct);
+        return await AsAsync(dm, () => Places.AnswerAsync(_campaign, user, hero, allow, Ct));
+    }
+
+    /// <summary>
+    /// Holds the campaign's or a user's lock in a transaction of its own, starts <paramref name="act"/>, waits until the
+    /// database says it waits for the lock, runs <paramref name="meanwhile"/> in the holding transaction and commits.
+    /// </summary>
+    private async Task<T> WhileHeldAsync<T>(int kind, long id, Func<Task<T>> act, string? meanwhile = null)
+    {
+        await using var holder = new NpgsqlConnection(pg.OwnerConnectionString);
+        await holder.OpenAsync(Ct);
+        await using var tx = await holder.BeginTransactionAsync(Ct);
+        await RunAsync($"SELECT pg_advisory_xact_lock({kind}, {id})");
+        var waiting = Task.Run(act, Ct);
+        await using var watch = new NpgsqlConnection(pg.OwnerConnectionString);
+        await watch.OpenAsync(Ct);
+        await using var asks = new NpgsqlCommand(
+            $"""
+             SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND classid = {kind}
+                 AND objid = {id} AND database = (SELECT oid FROM pg_database WHERE datname = current_database()))
+             """, watch);
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        while (!(bool)(await asks.ExecuteScalarAsync(limit.Token))!)
+        {
+            waiting.IsCompleted.Should().BeFalse("it has to wait for the lock ({0}, {1})", kind, id);
+            await Task.Yield();
+        }
+
+        if (meanwhile is not null) await RunAsync(meanwhile);
+        await tx.CommitAsync(Ct);
+        return await waiting;
+
+        async Task RunAsync(string sql)
+        {
+            await using var command = new NpgsqlCommand(sql, holder, tx);
+            await command.ExecuteNonQueryAsync(Ct);
+        }
+    }
+
+    private async Task<bool> ExistsAsync(long hero)
+    {
+        await using var db = pg.NewContext();
+        return await db.Heroes.AnyAsync(h => h.Id == hero, Ct);
+    }
+
+    private sealed class Lates : IFightLateHeroes
+    {
+        public List<long> Heroes { get; } = [];
+
+        public Task AddAsync(long campaignId, IReadOnlyCollection<long> heroIds)
+        {
+            Heroes.AddRange(heroIds);
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task A_dead_hero_is_not_deleted_by_its_player_during_a_fight()
+    {
+        var aria = await HeroAsync(PlayerId);
+        await MarkAsync(aria, false);
+        await RunningFightAsync();
+
+        var result = await AsAsync(PlayerId, () => Heroes.DeleteAsync(aria, PlayerId));
+
+        result.Should().Be(HeroDeleteResult.DeadInFight);
+        (await ExistsAsync(aria)).Should().BeTrue();
+        (await PlaceAsync(PlayerId)).Should().Be(HeroPlace.AfterFight);
+        await using (var db = pg.NewContext())
+            (await db.HeroSnapshots.CountAsync(s => s.HeroId == aria, Ct)).Should().Be(1);
+
+        await EndFightsAsync();
+        (await AsAsync(PlayerId, () => Heroes.DeleteAsync(aria, PlayerId))).Should().Be(HeroDeleteResult.Done);
+        (await ExistsAsync(aria)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Nothing_changes_who_plays_in_an_archived_campaign()
+    {
+        var aria = await HeroAsync(PlayerId);
+        var old = await HeroAsync(PlayerId, standing: HeroStanding.Former);
+        var borin = await HeroAsync(PlayerId, practice: true, name: "Borin");
+        (await ChangeAsync(PlayerId, borin)).Should().Be(HeroChangeResult.Asked);
+        await using (var db = pg.NewContext())
+            await db.Campaigns.Where(c => c.Id == _campaign)
+                .ExecuteUpdateAsync(u => u.SetProperty(c => c.ArchivedAt, DateTime.UtcNow), Ct);
+
+        using var scope = new AssertionScope();
+        (await PlaceAsync(PlayerId)).Should().Be(HeroPlace.None);
+        (await ChangeAsync(PlayerId, old)).Should().Be(HeroChangeResult.NotAllowed, "change");
+        (await AsAsync(PlayerId, () => Places.CancelAsync(_campaign, Ct))).Should().BeFalse("cancel");
+        (await AnswerAsync(OwnerId, PlayerId, true)).Should().Be(HeroChangeResult.NotAllowed, "answer");
+        (await AsAsync(OwnerId, () => Places.RequestsAsync(_campaign, Ct))).Should().BeEmpty("requests");
+        (await MarkAsync(aria, false)).Should().Be(HeroChangeResult.NotAllowed, "mark");
+        (await AsAsync(OwnerId, () => Places.ActivateAsync(_campaign, old, Ct)))
+            .Should().Be(HeroChangeResult.NotAllowed, "activate");
+        (await StandingAsync(aria)).Should().Be(HeroStanding.Active);
+    }
+
+    [Fact]
+    public async Task An_answer_holds_only_for_the_hero_the_DM_was_shown()
+    {
+        var aria = await HeroAsync(PlayerId);
+        var borin = await HeroAsync(PlayerId, practice: true, name: "Borin");
+        var cora = await HeroAsync(PlayerId, practice: true, name: "Cora");
+        await ChangeAsync(PlayerId, borin);
+        var shown = (await AsAsync(OwnerId, () => Places.RequestsAsync(_campaign, Ct))).Single().HeroId;
+        await ChangeAsync(PlayerId, cora);
+
+        foreach (var allow in new[] { true, false })
+            (await AsAsync(OwnerId, () => Places.AnswerAsync(_campaign, PlayerId, shown, allow, Ct)))
+                .Should().Be(HeroChangeResult.Gone, "allow = {0}", allow);
+
+        (await StandingAsync(aria)).Should().Be(HeroStanding.Active);
+        var request = await AsAsync(PlayerId, () => Places.OwnRequestAsync(_campaign, PlayerId, Ct));
+        (request!.HeroId, request.State).Should().Be((cora, HeroRequestState.Open));
+    }
+
+    [Fact]
+    public async Task A_caller_who_loses_the_role_while_waiting_is_refused()
+    {
+        await HeroAsync(PlayerId);
+        var borin = await HeroAsync(PlayerId, practice: true, name: "Borin");
+        var member = $"""
+            FROM "CampaignMembers" WHERE "CampaignId" = {_campaign} AND "UserId" =
+            """;
+
+        var demoted = await WhileHeldAsync(7007, _campaign, () => ChangeAsync(PlayerId, borin),
+            $"""UPDATE "CampaignMembers" SET "Role" = 'Viewer' WHERE "CampaignId" = {_campaign} AND "UserId" = {PlayerId}""");
+        demoted.Should().Be(HeroChangeResult.NotAllowed);
+        await using (var db = pg.NewContext())
+            (await db.HeroRequests.CountAsync(Ct)).Should().Be(0);
+
+        await using (var db = pg.NewContext())
+            await db.CampaignMembers.Where(m => m.CampaignId == _campaign && m.UserId == PlayerId)
+                .ExecuteUpdateAsync(u => u.SetProperty(m => m.Role, CampaignRole.Player), Ct);
+        (await ChangeAsync(PlayerId, borin)).Should().Be(HeroChangeResult.Asked);
+        var answer = await WhileHeldAsync(7007, _campaign,
+            () => AsAsync(CoDmId, () => Places.AnswerAsync(_campaign, PlayerId, borin, true, Ct)), $"DELETE {member} {CoDmId}");
+        answer.Should().Be(HeroChangeResult.NotAllowed);
+        (await StandingAsync(borin)).Should().Be(HeroStanding.Active, "a practice hero is always active");
+        (await RowAsync(borin)).CampaignId.Should().BeNull();
+
+        var removed = await WhileHeldAsync(7007, _campaign, () => ChangeAsync(PlayerId, borin), $"DELETE {member} {PlayerId}");
+        removed.Should().Be(HeroChangeResult.NotAllowed);
+    }
+
+    [Fact]
+    public async Task The_DM_cannot_put_into_the_session_a_hero_replaced_while_waiting()
+    {
+        var aria = await HeroAsync(PlayerId);
+        var session = await _w.AsAsync(OwnerId, async () =>
+            (await new SessionRepository(new TestDb(pg), TimeProvider.System, pg.Gate).RunAsync(OwnerId, _campaign, Ct))!);
+        var attendance = new AttendanceRepository(new TestDb(pg));
+
+        var result = await WhileHeldAsync(7006, PlayerId,
+            () => AsAsync(OwnerId, () => attendance.SetHeroAsync(_campaign, session.Id, aria, true, Ct)),
+            $"""UPDATE "Heroes" SET "Standing" = 'Former' WHERE "Id" = {aria}""");
+
+        result.Should().Be(AttendanceResult.NotAllowed);
+        await using var db = pg.NewContext();
+        (await db.CampaignSessionHeroes.CountAsync(Ct)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task A_fight_does_not_start_while_the_campaigns_heroes_are_changed()
+    {
+        var fight = await WhileHeldAsync(7007, _campaign, RunningFightAsync);
+
+        fight.Should().BePositive();
+    }
+
+    [Fact]
+    public async Task A_request_for_a_hero_marked_dead_is_dropped()
+    {
+        await HeroAsync(PlayerId);
+        var old = await HeroAsync(PlayerId, standing: HeroStanding.Former, name: "Old");
+        (await ChangeAsync(PlayerId, old)).Should().Be(HeroChangeResult.Asked);
+
+        (await MarkAsync(old, false)).Should().Be(HeroChangeResult.Changed);
+
+        (await AsAsync(PlayerId, () => Places.OwnRequestAsync(_campaign, PlayerId, Ct))).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Deleting_a_practice_hero_that_was_asked_for_tells_the_campaign()
+    {
+        await HeroAsync(PlayerId);
+        var borin = await HeroAsync(PlayerId, practice: true, name: "Borin");
+        await ChangeAsync(PlayerId, borin);
+        _w.Live.Campaigns.Clear();
+        var heroes = new HeroRepository(new TestDb(pg), TimeProvider.System, pg.Gate, _w.Live);
+
+        await AsAsync(PlayerId, () => heroes.DeleteAsync(borin, PlayerId));
+
+        _w.Live.Campaigns.Should().ContainSingle(c => c.CampaignId == _campaign && c.Part == CampaignPart.Party);
+    }
+
+    [Fact]
+    public async Task A_hero_moved_or_copied_in_during_the_session_is_told_to_the_fight()
+    {
+        var session = await _w.AsAsync(OwnerId, async () =>
+            (await new SessionRepository(new TestDb(pg), TimeProvider.System, pg.Gate).RunAsync(OwnerId, _campaign, Ct))!);
+        await AsAsync(PlayerId, () => new AttendanceRepository(new TestDb(pg)).JoinAsync(_campaign, session.Id, [], Ct));
+        var borin = await HeroAsync(PlayerId, practice: true, name: "Borin");
+        var lates = new Lates();
+        var heroes = new HeroRepository(new TestDb(pg), TimeProvider.System, pg.Gate, late: lates);
+
+        (await AsAsync(PlayerId, () => heroes.MoveToCampaignAsync(borin, _campaign, PlayerId))).Should().Be(MoveResult.Moved);
+        lates.Heroes.Should().Equal(borin);
+
+        // The DM's own place is free, so a copy comes in too.
+        await AsAsync(OwnerId, () => new AttendanceRepository(new TestDb(pg)).JoinAsync(_campaign, session.Id, [], Ct));
+        var mine = await HeroAsync(OwnerId, practice: true, name: "Mine");
+        long snapshot;
+        await using (var db = pg.NewContext())
+            snapshot = await db.HeroSnapshots.Where(s => s.HeroId == mine).Select(s => s.Id).SingleAsync(Ct);
+        var copy = await AsAsync(OwnerId, () => heroes.CopyToCampaignAsync(snapshot, _campaign, "Copy", OwnerId));
+        lates.Heroes.Should().Equal(borin, copy.HeroId!.Value);
+    }
+
+    [Fact]
+    public async Task A_copy_needs_a_free_place_and_a_new_hero_is_active()
+    {
+        var aria = await HeroAsync(PlayerId);
+        long snapshot;
+        await using (var db = pg.NewContext())
+            snapshot = await db.HeroSnapshots.Where(s => s.HeroId == aria).Select(s => s.Id).SingleAsync(Ct);
+
+        (await AsAsync(PlayerId, () => Heroes.CopyToCampaignAsync(snapshot, _campaign, "Copy", PlayerId))).Refusal
+            .Should().Be(HeroCopyRefusal.PlaceTaken);
+
+        var insert = () => AsAsync(CoDmId, async () =>
+        {
+            await using var db = new TestDb(pg).CreateDbContext();
+            db.Heroes.Add(new Hero(0, _campaign, "Ghost", DateTime.UtcNow)
+            {
+                UserId = CoDmId, Standing = HeroStanding.Former,
+            });
+            return await db.SaveChangesAsync(Ct);
+        });
+        (await insert.Should().ThrowAsync<DbUpdateException>()).Which.InnerException
+            .Should().BeOfType<PostgresException>().Which.SqlState.Should().Be(PostgresErrorCodes.InsufficientPrivilege);
+    }
 
     private Task<HeroChangeResult> MarkAsync(long hero, bool alive, long dm = OwnerId) =>
         AsAsync(dm, () => Places.MarkAsync(_campaign, hero, alive, Ct));
@@ -404,6 +655,9 @@ public sealed class HeroPlaceRepositoryTests(PostgresFixture pg) : IAsyncLifetim
         var dead = await HeroAsync(PlayerId, standing: HeroStanding.Dead);
         var borin = await HeroAsync(PlayerId, practice: true, name: "Borin");
         (await ChangeAsync(PlayerId, borin)).Should().Be(HeroChangeResult.Asked);
+        await using (var db = pg.NewContext())
+            await db.HeroStates.Where(s => s.HeroId == dead)
+                .ExecuteUpdateAsync(u => u.SetProperty(s => s.Exhaustion, 6), Ct);
 
         await AsAsync(OwnerId, async () =>
         {
@@ -418,6 +672,8 @@ public sealed class HeroPlaceRepositoryTests(PostgresFixture pg) : IAsyncLifetim
             (row.CampaignId, row.Standing).Should().Be((null, HeroStanding.Active));
         }
 
+        // Alive again, so exhaustion 6 (dead) is 5.
+        (await pg.HeroStateAsync(dead)).Exhaustion.Should().Be(5);
         await using var check = pg.NewContext();
         (await check.HeroRequests.CountAsync(Ct)).Should().Be(0);
     }

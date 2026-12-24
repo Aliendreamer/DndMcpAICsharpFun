@@ -231,14 +231,19 @@ public sealed class FightEncounterTests(PostgresFixture pg) : IAsyncLifetime
     {
         var campaign = await CampaignAsync();
         var encounter = await pg.EncounterAsync(campaign);
-        long dead, former;
+        long dead, former, takenOut;
         await using (var db = pg.NewContext())
         {
             var one = new Hero(0, campaign, "Mira", DateTime.UtcNow) { UserId = PlayerId, Standing = HeroStanding.Dead };
             var two = new Hero(0, campaign, "Bren", DateTime.UtcNow) { UserId = PlayerId, Standing = HeroStanding.Former };
-            db.Heroes.AddRange(one, two);
+            // Taken out since the list was made: a practice hero now, which the DM no longer sees.
+            var three = new Hero(0, null, "Cole", DateTime.UtcNow)
+            {
+                UserId = PlayerId, PracticeEdition = DndVersion.Edition2014,
+            };
+            db.Heroes.AddRange(one, two, three);
             await db.SaveChangesAsync(Ct);
-            (dead, former) = (one.Id, two.Id);
+            (dead, former, takenOut) = (one.Id, two.Id, three.Id);
         }
 
         var repo = new CombatRepository(new TestDb(pg), TimeProvider.System, pg.Gate);
@@ -249,6 +254,7 @@ public sealed class FightEncounterTests(PostgresFixture pg) : IAsyncLifetime
                 new Combatant { Name = "Ogre", MaxHp = 59, CurrentHp = 59 },
                 new Combatant { Name = "Mira", HeroId = dead, IsPlayer = true },
                 new Combatant { Name = "Bren", HeroId = former, IsPlayer = true },
+                new Combatant { Name = "Cole", HeroId = takenOut, IsPlayer = true },
             ]);
 
         refusal.Should().Be(FightRefusal.None);

@@ -31,13 +31,14 @@ public partial class _20261224231045_OneActiveHero : Migration
     private static readonly string[] Granted =
     [
         "app_hero_place(bigint)", "app_hero_change(bigint, bigint)", "app_hero_request_cancel(bigint)",
-        "app_hero_request_answer(bigint, bigint, boolean)", "app_hero_requests(bigint)",
+        "app_hero_request_answer(bigint, bigint, bigint, boolean)", "app_hero_requests(bigint)",
         "app_hero_mark(bigint, boolean)", "app_hero_activate(bigint)",
     ];
 
     private static readonly string[] TriggerFunctions =
     [
-        "app_fight_lock()", "app_hero_guard_place()", "app_hero_taken_out()", "app_hero_session_take()",
+        "app_fight_lock()", "app_hero_guard_place()", "app_hero_keep_dead()", "app_hero_taken_out()",
+        "app_hero_session_take()",
     ];
 
     /// <inheritdoc />
@@ -142,7 +143,7 @@ public partial class _20261224231045_OneActiveHero : Migration
         ReplaceFunctions(migrationBuilder, oneActive: false);
 
         migrationBuilder.Sql("""DROP TRIGGER "Combats_lock_campaign" ON "Combats";""");
-        foreach (var trigger in new[] { "Heroes_guard_place", "Heroes_taken_out", "Heroes_take_session" })
+        foreach (var trigger in new[] { "Heroes_guard_place", "Heroes_keep_dead", "Heroes_taken_out", "Heroes_take_session" })
             migrationBuilder.Sql($"""DROP TRIGGER "{trigger}" ON "Heroes";""");
         foreach (var fn in TriggerFunctions.Concat(Granted).Concat(Internal))
             migrationBuilder.Sql($"DROP FUNCTION {fn};");
@@ -252,6 +253,8 @@ public partial class _20261224231045_OneActiveHero : Migration
                 IF NOT public.app_hero_usable(cid, caller, hid) THEN RETURN 'NotAllowed'; END IF;
 
                 place := public.app_hero_place_of(cid, caller);
+                -- The role may have gone while this waited for the lock.
+                IF place = 'None' THEN RETURN 'NotAllowed'; END IF;
                 IF place IN ('Taken','AfterFight') AND {Fight} THEN RETURN 'InFight'; END IF;
                 IF {Dm} OR place = 'Free' THEN
                     PERFORM public.app_hero_put_active(cid, hid);
@@ -283,7 +286,7 @@ public partial class _20261224231045_OneActiveHero : Migration
             """);
 
         migrationBuilder.Sql($"""
-            CREATE FUNCTION app_hero_request_answer(cid bigint, uid bigint, allow boolean) RETURNS text
+            CREATE FUNCTION app_hero_request_answer(cid bigint, uid bigint, shown bigint, allow boolean) RETURNS text
             LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $fn$
             DECLARE
                 hid bigint;
@@ -293,10 +296,13 @@ public partial class _20261224231045_OneActiveHero : Migration
                 END IF;
                 PERFORM pg_advisory_xact_lock(7007, cid::integer);
                 PERFORM pg_advisory_xact_lock(7006, uid::integer);
+                -- Again: the role may have gone while this waited for the lock.
+                IF NOT {Dm} THEN RETURN 'NotAllowed'; END IF;
 
                 SELECT r."HeroId" INTO hid FROM public."HeroRequests" r
                  WHERE r."CampaignId" = cid AND r."UserId" = uid AND r."State" = 'Open';
-                IF NOT FOUND THEN RETURN 'Gone'; END IF;
+                -- The answer is to the hero the DM was shown, not to one asked for since.
+                IF NOT FOUND OR hid IS DISTINCT FROM shown THEN RETURN 'Gone'; END IF;
                 IF NOT allow THEN
                     UPDATE public."HeroRequests" SET "State" = 'Refused' WHERE "CampaignId" = cid AND "UserId" = uid;
                     RETURN 'Changed';
@@ -359,6 +365,7 @@ public partial class _20261224231045_OneActiveHero : Migration
                     UPDATE public."Heroes" SET "Standing" = 'Dead' WHERE "Id" = hid;
                     UPDATE public."HeroStates" SET "ShortRest" = NULL, "TempHp" = 0, "UpdatedAt" = clock_timestamp()
                      WHERE "HeroId" = hid;
+                    DELETE FROM public."HeroRequests" WHERE "HeroId" = hid;
                     becomes := was;
                 ELSE
                     becomes := CASE WHEN EXISTS (
@@ -448,6 +455,21 @@ public partial class _20261224231045_OneActiveHero : Migration
             $fn$;
             """);
 
+        // A new hero in place of a dead one waits until the fight is over, so the dead one is not deleted before.
+        migrationBuilder.Sql("""
+            CREATE FUNCTION app_hero_keep_dead() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+            SET search_path = public, pg_temp AS $fn$
+            BEGIN
+                IF EXISTS (SELECT 1 FROM public."Combats" c
+                            WHERE c."CampaignId" = OLD."CampaignId" AND c."Status" = 'Active') THEN
+                    RAISE EXCEPTION 'A dead hero is not deleted during a fight'
+                        USING ERRCODE = '42501', CONSTRAINT = 'Heroes_dead_in_fight';
+                END IF;
+                RETURN OLD;
+            END
+            $fn$;
+            """);
+
         // A player who deletes their own active hero needs the DM's yes for the next one.
         migrationBuilder.Sql("""
             CREATE FUNCTION app_hero_taken_out() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
@@ -498,6 +520,12 @@ public partial class _20261224231045_OneActiveHero : Migration
             CREATE TRIGGER "Heroes_guard_place" BEFORE INSERT OR UPDATE ON "Heroes"
             FOR EACH ROW WHEN (row_security_active('public."Heroes"') AND NOT app_is_system() AND NOT app_is_definer())
             EXECUTE FUNCTION app_hero_guard_place();
+            """);
+        migrationBuilder.Sql("""
+            CREATE TRIGGER "Heroes_keep_dead" BEFORE DELETE ON "Heroes"
+            FOR EACH ROW WHEN (OLD."CampaignId" IS NOT NULL AND OLD."Standing" = 'Dead'
+                AND row_security_active('public."Heroes"') AND NOT app_is_system() AND NOT app_is_definer())
+            EXECUTE FUNCTION app_hero_keep_dead();
             """);
         migrationBuilder.Sql("""
             CREATE TRIGGER "Heroes_taken_out" AFTER DELETE ON "Heroes"
@@ -557,6 +585,12 @@ public partial class _20261224231045_OneActiveHero : Migration
             DELETE FROM public."BastionHeroes" l
              USING public."Heroes" h, public."Bastions" b
              WHERE h."Id" = hid AND l."HeroId" = hid AND l."BastionId" = b."Id" AND b."UserId" <> h."UserId";
+            {{(oneActive ? """
+            -- Exhaustion 6 is dead.
+            UPDATE public."HeroStates" s SET "Exhaustion" = 5, "UpdatedAt" = clock_timestamp()
+              FROM public."Heroes" h
+             WHERE s."HeroId" = hid AND h."Id" = hid AND h."Standing" = 'Dead' AND s."Exhaustion" > 5;
+            """ : "")}}
             UPDATE public."Heroes" h
                SET "CampaignId" = NULL,{{(oneActive ? " \"Standing\" = 'Active'," : "")}}
                    "PracticeEdition" = (SELECT c."Edition" FROM public."Campaigns" c WHERE c."Id" = h."CampaignId")
@@ -592,6 +626,8 @@ public partial class _20261224231045_OneActiveHero : Migration
 
             {{(oneActive ? """
             -- A dead hero stays; taking the active one out leaves the next one to the DM.
+            -- The hero's row before the member's, as a delete of the hero takes them.
+            PERFORM 1 FROM public."Heroes" h WHERE h."Id" = hid FOR UPDATE;
             IF EXISTS (SELECT 1 FROM public."Heroes" h WHERE h."Id" = hid AND h."Standing" = 'Dead') THEN
                 RETURN false;
             END IF;
@@ -679,6 +715,7 @@ public partial class _20261224231045_OneActiveHero : Migration
                         UPDATE public."Heroes" SET "Standing" = 'Dead' WHERE "Id" = hid AND "Standing" <> 'Dead';
                     END IF;
                 END;
+                DELETE FROM public."HeroRequests" WHERE "HeroId" = hid;
                 temp := 0;
             END IF;
             """ : "")}}
@@ -823,6 +860,12 @@ public partial class _20261224231045_OneActiveHero : Migration
                 result := 'NotAllowed'; RETURN;
             END IF;
             PERFORM pg_advisory_xact_lock(7006, owner_id::integer);
+            {{(oneActive ? """
+            -- Again: the hero may have been replaced while this waited for the lock.
+            IF NOT EXISTS (SELECT 1 FROM public."Heroes" h WHERE h."Id" = hid AND h."Standing" = 'Active') THEN
+                result := 'NotAllowed'; RETURN;
+            END IF;
+            """ : "")}}
             IF sid IS NULL OR sid IS DISTINCT FROM public.app_session_taking(cid) THEN
                 result := 'SessionGone'; RETURN;
             END IF;

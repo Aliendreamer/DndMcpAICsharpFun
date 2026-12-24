@@ -3,6 +3,7 @@ using System.Globalization;
 using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Bastions;
+using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
 using DndMcpAICsharpFun.Features.Campaigns.Rests;
 using DndMcpAICsharpFun.Features.Campaigns.State;
@@ -381,6 +382,8 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
         DeleteAsked = false;
     }
 
+    public const string DeadInFightText = "A dead hero can't be deleted during a fight.";
+
     public async Task<HeroPageStep> DeleteAsync()
     {
         HeroPageStep step = new HeroPageStep.Stay();
@@ -392,8 +395,9 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
             "The hero couldn't be deleted. Try again.", ex => log.LogWarning(ex, "Deleting hero {HeroId} failed", heroId));
         await _delete.RunAsync(async () =>
         {
-            await source.DeleteAsync(heroId, userId);
+            var result = await source.DeleteAsync(heroId, userId);
             if (open != _opens) return null;
+            if (result == HeroDeleteResult.DeadInFight) return DeadInFightText;
             _life.BeginLeaving();
             step = new HeroPageStep.GoTo(campaignId is long id ? $"/campaigns/{id}" : "/heroes");
             return null;

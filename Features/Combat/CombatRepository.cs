@@ -238,11 +238,12 @@ public sealed class CombatRepository(
                 // The list was made before the start: with the campaign's lock held now, a hero that died or was
                 // replaced meanwhile stays out.
                 var heroIds = fighters.Where(f => f.HeroId is not null).Select(f => f.HeroId!.Value).ToArray();
-                var gone = await db.Heroes
-                    .Where(h => heroIds.Contains(h.Id) && h.Standing != HeroStanding.Active)
+                // Found, not refused: one its player took out is no longer visible here at all.
+                var still = await db.Heroes
+                    .Where(h => heroIds.Contains(h.Id) && h.CampaignId == campaignId && h.Standing == HeroStanding.Active)
                     .Select(h => h.Id)
                     .ToListAsync();
-                var joining = fighters.Where(f => f.HeroId is not { } id || !gone.Contains(id)).ToList();
+                var joining = fighters.Where(f => f.HeroId is not { } id || still.Contains(id)).ToList();
                 for (var i = 0; i < joining.Count; i++)
                 {
                     joining[i].Id = 0; // a try that lost its connection may have set it

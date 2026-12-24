@@ -55,7 +55,7 @@ public interface IHeroPageSource : IHeroNowSource
 
     Task<HeroBuildStatus?> BuildStatusAsync(long heroId, long userId);
     Task UnlinkBuildAsync(long heroId, long userId);
-    Task DeleteAsync(long heroId, long userId);
+    Task<HeroDeleteResult> DeleteAsync(long heroId, long userId);
     Task<BuildCritique> CritiqueAsync(long snapshotId, long userId, CancellationToken ct);
 
     // ----- rests
@@ -96,7 +96,7 @@ public sealed class HeroPageSource(
 
     public Task UnlinkBuildAsync(long heroId, long userId) => builds.UnlinkAsync(heroId, userId);
 
-    public Task DeleteAsync(long heroId, long userId) => heroes.DeleteAsync(heroId, userId);
+    public Task<HeroDeleteResult> DeleteAsync(long heroId, long userId) => heroes.DeleteAsync(heroId, userId);
 
     public Task<BuildCritique> CritiqueAsync(long snapshotId, long userId, CancellationToken ct) =>
         critiques.CritiqueForUserAsync(snapshotId, userId, ct);

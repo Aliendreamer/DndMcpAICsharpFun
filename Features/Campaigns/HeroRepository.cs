@@ -2,6 +2,8 @@ using System.Text.Json;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.Campaigns.Sessions;
+using DndMcpAICsharpFun.Features.Combat.Live;
 using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.Campaigns.Writes;
 using DndMcpAICsharpFun.Features.Live;
@@ -9,12 +11,16 @@ using DndMcpAICsharpFun.Infrastructure.Persistence;
 
 using Microsoft.EntityFrameworkCore;
 
+using Npgsql;
+
 namespace DndMcpAICsharpFun.Features.Campaigns;
 
 /// <summary>Heroes behind the campaign access gate; a hero the caller may not see or change reads as not found.</summary>
 public sealed class HeroRepository(
-    IDbContextFactory<AppDbContext> dbf, TimeProvider time, CampaignAccess access, ILiveAnnouncer? live = null)
+    IDbContextFactory<AppDbContext> dbf, TimeProvider time, CampaignAccess access, ILiveAnnouncer? live = null,
+    IFightLateHeroes? late = null)
 {
+    private readonly LateHeroes _late = new(dbf, late);
     /// <summary>The label of a copied hero's first version.</summary>
     public const string CopiedLabel = "Copied";
 
@@ -290,7 +296,7 @@ public sealed class HeroRepository(
         if (target.IsFrozen) return MoveResult.Frozen;
         if (target.Edition != hero.PracticeEdition) return MoveResult.EditionMismatch;
         var notMoved = MoveResult.NotFound;
-        var result = await _write.RunInTransactionAsync(
+        var result = await _late.TellAsync(campaignId, () => _write.RunInTransactionAsync(
             async write =>
             {
                 // The campaign's lock before the hero's row, as the functions that change who plays take them.
@@ -306,7 +312,7 @@ public sealed class HeroRepository(
                 return Change.Nothing<bool>();
             },
             _ => PartySignals(campaignId, heroId),
-            CancellationToken.None);
+            CancellationToken.None), CancellationToken.None);
         return Moved(result, notMoved);
     }
 
@@ -340,7 +346,7 @@ public sealed class HeroRepository(
         // The state row is made from the first version, which has to say "full".
         var sheet = source.Sheet;
         sheet.CurrentHitPoints = sheet.MaxHitPoints;
-        var result = await _write.RunInTransactionAsync(
+        var result = await _late.TellAsync(campaignId, () => _write.RunInTransactionAsync(
             async write =>
             {
                 var now = time.GetUtcNow().UtcDateTime;
@@ -359,7 +365,7 @@ public sealed class HeroRepository(
                 return Change.Done(copy.Id);
             },
             heroId => PartySignals(campaignId, heroId),
-            CancellationToken.None);
+            CancellationToken.None), CancellationToken.None);
         return result switch
         {
             Saved<long> saved => new(saved.Value, HeroCopyRefusal.None),
@@ -369,6 +375,9 @@ public sealed class HeroRepository(
             Conflict conflict => throw WriteRejected.By(conflict.Constraint),
         };
     }
+
+    /// <summary>The database's refusal to delete a dead hero while a fight runs.</summary>
+    private const string DeadInFight = "Heroes_dead_in_fight";
 
     /// <summary>The database's rule of one active hero per person and campaign.</summary>
     private const string OneActive = "UX_Heroes_OneActive";
@@ -516,24 +525,41 @@ public sealed class HeroRepository(
     /// <paramref name="userId"/> — mirrors <see cref="CampaignRepository.DeleteAsync"/>'s ownership
     /// scoping so this method is safe to wire up to a future "delete hero" endpoint (audit P3: this
     /// used to take a bare hero id with no ownership check).</summary>
-    public async Task DeleteAsync(long id, long userId)
+    public async Task<HeroDeleteResult> DeleteAsync(long id, long userId)
     {
         await using var db = await dbf.CreateDbContextAsync();
         var owned = await db.Heroes.AnyAsync(h => h.Id == id && h.UserId == userId);
-        if (!owned) return;
+        if (!owned) return HeroDeleteResult.Done;
         var campaignId = await CampaignOfHeroAsync(db, id);
+        // Campaigns where this hero is asked for: the request goes with the hero, and their DMs are told.
+        var asked = await db.HeroRequests.Where(r => r.HeroId == id && r.UserId == userId)
+            .Select(r => r.CampaignId).ToListAsync();
         // Wrap the multi-statement delete in the retrying execution strategy: the context is configured
         // with EnableRetryOnFailure, which forbids a raw user-initiated BeginTransactionAsync.
         var strategy = db.Database.CreateExecutionStrategy();
         var deleted = 0;
-        await strategy.ExecuteAsync(async () =>
+        try
         {
-            await using var tx = await db.Database.BeginTransactionAsync();
-            await db.HeroSnapshots.Where(s => s.HeroId == id).ExecuteDeleteAsync();
-            deleted = await db.Heroes.Where(h => h.Id == id).ExecuteDeleteAsync();
-            await tx.CommitAsync();
-        });
-        if (deleted > 0) AnnounceHeroLeft(campaignId, id);
+            await strategy.ExecuteAsync(async () =>
+            {
+                await using var tx = await db.Database.BeginTransactionAsync();
+                await db.HeroSnapshots.Where(s => s.HeroId == id).ExecuteDeleteAsync();
+                deleted = await db.Heroes.Where(h => h.Id == id).ExecuteDeleteAsync();
+                await tx.CommitAsync();
+            });
+        }
+        catch (PostgresException e) when (e.ConstraintName == DeadInFight)
+        {
+            return HeroDeleteResult.DeadInFight;
+        }
+
+        if (deleted > 0)
+        {
+            AnnounceHeroLeft(campaignId, id);
+            foreach (var other in asked.Where(c => c != campaignId)) Tell(PartySignals(other, id));
+        }
+
+        return HeroDeleteResult.Done;
     }
 
     private static Task<HeroSnapshot?> LatestSnapshotAsync(AppDbContext db, long heroId) =>
@@ -573,6 +599,9 @@ public sealed class HeroRepository(
 public enum MoveResult { Moved, NotFound, EditionMismatch, AlreadyInCampaign, Frozen, PlaceTaken }
 
 public enum HeroCopyRefusal { None, BadName, NotFound, EditionMismatch, Frozen, PlaceTaken }
+
+/// <summary>A dead hero is not deleted while its campaign has a running fight.</summary>
+public enum HeroDeleteResult { Done, DeadInFight }
 
 /// <summary>The new hero's id, or why there is none.</summary>
 public sealed record HeroCopyResult(long? HeroId, HeroCopyRefusal Refusal);

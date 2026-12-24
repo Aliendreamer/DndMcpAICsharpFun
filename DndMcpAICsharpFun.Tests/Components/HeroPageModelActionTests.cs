@@ -76,6 +76,20 @@ public sealed class HeroPageModelActionTests
         _source.Calls.Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task A_refused_delete_of_a_dead_hero_says_why_and_stays()
+    {
+        var model = await OpenedAsync();
+        model.StartDelete();
+        _source.DeleteResult = HeroDeleteResult.DeadInFight;
+
+        var step = await model.DeleteAsync();
+
+        step.Should().Be(Stay);
+        model.DeleteError.Should().Be(HeroPageModel.DeadInFightText);
+        model.OwnerActionRunning.Should().BeFalse();
+    }
+
     [Theory]
     [InlineData(false, DeleteFailed)]
     [InlineData(true, null)]

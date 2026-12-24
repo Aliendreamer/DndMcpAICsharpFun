@@ -47,10 +47,12 @@ public sealed class HeroPlaceRepository(
     public Task<HeroChangeResult> ChangeAsync(long campaignId, long heroId, CancellationToken ct = default) =>
         PutAsync(campaignId, null, $"SELECT app_hero_change({campaignId}, {heroId}) AS \"Value\"", ct);
 
-    /// <summary>For the Owner and Co-DMs.</summary>
-    public Task<HeroChangeResult> AnswerAsync(long campaignId, long userId, bool allow, CancellationToken ct = default) =>
+    /// <summary>For the Owner and Co-DMs. <paramref name="heroId"/> is the hero the DM was shown: when the request names
+    /// another one by now, the answer is <see cref="HeroChangeResult.Gone"/> and nothing changes.</summary>
+    public Task<HeroChangeResult> AnswerAsync(
+        long campaignId, long userId, long heroId, bool allow, CancellationToken ct = default) =>
         PutAsync(campaignId, null,
-            $"SELECT app_hero_request_answer({campaignId}, {userId}, {allow}) AS \"Value\"", ct);
+            $"SELECT app_hero_request_answer({campaignId}, {userId}, {heroId}, {allow}) AS \"Value\"", ct);
 
     /// <summary>For the Owner and Co-DMs: marks a hero of the campaign dead or alive.</summary>
     public Task<HeroChangeResult> MarkAsync(long campaignId, long heroId, bool alive, CancellationToken ct = default) =>

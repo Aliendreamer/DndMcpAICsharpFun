@@ -1,5 +1,6 @@
 using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
 using DndMcpAICsharpFun.Features.Campaigns.Rests;
 using DndMcpAICsharpFun.Features.Campaigns.State;
@@ -155,6 +156,8 @@ internal sealed class FakeHeroPageSource : IHeroPageSource
     public Task Unlink { get; set; } = Task.CompletedTask;
     public Task Delete { get; set; } = Task.CompletedTask;
 
+    public HeroDeleteResult DeleteResult { get; set; } = HeroDeleteResult.Done;
+
     public List<long> Unlinks { get; } = [];
     public List<long> Deletes { get; } = [];
 
@@ -168,10 +171,11 @@ internal sealed class FakeHeroPageSource : IHeroPageSource
         return Unlink;
     }
 
-    public Task DeleteAsync(long heroId, long userId)
+    public async Task<HeroDeleteResult> DeleteAsync(long heroId, long userId)
     {
         Deletes.Add(heroId);
-        return Delete;
+        await Delete;
+        return DeleteResult;
     }
 
     public Task<BuildCritique> CritiqueAsync(long snapshotId, long userId, CancellationToken ct) =>
