@@ -12,7 +12,7 @@ of a melee weapon that is not two-handed, a hero with the Dueling fighting style
 (ticked by default, remembered per hero on the page); ticked SHALL add +2 shown as "Dueling", unticked SHALL add
 nothing, and neither SHALL be "bonus unknown".
 
-#### Scenario: A former hero
+#### Scenario: Several heroes
 
 - **WHEN** a player has an active and a former hero in the campaign
 - **THEN** the picker offers the active hero's skills and weapons and does not ask which hero rolls

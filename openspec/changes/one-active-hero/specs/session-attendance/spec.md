@@ -18,7 +18,7 @@ be offered.
 - **WHEN** a player said "Not today" and presses "Join" an hour later
 - **THEN** they are in the session with their active hero
 
-#### Scenario: A former hero
+#### Scenario: Two heroes
 
 - **WHEN** a player with an active and a former hero joins
 - **THEN** the active one is in the session and the page asked nothing about the other
