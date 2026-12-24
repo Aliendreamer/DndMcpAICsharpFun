@@ -81,6 +81,12 @@ else
                                    OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
                     </div>
                 }
+                @if (_model.ShowHero)
+                {
+                    <div class="table-pane pane-hero">
+                        <TableHeroPanel @ref="_heroPanel" CampaignId="Id" UserId="_userId" Access="_model.Access" Edition="_campaign.Edition" />
+                    </div>
+                }
                 @if (_model.ShowLog)
                 {
                     <div class="table-pane pane-log">
@@ -104,6 +110,7 @@ else
     private InitiativeTracker? _tracker;
     private PlayerFightPanel? _playerFight;
     private DiceBox? _diceBox;
+    private TableHeroPanel? _heroPanel;
     private AuraPanel? _auraPanel;
     private EncounterStartList? _startList;
     private CampaignLogEntry? _newestRoll;
@@ -217,6 +224,7 @@ else
             _startList = null;
         }
         if (!_model.ShowPlayerFight) _playerFight = null;
+        if (!_model.ShowHero) _heroPanel = null;
         if (!_model.ShowDice)
         {
             _diceBox = null;
@@ -240,6 +248,11 @@ else
         if (plan.Rolls && _model.ShowDice && _auraPanel is not null && (change.Part is null or CampaignPart.Party)) await _auraPanel.ReloadFromLiveAsync();
         if (plan.Tracker && _model.ShowFight && _tracker is not null) await _tracker.ReloadFromLiveAsync();
         else if (plan.Tracker && _model.ShowPlayerFight && _playerFight is not null) await _playerFight.ReloadFromLiveAsync();
+        if (plan.Hero && _model.ShowHero && _heroPanel is not null)
+        {
+            StateHasChanged(); // the panel reads with the rights the page has just read
+            await _heroPanel.ReloadFromLiveAsync();
+        }
         // The start list follows other DMs' saves; its tick boxes stay.
         if (plan.Encounters && _model.ShowFight && _startList is not null) await _startList.ReloadFromLiveAsync();
         if (plan.Map && _model.ShowMap && _mapPanel is not null)

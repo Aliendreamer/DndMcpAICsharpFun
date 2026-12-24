@@ -1,0 +1,149 @@
+@* The Game table's "Hero" tab: what a hero spends, and the DM's "Party rest" while no fight runs. Hit points are not
+   changed here. A live reload reads the heroes and the state again; the picked hero and typed text stay. *@
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns
+@using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Features.Campaigns
+@using DndMcpAICsharpFun.Features.Campaigns.Access
+@using DndMcpAICsharpFun.Features.Campaigns.State
+@using DndMcpAICsharpFun.Features.Combat.Live
+@inject HeroRepository HeroRepo
+@inject HeroStateRepository States
+@inject IFightHeroHp FightHp
+@inject FightService Fights
+@inject ILogger<TableHeroPanel> Log
+
+<section class="now-panel table-hero" aria-label="@HeroNowPanelRules.PickerLabel">
+    @if (_unread)
+    {
+        <p class="muted">@HeroNowPanelRules.UnreadHeroesText</p>
+    }
+    else if (!_loaded)
+    {
+        <p class="muted table-hero-loading">Loading...</p>
+    }
+    else if (_model.Chosen is not { } hero)
+    {
+        <p class="muted">@(Access.CanRunSessionPrep ? HeroNowPanelRules.NoHeroText : HeroNowPanelRules.NoOwnHeroText)</p>
+    }
+    else
+    {
+        <div class="table-hero-head">
+            @if (_model.Heroes.Count > 1)
+            {
+                <select aria-label="@HeroNowPanelRules.PickerLabel" @onchange="PickAsync">
+                    @foreach (var other in _model.Heroes)
+                    {
+                        <option value="@other.Id" @key="other.Id" selected="@(other.Id == hero.Id)">@other.Name</option>
+                    }
+                </select>
+            }
+            else
+            {
+                <h3>@hero.Name</h3>
+            }
+            <a href="@HeroHref(hero)">@HeroNowPanelRules.OpenPageText</a>
+        </div>
+
+        @if (_model.NowFailed)
+        {
+            <p class="muted">@HeroNowPanelRules.UnreadText</p>
+        }
+        else if (_model.Now is { } read)
+        {
+            @* A new set of rows for another hero: nothing half-pressed carries over. *@
+            <HeroNowRows @key="hero.Id" Model="_model" Edition="Edition" Run="RunAsync" EditOwn="false">
+                @if (read.InFight && !read.HpFromFight)
+                {
+                    <p class="muted">@HeroNowPanelRules.InFightOldHpText</p>
+                }
+            </HeroNowRows>
+            @if (read.Rest?.Open is not null)
+            {
+                <p class="table-hero-rest" role="status">
+                    @HeroNowPanelRules.ShortRestOpenText
+                    <a href="@HeroHref(hero)">@HeroNowPanelRules.FinishOnPageText</a>
+                </p>
+            }
+        }
+        <ActionMessage Of="_model.NowAction" />
+    }
+</section>
+
+@if (_loaded && !_unread && Access.CanRunSessionPrep && !Access.IsArchived && !_fightRuns && _heroes.Count > 0)
+{
+    <div class="table-hero-party">
+        <PartyRestCard CampaignId="CampaignId" Heroes="_heroes" Changed="LoadAsync" />
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public long CampaignId { get; set; }
+    [Parameter, EditorRequired] public long UserId { get; set; }
+    [Parameter, EditorRequired] public CampaignAccessInfo Access { get; set; } = default!;
+    [Parameter, EditorRequired] public DndVersion Edition { get; set; }
+
+    private TableHeroModel _model = default!;
+    private IReadOnlyList<Hero> _heroes = [];
+    private bool _fightRuns;
+    private bool _loaded;
+    private bool _unread;
+    private readonly LatestRead _reads = new();
+
+    protected override Task OnInitializedAsync()
+    {
+        _model = new TableHeroModel(new HeroNowSource(States, FightHp), UserId, Log);
+        return LoadAsync();
+    }
+
+    public async Task ReloadFromLiveAsync()
+    {
+        await LoadAsync();
+        StateHasChanged();
+    }
+
+    private string HeroHref(Hero hero) => $"/campaigns/{CampaignId}/heroes/{hero.Id}";
+
+    // The rows' presses run as this panel's, so it draws its message and locked buttons before and after.
+    private static Task RunAsync(Func<Task> call) => call();
+
+    private Task PickAsync(ChangeEventArgs e) =>
+        long.TryParse(e.Value?.ToString(), out var heroId) ? _model.PickAsync(heroId) : Task.CompletedTask;
+
+    private async Task LoadAsync()
+    {
+        var ticket = _reads.Begin();
+        List<Hero> heroes;
+        try
+        {
+            heroes = await HeroRepo.GetByCampaignAsync(CampaignId, UserId);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Game table: reading the heroes of campaign {CampaignId} failed", CampaignId);
+            if (_reads.Accept(ticket)) (_unread, _loaded) = (true, true);
+            return;
+        }
+
+        var fightRuns = Access.CanRunSessionPrep && await FightRunsAsync();
+        if (!_reads.Accept(ticket)) return;
+        (_heroes, _fightRuns, _unread) = (heroes, fightRuns, false);
+        await _model.TakeAsync(heroes, Access);
+        _loaded = true;
+    }
+
+    // A fight that can't be asked about hides "Party rest": nobody rests in a fight.
+    private async Task<bool> FightRunsAsync()
+    {
+        try
+        {
+            return await Fights.GetForDmAsync(CampaignId, UserId) is not null;
+        }
+        catch (Exception e) when (e is TimeoutException or InvalidOperationException)
+        {
+            // Only the id: the exception behind it can name what the fight holds.
+            Log.LogWarning("Game table: the fight of campaign {CampaignId} could not be read", CampaignId);
+            return true;
+        }
+    }
+}

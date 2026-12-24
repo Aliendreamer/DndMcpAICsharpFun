@@ -1629,12 +1629,14 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
     display: none; flex: 1 1 0; min-height: 0; flex-direction: column; gap: var(--s3);
     padding: var(--s4); overflow-y: auto;
 }
-.table-layout[data-tool="Dice"] .pane-dice, .table-layout[data-tool="Log"] .pane-log { display: flex; }
+.table-layout[data-tool="Dice"] .pane-dice, .table-layout[data-tool="Hero"] .pane-hero,
+.table-layout[data-tool="Log"] .pane-log { display: flex; }
 
 @media (min-width: 821px) {
     /* wide: Fight and Map are tabs above the main area, and the open tool is lit beside it */
     .table-side .page-tab[data-name="Fight"], .table-side .page-tab[data-name="Map"] { display: none; }
     .table-layout[data-tool="Dice"] .table-side .page-tab[data-name="Dice"],
+    .table-layout[data-tool="Hero"] .table-side .page-tab[data-name="Hero"],
     .table-layout[data-tool="Log"] .table-side .page-tab[data-name="Log"] { color: var(--ember); border-bottom-color: var(--ember); }
 }
 
@@ -2675,6 +2677,20 @@ polyline.quality-line { fill: none; }
 .counter-form-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s2); }
 .counter-form .btn { min-height: 36px; }
 /* the party rest card of the campaign page (PartyRestCard.razor): long lists scroll inside it */
+/* the Game table's "Hero" tab: the pane scrolls, and every button is big enough to touch */
+.pane-hero > * { flex: none; }
+.table-hero { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.table-hero p { margin: 0; }
+.table-hero ul.counter-list { list-style: none; width: 100%; margin: 0; padding: 0; }
+.table-hero-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); }
+.table-hero-head h3 { margin: 0; min-width: 0; }
+.table-hero-head select { flex: 1 1 8rem; min-width: 0; min-height: 40px; }
+.table-hero .btn.now-dot, .table-hero .btn.now-step { width: 40px; height: 40px; }
+.table-hero .now-row { padding-left: 0; }
+.table-hero .now-label { flex-basis: 100%; margin-left: 0; }
+.table-hero .counter-line .btn:not(.now-step), .table-hero .counter-controls .now-amount { min-height: 40px; }
+.table-hero-party .add-card { width: 100%; min-height: 48px; border-radius: var(--r-md); }
+
 .party-rest, .party-rest:hover { align-items: stretch; cursor: default; transform: none; gap: var(--s2); font-size: var(--fs-sm); }
 .party-rest .entity-card-name { color: var(--text); }
 .party-rest-heroes { list-style: none; margin: 0; padding: 0; max-height: 160px; overflow-y: auto; }

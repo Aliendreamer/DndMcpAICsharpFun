@@ -5,6 +5,15 @@ namespace DndMcpAICsharpFun.CompanionUI.Live;
 /// <summary>The words of the hero page's "Now" panel.</summary>
 public static class HeroNowPanelRules
 {
+    // The Game table's "Hero" tab.
+    public const string PickerLabel = "Hero";
+    public const string OpenPageText = "Open hero page";
+    public const string NoOwnHeroText = "You have no hero in this campaign.";
+    public const string NoHeroText = "No heroes in this campaign yet.";
+    public const string UnreadHeroesText = "The heroes couldn't be read.";
+    public const string ShortRestOpenText = "A short rest is open.";
+    public const string FinishOnPageText = "Finish it on the hero page";
+
     public const string Title = "Now";
     public const string InFightText = "In a fight: HP changes on the Game table.";
     /// <summary>When the fight's own numbers can't be had: it did not answer, or the DM hid the hero.</summary>

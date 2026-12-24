@@ -949,6 +949,9 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         var assessor = new EncounterAssessor();
         _ctx.Services.AddSingleton(fight.Service);
         _ctx.Services.AddSingleton(fight.Rolls);
+        _ctx.Services.AddSingleton(new DndMcpAICsharpFun.Features.Campaigns.State.HeroStateRepository(
+            db, PartyRestCardTests.Classes(), new TestDoubles.FixedFeatureUses(),
+            new DndMcpAICsharpFun.Features.Dice.CryptoRandomSource(), TimeProvider.System, _live));
         _ctx.Services.AddSingleton(new CombatRepository(db, TimeProvider.System, pg.Gate, null, pg.Session));
         _ctx.Services.AddSingleton(new WeaponLookup(search, _cache));
         _ctx.Services.AddSingleton(new HeroAuraRepository(db, _live));
@@ -1138,7 +1141,8 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
 
         var cut = await RenderTableAsync(c, dm);
 
-        TableTabs(cut).Should().Equal("Fight", "Map", "Dice", "Log");
+        TableTabs(cut).Should().Equal("Fight", "Map", "Dice", "Hero", "Log");
+        cut.FindAll(".pane-hero").Should().ContainSingle();
         cut.FindAll(".table-fight .initiative-tracker:not(.player-fight)").Should().ContainSingle();
         cut.FindAll(".table-fight .player-fight").Should().BeEmpty();
         cut.WaitForAssertion(() => cut.FindAll(".table-fight .start-enc").Should().ContainSingle(), Wait);
@@ -1158,7 +1162,10 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
 
         var cut = await RenderTableAsync(c, who);
 
-        TableTabs(cut).Should().Equal("Fight", "Map", "Dice", "Log");
+        // Only a player has a hero to spend from.
+        TableTabs(cut).Should().Equal(
+            who == PlayerId ? ["Fight", "Map", "Dice", "Hero", "Log"] : ["Fight", "Map", "Dice", "Log"]);
+        cut.FindAll(".pane-hero").Should().HaveCount(who == PlayerId ? 1 : 0);
         cut.FindAll(".table-fight .player-fight").Should().ContainSingle();
         cut.FindAll(".table-fight .initiative-tracker:not(.player-fight)").Should().BeEmpty();
         cut.FindAll(".start-enc").Should().BeEmpty();
@@ -1182,8 +1189,33 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         cut.FindAll(".table-map input").Should().BeEmpty();
         cut.FindAll(".table-fight").Should().BeEmpty();
         cut.FindAll(".pane-dice").Should().BeEmpty();
+        cut.FindAll(".pane-hero").Should().BeEmpty();
         cut.FindAll(".start-enc").Should().BeEmpty();
         cut.FindAll(".pane-log").Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task The_table_reads_its_hero_again_on_a_live_change_and_a_fight_takes_party_rest_away()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        var sheet = ComponentWorld.PlainSheet();
+        sheet.SpellSlots = [2, 0, 0, 0, 0, 0, 0, 0, 0];
+        var alda = await ComponentWorld.HeroAsync(pg, c, PlayerId, "Alda", sheet);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = await RenderTableAsync(c, OwnerId);
+        cut.WaitForAssertion(() => cut.FindAll(".pane-hero [aria-label^='Level 1 slot, 2 of 2']").Should().NotBeEmpty(), Wait);
+        cut.Do(() => cut.FindAll(".pane-hero button").Single(b => b.TextContent.Trim() == RestTexts.PartyTitle).Click());
+
+        await using (var db = pg.NewContext())
+            await db.HeroStates.Where(s => s.HeroId == alda).ExecuteUpdateAsync(s => s.SetProperty(h => h.Exhaustion, 2), Ct);
+        await ChangedAsync(cut, DndMcpAICsharpFun.Features.Live.CampaignPart.Party);
+        cut.WaitForAssertion(() => cut.Find(".pane-hero .now-exhaustion .data").TextContent.Should().Be("2"), Wait);
+        cut.FindAll(".pane-hero .party-rest").Should().ContainSingle("the open card stays over a party change");
+
+        await _fight!.Service.StartAsync(c, OwnerId, "Ambush", DndVersion.Edition2014);
+        await ChangedAsync(cut, DndMcpAICsharpFun.Features.Live.CampaignPart.Combat);
+
+        cut.WaitForAssertion(() => cut.FindAll(".pane-hero .party-rest, .pane-hero .add-card").Should().BeEmpty(), Wait);
     }
 
     [Fact]

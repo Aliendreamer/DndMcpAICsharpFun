@@ -565,6 +565,7 @@ public sealed class CampaignTableModel(CampaignAccessInfo initial)
     public const string MapTab = "Map";
     public static readonly string[] MainTabs = [FightTab, MapTab];
     public const string DiceTab = "Dice";
+    public const string HeroTab = "Hero";
     public const string LogTab = "Log";
 
     public bool ArchivedNotice => access.IsArchived;
@@ -582,6 +583,10 @@ public sealed class CampaignTableModel(CampaignAccessInfo initial)
     /// <summary>Only the Owner, Co-DMs and Players have the picker; rolling writes a log entry.</summary>
     public bool CanRoll => ShowDice && access.Role is CampaignRole.Owner or CampaignRole.CoDm or CampaignRole.Player;
     public CampaignRole? Role => access.Role;
+    /// <summary>The reader's rights as last read, for the panels that ask more than the role.</summary>
+    public CampaignAccessInfo Access => access;
+    /// <summary>Whoever rolls has heroes to spend from: their own, or every hero for who runs the campaign.</summary>
+    public bool ShowHero => CanRoll;
     public bool ShowLog => access.CanSee;
     /// <summary>The Owner and Co-DMs of a live campaign end the session from the head line.</summary>
     public bool CanWriteSessions => CampaignPermissions.CanWriteSessions(access.Viewer, access.IsArchived);
@@ -596,6 +601,7 @@ public sealed class CampaignTableModel(CampaignAccessInfo initial)
             if (HasFightArea) tabs.Add(FightTab);
             if (ShowMap) tabs.Add(MapTab);
             if (ShowDice) tabs.Add(DiceTab);
+            if (ShowHero) tabs.Add(HeroTab);
             if (ShowLog) tabs.Add(LogTab);
             return [.. tabs];
         }

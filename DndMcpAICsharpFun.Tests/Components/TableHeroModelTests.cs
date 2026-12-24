@@ -1,0 +1,66 @@
+using AwesomeAssertions;
+
+using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
+using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.Campaigns.State;
+
+namespace DndMcpAICsharpFun.Tests.Components;
+
+/// <summary>The Game table's hero: what a late answer does once another hero was picked.</summary>
+public sealed class TableHeroModelTests
+{
+    private const long UserId = 5;
+    private const long CampaignId = 9;
+
+    private static readonly CampaignAccessInfo Dm = new(CampaignId, UserId, CampaignRole.Owner, false, false, false, DndVersion.Edition2014, false, true);
+
+    private static Hero Hero(long id) => new(id, CampaignId, $"Hero {id}", DateTime.UtcNow) { UserId = UserId };
+
+    private static HeroNowRead Read(int hp) =>
+        new(new HeroNow(hp, 30, 0, [], null, [], [], 0, new HeroFeatures([], [])), false, CampaignId);
+
+    private sealed class Source : IHeroNowSource
+    {
+        public Dictionary<long, HeroNowRead> Nows { get; } = new() { [1] = Read(11), [2] = Read(22) };
+
+        public Task<HeroStepResult> Step { get; set; } = Task.FromResult(new HeroStepResult(null, StepRefusal.None));
+
+        public Task<HeroNowRead?> NowAsync(long heroId, long userId, CancellationToken ct) =>
+            Task.FromResult<HeroNowRead?>(Nows[heroId]);
+
+        public Task<HeroStepResult> StepAsync(long heroId, HeroStep step, CancellationToken ct) => Step;
+    }
+
+    [Fact]
+    public async Task A_step_answered_after_another_hero_was_picked_is_dropped()
+    {
+        var source = new Source();
+        var model = new TableHeroModel(source, UserId, new ListLogger());
+        await model.TakeAsync([Hero(1), Hero(2)], Dm);
+        var held = new TaskCompletionSource<HeroStepResult>();
+        source.Step = held.Task;
+        var step = model.StepAsync(new HeroStep.SpendSlot(1));
+
+        await model.PickAsync(2);
+        held.SetResult(new HeroStepResult(null, StepRefusal.NothingLeft));
+        await step;
+
+        model.Chosen!.Id.Should().Be(2);
+        model.Now!.Now.CurrentHp.Should().Be(22);
+        model.NowAction.Message.Should().BeNull();
+        model.NowAction.Busy.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Reading_the_heroes_again_keeps_the_picked_one()
+    {
+        var model = new TableHeroModel(new Source(), UserId, new ListLogger());
+        await model.TakeAsync([Hero(1), Hero(2)], Dm);
+        await model.PickAsync(2);
+
+        await model.TakeAsync([Hero(1), Hero(2)], Dm);
+
+        model.Chosen!.Id.Should().Be(2);
+    }
+}
