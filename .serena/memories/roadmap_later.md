@@ -349,6 +349,7 @@ spec. Found 2026-12-24: the books on file have the weight of nearly all weapons 
 of 236 in phb24 (not checked why the others have none); of the magic items in dmg14, dmg24 and phb24 none has one. An entry card shows
 the weight; the hero does nothing with it: `Equipment` is a plain list of names, without a number of pieces or a weight. The rules are
 on file: `phb14.rule.lifting-and-carrying`, `phb14.rule.encumbrance` (optional in the book), `phb24.rule.carrying-capacity`. So it needs
-a quantity per item first, which 50 (treasure and coins) needs too. Open: only show the carried weight and the limit, or also slow the
-hero down when over it (speed then has two causes, this and exhaustion from 47); whether 2014 encumbrance is a choice per campaign;
-whether coins count; what to say for a thing without a known weight (never guess one).
+a quantity per item first, which 50 (treasure and coins) needs too. OWNER 2026-12-24: show the carried weight and the limit AND slow the
+hero down when over it (speed then has two causes, this and exhaustion from 47); the 2014 variant "Encumbrance" is a choice per campaign;
+coins count as weight (answered "2 yes" twice, the second read as question 3). A thing without a known weight is named, never guessed.
+To settle in the spec: how a hero gets its coins (see 50), and the 2024 tools without a weight on file.
