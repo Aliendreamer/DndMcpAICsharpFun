@@ -1,0 +1,378 @@
+2014 Barbarian 1: Rage [barbarian.rage] 2, short rest nothing, long rest all
+2014 Barbarian 3: Rage [barbarian.rage] 3, short rest nothing, long rest all
+2014 Barbarian 6: Rage [barbarian.rage] 4, short rest nothing, long rest all
+2014 Barbarian 12: Rage [barbarian.rage] 5, short rest nothing, long rest all
+2014 Barbarian 17: Rage [barbarian.rage] 6, short rest nothing, long rest all
+2014 Barbarian 20: Rage [barbarian.rage] unlimited, short rest nothing, long rest all
+2014 Bard 1: Bardic Inspiration [bard.bardic-inspiration] 3, short rest nothing, long rest all
+2014 Bard 5: Bardic Inspiration [bard.bardic-inspiration] 3, short rest all, long rest all
+2014 Cleric 2: Channel Divinity [channel-divinity] 1, short rest all, long rest all
+2014 Cleric 6: Channel Divinity [channel-divinity] 2, short rest all, long rest all
+2014 Cleric 10: Divine Intervention [cleric.divine-intervention] 1, short rest nothing, long rest all, can wait
+2014 Cleric 18: Channel Divinity [channel-divinity] 3, short rest all, long rest all
+2014 Druid 2: Wild Shape [druid.wild-shape] 2, short rest all, long rest all
+2014 Druid 20: Wild Shape [druid.wild-shape] unlimited, short rest all, long rest all
+2014 Fighter 1: Second Wind [fighter.second-wind] 1, short rest all, long rest all
+2014 Fighter 2: Action Surge [fighter.action-surge] 1, short rest all, long rest all
+2014 Fighter 9: Indomitable [fighter.indomitable] 1, short rest nothing, long rest all
+2014 Fighter 13: Indomitable [fighter.indomitable] 2, short rest nothing, long rest all
+2014 Fighter 17: Action Surge [fighter.action-surge] 2, short rest all, long rest all
+2014 Fighter 17: Indomitable [fighter.indomitable] 3, short rest nothing, long rest all
+2014 Monk 2: Ki Points [monk.ki-points] 2, short rest all, long rest all
+2014 Monk 3: Ki Points [monk.ki-points] 3, short rest all, long rest all
+2014 Monk 4: Ki Points [monk.ki-points] 4, short rest all, long rest all
+2014 Monk 5: Ki Points [monk.ki-points] 5, short rest all, long rest all
+2014 Monk 6: Ki Points [monk.ki-points] 6, short rest all, long rest all
+2014 Monk 7: Ki Points [monk.ki-points] 7, short rest all, long rest all
+2014 Monk 8: Ki Points [monk.ki-points] 8, short rest all, long rest all
+2014 Monk 9: Ki Points [monk.ki-points] 9, short rest all, long rest all
+2014 Monk 10: Ki Points [monk.ki-points] 10, short rest all, long rest all
+2014 Monk 11: Ki Points [monk.ki-points] 11, short rest all, long rest all
+2014 Monk 12: Ki Points [monk.ki-points] 12, short rest all, long rest all
+2014 Monk 13: Ki Points [monk.ki-points] 13, short rest all, long rest all
+2014 Monk 14: Ki Points [monk.ki-points] 14, short rest all, long rest all
+2014 Monk 15: Ki Points [monk.ki-points] 15, short rest all, long rest all
+2014 Monk 16: Ki Points [monk.ki-points] 16, short rest all, long rest all
+2014 Monk 17: Ki Points [monk.ki-points] 17, short rest all, long rest all
+2014 Monk 18: Ki Points [monk.ki-points] 18, short rest all, long rest all
+2014 Monk 19: Ki Points [monk.ki-points] 19, short rest all, long rest all
+2014 Monk 20: Ki Points [monk.ki-points] 20, short rest all, long rest all
+2014 Paladin 1: Divine Sense [paladin.divine-sense] 4, short rest nothing, long rest all
+2014 Paladin 1: Lay on Hands [paladin.lay-on-hands] 5, short rest nothing, long rest all
+2014 Paladin 2: Lay on Hands [paladin.lay-on-hands] 10, short rest nothing, long rest all
+2014 Paladin 3: Lay on Hands [paladin.lay-on-hands] 15, short rest nothing, long rest all
+2014 Paladin 3: Channel Divinity [channel-divinity] 1, short rest all, long rest all
+2014 Paladin 4: Lay on Hands [paladin.lay-on-hands] 20, short rest nothing, long rest all
+2014 Paladin 5: Lay on Hands [paladin.lay-on-hands] 25, short rest nothing, long rest all
+2014 Paladin 6: Lay on Hands [paladin.lay-on-hands] 30, short rest nothing, long rest all
+2014 Paladin 7: Lay on Hands [paladin.lay-on-hands] 35, short rest nothing, long rest all
+2014 Paladin 8: Lay on Hands [paladin.lay-on-hands] 40, short rest nothing, long rest all
+2014 Paladin 9: Lay on Hands [paladin.lay-on-hands] 45, short rest nothing, long rest all
+2014 Paladin 10: Lay on Hands [paladin.lay-on-hands] 50, short rest nothing, long rest all
+2014 Paladin 11: Lay on Hands [paladin.lay-on-hands] 55, short rest nothing, long rest all
+2014 Paladin 12: Lay on Hands [paladin.lay-on-hands] 60, short rest nothing, long rest all
+2014 Paladin 13: Lay on Hands [paladin.lay-on-hands] 65, short rest nothing, long rest all
+2014 Paladin 14: Lay on Hands [paladin.lay-on-hands] 70, short rest nothing, long rest all
+2014 Paladin 14: Cleansing Touch [paladin.cleansing-touch] 3, short rest nothing, long rest all
+2014 Paladin 15: Lay on Hands [paladin.lay-on-hands] 75, short rest nothing, long rest all
+2014 Paladin 16: Lay on Hands [paladin.lay-on-hands] 80, short rest nothing, long rest all
+2014 Paladin 17: Lay on Hands [paladin.lay-on-hands] 85, short rest nothing, long rest all
+2014 Paladin 18: Lay on Hands [paladin.lay-on-hands] 90, short rest nothing, long rest all
+2014 Paladin 19: Lay on Hands [paladin.lay-on-hands] 95, short rest nothing, long rest all
+2014 Paladin 20: Lay on Hands [paladin.lay-on-hands] 100, short rest nothing, long rest all
+2014 Rogue 20: Stroke of Luck [rogue.stroke-of-luck] 1, short rest all, long rest all
+2014 Sorcerer 2: Sorcery Points [sorcerer.sorcery-points] 2, short rest nothing, long rest all
+2014 Sorcerer 3: Sorcery Points [sorcerer.sorcery-points] 3, short rest nothing, long rest all
+2014 Sorcerer 4: Sorcery Points [sorcerer.sorcery-points] 4, short rest nothing, long rest all
+2014 Sorcerer 5: Sorcery Points [sorcerer.sorcery-points] 5, short rest nothing, long rest all
+2014 Sorcerer 6: Sorcery Points [sorcerer.sorcery-points] 6, short rest nothing, long rest all
+2014 Sorcerer 7: Sorcery Points [sorcerer.sorcery-points] 7, short rest nothing, long rest all
+2014 Sorcerer 8: Sorcery Points [sorcerer.sorcery-points] 8, short rest nothing, long rest all
+2014 Sorcerer 9: Sorcery Points [sorcerer.sorcery-points] 9, short rest nothing, long rest all
+2014 Sorcerer 10: Sorcery Points [sorcerer.sorcery-points] 10, short rest nothing, long rest all
+2014 Sorcerer 11: Sorcery Points [sorcerer.sorcery-points] 11, short rest nothing, long rest all
+2014 Sorcerer 12: Sorcery Points [sorcerer.sorcery-points] 12, short rest nothing, long rest all
+2014 Sorcerer 13: Sorcery Points [sorcerer.sorcery-points] 13, short rest nothing, long rest all
+2014 Sorcerer 14: Sorcery Points [sorcerer.sorcery-points] 14, short rest nothing, long rest all
+2014 Sorcerer 15: Sorcery Points [sorcerer.sorcery-points] 15, short rest nothing, long rest all
+2014 Sorcerer 16: Sorcery Points [sorcerer.sorcery-points] 16, short rest nothing, long rest all
+2014 Sorcerer 17: Sorcery Points [sorcerer.sorcery-points] 17, short rest nothing, long rest all
+2014 Sorcerer 18: Sorcery Points [sorcerer.sorcery-points] 18, short rest nothing, long rest all
+2014 Sorcerer 19: Sorcery Points [sorcerer.sorcery-points] 19, short rest nothing, long rest all
+2014 Sorcerer 20: Sorcery Points [sorcerer.sorcery-points] 20, short rest 4, long rest all
+2014 Warlock 11: Mystic Arcanum (level 6 spell) [warlock.mystic-arcanum-6] 1, short rest nothing, long rest all
+2014 Warlock 13: Mystic Arcanum (level 7 spell) [warlock.mystic-arcanum-7] 1, short rest nothing, long rest all
+2014 Warlock 15: Mystic Arcanum (level 8 spell) [warlock.mystic-arcanum-8] 1, short rest nothing, long rest all
+2014 Warlock 17: Mystic Arcanum (level 9 spell) [warlock.mystic-arcanum-9] 1, short rest nothing, long rest all
+2014 Warlock 20: Eldritch Master [warlock.eldritch-master] 1, short rest nothing, long rest all
+2014 Wizard 1: Arcane Recovery [wizard.arcane-recovery] 1, short rest nothing, long rest all
+2014 Wizard 20: Signature Spell 1 [wizard.signature-spell-1] 1, short rest all, long rest all
+2014 Wizard 20: Signature Spell 2 [wizard.signature-spell-2] 1, short rest all, long rest all
+2014 Rogue / Arcane Trickster 17: Spell Thief [arcane-trickster.spell-thief] 1, short rest nothing, long rest all
+2014 Fighter / Battle Master 3: Superiority Dice [battle-master.superiority-dice] 4, short rest all, long rest all
+2014 Fighter / Battle Master 7: Superiority Dice [battle-master.superiority-dice] 5, short rest all, long rest all
+2014 Fighter / Battle Master 15: Superiority Dice [battle-master.superiority-dice] 6, short rest all, long rest all
+2014 Druid / Circle of the Land 2: Natural Recovery [circle-of-the-land.natural-recovery] 1, short rest nothing, long rest all
+2014 Cleric / Knowledge Domain 17: Visions of the Past [knowledge-domain.visions-of-the-past] 1, short rest all, long rest all
+2014 Cleric / Light Domain 1: Warding Flare [light-domain.warding-flare] 3, short rest nothing, long rest all
+2014 Paladin / Oath of Devotion 20: Holy Nimbus [oath-of-devotion.holy-nimbus] 1, short rest nothing, long rest all
+2014 Paladin / Oath of Vengeance 20: Avenging Angel [oath-of-vengeance.avenging-angel] 1, short rest nothing, long rest all
+2014 Paladin / Oath of the Ancients 15: Undying Sentinel [oath-of-the-ancients.undying-sentinel] 1, short rest nothing, long rest all
+2014 Paladin / Oath of the Ancients 20: Elder Champion [oath-of-the-ancients.elder-champion] 1, short rest nothing, long rest all
+2014 Wizard / School of Abjuration 2: Arcane Ward [school-of-abjuration.arcane-ward] 1, short rest nothing, long rest all
+2014 Wizard / School of Conjuration 6: Benign Transposition [school-of-conjuration.benign-transposition] 1, short rest nothing, long rest all
+2014 Wizard / School of Divination 2: Portent [school-of-divination.portent] 2, short rest nothing, long rest all
+2014 Wizard / School of Divination 10: The Third Eye [school-of-divination.the-third-eye] 1, short rest all, long rest all
+2014 Wizard / School of Divination 14: Portent [school-of-divination.portent] 3, short rest nothing, long rest all
+2014 Wizard / School of Illusion 10: Illusory Self [school-of-illusion.illusory-self] 1, short rest all, long rest all
+2014 Wizard / School of Transmutation 10: Shapechanger [school-of-transmutation.shapechanger] 1, short rest all, long rest all
+2014 Wizard / School of Transmutation 14: Master Transmuter [school-of-transmutation.master-transmuter] 1, short rest nothing, long rest all
+2014 Cleric / Tempest Domain 1: Wrath of the Storm [tempest-domain.wrath-of-the-storm] 3, short rest nothing, long rest all
+2014 Warlock / The Archfey 1: Fey Presence [the-archfey.fey-presence] 1, short rest all, long rest all
+2014 Warlock / The Archfey 6: Misty Escape [the-archfey.misty-escape] 1, short rest all, long rest all
+2014 Warlock / The Archfey 14: Dark Delirium [the-archfey.dark-delirium] 1, short rest all, long rest all
+2014 Warlock / The Fiend 6: Dark One's Own Luck [the-fiend.dark-ones-own-luck] 1, short rest all, long rest all
+2014 Warlock / The Fiend 14: Hurl Through Hell [the-fiend.hurl-through-hell] 1, short rest nothing, long rest all
+2014 Warlock / The Great Old One 6: Entropic Ward [the-great-old-one.entropic-ward] 1, short rest all, long rest all
+2014 Cleric / War Domain 1: War Priest [war-domain.war-priest] 3, short rest nothing, long rest all
+2014 Monk / Way of the Open Hand 6: Wholeness of Body [way-of-the-open-hand.wholeness-of-body] 1, short rest nothing, long rest all
+2014 Sorcerer / Wild Magic 1: Tides of Chaos [wild-magic.tides-of-chaos] 1, short rest nothing, long rest all
+2014 species Dark Elf (Drow) 3: Drow Magic: Faerie Fire [dark-elf-drow.faerie-fire] 1, short rest nothing, long rest all
+2014 species Dark Elf (Drow) 5: Drow Magic: Darkness [dark-elf-drow.darkness] 1, short rest nothing, long rest all
+2014 species Dragonborn 1: Breath Weapon [dragonborn.breath-weapon] 1, short rest all, long rest all
+2014 species Half-Orc 1: Relentless Endurance [half-orc.relentless-endurance] 1, short rest nothing, long rest all
+2014 species Tiefling 3: Infernal Legacy: Hellish Rebuke [tiefling.hellish-rebuke] 1, short rest nothing, long rest all
+2014 species Tiefling 5: Infernal Legacy: Darkness [tiefling.darkness] 1, short rest nothing, long rest all
+2014 feat Lucky 1: Luck Points [lucky.luck-points] 3, short rest nothing, long rest all
+2014 feat Magic Initiate 1: Magic Initiate [magic-initiate.magic-initiate] 1, short rest nothing, long rest all
+2014 feat Martial Adept 1: Martial Adept: Superiority Die [martial-adept.superiority-die] 1, short rest all, long rest all
+2024 Barbarian 1: Rage [barbarian.rage] 2, short rest 1, long rest all
+2024 Barbarian 3: Rage [barbarian.rage] 3, short rest 1, long rest all
+2024 Barbarian 6: Rage [barbarian.rage] 4, short rest 1, long rest all
+2024 Barbarian 12: Rage [barbarian.rage] 5, short rest 1, long rest all
+2024 Barbarian 15: Persistent Rage [barbarian.persistent-rage] 1, short rest nothing, long rest all
+2024 Barbarian 17: Rage [barbarian.rage] 6, short rest 1, long rest all
+2024 Bard 1: Bardic Inspiration [bard.bardic-inspiration] 3, short rest nothing, long rest all
+2024 Bard 5: Bardic Inspiration [bard.bardic-inspiration] 3, short rest all, long rest all
+2024 Cleric 2: Channel Divinity [cleric.channel-divinity] 2, short rest 1, long rest all
+2024 Cleric 6: Channel Divinity [cleric.channel-divinity] 3, short rest 1, long rest all
+2024 Cleric 10: Divine Intervention [cleric.divine-intervention] 1, short rest nothing, long rest all
+2024 Cleric 18: Channel Divinity [cleric.channel-divinity] 4, short rest 1, long rest all
+2024 Cleric 20: Divine Intervention [cleric.divine-intervention] 1, short rest nothing, long rest all, can wait
+2024 Druid 2: Wild Shape [druid.wild-shape] 2, short rest 1, long rest all
+2024 Druid 5: Wild Resurgence: spell slot [druid.wild-resurgence-slot] 1, short rest nothing, long rest all
+2024 Druid 6: Wild Shape [druid.wild-shape] 3, short rest 1, long rest all
+2024 Druid 17: Wild Shape [druid.wild-shape] 4, short rest 1, long rest all
+2024 Druid 20: Archdruid: Nature Magician [druid.nature-magician] 1, short rest nothing, long rest all
+2024 Fighter 1: Second Wind [fighter.second-wind] 2, short rest 1, long rest all
+2024 Fighter 2: Action Surge [fighter.action-surge] 1, short rest all, long rest all
+2024 Fighter 4: Second Wind [fighter.second-wind] 3, short rest 1, long rest all
+2024 Fighter 9: Indomitable [fighter.indomitable] 1, short rest nothing, long rest all
+2024 Fighter 10: Second Wind [fighter.second-wind] 4, short rest 1, long rest all
+2024 Fighter 13: Indomitable [fighter.indomitable] 2, short rest nothing, long rest all
+2024 Fighter 17: Action Surge [fighter.action-surge] 2, short rest all, long rest all
+2024 Fighter 17: Indomitable [fighter.indomitable] 3, short rest nothing, long rest all
+2024 Monk 2: Focus Points [monk.focus-points] 2, short rest all, long rest all
+2024 Monk 2: Uncanny Metabolism [monk.uncanny-metabolism] 1, short rest nothing, long rest all
+2024 Monk 3: Focus Points [monk.focus-points] 3, short rest all, long rest all
+2024 Monk 4: Focus Points [monk.focus-points] 4, short rest all, long rest all
+2024 Monk 5: Focus Points [monk.focus-points] 5, short rest all, long rest all
+2024 Monk 6: Focus Points [monk.focus-points] 6, short rest all, long rest all
+2024 Monk 7: Focus Points [monk.focus-points] 7, short rest all, long rest all
+2024 Monk 8: Focus Points [monk.focus-points] 8, short rest all, long rest all
+2024 Monk 9: Focus Points [monk.focus-points] 9, short rest all, long rest all
+2024 Monk 10: Focus Points [monk.focus-points] 10, short rest all, long rest all
+2024 Monk 11: Focus Points [monk.focus-points] 11, short rest all, long rest all
+2024 Monk 12: Focus Points [monk.focus-points] 12, short rest all, long rest all
+2024 Monk 13: Focus Points [monk.focus-points] 13, short rest all, long rest all
+2024 Monk 14: Focus Points [monk.focus-points] 14, short rest all, long rest all
+2024 Monk 15: Focus Points [monk.focus-points] 15, short rest all, long rest all
+2024 Monk 16: Focus Points [monk.focus-points] 16, short rest all, long rest all
+2024 Monk 17: Focus Points [monk.focus-points] 17, short rest all, long rest all
+2024 Monk 18: Focus Points [monk.focus-points] 18, short rest all, long rest all
+2024 Monk 19: Focus Points [monk.focus-points] 19, short rest all, long rest all
+2024 Monk 20: Focus Points [monk.focus-points] 20, short rest all, long rest all
+2024 Paladin 1: Lay On Hands [paladin.lay-on-hands] 5, short rest nothing, long rest all
+2024 Paladin 2: Lay On Hands [paladin.lay-on-hands] 10, short rest nothing, long rest all
+2024 Paladin 2: Paladin's Smite [paladin.paladins-smite] 1, short rest nothing, long rest all
+2024 Paladin 3: Lay On Hands [paladin.lay-on-hands] 15, short rest nothing, long rest all
+2024 Paladin 3: Channel Divinity [paladin.channel-divinity] 2, short rest 1, long rest all
+2024 Paladin 4: Lay On Hands [paladin.lay-on-hands] 20, short rest nothing, long rest all
+2024 Paladin 5: Lay On Hands [paladin.lay-on-hands] 25, short rest nothing, long rest all
+2024 Paladin 5: Faithful Steed [paladin.faithful-steed] 1, short rest nothing, long rest all
+2024 Paladin 6: Lay On Hands [paladin.lay-on-hands] 30, short rest nothing, long rest all
+2024 Paladin 7: Lay On Hands [paladin.lay-on-hands] 35, short rest nothing, long rest all
+2024 Paladin 8: Lay On Hands [paladin.lay-on-hands] 40, short rest nothing, long rest all
+2024 Paladin 9: Lay On Hands [paladin.lay-on-hands] 45, short rest nothing, long rest all
+2024 Paladin 10: Lay On Hands [paladin.lay-on-hands] 50, short rest nothing, long rest all
+2024 Paladin 11: Lay On Hands [paladin.lay-on-hands] 55, short rest nothing, long rest all
+2024 Paladin 11: Channel Divinity [paladin.channel-divinity] 3, short rest 1, long rest all
+2024 Paladin 12: Lay On Hands [paladin.lay-on-hands] 60, short rest nothing, long rest all
+2024 Paladin 13: Lay On Hands [paladin.lay-on-hands] 65, short rest nothing, long rest all
+2024 Paladin 14: Lay On Hands [paladin.lay-on-hands] 70, short rest nothing, long rest all
+2024 Paladin 15: Lay On Hands [paladin.lay-on-hands] 75, short rest nothing, long rest all
+2024 Paladin 16: Lay On Hands [paladin.lay-on-hands] 80, short rest nothing, long rest all
+2024 Paladin 17: Lay On Hands [paladin.lay-on-hands] 85, short rest nothing, long rest all
+2024 Paladin 18: Lay On Hands [paladin.lay-on-hands] 90, short rest nothing, long rest all
+2024 Paladin 19: Lay On Hands [paladin.lay-on-hands] 95, short rest nothing, long rest all
+2024 Paladin 20: Lay On Hands [paladin.lay-on-hands] 100, short rest nothing, long rest all
+2024 Ranger 1: Favored Enemy [ranger.favored-enemy] 2, short rest nothing, long rest all
+2024 Ranger 5: Favored Enemy [ranger.favored-enemy] 3, short rest nothing, long rest all
+2024 Ranger 9: Favored Enemy [ranger.favored-enemy] 4, short rest nothing, long rest all
+2024 Ranger 10: Tireless [ranger.tireless] 3, short rest nothing, long rest all
+2024 Ranger 13: Favored Enemy [ranger.favored-enemy] 5, short rest nothing, long rest all
+2024 Ranger 14: Nature's Veil [ranger.natures-veil] 3, short rest nothing, long rest all
+2024 Ranger 17: Favored Enemy [ranger.favored-enemy] 6, short rest nothing, long rest all
+2024 Rogue 20: Stroke of Luck [rogue.stroke-of-luck] 1, short rest all, long rest all
+2024 Sorcerer 1: Innate Sorcery [sorcerer.innate-sorcery] 2, short rest nothing, long rest all
+2024 Sorcerer 2: Sorcery Points [sorcerer.sorcery-points] 2, short rest nothing, long rest all
+2024 Sorcerer 3: Sorcery Points [sorcerer.sorcery-points] 3, short rest nothing, long rest all
+2024 Sorcerer 4: Sorcery Points [sorcerer.sorcery-points] 4, short rest nothing, long rest all
+2024 Sorcerer 5: Sorcery Points [sorcerer.sorcery-points] 5, short rest nothing, long rest all
+2024 Sorcerer 5: Sorcerous Restoration [sorcerer.sorcerous-restoration] 1, short rest nothing, long rest all
+2024 Sorcerer 6: Sorcery Points [sorcerer.sorcery-points] 6, short rest nothing, long rest all
+2024 Sorcerer 7: Sorcery Points [sorcerer.sorcery-points] 7, short rest nothing, long rest all
+2024 Sorcerer 8: Sorcery Points [sorcerer.sorcery-points] 8, short rest nothing, long rest all
+2024 Sorcerer 9: Sorcery Points [sorcerer.sorcery-points] 9, short rest nothing, long rest all
+2024 Sorcerer 10: Sorcery Points [sorcerer.sorcery-points] 10, short rest nothing, long rest all
+2024 Sorcerer 11: Sorcery Points [sorcerer.sorcery-points] 11, short rest nothing, long rest all
+2024 Sorcerer 12: Sorcery Points [sorcerer.sorcery-points] 12, short rest nothing, long rest all
+2024 Sorcerer 13: Sorcery Points [sorcerer.sorcery-points] 13, short rest nothing, long rest all
+2024 Sorcerer 14: Sorcery Points [sorcerer.sorcery-points] 14, short rest nothing, long rest all
+2024 Sorcerer 15: Sorcery Points [sorcerer.sorcery-points] 15, short rest nothing, long rest all
+2024 Sorcerer 16: Sorcery Points [sorcerer.sorcery-points] 16, short rest nothing, long rest all
+2024 Sorcerer 17: Sorcery Points [sorcerer.sorcery-points] 17, short rest nothing, long rest all
+2024 Sorcerer 18: Sorcery Points [sorcerer.sorcery-points] 18, short rest nothing, long rest all
+2024 Sorcerer 19: Sorcery Points [sorcerer.sorcery-points] 19, short rest nothing, long rest all
+2024 Sorcerer 20: Sorcery Points [sorcerer.sorcery-points] 20, short rest nothing, long rest all
+2024 Warlock 2: Magical Cunning [warlock.magical-cunning] 1, short rest nothing, long rest all
+2024 Warlock 9: Contact Patron [warlock.contact-patron] 1, short rest nothing, long rest all
+2024 Warlock 11: Mystic Arcanum (level 6 spell) [warlock.mystic-arcanum-6] 1, short rest nothing, long rest all
+2024 Warlock 13: Mystic Arcanum (level 7 spell) [warlock.mystic-arcanum-7] 1, short rest nothing, long rest all
+2024 Warlock 15: Mystic Arcanum (level 8 spell) [warlock.mystic-arcanum-8] 1, short rest nothing, long rest all
+2024 Warlock 17: Mystic Arcanum (level 9 spell) [warlock.mystic-arcanum-9] 1, short rest nothing, long rest all
+2024 Wizard 1: Arcane Recovery [wizard.arcane-recovery] 1, short rest nothing, long rest all
+2024 Wizard 20: Signature Spell 1 [wizard.signature-spell-1] 1, short rest all, long rest all
+2024 Wizard 20: Signature Spell 2 [wizard.signature-spell-2] 1, short rest all, long rest all
+2024 Sorcerer / Aberrant Sorcery 18: Warping Implosion [aberrant-sorcery.warping-implosion] 1, short rest nothing, long rest all
+2024 Wizard / Abjurer 3: Arcane Ward [abjurer.arcane-ward] 1, short rest nothing, long rest all
+2024 Rogue / Arcane Trickster 17: Spell Thief [arcane-trickster.spell-thief] 1, short rest nothing, long rest all
+2024 Warlock / Archfey Patron 3: Steps of the Fey [archfey-patron.steps-of-the-fey] 3, short rest nothing, long rest all
+2024 Warlock / Archfey Patron 10: Beguiling Defenses [archfey-patron.beguiling-defenses] 1, short rest nothing, long rest all
+2024 Fighter / Battle Master 3: Superiority Dice [battle-master.superiority-dice] 4, short rest all, long rest all
+2024 Fighter / Battle Master 7: Superiority Dice [battle-master.superiority-dice] 5, short rest all, long rest all
+2024 Fighter / Battle Master 7: Know Your Enemy [battle-master.know-your-enemy] 1, short rest nothing, long rest all
+2024 Fighter / Battle Master 15: Superiority Dice [battle-master.superiority-dice] 6, short rest all, long rest all
+2024 Warlock / Celestial Patron 3: Healing Light [celestial-patron.healing-light] 4, short rest nothing, long rest all
+2024 Warlock / Celestial Patron 4: Healing Light [celestial-patron.healing-light] 5, short rest nothing, long rest all
+2024 Warlock / Celestial Patron 5: Healing Light [celestial-patron.healing-light] 6, short rest nothing, long rest all
+2024 Warlock / Celestial Patron 6: Healing Light [celestial-patron.healing-light] 7, short rest nothing, long rest all
+2024 Warlock / Celestial Patron 7: Healing Light [celestial-patron.healing-light] 8, short rest nothing, long rest all
+2024 Warlock / Celestial Patron 8: Healing Light [celestial-patron.healing-light] 9, short rest nothing, long rest all
+2024 Warlock / Celestial Patron 9: Healing Light [celestial-patron.healing-light] 10, short rest nothing, long rest all
+2024 Warlock / Celestial Patron 10: Healing Light [celestial-patron.healing-light] 11, short rest nothing, long rest all
+2024 Warlock / Celestial Patron 11: Healing Light [celestial-patron.healing-light] 12, short rest nothing, long rest all
+2024 Warlock / Celestial Patron 12: Healing Light [celestial-patron.healing-light] 13, short rest nothing, long rest all
+2024 Warlock / Celestial Patron 13: Healing Light [celestial-patron.healing-light] 14, short rest nothing, long rest all
+2024 Warlock / Celestial Patron 14: Healing Light [celestial-patron.healing-light] 15, short rest nothing, long rest all
+2024 Warlock / Celestial Patron 14: Searing Vengeance [celestial-patron.searing-vengeance] 1, short rest nothing, long rest all
+2024 Warlock / Celestial Patron 15: Healing Light [celestial-patron.healing-light] 16, short rest nothing, long rest all
+2024 Warlock / Celestial Patron 16: Healing Light [celestial-patron.healing-light] 17, short rest nothing, long rest all
+2024 Warlock / Celestial Patron 17: Healing Light [celestial-patron.healing-light] 18, short rest nothing, long rest all
+2024 Warlock / Celestial Patron 18: Healing Light [celestial-patron.healing-light] 19, short rest nothing, long rest all
+2024 Warlock / Celestial Patron 19: Healing Light [celestial-patron.healing-light] 20, short rest nothing, long rest all
+2024 Warlock / Celestial Patron 20: Healing Light [celestial-patron.healing-light] 21, short rest nothing, long rest all
+2024 Druid / Circle of the Land 6: Natural Recovery: free spell [circle-of-the-land.natural-recovery-spell] 1, short rest nothing, long rest all
+2024 Druid / Circle of the Land 6: Natural Recovery: slots [circle-of-the-land.natural-recovery] 1, short rest nothing, long rest all
+2024 Druid / Circle of the Moon 10: Moonlight Step [circle-of-the-moon.moonlight-step] 3, short rest nothing, long rest all
+2024 Druid / Circle of the Stars 3: Star Map [circle-of-the-stars.star-map] 3, short rest nothing, long rest all
+2024 Druid / Circle of the Stars 6: Cosmic Omen [circle-of-the-stars.cosmic-omen] 3, short rest nothing, long rest all
+2024 Sorcerer / Clockwork Sorcery 3: Restore Balance [clockwork-sorcery.restore-balance] 3, short rest nothing, long rest all
+2024 Sorcerer / Clockwork Sorcery 14: Trance of Order [clockwork-sorcery.trance-of-order] 1, short rest nothing, long rest all
+2024 Sorcerer / Clockwork Sorcery 18: Clockwork Cavalcade [clockwork-sorcery.clockwork-cavalcade] 1, short rest nothing, long rest all
+2024 Bard / College of Glamour 3: Beguiling Magic [college-of-glamour.beguiling-magic] 1, short rest nothing, long rest all
+2024 Bard / College of Glamour 6: Mantle of Majesty [college-of-glamour.mantle-of-majesty] 1, short rest nothing, long rest all
+2024 Bard / College of Glamour 14: Unbreakable Majesty [college-of-glamour.unbreakable-majesty] 1, short rest all, long rest all
+2024 Wizard / Diviner 3: Portent [diviner.portent] 2, short rest nothing, long rest all
+2024 Wizard / Diviner 10: The Third Eye [diviner.the-third-eye] 1, short rest all, long rest all
+2024 Wizard / Diviner 14: Portent [diviner.portent] 3, short rest nothing, long rest all
+2024 Sorcerer / Draconic Sorcery 14: Dragon Wings [draconic-sorcery.dragon-wings] 1, short rest nothing, long rest all
+2024 Sorcerer / Draconic Sorcery 18: Dragon Companion [draconic-sorcery.dragon-companion] 1, short rest nothing, long rest all
+2024 Ranger / Fey Wanderer 11: Fey Reinforcements [fey-wanderer.fey-reinforcements] 1, short rest nothing, long rest all
+2024 Ranger / Fey Wanderer 15: Misty Wanderer [fey-wanderer.misty-wanderer] 3, short rest nothing, long rest all
+2024 Warlock / Fiend Patron 6: Dark One's Own Luck [fiend-patron.dark-ones-own-luck] 3, short rest nothing, long rest all
+2024 Warlock / Fiend Patron 14: Hurl Through Hell [fiend-patron.hurl-through-hell] 1, short rest nothing, long rest all
+2024 Ranger / Gloom Stalker 3: Dread Ambusher [gloom-stalker.dread-ambusher] 3, short rest nothing, long rest all
+2024 Warlock / Great Old One Patron 6: Clairvoyant Combatant [great-old-one-patron.clairvoyant-combatant] 1, short rest all, long rest all
+2024 Wizard / Illusionist 6: Phantasmal Creatures: Summon Beast [illusionist.summon-beast] 1, short rest nothing, long rest all
+2024 Wizard / Illusionist 6: Phantasmal Creatures: Summon Fey [illusionist.summon-fey] 1, short rest nothing, long rest all
+2024 Wizard / Illusionist 10: Illusory Self [illusionist.illusory-self] 1, short rest all, long rest all
+2024 Cleric / Light Domain 3: Warding Flare [light-domain.warding-flare] 3, short rest nothing, long rest all
+2024 Cleric / Light Domain 6: Warding Flare [light-domain.warding-flare] 3, short rest all, long rest all
+2024 Cleric / Light Domain 17: Corona of Light [light-domain.corona-of-light] 3, short rest nothing, long rest all
+2024 Paladin / Oath of Devotion 20: Holy Nimbus [oath-of-devotion.holy-nimbus] 1, short rest nothing, long rest all
+2024 Paladin / Oath of Glory 15: Glorious Defense [oath-of-glory.glorious-defense] 3, short rest nothing, long rest all
+2024 Paladin / Oath of Glory 20: Living Legend [oath-of-glory.living-legend] 1, short rest nothing, long rest all
+2024 Paladin / Oath of Vengeance 20: Avenging Angel [oath-of-vengeance.avenging-angel] 1, short rest nothing, long rest all
+2024 Paladin / Oath of the Ancients 15: Undying Sentinel [oath-of-the-ancients.undying-sentinel] 1, short rest nothing, long rest all
+2024 Paladin / Oath of the Ancients 20: Elder Champion [oath-of-the-ancients.elder-champion] 1, short rest nothing, long rest all
+2024 Barbarian / Path of the Berserker 14: Intimidating Presence [path-of-the-berserker.intimidating-presence] 1, short rest nothing, long rest all
+2024 Barbarian / Path of the Zealot 3: Warrior of the Gods [path-of-the-zealot.warrior-of-the-gods] 4, short rest nothing, long rest all
+2024 Barbarian / Path of the Zealot 6: Warrior of the Gods [path-of-the-zealot.warrior-of-the-gods] 5, short rest nothing, long rest all
+2024 Barbarian / Path of the Zealot 10: Zealous Presence [path-of-the-zealot.zealous-presence] 1, short rest nothing, long rest all
+2024 Barbarian / Path of the Zealot 12: Warrior of the Gods [path-of-the-zealot.warrior-of-the-gods] 6, short rest nothing, long rest all
+2024 Barbarian / Path of the Zealot 14: Rage of the Gods [path-of-the-zealot.rage-of-the-gods] 1, short rest nothing, long rest all
+2024 Barbarian / Path of the Zealot 17: Warrior of the Gods [path-of-the-zealot.warrior-of-the-gods] 7, short rest nothing, long rest all
+2024 Fighter / Psi Warrior 3: Psionic Energy Dice [psi-warrior.psionic-energy-dice] 4, short rest 1, long rest all
+2024 Fighter / Psi Warrior 3: Telekinetic Movement [psi-warrior.telekinetic-movement] 1, short rest all, long rest all
+2024 Fighter / Psi Warrior 5: Psionic Energy Dice [psi-warrior.psionic-energy-dice] 6, short rest 1, long rest all
+2024 Fighter / Psi Warrior 7: Psi-Powered Leap [psi-warrior.psi-powered-leap] 1, short rest all, long rest all
+2024 Fighter / Psi Warrior 9: Psionic Energy Dice [psi-warrior.psionic-energy-dice] 8, short rest 1, long rest all
+2024 Fighter / Psi Warrior 13: Psionic Energy Dice [psi-warrior.psionic-energy-dice] 10, short rest 1, long rest all
+2024 Fighter / Psi Warrior 15: Bulwark of Force [psi-warrior.bulwark-of-force] 1, short rest nothing, long rest all
+2024 Fighter / Psi Warrior 17: Psionic Energy Dice [psi-warrior.psionic-energy-dice] 12, short rest 1, long rest all
+2024 Fighter / Psi Warrior 18: Telekinetic Master [psi-warrior.telekinetic-master] 1, short rest nothing, long rest all
+2024 Rogue / Soulknife 3: Psionic Energy Dice [soulknife.psionic-energy-dice] 4, short rest 1, long rest all
+2024 Rogue / Soulknife 3: Psychic Whispers without a die [soulknife.psychic-whispers] 1, short rest nothing, long rest all
+2024 Rogue / Soulknife 5: Psionic Energy Dice [soulknife.psionic-energy-dice] 6, short rest 1, long rest all
+2024 Rogue / Soulknife 9: Psionic Energy Dice [soulknife.psionic-energy-dice] 8, short rest 1, long rest all
+2024 Rogue / Soulknife 13: Psionic Energy Dice [soulknife.psionic-energy-dice] 10, short rest 1, long rest all
+2024 Rogue / Soulknife 13: Psychic Veil [soulknife.psychic-veil] 1, short rest nothing, long rest all
+2024 Rogue / Soulknife 17: Psionic Energy Dice [soulknife.psionic-energy-dice] 12, short rest 1, long rest all
+2024 Rogue / Soulknife 17: Rend Mind [soulknife.rend-mind] 1, short rest nothing, long rest all
+2024 Cleric / War Domain 3: War Priest [war-domain.war-priest] 3, short rest all, long rest all
+2024 Monk / Warrior of Mercy 11: Flurry of Healing and Harm [warrior-of-mercy.flurry-of-healing-and-harm] 3, short rest nothing, long rest all
+2024 Monk / Warrior of Mercy 17: Hand of Ultimate Mercy [warrior-of-mercy.hand-of-ultimate-mercy] 1, short rest nothing, long rest all
+2024 Monk / Warrior of the Open Hand 6: Wholeness of Body [warrior-of-the-open-hand.wholeness-of-body] 3, short rest nothing, long rest all
+2024 Sorcerer / Wild Magic Sorcery 3: Tides of Chaos [wild-magic-sorcery.tides-of-chaos] 1, short rest nothing, long rest all
+2024 Sorcerer / Wild Magic Sorcery 18: Tamed Surge [wild-magic-sorcery.tamed-surge] 1, short rest nothing, long rest all
+2024 species Aasimar 1: Healing Hands [aasimar.healing-hands] 1, short rest nothing, long rest all
+2024 species Aasimar 3: Celestial Revelation [aasimar.celestial-revelation] 1, short rest nothing, long rest all
+2024 species Dragonborn 1: Breath Weapon [dragonborn.breath-weapon] 2, short rest nothing, long rest all
+2024 species Dragonborn 5: Breath Weapon [dragonborn.breath-weapon] 3, short rest nothing, long rest all
+2024 species Dragonborn 5: Draconic Flight [dragonborn.draconic-flight] 1, short rest nothing, long rest all
+2024 species Dragonborn 9: Breath Weapon [dragonborn.breath-weapon] 4, short rest nothing, long rest all
+2024 species Dragonborn 13: Breath Weapon [dragonborn.breath-weapon] 5, short rest nothing, long rest all
+2024 species Dragonborn 17: Breath Weapon [dragonborn.breath-weapon] 6, short rest nothing, long rest all
+2024 species Dwarf 1: Stonecunning [dwarf.stonecunning] 2, short rest nothing, long rest all
+2024 species Dwarf 5: Stonecunning [dwarf.stonecunning] 3, short rest nothing, long rest all
+2024 species Dwarf 9: Stonecunning [dwarf.stonecunning] 4, short rest nothing, long rest all
+2024 species Dwarf 13: Stonecunning [dwarf.stonecunning] 5, short rest nothing, long rest all
+2024 species Dwarf 17: Stonecunning [dwarf.stonecunning] 6, short rest nothing, long rest all
+2024 species Elf 3: Elven Lineage: level 3 spell [elf.lineage-3] 1, short rest nothing, long rest all
+2024 species Elf 5: Elven Lineage: level 5 spell [elf.lineage-5] 1, short rest nothing, long rest all
+2024 species Gnome 1: Gnomish Lineage: Speak with Animals (Forest Gnome) [gnome.speak-with-animals] 2, short rest nothing, long rest all
+2024 species Gnome 5: Gnomish Lineage: Speak with Animals (Forest Gnome) [gnome.speak-with-animals] 3, short rest nothing, long rest all
+2024 species Gnome 9: Gnomish Lineage: Speak with Animals (Forest Gnome) [gnome.speak-with-animals] 4, short rest nothing, long rest all
+2024 species Gnome 13: Gnomish Lineage: Speak with Animals (Forest Gnome) [gnome.speak-with-animals] 5, short rest nothing, long rest all
+2024 species Gnome 17: Gnomish Lineage: Speak with Animals (Forest Gnome) [gnome.speak-with-animals] 6, short rest nothing, long rest all
+2024 species Goliath 1: Giant Ancestry [goliath.giant-ancestry] 2, short rest nothing, long rest all
+2024 species Goliath 5: Giant Ancestry [goliath.giant-ancestry] 3, short rest nothing, long rest all
+2024 species Goliath 5: Large Form [goliath.large-form] 1, short rest nothing, long rest all
+2024 species Goliath 9: Giant Ancestry [goliath.giant-ancestry] 4, short rest nothing, long rest all
+2024 species Goliath 13: Giant Ancestry [goliath.giant-ancestry] 5, short rest nothing, long rest all
+2024 species Goliath 17: Giant Ancestry [goliath.giant-ancestry] 6, short rest nothing, long rest all
+2024 species Orc 1: Adrenaline Rush [orc.adrenaline-rush] 2, short rest all, long rest all
+2024 species Orc 1: Relentless Endurance [orc.relentless-endurance] 1, short rest nothing, long rest all
+2024 species Orc 5: Adrenaline Rush [orc.adrenaline-rush] 3, short rest all, long rest all
+2024 species Orc 9: Adrenaline Rush [orc.adrenaline-rush] 4, short rest all, long rest all
+2024 species Orc 13: Adrenaline Rush [orc.adrenaline-rush] 5, short rest all, long rest all
+2024 species Orc 17: Adrenaline Rush [orc.adrenaline-rush] 6, short rest all, long rest all
+2024 species Tiefling 3: Fiendish Legacy: level 3 spell [tiefling.legacy-3] 1, short rest nothing, long rest all
+2024 species Tiefling 5: Fiendish Legacy: level 5 spell [tiefling.legacy-5] 1, short rest nothing, long rest all
+2024 feat Boon of Fate 1: Improve Fate [boon-of-fate.improve-fate] 1, short rest all, long rest all
+2024 feat Boon of Recovery 1: Last Stand [boon-of-recovery.last-stand] 1, short rest nothing, long rest all
+2024 feat Boon of Recovery 1: Recover Vitality [boon-of-recovery.recover-vitality] 10, short rest nothing, long rest all
+2024 feat Fey-Touched 1: Fey-Touched: Misty Step [fey-touched.misty-step] 1, short rest nothing, long rest all
+2024 feat Fey-Touched 1: Fey-Touched: level 1 spell [fey-touched.level-1-spell] 1, short rest nothing, long rest all
+2024 feat Lucky 1: Luck Points [lucky.luck-points] 2, short rest nothing, long rest all
+2024 feat Lucky 5: Luck Points [lucky.luck-points] 3, short rest nothing, long rest all
+2024 feat Lucky 9: Luck Points [lucky.luck-points] 4, short rest nothing, long rest all
+2024 feat Lucky 13: Luck Points [lucky.luck-points] 5, short rest nothing, long rest all
+2024 feat Lucky 17: Luck Points [lucky.luck-points] 6, short rest nothing, long rest all
+2024 feat Mage Slayer 1: Guarded Mind [mage-slayer.guarded-mind] 1, short rest all, long rest all
+2024 feat Magic Initiate 1: Magic Initiate: level 1 spell [magic-initiate.level-1-spell] 1, short rest nothing, long rest all
+2024 feat Ritual Caster 1: Quick Ritual [ritual-caster.quick-ritual] 1, short rest nothing, long rest all
+2024 feat Shadow-Touched 1: Shadow-Touched: Invisibility [shadow-touched.invisibility] 1, short rest nothing, long rest all
+2024 feat Shadow-Touched 1: Shadow-Touched: level 1 spell [shadow-touched.level-1-spell] 1, short rest nothing, long rest all
+2024 feat Telepathic 1: Telepathic: Detect Thoughts [telepathic.detect-thoughts] 1, short rest nothing, long rest all

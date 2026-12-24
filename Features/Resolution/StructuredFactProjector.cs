@@ -162,6 +162,22 @@ public sealed class StructuredFactProjector(
         return (tableCount, rowCount, file.ChoiceSets.Count, useCount);
     }
 
+    /// <summary>A use as the app reads it, its <c>Column</c> turned into numbers by level; null when the file has no
+    /// table for it yet (project-tables not run): the entry waits, a number is never guessed.</summary>
+    internal static FeatureUse? Resolve(CanonicalJsonFile file, EntityEnvelope entity, CanonicalFeatureUse source)
+    {
+        var use = source;
+        if (source.Count?.Column is { } column)
+        {
+            if (FeatureUseColumns.ClassTable(file, entity) is not { } table
+                || !FeatureUseColumns.TryByLevel(table, column, out var byLevel))
+                return null;
+            use = source with { Count = source.Count with { Column = null, ByLevel = byLevel } };
+        }
+
+        return new FeatureUse(use, entity.Type, entity.Name, FeatureUseColumns.ClassName(entity));
+    }
+
     // One save, so a reader never sees the book's list half replaced.
     private static async Task<int> ProjectFeatureUsesAsync(AppDbContext db, CanonicalJsonFile file, CancellationToken ct)
     {
@@ -170,16 +186,8 @@ public sealed class StructuredFactProjector(
         var kept = new HashSet<FeatureUseRow>();
         foreach (var source in file.FeatureUses)
         {
-            var entity = entities[source.EntityId];
-            var use = source;
-            if (source.Count?.Column is { } column)
-            {
-                // No class table yet (project-tables not run): the entry waits, a number is never guessed.
-                if (FeatureUseColumns.ClassTable(file, entity) is not { } table
-                    || !FeatureUseColumns.TryByLevel(table, column, out var byLevel))
-                    continue;
-                use = source with { Count = source.Count with { Column = null, ByLevel = byLevel } };
-            }
+            if (Resolve(file, entities[source.EntityId], source) is not { } resolved) continue;
+            var use = resolved.Use;
 
             var row = existing.FirstOrDefault(u => u.Edition == file.Book.Edition && u.Key == use.Key);
             if (row is null)
@@ -187,11 +195,10 @@ public sealed class StructuredFactProjector(
                 row = new FeatureUseRow { Key = use.Key, Edition = file.Book.Edition };
                 db.FeatureUses.Add(row);
             }
-            row.EntityType = entity.Type.ToString();
-            row.EntityName = entity.Name;
+            row.EntityType = resolved.EntityType.ToString();
+            row.EntityName = resolved.EntityName;
             row.SourceBook = file.Book.SourceBook;
-            row.UseJson = JsonSerializer.Serialize(
-                new FeatureUse(use, entity.Type, entity.Name, FeatureUseColumns.ClassName(entity)), FeatureUseSource.Json);
+            row.UseJson = JsonSerializer.Serialize(resolved, FeatureUseSource.Json);
             kept.Add(row);
         }
 
