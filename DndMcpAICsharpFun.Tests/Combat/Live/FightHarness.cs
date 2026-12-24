@@ -321,6 +321,9 @@ public sealed class FightHarness : IAsyncDisposable
         _host.Dispose();
     }
 
+    /// <summary>Stops every actor at once, whatever they are doing; the host itself stays.</summary>
+    public Task StopActorsAsync() => _host.Services.GetRequiredService<ActorSystem>().Terminate();
+
     public async ValueTask DisposeAsync()
     {
         try

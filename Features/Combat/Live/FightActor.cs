@@ -188,12 +188,18 @@ public sealed partial class FightActor : ReceivePersistentActor
         _parent.Tell(new FightReady(_combatId));
     }
 
+    private Task<FightState?> LoadFightAsync()
+    {
+        var ct = _cts.Token;
+        return ActorWork.RunAsync(() => _svc.Combats.LoadFightAsync(_combatId, ct));
+    }
+
     private async Task LoadRowsAsync()
     {
         FightState? rows;
         try
         {
-            rows = await _svc.Combats.LoadFightAsync(_combatId, _cts.Token);
+            rows = await LoadFightAsync();
         }
         catch (Exception ex) when (!_cts.IsCancellationRequested)
         {
@@ -325,7 +331,8 @@ public sealed partial class FightActor : ReceivePersistentActor
         try
         {
             // The mailbox is held while this runs, so nothing became dirty meanwhile.
-            await _svc.Combats.SyncFightAsync(_state, _dirty.ToArray(), _cts.Token);
+            var (state, dirty, ct) = (_state, _dirty.ToArray(), _cts.Token);
+            await ActorWork.RunAsync(() => _svc.Combats.SyncFightAsync(state, dirty, ct));
             _dirty.Clear();
             _rowDirty = false;
             if (_tellAfterSync)
@@ -361,7 +368,7 @@ public sealed partial class FightActor : ReceivePersistentActor
         FightState? rows;
         try
         {
-            rows = await _svc.Combats.LoadFightAsync(_combatId, _cts.Token);
+            rows = await LoadFightAsync();
         }
         catch (Exception ex) when (!_cts.IsCancellationRequested)
         {
@@ -446,9 +453,12 @@ public sealed partial class FightActor : ReceivePersistentActor
 
         try
         {
-            using var scope = _svc.Scopes.CreateScope();
-            using var user = _svc.Session.RunAsUser(caller.UserId);
-            await add(scope.ServiceProvider.GetRequiredService<CombatService>());
+            await ActorWork.RunAsync(async () =>
+            {
+                using var scope = _svc.Scopes.CreateScope();
+                using var user = _svc.Session.RunAsUser(caller.UserId);
+                await add(scope.ServiceProvider.GetRequiredService<CombatService>());
+            });
         }
         catch (Exception ex) when (!_cts.IsCancellationRequested)
         {
@@ -504,7 +514,7 @@ public sealed partial class FightActor : ReceivePersistentActor
         {
             // A fight whose row is no longer Active was ended by an earlier try that failed after it: do not run the end
             // again (it would refuse every hero's HP), finish it.
-            if (await _svc.Combats.LoadFightAsync(_combatId, _cts.Token) is null)
+            if (await LoadFightAsync() is null)
             {
                 LogEndedEarlier(_log, _combatId);
             }
@@ -512,20 +522,23 @@ public sealed partial class FightActor : ReceivePersistentActor
             {
                 try
                 {
-                    using var scope = _svc.Scopes.CreateScope();
-                    using var user = _svc.Session.RunAsUser(m.Caller.UserId);
-                    notSaved = await scope.ServiceProvider.GetRequiredService<CombatService>()
-                        .EndCombatAsync(_combatId, _campaignId, m.Caller.UserId, m.ApprovedHp, m.Defeated);
+                    notSaved = await ActorWork.RunAsync(async () =>
+                    {
+                        using var scope = _svc.Scopes.CreateScope();
+                        using var user = _svc.Session.RunAsUser(m.Caller.UserId);
+                        return await scope.ServiceProvider.GetRequiredService<CombatService>()
+                            .EndCombatAsync(_combatId, _campaignId, m.Caller.UserId, m.ApprovedHp, m.Defeated);
+                    });
                 }
                 catch (Exception ex) when (!_cts.IsCancellationRequested)
                 {
                     // It may have gone through before it failed (the log entry comes last).
                     _endNotSaved = (ex as CombatLogFailedException)?.NotSaved;
-                    if (await _svc.Combats.LoadFightAsync(_combatId, _cts.Token) is not null) throw;
+                    if (await LoadFightAsync() is not null) throw;
                     notSaved = _endNotSaved ?? [];
                     LogEndLogMissing(_log, _combatId);
                 }
-                if (await _svc.Combats.LoadFightAsync(_combatId, _cts.Token) is not null)
+                if (await LoadFightAsync() is not null)
                     throw new InvalidOperationException("The fight is still running after it was ended.");
             }
         }

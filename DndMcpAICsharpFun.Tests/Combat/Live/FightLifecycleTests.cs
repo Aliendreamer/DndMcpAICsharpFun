@@ -61,6 +61,25 @@ public sealed class FightLifecycleTests(PostgresFixture pg) : IAsyncLifetime
         (await fight.DoAsync(FightHarness.Dm, new AdjustHp(goblin.Id, -1))).State!.Fighters.Single().CurrentHp.Should().Be(20);
     }
 
+    // An actor that stops never runs what its handler still had to do. The save must finish or roll back all the same: a
+    // transaction left open keeps its locks until the program ends.
+    [Fact]
+    public async Task Stopping_in_the_middle_of_a_save_leaves_no_transaction_open()
+    {
+        await using var fight = await FightHarness.StartAsync(pg, _campaign, FightHarness.Quick);
+        await fight.StartFightAsync();
+        var goblin = Named((await fight.AddFighterAsync("Goblin", 30)).State!, "Goblin");
+        fight.Probe.SlowNext(t => Updates(t, "Combats")); // the fighter is written by then, the fight's own row is not
+        await fight.DoAsync(FightHarness.Dm, new AdjustHp(goblin.Id, -9));
+        await fight.Probe.Entered.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+
+        await fight.StopActorsAsync();
+
+        await Wait.UntilAsync(async () => await fight.ExecuteScalarAsync(
+            "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND usename = 'dnd_app' AND xact_start IS NOT NULL") == 0,
+            "the interrupted save to close its transaction", TimeSpan.FromSeconds(5));
+    }
+
     [Fact]
     public async Task A_start_right_after_an_end_starts_the_new_fight()
     {

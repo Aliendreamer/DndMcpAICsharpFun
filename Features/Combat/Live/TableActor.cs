@@ -114,7 +114,7 @@ public sealed partial class TableActor : ReceiveActor
                 return;
             }
 
-            var active = await _svc.Combats.FindActiveIdAsync(message.CampaignId, CancellationToken.None);
+            var active = await FindActiveIdAsync();
             if (Expired(message)) return; // the look took longer than the sender waited
             if (active is null)
             {
@@ -133,7 +133,7 @@ public sealed partial class TableActor : ReceiveActor
 
     private async Task StartAsync(IExpiring start, FightCaller caller, IActorRef sender)
     {
-        var running = await _svc.Combats.FindActiveIdAsync(_campaignId, CancellationToken.None) is not null;
+        var running = await FindActiveIdAsync() is not null;
         if (Expired(start)) return; // nothing is written for a sender that gave up
         if (running)
         {
@@ -141,35 +141,36 @@ public sealed partial class TableActor : ReceiveActor
             return;
         }
 
-        FightRefusal refusal;
-        long started;
-        using (_svc.Session.RunAsUser(caller.UserId))
-        {
-            if (start is StartEncounter e)
-            {
-                using var scope = _svc.Scopes.CreateScope();
-                (refusal, started) = await scope.ServiceProvider.GetRequiredService<CombatService>()
-                    .StartEncounterAsync(_campaignId, caller.UserId, e.EncounterId, e.Edition, e.RollHp, e.Hidden);
-            }
-            else
-            {
-                var empty = (StartFight)start;
-                var id = await _svc.Combats.StartAsync(caller.UserId, _campaignId, empty.Name, empty.Edition);
-                refusal = id is null ? FightRefusal.NotAllowed : FightRefusal.None;
-                started = id ?? 0;
-            }
-        }
+        var (refusal, started) = await ActorWork.RunAsync(() => WriteStartAsync(start, caller));
         if (refusal != FightRefusal.None)
         {
             // Either someone else started one first, or the database does not let this user run fights here.
             if (refusal == FightRefusal.NotAllowed
-                && await _svc.Combats.FindActiveIdAsync(_campaignId, CancellationToken.None) is not null)
+                && await FindActiveIdAsync() is not null)
                 refusal = FightRefusal.AlreadyRunning;
             Reply(start, sender, refusal);
             return;
         }
         Spawn(started);
         _waiting.Add((new GetFight(_campaignId), sender));
+    }
+
+    private Task<long?> FindActiveIdAsync() =>
+        ActorWork.RunAsync(() => _svc.Combats.FindActiveIdAsync(_campaignId, CancellationToken.None));
+
+    private async Task<(FightRefusal Refusal, long CombatId)> WriteStartAsync(IExpiring start, FightCaller caller)
+    {
+        using var user = _svc.Session.RunAsUser(caller.UserId);
+        if (start is StartEncounter e)
+        {
+            using var scope = _svc.Scopes.CreateScope();
+            return await scope.ServiceProvider.GetRequiredService<CombatService>()
+                .StartEncounterAsync(_campaignId, caller.UserId, e.EncounterId, e.Edition, e.RollHp, e.Hidden);
+        }
+
+        var empty = (StartFight)start;
+        var id = await _svc.Combats.StartAsync(caller.UserId, _campaignId, empty.Name, empty.Edition);
+        return (id is null ? FightRefusal.NotAllowed : FightRefusal.None, id ?? 0);
     }
 
     /// <summary>Who asks for a new fight; null for any other message.</summary>

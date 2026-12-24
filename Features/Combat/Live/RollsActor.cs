@@ -50,7 +50,8 @@ public sealed partial class RollsActor : ReceiveActor
             }
 
             var result = _svc.Dice.Roll(message.Pool, message.Buffs);
-            var id = await _svc.Logs.AddTableRollAsync(_campaignId, message.Caller.UserId, result, message.Payload, message.Label);
+            var id = await ActorWork.RunAsync(() =>
+                _svc.Logs.AddTableRollAsync(_campaignId, message.Caller.UserId, result, message.Payload, message.Label));
 
             // Only a player's roll can be rerolled; their newer roll takes the place of the older one. A user who now
             // rolls as a DM has rolled again too, so the old allowance ends.
@@ -115,7 +116,7 @@ public sealed partial class RollsActor : ReceiveActor
 
             var result = _svc.Dice.Roll(again.Pool, again.Buffs);
             // No row changed: the DM deleted the entry meanwhile. Nothing to spend, nothing to announce.
-            if (!await _svc.Logs.UpdateTableRollAsync(message.EntryId, _campaignId, result, again.Payload))
+            if (!await ActorWork.RunAsync(() => _svc.Logs.UpdateTableRollAsync(message.EntryId, _campaignId, result, again.Payload)))
             {
                 sender.Tell(new RollReply(RollRefusal.NoReroll, null));
                 return;
