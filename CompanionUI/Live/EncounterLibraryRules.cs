@@ -62,6 +62,7 @@ public static class EncounterLibraryRules
     public const string FromDeleted = "from a deleted encounter";
     public const string RollHpText = "Roll HP";
     public const string HiddenText = "Hidden";
+    public const string NameSeenText = "Players see the encounter's name unless Hidden is ticked.";
 
     public static string UpdateText(string name) => $"Update “{name}”";
 

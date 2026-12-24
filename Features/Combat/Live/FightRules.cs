@@ -169,7 +169,8 @@ public static class FightRules
         var concentration = step.After == 0 && f.Concentration is null && !f.Conditions.Any(t => EndsConcentration(t.Condition))
             ? step.ConcentrationBefore
             : f.Concentration;
-        return Changed(f, f with { CurrentHp = hp, Concentration = concentration });
+        // A heal from 0 taken back leaves a fighter at 0, who concentrates on nothing.
+        return Changed(f, f with { CurrentHp = hp, Concentration = hp == 0 ? null : concentration });
     }
 
     private static (FightRefusal, FightChanged?) DecideSetMaxHp(FightState state, SetMaxHp c)

@@ -74,7 +74,8 @@ public sealed class EncounterDefeatedTests(PostgresFixture pg) : IAsyncLifetime
         result.Error.Should().BeNull();
         (await FightsAsync()).Should().AllSatisfy(f => f.Defeated.Should().BeFalse());
         (await ListAsync(campaign)).Single().Defeated.Should().BeFalse();
-        _live.Campaigns.Should().ContainSingle().Which.Part.Should().Be(CampaignPart.Encounters);
+        // Without an id: the message reaches players, who know nothing of encounters.
+        _live.Campaigns.Should().ContainSingle().Which.Should().Be((campaign, CampaignPart.Encounters, (long?)null));
     }
 
     [Theory]

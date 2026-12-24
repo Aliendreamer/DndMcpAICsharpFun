@@ -31,6 +31,7 @@
             <label class="start-enc-opt"><input type="checkbox" @bind="_rollHp" /> @EncounterLibraryRules.RollHpText</label>
             <label class="start-enc-opt"><input type="checkbox" @bind="_hidden" /> @EncounterLibraryRules.HiddenText</label>
         </div>
+        <small class="muted start-enc-hint">@EncounterLibraryRules.NameSeenText</small>
         <ul class="start-enc-list">
             @foreach (var item in _items)
             {

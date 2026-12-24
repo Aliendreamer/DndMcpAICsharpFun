@@ -55,6 +55,15 @@ public sealed class FightRulesTests
     }
 
     [Fact]
+    public void Undoing_a_heal_from_zero_ends_concentration()
+    {
+        var s = Run(S(F(1, max: 30, hp: 5) with { Concentration = "Bless" }), Dm, new UndoHp(new HpStep(1, 0, 5, null)));
+
+        Of(s, 1).CurrentHp.Should().Be(0);
+        Of(s, 1).Concentration.Should().BeNull();
+    }
+
+    [Fact]
     public void Undo_gives_back_a_concentration_the_hit_ended()
     {
         var hit = Run(Concentrating(10), Dm, new AdjustHp(1, -10));

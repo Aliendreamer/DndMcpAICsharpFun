@@ -341,7 +341,8 @@ public sealed class EncounterLibraryRepository(IDbContextFactory<AppDbContext> d
                     .ExecuteUpdateAsync(s => s.SetProperty(c => c.Defeated, false), ct);
                 return Change.Done(campaignEncounterId); // already "not used" is fine too
             },
-            id => changed > 0 ? [LiveSignal.Campaign(campaignId, CampaignPart.Encounters, id)] : [],
+            // Without an id: the message reaches players, who know nothing of encounters.
+            _ => changed > 0 ? [LiveSignal.Campaign(campaignId, CampaignPart.Encounters)] : [],
             ct);
         return CampaignCopy(result, error);
     }

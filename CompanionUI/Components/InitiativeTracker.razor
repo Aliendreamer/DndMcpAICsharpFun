@@ -379,6 +379,7 @@
 
     private Task ToggleMoreAsync(long combatantId)
     {
+        _pressed = combatantId;
         _moreFor = _moreFor == combatantId ? null : combatantId;
         return LeftFieldsAsync();
     }
@@ -467,8 +468,11 @@
         await InvokeAsync(StateHasChanged);
     }
 
-    private void ToggleConditionMenu(long combatantId) =>
+    private void ToggleConditionMenu(long combatantId)
+    {
+        _pressed = combatantId;
         _conditionMenuFor = _conditionMenuFor == combatantId ? null : combatantId;
+    }
 
     private static string RowClass(bool current, bool down, bool open) =>
         "combatant" + (current ? " current" : "") + (down ? " down" : "") + (open ? " c-open" : "");
@@ -518,7 +522,9 @@
         await GuardedAsync(async () =>
         {
             started = Apply(await Fights.StartEncounterAsync(CampaignId, UserId, encounter.Id, Edition, rollHp, hidden));
-            if (started) _notSaved = null;
+            if (!started) return;
+            _newName = "";
+            _notSaved = null;
         });
         await InvokeAsync(StateHasChanged);
         return started;
@@ -562,13 +568,16 @@
                 _hpAmount.Clear();
                 _pendingConc.Clear();
                 _dc.Clear();
+                _shownTurnId = null;
                 _shownCombatId = combat?.Id;
             }
             // A fighter that left closes; its field went with it.
             if (_pressed is { } pressed && combatants.All(x => x.Id != pressed)) _pressed = null;
             if (_typingIn is { } typed && combatants.All(x => x.Id != typed)) StopTyping();
-            var turn = CurrentTurnId();
-            if (turn != _shownTurnId && !_typingNumber && !_typingText) _scrollCurrent = true;
+            if (_undo is { } undo && combatants.All(x => x.Id != undo.Step.FighterId)) _undo = null;
+            // The tracked turn, not the row shown open: before the first turn an initiative typed moves the top of the order.
+            var turn = combat?.CurrentTurnCombatantId;
+            if (turn is not null && turn != _shownTurnId && !_typingNumber && !_typingText) _scrollCurrent = true;
             _shownTurnId = turn;
             if (FightTrackerRules.ClosesReview(_ending, _reviewCombatId, combat?.Id))
             {

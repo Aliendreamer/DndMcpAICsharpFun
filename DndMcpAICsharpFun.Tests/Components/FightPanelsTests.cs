@@ -829,24 +829,84 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         OpenName(cut).Should().StartWith(RealName);
     }
 
+    private int Scrolls() => _ctx.JSInterop.Invocations.Count(i => i.Identifier == "scrollCurrentFighter");
+
     [Fact]
     public async Task A_turn_changed_elsewhere_scrolls_to_the_new_current_fighter()
     {
         var (fight, campaign) = await FightAsync();
         using var user = fight.AsUser(OwnerId);
+        await fight.DoAsync(FightHarness.CoDm, new NextTurn());
         var cut = RenderTracker(fight, campaign, OwnerId);
         WaitForRows(cut, 2);
-        var scrolls = () => _ctx.JSInterop.Invocations.Count(i => i.Identifier == "scrollCurrentFighter");
-        cut.WaitForAssertion(() => scrolls().Should().BePositive(), TimeSpan.FromSeconds(10));
-        var before = scrolls();
+        cut.WaitForAssertion(() => Scrolls().Should().BePositive(), TimeSpan.FromSeconds(10));
+        var before = Scrolls();
 
         await cut.InvokeAsync(() => cut.Instance.ReloadFromLiveAsync());
-        scrolls().Should().Be(before, "the turn is the same");
+        Scrolls().Should().Be(before, "the turn is the same");
 
         await fight.DoAsync(FightHarness.CoDm, new NextTurn());
         await cut.InvokeAsync(() => cut.Instance.ReloadFromLiveAsync());
 
-        cut.WaitForAssertion(() => scrolls().Should().Be(before + 1), TimeSpan.FromSeconds(10));
+        cut.WaitForAssertion(() => Scrolls().Should().Be(before + 1), TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task Typing_initiative_before_the_first_turn_does_not_scroll_the_list()
+    {
+        var (fight, campaign) = await FightAsync();
+        using var user = fight.AsUser(OwnerId);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        WaitForRows(cut, 2);
+
+        cut.Do(() => TrackerRow(cut, HiddenName).QuerySelector("input.c-init")!.Change("30"));
+
+        cut.WaitForAssertion(
+            () => cut.Find("li.combatant .c-name").TextContent.Should().Contain(HiddenName), TimeSpan.FromSeconds(10));
+        await cut.InvokeAsync(() => { }); // whatever follows the last render has run
+        Scrolls().Should().Be(0);
+    }
+
+    [Fact]
+    public async Task A_new_fights_first_read_does_not_scroll()
+    {
+        var (fight, campaign) = await FightAsync();
+        using var user = fight.AsUser(OwnerId);
+        await fight.DoAsync(FightHarness.CoDm, new NextTurn());
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        WaitForRows(cut, 2);
+        cut.WaitForAssertion(() => Scrolls().Should().BePositive(), TimeSpan.FromSeconds(10));
+        var before = Scrolls();
+
+        (await fight.Service.EndAsync(campaign, OwnerId, new Dictionary<long, int>(), false)).Refusal.Should().Be(FightRefusal.None);
+        (await fight.StartFightAsync("Next")).Refusal.Should().Be(FightRefusal.None);
+        (await fight.AddFighterAsync("Wolf", 11)).Refusal.Should().Be(FightRefusal.None);
+        await cut.InvokeAsync(() => cut.Instance.ReloadFromLiveAsync());
+
+        WaitForRows(cut, 1);
+        await cut.InvokeAsync(() => { });
+        Scrolls().Should().Be(before);
+    }
+
+    [Theory]
+    [InlineData("button.c-more-btn")]
+    [InlineData("button.c-add-cond")]
+    public async Task Opening_a_menu_keeps_the_row_open_when_the_turn_moves_on(string button)
+    {
+        var (fight, campaign) = await FightAsync();
+        using var user = fight.AsUser(OwnerId);
+        await fight.DoAsync(FightHarness.CoDm, new NextTurn());
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        WaitForRows(cut, 2);
+        var open = OpenName(cut);
+        cut.Do(() => TrackerRow(cut, open).QuerySelector(button)!.Click());
+
+        await fight.DoAsync(FightHarness.CoDm, new NextTurn());
+        await cut.InvokeAsync(() => cut.Instance.ReloadFromLiveAsync());
+
+        cut.WaitForAssertion(
+            () => cut.Find("li.combatant.current .c-name").TextContent.Trim().Should().NotBe(open), TimeSpan.FromSeconds(10));
+        OpenName(cut).Should().Be(open);
     }
 
     // ---- undo ----
@@ -909,7 +969,42 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         cut.WaitForAssertion(() => cut.FindAll(".fight-undo").Should().BeEmpty(), TimeSpan.FromSeconds(10));
     }
 
+    [Fact]
+    public async Task The_undo_line_goes_when_its_fighter_left_the_fight()
+    {
+        var (fight, campaign) = await FightAsync();
+        using var user = fight.AsUser(OwnerId);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        WaitForRows(cut, 2);
+        Hit(cut, RealName, 5);
+        cut.WaitForAssertion(() => cut.Find(".fight-undo"), TimeSpan.FromSeconds(10));
+
+        await fight.DoAsync(FightHarness.CoDm, new RemoveFighter(await FighterIdAsync(fight, RealName)));
+        await cut.InvokeAsync(() => cut.Instance.ReloadFromLiveAsync());
+
+        WaitForRows(cut, 1);
+        cut.FindAll(".fight-undo").Should().BeEmpty();
+    }
+
     // ---- starting from an encounter, and ending it ----
+
+    [Fact]
+    public async Task A_typed_fight_name_is_gone_after_an_encounter_was_started()
+    {
+        var (fight, campaign, encounter) = await EncounterWorldAsync();
+        using var user = fight.AsUser(OwnerId);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        cut.WaitForAssertion(() => cut.Find(".fight-start-name"), TimeSpan.FromSeconds(10));
+        cut.Do(() => cut.Find(".fight-start-name").Input("Typed"));
+
+        (await StartEncounterAsync(cut, encounter)).Should().BeTrue();
+        WaitForRows(cut, 4);
+        (await fight.Service.EndAsync(campaign, OwnerId, new Dictionary<long, int>(), false)).Refusal.Should().Be(FightRefusal.None);
+        await cut.InvokeAsync(() => cut.Instance.ReloadFromLiveAsync());
+
+        cut.WaitForAssertion(
+            () => (cut.Find(".fight-start-name").GetAttribute("value") ?? "").Should().BeEmpty(), TimeSpan.FromSeconds(10));
+    }
 
     private async Task<(FightHarness Fight, long Campaign, CampaignEncounterView Encounter)> EncounterWorldAsync()
     {
