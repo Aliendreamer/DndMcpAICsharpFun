@@ -267,8 +267,8 @@ Items by Rarity book (22) is text only and badly read (columns merged, every chu
 Items"); the 5etools tables make it unnecessary for this.
 47. SHORT AND LONG REST (owner, 2026-12-23: "put on the roadmap short long rest we dont handle this"). OWNER 2026-12-23:
 build it BEFORE 1.0.0 (the release is postponed for it), as several specs ("multispec big change"), and cover how rests affect
-heroes. Of the four specs, `hero-current-state`, `hero-rests` and `hero-feature-uses` are built and archived (2026-12-24; counters
-only for the two Player's Handbooks); the Game table layout (`game-table-layout`) is built and archived too (2026-12-24), so `rests-at-the-table` waits only for its own go. What follows is what was found before the build. Every save of a hero adds a `HeroSnapshots` row, so spending a slot must not go through a snapshot.
+heroes. DONE 2026-12-24: all four specs, `hero-current-state`, `hero-rests`, `hero-feature-uses` (counters only for the two Player's
+Handbooks) and `rests-at-the-table`, are built and archived; the Game table layout (`game-table-layout`) too. What follows is what was found before the build. Every save of a hero adds a `HeroSnapshots` row, so spending a slot must not go through a snapshot.
 Use counts as data: 5etools `class/foundry.json` has them for at most a quarter of the PHB/XPHB features that name a rest
 (2014 classes: 1 of 27); class table columns give Rages, Ki/Focus, Sorcery Points, Channel Divinity. Found 2026-12-23, what exists: the hero sheet has
 `CurrentHitPoints` (changed by hand in the hero editor or by the HP review when a fight ends) and `UsedSpellSlots` (shown
