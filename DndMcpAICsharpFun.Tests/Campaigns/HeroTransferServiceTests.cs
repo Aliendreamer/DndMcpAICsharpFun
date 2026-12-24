@@ -68,6 +68,8 @@ public sealed class HeroTransferServiceTests(PostgresFixture pg) : IAsyncLifetim
             (row.CurrentHp, row.TempHp, row.UsedPactSlots, row.Exhaustion) = (7, 4, 1, 2);
             row.UsedSlots = [2, 1, 0, 0, 0, 0, 0, 0, 0];
             row.SpentHitDice = new Dictionary<int, int> { [6] = 2 };
+            row.UsedFeatures = new() { ["wizard.arcane-recovery"] = new(1) };
+            row.OwnCounters = [new OwnCounter("a1", "Moon Blessing", 2, new(), new(All: true), 1)];
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 

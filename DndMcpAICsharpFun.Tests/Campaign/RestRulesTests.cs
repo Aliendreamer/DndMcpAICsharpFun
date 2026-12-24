@@ -14,10 +14,10 @@ public sealed class RestRulesTests
     private const DndVersion Old = DndVersion.Edition2014;
     private const DndVersion New = DndVersion.Edition2024;
 
-    private static readonly IReadOnlyDictionary<string, int?> Dice = new Dictionary<string, int?>
+    private static readonly HeroBooks Dice = new(new Dictionary<string, int?>
     {
         ["Fighter"] = 10, ["Wizard"] = 6, ["Sorcerer"] = 6, ["Warlock"] = 8, ["Homebrew"] = null,
-    };
+    }, []);
 
     private static CharacterSheet Sheet(int maxHp = 44, int con = 14, int[]? slots = null, params (string Class, int Level)[] classes) => new()
     {

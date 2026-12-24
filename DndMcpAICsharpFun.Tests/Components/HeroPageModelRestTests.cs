@@ -31,7 +31,7 @@ internal static class RestData
     public static HeroNow Hero(
         int hp = 21, int exhaustion = 0, IReadOnlyList<HitDiceLeft>? dice = null,
         IReadOnlyList<string>? unknown = null) =>
-        new(hp, 44, 0, [], null, dice ?? [new HitDiceLeft(10, 4, 5)], unknown ?? [], exhaustion);
+        new(hp, 44, 0, [], null, dice ?? [new HitDiceLeft(10, 4, 5)], unknown ?? [], exhaustion, new([], []));
 
     public static HeroNowRead Read(HeroRestRead? rest = null, HeroNow? now = null, bool inFight = false) =>
         new(now ?? Hero(), inFight, CampaignId, false, rest ?? Rest());

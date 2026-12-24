@@ -98,7 +98,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(TimeProvider.System);
         _ctx.Services.AddSingleton(pg.Session);
         _ctx.Services.AddSingleton(new RestRepository(
-            db, PartyRestCardTests.Classes(), new CryptoRandomSource(), TimeProvider.System, _live));
+            db, PartyRestCardTests.Classes(), new FixedFeatureUses(), new CryptoRandomSource(), TimeProvider.System, _live));
         var maps = new MapRepository(db, TimeProvider.System, _live);
         _ctx.Services.AddSingleton(maps);
         var library = new MapLibraryRepository(db, TimeProvider.System, _live);

@@ -26,7 +26,7 @@ public sealed class HeroNowPanelTests : IAsyncDisposable
         new SlotsLeft(3, 1, 2),
         [new HitDiceLeft(10, 4, 5), new HitDiceLeft(6, 2, 2)],
         ["Homebrew"],
-        exhaustion);
+        exhaustion, new([], []));
 
     private async Task<(IRenderedComponent<HeroNowPanel> Cut, HeroPageModel Model)> RenderAsync(
         HeroNow? now = null, long reader = Owner, bool inFight = false, bool hpFromFight = false)

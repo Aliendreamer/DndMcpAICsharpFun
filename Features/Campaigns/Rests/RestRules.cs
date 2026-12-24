@@ -47,23 +47,22 @@ public static class RestRules
 
     /// <summary>How many spent Hit Dice a long rest gives back, all sizes together.</summary>
     public static int HitDiceBack(
-        CharacterSheet sheet, HeroState state, IReadOnlyDictionary<string, int?> hitDie, DndVersion edition)
+        CharacterSheet sheet, HeroState state, HeroBooks books, DndVersion edition)
     {
-        var spent = Spent(state, HeroStateRules.HitDicePools(sheet, hitDie).Dice).Values.Sum();
+        var spent = Spent(state, HeroStateRules.HitDicePools(sheet, books.HitDice).Dice).Values.Sum();
         // 2014 counts every level for the half, also those whose die is unknown.
         return edition == DndVersion.Edition2024 ? spent : Math.Min(spent, Math.Max(1, sheet.Level / 2));
     }
 
     public static RestOutcome Long(
-        CharacterSheet sheet, HeroState state, IReadOnlyDictionary<string, int?> hitDie, DndVersion edition,
-        LongRestOptions options)
+        CharacterSheet sheet, HeroState state, HeroBooks books, DndVersion edition, LongRestOptions options)
     {
-        var now = HeroStateRules.Read(sheet, state, hitDie);
+        var now = HeroStateRules.Read(sheet, state, books);
         var refusal = CanStart(RestKind.Long, now, edition);
         if (refusal != RestRefusal.None) return Refused(state, refusal);
 
-        var spent = Spent(state, HeroStateRules.HitDicePools(sheet, hitDie).Dice);
-        var back = HitDiceBack(sheet, state, hitDie, edition);
+        var spent = Spent(state, HeroStateRules.HitDicePools(sheet, books.HitDice).Dice);
+        var back = HitDiceBack(sheet, state, books, edition);
         var dice = options.HitDice ?? LargestFirst(spent, back);
         if (dice.Any(d => d.Value < 0 || d.Value > spent.GetValueOrDefault(d.Key)) || dice.Values.Sum() != back)
             return Refused(state, RestRefusal.WrongDice);
@@ -93,13 +92,12 @@ public static class RestRules
 
     /// <summary>Spends one die of an open short rest; <paramref name="face"/> is what the server rolled.</summary>
     public static (HeroState Next, RolledHitDie? Roll, RestRefusal Refusal) RollHitDie(
-        CharacterSheet sheet, HeroState state, IReadOnlyDictionary<string, int?> hitDie, DndVersion edition,
-        int size, int face)
+        CharacterSheet sheet, HeroState state, HeroBooks books, DndVersion edition, int size, int face)
     {
         (HeroState, RolledHitDie?, RestRefusal) No(RestRefusal why) => (HeroStateRules.Copy(state), null, why);
 
         if (state.ShortRest is not { } rest) return No(RestRefusal.NotOpen);
-        var now = HeroStateRules.Read(sheet, state, hitDie);
+        var now = HeroStateRules.Read(sheet, state, books);
         // A hero brought to 0 during the rest is held to the same rule as one starting it.
         var refusal = CanStart(RestKind.Short, now, edition);
         if (refusal != RestRefusal.None) return No(refusal);
@@ -124,10 +122,10 @@ public static class RestRules
 
     /// <summary>Closes an open short rest. The hit points came with the rolls; Pact Magic slots come now.</summary>
     public static RestOutcome FinishShort(
-        CharacterSheet sheet, HeroState state, IReadOnlyDictionary<string, int?> hitDie)
+        CharacterSheet sheet, HeroState state, HeroBooks books)
     {
         if (state.ShortRest is not { } rest) return Refused(state, RestRefusal.NotOpen);
-        var now = HeroStateRules.Read(sheet, state, hitDie);
+        var now = HeroStateRules.Read(sheet, state, books);
         if (now.Exhaustion >= HeroStateRules.MaxExhaustion) return Refused(state, RestRefusal.Dead);
 
         var next = HeroStateRules.Copy(state);

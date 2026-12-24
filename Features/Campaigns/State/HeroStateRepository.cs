@@ -1,8 +1,10 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Rests;
 using DndMcpAICsharpFun.Features.Campaigns.Writes;
+using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.LevelUp;
 using DndMcpAICsharpFun.Features.Live;
+using DndMcpAICsharpFun.Features.Resolution;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 
 using Microsoft.EntityFrameworkCore;
@@ -24,8 +26,8 @@ public sealed record HeroStepResult(HeroNow? Now, StepRefusal Refusal);
 /// rule checks the limit, so two presses at once both count and neither overwrites the other.
 /// </summary>
 public sealed class HeroStateRepository(
-    IDbContextFactory<AppDbContext> dbf, IClassDataSource classes, TimeProvider time, ILiveAnnouncer? live = null,
-    ILogger<HeroStateRepository>? logger = null)
+    IDbContextFactory<AppDbContext> dbf, IClassDataSource classes, IFeatureUseSource uses, IRandomSource random,
+    TimeProvider time, ILiveAnnouncer? live = null, ILogger<HeroStateRepository>? logger = null)
 {
     private readonly CampaignWriter _write = new(dbf, live);
 
@@ -43,21 +45,21 @@ public sealed class HeroStateRepository(
             inFight = await HeroStateAccess.InFightAsync(db, heroId, ct);
         }
 
-        var dice = await HeroStateAccess.HitDiceAsync(classes, logger, hero, ct);
-        return new HeroNowRead(HeroStateRules.Read(hero.Sheet, state, dice), inFight, hero.CampaignId,
-            Rest: RestReads.Of(hero, state, dice, inFight, new LongRestOptions()));
+        var books = await HeroStateAccess.BooksAsync(classes, uses, logger, hero, ct);
+        return new HeroNowRead(HeroStateRules.Read(hero.Sheet, state, books), inFight, hero.CampaignId,
+            Rest: RestReads.Of(hero, state, books, inFight, new LongRestOptions()));
     }
 
     /// <summary>Takes one step. A look-only session throws <c>LookOnlyException</c>.</summary>
     public async Task<HeroStepResult> StepAsync(long heroId, HeroStep step, CancellationToken ct)
     {
         // The books are asked before the row is locked, never while it is.
-        IReadOnlyDictionary<string, int?> dice;
+        HeroBooks books;
         await using (var db = await dbf.CreateDbContextAsync(ct))
         {
             var hero = await HeroStateAccess.HeroAsync(db, heroId, ct);
             if (hero is null) return new HeroStepResult(null, StepRefusal.NotAllowed);
-            dice = await HeroStateAccess.HitDiceAsync(classes, logger, hero, ct);
+            books = await HeroStateAccess.BooksAsync(classes, uses, logger, hero, ct);
         }
 
         var result = new HeroStepResult(null, StepRefusal.NotAllowed);
@@ -73,12 +75,15 @@ public sealed class HeroStateRepository(
 
                 if (step.ChangesHp && await HeroStateAccess.InFightAsync(db, heroId, ct))
                 {
-                    result = new HeroStepResult(HeroStateRules.Read(hero.Sheet, row, dice), StepRefusal.InFight);
+                    result = new HeroStepResult(HeroStateRules.Read(hero.Sheet, row, books), StepRefusal.InFight);
                     return Change.Nothing<long?>();
                 }
 
-                var (next, refusal) = HeroStateRules.Apply(hero.Sheet, row, step, dice);
-                result = new HeroStepResult(HeroStateRules.Read(hero.Sheet, next, dice), refusal);
+                var taken = step is HeroStep.StartWait wait
+                    ? wait with { Rests = Roll(FeatureUseRules.WaitDice(hero.Sheet, books.Uses, wait.Key)) }
+                    : step;
+                var (next, refusal) = HeroStateRules.Apply(hero.Sheet, row, taken, books);
+                result = new HeroStepResult(HeroStateRules.Read(hero.Sheet, next, books), refusal);
                 if (refusal != StepRefusal.None) return Change.Nothing<long?>();
 
                 return await HeroStateAccess.SaveAsync(db, row, next, time, ct)
@@ -92,4 +97,8 @@ public sealed class HeroStateRepository(
 
         return written is Refused or Conflict ? new HeroStepResult(null, StepRefusal.NotAllowed) : result;
     }
+
+    /// <summary>The long rests a wait lasts, rolled here; 0 for a wait without dice.</summary>
+    private int Roll((int Count, int Size)? dice) =>
+        dice is { } d ? Enumerable.Range(0, d.Count).Sum(_ => random.Next(1, d.Size + 1)) : 0;
 }

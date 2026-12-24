@@ -43,7 +43,7 @@ public sealed class PartyRestCardTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddLogging();
         _ctx.Services.AddSingleton(pg.Session);
         _ctx.Services.AddSingleton(new RestRepository(
-            _db, Classes(), new CryptoRandomSource(), TimeProvider.System, _live));
+            _db, Classes(), new FixedFeatureUses(), new CryptoRandomSource(), TimeProvider.System, _live));
     }
 
     public ValueTask DisposeAsync()

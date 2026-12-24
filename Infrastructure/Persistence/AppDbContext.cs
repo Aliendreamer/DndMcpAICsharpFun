@@ -239,6 +239,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.HasKey(s => s.HeroId);
             e.HasOne<Hero>().WithOne().HasForeignKey<HeroState>(s => s.HeroId).OnDelete(DeleteBehavior.Cascade);
             JsonColumn(e.Property(s => s.SpentHitDice), () => new Dictionary<int, int>());
+            JsonColumn(e.Property(s => s.UsedFeatures), () => new Dictionary<string, FeatureSpent>());
+            JsonColumn(e.Property(s => s.OwnCounters), () => new List<OwnCounter>());
             // Null stays a database null: the converter is not asked for one.
             JsonColumn(e.Property(s => s.ShortRest!), () => (OpenShortRest)null!);
             e.ToTable(t =>

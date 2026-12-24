@@ -46,6 +46,8 @@ public sealed class HeroJsonTests
     {
         CurrentHp = 7, TempHp = 5, UsedSlots = [2, 1, 0, 0, 0, 0, 0, 0, 0], UsedPactSlots = 1,
         SpentHitDice = new Dictionary<int, int> { [6] = 2 }, Exhaustion = 3,
+        UsedFeatures = new() { ["wizard.arcane-recovery"] = new(1), ["cleric.divine-intervention"] = new(1, 5) },
+        OwnCounters = [new OwnCounter("a1", "Moon Blessing", 2, new(), new(All: true), 1)],
     };
 
     [Fact]
@@ -109,12 +111,38 @@ public sealed class HeroJsonTests
     [InlineData("""{"spentHitDice":{"6":100}}""")]
     [InlineData("""{"exhaustion":7}""")]
     [InlineData("""{"exhaustion":-1}""")]
+    [InlineData("""{"usedFeatures":[]}""")]
+    [InlineData("""{"usedFeatures":{"a.b":null}}""")]
+    [InlineData("""{"usedFeatures":{"a.b":{"Used":-1}}}""")]
+    [InlineData("""{"usedFeatures":{"a.b":{"Used":10000}}}""")]
+    [InlineData("""{"usedFeatures":{"a.b":{"Used":1,"WaitRests":100}}}""")]
+    [InlineData("""{"usedFeatures":{"a.b":{"Used":1,"WaitRests":-1}}}""")]
+    [InlineData("""{"usedFeatures":{"a\u0000b":{"Used":1}}}""")]
+    [InlineData("""{"ownCounters":{}}""")]
+    [InlineData("""{"ownCounters":[null]}""")]
+    [InlineData("""{"ownCounters":[{"Id":"a","Name":"","Max":1,"ShortRest":{},"LongRest":{},"Used":0}]}""")]
+    [InlineData("""{"ownCounters":[{"Id":"","Name":"x","Max":1,"ShortRest":{},"LongRest":{},"Used":0}]}""")]
+    [InlineData("""{"ownCounters":[{"Id":"a","Name":"x","Max":0,"ShortRest":{},"LongRest":{},"Used":0}]}""")]
+    [InlineData("""{"ownCounters":[{"Id":"a","Name":"x","Max":100,"ShortRest":{},"LongRest":{},"Used":0}]}""")]
+    [InlineData("""{"ownCounters":[{"Id":"a","Name":"x","Max":1,"ShortRest":{},"LongRest":{},"Used":2}]}""")]
+    [InlineData("""{"ownCounters":[{"Id":"a","Name":"x","Max":1,"LongRest":{},"Used":0}]}""")]
+    [InlineData("""{"ownCounters":[{"Id":"a","Name":"x","Max":1,"ShortRest":{"Number":-1},"LongRest":{},"Used":0}]}""")]
+    [InlineData("""{"ownCounters":[{"Id":"a","Name":"x","Max":1,"ShortRest":{},"LongRest":{},"Used":0},{"Id":"a","Name":"y","Max":1,"ShortRest":{},"LongRest":{},"Used":0}]}""")]
     public void A_bad_state_is_refused_with_a_message(string state)
     {
         var read = Read(File(f => f["state"] = JsonNode.Parse(state)));
 
         read.Error.Should().Be(HeroJson.StateError);
         read.Sheet.Should().BeNull();
+    }
+
+    [Fact]
+    public void A_twenty_first_own_counter_is_refused()
+    {
+        var state = State();
+        state.OwnCounters = [.. Enumerable.Range(0, 21).Select(i => new OwnCounter($"{i}", "x", 1, new(), new(), 0))];
+
+        HeroJson.Read(HeroJson.Write("Aria", DndVersion.Edition2024, Good(), state)).Error.Should().Be(HeroJson.StateError);
     }
 
     [Fact]

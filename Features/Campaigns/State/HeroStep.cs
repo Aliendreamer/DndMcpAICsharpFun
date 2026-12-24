@@ -1,3 +1,5 @@
+using DndMcpAICsharpFun.Domain.Entities;
+
 namespace DndMcpAICsharpFun.Features.Campaigns.State;
 
 /// <summary>One change of a hero's state, such as "spend one level 3 slot".</summary>
@@ -29,9 +31,24 @@ public abstract record HeroStep
 
     public sealed record LowerExhaustion : HeroStep;
 
+    /// <summary><paramref name="Key"/> is a counter's key; of an own counter its id.</summary>
+    public sealed record SpendUse(string Key, int Amount = 1) : HeroStep;
+
+    public sealed record RestoreUse(string Key, int Amount = 1) : HeroStep;
+
+    /// <summary>The special use that empties the counter for a while. <paramref name="Rests"/> is what the server rolled
+    /// for a wait in long rests; what a caller puts there is replaced.</summary>
+    public sealed record StartWait(string Key, int Rests = 0) : HeroStep;
+
+    public sealed record AddOwnCounter(string Name, int Max, UsesBack ShortRest, UsesBack LongRest) : HeroStep;
+
+    public sealed record ChangeOwnCounter(string Id, string Name, int Max, UsesBack ShortRest, UsesBack LongRest) : HeroStep;
+
+    public sealed record RemoveOwnCounter(string Id) : HeroStep;
+
     /// <summary>A running fight holds the hit points, so these steps wait for its end.</summary>
     public bool ChangesHp => this is Damage or Heal or GainTempHp;
 }
 
 /// <summary>Why a step was not taken; <see cref="None"/> when it was.</summary>
-public enum StepRefusal { None, NothingLeft, AlreadyFull, InvalidAmount, InFight, NotAllowed }
+public enum StepRefusal { None, NothingLeft, AlreadyFull, InvalidAmount, InFight, NotAllowed, TooMany, BadName }

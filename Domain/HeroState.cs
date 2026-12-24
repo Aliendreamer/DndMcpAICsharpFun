@@ -22,6 +22,11 @@ public sealed class HeroState
 
     public int Exhaustion { get; set; }
 
+    /// <summary>Used counters of the books, by their key; one that is full has no entry.</summary>
+    public Dictionary<string, FeatureSpent> UsedFeatures { get; set; } = [];
+
+    public List<OwnCounter> OwnCounters { get; set; } = [];
+
     /// <summary>The open short rest; null when there is none.</summary>
     public OpenShortRest? ShortRest { get; set; }
 

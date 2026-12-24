@@ -28,6 +28,8 @@ public static class HeroNowPanelRules
         StepRefusal.InvalidAmount => InvalidAmountText,
         StepRefusal.InFight => InFightText,
         StepRefusal.NotAllowed => "You can't change this hero.",
+        StepRefusal.TooMany => $"At most {FeatureUseRules.MaxOwnCounters} own counters.",
+        StepRefusal.BadName => $"Give a name of 1 to {FeatureUseRules.MaxOwnName} characters.",
         _ => FailedText,
     };
 }

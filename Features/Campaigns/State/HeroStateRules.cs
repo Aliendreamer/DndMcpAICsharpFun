@@ -12,7 +12,7 @@ public sealed record HitDiceLeft(int Size, int Left, int Total);
 /// <summary>A hero as it is now: the sheet's limits with what the state says is used.</summary>
 public sealed record HeroNow(
     int CurrentHp, int MaxHp, int TempHp, IReadOnlyList<SlotsLeft> Slots, SlotsLeft? Pact,
-    IReadOnlyList<HitDiceLeft> HitDice, IReadOnlyList<string> ClassesWithoutHitDie, int Exhaustion);
+    IReadOnlyList<HitDiceLeft> HitDice, IReadOnlyList<string> ClassesWithoutHitDie, int Exhaustion, HeroFeatures Features);
 
 /// <summary>
 /// The rules of a hero's state, pure. Maximums come from the sheet and are never stored; a stored value above its
@@ -25,7 +25,7 @@ public static class HeroStateRules
     /// <summary>The largest damage, healing or temporary hit points of one step.</summary>
     public const int MaxAmount = 9999;
 
-    public static HeroNow Read(CharacterSheet sheet, HeroState state, IReadOnlyDictionary<string, int?> hitDieByClass)
+    public static HeroNow Read(CharacterSheet sheet, HeroState state, HeroBooks books)
     {
         var maxHp = Math.Max(0, sheet.MaxHitPoints);
         var pact = PactSlots(sheet);
@@ -37,7 +37,7 @@ public static class HeroStateRules
             if (total > 0) slots.Add(new SlotsLeft(level, Left(total, UsedAt(state, level)), total));
         }
 
-        var (dice, unknown) = HitDicePools(sheet, hitDieByClass);
+        var (dice, unknown) = HitDicePools(sheet, books.HitDice);
         return new HeroNow(
             Math.Clamp(state.CurrentHp, 0, maxHp),
             maxHp,
@@ -46,16 +46,17 @@ public static class HeroStateRules
             pact is { } p ? new SlotsLeft(p.SlotLevel, Left(p.SlotCount, state.UsedPactSlots), p.SlotCount) : null,
             dice.Select(d => new HitDiceLeft(d.Key, Left(d.Value, state.SpentHitDice.GetValueOrDefault(d.Key)), d.Value)).ToList(),
             unknown,
-            Math.Clamp(state.Exhaustion, 0, MaxExhaustion));
+            Math.Clamp(state.Exhaustion, 0, MaxExhaustion),
+            FeatureUseRules.Read(sheet, state, books.Uses));
     }
 
     /// <summary>The state after one step, or why it was not taken (then the state is as it was). Only the value the step
     /// touches is brought within its limit, so nothing else is lost while a maximum is lower.</summary>
     public static (HeroState Next, StepRefusal Refusal) Apply(
-        CharacterSheet sheet, HeroState state, HeroStep step, IReadOnlyDictionary<string, int?> hitDieByClass)
+        CharacterSheet sheet, HeroState state, HeroStep step, HeroBooks books)
     {
         var next = Copy(state);
-        var refusal = Change(sheet, next, step, hitDieByClass);
+        var refusal = Change(sheet, next, step, books);
         return (refusal == StepRefusal.None ? next : Copy(state), refusal);
     }
 
@@ -67,8 +68,7 @@ public static class HeroStateRules
         return oldMax <= 0 || (practice && current >= oldMax) ? max : Math.Clamp(current, 0, max);
     }
 
-    private static StepRefusal Change(
-        CharacterSheet sheet, HeroState next, HeroStep step, IReadOnlyDictionary<string, int?> hitDieByClass) => step switch
+    private static StepRefusal Change(CharacterSheet sheet, HeroState next, HeroStep step, HeroBooks books) => step switch
     {
         HeroStep.Damage d => Damage(sheet, next, d.Amount),
         HeroStep.Heal h => Heal(sheet, next, h.Amount),
@@ -77,10 +77,12 @@ public static class HeroStateRules
         HeroStep.RestoreSlot s => RestoreSlot(sheet, next, s.SlotLevel),
         HeroStep.SpendPactSlot => SpendPactSlot(sheet, next),
         HeroStep.RestorePactSlot => RestorePactSlot(sheet, next),
-        HeroStep.SpendHitDie d => SpendHitDie(sheet, next, d.Size, hitDieByClass),
-        HeroStep.RestoreHitDie d => RestoreHitDie(sheet, next, d.Size, hitDieByClass),
+        HeroStep.SpendHitDie d => SpendHitDie(sheet, next, d.Size, books.HitDice),
+        HeroStep.RestoreHitDie d => RestoreHitDie(sheet, next, d.Size, books.HitDice),
         HeroStep.RaiseExhaustion => RaiseExhaustion(next),
         HeroStep.LowerExhaustion => LowerExhaustion(next),
+        HeroStep.SpendUse or HeroStep.RestoreUse or HeroStep.StartWait or HeroStep.AddOwnCounter
+            or HeroStep.ChangeOwnCounter or HeroStep.RemoveOwnCounter => FeatureUseRules.Apply(sheet, next, step, books.Uses),
         _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Unknown step."),
     };
 
@@ -224,6 +226,7 @@ public static class HeroStateRules
             HeroId = s.HeroId, CurrentHp = s.CurrentHp, TempHp = s.TempHp, UsedSlots = slots,
             UsedPactSlots = s.UsedPactSlots, SpentHitDice = new Dictionary<int, int>(s.SpentHitDice),
             Exhaustion = s.Exhaustion, UpdatedAt = s.UpdatedAt,
+            UsedFeatures = new Dictionary<string, FeatureSpent>(s.UsedFeatures), OwnCounters = [.. s.OwnCounters],
             // Both are never changed in place, so they can be shared.
             ShortRest = s.ShortRest, LastLongRestAt = s.LastLongRestAt,
         };

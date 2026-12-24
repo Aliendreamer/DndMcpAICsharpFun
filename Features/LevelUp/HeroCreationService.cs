@@ -30,6 +30,9 @@ public sealed class HeroCreationService(
 {
     private static readonly string[] GrantKinds = ["Language", "Tool", "Skill", "Feat"];
 
+    /// <summary>How the description of a species trait or a background feature starts; such a feature is no feat.</summary>
+    internal const string SpeciesTraitMark = "Species trait", BackgroundFeatureMark = "Background feature";
+
     public async Task<CreateResult> CreateAsync(long userId, NewHeroInput input, CancellationToken ct)
     {
         var name = input.Name?.Trim() ?? "";
@@ -175,7 +178,7 @@ public sealed class HeroCreationService(
             AddNew(origin.Skills, p.Skills);
             foreach (var t in p.Traits)
                 if (!origin.Features.Any(f => string.Equals(f.Name, t, StringComparison.OrdinalIgnoreCase)))
-                    origin.Features.Add(new CharacterFeature { Name = t, Description = $"Species trait, {p.Name}" });
+                    origin.Features.Add(new CharacterFeature { Name = t, Description = $"{SpeciesTraitMark}, {p.Name}" });
         }
         if (bg is not null)
         {
@@ -183,7 +186,7 @@ public sealed class HeroCreationService(
             AddNew(origin.Tools, bg.Tools);
             AddNew(origin.Languages, bg.Languages);
             if (!string.IsNullOrWhiteSpace(bg.FeatureName))
-                origin.Features.Add(new CharacterFeature { Name = bg.FeatureName!, Description = $"Background feature, {bg.Name}" });
+                origin.Features.Add(new CharacterFeature { Name = bg.FeatureName!, Description = $"{BackgroundFeatureMark}, {bg.Name}" });
         }
 
         var open = parts.SelectMany(p => p.OpenGrants).Concat(bg?.OpenGrants ?? []).ToList();

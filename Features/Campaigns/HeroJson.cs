@@ -51,6 +51,8 @@ public static class HeroJson
     /// <summary>The die sizes a state may have spent.</summary>
     private static readonly int[] HitDieSizes = [4, 6, 8, 10, 12, 20];
 
+    private const int MaxUsedFeatures = 200, MaxKeyLength = 100;
+
     private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true };
 
     /// <summary>With a <paramref name="state"/>, the sheet in the file carries its current hit points (at most the maximum)
@@ -67,7 +69,9 @@ public static class HeroJson
             edition == DndVersion.Edition2024 ? McpEditionRules.Edition2024Text : McpEditionRules.Edition2014Text, sheet,
             state is null
                 ? null
-                : new StateFile(state.TempHp, state.UsedSlots, state.UsedPactSlots, state.SpentHitDice, state.Exhaustion));
+                : new StateFile(state.TempHp, state.UsedSlots, state.UsedPactSlots, state.SpentHitDice, state.Exhaustion,
+                    state.UsedFeatures.Count > 0 ? state.UsedFeatures : null,
+                    state.OwnCounters.Count > 0 ? state.OwnCounters : null));
         return JsonSerializer.Serialize(file, WriteOptions);
     }
 
@@ -87,7 +91,10 @@ public static class HeroJson
 
         var slots = file.UsedSlots ?? new int[HeroState.SlotLevels];
         var dice = file.SpentHitDice ?? [];
-        if (file.TempHp is < 0 or > HeroStateRules.MaxAmount
+        var used = file.UsedFeatures ?? [];
+        var own = file.OwnCounters ?? [];
+        if (HasNul(el) || !CountersOk(used, own)
+            || file.TempHp is < 0 or > HeroStateRules.MaxAmount
             || !SlotsOk(slots, 0)
             || file.UsedPactSlots is < 0 or > MaxSlots
             || dice.Any(d => !HitDieSizes.Contains(d.Key) || d.Value is < 0 or > MaxSlots)
@@ -98,9 +105,21 @@ public static class HeroJson
         {
             CurrentHp = WithinMaximum(sheet.CurrentHitPoints, sheet), TempHp = file.TempHp, UsedSlots = slots,
             UsedPactSlots = file.UsedPactSlots, SpentHitDice = dice, Exhaustion = file.Exhaustion,
+            UsedFeatures = used, OwnCounters = own,
         };
         return true;
     }
+
+    private static bool CountersOk(Dictionary<string, FeatureSpent> used, List<OwnCounter> own) =>
+        used.Count <= MaxUsedFeatures
+        && used.All(u => u.Key.Length is > 0 and <= MaxKeyLength && u.Value is not null
+                         && u.Value.Used is >= 0 and <= HeroStateRules.MaxAmount
+                         && u.Value.WaitRests is >= 0 and <= MaxSlots)
+        && own.Count <= FeatureUseRules.MaxOwnCounters
+        && own.All(c => c is { Id.Length: > 0 and <= MaxKeyLength, Name: not null, ShortRest: not null, LongRest: not null }
+                        && FeatureUseRules.CheckOwn(c.Name, c.Max, c.ShortRest, c.LongRest) == StepRefusal.None
+                        && c.Used >= 0 && c.Used <= c.Max)
+        && own.Select(c => c.Id).Distinct().Count() == own.Count;
 
     public static HeroImport Read(string json)
     {
@@ -247,5 +266,9 @@ public static class HeroJson
         [property: JsonPropertyName("usedSlots")] int[]? UsedSlots,
         [property: JsonPropertyName("usedPactSlots")] int UsedPactSlots,
         [property: JsonPropertyName("spentHitDice")] Dictionary<int, int>? SpentHitDice,
-        [property: JsonPropertyName("exhaustion")] int Exhaustion);
+        [property: JsonPropertyName("exhaustion")] int Exhaustion,
+        [property: JsonPropertyName("usedFeatures"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        Dictionary<string, FeatureSpent>? UsedFeatures,
+        [property: JsonPropertyName("ownCounters"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        List<OwnCounter>? OwnCounters);
 }

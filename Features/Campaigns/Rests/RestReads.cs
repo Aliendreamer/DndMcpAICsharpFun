@@ -11,20 +11,20 @@ public sealed record HeroRestRead(
 internal static class RestReads
 {
     public static HeroRestRead Of(
-        HeroInfo hero, HeroState state, IReadOnlyDictionary<string, int?> dice, bool inFight, LongRestOptions options)
+        HeroInfo hero, HeroState state, HeroBooks books, bool inFight, LongRestOptions options)
     {
-        var longRest = RestRules.Long(hero.Sheet, state, dice, hero.Edition, options);
+        var longRest = RestRules.Long(hero.Sheet, state, books, hero.Edition, options);
         // What finishing would give, also before a rest is started.
         var open = HeroStateRules.Copy(state);
         open.ShortRest ??= new OpenShortRest(default, [], null);
-        var shortRest = RestRules.FinishShort(hero.Sheet, open, dice);
+        var shortRest = RestRules.FinishShort(hero.Sheet, open, books);
         var shortRefusal = state.ShortRest is null
-            ? RestRules.CanStart(RestKind.Short, HeroStateRules.Read(hero.Sheet, state, dice), hero.Edition)
+            ? RestRules.CanStart(RestKind.Short, HeroStateRules.Read(hero.Sheet, state, books), hero.Edition)
             : shortRest.Refusal;
 
         return new HeroRestRead(
             state.ShortRest, state.LastLongRestAt, state.UpdatedAt,
-            RestRules.HitDiceBack(hero.Sheet, state, dice, hero.Edition), hero.Edition,
+            RestRules.HitDiceBack(hero.Sheet, state, books, hero.Edition), hero.Edition,
             longRest.Gains, shortRest.Gains,
             inFight ? RestRefusal.InFight : longRest.Refusal,
             inFight ? RestRefusal.InFight : shortRefusal);

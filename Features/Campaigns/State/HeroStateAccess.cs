@@ -1,5 +1,6 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.LevelUp;
+using DndMcpAICsharpFun.Features.Resolution;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 
 using Microsoft.EntityFrameworkCore;
@@ -58,6 +59,8 @@ internal static partial class HeroStateAccess
         row.UsedPactSlots = next.UsedPactSlots;
         row.SpentHitDice = next.SpentHitDice;
         row.Exhaustion = next.Exhaustion;
+        row.UsedFeatures = next.UsedFeatures;
+        row.OwnCounters = next.OwnCounters;
         row.ShortRest = next.ShortRest;
         row.LastLongRestAt = next.LastLongRestAt;
         db.ChangeTracker.DetectChanges();
@@ -68,8 +71,13 @@ internal static partial class HeroStateAccess
         return true;
     }
 
+    /// <summary>The Hit Dice and the use counts that hold for the hero.</summary>
+    public static async Task<HeroBooks> BooksAsync(
+        IClassDataSource classes, IFeatureUseSource uses, ILogger? logger, HeroInfo hero, CancellationToken ct) =>
+        new(await HitDiceAsync(classes, logger, hero, ct), await uses.ListAsync(hero.Edition, ct));
+
     /// <summary>The Hit Die of each of the hero's classes, from the class entry; null where the books give none.</summary>
-    public static async Task<IReadOnlyDictionary<string, int?>> HitDiceAsync(
+    private static async Task<IReadOnlyDictionary<string, int?>> HitDiceAsync(
         IClassDataSource classes, ILogger? logger, HeroInfo hero, CancellationToken ct)
     {
         var dice = new Dictionary<string, int?>(StringComparer.OrdinalIgnoreCase);

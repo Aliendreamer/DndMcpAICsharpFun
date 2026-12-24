@@ -682,12 +682,10 @@ public sealed partial class LevelUpEngine(
         foreach (var feat in feats) extra += await Bonus(Domain.Entities.EntityType.Feat, feat, w.Level, w.Level);
         if (w.Origin is { } origin && !string.IsNullOrWhiteSpace(origin.Species))
         {
-            // The species as the creator writes it: "Dwarf" or "Dwarf (Hill Dwarf)" (species and subrace).
-            var open = origin.Species.IndexOf(" (", StringComparison.Ordinal);
-            var species = open < 0 ? origin.Species : origin.Species[..open];
+            var (species, subrace) = SpeciesText.Split(origin.Species);
             extra += await Bonus(Domain.Entities.EntityType.Race, species, total, total);
-            if (open >= 0 && origin.Species.EndsWith(')'))
-                extra += await Bonus(Domain.Entities.EntityType.Subrace, origin.Species[(open + 2)..^1], total, total);
+            if (subrace is not null)
+                extra += await Bonus(Domain.Entities.EntityType.Subrace, subrace, total, total);
         }
         foreach (var cl in w.Classes) extra += await Bonus(Domain.Entities.EntityType.Subclass, cl.Subclass, Math.Max(0, HistoryLevels(cl)), total);
         return extra;

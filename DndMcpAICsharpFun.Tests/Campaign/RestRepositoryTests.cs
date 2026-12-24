@@ -57,9 +57,9 @@ public sealed class RestRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         return source;
     }
 
-    private RestRepository Rests() => new(new TestDb(pg), Classes(), _faces, _w.Clock, Live);
+    private RestRepository Rests() => new(new TestDb(pg), Classes(), new FixedFeatureUses(), _faces, _w.Clock, Live);
 
-    private HeroStateRepository States() => new(new TestDb(pg), Classes(), _w.Clock, Live);
+    private HeroStateRepository States() => new(new TestDb(pg), Classes(), new FixedFeatureUses(), _faces, _w.Clock, Live);
 
     private CombatRepository Combats() => new(new TestDb(pg), _w.Clock, pg.Gate, Live, pg.Session);
 
@@ -381,7 +381,7 @@ public sealed class RestRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         var down = Substitute.For<IClassDataSource>();
         down.GetClassAsync(Arg.Any<string>(), Arg.Any<DndVersion>(), Arg.Any<CancellationToken>())
             .Returns<ClassData?>(_ => throw new InvalidOperationException("down"));
-        var rests = new RestRepository(new TestDb(pg), down, _faces, _w.Clock, Live);
+        var rests = new RestRepository(new TestDb(pg), down, new FixedFeatureUses(), _faces, _w.Clock, Live);
 
         var result = await rests.LongAsync(
             hero, new LongRestOptions(HitDice: read.LongPreview.HitDice), read.StateStamp, Ct);
@@ -724,7 +724,7 @@ public sealed class RestRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         }
 
         var none = Substitute.For<IClassDataSource>();
-        var rests = new RestRepository(new TestDb(pg), none, _faces, _w.Clock, Live);
+        var rests = new RestRepository(new TestDb(pg), none, new FixedFeatureUses(), _faces, _w.Clock, Live);
         using var _ = As(OwnerId);
 
         var result = await rests.PartyLongAsync(c, await SeenAsync(alda, bren), Ct);
@@ -742,7 +742,7 @@ public sealed class RestRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         var alda = await HeroAsync(c, sheet: Warlock());
         using var _ = As(OwnerId);
         var probe = new CommandProbe();
-        var rests = new RestRepository(new ProbeDb(pg, probe), Classes(), _faces, _w.Clock, Live);
+        var rests = new RestRepository(new ProbeDb(pg, probe), Classes(), new FixedFeatureUses(), _faces, _w.Clock, Live);
         (await rests.PartyReadAsync(c, Ct)).Should().ContainSingle();
         var forOne = probe.Count;
 

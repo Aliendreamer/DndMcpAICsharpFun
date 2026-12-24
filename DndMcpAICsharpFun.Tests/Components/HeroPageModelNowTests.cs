@@ -346,5 +346,5 @@ public sealed class HeroPageModelNowTests
     }
 
     internal static HeroNowRead Now(int hp = 20, bool inFight = false, long? campaign = CampaignId) =>
-        new(new HeroNow(hp, 44, 0, [], null, [], [], 0), inFight, campaign);
+        new(new HeroNow(hp, 44, 0, [], null, [], [], 0, new([], [])), inFight, campaign);
 }

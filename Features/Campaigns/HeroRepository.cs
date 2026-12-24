@@ -154,6 +154,8 @@ public sealed class HeroRepository(
                 row.UsedPactSlots = state.UsedPactSlots;
                 row.SpentHitDice = state.SpentHitDice;
                 row.Exhaustion = state.Exhaustion;
+                row.UsedFeatures = state.UsedFeatures;
+                row.OwnCounters = state.OwnCounters;
                 await db.SaveChangesAsync();
             }
             await tx.CommitAsync();
@@ -317,12 +319,17 @@ public sealed class HeroRepository(
             join c in db.Campaigns.AsNoTracking() on h.CampaignId equals c.Id into cs
             from c in cs.DefaultIfEmpty()
             where s.Id == snapshotId && h.UserId == userId
-            select new { s.Sheet, h.BuildId, CampaignEdition = (DndVersion?)c.Edition, h.PracticeEdition }).FirstOrDefaultAsync();
+            select new { s.HeroId, s.Sheet, h.BuildId, CampaignEdition = (DndVersion?)c.Edition, h.PracticeEdition })
+            .FirstOrDefaultAsync();
         if (source is null) return new(null, HeroCopyRefusal.NotFound);
         var target = await access.ForAsync(campaignId, userId);
         if (target is not { CanUseInChat: true }) return new(null, HeroCopyRefusal.NotFound);
         if (target.IsFrozen) return new(null, HeroCopyRefusal.Frozen);
         if (target.Edition != (source.CampaignEdition ?? source.PracticeEdition)) return new(null, HeroCopyRefusal.EditionMismatch);
+
+        // The player's own counters go with the hero, full.
+        var own = (await db.HeroStates.AsNoTracking().FirstOrDefaultAsync(s => s.HeroId == source.HeroId))?.OwnCounters
+            .Select(c => c with { Used = 0 }).ToList() ?? [];
 
         // The state row is made from the first version, which has to say "full".
         var sheet = source.Sheet;
@@ -336,6 +343,13 @@ public sealed class HeroRepository(
                 await write.SaveChangesAsync(); // the version needs the hero's id
                 write.HeroSnapshots.Add(new HeroSnapshot(0, copy.Id, 0, CopiedLabel, sheet.Level, now, sheet));
                 await write.SaveChangesAsync();
+                if (own.Count > 0)
+                {
+                    var state = await write.HeroStates.AsTracking().SingleAsync(s => s.HeroId == copy.Id);
+                    state.OwnCounters = own;
+                    await write.SaveChangesAsync();
+                }
+
                 return Change.Done(copy.Id);
             },
             heroId => PartySignals(campaignId, heroId),
