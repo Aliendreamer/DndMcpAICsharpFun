@@ -37,7 +37,7 @@
   delete confirm, live reload does not wipe the form).
 - [x] 4.2 Notes tab without the "Visible to" select; hidden for a Viewer. Verify: bUnit tests (no select, viewer has
   no tab, a player sees only their own note).
-- [ ] 4.3 Rebuild the app, open a campaign as the owner: add, edit and delete a History entry, write a note; check
+- [x] 4.3 Rebuild the app, open a campaign as the owner: add, edit and delete a History entry, write a note; check
   the page fits one screen. Verify: app healthy, screenshots or the owner's look.
 
 ## 5. Docs

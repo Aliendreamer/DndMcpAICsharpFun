@@ -23,6 +23,10 @@ The system SHALL persist free-form notes (title + content) associated with a cam
 - **WHEN** a Viewer opens the campaign page
 - **THEN** there is no Notes tab, and a note insert as that Viewer on the app's database role is refused
 
+#### Scenario: A note says when it was written
+- **WHEN** the writer opens the Notes tab after editing an older note
+- **THEN** each note shows the date and time it was written, in the reader's time zone, and the edited one also when it was last edited; the form for a new note is above the list
+
 #### Scenario: Old shared notes become private
 - **WHEN** the change is deployed over notes that were shared with DMs or Everyone
 - **THEN** every such note still exists and is listed only to its writer

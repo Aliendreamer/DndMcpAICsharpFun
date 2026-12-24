@@ -21,10 +21,11 @@ campaign. A member MAY leave; the Owner SHALL NOT leave.
 
 ### Requirement: Roles decide what a member sees and changes
 
-The app and the database SHALL apply the permission matrix in design.md: Co-DM sees everything and changes party,
-notes, Bastion turns and the table but not settings or members; a Player sees the party and shared notes and changes
-only their own hero, Bastion, notes and dice rolls; a Viewer only reads. The database SHALL enforce the same rules with
-row-level security, so a query bug cannot return another user's rows.
+The app and the database SHALL apply the permission matrix in design.md: Co-DM sees everything except other members'
+notes and changes party, the History, Bastion turns, the table and their own notes but not settings or members; a Player
+sees the party and the History and changes only their own hero, Bastion, notes and dice rolls; a Viewer only reads the
+party, heroes, Bastions and the History and has no notes. Notes are private to their writer for every role. The
+database SHALL enforce the same rules with row-level security, so a query bug cannot return another user's rows.
 
 #### Scenario: A player cannot change another player's hero
 - **WHEN** a Player tries to save a change to another member's hero, through a page, chat, MCP or a direct query
@@ -37,7 +38,7 @@ row-level security, so a query bug cannot return another user's rows.
 ### Requirement: Public campaigns can be watched by anyone signed in
 
 A campaign SHALL be private by default. When the Owner makes it public, every signed-in user SHALL be able to find it in
-their Campaigns list, after their own campaigns, and read its party, heroes, Bastions and Everyone notes, but not its members or other notes.
+their Campaigns list, after their own campaigns, and read its party, heroes, Bastions and History, but not its members or any notes.
 Players SHALL be warned before accepting an invite to a public campaign and SHALL see a notice when a campaign they are
 in becomes public.
 
@@ -48,21 +49,11 @@ in becomes public.
 
 #### Scenario: A stranger opens a public campaign
 - **WHEN** a signed-in user who is not a member opens a public campaign
-- **THEN** they see it read-only and see no member list, DMs notes or Private notes
+- **THEN** they see it read-only with its History, and see no member list and no notes
 
 #### Scenario: A private campaign stays hidden
 - **WHEN** a non-member opens a private campaign's address
 - **THEN** it is shown as not found
-
-### Requirement: Notes have a visibility
-
-Each note SHALL be Private (author only), DMs (author, Owner and Co-DM) or Everyone. Anyone MAY set any visibility on
-their own notes. The default SHALL be DMs for Owner and Co-DM and Private for a Player. The Owner SHALL NOT see a
-Co-DM's Private notes.
-
-#### Scenario: A player's private note
-- **WHEN** a Player writes a Private note
-- **THEN** only that player sees it, not the Owner or Co-DM
 
 ### Requirement: Players bring their own heroes and Bastions
 
