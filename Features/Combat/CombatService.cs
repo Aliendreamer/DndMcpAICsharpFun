@@ -125,7 +125,8 @@ public sealed partial class CombatService(
     /// <summary>
     /// Ends a combat: for each player combatant linked to a hero, sets the hero's current hit points (no new
     /// version of the sheet) to the DM-approved value
-    /// (falling back to the combatant's tracked HP if not in the map); then marks the combat ended and
+    /// (falling back to the combatant's tracked HP if not in the map) and the temporary hit points the fighter has
+    /// left; then marks the combat ended and
     /// drops a Combat breadcrumb in the campaign log. Callers invoke this only after the DM approves
     /// the end-combat review — nothing here re-prompts; the approval gate lives in the UI.
     /// The Owner and Co-DM set the HP of every hero in the fight, other players' heroes too. Returns the names of
@@ -149,7 +150,7 @@ public sealed partial class CombatService(
             if (hero.LatestSnapshot is null) continue;
 
             var approvedHp = approvedHpByCombatantId.TryGetValue(c.Id, out var hp) ? hp : c.CurrentHp;
-            if (!await heroes.SaveFightHpAsync(c.Id, approvedHp))
+            if (!await heroes.SaveFightHpAsync(c.Id, approvedHp, c.TempHp))
             {
                 // The hero left the fight or the campaign meanwhile: say so instead of skipping it silently.
                 notSaved.Add(hero.Name);

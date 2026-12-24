@@ -485,7 +485,7 @@ public sealed class FightRulesTests
     public void Player_may_send_only_initiative_hp_and_end_turn()
     {
         var s = S(1, 1, false, F(1, heroId: 5, owner: MiraUser, player: true, max: 20, hp: 20));
-        var allowed = new FightCommand[] { new SetInitiative(1, 5), new AdjustHp(1, -1), new EndMyTurn(1, 1) };
+        var allowed = new FightCommand[] { new SetInitiative(1, 5), new AdjustHp(1, -1), new GainTempHp(1, 5), new EndMyTurn(1, 1) };
         foreach (var command in AllCommands(1).Where(c => !allowed.Any(a => a.GetType() == c.GetType())))
             Refused(s, Mira, command, FightRefusal.NotAllowed);
         foreach (var command in allowed)
@@ -630,5 +630,6 @@ public sealed class FightRulesTests
         new SetInitiative(id, 5), new AdjustHp(id, -1), new SetMaxHp(id, 10), new ToggleCondition(id, Condition.Prone),
         new SetConditionRounds(id, Condition.Prone, 2), new RemoveFighter(id), new MoveFighter(id, true), new NextTurn(),
         new EndMyTurn(id, 1), new SetPlayerName(id, "x"), new SetHidden(id, true), new SetShowAll(true),
+        new GainTempHp(id, 5),
     ];
 }

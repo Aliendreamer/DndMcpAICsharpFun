@@ -128,6 +128,7 @@ public static class FightTrackerRules
     public const string EndText = "End fight";
     public const string HitText = "Hit";
     public const string HealText = "Heal";
+    public const string TempHpText = "Temporary HP";
     public const string UndoButtonText = "Undo";
     public const string DefeatedText = "Encounter defeated";
     public const string StartEmptyText = "Start an empty fight";
@@ -196,9 +197,17 @@ public static class FightTrackerRules
     /// <summary>Every fighter that is no player is down (or gone): how "Encounter defeated" starts.</summary>
     public static bool LooksDefeated(IEnumerable<Combatant> fighters) => fighters.Where(f => !f.IsPlayer).All(IsDown);
 
-    /// <summary>The line above Undo.</summary>
-    public static string UndoText(string name, int delta, int after) =>
-        $"{name}: {(delta < 0 ? HitText : HealText)} {Math.Abs((long)delta)}, now {after} HP";
+    /// <summary>The line above Undo. A hit that found temporary hit points also says how many are left.</summary>
+    public static string UndoText(string name, int delta, int after, int tempBefore = 0, int tempAfter = 0) =>
+        $"{name}: {(delta < 0 ? HitText : HealText)} {Math.Abs((long)delta)}, now {after} HP"
+        + (delta < 0 && tempBefore > 0 ? $", {tempAfter} temporary" : "");
+
+    /// <summary>Beside a fighter's hit points while it has temporary ones.</summary>
+    public static string TempText(int temp) => $"+{temp} temp";
+
+    /// <summary>What a fighter has now, in the end review.</summary>
+    public static string NowText(Combatant fighter) =>
+        fighter.TempHp > 0 ? $"now {fighter.CurrentHp}, {fighter.TempHp} temporary" : $"now {fighter.CurrentHp}";
 
     /// <summary>What a screen reader says for a fighter's line: the name first, then what the line shows.</summary>
     public static string LineLabel(Combatant fighter)
@@ -208,6 +217,7 @@ public static class FightTrackerRules
         parts.AddRange(fighter.Conditions.Select(PlayerFightPanelRules.ConditionText));
         if (fighter.Concentration is not null) parts.Add("concentrating");
         parts.Add(fighter.MaxHp > 0 ? $"{fighter.CurrentHp} of {fighter.MaxHp} HP" : $"{fighter.CurrentHp} HP");
+        if (fighter.TempHp > 0) parts.Add($"{fighter.TempHp} temporary HP");
         return string.Join(", ", parts);
     }
 
@@ -232,7 +242,7 @@ public sealed class FightEndReview
 {
     private readonly Dictionary<long, int> _approved = new();
     // The HP each player had when the review opened (or was last refreshed), and the numbers the DM typed themselves.
-    private readonly Dictionary<long, int> _opened = new();
+    private readonly Dictionary<long, (int Hp, int Temp)> _opened = new();
     private readonly HashSet<long> _typed = new();
 
     public IReadOnlyDictionary<long, int> Approved => _approved;
@@ -266,7 +276,7 @@ public sealed class FightEndReview
         foreach (var c in fighters.Where(c => c is { IsPlayer: true, HeroId: not null }))
         {
             _approved[c.Id] = c.CurrentHp;
-            _opened[c.Id] = c.CurrentHp;
+            _opened[c.Id] = (c.CurrentHp, c.TempHp);
         }
     }
 
@@ -279,7 +289,7 @@ public sealed class FightEndReview
     {
         var players = now.Where(c => c is { IsPlayer: true, HeroId: not null }).ToList();
         return players.Count != _opened.Count
-            || players.Any(c => !_opened.TryGetValue(c.Id, out var hp) || hp != c.CurrentHp);
+            || players.Any(c => !_opened.TryGetValue(c.Id, out var seen) || seen != (c.CurrentHp, c.TempHp));
     }
 
     /// <summary>
@@ -297,7 +307,7 @@ public sealed class FightEndReview
         _opened.Clear();
         foreach (var c in players)
         {
-            _opened[c.Id] = c.CurrentHp;
+            _opened[c.Id] = (c.CurrentHp, c.TempHp);
             if (!_typed.Contains(c.Id)) _approved[c.Id] = c.CurrentHp;
         }
     }

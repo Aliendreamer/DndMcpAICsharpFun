@@ -92,14 +92,13 @@
                                 }
                             </span>
                             <span class="hp-bar" aria-hidden="true"><span style="width:@(HpPercent(c))%;background:@(HpColor(c))"></span></span>
-                            @if (c.MaxHp > 0)
-                            {
-                                <span class="c-hp-text">@c.CurrentHp <small>/ @c.MaxHp HP</small></span>
-                            }
-                            else
-                            {
-                                <span class="c-hp-text">@c.CurrentHp <small>HP</small></span>
-                            }
+                            <span class="c-hp-text">
+                                @c.CurrentHp <small>@(c.MaxHp > 0 ? $"/ {c.MaxHp} HP" : "HP")</small>
+                                @if (c.TempHp > 0)
+                                {
+                                    <small class="c-temp">@FightTrackerRules.TempText(c.TempHp)</small>
+                                }
+                            </span>
                         </button>
                     </div>
 
@@ -192,6 +191,12 @@
                                                @oninput="() => BeginTypingText(combatant.Id)" @onblur="EndTypingAsync"
                                                @onchange="e => SetPlayerNameAsync(combatant, e.Value?.ToString())" />
                                     </label>
+                                    @if (c.HeroId is not null)
+                                    {
+                                        <button type="button" class="btn c-more-action c-temp-btn" disabled="@_act.Busy"
+                                                aria-label="@FightTrackerRules.TempHpText for @(c.Name)"
+                                                @onclick="() => GainTempHpAsync(combatant)">@FightTrackerRules.TempHpText</button>
+                                    }
                                     <button type="button" class="btn c-more-action" @onclick="() => SetHiddenAsync(combatant, !combatant.Hidden)">@(c.Hidden ? "Show to players" : "Hide from players")</button>
                                     @if (canUp)
                                     {
@@ -239,7 +244,7 @@
                             var reviewed = c;
                             <div class="hp-review-row" @key="c.Id">
                                 <span class="hp-review-name">@c.Name</span>
-                                <span class="muted">now @c.CurrentHp</span>
+                                <span class="muted">@FightTrackerRules.NowText(c)</span>
                                 <span class="num-field"><input type="number" class="hp-review-input" aria-label="Approved HP for @(c.Name)"
                                        value="@_review.HpFor(c)" @onchange="e => SetApprovedHp(reviewed, e.Value?.ToString())" /><NumberArrows /></span>
                             </div>
@@ -682,11 +687,26 @@
             var adjusted = await Fights.AdjustHpAsync(CampaignId, UserId, c.Id, delta);
             // A step that changed nothing leaves nothing to take back; a refusal keeps the last one.
             if (Apply(adjusted.Refusal))
-                _undo = adjusted.Step is { } step ? (step, FightTrackerRules.UndoText(c.Name, delta, step.After)) : null;
+                _undo = adjusted.Step is { } step
+                    ? (step, FightTrackerRules.UndoText(c.Name, delta, step.After, step.TempBefore, step.TempAfter))
+                    : null;
         });
         // Shown only when the fighter still concentrates after the hit: at 0 HP the fight ended it, and nothing is rolled.
         var after = _combatants.FirstOrDefault(x => x.Id == c.Id)?.Concentration;
         if (_error is null && FightTrackerRules.ConcentrationSaveDc(before, after, delta, _combat?.Edition ?? Edition) is { } dc) _dc[c.Id] = dc;
+    }
+
+    // The row's amount, as temporary hit points.
+    private async Task GainTempHpAsync(Combatant c)
+    {
+        await GuardedAsync(async () =>
+        {
+            _dc.Remove(c.Id);
+            Apply(await Fights.SendAsync(CampaignId, UserId, new GainTempHp(c.Id, HpAmount(c))));
+        });
+        // A hit that can't be taken back any more (its temporary hit points are not the fighter's) loses its Undo line.
+        if (_undo is { } undo && undo.Step.FighterId == c.Id
+            && _combatants.FirstOrDefault(x => x.Id == c.Id)?.TempHp != undo.Step.TempAfter) _undo = null;
     }
 
     private Task UndoAsync() => GuardedAsync(async () =>

@@ -284,6 +284,123 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         cut.WaitForAssertion(() => cut.Find(".fight-empty").Should().NotBeNull(), TimeSpan.FromSeconds(10));
     }
 
+    // ---- temporary hit points ----
+
+    private static async Task<Fighter> MiraAsync(FightHarness fight) =>
+        (await fight.FightAsync()).Fighters.Single(f => f.Name == "Mira");
+
+    private static async Task GiveTempAsync(FightHarness fight, int amount) =>
+        await fight.DoAsync(FightHarness.Dm, new GainTempHp((await MiraAsync(fight)).Id, amount));
+
+    private static void WaitForTemp(IRenderedComponent<InitiativeTracker> cut, string text) =>
+        cut.WaitForAssertion(
+            () => TrackerRow(cut, "Mira").QuerySelector(".c-temp")!.TextContent.Should().Be(text), TimeSpan.FromSeconds(10));
+
+    [Fact]
+    public async Task A_dm_gives_a_heros_fighter_temporary_hit_points_under_more_and_a_hit_takes_them_first()
+    {
+        var (fight, campaign) = await FightAsync();
+        await AddPartyAsync(fight, campaign);
+        using var user = fight.AsUser(OwnerId);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        WaitForRows(cut, 4);
+        Open(cut, "Mira");
+        cut.Do(() => TrackerRow(cut, "Mira").QuerySelector("button.c-more-btn")!.Click());
+
+        cut.Do(() => TrackerRow(cut, "Mira").QuerySelector("input.c-amount")!.Change("5"));
+        cut.Do(() => TrackerRow(cut, "Mira").QuerySelector("button.c-temp-btn")!.Click());
+        WaitForTemp(cut, "+5 temp");
+        TrackerRow(cut, "Mira").QuerySelector("button.c-line-btn")!.GetAttribute("aria-label")
+            .Should().Contain("5 temporary HP");
+
+        Hit(cut, "Mira", 7);
+
+        cut.WaitForAssertion(
+            () => cut.Find(".fight-undo span").TextContent.Should().Be("Mira: Hit 7, now 18 HP, 0 temporary"),
+            TimeSpan.FromSeconds(10));
+        TrackerRow(cut, "Mira").QuerySelector(".c-temp").Should().BeNull();
+
+        cut.Do(() => cut.Find(".fight-undo button").Click());
+
+        WaitForTemp(cut, "+5 temp");
+        WaitForHp(cut, "Mira", 20);
+    }
+
+    [Fact]
+    public async Task Giving_temporary_hit_points_takes_the_undo_line_of_that_fighter_away()
+    {
+        var (fight, campaign) = await FightAsync();
+        await AddPartyAsync(fight, campaign);
+        using var user = fight.AsUser(OwnerId);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        WaitForRows(cut, 4);
+        Open(cut, "Mira");
+        cut.Do(() => TrackerRow(cut, "Mira").QuerySelector("button.c-more-btn")!.Click());
+        Hit(cut, "Mira", 2);
+        cut.WaitForAssertion(() => cut.FindAll(".fight-undo").Should().ContainSingle(), TimeSpan.FromSeconds(10));
+
+        cut.Do(() => TrackerRow(cut, "Mira").QuerySelector("button.c-temp-btn")!.Click());
+
+        WaitForTemp(cut, "+2 temp");
+        cut.WaitForAssertion(() => cut.FindAll(".fight-undo").Should().BeEmpty(), TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task A_monster_has_no_temporary_hit_points_button()
+    {
+        var (fight, campaign) = await FightAsync();
+        using var user = fight.AsUser(OwnerId);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        WaitForRows(cut, 2);
+        Open(cut, RealName);
+
+        cut.Do(() => TrackerRow(cut, RealName).QuerySelector("button.c-more-btn")!.Click());
+
+        cut.WaitForAssertion(() => TrackerRow(cut, RealName).QuerySelector(".c-more").Should().NotBeNull(), TimeSpan.FromSeconds(10));
+        cut.FindAll("button.c-temp-btn").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_player_gives_their_own_hero_temporary_hit_points_and_sees_those_of_others()
+    {
+        var (fight, campaign) = await FightAsync();
+        await AddPartyAsync(fight, campaign);
+        var brom = (await fight.FightAsync()).Fighters.Single(f => f.Name == "Brom");
+        await fight.DoAsync(FightHarness.Dm, new GainTempHp(brom.Id, 3));
+        using var user = fight.AsUser(PlayerId);
+        var cut = RenderPlayerPanel(fight, campaign, PlayerId);
+        PanelRow(cut, "Brom").QuerySelector(".pf-temp")!.TextContent.Should().Be("+3 temp");
+        cut.FindAll("button[aria-label='Temporary HP for Brom']").Should().BeEmpty();
+
+        cut.Do(() => cut.Find("input[aria-label='Amount for Mira']").Change("6"));
+        cut.Do(() => cut.Find("button[aria-label='Temporary HP for Mira']").Click());
+
+        cut.WaitForAssertion(
+            () => PanelRow(cut, "Mira").QuerySelector(".pf-temp")!.TextContent.Should().Be("+6 temp"), TimeSpan.FromSeconds(10));
+        (await MiraAsync(fight)).TempHp.Should().Be(6);
+    }
+
+    [Fact]
+    public async Task The_end_review_shows_the_temporary_hit_points_and_asks_again_when_they_changed()
+    {
+        var (fight, campaign) = await FightAsync();
+        await AddPartyAsync(fight, campaign);
+        await GiveTempAsync(fight, 3);
+        using var user = fight.AsUser(OwnerId);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        WaitForRows(cut, 4);
+        await cut.Find("button.fight-end").ClickAsync(new());
+        string Now() => cut.FindAll(".hp-review-row").Single(r => r.TextContent.Contains("Mira"))
+            .QuerySelector(".muted")!.TextContent;
+        Now().Should().Be("now 20, 3 temporary");
+
+        await GiveTempAsync(fight, 9);
+        cut.Do(() => cut.Find(".end-review-actions .btn--primary").Click());
+
+        cut.WaitForAssertion(() => Now().Should().Be("now 20, 9 temporary"), TimeSpan.FromSeconds(10));
+        (await fight.FightAsync()).Fighters.Should().NotBeEmpty("nothing was ended yet");
+    }
+
     [Fact]
     public async Task Ending_a_fight_with_heroes_asks_to_review_their_hp()
     {

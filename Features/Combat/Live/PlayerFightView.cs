@@ -7,7 +7,7 @@ public enum HealthState { Unhurt, Hurt, Bloodied, Down }
 public sealed record PlayerFighter(
     long Id, string Name, bool IsMine, bool IsPlayer, bool IsCurrent, int? Initiative, int? CurrentHp, int? MaxHp,
     int? Ac, HealthState? State, IReadOnlyList<ConditionTimer> Conditions, bool CanSetInitiative, bool CanChangeHp, bool CanEndTurn,
-    string? Concentration = null);
+    string? Concentration = null, int TempHp = 0);
 
 public sealed record PlayerFightView(string FightName, int Round, bool DmIsActing, IReadOnlyList<PlayerFighter> Fighters);
 
@@ -47,7 +47,8 @@ public static class PlayerFightViews
             FightRules.MaySetInitiative(state, caller, f) && mine,
             FightRules.MayChangeHp(caller, f) && mine,
             FightRules.MayEndTurn(state, caller, f),
-            f.IsPlayer ? f.Concentration : null);
+            f.IsPlayer ? f.Concentration : null,
+            showNumbers ? f.TempHp : 0);
     }
 
     private static HealthState? StateOf(int currentHp, int maxHp) =>

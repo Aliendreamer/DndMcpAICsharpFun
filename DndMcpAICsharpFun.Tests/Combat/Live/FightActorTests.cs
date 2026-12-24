@@ -448,6 +448,7 @@ public sealed class FightActorTests(PostgresFixture pg) : IAsyncLifetime
             Check($"{f.Name} modifier", row.InitiativeModifier, f.InitiativeModifier);
             Check($"{f.Name} maxHp", row.MaxHp, f.MaxHp);
             Check($"{f.Name} currentHp", row.CurrentHp, f.CurrentHp);
+            Check($"{f.Name} tempHp", row.TempHp, f.TempHp);
             Check($"{f.Name} ac", row.Ac, f.Ac);
             Check($"{f.Name} addedOrder", row.AddedOrder, f.AddedOrder);
             Check($"{f.Name} hidden", row.Hidden, f.Hidden);

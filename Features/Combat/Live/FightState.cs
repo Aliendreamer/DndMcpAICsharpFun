@@ -6,7 +6,7 @@ namespace DndMcpAICsharpFun.Features.Combat.Live;
 public sealed record Fighter(
     long Id, long? HeroId, long? HeroOwnerId, string Name, string? PlayerName, bool Hidden, bool IsPlayer,
     int? InitiativeRoll, int InitiativeModifier, int MaxHp, int CurrentHp, int? Ac,
-    IReadOnlyList<ConditionTimer> Conditions, int AddedOrder, string? Concentration = null);
+    IReadOnlyList<ConditionTimer> Conditions, int AddedOrder, string? Concentration = null, int TempHp = 0);
 
 /// <summary>
 /// The whole running fight. The collections do not compare by content under record equality, so compare their contents.
@@ -33,7 +33,8 @@ public sealed record FightCaller(long UserId, CampaignRole? Role);
 public enum FightRefusal { None, NoFight, NotAllowed, NotYourTurn, Invalid, AlreadyRunning, LookOnly, EncounterGone, HpChanged }
 
 /// <summary>What one hit or heal changed, enough to take it back: <see cref="UndoHp"/>.</summary>
-public sealed record HpStep(long FighterId, int Before, int After, string? ConcentrationBefore);
+public sealed record HpStep(
+    long FighterId, int Before, int After, string? ConcentrationBefore, int TempBefore = 0, int TempAfter = 0);
 
 /// <summary>The outcome of a hit or heal; <see cref="Step"/> is null when nothing changed.</summary>
 public sealed record HpAdjusted(FightRefusal Refusal, HpStep? Step);

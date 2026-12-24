@@ -95,6 +95,10 @@
 
                     <div class="c-hp pf-hp">
                         <span class="c-hp-text">@PlayerFightPanelRules.StatusText(f)</span>
+                        @if (f.TempHp > 0)
+                        {
+                            <span class="c-temp pf-temp">@FightTrackerRules.TempText(f.TempHp)</span>
+                        }
                         @if (PlayerFightPanelRules.ShowsBar(f))
                         {
                             <span class="hp-bar" aria-hidden="true"><span style="width:@(PlayerFightPanelRules.HpPercent(f))%;background:@(PlayerFightPanelRules.HpColor(f))"></span></span>
@@ -124,6 +128,9 @@
                                         @onclick="() => AdjustAsync(fighter, true)">Hit</button>
                                 <button type="button" class="btn pf-btn" disabled="@_act.Busy" aria-label="Heal @(f.Name)"
                                         @onclick="() => AdjustAsync(fighter, false)">Heal</button>
+                                <button type="button" class="btn pf-btn pf-temp-btn" disabled="@_act.Busy"
+                                        aria-label="@FightTrackerRules.TempHpText for @(f.Name)"
+                                        @onclick="() => GainTempHpAsync(fighter)">@FightTrackerRules.TempHpText</button>
                             }
                             @if (f.CanEndTurn)
                             {
@@ -329,6 +336,9 @@
 
     private Task AdjustAsync(PlayerFighter f, bool hit) =>
         RunAsync(() => Fights.SendAsync(CampaignId, UserId, new AdjustHp(f.Id, PlayerFightPanelRules.Delta(hit, AmountOf(f.Id)))));
+
+    private Task GainTempHpAsync(PlayerFighter f) =>
+        RunAsync(() => Fights.SendAsync(CampaignId, UserId, new GainTempHp(f.Id, AmountOf(f.Id))));
 
     // Names the fighter and the round the row was drawn with: a press handled after a reload does nothing and says so.
     private Task EndTurnAsync(PlayerFighter f, int drawnRound) =>

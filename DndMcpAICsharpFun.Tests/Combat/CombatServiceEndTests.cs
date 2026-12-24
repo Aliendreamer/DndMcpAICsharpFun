@@ -86,11 +86,13 @@ public sealed class CombatServiceEndTests(PostgresFixture pg) : IAsyncLifetime
         await using (var db = pg.NewContext())
             await db.Combats.Where(x => x.Id == combatId)
                 .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, CombatStatus.Active), TestContext.Current.CancellationToken);
-        (await _heroes.SaveFightHpAsync(combatant.Id, 3)).Should().BeTrue();
-        (await _heroes.SaveFightHpAsync(combatant.Id, 3)).Should().BeTrue();
-        (await pg.HeroStateAsync(pip)).CurrentHp.Should().Be(3);
-        (await _heroes.SaveFightHpAsync(combatant.Id, -5)).Should().BeTrue();
-        (await pg.HeroStateAsync(pip)).CurrentHp.Should().Be(0);
+        (await _heroes.SaveFightHpAsync(combatant.Id, 3, 4)).Should().BeTrue();
+        (await _heroes.SaveFightHpAsync(combatant.Id, 3, 4)).Should().BeTrue();
+        var again = await pg.HeroStateAsync(pip);
+        (again.CurrentHp, again.TempHp).Should().Be((3, 4));
+        (await _heroes.SaveFightHpAsync(combatant.Id, -5, -2)).Should().BeTrue();
+        var floored = await pg.HeroStateAsync(pip);
+        (floored.CurrentHp, floored.TempHp).Should().Be((0, 0));
         await using (var db = pg.NewContext())
         {
             (await db.HeroSnapshots.CountAsync(TestContext.Current.CancellationToken)).Should().Be(1);
@@ -102,7 +104,7 @@ public sealed class CombatServiceEndTests(PostgresFixture pg) : IAsyncLifetime
         // The DM still can't change the sheet itself, and an ended fight can't be used to set HP again.
         var edit = () => _heroes.SaveSnapshotAsync(owner, pip, 1, "DM edit", new CharacterSheet());
         await edit.Should().ThrowAsync<UnauthorizedAccessException>();
-        (await _heroes.SaveFightHpAsync(combatant.Id, 1)).Should().BeFalse();
+        (await _heroes.SaveFightHpAsync(combatant.Id, 1, 0)).Should().BeFalse();
     }
 
     [Theory]
@@ -131,7 +133,7 @@ public sealed class CombatServiceEndTests(PostgresFixture pg) : IAsyncLifetime
         }
 
         using var _ = pg.Session.RunAsUser(caller);
-        (await _heroes.SaveFightHpAsync(combatantId, 3)).Should().Be(allowed);
+        (await _heroes.SaveFightHpAsync(combatantId, 3, 2)).Should().Be(allowed);
     }
 
     [Fact]

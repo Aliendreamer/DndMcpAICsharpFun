@@ -454,13 +454,13 @@ public sealed class HeroRepository(
     }
 
     /// <summary>Writes the HP the DM approved at the end of an active fight onto the combatant's hero, whoever plays it.
-    /// The database checks the caller (Owner or Co-DM) and changes only the hero's current hit points; false when it
-    /// refused.</summary>
-    public async Task<bool> SaveFightHpAsync(long combatantId, int hp)
+    /// The database checks the caller (Owner or Co-DM) and changes only the hero's current and temporary hit points;
+    /// false when it refused.</summary>
+    public async Task<bool> SaveFightHpAsync(long combatantId, int hp, int tempHp)
     {
         await using var db = await dbf.CreateDbContextAsync();
         var target = await FightHeroAsync(db, combatantId);
-        var saved = await db.Database.SqlQuery<bool>($"SELECT app_save_fight_hp({combatantId}, {hp}) AS \"Value\"").SingleAsync();
+        var saved = await db.Database.SqlQuery<bool>($"SELECT app_save_fight_hp({combatantId}, {hp}, {tempHp}) AS \"Value\"").SingleAsync();
         if (saved && target is { } t) live?.CampaignChanged(t.CampaignId, CampaignPart.Party, t.HeroId);
         return saved;
     }

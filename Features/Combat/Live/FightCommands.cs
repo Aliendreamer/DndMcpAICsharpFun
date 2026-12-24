@@ -8,6 +8,9 @@ public sealed record SetInitiative(long FighterId, int? Roll) : FightCommand;
 /// <summary>Hit (negative) or heal (positive), added to the HP the fight holds now.</summary>
 public sealed record AdjustHp(long FighterId, int Delta) : FightCommand;
 
+/// <summary>Temporary hit points for a hero's fighter (the DM, or its player); the larger of the old and new number counts.</summary>
+public sealed record GainTempHp(long FighterId, int Amount) : FightCommand;
+
 /// <summary>Takes a hit or heal back (DM only); refused once the fighter's HP is no longer what that step left.</summary>
 public sealed record UndoHp(HpStep Step) : FightCommand;
 

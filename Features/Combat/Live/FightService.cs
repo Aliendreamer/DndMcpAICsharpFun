@@ -71,7 +71,7 @@ public sealed class FightService(
         var hp = new Dictionary<long, FightHp>();
         foreach (var f in state.Fighters)
         {
-            if (f.HeroId is { } hero && shown.Contains(f.Id)) hp[hero] = new FightHp(f.CurrentHp, f.MaxHp);
+            if (f.HeroId is { } hero && shown.Contains(f.Id)) hp[hero] = new FightHp(f.CurrentHp, f.MaxHp, f.TempHp);
         }
 
         return hp;
@@ -205,6 +205,7 @@ public sealed class FightService(
             Conditions = [.. f.Conditions],
             AddedOrder = f.AddedOrder,
             Concentration = f.Concentration,
+            TempHp = f.TempHp,
         }).ToList();
         return new DmFight(combat, combatants);
     }

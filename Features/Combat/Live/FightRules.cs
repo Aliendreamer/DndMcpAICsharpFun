@@ -1,4 +1,5 @@
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Campaigns.State;
 
 namespace DndMcpAICsharpFun.Features.Combat.Live;
 
@@ -29,6 +30,7 @@ public static class FightRules
         {
             SetInitiative c => DecideInitiative(state, caller, c),
             AdjustHp c => DecideAdjustHp(state, caller, c),
+            GainTempHp c => DecideGainTempHp(state, caller, c),
             EndMyTurn c => DecideEndMyTurn(state, caller, c),
             SetConcentration c => DecideConcentration(state, caller, c),
             _ when !IsDm(caller) => (FightRefusal.NotAllowed, null),
@@ -142,11 +144,26 @@ public static class FightRules
         if (!MayChangeHp(caller, f)) return (FightRefusal.NotAllowed, null);
 
         // In long, so no amount can overflow or turn a hit into a heal; 0 at the bottom, the maximum at the top (none: only int).
-        var hp = (long)f.CurrentHp + c.Delta;
+        // Damage takes temporary hit points first; healing never touches them.
+        var absorbed = Math.Clamp(-(long)c.Delta, 0, Math.Max(0, f.TempHp));
+        var hp = (long)f.CurrentHp + c.Delta + absorbed;
         if (f.MaxHp > 0) hp = Math.Min(hp, f.MaxHp);
         hp = Math.Clamp(hp, 0, int.MaxValue);
         // Dropping to 0 breaks concentration.
-        return Changed(f, f with { CurrentHp = (int)hp, Concentration = hp == 0 ? null : f.Concentration });
+        return Changed(f, f with
+        {
+            CurrentHp = (int)hp,
+            TempHp = f.TempHp - (int)absorbed,
+            Concentration = hp == 0 ? null : f.Concentration,
+        });
+    }
+
+    private static (FightRefusal, FightChanged?) DecideGainTempHp(FightState state, FightCaller caller, GainTempHp c)
+    {
+        if (Find(state, c.FighterId) is not { } f) return (Unknown(caller), null);
+        if (!MayChangeHp(caller, f)) return (FightRefusal.NotAllowed, null);
+        if (f.HeroId is null || c.Amount is < 1 or > HeroStateRules.MaxAmount) return (FightRefusal.Invalid, null);
+        return Changed(f, f with { TempHp = Math.Max(f.TempHp, c.Amount) });
     }
 
     /// <summary>What a hit or heal changed, from the fight before it and its change.</summary>
@@ -154,14 +171,14 @@ public static class FightRules
     {
         var was = before.Fighters.First(f => f.Id == command.FighterId);
         var now = change.Set!.First(f => f.Id == command.FighterId);
-        return new HpStep(was.Id, was.CurrentHp, now.CurrentHp, was.Concentration);
+        return new HpStep(was.Id, was.CurrentHp, now.CurrentHp, was.Concentration, was.TempHp, now.TempHp);
     }
 
     private static (FightRefusal, FightChanged?) DecideUndoHp(FightState state, HpStep step)
     {
         if (Find(state, step.FighterId) is not { } f) return (FightRefusal.Invalid, null);
         // Someone else's later hit or heal is never wiped out.
-        if (f.CurrentHp != step.After) return (FightRefusal.HpChanged, null);
+        if (f.CurrentHp != step.After || f.TempHp != step.TempAfter) return (FightRefusal.HpChanged, null);
 
         var hp = Math.Max(0, step.Before);
         if (f.MaxHp > 0) hp = Math.Min(hp, f.MaxHp); // lowered since the hit
@@ -170,7 +187,12 @@ public static class FightRules
             ? step.ConcentrationBefore
             : f.Concentration;
         // A heal from 0 taken back leaves a fighter at 0, who concentrates on nothing.
-        return Changed(f, f with { CurrentHp = hp, Concentration = hp == 0 ? null : concentration });
+        return Changed(f, f with
+        {
+            CurrentHp = hp,
+            TempHp = Math.Max(0, step.TempBefore),
+            Concentration = hp == 0 ? null : concentration,
+        });
     }
 
     private static (FightRefusal, FightChanged?) DecideSetMaxHp(FightState state, SetMaxHp c)

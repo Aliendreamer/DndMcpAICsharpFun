@@ -227,10 +227,11 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
         var cut = Render(c, hero, OwnerId);
         cut.WaitForAssertion(() => cut.Find(".now-hp").TextContent.Should().Contain("12 / 30"), Wait);
 
-        _fightHp.Hp[hero] = new(4, 28);
+        _fightHp.Hp[hero] = new(4, 28, 3);
         await LiveAsync(cut, CampaignPart.Combat);
 
         cut.WaitForAssertion(() => cut.Find(".now-hp").TextContent.Should().Contain("4 / 28"), Wait);
+        cut.Find(".now-panel").TextContent.Should().Contain("Temp 3");
         cut.Find(".now-panel").TextContent.Should().Contain("In a fight: HP changes on the Game table.");
     }
 

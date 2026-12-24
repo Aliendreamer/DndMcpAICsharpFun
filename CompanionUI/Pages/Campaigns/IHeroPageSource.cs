@@ -104,7 +104,7 @@ public sealed class HeroPageSource(
         if (read is not { InFight: true, CampaignId: { } campaignId }) return read;
 
         return (await fightHp.ReadAsync(campaignId, userId)).TryGetValue(heroId, out var hp)
-            ? read with { Now = read.Now with { CurrentHp = hp.Current, MaxHp = hp.Max }, HpFromFight = true }
+            ? read with { Now = read.Now with { CurrentHp = hp.Current, MaxHp = hp.Max, TempHp = hp.Temp }, HpFromFight = true }
             : read;
     }
 

@@ -23,6 +23,8 @@ public sealed class Combatant
     public int InitiativeModifier { get; set; }
     public int MaxHp { get; set; }
     public int CurrentHp { get; set; }
+    /// <summary>Temporary hit points of a hero's fighter; other fighters have none.</summary>
+    public int TempHp { get; set; }
     public int? Ac { get; set; }
     public string ConditionsJson { get; set; } = "[]";
     public int AddedOrder { get; set; }

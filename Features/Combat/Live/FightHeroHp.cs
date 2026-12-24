@@ -1,7 +1,7 @@
 namespace DndMcpAICsharpFun.Features.Combat.Live;
 
 /// <summary>A hero's hit points in the running fight.</summary>
-public sealed record FightHp(int Current, int Max);
+public sealed record FightHp(int Current, int Max, int Temp = 0);
 
 /// <summary>
 /// The hit points of a campaign's heroes in its running fight, for the pages that show a hero: the hero's own row follows

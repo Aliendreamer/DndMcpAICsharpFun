@@ -67,6 +67,7 @@ public sealed class CombatRepository(
                         .SetProperty(x => x.InitiativeRoll, fighter.InitiativeRoll)
                         .SetProperty(x => x.MaxHp, fighter.MaxHp)
                         .SetProperty(x => x.CurrentHp, fighter.CurrentHp)
+                        .SetProperty(x => x.TempHp, fighter.TempHp)
                         .SetProperty(x => x.ConditionsJson, conditions)
                         .SetProperty(x => x.AddedOrder, fighter.AddedOrder)
                         .SetProperty(x => x.PlayerName, fighter.PlayerName)
@@ -114,7 +115,7 @@ public sealed class CombatRepository(
                 r.Row.Id, r.Row.HeroId, r.OwnerId, r.Row.Name,
                 string.IsNullOrWhiteSpace(r.Row.PlayerName) ? null : r.Row.PlayerName, r.Row.Hidden, r.Row.IsPlayer,
                 r.Row.InitiativeRoll, r.Row.InitiativeModifier, r.Row.MaxHp, r.Row.CurrentHp, r.Row.Ac,
-                r.Row.Conditions, r.Row.AddedOrder, r.Row.Concentration))
+                r.Row.Conditions, r.Row.AddedOrder, r.Row.Concentration, r.Row.TempHp))
             .ToList();
         return new FightState(
             combat.Id, combat.CampaignId, combat.Name, combat.Edition, combat.Round, combat.CurrentTurnCombatantId,
@@ -259,7 +260,10 @@ public sealed class CombatRepository(
     {
         if (combatant.HeroId is { } heroId
             && await HeroStateAccess.LockAsync(db, heroId, CancellationToken.None) is { } state)
+        {
             combatant.CurrentHp = Math.Min(state.CurrentHp, combatant.MaxHp);
+            combatant.TempHp = Math.Max(0, state.TempHp);
+        }
     }
 
     public async Task<Combat?> GetByIdAsync(long combatId, long campaignId, long userId)

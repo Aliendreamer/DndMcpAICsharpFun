@@ -481,11 +481,11 @@ public sealed class CampaignAnnouncementTests(PostgresFixture pg) : IAsyncLifeti
         var (c, hero, combatant) = await FightWithHeroAsync();
 
         using (pg.Session.RunAsUser(PlayerId))
-            (await Heroes().SaveFightHpAsync(combatant, 4)).Should().BeFalse("only the Owner or Co-DM writes it");
+            (await Heroes().SaveFightHpAsync(combatant, 4, 0)).Should().BeFalse("only the Owner or Co-DM writes it");
         _live.Campaigns.Should().BeEmpty();
 
         using (pg.Session.RunAsUser(CoDmId))
-            (await Heroes().SaveFightHpAsync(combatant, 4)).Should().BeTrue();
+            (await Heroes().SaveFightHpAsync(combatant, 4, 0)).Should().BeTrue();
 
         _live.Campaigns.Should().Equal(Msg(c, CampaignPart.Party, hero));
     }

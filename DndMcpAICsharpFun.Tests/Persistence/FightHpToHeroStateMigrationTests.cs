@@ -13,6 +13,7 @@ namespace DndMcpAICsharpFun.Tests.Persistence;
 public sealed class FightHpToHeroStateMigrationTests(PostgresFixture pg) : IAsyncLifetime
 {
     private const string PreviousMigration = "20261223195455_HeroStates";
+    private const string ThisMigration = "20261223200524_FightHpToHeroState";
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -46,7 +47,7 @@ public sealed class FightHpToHeroStateMigrationTests(PostgresFixture pg) : IAsyn
         await db.Database.MigrateAsync(PreviousMigration, Ct);
         var old = await FunctionAsync(db);
 
-        await db.Database.MigrateAsync(cancellationToken: Ct);
+        await db.Database.MigrateAsync(ThisMigration, Ct);
         var replaced = await FunctionAsync(db);
         await db.Database.MigrateAsync(PreviousMigration, Ct);
 
