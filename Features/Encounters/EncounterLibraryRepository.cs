@@ -1,5 +1,6 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Writes;
+using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 
@@ -65,7 +66,8 @@ public sealed record CampaignEncounterView(
     string? Theme,
     IReadOnlyList<int> PartyLevels,
     string? AddedBy,
-    DateTime AddedAt);
+    DateTime AddedAt,
+    bool Defeated = false);
 
 /// <summary>The outcome of a change: <see cref="Error"/> is null on success (<see cref="Id"/> is the row), else the refusal message.</summary>
 public sealed record EncounterResult(long? Id, string? Error);
@@ -285,11 +287,14 @@ public sealed class EncounterLibraryRepository(IDbContextFactory<AppDbContext> d
         var adders = adderIds.Count == 0
             ? []
             : await db.Users.AsNoTracking().Where(u => adderIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Username, ct);
+        var defeated = (await db.Combats.AsNoTracking()
+            .Where(c => c.CampaignId == campaignId && c.Status == CombatStatus.Ended && c.Defeated && c.CampaignEncounterId != null)
+            .Select(c => c.CampaignEncounterId!.Value).ToListAsync(ct)).ToHashSet();
         return rows.Select(r => new CampaignEncounterView(
             r.Id, r.CampaignId, r.SourceEncounterId,
             r.SourceEncounterId is { } s ? sourceNames.GetValueOrDefault(s) ?? r.Name : null,
             r.Name, r.Edition, r.Monsters, r.Target, r.Rated, r.TotalXp, r.AdjustedXp, r.Environment, r.Theme, r.PartyLevels,
-            r.AddedByUserId is { } a ? adders.GetValueOrDefault(a) : null, r.AddedAt)).ToList();
+            r.AddedByUserId is { } a ? adders.GetValueOrDefault(a) : null, r.AddedAt, defeated.Contains(r.Id))).ToList();
     }
 
     /// <summary>Removes a copy from its campaign (the source encounter is not touched).</summary>
@@ -309,6 +314,34 @@ public sealed class EncounterLibraryRepository(IDbContextFactory<AppDbContext> d
                     campaignEncounterId);
             },
             copyId => [LiveSignal.Campaign(campaignId, CampaignPart.Encounters, copyId)],
+            ct);
+        return CampaignCopy(result, error);
+    }
+
+    /// <summary>Makes a defeated encounter "not used" again.</summary>
+    public async Task<EncounterResult> SetNotUsedAsync(long campaignEncounterId, CancellationToken ct)
+    {
+        long campaignId = 0;
+        var changed = 0;
+        string? error = null;
+        var result = await _write.RunAsync(
+            async db =>
+            {
+                var found = await (from e in db.CampaignEncounters.AsNoTracking()
+                                   join c in db.Campaigns.AsNoTracking() on e.CampaignId equals c.Id
+                                   where e.Id == campaignEncounterId
+                                   select new { e.CampaignId, c.ArchivedAt }).FirstOrDefaultAsync(ct);
+                if (found is null) return Stop<long>(out error, NotFound);
+                // Row-level security would only match nothing, which reads like an encounter that was not defeated.
+                if (found.ArchivedAt is not null) return Stop<long>(out error, CampaignNotAllowed);
+                campaignId = found.CampaignId;
+                changed = await db.Combats
+                    .Where(c => c.CampaignId == campaignId && c.CampaignEncounterId == campaignEncounterId
+                                && c.Status == CombatStatus.Ended && c.Defeated)
+                    .ExecuteUpdateAsync(s => s.SetProperty(c => c.Defeated, false), ct);
+                return Change.Done(campaignEncounterId); // already "not used" is fine too
+            },
+            id => changed > 0 ? [LiveSignal.Campaign(campaignId, CampaignPart.Encounters, id)] : [],
             ct);
         return CampaignCopy(result, error);
     }

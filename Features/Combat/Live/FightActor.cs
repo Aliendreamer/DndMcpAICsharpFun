@@ -498,7 +498,7 @@ public sealed partial class FightActor : ReceivePersistentActor
                     using var scope = _svc.Scopes.CreateScope();
                     using var user = _svc.Session.RunAsUser(m.Caller.UserId);
                     notSaved = await scope.ServiceProvider.GetRequiredService<CombatService>()
-                        .EndCombatAsync(_combatId, _campaignId, m.Caller.UserId, m.ApprovedHp);
+                        .EndCombatAsync(_combatId, _campaignId, m.Caller.UserId, m.ApprovedHp, m.Defeated);
                 }
                 catch (Exception ex) when (!_cts.IsCancellationRequested)
                 {

@@ -78,6 +78,8 @@ public sealed class CombatRepository(
                     .Where(x => x.CombatId == combatId && removed.Contains(x.Id))
                     .ExecuteDeleteAsync(ct);
 
+            // CampaignEncounterId is never written here: the fight's copy of it is the one it was loaded with, and writing
+            // it after the encounter was removed would break the foreign key, so the fight could never be saved.
             await db.Combats
                 .Where(c => c.Id == combatId)
                 .ExecuteUpdateAsync(s => s
@@ -114,7 +116,7 @@ public sealed class CombatRepository(
             .ToList();
         return new FightState(
             combat.Id, combat.CampaignId, combat.Name, combat.Edition, combat.Round, combat.CurrentTurnCombatantId,
-            combat.FirstTurnPassed, combat.ShowAllToPlayers, fighters, new HashSet<long>());
+            combat.FirstTurnPassed, combat.ShowAllToPlayers, fighters, new HashSet<long>(), combat.CampaignEncounterId);
     }
 
     /// <summary>The id of the campaign's running fight, if any.</summary>
@@ -209,17 +211,25 @@ public sealed class CombatRepository(
             .ToListAsync();
     }
 
-    public async Task EndAsync(long combatId, long campaignId, long userId)
+    public async Task EndAsync(long combatId, long campaignId, long userId, bool defeated = false)
     {
         if (!await CanRunAsync(campaignId, userId)) return;
         var now = time.GetUtcNow().UtcDateTime;
         await using var db = await dbf.CreateDbContextAsync();
+        var encounter = await db.Combats
+            .Where(c => c.Id == combatId && c.CampaignId == campaignId)
+            .Select(c => c.CampaignEncounterId)
+            .FirstOrDefaultAsync();
         var ended = await db.Combats
             .Where(c => c.Id == combatId && c.CampaignId == campaignId)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(c => c.Status, CombatStatus.Ended)
-                .SetProperty(c => c.EndedAt, now));
-        if (ended > 0) Announce(campaignId);
+                .SetProperty(c => c.EndedAt, now)
+                .SetProperty(c => c.Defeated, c => defeated && c.CampaignEncounterId != null));
+        if (ended == 0) return;
+        Announce(campaignId);
+        // Without an id: the message reaches players, who know nothing of encounters.
+        if (encounter is not null) live?.CampaignChanged(campaignId, CampaignPart.Encounters);
     }
 
 

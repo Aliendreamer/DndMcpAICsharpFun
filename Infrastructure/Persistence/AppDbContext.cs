@@ -492,7 +492,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(x => x.Name).IsRequired();
             e.Property(x => x.ShowAllToPlayers).HasDefaultValue(false);
             e.Property(x => x.FirstTurnPassed).HasDefaultValue(false);
+            e.Property(x => x.Defeated).HasDefaultValue(false);
             e.HasIndex(x => new { x.CampaignId, x.UserId, x.Status });
+            // The migration adds the foreign key: removing an encounter clears only this column, which EF cannot write.
+            e.HasIndex(x => new { x.CampaignId, x.CampaignEncounterId });
 
             // At most one Active combat per campaign, enforced at the DB (backstops StartAsync's
             // check-then-insert against a concurrent-start race). Status persists as a string via

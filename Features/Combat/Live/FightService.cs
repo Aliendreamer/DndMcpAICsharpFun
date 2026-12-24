@@ -107,14 +107,15 @@ public sealed class FightService(
         DmChangeAsync(campaignId, userId, (caller, deadline) =>
             new AddFighter(campaignId, caller, name, maxHp, isPlayer, playerName, hidden, deadline));
 
-    public async Task<FightEnded> EndAsync(long campaignId, long userId, IReadOnlyDictionary<long, int> approvedHp)
+    /// <summary><paramref name="defeated"/> counts only for a fight started from an encounter.</summary>
+    public async Task<FightEnded> EndAsync(long campaignId, long userId, IReadOnlyDictionary<long, int> approvedHp, bool defeated)
     {
         if (session.IsReadOnly) return new FightEnded(FightRefusal.LookOnly, []);
         var deadline = Deadline();
         var info = await LiveAsync(campaignId, userId);
         if (info is null || !IsDm(info.Role)) return new FightEnded(FightRefusal.NotAllowed, []);
 
-        return await AskAsync<FightEnded>(new EndFight(campaignId, new FightCaller(userId, info.Role), approvedHp, deadline), deadline);
+        return await AskAsync<FightEnded>(new EndFight(campaignId, new FightCaller(userId, info.Role), approvedHp, deadline, defeated), deadline);
     }
 
     private async Task<FightRefusal> DmChangeAsync(long campaignId, long userId, Func<FightCaller, DateTimeOffset, ITableMessage> message)
@@ -173,6 +174,7 @@ public sealed class FightService(
             CurrentTurnCombatantId = state.CurrentTurnId,
             ShowAllToPlayers = state.ShowAll,
             FirstTurnPassed = state.FirstTurnPassed,
+            CampaignEncounterId = state.CampaignEncounterId,
         };
         var combatants = state.Fighters.Select(f => new Combatant
         {

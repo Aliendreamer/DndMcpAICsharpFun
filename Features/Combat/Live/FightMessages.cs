@@ -47,7 +47,9 @@ public sealed record AddFighter(
     DateTimeOffset? Deadline = null) : IExpiring;
 
 /// <summary>Saves the fight to the tables, ends it and forgets its journal (DM only). Answers <see cref="FightEnded"/>.</summary>
-public sealed record EndFight(long CampaignId, FightCaller Caller, IReadOnlyDictionary<long, int> ApprovedHp, DateTimeOffset? Deadline = null) : IExpiring;
+public sealed record EndFight(
+    long CampaignId, FightCaller Caller, IReadOnlyDictionary<long, int> ApprovedHp, DateTimeOffset? Deadline = null,
+    bool Defeated = false) : IExpiring;
 
 /// <summary>Something outside the fight changed its rows (a hero left, the campaign went). No reply.</summary>
 public sealed record CampaignRowsChanged(long CampaignId) : ITableMessage;

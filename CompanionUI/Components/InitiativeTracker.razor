@@ -725,7 +725,7 @@
             _reviewNotice = FightTrackerRules.HpChangedDuringReviewText;
             return;
         }
-        var ended = await Fights.EndAsync(CampaignId, UserId, _review.ApprovedFor(fresh));
+        var ended = await Fights.EndAsync(CampaignId, UserId, _review.ApprovedFor(fresh), defeated: false);
         if (ended.Refusal != FightRefusal.NoFight && !Apply(ended.Refusal)) return;
         _reviewNotice = null;
         _notSaved = FightTrackerRules.NotSavedText(ended.NotSaved);

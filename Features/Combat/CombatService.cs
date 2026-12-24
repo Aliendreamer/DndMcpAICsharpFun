@@ -109,7 +109,8 @@ public sealed partial class CombatService(
     /// heroes whose HP was not saved (the hero left the fight or the campaign meanwhile).
     /// </summary>
     public async Task<IReadOnlyList<string>> EndCombatAsync(
-        long combatId, long campaignId, long userId, IReadOnlyDictionary<long, int> approvedHpByCombatantId)
+        long combatId, long campaignId, long userId, IReadOnlyDictionary<long, int> approvedHpByCombatantId,
+        bool defeated = false)
     {
         var combat = await combats.GetByIdAsync(combatId, campaignId, userId);
         if (combat is null) return [];
@@ -134,7 +135,7 @@ public sealed partial class CombatService(
             }
         }
 
-        await combats.EndAsync(combatId, campaignId, userId);
+        await combats.EndAsync(combatId, campaignId, userId, defeated);
 
         var payload = new CombatLogPayload(
             combat.Name,

@@ -26,4 +26,10 @@ public sealed class Combat
     public DateTime? EndedAt { get; set; }
     public bool ShowAllToPlayers { get; set; }
     public bool FirstTurnPassed { get; set; }
+
+    /// <summary>The campaign encounter the fight was started from; null without one, or once it is removed.</summary>
+    public long? CampaignEncounterId { get; set; }
+
+    /// <summary>The DM ended the fight with its encounter defeated.</summary>
+    public bool Defeated { get; set; }
 }

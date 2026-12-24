@@ -57,7 +57,7 @@ public sealed class FightServiceTests(PostgresFixture pg) : IAsyncLifetime
         var party = await service.AddPartyAsync(campaign, user);
         var monsters = await service.AddMonstersAsync(campaign, user, [Ogre], rollHp: false, hidden: false);
         var fighter = await service.AddFighterAsync(campaign, user, "Gob", 10, isPlayer: false, null, hidden: false);
-        var ended = await service.EndAsync(campaign, user, new Dictionary<long, int>());
+        var ended = await service.EndAsync(campaign, user, new Dictionary<long, int>(), defeated: false);
 
         (dm is not null).Should().Be(isDm, "only a live campaign's Owner and Co-DM get the DM view");
         (player is not null).Should().Be(canSee, "everyone who can see a live campaign gets the player view");
@@ -100,7 +100,7 @@ public sealed class FightServiceTests(PostgresFixture pg) : IAsyncLifetime
             (await service.AddPartyAsync(campaign, owner)).Should().Be(FightRefusal.LookOnly);
             (await service.AddMonstersAsync(campaign, owner, [Ogre], rollHp: false, hidden: false)).Should().Be(FightRefusal.LookOnly);
             (await service.AddFighterAsync(campaign, owner, "Gob", 10, isPlayer: false, null, hidden: false)).Should().Be(FightRefusal.LookOnly);
-            var ended = await service.EndAsync(campaign, owner, new Dictionary<long, int>());
+            var ended = await service.EndAsync(campaign, owner, new Dictionary<long, int>(), defeated: false);
             ended.Refusal.Should().Be(FightRefusal.LookOnly);
             ended.NotSaved.Should().BeEmpty();
             (await service.GetForDmAsync(campaign, owner)).Should().NotBeNull("reading is unchanged");
@@ -330,7 +330,7 @@ public sealed class FightServiceTests(PostgresFixture pg) : IAsyncLifetime
         dm.Combatants.Select(c => c.Name).Should().BeEquivalentTo("Gob", "Ogre");
         dm.Combatants.Single(c => c.Name == "Ogre").Hidden.Should().BeTrue();
 
-        var ended = await service.EndAsync(campaign, owner, new Dictionary<long, int>());
+        var ended = await service.EndAsync(campaign, owner, new Dictionary<long, int>(), defeated: false);
 
         ended.Refusal.Should().Be(FightRefusal.None);
         (await service.GetForDmAsync(campaign, owner)).Should().BeNull();
@@ -484,7 +484,7 @@ public sealed class FightServiceTests(PostgresFixture pg) : IAsyncLifetime
         var service = fight.Service;
         var combatId = (await fight.StartFightAsync()).State!.CombatId;
         var imp = Named((await fight.AddFighterAsync("Imp", 20)).State!, "Imp").Id;
-        (await service.EndAsync(campaign, owner, new Dictionary<long, int>())).Refusal.Should().Be(FightRefusal.None);
+        (await service.EndAsync(campaign, owner, new Dictionary<long, int>(), defeated: false)).Refusal.Should().Be(FightRefusal.None);
 
         (await service.SendAsync(campaign, owner, new AdjustHp(imp, -5))).Should().Be(FightRefusal.NoFight);
         (await service.SendAsync(campaign, owner, new SetMaxHp(imp, 3))).Should().Be(FightRefusal.NoFight);

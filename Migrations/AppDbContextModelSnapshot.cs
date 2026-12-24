@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261224061407_HeroFeatureUses";
+    public override string LastMigrationId => "20261224094629_FightEncounter";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1323,6 +1323,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
 
+                b.Property<long?>("CampaignEncounterId")
+                    .HasColumnType("bigint");
+
                 b.Property<long>("CampaignId")
                     .HasColumnType("bigint");
 
@@ -1331,6 +1334,11 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<long?>("CurrentTurnCombatantId")
                     .HasColumnType("bigint");
+
+                b.Property<bool>("Defeated")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("boolean")
+                    .HasDefaultValue(false);
 
                 b.Property<string>("Edition")
                     .IsRequired()
@@ -1369,6 +1377,8 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsUnique()
                     .HasDatabaseName("IX_Combats_CampaignId_ActiveUnique")
                     .HasFilter("\"Status\" = 'Active'");
+
+                b.HasIndex("CampaignId", "CampaignEncounterId");
 
                 b.HasIndex("CampaignId", "UserId", "Status");
 

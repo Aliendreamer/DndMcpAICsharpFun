@@ -14,7 +14,8 @@ public sealed record Fighter(
 /// </summary>
 public sealed record FightState(
     long CombatId, long CampaignId, string Name, DndVersion Edition, int Round, long? CurrentTurnId,
-    bool FirstTurnPassed, bool ShowAll, IReadOnlyList<Fighter> Fighters, IReadOnlySet<long> RemovedIds);
+    bool FirstTurnPassed, bool ShowAll, IReadOnlyList<Fighter> Fighters, IReadOnlySet<long> RemovedIds,
+    long? CampaignEncounterId = null);
 
 /// <summary>The turn marker after a pass or a removal.</summary>
 public sealed record FightTurn(int Round, long? CurrentTurnId, bool FirstTurnPassed);
