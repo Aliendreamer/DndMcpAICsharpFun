@@ -1,4 +1,6 @@
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.Combat.Live;
 using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.Encounters;
 
@@ -30,32 +32,61 @@ public sealed partial class CombatService(
         foreach (var hero in party)
         {
             if (!already.Add(hero.Id)) continue;
-            var sheet = hero.LatestSnapshot?.Sheet;
-            await combats.AddCombatantAsync(combatId, campaignId, userId, new Combatant
-            {
-                HeroId = hero.Id,
-                Name = hero.Name,
-                IsPlayer = true,
-                InitiativeRoll = null,
-                // Breaks ties on the rolled total; it cannot be edited afterwards.
-                InitiativeModifier = sheet?.Initiative ?? 0,
-                MaxHp = sheet?.MaxHitPoints ?? 0,
-                // CurrentHp comes from the hero's state as the fighter is stored.
-                Ac = sheet?.ArmorClass,
-            });
+            await combats.AddCombatantAsync(combatId, campaignId, userId, PartyFighter(hero));
         }
+    }
+
+    /// <summary>
+    /// Starts a fight from a campaign encounter: its monsters and the campaign's party, all of it or nothing. The encounter
+    /// and the heroes are read as the user.
+    /// </summary>
+    public async Task<(FightRefusal Refusal, long CombatId)> StartEncounterAsync(
+        long campaignId, long userId, long encounterId, DndVersion edition, bool rollHp, bool hidden)
+    {
+        if (await combats.GetEncounterAsync(encounterId, campaignId, userId) is not { } encounter)
+            return (FightRefusal.EncounterGone, 0);
+
+        var party = (await heroes.GetByCampaignAsync(campaignId, userId)).Select(PartyFighter).ToList();
+        var monsters = MonsterFighters(
+            EncounterMonster.Flatten(encounter.Monsters), [.. party.Select(p => p.Name)], rollHp, hidden);
+        return await combats.StartWithFightersAsync(
+            userId, campaignId, encounterId, FightNames.ForEncounter(encounter.Name, hidden), edition, [.. monsters, .. party]);
+    }
+
+    private static Combatant PartyFighter(Hero hero)
+    {
+        var sheet = hero.LatestSnapshot?.Sheet;
+        return new Combatant
+        {
+            HeroId = hero.Id,
+            Name = hero.Name,
+            IsPlayer = true,
+            InitiativeRoll = null,
+            // Breaks ties on the rolled total; it cannot be edited afterwards.
+            InitiativeModifier = sheet?.Initiative ?? 0,
+            MaxHp = sheet?.MaxHitPoints ?? 0,
+            // CurrentHp comes from the hero's state as the fighter is stored.
+            Ac = sheet?.ArmorClass,
+        };
     }
 
     public async Task DraftMonstersAsync(
         long combatId, long campaignId, long userId, IReadOnlyList<MonsterRef> monsters, bool rollHp, bool hidden = false)
     {
         var present = (await combats.GetCombatantsAsync(combatId, campaignId, userId)).Select(c => c.Name).ToList();
+        foreach (var fighter in MonsterFighters(monsters, present, rollHp, hidden))
+            await combats.AddCombatantAsync(combatId, campaignId, userId, fighter);
+    }
+
+    // Numbered apart from the names already there, with initiative rolled.
+    private List<Combatant> MonsterFighters(
+        IReadOnlyList<MonsterRef> monsters, List<string> present, bool rollHp, bool hidden)
+    {
         var names = MonsterNames.Number(monsters.Select(m => m.Name).ToList(), present);
-        for (var i = 0; i < monsters.Count; i++)
+        return [.. monsters.Select((monster, i) =>
         {
-            var monster = monsters[i];
             var maxHp = ResolveMonsterHp(monster, rollHp);
-            await combats.AddCombatantAsync(combatId, campaignId, userId, new Combatant
+            return new Combatant
             {
                 Name = names[i],
                 IsPlayer = false,
@@ -65,8 +96,8 @@ public sealed partial class CombatService(
                 CurrentHp = maxHp,
                 Ac = monster.Ac,
                 Hidden = hidden,
-            });
-        }
+            };
+        })];
     }
 
     // Rolled HP when requested and a formula parses; otherwise the book average (0 if the stat block had neither).

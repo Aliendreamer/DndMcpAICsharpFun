@@ -95,6 +95,12 @@ public sealed class FightService(
     public Task<FightRefusal> StartAsync(long campaignId, long userId, string name, DndVersion edition) =>
         DmChangeAsync(campaignId, userId, (caller, deadline) => new StartFight(campaignId, caller, name, edition, deadline));
 
+    /// <summary>A new fight with the encounter's monsters and the party, all of it or nothing.</summary>
+    public Task<FightRefusal> StartEncounterAsync(
+        long campaignId, long userId, long encounterId, DndVersion edition, bool rollHp, bool hidden) =>
+        DmChangeAsync(campaignId, userId, (caller, deadline) =>
+            new StartEncounter(campaignId, caller, encounterId, rollHp, hidden, edition, deadline));
+
     public Task<FightRefusal> AddPartyAsync(long campaignId, long userId) =>
         DmChangeAsync(campaignId, userId, (caller, deadline) => new AddParty(campaignId, caller, deadline));
 

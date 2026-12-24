@@ -4,6 +4,7 @@ using Akka.Actor;
 
 using AwesomeAssertions;
 
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Combat.Live;
 using DndMcpAICsharpFun.Features.Encounters;
@@ -11,6 +12,8 @@ using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Tests.Campaign;
 using DndMcpAICsharpFun.Tests.Encounters;
 using DndMcpAICsharpFun.Tests.Persistence;
+
+using Microsoft.EntityFrameworkCore;
 
 using static DndMcpAICsharpFun.Tests.Campaign.CampaignAccessWorld;
 
@@ -91,6 +94,204 @@ public sealed class FightEncounterTests(PostgresFixture pg) : IAsyncLifetime
         row.CampaignEncounterId.Should().BeNull("the running fight never writes the link back");
         row.Defeated.Should().BeFalse();
         (await fight.RowsAsync(id)).Single().CurrentHp.Should().Be(5);
+    }
+
+    // ---- starting from an encounter ----
+
+    private static async Task<FightRefusal> StartAsync(
+        FightHarness fight, long encounter, long user = OwnerId, bool rollHp = false, bool hidden = false)
+    {
+        using var _ = fight.AsUser(user);
+        return await fight.Service.StartEncounterAsync(
+            fight.CampaignId, user, encounter, DndVersion.Edition2014, rollHp, hidden);
+    }
+
+    private async Task<(int Fights, int Fighters)> StoredAsync()
+    {
+        await using var db = pg.NewContext();
+        return (await db.Combats.CountAsync(Ct), await db.Combatants.CountAsync(Ct));
+    }
+
+    private static async Task HeroesAsync(FightHarness fight, int count)
+    {
+        for (var i = 1; i <= count; i++) await fight.HeroAsync($"Hero {i}", 38, 12);
+    }
+
+    [Theory]
+    [InlineData(OwnerId)]
+    [InlineData(CoDmId)]
+    public async Task Start_fight_puts_the_monsters_and_the_party_into_one_fight_with_the_encounters_name(long user)
+    {
+        var campaign = await CampaignAsync();
+        var encounter = await pg.EncounterAsync(campaign);
+        await using var fight = await FightHarness.StartAsync(pg, campaign);
+        await HeroesAsync(fight, 3);
+
+        (await StartAsync(fight, encounter, user)).Should().Be(FightRefusal.None);
+
+        var state = await fight.FightAsync();
+        state.Name.Should().Be("Bridge ambush");
+        state.CampaignEncounterId.Should().Be(encounter);
+        state.Fighters.Should().HaveCount(8);
+        var monsters = state.Fighters.Where(f => !f.IsPlayer).ToList();
+        monsters.Select(f => f.Name).Should().BeEquivalentTo("Goblin 1", "Goblin 2", "Goblin 3", "Goblin 4", "Ogre");
+        monsters.Should().AllSatisfy(f =>
+        {
+            f.InitiativeRoll.Should().NotBeNull();
+            f.Hidden.Should().BeFalse();
+            f.CurrentHp.Should().Be(f.MaxHp);
+        });
+        monsters.Single(f => f.Name == "Ogre").MaxHp.Should().Be(59);
+        state.Fighters.Where(f => f.IsPlayer).Should().AllSatisfy(f =>
+        {
+            f.InitiativeRoll.Should().BeNull();
+            (f.CurrentHp, f.MaxHp).Should().Be((12, 38), "the hero starts with what it has now");
+        });
+        state.Fighters.Select(f => f.AddedOrder).Should().OnlyHaveUniqueItems();
+        fight.Announcer.Items.Should().Contain(i => i.Part == CampaignPart.Combat);
+    }
+
+    [Fact]
+    public async Task Rolled_hit_points_come_from_the_monsters_formula()
+    {
+        var campaign = await CampaignAsync();
+        var encounter = await pg.EncounterAsync(campaign, "Lair", CampaignEncounterSeed.Goblins(10));
+        await using var fight = await FightHarness.StartAsync(pg, campaign);
+
+        (await StartAsync(fight, encounter, rollHp: true)).Should().Be(FightRefusal.None);
+
+        (await fight.FightAsync()).Fighters.Should().AllSatisfy(f => f.MaxHp.Should().BeInRange(2, 12));
+    }
+
+    [Fact]
+    public async Task Players_see_neither_the_monsters_nor_the_name_of_a_hidden_encounter()
+    {
+        var campaign = await CampaignAsync();
+        var encounter = await pg.EncounterAsync(campaign);
+        await using var fight = await FightHarness.StartAsync(pg, campaign);
+        await HeroesAsync(fight, 1);
+
+        (await StartAsync(fight, encounter, hidden: true)).Should().Be(FightRefusal.None);
+
+        using var _ = fight.AsUser(PlayerId);
+        var view = (await fight.Service.GetForPlayerAsync(campaign, PlayerId))!;
+        view.FightName.Should().NotContain("Bridge");
+        view.Fighters.Select(f => f.Name).Should().Equal("Hero 1");
+    }
+
+    [Theory]
+    [InlineData(PlayerId)]
+    [InlineData(ViewerId)]
+    [InlineData(StrangerId)]
+    public async Task Nobody_but_the_dms_starts_an_encounter(long user)
+    {
+        var campaign = await CampaignAsync();
+        var encounter = await pg.EncounterAsync(campaign);
+        await using var fight = await FightHarness.StartAsync(pg, campaign);
+
+        (await StartAsync(fight, encounter, user)).Should().Be(FightRefusal.NotAllowed);
+        var direct = await fight.AskAsync<FightReply>(new StartEncounter(
+            campaign, new FightCaller(user, CampaignRole.Player), encounter, false, false, DndVersion.Edition2014));
+
+        direct.Refusal.Should().Be(FightRefusal.NotAllowed);
+        (await StoredAsync()).Should().Be((0, 0));
+    }
+
+    [Fact]
+    public async Task A_second_start_adds_nothing()
+    {
+        var campaign = await CampaignAsync();
+        var encounter = await pg.EncounterAsync(campaign);
+        await using var fight = await FightHarness.StartAsync(pg, campaign);
+        await HeroesAsync(fight, 3);
+        await StartAsync(fight, encounter, CoDmId);
+
+        (await StartAsync(fight, encounter)).Should().Be(FightRefusal.AlreadyRunning);
+
+        (await StoredAsync()).Should().Be((1, 8));
+        (await fight.FightAsync()).Fighters.Should().HaveCount(8);
+    }
+
+    [Fact]
+    public async Task Two_dms_starting_at_once_get_one_fight()
+    {
+        var campaign = await CampaignAsync();
+        var encounter = await pg.EncounterAsync(campaign);
+        await using var fight = await FightHarness.StartAsync(pg, campaign);
+        await HeroesAsync(fight, 3);
+
+        var both = await Task.WhenAll(StartAsync(fight, encounter), StartAsync(fight, encounter, CoDmId));
+
+        both.Should().BeEquivalentTo([FightRefusal.None, FightRefusal.AlreadyRunning]);
+        (await StoredAsync()).Should().Be((1, 8));
+    }
+
+    [Fact]
+    public async Task An_encounter_that_is_not_in_the_campaign_starts_nothing()
+    {
+        var campaign = await CampaignAsync();
+        var other = await pg.CampaignAsync(OwnerId, "Other");
+        var elsewhere = await pg.EncounterAsync(other);
+        await using var fight = await FightHarness.StartAsync(pg, campaign);
+
+        (await StartAsync(fight, elsewhere)).Should().Be(FightRefusal.EncounterGone);
+        (await StartAsync(fight, elsewhere + 100)).Should().Be(FightRefusal.EncounterGone);
+
+        (await StoredAsync()).Should().Be((0, 0));
+    }
+
+    [Fact]
+    public async Task A_failure_in_the_middle_of_a_start_leaves_no_fight()
+    {
+        var campaign = await CampaignAsync();
+        var encounter = await pg.EncounterAsync(campaign);
+        await using var fight = await FightHarness.StartAsync(pg, campaign);
+        await HeroesAsync(fight, 2);
+        fight.Probe.RefuseWhen = text => text.Contains("INSERT INTO \"Combatants\"");
+
+        var start = () => StartAsync(fight, encounter);
+
+        await start.Should().ThrowAsync<InvalidOperationException>();
+        fight.Probe.Refused.Should().BePositive();
+        (await StoredAsync()).Should().Be((0, 0));
+
+        fight.Probe.RefuseWhen = null;
+        (await StartAsync(fight, encounter)).Should().Be(FightRefusal.None);
+    }
+
+    [Fact]
+    public async Task Thirty_goblins_and_the_party_are_in_the_fight_within_the_time_limit()
+    {
+        var campaign = await CampaignAsync();
+        var encounter = await pg.EncounterAsync(campaign, "Horde", CampaignEncounterSeed.Goblins(30));
+        await using var fight = await FightHarness.StartAsync(pg, campaign);
+        await HeroesAsync(fight, 5);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        (await StartAsync(fight, encounter)).Should().Be(FightRefusal.None);
+        var state = await fight.FightAsync();
+
+        clock.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(4));
+        state.Fighters.Should().HaveCount(35);
+        TestContext.Current.TestOutputHelper?.WriteLine($"started in {clock.ElapsedMilliseconds} ms");
+    }
+
+    [Fact]
+    public async Task The_next_encounter_takes_each_hero_with_the_hit_points_it_has_now()
+    {
+        var campaign = await CampaignAsync();
+        var first = await pg.EncounterAsync(campaign, "First");
+        var second = await pg.EncounterAsync(campaign, "Second");
+        await using var fight = await FightHarness.StartAsync(pg, campaign);
+        await fight.HeroAsync("Aria", 38, 38);
+        await StartAsync(fight, first);
+        var aria = (await fight.FightAsync()).Fighters.Single(f => f.IsPlayer);
+        await fight.DoAsync(FightHarness.Dm, new AdjustHp(aria.Id, -26));
+        await EndAsync(fight, defeated: true);
+
+        (await StartAsync(fight, second)).Should().Be(FightRefusal.None);
+
+        (await fight.FightAsync()).Fighters.Single(f => f.IsPlayer).CurrentHp.Should().Be(12);
     }
 
     [Fact]

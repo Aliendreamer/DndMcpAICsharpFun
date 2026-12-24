@@ -35,6 +35,14 @@ public sealed record ChangeFight(long CampaignId, FightCaller Caller, FightComma
 /// <summary>Starts a fight (DM only). Answers <see cref="FightReply"/>; <see cref="FightRefusal.AlreadyRunning"/> when one runs.</summary>
 public sealed record StartFight(long CampaignId, FightCaller Caller, string Name, DndVersion Edition, DateTimeOffset? Deadline = null) : IExpiring;
 
+/// <summary>
+/// Starts a fight from a campaign encounter with its monsters and the party, all of it or nothing (DM only). Answers
+/// <see cref="FightReply"/>: <see cref="FightRefusal.AlreadyRunning"/> (nothing is added) or <see cref="FightRefusal.EncounterGone"/>.
+/// </summary>
+public sealed record StartEncounter(
+    long CampaignId, FightCaller Caller, long EncounterId, bool RollHp, bool Hidden, DndVersion Edition,
+    DateTimeOffset? Deadline = null) : IExpiring;
+
 /// <summary>Adds the campaign's heroes that are not in the fight yet (DM only). Answers <see cref="FightReply"/>.</summary>
 public sealed record AddParty(long CampaignId, FightCaller Caller, DateTimeOffset? Deadline = null) : IExpiring;
 

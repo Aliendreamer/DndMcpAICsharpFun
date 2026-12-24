@@ -3,6 +3,7 @@ using DndMcpAICsharpFun.Features.Campaigns.Access;
 using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.Campaigns.Writes;
 using DndMcpAICsharpFun.Features.Combat.Live;
+using DndMcpAICsharpFun.Features.Encounters;
 using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
@@ -180,6 +181,80 @@ public sealed class CombatRepository(
         };
     }
 
+    /// <summary>A campaign's encounter as its Owner or Co-DM reads it; null when it isn't there.</summary>
+    public async Task<CampaignEncounter?> GetEncounterAsync(long campaignEncounterId, long campaignId, long userId)
+    {
+        if (!await CanRunAsync(campaignId, userId)) return null;
+        await using var db = await dbf.CreateDbContextAsync();
+        return await db.CampaignEncounters.AsNoTracking()
+            .FirstOrDefaultAsync(e => e.Id == campaignEncounterId && e.CampaignId == campaignId);
+    }
+
+    /// <summary>
+    /// A new fight of an encounter with its fighters, in one transaction. A hero's fighter takes its hit points from the
+    /// locked state row, as in <see cref="AddCombatantAsync"/>; the rows are locked in hero id order, so two such writes
+    /// cannot wait for each other. Nothing is written when a fight already runs.
+    /// </summary>
+    public async Task<(FightRefusal Refusal, long CombatId)> StartWithFightersAsync(
+        long userId, long campaignId, long campaignEncounterId, string name, DndVersion edition,
+        IReadOnlyList<Combatant> fighters)
+    {
+        if (!await CanRunAsync(campaignId, userId)) return (FightRefusal.NotAllowed, 0);
+        var createdAt = time.GetUtcNow().UtcDateTime;
+        var result = await _write.RunInTransactionAsync(
+            async db =>
+            {
+                if (await db.Combats.AnyAsync(c => c.CampaignId == campaignId && c.Status == CombatStatus.Active))
+                    return Change.Nothing<long>();
+
+                var combat = new Combat
+                {
+                    CampaignId = campaignId,
+                    UserId = userId,
+                    Name = name,
+                    Edition = edition,
+                    Status = CombatStatus.Active,
+                    Round = 1,
+                    CreatedAt = createdAt,
+                    CampaignEncounterId = campaignEncounterId,
+                };
+                db.Combats.Add(combat);
+                await db.SaveChangesAsync();
+
+                for (var i = 0; i < fighters.Count; i++)
+                {
+                    fighters[i].Id = 0; // a try that lost its connection may have set it
+                    fighters[i].CombatId = combat.Id;
+                    fighters[i].AddedOrder = i;
+                }
+                foreach (var fighter in fighters.Where(f => f.HeroId is not null).OrderBy(f => f.HeroId))
+                    await TakeHeroHpAsync(db, fighter);
+                db.Combatants.AddRange(fighters);
+                await db.SaveChangesAsync();
+                return Change.Done(combat.Id);
+            },
+            _ => [LiveSignal.Campaign(campaignId, CampaignPart.Combat)],
+            CancellationToken.None);
+        return result switch
+        {
+            Saved<long> saved => (FightRefusal.None, saved.Value),
+            // Conflict: the unique index rejected a second running fight that was started meanwhile.
+            NothingToChange or Conflict => (FightRefusal.AlreadyRunning, 0),
+            Refused { Constraint: null } => (FightRefusal.NotAllowed, 0),
+            Refused { Constraint: EncounterKey } => (FightRefusal.EncounterGone, 0),
+            Refused refused => throw WriteRejected.By(refused.Constraint),
+        };
+    }
+
+    private const string EncounterKey = "FK_Combats_CampaignEncounters";
+
+    private static async Task TakeHeroHpAsync(AppDbContext db, Combatant combatant)
+    {
+        if (combatant.HeroId is { } heroId
+            && await HeroStateAccess.LockAsync(db, heroId, CancellationToken.None) is { } state)
+            combatant.CurrentHp = Math.Min(state.CurrentHp, combatant.MaxHp);
+    }
+
     public async Task<Combat?> GetByIdAsync(long combatId, long campaignId, long userId)
     {
         if (!await CanReadAsync(campaignId, userId)) return null;
@@ -247,9 +322,7 @@ public sealed class CombatRepository(
 
                 combatant.Id = 0; // a try that lost its connection may have set it
                 combatant.CombatId = combatId;
-                if (combatant.HeroId is { } heroId
-                    && await HeroStateAccess.LockAsync(db, heroId, CancellationToken.None) is { } state)
-                    combatant.CurrentHp = Math.Min(state.CurrentHp, combatant.MaxHp);
+                await TakeHeroHpAsync(db, combatant);
                 combatant.AddedOrder = (await db.Combatants
                     .Where(x => x.CombatId == combatId)
                     .MaxAsync(x => (int?)x.AddedOrder) ?? -1) + 1;

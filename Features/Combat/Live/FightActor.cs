@@ -78,6 +78,7 @@ public sealed partial class FightActor : ReceivePersistentActor
 
         Command<GetFight>(_ => Answer(r => r.Tell(new FightReply(FightRefusal.None, _state))));
         Command<StartFight>(_ => Answer(r => r.Tell(new FightReply(FightRefusal.AlreadyRunning, null))));
+        Command<StartEncounter>(_ => Answer(r => r.Tell(new FightReply(FightRefusal.AlreadyRunning, null))));
         Command<ChangeFight>(Change);
         CommandAsync<AddParty>(m => Expired(m) ? Task.CompletedTask : AddAsync(m, m.Caller, service => service.DraftPartyAsync(_combatId, _campaignId, m.Caller.UserId)));
         CommandAsync<AddMonsters>(m => Expired(m) ? Task.CompletedTask : AddAsync(m, m.Caller, service =>
