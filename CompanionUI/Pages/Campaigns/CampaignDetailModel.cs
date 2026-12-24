@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
@@ -179,6 +181,15 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
         var list = fresh.ToList();
         if (editing is not null && list.All(n => n.Id != editing.Id)) list.Add(editing);
         return list;
+    }
+
+    /// <summary>When a note was written, and when it was last edited if that was later (to the minute).</summary>
+    public static string NoteTime(DateTime written, DateTime changed)
+    {
+        const string format = "yyyy-MM-dd HH:mm";
+        var first = written.ToString(format, CultureInfo.InvariantCulture);
+        var last = changed.ToString(format, CultureInfo.InvariantCulture);
+        return first == last ? first : $"{first} · edited {last}";
     }
 
     public bool ShowArchivedBanner => _access.IsArchived;

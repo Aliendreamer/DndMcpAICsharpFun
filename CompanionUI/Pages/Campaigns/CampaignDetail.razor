@@ -21,6 +21,7 @@
 @inject ILogger<CampaignDetail> Log
 @inject DndMcpAICsharpFun.Features.Bastions.BastionService BastionSvc
 @inject TimeProvider Time
+@inject IJSRuntime JS
 @inject NavigationManager Nav
 @inject DndMcpAICsharpFun.Features.Campaigns.Sessions.SessionRepository Sessions
 @inject DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.DbSessionContext Session
@@ -254,48 +255,8 @@ else
         }
         else if (ActiveTab == CampaignDetailModel.NotesTab)
         {
-        <div class="campaign-tab">
+        <div class="campaign-tab notes-tab">
         <p class="muted notes-hint">@CampaignDetailModel.NotesHintText</p>
-        <div class="notes-list">
-            @foreach (var note in _notes)
-            {
-                <div class="note-card" @key="note.Id">
-                    @if (_editingNoteId == note.Id)
-                    {
-                        <input @bind="_editTitle" @bind:event="oninput" placeholder="Title" aria-label="Title" maxlength="@NoteRepository.TitleMax" />
-                        <textarea @bind="_editContent" @bind:event="oninput" placeholder="Write a note..." aria-label="Note" rows="3" maxlength="@NoteRepository.ContentMax"></textarea>
-                        <SessionSelect Choices="_noteSessions" Value="_editNoteSession.Shown(note.SessionId)" ValueChanged="_editNoteSession.Pick" />
-                        @if (!string.IsNullOrEmpty(_noteAct.Message))
-                        {
-                            <p class="error">@_noteAct.Message</p>
-                        }
-                        <div class="history-actions">
-                            <button type="button" class="btn btn--primary" disabled="@_noteAct.Busy" @onclick="() => SaveNoteEditAsync(note.Id)">Save</button>
-                            <button type="button" class="btn btn--ghost" disabled="@_noteAct.Busy" @onclick="CancelEditNote">Cancel</button>
-                        </div>
-                    }
-                    else
-                    {
-                        <div class="note-head">
-                            <strong>@note.Title</strong>
-                            @if (_model.CanWriteNotes && note.UserId == _userId)
-                            {
-                                <span class="note-actions">
-                                    <button class="note-edit" title="Edit" aria-label="Edit @note.Title" disabled="@_noteAct.Busy" @onclick="() => BeginEditNote(note)">✎</button>
-                                    <button class="note-del" title="Delete" aria-label="Delete @note.Title" disabled="@_noteAct.Busy" @onclick="() => DeleteNoteAsync(note.Id)">✕</button>
-                                </span>
-                            }
-                        </div>
-                        <p class="note-body">@note.Content</p>
-                        <span class="note-time">@note.UpdatedAt.ToString("yyyy-MM-dd HH:mm")</span>
-                    }
-                </div>
-            }
-            @if (_notes.Count == 0)
-            {
-                <p class="muted">No notes yet.</p>
-            }
-        </div>
 
         @if (_showAddNote && _model.CanWriteNotes)
         {
@@ -317,6 +278,47 @@ else
         {
             <button disabled="@_newNoteAct.Busy" @onclick="BeginAddNote">+ Add Note</button>
         }
+
+        <div class="notes-list">
+            @foreach (var note in _notes)
+            {
+                <div class="note-card" @key="note.Id">
+                    @if (_editingNoteId == note.Id)
+                    {
+                        <input @bind="_editTitle" @bind:event="oninput" placeholder="Title" aria-label="Title" maxlength="@NoteRepository.TitleMax" />
+                        <textarea @bind="_editContent" @bind:event="oninput" placeholder="Write a note..." aria-label="Note" rows="3" maxlength="@NoteRepository.ContentMax"></textarea>
+                        <SessionSelect Choices="_noteSessions" Value="_editNoteSession.Shown(note.SessionId)" ValueChanged="_editNoteSession.Pick" />
+                        @if (!string.IsNullOrEmpty(_noteAct.Message))
+                        {
+                            <p class="error">@_noteAct.Message</p>
+                        }
+                        <div class="history-actions">
+                            <button type="button" class="btn btn--primary" disabled="@_noteAct.Busy" @onclick="() => SaveNoteEditAsync(note.Id)">Save</button>
+                            <button type="button" class="btn btn--ghost" disabled="@_noteAct.Busy" @onclick="CancelEditNote">Cancel</button>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="history-head">
+                            <strong>@note.Title</strong>
+                            <span class="history-date">@_noteTimes.GetValueOrDefault(note.Id)</span>
+                            @if (_model.CanWriteNotes && note.UserId == _userId)
+                            {
+                                <span class="note-actions">
+                                    <button class="note-edit" title="Edit" aria-label="Edit @note.Title" disabled="@_noteAct.Busy" @onclick="() => BeginEditNote(note)">✎</button>
+                                    <button class="note-del" title="Delete" aria-label="Delete @note.Title" disabled="@_noteAct.Busy" @onclick="() => DeleteNoteAsync(note.Id)">✕</button>
+                                </span>
+                            }
+                        </div>
+                        <p class="note-body">@note.Content</p>
+                    }
+                </div>
+            }
+            @if (_notes.Count == 0)
+            {
+                <p class="muted">No notes yet.</p>
+            }
+        </div>
         </div>
         }
         else if (ActiveTab == CampaignDetailModel.MembersTab)
@@ -496,6 +498,7 @@ else
 
     private readonly NoteListState _noteList = new();
     private List<Note> _notes => _noteList.Notes;
+    private Dictionary<long, string> _noteTimes = []; // when each was written, in the reader's time zone
     private readonly PageLifetime _life = new();
     private bool _showAddNote;
     private string _noteTitle = "";
@@ -579,7 +582,14 @@ else
     {
         var ticket = _noteReads.Begin();
         var notes = await NoteRepo.GetByCampaignAsync(Id, _userId);
-        if (_noteReads.Accept(ticket)) _noteList.Read(notes, _editingNote);
+        var written = await BrowserTimes.ToLocalAsync(JS, [.. notes.Select(n => n.CreatedAt)], Log);
+        var changed = await BrowserTimes.ToLocalAsync(JS, [.. notes.Select(n => n.UpdatedAt)], Log);
+        if (_noteReads.Accept(ticket))
+        {
+            _noteList.Read(notes, _editingNote);
+            _noteTimes = notes.Select((n, i) => (n.Id, Text: CampaignDetailModel.NoteTime(written[i], changed[i])))
+                .ToDictionary(t => t.Id, t => t.Text);
+        }
         await LoadNoteSessionsAsync();
     }
 

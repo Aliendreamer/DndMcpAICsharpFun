@@ -211,4 +211,13 @@ public sealed class CampaignLivePageModelTests
         CampaignDetailModel.KeepEditedNote(fresh, editing).Select(n => n.Id).Should().Equal(5, 6);
         CampaignDetailModel.KeepEditedNote(fresh, null).Select(n => n.Id).Should().Equal(5, 6);
     }
+
+    [Fact]
+    public void An_edited_note_still_says_when_it_was_written()
+    {
+        var written = new DateTime(2026, 12, 24, 21, 5, 10);
+
+        CampaignDetailModel.NoteTime(written, written.AddDays(2)).Should().Contain("2026-12-24 21:05").And.Contain("2026-12-26 21:05");
+        CampaignDetailModel.NoteTime(written, written).Should().Be("2026-12-24 21:05");
+    }
 }
