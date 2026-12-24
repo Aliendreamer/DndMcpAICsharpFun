@@ -90,7 +90,9 @@ public sealed class ClassDataWarmupRewarmTests
         await cache.SetAsync("stale", 1, token: ct);
         source.ReleaseFirstPass.SetResult();
 
-        (await UntilAsync(() => source.Passes == 2)).Should().BeTrue();
+        // The pass is counted a moment before it has looked into the cache: wait for what it saw.
+        (await UntilAsync(() => source.StaleValueSeenByLaterPass is not null)).Should().BeTrue();
+        source.Passes.Should().Be(2);
         source.StaleValueSeenByLaterPass.Should().BeFalse("the second pass empties the cache before it loads");
     }
 

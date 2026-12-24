@@ -20,6 +20,11 @@ hero's level, and SHALL let whoever may change the hero's state spend one and gi
 - **WHEN** the last use of Second Wind is spent and someone spends another
 - **THEN** it is refused and nothing changes
 
+#### Scenario: A feat taken twice
+
+- **WHEN** a 2024 hero has Magic Initiate (Cleric) and Magic Initiate (Wizard)
+- **THEN** each has its own counter, spent and given back on its own
+
 ### Requirement: Each counter comes back by its own rule
 
 A rest SHALL give back to each counter what its rule says for that rest, and the page SHALL list it before the rest is finished.
@@ -58,6 +63,11 @@ the app can't count SHALL be shown without a number.
 
 - **WHEN** a 2014 Enchantment wizard of level 6 opens the hero page
 - **THEN** Instinctive Charm has no counter
+
+#### Scenario: A variant that replaces the trait
+
+- **WHEN** a 2014 hero is a Chromatic Dragonborn
+- **THEN** the Breath Weapon counter of the Player's Handbook is not shown
 
 ### Requirement: Players can add their own counters
 

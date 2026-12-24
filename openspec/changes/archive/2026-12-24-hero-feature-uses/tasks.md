@@ -22,5 +22,5 @@
 
 ## 4. Finish
 
-- [ ] 4.1 Full tests, app rebuilt, browser check at 1280 and 390 px with temporary heroes of both editions
-- [ ] 4.2 README credit, CLAUDE.md, `book-ingestion` skill, specs
+- [x] 4.1 Full tests, app rebuilt, browser check at 1280 and 390 px with temporary heroes of both editions
+- [x] 4.2 README credit, CLAUDE.md, `book-ingestion` skill, specs
