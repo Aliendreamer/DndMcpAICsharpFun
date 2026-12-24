@@ -15,9 +15,9 @@ we automatically make it dead"; changing during a session "yes but not in fight"
 - Only active heroes take part: session, fight, party rest, table rolls, and what the app counts as the party.
 - "+ Add hero" shows only while the person's place is free: they never had a hero there, or the last one died.
 - "Change hero": the player picks another of their heroes or makes one, the DM allows or refuses. The Owner and Co-DMs change their own without asking.
-- The Owner and Co-DMs mark a hero dead or alive. A fight that ends with a hero at 0 hit points marks it dead by itself.
+- The Owner and Co-DMs mark a hero dead or alive, for example after a fall outside a fight. A fight that ends with a hero at 0 hit points marks it dead by itself.
 - Dead and former heroes stay in the campaign, on the Party tab under "Former heroes", with sheet and versions.
-- None of this happens while the campaign has a running fight, except the end of the fight itself.
+- The DMs can mark a hero dead or alive at any point, also in a running fight. Changing heroes waits until the fight is over.
 
 ## Capabilities
 

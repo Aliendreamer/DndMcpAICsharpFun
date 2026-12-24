@@ -25,7 +25,7 @@ heroes SHALL join sessions, fights and party rests, roll at the table and count 
 ### Requirement: A hero is added when the place is free
 
 "+ Add hero" SHALL show only to a person whose place is free: they never had a hero in the campaign, or their last active hero died. Adding then SHALL need
-nobody's permission. Taking the active hero out or deleting it SHALL NOT free the place.
+nobody's permission. While the campaign has a running fight, a new hero in place of a dead one SHALL have to wait until the fight is over. Taking the active hero out or deleting it SHALL NOT free the place.
 
 #### Scenario: First hero
 
@@ -75,14 +75,30 @@ active. A person SHALL have at most one request in a campaign and SHALL be able 
 
 ### Requirement: The DMs mark a hero dead or alive
 
-The Owner and Co-DMs SHALL be able to mark every hero of the campaign dead or alive, and nobody else SHALL, also not the hero's player. It SHALL NOT be possible
-while the campaign has a running fight. A hero marked alive SHALL have at least 1 hit point and exhaustion of at most 5. It SHALL be active when its player's place is free, and
+The Owner and Co-DMs SHALL be able to mark every hero of the campaign dead or alive at any time, on the hero page and on the Game table, and nobody else SHALL, also not
+the hero's player. A hero that reaches 0 hit points outside a fight SHALL NOT be marked dead by itself. In a running fight, marking a hero dead SHALL set its fighter to 0 hit
+points, and the fighter SHALL NOT be healed until the DM marks the hero alive, which gives the fighter 1 hit point. A hero marked alive SHALL have at least 1 hit point and exhaustion of at most 5. It SHALL be active when its player's place is free, and
 former otherwise.
 
 #### Scenario: A hero dies outside a fight
 
-- **WHEN** the DM marks Aria dead
+- **WHEN** Aria has 2 hit points, fails a jump, takes 5 damage, and the DM marks her dead
 - **THEN** Aria shows "Dead", takes part in nothing, and her player can add a new hero at once
+
+#### Scenario: 0 hit points outside a fight
+
+- **WHEN** Aria falls to 0 hit points outside a fight and the DM does nothing
+- **THEN** she is still alive and active with 0 hit points
+
+#### Scenario: A hero dies in the middle of a fight
+
+- **WHEN** the DM marks Aria dead during a fight
+- **THEN** she is dead at once, her fighter has 0 hit points, and the fight goes on
+
+#### Scenario: Raised in the same fight
+
+- **WHEN** the DM marks Aria alive before that fight ends
+- **THEN** her fighter has 1 hit point and can be healed, and she is active again
 
 #### Scenario: Raised
 
