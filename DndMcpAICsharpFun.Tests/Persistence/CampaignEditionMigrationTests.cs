@@ -42,7 +42,7 @@ public sealed class CampaignEditionMigrationTests(PostgresFixture pg) : IAsyncLi
     {
         _databaseName = $"campaign_migration_test_{Guid.NewGuid():N}";
 
-        await using var admin = new NpgsqlConnection(pg.Container.GetConnectionString());
+        await using var admin = new NpgsqlConnection(pg.OwnerConnectionString);
         await admin.OpenAsync();
         await using (var create = admin.CreateCommand())
         {
@@ -50,7 +50,7 @@ public sealed class CampaignEditionMigrationTests(PostgresFixture pg) : IAsyncLi
             await create.ExecuteNonQueryAsync();
         }
 
-        var builder = new NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString())
+        var builder = new NpgsqlConnectionStringBuilder(pg.OwnerConnectionString)
         {
             Database = _databaseName,
         };
@@ -59,7 +59,7 @@ public sealed class CampaignEditionMigrationTests(PostgresFixture pg) : IAsyncLi
 
     public async ValueTask DisposeAsync()
     {
-        await using var admin = new NpgsqlConnection(pg.Container.GetConnectionString());
+        await using var admin = new NpgsqlConnection(pg.OwnerConnectionString);
         await admin.OpenAsync();
         await using var drop = admin.CreateCommand();
         // WITH (FORCE) (PG13+) disconnects any pooled connections still attached to the throwaway

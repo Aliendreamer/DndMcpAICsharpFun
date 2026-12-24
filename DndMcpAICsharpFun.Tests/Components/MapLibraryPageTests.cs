@@ -200,9 +200,9 @@ public sealed partial class MapLibraryPageTests(PostgresFixture pg) : IAsyncLife
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = Render();
 
-        cut.Find(".map-thumb img").TriggerEvent("onerror", new Microsoft.AspNetCore.Components.Web.ErrorEventArgs());
+        await cut.InvokeAsync(() => cut.Find(".map-thumb img").TriggerEvent("onerror", new Microsoft.AspNetCore.Components.Web.ErrorEventArgs()));
 
-        cut.Markup.Should().Contain(MapService.StoreDown);
+        cut.WaitForAssertion(() => cut.Markup.Should().Contain(MapService.StoreDown));
     }
 
     // ----- upload -----

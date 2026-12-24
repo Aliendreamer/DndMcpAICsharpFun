@@ -283,9 +283,10 @@ public sealed class TableMapPanelTests(PostgresFixture pg) : IAsyncLifetime
         using var user = pg.Session.RunAsUser(PlayerId);
         var cut = Render(c, canWrite: false);
 
-        cut.Find(".table-map-view img").TriggerEvent("onerror", new Microsoft.AspNetCore.Components.Web.ErrorEventArgs());
+        // On the renderer's own thread: the panel may still draw once more, which gives the picture a new handler.
+        await cut.InvokeAsync(() => cut.Find(".table-map-view img").TriggerEvent("onerror", new Microsoft.AspNetCore.Components.Web.ErrorEventArgs()));
 
-        cut.Markup.Should().Contain(MapService.StoreDown);
+        cut.WaitForAssertion(() => cut.Markup.Should().Contain(MapService.StoreDown));
 
         await PutOnTableAsync(c, harbour.MapId);
         await ReloadAsync(cut);

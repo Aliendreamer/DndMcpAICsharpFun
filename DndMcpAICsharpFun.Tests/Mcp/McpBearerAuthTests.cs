@@ -28,10 +28,10 @@ namespace DndMcpAICsharpFun.Tests.Mcp;
 
 /// <summary>
 /// /mcp with the real <c>AddDndAuthentication</c> and <c>McpAuthMiddleware</c> against a real Keycloak (realm Dnd).
-/// The Keycloak container is a class fixture; Postgres comes from the shared collection.
+/// Keycloak comes from the shared collection (it takes most of a minute to start); the database is a class fixture.
 /// </summary>
-[Collection("postgres")]
-public sealed class McpBearerAuthTests(PostgresFixture pg, KeycloakFixture kc) : IAsyncLifetime, IClassFixture<KeycloakFixture>
+[Collection(KeycloakCollection.Name)]
+public sealed class McpBearerAuthTests(PostgresFixture pg, KeycloakFixture kc) : IAsyncLifetime, IClassFixture<PostgresFixture>
 {
     private const string Shared = "shared-secret";
     private const string KeyHeader = "X-Mcp-Api-Key";

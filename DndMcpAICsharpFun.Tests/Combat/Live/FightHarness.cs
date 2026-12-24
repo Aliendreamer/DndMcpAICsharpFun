@@ -354,7 +354,7 @@ public sealed class FightHarness : IAsyncDisposable
     /// <summary>A number from the journal or snapshot tables, read on the owner login.</summary>
     public async Task<long> CountAsync(string table, string persistenceId)
     {
-        await using var conn = new NpgsqlConnection(_pg.Container.GetConnectionString());
+        await using var conn = new NpgsqlConnection(_pg.OwnerConnectionString);
         await conn.OpenAsync(TestContext.Current.CancellationToken);
         await using var cmd = new NpgsqlCommand($"SELECT count(*) FROM akka.{table} WHERE persistence_id = @id", conn);
         cmd.Parameters.AddWithValue("id", persistenceId);
@@ -364,7 +364,7 @@ public sealed class FightHarness : IAsyncDisposable
     /// <summary>The same count with a plain synchronous call, for a callback that cannot await.</summary>
     public long CountNow(string table, string persistenceId)
     {
-        using var conn = new NpgsqlConnection(_pg.Container.GetConnectionString());
+        using var conn = new NpgsqlConnection(_pg.OwnerConnectionString);
         conn.Open();
         using var cmd = new NpgsqlCommand($"SELECT count(*) FROM akka.{table} WHERE persistence_id = @id", conn);
         cmd.Parameters.AddWithValue("id", persistenceId);
@@ -374,7 +374,7 @@ public sealed class FightHarness : IAsyncDisposable
     /// <summary>One number from any query, with a plain synchronous call, for a callback that cannot await.</summary>
     public long ScalarNow(string sql)
     {
-        using var conn = new NpgsqlConnection(_pg.Container.GetConnectionString());
+        using var conn = new NpgsqlConnection(_pg.OwnerConnectionString);
         conn.Open();
         using var cmd = new NpgsqlCommand(sql, conn);
         return Convert.ToInt64(cmd.ExecuteScalar());
@@ -382,7 +382,7 @@ public sealed class FightHarness : IAsyncDisposable
 
     public async Task ExecuteAsync(string sql)
     {
-        await using var conn = new NpgsqlConnection(_pg.Container.GetConnectionString());
+        await using var conn = new NpgsqlConnection(_pg.OwnerConnectionString);
         await conn.OpenAsync(TestContext.Current.CancellationToken);
         await using var cmd = new NpgsqlCommand(sql, conn);
         await cmd.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
@@ -390,7 +390,7 @@ public sealed class FightHarness : IAsyncDisposable
 
     public async Task<long> ExecuteScalarAsync(string sql)
     {
-        await using var conn = new NpgsqlConnection(_pg.Container.GetConnectionString());
+        await using var conn = new NpgsqlConnection(_pg.OwnerConnectionString);
         await conn.OpenAsync(TestContext.Current.CancellationToken);
         await using var cmd = new NpgsqlCommand(sql, conn);
         return Convert.ToInt64(await cmd.ExecuteScalarAsync(TestContext.Current.CancellationToken));

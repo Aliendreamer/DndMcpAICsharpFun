@@ -6,7 +6,7 @@ using Xunit;
 
 namespace DndMcpAICsharpFun.Tests.Persistence;
 
-[Collection("postgres")]
+[Collection(PostgresRolesCollection.Name)]
 public sealed class DbRoleGuardTests(PostgresFixture pg)
 {
     private static readonly CancellationToken Ct = TestContext.Current.CancellationToken;
@@ -68,7 +68,7 @@ public sealed class DbRoleGuardTests(PostgresFixture pg)
     public async Task Refuses_a_login_that_is_a_member_of_the_owner_role()
     {
         const string member = "member_app";
-        await using (var admin = new Npgsql.NpgsqlConnection(pg.Container.GetConnectionString()))
+        await using (var admin = new Npgsql.NpgsqlConnection(pg.OwnerConnectionString))
         {
             await admin.OpenAsync(Ct);
             await using var cmd = admin.CreateCommand();
@@ -88,7 +88,7 @@ public sealed class DbRoleGuardTests(PostgresFixture pg)
         }
         finally
         {
-            await using var admin = new Npgsql.NpgsqlConnection(pg.Container.GetConnectionString());
+            await using var admin = new Npgsql.NpgsqlConnection(pg.OwnerConnectionString);
             await admin.OpenAsync(Ct);
             await using var cmd = admin.CreateCommand();
             cmd.CommandText = $"""
@@ -142,7 +142,7 @@ public sealed class DbRoleGuardTests(PostgresFixture pg)
 
     private async Task RunAdminAsync(string sql, string? connect = null, string? revokeConnectFrom = null)
     {
-        await using var admin = new Npgsql.NpgsqlConnection(pg.Container.GetConnectionString());
+        await using var admin = new Npgsql.NpgsqlConnection(pg.OwnerConnectionString);
         await admin.OpenAsync(Ct);
         if (revokeConnectFrom is not null)
         {

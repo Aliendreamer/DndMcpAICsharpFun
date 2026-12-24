@@ -26,7 +26,7 @@ public sealed class FightHpToHeroStateMigrationTests(PostgresFixture pg) : IAsyn
 
     private async Task OnServerAsync(string sql)
     {
-        await using var server = new NpgsqlConnection(pg.Container.GetConnectionString());
+        await using var server = new NpgsqlConnection(pg.OwnerConnectionString);
         await server.OpenAsync();
         await using var command = server.CreateCommand();
         command.CommandText = sql;
@@ -40,7 +40,7 @@ public sealed class FightHpToHeroStateMigrationTests(PostgresFixture pg) : IAsyn
     public async Task Down_restores_the_old_fight_hp_function_and_Up_replaces_it_again()
     {
         await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
-            .UseNpgsql(new NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString())
+            .UseNpgsql(new NpgsqlConnectionStringBuilder(pg.OwnerConnectionString)
             {
                 Database = _databaseName,
             }.ConnectionString).Options);

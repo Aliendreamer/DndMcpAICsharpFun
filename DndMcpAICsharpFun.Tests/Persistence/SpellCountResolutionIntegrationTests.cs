@@ -24,7 +24,7 @@ public sealed class SpellCountResolutionIntegrationTests(PostgresFixture pg) : I
     private IDbContextFactory<AppDbContext> DbFactory()
     {
         var services = new ServiceCollection();
-        services.AddDbContextFactory<AppDbContext>(o => o.UseNpgsql(pg.Container.GetConnectionString()));
+        services.AddDbContextFactory<AppDbContext>(o => o.UseNpgsql(pg.OwnerConnectionString));
         return services.BuildServiceProvider().GetRequiredService<IDbContextFactory<AppDbContext>>();
     }
 

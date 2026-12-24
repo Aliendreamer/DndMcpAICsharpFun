@@ -22,7 +22,7 @@ public sealed class ProjectedDraconicResolutionIntegrationTests(PostgresFixture 
     private IDbContextFactory<AppDbContext> DbFactory()
     {
         var services = new ServiceCollection();
-        services.AddDbContextFactory<AppDbContext>(opts => opts.UseNpgsql(pg.Container.GetConnectionString()));
+        services.AddDbContextFactory<AppDbContext>(opts => opts.UseNpgsql(pg.OwnerConnectionString));
         return services.BuildServiceProvider().GetRequiredService<IDbContextFactory<AppDbContext>>();
     }
 

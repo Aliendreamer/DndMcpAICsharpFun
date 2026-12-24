@@ -190,7 +190,7 @@ public sealed class Bm25CorpusStatsStoreTests(PostgresFixture pg) : IAsyncLifeti
     {
         public AppDbContext CreateDbContext() =>
             new(new DbContextOptionsBuilder<AppDbContext>()
-                .UseNpgsql(pg.Container.GetConnectionString(), o => o.EnableRetryOnFailure())
+                .UseNpgsql(pg.OwnerConnectionString, o => o.EnableRetryOnFailure())
                 .Options);
     }
 }

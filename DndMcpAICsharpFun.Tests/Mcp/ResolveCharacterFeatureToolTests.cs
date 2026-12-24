@@ -35,7 +35,7 @@ public sealed class ResolveCharacterFeatureToolTests(PostgresFixture pg) : IAsyn
     {
         var services = new ServiceCollection();
         services.AddDbContextFactory<AppDbContext>(opts =>
-            opts.UseNpgsql(pg.Container.GetConnectionString()));
+            opts.UseNpgsql(pg.OwnerConnectionString));
         var sp = services.BuildServiceProvider();
         return sp.GetRequiredService<IDbContextFactory<AppDbContext>>();
     }

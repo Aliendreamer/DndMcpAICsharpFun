@@ -25,7 +25,7 @@ public sealed class PostgresHealthCheckTests(PostgresFixture pg) : IAsyncLifetim
     [Fact]
     public async Task PostgresHealthCheck_DatabaseReachable_ReturnsHealthy()
     {
-        var sut = new PostgresHealthCheck(DbFactory(pg.Container.GetConnectionString()));
+        var sut = new PostgresHealthCheck(DbFactory(pg.OwnerConnectionString));
 
         var result = await sut.CheckHealthAsync(new HealthCheckContext(), CancellationToken.None);
 

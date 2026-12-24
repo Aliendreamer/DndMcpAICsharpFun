@@ -52,11 +52,11 @@ public sealed class AppDbContextSmokeTests(PostgresFixture pg) : IAsyncLifetime
     {
         await using (var db = pg.NewContext())
         {
+            // Damaged after it was saved: the trigger that makes a hero's state reads the sheet of a new version.
+            db.HeroSnapshots.Add(new HeroSnapshot(0, 1, 1, "S1", 1, DateTime.UtcNow, new CharacterSheet { Race = "Dwarf" }));
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
             await db.Database.ExecuteSqlAsync(
-                $"""
-                INSERT INTO "HeroSnapshots" ("HeroId", "SessionNumber", "SessionLabel", "Level", "CreatedAt", "CharacterJson")
-                VALUES ({1L}, {1}, {"S1"}, {1}, {DateTime.UtcNow}, {"{not valid json"})
-                """, TestContext.Current.CancellationToken);
+                $"""UPDATE "HeroSnapshots" SET "CharacterJson" = {"{not valid json"}""", TestContext.Current.CancellationToken);
         }
 
         await using var read = pg.NewContext();

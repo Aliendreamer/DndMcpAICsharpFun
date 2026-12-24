@@ -21,7 +21,7 @@ public sealed class MulticlassSlotTableSeederTests(PostgresFixture pg) : IAsyncL
     {
         var services = new ServiceCollection();
         services.AddDbContextFactory<DndMcpAICsharpFun.Infrastructure.Persistence.AppDbContext>(options =>
-            options.UseNpgsql(pg.Container.GetConnectionString()));
+            options.UseNpgsql(pg.OwnerConnectionString));
         var sp = services.BuildServiceProvider();
         return new MulticlassSlotTableSeeder(
             sp.GetRequiredService<IDbContextFactory<DndMcpAICsharpFun.Infrastructure.Persistence.AppDbContext>>());

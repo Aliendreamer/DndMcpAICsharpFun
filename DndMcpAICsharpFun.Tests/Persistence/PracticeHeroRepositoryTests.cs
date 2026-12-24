@@ -161,7 +161,7 @@ public sealed class PracticeHeroRepositoryTests(PostgresFixture pg) : IAsyncLife
     {
         using var _ = pg.Session.RunAsUser(1);
         var dbName = $"hero_owner_migration_{Guid.NewGuid():N}";
-        await using (var admin = new NpgsqlConnection(pg.Container.GetConnectionString()))
+        await using (var admin = new NpgsqlConnection(pg.OwnerConnectionString))
         {
             await admin.OpenAsync(TestContext.Current.CancellationToken);
             await using var create = admin.CreateCommand();
@@ -169,7 +169,7 @@ public sealed class PracticeHeroRepositoryTests(PostgresFixture pg) : IAsyncLife
             await create.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
         }
 
-        var cs = new NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString()) { Database = dbName }.ConnectionString;
+        var cs = new NpgsqlConnectionStringBuilder(pg.OwnerConnectionString) { Database = dbName }.ConnectionString;
         try
         {
             await using (var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(cs).Options))
@@ -198,7 +198,7 @@ public sealed class PracticeHeroRepositoryTests(PostgresFixture pg) : IAsyncLife
         }
         finally
         {
-            await using var admin = new NpgsqlConnection(pg.Container.GetConnectionString());
+            await using var admin = new NpgsqlConnection(pg.OwnerConnectionString);
             await admin.OpenAsync(TestContext.Current.CancellationToken);
             await using var drop = admin.CreateCommand();
             drop.CommandText = $"DROP DATABASE IF EXISTS \"{dbName}\" WITH (FORCE)";

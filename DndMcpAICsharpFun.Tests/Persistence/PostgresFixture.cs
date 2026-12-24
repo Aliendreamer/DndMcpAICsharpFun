@@ -14,13 +14,19 @@ using Xunit;
 namespace DndMcpAICsharpFun.Tests.Persistence;
 
 /// <summary>
-/// Starts one PostgreSQL container shared across the "postgres" test collection,
-/// applies migrations, and exposes a reset so each test starts clean.
+/// A migrated database of the run's one <see cref="PostgresServer"/>, borrowed by one test class (see
+/// <see cref="DatabaseCollectionFactory"/>), with a reset so each test starts clean.
 /// </summary>
-public sealed class PostgresFixture : IAsyncLifetime
+public sealed class PostgresFixture(PostgresServer server) : IAsyncLifetime
 {
-    public PostgreSqlContainer Container { get; } =
-        new PostgreSqlBuilder("postgres:18-alpine").Build();
+    private string? _database;
+
+    /// <summary>The server's container. Never connect with its own connection string: use <see cref="OwnerConnectionString"/>.</summary>
+    public PostgreSqlContainer Container => server.Container;
+
+    /// <summary>Connection string of the owner login (a superuser) to this fixture's database.</summary>
+    public string OwnerConnectionString =>
+        server.OwnerConnectionString(_database ?? throw new InvalidOperationException("The fixture has no database yet."));
 
     /// <summary>Test-only passwords for the runtime login and the deliberately unsafe login.</summary>
     public const string AppRole = "dnd_app", BadAppRole = "bad_app", SuperAppRole = "super_app";
@@ -37,14 +43,14 @@ public sealed class PostgresFixture : IAsyncLifetime
 
     public string ConnectionFor(string role)
     {
-        var b = new NpgsqlConnectionStringBuilder(Container.GetConnectionString()) { Username = role, Password = role };
+        var b = new NpgsqlConnectionStringBuilder(OwnerConnectionString) { Username = role, Password = role };
         return b.ConnectionString;
     }
 
     /// <summary>Options as the app would be configured: owner login plus the given runtime login.</summary>
     public PostgresOptions OptionsFor(string appUser, string appPassword)
     {
-        var b = new NpgsqlConnectionStringBuilder(Container.GetConnectionString());
+        var b = new NpgsqlConnectionStringBuilder(OwnerConnectionString);
         return new PostgresOptions
         {
             Host = b.Host!, Port = b.Port, Database = b.Database!, Username = b.Username!, Password = b.Password!,
@@ -54,33 +60,14 @@ public sealed class PostgresFixture : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        await Container.StartAsync();
-        await CreateRolesAsync();
-        await using var db = NewContext();
-        await db.Database.MigrateAsync();
-    }
-
-    // The roles live outside the migrations (created by a script in production); password = role name.
-    private async Task CreateRolesAsync()
-    {
-        await using var conn = new NpgsqlConnection(Container.GetConnectionString());
-        await conn.OpenAsync();
-        var database = conn.Database;
-        var sql = $"""
-            CREATE ROLE {AppRole} LOGIN PASSWORD '{AppRole}' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
-            GRANT CONNECT ON DATABASE "{database}" TO {AppRole};
-            CREATE ROLE {BadAppRole} LOGIN PASSWORD '{BadAppRole}' NOSUPERUSER BYPASSRLS NOCREATEDB NOCREATEROLE;
-            GRANT CONNECT ON DATABASE "{database}" TO {BadAppRole};
-            CREATE ROLE {SuperAppRole} LOGIN PASSWORD '{SuperAppRole}' SUPERUSER;
-            """;
-        await using var cmd = new NpgsqlCommand(sql, conn);
-        await cmd.ExecuteNonQueryAsync();
+        _database = await server.RentAsync();
+        await ResetAsync(); // rows of the class that had it before
     }
 
     /// <summary>An OWNER-login context, for arranging and asserting; code under test uses <see cref="TestDb"/>.</summary>
     public AppDbContext NewContext() =>
         new(new DbContextOptionsBuilder<AppDbContext>()
-            .UseNpgsql(Container.GetConnectionString()).Options);
+            .UseNpgsql(OwnerConnectionString).Options);
 
     /// <summary>
     /// Empties all tables (keeps the schema/migrations). Call before each test. Plain deletes, not TRUNCATE: on tables this
@@ -88,7 +75,7 @@ public sealed class PostgresFixture : IAsyncLifetime
     /// </summary>
     public async Task ResetAsync()
     {
-        await using var conn = new NpgsqlConnection(Container.GetConnectionString());
+        await using var conn = new NpgsqlConnection(OwnerConnectionString);
         await conn.OpenAsync();
         // A late write of the test before (a fight's background save) can deadlock with the deletes; emptying again is safe.
         for (var attempt = 1; ; attempt++)
@@ -128,7 +115,7 @@ public sealed class PostgresFixture : IAsyncLifetime
 
     private async Task<string> OpenTransactionsAsync()
     {
-        await using var conn = new NpgsqlConnection(Container.GetConnectionString());
+        await using var conn = new NpgsqlConnection(OwnerConnectionString);
         await conn.OpenAsync();
         await using var cmd = new NpgsqlCommand("""
             SELECT coalesce(string_agg(format('%s, open for %s: %s', usename, date_trunc('second', now() - xact_start), left(query, 200)), '; '), 'none found')
@@ -138,8 +125,23 @@ public sealed class PostgresFixture : IAsyncLifetime
         return (string)(await cmd.ExecuteScalarAsync())!;
     }
 
-    public async ValueTask DisposeAsync() => await Container.DisposeAsync();
+    public ValueTask DisposeAsync()
+    {
+        if (_database is not null) server.Return(_database);
+        return ValueTask.CompletedTask;
+    }
 }
 
-[CollectionDefinition("postgres")]
-public sealed class PostgresCollection : ICollectionFixture<PostgresFixture>;
+/// <summary>Each class in it is a collection of its own, see <see cref="DatabaseCollectionFactory"/>.</summary>
+[CollectionDefinition(Name)]
+public sealed class PostgresCollection : ICollectionFixture<PostgresFixture>
+{
+    public const string Name = "postgres";
+}
+
+/// <summary>Tests that change or check what the logins of the whole server may do: one class after another.</summary>
+[CollectionDefinition(Name)]
+public sealed class PostgresRolesCollection : ICollectionFixture<PostgresFixture>
+{
+    public const string Name = "postgres-roles";
+}

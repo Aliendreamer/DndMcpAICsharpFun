@@ -75,7 +75,7 @@ public sealed class BastionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     {
         using var _ = pg.Session.RunAsUser(1);
         var b = await _bastions.CreateAsync(1, "Keep");
-        await using (var conn = new Npgsql.NpgsqlConnection(pg.Container.GetConnectionString()))
+        await using (var conn = new Npgsql.NpgsqlConnection(pg.OwnerConnectionString))
         {
             await conn.OpenAsync(TestContext.Current.CancellationToken);
             await using var cmd = new Npgsql.NpgsqlCommand(
@@ -92,7 +92,7 @@ public sealed class BastionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         got.Layout.Basic.Single().BuiltAs.Should().Be(FacilitySpace.Cramped);
 
         (await _bastions.SaveAsync(got, 1)).Should().BeNull();
-        await using var conn2 = new Npgsql.NpgsqlConnection(pg.Container.GetConnectionString());
+        await using var conn2 = new Npgsql.NpgsqlConnection(pg.OwnerConnectionString);
         await conn2.OpenAsync(TestContext.Current.CancellationToken);
         await using var read = new Npgsql.NpgsqlCommand($"SELECT \"Layout\"::text FROM \"Bastions\" WHERE \"Id\" = {b.Id}", conn2);
         ((string)(await read.ExecuteScalarAsync(TestContext.Current.CancellationToken))!).Should().Contain("\"Roomy\"").And.Contain("\"Cramped\"");

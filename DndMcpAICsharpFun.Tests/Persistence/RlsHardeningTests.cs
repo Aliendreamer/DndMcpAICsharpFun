@@ -12,7 +12,7 @@ using Xunit;
 namespace DndMcpAICsharpFun.Tests.Persistence;
 
 /// <summary>Bypass attempts against the policies and the SECURITY DEFINER helpers, run as the runtime login.</summary>
-[Collection("postgres")]
+[Collection(PostgresRolesCollection.Name)]
 public sealed class RlsHardeningTests(PostgresFixture pg) : IAsyncLifetime
 {
     private static readonly CancellationToken Ct = TestContext.Current.CancellationToken;
@@ -21,7 +21,7 @@ public sealed class RlsHardeningTests(PostgresFixture pg) : IAsyncLifetime
 
     private long _campaignId;
 
-    private string Database => new NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString()).Database!;
+    private string Database => new NpgsqlConnectionStringBuilder(pg.OwnerConnectionString).Database!;
 
     public async ValueTask InitializeAsync()
     {
@@ -33,7 +33,7 @@ public sealed class RlsHardeningTests(PostgresFixture pg) : IAsyncLifetime
 
     private async Task AdminSqlAsync(string sql)
     {
-        await using var conn = new NpgsqlConnection(pg.Container.GetConnectionString());
+        await using var conn = new NpgsqlConnection(pg.OwnerConnectionString);
         await conn.OpenAsync(Ct);
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = sql;

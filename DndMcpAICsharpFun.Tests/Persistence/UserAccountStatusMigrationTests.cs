@@ -26,7 +26,7 @@ public sealed class UserAccountStatusMigrationTests(PostgresFixture pg) : IAsync
     {
         _databaseName = $"user_status_migration_test_{Guid.NewGuid():N}";
 
-        await using var admin = new NpgsqlConnection(pg.Container.GetConnectionString());
+        await using var admin = new NpgsqlConnection(pg.OwnerConnectionString);
         await admin.OpenAsync();
         await using (var create = admin.CreateCommand())
         {
@@ -34,7 +34,7 @@ public sealed class UserAccountStatusMigrationTests(PostgresFixture pg) : IAsync
             await create.ExecuteNonQueryAsync();
         }
 
-        _connectionString = new NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString())
+        _connectionString = new NpgsqlConnectionStringBuilder(pg.OwnerConnectionString)
         {
             Database = _databaseName,
         }.ConnectionString;
@@ -42,7 +42,7 @@ public sealed class UserAccountStatusMigrationTests(PostgresFixture pg) : IAsync
 
     public async ValueTask DisposeAsync()
     {
-        await using var admin = new NpgsqlConnection(pg.Container.GetConnectionString());
+        await using var admin = new NpgsqlConnection(pg.OwnerConnectionString);
         await admin.OpenAsync();
         await using var drop = admin.CreateCommand();
         drop.CommandText = $"DROP DATABASE IF EXISTS \"{_databaseName}\" WITH (FORCE)";

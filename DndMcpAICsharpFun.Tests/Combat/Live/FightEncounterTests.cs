@@ -304,7 +304,7 @@ public sealed class FightEncounterTests(PostgresFixture pg) : IAsyncLifetime
             return await db.Database.SqlQueryRaw<int>(
                 """
                 SELECT count(*)::int AS "Value" FROM pg_stat_activity
-                 WHERE wait_event_type = 'Lock' AND query LIKE '%INSERT INTO "Combats"%'
+                 WHERE wait_event_type = 'Lock' AND datname = current_database() AND query LIKE '%INSERT INTO "Combats"%'
                 """).SingleAsync(Ct) > 0;
         }, "the second insert to wait for the first");
         await tx.CommitAsync(Ct);

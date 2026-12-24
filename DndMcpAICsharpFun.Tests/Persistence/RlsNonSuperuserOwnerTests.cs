@@ -28,7 +28,7 @@ public sealed class RlsNonSuperuserOwnerTests(PostgresFixture pg) : IAsyncLifeti
     public async ValueTask InitializeAsync()
     {
         _database = $"rls_owner_test_{Guid.NewGuid():N}";
-        await using var admin = new NpgsqlConnection(pg.Container.GetConnectionString());
+        await using var admin = new NpgsqlConnection(pg.OwnerConnectionString);
         await admin.OpenAsync(Ct);
         await using var role = admin.CreateCommand();
         role.CommandText = $"CREATE ROLE {OwnerRole} LOGIN PASSWORD '{OwnerRole}' NOSUPERUSER NOBYPASSRLS";
@@ -43,7 +43,7 @@ public sealed class RlsNonSuperuserOwnerTests(PostgresFixture pg) : IAsyncLifeti
 
     public async ValueTask DisposeAsync()
     {
-        await using var admin = new NpgsqlConnection(pg.Container.GetConnectionString());
+        await using var admin = new NpgsqlConnection(pg.OwnerConnectionString);
         await admin.OpenAsync();
         await using var drop = admin.CreateCommand();
         drop.CommandText = $"DROP DATABASE IF EXISTS \"{_database}\" WITH (FORCE)";
@@ -54,7 +54,7 @@ public sealed class RlsNonSuperuserOwnerTests(PostgresFixture pg) : IAsyncLifeti
     }
 
     private string ConnectionFor(string role) =>
-        new NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString())
+        new NpgsqlConnectionStringBuilder(pg.OwnerConnectionString)
         {
             Database = _database,
             Username = role,

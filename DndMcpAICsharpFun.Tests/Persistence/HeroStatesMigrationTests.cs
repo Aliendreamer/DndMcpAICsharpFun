@@ -31,7 +31,7 @@ public sealed class HeroStatesMigrationTests(PostgresFixture pg) : IAsyncLifetim
 
     private async Task OnServerAsync(string sql)
     {
-        await using var server = new NpgsqlConnection(pg.Container.GetConnectionString());
+        await using var server = new NpgsqlConnection(pg.OwnerConnectionString);
         await server.OpenAsync();
         await using var command = server.CreateCommand();
         command.CommandText = sql;
@@ -39,7 +39,7 @@ public sealed class HeroStatesMigrationTests(PostgresFixture pg) : IAsyncLifetim
     }
 
     private AppDbContext NewContext() => new(new DbContextOptionsBuilder<AppDbContext>()
-        .UseNpgsql(new NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString())
+        .UseNpgsql(new NpgsqlConnectionStringBuilder(pg.OwnerConnectionString)
         {
             Database = _databaseName,
         }.ConnectionString).Options);

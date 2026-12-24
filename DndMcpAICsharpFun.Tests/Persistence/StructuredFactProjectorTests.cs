@@ -30,7 +30,7 @@ public sealed class StructuredFactProjectorTests(PostgresFixture pg) : IAsyncLif
     {
         var services = new ServiceCollection();
         services.AddDbContextFactory<DndMcpAICsharpFun.Infrastructure.Persistence.AppDbContext>(options =>
-            options.UseNpgsql(pg.Container.GetConnectionString()));
+            options.UseNpgsql(pg.OwnerConnectionString));
         var sp = services.BuildServiceProvider();
         return new StructuredFactProjector(
             sp.GetRequiredService<Microsoft.EntityFrameworkCore.IDbContextFactory<DndMcpAICsharpFun.Infrastructure.Persistence.AppDbContext>>());

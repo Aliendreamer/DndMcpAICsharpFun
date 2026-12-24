@@ -152,5 +152,9 @@ public sealed class KeycloakFixture : IAsyncLifetime
     }
 }
 
-[CollectionDefinition("keycloak")]
-public sealed class KeycloakCollection : ICollectionFixture<KeycloakFixture>;
+/// <summary>All tests against Keycloak: one container, started once.</summary>
+[CollectionDefinition(Name)]
+public sealed class KeycloakCollection : ICollectionFixture<KeycloakFixture>
+{
+    public const string Name = "keycloak";
+}

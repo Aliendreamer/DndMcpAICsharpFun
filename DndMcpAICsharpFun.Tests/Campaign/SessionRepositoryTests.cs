@@ -86,7 +86,7 @@ public sealed class SessionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     public async Task Two_runs_at_the_same_moment_get_the_same_new_session()
     {
         var c = await _w.CampaignAsync();
-        await using var holder = new NpgsqlConnection(pg.Container.GetConnectionString());
+        await using var holder = new NpgsqlConnection(pg.OwnerConnectionString);
         await holder.OpenAsync(Ct);
         await using var tx = await holder.BeginTransactionAsync(Ct);
         await using (var hold = new NpgsqlCommand($"SELECT pg_advisory_xact_lock(7005, {c})", holder, tx))
@@ -94,10 +94,13 @@ public sealed class SessionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
 
         var owner = Task.Run(() => TryRunAsync(c, OwnerId), Ct);
         var coDm = Task.Run(() => TryRunAsync(c, CoDmId), Ct);
-        await using var watcher = new NpgsqlConnection(pg.Container.GetConnectionString());
+        await using var watcher = new NpgsqlConnection(pg.OwnerConnectionString);
         await watcher.OpenAsync(Ct);
         await using var waiting = new NpgsqlCommand(
-            "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND classid = 7005 AND NOT granted", watcher);
+            """
+            SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND classid = 7005 AND NOT granted
+               AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+            """, watcher);
         while ((long)(await waiting.ExecuteScalarAsync(Ct))! < 2)
         {
             owner.IsCompleted.Should().BeFalse();

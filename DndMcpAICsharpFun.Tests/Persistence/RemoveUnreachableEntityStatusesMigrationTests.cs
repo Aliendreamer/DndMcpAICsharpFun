@@ -28,7 +28,7 @@ public sealed class RemoveUnreachableEntityStatusesMigrationTests(PostgresFixtur
     {
         _databaseName = $"status_migration2_test_{Guid.NewGuid():N}";
 
-        await using var admin = new NpgsqlConnection(pg.Container.GetConnectionString());
+        await using var admin = new NpgsqlConnection(pg.OwnerConnectionString);
         await admin.OpenAsync();
         await using (var create = admin.CreateCommand())
         {
@@ -36,7 +36,7 @@ public sealed class RemoveUnreachableEntityStatusesMigrationTests(PostgresFixtur
             await create.ExecuteNonQueryAsync();
         }
 
-        var builder = new NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString())
+        var builder = new NpgsqlConnectionStringBuilder(pg.OwnerConnectionString)
         {
             Database = _databaseName,
         };
@@ -45,7 +45,7 @@ public sealed class RemoveUnreachableEntityStatusesMigrationTests(PostgresFixtur
 
     public async ValueTask DisposeAsync()
     {
-        await using var admin = new NpgsqlConnection(pg.Container.GetConnectionString());
+        await using var admin = new NpgsqlConnection(pg.OwnerConnectionString);
         await admin.OpenAsync();
         await using var drop = admin.CreateCommand();
         drop.CommandText = $"DROP DATABASE IF EXISTS \"{_databaseName}\" WITH (FORCE)";

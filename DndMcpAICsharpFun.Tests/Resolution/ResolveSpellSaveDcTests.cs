@@ -23,7 +23,7 @@ public sealed class ResolveSpellSaveDcTests(PostgresFixture pg) : IAsyncLifetime
     {
         var services = new ServiceCollection();
         services.AddDbContextFactory<AppDbContext>(opts =>
-            opts.UseNpgsql(pg.Container.GetConnectionString()));
+            opts.UseNpgsql(pg.OwnerConnectionString));
         var sp = services.BuildServiceProvider();
         return sp.GetRequiredService<IDbContextFactory<AppDbContext>>();
     }
