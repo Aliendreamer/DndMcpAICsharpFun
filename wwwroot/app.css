@@ -1801,6 +1801,8 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
     color: var(--muted); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-pill);
 }
 .c-conds .cond.on { background: rgba(139,124,246,.18); border-color: var(--arcane); color: #c3b8ff; }
+.c-levels .cond { min-width: 40px; }
+.c-title .error.c-exhaustion, .pf-chips .error { font-size: var(--fs-sm); }
 
 .c-chips { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: var(--s1); min-width: 0; }
 .cond-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 5px 2px 9px; }

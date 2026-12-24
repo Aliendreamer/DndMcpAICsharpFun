@@ -7,8 +7,10 @@ using Bunit;
 using DndMcpAICsharpFun.CompanionUI.Components;
 using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Combat.Live;
+using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.Encounters;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 using DndMcpAICsharpFun.Tests.Combat.Live;
@@ -77,6 +79,9 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddLogging();
         _ctx.Services.AddSingleton(fight.Service);
         _ctx.Services.AddSingleton(new CombatRepository(new TestDb(pg), TimeProvider.System, pg.Gate, null, pg.Session));
+        _ctx.Services.AddSingleton(new HeroStateRepository(
+            new ProbeDb(pg, fight.Probe), PartyRestCardTests.Classes(), new TestDoubles.FixedFeatureUses(),
+            new CryptoRandomSource(), TimeProvider.System, fights: fight.HeroMax));
     }
 
     private IRenderedComponent<InitiativeTracker> RenderTracker(FightHarness fight, long campaign, long user, DndVersion edition = DndVersion.Edition2014)
@@ -1233,6 +1238,266 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
 
         cut.WaitForAssertion(() => cut.Find(".fight-empty"), TimeSpan.FromSeconds(10));
         (await fight.CombatRowAsync(combat))!.Defeated.Should().Be(ticked);
+    }
+
+    // ---- exhaustion of a hero's fighter ----
+
+    private static async Task<long> HeroIdAsync(FightHarness fight, string name) =>
+        (await fight.FightAsync()).Fighters.Single(f => f.Name == name).HeroId!.Value;
+
+    private static async Task ExhaustAsync(FightHarness fight, string name, int level) =>
+        await fight.ExecuteAsync(
+            $"""UPDATE "HeroStates" SET "Exhaustion" = {level} WHERE "HeroId" = {await HeroIdAsync(fight, name)}""");
+
+    private async Task<int> LevelOfAsync(long heroId)
+    {
+        await using var db = pg.NewContext();
+        return (await db.HeroStates.AsNoTracking().SingleAsync(s => s.HeroId == heroId, Xunit.TestContext.Current.CancellationToken))
+            .Exhaustion;
+    }
+
+    private static string[] LineNotes(IRenderedComponent<InitiativeTracker> cut, string name) =>
+        [.. TrackerRow(cut, name).QuerySelectorAll(".c-title .c-exhaustion").Select(e => e.TextContent.Trim())];
+
+    private static void WaitForLevel(IRenderedComponent<InitiativeTracker> cut, string name, int level) =>
+        cut.WaitForAssertion(
+            () => LineNotes(cut, name).Should().Equal($"Exhaustion {level}"), TimeSpan.FromSeconds(10));
+
+    private static void PressExhaustion(IRenderedComponent<InitiativeTracker> cut, string name)
+    {
+        Open(cut, name);
+        cut.Do(() => TrackerRow(cut, name).QuerySelector("button.c-add-cond")!.Click());
+        cut.Do(() => TrackerRow(cut, name).QuerySelectorAll(".c-conds .cond")
+            .Single(b => b.TextContent.Trim() == "Exhaustion").Click());
+    }
+
+    private static void PressLevel(IRenderedComponent<InitiativeTracker> cut, string name, int level) =>
+        cut.Do(() => TrackerRow(cut, name).QuerySelectorAll("button.c-level")
+            .Single(b => b.TextContent.Trim() == level.ToString()).Click());
+
+    private async Task<(FightHarness Fight, long Campaign)> PartyFightAsync()
+    {
+        var (fight, campaign) = await FightAsync();
+        await AddPartyAsync(fight, campaign);
+        return (fight, campaign);
+    }
+
+    [Fact]
+    public async Task The_dms_row_shows_a_heros_exhaustion_and_nothing_at_level_0()
+    {
+        var (fight, campaign) = await PartyFightAsync();
+        await ExhaustAsync(fight, "Mira", 2);
+        using var user = fight.AsUser(OwnerId);
+
+        var cut = RenderTracker(fight, campaign, OwnerId);
+
+        WaitForRows(cut, 4);
+        WaitForLevel(cut, "Mira", 2);
+        TrackerRow(cut, "Mira").QuerySelector("button.c-line-btn")!.GetAttribute("aria-label")
+            .Should().Contain("Exhaustion 2");
+        LineNotes(cut, "Brom").Should().BeEmpty();
+        LineNotes(cut, RealName).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(PlayerId)]
+    [InlineData(ViewerId)]
+    public async Task Players_and_viewers_see_the_level_of_shown_heroes_only(long who)
+    {
+        var (fight, campaign) = await PartyFightAsync();
+        await ExhaustAsync(fight, "Mira", 6);
+        await ExhaustAsync(fight, "Brom", 3);
+        var brom = (await fight.FightAsync()).Fighters.Single(f => f.Name == "Brom");
+        await fight.DoAsync(FightHarness.Dm, new SetHidden(brom.Id, true));
+        using var user = fight.AsUser(who);
+
+        var cut = RenderPlayerPanel(fight, campaign, who);
+
+        cut.WaitForAssertion(
+            () => PanelRow(cut, "Mira").QuerySelectorAll(".c-exhaustion").Select(e => e.TextContent.Trim())
+                .Should().Equal("Exhaustion 6", HeroNowPanelRules.DeathText),
+            TimeSpan.FromSeconds(10));
+        cut.Markup.Should().NotContain("Brom").And.NotContain("Exhaustion 3");
+        (await fight.Service.GetForPlayerAsync(campaign, who))!.Fighters.Select(f => f.Exhaustion)
+            .Should().BeEquivalentTo([6, 0]);
+    }
+
+    [Fact]
+    public async Task The_dm_picks_a_level_for_a_heros_fighter_and_no_tag_is_set()
+    {
+        var (fight, campaign) = await PartyFightAsync();
+        using var user = fight.AsUser(OwnerId);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        WaitForRows(cut, 4);
+        var mira = await HeroIdAsync(fight, "Mira");
+
+        PressExhaustion(cut, "Mira");
+        TrackerRow(cut, "Mira").QuerySelectorAll("button.c-level").Select(b => b.TextContent.Trim())
+            .Should().Equal("0", "1", "2", "3", "4", "5", "6");
+        PressLevel(cut, "Mira", 2);
+
+        WaitForLevel(cut, "Mira", 2);
+        (await LevelOfAsync(mira)).Should().Be(2);
+        (await MiraAsync(fight)).Conditions.Should().BeEmpty();
+        cut.WaitForAssertion(() => TrackerRow(cut, "Mira").QuerySelectorAll("button.c-level.on")
+            .Select(b => b.TextContent.Trim()).Should().Equal("2"), TimeSpan.FromSeconds(10));
+
+        PressLevel(cut, "Mira", 0);
+
+        cut.WaitForAssertion(() => LineNotes(cut, "Mira").Should().BeEmpty(), TimeSpan.FromSeconds(10));
+        (await LevelOfAsync(mira)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Level_4_in_2014_halves_the_fighters_maximum_on_the_dms_row()
+    {
+        var (fight, campaign) = await PartyFightAsync();
+        using var user = fight.AsUser(OwnerId);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        WaitForRows(cut, 4);
+
+        PressExhaustion(cut, "Mira");
+        PressLevel(cut, "Mira", 4);
+
+        cut.WaitForAssertion(
+            () => HpText(cut, "Mira").Replace(" ", "").Should().Contain("10/10HP"), TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task A_monsters_exhaustion_stays_a_tag()
+    {
+        var (fight, campaign) = await FightAsync();
+        using var user = fight.AsUser(OwnerId);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        WaitForRows(cut, 2);
+
+        PressExhaustion(cut, RealName);
+
+        cut.WaitForAssertion(
+            () => TrackerRow(cut, RealName).QuerySelectorAll(".c-title .c-tag").Select(e => e.TextContent.Trim())
+                .Should().Equal("Exhaustion"),
+            TimeSpan.FromSeconds(10));
+        cut.FindAll("button.c-level").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task An_old_tag_on_a_heros_fighter_can_still_be_removed()
+    {
+        var (fight, campaign) = await PartyFightAsync();
+        await fight.DoAsync(FightHarness.Dm, new ToggleCondition((await MiraAsync(fight)).Id, Condition.Exhaustion));
+        using var user = fight.AsUser(OwnerId);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        WaitForRows(cut, 4);
+        Open(cut, "Mira");
+
+        cut.Do(() => TrackerRow(cut, "Mira").QuerySelector("button.cond-remove")!.Click());
+
+        cut.WaitForAssertion(
+            () => TrackerRow(cut, "Mira").QuerySelectorAll(".cond-chip").Should().BeEmpty(), TimeSpan.FromSeconds(10));
+        (await MiraAsync(fight)).Conditions.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_players_own_change_reaches_the_dms_row_and_leaves_the_open_menu()
+    {
+        var (fight, campaign) = await PartyFightAsync();
+        var mira = await HeroIdAsync(fight, "Mira");
+        using var user = fight.AsUser(OwnerId);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        WaitForRows(cut, 4);
+        PressExhaustion(cut, "Mira");
+
+        using (fight.AsUser(PlayerId))
+        {
+            var states = _ctx.Services.GetRequiredService<HeroStateRepository>();
+            (await states.StepAsync(mira, new HeroStep.SetExhaustion(3), Xunit.TestContext.Current.CancellationToken))
+                .Refusal.Should().Be(StepRefusal.None);
+        }
+        await cut.InvokeAsync(() => cut.Instance.ReloadFromLiveAsync());
+
+        WaitForLevel(cut, "Mira", 3);
+        TrackerRow(cut, "Mira").QuerySelectorAll("button.c-level.on").Select(b => b.TextContent.Trim())
+            .Should().Equal("3");
+    }
+
+    [Fact]
+    public async Task A_level_set_in_a_look_only_view_is_refused_and_told_so()
+    {
+        var (fight, campaign) = await PartyFightAsync();
+        var mira = await HeroIdAsync(fight, "Mira");
+        using var user = fight.AsUser(OwnerId);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        WaitForRows(cut, 4);
+        PressExhaustion(cut, "Mira");
+
+        using (pg.Session.RunAsUser(OwnerId, readOnly: true))
+        {
+            PressLevel(cut, "Mira", 2);
+            cut.WaitForAssertion(
+                () => cut.Find("p.fight-error").TextContent.Should().Be(LookOnlyException.Text), TimeSpan.FromSeconds(10));
+        }
+        (await LevelOfAsync(mira)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task A_level_the_database_refuses_says_so()
+    {
+        var (fight, campaign) = await PartyFightAsync();
+        var mira = await HeroIdAsync(fight, "Mira");
+        using var user = fight.AsUser(CoDmId);
+        var cut = RenderTracker(fight, campaign, CoDmId);
+        WaitForRows(cut, 4);
+        PressExhaustion(cut, "Mira");
+        await using (var db = pg.NewContext())
+            await db.CampaignMembers.Where(m => m.CampaignId == campaign && m.UserId == CoDmId)
+                .ExecuteUpdateAsync(s => s.SetProperty(m => m.Role, CampaignRole.Player), Xunit.TestContext.Current.CancellationToken);
+
+        PressLevel(cut, "Mira", 2);
+
+        cut.WaitForAssertion(
+            () => cut.Find("p.fight-error").TextContent.Should().Be(HeroNowPanelRules.RefusalText(StepRefusal.NotAllowed)),
+            TimeSpan.FromSeconds(10));
+        (await LevelOfAsync(mira)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task A_level_that_fails_to_save_shows_the_usual_message()
+    {
+        var (fight, campaign) = await PartyFightAsync();
+        using var user = fight.AsUser(OwnerId);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        WaitForRows(cut, 4);
+        PressExhaustion(cut, "Mira");
+        fight.Probe.RefuseWhen = sql => sql.StartsWith("UPDATE \"HeroStates\"", StringComparison.Ordinal);
+
+        PressLevel(cut, "Mira", 2);
+
+        cut.WaitForAssertion(
+            () => cut.Find("p.fight-error").TextContent.Should().Be(FightTrackerRules.WriteFailedText),
+            TimeSpan.FromSeconds(10));
+        LineNotes(cut, "Mira").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_failed_read_of_the_levels_shows_none_and_keeps_the_fight()
+    {
+        var (fight, campaign) = await PartyFightAsync();
+        await ExhaustAsync(fight, "Mira", 2);
+        fight.Probe.RefuseWhen = sql =>
+            sql.StartsWith("SELECT", StringComparison.Ordinal) && sql.Contains("\"HeroStates\"", StringComparison.Ordinal);
+        using var user = fight.AsUser(OwnerId);
+
+        var cut = RenderTracker(fight, campaign, OwnerId);
+
+        WaitForRows(cut, 4);
+        LineNotes(cut, "Mira").Should().BeEmpty();
+        cut.FindAll("p.fight-error").Should().BeEmpty();
+        using (fight.AsUser(PlayerId))
+        {
+            var view = await fight.Service.GetForPlayerAsync(campaign, PlayerId);
+            view!.Fighters.Should().HaveCount(3).And.OnlyContain(f => f.Exhaustion == 0);
+        }
+        fight.Probe.Refused.Should().Be(2);
     }
 
     [Fact]

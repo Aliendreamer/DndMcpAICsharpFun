@@ -299,5 +299,8 @@ public sealed class FightTrackerRulesTests
 
         FightTrackerRules.LineLabel(fighter).Should().Be("Goblin 2, hidden, Prone (2 rounds), concentrating, 3 of 7 HP");
         FightTrackerRules.LineLabel(new Combatant { Name = "Guard", CurrentHp = 4 }).Should().Be("Guard, 4 HP");
+        FightTrackerRules.LineLabel(new Combatant { Name = "Mira", CurrentHp = 4 }, 2).Should().Be("Mira, Exhaustion 2, 4 HP");
+        FightTrackerRules.LineLabel(new Combatant { Name = "Mira", CurrentHp = 4 }, 6)
+            .Should().Be("Mira, Exhaustion 6, dies at exhaustion 6, 4 HP");
     }
 }

@@ -47,6 +47,9 @@ public sealed class LoadingStateTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(new CombatRepository(new TestDb(pg), TimeProvider.System, pg.Gate, null, pg.Session));
         _ctx.Services.AddSingleton(new HeroRepository(new TestDb(pg), TimeProvider.System, pg.Gate));
         _ctx.Services.AddSingleton(new WeaponLookup(null!, null!));
+        _ctx.Services.AddSingleton(new DndMcpAICsharpFun.Features.Campaigns.State.HeroStateRepository(
+            new TestDb(pg), PartyRestCardTests.Classes(), new TestDoubles.FixedFeatureUses(),
+            new DndMcpAICsharpFun.Features.Dice.CryptoRandomSource(), TimeProvider.System));
         fight.Probe.SlowNext(_ => true);
         return (fight, campaign);
     }

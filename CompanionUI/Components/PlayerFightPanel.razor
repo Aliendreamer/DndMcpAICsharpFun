@@ -3,6 +3,7 @@
 @inject Microsoft.JSInterop.IJSRuntime JS
 @inject ILogger<PlayerFightPanel> Log
 @using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Features.Campaigns.State
 @using DndMcpAICsharpFun.Features.Combat.Live
 
 <div class="initiative-tracker player-fight">
@@ -105,9 +106,17 @@
                         }
                     </div>
 
-                    @if (f.Conditions.Count > 0)
+                    @if (f.Conditions.Count > 0 || f.Exhaustion > 0)
                     {
                         <div class="pf-chips">
+                            @if (f.Exhaustion > 0)
+                            {
+                                <span class="chip c-exhaustion">@ExhaustionRules.Note(f.Exhaustion)</span>
+                            }
+                            @if (f.Exhaustion >= HeroStateRules.MaxExhaustion)
+                            {
+                                <span class="error c-exhaustion">@HeroNowPanelRules.DeathText</span>
+                            }
                             @foreach (var t in f.Conditions)
                             {
                                 <span class="chip">@PlayerFightPanelRules.ConditionText(t)</span>

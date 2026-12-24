@@ -7,7 +7,7 @@ public enum HealthState { Unhurt, Hurt, Bloodied, Down }
 public sealed record PlayerFighter(
     long Id, string Name, bool IsMine, bool IsPlayer, bool IsCurrent, int? Initiative, int? CurrentHp, int? MaxHp,
     int? Ac, HealthState? State, IReadOnlyList<ConditionTimer> Conditions, bool CanSetInitiative, bool CanChangeHp, bool CanEndTurn,
-    string? Concentration = null, int TempHp = 0);
+    string? Concentration = null, int TempHp = 0, int Exhaustion = 0);
 
 public sealed record PlayerFightView(string FightName, int Round, bool DmIsActing, IReadOnlyList<PlayerFighter> Fighters);
 
@@ -18,17 +18,19 @@ public static class PlayerFightViews
     /// Hidden fighters are left out entirely, monsters show numbers only with "show everything" on, and a fighter shows the
     /// name the DM set for players.
     /// </summary>
-    public static PlayerFightView For(FightState state, FightCaller caller)
+    public static PlayerFightView For(
+        FightState state, FightCaller caller, IReadOnlyDictionary<long, int>? exhaustion = null)
     {
         var currentId = FightRules.CurrentId(state);
         var dmIsActing = state.Fighters.Any(f => f.Hidden && f.Id == currentId);
         var fighters = CombatantOrder.Sort(state.Fighters.Where(f => !f.Hidden))
-            .Select(f => Mask(state, caller, f, f.Id == currentId))
+            .Select(f => Mask(state, caller, f, f.Id == currentId,
+                f.HeroId is { } hero ? exhaustion?.GetValueOrDefault(hero) ?? 0 : 0))
             .ToList();
         return new PlayerFightView(state.Name, state.Round, dmIsActing, fighters);
     }
 
-    private static PlayerFighter Mask(FightState state, FightCaller caller, Fighter f, bool isCurrent)
+    private static PlayerFighter Mask(FightState state, FightCaller caller, Fighter f, bool isCurrent, int exhaustion)
     {
         var mine = FightRules.OwnsFighter(caller, f);
         var showNumbers = f.IsPlayer || state.ShowAll;
@@ -48,7 +50,8 @@ public static class PlayerFightViews
             FightRules.MayChangeHp(caller, f) && mine,
             FightRules.MayEndTurn(state, caller, f),
             f.IsPlayer ? f.Concentration : null,
-            showNumbers ? f.TempHp : 0);
+            showNumbers ? f.TempHp : 0,
+            exhaustion);
     }
 
     private static HealthState? StateOf(int currentHp, int maxHp) =>

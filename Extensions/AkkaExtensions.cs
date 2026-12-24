@@ -4,6 +4,7 @@ using Akka.Hosting.Logging;
 using Akka.Persistence.Hosting;
 using Akka.Persistence.Sql.Hosting;
 
+using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.Combat.Live;
 using DndMcpAICsharpFun.Features.Dice;
 
@@ -56,6 +57,7 @@ internal static class AkkaExtensions
             configure?.Invoke(akka, sp);
         });
         services.AddSingleton<ITableNotifier, TableNotifier>();
+        services.AddSingleton<IHeroExhaustion, HeroExhaustionReader>();
         // The one door pages use; it lives here because it needs the table actors registered above.
         services.AddSingleton<FightService>();
         services.AddSingleton<IFightHeroHp, FightHeroHp>();

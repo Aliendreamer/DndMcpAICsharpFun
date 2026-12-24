@@ -3,13 +3,16 @@ using Akka.Hosting;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.Encounters;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
 namespace DndMcpAICsharpFun.Features.Combat.Live;
 
-/// <summary>The DM's view of the running fight: fresh copies, safe for a page to hold and change.</summary>
-public sealed record DmFight(Combat Combat, IReadOnlyList<Combatant> Combatants);
+/// <summary>The DM's view of the running fight: fresh copies, safe for a page to hold and change. The exhaustion is the
+/// heroes' own, by hero id, and no part of the fight.</summary>
+public sealed record DmFight(
+    Combat Combat, IReadOnlyList<Combatant> Combatants, IReadOnlyDictionary<long, int> Exhaustion);
 
 /// <summary>
 /// The only way pages reach the fight actors, so the only place that decides who may do what: every call asks
@@ -18,7 +21,8 @@ public sealed record DmFight(Combat Combat, IReadOnlyList<Combatant> Combatants)
 /// here, before any actor is asked. Never logs a command, a state or a view: they hold secrets.
 /// </summary>
 public sealed class FightService(
-    IRequiredActor<TablesActor> tables, CampaignAccess access, DbSessionContext session, TimeProvider clock, FightTimings? timings = null)
+    IRequiredActor<TablesActor> tables, CampaignAccess access, DbSessionContext session, TimeProvider clock,
+    IHeroExhaustion levels, FightTimings? timings = null)
 {
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(5);
 
@@ -39,7 +43,7 @@ public sealed class FightService(
         if (info is null || !IsDm(info.Role)) return null;
 
         var reply = await AskAsync<FightReply>(new GetFight(campaignId));
-        return reply.State is { } state ? ToDmFight(state) : null;
+        return reply.State is { } state ? ToDmFight(state, await LevelsAsync(state.Fighters)) : null;
     }
 
     /// <summary>The masked fight for anyone who can see a live campaign (the DM too); null when no fight runs.</summary>
@@ -49,8 +53,15 @@ public sealed class FightService(
         if (info is null) return null;
 
         var reply = await AskAsync<FightReply>(new GetFight(campaignId));
-        return reply.State is { } state ? PlayerFightViews.For(state, new FightCaller(userId, info.Role)) : null;
+        return reply.State is { } state
+            ? PlayerFightViews.For(state, new FightCaller(userId, info.Role),
+                await LevelsAsync(state.Fighters.Where(f => !f.Hidden)))
+            : null;
     }
+
+    // Read as the caller, in one query for all the heroes.
+    private Task<IReadOnlyDictionary<long, int>> LevelsAsync(IEnumerable<Fighter> fighters) =>
+        levels.ReadAsync(fighters.Select(f => f.HeroId).OfType<long>().ToList());
 
     /// <summary>
     /// The hit points of the heroes in the running fight, by hero id; empty when none runs. The DM gets every hero, anyone
@@ -173,7 +184,7 @@ public sealed class FightService(
         }
     }
 
-    private static DmFight ToDmFight(FightState state)
+    private static DmFight ToDmFight(FightState state, IReadOnlyDictionary<long, int> exhaustion)
     {
         var combat = new Combat
         {
@@ -207,6 +218,6 @@ public sealed class FightService(
             Concentration = f.Concentration,
             TempHp = f.TempHp,
         }).ToList();
-        return new DmFight(combat, combatants);
+        return new DmFight(combat, combatants, exhaustion);
     }
 }

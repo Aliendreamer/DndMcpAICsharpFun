@@ -44,6 +44,21 @@ public sealed class PlayerFightViewTests
         One(S(false, null, Monster(1, hp, max)), Viewer, 1).State.Should().Be(expected);
 
     [Fact]
+    public void Exhaustion_is_on_a_shown_heros_fighter_only()
+    {
+        var state = S(false, null, Hero(1, 20, 20), Hero(2, 20, 20, heroId: 101, hidden: true, name: "Secret"),
+            Monster(3, 10, 10));
+        var levels = new Dictionary<long, int> { [100] = 2, [101] = 3 };
+
+        var view = PlayerFightViews.For(state, Viewer, levels);
+
+        view.Fighters.Single(f => f.Id == 1).Exhaustion.Should().Be(2);
+        view.Fighters.Single(f => f.Id == 3).Exhaustion.Should().Be(0);
+        view.Fighters.Should().HaveCount(2, "the hidden hero is left out with its level");
+        PlayerFightViews.For(state, Viewer).Fighters.Should().OnlyContain(f => f.Exhaustion == 0);
+    }
+
+    [Fact]
     public void Monster_without_max_hp_has_no_state() =>
         One(S(false, null, Monster(1, 0, 0)), Viewer, 1).State.Should().BeNull();
 

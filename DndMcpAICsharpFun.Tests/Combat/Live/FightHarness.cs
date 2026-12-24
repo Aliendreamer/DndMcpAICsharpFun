@@ -134,7 +134,8 @@ public sealed class ProbeDb(PostgresFixture pg, CommandProbe probe) : IDbContext
     public AppDbContext CreateDbContext() =>
         new(new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql(pg.AppConnectionString, o => o.EnableRetryOnFailure())
-            .AddInterceptors(new DbSessionInterceptor(pg.Session), probe).Options);
+            .AddInterceptors(
+                new DbSessionInterceptor(pg.Session), new LookOnlyCommandInterceptor(), new LookOnlyInterceptor(), probe).Options);
 }
 
 /// <summary>Remembers the announcements; <see cref="AtAnnounce"/> is read at the moment of each one.</summary>
