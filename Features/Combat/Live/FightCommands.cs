@@ -8,6 +8,9 @@ public sealed record SetInitiative(long FighterId, int? Roll) : FightCommand;
 /// <summary>Hit (negative) or heal (positive), added to the HP the fight holds now.</summary>
 public sealed record AdjustHp(long FighterId, int Delta) : FightCommand;
 
+/// <summary>Takes a hit or heal back (DM only); refused once the fighter's HP is no longer what that step left.</summary>
+public sealed record UndoHp(HpStep Step) : FightCommand;
+
 public sealed record SetMaxHp(long FighterId, int MaxHp) : FightCommand;
 
 public sealed record ToggleCondition(long FighterId, Condition Condition) : FightCommand;

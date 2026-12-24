@@ -62,7 +62,7 @@ public sealed record EndFight(
 /// <summary>Something outside the fight changed its rows (a hero left, the campaign went). No reply.</summary>
 public sealed record CampaignRowsChanged(long CampaignId) : ITableMessage;
 
-public sealed record FightReply(FightRefusal Refusal, FightState? State);
+public sealed record FightReply(FightRefusal Refusal, FightState? State, HpStep? Step = null);
 
 public sealed record FightEnded(FightRefusal Refusal, IReadOnlyList<string> NotSaved);
 

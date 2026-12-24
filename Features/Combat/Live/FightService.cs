@@ -77,15 +77,25 @@ public sealed class FightService(
         return hp;
     }
 
-    public async Task<FightRefusal> SendAsync(long campaignId, long userId, FightCommand command)
+    public async Task<FightRefusal> SendAsync(long campaignId, long userId, FightCommand command) =>
+        (await ChangeAsync(campaignId, userId, command)).Refusal;
+
+    /// <summary>A hit (negative) or heal, with what it changed so that the DM can take it back with <see cref="UndoHp"/>.</summary>
+    public async Task<HpAdjusted> AdjustHpAsync(long campaignId, long userId, long fighterId, int delta)
     {
-        if (session.IsReadOnly) return FightRefusal.LookOnly;
+        var reply = await ChangeAsync(campaignId, userId, new AdjustHp(fighterId, delta));
+        return new HpAdjusted(reply.Refusal, reply.Step);
+    }
+
+    private async Task<FightReply> ChangeAsync(long campaignId, long userId, FightCommand command)
+    {
+        if (session.IsReadOnly) return new FightReply(FightRefusal.LookOnly, null);
         var deadline = Deadline();
         var info = await LiveAsync(campaignId, userId);
-        if (info is null || !(IsDm(info.Role) || info.Role == CampaignRole.Player)) return FightRefusal.NotAllowed;
+        if (info is null || !(IsDm(info.Role) || info.Role == CampaignRole.Player))
+            return new FightReply(FightRefusal.NotAllowed, null);
 
-        var reply = await AskAsync<FightReply>(new ChangeFight(campaignId, new FightCaller(userId, info.Role), command, deadline), deadline);
-        return reply.Refusal;
+        return await AskAsync<FightReply>(new ChangeFight(campaignId, new FightCaller(userId, info.Role), command, deadline), deadline);
     }
 
     /// <summary>Sets or clears (null or blank) what a fighter concentrates on; the DM for any fighter, a player for their own hero.</summary>

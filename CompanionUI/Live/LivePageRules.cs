@@ -114,6 +114,7 @@ public static class FightTrackerRules
     public const string NoAnswerText = "No answer yet. Check the fight before trying again.";
     public const string AlreadyRunningText = "A fight is already running for this campaign.";
     public const string EncounterGoneText = "That encounter is no longer in this campaign.";
+    public const string HpChangedSinceText = "Someone changed these hit points since. Nothing was undone.";
     public const string HpChangedDuringReviewText = "Someone changed HP while you were reviewing. Check the numbers and approve again.";
     public const string DefaultFightName = FightNames.Default;
     public const string NameHintText = "Players see this name.";
@@ -169,6 +170,7 @@ public static class FightTrackerRules
         FightRefusal.AlreadyRunning => AlreadyRunningText,
         FightRefusal.LookOnly => LookOnlyException.Text,
         FightRefusal.EncounterGone => EncounterGoneText,
+        FightRefusal.HpChanged => HpChangedSinceText,
         _ => WriteFailedText,
     };
 

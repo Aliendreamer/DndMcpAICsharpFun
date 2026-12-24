@@ -41,6 +41,76 @@ public sealed class FightRulesTests
         change.Should().BeNull();
     }
 
+    // ---- taking a hit or heal back ----
+
+    private static FightState Concentrating(int hp, params ConditionTimer[] conditions) =>
+        S(F(1, max: 30, hp: hp, conditions: conditions) with { Concentration = "Bless" });
+
+    [Fact]
+    public void Undo_gives_back_the_hit_points_before_the_hit()
+    {
+        var s = Run(S(F(1, max: 30, hp: 22)), Dm, new UndoHp(new HpStep(1, 29, 22, null)));
+
+        Of(s, 1).CurrentHp.Should().Be(29);
+    }
+
+    [Fact]
+    public void Undo_gives_back_a_concentration_the_hit_ended()
+    {
+        var hit = Run(Concentrating(10), Dm, new AdjustHp(1, -10));
+        Of(hit, 1).Concentration.Should().BeNull();
+
+        var s = Run(hit, CoDm, new UndoHp(new HpStep(1, 10, 0, "Bless")));
+
+        Of(s, 1).CurrentHp.Should().Be(10);
+        Of(s, 1).Concentration.Should().Be("Bless");
+    }
+
+    [Fact]
+    public void Undo_leaves_a_concentration_the_dm_ended_after_a_hit_that_did_not()
+    {
+        var s = Run(S(F(1, max: 30, hp: 5)), Dm, new UndoHp(new HpStep(1, 10, 5, "Bless")));
+
+        Of(s, 1).CurrentHp.Should().Be(10);
+        Of(s, 1).Concentration.Should().BeNull();
+    }
+
+    [Fact]
+    public void Undo_keeps_a_newer_concentration_and_gives_none_to_a_fighter_who_cannot_hold_one()
+    {
+        var newer = S(F(1, max: 30, hp: 0) with { Concentration = "Haste" });
+        Of(Run(newer, Dm, new UndoHp(new HpStep(1, 10, 0, "Bless"))), 1).Concentration.Should().Be("Haste");
+
+        var stunned = S(F(1, max: 30, hp: 0, conditions: new ConditionTimer(Condition.Stunned, null)));
+        Of(Run(stunned, Dm, new UndoHp(new HpStep(1, 10, 0, "Bless"))), 1).Concentration.Should().BeNull();
+    }
+
+    [Fact]
+    public void Undo_is_refused_when_the_hit_points_changed_since()
+    {
+        var s = Run(S(F(1, max: 30, hp: 30)), Dm, new AdjustHp(1, -7));
+        s = Run(s, CoDm, new AdjustHp(1, -2));
+
+        Refused(s, Dm, new UndoHp(new HpStep(1, 30, 23, null)), FightRefusal.HpChanged);
+    }
+
+    [Fact]
+    public void Undo_never_passes_a_maximum_lowered_since()
+    {
+        var s = Run(S(F(1, max: 20, hp: 15)), Dm, new UndoHp(new HpStep(1, 30, 15, null)));
+
+        Of(s, 1).CurrentHp.Should().Be(20);
+    }
+
+    [Fact]
+    public void Undo_is_the_dms_and_needs_the_fighter()
+    {
+        var s = S(F(1, max: 30, hp: 22, player: true, heroId: 5, owner: MiraUser));
+
+        Refused(s, Mira, new UndoHp(new HpStep(1, 29, 22, null)), FightRefusal.NotAllowed);
+        Refused(s, Dm, new UndoHp(new HpStep(9, 29, 22, null)), FightRefusal.Invalid);
+    }
+
     // ---- HP (ported from the repository's hp tests) ----
 
     [Fact]

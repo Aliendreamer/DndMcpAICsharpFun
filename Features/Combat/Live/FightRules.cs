@@ -32,6 +32,7 @@ public static class FightRules
             EndMyTurn c => DecideEndMyTurn(state, caller, c),
             SetConcentration c => DecideConcentration(state, caller, c),
             _ when !IsDm(caller) => (FightRefusal.NotAllowed, null),
+            UndoHp c => DecideUndoHp(state, c.Step),
             SetMaxHp c => DecideSetMaxHp(state, c),
             ToggleCondition c => DecideConditions(state, c.FighterId, c.Condition, timers =>
             {
@@ -146,6 +147,29 @@ public static class FightRules
         hp = Math.Clamp(hp, 0, int.MaxValue);
         // Dropping to 0 breaks concentration.
         return Changed(f, f with { CurrentHp = (int)hp, Concentration = hp == 0 ? null : f.Concentration });
+    }
+
+    /// <summary>What a hit or heal changed, from the fight before it and its change.</summary>
+    public static HpStep StepOf(FightState before, AdjustHp command, FightChanged change)
+    {
+        var was = before.Fighters.First(f => f.Id == command.FighterId);
+        var now = change.Set!.First(f => f.Id == command.FighterId);
+        return new HpStep(was.Id, was.CurrentHp, now.CurrentHp, was.Concentration);
+    }
+
+    private static (FightRefusal, FightChanged?) DecideUndoHp(FightState state, HpStep step)
+    {
+        if (Find(state, step.FighterId) is not { } f) return (FightRefusal.Invalid, null);
+        // Someone else's later hit or heal is never wiped out.
+        if (f.CurrentHp != step.After) return (FightRefusal.HpChanged, null);
+
+        var hp = Math.Max(0, step.Before);
+        if (f.MaxHp > 0) hp = Math.Min(hp, f.MaxHp); // lowered since the hit
+        // Given back only when the hit itself ended it (a drop to 0) and the fighter could hold it again.
+        var concentration = step.After == 0 && f.Concentration is null && !f.Conditions.Any(t => EndsConcentration(t.Condition))
+            ? step.ConcentrationBefore
+            : f.Concentration;
+        return Changed(f, f with { CurrentHp = hp, Concentration = concentration });
     }
 
     private static (FightRefusal, FightChanged?) DecideSetMaxHp(FightState state, SetMaxHp c)

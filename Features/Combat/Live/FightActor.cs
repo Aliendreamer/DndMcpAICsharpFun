@@ -255,20 +255,20 @@ public sealed partial class FightActor : ReceivePersistentActor
         // A hero's page asks the tables whether the hero is in the fight, so it is told again once the row is gone.
         if (change.Removed is { } removed && _state.Fighters.Any(f => f.HeroId is not null && removed.Contains(f.Id)))
             _tellAfterSync = true;
-        Store(change, Sender);
+        Store(change, Sender, step: m.Command is AdjustHp hit ? FightRules.StepOf(_state, hit, change) : null);
     }
 
     // Order: persist, apply, reply, announce, mark dirty. A journal that refuses leaves the state as it was.
     // announce is false where the pages were told already by whoever stored the rows (an add), and a read after that
     // announcement queues behind the add, so it sees the fighters.
-    private void Store(FightChanged change, IActorRef? replyTo, bool announce = true)
+    private void Store(FightChanged change, IActorRef? replyTo, bool announce = true, HpStep? step = null)
     {
         _persistSender = replyTo;
         Persist(change, stored =>
         {
             _persistSender = null;
             _state = FightRules.Apply(_state!, stored);
-            replyTo?.Tell(new FightReply(FightRefusal.None, _state));
+            replyTo?.Tell(new FightReply(FightRefusal.None, _state, step));
             if (announce) _svc.Live.CampaignChanged(_campaignId, CampaignPart.Combat);
             MarkDirty(stored);
             if (LastSequenceNr % SnapshotEvery == 0) SaveSnapshot(_state);

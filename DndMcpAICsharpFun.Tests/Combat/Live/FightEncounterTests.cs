@@ -294,6 +294,67 @@ public sealed class FightEncounterTests(PostgresFixture pg) : IAsyncLifetime
         (await fight.FightAsync()).Fighters.Single(f => f.IsPlayer).CurrentHp.Should().Be(12);
     }
 
+    // ---- taking a hit back ----
+
+    private static async Task<HpAdjusted> HitAsync(FightHarness fight, long fighter, int delta, long user = OwnerId)
+    {
+        using var _ = fight.AsUser(user);
+        return await fight.Service.AdjustHpAsync(fight.CampaignId, user, fighter, delta);
+    }
+
+    private static async Task<FightRefusal> UndoAsync(FightHarness fight, HpStep step, long user = OwnerId)
+    {
+        using var _ = fight.AsUser(user);
+        return await fight.Service.SendAsync(fight.CampaignId, user, new UndoHp(step));
+    }
+
+    [Fact]
+    public async Task A_hit_says_what_it_changed_and_a_step_that_changed_nothing_says_nothing()
+    {
+        var campaign = await CampaignAsync();
+        await using var fight = await FightHarness.StartAsync(pg, campaign);
+        await fight.StartFightAsync();
+        var ogre = (await fight.AddFighterAsync("Ogre", 41)).State!.Fighters.Single().Id;
+
+        (await HitAsync(fight, ogre, -7)).Should().Be(new HpAdjusted(FightRefusal.None, new HpStep(ogre, 41, 34, null)));
+        (await HitAsync(fight, ogre, 0)).Should().Be(new HpAdjusted(FightRefusal.None, null));
+        (await HitAsync(fight, ogre, -7, ViewerId)).Should().Be(new HpAdjusted(FightRefusal.NotAllowed, null));
+    }
+
+    [Fact]
+    public async Task Undo_after_a_co_dm_changed_the_same_fighter_changes_nothing()
+    {
+        var campaign = await CampaignAsync();
+        await using var fight = await FightHarness.StartAsync(pg, campaign);
+        await fight.StartFightAsync();
+        var ogre = (await fight.AddFighterAsync("Ogre", 41)).State!.Fighters.Single().Id;
+        var mine = (await HitAsync(fight, ogre, -7)).Step!;
+        await HitAsync(fight, ogre, -3, CoDmId);
+
+        (await UndoAsync(fight, mine)).Should().Be(FightRefusal.HpChanged);
+
+        (await fight.FightAsync()).Fighters.Single().CurrentHp.Should().Be(31);
+    }
+
+    [Fact]
+    public async Task A_hit_can_be_taken_back_after_a_restart()
+    {
+        var campaign = await CampaignAsync();
+        HpStep step;
+        await using (var first = await FightHarness.StartAsync(pg, campaign))
+        {
+            await first.StartFightAsync();
+            var ogre = (await first.AddFighterAsync("Ogre", 41)).State!.Fighters.Single().Id;
+            step = (await HitAsync(first, ogre, -7)).Step!;
+            await first.StopAsync();
+        }
+        await using var second = await FightHarness.StartAsync(pg, campaign);
+
+        (await UndoAsync(second, step)).Should().Be(FightRefusal.None);
+
+        (await second.FightAsync()).Fighters.Single().CurrentHp.Should().Be(41);
+    }
+
     [Fact]
     public void A_stored_fight_without_an_encounter_field_still_loads()
     {
