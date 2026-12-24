@@ -39,6 +39,28 @@ window.scrollCurrentFighter = () => {
     if (row) row.scrollIntoView({ block: "nearest" });
 };
 
+// Game table: a typed initiative moves its fighter, and Blazor then focuses the moved row again, which makes the browser
+// scroll the list there, away from the next hero to type. The list stays where the DM had it.
+document.addEventListener("change", (e) => {
+    const list = e.target.matches?.(".combatant-list .c-init") ? e.target.closest(".combatant-list") : null;
+    if (!list) return;
+    let top = list.scrollTop;
+    const follow = () => { top = list.scrollTop; };
+    const stop = () => {
+        moved.disconnect();
+        list.removeEventListener("scroll", follow);
+        clearTimeout(giveUp);
+    };
+    // Runs right after the rows moved, before the browser draws or tells of its own scroll.
+    const moved = new MutationObserver(() => {
+        list.scrollTop = top;
+        stop();
+    });
+    const giveUp = setTimeout(stop, 3000); // the number did not move the row, or was refused
+    list.addEventListener("scroll", follow);
+    moved.observe(list, { childList: true });
+});
+
 // A virtualized list (the encounter builder's monsters): keep row `index` in view. The row may not be drawn yet, so
 // scroll by position; rows sit under a sticky header of the list's first child.
 window.scrollListRowIntoView = (listId, index, rowHeight) => {
