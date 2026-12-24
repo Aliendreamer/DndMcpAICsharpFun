@@ -2,37 +2,23 @@
 
 ## Purpose
 
-Defines the requirements for the out-of-band LLM-driven entity extraction pipeline. Extraction converts Docling-processed book text into canonical JSON files (`data/canonical/<book-slug>.json`) containing structured entity records. Extraction is decoupled from block ingestion and is triggered explicitly via an admin endpoint.
+Defines what programmatic entity extraction writes and how the canonical files are checked. The book extractor reads the PDF without an LLM and the app writes `books/canonical/<book-slug>.json`. Extraction is separate from block ingestion and is started by an admin.
 
 ## Requirements
 
-### Requirement: Extraction SHALL produce canonical JSON written to `data/canonical/<book-slug>.json`
+### Requirement: Extraction SHALL produce canonical JSON written to `books/canonical/<book-slug>.json`
 
-The extraction worker SHALL produce a canonical JSON file at `data/canonical/<book-slug>.json` containing the schemaVersion field, a `book` metadata block (display name, source path, edition, hash), and an `entities[]` array of records each conforming to the structured-entities envelope.
+The extraction worker SHALL produce a canonical JSON file at `books/canonical/<book-slug>.json` containing the schemaVersion field, a `book` metadata block (display name, source path, edition, hash), and an `entities[]` array of records each conforming to the structured-entities envelope.
 
 #### Scenario: Successful extraction writes canonical JSON
 
 - **WHEN** programmatic entity extraction completes for a book
-- **THEN** a file is written at `data/canonical/<book-slug>.json` whose contents validate against the canonical-JSON schema and contain at least one entity
+- **THEN** a file is written at `books/canonical/<book-slug>.json` whose contents validate against the canonical-JSON schema and contain at least one entity
 
 #### Scenario: Re-running extraction overwrites the file deterministically
 
 - **WHEN** programmatic entity extraction is run twice on the same unchanged book
 - **THEN** the resulting JSON file is byte-identical (or differs only in declared timestamps) and re-extraction does not duplicate entities
-
-### Requirement: Extraction SHALL consume Docling-extracted blocks, not re-run layout analysis
-
-The extraction worker SHALL reuse the same Docling output that block ingestion uses. It SHALL NOT issue a fresh Docling layout-analysis request for a book that has already been block-extracted in the same session.
-
-#### Scenario: Docling output is reused when available
-
-- **WHEN** entity extraction runs against a book whose Docling output is already cached or persisted from a recent block ingestion
-- **THEN** the extractor reads from the cache rather than calling docling-serve
-
-#### Scenario: Docling unavailability fails extraction with a clear error
-
-- **WHEN** Docling output is needed but neither cached nor obtainable
-- **THEN** the worker marks the extraction failed with a clear error identifying the missing layout output
 
 ### Requirement: Extraction SHALL emit progress and a final summary
 
@@ -50,7 +36,7 @@ The worker SHALL log structured progress events (entities-extracted, current typ
 
 ### Requirement: Corpus-wide validation endpoint SHALL report cross-book integrity
 
-The system SHALL expose `POST /admin/canonical/validate` which scans every canonical JSON file under `data/canonical/`, loads them through the canonical loader, and runs the cross-entity reference resolver across the union. The endpoint SHALL return HTTP 200 with a structured report when zero FAIL-class issues are found, and HTTP 422 with the same body shape when any FAIL-class issue is present. FAIL-class issues are: schema-version mismatches, duplicate entity IDs across files, and intra-book dangling references that somehow survived extraction. Inter-book dangling references SHALL be reported as warnings (do not contribute to FAIL).
+The system SHALL expose `POST /admin/canonical/validate` which scans every canonical JSON file under `books/canonical/`, loads them through the canonical loader, and runs the cross-entity reference resolver across the union. The endpoint SHALL return HTTP 200 with a structured report when zero FAIL-class issues are found, and HTTP 422 with the same body shape when any FAIL-class issue is present. FAIL-class issues are: schema-version mismatches, duplicate entity IDs across files, and intra-book dangling references that somehow survived extraction. Inter-book dangling references SHALL be reported as warnings (do not contribute to FAIL).
 
 #### Scenario: Clean corpus returns 200 with empty failures
 
@@ -79,7 +65,7 @@ If extraction fails for any reason, the canonical JSON file SHALL not be partial
 #### Scenario: Mid-extraction crash leaves no partial JSON
 
 - **WHEN** extraction crashes or is cancelled before completion
-- **THEN** no `data/canonical/<book-slug>.json` file is written, and any temporary files are cleaned up
+- **THEN** no `books/canonical/<book-slug>.json` file is written, and any temporary files are cleaned up
 
 #### Scenario: Atomic rename on success
 
