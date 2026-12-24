@@ -1,7 +1,7 @@
 # .gitignore — DndMcpAICsharpFun (.NET 11 + Blazor + Docker + pnpm)
 # Trimmed from the stock `dotnet new gitignore`; only rules relevant to this repo remain.
 
-# --- Project data (books/ PDFs are ignored; canonical + conversion-cache JSON are tracked) ---
+# --- Project data (books/ PDFs are ignored; canonical JSON is tracked) ---
 /books/*
 !/books/.gitkeep
 !/books/canonical/

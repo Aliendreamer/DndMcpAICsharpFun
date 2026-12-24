@@ -7,5 +7,5 @@ namespace DndMcpAICsharpFun.Features.Retrieval.Entities.Dedup;
 public readonly record struct EntityDedupKey(string NormalizedName, EntityType Type, string Edition)
 {
     public static EntityDedupKey From(EntityEnvelope e) =>
-        new(EntityNameIndex.Normalize(e.Name), e.Type, e.Edition);
+        new(EntityNameKey.Normalize(e.Name), e.Type, e.Edition);
 }

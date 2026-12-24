@@ -1,9 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <OutputType>Exe</OutputType>
-    <RootNamespace>DndMcpAICsharpFun.Tools.CanonicalNameCleanup</RootNamespace>
-  </PropertyGroup>
-  <ItemGroup>
-    <ProjectReference Include="..\..\DndMcpAICsharpFun.csproj" />
-  </ItemGroup>
-</Project>

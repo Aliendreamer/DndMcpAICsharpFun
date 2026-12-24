@@ -53,7 +53,7 @@ The system SHALL provide a fused retrieval that embeds the query once, fetches c
 from both `dnd_blocks` and `dnd_entities`, collapses duplicate entity candidates by dedup key
 before fusion and reranking, reranks the combined set with the cross-encoder via the shared
 reranking service, and returns one merged top-K list. Duplicate entity candidates — those
-sharing a dedup key `(EntityNameIndex.Normalize(name), Type, Edition)` — SHALL be collapsed to a
+sharing a dedup key `(EntityNameKey.Normalize(name), Type, Edition)` — SHALL be collapsed to a
 single representative chosen by `DuplicateResolver`, and that representative SHALL carry the
 maximum similarity score among the collapsed group so its rank reflects the best-matching
 duplicate. Prose (`dnd_blocks`) candidates SHALL NOT be collapsed. Each returned result SHALL

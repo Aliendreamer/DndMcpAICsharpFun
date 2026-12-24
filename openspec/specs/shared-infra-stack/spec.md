@@ -18,14 +18,6 @@ The app's compose files SHALL join the external network `devinfra` (from `~/proj
 - **WHEN** the `obs` group is not running
 - **THEN** the app still starts and serves requests
 
-### Requirement: MinerU is not part of devinfra
-The devinfra stack SHALL NOT define a MinerU service. The app SHALL start and serve chat, lookups and entity ingestion without it. Block ingestion MAY fail with a connection error until roadmap 16 replaces it.
-
-#### Scenario: Ingest blocks without MinerU
-
-- **WHEN** an admin starts "Ingest blocks" for a book
-- **THEN** the job fails with an error naming the PDF converter, and the app keeps running
-
 ### Requirement: Devinfra creates the app's database login
 The devinfra stack SHALL have a one-shot service `dnd-app-role-init`. It SHALL create or fix the `dnd_app` login (LOGIN, NOSUPERUSER, NOBYPASSRLS, NOCREATEDB, NOCREATEROLE, no group roles, CONNECT on `dnd`) with the Postgres password (`PGPASSWORD`), the same one the app uses unless it sets its own; an existing role keeps its password. It SHALL skip with a message when the `dnd` database does not exist. It SHALL be in its own profile `dnd`, so stacks that don't run this app never start it.
 

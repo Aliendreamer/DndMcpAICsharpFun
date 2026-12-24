@@ -95,7 +95,7 @@ public sealed class EntityBackfillService
             foreach (var e in file.Entities)
             {
                 if (e.Type != _provider.Type) continue;
-                canonicalNames[EntityNameIndex.Normalize(e.Name)] = e.Name;
+                canonicalNames[EntityNameKey.Normalize(e.Name)] = e.Name;
                 if (string.Equals(e.DataSource, BackfillDataSource, StringComparison.Ordinal))
                     backfilled++;
                 else
@@ -127,7 +127,7 @@ public sealed class EntityBackfillService
                 : null;
             if (string.IsNullOrWhiteSpace(name)) continue;
 
-            var norm = EntityNameIndex.Normalize(name);
+            var norm = EntityNameKey.Normalize(name);
             allSourceNames.Add(norm);
 
             var source = element.TryGetProperty("source", out var srcProp) && srcProp.ValueKind == JsonValueKind.String

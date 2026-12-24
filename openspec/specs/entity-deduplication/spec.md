@@ -6,7 +6,7 @@ TBD - created by archiving change corpus-wide-entity-dedup. Update Purpose after
 ### Requirement: Entity dedup key
 
 The system SHALL compute a dedup key for an entity as the tuple
-`(EntityNameIndex.Normalize(name), Type, Edition)`. Two entities SHALL be considered
+`(EntityNameKey.Normalize(name), Type, Edition)`. Two entities SHALL be considered
 duplicates of each other if and only if their dedup keys are equal but their canonical `Id`s
 differ. Entities whose editions differ SHALL NOT be duplicates even when name and type match.
 The key SHALL be derived from the entity's own fields and MUST NOT require a lookup in the
@@ -26,7 +26,7 @@ The key SHALL be derived from the entity's own fields and MUST NOT require a loo
 
 #### Scenario: Homebrew entity not in 5etools still keys
 
-- **WHEN** an entity's name is absent from the 5etools `EntityNameIndex`
+- **WHEN** an entity's name is absent from the 5etools data
 - **THEN** its dedup key SHALL still be computed from its own normalized name, type, and edition
 
 ### Requirement: Duplicate winner selection

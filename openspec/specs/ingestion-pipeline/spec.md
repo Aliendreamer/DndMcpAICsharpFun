@@ -38,7 +38,7 @@ The system SHALL return all ingestion records at `GET /admin/books`.
 - **THEN** the system returns HTTP 200 with a JSON array of all `IngestionRecord` objects
 
 ### Requirement: A registered book is ingested as embedded blocks
-The system SHALL expose `POST /admin/books/{id}/ingest-blocks` which enqueues a single-stage ingestion run that reads the PDF's bookmark tree, extracts layout-aware blocks via Docstrum, embeds each block's text via the configured embedding model, and upserts the resulting points into the blocks collection in Qdrant. The handler SHALL return HTTP 202 on enqueue, HTTP 404 when the record is missing, and HTTP 409 when the record's status is `Processing`.
+The system SHALL expose `POST /admin/books/{id}/ingest-blocks` which enqueues a single-stage ingestion run that reads the PDF's bookmark tree, gets layout-aware blocks from the book extractor, embeds each block's text via the configured embedding model, and upserts the resulting points into the blocks collection in Qdrant. The handler SHALL return HTTP 202 on enqueue, HTTP 404 when the record is missing, and HTTP 409 when the record's status is `Processing`.
 
 #### Scenario: Valid record is enqueued
 
@@ -115,24 +115,24 @@ The system SHALL dispatch every queued `IngestionWorkItem` to `IBlockIngestionOr
 - **THEN** the worker invokes `IBlockIngestionOrchestrator.IngestBlocksAsync(5, ...)`
 
 ### Requirement: Embedding inputs are pre-truncated to fit the model context
-The system SHALL pre-truncate every text passed to the embedding model to at most 1500 characters before issuing the embed request, to protect against the embedding model's context-length limit. Inputs that are truncated SHALL be logged at Warning level.
+The system SHALL pre-truncate every text passed to the embedding model to at most 2000 characters before issuing the embed request, to protect against the embedding model's context-length limit. Inputs that are truncated SHALL be logged at Warning level.
 
 #### Scenario: Long block text is truncated before embedding
 
-- **WHEN** the block ingestion path embeds a block whose text exceeds 1500 characters
-- **THEN** the embedding service truncates the input to 1500 characters and logs a warning, and the embed call succeeds without a context-length error
+- **WHEN** the block ingestion path embeds a block whose text exceeds 2000 characters
+- **THEN** the embedding service truncates the input to 2000 characters and logs a warning, and the embed call succeeds without a context-length error
 
 ### Requirement: Block ingestion filters fragments and numeric runs
 The system SHALL skip blocks shorter than 40 characters and blocks whose letter content is below 40% of total characters (treating digits, punctuation, and whitespace as non-letters). This removes single-word fragments and standalone numeric tables (e.g. spell-slot rows) that would otherwise pollute retrieval.
 
 #### Scenario: A 7-character fragment is skipped
 
-- **WHEN** a Docstrum block produces text `"god lhe"`
+- **WHEN** a block has the text `"god lhe"`
 - **THEN** the orchestrator skips it before embedding
 
 #### Scenario: A pure-numeric table row is skipped
 
-- **WHEN** a Docstrum block produces text `"19 4 3 3 3 2 1 1"` (no letters)
+- **WHEN** a block has the text `"19 4 3 3 3 2 1 1"` (no letters)
 - **THEN** the orchestrator skips it before embedding
 
 #### Scenario: A normal sentence with numbers is kept
@@ -140,22 +140,14 @@ The system SHALL skip blocks shorter than 40 characters and blocks whose letter 
 - **WHEN** a block produces `"Fireball deals 8d6 fire damage to creatures within a 20-foot radius."`
 - **THEN** the orchestrator keeps it (letters are well above 40% of total characters)
 
-### Requirement: Ingestion options expose the page-segmenter knob
-The `IngestionOptions` configuration class SHALL expose a `BlockSegmenter` property (string, default `"docstrum"`). The value is consumed by `PdfPigBlockExtractor` to choose between `DocstrumBoundingBoxes` and `RecursiveXYCut`. No other ingestion behaviour is affected by this knob.
+### Requirement: Block ingestion needs the book extractor
+Block ingestion SHALL get its text from the book extractor service (`BookExtractor:ServiceUrl`). When the service cannot be reached while `IngestBlocksAsync` runs, the orchestrator SHALL mark the record `Failed` with the error, and SHALL NOT remove the book's existing points or write new ones.
 
-#### Scenario: Default value preserves existing behaviour
+#### Scenario: Book extractor unreachable during ingestion
 
-- **WHEN** the application starts with no `Ingestion:BlockSegmenter` value in any configuration source
-- **THEN** ingestion proceeds exactly as it did before this change, using `DocstrumBoundingBoxes`
-
-### Requirement: Docling is reachable when block ingestion uses it
-Block ingestion SHALL require the marker service to be reachable at `Marker:Url`. If the marker service is unhealthy or unreachable at the time `IngestBlocksAsync` runs, the orchestrator SHALL mark the record `Failed` with an error message identifying the marker service as the failing dependency, and SHALL NOT write any points to Qdrant.
-
-#### Scenario: Marker unreachable during ingestion fails the record cleanly
-
-- **WHEN** block ingestion runs while the marker service is down
-- **THEN** the orchestrator marks the record `Failed` with an error message that names the marker service, the configured `Marker:Url`, and the underlying HTTP error
-- **AND** no points are written to Qdrant
+- **WHEN** block ingestion runs while the book extractor is down
+- **THEN** the record is marked `Failed` with an error message
+- **AND** the book's points in Qdrant are unchanged
 
 ### Requirement: Book registration accepts optional 5etools source key
 The registration form SHALL accept an optional `fivetoolsSourceKey` multipart field. When provided, it SHALL be validated against `BookSourceRegistry` and stored on `IngestionRecord`. When absent, the response SHALL include `suggestedSources` as defined in the `fivetools-source-key` spec.

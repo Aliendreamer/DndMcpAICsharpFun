@@ -9,7 +9,7 @@ A D&D AI **companion agent** backed by an ASP.NET Core Web API on .NET 11. The e
 
 The current repository is the **data and retrieval backbone** for that companion. It ingests D&D rulebook PDFs, embeds their content via [Ollama](https://ollama.ai) into a [Qdrant](https://qdrant.tech) vector store, and exposes semantic search over HTTP — a foundation that an MCP server, structured-extraction layer, and rule-procedure tools will eventually plug into so an AI agent can reason over the corpus to answer the queries above.
 
-The ingestion pipeline uses [Marker](https://github.com/VikParuchuri/marker) (run as a sidecar service) for layout-aware PDF extraction, so multi-column rulebooks like the PHB come out with correct reading order instead of column-scrambled text. There is no LLM call during ingestion — only an embedding call per chunk.
+PDFs are read by our own **book extractor** (`Tools/BookExtractor`, a Python service that runs beside the app on the CPU). It knows the column layout of the rulebooks, so multi-column books like the PHB come out in the right reading order. There is no LLM call during ingestion — only an embedding call per chunk.
 
 ## Roadmap toward the companion agent
 
@@ -47,9 +47,9 @@ Create and revoke personal keys on the `/mcp-access` page (nav "MCP access"). A 
 │   └──────┬───────────────┬───────────────┬───────────────────┘   │
 │          │               │               │                       │
 │   ┌──────▼─────┐  ┌──────▼─────┐  ┌──────▼─────┐  ┌─────────┐    │
-│   │   marker   │  │   Ollama   │  │   Qdrant   │  │Postgres │    │
-│   │  :5002     │  │   :11434   │  │   :6333    │  │  :5432  │    │
-│   │ (layout)   │  │ (embed)    │  │ (vectors)  │  │ (state) │    │
+│   │    book    │  │   Ollama   │  │   Qdrant   │  │Postgres │    │
+│   │ extractor  │  │   :11434   │  │   :6333    │  │  :5432  │    │
+│   │ (PDF text) │  │ (embed)    │  │ (vectors)  │  │ (state) │    │
 │   └────────────┘  └────────────┘  └────────────┘  └─────────┘    │
 │                                                                  │
 │   Observability                                                  │
@@ -63,9 +63,9 @@ Create and revoke personal keys on the `/mcp-access` page (nav "MCP access"). A 
 1. `POST /admin/books/register` — multipart upload, streams the PDF straight to disk under a server-generated GUID name, persists an `IngestionRecord` (status `Pending`).
 2. `POST /admin/books/{id}/ingest-blocks` — enqueues background work that:
    - Reads the PDF's bookmark tree (via PdfPig) for section/category metadata.
-   - Posts the PDF to the Marker service (async + polling), gets back layout-aware blocks with correct multi-column reading order.
+   - Asks the book extractor for the text (a job that is polled until it ends) and gets back blocks in the right reading order.
    - Filters out fragments (<40 chars) and pure-numeric tables.
-   - Embeds each block's text via Ollama (default model `mxbai-embed-large`, inputs truncated to 1500 chars).
+   - Embeds each block's text via Ollama (default model `mxbai-embed-large`, inputs truncated to 2000 chars).
    - Upserts into the Qdrant `dnd_blocks` collection with full metadata payload.
    - Marks the record `JsonIngested` with the final block count.
 
@@ -82,7 +82,7 @@ Create and revoke personal keys on the `/mcp-access` page (nav "MCP access"). A 
 | [Docker](https://docs.docker.com/get-docker/) | 27+ | Container runtime |
 | [docker compose](https://docs.docker.com/compose/) | v2 (CLI plugin) | Stack orchestration |
 | [git-crypt](https://github.com/AGWA/git-crypt) | any | Decrypt config files |
-| [.NET SDK](https://dotnet.microsoft.com/download/dotnet/10.0) | 10.0 | Local development without Docker |
+| [.NET SDK](https://dotnet.microsoft.com/download/dotnet/11.0) | 11.0 | Local development without Docker |
 | [Node.js](https://nodejs.org/) | 24+ | openspec CLI |
 | [git](https://git-scm.com/) | any | Version control |
 
@@ -180,17 +180,14 @@ Sign-in is the Keycloak realm `Dnd` in the devinfra stack (`~/projects/scriptsRe
 2. Create the first admin account in the Keycloak admin console (realm `Dnd`, realm role `dnd-admin`); after that, create and manage accounts in the app under **Admin ▸ Users**. On a realm imported before the app's user administration existed, run `docker/keycloak/apply-dnd-realm.sh` in `~/projects/scriptsRepo` once (it enables the `dnd-web` service account and points the realm's mail at Mailpit).
 3. Set `Keycloak:ClientSecret` in `Config/appsettings.Development.json` and set the same value as the secret of the `dnd-web` client in the realm. Every setting lives in `Config/appsettings*.json` (git-crypt); there is no `.env`.
 
-### Ollama chat model (qwen3:8b)
+### Ollama models
 
-The chat uses a local Ollama model (`qwen3:8b`). The `ollama-pull` service in docker-compose pulls it automatically on first start. To pull manually:
+The app uses the Ollama of the devinfra stack. It needs two models there, once:
 
-```bash
-docker compose run --rm ollama-pull
-# or directly (if Ollama is running locally):
-ollama pull qwen3:8b
-```
+- `mxbai-embed-large` for search: `docker exec devinfra-ollama-1 ollama pull mxbai-embed-large`
+- `ministral-3-text:8b` for the chat: it is built, not pulled, with `Tools/ModelEval/chat-model/create-ministral-3-text.sh`
 
-No external API key is required. The model is configured via `Ollama.ChatModel` in `Config/appsettings.json`.
+No external API key is required. The chat model is `Ollama:ChatModel` in `Config/appsettings*.json`; `qwen3:8b` works too.
 
 ### Web search sites (SearXNG)
 
@@ -205,18 +202,13 @@ The chat's web search (only when you ask for one) asks SearXNG once per site lis
 
 Both commands run `docker compose up --build -d` (detached). The app will be available at `http://localhost:5101` once all health checks pass.
 
-First boot is slow because:
-
-- `ollama-pull` downloads `mxbai-embed-large` (~1 GB) and `qwen3:8b` (~4.7 GB).
-- `marker` pulls its image and loads its layout model on first health check (~5-10 min).
-
-The `app` service waits for both to be healthy before starting.
+This compose file runs the app and the book extractor; Postgres, Qdrant, Ollama and Keycloak come from the devinfra stack, which must be up first. The first build takes a few minutes.
 
 To follow logs:
 
 ```bash
 docker compose logs -f app
-docker compose logs -f marker    # watch layout-analysis progress during ingestion
+docker compose logs -f book-extractor    # watch a book being read
 ```
 
 To stop:
@@ -316,7 +308,7 @@ Requires header `X-Admin-Api-Key: <admin key>`.
 | --- | --- | --- |
 | `POST` | `/admin/books/register` | Upload a PDF and save it as `Pending`. Streams multipart body straight to disk; returns 202. Form fields: `file` (PDF), `version` (`Edition2014` or `Edition2024`), `displayName`, optional `bookType` (`Core` / `Supplement` / `Adventure` / `Setting` / `Unknown`, default `Unknown`), optional `fivetoolsSourceKey` (e.g. `MPMM` — see source key guidance below). Does **not** start ingestion — call `/ingest-blocks` next. Response always includes `suggestedSources` with fuzzy-matched 5etools candidates. |
 | `GET` | `/admin/books` | List all registered books with status, displayName, version, bookType, and chunk count. |
-| `POST` | `/admin/books/{id}/ingest-blocks` | Enqueue Marker layout extraction + embedding + Qdrant upsert. Returns 202; work runs in the background queue. The same call re-runs the pipeline cleanly (deletes prior points by hash). |
+| `POST` | `/admin/books/{id}/ingest-blocks` | Enqueue reading the PDF with the book extractor + embedding + Qdrant upsert. Returns 202; work runs in the background queue. The same call re-runs the pipeline cleanly (deletes prior points by hash). |
 | `DELETE` | `/admin/books/{id}` | Remove the book: deletes Qdrant points by hash, deletes the PDF from disk, deletes the database record. Returns 409 if the book is currently `Processing`. |
 
 ### Retrieval
@@ -338,7 +330,7 @@ Filters compose. For example, `?q=fireball&category=Spell&bookType=Core&version=
 
 | Method | Path | Description |
 | --- | --- | --- |
-| `GET` | `/metrics` | Prometheus text format metrics. **Dev-only — unauthenticated. Disable in production via `OpenTelemetry:Enabled: false`.** |
+| `GET` | `/metrics` | Prometheus text format metrics. Requires header `X-Admin-Api-Key`. `OpenTelemetry:Enabled: false` turns it off. |
 
 ## How Books Are Tagged
 
@@ -380,10 +372,10 @@ Mental shortcut: `version` describes the rules edition the book was published fo
 
 ## Ingestion Notes
 
-- **Marker GPU** — the `marker` service requires a GPU for practical conversion speed. A PHB-class 300-page book takes ~2 hours on GPU; the first boot loads the model (~5-10 min). Subsequent books reuse the loaded model.
+- **The book extractor runs on the CPU** and does one job at a time; while it is busy, a second job is refused with a message. Pages without a text layer go through its own OCR once and are kept in its cache. Only the embedding step uses the graphics card.
 - **Re-ingestion is idempotent** — calling `/ingest-blocks` again deletes the prior points (by file hash + global index) before upserting new ones. Safe to re-run after re-ingestion or to re-tag with a different `bookType`.
 - **Bookmark requirement** — books without an embedded bookmark/outline tree fail with a clear error. Almost every modern WotC PDF has bookmarks; pirated/scanned versions sometimes don't. If a book lacks bookmarks, switch source.
-- **Embedding truncation** — block text is pre-truncated to 1500 chars before embedding to fit `mxbai-embed-large`'s 512-token context. The full untruncated text is still stored in the Qdrant payload, so retrieval results show the complete block — only the embedding signal for very long blocks is approximate.
+- **Embedding truncation** — block text is pre-truncated to 2000 chars before embedding to fit `mxbai-embed-large`'s 512-token context. The full untruncated text is still stored in the Qdrant payload, so retrieval results show the complete block — only the embedding signal for very long blocks is approximate.
 
 ## Observability
 

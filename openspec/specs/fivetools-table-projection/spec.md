@@ -33,12 +33,12 @@ The system SHALL emit one progression `CanonicalTable` per class of the book, ke
 
 ### Requirement: Replace canonical tables for official books only
 
-The console SHALL rebuild and REPLACE the canonical `tables[]` wholesale for a book that has a `fivetoolsSourceKey`, discarding any MinerU-extracted tables, and SHALL skip (leave untouched) any book without a resolvable source key.
+The console SHALL rebuild and REPLACE the canonical `tables[]` wholesale for a book that has a `fivetoolsSourceKey`, discarding any tables it held before, and SHALL skip (leave untouched) any book without a resolvable source key.
 
 #### Scenario: Official book tables replaced
 
-- **WHEN** the console runs for an official book whose canonical previously held MinerU tables
-- **THEN** the written `tables[]` contains only 5etools-projected tables (every cell's `ProvenanceRef.BlockId` is `<slug>.5etools`, distinguishing them from MinerU `blockId` provenance) and no MinerU-origin tables remain
+- **WHEN** the console runs for an official book whose canonical previously held other tables
+- **THEN** the written `tables[]` contains only 5etools-projected tables (every cell's `ProvenanceRef.BlockId` is `<slug>.5etools`) and no earlier tables remain
 
 #### Scenario: Homebrew book skipped
 

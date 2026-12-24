@@ -64,7 +64,7 @@ COR-20, COR-21)
 - **THEN** the corresponding rows are deleted, not left orphaned
 
 #### Scenario: Malformed converter response is descriptive
-- **WHEN** the MinerU response is empty or shaped unexpectedly
+- **WHEN** the book extractor's response is empty or shaped unexpectedly
 - **THEN** a descriptive error naming the file/field is thrown (not an opaque `First()` exception)
 
 ### Requirement: Reliability-critical paths are tested cleanly

@@ -13,9 +13,6 @@ public static partial class ExtractionNeedsReview
     [GeneratedRegex(@"\.{3,}")]
     private static partial Regex NoisePattern();
 
-    public static bool Derive(string name, string? confidence) =>
-        confidence is "low" or "medium" || HasOcrArtifacts(name);
-
     public static bool HasOcrArtifacts(string name)
     {
         if (string.IsNullOrEmpty(name)) return false;

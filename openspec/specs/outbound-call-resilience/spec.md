@@ -1,7 +1,7 @@
 # outbound-call-resilience Specification
 
 ## Purpose
-How the app behaves when a service it calls fails or is slow. The services are Ollama, MinerU, the reranker, SearXNG,
+How the app behaves when a service it calls fails or is slow. The services are Ollama, the reranker, SearXNG,
 the book extractor, the app's own MCP endpoint and Qdrant. Every outgoing HTTP call follows the same rules.
 
 ## Requirements
@@ -44,7 +44,7 @@ The same settings SHALL apply to every client.
 
 The resilience layer SHALL NOT impose an overall time limit on a call. Each try SHALL keep the per-request timeout the
 client had before this change: unlimited for embeddings, `Ollama:ChatTimeoutSeconds` for chat, and the configured
-values for the MCP loopback, MinerU, the reranker, SearXNG and the book extractor. A try that hits its timeout SHALL NOT
+values for the MCP loopback, the reranker, SearXNG and the book extractor. A try that hits its timeout SHALL NOT
 be retried; the timeout reaches the caller.
 
 #### Scenario: A five-minute chat answer

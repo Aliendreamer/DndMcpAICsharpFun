@@ -4,7 +4,7 @@
 
 This capability previously specified an LLM-driven per-page entity extraction pipeline (`Pass 1: classify → Pass 2: extract → JSON-on-disk → Stage 2 embed/upsert`). It was removed in `archive/2026-05-03-remove-llm-ingestion-path/` after empirical results showed it produced sparse, scrambled output on real D&D rulebooks while costing hours of inference per book on local hardware.
 
-The active ingestion path is the no-LLM `block-ingestion` capability (Docstrum layout blocks + bookmark-derived metadata, embedded directly into Qdrant). This spec is retained as an inactive placeholder so that future work — for example, structured-entity extraction to power a frontend that displays spell/monster cards — can re-introduce typed entity extraction as an opt-in feature targeting its own Qdrant collection without conflicting with the live block path.
+The active ingestion path is the no-LLM `block-ingestion` capability (blocks from the book extractor + bookmark-derived metadata, embedded directly into Qdrant), and typed entities come from the programmatic extractor. This spec keeps the decision that no LLM takes part in ingestion.
 
 ## Requirements
 

@@ -30,8 +30,7 @@ public static class CraftingMath
 
     /// <summary>
     /// XGE "Magic Item Crafting Time and Cost" table (workweeks, gold). Values are the published XGE
-    /// table; the table cells do not survive Marker's PDF table rendering, so they are encoded here and
-    /// cited to XGE — the same precedent as EncounterMath's DMG tables.
+    /// table, encoded here and cited to XGE — the same precedent as EncounterMath's DMG tables.
     /// </summary>
     public static MagicItemCraft CraftMagicItem(Rarity rarity)
     {

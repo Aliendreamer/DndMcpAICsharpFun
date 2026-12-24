@@ -25,19 +25,4 @@ public class NeedsReviewHeuristicTests
         })
             ExtractionNeedsReview.HasOcrArtifacts(name).Should().Be(expected, "{0}", name);
     }
-
-    [Fact]
-    public void Review_is_needed_for_a_low_or_medium_confidence_or_an_artifact_name()
-    {
-        using var _ = new AssertionScope();
-        foreach (var (name, confidence, expected) in new (string, string?, bool)[]
-        {
-            ("Circle of Spores", "low", true),
-            ("Fireball", "medium", true),
-            ("Circle of Spores", "high", false),
-            ("CIRCLE OF SPORES", "high", true),
-            ("Circle of Spores", null, false),
-        })
-            ExtractionNeedsReview.Derive(name, confidence).Should().Be(expected, "{0} at {1}", name, confidence);
-    }
 }

@@ -228,7 +228,7 @@ public sealed class BuildCritiqueServiceTests(PostgresFixture pg) : IAsyncLifeti
     public async Task FeatureNameFormattingVariant_isNotMissing()
     {
         // "Extra-Attack" (hyphen, not space) normalizes identically to "Extra Attack" via
-        // EntityNameIndex.Normalize (which keeps only letters/digits), so it must count as present.
+        // EntityNameKey.Normalize (which keeps only letters/digits), so it must count as present.
         var (snapshotId, ownerUserId) = await SeedOwnedSnapshotAsync(
             FighterSheet(5, "Champion", "Fighting Style", "Second Wind", "Extra-Attack"));
         var service = BuildService(out _);

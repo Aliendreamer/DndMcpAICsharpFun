@@ -72,11 +72,11 @@ public sealed class BuildCritiqueService(HeroRepository heroes, IEntityRetrieval
         }
 
         // missing recorded features up to the class level.
-        var have = sheet.Features.Select(f => EntityNameIndex.Normalize(f.Name)).ToHashSet(StringComparer.Ordinal);
+        var have = sheet.Features.Select(f => EntityNameKey.Normalize(f.Name)).ToHashSet(StringComparer.Ordinal);
         foreach (var f in feats.Where(f => f.Level <= cls.Level))
         {
             if (!string.IsNullOrEmpty(title) && f.Name.Contains(title, StringComparison.OrdinalIgnoreCase)) continue; // the subclass slot itself
-            if (!have.Contains(EntityNameIndex.Normalize(f.Name)))
+            if (!have.Contains(EntityNameKey.Normalize(f.Name)))
                 findings.Add(new(CritiqueKind.UntakenChoice,
                     $"A level-{f.Level} {cls.Class} gains \"{f.Name}\", which isn't recorded on your sheet.",
                     new CitedOption(entity.Id, entity.Name, entity.SourceBook)));

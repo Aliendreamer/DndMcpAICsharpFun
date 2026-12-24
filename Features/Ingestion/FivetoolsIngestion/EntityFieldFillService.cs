@@ -32,7 +32,7 @@ public sealed record FieldFillResult(
 /// allowlisted (<see cref="FieldFillAllowlist"/>) structured 5etools fields onto each canonical entity via
 /// <see cref="FivetoolsFieldMerger.Merge"/> — fill-missing-only, never overwriting an extraction/human field
 /// and never touching a <c>DataSource == "manual"</c> entity. The 5etools roster is indexed by
-/// <see cref="EntityNameIndex.Normalize"/>d name, scoped to elements whose <c>source</c> matches the book's
+/// <see cref="EntityNameKey.Normalize"/>d name, scoped to elements whose <c>source</c> matches the book's
 /// key, using <see cref="FivetoolsSourceRegistry"/> (file + array key per type) and
 /// <see cref="FivetoolsMapperRegistry"/> (raw 5etools record as <c>Fields</c>). Writes the canonical only if
 /// something actually changed.
@@ -104,7 +104,7 @@ public sealed class EntityFieldFillService
                     _log?.LogDebug("Field-fill: canonical subrace '{Name}' has no raceName; skipped", e.Name);
                 else lookupKey = SubraceKey(e.Name, raceName);
             }
-            else lookupKey = EntityNameIndex.Normalize(e.Name);
+            else lookupKey = EntityNameKey.Normalize(e.Name);
 
             if (allow is null
                 || lookupKey is null
@@ -181,7 +181,7 @@ public sealed class EntityFieldFillService
                     // same name; it must never replace one. A full record still replaces an earlier stub.
                     var nameKey = entry.EntityType == EntityType.Subrace
                         ? SubraceKey(envelope.Name, RaceNameOf(envelope.Fields))
-                        : EntityNameIndex.Normalize(envelope.Name);
+                        : EntityNameKey.Normalize(envelope.Name);
                     var isStub = item.TryGetProperty("_copy", out _);
                     if (isStub && byName.ContainsKey(nameKey)) continue;
                     // Two full subrace records with the same name and race in one source cannot be told apart:
@@ -227,14 +227,14 @@ public sealed class EntityFieldFillService
                     continue;
                 if (!result.TryGetValue(EntityType.Lore, out var byName))
                     result[EntityType.Lore] = byName = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
-                byName[EntityNameIndex.Normalize(name.GetString()!)] = item.Clone();
+                byName[EntityNameKey.Normalize(name.GetString()!)] = item.Clone();
             }
         }
     }
 
     // Subraces are keyed by name AND race: "Variant; Mark of Finding" exists under both Half-Orc and Human.
     private static string SubraceKey(string name, string? raceName) =>
-        EntityNameIndex.Normalize(name) + "|" + EntityNameIndex.Normalize(raceName ?? "");
+        EntityNameKey.Normalize(name) + "|" + EntityNameKey.Normalize(raceName ?? "");
 
     private static string? RaceNameOf(JsonElement fields) =>
         fields.ValueKind == JsonValueKind.Object && fields.TryGetProperty("raceName", out var r) && r.ValueKind == JsonValueKind.String
