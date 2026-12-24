@@ -74,7 +74,16 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
     private static string[] Titles(IRenderedComponent<HistoryTab> cut) =>
         [.. cut.FindAll(".history-card .history-head strong").Select(t => t.TextContent.Trim())];
 
-    private static void Click(IRenderedComponent<HistoryTab> cut, string selector, string text) =>
+    // A button is off while the last press still runs; bUnit would press it all the same and the press would be ignored.
+    private static void Click(IRenderedComponent<HistoryTab> cut, string selector, string text)
+    {
+        AngleSharp.Dom.IElement Button() => cut.FindAll(selector).Single(b => b.TextContent.Trim() == text);
+        cut.WaitForAssertion(() => Button().HasAttribute("disabled").Should().BeFalse(), TimeSpan.FromSeconds(10));
+        cut.Do(() => Button().Click());
+    }
+
+    // The second press of an impatient user: also on a button that is off.
+    private static void ClickAgain(IRenderedComponent<HistoryTab> cut, string selector, string text) =>
         cut.Do(() => cut.FindAll(selector).Single(b => b.TextContent.Trim() == text).Click());
 
     // The form opens only after the page has asked the browser for its date, so it may not be there right after the click.
@@ -328,7 +337,7 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
 
         var gate = _db.Hold();
         Click(cut, ".add-history-form button", "Save");
-        Click(cut, ".add-history-form button", "Save");
+        ClickAgain(cut, ".add-history-form button", "Save");
         _db.Before = null;
         gate.SetResult();
 
@@ -350,7 +359,7 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
         Click(cut, "button", "Confirm delete");
         await cut.InvokeAsync(() => { }); // a click can still be queued behind a render
         cut.FindAll("button").Single(b => b.TextContent.Trim() == "Confirm delete").HasAttribute("disabled").Should().BeTrue();
-        Click(cut, "button", "Confirm delete");
+        ClickAgain(cut, "button", "Confirm delete");
         await cut.InvokeAsync(() => { });
         (_db.Calls - before).Should().Be(1);
         _db.Before = null;

@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 using ZiggyCreatures.Caching.Fusion;
 
 namespace DndMcpAICsharpFun.Features.Auth.Admin;
@@ -19,12 +21,15 @@ public sealed partial class AdminRoleMembers(
 
     private long _retryAtTicks;
 
+    // What Keycloak said last, with the app's own changes since; kept while it is down. Null until the first answer.
+    private ImmutableHashSet<string>? _lastKnown;
+
     /// <summary>The Keycloak subjects of the admins. Throws when Keycloak cannot be asked.</summary>
     public Task<IReadOnlySet<string>> ListAsync(CancellationToken ct) => ReadAsync(skipWhileDown: false, ct);
 
     /// <summary>
-    /// False only when Keycloak answered and the subject is not an admin. When it cannot be asked the answer is true:
-    /// an outage must not sign the admins out.
+    /// Whether Keycloak says the subject is an admin. When it cannot be asked its last answer counts, so an outage neither
+    /// signs the admins out nor lets someone back in who had lost the role. Before the first answer it is true.
     /// </summary>
     public async Task<bool> MayStillBeAdminAsync(string subject, CancellationToken ct)
     {
@@ -34,9 +39,13 @@ public sealed partial class AdminRoleMembers(
         }
         catch (Exception) when (!ct.IsCancellationRequested)
         {
-            return true;
+            return Volatile.Read(ref _lastKnown)?.Contains(subject) ?? true;
         }
     }
+
+    /// <summary>A role change the app made itself: it counts at once, also when Keycloak goes down before the next read.</summary>
+    public void Remember(string subject, bool isAdmin) =>
+        ImmutableInterlocked.Update(ref _lastKnown, known => isAdmin ? known?.Add(subject) : known?.Remove(subject));
 
     public async Task EvictAsync() => await cache.RemoveAsync(Key, token: CancellationToken.None);
 
@@ -49,7 +58,9 @@ public sealed partial class AdminRoleMembers(
                     throw new KeycloakAdminException("Keycloak could not be asked a moment ago.");
                 try
                 {
-                    return await keycloak.GetRealmRoleMemberIdsAsync(KeycloakSignIn.AdminRole, token);
+                    var members = await keycloak.GetRealmRoleMemberIdsAsync(KeycloakSignIn.AdminRole, token);
+                    Volatile.Write(ref _lastKnown, [.. members]);
+                    return members;
                 }
                 catch (Exception ex) when (!token.IsCancellationRequested)
                 {

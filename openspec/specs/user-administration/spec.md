@@ -148,7 +148,7 @@ backchannel address when set. A Keycloak error SHALL surface in the tab as a rea
 ### Requirement: A lost admin role ends the sign-in
 
 Removing the `dnd-admin` role SHALL end that person's open pages and signed-in browsers within about a minute, and any look-only view they run. When Keycloak cannot be
-asked, sign-ins SHALL stay as they are.
+asked, its last answer SHALL count, together with the role changes made in the app since; before any answer, sign-ins SHALL stay as they are.
 
 #### Scenario: Role removed while a page is open
 
@@ -159,6 +159,11 @@ asked, sign-ins SHALL stay as they are.
 
 - **WHEN** Keycloak cannot be reached for ten minutes
 - **THEN** no admin is signed out because of it
+
+#### Scenario: Role lost before Keycloak went down
+
+- **WHEN** Bea's role was removed and Keycloak then cannot be reached
+- **THEN** Bea's old sign-in is still refused
 
 ### Requirement: Changing an admin role asks first
 

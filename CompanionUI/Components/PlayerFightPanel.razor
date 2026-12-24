@@ -258,6 +258,7 @@
             }
             if (PlayerFightPanelRules.TurnMoved(_view, view)) _scrollCurrent = true;
             _view = view;
+            _loaded = true; // a live read may be done before the first one
             PlayerFightPanelRules.ForgetOldFight(_amounts, view);
             PlayerFightPanelRules.ForgetOldFight(_pending, view);
             foreach (var f in view?.Fighters ?? []) if (f.Concentration is null) _pending.Remove(f.Id);

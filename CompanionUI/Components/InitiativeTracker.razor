@@ -601,6 +601,7 @@
             _combatants = combatants;
             _exhaustion = fight?.Exhaustion ?? new Dictionary<long, int>();
             _history = history;
+            _loaded = true; // a live read may be done before the first one
             // A typed replacement waits for a yes only while a spell is still held.
             foreach (var held in combatants.Where(x => x.Concentration is null)) _pendingConc.Remove(held.Id);
             // What was open belongs to the fight it was opened on: a read showing no fight or another one drops it.

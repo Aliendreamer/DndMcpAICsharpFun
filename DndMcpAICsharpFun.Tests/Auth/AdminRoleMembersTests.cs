@@ -57,4 +57,23 @@ public sealed class AdminRoleMembersTests
         clock.Advance(AdminRoleMembers.RetryAfter);
         (await members.MayStillBeAdminAsync("lost", Ct)).Should().BeFalse("Keycloak answers again");
     }
+
+    [Fact]
+    public async Task With_keycloak_down_who_had_lost_the_role_stays_out()
+    {
+        var keycloak = TestAdminRole.Keycloak("still", "removed in the app");
+        var members = TestAdminRole.Members(keycloak);
+        await members.ListAsync(Ct);
+        members.Remember("removed in the app", isAdmin: false);
+        members.Remember("made in the app", isAdmin: true);
+        keycloak.GetRealmRoleMemberIdsAsync(KeycloakSignIn.AdminRole, Arg.Any<CancellationToken>())
+            .ThrowsAsync(new KeycloakAdminException("down"));
+        await members.EvictAsync();
+
+        using var scope = new AssertionScope();
+        (await members.MayStillBeAdminAsync("still", Ct)).Should().BeTrue();
+        (await members.MayStillBeAdminAsync("made in the app", Ct)).Should().BeTrue();
+        (await members.MayStillBeAdminAsync("lost before", Ct)).Should().BeFalse();
+        (await members.MayStillBeAdminAsync("removed in the app", Ct)).Should().BeFalse();
+    }
 }

@@ -124,6 +124,7 @@ public sealed class UserAdminService(
                 await (isAdmin
                     ? keycloak.AddRealmRoleAsync(u.KeycloakSubject!, KeycloakSignIn.AdminRole, ct)
                     : keycloak.RemoveRealmRoleAsync(u.KeycloakSubject!, KeycloakSignIn.AdminRole, ct));
+                adminRole.Remember(u.KeycloakSubject!, isAdmin);
             }
             finally
             {
