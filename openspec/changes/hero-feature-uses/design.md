@@ -53,9 +53,14 @@ check corrected one: Phantasmal Creatures counts per spell.
 4. **Two columns on `HeroStates`** (no table of its own) store only how many are used, per stable key (like `ChoiceKeys`), and the own counters. The maximum is worked out from the sheet each time.
 5. **Choosing on a rest**: Arcane Recovery and Natural Recovery let the player pick slots up to the limit in the rule. They are a step in the rest dialog.
    The 2014 rule says "once per day"; the app has no game clock, so it comes back on a long rest, as in 2024.
-6. **Own counters**: a name, a maximum and what each rest gives back, at most 20 per hero. They are marked as own.
+6. **Own counters**: a name, a maximum and what each rest gives back, at most 20 per hero. They are marked as own. An imported hero file gives them new
+   ids, so none can stand in for a counter of the books.
 7. **Without a clear number** the feature is listed as "count not in the books" with a button to add an own counter.
-8. The level-up recording test must not change: this field changes no sheet.
+8. **A feat taken twice** (2024 Magic Initiate, `repeats`) has a counter for each taking.
+9. **Variants of other books** that replace a trait (Chromatic Dragonborn, Tiefling (Zariel), Half-Orc (Mark of Finding) ...) are named in `notFor`, so
+   they do not get its counter. Their own traits are not counted yet: only the two Player's Handbooks are.
+10. **A long rest** also clears what was spent of a counter the hero does not have now, waits excepted.
+11. The level-up recording test must not change: this field changes no sheet.
 
 ## Risks
 

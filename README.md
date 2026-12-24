@@ -389,3 +389,7 @@ Observability lives in the shared **devinfra** stack (Prometheus, Grafana, Tempo
 | Qdrant UI | <http://qdrant.pcc.localhost/dashboard> | Browse vector collections and run test queries |
 
 Grafana admin access in the infra stack is set via `GRAFANA_ADMIN_PASSWORD`. See `~/projects/scriptsRepo/docker/README.md` for stack configuration.
+
+## Credits
+
+How often a hero's features can be used, and what a rest gives back, was compared with the item data of the [Foundry VTT dnd5e system](https://github.com/foundryvtt/dnd5e) (System Reference Document content, [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/)). Only the numbers were compared; each entry quotes the sentence of the book it comes from.
