@@ -1819,7 +1819,6 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
             last = await pg.CampaignAsync(OwnerId, $"Public {i}", isPublic: true);
         using var user = pg.Session.RunAsUser(StrangerId);
         var cut = RenderCampaigns(StrangerId);
-        OpenPublic(cut);
         cut.WaitForAssertion(() => cut.FindAll(".campaign-card").Should().HaveCount(CampaignsPageModel.PageSize), Wait);
         Press(cut, "Next");
         cut.WaitForAssertion(() => cut.FindAll(".campaign-card").Should().ContainSingle(), Wait);
@@ -1833,8 +1832,30 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         cut.FindAll("button").Should().Contain(b => b.TextContent.Trim() == "Previous");
     }
 
-    private static void OpenPublic(IRenderedComponent<CampaignsPage> cut) =>
-        cut.Do(() => cut.FindAll("button.page-tab").Single(t => t.TextContent.Trim() == CampaignsPageModel.PublicTab).Click());
+    [Fact]
+    public async Task One_list_shows_every_campaign_with_a_public_or_private_chip()
+    {
+        var mine = await pg.CampaignAsync(OwnerId, "Mine closed");
+        var mineOpen = await pg.CampaignAsync(OwnerId, "Mine open", isPublic: true);
+        var theirs = await pg.CampaignAsync(StrangerId, "Theirs open", isPublic: true);
+        await pg.CampaignAsync(StrangerId, "Theirs closed");
+        using var user = pg.Session.RunAsUser(OwnerId);
+
+        var cut = RenderCampaigns(OwnerId);
+
+        cut.WaitForAssertion(() => cut.FindAll(".campaign-card").Should().HaveCount(3), Wait);
+        Chips(cut, mine).Should().Equal("Owner", "Private");
+        Chips(cut, mineOpen).Should().Equal("Owner", "Public");
+        Chips(cut, theirs).Should().Equal("Public");
+        Card(cut, theirs).TextContent.Should().Contain("Read-only").And.NotContain("Delete");
+        cut.FindAll("button").Should().NotContain(b => b.TextContent.Trim() == "Next", "one page needs no paging");
+    }
+
+    private static AngleSharp.Dom.IElement Card(IRenderedComponent<CampaignsPage> cut, long id) =>
+        cut.FindAll(".campaign-card").Single(c => c.QuerySelector($"a[href='/campaigns/{id}']") is not null);
+
+    private static IEnumerable<string> Chips(IRenderedComponent<CampaignsPage> cut, long id) =>
+        Card(cut, id).QuerySelectorAll(".chip").Select(c => c.TextContent.Trim());
 
     private static void Press(IRenderedComponent<CampaignsPage> cut, string text) =>
         cut.Do(() => cut.FindAll("button").Single(b => b.TextContent.Trim() == text).Click());

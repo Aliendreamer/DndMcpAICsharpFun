@@ -10,8 +10,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DndMcpAICsharpFun.Features.Campaigns;
 
-/// <summary>A campaign the user belongs to, with the role they hold in it.</summary>
-public sealed record MyCampaign(CampaignSummary Campaign, CampaignRole Role);
+/// <summary>A campaign the user belongs to, with the role they hold in it and whether everyone signed in can read it.</summary>
+public sealed record MyCampaign(CampaignSummary Campaign, CampaignRole Role, bool IsPublic = false);
 
 /// <summary>Result of an Owner edit of edition, books or Bastions; the blocked values tell the Settings tab why.</summary>
 public enum OwnerEditResult { Ok, BlockedByMemberHeroes, BlockedByMemberBastions, NotAllowed }
@@ -65,12 +65,13 @@ public sealed partial class CampaignRepository(
             .Select(x => new
             {
                 x.Role,
+                x.c.IsPublic,
                 Summary = new CampaignSummary(
                     x.c.Id, x.c.UserId, x.c.Name, x.c.Description, x.c.CreatedAt,
                     db.Heroes.Count(h => h.CampaignId == x.c.Id)),
             })
             .ToListAsync();
-        return rows.Select(r => new MyCampaign(r.Summary, r.Role)).ToList();
+        return rows.Select(r => new MyCampaign(r.Summary, r.Role, r.IsPublic)).ToList();
     }
 
     /// <summary>Live campaigns of one edition where the user may bring a hero (Owner, Co-DM or Player), in one query.</summary>

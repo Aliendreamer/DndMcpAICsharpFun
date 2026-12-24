@@ -25,7 +25,7 @@
 <div class="campaigns-page">
     <div class="page-head">
         <h1>Campaigns</h1>
-        @if (!_showCreateForm && _model?.ActiveTab == CampaignsPageModel.MineTab)
+        @if (!_showCreateForm && _model?.ActiveTab == CampaignsPageModel.ListTab)
         {
             <button class="btn-primary" @onclick="() => _showCreateForm = true">+ New Campaign</button>
         }
@@ -46,13 +46,13 @@
     }
 
     <div class="campaigns-body">
-    @if (_model is { Loaded: true } && !_showCreateForm && _model.ActiveTab == CampaignsPageModel.MineTab)
+    @if (_model is { Loaded: true } && !_showCreateForm && _model.ActiveTab == CampaignsPageModel.ListTab)
     {
         @if (_model.Mine.Count == 0)
         {
             <p class="muted">No campaigns yet. Create your first one!</p>
         }
-        else
+        @if (_model.Mine.Count > 0 || _model.Public.Count > 0)
         {
             <div class="campaign-grid">
                 @foreach (var m in _model.Mine)
@@ -60,7 +60,7 @@
                     var c = m.Campaign;
                     <div class="campaign-card">
                         <a class="campaign-card-body" href="/campaigns/@c.Id">
-                            <h3>@c.Name <span class="chip role-chip">@CampaignsPageModel.RoleChip(m.Role)</span></h3>
+                            <h3>@c.Name <span class="chip role-chip">@CampaignsPageModel.RoleChip(m.Role)</span> <span class="chip role-chip">@CampaignsPageModel.VisibilityChip(m.IsPublic)</span></h3>
                             @if (!string.IsNullOrEmpty(c.Description))
                             {
                                 <p>@c.Description</p>
@@ -83,6 +83,28 @@
                         }
                     </div>
                 }
+                @foreach (var p in _model.Public)
+                {
+                    var c = p.Campaign;
+                    <div class="campaign-card">
+                        <a class="campaign-card-body" href="/campaigns/@c.Id">
+                            <h3>@c.Name <span class="chip role-chip">@CampaignsPageModel.VisibilityChip(true)</span>@if (p.IsArchived) { <span class="chip role-chip">Archived</span> }</h3>
+                            @if (!string.IsNullOrEmpty(c.Description))
+                            {
+                                <p>@c.Description</p>
+                            }
+                            <small>Read-only · @c.HeroCount hero@(c.HeroCount == 1 ? "" : "es") · @c.CreatedAt.ToString("yyyy-MM-dd")</small>
+                        </a>
+                    </div>
+                }
+            </div>
+        }
+        @if (_model.HasNextPublicPage || _model.HasPreviousPublicPage)
+        {
+            <div class="form-actions">
+                <button disabled="@(!_model.HasPreviousPublicPage)" @onclick="PreviousPublicAsync">Previous</button>
+                <span class="muted">Public campaigns, page @(_model.PublicPage + 1)</span>
+                <button disabled="@(!_model.HasNextPublicPage)" @onclick="NextPublicAsync">Next</button>
             </div>
         }
     }
@@ -112,40 +134,6 @@
                         </div>
                     </div>
                 }
-            </div>
-        }
-    }
-    else if (_model is { Loaded: true } && _model.ActiveTab == CampaignsPageModel.PublicTab)
-    {
-        @if (_model.Public.Count == 0)
-        {
-            <p class="muted">No public campaigns to show.</p>
-        }
-        else
-        {
-            <div class="campaign-grid">
-                @foreach (var p in _model.Public)
-                {
-                    var c = p.Campaign;
-                    <div class="campaign-card">
-                        <a class="campaign-card-body" href="/campaigns/@c.Id">
-                            <h3>@c.Name <span class="chip role-chip">Public</span>@if (p.IsArchived) { <span class="chip role-chip">Archived</span> }</h3>
-                            @if (!string.IsNullOrEmpty(c.Description))
-                            {
-                                <p>@c.Description</p>
-                            }
-                            <small>Read-only · @c.HeroCount hero@(c.HeroCount == 1 ? "" : "es") · @c.CreatedAt.ToString("yyyy-MM-dd")</small>
-                        </a>
-                    </div>
-                }
-            </div>
-        }
-        @if (_model.Public.Count > 0 || _model.HasPreviousPublicPage)
-        {
-            <div class="form-actions">
-                <button disabled="@(!_model.HasPreviousPublicPage)" @onclick="PreviousPublicAsync">Previous</button>
-                <span class="muted">Page @(_model.PublicPage + 1)</span>
-                <button disabled="@(!_model.HasNextPublicPage)" @onclick="NextPublicAsync">Next</button>
             </div>
         }
     }

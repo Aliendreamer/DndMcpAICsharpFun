@@ -207,7 +207,7 @@ public sealed class CampaignsPageTests
             new MyCampaign(Summary(3), CampaignRole.Viewer),
         ]);
 
-        model.ActiveTab.Should().Be(CampaignsPageModel.MineTab);
+        model.ActiveTab.Should().Be(CampaignsPageModel.ListTab);
         model.Mine.Select(m => CampaignsPageModel.RoleChip(m.Role)).Should().Equal("Owner", "Co-DM", "Viewer");
     }
 
@@ -237,13 +237,13 @@ public sealed class CampaignsPageTests
     }
 
     [Fact]
-    public async Task Public_tab_lists_public_campaigns()
+    public async Task Public_campaigns_are_in_the_one_list_page_by_page()
     {
         var sixteen = Enumerable.Range(1, 16).Select(i => new PublicCampaign(Summary(i), i == 16)).ToList();
         var model = await LoadedAsync(publicRows: sixteen);
-        model.SetTab(CampaignsPageModel.PublicTab);
 
-        model.ActiveTab.Should().Be(CampaignsPageModel.PublicTab);
+        CampaignsPageModel.Tabs.Should().Equal("Campaigns", "Invites");
+        model.ActiveTab.Should().Be(CampaignsPageModel.ListTab);
         model.Public.Should().HaveCount(15);
         model.HasNextPublicPage.Should().BeTrue();
         await _source.Received().PublicAsync(User, 0, 16, Ct);

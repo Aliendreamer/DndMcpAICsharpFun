@@ -41,15 +41,15 @@ public sealed class CampaignsPageModel(ICampaignsPageSource source, long userId,
     public const string DeleteRefusedNotice = "That campaign can't be deleted.";
     public const string InviteGoneNotice = "That invite is no longer available.";
 
-    public const string MineTab = "My campaigns";
+    /// <summary>The user's own campaigns, then the public ones of other people; a chip says which are public.</summary>
+    public const string ListTab = "Campaigns";
     public const string InvitesTab = "Invites";
-    public const string PublicTab = "Public campaigns";
     public const int PageSize = 15;
     public const string PublicWarning = $"This campaign is public: everyone signed in can see its {CampaignDetailModel.PublicShows}.";
 
-    public static readonly string[] Tabs = [MineTab, InvitesTab, PublicTab];
+    public static readonly string[] Tabs = [ListTab, InvitesTab];
 
-    public string ActiveTab { get; private set; } = MineTab;
+    public string ActiveTab { get; private set; } = ListTab;
     public IReadOnlyList<MyCampaign> Mine { get; private set; } = [];
     public IReadOnlyList<PendingInvite> Invites { get; private set; } = [];
     public IReadOnlyList<PublicCampaign> Public { get; private set; } = [];
@@ -119,6 +119,8 @@ public sealed class CampaignsPageModel(ICampaignsPageSource source, long userId,
         CampaignRole.Viewer => "Viewer",
         _ => throw new ArgumentOutOfRangeException(nameof(role)),
     };
+
+    public static string VisibilityChip(bool isPublic) => isPublic ? "Public" : "Private";
 
     public static string InviteText(PendingInvite invite) =>
         $"{invite.OwnerUsername} invites you to {invite.CampaignName} as {RoleChip(invite.Role)}";

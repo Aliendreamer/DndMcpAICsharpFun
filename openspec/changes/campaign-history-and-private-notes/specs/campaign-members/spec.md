@@ -19,9 +19,14 @@ database SHALL enforce the same rules with row-level security, so a query bug ca
 ### Requirement: Public campaigns can be watched by anyone signed in
 
 A campaign SHALL be private by default. When the Owner makes it public, every signed-in user SHALL be able to find it in
-a "Public campaigns" list and read its party, heroes, Bastions and History, but not its members or any notes.
+their Campaigns list, after their own campaigns, and read its party, heroes, Bastions and History, but not its members or any notes.
 Players SHALL be warned before accepting an invite to a public campaign and SHALL see a notice when a campaign they are
 in becomes public.
+
+#### Scenario: The list says which campaigns are public
+- **WHEN** a user opens the Campaigns page
+- **THEN** each campaign carries a "Public" or "Private" chip, there is no separate tab for public campaigns, and another
+  person's private campaign is not listed
 
 #### Scenario: A stranger opens a public campaign
 - **WHEN** a signed-in user who is not a member opens a public campaign

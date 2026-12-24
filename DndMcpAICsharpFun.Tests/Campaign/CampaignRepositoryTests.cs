@@ -183,6 +183,18 @@ public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         var only = mine.Should().ContainSingle().Subject;
         only.Campaign.Id.Should().Be(owned);
         only.Role.Should().Be(CampaignRole.CoDm);
+        only.IsPublic.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task GetMineWithRole_says_that_a_campaign_is_public()
+    {
+        await pg.CampaignAsync(CampaignAccessWorld.OwnerId, "Open", isPublic: true);
+
+        using var _ = pg.Session.RunAsUser(CampaignAccessWorld.OwnerId);
+        var mine = await _repo.GetMineWithRoleAsync(CampaignAccessWorld.OwnerId);
+
+        mine.Should().ContainSingle().Which.IsPublic.Should().BeTrue();
     }
 
     [Fact]
