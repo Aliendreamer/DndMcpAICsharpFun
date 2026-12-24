@@ -139,7 +139,7 @@
         {
             return await Fights.GetForDmAsync(CampaignId, UserId) is not null;
         }
-        catch (Exception e) when (e is TimeoutException or InvalidOperationException)
+        catch (Exception e) when (e is not OperationCanceledException)
         {
             // Only the id: the exception behind it can name what the fight holds.
             Log.LogWarning("Game table: the fight of campaign {CampaignId} could not be read", CampaignId);

@@ -48,6 +48,9 @@ public sealed class CommandProbe : DbCommandInterceptor
     /// <summary>Refuses (throws for) every command whose text matches; null lets all through.</summary>
     public volatile Func<string, bool>? RefuseWhen;
 
+    /// <summary>What a refused command throws; an <see cref="InvalidOperationException"/> without one.</summary>
+    public volatile Exception? RefusedWith;
+
     /// <summary>A command that matches waits <see cref="SlowTime"/> after signalling <see cref="Entered"/> (then the filter is off).</summary>
     public volatile Func<string, bool>? SlowWhen;
 
@@ -84,7 +87,7 @@ public sealed class CommandProbe : DbCommandInterceptor
             || RefuseWhen?.Invoke(text) == true)
         {
             Interlocked.Increment(ref _refused);
-            throw new InvalidOperationException("The database refused the command.");
+            throw RefusedWith ?? new InvalidOperationException("The database refused the command.");
         }
     }
 

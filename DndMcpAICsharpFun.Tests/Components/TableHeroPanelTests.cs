@@ -12,8 +12,11 @@ using DndMcpAICsharpFun.Features.Campaigns.Rests;
 using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.Combat.Live;
 using DndMcpAICsharpFun.Features.Dice;
+using DndMcpAICsharpFun.Features.Live;
+using DndMcpAICsharpFun.Features.Resolution;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
+using DndMcpAICsharpFun.Tests.Campaign;
 using DndMcpAICsharpFun.Tests.Combat.Live;
 using DndMcpAICsharpFun.Tests.Persistence;
 using DndMcpAICsharpFun.Tests.TestDoubles;
@@ -40,6 +43,10 @@ public sealed class TableHeroPanelTests(PostgresFixture pg) : IAsyncLifetime
     private HeroStateRepository _states = null!;
     private long _campaign;
 
+    // A warlock's counter: heroes without that class have none.
+    private static readonly FeatureUse Cunning = UseBuilders.Use(
+        "warlock.cunning", "Warlock", UseBuilders.Number(2), name: "Cunning", longRest: UseBuilders.All);
+
     public async ValueTask InitializeAsync()
     {
         await pg.ResetAsync();
@@ -48,7 +55,7 @@ public sealed class TableHeroPanelTests(PostgresFixture pg) : IAsyncLifetime
         _fight = await FightHarness.StartAsync(pg, _campaign);
         var classes = PartyRestCardTests.Classes();
         _states = new HeroStateRepository(
-            db, classes, new FixedFeatureUses(), new CryptoRandomSource(), TimeProvider.System, _live);
+            db, classes, new FixedFeatureUses(Cunning), new CryptoRandomSource(), TimeProvider.System, _live);
         _ctx.Services.AddLogging();
         _ctx.Services.AddSingleton(pg.Session);
         _ctx.Services.AddSingleton(new HeroRepository(db, TimeProvider.System, pg.Gate, _live));
@@ -167,6 +174,64 @@ public sealed class TableHeroPanelTests(PostgresFixture pg) : IAsyncLifetime
         Press(cut, "Raise exhaustion");
         cut.WaitForAssertion(() => cut.Find(".now-exhaustion .data").TextContent.Should().Be("1"), Wait);
         (await pg.HeroStateAsync(alda)).Exhaustion.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task During_a_fight_a_player_spends_a_slot_a_warlock_slot_and_a_feature_use()
+    {
+        var sheet = ComponentWorld.PlainSheet();
+        (sheet.MaxHitPoints, sheet.CurrentHitPoints) = (30, 20);
+        sheet.Classes = [new ClassLevel { Class = "Warlock", Level = 3 }, new ClassLevel { Class = "Wizard", Level = 1 }];
+        sheet.SpellSlots = [2, 2, 0, 0, 0, 0, 0, 0, 0];
+        var alda = await ComponentWorld.HeroAsync(pg, _campaign, PlayerId, "Alda", sheet);
+        using (_fight.AsUser(OwnerId))
+        {
+            (await _fight.Service.StartAsync(_campaign, OwnerId, "Ambush", DndVersion.Edition2014)).Should().Be(FightRefusal.None);
+            (await _fight.Service.AddPartyAsync(_campaign, OwnerId)).Should().Be(FightRefusal.None);
+        }
+        using var user = pg.Session.RunAsUser(PlayerId);
+        var cut = Render(PlayerId, CampaignRole.Player);
+        _live.Clear();
+
+        Press(cut, "Level 1 slot, 2 of 2 left: spend one");
+        cut.WaitForAssertion(() => cut.FindAll("[aria-label^='Level 1 slot, 1 of 2']").Should().NotBeEmpty(), Wait);
+        Press(cut, "Level 2 warlock slot, 2 of 2 left: spend one");
+        cut.WaitForAssertion(() => cut.FindAll("[aria-label^='Level 2 warlock slot, 1 of 2']").Should().NotBeEmpty(), Wait);
+        Press(cut, "Use one Cunning");
+        cut.WaitForAssertion(
+            () => cut.Find("[aria-label='Give back one Cunning']").HasAttribute("disabled").Should().BeFalse(), Wait);
+
+        var state = await pg.HeroStateAsync(alda);
+        (state.UsedSlots[0], state.UsedPactSlots, state.UsedFeatures[Cunning.Use.Key].Used)
+            .Should().Be((1, 1, 1));
+        _live.Items.Where(i => i.Part == CampaignPart.Party).Should().HaveCount(3, "the DM's page follows");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task During_a_fight_exhaustion_is_named_only_beside_a_maximum_the_fight_halved(bool halved)
+    {
+        var alda = await HeroAsync("Alda");
+        await using (var db = pg.NewContext())
+        {
+            await db.HeroStates.Where(s => s.HeroId == alda)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.Exhaustion, 4), Ct);
+        }
+
+        using (_fight.AsUser(OwnerId))
+        {
+            (await _fight.Service.StartAsync(_campaign, OwnerId, "Ambush", DndVersion.Edition2014)).Should().Be(FightRefusal.None);
+            (await _fight.Service.AddPartyAsync(_campaign, OwnerId)).Should().Be(FightRefusal.None);
+        }
+
+        _fightHp.Hp[alda] = new FightHp(15, 15, 0, halved);
+        using var user = pg.Session.RunAsUser(PlayerId);
+
+        var cut = Render(PlayerId, CampaignRole.Player);
+
+        cut.Find(".now-hp").TextContent.Should().Contain("15 / 15");
+        cut.Find(".now-hp").TextContent.Contains("Exhaustion 4").Should().Be(halved);
     }
 
     [Theory]
@@ -296,8 +361,28 @@ public sealed class TableHeroPanelTests(PostgresFixture pg) : IAsyncLifetime
         await ReloadAsync(cut);
 
         cut.WaitForAssertion(() => cut.FindAll(".party-rest, .add-card").Should().BeEmpty(), Wait);
+        // The request a card that had not reloaded yet would send; the fight is empty.
+        var rests = _ctx.Services.GetRequiredService<RestRepository>();
+        var seen = new Dictionary<long, DateTime> { [alda] = (await pg.HeroStateAsync(alda)).UpdatedAt };
+        (await rests.PartyLongAsync(_campaign, seen, Ct)).NotRested.Should().Equal((alda, "Alda", RestRefusal.InFight));
+        (await rests.PartyShortAsync(_campaign, [alda], Ct)).NotRested.Should().Equal((alda, "Alda", RestRefusal.InFight));
         (await pg.HeroStateAsync(alda)).CurrentHp.Should().Be(20);
         await using var db = pg.NewContext();
         (await db.CampaignLogEntries.CountAsync(e => e.Kind == CampaignLogKind.Rest, Ct)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task A_database_error_while_asking_for_the_fight_hides_the_party_rest_and_keeps_the_tab()
+    {
+        await HeroAsync("Alda");
+        using var user = pg.Session.RunAsUser(OwnerId);
+        _fight.Probe.RefusedWith = new Npgsql.NpgsqlException("gone");
+        _fight.Probe.RefuseWhen = _ => true;
+
+        var cut = Render(OwnerId, CampaignRole.Owner);
+
+        _fight.Probe.Refused.Should().BeGreaterThan(0);
+        Name(cut).Should().Be("Alda");
+        HasButton(cut, RestTexts.PartyTitle).Should().BeFalse();
     }
 }
