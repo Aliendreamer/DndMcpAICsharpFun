@@ -117,10 +117,10 @@ public sealed class FightService(
     public Task<FightRefusal> SetConcentrationAsync(long campaignId, long userId, long fighterId, string? spell) =>
         SendAsync(campaignId, userId, new SetConcentration(fighterId, spell));
 
-    public Task<FightRefusal> StartAsync(long campaignId, long userId, string name, DndVersion edition) =>
-        DmChangeAsync(campaignId, userId, (caller, deadline) => new StartFight(campaignId, caller, name, edition, deadline));
-
-    /// <summary>A new fight with the encounter's monsters and the party, all of it or nothing.</summary>
+    /// <summary>
+    /// A new fight with the encounter's monsters and the party, all of it or nothing. The only way a page starts a fight:
+    /// one fight is one encounter.
+    /// </summary>
     public Task<FightRefusal> StartEncounterAsync(
         long campaignId, long userId, long encounterId, DndVersion edition, bool rollHp, bool hidden) =>
         DmChangeAsync(campaignId, userId, (caller, deadline) =>

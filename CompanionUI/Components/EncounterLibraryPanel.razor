@@ -12,32 +12,21 @@
 <section class="enc-lib" aria-label="@EncounterLibraryRules.LibraryTitle">
     <h2 class="panel-title">@EncounterLibraryRules.LibraryTitle</h2>
     <ActionMessage Of="_save" />
-    @if (_total > 0 || !string.IsNullOrWhiteSpace(_filter))
-    {
-    <div class="enc-lib-bar">
-        <input type="search" class="enc-lib-filter" aria-label="@EncounterLibraryRules.FilterLabel" placeholder="@EncounterLibraryRules.FilterLabel"
-               maxlength="@EncounterLibraryRepository.MaxNameLength" value="@_filter" @oninput="OnFilterInput" />
-        <span class="enc-lib-pager">
-            <button type="button" class="btn btn--ghost" disabled="@(_save.Busy || _page <= 1)" @onclick="PreviousAsync">@EncounterLibraryRules.PreviousText</button>
-            <span class="muted enc-lib-range" aria-live="polite">@EncounterLibraryRules.PageRange((_page - 1) * EncounterLibraryRepository.PageSize, _items.Count, _total)</span>
-            <button type="button" class="btn btn--ghost" disabled="@(_save.Busy || _page * EncounterLibraryRepository.PageSize >= _total)" @onclick="NextAsync">@EncounterLibraryRules.NextText</button>
-        </span>
-    </div>
-    }
-    @if (!_loaded)
+    <EncounterSearchBar Pages="_pages" Busy="@_save.Busy" OnRead="StateHasChanged" />
+    @if (!_pages.Loaded)
     {
         <p class="muted enc-lib-empty">@PanelText.Loading</p>
     }
-    else if (_readFailed)
+    else if (_pages.ReadFailed)
     {
         <p class="error" role="alert">@EncounterLibraryRules.ReadFailedText</p>
     }
-    else if (_items.Count == 0)
+    else if (_pages.Items.Count == 0)
     {
-        <p class="muted enc-lib-empty">@(string.IsNullOrWhiteSpace(_filter) ? EncounterLibraryRules.LibraryEmpty : EncounterLibraryRules.NoMatch)</p>
+        <p class="muted enc-lib-empty">@(_pages.HasSearch ? EncounterLibraryRules.NoMatch : EncounterLibraryRules.LibraryEmpty)</p>
     }
     <ul class="enc-lib-list">
-        @foreach (var item in _items)
+        @foreach (var item in _pages.Items)
         {
             var e = item;
             <li @key="e.Id" class="enc-lib-row @(e.Id == LoadedId ? "loaded" : "")">
@@ -54,7 +43,7 @@
                 {
                     <b class="enc-lib-name">@e.Name</b>
                 }
-                <span class="enc-lib-summary muted">@EncounterLibraryRules.Summary(e.Rated, e.Monsters) · @EncounterLibraryRules.PartyText(e.PartyLevels) · @(e.Edition == Domain.DndVersion.Edition2024 ? "2024" : "2014")</span>
+                <span class="enc-lib-summary muted">@EncounterLibraryRules.Details(e)</span>
                 <span class="enc-lib-used muted">@EncounterLibraryRules.UsedIn(e.UsedIn)</span>
                 @if (_confirmDeleteId == e.Id)
                 {
@@ -99,7 +88,7 @@
 </section>
 
 @code {
-    private IReadOnlyList<SavedEncounterView> _items = [];
+    private EncounterPages _pages = default!;
     private IReadOnlyList<CampaignChoice> _campaigns = [];
     private long? _renamingId;
     private string _renameText = "";
@@ -109,14 +98,6 @@
     private readonly UiAction _save = new();
     private UiActionOptions _saveOptions = default!;
     private bool _disposed;
-    private bool _loaded;
-    private bool _readFailed;
-    private string _filter = "";
-    private int _page = 1;
-    private int _total;
-    private CancellationTokenSource? _debounce;
-
-    private const int DebounceMs = 300;
 
     [Parameter, EditorRequired] public long UserId { get; set; }
     /// <summary>The encounter the panel was loaded from (marked in the list).</summary>
@@ -129,6 +110,9 @@
 
     protected override async Task OnInitializedAsync()
     {
+        _pages = new EncounterPages(
+            (search, page) => Repo.ListPageAsync(UserId, search, page, EncounterLibraryRepository.PageSize, CancellationToken.None),
+            LogReadFailed);
         _saveOptions = new(EncounterLibraryRules.FailedText,
             ex => Log.LogWarning(ex, "Changing the encounter library failed"))
         {
@@ -149,66 +133,19 @@
 
     private async Task LoadAsync()
     {
+        await _pages.LoadAsync();
         try
         {
-            var page = await Repo.ListPageAsync(UserId, _filter, _page, EncounterLibraryRepository.PageSize, CancellationToken.None);
-            if (page.Items.Count == 0 && _page > 1 && page.Total > 0)
-            {
-                // The last row of this page went away: step back to the last page that exists.
-                _page = (page.Total + EncounterLibraryRepository.PageSize - 1) / EncounterLibraryRepository.PageSize;
-                page = await Repo.ListPageAsync(UserId, _filter, _page, EncounterLibraryRepository.PageSize, CancellationToken.None);
-            }
-
-            _items = page.Items;
-            _total = page.Total;
             _campaigns = await Repo.DmCampaignsAsync(UserId, CancellationToken.None);
-            _readFailed = false;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Log.LogWarning(ex, "Reading the encounter library failed");
-            _items = [];
-            _total = 0;
+            LogReadFailed(ex);
             _campaigns = [];
-            _readFailed = true;
         }
-        _loaded = true;
     }
 
-    /// <summary>Typing narrows the list from the first page, after a short pause so each key is not a query.</summary>
-    private async Task OnFilterInput(ChangeEventArgs e)
-    {
-        _filter = e.Value?.ToString() ?? "";
-        _debounce?.Cancel();
-        _debounce?.Dispose();
-        var cts = _debounce = new CancellationTokenSource();
-        try
-        {
-            await Task.Delay(DebounceMs, cts.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            return; // a newer keystroke took over
-        }
-
-        if (_disposed) return;
-        _page = 1;
-        await LoadAsync();
-    }
-
-    private async Task PreviousAsync()
-    {
-        if (_page <= 1) return;
-        _page--;
-        await LoadAsync();
-    }
-
-    private async Task NextAsync()
-    {
-        if (_page * EncounterLibraryRepository.PageSize >= _total) return;
-        _page++;
-        await LoadAsync();
-    }
+    private void LogReadFailed(Exception ex) => Log.LogWarning(ex, "Reading the encounter library failed");
 
     private void OpenRename(SavedEncounterView e)
     {
@@ -264,7 +201,6 @@
     public void Dispose()
     {
         _disposed = true;
-        _debounce?.Cancel();
-        _debounce?.Dispose();
+        _pages?.Dispose();
     }
 }

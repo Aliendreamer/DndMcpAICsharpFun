@@ -307,9 +307,12 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
         var cut = RenderTab(c, CoDmId);
         cut.WaitForAssertion(() => cut.Find(".camp-enc-empty"), Wait);
 
-        cut.Do(() => cut.Find(".camp-enc-mine button").Click());
-        cut.WaitForAssertion(() => cut.FindAll(".camp-enc-mine option").Select(o => o.TextContent).Should().Equal("Mine"), Wait);
-        cut.Do(() => cut.Find(".camp-enc-mine button:not(.btn--ghost)").Click());
+        cut.Do(() => cut.Find("button.camp-enc-add").Click());
+        cut.WaitForAssertion(() => cut.FindAll("li.enc-pick-row b").Select(o => o.TextContent).Should().Equal("Mine"), Wait);
+        cut.Do(() => cut.Find("button[aria-label='Add Mine']").Click());
+        // The picker stays open for the next one and marks what the campaign has.
+        cut.WaitForAssertion(() => cut.Find("li.enc-pick-row .enc-pick-added"), Wait);
+        cut.Do(() => cut.Find(".map-picker-head button:not([disabled])").Click());
         cut.WaitForAssertion(() => cut.FindAll("li.camp-enc-row").Should().ContainSingle(), Wait);
 
         cut.Do(() => cut.Find("button[aria-label='Remove Mine']").Click());

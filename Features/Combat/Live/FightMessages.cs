@@ -32,7 +32,10 @@ public sealed record GetFight(long CampaignId) : ITableMessage;
 /// <summary>One change to the running fight. Answers <see cref="FightReply"/>.</summary>
 public sealed record ChangeFight(long CampaignId, FightCaller Caller, FightCommand Command, DateTimeOffset? Deadline = null) : IExpiring;
 
-/// <summary>Starts a fight (DM only). Answers <see cref="FightReply"/>; <see cref="FightRefusal.AlreadyRunning"/> when one runs.</summary>
+/// <summary>
+/// Starts a fight without fighters (DM only). Answers <see cref="FightReply"/>; <see cref="FightRefusal.AlreadyRunning"/>
+/// when one runs. No page sends it (<see cref="StartEncounter"/> does that); the actor tests set up their fights with it.
+/// </summary>
 public sealed record StartFight(long CampaignId, FightCaller Caller, string Name, DndVersion Edition, DateTimeOffset? Deadline = null) : IExpiring;
 
 /// <summary>

@@ -117,9 +117,6 @@ public static class FightTrackerRules
     public const string EncounterGoneText = "That encounter is no longer in this campaign.";
     public const string HpChangedSinceText = "Someone changed these hit points since. Nothing was undone.";
     public const string HpChangedDuringReviewText = "Someone changed HP while you were reviewing. Check the numbers and approve again.";
-    public const string DefaultFightName = FightNames.Default;
-    public const string NameHintText = "Players see this name.";
-    public const string NamePlaceholder = "Fight name";
     public const string ConcentrationPlaceholder = "Concentrating on…";
     public const string ConcentrationLabel = "Concentration";
     public const string ReviewHpText = "End fight: review player HP";
@@ -132,7 +129,6 @@ public static class FightTrackerRules
     public const string TempHpText = "Temporary HP";
     public const string UndoButtonText = "Undo";
     public const string DefeatedText = "Encounter defeated";
-    public const string StartEmptyText = "Start an empty fight";
     public const string ConfirmYes = "Yes";
     public const string ConfirmNo = "No";
 
@@ -158,14 +154,13 @@ public static class FightTrackerRules
         hpChange < 0 && before is not null && after is not null ? FightRules.ConcentrationSaveDc(-hpChange, edition) : null;
 
     /// <summary>
-    /// A live reload waits only while a write runs, the end-of-fight review is open, a new fight's name is being typed, or
+    /// A live reload waits only while a write runs, the end-of-fight review is open, or
     /// a number in a row is half typed (moving the row would take the focus, and the browser would save it unfinished), or a
     /// "Name for players" is half typed (a reload would replace the text).
     /// Open row panels and the add form survive a reload (their values live in the component).
     /// </summary>
-    public static bool LiveBlocked(
-        bool busy, bool ending, bool noFight, int newNameLength, bool typingNumber = false, bool typingText = false) =>
-        busy || ending || typingNumber || typingText || (noFight && newNameLength > 0);
+    public static bool LiveBlocked(bool busy, bool ending, bool typingNumber, bool typingText) =>
+        busy || ending || typingNumber || typingText;
 
     /// <summary>What the DM is told about a refused change: nothing when the fight is simply gone (the page reads again).</summary>
     public static string? RefusalText(FightRefusal refusal) => refusal switch

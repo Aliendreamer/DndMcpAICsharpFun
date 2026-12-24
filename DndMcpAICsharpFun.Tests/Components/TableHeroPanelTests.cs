@@ -134,7 +134,7 @@ public sealed class TableHeroPanelTests(PostgresFixture pg) : IAsyncLifetime
         var alda = await ComponentWorld.HeroAsync(pg, _campaign, PlayerId, "Alda", sheet);
         using (_fight.AsUser(OwnerId))
         {
-            (await _fight.Service.StartAsync(_campaign, OwnerId, "Ambush", DndVersion.Edition2014)).Should().Be(FightRefusal.None);
+            (await _fight.StartFightAsync()).Refusal.Should().Be(FightRefusal.None);
             (await _fight.Service.AddPartyAsync(_campaign, OwnerId)).Should().Be(FightRefusal.None);
         }
         using var user = pg.Session.RunAsUser(PlayerId);
@@ -169,7 +169,7 @@ public sealed class TableHeroPanelTests(PostgresFixture pg) : IAsyncLifetime
 
         using (_fight.AsUser(OwnerId))
         {
-            (await _fight.Service.StartAsync(_campaign, OwnerId, "Ambush", DndVersion.Edition2014)).Should().Be(FightRefusal.None);
+            (await _fight.StartFightAsync()).Refusal.Should().Be(FightRefusal.None);
             (await _fight.Service.AddPartyAsync(_campaign, OwnerId)).Should().Be(FightRefusal.None);
         }
 

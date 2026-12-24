@@ -285,12 +285,7 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         (await fight.Service.GetForDmAsync(campaign, PlayerId)).Should().BeNull("a player has no DM view of the fight");
         cut.Find(".fight-empty").TextContent.Should().Contain("No fight running");
         cut.FindAll("li.combatant").Should().BeEmpty();
-
-        cut.Do(() => cut.Find("button.fight-start-empty").Click());
-
-        cut.WaitForAssertion(() => cut.Find("p.fight-error").TextContent.Should().Be(FightTrackerRules.WriteFailedText), TimeSpan.FromSeconds(10));
-        cut.FindAll("li.combatant").Should().BeEmpty();
-        (await fight.FightAsync()).Name.Should().Be("Ambush");
+        cut.FindAll("button").Should().BeEmpty();
     }
 
     // ---- the players' panel ----

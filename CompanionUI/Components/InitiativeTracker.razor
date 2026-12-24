@@ -36,12 +36,6 @@
             <div class="fight-empty">
                 <p class="muted">No fight running.</p>
                 @StartArea
-                <div class="fight-start">
-                    <input type="text" class="fight-start-name" @bind="_newName" @bind:event="oninput" @onblur="FlushLiveAsync"
-                           placeholder="@FightTrackerRules.NamePlaceholder" aria-describedby="fight-name-hint" />
-                    <button type="button" class="btn fight-start-empty" disabled="@_act.Busy" @onclick="StartAsync">@FightTrackerRules.StartEmptyText</button>
-                    <small id="fight-name-hint" class="muted fight-name-hint">@FightTrackerRules.NameHintText</small>
-                </div>
             </div>
         }
     }
@@ -343,7 +337,7 @@
     [Parameter] public DndVersion Edition { get; set; }
     [Parameter] public EventCallback OnLogChanged { get; set; }
 
-    /// <summary>Shown above "Start an empty fight" while no fight runs.</summary>
+    /// <summary>Shown while no fight runs: the encounters to start. A fight always starts from one.</summary>
     [Parameter] public RenderFragment? StartArea { get; set; }
 
     private Combat? _combat;
@@ -362,8 +356,6 @@
     private long? _shownTurnId;
     // The last Hit or Heal of this page, while it can still be taken back.
     private (HpStep Step, string Text)? _undo;
-
-    private string _newName = "";
 
     private bool _showAdd;
     private string _manualName = "";
@@ -454,10 +446,9 @@
     private readonly DndMcpAICsharpFun.CompanionUI.Live.LiveReloadGate _gate = new();
     private readonly DndMcpAICsharpFun.CompanionUI.Live.LatestRead _reads = new();
 
-    // A write is running, the end-of-fight review is open, or a new fight's name is being typed: a reload would disturb it.
+    // A write is running, the end-of-fight review is open, or something in a row is half typed: a reload would disturb it.
     // An open row panel or the add form is not a reason: they keep their values through a reload.
-    private bool LiveBlocked =>
-        FightTrackerRules.LiveBlocked(_act.Busy, _ending, _combat is null, _newName.Length, _typingNumber, _typingText);
+    private bool LiveBlocked => FightTrackerRules.LiveBlocked(_act.Busy, _ending, _typingNumber, _typingText);
 
     // True from the first key in a row's number field until the number is saved or the field is left.
     private bool _typingNumber;
@@ -577,9 +568,7 @@
         await GuardedAsync(async () =>
         {
             started = Apply(await Fights.StartEncounterAsync(CampaignId, UserId, encounter.Id, Edition, rollHp, hidden));
-            if (!started) return;
-            _newName = "";
-            _notSaved = null;
+            if (started) _notSaved = null;
         });
         await InvokeAsync(StateHasChanged);
         return started;
@@ -693,14 +682,6 @@
             if (fighterId is { } id) _dc.Remove(id);
             Apply(await Fights.SendAsync(CampaignId, UserId, command));
         });
-
-    private Task StartAsync() => GuardedAsync(async () =>
-    {
-        var name = string.IsNullOrWhiteSpace(_newName) ? FightTrackerRules.DefaultFightName : _newName.Trim();
-        if (!Apply(await Fights.StartAsync(CampaignId, UserId, name, Edition))) return;
-        _newName = "";
-        _notSaved = null;
-    });
 
     private Task DraftPartyAsync() => GuardedAsync(async () =>
     {

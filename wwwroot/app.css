@@ -1709,9 +1709,6 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 .start-enc-text { flex: 1 1 12rem; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
 .start-enc-summary { font-size: var(--fs-sm); }
 .start-enc-row .btn { min-height: 40px; }
-.fight-start { display: flex; flex-wrap: wrap; gap: var(--s2); }
-.fight-start-name { flex: 1 1 200px; min-width: 0; min-height: 40px; }
-.fight-start .btn { min-height: 40px; }
 
 .combatant-list {
     list-style: none; flex: 1 1 0; min-height: 0; overflow-y: auto;
@@ -2477,7 +2474,6 @@ polyline.quality-line { fill: none; }
 .enc-lib-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .enc-lib-filter { flex: 1 1 10rem; min-width: 0; }
 .enc-lib-pager { display: flex; align-items: center; gap: var(--s1); }
-.camp-enc-filter { flex: 1 1 8rem; min-width: 0; }
 .enc-lib-row, .camp-enc-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s2); font-size: var(--fs-sm); padding: var(--s1) var(--s2); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md); }
 .enc-lib-row.loaded { border-color: rgba(232,182,90,.55); }
 .enc-lib-summary, .enc-lib-used, .camp-enc-summary, .camp-enc-source { flex: 1 1 100%; min-width: 0; }
@@ -2487,9 +2483,7 @@ polyline.quality-line { fill: none; }
 .camp-enc-name { flex: 1 1 8rem; min-width: 0; overflow-wrap: anywhere; }
 .camp-enc-badge { font-size: var(--fs-xs); color: var(--muted); border: 1px solid var(--border); border-radius: var(--r-pill); padding: 2px 10px; }
 .camp-enc-badge.defeated { color: var(--ember); border-color: rgba(232,182,90,.55); }
-.camp-enc-actions .btn, .camp-enc-mine .btn, .camp-enc-mine input, .camp-enc-mine select { min-height: 40px; }
-.camp-enc-mine { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1); }
-.camp-enc-mine select { width: auto; max-width: 100%; }
+.camp-enc-actions .btn, .camp-enc-add { min-height: 40px; }
 @media (max-width: 820px) {
     .enc-lib-list { flex: none; max-height: 16rem; }
 }

@@ -97,6 +97,18 @@ public sealed class EncounterLibraryRepositoryTests(PostgresFixture pg) : IAsync
     }
 
     [Fact]
+    public async Task Search_finds_an_encounter_by_its_environment_and_its_theme_too()
+    {
+        using var _ = pg.Session.RunAsUser(OwnerId);
+        await Repo().SaveAsync(OwnerId, Draft("Wood") with { Environment = "forest", Theme = null }, Ct);
+        await Repo().SaveAsync(OwnerId, Draft("Tomb") with { Environment = null, Theme = "undead" }, Ct);
+        await Repo().SaveAsync(OwnerId, Draft("Plain") with { Environment = null, Theme = null }, Ct);
+
+        (await Repo().ListPageAsync(OwnerId, "Forest", 1, 20, Ct)).Items.Select(e => e.Name).Should().Equal("Wood");
+        (await Repo().ListPageAsync(OwnerId, "undead", 1, 20, Ct)).Items.Select(e => e.Name).Should().Equal("Tomb");
+    }
+
+    [Fact]
     public async Task Owner_saves_lists_updates_renames_and_deletes()
     {
         using var _ = pg.Session.RunAsUser(OwnerId);

@@ -11,6 +11,14 @@ The campaign page SHALL have an Encounters tab for the Owner and Co-DMs only. It
 rating, monsters and state. In a live campaign they SHALL be able to add one of their own saved encounters and to remove one; in an archived campaign the
 list SHALL be read only. Players, viewers and public visitors SHALL NOT see the tab or any of its content.
 
+"Add from my encounters" SHALL show the user's own encounters as a list under a search box, a page at a time, each with its own "Add". The search SHALL
+match the name, the environment and the theme. The list SHALL stay open after an add and mark the encounters the campaign already has.
+
+#### Scenario: Searching by environment
+
+- **WHEN** the DM types "forest" in the picker
+- **THEN** the list shows the encounters made for the forest, also when their name does not say so
+
 #### Scenario: Adding an encounter
 
 - **WHEN** the DM picks "Bridge ambush" from their own encounters in the tab
@@ -71,14 +79,20 @@ the encounter's name, all of it or nothing.
 ### Requirement: One fight is one encounter
 
 A running fight SHALL NOT offer to add another encounter: more monsters are the next encounter, and its heroes SHALL start with the hit points they have
-now. A fight without an encounter SHALL remain possible.
+now. A fight SHALL start only from an encounter of the campaign; there SHALL be no way to start an empty one. With no encounter left to start, the Game
+table SHALL say so and link to the Encounters tab.
 
 #### Scenario: The next encounter
 
 - **WHEN** a hero ends a fight with 12 of 38 HP and the DM starts the next encounter
 - **THEN** the hero is in it with 12 HP
 
-#### Scenario: A fight without an encounter
+#### Scenario: Nothing to start
 
-- **WHEN** the DM starts an empty fight and adds "Angry guard" by hand
-- **THEN** the fight runs as usual, and ending it changes the state of no encounter
+- **WHEN** no fight runs and the campaign has no encounter that is not defeated
+- **THEN** the Game table says "No encounter to start." with a link to the Encounters tab, and offers no other way to start a fight
+
+#### Scenario: Someone unplanned joins
+
+- **WHEN** a fight runs and the DM adds "Angry guard" by hand with "+ Someone else"
+- **THEN** the guard is in the running fight

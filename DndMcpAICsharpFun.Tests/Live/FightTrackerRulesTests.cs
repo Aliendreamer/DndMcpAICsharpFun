@@ -11,21 +11,17 @@ namespace DndMcpAICsharpFun.Tests.Live;
 
 public sealed class FightTrackerRulesTests
 {
-    // ----- I7: only a write, the end review or a new fight's name holds a reload back ----------------------------------
+    // ----- I7: only a write, the end review or half-typed input holds a reload back -----------------------------------
 
     [Fact]
     public void Only_a_write_the_end_review_or_something_half_typed_holds_the_tracker_back()
     {
-        FightTrackerRules.LiveBlocked(busy: false, ending: false, noFight: false, newNameLength: 0).Should().BeFalse();
-        FightTrackerRules.LiveBlocked(true, false, false, 0).Should().BeTrue();
-        FightTrackerRules.LiveBlocked(false, true, false, 0).Should().BeTrue();
-        FightTrackerRules.LiveBlocked(false, false, true, 3).Should().BeTrue();
-        FightTrackerRules.LiveBlocked(false, false, noFight: false, newNameLength: 5).Should().BeFalse();
-        FightTrackerRules.LiveBlocked(false, false, noFight: true, newNameLength: 0).Should().BeFalse();
-
+        FightTrackerRules.LiveBlocked(busy: false, ending: false, typingNumber: false, typingText: false).Should().BeFalse();
+        FightTrackerRules.LiveBlocked(true, false, false, false).Should().BeTrue();
+        FightTrackerRules.LiveBlocked(false, true, false, false).Should().BeTrue();
+        FightTrackerRules.LiveBlocked(false, false, true, false).Should().BeTrue();
         // A reload would replace the text the DM is typing in the "Name for players" box.
-        FightTrackerRules.LiveBlocked(false, false, noFight: false, newNameLength: 0, typingText: true).Should().BeTrue();
-        FightTrackerRules.LiveBlocked(false, false, noFight: false, newNameLength: 0, typingText: false).Should().BeFalse();
+        FightTrackerRules.LiveBlocked(false, false, false, true).Should().BeTrue();
     }
 
     // ----- C1: players see the fight's name, so a hidden encounter's theme must never become it ------------------------
@@ -33,11 +29,11 @@ public sealed class FightTrackerRulesTests
     [Fact]
     public void A_hidden_encounter_starts_a_fight_with_the_plain_name()
     {
-        FightNames.ForEncounter("doppelganger", hidden: true).Should().Be(FightTrackerRules.DefaultFightName);
+        FightNames.ForEncounter("doppelganger", hidden: true).Should().Be(FightNames.Default);
 
         FightNames.ForEncounter("  undead  ", hidden: false).Should().Be("undead");
 
-        FightNames.ForEncounter("   ", hidden: false).Should().Be(FightTrackerRules.DefaultFightName);
+        FightNames.ForEncounter("   ", hidden: false).Should().Be(FightNames.Default);
     }
 
     // ----- I2: a change that timed out may still have landed ------------------------------------------------------------

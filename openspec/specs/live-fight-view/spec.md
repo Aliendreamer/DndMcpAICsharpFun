@@ -50,8 +50,8 @@ players and viewers SHALL receive only that name, also with "show players everyt
 
 ### Requirement: The fight's own name is public
 
-Players and viewers SHALL see the name of the running fight, and the end-of-fight log repeats it. The field where the DM
-names a new fight SHALL say that players see the name, and its placeholder SHALL NOT suggest what is coming. A fight started
+Players and viewers SHALL see the name of the running fight, and the end-of-fight log repeats it. The list where the
+DM starts an encounter SHALL say that players see the name. A fight started
 by adding a built encounter SHALL be named "New fight" when the encounter is added hidden from players, and after the
 encounter's theme otherwise; no later step SHALL bring a hidden encounter's theme back as the name.
 

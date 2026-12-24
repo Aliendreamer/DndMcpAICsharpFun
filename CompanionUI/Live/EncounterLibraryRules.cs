@@ -20,13 +20,14 @@ public static class EncounterLibraryRules
     public static string PageRange(int skipped, int shown, int total) =>
         shown == 0 ? $"0 of {total}" : $"{skipped + 1}–{skipped + shown} of {total}";
 
-    /// <summary>The picker shows only the first page; the filter reaches the rest.</summary>
-    public static string ShowingFirst(int shown, int total) => $"First {shown} of {total}. Type to narrow.";
-
     public const string LibraryTitle = "My encounters";
     public const string LibraryEmpty = "Nothing saved yet. Build an encounter, then use Save.";
-    public const string FilterLabel = "Filter by name";
-    public const string NoMatch = "No encounter matches that name.";
+    public const string SearchLabel = "Search by name, environment or theme";
+    public const string NoMatch = "No encounter matches that.";
+    public const string PickerTitle = "Add from my encounters";
+    public const string DoneText = "Done";
+    public const string AddedText = "Added";
+    public const string AddAgainText = "Add again";
     public const string PreviousText = "Previous";
     public const string NextText = "Next";
     public const string SaveText = "Save…";
@@ -74,6 +75,16 @@ public static class EncounterLibraryRules
     /// <summary>"Hard · 3× Goblin, 1× Wolf".</summary>
     public static string Summary(Difficulty rated, IReadOnlyList<EncounterMonster> monsters) =>
         $"{rated} · " + string.Join(", ", monsters.Select(m => $"{m.Count}× {m.Name}"));
+
+    /// <summary>"Hard · 3× Goblin · 4 × level 3 · 2014 · Forest · beasts": also what the search looks at besides the name.</summary>
+    public static string Details(SavedEncounterView e) => string.Join(" · ", new[]
+    {
+        Summary(e.Rated, e.Monsters),
+        PartyText(e.PartyLevels),
+        e.Edition == DndVersion.Edition2024 ? "2024" : "2014",
+        string.IsNullOrEmpty(e.Environment) ? null : char.ToUpperInvariant(e.Environment[0]) + e.Environment[1..],
+        e.Theme,
+    }.Where(t => !string.IsNullOrEmpty(t)));
 
     public static string PartyText(IReadOnlyList<int> levels) =>
         levels.Count == 0 ? "" : levels.Distinct().Count() == 1

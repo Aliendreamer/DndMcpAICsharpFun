@@ -1,0 +1,89 @@
+@* The Encounters tab's "Add from my encounters": the user's own encounters in place of the campaign's list, with a search
+   box and pages above it. It stays open after an add, so several can be added in a row. *@
+@implements IDisposable
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Features.Encounters
+@using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession
+@inject EncounterLibraryRepository Repo
+@inject DbSessionContext Session
+@inject ILogger<CampaignEncounterPicker> Log
+
+<div class="map-picker-head">
+    <h3>@EncounterLibraryRules.PickerTitle</h3>
+    @* Waits for a running add, so that its refusal is still seen. *@
+    <button type="button" class="btn btn--ghost" disabled="@_add.Busy" @onclick="() => OnClose.InvokeAsync()">@EncounterLibraryRules.DoneText</button>
+</div>
+<ActionMessage Of="_add" />
+<EncounterSearchBar Pages="_pages" Busy="@_add.Busy" OnRead="StateHasChanged" />
+@if (!_pages.Loaded)
+{
+    <p class="muted">@PanelText.Loading</p>
+}
+else if (_pages.ReadFailed)
+{
+    <p class="error" role="alert">@EncounterLibraryRules.ReadFailedText</p>
+}
+else if (_pages.Items.Count == 0)
+{
+    <p class="muted enc-lib-empty">@(_pages.HasSearch ? EncounterLibraryRules.NoMatch : EncounterLibraryRules.LibraryEmpty)</p>
+}
+<ul class="camp-enc-list">
+    @foreach (var item in _pages.Items)
+    {
+        var e = item;
+        var added = Added.Contains(e.Id);
+        <li @key="e.Id" class="start-enc-row enc-pick-row">
+            <span class="start-enc-text">
+                <b>@e.Name</b>
+                <span class="muted start-enc-summary">@EncounterLibraryRules.Details(e)</span>
+            </span>
+            @if (added)
+            {
+                <span class="muted enc-pick-added">@EncounterLibraryRules.AddedText</span>
+            }
+            <button type="button" class="btn @(added ? "btn--ghost" : "btn--primary")" disabled="@_add.Busy"
+                    aria-label="@AddTextFor(added) @e.Name" @onclick="() => AddAsync(e.Id)">@AddTextFor(added)</button>
+        </li>
+    }
+</ul>
+
+@code {
+    [Parameter, EditorRequired] public long CampaignId { get; set; }
+    [Parameter, EditorRequired] public long UserId { get; set; }
+    /// <summary>The saved encounters this campaign already has a copy of.</summary>
+    [Parameter] public IReadOnlySet<long> Added { get; set; } = new HashSet<long>();
+    /// <summary>An encounter is now in the campaign: the tab reads its list again.</summary>
+    [Parameter] public EventCallback OnAdded { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    /// <summary>A change was refused while an admin is only looking: the tab shows its Look only bar.</summary>
+    [Parameter] public EventCallback OnLookOnly { get; set; }
+
+    private EncounterPages _pages = default!;
+    private readonly UiAction _add = new();
+    private UiActionOptions _addOptions = default!;
+
+    private static string AddTextFor(bool added) => added ? EncounterLibraryRules.AddAgainText : EncounterLibraryRules.UseConfirmText;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _pages = new EncounterPages(
+            (search, page) => Repo.ListPageAsync(UserId, search, page, EncounterLibraryRepository.PageSize, CancellationToken.None),
+            ex => Log.LogWarning(ex, "Reading the encounter library failed"));
+        _addOptions = new(EncounterLibraryRules.FailedText,
+            ex => Log.LogWarning(ex, "Adding an encounter to campaign {CampaignId} failed", CampaignId))
+        {
+            OnLookOnly = () => OnLookOnly.InvokeAsync(),
+            IsReadOnly = () => Session.IsReadOnly,
+        };
+        await _pages.LoadAsync();
+    }
+
+    private Task AddAsync(long id) => _add.RunAsync(async () =>
+    {
+        var result = await Repo.UseInCampaignAsync(UserId, id, CampaignId, CancellationToken.None);
+        if (result.Error is null) await OnAdded.InvokeAsync();
+        return result.Error;
+    }, _addOptions);
+
+    public void Dispose() => _pages?.Dispose();
+}
