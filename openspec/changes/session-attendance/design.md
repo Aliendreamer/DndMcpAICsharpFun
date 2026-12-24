@@ -30,10 +30,10 @@
    would put them in; the DM can take them out.
 7. **Nobody is asked about a forgotten session.** The question and the fight use the session only while it is open and not quiet for 12 hours. A new
    function answers this for every member with yes or no, without the time of the last entry.
-8. **The fight asks the server.** With a session, `StartEncounterAsync` reads the heroes in it inside its transaction; without one it takes all heroes,
-   as today. The start list shows the names that will join, and says so when there are none; the DM may still start.
-9. **A late hero is added by the server.** After the join is saved, the app tells the campaign's `TableActor` to add the heroes now in the session. It is
-   an internal message like `FollowHeroMaxHp`: no page can send it. Adding skips heroes already in the fight. If it fails, the join stands and the DM
+8. **The fight asks the server.** With a session, `StartEncounterAsync` reads the heroes in it as it starts; without one it takes all heroes, as today.
+   Who joins a moment later is added by decision 9. The start list shows the names that will join, and says so when there are none; the DM may still start.
+9. **A late hero is added by the server.** After the join is saved, the app tells the campaign's `TableActor` to add the heroes who just came in, and
+   only those, so a hero the DM removed from the fight does not come back when someone else joins. It is an internal message like `FollowHeroMaxHp`: no page can send it. Adding skips heroes already in the fight. If it fails, the join stands and the DM
    has "+ Party".
 10. **Nobody is taken out of a running fight.** Leaving, being taken out or going offline leaves the fighter where it is; the DM removes it by hand.
 11. **The grey dot waits.** A page reload closes one connection and opens another, so the app tells the pages that someone went only when they still have
