@@ -283,11 +283,19 @@ The browser connects to the SignalR hub `/hubs/live` with your normal sign-in. M
 
 The **Dice** tab of the Game table holds one dice box that everybody at the table shares, including viewers of a public campaign. When anyone rolls, the dice tumble in on every open page within about a second, land on the faces the server rolled, and the total shows. The box shows the newest roll; a page opened later shows it landed, without the animation. If another tab is open, the Dice tab shows the newest total as a small badge. Players and DMs have a picker: tap a die size to add one (or type a count, 0 to 100, at most 100 dice in all; sizes can be mixed), pick **Advantage** or **Disadvantage** (only with exactly one d20), choose what the roll is **For**, and press **Roll**. A player rolls for one of their own heroes in this campaign, and the app adds the bonus from the hero sheet and shows it as its own part ("d20 12 + 5 = 17"); when it cannot work a bonus out it says "bonus unknown" and rolls without one. A player without a hero there has only **Free roll**. The Owner and Co-DMs roll as **DM** with a free text (up to 100 characters). Viewers see the box and the history and have no picker. A result counts at once. Only the Owner and Co-DMs can press **Allow reroll** on a player's latest roll; that player then has exactly one **Reroll**, shown to everyone, and the DM may allow again. An allowance is kept in memory only: it is gone after an app restart or when the table has been idle for 30 minutes, and then **Reroll** answers "It isn't allowed any more." The **Rolls** list beside the box (newest first, scrolling inside its column) keeps each roll's final result and a "rerolled" mark; it survives restarts. A roll of more than 40 dice draws 40 and says "+N more"; the total counts all of them. Dice come from the server's cryptographic random source and a test checks every die size for fairness.
 
+A hero's exhaustion counts in checks, attack rolls and saves with exactly one d20: in 2024 each level takes 2 off the total, in 2014 checks have disadvantage from level 1 and attack rolls and saves from level 3. The picker says so before the roll, and the result names it ("Exhaustion 2: -4").
+
+### The Hero tab
+
+The **Hero** tab of the Game table is where slots, warlock slots, feature uses, Hit Dice and exhaustion are spent and given back while playing, with or without a fight. Players see their own heroes; the Owner and Co-DMs see every hero of the campaign and have **Party rest** there while no fight runs. Viewers don't have the tab. Hit points are changed in the fight or on the hero page.
+
 ### The running fight
 
 While the Owner or a Co-DM runs a fight on the **Game table**, every member of the campaign sees it, and so do people watching a public campaign. Everyone sees the round, the turn order and the conditions. Heroes show their real hit points. Monsters show only **Unhurt**, **Hurt**, **Bloodied** or **Down**. When a hidden fighter has the turn, players read "The DM is acting". Changes reach every open page within about a second.
 
 A player can, for their own hero only, enter the initiative (until the first turn has passed), hit or heal the hero, and press **End my turn** on that hero's turn. Viewers see the same fight without buttons.
+
+A hero brings its temporary hit points into the fight. Damage takes them first, and the end of the fight saves what is left. The DM can give a hero more, and a player their own hero; the larger number counts. A hero's exhaustion shows on its line, and the DM sets the level (0 to 6) under **+ Condition**. In 2014 a hero has half its maximum hit points from level 4, in the fight too, unless the DM typed another maximum.
 
 The DM decides what players learn:
 
