@@ -33,7 +33,14 @@ public sealed class QdrantStartupRetryTests
     }
 
     [Fact]
-    public async Task Qdrant_startup_retries_then_succeeds()
+    public async Task Startup_waits_for_Qdrant_ten_times_and_stops_at_once_when_cancelled()
+    {
+        await Qdrant_startup_retries_then_succeeds();
+        await Qdrant_startup_rethrows_after_10_attempts();
+        await Qdrant_startup_does_not_retry_on_caller_cancellation();
+    }
+
+    private static async Task Qdrant_startup_retries_then_succeeds()
     {
         var sut = Build();
         var calls = 0;
@@ -50,8 +57,7 @@ public sealed class QdrantStartupRetryTests
         calls.Should().Be(4);
     }
 
-    [Fact]
-    public async Task Qdrant_startup_rethrows_after_10_attempts()
+    private static async Task Qdrant_startup_rethrows_after_10_attempts()
     {
         var sut = Build();
         var calls = 0;
@@ -68,8 +74,7 @@ public sealed class QdrantStartupRetryTests
         calls.Should().Be(10);
     }
 
-    [Fact]
-    public async Task Qdrant_startup_does_not_retry_on_caller_cancellation()
+    private static async Task Qdrant_startup_does_not_retry_on_caller_cancellation()
     {
         var sut = Build();
         var calls = 0;

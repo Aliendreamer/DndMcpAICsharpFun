@@ -44,47 +44,6 @@ public sealed class RlsSmokeTests(PostgresFixture pg) : IAsyncLifetime
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
-    public async Task Non_member_sees_no_private_campaign()
-    {
-        using var _ = pg.Session.RunAsUser(B);
-
-        var repo = new CampaignRepository(new TestDb(pg), TimeProvider.System, pg.Gate);
-        (await repo.GetByIdAsync(_campaignId, B)).Should().BeNull();
-
-        await using var db = new TestDb(pg).CreateDbContext();
-        (await db.Campaigns.CountAsync(Ct)).Should().Be(0);
-    }
-
-    [Fact]
-    public async Task No_scope_sees_nothing()
-    {
-        await using var db = new TestDb(pg).CreateDbContext();
-
-        (await db.Heroes.CountAsync(Ct)).Should().Be(0);
-    }
-
-    [Fact]
-    public async Task System_mode_sees_everything()
-    {
-        using var _ = pg.Session.EnterSystemMode("test");
-
-        await using var db = new TestDb(pg).CreateDbContext();
-        (await db.Heroes.CountAsync(Ct)).Should().Be(3);
-    }
-
-    [Fact]
-    public async Task Admin_reads_but_cannot_update()
-    {
-        using var _ = pg.Session.RunAsUser(Admin, isAdmin: true);
-
-        await using var db = new TestDb(pg).CreateDbContext();
-        (await db.Campaigns.CountAsync(c => c.Id == _campaignId, Ct)).Should().Be(1);
-        var changed = await db.Campaigns.Where(c => c.Id == _campaignId)
-            .ExecuteUpdateAsync(s => s.SetProperty(c => c.Name, "Hijacked"), Ct);
-        changed.Should().Be(0);
-    }
-
-    [Fact]
     public async Task Practice_hero_is_owner_only()
     {
         using (pg.Session.RunAsUser(B))

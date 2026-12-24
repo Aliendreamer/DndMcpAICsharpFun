@@ -78,7 +78,38 @@ public sealed class BooksAdminEndpointsTests : IDisposable
 
     // POST /admin/books/register
     [Fact]
-    public async Task RegisterBook_ValidPdf_Returns201()
+    public async Task Registering_a_book_takes_only_a_pdf_with_a_known_edition_and_source_key()
+    {
+        await RegisterBook_ValidPdf_Returns201();
+        await RegisterBook_NonPdfExtension_Returns400();
+        await RegisterBook_InvalidVersion_Returns400();
+        await RegisterBook_WithBookType_StoresParsedValue();
+        await RegisterBook_WithValidSourceKey_StoresKey();
+        await RegisterBook_WithUnknownSourceKey_Returns422();
+        await RegisterBook_NoSourceKey_ResponseIncludesSuggestedSources();
+    }
+
+    [Fact]
+    public async Task The_book_list_is_paged_searched_and_revalidated_by_its_etag()
+    {
+        await GetAllBooks_defaults_to_50_and_caps_at_200();
+        await GetAllBooks_passes_search_and_edition_and_rejects_a_bad_edition();
+        await GetAllBooks_sends_cache_headers_and_answers_a_matching_ETag_with_304();
+        await GetAllBooks_a_changed_record_gives_a_new_ETag_and_a_full_response();
+    }
+
+    [Fact]
+    public async Task Deleting_and_ingesting_a_book_answer_for_missing_and_busy_books()
+    {
+        await DeleteBook_Deleted_Returns204();
+        await DeleteBook_NotFound_Returns404();
+        await DeleteBook_Conflict_Returns409();
+        await IngestBlocks_RecordNotFound_Returns404();
+        await IngestBlocks_AlreadyProcessing_Returns409();
+        await IngestBlocks_Success_Returns202_AndEnqueues();
+    }
+
+    private async Task RegisterBook_ValidPdf_Returns201()
     {
         var (client, tracker, _, _) = await BuildClientAsync();
         tracker.CreateAsync(Arg.Any<IngestionRecord>(), Arg.Any<CancellationToken>())
@@ -97,8 +128,7 @@ public sealed class BooksAdminEndpointsTests : IDisposable
             Arg.Any<CancellationToken>());
     }
 
-    [Fact]
-    public async Task RegisterBook_NonPdfExtension_Returns400()
+    private async Task RegisterBook_NonPdfExtension_Returns400()
     {
         var (client, _, _, _) = await BuildClientAsync();
 
@@ -112,8 +142,7 @@ public sealed class BooksAdminEndpointsTests : IDisposable
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
-    [Fact]
-    public async Task RegisterBook_InvalidVersion_Returns400()
+    private async Task RegisterBook_InvalidVersion_Returns400()
     {
         var (client, _, _, _) = await BuildClientAsync();
 
@@ -127,8 +156,7 @@ public sealed class BooksAdminEndpointsTests : IDisposable
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
-    [Fact]
-    public async Task RegisterBook_WithBookType_StoresParsedValue()
+    private async Task RegisterBook_WithBookType_StoresParsedValue()
     {
         var (client, tracker, _, _) = await BuildClientAsync();
         tracker.CreateAsync(Arg.Any<IngestionRecord>(), Arg.Any<CancellationToken>())
@@ -149,20 +177,7 @@ public sealed class BooksAdminEndpointsTests : IDisposable
     }
 
     // GET /admin/books
-    [Fact]
-    public async Task GetAllBooks_Returns200WithList()
-    {
-        var (client, tracker, _, _) = await BuildClientAsync();
-        tracker.GetPageAsync(Arg.Any<BookListQuery>(), Arg.Any<CancellationToken>())
-            .Returns(new BookRecordPage([MakeRecord()], 1));
-
-        var response = await client.GetAsync("/admin/books", TestContext.Current.CancellationToken);
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-    }
-
-    [Fact]
-    public async Task GetAllBooks_defaults_to_50_and_caps_at_200()
+    private async Task GetAllBooks_defaults_to_50_and_caps_at_200()
     {
         var (client, tracker, _, _) = await BuildClientAsync();
         tracker.GetPageAsync(Arg.Any<BookListQuery>(), Arg.Any<CancellationToken>()).Returns(new BookRecordPage([], 0));
@@ -177,8 +192,7 @@ public sealed class BooksAdminEndpointsTests : IDisposable
             Arg.Is<BookListQuery>(q => q.PageSize == 200 && q.Skip == 7), Arg.Any<CancellationToken>());
     }
 
-    [Fact]
-    public async Task GetAllBooks_passes_search_and_edition_and_rejects_a_bad_edition()
+    private async Task GetAllBooks_passes_search_and_edition_and_rejects_a_bad_edition()
     {
         var (client, tracker, _, _) = await BuildClientAsync();
         tracker.GetPageAsync(Arg.Any<BookListQuery>(), Arg.Any<CancellationToken>()).Returns(new BookRecordPage([], 0));
@@ -192,8 +206,7 @@ public sealed class BooksAdminEndpointsTests : IDisposable
             Arg.Any<CancellationToken>());
     }
 
-    [Fact]
-    public async Task GetAllBooks_sends_cache_headers_and_answers_a_matching_ETag_with_304()
+    private async Task GetAllBooks_sends_cache_headers_and_answers_a_matching_ETag_with_304()
     {
         var (client, tracker, _, _) = await BuildClientAsync();
         tracker.GetPageAsync(Arg.Any<BookListQuery>(), Arg.Any<CancellationToken>())
@@ -216,8 +229,7 @@ public sealed class BooksAdminEndpointsTests : IDisposable
         second.Headers.ETag.Should().Be(etag);
     }
 
-    [Fact]
-    public async Task GetAllBooks_a_changed_record_gives_a_new_ETag_and_a_full_response()
+    private async Task GetAllBooks_a_changed_record_gives_a_new_ETag_and_a_full_response()
     {
         var (client, tracker, _, _) = await BuildClientAsync();
         var record = MakeRecord();
@@ -236,8 +248,7 @@ public sealed class BooksAdminEndpointsTests : IDisposable
     }
 
     // DELETE /admin/books/{id}
-    [Fact]
-    public async Task DeleteBook_Deleted_Returns204()
+    private async Task DeleteBook_Deleted_Returns204()
     {
         var (client, _, _, deletionService) = await BuildClientAsync();
         deletionService.DeleteBookAsync(1, Arg.Any<CancellationToken>())
@@ -248,8 +259,7 @@ public sealed class BooksAdminEndpointsTests : IDisposable
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
     }
 
-    [Fact]
-    public async Task DeleteBook_NotFound_Returns404()
+    private async Task DeleteBook_NotFound_Returns404()
     {
         var (client, _, _, deletionService) = await BuildClientAsync();
         deletionService.DeleteBookAsync(99, Arg.Any<CancellationToken>())
@@ -260,8 +270,7 @@ public sealed class BooksAdminEndpointsTests : IDisposable
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
-    [Fact]
-    public async Task DeleteBook_Conflict_Returns409()
+    private async Task DeleteBook_Conflict_Returns409()
     {
         var (client, _, _, deletionService) = await BuildClientAsync();
         deletionService.DeleteBookAsync(1, Arg.Any<CancellationToken>())
@@ -273,8 +282,7 @@ public sealed class BooksAdminEndpointsTests : IDisposable
     }
 
     // POST /admin/books/{id}/ingest-blocks
-    [Fact]
-    public async Task IngestBlocks_RecordNotFound_Returns404()
+    private async Task IngestBlocks_RecordNotFound_Returns404()
     {
         var (client, tracker, _, _) = await BuildClientAsync();
         tracker.GetByIdAsync(99, Arg.Any<CancellationToken>()).Returns((IngestionRecord?)null);
@@ -284,8 +292,7 @@ public sealed class BooksAdminEndpointsTests : IDisposable
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
-    [Fact]
-    public async Task IngestBlocks_AlreadyProcessing_Returns409()
+    private async Task IngestBlocks_AlreadyProcessing_Returns409()
     {
         var (client, tracker, _, _) = await BuildClientAsync();
         tracker.GetByIdAsync(1, Arg.Any<CancellationToken>())
@@ -296,8 +303,7 @@ public sealed class BooksAdminEndpointsTests : IDisposable
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
     }
 
-    [Fact]
-    public async Task IngestBlocks_Success_Returns202_AndEnqueues()
+    private async Task IngestBlocks_Success_Returns202_AndEnqueues()
     {
         var (client, tracker, queue, _) = await BuildClientAsync();
         tracker.GetByIdAsync(1, Arg.Any<CancellationToken>()).Returns(MakeRecord(1));
@@ -312,8 +318,7 @@ public sealed class BooksAdminEndpointsTests : IDisposable
 
     // POST /admin/books/register — fivetoolsSourceKey tests
 
-    [Fact]
-    public async Task RegisterBook_WithValidSourceKey_StoresKey()
+    private async Task RegisterBook_WithValidSourceKey_StoresKey()
     {
         var (client, tracker, _, _) = await BuildClientAsync();
         tracker.CreateAsync(Arg.Any<IngestionRecord>(), Arg.Any<CancellationToken>())
@@ -333,8 +338,7 @@ public sealed class BooksAdminEndpointsTests : IDisposable
             Arg.Any<CancellationToken>());
     }
 
-    [Fact]
-    public async Task RegisterBook_WithUnknownSourceKey_Returns422()
+    private async Task RegisterBook_WithUnknownSourceKey_Returns422()
     {
         var (client, _, _, _) = await BuildClientAsync();
 
@@ -349,8 +353,7 @@ public sealed class BooksAdminEndpointsTests : IDisposable
         Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
     }
 
-    [Fact]
-    public async Task RegisterBook_NoSourceKey_ResponseIncludesSuggestedSources()
+    private async Task RegisterBook_NoSourceKey_ResponseIncludesSuggestedSources()
     {
         var (client, tracker, _, _) = await BuildClientAsync();
         tracker.CreateAsync(Arg.Any<IngestionRecord>(), Arg.Any<CancellationToken>())

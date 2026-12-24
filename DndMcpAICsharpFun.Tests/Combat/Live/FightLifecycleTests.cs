@@ -101,29 +101,7 @@ public sealed class FightLifecycleTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task An_end_whose_log_entry_fails_finishes_as_ended()
-    {
-        await using var fight = await FightHarness.StartAsync(pg, _campaign, FightHarness.Quick);
-        var heroId = await fight.HeroAsync("Mira", 30, 30);
-        var combatId = (await fight.StartFightAsync()).State!.CombatId;
-        await fight.AskAsync<FightReply>(new AddParty(_campaign, FightHarness.Dm));
-        var mira = Named(await fight.FightAsync(), "Mira");
-        await fight.DoAsync(FightHarness.Dm, new AdjustHp(mira.Id, -11));
-
-        fight.Probe.RefuseWhen = t => Inserts(t, "CampaignLogEntries");
-        var ended = await fight.AskAsync<FightEnded>(new EndFight(_campaign, FightHarness.Dm, new Dictionary<long, int>()));
-
-        ended.Refusal.Should().Be(FightRefusal.None);
-        ended.NotSaved.Should().BeEmpty("the HP was saved before the log entry failed");
-        (await fight.CombatRowAsync(combatId))!.Status.Should().Be(CombatStatus.Ended);
-        (await pg.HeroStateAsync(heroId)).CurrentHp.Should().Be(19);
-        fight.Logs.Items.Should().Contain(l => l.Level == LogLevel.Warning && l.Message.Contains(combatId.ToString()));
-        (await fight.GetAsync()).Refusal.Should().Be(FightRefusal.NoFight);
-        await Wait.UntilAsync(async () => await fight.CountAsync("journal", $"fight-{combatId}") == 0, "the journal to go");
-    }
-
-    [Fact]
-    public async Task An_end_that_fails_before_it_ended_keeps_the_fight_and_can_be_retried()
+    public async Task An_end_that_fails_before_it_ended_can_be_retried_and_a_failed_log_entry_still_ends_it()
     {
         await using var fight = await FightHarness.StartAsync(pg, _campaign, FightHarness.Quick);
         var heroId = await fight.HeroAsync("Mira", 30, 30);
@@ -139,11 +117,16 @@ public sealed class FightLifecycleTests(PostgresFixture pg) : IAsyncLifetime
         (await fight.CombatRowAsync(combatId))!.Status.Should().Be(CombatStatus.Active);
         (await fight.FightAsync()).Fighters.Single().CurrentHp.Should().Be(19, "the fight goes on as it was");
 
-        fight.Probe.RefuseWhen = null;
+        fight.Probe.RefuseWhen = t => Inserts(t, "CampaignLogEntries");
         var ended = await fight.AskAsync<FightEnded>(new EndFight(_campaign, FightHarness.Dm, new Dictionary<long, int>()));
+
         ended.Refusal.Should().Be(FightRefusal.None);
-        ended.NotSaved.Should().BeEmpty();
+        ended.NotSaved.Should().BeEmpty("the HP was saved before the log entry failed");
+        (await fight.CombatRowAsync(combatId))!.Status.Should().Be(CombatStatus.Ended);
         (await pg.HeroStateAsync(heroId)).CurrentHp.Should().Be(19);
+        fight.Logs.Items.Should().Contain(l => l.Level == LogLevel.Warning && l.Message.Contains(combatId.ToString()));
+        (await fight.GetAsync()).Refusal.Should().Be(FightRefusal.NoFight);
+        await Wait.UntilAsync(async () => await fight.CountAsync("journal", $"fight-{combatId}") == 0, "the journal to go");
     }
 
     [Fact]

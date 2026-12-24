@@ -13,11 +13,15 @@ public class SimpleEntityRendererTests
     private static JsonElement J(string json) => JsonSerializer.Deserialize<JsonElement>(json);
 
     [Fact]
-    public void Race_renderer_includes_size_and_speed()
+    public void Race_renderer_includes_size_and_speed_as_number_or_modes()
     {
         var fields = J("{\"size\":[\"M\"],\"speed\":30,\"traitTags\":[\"Darkvision\"]}");
         var text = new RaceCanonicalTextRenderer().Render("Human", fields);
         text.Should().Contain("Medium").And.Contain("30 ft").And.Contain("Darkvision");
+
+        var modes = new RaceCanonicalTextRenderer().Render("Aarakocra",
+            J("{\"size\":[\"M\"],\"speed\":{\"fly\":50,\"walk\":25}}"));
+        modes.Should().Contain("Speed: 25 ft., fly 50 ft.");
     }
 
     [Fact]
@@ -36,22 +40,6 @@ public class SimpleEntityRendererTests
         fixedAndOpen.Should().Contain("insight").And.Contain("any 1 of your choice").And.NotContain("any.");
     }
 
-    [Fact]
-    public void Race_renderer_reads_object_speed_with_walk_first_then_other_modes()
-    {
-        var text = new RaceCanonicalTextRenderer().Render("Aarakocra",
-            J("{\"size\":[\"M\"],\"speed\":{\"fly\":50,\"walk\":25}}"));
-        text.Should().Contain("Speed: 25 ft., fly 50 ft.");
-    }
-
-    [Fact]
-    public void Feat_renderer_includes_prerequisite_and_entries()
-    {
-        var fields = J("{\"prerequisite\":[{\"level\":{\"level\":4}}],\"entries\":[\"You master the technique of fighting in two weapons.\"]}");
-        var text = new FeatCanonicalTextRenderer().Render("Dual Wielder", fields);
-        text.Should().Contain("Dual Wielder").And.Contain("fighting in two weapons");
-    }
-
     // Live-validation regression: Bountiful Luck's canonicalText contained the literal
     // "Prerequisite: [{"race":[{"name":"halfling"}]}]" — the 5etools "prerequisite" array was
     // dumped as raw JSON instead of rendered as prose. FeatCanonicalTextRenderer must translate
@@ -64,25 +52,12 @@ public class SimpleEntityRendererTests
         var text = new FeatCanonicalTextRenderer().Render("Bountiful Luck", fields);
         text.Should().Contain("halfling");
         text.Should().NotContainAny("{", "[");
-    }
 
-
-
-    [Fact]
-    public void Feat_prerequisite_unknown_shape_degrades_gracefully_without_raw_json_or_throw()
-    {
-        var fields = J("{\"prerequisite\":[{\"someUnknownKey\":{\"weird\":[1,2,3]}}],\"entries\":[\"Something odd.\"]}");
-        var text = new FeatCanonicalTextRenderer().Render("Odd Feat", fields);
-        text.Should().Contain("Odd Feat");
-        text.Should().NotContainAny("{", "[");
-    }
-
-    [Fact]
-    public void God_renderer_includes_domains_and_alignment()
-    {
-        var fields = J("{\"alignment\":[\"L\",\"G\"],\"domains\":[\"Life\",\"Light\"],\"symbol\":\"Sun\",\"pantheon\":\"Forgotten Realms\",\"entries\":[\"Lathander is the god of birth.\"]}");
-        var text = new GodCanonicalTextRenderer().Render("Lathander", fields);
-        text.Should().Contain("Forgotten Realms").And.Contain("Life").And.Contain("Lathander");
+        // An unknown prerequisite shape degrades without raw JSON or a throw.
+        var unknown = J("{\"prerequisite\":[{\"someUnknownKey\":{\"weird\":[1,2,3]}}],\"entries\":[\"Something odd.\"]}");
+        var odd = new FeatCanonicalTextRenderer().Render("Odd Feat", unknown);
+        odd.Should().Contain("Odd Feat");
+        odd.Should().NotContainAny("{", "[");
     }
 
     [Fact]
@@ -93,14 +68,6 @@ public class SimpleEntityRendererTests
         text.Should().Contain("Flanking").And.Contain("optional").And.Contain("cool");
     }
 
-    [Fact]
-    public void MagicItem_renderer_includes_rarity_and_attunement()
-    {
-        var fields = J("{\"type\":\"W\",\"rarity\":\"rare\",\"reqAttune\":true,\"entries\":[\"This wand crackles with electricity.\"]}");
-        var text = new MagicItemCanonicalTextRenderer().Render("Wand of Lightning Bolts", fields);
-        text.Should().Contain("rare").And.Contain("attunement").And.Contain("electricity");
-    }
-
     // Live-validation regression: JsonElement.TryGetInt32 THROWS InvalidOperationException when
     // the element's ValueKind is not Number (it only returns false for overflow/format issues on
     // an actual Number) — so a backfilled "value": null (e.g. Sling Bullet, Trinket) made
@@ -108,19 +75,14 @@ public class SimpleEntityRendererTests
     // out of dnd_entities entirely (EntityIngestionOrchestrator catches the render exception and
     // continues). A canonicalText renderer must never throw for any Fields JSON shape.
     [Fact]
-    public void Item_renderer_with_null_value_does_not_throw()
+    public void Item_and_armor_renderers_with_a_null_value_or_ac_do_not_throw()
     {
         var fields = J("{\"type\":\"A\",\"value\":null,\"entries\":[\"Ammunition for a sling.\"]}");
         var text = new ItemCanonicalTextRenderer().Render("Sling Bullet", fields);
         text.Should().Contain("Sling Bullet").And.Contain("Ammunition for a sling").And.NotContain("Value:");
-    }
 
-    [Fact]
-    public void Armor_renderer_with_null_ac_does_not_throw()
-    {
-        var fields = J("{\"type\":\"LA\",\"ac\":null,\"entries\":[\"Padded armor consists of quilted layers of cloth.\"]}");
-        var text = new ArmorCanonicalTextRenderer().Render("Padded", fields);
-        text.Should().Contain("Padded").And.Contain("quilted layers").And.NotContain("AC:");
+        var padded = J("{\"type\":\"LA\",\"ac\":null,\"entries\":[\"Padded armor consists of quilted layers of cloth.\"]}");
+        var armor = new ArmorCanonicalTextRenderer().Render("Padded", padded);
+        armor.Should().Contain("Padded").And.Contain("quilted layers").And.NotContain("AC:");
     }
-
 }

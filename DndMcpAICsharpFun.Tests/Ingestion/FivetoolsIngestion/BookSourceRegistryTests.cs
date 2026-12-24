@@ -28,60 +28,16 @@ public class BookSourceRegistryTests : IDisposable
     public void Dispose() => File.Delete(_tmpPath);
 
     [Fact]
-    public void TryGetBook_KnownKey_ReturnsInfo()
+    public void Abbreviations_carry_the_year_and_an_intent_resolves_to_its_books()
     {
+        using var _ = new AwesomeAssertions.Execution.AssertionScope();
         var sut = new BookSourceRegistry(_tmpPath);
-        var info = sut.TryGetBook("PHB");
-        info.Should().NotBeNull();
-        info!.SourceKey.Should().Be("PHB");
-        info.Group.Should().Be("core");
-        info.PublishedYear.Should().Be(2014);
-        info.DisplayAbbr.Should().Be("PHB'14");
-    }
-
-    [Fact]
-    public void TryGetBook_XPrefixedKey_StripsXInDisplayAbbr()
-    {
-        var sut = new BookSourceRegistry(_tmpPath);
-        var info = sut.TryGetBook("XPHB");
-        info!.DisplayAbbr.Should().Be("PHB'24");
-    }
-
-    [Fact]
-    public void TryGetBook_SupplementKey_AppendsYear()
-    {
-        var sut = new BookSourceRegistry(_tmpPath);
-        var info = sut.TryGetBook("TCE");
-        info!.DisplayAbbr.Should().Be("TCE'20");
-    }
-
-
-    [Fact]
-    public void ResolveIntent_CoreBooks_ReturnsCoreKeys()
-    {
-        var sut = new BookSourceRegistry(_tmpPath);
+        sut.TryGetBook("XPHB")!.DisplayAbbr.Should().Be("PHB'24");
+        sut.TryGetBook("TCE")!.DisplayAbbr.Should().Be("TCE'20");
         sut.ResolveIntent("core books").Should().BeEquivalentTo(["PHB", "XPHB"]);
         sut.ResolveIntent("core").Should().BeEquivalentTo(["PHB", "XPHB"]);
-    }
-
-    [Fact]
-    public void ResolveIntent_2024_Returns2024PlusKeys()
-    {
-        var sut = new BookSourceRegistry(_tmpPath);
         sut.ResolveIntent("2024").Should().BeEquivalentTo(["XPHB"]);
-    }
-
-    [Fact]
-    public void ResolveIntent_2014_Returns2014Keys()
-    {
-        var sut = new BookSourceRegistry(_tmpPath);
         sut.ResolveIntent("2014").Should().BeEquivalentTo(["PHB"]);
-    }
-
-    [Fact]
-    public void ResolveIntent_Srd_ReturnsSentinel()
-    {
-        var sut = new BookSourceRegistry(_tmpPath);
         sut.ResolveIntent("srd").Should().BeEquivalentTo(["srd52"]);
         sut.ResolveIntent("free rules").Should().BeEquivalentTo(["srd52"]);
     }

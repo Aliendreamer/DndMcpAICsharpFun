@@ -54,16 +54,12 @@ public sealed class EntityFullTextTests
     }
 
     [Fact]
-    public void A_paragraph_the_renderer_already_shows_is_not_repeated()
+    public void Text_the_renderer_already_shows_is_not_repeated_and_a_gods_group_is_kept()
     {
         var text = Render(EntityType.Lore, """{ "category": "Planes", "entries": ["Only paragraph.", "Next."] }""");
         text.Split("Only paragraph.").Should().HaveCount(2);
         text.Should().StartWith("Thing. Planes lore. Only paragraph.");
-    }
 
-    [Fact]
-    public void A_gods_group_is_kept_and_a_lore_category_is_not_repeated()
-    {
         Render(EntityType.God, """{ "pantheon": "Elven", "category": "The Seldarine" }""").Should().Contain("Category: The Seldarine");
         Render(EntityType.Lore, """{ "category": "Planes", "entries": ["Text."] }""").Split("Planes").Should().HaveCount(2);
     }
@@ -77,13 +73,6 @@ public sealed class EntityFullTextTests
             """);
         text.Should().Contain("Trigger: A creature steps on it.").And.Contain("Countermeasures: DC 15 Perception.")
             .And.NotContain("DMG").And.NotContain("Version");
-    }
-
-    [Fact]
-    public void Short_value_lists_stay_on_one_line()
-    {
-        Render(EntityType.Class, """{ "startingProficiencies": { "weapons": ["daggers", "darts"] }, "entries": ["Text."] }""")
-            .Should().Contain("Starting proficiencies: daggers, darts");
     }
 
     private static string RenderPrinted(EntityType type, string dataSource, string printed, string json) =>
@@ -112,13 +101,15 @@ public sealed class EntityFullTextTests
             .Should().Contain("Ability Score Increase. Your Wisdom score increases by 1.");
     }
 
-    [Theory]
-    [InlineData(EntityType.Background, "llm")]
-    [InlineData(EntityType.Monster, "programmatic")]
-    public void Printed_lines_are_not_appended_for_other_sources_or_monsters(EntityType type, string dataSource)
+    [Fact]
+    public void Printed_lines_are_not_appended_for_other_sources_or_monsters()
     {
-        RenderPrinted(type, dataSource, "A printed line only here.", """{ "size": ["M"], "cr": "1", "entries": ["Text."] }""")
-            .Should().NotContain("A printed line only here.");
+        using var _ = new AssertionScope();
+        foreach (var (type, dataSource) in new (EntityType, string)[] { (EntityType.Background, "llm"), (EntityType.Monster, "programmatic") })
+        {
+            RenderPrinted(type, dataSource, "A printed line only here.", """{ "size": ["M"], "cr": "1", "entries": ["Text."] }""")
+                .Should().NotContain("A printed line only here.", "{0} {1}", type, dataSource);
+        }
     }
 
     [Fact]
@@ -131,10 +122,17 @@ public sealed class EntityFullTextTests
         text.Should().Contain("A storm.").And.Contain("1-2 | Fire").And.Contain("Aftermath").And.Contain("Smoke.");
     }
 
-    [Theory]
-    [InlineData("""{ "entries": "just text" }""")]
-    [InlineData("""{ "entries": [null, 5, {}, []] }""")]
-    [InlineData("""{ "entries": { "a": 1 } }""")]
-    [InlineData("""[]""")]
-    public void Odd_shapes_never_throw(string json) => Render(EntityType.Lore, json).Should().Contain("Thing");
+    [Fact]
+    public void Odd_shapes_never_throw()
+    {
+        using var _ = new AssertionScope();
+        foreach (var json in new[]
+        {
+            """{ "entries": "just text" }""",
+            """{ "entries": [null, 5, {}, []] }""",
+            """{ "entries": { "a": 1 } }""",
+            """[]""",
+        })
+            Render(EntityType.Lore, json).Should().Contain("Thing", "{0}", json);
+    }
 }

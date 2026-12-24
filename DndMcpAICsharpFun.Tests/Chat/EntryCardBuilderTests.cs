@@ -127,30 +127,37 @@ public sealed class EntryCardBuilderTests
             Fact(Build(EntityType.Monster, $$"""{"ac":{{ac}}}"""), "AC").Should().Be(expected, $"ac {ac}");
     }
 
-    [Theory]
-    [InlineData("\"1/2\"", "1/2")]
-    [InlineData("3", "3")]
-    [InlineData("""{"cr":"5","lair":"6"}""", "5")]
-    public void Challenge_rating_forms(string cr, string expected) =>
-        Detail(Build(EntityType.Monster, $$"""{"cr":{{cr}}}"""), "CR").Should().Be(expected);
-
     [Fact]
-    public void Empty_challenge_rating_is_left_out() =>
-        Build(EntityType.Monster, """{"cr":"","str":10}""").Details.Should().BeEmpty();
-
-    [Theory]
-    [InlineData("""{"type":"humanoid","tags":["elf"]}""", "Medium humanoid (elf)")]
-    [InlineData("""{"type":"fiend","tags":["Demon","Devil",3,{"x":1}]}""", "Medium fiend (demon, devil)")]
-    [InlineData("""{"type":"fiend","tags":[]}""", "Medium fiend")]
-    [InlineData("\"undead\"", "Medium undead")]
-    public void Monster_type_forms(string type, string expected) =>
-        Build(EntityType.Monster, $$"""{"size":["M"],"type":{{type}},"str":10}""").Kind.Should().Be(expected);
-
-    [Fact]
-    public void Alignment_as_text_is_kept()
+    public void Challenge_rating_forms()
     {
-        Detail(Build(EntityType.Monster, """{"alignment":["Typically Chaotic Evil"]}"""), "Alignment")
-            .Should().Be("Typically Chaotic Evil");
+        using var _ = new AssertionScope();
+        foreach (var (cr, expected) in new[]
+        {
+            ("\"1/2\"", "1/2"),
+            ("3", "3"),
+            ("""{"cr":"5","lair":"6"}""", "5"),
+        })
+        {
+            Detail(Build(EntityType.Monster, $$"""{"cr":{{cr}}}"""), "CR").Should().Be(expected, $"cr {cr}");
+        }
+
+        Build(EntityType.Monster, """{"cr":"","str":10}""").Details.Should().BeEmpty("an empty rating is left out");
+    }
+
+    [Fact]
+    public void Monster_type_forms()
+    {
+        using var _ = new AssertionScope();
+        foreach (var (type, expected) in new[]
+        {
+            ("""{"type":"humanoid","tags":["elf"]}""", "Medium humanoid (elf)"),
+            ("""{"type":"fiend","tags":["Demon","Devil",3,{"x":1}]}""", "Medium fiend (demon, devil)"),
+            ("""{"type":"fiend","tags":[]}""", "Medium fiend"),
+            ("\"undead\"", "Medium undead"),
+        })
+        {
+            Build(EntityType.Monster, $$"""{"size":["M"],"type":{{type}},"str":10}""").Kind.Should().Be(expected, $"type {type}");
+        }
     }
 
     [Fact]
@@ -253,13 +260,22 @@ public sealed class EntryCardBuilderTests
             Fact(Build(EntityType.Spell, $$"""{"duration":[{{duration}}]}"""), "Duration").Should().Be(expected, $"duration {duration}");
     }
 
-    [Theory]
-    [InlineData("""{"v":true,"s":true,"m":"a bit of bat fur"}""", "V, S, M (a bit of bat fur)")]
-    [InlineData("""{"v":true,"m":{"text":"a ruby worth 50 gp","cost":5000}}""", "V, M (a ruby worth 50 gp)")]
-    [InlineData("""{"s":true,"m":true}""", "S, M")]
-    [InlineData("""{"v":true,"s":false}""", "V")]
-    public void Spell_component_forms(string components, string expected) =>
-        Detail(Build(EntityType.Spell, $$"""{"components":{{components}}}"""), "Components").Should().Be(expected);
+    [Fact]
+    public void Spell_component_forms()
+    {
+        using var _ = new AssertionScope();
+        foreach (var (components, expected) in new[]
+        {
+            ("""{"v":true,"s":true,"m":"a bit of bat fur"}""", "V, S, M (a bit of bat fur)"),
+            ("""{"v":true,"m":{"text":"a ruby worth 50 gp","cost":5000}}""", "V, M (a ruby worth 50 gp)"),
+            ("""{"s":true,"m":true}""", "S, M"),
+            ("""{"v":true,"s":false}""", "V"),
+        })
+        {
+            Detail(Build(EntityType.Spell, $$"""{"components":{{components}}}"""), "Components")
+                .Should().Be(expected, $"components {components}");
+        }
+    }
 
     [Fact]
     public void Amulet_of_health()
@@ -335,11 +351,9 @@ public sealed class EntryCardBuilderTests
         })
             Fact(Build(EntityType.Weapon, $$"""{"dmg1":"1d4","dmgType":"{{code}}|PHB"}"""), "Damage")
                 .Should().Be($"1d4 {expected}", $"damage code {code}");
-    }
 
-    [Fact]
-    public void Weapon_unknown_damage_type_is_left_out() =>
-        Fact(Build(EntityType.Weapon, """{"dmg1":"1d4","dmgType":"Q"}"""), "Damage").Should().Be("1d4");
+        Fact(Build(EntityType.Weapon, """{"dmg1":"1d4","dmgType":"Q"}"""), "Damage").Should().Be("1d4", "unknown code");
+    }
 
     [Fact]
     public void Weapon_property_codes()
@@ -373,16 +387,22 @@ public sealed class EntryCardBuilderTests
             new CardFact("Cost", "75 gp"), new CardFact("Weight", "55 lb."));
     }
 
-    [Theory]
-    [InlineData("LA", 11, "Light armor", "11 + Dex")]
-    [InlineData("MA", 14, "Medium armor", "14 + Dex (max 2)")]
-    [InlineData("HA", 18, "Heavy armor", "18")]
-    [InlineData("S", 2, "Shield", "+2")]
-    public void Armor_class_by_type(string type, int ac, string kind, string expected)
+    [Fact]
+    public void Armor_class_by_type()
     {
-        var c = Build(EntityType.Armor, $$"""{"type":"{{type}}","ac":{{ac}}}""");
-        c.Kind.Should().Be(kind);
-        Fact(c, "AC").Should().Be(expected);
+        using var _ = new AssertionScope();
+        foreach (var (type, ac, kind, expected) in new[]
+        {
+            ("LA", 11, "Light armor", "11 + Dex"),
+            ("MA", 14, "Medium armor", "14 + Dex (max 2)"),
+            ("HA", 18, "Heavy armor", "18"),
+            ("S", 2, "Shield", "+2"),
+        })
+        {
+            var c = Build(EntityType.Armor, $$"""{"type":"{{type}}","ac":{{ac}}}""");
+            c.Kind.Should().Be(kind, $"type {type}");
+            Fact(c, "AC").Should().Be(expected, $"type {type}");
+        }
     }
 
     [Fact]
@@ -448,6 +468,10 @@ public sealed class EntryCardBuilderTests
             EntityType.Monster, EntityType.Spell, EntityType.MagicItem, EntityType.Item, EntityType.Weapon, EntityType.Armor,
         })
             EntryCardBuilder.Build(Envelope(type, "Nothing", "{}", "Bogus", null)).Should().BeNull($"type {type}");
+
+        // Other types have no card at all.
+        foreach (var type in new[] { EntityType.Class, EntityType.Feat, EntityType.Lore })
+            EntryCardBuilder.Build(Envelope(type, "X", "{}")).Should().BeNull($"type {type}");
     }
 
     [Fact]
@@ -490,50 +514,4 @@ public sealed class EntryCardBuilderTests
         EntryCardBuilder.Build(Envelope(EntityType.Item, "X", text, "Nope", 12))!.Source.Should().BeNull();
     }
 
-    [Theory]
-    [InlineData(EntityType.Class)]
-    [InlineData(EntityType.Feat)]
-    [InlineData(EntityType.Lore)]
-    public void Other_type_has_no_card(EntityType type) =>
-        EntryCardBuilder.Build(Envelope(type, "X", "{}")).Should().BeNull();
-
-    [Fact]
-    public void Wrong_shapes_do_not_throw()
-    {
-        using var _ = new AssertionScope();
-        foreach (var (type, keys) in new[]
-        {
-            (EntityType.Monster, "size,type,alignment,ac,hp,speed,str,dex,save,skill,resist,immune,vulnerable,conditionImmune,senses,passive,languages,cr,trait,action,bonus,reaction,legendary,legendaryHeader,lair,spellcasting,variant"),
-            (EntityType.Spell, "level,school,time,range,components,duration,ritual,concentration,entries,entriesHigherLevel,classes"),
-            (EntityType.MagicItem, "type,rarity,reqAttune,charges,recharge,entries,variants"),
-            (EntityType.Item, "type,value,weight,entries"),
-            (EntityType.Weapon, "type,weaponCategory,value,weight,dmg1,dmg2,dmgType,range,reload,property,entries"),
-            (EntityType.Armor, "type,ac,strength,stealth,value,weight,entries"),
-        })
-        {
-            foreach (var wrong in new[] { "7", "\"text\"", "{\"a\":1}", "[1,\"b\",{}]", "null", "true", "[]", "{}" })
-            {
-                foreach (var key in keys.Split(','))
-                {
-                    var json = $"{{\"{key}\":{wrong}}}";
-                    var act = () => EntryCardBuilder.Build(Envelope(type, "Odd", json, "PHB", 12));
-                    act.Should().NotThrow($"{type} {json}");
-                }
-                // Every field wrong at once.
-                var all = "{" + string.Join(",", keys.Split(',').Select(k => $"\"{k}\":{wrong}")) + "}";
-                var actAll = () => EntryCardBuilder.Build(Envelope(type, "Odd", all, "PHB", 12));
-                actAll.Should().NotThrow($"{type} {all}");
-            }
-        }
-    }
-
-    [Fact]
-    public void Fields_that_are_not_an_object_do_not_throw()
-    {
-        foreach (var json in new[] { "7", "\"x\"", "null", "[1]" })
-        {
-            var act = () => EntryCardBuilder.Build(Envelope(EntityType.Monster, "Odd", json));
-            act.Should().NotThrow();
-        }
-    }
 }

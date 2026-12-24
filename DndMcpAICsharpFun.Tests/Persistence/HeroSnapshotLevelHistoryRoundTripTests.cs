@@ -30,40 +30,6 @@ public sealed class HeroSnapshotLevelHistoryRoundTripTests(PostgresFixture pg) :
     }
 
     [Fact]
-    public async Task Sheet_with_history_baseline_and_origin_round_trips()
-    {
-        var sheet = new CharacterSheet
-        {
-            Race = "Dwarf",
-            Classes = [new ClassLevel { Class = "Fighter", Level = 2 }],
-            BaseScores = new AbilityScores(15, 14, 13, 12, 10, 8),
-            Origin = new HeroOrigin
-            {
-                Species = "Dwarf", Background = "Soldier", ScoreMethod = "array",
-                Increases = new() { ["STR"] = 2, ["CON"] = 1 }, OriginFeat = "Savage Attacker", CustomOrigin = true,
-            },
-            LevelHistory =
-            [
-                new LevelStep { Level = 1, Class = "Fighter", ClassLevel = 1, Choices = new() { ["fightingStyle"] = "Defense" } },
-                new LevelStep { Level = 2, Class = "Fighter", ClassLevel = 2 },
-            ],
-            Baseline = new CharacterSheet { Race = "Dwarf", Strength = 16 },
-        };
-
-        var reloaded = (await RoundTrip(sheet, "LevelHistoryRoundTrip", 1)).Sheet;
-
-        reloaded.BaseScores.Should().Be(new AbilityScores(15, 14, 13, 12, 10, 8));
-        reloaded.Origin!.Increases.Should().Contain("STR", 2);
-        reloaded.Origin.OriginFeat.Should().Be("Savage Attacker");
-        reloaded.Origin.CustomOrigin.Should().BeTrue();
-        reloaded.LevelHistory.Should().HaveCount(2);
-        reloaded.LevelHistory[0].Choices["fightingStyle"].Should().Be("Defense");
-        reloaded.Baseline!.Strength.Should().Be(16);
-        reloaded.Baseline.Baseline.Should().BeNull();
-        reloaded.Baseline.LevelHistory.Should().BeEmpty();
-    }
-
-    [Fact]
     public async Task Old_sheet_without_new_fields_loads_with_empty_history_and_null_rest()
     {
         var old = new CharacterSheet { Race = "Elf" };

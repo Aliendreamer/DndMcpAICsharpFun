@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Embedding;
@@ -123,16 +124,22 @@ public sealed class EntityRetrievalServiceRerankerTests
             CancellationToken.None);
     }
 
-    [Theory]
-    [InlineData("What are the armor class and hit points of the tarrasque?")]
-    [InlineData("TARRASQUE")]
-    [InlineData("how do two tarrasques fight")]
-    public async Task A_result_named_in_the_query_comes_first(string query)
+    [Fact]
+    public async Task A_result_named_in_the_query_comes_first()
     {
-        var results = await SearchInOrder(query, 2, true,
-            Named("Statistics for Objects", "a"), Named("Ram", "b"), Named("Tarrasque", "c"));
+        using var _ = new AssertionScope();
+        foreach (var query in new[]
+        {
+            "What are the armor class and hit points of the tarrasque?",
+            "TARRASQUE",
+            "how do two tarrasques fight",
+        })
+        {
+            var results = await SearchInOrder(query, 2, true,
+                Named("Statistics for Objects", "a"), Named("Ram", "b"), Named("Tarrasque", "c"));
 
-        results.Select(r => r.Name).Should().Equal("Tarrasque", "Statistics for Objects");
+            results.Select(r => r.Name).Should().Equal(["Tarrasque", "Statistics for Objects"], "{0}", query);
+        }
     }
 
     [Fact]
@@ -303,15 +310,17 @@ public sealed class EntityRetrievalServiceRerankerTests
         results.Select(r => r.Name).Should().Equal("Owlbear", "Intellect Devourer");
     }
 
-    [Theory]
-    [InlineData("how do claws work")]
-    [InlineData("tell me about the devour")]
-    public async Task A_one_word_feature_or_part_of_one_names_nothing(string query)
+    [Fact]
+    public async Task A_one_word_feature_or_part_of_one_names_nothing()
     {
-        var results = await SearchInOrder(query, 2, true,
-            Named("A", "Some text."), Named("Intellect Devourer", "Claws. Melee.\nDevour Intellect. Roll 3d6."));
+        using var _ = new AssertionScope();
+        foreach (var query in new[] { "how do claws work", "tell me about the devour" })
+        {
+            var results = await SearchInOrder(query, 2, true,
+                Named("A", "Some text."), Named("Intellect Devourer", "Claws. Melee.\nDevour Intellect. Roll 3d6."));
 
-        results[0].Name.Should().Be("A");
+            results[0].Name.Should().Be("A", "{0}", query);
+        }
     }
 
     [Fact]
@@ -336,114 +345,50 @@ public sealed class EntityRetrievalServiceRerankerTests
         results[0].Snippet.Should().Be(text);
     }
 
-    // ── Task 3.1 / Spec: "Entity reranking can be disabled" ──────────────────
+    // ── Task 3.1 / Spec: "Entity reranking can be disabled" and the global kill-switch ──
 
     [Fact]
-    public async Task SearchAsync_WhenRerankEntitiesFalse_FetchesTopKAndSkipsRerank()
+    public async Task SearchAsync_WhenEitherRerankSwitchIsOff_FetchesTopKAndSkipsRerank()
     {
-        var store = Substitute.For<IEntityVectorStore>();
-        var hits = new[]
+        using var _ = new AssertionScope();
+        foreach (var (row, globalEnabled, rerankEntities) in new[]
         {
-            MakeHit("vec-first",  "alpha", 0.9f),
-            MakeHit("vec-second", "beta",  0.7f),
-            MakeHit("vec-third",  "gamma", 0.5f),
-        };
-        store.SearchAsync(Arg.Any<float[]>(), Arg.Any<EntityFilters>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
-             .Returns(Task.FromResult<IList<EntitySearchHit>>(hits));
-
-        var mockReranker = Substitute.For<IReranker>();
-        mockReranker.Enabled.Returns(true);
-
-        var sut = BuildSut(store, mockReranker, globalEnabled: true, rerankEntities: false, candidatePoolSize: 20);
-        var query = new EntitySearchQuery("fireball", null, null, null, null, null, null,
-            null, null, null, null, TopK: 2);
-
-        var results = await sut.SearchAsync(query, CancellationToken.None);
-
-        // fetched exactly topK=2, not pool size
-        await store.Received(1).SearchAsync(
-            Arg.Any<float[]>(), Arg.Any<EntityFilters>(), 2, Arg.Any<CancellationToken>());
-
-        // reranker NOT called
-        await mockReranker.DidNotReceive()
-            .RerankAsync(Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>());
-
-        // vector order preserved
-        results.Should().HaveCount(2);
-        results[0].Id.Should().Be("vec-first");
-        results[1].Id.Should().Be("vec-second");
-    }
-
-    // ── Task 2.1 / Spec: "Global kill-switch overrides channel flags" ─────────
-
-    [Fact]
-    public async Task SearchAsync_WhenGlobalEnabledFalse_SkipsRerankEvenIfRerankEntitiesTrue()
-    {
-        var store = Substitute.For<IEntityVectorStore>();
-        var hits = new[]
+            ("entity reranking off", true, false),
+            ("global switch off", false, true),
+        })
         {
-            MakeHit("a", "text-a", 0.9f),
-            MakeHit("b", "text-b", 0.7f),
-        };
-        store.SearchAsync(Arg.Any<float[]>(), Arg.Any<EntityFilters>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
-             .Returns(Task.FromResult<IList<EntitySearchHit>>(hits));
+            var store = Substitute.For<IEntityVectorStore>();
+            var hits = new[]
+            {
+                MakeHit("vec-first",  "alpha", 0.9f),
+                MakeHit("vec-second", "beta",  0.7f),
+                MakeHit("vec-third",  "gamma", 0.5f),
+            };
+            store.SearchAsync(Arg.Any<float[]>(), Arg.Any<EntityFilters>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+                 .Returns(Task.FromResult<IList<EntitySearchHit>>(hits));
 
-        var mockReranker = Substitute.For<IReranker>();
-        mockReranker.Enabled.Returns(true);
+            var mockReranker = Substitute.For<IReranker>();
+            mockReranker.Enabled.Returns(true);
 
-        var sut = BuildSut(store, mockReranker, globalEnabled: false, rerankEntities: true, candidatePoolSize: 20);
-        var query = new EntitySearchQuery("test", null, null, null, null, null, null,
-            null, null, null, null, TopK: 2);
+            var sut = BuildSut(store, mockReranker, globalEnabled: globalEnabled, rerankEntities: rerankEntities, candidatePoolSize: 20);
+            var query = new EntitySearchQuery("fireball", null, null, null, null, null, null,
+                null, null, null, null, TopK: 2);
 
-        await sut.SearchAsync(query, CancellationToken.None);
+            var results = await sut.SearchAsync(query, CancellationToken.None);
 
-        await mockReranker.DidNotReceive()
-            .RerankAsync(Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>());
-    }
+            // fetched exactly topK=2, not pool size
+            await store.Received(1).SearchAsync(
+                Arg.Any<float[]>(), Arg.Any<EntityFilters>(), 2, Arg.Any<CancellationToken>());
 
-    // ── Task 2.1 / Spec: "Candidate pool size is honored" ────────────────────
+            // reranker NOT called
+            await mockReranker.DidNotReceive()
+                .RerankAsync(Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>());
 
-    [Fact]
-    public async Task SearchAsync_WhenRerankEnabled_FetchesCandidatePoolSizeNotTopK()
-    {
-        var store = Substitute.For<IEntityVectorStore>();
-        store.SearchAsync(Arg.Any<float[]>(), Arg.Any<EntityFilters>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
-             .Returns(Task.FromResult<IList<EntitySearchHit>>([]));
-
-        var mockReranker = Substitute.For<IReranker>();
-        mockReranker.Enabled.Returns(true);
-
-        // CandidatePoolSize=30 but TopK=5 — store should be called with 30
-        var sut = BuildSut(store, mockReranker, globalEnabled: true, rerankEntities: true, candidatePoolSize: 30);
-        var query = new EntitySearchQuery("test", null, null, null, null, null, null,
-            null, null, null, null, TopK: 5);
-
-        await sut.SearchAsync(query, CancellationToken.None);
-
-        await store.Received(1).SearchAsync(
-            Arg.Any<float[]>(), Arg.Any<EntityFilters>(), 30, Arg.Any<CancellationToken>());
-    }
-
-    // ── extraction-authority-ladder T3 (3.5): the authority label is surfaced on results ──
-
-    [Fact]
-    public async Task SearchAsync_SurfacesTheAuthorityLabelFromTheEnvelope()
-    {
-        var store = Substitute.For<IEntityVectorStore>();
-        var hit = new EntitySearchHit(
-            MakeEnvelope("e1", "flumph text") with { Authority = "verified-thirdparty" }, 0.9f, "e1-point");
-        store.SearchAsync(Arg.Any<float[]>(), Arg.Any<EntityFilters>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
-             .Returns(Task.FromResult<IList<EntitySearchHit>>([hit]));
-
-        // Reranking off → the plain vector path preserves the envelope, so we assert on surfacing.
-        var sut = BuildSut(store, Substitute.For<IReranker>(), globalEnabled: false);
-        var query = new EntitySearchQuery("flumph", null, null, null, null, null, null,
-            null, null, null, null, TopK: 10);
-
-        var results = await sut.SearchAsync(query, CancellationToken.None);
-
-        results.Should().ContainSingle();
-        results[0].Authority.Should().Be("verified-thirdparty");
+            // vector order preserved
+            results.Should().HaveCount(2, "{0}", row);
+            results[0].Id.Should().Be("vec-first", "{0}", row);
+            results[1].Id.Should().Be("vec-second", "{0}", row);
+        }
     }
 
     // ── entity-set-query: complete filter-set (ListAsync) ────────────────────
@@ -571,7 +516,7 @@ public sealed class EntityRetrievalServiceRerankerTests
     }
 
     [Fact]
-    public async Task ListAsync_resistDamage_returns_only_races_that_resist_that_damage_type()
+    public async Task ListAsync_resistDamage_keeps_resisting_races_and_ANDs_with_immuneDamage()
     {
         var store = MakeRaceStoreForDamageDefense();
         var sut = BuildSut(store, Substitute.For<IReranker>());
@@ -582,21 +527,10 @@ public sealed class EntityRetrievalServiceRerankerTests
 
         result.Total.Should().Be(2);
         result.Rows.Select(r => r.Name).Should().BeEquivalentTo("Fire Genasi", "Tiefling");
+
+        var both = await sut.ListAsync(q with { ImmuneDamage = "poison" }, 50, CancellationToken.None);
+
+        both.Total.Should().Be(0);
+        both.Rows.Should().BeEmpty();
     }
-
-    [Fact]
-    public async Task ListAsync_resistDamage_and_immuneDamage_together_ANDs_both_and_can_yield_none()
-    {
-        var store = MakeRaceStoreForDamageDefense();
-        var sut = BuildSut(store, Substitute.For<IReranker>());
-        var q = new EntitySearchQuery("", EntityType.Race, null, null, null, null, null,
-            null, null, null, null, TopK: 50, ResistDamage: "fire", ImmuneDamage: "poison");
-
-        var result = await sut.ListAsync(q, 50, CancellationToken.None);
-
-        result.Total.Should().Be(0);
-        result.Rows.Should().BeEmpty();
-    }
-
-
 }

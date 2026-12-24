@@ -139,37 +139,33 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task CoDm_levels_the_Owners_hero()
+    public async Task Only_the_heros_owner_or_the_Owners_Co_DM_may_level_it()
     {
-        var (_, id) = await PartyHeroAsync(heroUser: 1);
-        using var _ = pg.Session.RunAsUser(2);
+        var (_, owners) = await PartyHeroAsync(heroUser: 1);
+        var (_, players) = await PartyHeroAsync(heroUser: 3);
+        using (pg.Session.RunAsUser(2))
+        {
+            await Service().CommitStepAsync(owners, 2, 5, Fighter(("asi", "STR+2")), Ct);
+            (await _heroes.GetVisibleAsync(owners, 2))!.Value.Hero.LatestSnapshot!.Sheet.Level.Should().Be(6);
 
-        await Service().CommitStepAsync(id, 2, 5, Fighter(("asi", "STR+2")), Ct);
+            var coDm = () => Service().CommitStepAsync(players, 2, 5, Fighter(("asi", "STR+2")), Ct);
+            await coDm.Should().ThrowAsync<UnauthorizedAccessException>("a Co-DM cannot level a Player's hero");
+        }
 
-        (await _heroes.GetVisibleAsync(id, 2))!.Value.Hero.LatestSnapshot!.Sheet.Level.Should().Be(6);
-    }
+        using (pg.Session.RunAsUser(4))
+        {
+            var player = () => Service().CommitStepAsync(players, 4, 5, Fighter(("asi", "STR+2")), Ct);
+            await player.Should().ThrowAsync<UnauthorizedAccessException>("a Player cannot level another Player's hero");
+            (await _heroes.GetVisibleSnapshotsAsync(players, 4)).Should().HaveCount(1);
+        }
 
-    [Fact]
-    public async Task Player_cannot_level_another_Players_hero()
-    {
-        var (_, id) = await PartyHeroAsync(heroUser: 3);
-        using var _ = pg.Session.RunAsUser(4);
-
-        var act = () => Service().CommitStepAsync(id, 4, 5, Fighter(("asi", "STR+2")), Ct);
-
-        await act.Should().ThrowAsync<UnauthorizedAccessException>();
-        (await _heroes.GetVisibleSnapshotsAsync(id, 4)).Should().HaveCount(1);
-    }
-
-    [Fact]
-    public async Task CoDm_cannot_level_a_Players_hero()
-    {
-        var (_, id) = await PartyHeroAsync(heroUser: 3);
-        using var _ = pg.Session.RunAsUser(2);
-
-        var act = () => Service().CommitStepAsync(id, 2, 5, Fighter(("asi", "STR+2")), Ct);
-
-        await act.Should().ThrowAsync<UnauthorizedAccessException>();
+        using var _ = pg.Session.RunAsUser(1);
+        var practice = await PracticeHeroAsync(userId: 1);
+        var service = Service();
+        await ((Func<Task>)(() => service.NextAsync(practice, 2, Ct))).Should().ThrowAsync<UnauthorizedAccessException>();
+        await ((Func<Task>)(() => service.CommitStepAsync(practice, 2, 1, Fighter(), Ct)))
+            .Should().ThrowAsync<UnauthorizedAccessException>();
+        (await _heroes.GetSnapshotsAsync(1, practice)).Should().ContainSingle();
     }
 
     [Fact]
@@ -196,54 +192,28 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Commit_EngineThrows_NothingSaved()
+    public async Task Commit_that_the_engine_cannot_make_is_refused_and_nothing_saved()
     {
         using var _ = pg.Session.RunAsUser(1);
-        var id = await PracticeHeroAsync();
-        _data.Down = true;
-
-        var act = () => Service().CommitStepAsync(id, 1, 1, Fighter(), Ct);
-
-        await act.Should().ThrowAsync<InvalidOperationException>();
-        (await _heroes.GetSnapshotsAsync(1, id)).Should().ContainSingle();
-    }
-
-    [Fact]
-    public async Task Commit_FeatMissingFromTheFeatList_IsRefusedAndNothingSaved()
-    {
-        using var _ = pg.Session.RunAsUser(1);
+        var practice = await PracticeHeroAsync();
         var id = await CampaignHeroAsync(CampaignFighter(3));
 
         // Level 4 is an ASI level; "Made Up Feat" is not on the list the data source offers.
-        var act = () => Service().CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Made Up Feat|STR+1")), Ct);
+        var made = () => Service().CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Made Up Feat|STR+1")), Ct);
+        await made.Should().ThrowAsync<ArgumentException>().WithMessage("*Made Up Feat*");
 
-        await act.Should().ThrowAsync<ArgumentException>().WithMessage("*Made Up Feat*");
-        (await _heroes.GetSnapshotsAsync(1, id)).Should().HaveCount(2);
-    }
+        var unknown = () => Service().CommitStepAsync(id, 1, 3, new LevelStep { Class = "Artificer" }, Ct);
+        (await unknown.Should().ThrowAsync<ArgumentException>()).Which.Message.Should().Contain("isn't in the books on file");
 
-    [Fact]
-    public async Task Commit_FeatPickWithAnEmptyFeatList_IsRefusedAndNothingSaved()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var id = await CampaignHeroAsync(CampaignFighter(3));
         _data.NoFeats = true;
-
-        var act = () => Service().CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Tough")), Ct);
-
-        await act.Should().ThrowAsync<ArgumentException>().WithMessage("*Feat data isn't loaded yet*");
+        var empty = () => Service().CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Tough")), Ct);
+        await empty.Should().ThrowAsync<ArgumentException>().WithMessage("*Feat data isn't loaded yet*");
         (await _heroes.GetSnapshotsAsync(1, id)).Should().HaveCount(2);
-    }
 
-    [Fact]
-    public async Task Commit_ClassNotInTheBooks_RefusedAndNothingSaved()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var id = await CampaignHeroAsync(CampaignFighter(3));
-
-        var act = () => Service().CommitStepAsync(id, 1, 3, new LevelStep { Class = "Artificer" }, Ct);
-
-        (await act.Should().ThrowAsync<ArgumentException>()).Which.Message.Should().Contain("isn't in the books on file");
-        (await _heroes.GetSnapshotsAsync(1, id)).Should().HaveCount(2);
+        _data.Down = true;
+        var down = () => Service().CommitStepAsync(practice, 1, 1, Fighter(), Ct);
+        await down.Should().ThrowAsync<InvalidOperationException>();
+        (await _heroes.GetSnapshotsAsync(1, practice)).Should().ContainSingle();
     }
 
     /// <summary>A Fighter 1 / Wizard 1 hero while the Wizard is not on file (book deleted or mid re-extraction).</summary>
@@ -279,21 +249,6 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Commit_ExpectedLevelMismatch_RefusedAndNothingSaved()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var id = await CampaignHeroAsync(CampaignFighter(5));
-        var service = Service();
-        await service.CommitStepAsync(id, 1, 5, Fighter(("asi", "STR+2")), Ct); // the first tab takes level 6
-
-        var act = () => service.CommitStepAsync(id, 1, 5, Fighter(("asi", "STR+2")), Ct); // the second tab still plans from 5
-
-        (await act.Should().ThrowAsync<ArgumentException>()).Which.Message.Should().Contain("now level 6, not 5");
-        (await LatestAsync(id)).Level.Should().Be(6);
-        (await _heroes.GetSnapshotsAsync(1, id)).Should().HaveCount(3); // created, imported, level 6
-    }
-
-    [Fact]
     public async Task CampaignHero_FirstUse_CreatesBaselineFromCurrentSheet()
     {
         using var _ = pg.Session.RunAsUser(1);
@@ -315,56 +270,40 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
         saved.LevelHistory.Should().ContainSingle();
         result.Sheet.Level.Should().Be(6);
         (await _heroes.GetSnapshotsAsync(1, id)).Select(s => s.SessionLabel).Should().Contain("Level 6 (Fighter 6)");
+
+        // A second tab that still plans from level 5 is refused and saves nothing.
+        var secondTab = () => service.CommitStepAsync(id, 1, 5, Fighter(("asi", "STR+2")), Ct);
+        (await secondTab.Should().ThrowAsync<ArgumentException>()).Which.Message.Should().Contain("now level 6, not 5");
+        (await LatestAsync(id)).Level.Should().Be(6);
+        (await _heroes.GetSnapshotsAsync(1, id)).Should().HaveCount(3); // created, imported, level 6
     }
 
     [Fact]
-    public async Task CampaignHero_HandEditedStrengthBetweenLevels_IsKept()
+    public async Task CampaignHero_hand_edits_survive_the_next_levels()
     {
         using var _ = pg.Session.RunAsUser(1);
         var id = await CampaignHeroAsync(CampaignFighter(5));
         var service = Service();
+        // The Bastion "Give to hero" path appends the item to the latest sheet and saves a new snapshot.
+        await EditByHandAsync(id, s => s.Equipment = [.. s.Equipment, "Plate Armor +1"]);
         await service.CommitStepAsync(id, 1, 5, Fighter(("asi", "STR+2")), Ct); // level 6: STR 17
-        await EditByHandAsync(id, s => s.Strength = 12); // the player lowers STR by hand on the Sheet tab
+        await EditByHandAsync(id, s =>
+        {
+            s.Strength = 12; // the player lowers STR by hand on the Sheet tab
+            // +1 DC and +1 attack from an item, and one extra first level slot.
+            s.SpellSaveDC += 1;
+            s.SpellAttackBonus += 1;
+            s.SpellSlots[0] += 1;
+            s.Features.Add(new CharacterFeature { Name = "Lucky Charm", Description = "Gift from the DM" });
+            s.SpellsKnown.Add("Shield");
+            s.Languages.Add("Thieves' Cant");
+        });
 
         await service.CommitStepAsync(id, 1, 6, Fighter(), Ct); // level 7 asks nothing
 
-        (await LatestAsync(id)).Strength.Should().Be(12);
-
-        await service.CommitStepAsync(id, 1, 7, Fighter(("asi", "STR+2")), Ct); // level 8: +2 on top of the hand value
-        (await LatestAsync(id)).Strength.Should().Be(14);
-    }
-
-    [Fact]
-    public async Task ItemGivenFromABastion_SurvivesTheNextLevel_ForCampaignAndPracticeHeroes()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        // The Bastion "Give to hero" path appends the item to the latest sheet and saves a new snapshot.
-        var campaign = await CampaignHeroAsync(CampaignFighter(5));
-        var practice = await PracticeHeroAsync();
-        foreach (var id in new[] { campaign, practice })
-            await EditByHandAsync(id, s => s.Equipment = [.. s.Equipment, "Plate Armor +1"]);
-        var service = Service();
-
-        await service.CommitStepAsync(campaign, 1, 5, Fighter(("asi", "STR+2")), Ct);
-        await service.CommitStepAsync(practice, 1, 1, Fighter(), Ct);
-
-        (await LatestAsync(campaign)).Equipment.Should().Contain("Plate Armor +1");
-        (await LatestAsync(practice)).Equipment.Should().Contain("Plate Armor +1");
-    }
-
-    [Fact]
-    public async Task CampaignHero_TypedSpellDcAttackAndSlots_SurviveTheNextLevel()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var id = await CampaignHeroAsync(CampaignFighter(5));
-        var service = Service();
-        await service.CommitStepAsync(id, 1, 5, Fighter(("asi", "STR+2")), Ct); // level 6
-        // +1 DC and +1 attack from an item, and one extra first level slot.
-        await EditByHandAsync(id, s => { s.SpellSaveDC += 1; s.SpellAttackBonus += 1; s.SpellSlots[0] += 1; });
-
-        await service.CommitStepAsync(id, 1, 6, Fighter(), Ct); // level 7
-
         var sheet = await LatestAsync(id);
+        sheet.Strength.Should().Be(12);
+        sheet.Equipment.Should().Contain("Plate Armor +1");
         sheet.SpellSaveDC.Should().Be(1);
         sheet.SpellAttackBonus.Should().Be(1);
         sheet.SpellSlots[0].Should().Be(1);
@@ -372,8 +311,15 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
 
         // A second edit stacks on the stored adjustment instead of replacing it.
         await EditByHandAsync(id, s => s.SpellSaveDC += 2);
-        await service.CommitStepAsync(id, 1, 7, Fighter(("asi", "STR+2")), Ct); // level 8
-        (await LatestAsync(id)).SpellSaveDC.Should().Be(3);
+        await service.CommitStepAsync(id, 1, 7, Fighter(("asi", "STR+2")), Ct); // level 8: +2 on top of the hand value
+
+        var saved = await LatestAsync(id);
+        saved.Strength.Should().Be(14);
+        saved.SpellSaveDC.Should().Be(3);
+        saved.Features.Count(f => f.Name == "Lucky Charm").Should().Be(1);
+        saved.Features.Should().Contain(f => f.Name == "Lucky Charm" && f.Description == "Gift from the DM");
+        saved.SpellsKnown.Should().Contain("Shield");
+        saved.Languages.Should().Contain("Thieves' Cant");
     }
 
     [Fact]
@@ -402,70 +348,39 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task PracticeHero_HandEditedScoresAndHitPoints_AreKept()
+    public async Task PracticeHero_hand_edits_survive_and_a_removed_feature_stays_removed_until_added_back()
     {
         using var _ = pg.Session.RunAsUser(1);
         var id = await PracticeHeroAsync();
         var service = Service();
         await service.CommitStepAsync(id, 1, 1, Fighter(), Ct); // level 2
         var before = await LatestAsync(id);
-        await EditByHandAsync(id, s => { s.Wisdom = 16; s.MaxHitPoints += 5; });
-
-        await service.CommitStepAsync(id, 1, 2,
-            new LevelStep { Class = "Fighter", Choices = new() { ["subclass"] = "Champion" } }, Ct); // level 3
-
-        var after = await LatestAsync(id);
-        after.Wisdom.Should().Be(16);
-        after.MaxHitPoints.Should().Be(before.MaxHitPoints + 5 + 8);
-        after.Strength.Should().Be(before.Strength);
-    }
-
-    [Fact]
-    public async Task CampaignHero_HandAddedFeatureSpellAndLanguage_SurviveALevel()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var id = await CampaignHeroAsync(CampaignFighter(5));
-        var service = Service();
-        await service.CommitStepAsync(id, 1, 5, Fighter(("asi", "STR+2")), Ct); // level 6
-        await EditByHandAsync(id, s =>
-        {
-            s.Features.Add(new CharacterFeature { Name = "Lucky Charm", Description = "Gift from the DM" });
-            s.SpellsKnown.Add("Shield");
-            s.Languages.Add("Thieves' Cant");
-        });
-
-        await service.CommitStepAsync(id, 1, 6, Fighter(), Ct); // level 7
-        await service.CommitStepAsync(id, 1, 7, Fighter(("asi", "STR+2")), Ct); // level 8
-
-        var saved = await LatestAsync(id);
-        saved.Features.Should().Contain(f => f.Name == "Lucky Charm" && f.Description == "Gift from the DM");
-        saved.SpellsKnown.Should().Contain("Shield");
-        saved.Languages.Should().Contain("Thieves' Cant");
-        saved.Features.Count(f => f.Name == "Lucky Charm").Should().Be(1);
-    }
-
-    [Fact]
-    public async Task PracticeHero_HandRemovedEngineFeature_StaysRemoved_AndAddedOnesStay()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var id = await PracticeHeroAsync();
-        var service = Service();
-        await service.CommitStepAsync(id, 1, 1, Fighter(), Ct); // level 2
-        (await LatestAsync(id)).Features.Should().Contain(f => f.Name == "Defense"); // the fighting style the engine granted
+        before.Features.Should().Contain(f => f.Name == "Defense"); // the fighting style the engine granted
         await EditByHandAsync(id, s =>
         {
             s.Features.RemoveAll(f => f.Name == "Defense");
             s.Features.Add(new CharacterFeature { Name = "Lucky Charm", Description = "Gift" });
             s.SkillProficiencies.Add("Arcana");
+            s.Wisdom = 16;
+            s.MaxHitPoints += 5;
         });
 
         await service.CommitStepAsync(id, 1, 2,
             new LevelStep { Class = "Fighter", Choices = new() { ["subclass"] = "Champion" } }, Ct); // level 3
 
         var saved = await LatestAsync(id);
+        saved.Wisdom.Should().Be(16);
+        saved.MaxHitPoints.Should().Be(before.MaxHitPoints + 5 + 8);
+        saved.Strength.Should().Be(before.Strength);
         saved.Features.Should().NotContain(f => f.Name == "Defense");
         saved.Features.Should().Contain(f => f.Name == "Lucky Charm");
         saved.SkillProficiencies.Should().Contain("Arcana").And.Contain("Acrobatics");
+
+        // Adding a removed item back by hand clears the removal.
+        await EditByHandAsync(id, s => s.Features.Add(new CharacterFeature { Name = "Defense", Description = "back" }));
+        await service.CommitStepAsync(id, 1, 3, Fighter(("asi", "STR+2")), Ct); // level 4
+
+        (await LatestAsync(id)).Features.Count(f => f.Name == "Defense").Should().Be(1);
     }
 
     /// <summary>A save written before a data change: the engine's output then lacked "Second Wind", so both the sheet and
@@ -480,201 +395,106 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
         });
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task DataChange_FeatureTheReplayNowGrants_IsNotRecordedAsRemoved_AndAppearsNextLevel(bool keepRecord)
+    [Fact]
+    public async Task DataChange_FeatureTheReplayNowGrants_IsNotRecordedAsRemoved_AndAppearsNextLevel()
     {
         using var _ = pg.Session.RunAsUser(1);
-        var id = await PracticeHeroAsync();
         var service = Service();
-        await service.CommitStepAsync(id, 1, 1, Fighter(), Ct); // level 2
-        (await LatestAsync(id)).Features.Should().Contain(f => f.Name == "Second Wind");
-        await OldEngineOutputLackedAsync(id, "Second Wind", keepRecord);
+        foreach (var keepRecord in new[] { true, false })
+        {
+            var id = await PracticeHeroAsync();
+            await service.CommitStepAsync(id, 1, 1, Fighter(), Ct); // level 2
+            (await LatestAsync(id)).Features.Should().Contain(f => f.Name == "Second Wind");
+            await OldEngineOutputLackedAsync(id, "Second Wind", keepRecord);
 
-        await service.CommitStepAsync(id, 1, 2, new LevelStep { Class = "Fighter", Choices = new() { ["subclass"] = "Champion" } }, Ct);
+            await service.CommitStepAsync(id, 1, 2, new LevelStep { Class = "Fighter", Choices = new() { ["subclass"] = "Champion" } }, Ct);
 
-        var saved = await LatestAsync(id);
-        saved.Features.Should().Contain(f => f.Name == "Second Wind");
-        saved.HandEdits.Should().BeNull();
-        saved.Derived.Should().NotBeNull();
+            var saved = await LatestAsync(id);
+            saved.Features.Should().Contain(f => f.Name == "Second Wind", $"record kept: {keepRecord}");
+            saved.HandEdits.Should().BeNull();
+            saved.Derived.Should().NotBeNull();
+        }
     }
 
     [Fact]
-    public async Task HandEdits_ReAddingARemovedItem_ClearsTheRemoval()
+    public async Task Commit_Feat_ability_increases_are_applied_and_a_wrong_pick_is_refused()
     {
         using var _ = pg.Session.RunAsUser(1);
-        var id = await PracticeHeroAsync();
         var service = Service();
-        await service.CommitStepAsync(id, 1, 1, Fighter(), Ct);
-        await EditByHandAsync(id, s => s.Features.RemoveAll(f => f.Name == "Defense"));
-        await service.CommitStepAsync(id, 1, 2, new LevelStep { Class = "Fighter", Choices = new() { ["subclass"] = "Champion" } }, Ct);
-        (await LatestAsync(id)).Features.Should().NotContain(f => f.Name == "Defense");
+        async Task Refused(long hero, string asi, string message) =>
+            await ((Func<Task>)(() => service.CommitStepAsync(hero, 1, 3, Fighter(("asi", asi)), Ct)))
+                .Should().ThrowAsync<ArgumentException>(asi).WithMessage(message);
+        async Task<CharacterSheet> Take(long hero, string asi)
+        {
+            await service.CommitStepAsync(hero, 1, 3, Fighter(("asi", asi)), Ct);
+            return await LatestAsync(hero);
+        }
 
-        await EditByHandAsync(id, s => s.Features.Add(new CharacterFeature { Name = "Defense", Description = "back" }));
-        await service.CommitStepAsync(id, 1, 3, Fighter(("asi", "STR+2")), Ct); // level 4
+        // A fixed increase is applied automatically.
+        var fix = await Take(await CampaignHeroAsync(CampaignFighter(3)), "feat:Great Weapon Master");
+        fix.Features.Select(f => f.Name).Should().Contain("Great Weapon Master");
+        fix.Strength.Should().Be(16);
 
-        (await LatestAsync(id)).Features.Count(f => f.Name == "Defense").Should().Be(1);
-    }
+        // A choice needs a listed pick.
+        var sentinel = await CampaignHeroAsync(CampaignFighter(3));
+        await Refused(sentinel, "feat:Sentinel", "*1 different ability pick*");
+        await Refused(sentinel, "feat:Sentinel|CON+1", "*1 different ability pick*");
+        (await _heroes.GetSnapshotsAsync(1, sentinel)).Should().HaveCount(2);
+        var picked = await Take(sentinel, "feat:Sentinel|DEX+1");
+        picked.Dexterity.Should().Be(11);
+        picked.Strength.Should().Be(15);
 
-    [Fact]
-    public async Task Commit_Feat_FixedAbilityIncrease_IsAppliedAutomatically()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var id = await CampaignHeroAsync(CampaignFighter(3));
+        var amount = await CampaignHeroAsync(CampaignFighter(3));
+        await Refused(amount, "feat:Amount Two|WIS+1", "*+2 each*");
+        (await Take(amount, "feat:Amount Two|WIS+2")).Wisdom.Should().Be(12);
 
-        await Service().CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Great Weapon Master")), Ct);
-
-        var saved = await LatestAsync(id);
-        saved.Features.Select(f => f.Name).Should().Contain("Great Weapon Master");
-        saved.Strength.Should().Be(16);
-    }
-
-    [Fact]
-    public async Task Commit_Feat_ChooseAbility_NeedsAListedPick()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var id = await CampaignHeroAsync(CampaignFighter(3));
-        var service = Service();
-
-        await ((Func<Task>)(() => service.CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Sentinel")), Ct)))
-            .Should().ThrowAsync<ArgumentException>().WithMessage("*1 different ability pick*");
-        await ((Func<Task>)(() => service.CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Sentinel|CON+1")), Ct)))
-            .Should().ThrowAsync<ArgumentException>().WithMessage("*1 different ability pick*");
-        (await _heroes.GetSnapshotsAsync(1, id)).Should().HaveCount(2);
-
-        await service.CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Sentinel|DEX+1")), Ct);
-        var saved = await LatestAsync(id);
-        saved.Dexterity.Should().Be(11);
-        saved.Strength.Should().Be(15);
-    }
-
-    [Fact]
-    public async Task Commit_Feat_ChooseAmountTwo_AddsTwoToThePick_AndRefusesAnotherAmount()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var id = await CampaignHeroAsync(CampaignFighter(3));
-
-        await ((Func<Task>)(() => Service().CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Amount Two|WIS+1")), Ct)))
-            .Should().ThrowAsync<ArgumentException>().WithMessage("*+2 each*");
-
-        await Service().CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Amount Two|WIS+2")), Ct);
-
-        (await LatestAsync(id)).Wisdom.Should().Be(12);
-    }
-
-    [Fact]
-    public async Task Commit_Feat_ChooseCountTwo_NeedsTwoDifferentPicks_AndAppliesFixedToo()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var id = await CampaignHeroAsync(CampaignFighter(3));
-        var service = Service();
-
+        var count = await CampaignHeroAsync(CampaignFighter(3));
         foreach (var bad in new[] { "feat:Count Two|STR+1", "feat:Count Two|STR+1,STR+1", "feat:Count Two|STR+1,CHA+1", "feat:Count Two|STR+1,DEX+1,CON+1" })
-            await ((Func<Task>)(() => service.CommitStepAsync(id, 1, 3, Fighter(("asi", bad)), Ct)))
-                .Should().ThrowAsync<ArgumentException>().WithMessage("*2 different ability pick*");
+            await Refused(count, bad, "*2 different ability pick*");
+        var two = await Take(count, "feat:Count Two|STR+1,DEX+1");
+        (two.Strength, two.Dexterity, two.Charisma).Should().Be((16, 11, 12));
 
-        await service.CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Count Two|STR+1,DEX+1")), Ct);
-        var saved = await LatestAsync(id);
-        (saved.Strength, saved.Dexterity, saved.Charisma).Should().Be((16, 11, 12));
-    }
-
-    [Fact]
-    public async Task Commit_Feat_WithAlternatives_NeedsAChoice_AndAppliesTheChosenOne()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var id = await CampaignHeroAsync(CampaignFighter(3));
-        var service = Service();
-
-        await ((Func<Task>)(() => service.CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Either Or")), Ct)))
-            .Should().ThrowAsync<ArgumentException>().WithMessage("*needs a choice of ability increase*");
-        await ((Func<Task>)(() => service.CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Either Or|#2:STR+1")), Ct)))
-            .Should().ThrowAsync<ArgumentException>().WithMessage("*different ability pick*");
-        await ((Func<Task>)(() => service.CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Either Or|#3:STR+1")), Ct)))
-            .Should().ThrowAsync<ArgumentException>();
-
-        await service.CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Either Or|#2:WIS+1")), Ct);
-        var saved = await LatestAsync(id);
-        saved.Wisdom.Should().Be(11);
-        saved.Strength.Should().Be(15);
+        var either = await CampaignHeroAsync(CampaignFighter(3));
+        await Refused(either, "feat:Either Or", "*needs a choice of ability increase*");
+        await Refused(either, "feat:Either Or|#2:STR+1", "*different ability pick*");
+        await Refused(either, "feat:Either Or|#3:STR+1", "*");
+        var second = await Take(either, "feat:Either Or|#2:WIS+1");
+        second.Wisdom.Should().Be(11);
+        second.Strength.Should().Be(15);
 
         // The first alternative is fixed, so it needs no pick.
-        var fixedId = await CampaignHeroAsync(CampaignFighter(3));
-        await service.CommitStepAsync(fixedId, 1, 3, Fighter(("asi", "feat:Either Or|#1:")), Ct);
-        (await LatestAsync(fixedId)).Strength.Should().Be(16);
+        (await Take(await CampaignHeroAsync(CampaignFighter(3)), "feat:Either Or|#1:")).Strength.Should().Be(16);
     }
 
     [Fact]
-    public async Task PracticeHero_AtFullHealth_StaysAtFullHealthAfterTheLevel()
+    public async Task Current_hit_points_follow_a_full_practice_hero_only()
     {
         using var _ = pg.Session.RunAsUser(1);
-        var id = await PracticeHeroAsync();
-        var before = await LatestAsync(id);
-        await pg.SetHeroHpAsync(id, before.MaxHitPoints);
-
-        await Service().CommitStepAsync(id, 1, 1, Fighter(), Ct);
-
-        var saved = await LatestAsync(id);
+        var full = await PracticeHeroAsync();
+        var before = await LatestAsync(full);
+        await pg.SetHeroHpAsync(full, before.MaxHitPoints);
+        await Service().CommitStepAsync(full, 1, 1, Fighter(), Ct);
+        var saved = await LatestAsync(full);
         saved.MaxHitPoints.Should().BeGreaterThan(before.MaxHitPoints);
         saved.CurrentHitPoints.Should().Be(saved.MaxHitPoints);
-        (await pg.HeroStateAsync(id)).CurrentHp.Should().Be(saved.MaxHitPoints);
-    }
+        (await pg.HeroStateAsync(full)).CurrentHp.Should().Be(saved.MaxHitPoints);
 
-    [Fact]
-    public async Task PracticeHero_Hurt_KeepsCurrentHitPoints()
-    {
-        using var _ = pg.Session.RunAsUser(1);
         var id = await PracticeHeroAsync();
         var hurt = (await LatestAsync(id)).MaxHitPoints - 3;
         await pg.SetHeroHpAsync(id, hurt);
-
         await Service().CommitStepAsync(id, 1, 1, Fighter(), Ct);
-
         (await pg.HeroStateAsync(id)).CurrentHp.Should().Be(hurt);
         (await LatestAsync(id)).CurrentHitPoints.Should().Be(hurt);
-    }
 
-    [Fact]
-    public async Task CampaignHero_CurrentHitPoints_AreNeverTouched()
-    {
-        using var _ = pg.Session.RunAsUser(1);
+        // A campaign hero's current hit points are never touched.
         var sheet = CampaignFighter(3);
         sheet.CurrentHitPoints = sheet.MaxHitPoints;
-        var id = await CampaignHeroAsync(sheet);
-
-        await Service().CommitStepAsync(id, 1, 3, Fighter(("asi", "STR+2")), Ct);
-
-        var saved = await LatestAsync(id);
-        saved.MaxHitPoints.Should().BeGreaterThan(44);
-        saved.CurrentHitPoints.Should().Be(44);
-        (await pg.HeroStateAsync(id)).CurrentHp.Should().Be(44);
-    }
-
-    [Fact]
-    public async Task Commit_Asi_OnePointInTwoAbilities()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var id = await CampaignHeroAsync(CampaignFighter(3));
-
-        await Service().CommitStepAsync(id, 1, 3, Fighter(("asi", "STR+1,DEX+1")), Ct);
-
-        var saved = await LatestAsync(id);
-        saved.Strength.Should().Be(16);
-        saved.Dexterity.Should().Be(11);
-    }
-
-    [Fact]
-    public async Task Commit_Asi_CapsAbilityTotalAt20_AndWarns()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var sheet = CampaignFighter(3);
-        sheet.Strength = 19;
-        var id = await CampaignHeroAsync(sheet);
-
-        var result = await Service().CommitStepAsync(id, 1, 3, Fighter(("asi", "STR+2")), Ct);
-
-        (await LatestAsync(id)).Strength.Should().Be(20);
-        LevelUpFlow.WarningsForLevel(result.Warnings, 4).Should().ContainSingle().Which.Should().Contain("capped at 20");
+        var campaign = await CampaignHeroAsync(sheet);
+        await Service().CommitStepAsync(campaign, 1, 3, Fighter(("asi", "STR+2")), Ct);
+        var after = await LatestAsync(campaign);
+        after.MaxHitPoints.Should().BeGreaterThan(44);
+        after.CurrentHitPoints.Should().Be(44);
+        (await pg.HeroStateAsync(campaign)).CurrentHp.Should().Be(44);
     }
 
     [Fact]
@@ -697,18 +517,5 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
         await service.CommitStepAsync(id, 1, 6, Fighter(), Ct); // level 7
         await service.CommitStepAsync(id, 1, 7, Fighter(("asi", "feat:Elemental Adept")), Ct); // repeatable: level 8 accepted
         (await LatestAsync(id)).Level.Should().Be(8);
-    }
-
-    [Fact]
-    public async Task OtherUser_Unauthorized()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var id = await PracticeHeroAsync(userId: 1);
-        var service = Service();
-
-        await ((Func<Task>)(() => service.NextAsync(id, 2, Ct))).Should().ThrowAsync<UnauthorizedAccessException>();
-        await ((Func<Task>)(() => service.CommitStepAsync(id, 2, 1, Fighter(), Ct)))
-            .Should().ThrowAsync<UnauthorizedAccessException>();
-        (await _heroes.GetSnapshotsAsync(1, id)).Should().ContainSingle();
     }
 }

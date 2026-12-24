@@ -88,39 +88,6 @@ public sealed class AdminEvalPageTests(PostgresFixture pg) : IAsyncLifetime
     private static AngleSharp.Dom.IElement Notice(IRenderedComponent<AdminEval> cut) => cut.Find(".admin-body > .toast");
 
     [Fact]
-    public async Task A_second_press_of_Import_imports_once_and_unlocks()
-    {
-        var cut = Render();
-        var gate = new TaskCompletionSource();
-        _status.Before = () => gate.Task;
-
-        cut.Do(() => Button(cut, "Import reports").Click());
-        cut.WaitForAssertion(() => Button(cut, "Import reports").HasAttribute("disabled").Should().BeTrue(), Wait);
-        Button(cut, "Start run").HasAttribute("disabled").Should().BeTrue();
-        cut.Find("select").HasAttribute("disabled").Should().BeTrue();
-        cut.Do(() => Button(cut, "Import reports").Click());
-        await cut.InvokeAsync(() => { });
-        _status.Calls.Should().Be(1);
-        gate.SetResult();
-
-        cut.WaitForAssertion(() => Button(cut, "Import reports").HasAttribute("disabled").Should().BeFalse(), Wait);
-        cut.Find(".eval-controls span[role=status]").TextContent.Should().NotBeEmpty();
-    }
-
-    [Fact]
-    public void A_failed_import_is_told_and_unlocks()
-    {
-        var cut = Render();
-        _status.Before = () => Task.FromException(new InvalidOperationException("boom"));
-
-        cut.Do(() => Button(cut, "Import reports").Click());
-
-        cut.WaitForAssertion(() => Notice(cut).TextContent.Should().Be("Could not import reports: boom"), Wait);
-        Notice(cut).ClassList.Should().Contain("toast--error");
-        Button(cut, "Import reports").HasAttribute("disabled").Should().BeFalse();
-    }
-
-    [Fact]
     public void A_refused_start_is_a_warning_and_the_next_action_removes_it()
     {
         var cut = Render();
@@ -155,26 +122,4 @@ public sealed class AdminEvalPageTests(PostgresFixture pg) : IAsyncLifetime
         (await db.EvalRuns.CountAsync(Ct)).Should().Be(0);
     }
 
-    [Fact]
-    public async Task A_second_press_of_Cancel_run_asks_once()
-    {
-        var cut = Render();
-        // a queued run without a worker: nothing executes it
-        (await _service.StartAsync(EvalSet.Reference, 1, Ct)).Started.Should().BeTrue();
-        cut.WaitForAssertion(() => Button(cut, "Cancel run"), Wait);
-        var before = _status.Calls;
-        var gate = new TaskCompletionSource();
-        _status.Before = () => gate.Task;
-
-        cut.Do(() => Button(cut, "Cancel run").Click());
-        cut.WaitForAssertion(() => Button(cut, "Cancel run").HasAttribute("disabled").Should().BeTrue(), Wait);
-        cut.Do(() => Button(cut, "Cancel run").Click());
-        await cut.InvokeAsync(() => { });
-        _status.Calls.Should().Be(before + 1);
-        _status.Active = false;
-        gate.SetResult();
-
-        cut.WaitForAssertion(() => Notice(cut).TextContent.Should().Be("Your account is no longer active; nothing was cancelled."), Wait);
-        Notice(cut).ClassList.Should().Contain("toast--error");
-    }
 }

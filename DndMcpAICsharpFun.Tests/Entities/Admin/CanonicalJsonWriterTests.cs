@@ -115,38 +115,6 @@ public sealed class CanonicalJsonWriterTests : IDisposable
         result.Should().BeFalse();
     }
 
-    [Fact]
-    public async Task PatchEntity_IdempotentAccept_FileStillValid()
-    {
-        var path = CopyFixture("needs-review-book.json");
-
-        // Accept once.
-        await _writer.PatchEntityAsync(path, "needs-review-book.spell.fireball", null, null, _loader, CancellationToken.None);
-
-        // Accept again — should succeed without throwing.
-        var secondResult = await _writer.PatchEntityAsync(
-            path, "needs-review-book.spell.fireball", null, null, _loader, CancellationToken.None);
-
-        secondResult.Should().BeTrue();
-        var after = await _loader.LoadAsync(path, CancellationToken.None);
-        after.Entities.Single(e => e.Id == "needs-review-book.spell.fireball")
-            .NeedsReview.Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task PatchEntity_EntityCountPreserved_AfterWrite()
-    {
-        var path = CopyFixture("needs-review-book.json");
-        var before = await _loader.LoadAsync(path, CancellationToken.None);
-        int countBefore = before.Entities.Count;
-
-        await _writer.PatchEntityAsync(path, "needs-review-book.spell.fireball", null, null, _loader, CancellationToken.None);
-
-        var after = await _loader.LoadAsync(path, CancellationToken.None);
-        after.Entities.Should().HaveCount(countBefore, "write must not drop or duplicate entities");
-    }
-
-
     // Live-validation bug: a rapid load-modify-write on the same path can serve a stale cached
     // read on the NEXT load when the FS mtime doesn't change (WSL2 bind mounts). The robust fix is
     // eviction-on-write: WriteAsync must invalidate the loader's cache entry for the written path

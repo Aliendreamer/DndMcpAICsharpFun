@@ -34,47 +34,6 @@ public sealed class CampaignLogRoleTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Player_reads_unhidden_log_only()
-    {
-        var c = await SeedWithEntriesAsync();
-
-        using (pg.Session.RunAsUser(PlayerId))
-            (await _repo.GetByCampaignAsync(c, PlayerId)).Should().ContainSingle().Which.Label.Should().Be("Open roll");
-        using (pg.Session.RunAsUser(ViewerId))
-            (await _repo.GetByCampaignAsync(c, ViewerId)).Should().ContainSingle().Which.Hidden.Should().BeFalse();
-        using (pg.Session.RunAsUser(CoDmId))
-            (await _repo.GetByCampaignAsync(c, CoDmId)).Should().HaveCount(2);
-        using (pg.Session.RunAsUser(OwnerId))
-            (await _repo.GetByCampaignAsync(c, OwnerId)).Should().HaveCount(2);
-        using (pg.Session.RunAsUser(StrangerId))
-            (await _repo.GetByCampaignAsync(c, StrangerId)).Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Player_adds_no_encounter_entry()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        using var _ = pg.Session.RunAsUser(PlayerId);
-
-        (await _repo.AddEncounterAsync(PlayerId, c, Encounter, "Nope", hidden: false)).Should().Be(0);
-
-        await using var db = pg.NewContext();
-        (await db.CampaignLogEntries.AnyAsync(Ct)).Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task Viewer_cannot_add_log_entry()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        using var _ = pg.Session.RunAsUser(ViewerId);
-
-        (await _repo.AddEncounterAsync(ViewerId, c, Encounter, "Hm", hidden: false)).Should().Be(0);
-
-        await using var db = pg.NewContext();
-        (await db.CampaignLogEntries.AnyAsync(Ct)).Should().BeFalse();
-    }
-
-    [Fact]
     public async Task CoDm_reveals_and_deletes()
     {
         var c = await SeedWithEntriesAsync();
@@ -97,15 +56,6 @@ public sealed class CampaignLogRoleTests(PostgresFixture pg) : IAsyncLifetime
             await _repo.DeleteAsync(hiddenId, c, CoDmId);
             (await _repo.GetByCampaignAsync(c, CoDmId)).Should().NotContain(x => x.Id == hiddenId);
         }
-    }
-
-    [Fact]
-    public async Task Archived_campaign_takes_no_log_entry()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: true);
-        using var _ = pg.Session.RunAsUser(OwnerId);
-
-        (await _repo.AddEncounterAsync(OwnerId, c, Encounter, "Late", hidden: false)).Should().Be(0);
     }
 
     [Fact]

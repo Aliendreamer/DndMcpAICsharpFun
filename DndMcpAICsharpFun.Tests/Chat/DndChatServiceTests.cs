@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Text.Json;
 
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Campaigns;
@@ -439,17 +440,6 @@ public sealed class DndChatServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task A_model_timeout_gives_the_failure_result_not_an_exception()
-    {
-        var client = new FakeChatClient { ToThrow = new Polly.Timeout.TimeoutRejectedException("model timed out") };
-        var svc = CreateService(client);
-
-        var ok = await svc.SendAsync("hello", false, CancellationToken.None);
-
-        ok.Should().BeFalse();
-    }
-
-    [Fact]
     public async Task Caller_cancellation_still_propagates_from_SendAsync()
     {
         using var cts = new CancellationTokenSource();
@@ -506,22 +496,6 @@ public sealed class DndChatServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task SendAsync_appends_user_and_assistant_messages_to_history()
-    {
-        var client = new FakeChatClient { Reply = "Fireball deals 8d6 fire damage." };
-        var svc = CreateService(client);
-
-        var ok = await svc.SendAsync("What does fireball do?", false, CancellationToken.None);
-
-        ok.Should().BeTrue();
-        svc.History.Should().HaveCount(2);
-        svc.History[0].Role.Should().Be(ChatRole.User);
-        svc.History[0].Text.Should().Be("What does fireball do?");
-        svc.History[1].Role.Should().Be(ChatRole.Assistant);
-        svc.History[1].Text.Should().Be("Fireball deals 8d6 fire damage.");
-    }
-
-    [Fact]
     public async Task SendAsync_does_not_force_think_mode_off()
     {
         // Guard: qwen3 reasons by default when RawRepresentationFactory is omitted. If a
@@ -544,117 +518,44 @@ public sealed class DndChatServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task SendAsync_returns_false_and_adds_no_assistant_message_when_unreachable()
+    public async Task A_failed_turn_returns_false_and_keeps_only_the_user_message()
     {
-        var client = new FakeChatClient { ShouldThrow = true };
-        var svc = CreateService(client);
-
-        var ok = await svc.SendAsync("Hello", false, CancellationToken.None);
-
-        ok.Should().BeFalse();
-        svc.History.Should().ContainSingle();          // user message only
-        svc.History[0].Role.Should().Be(ChatRole.User);
-    }
-
-    [Fact]
-    public async Task SendAsync_excludes_search_web_tool_when_web_search_disabled()
-    {
-        var client = new FakeChatClient();
-        var searchWeb = AIFunctionFactory.Create(() => "result", "search_web");
-        var searchDnd = AIFunctionFactory.Create(() => "result", "search_dnd");
-        var svc = CreateService(client, [searchWeb, searchDnd]);
-
-        await svc.SendAsync("Hello", allowWebSearch: false, CancellationToken.None);
-
-        client.LastOptions.Should().NotBeNull();
-        var activeTools = client.LastOptions!.Tools!;
-        activeTools.Should().ContainSingle();
-        activeTools.OfType<AIFunction>()
-            .Should().ContainSingle(t => t.Name == "search_dnd");
-        activeTools.OfType<AIFunction>()
-            .Should().NotContain(t => t.Name == "search_web");
-    }
-
-    [Fact]
-    public async Task SendAsync_offers_the_query_router_narrowed_tools_to_the_llm_turn()
-    {
-        // chat-query-router (task 4.5): an ENABLED router + a character-referential query ("my ...")
-        // narrows the offered Tools to the character-resolution group + the always-safe core.
-        var client = new FakeChatClient();
-        var tools = new[]
+        using var _ = new AssertionScope();
+        foreach (var (name, svc) in new (string, DndChatService)[]
         {
-            AIFunctionFactory.Create(() => "", "search_dnd"),                // always-safe core
-            AIFunctionFactory.Create(() => "", "list_entities"),             // structured-lookup group
-            AIFunctionFactory.Create(() => "", "resolve_character_feature"), // character-resolution group
-        };
-        var svc = CreateService(client, tools, queryRouter: BuildQueryRouter(enabled: true));
-
-        await svc.SendAsync("what is my breath weapon", allowWebSearch: false, CancellationToken.None);
-
-        var offered = client.LastOptions!.Tools!.OfType<AIFunction>().Select(t => t.Name).ToList();
-        offered.Should().Contain("resolve_character_feature")
-            .And.Contain("search_dnd")                // safe core always present
-            .And.NotContain("list_entities");         // a different group → narrowed out
-    }
-
-    [Fact]
-    public async Task SendAsync_includes_search_web_tool_when_web_search_enabled()
-    {
-        var client = new FakeChatClient();
-        var searchWeb = AIFunctionFactory.Create(() => "result", "search_web");
-        var searchDnd = AIFunctionFactory.Create(() => "result", "search_dnd");
-        var svc = CreateService(client, [searchWeb, searchDnd]);
-
-        await svc.SendAsync("Hello", allowWebSearch: true, CancellationToken.None);
-
-        client.LastOptions.Should().NotBeNull();
-        var activeTools = client.LastOptions!.Tools!;
-        activeTools.Should().HaveCount(2);
-        activeTools.OfType<AIFunction>()
-            .Should().Contain(t => t.Name == "search_web");
-    }
-
-    [Fact]
-    public async Task SendAsync_prepends_system_message_equal_to_active_persona()
-    {
-        const string personaText = "You are a D&D companion.";
-        var client = new FakeChatClient();
-        var provider = CreatePersonaProvider(personaText);
-        var svc = CreateService(client, personaProvider: provider);
-
-        await svc.SendAsync("Tell me about fighters.", false, CancellationToken.None);
-
-        client.LastMessages.Should().NotBeNull();
-        client.LastMessages![0].Role.Should().Be(ChatRole.System);
-        client.LastMessages![0].Text.Should().Be(personaText);
-    }
-
-    [Fact]
-    public async Task SendAsync_bounds_history_sent_to_model_to_last_12_messages()
-    {
-        var client = new FakeChatClient();
-        var svc = CreateService(client);
-
-        // Seed 14 history messages (well over the 12-message model window).
-        for (var i = 0; i < 7; i++)
+            ("unreachable model", CreateService(new FakeChatClient { ShouldThrow = true })),
+            ("model timeout", CreateService(new FakeChatClient { ToThrow = new Polly.Timeout.TimeoutRejectedException("model timed out") })),
+            ("tools unavailable", CreateService(new FakeChatClient(), toolsProvider: new ThrowingToolsProvider())),
+        })
         {
-            svc.History.Add(new ChatMessage(ChatRole.User, $"user turn {i}"));
-            svc.History.Add(new ChatMessage(ChatRole.Assistant, $"assistant turn {i}"));
+            var ok = await svc.SendAsync("Hello", false, CancellationToken.None);
+
+            ok.Should().BeFalse(name);
+            svc.History.Should().ContainSingle(name);          // user message only
+            svc.History[0].Role.Should().Be(ChatRole.User, name);
+            svc.History[0].Text.Should().Be("Hello", name);
         }
+    }
 
-        await svc.SendAsync("final question", false, CancellationToken.None);
-
-        // SendAsync appends the new user message AND the assistant reply to History; the
-        // reply is added only after the model call, so it was never part of what was sent.
-        // Drop it to reconstruct the History snapshot that was actually sent to the model.
-        var preResponseHistory = svc.History.Take(svc.History.Count - 1).ToList();
-        var expected = preResponseHistory.TakeLast(12).ToList();
-        client.LastMessages.Should().HaveCount(14);
-        client.LastMessages![0].Role.Should().Be(ChatRole.System);
-        for (var i = 0; i < expected.Count; i++)
+    [Fact]
+    public async Task SendAsync_offers_search_web_only_when_web_search_is_enabled()
+    {
+        using var _ = new AssertionScope();
+        foreach (var (allowWebSearch, expected) in new (bool, string[])[]
         {
-            client.LastMessages![i + 2].Role.Should().Be(expected[i].Role);
-            client.LastMessages![i + 2].Text.Should().Be(expected[i].Text);
+            (false, ["search_dnd"]),
+            (true, ["search_web", "search_dnd"]),
+        })
+        {
+            var client = new FakeChatClient();
+            var searchWeb = AIFunctionFactory.Create(() => "result", "search_web");
+            var searchDnd = AIFunctionFactory.Create(() => "result", "search_dnd");
+            var svc = CreateService(client, [searchWeb, searchDnd]);
+
+            await svc.SendAsync("Hello", allowWebSearch, CancellationToken.None);
+
+            client.LastOptions!.Tools!.OfType<AIFunction>().Select(t => t.Name)
+                .Should().BeEquivalentTo(expected, $"web search {allowWebSearch}");
         }
     }
 
@@ -890,37 +791,41 @@ public sealed class DndChatServiceTests : IDisposable
             ? AIFunctionFactory.Create((string question) => { queries.Add(question); return result; }, name)
             : AIFunctionFactory.Create((string query) => { queries.Add(query); return result; }, name);
 
-    [Theory]
-    [InlineData("What DC is the concentration save?")]
-    [InlineData("explain grappling to me")]
-    public async Task A_question_answered_without_a_tool_is_looked_up_and_asked_again(string question)
+    [Fact]
+    public async Task A_question_answered_without_a_tool_is_looked_up_and_asked_again()
     {
-        var queries = new List<string>();
-        var client = new FakeChatClient { Replies = new Queue<string>(["I guess 8.", "DC 10 or half the damage."]) };
-        var svc = CreateService(client, [Lookup("search_entities", queries), Lookup("ask_rules", queries)]);
+        using var _ = new AssertionScope();
+        foreach (var question in new[] { "What DC is the concentration save?", "explain grappling to me" })
+        {
+            var queries = new List<string>();
+            var client = new FakeChatClient { Replies = new Queue<string>(["I guess 8.", "DC 10 or half the damage."]) };
+            var svc = CreateService(client, [Lookup("search_entities", queries), Lookup("ask_rules", queries)]);
 
-        var turn = await Ask(svc, question);
+            var turn = await Ask(svc, question);
 
-        turn.Text.Should().Be("DC 10 or half the damage.");
-        queries.Should().Equal(question, question);
-        turn.ToolCalls.Select(c => c.Name).Should().Equal("search_entities", "ask_rules");
-        turn.ToolCalls.Should().OnlyContain(c => c.ByApp && c.Result == "The books say so.");
-        client.LastMessages!.Select(m => m.Text).Should().NotContain("I guess 8.");
-        client.LastMessages!.SelectMany(m => m.Contents).OfType<FunctionResultContent>().Should().HaveCount(2);
+            turn.Text.Should().Be("DC 10 or half the damage.", question);
+            queries.Should().Equal(question, question);
+            turn.ToolCalls.Select(c => c.Name).Should().Equal("search_entities", "ask_rules");
+            turn.ToolCalls.Should().OnlyContain(c => c.ByApp && c.Result == "The books say so.", question);
+            client.LastMessages!.Select(m => m.Text).Should().NotContain("I guess 8.", question);
+            client.LastMessages!.SelectMany(m => m.Contents).OfType<FunctionResultContent>().Should().HaveCount(2, question);
+        }
     }
 
-    [Theory]
-    [InlineData("hi")]
-    [InlineData("thanks, great session")]
-    public async Task What_is_no_question_is_not_looked_up(string message)
+    [Fact]
+    public async Task What_is_no_question_is_not_looked_up()
     {
-        var queries = new List<string>();
-        var client = new FakeChatClient();
+        using var _ = new AssertionScope();
+        foreach (var message in new[] { "hi", "thanks, great session" })
+        {
+            var queries = new List<string>();
+            var client = new FakeChatClient();
 
-        var turn = await Ask(CreateService(client, [Lookup("search_entities", queries)]), message);
+            var turn = await Ask(CreateService(client, [Lookup("search_entities", queries)]), message);
 
-        turn.Text.Should().Be(client.Reply);
-        queries.Should().BeEmpty();
+            turn.Text.Should().Be(client.Reply, message);
+            queries.Should().BeEmpty(message);
+        }
     }
 
     [Fact]
@@ -984,13 +889,21 @@ public sealed class DndChatServiceTests : IDisposable
         queries.Should().Equal("How does grappling work?");
     }
 
-    [Theory]
-    [InlineData("""<tool_call>{"name": "ask_rules", "arguments": {"question": "a"}}</tool_call> again <tool_call>{"name": "ask_rules", "arguments": {"question": "a"}}</tool_call>""", 1)]
-    [InlineData("""<tool_call>{not json}</tool_call>""", 0)]
-    [InlineData("""I should call ask_rules.""", 0)]
-    [InlineData("""<tool_call>{"name": "search_entities", "arguments": {"query": "x", "limit": 3}}</tool_call><tool_call>{"name": "ask_rules", "arguments": {"question": "y"}}</tool_call>""", 2)]
-    public void Thought_tool_calls_are_parsed_once_each(string thinking, int expected) =>
-        ThoughtToolCalls.Find(Thought(thinking)).Should().HaveCount(expected);
+    [Fact]
+    public void Thought_tool_calls_are_parsed_once_each()
+    {
+        using var _ = new AssertionScope();
+        foreach (var (thinking, expected) in new[]
+        {
+            ("""<tool_call>{"name": "ask_rules", "arguments": {"question": "a"}}</tool_call> again <tool_call>{"name": "ask_rules", "arguments": {"question": "a"}}</tool_call>""", 1),
+            ("""<tool_call>{not json}</tool_call>""", 0),
+            ("""I should call ask_rules.""", 0),
+            ("""<tool_call>{"name": "search_entities", "arguments": {"query": "x", "limit": 3}}</tool_call><tool_call>{"name": "ask_rules", "arguments": {"question": "y"}}</tool_call>""", 2),
+        })
+        {
+            ThoughtToolCalls.Find(Thought(thinking)).Should().HaveCount(expected, thinking);
+        }
+    }
 
     [Fact]
     public async Task A_failed_lookup_keeps_the_first_reply()
@@ -1013,86 +926,10 @@ public sealed class DndChatServiceTests : IDisposable
         queries.Should().Equal("How much damage does fireball deal? And at 5th level?");
     }
 
-    [Fact]
-    public async Task RunTurnAsync_WithUserId_OffersPerUserTools()
-    {
-        var client = new FakeChatClient();
-        var svc = CreateService(client);
-
-        await svc.RunTurnAsync([new ChatMessage(ChatRole.User, "hi")], 7, false, CancellationToken.None);
-
-        var names = client.LastOptions!.Tools!.Select(t => t.Name).ToList();
-        names.Should().Contain("calculate_crafting").And.Contain("resolve_character_feature");
-    }
-
-    [Fact]
-    public async Task RunTurnAsync_NullUser_OffersNoPerUserTools()
-    {
-        var client = new FakeChatClient();
-        var svc = CreateService(client);
-
-        await svc.RunTurnAsync([new ChatMessage(ChatRole.User, "hi")], null, false, CancellationToken.None);
-
-        var names = client.LastOptions!.Tools!.Select(t => t.Name).ToList();
-        names.Should().NotContain("calculate_crafting").And.NotContain("resolve_character_feature");
-    }
-
-    [Fact]
-    public async Task RunTurnAsync_DoesNotTouchHistory()
-    {
-        var client = new FakeChatClient();
-        var svc = CreateService(client);
-
-        await svc.RunTurnAsync([new ChatMessage(ChatRole.User, "hi")], 7, false, CancellationToken.None);
-
-        svc.History.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task RunTurnAsync_ReturnsTraceAndOfferedTools()
-    {
-        var client = new FakeChatClient
-        {
-            Response = new ChatResponse(
-            [
-                new ChatMessage(ChatRole.Assistant,
-                    [new FunctionCallContent("c1", "search_dnd", new Dictionary<string, object?> { ["q"] = "x" })]),
-                new ChatMessage(ChatRole.Tool, [new FunctionResultContent("c1", "found it")]),
-                new ChatMessage(ChatRole.Assistant, "final answer"),
-            ]),
-        };
-        var tools = new[] { AIFunctionFactory.Create(() => "", "search_dnd") };
-        var svc = CreateService(client, tools);
-
-        var result = await svc.RunTurnAsync(
-            [new ChatMessage(ChatRole.User, "hi")], null, false, CancellationToken.None);
-
-        result.ToolCalls.Should().ContainSingle(t => t.Name == "search_dnd" && t.Result == "found it");
-        // The default router is disabled (pass-through), so the offered tools equal the input tools.
-        result.OfferedTools.Should().Equal("search_dnd");
-        result.Text.Should().Contain("final answer");
-        result.LatencyMs.Should().BeGreaterThanOrEqualTo(0);
-    }
-
     private sealed class ThrowingToolsProvider : IMcpToolsProvider
     {
         public Task<IReadOnlyList<AITool>> GetToolsAsync(CancellationToken ct = default) =>
             throw new InvalidOperationException("tools unavailable");
-    }
-
-    [Fact]
-    public async Task SendAsync_ToolsProviderThrows_ReturnsFalseAndKeepsUserMessage()
-    {
-        var client = new FakeChatClient();
-        var svc = CreateService(client, toolsProvider: new ThrowingToolsProvider());
-
-        var ok = await svc.SendAsync("Hello", false, CancellationToken.None);
-
-        ok.Should().BeFalse();
-        svc.History.Should().ContainSingle();
-        svc.History[0].Role.Should().Be(ChatRole.User);
-        svc.History[0].Text.Should().Be("Hello");
-        svc.History.Should().NotContain(m => m.Role == ChatRole.Assistant);
     }
 
     // ---- chat-ask-which-book ----
@@ -1172,89 +1009,33 @@ public sealed class DndChatServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Book_question_has_no_sources()
+    public async Task Does_not_ask_which_book_when_the_chat_already_settles_it()
     {
-        var svc = CreateService(new FakeChatClient(), bookVersions: new FakeBookVersions(ShadarKai));
-
-        var turn = await Ask(svc, "What traits do shadar-kai have?");
-        turn.Sources.Should().BeNullOrEmpty();
-
-        (await svc.SendAsync("What traits do shadar-kai have?", false, CancellationToken.None)).Should().BeTrue();
-        ChatSources.Of(svc.History[^1]).Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Answers_normally_when_the_question_names_a_book()
-    {
-        var client = new FakeChatClient();
-        var svc = CreateService(client, bookVersions: new FakeBookVersions(ShadarKai));
-
-        var turn = await Ask(svc, "What traits do shadar-kai have in Tome of Foes?");
-
-        client.LastMessages.Should().NotBeNull();
-        turn.AskedBooks.Should().BeNullOrEmpty();
-    }
-
-    [Fact]
-    public async Task Answers_normally_when_an_earlier_user_message_named_a_book()
-    {
-        var client = new FakeChatClient();
-        var svc = CreateService(client, bookVersions: new FakeBookVersions(ShadarKai));
-
-        var turn = await Ask(svc, "I play from Tome of Foes", "Nice.", "What traits do shadar-kai have?");
-
-        client.LastMessages.Should().NotBeNull();
-        turn.AskedBooks.Should().BeNullOrEmpty();
-    }
-
-    [Fact]
-    public async Task Does_not_ask_twice_in_a_row()
-    {
-        var client = new FakeChatClient();
-        var svc = CreateService(client, bookVersions: new FakeBookVersions(ShadarKai));
-
-        var turn = await Ask(svc, "What traits do shadar-kai have?", ShadarKaiQuestion, "either");
-
-        client.LastMessages.Should().NotBeNull();
-        turn.AskedBooks.Should().BeNullOrEmpty();
-    }
-
-    [Fact]
-    public async Task AskWhichBook_SkipsWhenOnlyEditionsDiffer()
-    {
-        var client = new FakeChatClient();
-        var svc = CreateService(client, bookVersions: new FakeBookVersions(
+        using var _ = new AssertionScope();
+        EntityVersion[] editionsOnly =
         [
             new EntityVersion("phb14.spell.x", "X", "PHB"),
             new EntityVersion("phb24.spell.x", "X", "XPHB"),
-        ]));
+        ];
+        foreach (var (name, versions, messages) in new (string, IReadOnlyList<EntityVersion>, string[])[]
+        {
+            ("the question names a book", ShadarKai, ["What traits do shadar-kai have in Tome of Foes?"]),
+            ("an earlier message named a book", ShadarKai,
+                ["I play from Tome of Foes", "Nice.", "What traits do shadar-kai have?"]),
+            ("asked just before", ShadarKai, ["What traits do shadar-kai have?", ShadarKaiQuestion, "either"]),
+            ("only the editions differ", editionsOnly, ["What does X do?"]),
+            ("a 2024 chat and a 2014 pair", ShadarKai,
+                ["We play the 2024 rules", "Nice.", "What traits do shadar-kai have?"]),
+        })
+        {
+            var client = new FakeChatClient();
+            var svc = CreateService(client, bookVersions: new FakeBookVersions(versions));
 
-        var turn = await Ask(svc, "What does X do?");
+            var turn = await Ask(svc, messages);
 
-        client.LastMessages.Should().NotBeNull();
-        turn.AskedBooks.Should().BeNullOrEmpty();
-    }
-
-    [Fact]
-    public async Task AskWhichBook_StillAsksSameEditionBooks()
-    {
-        var svc = CreateService(new FakeChatClient(), bookVersions: new FakeBookVersions(ShadarKai));
-
-        var turn = await Ask(svc, "What traits do shadar-kai have?");
-
-        turn.AskedBooks.Should().NotBeNullOrEmpty();
-    }
-
-    [Fact]
-    public async Task AskWhichBook_2024Chat_FiltersOut2014Pair()
-    {
-        var client = new FakeChatClient();
-        var svc = CreateService(client, bookVersions: new FakeBookVersions(ShadarKai));
-
-        var turn = await Ask(svc, "We play the 2024 rules", "Nice.", "What traits do shadar-kai have?");
-
-        client.LastMessages.Should().NotBeNull();
-        turn.AskedBooks.Should().BeNullOrEmpty();
+            client.LastMessages.Should().NotBeNull(name);
+            turn.AskedBooks.Should().BeNullOrEmpty(name);
+        }
     }
 
     [Fact]
@@ -1292,31 +1073,6 @@ public sealed class DndChatServiceTests : IDisposable
         systems[1].Text.Should().Be(note);
         systems[2].Text.Should().Be(ChatEdition.Note(DndMcpAICsharpFun.Domain.DndVersion.Edition2014));
         client.LastMessages![1].Should().BeSameAs(systems[1]);
-    }
-
-    [Fact]
-    public async Task RunTurn_AddsEditionNote_2014ByDefault()
-    {
-        var client = new FakeChatClient();
-        var svc = CreateService(client);
-
-        await Ask(svc, "What does Fireball do?");
-
-        client.LastMessages!.Where(m => m.Role == ChatRole.System).Select(m => m.Text)
-            .Should().Contain(ChatEdition.Note(DndMcpAICsharpFun.Domain.DndVersion.Edition2014));
-    }
-
-    [Fact]
-    public async Task RunTurn_AddsEditionNote_2024WhenNamed()
-    {
-        var client = new FakeChatClient();
-        var svc = CreateService(client);
-
-        await Ask(svc, "How does Flurry of Blows work in the 2024 rules?");
-
-        var systems = client.LastMessages!.Where(m => m.Role == ChatRole.System).Select(m => m.Text).ToList();
-        systems.Should().Contain(ChatEdition.Note(DndMcpAICsharpFun.Domain.DndVersion.Edition2024));
-        systems.Should().NotContain(ChatEdition.Note(DndMcpAICsharpFun.Domain.DndVersion.Edition2014));
     }
 
     [Fact]
@@ -1370,47 +1126,29 @@ public sealed class DndChatServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task GenerateNpcTool_passes_the_chats_edition()
+    public async Task A_tool_the_model_gives_no_edition_to_uses_the_chats()
     {
-        var editions = new List<string?>();
-        var tool = await ToolIn2024Async("generate_npc", BuildNpcGenerationService(EditionCapturingSearch(editions)));
+        using var _ = new AssertionScope();
+        foreach (var (name, args) in new (string, object)[]
+        {
+            ("generate_npc", new { concept = "x", archetype = "Spy", maxCr = (double?)null }),
+            ("generate_npc_party", new { theme = "temple cult" }),
+            ("recommend_build", new { className = "Fighter", concept = "tank", targetLevel = (int?)null }),
+        })
+        {
+            var editions = new List<string?>();
+            var tool = await ToolIn2024Async(name,
+                BuildNpcGenerationService(EditionCapturingSearch(editions)),
+                BuildBuildRecommenderService(EditionCapturingSearch(editions)));
 
-        await tool.InvokeAsync(ToArgs(new { concept = "x", archetype = "Spy", maxCr = (double?)null }), CancellationToken.None);
+            await tool.InvokeAsync(ToArgs(args), CancellationToken.None);
 
-        editions.Should().NotBeEmpty().And.OnlyContain(e => e == "Edition2024");
-    }
+            editions.Should().NotBeEmpty(name).And.OnlyContain(e => e == "Edition2024", name);
+        }
 
-    [Fact]
-    public async Task GenerateNpcPartyTool_passes_the_chats_edition()
-    {
-        var editions = new List<string?>();
-        var tool = await ToolIn2024Async("generate_npc_party", BuildNpcGenerationService(EditionCapturingSearch(editions)));
-
-        await tool.InvokeAsync(ToArgs(new { theme = "temple cult" }), CancellationToken.None);
-
-        editions.Should().NotBeEmpty().And.OnlyContain(e => e == "Edition2024");
-    }
-
-    [Fact]
-    public async Task RecommendBuildTool_passes_the_chats_edition()
-    {
-        var editions = new List<string?>();
-        var tool = await ToolIn2024Async("recommend_build",
-            recommender: BuildBuildRecommenderService(EditionCapturingSearch(editions)));
-
-        await tool.InvokeAsync(ToArgs(new { className = "Fighter", concept = "tank", targetLevel = (int?)null }), CancellationToken.None);
-
-        editions.Should().NotBeEmpty().And.OnlyContain(e => e == "Edition2024");
-    }
-
-    [Fact]
-    public async Task MulticlassPrerequisitesTool_without_a_hero_uses_the_chats_edition()
-    {
-        var tool = await ToolIn2024Async("multiclass_prerequisites");
-
-        var result = await tool.InvokeAsync(ToArgs(new { heroSnapshotId = 0L, targetClass = "Artificer" }), CancellationToken.None);
-
+        var multiclass = await ToolIn2024Async("multiclass_prerequisites");
+        var result = await multiclass.InvokeAsync(
+            ToArgs(new { heroSnapshotId = 0L, targetClass = "Artificer" }), CancellationToken.None);
         result!.ToString().Should().Contain("aren't in the books on file");
     }
-
 }

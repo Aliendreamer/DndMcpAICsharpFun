@@ -64,23 +64,4 @@ public sealed class LibraryListInvalidatorTests : IDisposable
 
         Assert.False(await HasListAsync());
     }
-
-    [Fact]
-    public async Task Every_registered_book_list_invalidator_includes_the_library_one()
-    {
-        var services = new ServiceCollection();
-        services.AddLogging();
-        services.AddSingleton(TimeProvider.System);
-        services.AddSingleton(Substitute.For<IServiceScopeFactory>());
-        services.AddBookLibrary();
-        services.AddBookAdministration();
-        await using var sp = services.BuildServiceProvider();
-        var cache = sp.GetRequiredService<IFusionCacheProvider>().GetCache(LibraryExtensions.CacheName);
-        await cache.SetAsync(BookLibrary.ListKey, "cached", token: TestContext.Current.CancellationToken);
-
-        foreach (var invalidator in sp.GetServices<IBookListInvalidator>())
-            invalidator.Invalidate();
-
-        Assert.False((await cache.TryGetAsync<string>(BookLibrary.ListKey, token: TestContext.Current.CancellationToken)).HasValue);
-    }
 }

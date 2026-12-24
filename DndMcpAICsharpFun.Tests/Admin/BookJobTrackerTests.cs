@@ -57,7 +57,27 @@ public sealed class BookJobTrackerTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Outcome_of_another_action_does_not_release_the_held_job()
+    public async Task A_books_job_is_held_once_and_its_outcome_is_saved()
+    {
+        await Changed_fires_on_start_report_and_end();
+        await Outcome_of_another_action_does_not_release_the_held_job();
+        await Complete_persists_last_action_and_clears_running();
+        await Complete_without_a_held_job_still_persists_when_the_action_is_given();
+        await Fail_persists_error();
+        // uses the ids 1 and 2 and leaves them held, on an empty tracker
+        await pg.ResetAsync();
+        Second_start_for_same_book_is_refused();
+    }
+
+    [Fact]
+    public async Task The_worker_records_a_thrown_swallowed_or_cancelled_job_as_failed()
+    {
+        await Worker_failure_reports_fail();
+        await Worker_swallowed_failure_recorded_by_orchestrator_reports_fail();
+        await Worker_shutdown_cancellation_records_cancelled_outcome();
+    }
+
+    private async Task Outcome_of_another_action_does_not_release_the_held_job()
     {
         var id = await NewBookAsync();
         _jobs.TryStart(id, BookAction.IngestText).Should().BeTrue();
@@ -72,8 +92,7 @@ public sealed class BookJobTrackerTests(PostgresFixture pg) : IAsyncLifetime
         _jobs.Snapshot().Should().NotContainKey(id);
     }
 
-    [Fact]
-    public void Second_start_for_same_book_is_refused()
+    private void Second_start_for_same_book_is_refused()
     {
         _jobs.TryStart(1, BookAction.IngestText).Should().BeTrue();
         _jobs.TryStart(1, BookAction.ExtractEntities).Should().BeFalse();
@@ -81,8 +100,7 @@ public sealed class BookJobTrackerTests(PostgresFixture pg) : IAsyncLifetime
         _jobs.Snapshot()[1].Action.Should().Be(BookAction.IngestText);
     }
 
-    [Fact]
-    public async Task Complete_persists_last_action_and_clears_running()
+    private async Task Complete_persists_last_action_and_clears_running()
     {
         var id = await NewBookAsync();
         _jobs.TryStart(id, BookAction.FillFields);
@@ -100,8 +118,7 @@ public sealed class BookJobTrackerTests(PostgresFixture pg) : IAsyncLifetime
         row.LastActionAt.Should().Be(_clock.GetUtcNow().UtcDateTime);
     }
 
-    [Fact]
-    public async Task Complete_without_a_held_job_still_persists_when_the_action_is_given()
+    private async Task Complete_without_a_held_job_still_persists_when_the_action_is_given()
     {
         var id = await NewBookAsync();
         await _jobs.CompleteAsync(id, BookAction.IngestText, "done", TestContext.Current.CancellationToken);
@@ -109,8 +126,7 @@ public sealed class BookJobTrackerTests(PostgresFixture pg) : IAsyncLifetime
         (await LoadAsync(id)).LastAction.Should().Be(BookAction.IngestText);
     }
 
-    [Fact]
-    public async Task Fail_persists_error()
+    private async Task Fail_persists_error()
     {
         var id = await NewBookAsync();
         _jobs.TryStart(id, BookAction.ApplyOverrides);
@@ -124,8 +140,7 @@ public sealed class BookJobTrackerTests(PostgresFixture pg) : IAsyncLifetime
         row.LastActionMessage.Should().Be("bad overrides");
     }
 
-    [Fact]
-    public async Task Worker_failure_reports_fail()
+    private async Task Worker_failure_reports_fail()
     {
         var id = await NewBookAsync();
         var orchestrator = Substitute.For<IBlockIngestionOrchestrator>();
@@ -158,8 +173,7 @@ public sealed class BookJobTrackerTests(PostgresFixture pg) : IAsyncLifetime
         row.LastActionMessage.Should().Be("parse exploded");
     }
 
-    [Fact]
-    public async Task Worker_swallowed_failure_recorded_by_orchestrator_reports_fail()
+    private async Task Worker_swallowed_failure_recorded_by_orchestrator_reports_fail()
     {
         var id = await NewBookAsync();
         var orchestrator = Substitute.For<IBlockIngestionOrchestrator>();
@@ -191,8 +205,7 @@ public sealed class BookJobTrackerTests(PostgresFixture pg) : IAsyncLifetime
         row.LastActionMessage.Should().Be("No ingestable content");
     }
 
-    [Fact]
-    public async Task Worker_shutdown_cancellation_records_cancelled_outcome()
+    private async Task Worker_shutdown_cancellation_records_cancelled_outcome()
     {
         var id = await NewBookAsync();
         var started = new TaskCompletionSource();
@@ -236,8 +249,7 @@ public sealed class BookJobTrackerTests(PostgresFixture pg) : IAsyncLifetime
     private BookJobTracker NewTracker(ServiceProvider sp) =>
         new(sp.GetRequiredService<IServiceScopeFactory>(), _clock, NullLogger<BookJobTracker>.Instance);
 
-    [Fact]
-    public async Task Changed_fires_on_start_report_and_end()
+    private async Task Changed_fires_on_start_report_and_end()
     {
         var id = await NewBookAsync();
         var fired = 0;

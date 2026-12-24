@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Chat;
@@ -21,14 +22,7 @@ public sealed class ChatCardsTests
         ChatCards.Pick(answer, [call], edition);
 
     [Fact]
-    public void Named_monster_only()
-    {
-        var call = Call(Entry("g", "Goblin"), Entry("h", "Hobgoblin"));
-        Pick("The Goblin hides.", call).Should().Equal("g");
-    }
-
-    [Fact]
-    public void Nothing_named_or_looked_up_gives_none()
+    public void Nothing_named_other_types_and_broken_results_give_none()
     {
         var call = Call(Entry("g", "Goblin"));
         Pick("A dragon sleeps.", call).Should().BeEmpty();
@@ -36,31 +30,40 @@ public sealed class ChatCardsTests
         ChatCards.Pick("The Goblin hides.", [], DndVersion.Edition2014).Should().BeEmpty();
         Pick("The Goblin hides.", new ToolCallTrace("x", "{}", Call(Entry("g", "Goblin")).Result, "boom")).Should().BeEmpty();
         Pick("The Goblin hides.", new ToolCallTrace("x", "{}", "No results found.", null)).Should().BeEmpty();
-    }
 
-    [Fact]
-    public void Other_types_give_none()
-    {
         Pick("The Fighter and Goblin Lore.", Call(
             Entry("c", "Fighter", "Class"), Entry("l", "Goblin Lore", "Lore"))).Should().BeEmpty();
         Pick("The Goblin.", Call("""{"id":"g","name":"Goblin","sourceBook":"MM"}""")).Should().BeEmpty();
         Pick("The Goblin.", Call("""{"name":"Goblin","type":"Monster","sourceBook":"MM"}""")).Should().BeEmpty();
+
+        Pick("The Goblin.", new ToolCallTrace("x", "{}", "{", null)).Should().BeEmpty();
+        Pick("The Goblin.", new ToolCallTrace("x", "{}", "[1,", null)).Should().BeEmpty();
+        Pick("The Goblin.", new ToolCallTrace("x", "{}", "[1,2,\"Goblin\"]", null)).Should().BeEmpty();
     }
 
     [Fact]
-    public void One_word_name_needs_a_capital()
+    public void A_name_is_a_whole_word_with_its_marks_and_accents()
     {
-        var call = Call(Entry("l", "Light", "Spell", "PHB"));
-        Pick("a bright light", call).Should().BeEmpty();
-        Pick("Cast Light.", call).Should().Equal("l");
-        Pick("Cast **Light**.", call).Should().Equal("l");
-    }
-
-    [Fact]
-    public void Part_of_a_word_is_not_a_name()
-    {
-        var call = Call(Entry("g", "Goblin"));
-        Pick("Goblins and a Hobgoblin attack.", call).Should().BeEmpty();
+        using var _ = new AssertionScope();
+        foreach (var (answer, call, expected) in new (string, ToolCallTrace, string[])[]
+        {
+            ("a bright light", Call(Entry("l", "Light", "Spell", "PHB")), []),       // one-word name needs a capital
+            ("Cast Light.", Call(Entry("l", "Light", "Spell", "PHB")), ["l"]),
+            ("Cast **Light**.", Call(Entry("l", "Light", "Spell", "PHB")), ["l"]),
+            ("Goblins and a Hobgoblin attack.", Call(Entry("g", "Goblin")), []),     // part of a word
+            ("Cast _Light_ now.", Call(Entry("l", "Light", "Spell", "PHB")), ["l"]),
+            ("A __Goblin__ hides.", Call(Entry("g", "Goblin")), ["g"]),
+            ("A Will-o'-Wisp drifts.", Call(Entry("w", "Will-o'-Wisp")), ["w"]),
+            ("Take the +1 Longsword.", Call(Entry("s", "+1 Longsword", "MagicItem", "DMG")), ["s"]),
+            ("The Pégase flies.", Call(Entry("p", "Pégase")), ["p"]),
+            // decomposed e + combining accent in the answer, precomposed in the entry
+            ("The Pe\u0301gase flies.", Call(Entry("p", "Pégase")), ["p"]),
+            ("Use Melf's Acid Arrow.", Call(Entry("a", "Melf’s Acid Arrow", "Spell", "PHB")), ["a"]),
+            ("Use Melf’s Acid Arrow.", Call(Entry("a", "Melf's Acid Arrow", "Spell", "PHB")), ["a"]),
+        })
+        {
+            Pick(answer, call).Should().Equal(expected, answer);
+        }
     }
 
     [Fact]
@@ -79,12 +82,32 @@ public sealed class ChatCardsTests
     }
 
     [Fact]
-    public void Chats_edition_wins_for_one_name()
+    public void Entries_that_share_a_name_are_settled_by_edition_and_kind()
     {
-        var call = Call(Entry("old", "Goblin", edition: "2014"), Entry("new", "Goblin", book: "MM24", edition: "2024"));
-        Pick("The Goblin.", call, DndVersion.Edition2024).Should().Equal("new");
-        Pick("The Goblin.", call, DndVersion.Edition2014).Should().Equal("old");
-        Pick("The Goblin.", Call(Entry("new", "Goblin", book: "MM24", edition: "2024")), DndVersion.Edition2014).Should().Equal("new");
+        using var _ = new AssertionScope();
+        var goblins = Call(Entry("old", "Goblin", edition: "2014"), Entry("new", "Goblin", book: "MM24", edition: "2024"));
+        var acolyte = Call(Entry("bg", "Acolyte", "Background", "XPHB", "2024"), Entry("m", "Acolyte", "Monster", "MM", "2014"));
+        foreach (var (name, answer, call, edition, expected) in new (string, string, ToolCallTrace, DndVersion, string[])[]
+        {
+            ("the chat's edition wins (2024)", "The Goblin.", goblins, DndVersion.Edition2024, ["new"]),
+            ("the chat's edition wins (2014)", "The Goblin.", goblins, DndVersion.Edition2014, ["old"]),
+            ("the only edition looked up", "The Goblin.", Call(Entry("new", "Goblin", book: "MM24", edition: "2024")),
+                DndVersion.Edition2014, ["new"]),
+            ("same-named lore first does not hide the card", "The Beholder floats.",
+                Call(Entry("lore", "Beholder", "Lore"), Entry("m", "Beholder")), DndVersion.Edition2014, ["m"]),
+            ("longer-named lore shadows a shorter card", "Read the Goblin Lore.",
+                Call(Entry("lore", "Goblin Lore", "Lore"), Entry("g", "Goblin")), DndVersion.Edition2014, []),
+            ("another thing in the chat's edition", "The Acolyte prays.", acolyte, DndVersion.Edition2024, []),
+            ("another thing in the other edition", "The Acolyte prays.", acolyte, DndVersion.Edition2014, ["m"]),
+            ("another thing first in the same edition", "The Champion fights.",
+                Call(Entry("sc", "Champion", "Subclass", "PHB"), Entry("m", "Champion", "Monster", "MM")),
+                DndVersion.Edition2014, []),
+            ("a same-named rule does not hide the item", "Throw the Net.",
+                Call(Entry("r", "Net", "Rule", "PHB"), Entry("i", "Net", "Item", "PHB")), DndVersion.Edition2014, ["i"]),
+        })
+        {
+            Pick(answer, call, edition).Should().Equal(expected, name);
+        }
     }
 
     [Fact]
@@ -110,83 +133,11 @@ public sealed class ChatCardsTests
     }
 
     [Fact]
-    public void Underscore_emphasis_marks_are_not_word_characters()
-    {
-        Pick("Cast _Light_ now.", Call(Entry("l", "Light", "Spell", "PHB"))).Should().Equal("l");
-        Pick("A __Goblin__ hides.", Call(Entry("g", "Goblin"))).Should().Equal("g");
-    }
-
-    [Fact]
-    public void Broken_or_odd_json_gives_none()
-    {
-        Pick("The Goblin.", new ToolCallTrace("x", "{}", "{", null)).Should().BeEmpty();
-        Pick("The Goblin.", new ToolCallTrace("x", "{}", "[1,", null)).Should().BeEmpty();
-        Pick("The Goblin.", new ToolCallTrace("x", "{}", "[1,2,\"Goblin\"]", null)).Should().BeEmpty();
-    }
-
-    [Fact]
-    public void Hyphen_digit_and_accent_names_match()
-    {
-        Pick("A Will-o'-Wisp drifts.", Call(Entry("w", "Will-o'-Wisp"))).Should().Equal("w");
-        Pick("Take the +1 Longsword.", Call(Entry("s", "+1 Longsword", "MagicItem", "DMG"))).Should().Equal("s");
-        Pick("The Pégase flies.", Call(Entry("p", "Pégase"))).Should().Equal("p");
-        // decomposed e + combining accent in the answer, precomposed in the entry
-        Pick("The Pégase flies.", Call(Entry("p", "Pégase"))).Should().Equal("p");
-    }
-
-    [Fact]
-    public void Straight_and_curly_apostrophes_match_both_ways()
-    {
-        Pick("Use Melf's Acid Arrow.", Call(Entry("a", "Melf’s Acid Arrow", "Spell", "PHB"))).Should().Equal("a");
-        Pick("Use Melf’s Acid Arrow.", Call(Entry("a", "Melf's Acid Arrow", "Spell", "PHB"))).Should().Equal("a");
-    }
-
-[Fact]
-    public void Same_named_other_thing_in_the_chats_edition_gives_no_card()
-    {
-        var call = Call(Entry("bg", "Acolyte", "Background", "XPHB", "2024"), Entry("m", "Acolyte", "Monster", "MM", "2014"));
-        Pick("The Acolyte prays.", call, DndVersion.Edition2024).Should().BeEmpty();
-        Pick("The Acolyte prays.", call, DndVersion.Edition2014).Should().Equal("m");
-    }
-
-    [Fact]
-    public void Same_named_other_thing_first_in_the_same_edition_gives_no_card()
-    {
-        var call = Call(Entry("sc", "Champion", "Subclass", "PHB"), Entry("m", "Champion", "Monster", "MM"));
-        Pick("The Champion fights.", call).Should().BeEmpty();
-    }
-
-    [Fact]
-    public void Same_named_rule_does_not_hide_the_item()
-    {
-        var call = Call(Entry("r", "Net", "Rule", "PHB"), Entry("i", "Net", "Item", "PHB"));
-        Pick("Throw the Net.", call).Should().Equal("i");
-    }
-
-    [Fact]
     public void A_lone_surrogate_in_one_tool_result_skips_only_that_call()
     {
         var bad = new ToolCallTrace("x", "{}", """[{"id":"b","name":"Bad\ud800","type":"Monster","sourceBook":"MM"}]""", null);
         var good = Call(Entry("g", "Goblin"));
         ChatCards.Pick("The Goblin hides.", [bad, good], DndVersion.Edition2014).Should().Equal("g");
-    }
-
-    private static ToolCallTrace EncounterCall(params DndMcpAICsharpFun.Features.Encounters.MonsterCount[] groups)
-    {
-        var view = new DndMcpAICsharpFun.Features.Encounters.BuiltEncounterView(
-            DndMcpAICsharpFun.Features.Encounters.Difficulty.Medium, 200, 400, true, null, [3, 3, 3], groups);
-        return new ToolCallTrace("build_encounter", "{}",
-            System.Text.Json.JsonSerializer.Serialize(view, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)), null);
-    }
-
-    [Fact]
-    public void Encounter_monsters_get_cards()
-    {
-        var call = EncounterCall(
-            new(new("mm14.monster.goblin", "Goblin", 0.25, 50), 4),
-            new(new("mm14.monster.hobgoblin", "Hobgoblin", 0.5, 100), 1));
-        Pick("Four Goblin scouts follow a Hobgoblin captain.", call)
-            .Should().Equal("mm14.monster.goblin", "mm14.monster.hobgoblin");
     }
 
     [Fact]

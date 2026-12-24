@@ -17,24 +17,22 @@ public sealed class MagicItemStatLineNameTests
     // ---- Strip: a real name with a TRAILING stat line is repaired --------------------------
 
     [Fact]
-    public void Strip_amulet_with_trailing_statline_removes_suffix() =>
-        MagicItemStatLineName.Strip("AMULET OF THE DRUNKARD Wondrous item, uncommon")
-            .Should().Be("AMULET OF THE DRUNKARD");
-
-    [Fact]
-    public void Strip_weapon_statline_with_subtype_and_attunement_removes_suffix() =>
-        MagicItemStatLineName.Strip("Sun Blade Weapon (longsword), rare (requires attunement)")
-            .Should().Be("Sun Blade");
-
-    [Fact]
-    public void Strip_armor_statline_removes_suffix() =>
-        MagicItemStatLineName.Strip("Elven Chain Armor (chain shirt), rare")
-            .Should().Be("Elven Chain");
+    public void Strip_removes_a_trailing_statline()
+    {
+        using var _ = new AssertionScope();
+        foreach (var (name, expected) in new (string, string)[]
+        {
+            ("AMULET OF THE DRUNKARD Wondrous item, uncommon", "AMULET OF THE DRUNKARD"),
+            ("Sun Blade Weapon (longsword), rare (requires attunement)", "Sun Blade"),
+            ("Elven Chain Armor (chain shirt), rare", "Elven Chain"),
+        })
+            MagicItemStatLineName.Strip(name).Should().Be(expected, "{0}", name);
+    }
 
     // ---- Strip: the whole input IS the stat line -> unchanged (so the name gate rejects it) --
 
     [Fact]
-    public void Strip_whole_input_is_statline_returns_unchanged()
+    public void Strip_leaves_a_bare_statline_and_a_clean_name_unchanged()
     {
         using var _ = new AssertionScope();
         foreach (var name in new[]
@@ -46,14 +44,8 @@ public sealed class MagicItemStatLineNameTests
             "Ring, rare (requires attunement)",
         })
             MagicItemStatLineName.Strip(name).Should().Be(name);
-    }
 
-    // ---- Strip: names with no stat line are untouched ---------------------------------------
-
-    [Fact]
-    public void Strip_clean_name_returns_unchanged()
-    {
-        using var _ = new AssertionScope();
+        // names with no stat line are untouched
         foreach (var name in new[]
         {
             "Moorbounder",
@@ -68,7 +60,7 @@ public sealed class MagicItemStatLineNameTests
     // ---- IsWholeStatLine: drives the name-gate reject ---------------------------------------
 
     [Fact]
-    public void IsWholeStatLine_true_for_observed_junk_names()
+    public void IsWholeStatLine_is_true_only_for_a_bare_statline()
     {
         using var _ = new AssertionScope();
         foreach (var name in new[]
@@ -87,12 +79,7 @@ public sealed class MagicItemStatLineNameTests
             "Ring, rare (requires attunement)",
         })
             MagicItemStatLineName.IsWholeStatLine(name).Should().BeTrue("{0}", name);
-    }
 
-    [Fact]
-    public void IsWholeStatLine_false_for_real_entity_names()
-    {
-        using var _ = new AssertionScope();
         foreach (var name in new[]
         {
             "Ring of Spell Storing",
@@ -109,11 +96,8 @@ public sealed class MagicItemStatLineNameTests
             "Staff of the Woodlands, very rare",
         })
             MagicItemStatLineName.IsWholeStatLine(name).Should().BeFalse("{0}", name);
-    }
 
-    [Theory]
-    [InlineData("")]
-    [InlineData("   ")]
-    public void IsWholeStatLine_false_for_blank(string name) =>
-        MagicItemStatLineName.IsWholeStatLine(name).Should().BeFalse();
+        foreach (var name in new[] { "", "   " })
+            MagicItemStatLineName.IsWholeStatLine(name).Should().BeFalse("'{0}' is blank", name);
+    }
 }

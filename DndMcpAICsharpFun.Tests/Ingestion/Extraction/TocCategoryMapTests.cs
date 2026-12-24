@@ -6,75 +6,45 @@ namespace DndMcpAICsharpFun.Tests.Ingestion.Extraction;
 public class TocCategoryMapTests
 {
     [Fact]
-    public void GetCategory_ReturnsNull_WhenPageBeforeFirstEntry()
+    public void A_page_belongs_to_the_section_that_covers_it()
     {
-        var map = new TocCategoryMap([new TocSectionEntry("Spells", ContentCategory.Spell, 10, 50)]);
-        Assert.Null(map.GetCategory(5));
-    }
+        Assert.Null(new TocCategoryMap([new TocSectionEntry("Spells", ContentCategory.Spell, 10, 50)]).GetCategory(5));
 
-    [Fact]
-    public void GetCategory_ReturnsCategory_WhenPageWithinRange()
-    {
-        var entries = new[]
-        {
+        var map = new TocCategoryMap(
+        [
             new TocSectionEntry("Rules", ContentCategory.Rule, 10, 44),
             new TocSectionEntry("Classes", ContentCategory.Class, 45, 199),
             new TocSectionEntry("Spells", ContentCategory.Spell, 200, 280)
-        };
-        var map = new TocCategoryMap(entries);
+        ]);
         Assert.Equal(ContentCategory.Class, map.GetCategory(100));
         Assert.Equal(ContentCategory.Spell, map.GetCategory(250));
         Assert.Equal(ContentCategory.Rule, map.GetCategory(10));
-    }
 
-    // --- GetEntry tests ---
-
-    [Fact]
-    public void GetEntry_ReturnsEntry_WhenPageWithinRange()
-    {
-        var entries = new[]
-        {
+        var entry = new TocCategoryMap(
+        [
             new TocSectionEntry("Spells", ContentCategory.Spell, 200, 280),
             new TocSectionEntry("Monsters", ContentCategory.Monster, 300, null)
-        };
-        var map = new TocCategoryMap(entries);
-
-        var entry = map.GetEntry(250);
+        ]).GetEntry(250);
         Assert.NotNull(entry);
         Assert.Equal("Spells", entry!.Title);
         Assert.Equal(ContentCategory.Spell, entry.Category);
-    }
 
-    [Fact]
-    public void GetEntry_ReturnsNull_WhenPageAfterSectionEnd()
-    {
-        var map = new TocCategoryMap([new TocSectionEntry("Classes", ContentCategory.Class, 45, 112)]);
-        Assert.Null(map.GetEntry(113));
-    }
+        // no entry after a section's end
+        Assert.Null(new TocCategoryMap([new TocSectionEntry("Classes", ContentCategory.Class, 45, 112)]).GetEntry(113));
 
-    [Fact]
-    public void GetEntry_ComputesMissingEndPage_FromNextEntryStart()
-    {
-        var entries = new[]
-        {
+        // a missing end page comes from the next entry's start
+        map = new TocCategoryMap(
+        [
             new TocSectionEntry("Spells", ContentCategory.Spell, 200, null),
             new TocSectionEntry("Monsters", ContentCategory.Monster, 300, null)
-        };
-        var map = new TocCategoryMap(entries);
-
+        ]);
         var spellEntry = map.GetEntry(250);
         Assert.NotNull(spellEntry);
         Assert.Equal(299, spellEntry!.EndPage);
-
         Assert.Null(map.GetEntry(199));
         Assert.Equal("Monsters", map.GetEntry(300)!.Title);
-    }
 
-    [Fact]
-    public void GetEntry_LastEntryWithNoEndPage_CoversAllHigherPages()
-    {
-        var map = new TocCategoryMap([new TocSectionEntry("Appendix", ContentCategory.Rule, 500, null)]);
-        Assert.NotNull(map.GetEntry(99999));
+        // the last entry without an end page covers all higher pages
+        Assert.NotNull(new TocCategoryMap([new TocSectionEntry("Appendix", ContentCategory.Rule, 500, null)]).GetEntry(99999));
     }
-
 }

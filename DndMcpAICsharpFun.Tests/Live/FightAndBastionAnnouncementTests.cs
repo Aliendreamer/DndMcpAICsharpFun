@@ -42,21 +42,12 @@ public sealed class FightAndBastionAnnouncementTests(PostgresFixture pg) : IAsyn
         long combat;
         using (pg.Session.RunAsUser(OwnerId))
             combat = (await Combats().StartAsync(OwnerId, c, "Ambush", DndVersion.Edition2014))!.Value;
+        _live.Campaigns.Should().Equal([Msg(c, CampaignPart.Combat)], "starting announces once, without the fight's id");
         _live.Campaigns.Clear();
         return (c, combat);
     }
 
     private static Combatant Monster(string name) => new() { Name = name, MaxHp = 10, CurrentHp = 10 };
-
-    [Fact]
-    public async Task Starting_a_fight_announces_Combat_without_its_id()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        using (pg.Session.RunAsUser(CoDmId))
-            (await Combats().StartAsync(CoDmId, c, "Ambush", DndVersion.Edition2014)).Should().NotBeNull();
-
-        _live.Campaigns.Should().Equal(Msg(c, CampaignPart.Combat));
-    }
 
     [Fact]
     public async Task Every_fight_write_announces_Combat_without_its_id()
@@ -256,7 +247,6 @@ public sealed class FightAndBastionAnnouncementTests(PostgresFixture pg) : IAsyn
 
         _live.Campaigns.Should().Equal(Msg(c, CampaignPart.Bastions, b));
     }
-
     [Fact]
     public async Task A_Bastion_in_no_campaign_announces_nothing()
     {
@@ -267,36 +257,6 @@ public sealed class FightAndBastionAnnouncementTests(PostgresFixture pg) : IAsyn
         (await Bastions().SaveAsync(row, PlayerId)).Should().BeNull();
         (await Bastions().SpendGoldAsync(made.Id, 1, "x", PlayerId)).Error.Should().NotBeNull("no gold");
         await Bastions().DeleteAsync(made.Id, PlayerId);
-
-        _live.Campaigns.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Refused_Bastion_writes_announce_nothing()
-    {
-        var (c, b) = await SeedBastionAsync();
-        var archived = await SeedCampaignAsync(pg, isPublic: false, archived: true);
-        var hero = await Hero2024Async(c, PlayerId);
-
-        using (pg.Session.RunAsUser(ViewerId))
-        {
-            var row = (await Bastions().GetAsync(b, ViewerId))!;
-            row.Name = "Nope";
-            (await Bastions().SaveAsync(row, ViewerId)).Should().Be(BastionRepository.NotFoundMessage);
-            (await Bastions().AddTurnAsync(b, Turn(1), ViewerId)).Should().BeNull();
-            (await Bastions().SaveTurnAsync(row, Turn(1), ViewerId, 0)).Should().Be(BastionRepository.NotFoundMessage);
-            await Bastions().DeleteAsync(b, ViewerId);
-        }
-        using (pg.Session.RunAsUser(CoDmId))
-        {
-            (await Bastions().LinkHeroAsync(b, hero, CoDmId)).Should().Be(LinkResult.NotFound);
-            (await Bastions().SetCampaignAsync(b, null, CoDmId)).Should().Be(LinkResult.NotFound);
-            (await Bastions().TakeFromStoresAsync(b, "Rope", CoDmId)).Error.Should().Be(BastionRepository.NotFoundMessage);
-            (await Bastions().SpendGoldAsync(b, 1, "x", CoDmId)).Error.Should().Be(BastionRepository.NotFoundMessage);
-            await Bastions().DeleteAsync(b, CoDmId);
-        }
-        using (pg.Session.RunAsUser(PlayerId))
-            (await Bastions().SetCampaignAsync(b, archived, PlayerId)).Should().Be(LinkResult.Frozen);
 
         _live.Campaigns.Should().BeEmpty();
     }

@@ -40,7 +40,29 @@ public sealed class UserStatusAccessTests(PostgresFixture pg) : IAsyncLifetime
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task IsActive_TrueForActive_FalseForDisabledDeletedAndMissing()
+    public async Task An_inactive_user_or_an_expired_view_is_signed_out_of_an_open_page()
+    {
+        foreach (var part in new Func<Task>[]
+        {
+            IsActive_TrueForActive_FalseForDisabledDeletedAndMissing,
+            Evict_MakesStatusChangeVisibleAtOnce,
+            () => Revalidation_FollowsStatus(UserStatus.Active, true),
+            () => Revalidation_FollowsStatus(UserStatus.Disabled, false),
+            () => Revalidation_FollowsStatus(UserStatus.Deleted, false),
+            Revalidation_AnonymousStaysValid_AndBadIdIsInvalid,
+            Revalidation_rejects_a_view_with_a_malformed_claim,
+            // advances the clock, so it runs last
+            Revalidation_signs_out_an_expired_view,
+        })
+        {
+            await InitializeAsync();
+            await part();
+        }
+
+        AddDndBlazor_RegistersRevalidatingProvider_WithOneMinuteInterval();
+    }
+
+    private async Task IsActive_TrueForActive_FalseForDisabledDeletedAndMissing()
     {
         var active = await _repo.CreateLinkedAsync("s1", "a", null, Ct);
         var disabled = await _repo.CreateLinkedAsync("s2", "b", null, Ct);
@@ -54,8 +76,7 @@ public sealed class UserStatusAccessTests(PostgresFixture pg) : IAsyncLifetime
         (await _cache.IsActiveAsync(424242, Ct)).Should().BeFalse();
     }
 
-    [Fact]
-    public async Task Evict_MakesStatusChangeVisibleAtOnce()
+    private async Task Evict_MakesStatusChangeVisibleAtOnce()
     {
         var id = await _repo.CreateLinkedAsync("s1", "a", null, Ct);
         (await _cache.IsActiveAsync(id, Ct)).Should().BeTrue();
@@ -68,11 +89,7 @@ public sealed class UserStatusAccessTests(PostgresFixture pg) : IAsyncLifetime
         (await _cache.IsActiveAsync(id, Ct)).Should().BeFalse();
     }
 
-    [Theory]
-    [InlineData(UserStatus.Active, true)]
-    [InlineData(UserStatus.Disabled, false)]
-    [InlineData(UserStatus.Deleted, false)]
-    public async Task Revalidation_FollowsStatus(UserStatus status, bool expected)
+    private async Task Revalidation_FollowsStatus(UserStatus status, bool expected)
     {
         var id = await _repo.CreateLinkedAsync("s1", "a", null, Ct);
         await _repo.SetStatusAsync(id, status, null, null, Ct);
@@ -84,8 +101,7 @@ public sealed class UserStatusAccessTests(PostgresFixture pg) : IAsyncLifetime
         (await provider.Validate(state, Ct)).Should().Be(expected);
     }
 
-    [Fact]
-    public async Task Revalidation_AnonymousStaysValid_AndBadIdIsInvalid()
+    private async Task Revalidation_AnonymousStaysValid_AndBadIdIsInvalid()
     {
         var provider = Provider();
 
@@ -94,8 +110,7 @@ public sealed class UserStatusAccessTests(PostgresFixture pg) : IAsyncLifetime
             [new Claim(ClaimTypes.NameIdentifier, "not-a-number")], "Cookies"))), Ct)).Should().BeFalse();
     }
 
-    [Fact]
-    public void AddDndBlazor_RegistersRevalidatingProvider_WithOneMinuteInterval()
+    private void AddDndBlazor_RegistersRevalidatingProvider_WithOneMinuteInterval()
     {
         var services = new ServiceCollection();
         services.AddLogging();
@@ -114,8 +129,7 @@ public sealed class UserStatusAccessTests(PostgresFixture pg) : IAsyncLifetime
 
     private ExposedProvider Provider() => new(_cache, _repo, _views, _clock);
 
-    [Fact]
-    public async Task Revalidation_signs_out_an_expired_view()
+    private async Task Revalidation_signs_out_an_expired_view()
     {
         var admin = await _repo.CreateLinkedAsync("s-admin", "alice", null, Ct);
         var target = await _repo.CreateLinkedAsync("s-bob", "bob", null, Ct);
@@ -136,8 +150,7 @@ public sealed class UserStatusAccessTests(PostgresFixture pg) : IAsyncLifetime
             .Should().Be(ViewEndReason.TimeLimit);
     }
 
-    [Fact]
-    public async Task Revalidation_rejects_a_view_with_a_malformed_claim()
+    private async Task Revalidation_rejects_a_view_with_a_malformed_claim()
     {
         var id = await _repo.CreateLinkedAsync("s-bob", "bob", null, Ct);
         var cookie = ViewingPrincipal.Create(

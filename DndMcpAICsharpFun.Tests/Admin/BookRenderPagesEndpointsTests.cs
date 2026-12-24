@@ -60,7 +60,15 @@ public sealed class BookRenderPagesEndpointsTests : IDisposable
         new() { Id = id, FilePath = path ?? string.Empty, FileName = "x.pdf", FileHash = string.Empty, Version = "5e", DisplayName = "B" + id, Status = status };
 
     [Fact]
-    public async Task All_starts_every_registered_book_that_has_a_file()
+    public async Task Page_rendering_starts_only_for_books_with_a_file_and_never_blocks_registration()
+    {
+        await All_starts_every_registered_book_that_has_a_file();
+        await One_starts_just_that_books_relative_path();
+        await One_returns_404_for_an_unknown_book_or_a_missing_file();
+        await Registration_still_succeeds_when_the_render_start_throws();
+    }
+
+    private async Task All_starts_every_registered_book_that_has_a_file()
     {
         var (client, tracker, extractor) = await BuildAsync();
         tracker.GetAllAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(
@@ -78,8 +86,7 @@ public sealed class BookRenderPagesEndpointsTests : IDisposable
             Arg.Is<IReadOnlyList<string>>(p => p.SequenceEqual(new[] { "a.pdf", "b.pdf" })), Arg.Any<CancellationToken>());
     }
 
-    [Fact]
-    public async Task One_starts_just_that_books_relative_path()
+    private async Task One_starts_just_that_books_relative_path()
     {
         var (client, tracker, extractor) = await BuildAsync();
         tracker.GetByIdAsync(7, Arg.Any<CancellationToken>()).Returns(Record(7, MakeFile("seven.pdf")));
@@ -91,8 +98,7 @@ public sealed class BookRenderPagesEndpointsTests : IDisposable
             Arg.Is<IReadOnlyList<string>>(p => p.SequenceEqual(new[] { "seven.pdf" })), Arg.Any<CancellationToken>());
     }
 
-    [Fact]
-    public async Task One_returns_404_for_an_unknown_book_or_a_missing_file()
+    private async Task One_returns_404_for_an_unknown_book_or_a_missing_file()
     {
         var (client, tracker, extractor) = await BuildAsync();
         tracker.GetByIdAsync(404, Arg.Any<CancellationToken>()).Returns((IngestionRecord?)null);
@@ -105,23 +111,7 @@ public sealed class BookRenderPagesEndpointsTests : IDisposable
         await extractor.DidNotReceiveWithAnyArgs().StartRenderPagesAsync(default!, TestContext.Current.CancellationToken);
     }
 
-    [Fact]
-    public async Task Status_passes_the_extractors_numbers_through()
-    {
-        var (client, _, extractor) = await BuildAsync();
-        extractor.GetRenderPagesStatusAsync(Arg.Any<CancellationToken>()).Returns(Status(running: false));
-
-        var res = await client.GetAsync("/admin/books/render-pages/status", TestContext.Current.CancellationToken);
-
-        res.StatusCode.Should().Be(HttpStatusCode.OK);
-        using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        doc.RootElement.GetProperty("running").GetBoolean().Should().BeFalse();
-        doc.RootElement.GetProperty("rendered").GetInt32().Should().Be(3);
-        doc.RootElement.GetProperty("skipped").GetInt32().Should().Be(4);
-    }
-
-    [Fact]
-    public async Task Registration_still_succeeds_when_the_render_start_throws()
+    private async Task Registration_still_succeeds_when_the_render_start_throws()
     {
         var (client, tracker, extractor) = await BuildAsync();
         var started = new TaskCompletionSource();

@@ -33,28 +33,19 @@ public sealed class ResolveSpellSaveDcTests(PostgresFixture pg) : IAsyncLifetime
         var dbf = DbFactory();
 
         await using var db = pg.NewContext();
-        db.HeroSnapshots.Add(new HeroSnapshot(0, 1, 1, feature, sheet.Level, DateTime.UtcNow, sheet));
+        var added = new HeroSnapshot(0, 1, 1, feature, sheet.Level, DateTime.UtcNow, sheet);
+        db.HeroSnapshots.Add(added);
         await db.SaveChangesAsync();
-        var snapshotId = await db.HeroSnapshots
-            .Where(s => s.HeroId == 1)
-            .Select(s => s.Id)
-            .FirstAsync();
+        // The id of the row just added: an earlier one can sit under hero 1 too once it was moved to a new hero.
+        var snapshotId = added.Id;
 
         var heroes = new HeroRepository(dbf, TimeProvider.System, pg.Gate);
         var svc = new CharacterResolutionService(dbf, heroes);
         return await svc.ResolveOwnedAsync(pg, snapshotId, feature, DndVersion.Edition2014);
     }
 
-    private Task<ResolvedFact> ResolveSpellSaveDcForSheet(CharacterSheet sheet) =>
-        ResolveForSheet(sheet, "spell save dc");
-
-    private Task<ResolvedFact> ResolveSpellAttackForSheet(CharacterSheet sheet) =>
-        ResolveForSheet(sheet, "spell attack");
-
-    // ─── save DC tests ──────────────────────────────────────────────────────
-
     [Fact]
-    public async Task Each_caster_class_reports_its_own_dc()
+    public async Task Each_caster_class_and_subclass_reports_its_own_dc_and_attack()
     {
         var sheet = new CharacterSheet
         {
@@ -63,51 +54,30 @@ public sealed class ResolveSpellSaveDcTests(PostgresFixture pg) : IAsyncLifetime
             Intelligence = 14, // Wizard: mod +2
         };
         // total level 5 -> PB +3
-        var fact = await ResolveSpellSaveDcForSheet(sheet);
+        var dc = await ResolveForSheet(sheet, "spell save dc");
 
-        fact.Components.Should().Contain(c => c.Label == "Cleric save DC" && c.Value == "14"); // 8+3+3
-        fact.Components.Should().Contain(c => c.Label == "Wizard save DC" && c.Value == "13"); // 8+3+2
-    }
+        dc.Components.Should().Contain(c => c.Label == "Cleric save DC" && c.Value == "14"); // 8+3+3
+        dc.Components.Should().Contain(c => c.Label == "Wizard save DC" && c.Value == "13"); // 8+3+2
 
-    [Theory]
-    [InlineData("Fighter", "Eldritch Knight")]
-    [InlineData("Rogue", "Arcane Trickster")]
-    public async Task A_third_caster_subclass_reports_its_dc(string cls, string subclass)
-    {
-        var sheet = new CharacterSheet
+        var attack = await ResolveForSheet(sheet, "spell attack");
+
+        attack.Components.Should().Contain(c => c.Label == "Cleric spell attack" && c.Value == "+6"); // 3+3
+        attack.Components.Should().Contain(c => c.Label == "Wizard spell attack" && c.Value == "+5"); // 3+2
+
+        foreach (var (cls, subclass) in new[] { ("Fighter", "Eldritch Knight"), ("Rogue", "Arcane Trickster") })
         {
-            Classes = [new() { Class = cls, Subclass = subclass, Level = 7 }],
-            Intelligence = 16, // +3, proficiency +3
-        };
+            var third = new CharacterSheet
+            {
+                Classes = [new() { Class = cls, Subclass = subclass, Level = 7 }],
+                Intelligence = 16, // +3, proficiency +3
+            };
 
-        var fact = await ResolveSpellSaveDcForSheet(sheet);
+            var fact = await ResolveForSheet(third, "spell save dc");
 
-        fact.Components.Should().ContainSingle(c => c.Value == "14");
-    }
+            fact.Components.Should().ContainSingle(c => c.Value == "14", subclass);
+        }
 
-    [Fact]
-    public async Task Non_caster_reports_needs_review()
-    {
-        var sheet = new CharacterSheet { Classes = [new() { Class = "Barbarian", Level = 5 }] };
-        var fact = await ResolveSpellSaveDcForSheet(sheet);
-        fact.Confidence.Should().Be("needsReview");
-    }
-
-    // ─── spell attack tests ─────────────────────────────────────────────────
-
-    [Fact]
-    public async Task Each_caster_class_reports_its_own_attack()
-    {
-        var sheet = new CharacterSheet
-        {
-            Classes = [new() { Class = "Cleric", Level = 3 }, new() { Class = "Wizard", Level = 2 }],
-            Wisdom = 16,       // Cleric: mod +3
-            Intelligence = 14, // Wizard: mod +2
-        };
-        // total level 5 -> PB +3
-        var fact = await ResolveSpellAttackForSheet(sheet);
-
-        fact.Components.Should().Contain(c => c.Label == "Cleric spell attack" && c.Value == "+6"); // 3+3
-        fact.Components.Should().Contain(c => c.Label == "Wizard spell attack" && c.Value == "+5"); // 3+2
+        var none = new CharacterSheet { Classes = [new() { Class = "Barbarian", Level = 5 }] };
+        (await ResolveForSheet(none, "spell save dc")).Confidence.Should().Be("needsReview");
     }
 }

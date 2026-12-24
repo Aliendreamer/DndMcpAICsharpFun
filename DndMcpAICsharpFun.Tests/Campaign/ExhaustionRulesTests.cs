@@ -91,19 +91,27 @@ public sealed class ExhaustionRulesTests
     private static HeroState State(int hp = 44, int exhaustion = 0) =>
         new() { HeroId = 1, CurrentHp = hp, Exhaustion = exhaustion };
 
-    [Theory]
-    [InlineData(Old, 3, 44, 44)]
-    [InlineData(Old, 4, 22, 22)]
-    [InlineData(New, 4, 44, 44)]
-    public void A_hero_is_read_at_most_at_the_maximum_the_exhaustion_leaves(
-        DndVersion edition, int level, int current, int max)
+    [Fact]
+    public void A_hero_is_read_at_most_at_the_maximum_the_exhaustion_leaves()
     {
-        var state = State(44, level);
+        (DndVersion Edition, int Level, int Current, int Max)[] rows =
+        [
+            (Old, 3, 44, 44),
+            (Old, 4, 22, 22),
+            (New, 4, 44, 44),
+        ];
 
-        var now = HeroStateRules.Read(Sheet(), state, Books(edition));
+        using var _ = new AssertionScope();
+        foreach (var (edition, level, current, max) in rows)
+        {
+            var row = $"of {edition} level {level}";
+            var state = State(44, level);
 
-        (now.CurrentHp, now.MaxHp).Should().Be((current, max));
-        state.CurrentHp.Should().Be(44, "what is stored is not rewritten");
+            var now = HeroStateRules.Read(Sheet(), state, Books(edition));
+
+            (now.CurrentHp, now.MaxHp).Should().Be((current, max), $"that is what is shown {row}");
+            state.CurrentHp.Should().Be(44, $"what is stored is not rewritten {row}");
+        }
     }
 
     [Fact]
@@ -120,34 +128,52 @@ public sealed class ExhaustionRulesTests
         healed.CurrentHp.Should().Be(22);
     }
 
-    [Theory]
-    [InlineData(0, StepRefusal.None, 0)]
-    [InlineData(6, StepRefusal.None, 6)]
-    [InlineData(-1, StepRefusal.InvalidAmount, 2)]
-    [InlineData(7, StepRefusal.InvalidAmount, 2)]
-    public void A_level_from_0_to_6_can_be_set_and_nothing_else(int level, StepRefusal refusal, int after)
+    [Fact]
+    public void A_level_from_0_to_6_can_be_set_and_nothing_else()
     {
-        var (next, got) = HeroStateRules.Apply(Sheet(), State(44, 2), new HeroStep.SetExhaustion(level), Books(Old));
+        (int Level, StepRefusal Refusal, int After)[] rows =
+        [
+            (0, StepRefusal.None, 0),
+            (6, StepRefusal.None, 6),
+            (-1, StepRefusal.InvalidAmount, 2),
+            (7, StepRefusal.InvalidAmount, 2),
+        ];
 
-        got.Should().Be(refusal);
-        next.Exhaustion.Should().Be(after);
-        next.CurrentHp.Should().Be(44, "setting a level does not rewrite the hit points");
+        using var _ = new AssertionScope();
+        foreach (var (level, refusal, after) in rows)
+        {
+            var row = $"for level {level}";
+            var (next, got) = HeroStateRules.Apply(Sheet(), State(44, 2), new HeroStep.SetExhaustion(level), Books(Old));
+
+            got.Should().Be(refusal, $"that is the answer {row}");
+            next.Exhaustion.Should().Be(after, $"that is the level {row}");
+            next.CurrentHp.Should().Be(44, $"setting a level does not rewrite the hit points {row}");
+        }
     }
 
     // ----- rests -----------------------------------------------------------------------------------------------------
 
-    [Theory]
-    [InlineData(4, true, 3, 44)]
-    [InlineData(4, false, 4, 22)]
-    [InlineData(5, true, 4, 22)]
-    public void A_long_rest_fills_to_the_maximum_it_leaves_behind(int level, bool fed, int after, int hp)
+    [Fact]
+    public void A_long_rest_fills_to_the_maximum_it_leaves_behind()
     {
-        var rest = RestRules.Long(
-            Sheet(), State(10, level), Books(Old), Old, new LongRestOptions(AteAndDrank: fed));
+        (int Level, bool Fed, int After, int Hp)[] rows =
+        [
+            (4, true, 3, 44),
+            (4, false, 4, 22),
+            (5, true, 4, 22),
+        ];
 
-        rest.Refusal.Should().Be(RestRefusal.None);
-        (rest.Next.Exhaustion, rest.Next.CurrentHp).Should().Be((after, hp));
-        rest.Gains.Hp.Should().Be(hp - 10, "the preview is this same call");
+        using var _ = new AssertionScope();
+        foreach (var (level, fed, after, hp) in rows)
+        {
+            var row = $"from level {level}, fed {fed}";
+            var rest = RestRules.Long(
+                Sheet(), State(10, level), Books(Old), Old, new LongRestOptions(AteAndDrank: fed));
+
+            rest.Refusal.Should().Be(RestRefusal.None, $"that is the answer {row}");
+            (rest.Next.Exhaustion, rest.Next.CurrentHp).Should().Be((after, hp), $"that is the result {row}");
+            rest.Gains.Hp.Should().Be(hp - 10, $"the preview is this same call {row}");
+        }
     }
 
     // ----- cards -----------------------------------------------------------------------------------------------------
@@ -158,16 +184,11 @@ public sealed class ExhaustionRulesTests
         State = State(44, exhaustion),
     };
 
-    [Theory]
-    [InlineData(Old, 4, "22 / 22")]
-    public void A_card_shows_the_maximum_the_exhaustion_leaves(DndVersion edition, int level, string text)
-    {
-        HeroCardHp.Text(CardHero(level), edition, new Dictionary<long, FightHp>()).Should().Be(text);
-    }
-
     [Fact]
-    public void A_card_shows_the_fights_numbers_while_the_hero_is_in_one()
+    public void A_card_shows_the_exhausted_maximum_and_the_fights_numbers_while_the_hero_is_in_one()
     {
+        HeroCardHp.Text(CardHero(4), Old, new Dictionary<long, FightHp>()).Should().Be("22 / 22");
+
         var fight = new Dictionary<long, FightHp> { [1] = new(7, 30) };
 
         HeroCardHp.Text(CardHero(4), Old, fight).Should().Be("7 / 30");

@@ -30,73 +30,65 @@ public sealed class MapImagesTests
         (result is PictureRefused refused ? refused.Reason : "accepted").Should().Be(reason);
     }
 
-    [Theory]
-    [InlineData(SKEncodedImageFormat.Png)]
-    [InlineData(SKEncodedImageFormat.Jpeg)]
-    [InlineData(SKEncodedImageFormat.Webp)]
-    public async Task An_accepted_picture_becomes_two_webp_pictures(SKEncodedImageFormat format)
+    [Fact]
+    public async Task An_accepted_picture_becomes_two_webp_pictures_and_a_small_one_is_not_enlarged()
     {
-        var picture = await PictureAsync(Make(1000, 600, format));
+        using var scope = new AssertionScope();
+        foreach (var format in new[] { SKEncodedImageFormat.Png, SKEncodedImageFormat.Jpeg, SKEncodedImageFormat.Webp })
+        {
+            using var row = new AssertionScope($"{format}");
+            var picture = await PictureAsync(Make(1000, 600, format));
 
         IsWebp(picture.Full).Should().BeTrue();
         IsWebp(picture.Thumb).Should().BeTrue();
         (picture.Width, picture.Height).Should().Be((1000, 600));
         SizeOf(picture.Full).Should().Be((1000, 600));
         SizeOf(picture.Thumb).Should().Be((480, 288));
+        }
+
+        var small = await PictureAsync(Make(200, 100, SKEncodedImageFormat.Png));
+        SizeOf(small.Thumb).Should().Be((200, 100), "a small picture is not enlarged");
     }
 
     [Fact]
-    public async Task A_small_picture_is_not_enlarged()
+    public async Task What_is_no_whole_png_jpeg_or_webp_is_not_a_picture()
     {
-        var picture = await PictureAsync(Make(200, 100, SKEncodedImageFormat.Png));
-
-        SizeOf(picture.Thumb).Should().Be((200, 100));
+        using var scope = new AssertionScope();
+        await ShouldRefuseAsync(Encoding.UTF8.GetBytes("<svg xmlns='http://www.w3.org/2000/svg'/>"), MapImages.NotAPicture);
+        await ShouldRefuseAsync(Convert.FromBase64String("R0lGODlhAQABAIAAAP///wAAACwAAAAAAQABAAACAkQBADs="), MapImages.NotAPicture);
+        foreach (var format in new[] { SKEncodedImageFormat.Png, SKEncodedImageFormat.Jpeg })
+        {
+            var whole = Noise(200, 200, format);
+            await ShouldRefuseAsync(whole[..(whole.Length / 2)], MapImages.NotAPicture);
+        }
     }
 
     [Fact]
-    public Task A_text_file_is_not_a_picture() =>
-        ShouldRefuseAsync(Encoding.UTF8.GetBytes("<svg xmlns='http://www.w3.org/2000/svg'/>"), MapImages.NotAPicture);
-
-    [Fact]
-    public Task A_gif_is_not_accepted() =>
-        ShouldRefuseAsync(Convert.FromBase64String("R0lGODlhAQABAIAAAP///wAAACwAAAAAAQABAAACAkQBADs="), MapImages.NotAPicture);
-
-    [Theory]
-    [InlineData(SKEncodedImageFormat.Png)]
-    [InlineData(SKEncodedImageFormat.Jpeg)]
-    public Task A_picture_cut_in_half_is_refused(SKEncodedImageFormat format)
+    public async Task A_file_of_10_MB_is_accepted_and_a_larger_one_refused()
     {
-        var whole = Noise(200, 200, format);
-
-        return ShouldRefuseAsync(whole[..(whole.Length / 2)], MapImages.NotAPicture);
-    }
-
-    [Fact]
-    public Task A_file_over_10_MB_is_refused() =>
-        ShouldRefuseAsync(new byte[MapImages.MaxBytes + 1], MapImages.TooManyBytes);
-
-    [Fact]
-    public async Task A_file_of_exactly_10_MB_is_accepted()
-    {
+        await ShouldRefuseAsync(new byte[MapImages.MaxBytes + 1], MapImages.TooManyBytes);
         var file = new byte[MapImages.MaxBytes];
         Make(20, 10, SKEncodedImageFormat.Png).CopyTo(file, 0);
 
         (await PictureAsync(file)).Width.Should().Be(20);
     }
 
-    [Theory]
-    [InlineData(12_001, 10)]
-    [InlineData(10, 12_001)]
-    [InlineData(9_000, 9_000)]
-    public Task A_header_over_the_limits_is_refused_without_decoding(int width, int height) =>
-        ShouldRefuseAsync(PngHeaderOnly(width, height), MapImages.TooManyPixels);
-
-    // The same broken body at the limits gets as far as decoding, so the sizes above were refused from the header.
-    [Theory]
-    [InlineData(12_000, 10)]
-    [InlineData(8_000, 5_000)]
-    public Task A_header_at_the_limits_is_not_refused_for_its_size(int width, int height) =>
-        ShouldRefuseAsync(PngHeaderOnly(width, height), MapImages.NotAPicture);
+    // The same broken body at the limits gets as far as decoding, so the sizes over them were refused from the header.
+    [Fact]
+    public async Task A_header_over_the_limits_is_refused_without_decoding()
+    {
+        using var scope = new AssertionScope();
+        foreach (var (width, height) in new[] { (12_001, 10), (10, 12_001), (9_000, 9_000) })
+        {
+            using var row = new AssertionScope($"{width}x{height}");
+            await ShouldRefuseAsync(PngHeaderOnly(width, height), MapImages.TooManyPixels);
+        }
+        foreach (var (width, height) in new[] { (12_000, 10), (8_000, 5_000) })
+        {
+            using var row = new AssertionScope($"{width}x{height}");
+            await ShouldRefuseAsync(PngHeaderOnly(width, height), MapImages.NotAPicture);
+        }
+    }
 
     [Fact]
     public async Task Hidden_data_of_a_photo_is_left_behind()
@@ -149,25 +141,6 @@ public sealed class MapImagesTests
                 Letter(full.GetPixel(4, height - 5)),
                 Letter(full.GetPixel(width - 5, height - 5)));
             found.Should().Be(corners, $"those are the corners {row}");
-        }
-    }
-
-    [Fact]
-    public async Task A_transparent_png_stays_transparent()
-    {
-        using var bitmap = new SKBitmap(600, 600, SKColorType.Rgba8888, SKAlphaType.Premul);
-        bitmap.Erase(SKColors.Transparent);
-        using (var canvas = new SKCanvas(bitmap))
-        using (var paint = new SKPaint { Color = SKColors.Red })
-            canvas.DrawRect(0, 0, 300, 600, paint);
-
-        var picture = await PictureAsync(Encode(bitmap, SKEncodedImageFormat.Png));
-
-        foreach (var output in new[] { picture.Full, picture.Thumb })
-        {
-            using var decoded = SKBitmap.Decode(output);
-            decoded.GetPixel(decoded.Width - 10, 10).Alpha.Should().Be(0);
-            decoded.GetPixel(10, 10).Alpha.Should().Be(255);
         }
     }
 

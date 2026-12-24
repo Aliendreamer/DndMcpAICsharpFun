@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Features.Chat;
 
@@ -17,91 +18,47 @@ public sealed class ChatSourcesTests
     private static string Arr(params string[] items) => "[" + string.Join(",", items) + "]";
 
     [Fact]
-    public void Lore_returned_by_get_entity_is_a_source()
+    public void Sources_are_the_pages_of_what_the_answer_names()
     {
-        var t = Trace("{\"name\":\"Doppelganger\",\"sourceBook\":\"MM\",\"page\":82,"
-            + "\"loreSources\":[{\"name\":\"Doppelganger\",\"sourceBook\":\"MM\",\"page\":83}]}");
-        ChatSources.Pick("The doppelganger mimics folk.", [t]).Should().Equal(
-            new ChatSource("MM", 83), new ChatSource("MM", 82));
-    }
-
-    [Fact]
-    public void Differently_named_lore_is_a_source_when_its_entity_is_named()
-    {
-        var t = Trace("{\"name\":\"Beholder\",\"sourceBook\":\"MM\",\"page\":28,"
-            + "\"loreSources\":[{\"name\":\"Beholders\",\"sourceBook\":\"MM\",\"page\":26},"
-            + "{\"name\":\"A Beholder's Lair\",\"sourceBook\":\"MM\",\"page\":27}]}");
-        ChatSources.Pick("The beholder is a paranoid tyrant.", [t]).Should().Equal(
-            new ChatSource("MM", 26), new ChatSource("MM", 27), new ChatSource("MM", 28));
-    }
-
-    [Fact]
-    public void Named_entry_only()
-    {
-        var t = Trace(Arr(Item("Counterspell", "PHB", 228), Item("Dispel Magic", "PHB", 234)));
-        ChatSources.Pick("Counterspell, when cast...", [t]).Should().Equal(new ChatSource("PHB", 228));
-    }
-
-    [Fact]
-    public void Case_and_punctuation()
-    {
-        var t = Trace(Arr(Item("Counterspell", "PHB", 228), Item("Dispel Magic", "PHB", 234)));
-        ChatSources.Pick("COUNTERSPELL!", [t]).Should().Equal(new ChatSource("PHB", 228));
-    }
-
-    [Fact]
-    public void Fallback_first_three()
-    {
-        var t = Trace(Arr(Item("A1", "PHB", 1 + 10), Item("B1", "PHB", 20), Item("C1", "PHB", 30),
-            Item("D1", "PHB", 40), Item("E1", "PHB", 50)));
-        ChatSources.Pick("nothing here", [t]).Should().Equal(
-            new ChatSource("PHB", 11), new ChatSource("PHB", 20), new ChatSource("PHB", 30));
-    }
-
-    [Fact]
-    public void Null_page_skipped()
-    {
-        var t = Trace(Arr(Item("A1", "PHB", null), Item("B1", "NOPE", 5), Item("C1", "MM", 7)));
-        ChatSources.Pick("x", [t]).Should().Equal(new ChatSource("MM", 7));
-    }
-
-    [Fact]
-    public void Display_name_resolves()
-    {
-        var t = new ToolCallTrace("search_lore", "{}", Arr(Item("Cover", "PlayerHandbook 2014", 196, "title")), null);
-        ChatSources.Pick("Half cover and cover help.", [t]).Should().Equal(new ChatSource("PHB", 196));
-    }
-
-    [Fact]
-    public void Object_result()
-    {
-        var t = new ToolCallTrace("get_entity", "{}", Item("Fireball", "PHB", 241), null);
-        ChatSources.Pick("fireball", [t]).Should().Equal(new ChatSource("PHB", 241));
-    }
-
-    [Fact]
-    public void Junk_results_ignored()
-    {
-        var traces = new[]
+        var spells = Trace(Arr(Item("Counterspell", "PHB", 228), Item("Dispel Magic", "PHB", 234)));
+        var counterspell = Trace(Arr(Item("Counterspell", "PHB", 228)));
+        using var _ = new AssertionScope();
+        foreach (var (name, answer, traces, expected) in new (string, string, ToolCallTrace[], ChatSource[])[]
         {
-            Trace("No results found."), Trace(null), Trace(Arr(Item("A", "PHB", 3)), error: "boom"), Trace("[broken"),
-        };
-        ChatSources.Pick("a", traces).Should().BeEmpty();
-    }
-
-    [Fact]
-    public void Duplicates_collapse()
-    {
-        var a = Trace(Arr(Item("Counterspell", "PHB", 228)));
-        var b = Trace(Arr(Item("Counterspell", "PHB", 228)));
-        ChatSources.Pick("counterspell", [a, b]).Should().HaveCount(1);
-    }
-
-    [Fact]
-    public void ByApp_included()
-    {
-        var t = Trace(Arr(Item("Counterspell", "PHB", 228)), byApp: true);
-        ChatSources.Pick("counterspell", [t]).Should().Equal(new ChatSource("PHB", 228));
+            ("lore returned by get_entity", "The doppelganger mimics folk.",
+                [Trace("{\"name\":\"Doppelganger\",\"sourceBook\":\"MM\",\"page\":82,"
+                    + "\"loreSources\":[{\"name\":\"Doppelganger\",\"sourceBook\":\"MM\",\"page\":83}]}")],
+                [new("MM", 83), new("MM", 82)]),
+            ("differently named lore of a named entity", "The beholder is a paranoid tyrant.",
+                [Trace("{\"name\":\"Beholder\",\"sourceBook\":\"MM\",\"page\":28,"
+                    + "\"loreSources\":[{\"name\":\"Beholders\",\"sourceBook\":\"MM\",\"page\":26},"
+                    + "{\"name\":\"A Beholder's Lair\",\"sourceBook\":\"MM\",\"page\":27}]}")],
+                [new("MM", 26), new("MM", 27), new("MM", 28)]),
+            ("the named entry only", "Counterspell, when cast...", [spells], [new("PHB", 228)]),
+            ("case and punctuation", "COUNTERSPELL!", [spells], [new("PHB", 228)]),
+            ("nothing named: the first three", "nothing here",
+                [Trace(Arr(Item("A1", "PHB", 1 + 10), Item("B1", "PHB", 20), Item("C1", "PHB", 30),
+                    Item("D1", "PHB", 40), Item("E1", "PHB", 50)))],
+                [new("PHB", 11), new("PHB", 20), new("PHB", 30)]),
+            ("no page or no such book", "x",
+                [Trace(Arr(Item("A1", "PHB", null), Item("B1", "NOPE", 5), Item("C1", "MM", 7)))],
+                [new("MM", 7)]),
+            ("a display name resolves", "Half cover and cover help.",
+                [new ToolCallTrace("search_lore", "{}", Arr(Item("Cover", "PlayerHandbook 2014", 196, "title")), null)],
+                [new("PHB", 196)]),
+            ("a single object", "fireball",
+                [new ToolCallTrace("get_entity", "{}", Item("Fireball", "PHB", 241), null)],
+                [new("PHB", 241)]),
+            ("junk results", "a",
+                [Trace("No results found."), Trace(null), Trace(Arr(Item("A", "PHB", 3)), error: "boom"), Trace("[broken")],
+                []),
+            ("duplicates collapse", "counterspell", [counterspell, counterspell], [new("PHB", 228)]),
+            ("the app's own lookup counts", "counterspell",
+                [Trace(Arr(Item("Counterspell", "PHB", 228)), byApp: true)], [new("PHB", 228)]),
+        })
+        {
+            ChatSources.Pick(answer, traces).Should().Equal(expected, name);
+        }
     }
 
     [Fact]

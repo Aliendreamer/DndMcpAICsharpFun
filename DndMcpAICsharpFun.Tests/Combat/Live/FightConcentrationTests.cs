@@ -38,42 +38,28 @@ public sealed class FightConcentrationTests
     private static Fighter Of(FightState s, long id) => s.Fighters.Single(f => f.Id == id);
 
     [Fact]
-    public void Set_trims_and_clear_or_blank_means_none()
+    public void A_name_is_trimmed_blank_clears_it_and_101_characters_are_refused()
     {
         var s = Run(S(Hero(1)), Dm, new SetConcentration(1, "  Bless  "));
         Of(s, 1).Concentration.Should().Be("Bless");
         Of(Run(s, Dm, new SetConcentration(1, "   ")), 1).Concentration.Should().BeNull();
         Of(Run(s, Dm, new SetConcentration(1, null)), 1).Concentration.Should().BeNull();
-    }
 
-    [Fact]
-    public void A_name_of_100_characters_is_kept_and_101_is_refused()
-    {
         Of(Run(S(Hero(1)), Dm, new SetConcentration(1, new string('a', 100))), 1).Concentration.Should().HaveLength(100);
         FightRules.Decide(S(Hero(1)), Dm, new SetConcentration(1, new string('a', 101))).Refusal.Should().Be(FightRefusal.Invalid);
     }
 
     [Fact]
-    public void Dm_and_co_dm_set_any_fighter()
-    {
-        var s = S(Hero(1), Monster(2));
-        Of(Run(s, Dm, new SetConcentration(2, "Hex")), 2).Concentration.Should().Be("Hex");
-        Of(Run(s, CoDm, new SetConcentration(1, "Bless")), 1).Concentration.Should().Be("Bless");
-    }
-
-    [Fact]
-    public void A_player_sets_only_their_own_hero()
+    public void The_DMs_set_any_fighter_a_player_their_own_hero_and_a_viewer_none()
     {
         var s = S(Hero(1), Hero(2, owner: 99), Monster(3));
+        Of(Run(s, Dm, new SetConcentration(3, "Hex")), 3).Concentration.Should().Be("Hex");
+        Of(Run(s, CoDm, new SetConcentration(1, "Bless")), 1).Concentration.Should().Be("Bless");
         Of(Run(s, Mira, new SetConcentration(1, "Bless")), 1).Concentration.Should().Be("Bless");
         foreach (var id in new long[] { 2, 3 })
             FightRules.Decide(s, Mira, new SetConcentration(id, "Bless")).Refusal.Should().Be(FightRefusal.NotAllowed);
-    }
 
-    [Fact]
-    public void A_viewer_is_refused_and_an_unknown_fighter_is_not_revealed()
-    {
-        var s = S(Hero(1));
+        // An unknown fighter is not revealed to a player.
         FightRules.Decide(s, Viewer, new SetConcentration(1, "Bless")).Refusal.Should().Be(FightRefusal.NotAllowed);
         FightRules.Decide(s, Mira, new SetConcentration(99, "Bless")).Refusal.Should().Be(FightRefusal.NotAllowed);
         FightRules.Decide(s, Dm, new SetConcentration(99, "Bless")).Refusal.Should().Be(FightRefusal.Invalid);
@@ -89,39 +75,25 @@ public sealed class FightConcentrationTests
     }
 
     [Fact]
-    public void Gaining_one_of_these_conditions_ends_it()
+    public void Only_gaining_an_incapacitating_condition_or_giving_it_rounds_ends_it()
     {
-        Condition[] rows = [Condition.Incapacitated, Condition.Paralyzed, Condition.Petrified, Condition.Stunned, Condition.Unconscious];
-
         using var _ = new AssertionScope();
-        foreach (var condition in rows)
+        foreach (var condition in new[] { Condition.Incapacitated, Condition.Paralyzed, Condition.Petrified, Condition.Stunned, Condition.Unconscious })
         {
             var s = S(Hero(1, concentration: "Bless"));
             Of(Run(s, Dm, new ToggleCondition(1, condition)), 1).Concentration.Should().BeNull($"{condition} ends it");
         }
-    }
 
-    [Fact]
-    public void Prone_and_other_conditions_do_not_end_it()
-    {
-        var s = S(Hero(1, concentration: "Bless"));
         foreach (var condition in new[] { Condition.Prone, Condition.Poisoned, Condition.Blinded })
-            Of(Run(s, Dm, new ToggleCondition(1, condition)), 1).Concentration.Should().Be("Bless");
-    }
+            Of(Run(S(Hero(1, concentration: "Bless")), Dm, new ToggleCondition(1, condition)), 1).Concentration.Should().Be("Bless", $"{condition}");
 
-    [Fact]
-    public void Removing_such_a_condition_does_not_clear_a_spell_set_afterwards()
-    {
-        var s = S(Hero(1, concentration: "Bless", conditions: new ConditionTimer(Condition.Stunned, null)));
-        Of(Run(s, Dm, new ToggleCondition(1, Condition.Stunned)), 1).Concentration.Should().Be("Bless");
-    }
+        // Removing such a condition does not clear a spell set afterwards.
+        var stunned = S(Hero(1, concentration: "Bless", conditions: new ConditionTimer(Condition.Stunned, null)));
+        Of(Run(stunned, Dm, new ToggleCondition(1, Condition.Stunned)), 1).Concentration.Should().Be("Bless");
 
-    [Fact]
-    public void Giving_such_a_condition_rounds_ends_it_but_a_missing_one_changes_nothing()
-    {
-        var s = S(Hero(1, concentration: "Bless", conditions: [new ConditionTimer(Condition.Stunned, null), new ConditionTimer(Condition.Prone, null)]));
-        Of(Run(s, Dm, new SetConditionRounds(1, Condition.Stunned, 2)), 1).Concentration.Should().BeNull();
-        Of(Run(s, Dm, new SetConditionRounds(1, Condition.Prone, 2)), 1).Concentration.Should().Be("Bless");
+        var both = S(Hero(1, concentration: "Bless", conditions: [new ConditionTimer(Condition.Stunned, null), new ConditionTimer(Condition.Prone, null)]));
+        Of(Run(both, Dm, new SetConditionRounds(1, Condition.Stunned, 2)), 1).Concentration.Should().BeNull();
+        Of(Run(both, Dm, new SetConditionRounds(1, Condition.Prone, 2)), 1).Concentration.Should().Be("Bless");
         FightRules.Decide(S(Hero(1, concentration: "Bless")), Dm, new SetConditionRounds(1, Condition.Stunned, 2)).Change.Should().BeNull();
     }
 

@@ -129,15 +129,6 @@ public sealed class EntitySearchMonsterSourceTests
         src.FindAsync(DndVersion.Edition2014, 0, 10, theme, false, 10, TestContext.Current.CancellationToken);
 
     [Fact]
-    public async Task Theme_is_not_sent_as_keyword()
-    {
-        var s = Stub();
-        await Find(s.Source, "goblin");
-        await s.Search.Received(1).ListFullAsync(
-            Arg.Is<EntitySearchQuery>(q => q.Keyword == null), Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
     public async Task Theme_words_keep()
     {
         (string Theme, string Name, string Fields)[] rows =
@@ -166,33 +157,5 @@ public sealed class EntitySearchMonsterSourceTests
     {
         var s = Stub(("mm.monster.x", name, fields));
         (await Find(s.Source, theme)).Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Theme_matches_tag()
-    {
-        var s = Stub(("mm.monster.bugbear", "Bugbear", """{"cr":"1","type":{"type":"humanoid","tags":["goblinoid"]}}"""));
-        (await Find(s.Source, "goblin")).Should().ContainSingle();
-    }
-
-    [Fact]
-    public async Task Theme_matches_string_type()
-    {
-        var s = Stub(("mm.monster.ghoul", "Ghoul", """{"cr":"1","type":"undead"}"""));
-        (await Find(s.Source, "Undead")).Should().ContainSingle();
-    }
-
-    [Fact]
-    public async Task Theme_plural_matches()
-    {
-        var s = Stub(("mm.monster.goblin", "Goblin", """{"cr":"1/4","type":"humanoid"}"""));
-        (await Find(s.Source, "goblins")).Should().ContainSingle();
-    }
-
-    [Fact]
-    public async Task Theme_no_match_drops()
-    {
-        var s = Stub(("mm.monster.ogre", "Ogre", """{"cr":"2","type":"giant"}"""));
-        (await Find(s.Source, "goblin")).Should().BeEmpty();
     }
 }

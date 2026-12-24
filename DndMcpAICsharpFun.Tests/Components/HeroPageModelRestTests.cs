@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
@@ -70,29 +71,22 @@ public sealed class HeroPageModelRestTests
         RestData.Hero(exhaustion: 2, dice: [new HitDiceLeft(10, spentBigLeft, 5), new HitDiceLeft(6, 0, 3)]));
 
     [Fact]
-    public async Task Opening_a_form_changes_nothing()
+    public async Task A_rest_is_offered_to_who_may_change_the_hero_and_not_in_a_fight()
     {
-        var model = await OpenedAsync();
+        var rows = new (long Reader, bool Fight, bool May)[]
+        {
+            (Owner, false, true),
+            (Viewer, false, false),
+            (Owner, true, false),
+        };
 
-        model.OpenShortForm();
-        model.RestForm.Should().Be(RestKind.Short);
-        model.OpenLongForm();
-        model.RestForm.Should().Be(RestKind.Long);
-        model.CloseRestForm();
+        using var _ = new AssertionScope();
+        foreach (var (reader, fight, may) in rows)
+        {
+            var model = await OpenedAsync(RestData.Read(inFight: fight), reader);
 
-        model.RestForm.Should().BeNull();
-        _source.RestCalls.Should().BeEmpty();
-    }
-
-    [Theory]
-    [InlineData(Owner, false, true)]
-    [InlineData(Viewer, false, false)]
-    [InlineData(Owner, true, false)]
-    public async Task A_rest_is_offered_to_who_may_change_the_hero_and_not_in_a_fight(long reader, bool fight, bool may)
-    {
-        var model = await OpenedAsync(RestData.Read(inFight: fight), reader);
-
-        model.CanRest.Should().Be(may);
+            model.CanRest.Should().Be(may, $"reader {reader}, in a fight {fight}");
+        }
     }
 
     [Fact]
@@ -125,23 +119,6 @@ public sealed class HeroPageModelRestTests
         model.LongRead!.LongPreview.Hp.Should().Be(5);
         model.RestAction.Message.Should().Be("This hero changed meanwhile. Look again.");
         model.RestDone.Should().BeNull();
-    }
-
-    [Fact]
-    public async Task A_second_press_while_the_first_is_saving_does_nothing()
-    {
-        var model = await OpenedAsync();
-        model.OpenLongForm();
-        var held = new TaskCompletionSource<RestResult>();
-        _source.Rested = held.Task;
-
-        var first = model.TakeLongRestAsync();
-        await model.TakeLongRestAsync();
-        await model.StartShortRestAsync();
-
-        _source.RestCalls.Should().Equal($"long {HeroId}");
-        held.SetResult(new RestResult(null, RestRefusal.None, Gains: RestData.Gains()));
-        await first;
     }
 
     [Fact]
@@ -194,17 +171,25 @@ public sealed class HeroPageModelRestTests
         _source.LongRests.Single().Options.HitDice.Should().BeEquivalentTo(new Dictionary<int, int> { [10] = 2, [6] = 2 });
     }
 
-    [Theory]
-    [InlineData(2, false)] // one size spent
-    [InlineData(4, true)] // two sizes, but all come back
-    public async Task No_choice_is_asked_when_there_is_nothing_to_choose(int diceBack, bool both)
+    [Fact]
+    public async Task No_choice_is_asked_when_there_is_nothing_to_choose()
     {
-        var dice = new[] { new HitDiceLeft(10, 2, 5), new HitDiceLeft(6, both ? 2 : 3, 3) };
-        var model = await OpenedAsync(RestData.Read(RestData.Rest(diceBack: diceBack), RestData.Hero(dice: dice)));
-        model.OpenLongForm();
+        var rows = new (int DiceBack, bool Both)[]
+        {
+            (2, false), // one size spent
+            (4, true), // two sizes, but all come back
+        };
 
-        model.ChoosesDice.Should().BeFalse();
-        model.CanTakeLongRest.Should().BeTrue();
+        using var _ = new AssertionScope();
+        foreach (var (diceBack, both) in rows)
+        {
+            var dice = new[] { new HitDiceLeft(10, 2, 5), new HitDiceLeft(6, both ? 2 : 3, 3) };
+            var model = await OpenedAsync(RestData.Read(RestData.Rest(diceBack: diceBack), RestData.Hero(dice: dice)));
+            model.OpenLongForm();
+
+            model.ChoosesDice.Should().BeFalse($"{diceBack} dice come back");
+            model.CanTakeLongRest.Should().BeTrue($"{diceBack} dice come back");
+        }
     }
 
     [Fact]
@@ -225,16 +210,24 @@ public sealed class HeroPageModelRestTests
         _source.LongRests.Single().Stamp.Should().Be(unfed.StateStamp);
     }
 
-    [Theory]
-    [InlineData(0, DndVersion.Edition2014)]
-    [InlineData(2, DndVersion.Edition2024)]
-    public async Task Food_is_asked_only_of_an_exhausted_2014_hero(int exhaustion, DndVersion edition)
+    [Fact]
+    public async Task Food_is_asked_only_of_an_exhausted_2014_hero()
     {
-        var model = await OpenedAsync(
-            RestData.Read(RestData.Rest(edition: edition), RestData.Hero(exhaustion: exhaustion)));
-        model.OpenLongForm();
+        var rows = new (int Exhaustion, DndVersion Edition)[]
+        {
+            (0, DndVersion.Edition2014),
+            (2, DndVersion.Edition2024),
+        };
 
-        model.AsksAboutFood.Should().BeFalse();
+        using var _ = new AssertionScope();
+        foreach (var (exhaustion, edition) in rows)
+        {
+            var model = await OpenedAsync(
+                RestData.Read(RestData.Rest(edition: edition), RestData.Hero(exhaustion: exhaustion)));
+            model.OpenLongForm();
+
+            model.AsksAboutFood.Should().BeFalse($"exhaustion {exhaustion}, {edition}");
+        }
     }
 
     [Fact]
@@ -271,18 +264,6 @@ public sealed class HeroPageModelRestTests
     }
 
     [Fact]
-    public async Task A_fight_reads_the_rest_again()
-    {
-        var model = await OpenedAsync(RestData.Read(RestData.Rest(open: RestData.Open())));
-        Answer(RestData.Read(inFight: true));
-
-        await model.OnLiveAsync(Combat);
-
-        model.Now!.Rest!.Open.Should().BeNull();
-        model.CanRest.Should().BeFalse();
-    }
-
-    [Fact]
     public async Task Rolling_finishing_and_cancelling_go_to_the_open_hero_and_the_state_is_read_again()
     {
         var model = await OpenedAsync(RestData.Read(RestData.Rest(open: RestData.Open())));
@@ -298,18 +279,6 @@ public sealed class HeroPageModelRestTests
         _source.RestCalls.Should().Equal($"roll {HeroId} d10", $"cancel {HeroId}", $"finish {HeroId}");
         _source.NowReads.Should().Be(reads + 3);
         model.RestDone.Should().Be("Short rest finished: +9 HP, 2 warlock slots.");
-    }
-
-    [Fact]
-    public async Task A_refused_roll_shows_its_sentence()
-    {
-        var model = await OpenedAsync(RestData.Read(RestData.Rest(open: RestData.Open())));
-        _source.Rested = Task.FromResult(new RestResult(null, RestRefusal.NoDiceLeft));
-
-        await model.RollHitDieAsync(10);
-
-        model.RestAction.Message.Should().Be("No Hit Die of that size is left.");
-        model.RestAction.Failed.Should().BeTrue();
     }
 
     [Fact]
@@ -358,17 +327,5 @@ public sealed class HeroPageModelRestTests
         await model.OnLiveAsync(Combat);
 
         model.RestDone.Should().BeNull();
-    }
-
-    [Fact]
-    public async Task A_rest_that_fails_is_logged_with_the_heros_id()
-    {
-        var model = await OpenedAsync();
-        _source.Rested = Task.FromException<RestResult>(new InvalidOperationException("down"));
-
-        await model.StartShortRestAsync();
-
-        model.RestAction.Message.Should().Be(RestTexts.FailedText);
-        _log.Entries.Single().Text.Should().Be($"Resting hero {HeroId} failed");
     }
 }

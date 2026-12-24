@@ -12,7 +12,14 @@ public class EvalDetailCapTests
     private static ToolTrace Trace(int size) => new("search", "{}", new string('x', size), size, null, false);
 
     [Fact]
-    public void Small_list_round_trips_unchanged()
+    public void Run_details_are_kept_whole_or_cut_to_what_fits()
+    {
+        Small_list_round_trips_unchanged();
+        Oversized_tool_traces_are_dropped();
+        Still_oversized_returns_null();
+    }
+
+    private static void Small_list_round_trips_unchanged()
     {
         var d = new List<RunDetail> { new(["search"], "hello", true, [Trace(10)]) };
 
@@ -25,8 +32,7 @@ public class EvalDetailCapTests
         back[0].Tools.Should().HaveCount(1);
     }
 
-    [Fact]
-    public void Oversized_tool_traces_are_dropped()
+    private static void Oversized_tool_traces_are_dropped()
     {
         var d = new List<RunDetail> { new(["search"], "hello", false, [Trace(EvalDetailCap.MaxChars + 1)]) };
 
@@ -36,8 +42,7 @@ public class EvalDetailCapTests
         JsonSerializer.Deserialize<List<RunDetail>>(json!)![0].Tools.Should().BeNull();
     }
 
-    [Fact]
-    public void Still_oversized_returns_null()
+    private static void Still_oversized_returns_null()
     {
         var d = new List<RunDetail> { new(["search"], new string('y', EvalDetailCap.MaxChars + 1)) };
 

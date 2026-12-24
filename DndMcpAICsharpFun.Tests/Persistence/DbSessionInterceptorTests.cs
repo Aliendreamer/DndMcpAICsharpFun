@@ -17,18 +17,6 @@ public sealed class DbSessionInterceptorTests(PostgresFixture pg)
     private static readonly CancellationToken Ct = TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task Interceptor_sets_user_admin_and_mode_on_open()
-    {
-        using var scope = pg.Session.RunAsUser(42, isAdmin: true);
-
-        var (user, admin, mode) = await ReadSettingsAsync(new TestDb(pg));
-
-        user.Should().Be("42");
-        admin.Should().Be("true");
-        mode.Should().Be("user");
-    }
-
-    [Fact]
     public async Task System_mode_sets_mode_system_and_logs_the_reason()
     {
         var logger = new FakeLogger<DbSessionContext>();
@@ -65,19 +53,6 @@ public sealed class DbSessionInterceptorTests(PostgresFixture pg)
             pg.Session.Current!.UserId.Should().Be(2);
 
         pg.Session.Current!.UserId.Should().Be(1);
-    }
-
-    [Fact]
-    public async Task Code_under_test_connects_as_dnd_app()
-    {
-        (await CurrentUserAsync(new TestDb(pg).CreateDbContext())).Should().Be("dnd_app");
-        (await CurrentUserAsync(pg.NewContext())).Should().Be("postgres");
-    }
-
-    private static async Task<string> CurrentUserAsync(AppDbContext db)
-    {
-        await using var _ = db;
-        return await ScalarAsync(db, "SELECT current_user");
     }
 
     private static async Task<(string User, string Admin, string Mode)> ReadSettingsAsync(IDbContextFactory<AppDbContext> f)

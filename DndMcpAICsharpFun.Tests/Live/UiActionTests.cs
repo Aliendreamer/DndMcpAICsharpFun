@@ -73,16 +73,6 @@ public sealed class UiActionTests
     }
 
     [Fact]
-    public async Task Success_ReturnsTrue_ShowsDone()
-    {
-        var saved = await _action.RunAsync(Saves(), Options() with { Done = "Saved." });
-
-        saved.Should().BeTrue();
-        _action.Message.Should().Be("Saved.");
-        _action.Failed.Should().BeFalse();
-    }
-
-    [Fact]
     public async Task Clear_RemovesTheMessage_NotTheLock()
     {
         await _action.RunAsync(Refuses("Name taken."), Options());
@@ -154,19 +144,14 @@ public sealed class UiActionTests
     }
 
     [Fact]
-    public async Task Cancellation_PassesThrough_AndUnlocks()
-    {
-        var act = () => _action.RunAsync(Throws(new OperationCanceledException()), Options());
-
-        await act.Should().ThrowAsync<OperationCanceledException>();
-        _action.Busy.Should().BeFalse();
-        _action.Message.Should().BeNull();
-        _logged.Should().BeEmpty();
-    }
-
-    [Fact]
     public async Task ClosedBrowser_PassesThrough_AndUnlocks()
     {
+        // Run after a cancelled press: the action must still be usable.
+        await FluentActions.Awaiting(() => _action.RunAsync(Throws(new OperationCanceledException()), Options()))
+            .Should().ThrowAsync<OperationCanceledException>();
+        _action.Busy.Should().BeFalse();
+        _action.Message.Should().BeNull();
+
         var act = () => _action.RunAsync(Throws(new JSDisconnectedException("gone")), Options());
 
         await act.Should().ThrowAsync<JSDisconnectedException>();

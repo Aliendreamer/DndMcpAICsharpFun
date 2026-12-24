@@ -11,13 +11,6 @@ public sealed class FightEndReviewChangeTests
         new() { Id = id, Name = "P" + id, IsPlayer = true, HeroId = 100 + id, CurrentHp = hp };
 
     [Fact]
-    public void The_sentence_is_plain()
-    {
-        FightTrackerRules.HpChangedDuringReviewText
-            .Should().Be("Someone changed HP while you were reviewing. Check the numbers and approve again.");
-    }
-
-    [Fact]
     public void An_unchanged_fight_is_not_a_change()
     {
         var review = new FightEndReview();

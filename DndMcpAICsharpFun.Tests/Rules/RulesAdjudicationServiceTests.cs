@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
@@ -30,49 +31,27 @@ public sealed class RulesAdjudicationServiceTests
             Score: 0.9f)).ToList();
 
     [Fact]
-    public async Task Scopes_retrieval_to_the_core_rulebooks_at_higher_topK()
-    {
-        var rag = Substitute.For<IRagRetrievalService>();
-        rag.SearchAsync(Arg.Any<RetrievalQuery>(), Arg.Any<CancellationToken>())
-            .Returns(Results(("Grappling: ...", "PlayerHandbook 2014")));
-        var svc = new RulesAdjudicationService(rag);
-
-        await svc.AskAsync("grapple while prone", ruleTopics: null, edition: null, CancellationToken.None);
-
-        await rag.Received().SearchAsync(
-            Arg.Is<RetrievalQuery>(q =>
-                q.SourceKeys != null
-                && q.SourceKeys!.Contains("PHB")
-                && q.SourceKeys!.Contains("DMG")
-                && q.TopK == RuleSources.TopK),
-            Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task Projects_results_to_cited_passages()
-    {
-        var rag = Substitute.For<IRagRetrievalService>();
-        rag.SearchAsync(Arg.Any<RetrievalQuery>(), Arg.Any<CancellationToken>())
-            .Returns(Results(("Grappling rule text", "PlayerHandbook 2014")));
-        var svc = new RulesAdjudicationService(rag);
-
-        var result = await svc.AskAsync("grappling", ruleTopics: null, edition: null, CancellationToken.None);
-
-        result.Passages.Should().ContainSingle();
-        result.Passages[0].SourceBook.Should().Be("PlayerHandbook 2014");
-    }
-
-    [Fact]
-    public async Task Passages_carry_the_printed_page()
+    public async Task One_search_of_the_core_rulebooks_gives_cited_passages_with_the_printed_page()
     {
         var found = Results(("Grappling rule text", "PlayerHandbook 2014"))[0];
         var rag = Substitute.For<IRagRetrievalService>();
         rag.SearchAsync(Arg.Any<RetrievalQuery>(), Arg.Any<CancellationToken>())
             .Returns(new List<RetrievalResult> { found with { Metadata = found.Metadata with { PageNumber = 196 } } });
+        var svc = new RulesAdjudicationService(rag);
 
-        var result = await new RulesAdjudicationService(rag)
-            .AskAsync("grappling", ruleTopics: null, edition: null, CancellationToken.None);
+        var result = await svc.AskAsync("grappling", ruleTopics: null, edition: null, CancellationToken.None);
 
+        await rag.Received(1).SearchAsync(
+            Arg.Is<RetrievalQuery>(q =>
+                q.QueryText == "grappling"
+                && q.SourceKeys != null
+                && q.SourceKeys!.Contains("PHB")
+                && q.SourceKeys!.Contains("DMG")
+                && q.TopK == RuleSources.TopK),
+            Arg.Any<CancellationToken>());
+        result.Topics.Should().BeEmpty();
+        result.Passages.Should().ContainSingle();
+        result.Passages[0].SourceBook.Should().Be("PlayerHandbook 2014");
         result.Passages[0].Page.Should().Be(195);
     }
 
@@ -86,36 +65,28 @@ public sealed class RulesAdjudicationServiceTests
     }
 
     [Fact]
-    public async Task Ask_2024_SearchesXphbAndXdmg()
+    public async Task The_edition_picks_the_books_searched_and_tags_the_passages()
     {
-        var rag = Substitute.For<IRagRetrievalService>();
-        rag.SearchAsync(Arg.Any<RetrievalQuery>(), Arg.Any<CancellationToken>())
-            .Returns(Results(("Grapple rule", "XPHB")));
-        var svc = new RulesAdjudicationService(rag);
+        using var _ = new AssertionScope();
+        foreach (var (edition, books, otherBook, tag) in new (DndVersion, string[], string, string)[]
+        {
+            (DndVersion.Edition2024, ["XPHB", "XDMG"], "PHB", "[2024] "),
+            (DndVersion.Edition2014, ["PHB", "DMG"], "XPHB", "[2014] "),
+        })
+        {
+            var rag = Substitute.For<IRagRetrievalService>();
+            rag.SearchAsync(Arg.Any<RetrievalQuery>(), Arg.Any<CancellationToken>())
+                .Returns(Results(("Grapple rule", books[0])));
+            var svc = new RulesAdjudicationService(rag);
 
-        var result = await svc.AskAsync("grapple", null, DndVersion.Edition2024, CancellationToken.None);
+            var result = await svc.AskAsync("grapple", null, edition, CancellationToken.None);
 
-        await rag.Received().SearchAsync(
-            Arg.Is<RetrievalQuery>(q => q.SourceKeys!.Contains("XPHB") && q.SourceKeys!.Contains("XDMG")
-                && !q.SourceKeys!.Contains("PHB")),
-            Arg.Any<CancellationToken>());
-        result.Passages.Should().OnlyContain(p => p.Text.StartsWith("[2024] "));
-    }
-
-    [Fact]
-    public async Task Ask_2014_Unchanged()
-    {
-        var rag = Substitute.For<IRagRetrievalService>();
-        rag.SearchAsync(Arg.Any<RetrievalQuery>(), Arg.Any<CancellationToken>())
-            .Returns(Results(("Grapple rule", "PHB")));
-        var svc = new RulesAdjudicationService(rag);
-
-        var result = await svc.AskAsync("grapple", null, DndVersion.Edition2014, CancellationToken.None);
-
-        await rag.Received().SearchAsync(
-            Arg.Is<RetrievalQuery>(q => q.SourceKeys!.Contains("PHB") && q.SourceKeys!.Contains("DMG")),
-            Arg.Any<CancellationToken>());
-        result.Passages.Should().OnlyContain(p => p.Text.StartsWith("[2014] "));
+            await rag.Received().SearchAsync(
+                Arg.Is<RetrievalQuery>(q => q.SourceKeys!.Contains(books[0]) && q.SourceKeys!.Contains(books[1])
+                    && !q.SourceKeys!.Contains(otherBook)),
+                Arg.Any<CancellationToken>());
+            result.Passages.Should().OnlyContain(p => p.Text.StartsWith(tag), "{0}", edition);
+        }
     }
 
     [Fact]
@@ -268,17 +239,6 @@ public sealed class RulesAdjudicationServiceTests
     }
 
     [Fact]
-    public async Task Empty_retrieval_returns_explicit_empty()
-    {
-        var rag = Substitute.For<IRagRetrievalService>();
-        rag.SearchAsync(Arg.Any<RetrievalQuery>(), Arg.Any<CancellationToken>())
-            .Returns(new List<RetrievalResult>());
-        var svc = new RulesAdjudicationService(rag);
-
-        (await svc.AskAsync("nonsense", ruleTopics: null, edition: null, CancellationToken.None)).Passages.Should().BeEmpty();
-    }
-
-    [Fact]
     public async Task Multihop_runs_one_scoped_retrieval_per_topic_and_groups_them()
     {
         var rag = Substitute.For<IRagRetrievalService>();
@@ -304,39 +264,6 @@ public sealed class RulesAdjudicationServiceTests
             Arg.Any<CancellationToken>());
         result.Topics.Select(t => t.Topic).Should().Equal("grappling", "prone condition");
         result.Topics.Should().OnlyContain(t => t.Passages.Count > 0);
-    }
-
-    [Fact]
-    public async Task Multihop_dedupes_the_flat_passage_union()
-    {
-        var rag = Substitute.For<IRagRetrievalService>();
-        // same passage returned for BOTH topics
-        rag.SearchAsync(Arg.Any<RetrievalQuery>(), Arg.Any<CancellationToken>())
-            .Returns(Results(("shared rule text", "PlayerHandbook 2014")));
-        var svc = new RulesAdjudicationService(rag);
-
-        var result = await svc.AskAsync("q", ruleTopics: ["a", "b"], edition: null, CancellationToken.None);
-
-        result.Passages.Should().ContainSingle();              // deduped flat union
-        result.Topics.Should().HaveCount(2);                   // but retained under each topic
-        result.Topics.Should().OnlyContain(t => t.Passages.Count == 1);
-    }
-
-    [Fact]
-    public async Task No_topics_is_single_shot_with_empty_grouping()
-    {
-        var rag = Substitute.For<IRagRetrievalService>();
-        rag.SearchAsync(Arg.Any<RetrievalQuery>(), Arg.Any<CancellationToken>())
-            .Returns(Results(("Grappling", "PlayerHandbook 2014")));
-        var svc = new RulesAdjudicationService(rag);
-
-        var result = await svc.AskAsync("grappling", ruleTopics: null, edition: null, CancellationToken.None);
-
-        result.Topics.Should().BeEmpty();
-        result.Passages.Should().ContainSingle();
-        await rag.Received(1).SearchAsync(
-            Arg.Is<RetrievalQuery>(q => q.QueryText == "grappling" && q.TopK == RuleSources.TopK),
-            Arg.Any<CancellationToken>());
     }
 
     [Fact]

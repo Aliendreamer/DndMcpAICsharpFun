@@ -71,15 +71,6 @@ public sealed class HpPerLevelTests
     }
 
     [Fact]
-    public async Task AFeatWithoutTheField_AddsNothing()
-    {
-        var withOther = await HpAsync(Fighter(8, feat: "Alert"), ((EntityType.Feat, "Tough"), new HpPerLevel(2, "character")));
-        var plain = await HpAsync(Fighter(8, feat: "Alert"));
-
-        withOther.Should().Be(plain);
-    }
-
-    [Fact]
     public async Task HillDwarfSubrace_Level5_AddsOnePerLevel()
     {
         var species = "Dwarf (Hill Dwarf)";

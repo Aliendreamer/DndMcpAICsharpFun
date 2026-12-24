@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
@@ -27,27 +28,35 @@ public sealed class HeroPageModelTests
 
     private HeroPageModel Model(long userId) => new(_source, _panels, userId, _log);
 
-    [Theory]
-    [InlineData(Owner, Owner, false, true, true, true, "Sheet,Summary,Level up,History")]
-    [InlineData(CoDm, Owner, false, true, true, false, "Sheet,Summary,Level up,History")]
-    [InlineData(Player, Owner, false, false, false, false, "Sheet,Summary,History")]
-    [InlineData(Player, Player, false, true, true, true, "Sheet,Summary,Level up,History")]
-    [InlineData(Viewer, Owner, false, false, false, false, "Sheet,Summary,History")]
-    [InlineData(Owner, Owner, true, false, true, false, "Sheet,Summary,History")]
-    public async Task A_campaign_hero_offers_what_the_readers_role_allows(
-        long reader, long heroOwner, bool archived, bool edit, bool oldSheets, bool ownerButtons, string tabs)
+    [Fact]
+    public async Task A_campaign_hero_offers_what_the_readers_role_allows()
     {
-        _source.Reads[HeroId] = Task.FromResult<HeroRead?>(Read(HeroId, heroOwner, AccessFor(reader, archived)));
-        var model = Model(reader);
+        var rows = new (long Reader, long HeroOwner, bool Archived, bool Edit, bool OldSheets, bool OwnerButtons, string Tabs)[]
+        {
+            (Owner, Owner, false, true, true, true, "Sheet,Summary,Level up,History"),
+            (CoDm, Owner, false, true, true, false, "Sheet,Summary,Level up,History"),
+            (Player, Owner, false, false, false, false, "Sheet,Summary,History"),
+            (Player, Player, false, true, true, true, "Sheet,Summary,Level up,History"),
+            (Viewer, Owner, false, false, false, false, "Sheet,Summary,History"),
+            (Owner, Owner, true, false, true, false, "Sheet,Summary,History"),
+        };
 
-        var step = await model.OpenAsync(HeroId, Ct);
+        using var _ = new AssertionScope();
+        foreach (var (reader, heroOwner, archived, edit, oldSheets, ownerButtons, tabs) in rows)
+        {
+            var row = $"reader {reader}, hero of {heroOwner}, archived {archived}";
+            _source.Reads[HeroId] = Task.FromResult<HeroRead?>(Read(HeroId, heroOwner, AccessFor(reader, archived)));
+            var model = Model(reader);
 
-        step.Should().Be(new HeroPageStep.Stay());
-        model.CanEdit.Should().Be(edit);
-        model.CanSeeSheets.Should().Be(oldSheets);
-        model.OwnerButtons.Should().Be(ownerButtons);
-        string.Join(",", model.Tabs).Should().Be(tabs);
-        model.CampaignName.Should().Be("World");
+            var step = await model.OpenAsync(HeroId, Ct);
+
+            step.Should().Be(new HeroPageStep.Stay(), row);
+            model.CanEdit.Should().Be(edit, row);
+            model.CanSeeSheets.Should().Be(oldSheets, row);
+            model.OwnerButtons.Should().Be(ownerButtons, row);
+            string.Join(",", model.Tabs).Should().Be(tabs, row);
+            model.CampaignName.Should().Be("World", row);
+        }
     }
 
     [Fact]

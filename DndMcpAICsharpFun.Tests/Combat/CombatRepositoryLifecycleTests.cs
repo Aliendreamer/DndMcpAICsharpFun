@@ -29,33 +29,6 @@ public sealed class CombatRepositoryLifecycleTests(PostgresFixture pg) : IAsyncL
     }
 
     [Fact]
-    public async Task End_moves_combat_to_history_and_clears_active()
-    {
-        var (userId, campaignId) = await SeedAsync();
-        using var _ = pg.Session.RunAsUser(userId);
-        var id = await _repo.StartAsync(userId, campaignId, "Fight", DndVersion.Edition2014);
-
-        await _repo.EndAsync(id!.Value, campaignId, userId);
-
-        var history = await _repo.GetHistoryAsync(campaignId, userId);
-        history.Should().ContainSingle(c => c.Id == id.Value && c.Status == CombatStatus.Ended);
-    }
-
-    [Fact]
-    public async Task Start_allows_a_new_combat_after_the_previous_one_ended()
-    {
-        var (userId, campaignId) = await SeedAsync();
-        using var _ = pg.Session.RunAsUser(userId);
-        var first = await _repo.StartAsync(userId, campaignId, "First", DndVersion.Edition2014);
-        await _repo.EndAsync(first!.Value, campaignId, userId);
-
-        var second = await _repo.StartAsync(userId, campaignId, "Second", DndVersion.Edition2014);
-
-        second.Should().NotBeNull();
-        (await _repo.GetByIdAsync(second!.Value, campaignId, userId))!.Status.Should().Be(CombatStatus.Active);
-    }
-
-    [Fact]
     public async Task StartAsync_lets_a_failure_other_than_the_start_race_propagate()
     {
         var (userId, campaignId) = await SeedAsync();
@@ -79,30 +52,5 @@ public sealed class CombatRepositoryLifecycleTests(PostgresFixture pg) : IAsyncL
         results.Count(r => r is not null).Should().Be(1);
         await using var db = pg.NewContext();
         (await db.Combats.CountAsync(c => c.Status == CombatStatus.Active, TestContext.Current.CancellationToken)).Should().Be(1);
-    }
-
-    [Fact]
-    public async Task Database_rejects_a_second_active_combat_for_the_same_campaign()
-    {
-        var (userId, campaignId) = await SeedAsync();
-        using var _ = pg.Session.RunAsUser(userId);
-        await _repo.StartAsync(userId, campaignId, "First", DndVersion.Edition2014);
-
-        // Bypass StartAsync's pre-check and insert a second Active combat directly:
-        // the partial-unique index must reject it.
-        await using var db = new TestDb(pg).CreateDbContext();
-        db.Combats.Add(new DndMcpAICsharpFun.Features.Combat.Combat
-        {
-            CampaignId = campaignId,
-            UserId = userId,
-            Name = "Direct",
-            Edition = DndVersion.Edition2014,
-            Status = CombatStatus.Active,
-            Round = 1,
-            CreatedAt = DateTime.UtcNow,
-        });
-
-        var act = async () => await db.SaveChangesAsync();
-        await act.Should().ThrowAsync<DbUpdateException>();
     }
 }

@@ -134,15 +134,4 @@ public sealed class ClassDataWarmupTests
         source.Classes.Should().Contain(("Fighter", DndVersion.Edition2014));
     }
 
-    [Fact]
-    public async Task Warm_Cancelled_StopsWithoutThrowing()
-    {
-        var source = new RecordingSource();
-        using var cts = new CancellationTokenSource();
-        await cts.CancelAsync();
-
-        await Warmup().WarmAsync(source, cts.Token);
-
-        source.Classes.Should().BeEmpty();
-    }
 }

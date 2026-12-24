@@ -18,24 +18,26 @@ public class CaptionedTableProjectorTests
     """;
 
     [Fact]
-    public void Projects_captioned_table_with_sluggable_id()
+    public void Only_captioned_tables_are_projected_with_a_sluggable_id()
     {
-        using var doc = JsonDocument.Parse(Dragonborn);
-        var tables = CaptionedTableProjector.Project(doc.RootElement, "PHB", page: 34);
-        tables.Should().ContainSingle();
-        var t = tables[0];
-        t.Id.Should().Be("phb14.table.draconic-ancestry");
-        t.Name.Should().Be("Draconic Ancestry");
-        t.Columns.Should().Equal("Dragon", "Damage Type", "Breath Weapon");
-        t.Rows.Should().HaveCount(2);
-        t.Rows[0].Cells.Select(c => c.Value).Should().Equal("Black", "Acid", "5 by 30 ft. line (Dex. save)");
-        t.Rows[0].Cells[0].Provenance!.SourceBook.Should().Be("PHB");
-    }
+        // Projects captioned table with sluggable id
+        {
+            using var doc = JsonDocument.Parse(Dragonborn);
+            var tables = CaptionedTableProjector.Project(doc.RootElement, "PHB", page: 34);
+            tables.Should().ContainSingle();
+            var t = tables[0];
+            t.Id.Should().Be("phb14.table.draconic-ancestry");
+            t.Name.Should().Be("Draconic Ancestry");
+            t.Columns.Should().Equal("Dragon", "Damage Type", "Breath Weapon");
+            t.Rows.Should().HaveCount(2);
+            t.Rows[0].Cells.Select(c => c.Value).Should().Equal("Black", "Acid", "5 by 30 ft. line (Dex. save)");
+            t.Rows[0].Cells[0].Provenance!.SourceBook.Should().Be("PHB");
+        }
 
-    [Fact]
-    public void Skips_uncaptioned_table_blocks()
-    {
-        using var doc = JsonDocument.Parse("""{"source":"PHB","entries":[{"type":"table","colLabels":["a","b"],"rows":[["1","2"]]}]}""");
-        CaptionedTableProjector.Project(doc.RootElement, "PHB", null).Should().BeEmpty();
+        // Skips uncaptioned table blocks
+        {
+            using var doc = JsonDocument.Parse("""{"source":"PHB","entries":[{"type":"table","colLabels":["a","b"],"rows":[["1","2"]]}]}""");
+            CaptionedTableProjector.Project(doc.RootElement, "PHB", null).Should().BeEmpty();
+        }
     }
 }

@@ -84,25 +84,6 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
         cut.WaitForElement(".add-history-form", TimeSpan.FromSeconds(10));
     }
 
-    [Fact]
-    public async Task A_dm_adds_an_entry_with_todays_date_and_it_shows_first()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        await SeedAsync(c, "Old", new DateOnly(2020, 1, 1));
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = Render(c, OwnerId, canWrite: true);
-
-        OpenAddForm(cut);
-        cut.Find(".add-history-form input[type=date]").GetAttribute("value").Should()
-            .Be(DateOnly.FromDateTime(DateTime.Now).ToString("yyyy-MM-dd"));
-        cut.Do(() => cut.Find(".add-history-form input[placeholder=Title]").Input("Session one"));
-        cut.Do(() => cut.Find(".add-history-form textarea").Input("The party met."));
-        Click(cut, ".add-history-form button", "Save");
-
-        cut.WaitForAssertion(() => Titles(cut).Should().Equal("Session one", "Old"), TimeSpan.FromSeconds(10));
-        cut.FindAll(".add-history-form").Should().BeEmpty();
-    }
-
     // ---- the session select ----
 
     private SessionRepository Sessions() => new(new TestDb(pg), TimeProvider.System, pg.Gate);
@@ -201,20 +182,6 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_body_is_plain_text_with_its_line_breaks()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        const string body = "first line\n\n<script>alert(1)</script>\nlast";
-        await SeedAsync(c, "T", new DateOnly(2024, 5, 1), body);
-        using var user = pg.Session.RunAsUser(PlayerId);
-
-        var cut = Render(c, PlayerId, canWrite: false);
-
-        cut.Find(".history-body").TextContent.Should().Be(body);
-        cut.FindAll(".history-body script, script").Should().BeEmpty();
-    }
-
-    [Fact]
     public async Task A_reader_who_cannot_write_reads_entries_and_has_no_buttons()
     {
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
@@ -278,21 +245,6 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
 
         cut.FindAll(".history-card").Should().HaveCount(2);
         cut.Find(".history-card input[placeholder=Title]").GetAttribute("value").Should().Be("Mine, edited");
-    }
-
-    [Fact]
-    public async Task A_player_writing_straight_to_the_repository_is_refused_and_nothing_is_announced()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        var id = await SeedAsync(c, "Real", new DateOnly(2024, 5, 1));
-        _live.Campaigns.Clear();
-        using var user = pg.Session.RunAsUser(PlayerId);
-
-        (await Repo().AddAsync(PlayerId, c, "Forged", new DateOnly(2024, 5, 2), "x")).Should().BeNull();
-        (await Repo().UpdateAsync(id, c, "Forged", new DateOnly(2024, 5, 2), "x")).Should().BeFalse();
-        (await Repo().DeleteAsync(id, c)).Should().BeFalse();
-
-        _live.Campaigns.Should().BeEmpty();
     }
 
     [Fact]

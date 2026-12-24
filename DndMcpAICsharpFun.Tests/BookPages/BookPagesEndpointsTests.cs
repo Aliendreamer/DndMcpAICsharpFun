@@ -101,13 +101,6 @@ public sealed class BookPagesEndpointsTests : IDisposable
         await ex.Received(1).GetPageImageAsync("phb.pdf", 229, Arg.Any<CancellationToken>());
     }
 
-    [Fact]
-    public async Task Image_unknown_book_404()
-    {
-        var (loc, ex) = Fakes(MakePdf());
-        (await (await BuildAsync(loc, ex)).GetAsync("/books/NOPE/pages/1/image", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NotFound);
-    }
-
     private static readonly byte[] Jpeg = [0xFF, 0xD8, 0xFF, 9];
 
     [Fact]
@@ -121,43 +114,28 @@ public sealed class BookPagesEndpointsTests : IDisposable
         r.Headers.CacheControl!.Private.Should().BeTrue();
         r.Headers.CacheControl.MaxAge.Should().Be(TimeSpan.FromSeconds(86400));
         await ex.Received(1).GetPageJpegAsync("phb.pdf", 1, "cover", Arg.Any<CancellationToken>());
-    }
 
-    [Fact]
-    public async Task PdfPage_defaults_to_page_size()
-    {
-        var (loc, ex) = Fakes(MakePdf());
-        ex.GetPageJpegAsync(Arg.Any<string>(), Arg.Any<int>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Jpeg);
-        var r = await (await BuildAsync(loc, ex)).GetAsync("/books/PHB/pdf-pages/3/image", TestContext.Current.CancellationToken);
+        // No size asked: the page size.
+        r = await (await BuildAsync(loc, ex)).GetAsync("/books/PHB/pdf-pages/3/image", TestContext.Current.CancellationToken);
         r.StatusCode.Should().Be(HttpStatusCode.OK);
         await ex.Received(1).GetPageJpegAsync("phb.pdf", 3, "page", Arg.Any<CancellationToken>());
     }
 
     [Fact]
-    public async Task PdfPage_unknown_size_404()
+    public async Task An_unknown_size_book_or_a_failing_extractor_is_404()
     {
         var (loc, ex) = Fakes(MakePdf());
         var r = await (await BuildAsync(loc, ex)).GetAsync("/books/PHB/pdf-pages/1/image?size=huge", TestContext.Current.CancellationToken);
         r.StatusCode.Should().Be(HttpStatusCode.NotFound);
         await ex.DidNotReceiveWithAnyArgs().GetPageJpegAsync(default!, default, default!, TestContext.Current.CancellationToken);
-    }
+        var client = await BuildAsync(loc, ex);
+        (await client.GetAsync("/books/NOPE/pages/1/image", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var (noPdf, _) = Fakes(null);
+        (await (await BuildAsync(noPdf, ex)).GetAsync("/books/PHB/pdf", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NotFound);
 
-    [Fact]
-    public async Task PdfPage_extractor_failure_404()
-    {
-        var (loc, ex) = Fakes(MakePdf());
         ex.GetPageJpegAsync(Arg.Any<string>(), Arg.Any<int>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns<byte[]>(_ => throw new HttpRequestException("boom"));
         (await (await BuildAsync(loc, ex)).GetAsync("/books/PHB/pdf-pages/5/image", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NotFound);
-    }
-
-    [Fact]
-    public async Task PdfPage_not_signed_in_rejected()
-    {
-        var (loc, ex) = Fakes(MakePdf());
-        var client = await BuildAsync(loc, ex);
-        client.DefaultRequestHeaders.Remove("X-Test-User");
-        (await client.GetAsync("/books/PHB/pdf-pages/1/image", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
     [Fact]
@@ -192,13 +170,6 @@ public sealed class BookPagesEndpointsTests : IDisposable
     }
 
     [Fact]
-    public async Task Pdf_unknown_404()
-    {
-        var (loc, ex) = Fakes(null);
-        (await (await BuildAsync(loc, ex)).GetAsync("/books/PHB/pdf", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NotFound);
-    }
-
-    [Fact]
     public async Task Not_signed_in_rejected()
     {
         var (loc, ex) = Fakes(MakePdf());
@@ -206,5 +177,6 @@ public sealed class BookPagesEndpointsTests : IDisposable
         client.DefaultRequestHeaders.Remove("X-Test-User");
         (await client.GetAsync("/books/PHB/pdf", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         (await client.GetAsync("/books/PHB/pages/5/image", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await client.GetAsync("/books/PHB/pdf-pages/1/image", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 }

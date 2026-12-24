@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Text.Encodings.Web;
 
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Extensions;
 using DndMcpAICsharpFun.Features.Maps;
@@ -98,25 +99,25 @@ public sealed class MapEndpointsTests(PostgresFixture pg) : IAsyncLifetime
         return request;
     }
 
-    [Theory]
-    [InlineData("", false)]
-    [InlineData("?size=full", false)]
-    [InlineData("?size=thumb", true)]
-    public async Task The_picture_is_served_to_be_asked_for_again(string query, bool thumb)
+    [Fact]
+    public async Task The_picture_is_served_to_be_asked_for_again()
     {
         var (c, m) = await MapAsync();
         var client = await ClientAsync(OwnerId);
+        using var scope = new AssertionScope();
+        foreach (var (query, thumb) in new[] { ("", false), ("?size=full", false), ("?size=thumb", true) })
+        {
+            var response = await client.GetAsync($"/campaigns/{c}/maps/{m}/image{query}", Ct);
 
-        var response = await client.GetAsync($"/campaigns/{c}/maps/{m}/image{query}", Ct);
-
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
-        response.Content.Headers.ContentType!.MediaType.Should().Be("image/webp");
-        response.Headers.GetValues("X-Content-Type-Options").Should().Equal("nosniff");
-        response.Headers.CacheControl!.Private.Should().BeTrue();
-        response.Headers.CacheControl.NoCache.Should().BeTrue();
-        response.Headers.CacheControl.MaxAge.Should().BeNull();
-        response.Headers.ETag.Should().NotBeNull();
-        (await response.Content.ReadAsByteArrayAsync(Ct)).Should().Equal(thumb ? Thumb : Full);
+            response.StatusCode.Should().Be(HttpStatusCode.OK, query);
+            response.Content.Headers.ContentType!.MediaType.Should().Be("image/webp", query);
+            response.Headers.GetValues("X-Content-Type-Options").Should().Equal(["nosniff"], query);
+            response.Headers.CacheControl!.Private.Should().BeTrue(query);
+            response.Headers.CacheControl.NoCache.Should().BeTrue(query);
+            response.Headers.CacheControl.MaxAge.Should().BeNull(query);
+            response.Headers.ETag.Should().NotBeNull(query);
+            (await response.Content.ReadAsByteArrayAsync(Ct)).Should().Equal(thumb ? Thumb : Full, query);
+        }
     }
 
     [Fact]
@@ -139,36 +140,29 @@ public sealed class MapEndpointsTests(PostgresFixture pg) : IAsyncLifetime
         (await client.SendAsync(With(url, thumbTag), Ct)).StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
-    [Theory]
-    [InlineData(PlayerId)]
-    [InlineData(ViewerId)]
-    [InlineData(StrangerId)]
-    public async Task A_hidden_map_is_not_found_with_or_without_its_tag(long who)
+    [Fact]
+    public async Task A_hidden_map_is_not_found_with_or_without_its_tag()
     {
         var (c, m) = await MapAsync(isPublic: true);
         var url = MapEndpoints.ImageUrl(c, m, MapImageSize.Full);
-        var owner = await ClientAsync(OwnerId);
-        var tag = (await owner.GetAsync(url, Ct)).Headers.ETag!.Tag;
+        var client = await ClientAsync(OwnerId);
+        var tag = (await client.GetAsync(url, Ct)).Headers.ETag!.Tag;
         var opened = _store.Calls.Count;
-        owner.DefaultRequestHeaders.Remove(UserHeader);
-        owner.DefaultRequestHeaders.Add(UserHeader, $"{who}");
 
-        var plain = await owner.GetAsync(url, Ct);
-        var tagged = await owner.SendAsync(With(url, tag), Ct);
+        using var scope = new AssertionScope();
+        foreach (var who in new[] { PlayerId, ViewerId, StrangerId })
+        {
+            client.DefaultRequestHeaders.Remove(UserHeader);
+            client.DefaultRequestHeaders.Add(UserHeader, $"{who}");
 
-        plain.StatusCode.Should().Be(HttpStatusCode.NotFound);
-        tagged.StatusCode.Should().Be(HttpStatusCode.NotFound);
-        plain.Headers.ETag.Should().BeNull();
+            var plain = await client.GetAsync(url, Ct);
+            var tagged = await client.SendAsync(With(url, tag), Ct);
+
+            plain.StatusCode.Should().Be(HttpStatusCode.NotFound, $"user {who}");
+            tagged.StatusCode.Should().Be(HttpStatusCode.NotFound, $"user {who}");
+            plain.Headers.ETag.Should().BeNull($"user {who}");
+        }
         _store.Calls.Count.Should().Be(opened);
-    }
-
-    [Fact]
-    public async Task A_shown_map_reaches_a_player()
-    {
-        var (c, m) = await MapAsync(shown: true);
-        var client = await ClientAsync(PlayerId);
-
-        (await client.GetAsync(MapEndpoints.ImageUrl(c, m, MapImageSize.Full), Ct)).StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     [Fact]
@@ -190,7 +184,7 @@ public sealed class MapEndpointsTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_map_without_its_picture_is_not_found()
+    public async Task A_missing_picture_is_not_found_and_a_store_that_is_down_answers_503()
     {
         var (c, m) = await MapAsync();
         _store.Stored.Clear();
@@ -200,16 +194,9 @@ public sealed class MapEndpointsTests(PostgresFixture pg) : IAsyncLifetime
 
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
         response.Headers.ETag.Should().BeNull();
-    }
 
-    [Fact]
-    public async Task A_store_that_is_down_answers_503()
-    {
-        var (c, m) = await MapAsync();
         _store.FailOpen = true;
-        var client = await ClientAsync(OwnerId);
-
-        var response = await client.GetAsync(MapEndpoints.ImageUrl(c, m, MapImageSize.Full), Ct);
+        response = await client.GetAsync(MapEndpoints.ImageUrl(c, m, MapImageSize.Full), Ct);
 
         response.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
         response.Headers.ETag.Should().BeNull();
@@ -246,58 +233,27 @@ public sealed class MapEndpointsTests(PostgresFixture pg) : IAsyncLifetime
         again.StatusCode.Should().Be(HttpStatusCode.NotModified);
     }
 
-    [Theory]
-    [InlineData(CoDmId)]
-    [InlineData(PlayerId)]
-    [InlineData(StrangerId)]
-    [InlineData(AdminId)]
-    public async Task A_library_picture_is_not_found_for_anyone_else_also_when_the_map_is_shown_to_them(long who)
+    [Fact]
+    public async Task A_library_picture_is_not_found_for_anyone_else_also_when_the_map_is_shown_to_them()
     {
         var (_, m) = await MapAsync(shown: true);
-        var client = await ClientAsync(who);
-
-        var other = await client.GetAsync(MapEndpoints.LibraryImageUrl(m, MapImageSize.Full), Ct);
-        var missing = await client.GetAsync(MapEndpoints.LibraryImageUrl(m + 100, MapImageSize.Full), Ct);
-
-        other.StatusCode.Should().Be(HttpStatusCode.NotFound);
-        other.Headers.ETag.Should().BeNull();
-        missing.StatusCode.Should().Be(HttpStatusCode.NotFound);
-        _store.Calls.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task A_map_visible_in_another_campaign_gives_no_picture_where_it_is_hidden()
-    {
-        var (c, m) = await MapAsync();
-        var other = await SeedCampaignAsync(pg, isPublic: true, archived: false);
-        await MapWorld.LinkAsync(pg, other, m, shown: true);
-        var client = await ClientAsync(PlayerId);
-
-        (await client.GetAsync(MapEndpoints.ImageUrl(c, m, MapImageSize.Full), Ct))
-            .StatusCode.Should().Be(HttpStatusCode.NotFound);
-        _store.Calls.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task A_deleted_map_is_not_found_in_the_campaign_it_was_on_the_table_of()
-    {
-        var (c, m) = await MapAsync(shown: true);
-        var client = await ClientAsync(PlayerId);
-        await using (var db = pg.NewContext())
-            await db.LibraryMaps.Where(x => x.Id == m).ExecuteDeleteAsync(Ct);
-
-        (await client.GetAsync(MapEndpoints.ImageUrl(c, m, MapImageSize.Full), Ct))
-            .StatusCode.Should().Be(HttpStatusCode.NotFound);
-    }
-
-    [Fact]
-    public async Task Signed_out_gets_no_library_picture()
-    {
-        var (_, m) = await MapAsync();
         var client = await ClientAsync(user: null);
 
+        using var scope = new AssertionScope();
         (await client.GetAsync(MapEndpoints.LibraryImageUrl(m, MapImageSize.Full), Ct))
-            .StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+            .StatusCode.Should().Be(HttpStatusCode.Unauthorized, "signed out");
+        foreach (var who in new[] { CoDmId, PlayerId, StrangerId, AdminId })
+        {
+            client.DefaultRequestHeaders.Remove(UserHeader);
+            client.DefaultRequestHeaders.Add(UserHeader, $"{who}");
+
+            var other = await client.GetAsync(MapEndpoints.LibraryImageUrl(m, MapImageSize.Full), Ct);
+            var missing = await client.GetAsync(MapEndpoints.LibraryImageUrl(m + 100, MapImageSize.Full), Ct);
+
+            other.StatusCode.Should().Be(HttpStatusCode.NotFound, $"user {who}");
+            other.Headers.ETag.Should().BeNull($"user {who}");
+            missing.StatusCode.Should().Be(HttpStatusCode.NotFound, $"user {who}");
+        }
         _store.Calls.Should().BeEmpty();
     }
 

@@ -130,6 +130,7 @@ public sealed class S3MapImageStoreTests(SeaweedFsFixture seaweed) : IClassFixtu
         using var store = Store(seaweed.ServiceUrl, bucket);
         var image = NewRef();
 
+        (await store.OpenAsync(image, MapImageSize.Full, Ct)).Should().BeNull("a picture that is not there opens as null");
         await store.SaveAsync(image, Picture, Ct);
 
         (await ReadAsync(store, image, MapImageSize.Full)).Should().Equal(Picture.Full);
@@ -137,14 +138,6 @@ public sealed class S3MapImageStoreTests(SeaweedFsFixture seaweed) : IClassFixtu
         var objects = await seaweed.Admin.ListObjectsV2Async(new ListObjectsV2Request { BucketName = bucket }, Ct);
         objects.S3Objects.Select(o => o.Key).Should().BeEquivalentTo(
             $"7/{image.ImageKey:N}/full.webp", $"7/{image.ImageKey:N}/thumb.webp");
-    }
-
-    [Fact]
-    public async Task A_picture_that_is_not_there_opens_as_null()
-    {
-        using var store = await NewStoreAsync();
-
-        (await store.OpenAsync(NewRef(), MapImageSize.Full, Ct)).Should().BeNull();
     }
 
     [Fact]
@@ -181,7 +174,7 @@ public sealed class S3MapImageStoreTests(SeaweedFsFixture seaweed) : IClassFixtu
     }
 
     [Fact]
-    public async Task A_server_that_is_not_there_makes_every_call_unavailable()
+    public async Task A_missing_server_a_refused_secret_or_a_missing_bucket_is_unavailable()
     {
         var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
@@ -190,22 +183,14 @@ public sealed class S3MapImageStoreTests(SeaweedFsFixture seaweed) : IClassFixtu
         using var store = Store($"http://127.0.0.1:{port}", "maps-1");
 
         await ShouldBeUnavailableAsync(store);
-    }
 
-    [Fact]
-    public async Task A_refused_secret_makes_every_call_unavailable()
-    {
-        using var store = Store(seaweed.ServiceUrl, await seaweed.NewBucketAsync(Ct), secret: "wrong");
+        using var refused = Store(seaweed.ServiceUrl, await seaweed.NewBucketAsync(Ct), secret: "wrong");
+        await ShouldBeUnavailableAsync(refused);
 
-        await ShouldBeUnavailableAsync(store);
-    }
+        using var noBucket = Store(seaweed.ServiceUrl, "maps-8");
 
-    [Fact]
-    public async Task A_missing_bucket_is_unavailable_and_not_a_missing_picture()
-    {
-        using var store = Store(seaweed.ServiceUrl, "maps-8");
-
-        var open = () => store.OpenAsync(NewRef(), MapImageSize.Full, Ct);
+        // A missing bucket must not read as a missing picture.
+        var open = () => noBucket.OpenAsync(NewRef(), MapImageSize.Full, Ct);
 
         await open.Should().ThrowAsync<MapStoreUnavailableException>();
     }

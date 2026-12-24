@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 using DndMcpAICsharpFun.Domain;
@@ -40,27 +41,27 @@ public sealed class CampaignLivePageModelTests
         table.CanChangeLog.Should().BeFalse();
     }
 
-    [Theory]
-    [InlineData(CampaignRole.Owner, true, false)]
-    [InlineData(CampaignRole.CoDm, true, false)]
-    [InlineData(CampaignRole.Player, false, true)]
-    [InlineData(CampaignRole.Viewer, false, true)]
-    public void Only_the_dms_get_the_tracker_and_everyone_else_the_players_panel(CampaignRole role, bool tracker, bool panel)
-    {
-        var table = new CampaignTableModel(Access(role));
-        table.ShowFight.Should().Be(tracker);
-        table.ShowPlayerFight.Should().Be(panel);
-        table.HasFightArea.Should().BeTrue();
-        table.Tabs[0].Should().Be(CampaignTableModel.FightTab);
-    }
-
     [Fact]
-    public void An_archived_campaign_has_no_fight_panel_for_anyone()
+    public void Only_the_dms_get_the_tracker_and_everyone_else_the_players_panel()
     {
-        var table = new CampaignTableModel(Access(CampaignRole.Player, archived: true));
-        table.ShowPlayerFight.Should().BeFalse();
-        table.HasFightArea.Should().BeFalse();
-        table.Tabs.Should().Equal(CampaignTableModel.MapTab, CampaignTableModel.LogTab);
+        (CampaignRole Role, bool Tracker, bool Panel)[] rows =
+        [
+            (CampaignRole.Owner, true, false),
+            (CampaignRole.CoDm, true, false),
+            (CampaignRole.Player, false, true),
+            (CampaignRole.Viewer, false, true),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var (role, tracker, panel) in rows)
+        {
+            var table = new CampaignTableModel(Access(role));
+
+            table.ShowFight.Should().Be(tracker, $"that is the tracker for a {role}");
+            table.ShowPlayerFight.Should().Be(panel, $"that is the panel for a {role}");
+            table.HasFightArea.Should().BeTrue($"a {role} has a fight area");
+            table.Tabs[0].Should().Be(CampaignTableModel.FightTab, $"a {role} starts on the fight");
+        }
     }
 
     [Fact]
@@ -73,6 +74,8 @@ public sealed class CampaignLivePageModelTests
 
         table.ShowFight.Should().BeFalse();
         table.ShowDice.Should().BeFalse();
+        table.ShowPlayerFight.Should().BeFalse();
+        table.HasFightArea.Should().BeFalse();
         table.ArchivedNotice.Should().BeTrue();
         table.Tabs.Should().Equal(CampaignTableModel.MapTab, CampaignTableModel.LogTab);
     }
@@ -201,13 +204,9 @@ public sealed class CampaignLivePageModelTests
         var kept = CampaignDetailModel.KeepEditedNote(fresh, editing);
 
         kept.Select(n => n.Id).Should().Equal(6, 5);
-    }
 
-    [Fact]
-    public void The_note_being_edited_is_not_added_twice_and_nothing_is_added_when_none_is_edited()
-    {
-        var editing = new Note { Id = 5 };
-        var fresh = new List<Note> { new() { Id = 5, Title = "newer" }, new() { Id = 6 } };
+        // Not added twice, and nothing is added when none is edited.
+        fresh = new List<Note> { new() { Id = 5, Title = "newer" }, new() { Id = 6 } };
 
         CampaignDetailModel.KeepEditedNote(fresh, editing).Select(n => n.Id).Should().Equal(5, 6);
         CampaignDetailModel.KeepEditedNote(fresh, null).Select(n => n.Id).Should().Equal(5, 6);

@@ -13,49 +13,28 @@ public sealed class BookJobTrackerRenderAllTests
 {
     private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 12, 20, 9, 0, 0, TimeSpan.Zero));
     private readonly BookJobTracker _tracker;
-    private int _changed;
 
     public BookJobTrackerRenderAllTests()
     {
         var scopes = new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>();
         _tracker = new BookJobTracker(scopes, _clock, NullLogger<BookJobTracker>.Instance);
-        _tracker.Changed += () => _changed++;
     }
 
     [Fact]
-    public void TryStartRenderAll_holds_once()
-    {
-        _tracker.TryStartRenderAll().Should().BeTrue();
-        _tracker.TryStartRenderAll().Should().BeFalse();
-        _tracker.RenderAll!.StartedAt.Should().Be(_clock.GetUtcNow());
-    }
-
-    [Fact]
-    public void ReportRenderAll_updates_the_slot()
-    {
-        _tracker.TryStartRenderAll();
-        _tracker.ReportRenderAll(2, 5, "phb.pdf");
-
-        _tracker.RenderAll.Should().Be(new RenderAllState(_clock.GetUtcNow(), 2, 5, "phb.pdf"));
-    }
-
-    [Fact]
-    public void EndRenderAll_clears_and_records_outcome()
-    {
-        _tracker.TryStartRenderAll();
-        _tracker.EndRenderAll(false, "lost");
-
-        _tracker.RenderAll.Should().BeNull();
-        _tracker.LastRenderAll.Should().Be(new RenderAllOutcome(false, "lost", _clock.GetUtcNow()));
-        _tracker.TryStartRenderAll().Should().BeTrue();
-    }
-
-    [Fact]
-    public void RenderAll_slot_is_independent_of_book_jobs()
+    public void Render_all_is_held_once_apart_from_book_jobs_and_keeps_its_outcome()
     {
         _tracker.TryStart(1, BookAction.RenderPages).Should().BeTrue();
         _tracker.TryStartRenderAll().Should().BeTrue();
-
+        _tracker.TryStartRenderAll().Should().BeFalse();
+        _tracker.RenderAll!.StartedAt.Should().Be(_clock.GetUtcNow());
         _tracker.Snapshot().Keys.Should().BeEquivalentTo([1]);
+
+        _tracker.ReportRenderAll(2, 5, "phb.pdf");
+        _tracker.RenderAll.Should().Be(new RenderAllState(_clock.GetUtcNow(), 2, 5, "phb.pdf"));
+
+        _tracker.EndRenderAll(false, "lost");
+        _tracker.RenderAll.Should().BeNull();
+        _tracker.LastRenderAll.Should().Be(new RenderAllOutcome(false, "lost", _clock.GetUtcNow()));
+        _tracker.TryStartRenderAll().Should().BeTrue();
     }
 }

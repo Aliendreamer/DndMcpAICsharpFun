@@ -25,8 +25,8 @@ public sealed class EntityReviewServiceTests : IDisposable
     private static readonly DateTimeOffset At = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "review-" + Guid.NewGuid().ToString("N"));
-    private readonly IIngestionTracker _tracker = Substitute.For<IIngestionTracker>();
-    private readonly IEntityIngestionOrchestrator _ingestion = Substitute.For<IEntityIngestionOrchestrator>();
+    private IIngestionTracker _tracker = null!;
+    private IEntityIngestionOrchestrator _ingestion = Substitute.For<IEntityIngestionOrchestrator>();
     private readonly IBookExtractorClient _client = Substitute.For<IBookExtractorClient>();
     private readonly CanonicalJsonLoader _loader = new();
     private readonly CanonicalJsonWriter _writer = new();
@@ -34,6 +34,12 @@ public sealed class EntityReviewServiceTests : IDisposable
     public EntityReviewServiceTests()
     {
         Directory.CreateDirectory(_dir);
+        _tracker = NewTracker();
+    }
+
+    private static IIngestionTracker NewTracker()
+    {
+        var tracker = Substitute.For<IIngestionTracker>();
         var record = new IngestionRecord
         {
             Id = 1,
@@ -43,9 +49,10 @@ public sealed class EntityReviewServiceTests : IDisposable
             FileHash = "h",
             Version = "Edition2014",
         };
-        _tracker.GetAllAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+        tracker.GetAllAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(new List<IngestionRecord> { record });
-        _tracker.GetByIdAsync(1, Arg.Any<CancellationToken>()).Returns(record);
+        tracker.GetByIdAsync(1, Arg.Any<CancellationToken>()).Returns(record);
+        return tracker;
     }
 
     public void Dispose()
@@ -83,7 +90,7 @@ public sealed class EntityReviewServiceTests : IDisposable
             eo, Options.Create(new IngestionOptions { BooksPath = "/books" }), _locks, time ?? TimeProvider.System);
     }
 
-    private readonly ReviewReindexQueue _reindexQueue = new();
+    private ReviewReindexQueue _reindexQueue = new();
 
     // Stands in for ReviewReindexWorker: runs every queued background re-index now, so the
     // assertions below see the same ReindexEntityAsync calls the worker would make.
@@ -104,8 +111,68 @@ public sealed class EntityReviewServiceTests : IDisposable
         return f.Entities.Single(e => e.Id == id);
     }
 
+    /// <summary>Runs each part on its own directory, tracker, re-index queue and re-index double.</summary>
+    private async Task EachOnItsOwnAsync(params Func<Task>[] parts)
+    {
+        foreach (var part in parts)
+        {
+            Dispose();
+            Directory.CreateDirectory(_dir);
+            _reindexQueue = new();
+            _ingestion = Substitute.For<IEntityIngestionOrchestrator>();
+            _tracker = NewTracker();
+            await part();
+        }
+    }
+
     [Fact]
-    public async Task List_flagged_only()
+    public Task The_review_list_shows_programmatic_entities_their_checks_and_their_own_pages() => EachOnItsOwnAsync(
+        List_flagged_only,
+        List_ignores_non_programmatic_files,
+        () => { VisibleChecks_include_passed_repairs_and_failures_but_not_silent_passes(); return Task.CompletedTask; },
+        PageImage_returns_data_uri_for_a_provenance_page,
+        PageImage_rejects_a_page_outside_the_entity_provenance,
+        GetOverrides_lists_only_the_entitys_overrides);
+
+    [Fact]
+    public Task An_approval_or_decline_needs_a_reason_and_is_kept_across_a_new_extraction() => EachOnItsOwnAsync(
+        Approve_makes_entity_accepted_and_reindexes,
+        Approve_keeps_declines_and_a_declined_entity_stays_declined,
+        Decline_records_the_decline_sets_declined_and_reindexes,
+        Decline_again_replaces_the_earlier_decline,
+        Decline_requires_a_reason,
+        Approve_empty_reason_throws,
+        Approval_waives_only_the_checks_failing_at_approval_time,
+        Approval_does_not_record_override_checks_as_waived,
+        Approve_rebases_override_baseline_and_clears_drift,
+        Record_is_matched_by_file_hash_when_several_share_the_slug,
+        Ambiguous_slug_without_a_hash_match_is_refused,
+        Review_save_waits_for_a_held_book_lock);
+
+    [Fact]
+    public Task An_override_is_saved_whole_or_not_at_all_and_can_be_removed() => EachOnItsOwnAsync(
+        Override_on_accepted_entity_updates_file_and_point,
+        Override_may_set_a_field_to_json_null,
+        Override_invalid_path_throws,
+        () => Override_empty_reason_throws(""),
+        () => Override_empty_reason_throws("   "),
+        Override_with_a_different_json_kind_throws_unless_current_is_null,
+        OverrideMany_with_one_invalid_field_writes_nothing,
+        OverrideMany_writes_all_fields_with_one_reindex,
+        Resaving_an_override_clears_drift,
+        Remove_unapplied_override_unblocks_entity,
+        Remove_applied_override_restores_extracted_value,
+        Remove_override_on_an_absent_key_deletes_the_key,
+        Remove_override_on_a_json_null_baseline_restores_null,
+        Remove_unknown_override_throws);
+
+    [Fact]
+    public Task The_older_triage_routes_leave_programmatic_entities_alone() => EachOnItsOwnAsync(
+        Legacy_resolve_refuses_programmatic_entities,
+        Legacy_bulk_accept_skips_and_reports_programmatic_entities,
+        Legacy_list_excludes_programmatic_entities);
+
+    private async Task List_flagged_only()
     {
         await SeedDefault();
 
@@ -124,16 +191,14 @@ public sealed class EntityReviewServiceTests : IDisposable
         });
     }
 
-    [Fact]
-    public async Task List_ignores_non_programmatic_files()
+    private async Task List_ignores_non_programmatic_files()
     {
         await Seed("1", Ent("old.monster.x", "X", [Failed()], EntityDisposition.NeedsReview));
 
         (await Svc().ListAsync(null, false, CancellationToken.None)).Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task Approve_makes_entity_accepted_and_reindexes()
+    private async Task Approve_makes_entity_accepted_and_reindexes()
     {
         await SeedDefault();
 
@@ -148,8 +213,7 @@ public sealed class EntityReviewServiceTests : IDisposable
         await DrainReindexAsync(); await _ingestion.Received(1).ReindexEntityAsync(1, Orc, Arg.Any<CancellationToken>());
     }
 
-    [Fact]
-    public async Task Approve_keeps_declines_and_a_declined_entity_stays_declined()
+    private async Task Approve_keeps_declines_and_a_declined_entity_stays_declined()
     {
         await SeedDefault();
         var decline = new Decline(Goblin, "junk", At);
@@ -163,8 +227,7 @@ public sealed class EntityReviewServiceTests : IDisposable
         (await Store().LoadAsync(Slug, CancellationToken.None)).Declines.Should().Equal(decline);
     }
 
-    [Fact]
-    public async Task Decline_records_the_decline_sets_declined_and_reindexes()
+    private async Task Decline_records_the_decline_sets_declined_and_reindexes()
     {
         await SeedDefault();
         var keep = new Decline(Goblin, "junk", At);
@@ -185,8 +248,7 @@ public sealed class EntityReviewServiceTests : IDisposable
         await DrainReindexAsync(); await _ingestion.Received(1).ReindexEntityAsync(1, Orc, Arg.Any<CancellationToken>());
     }
 
-    [Fact]
-    public async Task Decline_again_replaces_the_earlier_decline()
+    private async Task Decline_again_replaces_the_earlier_decline()
     {
         await SeedDefault();
 
@@ -197,8 +259,7 @@ public sealed class EntityReviewServiceTests : IDisposable
             .Should().ContainSingle().Which.Reason.Should().Be("second");
     }
 
-    [Fact]
-    public async Task Decline_requires_a_reason()
+    private async Task Decline_requires_a_reason()
     {
         await SeedDefault();
 
@@ -208,8 +269,7 @@ public sealed class EntityReviewServiceTests : IDisposable
         (await Store().LoadAsync(Slug, CancellationToken.None)).Declines.Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task Approval_waives_only_the_checks_failing_at_approval_time()
+    private async Task Approval_waives_only_the_checks_failing_at_approval_time()
     {
         await Seed("2", Ent(Orc, "Orc",
             [new EntityCheck("hp-matches-dice", false, "hp 45 vs 10d8"), new EntityCheck("ac-sane", true, "")],
@@ -228,8 +288,7 @@ public sealed class EntityReviewServiceTests : IDisposable
             .Entities[0].Disposition.Should().Be(EntityDisposition.NeedsReview);
     }
 
-    [Fact]
-    public async Task Approval_does_not_record_override_checks_as_waived()
+    private async Task Approval_does_not_record_override_checks_as_waived()
     {
         await Seed("2", Ent(Orc, "Orc",
             [Failed(), new EntityCheck(OverrideMerger.UnappliedCheck, false, "override at fields.gone.x could not be applied: nope")],
@@ -241,8 +300,7 @@ public sealed class EntityReviewServiceTests : IDisposable
         e.Disposition.Should().Be(EntityDisposition.NeedsReview);
     }
 
-    [Fact]
-    public async Task Override_may_set_a_field_to_json_null()
+    private async Task Override_may_set_a_field_to_json_null()
     {
         await SeedDefault();
 
@@ -251,8 +309,7 @@ public sealed class EntityReviewServiceTests : IDisposable
         (await FromFile(Goblin)).Fields.GetProperty("ac").ValueKind.Should().Be(JsonValueKind.Null);
     }
 
-    [Fact]
-    public async Task Record_is_matched_by_file_hash_when_several_share_the_slug()
+    private async Task Record_is_matched_by_file_hash_when_several_share_the_slug()
     {
         static IngestionRecord Rec(int id, string hash) => new()
         {
@@ -273,8 +330,7 @@ public sealed class EntityReviewServiceTests : IDisposable
         await DrainReindexAsync(); await _ingestion.DidNotReceive().ReindexEntityAsync(9, Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 
-    [Fact]
-    public async Task Ambiguous_slug_without_a_hash_match_is_refused()
+    private async Task Ambiguous_slug_without_a_hash_match_is_refused()
     {
         static IngestionRecord Rec(int id, string hash) => new()
         {
@@ -294,8 +350,7 @@ public sealed class EntityReviewServiceTests : IDisposable
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*No ingestion record*");
     }
 
-    [Fact]
-    public async Task Review_save_waits_for_a_held_book_lock()
+    private async Task Review_save_waits_for_a_held_book_lock()
     {
         await SeedDefault();
         var held = await _locks.AcquireAsync(Slug, CancellationToken.None);
@@ -312,8 +367,7 @@ public sealed class EntityReviewServiceTests : IDisposable
         (await Store().LoadAsync(Slug, CancellationToken.None)).Approvals.Should().ContainSingle();
     }
 
-    [Fact]
-    public async Task Override_on_accepted_entity_updates_file_and_point()
+    private async Task Override_on_accepted_entity_updates_file_and_point()
     {
         await SeedDefault();
 
@@ -326,8 +380,7 @@ public sealed class EntityReviewServiceTests : IDisposable
         await DrainReindexAsync(); await _ingestion.Received(1).ReindexEntityAsync(1, Goblin, Arg.Any<CancellationToken>());
     }
 
-    [Fact]
-    public async Task Override_invalid_path_throws()
+    private async Task Override_invalid_path_throws()
     {
         await SeedDefault();
 
@@ -337,10 +390,7 @@ public sealed class EntityReviewServiceTests : IDisposable
         await DrainReindexAsync(); await _ingestion.DidNotReceiveWithAnyArgs().ReindexEntityAsync(default, default!, TestContext.Current.CancellationToken);
     }
 
-    [Theory]
-    [InlineData("")]
-    [InlineData("   ")]
-    public async Task Override_empty_reason_throws(string reason)
+    private async Task Override_empty_reason_throws(string reason)
     {
         await SeedDefault();
 
@@ -350,8 +400,7 @@ public sealed class EntityReviewServiceTests : IDisposable
         File.Exists(Path.Combine(_dir, Slug + ".overrides.json")).Should().BeFalse();
     }
 
-    [Fact]
-    public async Task Approve_empty_reason_throws()
+    private async Task Approve_empty_reason_throws()
     {
         await SeedDefault();
 
@@ -360,8 +409,7 @@ public sealed class EntityReviewServiceTests : IDisposable
         await act.Should().ThrowAsync<ArgumentException>();
     }
 
-    [Fact]
-    public async Task Approve_rebases_override_baseline_and_clears_drift()
+    private async Task Approve_rebases_override_baseline_and_clears_drift()
     {
         // The file holds an entity whose override (cr 3) was applied over a re-extraction that now reads "5".
         var driftReason = "extraction changed under your override at fields.cr: was \"2\", now \"5\"";
@@ -384,8 +432,7 @@ public sealed class EntityReviewServiceTests : IDisposable
         again.Checks.Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task Resaving_an_override_clears_drift()
+    private async Task Resaving_an_override_clears_drift()
     {
         var driftReason = "extraction changed under your override at fields.cr: was \"2\", now \"5\"";
         await Seed("2", Ent(Orc, "Orc", [new EntityCheck(OverrideMerger.DriftCheck, false, driftReason)],
@@ -405,8 +452,7 @@ public sealed class EntityReviewServiceTests : IDisposable
         e.Fields.GetProperty("cr").GetString().Should().Be("4");
     }
 
-    [Fact]
-    public async Task Remove_unapplied_override_unblocks_entity()
+    private async Task Remove_unapplied_override_unblocks_entity()
     {
         await Seed("2", Ent(Orc, "Orc",
             [new EntityCheck(OverrideMerger.UnappliedCheck, false, "override at fields.gone.x could not be applied: nope")],
@@ -424,8 +470,7 @@ public sealed class EntityReviewServiceTests : IDisposable
         await DrainReindexAsync(); await _ingestion.Received(1).ReindexEntityAsync(1, Orc, Arg.Any<CancellationToken>());
     }
 
-    [Fact]
-    public async Task Remove_applied_override_restores_extracted_value()
+    private async Task Remove_applied_override_restores_extracted_value()
     {
         await Seed("2", Ent(Goblin, "Goblin", cr: "\"3\""));
         await Store().SaveAsync(Slug, new EntityOverrides(
@@ -437,8 +482,7 @@ public sealed class EntityReviewServiceTests : IDisposable
         (await Store().LoadAsync(Slug, CancellationToken.None)).Overrides.Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task Remove_override_on_an_absent_key_deletes_the_key()
+    private async Task Remove_override_on_an_absent_key_deletes_the_key()
     {
         await SeedDefault();
 
@@ -451,8 +495,7 @@ public sealed class EntityReviewServiceTests : IDisposable
         (await FromFile(Goblin)).Fields.TryGetProperty("senses", out _).Should().BeFalse();
     }
 
-    [Fact]
-    public async Task Remove_override_on_a_json_null_baseline_restores_null()
+    private async Task Remove_override_on_a_json_null_baseline_restores_null()
     {
         await Seed("2", Ent(Goblin, "Goblin") with { Fields = J("""{"cr":"1","note":null}""") });
 
@@ -467,8 +510,7 @@ public sealed class EntityReviewServiceTests : IDisposable
         note.ValueKind.Should().Be(JsonValueKind.Null);
     }
 
-    [Fact]
-    public async Task OverrideMany_with_one_invalid_field_writes_nothing()
+    private async Task OverrideMany_with_one_invalid_field_writes_nothing()
     {
         await SeedDefault();
 
@@ -481,8 +523,7 @@ public sealed class EntityReviewServiceTests : IDisposable
         await DrainReindexAsync(); await _ingestion.DidNotReceiveWithAnyArgs().ReindexEntityAsync(default, default!, TestContext.Current.CancellationToken);
     }
 
-    [Fact]
-    public async Task OverrideMany_writes_all_fields_with_one_reindex()
+    private async Task OverrideMany_writes_all_fields_with_one_reindex()
     {
         await SeedDefault();
 
@@ -496,8 +537,7 @@ public sealed class EntityReviewServiceTests : IDisposable
         await DrainReindexAsync(); await _ingestion.Received(1).ReindexEntityAsync(1, Goblin, Arg.Any<CancellationToken>());
     }
 
-    [Fact]
-    public async Task Override_with_a_different_json_kind_throws_unless_current_is_null()
+    private async Task Override_with_a_different_json_kind_throws_unless_current_is_null()
     {
         await Seed("2", Ent(Goblin, "Goblin") with { Fields = J("""{"cr":"1","ac":[{"ac":12}],"note":null}""") });
 
@@ -508,8 +548,7 @@ public sealed class EntityReviewServiceTests : IDisposable
         (await FromFile(Goblin)).Fields.GetProperty("note").GetString().Should().Be("fine");
     }
 
-    [Fact]
-    public async Task Remove_unknown_override_throws()
+    private async Task Remove_unknown_override_throws()
     {
         await SeedDefault();
 
@@ -518,8 +557,7 @@ public sealed class EntityReviewServiceTests : IDisposable
         await act.Should().ThrowAsync<ArgumentException>();
     }
 
-    [Fact]
-    public void VisibleChecks_include_passed_repairs_and_failures_but_not_silent_passes()
+    private void VisibleChecks_include_passed_repairs_and_failures_but_not_silent_passes()
     {
         var e = Ent(Goblin, "Goblin",
         [
@@ -533,8 +571,7 @@ public sealed class EntityReviewServiceTests : IDisposable
             .Should().Equal("ability-repaired", "name-repaired", "hp-sane");
     }
 
-    [Fact]
-    public async Task PageImage_returns_data_uri_for_a_provenance_page()
+    private async Task PageImage_returns_data_uri_for_a_provenance_page()
     {
         await SeedDefault();
         byte[] png = [0x89, 0x50, 0x4E, 0x47, 1, 2, 3];
@@ -545,8 +582,7 @@ public sealed class EntityReviewServiceTests : IDisposable
         uri.Should().Be("data:image/png;base64," + Convert.ToBase64String(png));
     }
 
-    [Fact]
-    public async Task GetOverrides_lists_only_the_entitys_overrides()
+    private async Task GetOverrides_lists_only_the_entitys_overrides()
     {
         await SeedDefault();
         await Svc().OverrideAsync(Goblin, "fields.cr", J("\"2\""), "r", CancellationToken.None);
@@ -555,8 +591,7 @@ public sealed class EntityReviewServiceTests : IDisposable
         (await Svc().GetOverridesAsync(Orc, CancellationToken.None)).Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task PageImage_rejects_a_page_outside_the_entity_provenance()
+    private async Task PageImage_rejects_a_page_outside_the_entity_provenance()
     {
         await SeedDefault();
 
@@ -570,8 +605,7 @@ public sealed class EntityReviewServiceTests : IDisposable
     private NeedsReviewService Legacy() => new(_loader, _writer, _ingestion, _tracker, _locks,
         Options.Create(new EntityExtractionOptions { CanonicalDirectory = _dir }));
 
-    [Fact]
-    public async Task Legacy_resolve_refuses_programmatic_entities()
+    private async Task Legacy_resolve_refuses_programmatic_entities()
     {
         await SeedDefault();
 
@@ -582,8 +616,7 @@ public sealed class EntityReviewServiceTests : IDisposable
         await DrainReindexAsync(); await _ingestion.DidNotReceiveWithAnyArgs().ReindexEntityAsync(default, default!, TestContext.Current.CancellationToken);
     }
 
-    [Fact]
-    public async Task Legacy_bulk_accept_skips_and_reports_programmatic_entities()
+    private async Task Legacy_bulk_accept_skips_and_reports_programmatic_entities()
     {
         await SeedDefault();
 
@@ -595,8 +628,7 @@ public sealed class EntityReviewServiceTests : IDisposable
         await DrainReindexAsync(); await _ingestion.DidNotReceiveWithAnyArgs().ReindexEntityAsync(default, default!, TestContext.Current.CancellationToken);
     }
 
-    [Fact]
-    public async Task Legacy_list_excludes_programmatic_entities()
+    private async Task Legacy_list_excludes_programmatic_entities()
     {
         await SeedDefault();
 

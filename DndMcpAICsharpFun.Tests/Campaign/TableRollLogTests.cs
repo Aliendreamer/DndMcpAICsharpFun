@@ -80,27 +80,20 @@ public sealed class TableRollLogTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task GetRolls_is_empty_for_a_user_with_no_access()
+    public async Task GetRolls_is_empty_for_a_stranger_until_the_campaign_is_public()
     {
         var (owner, campaign) = await SeedAsync();
         await _repo.AddTableRollAsync(campaign, owner, Result(12), Payload(), "Aria");
         var stranger = await _users.CreateAsync("stranger", TestContext.Current.CancellationToken);
 
-        using var _ = pg.Session.RunAsUser(stranger);
-        (await _repo.GetRollsAsync(campaign, stranger)).Should().BeEmpty();
-    }
+        using (pg.Session.RunAsUser(stranger))
+            (await _repo.GetRollsAsync(campaign, stranger)).Should().BeEmpty();
 
-    [Fact]
-    public async Task GetRolls_is_filled_for_a_viewer_of_a_public_campaign()
-    {
-        var (owner, campaign) = await SeedAsync();
         using (pg.Session.RunAsUser(owner))
             (await _campaigns.SetPublicAsync(campaign, owner, true)).Should().BeTrue();
-        await _repo.AddTableRollAsync(campaign, owner, Result(12), Payload(), "Aria");
-        var viewer = await _users.CreateAsync("viewer", TestContext.Current.CancellationToken);
 
-        using var _ = pg.Session.RunAsUser(viewer);
-        (await _repo.GetRollsAsync(campaign, viewer)).Should().ContainSingle();
+        using var _ = pg.Session.RunAsUser(stranger);
+        (await _repo.GetRollsAsync(campaign, stranger)).Should().ContainSingle();
     }
 
     [Fact]

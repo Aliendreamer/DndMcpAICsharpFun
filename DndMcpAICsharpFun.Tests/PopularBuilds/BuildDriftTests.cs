@@ -23,13 +23,19 @@ public sealed class BuildDriftTests
         return step;
     }
 
-    [Theory]
-    [InlineData("feat:War Caster", "feat:war caster|STR+1", true)]
-    [InlineData("feat:War Caster", "feat:War Caster|#2:STR+1", true)]
-    [InlineData("feat:War Caster", "feat:Alert", false)]
-    [InlineData("feat:War Caster", "CHA+2", false)]
-    public void AsiMatches_FeatEntry_ComparesFeatNameOnly(string entry, string chosen, bool expected)
-        => BuildDrift.AsiMatches(entry, chosen).Should().Be(expected);
+    [Fact]
+    public void AsiMatches_FeatEntry_ComparesFeatNameOnly()
+    {
+        (string Entry, string Chosen, bool Expected)[] rows =
+        [
+            ("feat:War Caster", "feat:war caster|STR+1", true),
+            ("feat:War Caster", "feat:War Caster|#2:STR+1", true),
+            ("feat:War Caster", "feat:Alert", false),
+            ("feat:War Caster", "CHA+2", false),
+        ];
+        foreach (var (entry, chosen, expected) in rows)
+            BuildDrift.AsiMatches(entry, chosen).Should().Be(expected, chosen);
+    }
 
     [Fact]
     public void AsiMatches_PlainEntryCha2_AcceptsEverySplitRaisingCha()
@@ -103,14 +109,6 @@ public sealed class BuildDriftTests
     }
 
     [Fact]
-    public void OffBuildSince_LevelPastLastRow_IsSkipped()
-    {
-        var build = Build(Row(1, "Warlock"));
-        var levels = new[] { Lvl(1, "Warlock"), Lvl(2, "Fighter") };
-        BuildDrift.OffBuildSince(build, levels).Should().BeNull();
-    }
-
-    [Fact]
     public void OffBuildSince_ClassLevelIgnored_MulticlassKeysOnCharacterLevel()
     {
         var build = Build(Row(4, "Warlock", classLevel: 4));
@@ -118,10 +116,6 @@ public sealed class BuildDriftTests
         hero.ClassLevel = 1;
         BuildDrift.OffBuildSince(build, [hero]).Should().BeNull();
     }
-
-    [Fact]
-    public void OffBuildSince_AllOnBuild_ReturnsNull()
-        => BuildDrift.OffBuildSince(Build(Row(1, "Warlock")), [Lvl(1, "Warlock")]).Should().BeNull();
 
     [Fact]
     public void AsiValue_AbilityIncreases_SplitsAndUppercases_NullForFeat()

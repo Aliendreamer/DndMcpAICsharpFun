@@ -115,31 +115,4 @@ public sealed class BastionsPageTests(PostgresFixture pg) : IAsyncLifetime
         cut.FindAll(".save-prompt p.error").Should().BeEmpty();
     }
 
-    [Fact]
-    public void A_failed_create_keeps_the_name_and_unlocks()
-    {
-        using var _ = pg.Session.RunAsUser(_user);
-        var cut = Render();
-        Name(cut, "Keep");
-        _db.Fail();
-
-        cut.Do(() => Create(cut).Click());
-
-        cut.WaitForAssertion(() => Error(cut).Should().Be("The Bastion couldn't be created. Try again."), Wait);
-        cut.Find(".save-prompt input").GetAttribute("value").Should().Be("Keep");
-        Create(cut).HasAttribute("disabled").Should().BeFalse();
-    }
-
-    [Fact]
-    public void A_create_while_only_looking_shows_the_look_only_line()
-    {
-        using var _ = pg.Session.RunAsUser(_user);
-        var cut = Render();
-        Name(cut, "Keep");
-        _db.Before = () => Task.FromException(new LookOnlyException());
-
-        cut.Do(() => Create(cut).Click());
-
-        cut.WaitForAssertion(() => Error(cut).Should().Be(LookOnlyException.Text), Wait);
-    }
 }

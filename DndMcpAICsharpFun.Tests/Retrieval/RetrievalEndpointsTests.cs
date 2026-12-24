@@ -66,58 +66,25 @@ public sealed class RetrievalEndpointsTests : IAsyncLifetime
         await _app.DisposeAsync();
     }
 
-    // 6.2 — no q parameter returns 400
     [Fact]
-    public async Task Search_NoQueryParam_Returns400()
+    public async Task Search_needs_a_query_parses_its_filters_and_the_diagnostic_search_needs_the_key()
     {
         var response = await _client.GetAsync("/retrieval/search", TestContext.Current.CancellationToken);
-
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-    }
 
-    // 6.4 — valid q returns 200 and calls SearchAsync once
-    [Fact]
-    public async Task Search_ValidQuery_Returns200AndCallsSearchAsync()
-    {
-        _retrievalService.ClearReceivedCalls();
-
-        var response = await _client.GetAsync("/retrieval/search?q=fireball", TestContext.Current.CancellationToken);
-
+        response = await _client.GetAsync("/retrieval/search?q=fireball&version=Edition2024&category=Spell", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-
         var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.NotEmpty(body);
-
-        await _retrievalService.Received(1).SearchAsync(
-            Arg.Any<RetrievalQuery>(),
-            Arg.Any<CancellationToken>());
-    }
-
-    // 6.5 — valid version and category are parsed and passed to SearchAsync
-    [Fact]
-    public async Task Search_ValidVersionAndCategory_ParsedAndPassedToSearchAsync()
-    {
-        _retrievalService.ClearReceivedCalls();
-
-        var response = await _client.GetAsync("/retrieval/search?q=fireball&version=Edition2024&category=Spell", TestContext.Current.CancellationToken);
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         await _retrievalService.Received(1).SearchAsync(
             Arg.Is<RetrievalQuery>(q =>
                 q.QueryText == "fireball" &&
                 q.Version == DndVersion.Edition2024 &&
                 q.Category == ContentCategory.Spell),
             Arg.Any<CancellationToken>());
-    }
 
-    // 6.6 — invalid version and category result in null passed to SearchAsync
-    [Fact]
-    public async Task Search_InvalidVersionAndCategory_NullPassedToSearchAsync()
-    {
         _retrievalService.ClearReceivedCalls();
-
-        var response = await _client.GetAsync("/retrieval/search?q=fireball&version=invalid&category=invalid", TestContext.Current.CancellationToken);
-
+        response = await _client.GetAsync("/retrieval/search?q=fireball&version=invalid&category=invalid", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         await _retrievalService.Received(1).SearchAsync(
             Arg.Is<RetrievalQuery>(q =>
@@ -125,31 +92,14 @@ public sealed class RetrievalEndpointsTests : IAsyncLifetime
                 q.Version == null &&
                 q.Category == null),
             Arg.Any<CancellationToken>());
-    }
 
-    // 6.7 — admin search without API key returns 401
-    [Fact]
-    public async Task AdminSearch_NoApiKey_Returns401()
-    {
-        _retrievalService.ClearReceivedCalls();
-
-        var response = await _client.GetAsync("/admin/retrieval/search?q=fireball", TestContext.Current.CancellationToken);
-
+        response = await _client.GetAsync("/admin/retrieval/search?q=fireball", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         await _retrievalService.DidNotReceive().SearchDiagnosticAsync(Arg.Any<RetrievalQuery>(), Arg.Any<CancellationToken>());
-    }
-
-    // 6.8 — admin search with valid API key returns 200 and calls SearchDiagnosticAsync once
-    [Fact]
-    public async Task AdminSearch_ValidApiKey_Returns200AndCallsSearchDiagnosticAsync()
-    {
-        _retrievalService.ClearReceivedCalls();
 
         var request = new HttpRequestMessage(HttpMethod.Get, "/admin/retrieval/search?q=fireball");
         request.Headers.Add("X-Admin-Api-Key", ValidApiKey);
-
-        var response = await _client.SendAsync(request, TestContext.Current.CancellationToken);
-
+        response = await _client.SendAsync(request, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         await _retrievalService.Received(1).SearchDiagnosticAsync(
             Arg.Any<RetrievalQuery>(),

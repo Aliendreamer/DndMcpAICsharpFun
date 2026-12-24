@@ -48,17 +48,6 @@ public sealed class CampaignsPageTests
     }
 
     [Fact]
-    public async Task Failure_in_respond_sets_notice_instead_of_throwing()
-    {
-        var model = await LoadedAsync(invites: [Invite(1)]);
-        _source.RespondAsync(1, User, true, Ct).Returns(Task.FromException<bool>(new InvalidOperationException("db down")));
-
-        await model.AcceptAsync(1, Ct);
-
-        model.Notice.Should().Be("Something went wrong — try again.");
-    }
-
-    [Fact]
     public async Task Delete_refused_sets_notice_and_failure_sets_notice()
     {
         var model = await LoadedAsync(mine: [new MyCampaign(Summary(1), CampaignRole.Owner)]);
@@ -112,20 +101,6 @@ public sealed class CampaignsPageTests
     }
 
     [Fact]
-    public async Task A_failed_reload_after_a_delete_shows_the_failure_and_the_next_press_runs()
-    {
-        var model = await LoadedAsync(mine: [new MyCampaign(Summary(1), CampaignRole.Owner)]);
-        _source.DeleteAsync(1, User, Ct).Returns(true);
-        _source.MineAsync(User, Ct).Returns(Task.FromException<IReadOnlyList<MyCampaign>>(new InvalidOperationException("db down")));
-
-        await model.DeleteAsync(1, Ct);
-        model.Notice.Should().Be(CampaignsPageModel.FailureNotice);
-
-        await model.DeleteAsync(1, Ct);
-        await _source.Received(2).DeleteAsync(1, User, Ct);
-    }
-
-    [Fact]
     public async Task Changing_tab_resets_pending_delete_confirmation()
     {
         var model = await LoadedAsync(mine: [new MyCampaign(Summary(1), CampaignRole.Owner)]);
@@ -176,17 +151,6 @@ public sealed class CampaignsPageTests
         model.Invites.Select(i => i.CampaignId).Should().Equal(2);
         model.Mine.Select(m => m.Campaign.Id).Should().Equal(1);
         model.Counts[CampaignsPageModel.InvitesTab].Should().Be(1);
-    }
-
-    [Theory]
-    [InlineData("other")]
-    public async Task Unknown_notice_query_value_shows_nothing(string? key)
-    {
-        var model = await LoadedAsync();
-
-        model.ApplyNotice(key);
-
-        model.Notice.Should().BeNull();
     }
 
     [Fact]

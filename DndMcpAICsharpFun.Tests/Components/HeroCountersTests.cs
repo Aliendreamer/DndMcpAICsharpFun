@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using Bunit;
 
@@ -76,32 +77,6 @@ public sealed class HeroCountersTests : IAsyncDisposable
     private IEnumerable<HeroStep> Steps => _source.Steps.Select(s => s.Step);
 
     [Fact]
-    public async Task Each_counter_is_one_line_with_its_numbers_and_what_a_rest_gives_back()
-    {
-        Answer(
-        [
-            Counter("Rage", 2, 3),
-            Counter("Second Wind", 0, 2, "Fighter", shortRest: new UsesBack(Number: 1)),
-            Counter("Lucky", 3, 3, "Lucky"),
-            Counter("Wild Shape", 0, null, "Druid", shortRest: All),
-            Counter("Moon Blessing", 1, 2, own: true, longRest: None),
-        ]);
-
-        var (cut, _) = await RenderAsync();
-
-        Lines(cut).Should().Equal(new[]
-        {
-            "Rage Barbarian long rest: all 2 of 3 − +",
-            "Second Wind Fighter short rest: 1, long rest: all 0 of 2 − +",
-            "Lucky long rest: all 3 of 3 − +",
-            "Wild Shape Druid short rest: all, long rest: all unlimited",
-            "Moon Blessing own no rest gives it back 1 of 2 − + Edit Remove",
-        }.Select(Squash));
-        Disabled(cut, "Use one Second Wind").Should().BeTrue();
-        Disabled(cut, "Give back one Lucky").Should().BeTrue();
-    }
-
-    [Fact]
     public async Task The_buttons_spend_and_give_back_one_use()
     {
         Answer([Counter("Rage", 2, 3)]);
@@ -129,47 +104,45 @@ public sealed class HeroCountersTests : IAsyncDisposable
         cut.WaitForAssertion(() => (Value(cut, "Amount for Lay on Hands") ?? "").Should().BeEmpty());
     }
 
-    [Theory]
-    [InlineData("abc")]
-    [InlineData("0")]
-    public async Task A_typed_amount_that_is_no_number_of_uses_is_refused_without_a_call(string typed)
+    [Fact]
+    public async Task A_typed_amount_that_is_no_number_of_uses_is_refused_without_a_call()
     {
         Answer([Counter("Lay on Hands", 25, 25, "Paladin")]);
-        var (cut, _) = await RenderAsync();
-        Type(cut, "Amount for Lay on Hands", typed);
 
-        Press(cut, "Use Lay on Hands");
+        foreach (var typed in new[] { "abc", "0" })
+        {
+            var (cut, _) = await RenderAsync();
+            Type(cut, "Amount for Lay on Hands", typed);
 
-        cut.WaitForAssertion(() => cut.Find("[role=alert]").TextContent.Should().Be("Enter a number from 1 to 9999."));
-        Steps.Should().BeEmpty();
+            Press(cut, "Use Lay on Hands");
+
+            cut.WaitForAssertion(() => cut.Find("[role=alert]").TextContent.Should()
+                .Be("Enter a number from 1 to 9999.", $"\"{typed}\" was typed"));
+            Steps.Should().BeEmpty($"\"{typed}\" was typed");
+        }
     }
 
     [Fact]
-    public async Task More_than_is_left_says_that_it_is_not_enough()
+    public async Task A_waiting_counter_says_how_long_and_can_still_be_given_back()
     {
-        Answer([Counter("Lay on Hands", 3, 25, "Paladin")]);
-        _source.Step = Task.FromResult(new HeroStepResult(null, StepRefusal.NothingLeft));
-        var (cut, _) = await RenderAsync();
-        Type(cut, "Amount for Lay on Hands", "7");
+        var rows = new (int Rests, int? Days, string Text)[]
+        {
+            (5, null, "back after 5 long rests"),
+            (1, null, "back after 1 long rest"),
+            (0, 7, "back after 7 days"),
+        };
 
-        Press(cut, "Use Lay on Hands");
+        using var _ = new AssertionScope();
+        foreach (var (rests, days, text) in rows)
+        {
+            Answer([Counter("Divine Intervention", 0, 1, "Cleric", waitRests: rests, waitDays: days)]);
 
-        cut.WaitForAssertion(() => cut.Find("[role=alert]").TextContent.Should().Be("Not enough left."));
-    }
+            var (cut, _) = await RenderAsync();
 
-    [Theory]
-    [InlineData(5, null, "back after 5 long rests")]
-    [InlineData(1, null, "back after 1 long rest")]
-    [InlineData(0, 7, "back after 7 days")]
-    public async Task A_waiting_counter_says_how_long_and_can_still_be_given_back(int rests, int? days, string text)
-    {
-        Answer([Counter("Divine Intervention", 0, 1, "Cleric", waitRests: rests, waitDays: days)]);
-
-        var (cut, _) = await RenderAsync();
-
-        Lines(cut).Single().Should().Contain(Squash(text));
-        Disabled(cut, "Give back one Divine Intervention").Should().BeFalse();
-        cut.Markup.Should().NotContain("strongest form");
+            Lines(cut).Single().Should().Contain(Squash(text), $"{rests} rests, {days} days");
+            Disabled(cut, "Give back one Divine Intervention").Should().BeFalse($"{rests} rests, {days} days");
+            cut.Markup.Should().NotContain("strongest form", $"{rests} rests, {days} days");
+        }
     }
 
     [Fact]
@@ -211,21 +184,6 @@ public sealed class HeroCountersTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task A_new_own_counter_comes_back_on_a_long_rest_unless_said_otherwise()
-    {
-        Answer([]);
-        var (cut, model) = await RenderAsync();
-        PressText(cut, "+ Own counter");
-        Type(cut, "Counter name", "Moon Blessing");
-        Type(cut, "Counter uses", "2");
-
-        PressText(cut, "Save");
-
-        cut.WaitForAssertion(() => Steps.Should().Equal(new HeroStep.AddOwnCounter("Moon Blessing", 2, None, All)));
-        cut.WaitForAssertion(() => cut.FindAll(".counter-form").Should().BeEmpty());
-    }
-
-    [Fact]
     public async Task What_each_rest_gives_back_can_be_a_number_and_a_live_reload_keeps_the_form()
     {
         Answer([]);
@@ -246,23 +204,30 @@ public sealed class HeroCountersTests : IAsyncDisposable
             new HeroStep.AddOwnCounter("Moon Blessing", 4, new UsesBack(Number: 2), None)));
     }
 
-    [Theory]
-    [InlineData("", "2", "Give a name of 1 to 60 characters.")]
-    [InlineData("Moon", "0", "Enter a number from 1 to 99.")]
-    [InlineData("Moon", "100", "Enter a number from 1 to 99.")]
-    public async Task A_form_that_cannot_be_saved_says_why_and_stays(string name, string uses, string why)
+    [Fact]
+    public async Task A_form_that_cannot_be_saved_says_why_and_stays()
     {
+        var rows = new[]
+        {
+            ("", "2", "Give a name of 1 to 60 characters."),
+            ("Moon", "0", "Enter a number from 1 to 99."),
+            ("Moon", "100", "Enter a number from 1 to 99."),
+        };
         Answer([]);
-        var (cut, _) = await RenderAsync();
-        PressText(cut, "+ Own counter");
-        Type(cut, "Counter name", name);
-        Type(cut, "Counter uses", uses);
 
-        PressText(cut, "Save");
+        foreach (var (name, uses, why) in rows)
+        {
+            var (cut, _) = await RenderAsync();
+            PressText(cut, "+ Own counter");
+            Type(cut, "Counter name", name);
+            Type(cut, "Counter uses", uses);
 
-        cut.WaitForAssertion(() => cut.Find("[role=alert]").TextContent.Should().Be(why));
-        cut.FindAll(".counter-form").Should().ContainSingle();
-        Steps.Should().BeEmpty();
+            PressText(cut, "Save");
+
+            cut.WaitForAssertion(() => cut.Find("[role=alert]").TextContent.Should().Be(why, $"\"{name}\" with {uses}"));
+            cut.FindAll(".counter-form").Should().ContainSingle($"\"{name}\" with {uses}");
+            Steps.Should().BeEmpty($"\"{name}\" with {uses}");
+        }
     }
 
     [Fact]

@@ -40,29 +40,20 @@ public sealed class BookFileLocatorTests : IDisposable
         };
 
     [Fact]
-    public async Task Known_key_by_fivetools_key()
+    public async Task Known_key_is_found_by_fivetools_key_or_display_name()
     {
         var f = File_("a.pdf");
         (await Build(Rec(f, key: "PHB")).FindPdfAsync("PHB", TestContext.Current.CancellationToken)).Should().Be(f);
-    }
-
-    [Fact]
-    public async Task Known_key_by_display_name()
-    {
-        var f = File_("a.pdf");
         (await Build(Rec(f, display: "PlayerHandbook 2014")).FindPdfAsync("PHB", TestContext.Current.CancellationToken)).Should().Be(f);
     }
 
     [Fact]
-    public async Task Unknown_key_null() =>
-        (await Build(Rec(File_("a.pdf"), key: "PHB")).FindPdfAsync("NOPE", TestContext.Current.CancellationToken)).Should().BeNull();
-
-    [Fact]
-    public async Task Failed_record_null() =>
+    public async Task An_unknown_key_a_failed_record_or_a_missing_file_gives_null()
+    {
+        (await Build(Rec(File_("a.pdf"), key: "PHB")).FindPdfAsync("NOPE", TestContext.Current.CancellationToken)).Should().BeNull("the key is unknown");
         (await Build(Rec(File_("a.pdf"), key: "PHB", status: IngestionStatus.Failed)).FindPdfAsync("PHB", TestContext.Current.CancellationToken))
-            .Should().BeNull();
-
-    [Fact]
-    public async Task Missing_file_null() =>
-        (await Build(Rec(Path.Combine(_dir, "none.pdf"), key: "PHB")).FindPdfAsync("PHB", TestContext.Current.CancellationToken)).Should().BeNull();
+            .Should().BeNull("the record failed");
+        (await Build(Rec(Path.Combine(_dir, "none.pdf"), key: "PHB")).FindPdfAsync("PHB", TestContext.Current.CancellationToken))
+            .Should().BeNull("the file is missing");
+    }
 }

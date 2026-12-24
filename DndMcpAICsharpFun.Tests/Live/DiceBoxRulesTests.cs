@@ -68,11 +68,7 @@ public sealed class DiceBoxRulesTests
         DiceBoxRules.CanAllow(CampaignRole.Owner, dmRoll, latestIds, new HashSet<long>()).Should().BeFalse();
         DiceBoxRules.CanAllow(CampaignRole.Player, latest, latestIds, new HashSet<long>()).Should().BeFalse();
         DiceBoxRules.CanAllow(CampaignRole.Owner, latest, latestIds, new HashSet<long> { 2 }).Should().BeFalse();
-    }
 
-    [Fact]
-    public void Reroll_is_for_the_owner_of_the_roll_with_an_allowance()
-    {
         var entry = Entry(2, 10);
         DiceBoxRules.CanReroll(10, entry, new HashSet<long> { 2 }).Should().BeTrue();
         DiceBoxRules.CanReroll(11, entry, new HashSet<long> { 2 }).Should().BeFalse();
@@ -90,14 +86,10 @@ public sealed class DiceBoxRulesTests
     }
 
     [Fact]
-    public void Summary_shows_the_bonus_as_its_own_part()
+    public void The_summary_and_history_lines_say_what_was_rolled()
     {
         DiceBoxRules.Summary(Entry(1, 10)).Should().Be("d20 12 + 5 = 17");
-    }
 
-    [Fact]
-    public void Summary_groups_sizes_and_shows_dropped_dice_and_a_negative_bonus()
-    {
         var pool = new[]
         {
             new RolledDieLog(20, 14, true), new RolledDieLog(20, 3, false),
@@ -106,21 +98,13 @@ public sealed class DiceBoxRulesTests
         // advantage is not allowed with two d20, but a stored payload may show a dropped die from an advantage roll
         var payload = Payload(total: 20, bonus: -1, pool: pool);
         DiceBoxRules.Summary(Entry(1, 10, payload)).Should().Be("2d20 14 (3 dropped) + 2d6 2, 5 - 1 = 20");
-    }
 
-    [Fact]
-    public void Summary_says_bonus_unknown_and_the_history_line_says_rerolled()
-    {
         var unknown = Entry(1, 10, Payload(total: 12, bonus: 0, unknown: true));
         DiceBoxRules.Summary(unknown).Should().Be("d20 12 = 12, bonus unknown");
 
         var rerolled = Entry(2, 10, Payload(rerolled: true));
         DiceBoxRules.HistoryLine(rerolled).Should().Be("Mira · Stealth · d20 12 + 5 = 17, rerolled");
-    }
 
-    [Fact]
-    public void The_dms_roll_reads_dm_and_a_free_roll_without_a_hero_reads_free_roll()
-    {
         var dm = Entry(1, 1, Payload(roller: RollService.DmName, bonus: 0, total: 12) with { HeroId = null, Purpose = "Wandering monster" }, "Wandering monster");
         DiceBoxRules.HistoryLine(dm).Should().Be("DM · Wandering monster · d20 12 = 12");
         dm.Label = RollService.DmName; // a DM's roll without a text is labelled "DM" too: said once
@@ -128,11 +112,7 @@ public sealed class DiceBoxRulesTests
 
         var free = Entry(2, 10, Payload(roller: null, bonus: 0, total: 12) with { HeroId = null, Purpose = null }, RollService.FreeRollLabel);
         DiceBoxRules.HistoryLine(free).Should().Be("A player · Free roll · d20 12 = 12");
-    }
 
-    [Fact]
-    public void An_old_entry_with_only_the_breakdown_still_renders()
-    {
         var old = new RollLogPayload("2d6+1", "2d6+1 → [3,4]+1 = 8", 8, [3, 4], [3, 4], "Normal");
         var entry = Entry(1, 10, old, "Attack");
         DiceBoxRules.Summary(entry).Should().Be("2d6+1 → [3,4]+1 = 8");
@@ -168,11 +148,7 @@ public sealed class DiceBoxRulesTests
         DiceBoxRules.ShouldAnimate(shown, shown).Should().BeFalse();
         DiceBoxRules.ShouldAnimate(shown, DiceBoxRules.Signature(Entry(2, 10))).Should().BeTrue();
         DiceBoxRules.ShouldAnimate(shown, null).Should().BeFalse();
-    }
 
-    [Fact]
-    public void A_reroll_of_the_shown_roll_is_a_new_sight()
-    {
         var before = Entry(1, 10);
         var after = Entry(1, 10, Payload(total: 20, pool: [new RolledDieLog(20, 15, true)]) with { Rerolled = true });
         DiceBoxRules.Signature(after).Should().NotBe(DiceBoxRules.Signature(before));
@@ -340,41 +316,6 @@ public sealed class DiceBoxRulesTests
         DiceBoxRules.PayloadOf(entry)!.Exhaustion.Should().BeNull();
         DiceBoxRules.HistoryLine(entry).Should().Be("Mira · Stealth · d20 12 + 5 = 17");
         CampaignLogTexts.Read(entry)!.Line.Should().Be("Stealth · d20+5 → [12]+5 = 17");
-    }
-
-    [Fact]
-    public void The_picker_says_what_exhaustion_will_do()
-    {
-        // hero's edition, level, purpose, d20s, d6s, mode, the line
-        (DndVersion Edition, int Level, RollPurposeKind Kind, int D20, int D6, RollMode Mode, string? Line)[] rows =
-        [
-            (DndVersion.Edition2024, 2, RollPurposeKind.Save, 1, 0, RollMode.Normal, "Exhaustion 2: -4"),
-            (DndVersion.Edition2024, 2, RollPurposeKind.Save, 0, 0, RollMode.Normal, "Exhaustion 2: -4"),
-            (DndVersion.Edition2024, 2, RollPurposeKind.Save, 1, 2, RollMode.Advantage, "Exhaustion 2: -4"),
-            (DndVersion.Edition2014, 1, RollPurposeKind.Skill, 1, 0, RollMode.Normal, "Exhaustion 1: disadvantage"),
-            (DndVersion.Edition2014, 3, RollPurposeKind.WeaponAttack, 1, 0, RollMode.Advantage, "Exhaustion 3: cancels advantage"),
-            (DndVersion.Edition2014, 3, RollPurposeKind.Save, 1, 0, RollMode.Disadvantage, "Exhaustion 3: disadvantage"),
-            (DndVersion.Edition2014, 2, RollPurposeKind.Save, 1, 0, RollMode.Normal, null),
-            (DndVersion.Edition2024, 2, RollPurposeKind.WeaponDamage, 1, 0, RollMode.Normal, null),
-            (DndVersion.Edition2024, 2, RollPurposeKind.Free, 1, 0, RollMode.Normal, null),
-            (DndVersion.Edition2024, 0, RollPurposeKind.Skill, 1, 0, RollMode.Normal, null),
-            (DndVersion.Edition2024, 2, RollPurposeKind.Skill, 2, 0, RollMode.Normal, null),
-            (DndVersion.Edition2024, 2, RollPurposeKind.Skill, 0, 1, RollMode.Normal, null),
-        ];
-
-        using var _ = new AssertionScope();
-        foreach (var (edition, level, kind, d20, d6, mode, line) in rows)
-        {
-            var picker = new DicePicker();
-            picker.ChooseHero(4);
-            picker.Purpose = new RollPurpose(kind, "Stealth");
-            picker.Add(20, d20);
-            picker.SetMode(mode);
-            picker.Add(6, d6);
-
-            DiceBoxRules.ExhaustionLine(edition, level, picker).Should()
-                .Be(line, $"{edition} level {level} {kind} {d20}d20 {d6}d6 {mode}");
-        }
     }
 
     [Fact]

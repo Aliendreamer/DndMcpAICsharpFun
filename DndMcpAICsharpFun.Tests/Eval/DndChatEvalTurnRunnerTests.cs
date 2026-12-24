@@ -70,7 +70,17 @@ public sealed class DndChatEvalTurnRunnerTests : IDisposable
             Options.Create(new ChatModelOptions { Model = "qwen" }));
 
     [Fact]
-    public async Task Tagged_turn_is_an_experiment_item_with_text_when_sensitive_is_on()
+    public async Task An_eval_turn_has_its_own_root_span_with_experiment_keys_and_text_only_when_allowed()
+    {
+        await Tagged_turn_is_an_experiment_item_with_text_when_sensitive_is_on();
+        await Sensitive_off_keeps_expected_output_but_no_input_or_output();
+        await Turn_without_a_tag_has_no_experiment_keys();
+        await Result_carries_the_root_span_id();
+        await Cold_async_dataset_lookup_still_leaves_the_root_span_ambient_for_the_turn();
+        await RunAsync_with_a_cold_lookup_runs_the_chat_turn_inside_the_root_span();
+    }
+
+    private async Task Tagged_turn_is_an_experiment_item_with_text_when_sensitive_is_on()
     {
         var tag = new EvalTraceTag("eval-9", "ref.spell.fireball", "reference", "3d6\nfire");
 
@@ -90,8 +100,7 @@ public sealed class DndChatEvalTurnRunnerTests : IDisposable
         a.GetTagItem(TurnTracing.ObservationOutputKey).Should().Be("it burns");
     }
 
-    [Fact]
-    public async Task Sensitive_off_keeps_expected_output_but_no_input_or_output()
+    private async Task Sensitive_off_keeps_expected_output_but_no_input_or_output()
     {
         var tag = new EvalTraceTag("eval-9", "c1", "core", "x");
 
@@ -105,8 +114,7 @@ public sealed class DndChatEvalTurnRunnerTests : IDisposable
         a.GetTagItem(TurnTracing.ExperimentItemExpectedOutputKey).Should().Be("x");
     }
 
-    [Fact]
-    public async Task Turn_without_a_tag_has_no_experiment_keys()
+    private async Task Turn_without_a_tag_has_no_experiment_keys()
     {
         var runner = Runner();
         using var span = DndChatEvalTurnRunner.BeginTurn("q", 5, null, await runner.ResolveExperimentAsync(null, Ct), true);
@@ -114,8 +122,7 @@ public sealed class DndChatEvalTurnRunnerTests : IDisposable
         span!.Activity.TagObjects.Select(t => t.Key).Should().NotContain(k => k.StartsWith("langfuse.experiment."));
     }
 
-    [Fact]
-    public async Task Result_carries_the_root_span_id()
+    private async Task Result_carries_the_root_span_id()
     {
         var runner = Runner();
         using var span = DndChatEvalTurnRunner.BeginTurn("q", 5, new EvalTraceTag("s", "c", "core"), await runner.ResolveExperimentAsync(new EvalTraceTag("s", "c", "core"), Ct), false);
@@ -126,8 +133,7 @@ public sealed class DndChatEvalTurnRunnerTests : IDisposable
         result.TraceId.Should().Be(span.TraceId.ToHexString());
     }
 
-    [Fact]
-    public async Task Cold_async_dataset_lookup_still_leaves_the_root_span_ambient_for_the_turn()
+    private async Task Cold_async_dataset_lookup_still_leaves_the_root_span_ambient_for_the_turn()
     {
         var runner = new DndChatEvalTurnRunner(null!, null!, new LangfuseDatasetIds(new StubApi("ds-9", yield: true), new OneCache()),
             Options.Create(new ChatModelOptions { Model = "qwen" }));
@@ -141,8 +147,7 @@ public sealed class DndChatEvalTurnRunnerTests : IDisposable
         TurnTracing.Current!.Experiment!.DatasetId.Should().Be("ds-9");
     }
 
-    [Fact]
-    public async Task RunAsync_with_a_cold_lookup_runs_the_chat_turn_inside_the_root_span()
+    private async Task RunAsync_with_a_cold_lookup_runs_the_chat_turn_inside_the_root_span()
     {
         string? spanName = null;
         ExperimentContext? experiment = null;

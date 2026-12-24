@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Extensions;
 using DndMcpAICsharpFun.Features.Search;
@@ -23,19 +24,16 @@ public sealed class SearXNGOptionsValidationTests
         return sp.GetRequiredService<IOptions<SearXNGOptions>>().Value;
     }
 
-    [Theory]
-    [InlineData("searxng.pcc.localhost:8080")]
-    [InlineData("searxng")]
-    [InlineData("ftp://searxng")]
-    public void A_url_without_http_is_refused_at_startup(string url)
+    [Fact]
+    public void Only_an_absolute_http_url_is_accepted_at_startup()
     {
-        var act = () => Bind(url);
-
-        act.Should().Throw<OptionsValidationException>();
+        using var _ = new AssertionScope();
+        foreach (var url in new[] { "searxng.pcc.localhost:8080", "searxng", "ftp://searxng" })
+        {
+            var act = () => Bind(url);
+            act.Should().Throw<OptionsValidationException>(url);
+        }
+        foreach (var url in new[] { "http://searxng.pcc.localhost:8080", "https://search.example" })
+            Bind(url).Url.Should().Be(url);
     }
-
-    [Theory]
-    [InlineData("http://searxng.pcc.localhost:8080")]
-    [InlineData("https://search.example")]
-    public void An_absolute_http_url_is_accepted(string url) => Bind(url).Url.Should().Be(url);
 }

@@ -127,7 +127,13 @@ public sealed class EntityRecallEndpointTests : IDisposable
         List<string> ExtraUnknown);
 
     [Fact]
-    public async Task EntityRecall_Monster_ReturnsRecallShape()
+    public async Task Entity_recall_compares_a_books_entities_with_5etools_for_a_supported_type()
+    {
+        await EntityRecall_Monster_ReturnsRecallShape();
+        await EntityRecall_UnsupportedType_Returns400();
+    }
+
+    private async Task EntityRecall_Monster_ReturnsRecallShape()
     {
         var (app, client, tracker) = await BuildClientAsync();
         await using var _ = app;
@@ -144,8 +150,7 @@ public sealed class EntityRecallEndpointTests : IDisposable
         Assert.Contains("Vault Guardian", body.Extra);
     }
 
-    [Fact]
-    public async Task EntityRecall_UnsupportedType_Returns400()
+    private async Task EntityRecall_UnsupportedType_Returns400()
     {
         var (app, client, tracker) = await BuildClientAsync();
         await using var _ = app;

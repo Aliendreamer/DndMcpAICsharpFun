@@ -30,19 +30,23 @@ public sealed class FightRecoveryTests(PostgresFixture pg) : IAsyncLifetime
     private static Fighter Named(FightState state, string name) => state.Fighters.Single(f => f.Name == name);
 
     [Fact]
-    public async Task Restart_keeps_every_confirmed_change()
+    public async Task Restart_keeps_every_confirmed_change_and_a_removed_fighter_stays_removed()
     {
         long combatId;
         long goblinId;
+        long ogreId;
         await using (var first = await FightHarness.StartAsync(pg, _campaign, NeverSyncs))
         {
             combatId = (await first.StartFightAsync()).State!.CombatId;
             goblinId = Named((await first.AddFighterAsync("Goblin", 30, playerName: "Cloaked figure", hidden: true)).State!, "Goblin").Id;
+            ogreId = Named((await first.AddFighterAsync("Ogre", 60)).State!, "Ogre").Id;
+            (await first.DoAsync(FightHarness.Dm, new RemoveFighter(ogreId))).Refusal.Should().Be(FightRefusal.None);
             await first.DoAsync(FightHarness.Dm, new AdjustHp(goblinId, -8));
             await first.DoAsync(FightHarness.Dm, new SetInitiative(goblinId, 14));
             await first.DoAsync(FightHarness.Dm, new NextTurn());
             await first.DoAsync(FightHarness.Dm, new SetShowAll(true));
-            (await first.RowsAsync(combatId)).Single().CurrentHp.Should().Be(30, "the tables had no time to follow");
+            (await first.RowsAsync(combatId)).Should().HaveCount(2, "the row of the removed fighter is still there");
+            (await first.RowsAsync(combatId)).Single(r => r.Id == goblinId).CurrentHp.Should().Be(30, "the tables had no time to follow");
             await first.StopAsync();
         }
 
@@ -57,6 +61,9 @@ public sealed class FightRecoveryTests(PostgresFixture pg) : IAsyncLifetime
         state.FirstTurnPassed.Should().BeTrue();
         state.ShowAll.Should().BeTrue();
 
+        state.RemovedIds.Should().Contain(ogreId);
+        await Wait.UntilAsync(async () => (await second.RowsAsync(combatId)).Count == 1, "the removal to reach the rows");
+
         // And the sync continues where it stopped.
         await Wait.UntilAsync(async () =>
         {
@@ -64,29 +71,6 @@ public sealed class FightRecoveryTests(PostgresFixture pg) : IAsyncLifetime
             return row is { CurrentHp: 22, Hidden: true, PlayerName: "Cloaked figure" }
                    && (await second.CombatRowAsync(combatId))!.ShowAllToPlayers;
         }, "the sync to continue after the restart");
-    }
-
-    [Fact]
-    public async Task A_removed_fighter_stays_removed_after_restart()
-    {
-        long combatId;
-        long ogreId;
-        await using (var first = await FightHarness.StartAsync(pg, _campaign, NeverSyncs))
-        {
-            combatId = (await first.StartFightAsync()).State!.CombatId;
-            await first.AddFighterAsync("Goblin", 30);
-            ogreId = Named((await first.AddFighterAsync("Ogre", 60)).State!, "Ogre").Id;
-            (await first.DoAsync(FightHarness.Dm, new RemoveFighter(ogreId))).Refusal.Should().Be(FightRefusal.None);
-            (await first.RowsAsync(combatId)).Should().HaveCount(2, "the row of the removed fighter is still there");
-            await first.StopAsync();
-        }
-
-        await using var second = await FightHarness.StartAsync(pg, _campaign, FightHarness.Quick);
-        var state = await second.FightAsync();
-        state.Fighters.Select(f => f.Name).Should().Equal("Goblin");
-        state.RemovedIds.Should().Contain(ogreId);
-
-        await Wait.UntilAsync(async () => (await second.RowsAsync(combatId)).Count == 1, "the removal to reach the rows");
         (await second.FightAsync()).Fighters.Select(f => f.Name).Should().Equal("Goblin");
     }
 
@@ -278,31 +262,16 @@ public sealed class FightRecoveryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Journals_of_fights_that_are_over_are_removed_at_startup_and_the_running_one_keeps_its_own()
+    public async Task Startup_removes_only_the_journals_of_fights_that_are_over_and_a_failed_cleanup_leaves_the_host_running()
     {
         var (running, ended, missing) = await LeaveJournalsAsync();
 
-        await using var second = await FightHarness.StartAsync(pg, _campaign, FightHarness.Quick);
-
-        await Wait.UntilAsync(async () =>
-            await second.CountAsync("journal", $"fight-{ended}") == 0 && await second.CountAsync("journal", $"fight-{missing}") == 0
-            && await second.CountAsync("snapshot", $"fight-{ended}") == 0 && await second.CountAsync("snapshot", $"fight-{missing}") == 0,
-            "the journals of the ended and the missing fight to go");
-        (await second.CountAsync("journal", $"fight-{running}")).Should().BeGreaterThan(1);
-        (await second.CountAsync("snapshot", $"fight-{running}")).Should().Be(1, "a running fight keeps its snapshot");
-        foreach (var other in new[] { "other-1", "fight-abc", "fight-7-x" })
-            (await second.CountAsync("journal", other)).Should().Be(1, $"{other} is not ours to touch");
-
-        var state = await second.FightAsync();
-        state.CombatId.Should().Be(running);
-        state.Fighters.Select(f => f.Name).Should().Equal("Goblin");
+        await CleanupThatFailsAsync(running, ended);
+        await CleanupThatWorksAsync(running, ended, missing);
     }
 
-    [Fact]
-    public async Task A_cleanup_that_fails_is_logged_and_the_host_still_starts()
+    private async Task CleanupThatFailsAsync(long running, long ended)
     {
-        var (running, ended, _) = await LeaveJournalsAsync();
-
         await using var second = await FightHarness.StartAsync(
             pg, _campaign, FightHarness.Quick, probe => probe.RefuseWhen = t => t.Contains("FROM \"Combats\"") && t.Contains("ANY"));
 
@@ -327,6 +296,24 @@ public sealed class FightRecoveryTests(PostgresFixture pg) : IAsyncLifetime
             "the warning about the cleanup that ran out of time");
         (await second.StartFightAsync()).Refusal.Should().NotBe(FightRefusal.NotAllowed, "the host still answers");
         second.Logs.Items.Count(l => l.Level == LogLevel.Warning && l.Message.Contains("journals of fights that are over")).Should().Be(1);
+    }
+
+    private async Task CleanupThatWorksAsync(long running, long ended, long missing)
+    {
+        await using var second = await FightHarness.StartAsync(pg, _campaign, FightHarness.Quick);
+
+        await Wait.UntilAsync(async () =>
+            await second.CountAsync("journal", $"fight-{ended}") == 0 && await second.CountAsync("journal", $"fight-{missing}") == 0
+            && await second.CountAsync("snapshot", $"fight-{ended}") == 0 && await second.CountAsync("snapshot", $"fight-{missing}") == 0,
+            "the journals of the ended and the missing fight to go");
+        (await second.CountAsync("journal", $"fight-{running}")).Should().BeGreaterThan(1);
+        (await second.CountAsync("snapshot", $"fight-{running}")).Should().Be(1, "a running fight keeps its snapshot");
+        foreach (var other in new[] { "other-1", "fight-abc", "fight-7-x" })
+            (await second.CountAsync("journal", other)).Should().Be(1, $"{other} is not ours to touch");
+
+        var state = await second.FightAsync();
+        state.CombatId.Should().Be(running);
+        state.Fighters.Select(f => f.Name).Should().Equal("Goblin");
     }
 
     // Every 100th change saves the whole fight; this is how such a save is read, also when it lacks a newer field.

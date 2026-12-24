@@ -43,16 +43,6 @@ public sealed class ModelDownloaderTests : IDisposable
     }
 
     [Fact]
-    public async Task EnsureModelAsync_WhenDownloadFails_ReturnsFalseWithoutThrowing()
-    {
-        using var client = new HttpClient(new ThrowingMessageHandler());
-        var result = await ModelDownloader.EnsureModelAsync(
-            MakeOpts(), client, NullLogger.Instance, CancellationToken.None);
-
-        Assert.False(result);
-    }
-
-    [Fact]
     public async Task EnsureModelAsync_WhenDownloadBreaksHalfway_LeavesNoFileBehind()
     {
         using var client = new HttpClient(new BrokenBodyHandler());

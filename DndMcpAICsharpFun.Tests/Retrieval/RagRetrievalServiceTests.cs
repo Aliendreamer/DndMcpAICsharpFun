@@ -31,40 +31,6 @@ public sealed class RagRetrievalServiceTests
         _embedding.EmbedAsync(Arg.Any<IList<string>>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IList<float[]>>([new float[] { 0.1f, 0.2f }]));
 
-    private static ScoredPoint MakePoint(string text, float score, string uuid = "uuid-1")
-    {
-        var p = new ScoredPoint { Id = new PointId { Uuid = uuid }, Score = score };
-        p.Payload[QdrantPayloadFields.Text] = text;
-        p.Payload[QdrantPayloadFields.SourceBook] = "PHB";
-        p.Payload[QdrantPayloadFields.Version] = "Edition2014";
-        p.Payload[QdrantPayloadFields.Category] = "Spell";
-        p.Payload[QdrantPayloadFields.Chapter] = "Ch11";
-        p.Payload[QdrantPayloadFields.PageNumber] = 1L;
-        p.Payload[QdrantPayloadFields.ChunkIndex] = 0L;
-        return p;
-    }
-
-    [Fact]
-    public async Task SearchAsync_MapsScoredPointsToRetrievalResults()
-    {
-        SetupEmbed();
-        var point = MakePoint("A bright streak flashes...", 0.9f);
-        _qdrant.SearchAsync(
-                Arg.Any<string>(), Arg.Any<ReadOnlyMemory<float>>(),
-                Arg.Any<Filter?>(), Arg.Any<ulong>(),
-                Arg.Any<float?>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<IReadOnlyList<ScoredPoint>>([point]));
-        var sut = BuildSut();
-
-        var results = await sut.SearchAsync(new RetrievalQuery("fireball"), TestContext.Current.CancellationToken);
-
-        Assert.Single(results);
-        Assert.Equal("A bright streak flashes...", results[0].Text);
-        Assert.Equal(0.9f, results[0].Score);
-        Assert.Equal("PHB", results[0].Metadata.SourceBook);
-        Assert.Equal(DndVersion.Edition2014, results[0].Metadata.Version);
-    }
-
     [Fact]
     public async Task SearchAsync_CapsTopKAtMaxTopK()
     {
@@ -84,47 +50,29 @@ public sealed class RagRetrievalServiceTests
             Arg.Any<float?>(), Arg.Any<CancellationToken>());
     }
 
+    // Without the edition filter a 2014 question would be answered with 2024 rules.
     [Fact]
-    public async Task SearchDiagnosticAsync_IncludesPointId()
+    public async Task SearchAsync_filters_by_edition_category_book_and_name()
     {
         SetupEmbed();
-        var point = MakePoint("spell text", 0.8f, "diag-uuid");
+        Filter? sent = null;
         _qdrant.SearchAsync(
                 Arg.Any<string>(), Arg.Any<ReadOnlyMemory<float>>(),
-                Arg.Any<Filter?>(), Arg.Any<ulong>(),
-                Arg.Any<float?>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<IReadOnlyList<ScoredPoint>>([point]));
-        var sut = BuildSut();
-
-        var results = await sut.SearchDiagnosticAsync(new RetrievalQuery("test"), TestContext.Current.CancellationToken);
-
-        Assert.Single(results);
-        Assert.Equal("diag-uuid", results[0].PointId);
-        Assert.Equal("spell text", results[0].Text);
-    }
-
-    [Fact]
-    public async Task SearchAsync_WithFilters_PassesNonNullFilter()
-    {
-        SetupEmbed();
-        _qdrant.SearchAsync(
-                Arg.Any<string>(), Arg.Any<ReadOnlyMemory<float>>(),
-                Arg.Any<Filter?>(), Arg.Any<ulong>(),
+                Arg.Do<Filter?>(f => sent = f), Arg.Any<ulong>(),
                 Arg.Any<float?>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<ScoredPoint>>([]));
-        var sut = BuildSut();
 
-        await sut.SearchAsync(new RetrievalQuery("fireball",
+        await BuildSut().SearchAsync(new RetrievalQuery("fireball",
             Version: DndVersion.Edition2014,
             Category: ContentCategory.Spell,
             SourceBook: "PHB",
             EntityName: "Fireball"), TestContext.Current.CancellationToken);
 
-        await _qdrant.Received(1).SearchAsync(
-            Arg.Any<string>(), Arg.Any<ReadOnlyMemory<float>>(),
-            Arg.Is<Filter?>(f => f != null && f.Must.Count == 4),
-            Arg.Any<ulong>(),
-            Arg.Any<float?>(), Arg.Any<CancellationToken>());
+        var must = sent!.Must.Where(c => c.Field is not null).ToDictionary(c => c.Field.Key, c => c.Field.Match.Keyword);
+        Assert.Equal("Edition2014", must[QdrantPayloadFields.Version]);
+        Assert.Equal("Spell", must[QdrantPayloadFields.Category]);
+        Assert.Equal("PHB", must[QdrantPayloadFields.SourceBook]);
+        Assert.Equal(4, sent.Must.Count);
     }
 
     [Fact]

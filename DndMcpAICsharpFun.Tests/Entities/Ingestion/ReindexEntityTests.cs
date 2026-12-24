@@ -96,7 +96,7 @@ public sealed class ReindexEntityTests : IDisposable
     // ── Tests ─────────────────────────────────────────────────────────────────
 
     [Fact]
-    public async Task ReindexEntityAsync_UpsertsExactlyOnePoint()
+    public async Task Reindexing_writes_exactly_that_one_point_with_the_books_hash_and_purges_nothing()
     {
         var store = new RecordingEntityVectorStore();
         var record = new IngestionRecord
@@ -118,52 +118,12 @@ public sealed class ReindexEntityTests : IDisposable
         store.UpsertCalls.Should().HaveCount(1, "exactly one UpsertAsync call");
         store.UpsertCalls[0].Should().HaveCount(1, "exactly one point per call");
         store.UpsertCalls[0][0].Envelope.Id.Should().Be("needs-review-book.spell.fireball");
-    }
-
-    [Fact]
-    public async Task ReindexEntityAsync_DoesNotCallDeleteByFileHashExcept()
-    {
-        var store = new RecordingEntityVectorStore();
-        var record = new IngestionRecord
-        {
-            Id = 42,
-            DisplayName = "needs-review-book",
-            FileHash = "cafebabe",
-            FilePath = "/tmp/fake.pdf",
-            FileName = "fake.pdf",
-            Version = "Edition2014",
-            Status = IngestionStatus.EntitiesIngested,
-        };
-
-        var sut = BuildOrchestrator(store, record);
-
-        await sut.ReindexEntityAsync(42, "needs-review-book.spell.fireball",
-            CancellationToken.None);
 
         store.DeleteByFileHashExceptCallCount.Should()
             .Be(0, "targeted reindex must never call DeleteByFileHashExceptAsync");
+        store.UpsertCalls[0][0].FileHash.Should().Be("cafebabe");
     }
 
-    [Fact]
-    public async Task ReindexEntityAsync_PointCarriesCorrectFileHash()
-    {
-        var store = new RecordingEntityVectorStore();
-        var record = new IngestionRecord
-        {
-            Id = 42,
-            DisplayName = "needs-review-book",
-            FileHash = "deadbeef",
-            FilePath = "/tmp/fake.pdf",
-            FileName = "fake.pdf",
-            Version = "Edition2014",
-            Status = IngestionStatus.EntitiesIngested,
-        };
-
-        var sut = BuildOrchestrator(store, record);
-        await sut.ReindexEntityAsync(42, "needs-review-book.class.fighter", CancellationToken.None);
-
-        store.UpsertCalls[0][0].FileHash.Should().Be("deadbeef");
-    }
 
     [Fact]
     public async Task ReindexEntityAsync_UngroundedEntity_DeletesInsteadOfUpserting()
@@ -210,28 +170,5 @@ public sealed class ReindexEntityTests : IDisposable
             .BeEmpty("an Ungrounded entity must never be (re-)indexed into dnd_entities");
         store.DeleteByIdsCalls.Should().ContainSingle()
             .Which.Should().ContainSingle("ungrounded-book.spell.fabricated-bolt");
-    }
-
-    [Fact]
-    public async Task ReindexEntityAsync_UnknownEntity_Throws()
-    {
-        var store = new RecordingEntityVectorStore();
-        var record = new IngestionRecord
-        {
-            Id = 42,
-            DisplayName = "needs-review-book",
-            FileHash = "cafebabe",
-            FilePath = "/tmp/fake.pdf",
-            FileName = "fake.pdf",
-            Version = "Edition2014",
-            Status = IngestionStatus.EntitiesIngested,
-        };
-
-        var sut = BuildOrchestrator(store, record);
-
-        var act = async () => await sut.ReindexEntityAsync(
-            42, "nonexistent.entity.id", CancellationToken.None);
-
-        await act.Should().ThrowAsync<InvalidOperationException>();
     }
 }

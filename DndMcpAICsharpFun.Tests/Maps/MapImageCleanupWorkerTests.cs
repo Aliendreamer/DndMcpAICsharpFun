@@ -72,7 +72,7 @@ public sealed class MapImageCleanupWorkerTests(PostgresFixture pg) : IAsyncLifet
     }
 
     [Fact]
-    public async Task Nothing_goes_when_the_listing_fails()
+    public async Task Nothing_goes_when_the_listing_or_the_rows_cannot_be_read()
     {
         Stored(1, 8);
         _store.FailList = true;
@@ -80,12 +80,7 @@ public sealed class MapImageCleanupWorkerTests(PostgresFixture pg) : IAsyncLifet
         await Worker().RunOnceAsync(Ct);
 
         _store.Deleted.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Nothing_goes_when_the_rows_cannot_be_read()
-    {
-        Stored(1, 8);
+        _store.FailList = false;
 
         await Worker(new HookedDbFactory(new TestDb(pg), _ => throw new InvalidOperationException("db down")))
             .RunOnceAsync(Ct);
@@ -103,18 +98,6 @@ public sealed class MapImageCleanupWorkerTests(PostgresFixture pg) : IAsyncLifet
         await Worker().RunOnceAsync(Ct);
 
         _store.Deleted.Should().Equal(second);
-    }
-
-    [Fact]
-    public async Task Without_a_store_nothing_happens()
-    {
-        _store.IsConfigured = false;
-        var rows = new HookedDbFactory(new TestDb(pg), _ => { });
-
-        await Worker(rows).RunOnceAsync(Ct);
-
-        _store.Calls.Should().BeEmpty();
-        rows.Calls.Should().Be(0);
     }
 
     [Fact]

@@ -17,21 +17,23 @@ public sealed class KeycloakDiscoveryCheckTests
 {
     private const string Authority = "http://keycloak.test/realms/Dnd";
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Unreachable_LogsOneWarning_DoesNotThrow(bool serverError)
+    [Fact]
+    public async Task Unreachable_LogsOneWarning_DoesNotThrow()
     {
-        var handler = new StubHandler(_ => serverError
-            ? new HttpResponseMessage(HttpStatusCode.InternalServerError)
-            : throw new HttpRequestException("connection refused"));
-        var (check, logger) = Create(handler);
+        using var _ = new AwesomeAssertions.Execution.AssertionScope();
+        foreach (var serverError in new[] { true, false })
+        {
+            var handler = new StubHandler(_ => serverError
+                ? new HttpResponseMessage(HttpStatusCode.InternalServerError)
+                : throw new HttpRequestException("connection refused"));
+            var (check, logger) = Create(handler);
 
-        var act = () => check.StartAsync(TestContext.Current.CancellationToken);
+            var act = () => check.StartAsync(TestContext.Current.CancellationToken);
 
-        await act.Should().NotThrowAsync();
-        logger.Collector.GetSnapshot().Should().ContainSingle(
-            l => l.Level == LogLevel.Warning && l.Message.Contains(Authority));
+            await act.Should().NotThrowAsync($"server error {serverError}");
+            logger.Collector.GetSnapshot().Should().ContainSingle(
+                l => l.Level == LogLevel.Warning && l.Message.Contains(Authority), $"server error {serverError}");
+        }
     }
 
     [Fact]

@@ -54,24 +54,6 @@ public sealed class QdrantGrpcRetryTests
     }
 
     [Fact]
-    public void Qdrant_channel_has_retry_policy()
-    {
-        var config = QdrantGrpcChannel.RetryMethodConfig();
-
-        config.Names.Should().ContainSingle().Which.Should().Be(Grpc.Net.Client.Configuration.MethodName.Default);
-        var policy = config.RetryPolicy!;
-        policy.MaxAttempts.Should().Be(3);
-        policy.InitialBackoff.Should().Be(TimeSpan.FromMilliseconds(200));
-        policy.BackoffMultiplier.Should().Be(2);
-        policy.MaxBackoff.Should().Be(TimeSpan.FromSeconds(2));
-        policy.RetryableStatusCodes.Should().Equal(StatusCode.Unavailable);
-
-        using var factory = LoggerFactory.Create(_ => { });
-        using var channel = QdrantGrpcChannel.Create(new QdrantOptions { Host = "h", Port = 1 }, factory, new StubHandler(_ => UnavailableTrailersOnly()));
-        channel.Target.Should().Be("h:1");
-    }
-
-    [Fact]
     public async Task Unavailable_call_is_retried_up_to_three_attempts_and_grpc_logs_each_retry()
     {
         var provider = new CapturingProvider();

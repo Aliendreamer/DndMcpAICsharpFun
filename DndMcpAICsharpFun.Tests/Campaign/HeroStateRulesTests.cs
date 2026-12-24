@@ -31,23 +31,16 @@ public sealed class HeroStateRulesTests
         HeroStateRules.Apply(sheet, state, step, Dice);
 
     [Fact]
-    public void Two_classes_have_two_pools_of_hit_dice_largest_first()
+    public void Classes_have_a_pool_of_hit_dice_per_die_size_largest_first()
     {
-        var now = HeroStateRules.Read(Sheet(classes: [("Wizard", 2), ("fighter", 3)]), State(), Dice);
-
-        now.HitDice.Should().Equal(new HitDiceLeft(10, 3, 3), new HitDiceLeft(6, 2, 2));
-        now.ClassesWithoutHitDie.Should().BeEmpty();
-    }
-
-    [Fact]
-    public void Classes_with_the_same_die_share_a_pool()
-    {
+        var two = HeroStateRules.Read(Sheet(classes: [("Wizard", 2), ("fighter", 3)]), State(), Dice);
         var state = State();
         state.SpentHitDice[10] = 2;
+        var shared = HeroStateRules.Read(Sheet(classes: [("Fighter", 3), ("Paladin", 2)]), state, Dice);
 
-        var now = HeroStateRules.Read(Sheet(classes: [("Fighter", 3), ("Paladin", 2)]), state, Dice);
-
-        now.HitDice.Should().Equal(new HitDiceLeft(10, 3, 5));
+        two.HitDice.Should().Equal(new HitDiceLeft(10, 3, 3), new HitDiceLeft(6, 2, 2));
+        two.ClassesWithoutHitDie.Should().BeEmpty();
+        shared.HitDice.Should().Equal(new HitDiceLeft(10, 3, 5));
     }
 
     [Fact]
@@ -82,11 +75,7 @@ public sealed class HeroStateRulesTests
 
         now.Pact.Should().Be(new SlotsLeft(2, 1, 1));
         now.Slots.Should().BeEmpty();
-    }
-
-    [Fact]
-    public void A_warlock_without_slots_on_the_sheet_has_no_pact_line()
-    {
+        // Without slots on the sheet there is no pact line.
         HeroStateRules.Read(Sheet(classes: [("Warlock", 3)]), State(), Dice).Pact.Should().BeNull();
     }
 
@@ -113,27 +102,39 @@ public sealed class HeroStateRulesTests
         now.Exhaustion.Should().Be(2);
     }
 
-    [Theory]
-    [InlineData(20, 5, 8, 17, 0)]
-    [InlineData(20, 5, 3, 20, 2)]
-    [InlineData(4, 0, 9, 0, 0)]
-    public void Damage_takes_temporary_hit_points_first(int hp, int temp, int damage, int hpAfter, int tempAfter)
+    [Fact]
+    public void Damage_takes_temporary_hit_points_first()
     {
-        var (next, refusal) = Apply(Sheet(), State(hp, temp), new HeroStep.Damage(damage));
+        (int Hp, int Temp, int Damage, int HpAfter, int TempAfter)[] rows =
+        [
+            (20, 5, 8, 17, 0),
+            (20, 5, 3, 20, 2),
+            (4, 0, 9, 0, 0),
+        ];
 
-        refusal.Should().Be(StepRefusal.None);
-        (next.CurrentHp, next.TempHp).Should().Be((hpAfter, tempAfter));
+        using var _ = new AssertionScope();
+        foreach (var (hp, temp, damage, hpAfter, tempAfter) in rows)
+        {
+            var row = $"for {damage} damage at {hp} with {temp} temporary";
+            var (next, refusal) = Apply(Sheet(), State(hp, temp), new HeroStep.Damage(damage));
+
+            refusal.Should().Be(StepRefusal.None, $"that is the answer {row}");
+            (next.CurrentHp, next.TempHp).Should().Be((hpAfter, tempAfter), $"those are the hit points {row}");
+        }
     }
 
-    [Theory]
-    [InlineData(8, 5, 8)]
-    [InlineData(3, 5, 5)]
-    public void New_temporary_hit_points_replace_the_old_only_when_higher(int temp, int gain, int after)
+    [Fact]
+    public void New_temporary_hit_points_replace_the_old_only_when_higher()
     {
-        var (next, refusal) = Apply(Sheet(), State(10, temp), new HeroStep.GainTempHp(gain));
+        using var _ = new AssertionScope();
+        foreach (var (temp, gain, after) in new[] { (8, 5, 8), (3, 5, 5) })
+        {
+            var row = $"for {gain} over {temp}";
+            var (next, refusal) = Apply(Sheet(), State(10, temp), new HeroStep.GainTempHp(gain));
 
-        refusal.Should().Be(StepRefusal.None);
-        (next.TempHp, next.CurrentHp).Should().Be((after, 10));
+            refusal.Should().Be(StepRefusal.None, $"that is the answer {row}");
+            (next.TempHp, next.CurrentHp).Should().Be((after, 10), $"those are the hit points {row}");
+        }
     }
 
     [Fact]
@@ -153,17 +154,19 @@ public sealed class HeroStateRulesTests
         Apply(Sheet(maxHp: 12), State(30), new HeroStep.Damage(2)).Next.CurrentHp.Should().Be(10);
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(-3)]
-    [InlineData(10_000)]
-    public void Amounts_outside_1_to_9999_are_refused(int amount)
+    [Fact]
+    public void Amounts_outside_1_to_9999_are_refused()
     {
-        foreach (HeroStep step in new HeroStep[] { new HeroStep.Damage(amount), new HeroStep.Heal(amount), new HeroStep.GainTempHp(amount) })
+        using var _ = new AssertionScope();
+        foreach (var amount in new[] { 0, -3, 10_000 })
         {
-            var (next, refusal) = Apply(Sheet(), State(10, 1), step);
-            refusal.Should().Be(StepRefusal.InvalidAmount);
-            (next.CurrentHp, next.TempHp).Should().Be((10, 1));
+            foreach (HeroStep step in new HeroStep[] { new HeroStep.Damage(amount), new HeroStep.Heal(amount), new HeroStep.GainTempHp(amount) })
+            {
+                var (next, refusal) = Apply(Sheet(), State(10, 1), step);
+
+                refusal.Should().Be(StepRefusal.InvalidAmount, $"that is the answer for {step}");
+                (next.CurrentHp, next.TempHp).Should().Be((10, 1), $"nothing changes for {step}");
+            }
         }
 
         Apply(Sheet(), State(10), new HeroStep.Damage(HeroStateRules.MaxAmount)).Refusal.Should().Be(StepRefusal.None);
@@ -185,16 +188,19 @@ public sealed class HeroStateRulesTests
         Apply(sheet, back, new HeroStep.RestoreSlot(1)).Refusal.Should().Be(StepRefusal.AlreadyFull);
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(2)]
-    [InlineData(10)]
-    public void A_slot_level_the_hero_has_not_cannot_be_spent(int level)
+    [Fact]
+    public void A_slot_level_the_hero_has_not_cannot_be_spent()
     {
         var sheet = Sheet(slots: Slots(1), classes: [("Wizard", 1)]);
 
-        Apply(sheet, State(), new HeroStep.SpendSlot(level)).Refusal.Should().Be(StepRefusal.NothingLeft);
-        Apply(sheet, State(), new HeroStep.RestoreSlot(level)).Refusal.Should().Be(StepRefusal.AlreadyFull);
+        using var _ = new AssertionScope();
+        foreach (var level in new[] { 0, 2, 10 })
+        {
+            Apply(sheet, State(), new HeroStep.SpendSlot(level)).Refusal.Should()
+                .Be(StepRefusal.NothingLeft, $"there is no level {level} slot to spend");
+            Apply(sheet, State(), new HeroStep.RestoreSlot(level)).Refusal.Should()
+                .Be(StepRefusal.AlreadyFull, $"there is no level {level} slot to give back");
+        }
     }
 
     [Fact]
@@ -257,17 +263,6 @@ public sealed class HeroStateRulesTests
             Apply(sheet, state, step).Refusal.Should().Be(StepRefusal.None);
 
         state.Should().BeEquivalentTo(State(10, 3));
-    }
-
-    [Fact]
-    public void Only_damage_healing_and_temporary_hit_points_change_hit_points()
-    {
-        new HeroStep.Damage(1).ChangesHp.Should().BeTrue();
-        new HeroStep.Heal(1).ChangesHp.Should().BeTrue();
-        new HeroStep.GainTempHp(1).ChangesHp.Should().BeTrue();
-        new HeroStep.SpendSlot(1).ChangesHp.Should().BeFalse();
-        new HeroStep.SpendHitDie(6).ChangesHp.Should().BeFalse();
-        new HeroStep.RaiseExhaustion().ChangesHp.Should().BeFalse();
     }
 
     [Fact]

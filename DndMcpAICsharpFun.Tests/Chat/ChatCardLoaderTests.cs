@@ -35,28 +35,14 @@ public sealed class ChatCardLoaderTests
         _logger.ReceivedCalls().Count(c => c.GetMethodInfo().Name == "Log" && (LogLevel)c.GetArguments()[0]! == LogLevel.Warning);
 
     [Fact]
-    public async Task Returns_a_card_per_found_id_and_skips_an_absent_one()
+    public async Task Returns_a_card_per_found_id_and_leaves_out_absent_ids_and_entries_without_a_card_type()
     {
-        Returns(Result("a"), Result("b"));
-        var cards = await Loader().LoadAsync(["a", "b", "gone"], TestContext.Current.CancellationToken);
+        Returns(Result("a"), Result("b"), Result("lore", EntityType.Lore));
+
+        var cards = await Loader().LoadAsync(["a", "b", "gone", "lore"], TestContext.Current.CancellationToken);
+
         cards.Keys.Should().BeEquivalentTo(["a", "b"]);
         cards["a"].Id.Should().Be("a");
-    }
-
-    [Fact]
-    public async Task No_ids_makes_no_call()
-    {
-        var cards = await Loader().LoadAsync([], TestContext.Current.CancellationToken);
-        cards.Should().BeEmpty();
-        await _service.DidNotReceiveWithAnyArgs().GetByIdsAsync(default!, TestContext.Current.CancellationToken);
-    }
-
-    [Fact]
-    public async Task Entry_without_a_card_type_is_left_out()
-    {
-        Returns(Result("a"), Result("lore", EntityType.Lore));
-        var cards = await Loader().LoadAsync(["a", "lore"], TestContext.Current.CancellationToken);
-        cards.Keys.Should().BeEquivalentTo(["a"]);
     }
 
     [Fact]

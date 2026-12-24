@@ -67,11 +67,13 @@ Tests use a **real Postgres** Testcontainer and the auth tests a **Keycloak** on
 
 **One database server.** `PostgresServer` migrates one template (again only when a migration changed), and each class with `[Collection("postgres")]` and `PostgresFixture` borrows a copy of it, emptied before every test, so classes run side by side. A test that changes a database login goes in the collection `postgres-roles`; a query on the server's own tables filters on its own database.
 
-**Rules for a new test.** A test must be able to fail for a reason a user would notice.
+**Rules for a new test.** We write tests to cover our logic, never for a number or for the sake of it. A test must be able to fail for a reason a user would notice.
 
 - Test a rule once, at the lowest place that has it: a pure function before a repository, a repository before a page. A page test covers only what a page can break (who sees it, a second press, a refused save, unsaved text).
 - A table of values is one test that checks every row inside an `AssertionScope`, not one test per row.
 - No tests for exact wording, CSS, markup order, getters, defaults or registrations.
+- `UiAction` is tested once (`Live/UiActionTests`): no page repeats its second press, failure or look-only test unless the page adds a rule of its own.
+- Before deleting a test, check that its logic is covered elsewhere: compare coverage before and after, and put back what only it covered.
 - No tests for a one-off migration once it is live: a changed migration already runs them all from the start.
 - Start a database, an actor system or a page only when the rule needs it, and never wait for a fixed time.
 - Always keep a test for who may read or change what, lost data, rules and numbers from the books, the fight's restart, and every bug fixed.

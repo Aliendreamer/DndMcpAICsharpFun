@@ -16,41 +16,39 @@ public class ChatEditionTests
     private static ChatMessage Assistant(string t) => new(ChatRole.Assistant, t);
 
     [Fact]
-    public void Resolve_NothingNamed_Is2014() =>
-        ChatEdition.Resolve([User("What does Fireball do?")]).Should().Be(DndVersion.Edition2014);
-
-    [Fact]
-    public void Resolve_QuestionNames2024() =>
-        ChatEdition.Resolve([User("How does Flurry of Blows work in the 2024 rules?")])
-            .Should().Be(DndVersion.Edition2024);
-
-    [Fact]
-    public void Resolve_EarlierMessageNamed2024() =>
-        ChatEdition.Resolve([
-            User("we play with the 2024 Player's Handbook"),
-            Assistant("ok"),
-            User("How does Flurry of Blows work?")]).Should().Be(DndVersion.Edition2024);
-
-    [Fact]
-    public void Resolve_LaterMessageSwitchesBack() =>
-        ChatEdition.Resolve([
-            User("we use the 2024 rules"),
-            Assistant("ok"),
-            User("what about in the 2014 PHB?")]).Should().Be(DndVersion.Edition2014);
-
-    [Fact]
-    public void Resolve_SupplementDoesNotSetEdition()
+    public void Resolve_takes_the_edition_the_player_named_last()
     {
-        const string q = "What does Xanathar's say about downtime?";
-        ChatEdition.Resolve([User(q)]).Should().Be(DndVersion.Edition2014);
-        ChatEdition.Named(q).Should().BeNull();
+        using var _ = new AssertionScope();
+        foreach (var (name, messages, expected) in new (string, ChatMessage[], DndVersion)[]
+        {
+            ("nothing named", [User("What does Fireball do?")], DndVersion.Edition2014),
+            ("question names 2024", [User("How does Flurry of Blows work in the 2024 rules?")], DndVersion.Edition2024),
+            ("an earlier message named 2024",
+                [User("we play with the 2024 Player's Handbook"), Assistant("ok"), User("How does Flurry of Blows work?")],
+                DndVersion.Edition2024),
+            ("a later message switches back",
+                [User("we use the 2024 rules"), Assistant("ok"), User("what about in the 2014 PHB?")],
+                DndVersion.Edition2014),
+            ("a supplement sets no edition", [User("What does Xanathar's say about downtime?")], DndVersion.Edition2014),
+            ("lowercase dmg does not flip a 2024 chat",
+                [User("we use the 2024 rules"), Assistant("ok"), User("how much dmg does it do?")],
+                DndVersion.Edition2024),
+            ("assistant messages are ignored",
+                [User("hi"),
+                 Assistant("Fireball is in Player's Handbook and Player's Handbook (2024), and the versions differ. Which one do you want?"),
+                 User("what does it do")],
+                DndVersion.Edition2014),
+        })
+        {
+            ChatEdition.Resolve(messages).Should().Be(expected, name);
+        }
     }
 
     [Fact]
-    public void Named_RecognisesTheEdition()
+    public void Named_recognises_the_edition_and_book_keys_only_in_capitals()
     {
         using var _ = new AssertionScope();
-        foreach (var (text, expected) in new[]
+        foreach (var (text, expected) in new (string, DndVersion?)[]
         {
             ("Player's Handbook 2024", DndVersion.Edition2024),
             ("XPHB", DndVersion.Edition2024),
@@ -60,16 +58,6 @@ public class ChatEditionTests
             ("PHB", DndVersion.Edition2014),
             ("Monster Manual", DndVersion.Edition2014),
             ("2014", DndVersion.Edition2014),
-        })
-            ChatEdition.Named(text).Should().Be(expected, $"text '{text}'");
-    }
-
-    [Fact]
-    public void Named_BookKeysCountOnlyInCapitals()
-    {
-        using var _ = new AssertionScope();
-        foreach (var (text, expected) in new (string, DndVersion?)[]
-        {
             ("how much dmg does it do?", null),
             ("mm what about this", null),
             ("what about the DMG?", DndVersion.Edition2014),
@@ -77,21 +65,12 @@ public class ChatEditionTests
             ("what about the dungeon master's guide?", DndVersion.Edition2014),
             ("what does the XPHB say?", DndVersion.Edition2024),
             ("what does the xphb say?", null),
+            ("What does Xanathar's say about downtime?", null),
         })
+        {
             ChatEdition.Named(text).Should().Be(expected, $"text '{text}'");
+        }
     }
-
-    [Fact]
-    public void Resolve_LowercaseDmgDoesNotFlipA2024Chat() =>
-        ChatEdition.Resolve([User("we use the 2024 rules"), Assistant("ok"), User("how much dmg does it do?")])
-            .Should().Be(DndVersion.Edition2024);
-
-    [Fact]
-    public void Resolve_IgnoresAssistantMessages() =>
-        ChatEdition.Resolve([
-            User("hi"),
-            Assistant("Fireball is in Player's Handbook and Player's Handbook (2024), and the versions differ. Which one do you want?"),
-            User("what does it do")]).Should().Be(DndVersion.Edition2014);
 
     [Fact]
     public void Parse_AcceptsYearsAndEnumNames()

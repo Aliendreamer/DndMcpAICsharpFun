@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
@@ -22,67 +23,70 @@ public sealed class CampaignAccessTests(PostgresFixture pg) : IAsyncLifetime
 
     private CampaignAccess Gate() => new(new TestDb(pg), pg.Session, NullLogger<CampaignAccess>.Instance);
 
-    [Theory]
-    [MemberData(nameof(Coordinates), MemberType = typeof(CampaignAccessWorld))]
-    public async Task Gate_matches_oracle(AccessViewer who, bool isPublic, bool archived)
+    [Fact]
+    public async Task Gate_matches_oracle()
     {
-        var c = await SeedCampaignAsync(pg, isPublic, archived);
-        var viewer = ViewerOf(who, isPublic);
-
-        using var _ = pg.Session.RunAsUser(UserOf(who), isAdmin: who == AccessViewer.Admin);
-        var info = await Gate().ForAsync(c, UserOf(who), Ct);
-
-        var visible = CampaignPermissions.Allows(viewer, CampaignTable.Campaign, CampaignAction.Read, RowOwner.CampaignOwner, archived);
-        if (!visible)
+        using var scope = new AssertionScope();
+        foreach (var isPublic in new[] { false, true })
+        foreach (var archived in new[] { false, true })
         {
-            info.Should().BeNull();
-            return;
+            var c = await SeedCampaignAsync(pg, isPublic, archived);
+            foreach (var who in Enum.GetValues<AccessViewer>())
+            {
+                var row = $"for {who} public={isPublic} archived={archived}";
+                var viewer = ViewerOf(who, isPublic);
+
+                using var _ = pg.Session.RunAsUser(UserOf(who), isAdmin: who == AccessViewer.Admin);
+                var info = await Gate().ForAsync(c, UserOf(who), Ct);
+
+                var visible = CampaignPermissions.Allows(viewer, CampaignTable.Campaign, CampaignAction.Read, RowOwner.CampaignOwner, archived);
+                if (!visible)
+                {
+                    info.Should().BeNull($"it is hidden {row}");
+                    continue;
+                }
+
+                info.Should().NotBeNull($"it is seen {row}");
+                if (info is null) continue;
+                info.CanSee.Should().BeTrue(row);
+                info.Role.Should().Be(viewer.Role, row);
+                info.IsAdmin.Should().Be(who == AccessViewer.Admin, row);
+                info.IsArchived.Should().Be(archived, row);
+                info.IsFrozen.Should().Be(archived, row);
+                info.IsPublic.Should().Be(isPublic, row);
+                info.OwnerUserId.Should().Be(OwnerId, row);
+
+                foreach (var table in Enum.GetValues<CampaignTable>())
+                foreach (var owner in Enum.GetValues<RowOwner>())
+                    info.CanEdit(table, owner).Should().Be(
+                        CampaignPermissions.Allows(viewer, table, CampaignAction.Change, owner, archived),
+                        $"{table} {owner} {row}");
+
+                info.CanUseInChat.Should().Be(viewer.Role is CampaignRole.Owner or CampaignRole.CoDm or CampaignRole.Player, row);
+                info.CanRunSessionPrep.Should().Be(viewer.Role is CampaignRole.Owner or CampaignRole.CoDm, row);
+            }
         }
-
-        info.Should().NotBeNull();
-        info!.CanSee.Should().BeTrue();
-        info.Role.Should().Be(viewer.Role);
-        info.IsAdmin.Should().Be(who == AccessViewer.Admin);
-        info.IsArchived.Should().Be(archived);
-        info.IsFrozen.Should().Be(archived);
-        info.IsPublic.Should().Be(isPublic);
-        info.OwnerUserId.Should().Be(OwnerId);
-
-        foreach (var table in Enum.GetValues<CampaignTable>())
-            foreach (var row in Enum.GetValues<RowOwner>())
-                info.CanEdit(table, row).Should().Be(
-                    CampaignPermissions.Allows(viewer, table, CampaignAction.Change, row, archived),
-                    $"{who} public={isPublic} archived={archived} {table} {row}");
-
-        info.CanUseInChat.Should().Be(viewer.Role is CampaignRole.Owner or CampaignRole.CoDm or CampaignRole.Player);
-        info.CanRunSessionPrep.Should().Be(viewer.Role is CampaignRole.Owner or CampaignRole.CoDm);
     }
 
     [Fact]
-    public async Task Missing_campaign_is_not_found()
+    public async Task A_missing_campaign_or_snapshot_is_not_found()
     {
         using var _ = pg.Session.RunAsUser(OwnerId);
         (await Gate().ForAsync(9999, OwnerId, Ct)).Should().BeNull();
+        (await Gate().CanUseHeroSnapshotAsync(99999, OwnerId, Ct)).Should().BeFalse();
     }
 
     [Fact]
-    public async Task Invited_user_gets_not_found_on_private()
+    public async Task An_invite_gives_nothing_on_private_and_only_a_viewer_on_public()
     {
-        var c = await pg.CampaignAsync(OwnerId, "Private");
-        await pg.MemberAsync(c, StrangerId, CampaignRole.Player, MembershipStatus.Invited);
+        var hidden = await pg.CampaignAsync(OwnerId, "Private");
+        await pg.MemberAsync(hidden, StrangerId, CampaignRole.Player, MembershipStatus.Invited);
+        var open = await pg.CampaignAsync(OwnerId, "Public", isPublic: true);
+        await pg.MemberAsync(open, StrangerId, CampaignRole.Player, MembershipStatus.Invited);
 
         using var _ = pg.Session.RunAsUser(StrangerId);
-        (await Gate().ForAsync(c, StrangerId, Ct)).Should().BeNull();
-    }
-
-    [Fact]
-    public async Task Invited_user_on_public_is_only_a_viewer()
-    {
-        var c = await pg.CampaignAsync(OwnerId, "Public", isPublic: true);
-        await pg.MemberAsync(c, StrangerId, CampaignRole.Player, MembershipStatus.Invited);
-
-        using var _ = pg.Session.RunAsUser(StrangerId);
-        (await Gate().ForAsync(c, StrangerId, Ct))!.Role.Should().Be(CampaignRole.Viewer);
+        (await Gate().ForAsync(hidden, StrangerId, Ct)).Should().BeNull();
+        (await Gate().ForAsync(open, StrangerId, Ct))!.Role.Should().Be(CampaignRole.Viewer);
     }
 
     [Fact]
@@ -119,28 +123,18 @@ public sealed class CampaignAccessTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Snapshot_rule_player_cannot_use_another_players_snapshot()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        var ownerSnapshot = await SeedSnapshotAsync(c, OwnerId);
-
-        using var _ = pg.Session.RunAsUser(PlayerId);
-        (await Gate().CanUseHeroSnapshotAsync(ownerSnapshot, PlayerId, Ct)).Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task Admin_session_asking_about_another_user_gets_not_found()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        using var _ = pg.Session.RunAsUser(AdminId, isAdmin: true);
-        (await Gate().ForAsync(c, PlayerId, Ct)).Should().BeNull();
-    }
-
-    [Fact]
-    public async Task User_session_asking_about_another_user_gets_not_found_or_false()
+    public async Task A_session_asking_about_another_user_gets_not_found_or_false()
     {
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
         var snapshot = await SeedSnapshotAsync(c, PlayerId);
+        var ownerSnapshot = await SeedSnapshotAsync(c, OwnerId);
+
+        using (pg.Session.RunAsUser(PlayerId))
+            (await Gate().CanUseHeroSnapshotAsync(ownerSnapshot, PlayerId, Ct)).Should().BeFalse("another player's snapshot");
+
+        using (pg.Session.RunAsUser(AdminId, isAdmin: true))
+            (await Gate().ForAsync(c, PlayerId, Ct)).Should().BeNull();
+
         using var _ = pg.Session.RunAsUser(OwnerId);
         (await Gate().ForAsync(c, PlayerId, Ct)).Should().BeNull();
         (await Gate().CanUseHeroSnapshotAsync(snapshot, PlayerId, Ct)).Should().BeFalse();
@@ -163,13 +157,6 @@ public sealed class CampaignAccessTests(PostgresFixture pg) : IAsyncLifetime
             (await Gate().CanUseHeroSnapshotAsync(snapshot, PlayerId, Ct)).Should().BeTrue();
         using (pg.Session.RunAsUser(OwnerId))
             (await Gate().CanUseHeroSnapshotAsync(snapshot, OwnerId, Ct)).Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task Missing_snapshot_is_false()
-    {
-        using var _ = pg.Session.RunAsUser(OwnerId);
-        (await Gate().CanUseHeroSnapshotAsync(99999, OwnerId, Ct)).Should().BeFalse();
     }
 
     [Fact]

@@ -69,19 +69,9 @@ public sealed class AuraRulesTests
     }
 
     [Fact]
-    public void Hero_without_sheet_is_not_a_paladin()
+    public void Range_label_is_30_ft_from_level_18()
     {
-        var party = new[] { new AuraMember(1, "Ghost", null), new AuraMember(2, "Fig", Fighter()) };
-        var states = new Dictionary<long, AuraState> { [2] = new(true, true) };
-        AuraRules.Covering(1, party, NoStates).Should().BeNull();
-        AuraRules.Covering(2, party, states).Should().BeNull();
+        foreach (var (level, label) in new[] { (6, "10 ft"), (17, "10 ft"), (18, "30 ft"), (20, "30 ft") })
+            AuraRules.RangeLabel(Paladin(16, level)).Should().Be(label, $"level {level}");
     }
-
-    [Theory]
-    [InlineData(6, "10 ft")]
-    [InlineData(17, "10 ft")]
-    [InlineData(18, "30 ft")]
-    [InlineData(20, "30 ft")]
-    public void Range_label_is_30_ft_from_level_18(int level, string label) =>
-        AuraRules.RangeLabel(Paladin(16, level)).Should().Be(label);
 }

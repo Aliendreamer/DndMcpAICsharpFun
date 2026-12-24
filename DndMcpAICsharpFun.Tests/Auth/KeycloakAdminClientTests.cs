@@ -48,56 +48,49 @@ public sealed class KeycloakAdminClientTests(KeycloakFixture keycloak)
         new(System.Net.HttpStatusCode.OK) { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") };
 
     [Fact]
-    public async Task Timeout_from_resilience_pipeline_becomes_KeycloakAdminException()
+    public async Task A_timeout_or_an_unreadable_answer_is_a_KeycloakAdminException_without_the_secret_and_a_cancellation_is_not()
     {
-        var client = StubClient(_ => throw new Polly.Timeout.TimeoutRejectedException("timed out"));
-        var act = () => client.FindUserIdByUsernameAsync("x", TestContext.Current.CancellationToken);
-        var ex = (await act.Should().ThrowAsync<KeycloakAdminException>()).Which;
-        ex.Message.Should().NotContain("very-secret");
-    }
+        var ct = TestContext.Current.CancellationToken;
+        var timedOut = () => StubClient(_ => throw new Polly.Timeout.TimeoutRejectedException("timed out"))
+            .FindUserIdByUsernameAsync("x", ct);
+        (await timedOut.Should().ThrowAsync<KeycloakAdminException>()).Which.Message.Should().NotContain("very-secret");
 
-    [Fact]
-    public async Task Malformed_json_response_becomes_KeycloakAdminException()
-    {
-        var client = StubClient(r => r.RequestUri!.AbsolutePath.EndsWith("/token", StringComparison.Ordinal)
+        var badAnswer = () => StubClient(r => r.RequestUri!.AbsolutePath.EndsWith("/token", StringComparison.Ordinal)
             ? Json("""{"access_token":"t","expires_in":300}""")
-            : Json("{ not json"));
-        var act = () => client.FindUserIdByUsernameAsync("x", TestContext.Current.CancellationToken);
-        await act.Should().ThrowAsync<KeycloakAdminException>();
-    }
+            : Json("{ not json")).FindUserIdByUsernameAsync("x", ct);
+        await badAnswer.Should().ThrowAsync<KeycloakAdminException>();
 
-    [Fact]
-    public async Task Malformed_token_response_becomes_KeycloakAdminException()
-    {
-        var client = StubClient(_ => Json("""{"unexpected":1}"""));
-        var act = () => client.FindUserIdByUsernameAsync("x", TestContext.Current.CancellationToken);
-        await act.Should().ThrowAsync<KeycloakAdminException>();
-    }
+        var badToken = () => StubClient(_ => Json("""{"unexpected":1}""")).FindUserIdByUsernameAsync("x", ct);
+        await badToken.Should().ThrowAsync<KeycloakAdminException>();
 
-    [Fact]
-    public async Task Caller_cancellation_still_propagates_as_cancellation()
-    {
         using var cts = new CancellationTokenSource();
-        var client = StubClient(_ =>
+        var cancelled = () => StubClient(_ =>
         {
             cts.Cancel();
             throw new OperationCanceledException(cts.Token);
-        });
-        var act = () => client.FindUserIdByUsernameAsync("x", cts.Token);
-        await act.Should().ThrowAsync<OperationCanceledException>();
+        }).FindUserIdByUsernameAsync("x", cts.Token);
+        await cancelled.Should().ThrowAsync<OperationCanceledException>();
     }
 
+    private static string NewName() => "adm" + Guid.NewGuid().ToString("N")[..10];
+
     [Fact]
-    public async Task Disable_then_enable_keeps_username_and_email()
+    public async Task A_users_account_is_created_disabled_enabled_given_a_role_and_deleted_in_the_real_realm()
     {
+        var ct = TestContext.Current.CancellationToken;
         var client = NewClient();
         var name = NewName();
         var email = $"{name}@example.test";
-        var id = await client.CreateUserAsync(name, email, TestContext.Current.CancellationToken);
+        var id = await client.CreateUserAsync(name, email, ct);
         try
         {
-            await client.SetEnabledAsync(id, false, TestContext.Current.CancellationToken);
-            await client.SetEnabledAsync(id, true, TestContext.Current.CancellationToken);
+            (await client.FindUserIdByUsernameAsync(name, ct)).Should().Be(id);
+            var again = () => client.CreateUserAsync(name, email, ct);
+            await again.Should().ThrowAsync<KeycloakConflictException>();
+
+            await client.SetEnabledAsync(id, false, ct);
+            await client.LogoutAsync(id, ct);
+            await client.SetEnabledAsync(id, true, ct);
 
             using var http = new HttpClient();
             var admin = await http.PostAsync($"{keycloak.BaseAddress}/realms/master/protocol/openid-connect/token",
@@ -107,113 +100,36 @@ public sealed class KeycloakAdminClientTests(KeycloakFixture keycloak)
                     ["client_id"] = "admin-cli",
                     ["username"] = "admin",
                     ["password"] = "admin",
-                }), TestContext.Current.CancellationToken);
-            var adminToken = System.Text.Json.JsonDocument.Parse(await admin.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))
+                }), ct);
+            var adminToken = System.Text.Json.JsonDocument.Parse(await admin.Content.ReadAsStringAsync(ct))
                 .RootElement.GetProperty("access_token").GetString();
             using var request = new HttpRequestMessage(HttpMethod.Get, $"{keycloak.BaseAddress}/admin/realms/Dnd/users/{id}");
             request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", adminToken);
-            using var response = await http.SendAsync(request, TestContext.Current.CancellationToken);
-            var user = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).RootElement;
+            using var response = await http.SendAsync(request, ct);
+            var user = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct)).RootElement;
             user.GetProperty("username").GetString().Should().Be(name);
             user.GetProperty("email").GetString().Should().Be(email);
             user.GetProperty("enabled").GetBoolean().Should().BeTrue();
+
+            (await client.GetRealmRoleMemberIdsAsync("dnd-admin", ct)).Should().NotContain(id);
+            await client.AddRealmRoleAsync(id, "dnd-admin", ct);
+            (await client.GetRealmRoleMemberIdsAsync("dnd-admin", ct)).Should().Contain(id);
+            await client.RemoveRealmRoleAsync(id, "dnd-admin", ct);
+            (await client.GetRealmRoleMemberIdsAsync("dnd-admin", ct)).Should().NotContain(id);
+
+            await client.SetTemporaryPasswordAsync(id, "Temp-Passw0rd!", ct);
+
+            // The test realm has no mail server.
+            var mail = () => client.SendUpdatePasswordEmailAsync(id, ct);
+            await mail.Should().ThrowAsync<KeycloakAdminException>();
         }
         finally
         {
-            await client.DeleteUserAsync(id, TestContext.Current.CancellationToken);
+            await client.DeleteUserAsync(id, ct);
         }
-    }
 
-    private static string NewName() => "adm" + Guid.NewGuid().ToString("N")[..10];
-
-    [Fact]
-    public async Task Create_find_and_delete_user()
-    {
-        var client = NewClient();
-        var name = NewName();
-        var id = await client.CreateUserAsync(name, $"{name}@example.test", TestContext.Current.CancellationToken);
-        id.Should().NotBeNullOrWhiteSpace();
-        (await client.FindUserIdByUsernameAsync(name, TestContext.Current.CancellationToken)).Should().Be(id);
-
-        await client.DeleteUserAsync(id, TestContext.Current.CancellationToken);
-        (await client.FindUserIdByUsernameAsync(name, TestContext.Current.CancellationToken)).Should().BeNull();
-    }
-
-    [Fact]
-    public async Task Create_duplicate_throws_conflict()
-    {
-        var client = NewClient();
-        var name = NewName();
-        var id = await client.CreateUserAsync(name, $"{name}@example.test", TestContext.Current.CancellationToken);
-        try
-        {
-            var act = () => client.CreateUserAsync(name, $"{name}@example.test", TestContext.Current.CancellationToken);
-            await act.Should().ThrowAsync<KeycloakConflictException>();
-        }
-        finally
-        {
-            await client.DeleteUserAsync(id, TestContext.Current.CancellationToken);
-        }
-    }
-
-    [Fact]
-    public async Task Add_and_remove_realm_role_changes_membership()
-    {
-        var client = NewClient();
-        var name = NewName();
-        var id = await client.CreateUserAsync(name, $"{name}@example.test", TestContext.Current.CancellationToken);
-        try
-        {
-            (await client.GetRealmRoleMemberIdsAsync("dnd-admin", TestContext.Current.CancellationToken)).Should().NotContain(id);
-            await client.AddRealmRoleAsync(id, "dnd-admin", TestContext.Current.CancellationToken);
-            (await client.GetRealmRoleMemberIdsAsync("dnd-admin", TestContext.Current.CancellationToken)).Should().Contain(id);
-            await client.RemoveRealmRoleAsync(id, "dnd-admin", TestContext.Current.CancellationToken);
-            (await client.GetRealmRoleMemberIdsAsync("dnd-admin", TestContext.Current.CancellationToken)).Should().NotContain(id);
-        }
-        finally
-        {
-            await client.DeleteUserAsync(id, TestContext.Current.CancellationToken);
-        }
-    }
-
-    [Fact]
-    public async Task Set_temporary_password_succeeds()
-    {
-        var client = NewClient();
-        var name = NewName();
-        var id = await client.CreateUserAsync(name, $"{name}@example.test", TestContext.Current.CancellationToken);
-        try
-        {
-            await client.SetTemporaryPasswordAsync(id, "Temp-Passw0rd!", TestContext.Current.CancellationToken);
-        }
-        finally
-        {
-            await client.DeleteUserAsync(id, TestContext.Current.CancellationToken);
-        }
-    }
-
-    [Fact]
-    public async Task Delete_missing_user_is_not_an_error()
-    {
-        var client = NewClient();
-        await client.DeleteUserAsync(Guid.NewGuid().ToString(), TestContext.Current.CancellationToken);
-    }
-
-    [Fact]
-    public async Task Send_update_password_email_without_smtp_throws_KeycloakAdminException()
-    {
-        var client = NewClient();
-        var name = NewName();
-        var id = await client.CreateUserAsync(name, $"{name}@example.test", TestContext.Current.CancellationToken);
-        try
-        {
-            var act = () => client.SendUpdatePasswordEmailAsync(id, TestContext.Current.CancellationToken);
-            await act.Should().ThrowAsync<KeycloakAdminException>();
-        }
-        finally
-        {
-            await client.DeleteUserAsync(id, TestContext.Current.CancellationToken);
-        }
+        (await client.FindUserIdByUsernameAsync(name, ct)).Should().BeNull();
+        await client.DeleteUserAsync(Guid.NewGuid().ToString(), ct); // a missing user is not an error
     }
 
     [Fact]
@@ -242,24 +158,5 @@ public sealed class KeycloakAdminClientTests(KeycloakFixture keycloak)
         sent.Should().NotBeNull();
         sent!.AbsolutePath.Should().EndWith("/users/u1/execute-actions-email");
         sent.Query.Should().Be("?client_id=dnd-web&redirect_uri=http%3A%2F%2Fdnd.pcc.localhost%2F");
-    }
-
-    [Fact]
-    public async Task Disable_sign_out_and_enable_a_user()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var client = NewClient();
-        var name = NewName();
-        var id = await client.CreateUserAsync(name, $"{name}@example.test", ct);
-        try
-        {
-            await client.SetEnabledAsync(id, false, ct);
-            await client.LogoutAsync(id, ct);
-            await client.SetEnabledAsync(id, true, ct);
-        }
-        finally
-        {
-            await client.DeleteUserAsync(id, ct);
-        }
     }
 }

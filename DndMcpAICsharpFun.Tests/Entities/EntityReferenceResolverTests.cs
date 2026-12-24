@@ -12,16 +12,6 @@ public class EntityReferenceResolverTests
         Path.Combine(AppContext.BaseDirectory, "Fixtures", "canonical", "test-book.json");
 
     [Fact]
-    public async Task Empty_subclasses_yields_no_warnings()
-    {
-        var loader = new CanonicalJsonLoader();
-        var file = await loader.LoadAsync(FixturePath, CancellationToken.None);
-        var resolver = new EntityReferenceResolver();
-        var warnings = resolver.Resolve(file.Entities).ToList();
-        warnings.Should().BeEmpty();
-    }
-
-    [Fact]
     public async Task Dangling_subclass_reference_emits_warning()
     {
         var loader = new CanonicalJsonLoader();

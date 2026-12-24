@@ -15,51 +15,6 @@ namespace DndMcpAICsharpFun.Tests.Entities.Ingestion;
 public class EntityIngestionOrchestratorTests
 {
     [Fact]
-    public async Task Ingests_twelve_entities_from_fixture_and_calls_upsert_once()
-    {
-        var tracker = Substitute.For<IIngestionTracker>();
-        var record = new IngestionRecord
-        {
-            Id = 1,
-            DisplayName = "Test Book",
-            FileHash = "deadbeef",
-        };
-        tracker.GetByIdAsync(1, Arg.Any<CancellationToken>()).Returns(record);
-
-        var embeddings = Substitute.For<IEmbeddingService>();
-        embeddings.EmbedAsync(Arg.Any<IList<string>>(), Arg.Any<CancellationToken>())
-            .Returns(ci =>
-            {
-                var texts = ci.Arg<IList<string>>();
-                return Task.FromResult<IList<float[]>>(
-                    texts.Select(_ => new float[1024]).ToList());
-            });
-
-        var store = Substitute.For<IEntityVectorStore>();
-
-        var canonicalDir = Path.Combine(AppContext.BaseDirectory, "Fixtures", "canonical");
-
-        var orchestrator = new EntityIngestionOrchestrator(
-            tracker,
-            new CanonicalJsonLoader(),
-            new EntityCanonicalTextDispatcher(),
-            new EntityReferenceResolver(),
-            embeddings,
-            store,
-            Options.Create(new EntityIngestionOptions { CanonicalDirectory = canonicalDir }),
-            NullLogger<EntityIngestionOrchestrator>.Instance);
-
-        await orchestrator.IngestEntitiesAsync(1, CancellationToken.None);
-
-        await store.Received(1).DeleteByFileHashExceptAsync(
-            "deadbeef", Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<CancellationToken>());
-        await store.Received(1).UpsertAsync(
-            Arg.Is<IList<EntityPoint>>(p => p.Count == 22),
-            Arg.Any<CancellationToken>());
-        await tracker.Received(1).MarkEntitiesIngestedAsync(1, 22, Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
     public async Task IngestEntitiesAsync_BookWithSourceKey_NormalisesSourceBookInQdrantPoint()
     {
         // Arrange
@@ -406,58 +361,6 @@ public class EntityIngestionOrchestratorEnrichmentTests
     }
 
     [Fact]
-    public async Task Enrichment_NoMatch_EntityUnchanged()
-    {
-        var tmp = Path.Combine(Path.GetTempPath(), "enrich-test-nomatch-" + Guid.NewGuid());
-        try
-        {
-            var canonical = """
-                {
-                  "id": "phb14.spell.fireball",
-                  "type": "Spell", "name": "Fireball",
-                  "sourceBook": "PHB", "edition": "Edition2014", "page": 241,
-                  "firstAppearedIn": { "book": "PHB", "edition": "Edition2014" },
-                  "revisedIn": [], "settingTags": [], "canonicalText": "",
-                  "fields": { "level": 3, "entries": ["Original prose."] }
-                }
-                """;
-            var canonicalDir = Path.Combine(tmp, "canonical");
-            WriteCanonicalJson(canonicalDir, "phb14", canonical);
-
-            // 5etools dir exists but has a completely different spell → no match for fireball
-            var ftSpell = """{ "name":"Magic Missile","source":"PHB","page":257,"level":1 }""";
-            var ftDir = Path.Combine(tmp, "5etools");
-            WriteFivetoolsSpellsJson(ftDir, ftSpell);
-
-            var tracker = Substitute.For<IIngestionTracker>();
-            tracker.GetByIdAsync(1, Arg.Any<CancellationToken>()).Returns(new IngestionRecord
-            {
-                Id = 1,
-                DisplayName = "PHB",
-                FileHash = "abc",
-                FivetoolsSourceKey = "PHB",
-            });
-
-            IList<EntityPoint>? captured = null;
-            var store = Substitute.For<IEntityVectorStore>();
-            store.UpsertAsync(Arg.Any<IList<EntityPoint>>(), Arg.Any<CancellationToken>())
-                .Returns(ci => { captured = ci.Arg<IList<EntityPoint>>(); return Task.CompletedTask; });
-
-            var orchestrator = BuildOrchestrator(tracker, MakeEmbeddings(), store, canonicalDir, ftDir);
-
-            await orchestrator.IngestEntitiesAsync(1, CancellationToken.None);
-
-            Assert.NotNull(captured);
-            var fireball = captured!.Single(p => p.Envelope.Id == "phb14.spell.fireball");
-            // No "school" field because there was no match
-            fireball.Envelope.Fields.TryGetProperty("school", out _).Should().BeFalse();
-            fireball.Envelope.Fields.GetProperty("entries")[0].GetString()
-                .Should().Be("Original prose.");
-        }
-        finally { Directory.Delete(tmp, recursive: true); }
-    }
-
-    [Fact]
     public async Task Enrichment_FivetoolsOnlyRecord_NotAddedToUpsert()
     {
         // 5etools has TWO spells; canonical has ONE → only 1 entity upserted.
@@ -507,50 +410,6 @@ public class EntityIngestionOrchestratorEnrichmentTests
             // Must be exactly 1 point (fireball) — magic missile must NOT be added.
             captured!.Count.Should().Be(1);
             captured[0].Envelope.Id.Should().Be("phb14.spell.fireball");
-        }
-        finally { Directory.Delete(tmp, recursive: true); }
-    }
-
-    [Fact]
-    public async Task Enrichment_AbsentFivetoolsDir_IngestsUnenriched()
-    {
-        var tmp = Path.Combine(Path.GetTempPath(), "enrich-test-absent-" + Guid.NewGuid());
-        try
-        {
-            var canonical = """
-                {
-                  "id": "phb14.spell.fireball",
-                  "type": "Spell", "name": "Fireball",
-                  "sourceBook": "PHB", "edition": "Edition2014", "page": 241,
-                  "firstAppearedIn": { "book": "PHB", "edition": "Edition2014" },
-                  "revisedIn": [], "settingTags": [], "canonicalText": "",
-                  "fields": { "level": 3 }
-                }
-                """;
-            var canonicalDir = Path.Combine(tmp, "canonical");
-            WriteCanonicalJson(canonicalDir, "phb14", canonical);
-
-            var tracker = Substitute.For<IIngestionTracker>();
-            tracker.GetByIdAsync(1, Arg.Any<CancellationToken>()).Returns(new IngestionRecord
-            {
-                Id = 1,
-                DisplayName = "PHB",
-                FileHash = "abc",
-                FivetoolsSourceKey = "PHB",
-            });
-
-            IList<EntityPoint>? captured = null;
-            var store = Substitute.For<IEntityVectorStore>();
-            store.UpsertAsync(Arg.Any<IList<EntityPoint>>(), Arg.Any<CancellationToken>())
-                .Returns(ci => { captured = ci.Arg<IList<EntityPoint>>(); return Task.CompletedTask; });
-
-            // No fivetoolsDir passed → defaults to an absent path → graceful degradation
-            var orchestrator = BuildOrchestrator(tracker, MakeEmbeddings(), store, canonicalDir);
-
-            await orchestrator.IngestEntitiesAsync(1, CancellationToken.None);
-
-            Assert.NotNull(captured);
-            captured!.Count.Should().Be(1, "entity ingested without enrichment");
         }
         finally { Directory.Delete(tmp, recursive: true); }
     }

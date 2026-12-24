@@ -56,12 +56,9 @@ public sealed class BastionTurnTests
 
         r.Error.Should().Contain("busy until day 14");
         r.Record.Should().BeNull();
-    }
 
-    [Fact]
-    public void Order_OnFacilityThatIsFreeAgain_IsAccepted()
-    {
-        var b = Keep(5, 14, WorkshopPick(busy: 14));
+        // Free again from that day on.
+        b = Keep(5, 14, WorkshopPick(busy: 14));
 
         Take(b, Orders(new FacilityOrder("Workshop", BastionOrder.Craft, "Brew Potion"))).Error.Should().BeNull();
     }
@@ -245,17 +242,17 @@ public sealed class BastionTurnTests
         layout.Special.Single().BusyUntilDay.Should().BeNull();
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(101)]
-    [InlineData(-5)]
-    public void Maintain_RollOutsideRange_IsRefused(int typed)
+    [Fact]
+    public void Maintain_RollOutsideRange_IsRefused()
     {
         var b = Keep(5, 0, WorkshopPick());
 
-        var r = Take(b, new BastionTurnRequest([], true, typed));
+        foreach (var typed in new[] { 0, 101, -5 })
+        {
+            var r = Take(b, new BastionTurnRequest([], true, typed));
 
-        r.Error.Should().Contain("1 to 100");
-        r.Updated.Should().BeNull();
+            r.Error.Should().Contain("1 to 100", $"that is a roll of {typed}");
+            r.Updated.Should().BeNull($"that is a roll of {typed}");
+        }
     }
 }

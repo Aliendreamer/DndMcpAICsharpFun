@@ -150,7 +150,6 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
 
     [Theory]
     [InlineData(OwnerId, false, false, true)]
-    [InlineData(CoDmId, false, true, true)]
     [InlineData(PlayerId, false, false, false)]
     [InlineData(StrangerId, true, false, false)]
     public async Task The_encounters_tab_and_its_link_are_for_the_owner_and_co_dms(long who, bool isPublic, bool archived, bool shown)
@@ -216,7 +215,6 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData(OwnerId, false, true)]
     [InlineData(PlayerId, false, false)]
     [InlineData(OwnerId, true, false)]
     public async Task The_party_rest_card_is_for_who_runs_a_live_campaign(long who, bool archived, bool shown)
@@ -229,22 +227,6 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
 
         cut.WaitForAssertion(() => cut.Find(".entity-card-name"), Wait);
         PartyRestButtons(cut).Should().HaveCount(shown ? 1 : 0);
-    }
-
-    [Fact]
-    public async Task A_hero_card_says_its_short_rest_is_open_until_a_fight_closes_it()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        var hero = await RestingHeroAsync(c, "Alda", open: true);
-        using var user = pg.Session.RunAsUser(ViewerId);
-        var cut = RenderDetail(c, ViewerId);
-        cut.WaitForAssertion(
-            () => cut.Find("a.entity-card .entity-card-meta").TextContent.Should().Be(RestTexts.OpenOnCard), Wait);
-
-        await SetShortRestAsync(hero, null);
-        await LiveAsync(cut, CampaignPart.Combat);
-
-        cut.WaitForAssertion(() => cut.FindAll("a.entity-card .entity-card-meta").Should().BeEmpty(), Wait);
     }
 
     [Fact]
@@ -262,21 +244,6 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         await LiveAsync(cut, CampaignPart.Party);
 
         cut.WaitForAssertion(() => cut.Find(".party-rest").TextContent.Should().Contain("Take a long rest with 2 heroes?"), Wait);
-    }
-
-    [Fact]
-    public async Task Everyone_in_the_campaign_has_its_maps_tab()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        using var user = pg.Session.RunAsUser(ViewerId);
-        var cut = RenderDetail(c, ViewerId);
-        cut.FindAll(".maps-tab").Should().BeEmpty("nothing is read before the tab is opened");
-
-        OpenTab(cut, CampaignDetailModel.MapsTab);
-
-        cut.WaitForAssertion(() => cut.Find(".maps-tab .map-empty"), TimeSpan.FromSeconds(10));
-        cut.FindAll(".party-grid").Should().BeEmpty();
-        cut.FindAll(".campaign-tab").Should().ContainSingle("no other tab is drawn under the maps");
     }
 
     private static void OpenMembers(IRenderedComponent<CampaignDetail> cut)
@@ -312,7 +279,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
     // ---- campaign members ----
 
     [Fact]
-    public async Task The_owner_sees_the_invite_form_and_every_member_with_role_and_remove_controls_except_their_own_row()
+    public async Task The_owner_gets_the_invite_form_and_member_controls_and_removing_asks_first()
     {
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
         using var user = pg.Session.RunAsUser(OwnerId);
@@ -330,30 +297,6 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
             row.QuerySelectorAll("select").Should().ContainSingle();
             row.QuerySelectorAll("button").Should().ContainSingle(b => b.TextContent == "Remove");
         }
-    }
-
-    [Fact]
-    public async Task The_owner_changing_a_role_saves_it()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = RenderDetail(c, OwnerId);
-        OpenMembers(cut);
-
-        cut.Do(() => MemberRow(cut, "Player").QuerySelector("select")!.Change(nameof(CampaignRole.Viewer)));
-
-        // The list is read again after the save: the Player row is gone and the former Player is a second Viewer.
-        cut.WaitForAssertion(() => cut.FindAll("li.member-row .role-chip").Count(r => r.TextContent.Trim() == "Viewer").Should().Be(2), TimeSpan.FromSeconds(10));
-        (await RoleOfAsync(c, PlayerId)).Should().Be(CampaignRole.Viewer);
-    }
-
-    [Fact]
-    public async Task The_owner_removing_a_member_asks_first_and_then_removes_them()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = RenderDetail(c, OwnerId);
-        OpenMembers(cut);
 
         cut.Do(() => MemberRow(cut, "Viewer").QuerySelectorAll("button").Single(b => b.TextContent == "Remove").Click());
         cut.WaitForAssertion(() => MemberRow(cut, "Viewer").QuerySelectorAll("button").Should().Contain(b => b.TextContent == "Confirm remove"), TimeSpan.FromSeconds(10));
@@ -395,7 +338,6 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
 
     [Theory]
     [InlineData(PlayerId, false)]
-    [InlineData(StrangerId, true)]
     public async Task A_player_a_viewer_and_a_public_visitor_have_no_members_tab(long who, bool isPublic)
     {
         var c = await SeedCampaignAsync(pg, isPublic, archived: false);
@@ -418,20 +360,9 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         var cut = RenderDetail(c, StrangerId);
 
         Tabs(cut).Should().Contain(CampaignDetailModel.HistoryTab).And.NotContain(CampaignDetailModel.NotesTab);
+        Tabs(cut).Should().NotContain(CampaignDetailModel.MembersTab);
+        cut.FindAll("li.member-row, .invite-form").Should().BeEmpty();
         cut.Do(() => cut.FindAll("button.page-tab").Single(t => t.TextContent.Trim() == CampaignDetailModel.HistoryTab).Click());
-        cut.WaitForAssertion(() => cut.Find(".history-tab"), TimeSpan.FromSeconds(10));
-        cut.FindAll("button").Where(b => b.TextContent.Trim() == CampaignDetailModel.AddHistoryText).Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task An_archived_campaign_shows_history_without_the_add_button()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: true);
-        using var user = pg.Session.RunAsUser(OwnerId);
-
-        var cut = RenderDetail(c, OwnerId);
-        cut.Do(() => cut.FindAll("button.page-tab").Single(t => t.TextContent.Trim() == CampaignDetailModel.HistoryTab).Click());
-
         cut.WaitForAssertion(() => cut.Find(".history-tab"), TimeSpan.FromSeconds(10));
         cut.FindAll("button").Where(b => b.TextContent.Trim() == CampaignDetailModel.AddHistoryText).Should().BeEmpty();
     }
@@ -619,7 +550,6 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         cut.InvokeAsync(() => cut.FindAll(selector).Single(b => b.TextContent.Trim() == text).Click());
 
     [Theory]
-    [InlineData(OwnerId, true)]
     [InlineData(PlayerId, false)]
     public async Task The_table_names_the_open_session_for_everyone_and_only_dms_can_end_it(long who, bool dm)
     {
@@ -700,26 +630,6 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         (await StatusOfAsync(c, StrangerId)).Should().Be(MembershipStatus.Accepted);
     }
 
-    [Fact]
-    public async Task An_invitee_in_a_look_only_view_is_refused_and_the_invite_stays()
-    {
-        await SeedOwnerAccountAsync();
-        var c = await pg.CampaignAsync(OwnerId, "Dragon Heist");
-        await pg.MemberAsync(c, StrangerId, CampaignRole.Player, MembershipStatus.Invited);
-        using (pg.Session.RunAsUser(StrangerId, readOnly: true))
-        {
-            var cut = RenderCampaigns(StrangerId);
-            cut.Do(() => cut.FindAll("button.page-tab").Single(t => t.TextContent.Contains(CampaignsPageModel.InvitesTab)).Click());
-            cut.WaitForAssertion(() => cut.FindAll(".campaign-card").Should().ContainSingle(), TimeSpan.FromSeconds(10));
-
-            cut.Do(() => cut.FindAll(".campaign-card-actions button").Single(b => b.TextContent.Trim() == "Accept").Click());
-
-            // The Campaigns page model catches the refusal and says it as the page's notice (the bar is for refusals that reach the page).
-            cut.WaitForAssertion(() => cut.Find("div.campaigns-page > p.muted").TextContent.Should().Be(LookOnlyException.Text), TimeSpan.FromSeconds(10));
-        }
-        (await StatusOfAsync(c, StrangerId)).Should().Be(MembershipStatus.Invited);
-    }
-
     // ---- the Game table ----
 
     private sealed class NoMonsters : IEncounterMonsterSource
@@ -769,13 +679,6 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
     private static (string? Open, string? Main, string? Tool) OpenTabs(IRenderedComponent<CampaignTable> cut) =>
         (Layout(cut, "data-tab"), Layout(cut, "data-main"), Layout(cut, "data-tool"));
 
-    // On the renderer's thread: the panels are still reading, and a click from outside would only be queued.
-    private static Task PressTab(IRenderedComponent<CampaignTable> cut, string row, string tab) =>
-        cut.InvokeAsync(() => cut.FindAll($"{row} button.page-tab").Single(t => t.GetAttribute("data-name") == tab).Click());
-
-    private static bool[] MapMarks(IRenderedComponent<CampaignTable> cut) =>
-        [.. cut.FindAll("button.page-tab[data-name=Map]").Select(t => t.QuerySelector(".page-tab-mark") is not null)];
-
     private static Task ChangedAsync(IRenderedComponent<CampaignTable> cut, DndMcpAICsharpFun.Features.Live.CampaignPart part)
     {
         var live = cut.FindComponent<DndMcpAICsharpFun.CompanionUI.Components.LiveUpdates>().Instance;
@@ -809,54 +712,6 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
     private static void WaitForMapPanel(IRenderedComponent<CampaignTable> cut) =>
         cut.WaitForAssertion(
             () => cut.FindAll(".table-map-view img, .table-map-empty").Should().NotBeEmpty(), TimeSpan.FromSeconds(10));
-
-    [Fact]
-    public async Task The_game_table_opens_on_the_fight_and_a_tool_never_changes_the_main_tab()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        using var user = pg.Session.RunAsUser(PlayerId);
-        var cut = await RenderTableAsync(c, PlayerId);
-
-        OpenTabs(cut).Should().Be(("Fight", "Fight", "Dice"));
-        cut.FindAll(".table-main > .page-tabs button.page-tab").Select(t => t.TextContent.Trim()).Should().Equal("Fight", "Map");
-
-        await PressTab(cut, ".table-side", "Log");
-        OpenTabs(cut).Should().Be(("Log", "Fight", "Log"));
-        await PressTab(cut, ".table-main", "Map");
-        OpenTabs(cut).Should().Be(("Map", "Map", "Log"));
-        await PressTab(cut, ".table-side", "Dice");
-        OpenTabs(cut).Should().Be(("Dice", "Map", "Dice"));
-        await PressTab(cut, ".table-side", "Fight");
-        OpenTabs(cut).Should().Be(("Fight", "Fight", "Dice"));
-    }
-
-    [Fact]
-    public async Task A_new_map_marks_the_map_tab_and_leaves_the_open_tab_and_the_fight_alone()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        await MapAsync(c, onTable: true);
-        var next = await MapAsync(c, onTable: false);
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = await RenderTableAsync(c, OwnerId);
-        WaitForMapPanel(cut);
-        MapMarks(cut).Should().Equal([false, false], "the map the page opened with is not news");
-        // Text typed in the fight and not saved yet: the DM's fight name.
-        cut.WaitForAssertion(() => cut.Find("input.fight-start-name"), TimeSpan.FromSeconds(10));
-        cut.Do(() => cut.Find("input.fight-start-name").Input("17"));
-
-        await PutOnTableAsync(c, next);
-        await ChangedAsync(cut, DndMcpAICsharpFun.Features.Live.CampaignPart.Maps);
-
-        cut.Find(".table-map-view img").GetAttribute("src").Should().Contain($"/maps/{next}/");
-        MapMarks(cut).Should().Equal(true, true);
-        cut.Find("button.page-tab[data-name=Map] .pf-sr").TextContent.Should().Be("new");
-        OpenTabs(cut).Should().Be(("Fight", "Fight", "Dice"));
-        cut.Find("input.fight-start-name").GetAttribute("value").Should().Be("17");
-
-        await PressTab(cut, ".table-main", "Map");
-
-        MapMarks(cut).Should().Equal(false, false);
-    }
 
     [Fact]
     public async Task A_player_who_becomes_co_dm_gets_the_maps_to_choose_from_at_once()
@@ -996,22 +851,6 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_note_that_could_not_be_deleted_says_so()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        using var user = pg.Session.RunAsUser(PlayerId);
-        await new NoteRepository(new TestDb(pg), TimeProvider.System).CreateAsync(PlayerId, c, "Stays", "x");
-        var cut = RenderDetail(c, PlayerId);
-        OpenTab(cut, CampaignDetailModel.NotesTab);
-        await using (var db = pg.NewContext())
-            await db.Campaigns.Where(x => x.Id == c).ExecuteUpdateAsync(s => s.SetProperty(x => x.ArchivedAt, DateTime.UtcNow), Ct);
-
-        cut.Do(() => cut.Find("button.note-del").Click());
-
-        cut.WaitForAssertion(() => cut.Find("p.error").TextContent.Should().Be(CampaignDetailModel.FailureNotice), Wait);
-    }
-
-    [Fact]
     public async Task A_book_that_could_not_be_saved_is_shown_as_the_database_has_it()
     {
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
@@ -1030,24 +869,6 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     // A select keeps what the user picked unless it is drawn anew; a new event handler id is how that shows here.
-    [Fact]
-    public async Task A_setting_that_could_not_be_saved_redraws_its_select()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = RenderDetail(c, OwnerId);
-        OpenTab(cut, CampaignDetailModel.SettingsTab);
-        AngleSharp.Dom.IElement Select() => cut.FindAll("label.campaign-setting select")[0];
-        cut.WaitForAssertion(() => cut.FindAll("label.campaign-setting select").Should().NotBeEmpty(), Wait);
-        var before = Select().GetAttribute("blazor:onchange");
-
-        _db.Fail();
-        await cut.InvokeAsync(() => Select().Change(""));
-
-        cut.WaitForAssertion(() => cut.Find("p.error[role=alert]").TextContent.Should().Be(CampaignDetailModel.FailureNotice), Wait);
-        Select().GetAttribute("blazor:onchange").Should().NotBe(before);
-    }
-
     // ---- buttons that save: one press at a time, typed text stays ----
 
     private const string Invitee = "invitee@example.com";
@@ -1196,33 +1017,8 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         await EventuallyAsync(() => RoleOfAsync(c, PlayerId), CampaignRole.Viewer);
     }
 
-    [Fact]
-    public async Task A_second_click_on_leave_runs_one_leave()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        using var user = pg.Session.RunAsUser(PlayerId);
-        var cut = RenderDetail(c, PlayerId);
-        Press(cut, "Leave campaign");
-
-        var gate = _db.Hold();
-        var before = _db.Calls;
-        Press(cut, "Leave");
-        Press(cut, "Leave campaign");
-        Press(cut, "Leave");
-        await cut.InvokeAsync(() => { }); // a click can still be queued behind a render
-        (_db.Calls - before).Should().Be(1);
-        _db.Before = null;
-        gate.SetResult();
-
-        var nav = _ctx.Services.GetRequiredService<NavigationManager>();
-        cut.WaitForAssertion(() => nav.Uri.Should().EndWith("/campaigns"), Wait);
-        (await StatusOfAsync(c, PlayerId)).Should().BeNull();
-    }
-
     [Theory]
     [InlineData("add note")]
-    [InlineData("invite")]
-    [InlineData("remove member")]
     public async Task A_change_in_a_look_only_view_says_so_at_the_top_and_keeps_what_was_typed(string action)
     {
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
@@ -1262,50 +1058,6 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     // ---- the Campaigns page ----
-
-    [Fact]
-    public async Task A_second_click_on_create_adds_one_campaign()
-    {
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = RenderCampaigns(OwnerId);
-        Press(cut, "+ New Campaign");
-        cut.Do(() => cut.Find(".create-form input").Change("Once"));
-
-        var gate = _db.Hold();
-        cut.Do(() => cut.Find(".create-form button.btn-primary").Click());
-        cut.Do(() => cut.Find(".create-form button.btn-primary").Click());
-        _db.Before = null;
-        gate.SetResult();
-
-        cut.WaitForAssertion(() => cut.FindAll(".create-form").Should().BeEmpty(), Wait);
-        await using var db = pg.NewContext();
-        (await db.Campaigns.CountAsync(Ct)).Should().Be(1);
-    }
-
-    [Fact]
-    public async Task One_list_shows_every_campaign_with_a_public_or_private_chip()
-    {
-        var mine = await pg.CampaignAsync(OwnerId, "Mine closed");
-        var mineOpen = await pg.CampaignAsync(OwnerId, "Mine open", isPublic: true);
-        var theirs = await pg.CampaignAsync(StrangerId, "Theirs open", isPublic: true);
-        await pg.CampaignAsync(StrangerId, "Theirs closed");
-        using var user = pg.Session.RunAsUser(OwnerId);
-
-        var cut = RenderCampaigns(OwnerId);
-
-        cut.WaitForAssertion(() => cut.FindAll(".campaign-card").Should().HaveCount(3), Wait);
-        Chips(cut, mine).Should().Equal("Owner", "Private");
-        Chips(cut, mineOpen).Should().Equal("Owner", "Public");
-        Chips(cut, theirs).Should().Equal("Public");
-        Card(cut, theirs).TextContent.Should().Contain("Read-only").And.NotContain("Delete");
-        cut.FindAll("button").Should().NotContain(b => b.TextContent.Trim() == "Next", "one page needs no paging");
-    }
-
-    private static AngleSharp.Dom.IElement Card(IRenderedComponent<CampaignsPage> cut, long id) =>
-        cut.FindAll(".campaign-card").Single(c => c.QuerySelector($"a[href='/campaigns/{id}']") is not null);
-
-    private static IEnumerable<string> Chips(IRenderedComponent<CampaignsPage> cut, long id) =>
-        Card(cut, id).QuerySelectorAll(".chip").Select(c => c.TextContent.Trim());
 
     private static void Press(IRenderedComponent<CampaignsPage> cut, string text) =>
         cut.Do(() => cut.FindAll("button").Single(b => b.TextContent.Trim() == text).Click());

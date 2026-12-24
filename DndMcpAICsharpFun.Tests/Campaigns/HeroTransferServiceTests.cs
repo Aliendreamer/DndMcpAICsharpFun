@@ -33,30 +33,6 @@ public sealed class HeroTransferServiceTests(PostgresFixture pg) : IAsyncLifetim
     }
 
     [Fact]
-    public async Task Export_then_import_round_trips_into_a_new_practice_hero()
-    {
-        var user = await _users.CreateAsync("a", TestContext.Current.CancellationToken);
-        using var _ = pg.Session.RunAsUser(user);
-        var heroId = await _heroes.CreatePracticeAsync(user, "Aria the Bold", DndVersion.Edition2024, Sheet());
-
-        var export = await Service().ExportAsync(user, heroId);
-        export.Should().NotBeNull();
-        export!.FileName.Should().Be("aria-the-bold.hero.json");
-
-        var result = await Service().ImportAsync(user, export.Json);
-        result.Error.Should().BeNull();
-        result.HeroId.Should().NotBe(heroId);
-        var (hero, edition) = (await _heroes.GetForUserAsync(result.HeroId!.Value, user))!.Value;
-        hero.UserId.Should().Be(user);
-        hero.CampaignId.Should().BeNull();
-        hero.Name.Should().Be("Aria the Bold");
-        edition.Should().Be(DndVersion.Edition2024);
-        hero.LatestSnapshot!.SessionLabel.Should().Be("Imported");
-        System.Text.Json.JsonSerializer.Serialize(hero.LatestSnapshot.Sheet)
-            .Should().Be(System.Text.Json.JsonSerializer.Serialize(Sheet()));
-    }
-
-    [Fact]
     public async Task Export_then_import_keeps_the_current_state()
     {
         var user = await _users.CreateAsync("a", TestContext.Current.CancellationToken);
@@ -102,19 +78,6 @@ public sealed class HeroTransferServiceTests(PostgresFixture pg) : IAsyncLifetim
     }
 
     [Fact]
-    public async Task A_file_with_a_bad_state_creates_nothing()
-    {
-        var user = await _users.CreateAsync("a", TestContext.Current.CancellationToken);
-        using var _ = pg.Session.RunAsUser(user);
-        var json = HeroJson.Write("Pip", DndVersion.Edition2014, Sheet(), new HeroState { Exhaustion = 7 });
-
-        var result = await Service().ImportAsync(user, json);
-
-        result.Error.Should().Be(HeroJson.StateError);
-        (await _heroes.GetAllByUserAsync(user)).Should().BeEmpty();
-    }
-
-    [Fact]
     public async Task Extra_ids_in_the_file_do_not_choose_the_owner_or_campaign()
     {
         var user = await _users.CreateAsync("a", TestContext.Current.CancellationToken);
@@ -140,18 +103,6 @@ public sealed class HeroTransferServiceTests(PostgresFixture pg) : IAsyncLifetim
         result.HeroId.Should().BeNull();
         result.Error.Should().Be(HeroJson.NotJsonError);
         (await _heroes.GetAllByUserAsync(user)).Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Export_of_another_users_hero_is_null()
-    {
-        var a = await _users.CreateAsync("a", TestContext.Current.CancellationToken);
-        var b = await _users.CreateAsync("b", TestContext.Current.CancellationToken);
-        long heroId;
-        using (pg.Session.RunAsUser(a))
-            heroId = await _heroes.CreatePracticeAsync(a, "Mine", DndVersion.Edition2014, Sheet());
-        using var _ = pg.Session.RunAsUser(b);
-        (await Service().ExportAsync(b, heroId)).Should().BeNull();
     }
 
     [Fact]

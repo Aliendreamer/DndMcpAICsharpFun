@@ -32,11 +32,12 @@ public sealed class FightTempHpTests(PostgresFixture pg) : IAsyncLifetime
         return hero;
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A_hero_brings_temporary_hit_points_into_the_fight_and_takes_what_is_left_back(bool encounter)
+    [Fact]
+    public async Task A_hero_brings_temporary_hit_points_into_the_fight_and_takes_what_is_left_back()
     {
+        // Both ways in: Add party and starting an encounter.
+        foreach (var encounter in new[] { false, true })
+        {
         var campaign = await CampaignAsync();
         var prepared = await pg.EncounterAsync(campaign, "Ambush");
         await using var fight = await FightHarness.StartAsync(pg, campaign, FightHarness.Quick);
@@ -73,6 +74,7 @@ public sealed class FightTempHpTests(PostgresFixture pg) : IAsyncLifetime
 
         var saved = await pg.HeroStateAsync(hero);
         (saved.CurrentHp, saved.TempHp).Should().Be((18, 2));
+        }
     }
 
     [Fact]

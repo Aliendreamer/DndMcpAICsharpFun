@@ -71,8 +71,7 @@ public sealed class EncounterDesignServiceTests(PostgresFixture pg) : IAsyncLife
         return campaignId;
     }
 
-    [Fact]
-    public async Task BuildForUserAsync_resolves_the_party_from_the_owned_campaigns_hero_levels()
+    private async Task BuildForUserAsync_resolves_the_party_from_the_owned_campaigns_hero_levels()
     {
         using var _ = pg.Session.RunAsUser(1);
         var source = new CapturingMonsterSource();
@@ -92,10 +91,38 @@ public sealed class EncounterDesignServiceTests(PostgresFixture pg) : IAsyncLife
         source.CapturedCrGte.Should().Be(0.125);
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(25)]
-    public async Task A_campaign_hero_with_an_impossible_level_does_not_break_the_party(int level)
+    [Fact]
+    public async Task The_party_is_the_given_levels_or_the_campaigns_heroes_and_the_cr_bounds_follow()
+    {
+        await BuildForUserAsync_resolves_the_party_from_the_owned_campaigns_hero_levels();
+        await PartyLevels_override_wins_over_the_campaigns_heroes();
+        await BuildForUserAsync_forwards_an_explicit_crLte_and_crGte_overriding_the_default_derivation();
+        await Empty_partyLevels_falls_back_to_campaignId_rather_than_treating_it_as_an_override();
+        await A_campaign_hero_with_an_impossible_level_does_not_break_the_party(0); // the legacy blank sheet
+        await A_campaign_hero_with_an_impossible_level_does_not_break_the_party(25);
+    }
+
+    [Fact]
+    public async Task Someone_elses_campaign_and_a_missing_party_are_refused()
+    {
+        await BuildForUserAsync_throws_when_the_campaign_is_owned_by_a_different_user();
+        await RateForUserAsync_throws_when_the_campaign_is_owned_by_a_different_user();
+        await Neither_campaignId_nor_partyLevels_throws_ArgumentException();
+        await Owned_campaign_with_zero_heroes_throws_ArgumentException_instead_of_a_confident_wrong_rating();
+    }
+
+    [Fact]
+    public async Task Monsters_are_looked_up_by_id_counted_and_an_unusable_one_is_refused()
+    {
+        await RateForUserAsync_resolves_a_monster_by_id_and_reflects_its_xp();
+        await RateForUserAsync_throws_ArgumentException_when_the_monster_is_unresolvable();
+        await RateForUserAsync_throws_ArgumentException_not_ArgumentOutOfRangeException_for_an_off_table_cr();
+        await RateForUserAsync_expands_a_quantity_pair_into_repeated_refs_with_one_lookup();
+        await RateForUserAsync_treats_a_non_positive_quantity_as_one();
+        await RateForUserAsync_clamps_an_excessive_quantity_to_the_safety_maximum();
+    }
+
+    private async Task A_campaign_hero_with_an_impossible_level_does_not_break_the_party(int level)
     {
         using var _ = pg.Session.RunAsUser(1);
         var service = BuildService();
@@ -110,8 +137,7 @@ public sealed class EncounterDesignServiceTests(PostgresFixture pg) : IAsyncLife
         party.Should().BeEquivalentTo([8, Math.Clamp(level, 1, 20)]);
     }
 
-    [Fact]
-    public async Task PartyLevels_override_wins_over_the_campaigns_heroes()
+    private async Task PartyLevels_override_wins_over_the_campaigns_heroes()
     {
         using var _ = pg.Session.RunAsUser(1);
         var source = new CapturingMonsterSource();
@@ -127,8 +153,7 @@ public sealed class EncounterDesignServiceTests(PostgresFixture pg) : IAsyncLife
         source.CapturedCrGte.Should().Be(0.125);
     }
 
-    [Fact]
-    public async Task BuildForUserAsync_forwards_an_explicit_crLte_and_crGte_overriding_the_default_derivation()
+    private async Task BuildForUserAsync_forwards_an_explicit_crLte_and_crGte_overriding_the_default_derivation()
     {
         using var _ = pg.Session.RunAsUser(1);
         var source = new CapturingMonsterSource();
@@ -147,8 +172,7 @@ public sealed class EncounterDesignServiceTests(PostgresFixture pg) : IAsyncLife
         source.CapturedCrGte.Should().Be(1.0);
     }
 
-    [Fact]
-    public async Task BuildForUserAsync_throws_when_the_campaign_is_owned_by_a_different_user()
+    private async Task BuildForUserAsync_throws_when_the_campaign_is_owned_by_a_different_user()
     {
         using var _ = pg.Session.RunAsUser(1);
         var source = new CapturingMonsterSource();
@@ -165,8 +189,7 @@ public sealed class EncounterDesignServiceTests(PostgresFixture pg) : IAsyncLife
         source.CapturedCrLte.Should().BeNull();
     }
 
-    [Fact]
-    public async Task RateForUserAsync_throws_when_the_campaign_is_owned_by_a_different_user()
+    private async Task RateForUserAsync_throws_when_the_campaign_is_owned_by_a_different_user()
     {
         using var _ = pg.Session.RunAsUser(1);
         var service = BuildService();
@@ -178,8 +201,7 @@ public sealed class EncounterDesignServiceTests(PostgresFixture pg) : IAsyncLife
         await act.Should().ThrowAsync<UnauthorizedAccessException>();
     }
 
-    [Fact]
-    public async Task Neither_campaignId_nor_partyLevels_throws_ArgumentException()
+    private async Task Neither_campaignId_nor_partyLevels_throws_ArgumentException()
     {
         using var _ = pg.Session.RunAsUser(1);
         var service = BuildService();
@@ -194,8 +216,7 @@ public sealed class EncounterDesignServiceTests(PostgresFixture pg) : IAsyncLife
         await buildAct.Should().ThrowAsync<ArgumentException>();
     }
 
-    [Fact]
-    public async Task Empty_partyLevels_falls_back_to_campaignId_rather_than_treating_it_as_an_override()
+    private async Task Empty_partyLevels_falls_back_to_campaignId_rather_than_treating_it_as_an_override()
     {
         using var _ = pg.Session.RunAsUser(1);
         var source = new CapturingMonsterSource();
@@ -209,8 +230,7 @@ public sealed class EncounterDesignServiceTests(PostgresFixture pg) : IAsyncLife
         source.CapturedCrLte.Should().Be(2.0); // empty list is treated as "not supplied", not [] party
     }
 
-    [Fact]
-    public async Task Owned_campaign_with_zero_heroes_throws_ArgumentException_instead_of_a_confident_wrong_rating()
+    private async Task Owned_campaign_with_zero_heroes_throws_ArgumentException_instead_of_a_confident_wrong_rating()
     {
         using var _ = pg.Session.RunAsUser(1);
         // Regression for the empty-party bug: PartyBudget([]) is all-zero and Classify's >=
@@ -265,8 +285,7 @@ public sealed class EncounterDesignServiceTests(PostgresFixture pg) : IAsyncLife
             CanonicalText: "",
             Fields: JsonDocument.Parse($$"""{"cr":"{{crJson}}"}""").RootElement));
 
-    [Fact]
-    public async Task RateForUserAsync_resolves_a_monster_by_id_and_reflects_its_xp()
+    private async Task RateForUserAsync_resolves_a_monster_by_id_and_reflects_its_xp()
     {
         using var _ = pg.Session.RunAsUser(1);
         var search = Substitute.For<IEntityRetrievalService>();
@@ -281,8 +300,7 @@ public sealed class EncounterDesignServiceTests(PostgresFixture pg) : IAsyncLife
         assessment.Monsters[0].Xp.Should().Be(700); // EncounterMath.CrToXp(3) == 700
     }
 
-    [Fact]
-    public async Task RateForUserAsync_throws_ArgumentException_when_the_monster_is_unresolvable()
+    private async Task RateForUserAsync_throws_ArgumentException_when_the_monster_is_unresolvable()
     {
         using var _ = pg.Session.RunAsUser(1);
         var search = Substitute.For<IEntityRetrievalService>();
@@ -297,8 +315,7 @@ public sealed class EncounterDesignServiceTests(PostgresFixture pg) : IAsyncLife
         await act.Should().ThrowAsync<ArgumentException>();
     }
 
-    [Fact]
-    public async Task RateForUserAsync_throws_ArgumentException_not_ArgumentOutOfRangeException_for_an_off_table_cr()
+    private async Task RateForUserAsync_throws_ArgumentException_not_ArgumentOutOfRangeException_for_an_off_table_cr()
     {
         using var _ = pg.Session.RunAsUser(1);
         // CR 3.5 parses fine via MonsterCr.TryRead/double.TryParse but is not one of the discrete
@@ -317,8 +334,7 @@ public sealed class EncounterDesignServiceTests(PostgresFixture pg) : IAsyncLife
             .Which.Should().NotBeOfType<ArgumentOutOfRangeException>();
     }
 
-    [Fact]
-    public async Task RateForUserAsync_expands_a_quantity_pair_into_repeated_refs_with_one_lookup()
+    private async Task RateForUserAsync_expands_a_quantity_pair_into_repeated_refs_with_one_lookup()
     {
         using var _ = pg.Session.RunAsUser(1);
         var search = Substitute.For<IEntityRetrievalService>();
@@ -336,8 +352,7 @@ public sealed class EncounterDesignServiceTests(PostgresFixture pg) : IAsyncLife
         await search.Received(1).GetByIdAsync("mm.monster.goblin", Arg.Any<CancellationToken>());
     }
 
-    [Fact]
-    public async Task RateForUserAsync_treats_a_non_positive_quantity_as_one()
+    private async Task RateForUserAsync_treats_a_non_positive_quantity_as_one()
     {
         using var _ = pg.Session.RunAsUser(1);
         var search = Substitute.For<IEntityRetrievalService>();
@@ -352,8 +367,7 @@ public sealed class EncounterDesignServiceTests(PostgresFixture pg) : IAsyncLife
         assessment.Monsters.Should().ContainSingle();
     }
 
-    [Fact]
-    public async Task RateForUserAsync_clamps_an_excessive_quantity_to_the_safety_maximum()
+    private async Task RateForUserAsync_clamps_an_excessive_quantity_to_the_safety_maximum()
     {
         using var _ = pg.Session.RunAsUser(1);
         var search = Substitute.For<IEntityRetrievalService>();

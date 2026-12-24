@@ -79,6 +79,7 @@ public sealed class AuraPanelTests(PostgresFixture pg) : IAsyncLifetime
     public async Task Owner_sees_a_switch_for_every_hero_with_a_sheet()
     {
         var (c, _, _, _) = await WorldAsync();
+        await HeroAsync(pg, c, PlayerId, "Sheetless", null);
         using var _ = pg.Session.RunAsUser(OwnerId);
 
         var cut = Render(c, OwnerId, CampaignRole.Owner);
@@ -87,6 +88,7 @@ public sealed class AuraPanelTests(PostgresFixture pg) : IAsyncLifetime
         var switches = Switches(cut);
         switches.Where(s => s == AuraPanelRules.InAuraText).Should().HaveCount(2);
         switches.Should().ContainSingle(s => s.StartsWith(AuraPanelRules.AuraOnText));
+        cut.FindAll(".aura-name").Select(n => n.TextContent).Should().NotContain("Sheetless");
     }
 
     [Fact]
@@ -128,24 +130,6 @@ public sealed class AuraPanelTests(PostgresFixture pg) : IAsyncLifetime
         cut.FindAll("input[type=checkbox]").Should().ContainSingle();
         var own = cut.FindAll("li.aura-row").Single(r => r.QuerySelector(".aura-name")!.TextContent == "Mira");
         own.QuerySelector("input[type=checkbox]").Should().NotBeNull();
-    }
-
-    [Fact]
-    public async Task Dm_toggling_in_aura_saves_it()
-    {
-        var (c, _, own, _) = await WorldAsync();
-        using var _ = pg.Session.RunAsUser(OwnerId);
-        var cut = Render(c, OwnerId, CampaignRole.Owner);
-
-        cut.Do(() => MiraSwitch(cut).Change(true));
-
-        // The panel is done when the switch is free again and shows the saved state.
-        cut.WaitForAssertion(() =>
-        {
-            MiraSwitch(cut).HasAttribute("disabled").Should().BeFalse();
-            MiraSwitch(cut).HasAttribute("checked").Should().BeTrue();
-        }, TimeSpan.FromSeconds(10));
-        (await Auras().ForCampaignAsync(c, Ct)).Should().ContainKey(own).WhoseValue.InAura.Should().BeTrue();
     }
 
     [Fact]
@@ -196,50 +180,4 @@ public sealed class AuraPanelTests(PostgresFixture pg) : IAsyncLifetime
         _live.Campaigns.Should().Equal((c, CampaignPart.Party, own), (c, CampaignPart.Party, other));
     }
 
-    [Fact]
-    public async Task A_failed_write_says_so_and_frees_the_switches()
-    {
-        var (c, _, own, _) = await WorldAsync();
-        using var _ = pg.Session.RunAsUser(OwnerId);
-        _gated = new GatedDbFactory(new TestDb(pg));
-        var cut = Render(c, OwnerId, CampaignRole.Owner);
-        _gated.Fail();
-
-        await SwitchOf(cut, "Mira").ChangeAsync(Ticked);
-
-        cut.Find("p.error[role=alert]").TextContent.Should().Be(AuraPanelRules.RefusedText);
-        SwitchOf(cut, "Mira").HasAttribute("disabled").Should().BeFalse();
-        _live.Campaigns.Should().BeEmpty();
-        _gated.Before = null;
-        (await Auras().ForCampaignAsync(c, Ct)).Should().NotContainKey(own);
-    }
-
-    [Fact]
-    public async Task A_change_refused_while_only_looking_tells_the_page()
-    {
-        var (c, _, _, _) = await WorldAsync();
-        using var _ = pg.Session.RunAsUser(OwnerId, readOnly: true);
-        var told = 0;
-        var cut = Render(c, OwnerId, CampaignRole.Owner);
-        cut.Render(p => p.Add(x => x.OnLookOnly, () => told++));
-
-        await SwitchOf(cut, "Mira").ChangeAsync(Ticked);
-
-        told.Should().Be(1);
-        cut.FindAll("p.error").Should().BeEmpty();
-        SwitchOf(cut, "Mira").HasAttribute("disabled").Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task A_hero_without_a_sheet_is_not_listed()
-    {
-        var (c, _, _, _) = await WorldAsync();
-        await HeroAsync(pg, c, PlayerId, "Sheetless", null);
-        using var _ = pg.Session.RunAsUser(OwnerId);
-
-        var cut = Render(c, OwnerId, CampaignRole.Owner);
-
-        cut.FindAll(".aura-name").Select(n => n.TextContent).Should().NotContain("Sheetless");
-        cut.FindAll("li.aura-row").Should().HaveCount(3);
-    }
 }

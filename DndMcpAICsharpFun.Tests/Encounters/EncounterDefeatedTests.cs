@@ -57,11 +57,21 @@ public sealed class EncounterDefeatedTests(PostgresFixture pg) : IAsyncLifetime
         list.Select(e => e.Id).Should().Contain([fresh, fled]);
     }
 
-    [Theory]
-    [InlineData(OwnerId)]
-    [InlineData(CoDmId)]
-    public async Task The_owner_and_a_co_dm_set_a_defeated_encounter_to_not_used(long user)
+    [Fact]
+    public async Task Only_the_dms_of_a_live_campaign_set_a_defeated_encounter_to_not_used()
     {
+        foreach (var user in new[] { PlayerId, ViewerId, StrangerId }) await NobodyElseSetsItAsync(user);
+        await ArchivedKeepsItAsync();
+        foreach (var user in new[] { OwnerId, CoDmId })
+        {
+            _live.Campaigns.Clear();
+            await TheDmSetsItAsync(user);
+        }
+    }
+
+    private async Task TheDmSetsItAsync(long user)
+    {
+        await pg.ResetAsync();
         var campaign = await SeedCampaignAsync(pg, isPublic: false, archived: false);
         var encounter = await pg.EncounterAsync(campaign);
         await pg.FightOfAsync(campaign, encounter, defeated: true);
@@ -78,12 +88,9 @@ public sealed class EncounterDefeatedTests(PostgresFixture pg) : IAsyncLifetime
         _live.Campaigns.Should().ContainSingle().Which.Should().Be((campaign, CampaignPart.Encounters, (long?)null));
     }
 
-    [Theory]
-    [InlineData(PlayerId)]
-    [InlineData(ViewerId)]
-    [InlineData(StrangerId)]
-    public async Task Nobody_else_sets_an_encounter_to_not_used(long user)
+    private async Task NobodyElseSetsItAsync(long user)
     {
+        await pg.ResetAsync();
         var campaign = await SeedCampaignAsync(pg, isPublic: true, archived: false);
         var encounter = await pg.EncounterAsync(campaign);
         await pg.FightOfAsync(campaign, encounter, defeated: true);
@@ -100,9 +107,9 @@ public sealed class EncounterDefeatedTests(PostgresFixture pg) : IAsyncLifetime
         _live.Campaigns.Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task An_archived_campaign_keeps_its_encounters_defeated()
+    private async Task ArchivedKeepsItAsync()
     {
+        await pg.ResetAsync();
         var campaign = await SeedCampaignAsync(pg, isPublic: false, archived: true);
         var encounter = await pg.EncounterAsync(campaign);
         await pg.FightOfAsync(campaign, encounter, defeated: true);

@@ -110,28 +110,6 @@ public sealed class MapsTabTests(PostgresFixture pg) : IAsyncLifetime
 
     // ----- who sees what -----
 
-    [Fact]
-    public async Task A_dm_gets_every_maps_controls()
-    {
-        var c = await CampaignAsync();
-        await SeedAsync(c, shown: false, "Old crypt");
-        using var user = pg.Session.RunAsUser(CoDmId);
-
-        var cut = Render(c, CoDmId);
-
-        cut.FindAll("form").Should().BeEmpty("maps are uploaded and renamed in the library");
-        Card(cut, "Old crypt").QuerySelectorAll("input[type=checkbox]").Should().HaveCount(2);
-        Card(cut, "Old crypt").QuerySelectorAll("label").Select(l => l.TextContent.Trim()).Should()
-            .Equal("Visible", "On table");
-        Card(cut, "Old crypt").QuerySelectorAll("button").Select(b => b.TextContent.Trim()).Should()
-            .Contain("Remove").And.NotContain(["Rename", "Delete"]);
-        Button(cut, AddMapText);
-        var image = Card(cut, "Old crypt").QuerySelector("img")!;
-        image.GetAttribute("alt").Should().Be("Old crypt");
-        image.GetAttribute("loading").Should().Be("lazy");
-        image.GetAttribute("src").Should().StartWith($"/campaigns/{c}/maps/").And.EndWith("/image?size=thumb");
-    }
-
     [Theory]
     [InlineData(PlayerId, false)]
     [InlineData(StrangerId, true)]
@@ -181,28 +159,6 @@ public sealed class MapsTabTests(PostgresFixture pg) : IAsyncLifetime
     // ----- the two boxes and remove -----
 
     [Fact]
-    public async Task On_table_ticks_visible_and_unticking_visible_takes_it_off()
-    {
-        var c = await CampaignAsync();
-        await SeedAsync(c, shown: false, "Old crypt");
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = Render(c, OwnerId);
-
-        Tick(cut, "Old crypt", "map-ontable", true);
-
-        cut.WaitForAssertion(() => _live.Campaigns.Should().HaveCount(1), Wait);
-        cut.WaitForAssertion(() => Ticked(cut, "Old crypt", "map-players").Should().BeTrue(), Wait);
-        Ticked(cut, "Old crypt", "map-ontable").Should().BeTrue();
-
-        Tick(cut, "Old crypt", "map-players", false);
-
-        cut.WaitForAssertion(() => _live.Campaigns.Should().HaveCount(2), Wait);
-        cut.WaitForAssertion(() => Ticked(cut, "Old crypt", "map-ontable").Should().BeFalse(), Wait);
-        var row = (await MapWorld.RowsAsync(pg, c)).Single();
-        (row.ShownToPlayers, row.OnTable).Should().Be((false, false));
-    }
-
-    [Fact]
     public async Task Two_quick_ticks_are_both_saved_in_order()
     {
         var c = await CampaignAsync();
@@ -243,20 +199,6 @@ public sealed class MapsTabTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_tick_in_a_look_only_view_shows_the_look_only_line()
-    {
-        var c = await CampaignAsync();
-        await SeedAsync(c, shown: false, "Old crypt");
-        using var user = pg.Session.RunAsUser(OwnerId, readOnly: true);
-        var cut = Render(c, OwnerId);
-
-        Tick(cut, "Old crypt", "map-players", true);
-
-        cut.WaitForAssertion(() => cut.Find(".look-only-bar").TextContent.Should().Contain(LookOnlyException.Text), Wait);
-        cut.WaitForAssertion(() => Ticked(cut, "Old crypt", "map-players").Should().BeFalse(), Wait);
-    }
-
-    [Fact]
     public async Task Remove_asks_first_and_then_takes_the_map_out_but_not_out_of_the_library()
     {
         var c = await CampaignAsync();
@@ -281,22 +223,6 @@ public sealed class MapsTabTests(PostgresFixture pg) : IAsyncLifetime
         (await MapWorld.LibraryRowsAsync(pg)).Should().ContainSingle();
         _store.Calls.Should().BeEmpty();
         _live.Campaigns.Should().ContainSingle();
-    }
-
-    [Fact]
-    public async Task A_refused_remove_says_so()
-    {
-        var c = await CampaignAsync();
-        await SeedAsync(c, shown: false, "Old crypt");
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = Render(c, OwnerId);
-        Press(cut, "Old crypt", "Remove");
-        await ArchiveAsync(c);
-
-        Press(cut, "Old crypt", "Confirm remove");
-
-        cut.WaitForAssertion(() => cut.Find("[role=alert]").TextContent.Should().Be(CampaignMapsModel.ChangeRefusedText), Wait);
-        (await MapWorld.RowsAsync(pg, c)).Should().ContainSingle();
     }
 
     // ----- adding from the library -----
@@ -380,47 +306,11 @@ public sealed class MapsTabTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_full_campaign_says_how_many_it_holds()
-    {
-        var c = await CampaignAsync();
-        await MapWorld.SeedAsync(pg, c, MapRepository.MaxPerCampaign);
-        await OwnedAsync(OwnerId, "One too many");
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = Render(c, OwnerId);
-        OpenPicker(cut);
-
-        Press(cut, "One too many", "Add");
-
-        cut.WaitForAssertion(
-            () => cut.Find("[role=alert]").TextContent.Should()
-                .Be("A campaign holds at most 100 maps. Remove one first."),
-            Wait);
-        Added(cut, "One too many").Should().BeFalse();
-        (await MapWorld.RowsAsync(pg, c)).Should().HaveCount(MapRepository.MaxPerCampaign);
-    }
-
-    [Fact]
-    public async Task A_refused_add_says_so()
-    {
-        var c = await CampaignAsync();
-        await OwnedAsync(OwnerId, "Old crypt");
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = Render(c, OwnerId);
-        OpenPicker(cut);
-        await ArchiveAsync(c);
-
-        Press(cut, "Old crypt", "Add");
-
-        cut.WaitForAssertion(() => cut.Find("[role=alert]").TextContent.Should().Be(CampaignMapsModel.ChangeRefusedText), Wait);
-        Added(cut, "Old crypt").Should().BeFalse();
-        (await MapWorld.RowsAsync(pg, c)).Should().BeEmpty();
-    }
-
-    [Fact]
     public async Task The_picker_closes_when_the_role_is_lost_and_stays_closed()
     {
         var c = await CampaignAsync();
         await SeedAsync(c, shown: true, "Harbour");
+        await SeedAsync(c, shown: false, "Secret");
         await OwnedAsync(CoDmId, "Mine");
         using var user = pg.Session.RunAsUser(CoDmId);
         var cut = Render(c, CoDmId);
@@ -431,6 +321,7 @@ public sealed class MapsTabTests(PostgresFixture pg) : IAsyncLifetime
 
         cut.FindAll(".map-picker").Should().BeEmpty();
         Names(cut).Should().Equal("Harbour");
+        cut.FindAll("input").Should().BeEmpty();
         cut.FindAll("button").Should().ContainSingle().Which.ClassList.Should().Contain("map-thumb");
 
         await SetRoleAsync(c, CoDmId, CampaignRole.CoDm);
@@ -502,25 +393,6 @@ public sealed class MapsTabTests(PostgresFixture pg) : IAsyncLifetime
 
         Names(cut).Should().Equal("Harbour");
         cut.FindAll("[role=dialog]").Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Controls_and_hidden_maps_go_away_when_the_role_changes()
-    {
-        var c = await CampaignAsync();
-        await SeedAsync(c, shown: true, "Harbour");
-        await SeedAsync(c, shown: false, "Secret");
-        using var user = pg.Session.RunAsUser(CoDmId);
-        var cut = Render(c, CoDmId);
-        Names(cut).Should().Equal("Secret", "Harbour");
-
-        await using (var db = pg.NewContext())
-            await db.CampaignMembers.Where(m => m.CampaignId == c && m.UserId == CoDmId)
-                .ExecuteUpdateAsync(s => s.SetProperty(m => m.Role, CampaignRole.Player), Ct);
-        await ReloadAsync(cut, CampaignPart.Members);
-
-        Names(cut).Should().Equal("Harbour");
-        cut.FindAll("input").Should().BeEmpty();
     }
 
     [Fact]

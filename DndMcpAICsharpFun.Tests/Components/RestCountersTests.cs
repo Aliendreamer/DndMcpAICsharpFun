@@ -30,8 +30,6 @@ public sealed class RestCountersTests : IAsyncDisposable
 
     public ValueTask DisposeAsync() => _ctx.DisposeAsync();
 
-    private static CounterBack Back(string name, int back = 1) => new(name, name, back);
-
     private void Answer(HeroRestRead rest, params SlotsLeft[] slots) =>
         _source.Nows[HeroId] = Task.FromResult<HeroNowRead?>(RestData.Read(
             rest, RestData.Hero() with { Slots = slots }));
@@ -59,33 +57,6 @@ public sealed class RestCountersTests : IAsyncDisposable
     private static void Tick(IRenderedComponent<HeroNowPanel> cut, string label) =>
         cut.Do(() => cut.FindAll("label.rest-check").Single(l => l.TextContent.Trim() == label)
             .QuerySelector("input")!.Change(true));
-
-    [Fact]
-    public void The_lines_of_a_rest_name_the_feature_uses_and_the_hit_points_of_the_extra_die()
-    {
-        var gains = RestData.Gains(hp: 5, uses: [Back("Second Wind"), Back("Rage", 3)], extraHp: 4);
-
-        RestTexts.Gains(gains).Should().Equal("+5 HP", "+4 HP (extra die)", "Second Wind +1", "Rage +3");
-    }
-
-    [Fact]
-    public void In_one_line_many_feature_uses_are_counted_instead_of_listed()
-    {
-        var gains = RestData.Gains(uses: [Back("A"), Back("B"), Back("C"), Back("D"), Back("E"), Back("F")]);
-        var rest = RestData.Rest(longPreview: gains, shortPreview: gains);
-
-        RestTexts.Done(RestKind.Long, gains).Should().Be("Long rest taken: A +1, B +1, C +1, 3 more.");
-        RestTexts.PartyPreview("Alda", rest).Should().Be("Alda: A +1, B +1, C +1, 3 more");
-        RestTexts.PartyOpen("Alda", rest).Should().Be("Alda: A +1, B +1, C +1, 3 more when finished");
-    }
-
-    [Fact]
-    public void Feature_uses_alone_are_not_nothing_to_give_back()
-    {
-        var rest = RestData.Rest(longPreview: RestData.Gains(uses: [Back("Rage")]));
-
-        RestTexts.PartyPreview("Alda", rest).Should().Be("Alda: Rage +1");
-    }
 
     [Fact]
     public async Task Slots_are_chosen_up_to_the_levels_and_go_with_the_finish()

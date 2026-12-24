@@ -55,30 +55,6 @@ public sealed class FullContainerScopeValidationTests
             "or scoped-from-singleton violations");
     }
 
-    /// <summary>
-    /// Regression guard: confirms that the ValidateOnBuild mechanism itself is effective
-    /// by verifying that a deliberately broken registration (scoped consumed by singleton)
-    /// causes BuildServiceProvider to throw.  If this test fails, the guard is broken.
-    /// </summary>
-    [Fact]
-    public void BuildServiceProvider_WithScopedConsumedBySingleton_Throws()
-    {
-        var services = new ServiceCollection();
-        services.AddLogging();
-        services.AddScoped<_ScopedDep>();
-        services.AddSingleton<_SingletonConsumingScoped>();
-
-        var act = () => services.BuildServiceProvider(
-            new ServiceProviderOptions
-            {
-                ValidateScopes = true,
-                ValidateOnBuild = true,
-            });
-
-        act.Should().Throw<AggregateException>(
-            "a scoped dependency consumed by a singleton must be detected at build time");
-    }
-
     // ── Helpers ───────────────────────────────────────────────────────────────
 
     internal static IConfiguration BuildMinimalConfig() =>
@@ -182,15 +158,4 @@ public sealed class FullContainerScopeValidationTests
 
         return services;
     }
-
-    // Helpers for the negative test only.
-    private sealed class _ScopedDep;
-#pragma warning disable CA1823 // CS9113 — parameter intentionally unused; it's the injection point under test
-    private sealed class _SingletonConsumingScoped(_ScopedDep dep)
-    {
-        // dep is injected by DI; its value is not used — the point is that the
-        // scoped type appears as a constructor parameter of a singleton.
-        private readonly _ScopedDep _dep = dep;
-    }
-#pragma warning restore CA1823
 }

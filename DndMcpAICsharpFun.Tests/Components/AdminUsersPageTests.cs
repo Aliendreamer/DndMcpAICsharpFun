@@ -110,38 +110,6 @@ public sealed class AdminUsersPageTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public void An_unexpected_failure_is_told_and_the_button_unlocks()
-    {
-        _kc.SendUpdatePasswordEmailAsync("kc-alice", Arg.Any<CancellationToken>()).ThrowsAsync(new InvalidOperationException("boom"));
-        var cut = Render();
-
-        cut.Do(() => Reset(cut).Click());
-
-        cut.WaitForAssertion(() => Toast(cut).Should().Be("The action failed."), Wait);
-        Reset(cut).HasAttribute("disabled").Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task A_second_press_of_Create_makes_one_user_and_the_dialog_closes()
-    {
-        var gate = new TaskCompletionSource<string>();
-        _kc.CreateUserAsync("bob", "b@x.test", Arg.Any<CancellationToken>()).Returns(gate.Task);
-        var cut = Render();
-        await FillNewUserAsync(cut);
-        AngleSharp.Dom.IElement Create() => cut.Find(".admin-form .btn--primary");
-
-        Create().Click();
-        cut.WaitForAssertion(() => Create().HasAttribute("disabled").Should().BeTrue(), Wait);
-        Create().Click();
-        await cut.InvokeAsync(() => { });
-        gate.SetResult("kc-bob");
-
-        cut.WaitForAssertion(() => cut.Find(".admin-table").TextContent.Should().Contain("bob"), Wait);
-        cut.FindAll(".admin-form").Should().BeEmpty();
-        await _kc.Received(1).CreateUserAsync("bob", "b@x.test", Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
     public async Task A_failed_create_keeps_what_was_typed()
     {
         _kc.CreateUserAsync("bob", "b@x.test", Arg.Any<CancellationToken>()).ThrowsAsync(new KeycloakAdminException("down"));

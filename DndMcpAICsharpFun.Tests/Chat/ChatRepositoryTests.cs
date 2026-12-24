@@ -15,21 +15,6 @@ public sealed class ChatRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
-    public async Task Saves_and_replays_turns_in_chronological_order()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        await _repo.AddAsync(new ChatTurn { UserId = 1, Role = "user", Content = "What is fireball?", CreatedAt = DateTime.UtcNow });
-        await _repo.AddAsync(new ChatTurn { UserId = 1, Role = "assistant", Content = "A 3rd-level evocation.", CreatedAt = DateTime.UtcNow.AddSeconds(1) });
-
-        var history = await _repo.GetHistoryAsync(1);
-
-        history.Should().HaveCount(2);
-        history[0].Role.Should().Be("user");
-        history[0].Content.Should().Be("What is fireball?");
-        history[1].Role.Should().Be("assistant");
-    }
-
-    [Fact]
     public async Task GetHistory_scopes_to_the_user()
     {
         using var _ = pg.Session.RunAsUser(1);

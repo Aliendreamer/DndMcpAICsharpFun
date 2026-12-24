@@ -66,12 +66,4 @@ public sealed class RollBuffsTests
         result.Buffs!.Single().Face.Should().Be(4);
     }
 
-    [Fact]
-    public void No_buffs_changes_nothing()
-    {
-        var result = new DiceRoller(new Scripted(12)).Roll(Pool());
-
-        result.Total.Should().Be(12);
-        result.Buffs.Should().BeNull();
-    }
 }

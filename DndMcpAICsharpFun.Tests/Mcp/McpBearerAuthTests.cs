@@ -119,7 +119,7 @@ public sealed class McpBearerAuthTests(PostgresFixture pg, KeycloakFixture kc) :
     private static string Subject(string token) => new JsonWebToken(token).Subject;
 
     [Fact]
-    public async Task ValidToken_ActsAsLocalUser()
+    public async Task A_valid_token_or_a_key_acts_as_its_caller_and_an_inactive_users_token_is_401()
     {
         var token = await kc.GetAccessTokenAsync("dnd-test", KeycloakFixture.AdminUser, TestContext.Current.CancellationToken);
 
@@ -132,71 +132,20 @@ public sealed class McpBearerAuthTests(PostgresFixture pg, KeycloakFixture kc) :
         user.Username.Should().Be(KeycloakFixture.AdminUser);
         (await res.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))
             .Should().Be($"User:{user.Id}:mcp-user:{user.Id}");
-    }
 
-    [Theory]
-    [InlineData(UserStatus.Disabled)]
-    [InlineData(UserStatus.Deleted)]
-    public async Task ValidToken_OfInactiveUser_Is401(UserStatus status)
-    {
-        var token = await kc.GetAccessTokenAsync("dnd-test", KeycloakFixture.AdminUser, TestContext.Current.CancellationToken);
-        (await CallAsync(token)).StatusCode.Should().Be(HttpStatusCode.OK);
-        var id = (await new UserRepository(new TestDb(pg), TimeProvider.System)
-            .FindBySubjectAsync(Subject(token), TestContext.Current.CancellationToken))!.Id;
-        await new UserRepository(new TestDb(pg), TimeProvider.System)
-            .SetStatusAsync(id, status, null, null, TestContext.Current.CancellationToken);
+        var users = new UserRepository(new TestDb(pg), TimeProvider.System);
+        foreach (var status in new[] { UserStatus.Disabled, UserStatus.Deleted })
+        {
+            await users.SetStatusAsync(user.Id, UserStatus.Active, null, null, TestContext.Current.CancellationToken);
+            (await CallAsync(token)).StatusCode.Should().Be(HttpStatusCode.OK, $"active before {status}");
 
-        (await CallAsync(token)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
-    }
+            await users.SetStatusAsync(user.Id, status, null, null, TestContext.Current.CancellationToken);
 
-    [Fact]
-    public async Task NoCredentials_401WithResourceMetadata()
-    {
-        var res = await CallAsync(null);
+            (await CallAsync(token)).StatusCode.Should().Be(HttpStatusCode.Unauthorized, $"{status}");
+        }
 
-        res.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
-        var challenge = string.Join(" ", res.Headers.WwwAuthenticate.Select(h => h.ToString()));
-        challenge.Should().Contain("resource_metadata=\"").And.Contain("/.well-known/oauth-protected-resource");
-    }
-
-    [Fact]
-    public async Task WrongIssuer_Rejected()
-    {
-        var token = await kc.GetOtherRealmAccessTokenAsync(TestContext.Current.CancellationToken);
-
-        (await CallAsync(token)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
-    }
-
-    [Fact]
-    public async Task WebClientToken_Rejected()
-    {
-        // Right realm, but minted by a client without the MCP audience scope.
-        var token = await kc.GetAccessTokenAsync("dnd-test-noaud", KeycloakFixture.AdminUser, TestContext.Current.CancellationToken);
-
-        (await CallAsync(token)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
-    }
-
-    [Fact]
-    public async Task ExpiredToken_Rejected()
-    {
-        var token = await kc.GetShortLivedTokenAsync(TestContext.Current.CancellationToken);
-        await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
-
-        (await CallAsync(token)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
-    }
-
-    [Fact]
-    public async Task BadKeyWithValidToken_Rejected()
-    {
-        var token = await kc.GetAccessTokenAsync("dnd-test", KeycloakFixture.AdminUser, TestContext.Current.CancellationToken);
-
-        (await CallAsync(token, "nope")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
-    }
-
-    [Fact]
-    public async Task PersonalKey_And_ServiceKey_StillWork()
-    {
-        var userId = await new UserRepository(new TestDb(pg), TimeProvider.System).CreateAsync("carol", TestContext.Current.CancellationToken);
+        // Personal and service keys still work beside bearer tokens.
+        var userId = await users.CreateAsync("carol", TestContext.Current.CancellationToken);
         using var asUser = pg.Session.RunAsUser(userId);
         var (_, plaintext) = await _keys.CreateAsync(userId, "laptop");
 
@@ -208,6 +157,38 @@ public sealed class McpBearerAuthTests(PostgresFixture pg, KeycloakFixture kc) :
             .Should().Be($"User:{userId}:mcp-user:{userId}");
         service.StatusCode.Should().Be(HttpStatusCode.OK);
         (await service.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().StartWith("Service:");
+    }
+
+    [Fact]
+    public async Task Missing_foreign_and_expired_credentials_are_refused_and_the_resource_metadata_names_the_realm()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var expiring = await kc.GetShortLivedTokenAsync(ct);
+
+        var none = await CallAsync(null);
+        none.StatusCode.Should().Be(HttpStatusCode.Unauthorized, "no credentials");
+        var challenge = string.Join(" ", none.Headers.WwwAuthenticate.Select(h => h.ToString()));
+        challenge.Should().Contain("resource_metadata=\"").And.Contain("/.well-known/oauth-protected-resource");
+
+        var otherRealm = await kc.GetOtherRealmAccessTokenAsync(ct);
+        (await CallAsync(otherRealm)).StatusCode.Should().Be(HttpStatusCode.Unauthorized, "wrong issuer");
+
+        // Right realm, but minted by a client without the MCP audience scope.
+        var noAudience = await kc.GetAccessTokenAsync("dnd-test-noaud", KeycloakFixture.AdminUser, ct);
+        (await CallAsync(noAudience)).StatusCode.Should().Be(HttpStatusCode.Unauthorized, "no MCP audience");
+
+        var valid = await kc.GetAccessTokenAsync("dnd-test", KeycloakFixture.AdminUser, ct);
+        (await CallAsync(valid, "nope")).StatusCode.Should().Be(HttpStatusCode.Unauthorized, "bad key with a valid token");
+
+        await Task.Delay(TimeSpan.FromSeconds(3), ct);
+        (await CallAsync(expiring)).StatusCode.Should().Be(HttpStatusCode.Unauthorized, "expired");
+
+        var metadata = await _client.GetAsync("/.well-known/oauth-protected-resource", ct);
+        metadata.StatusCode.Should().Be(HttpStatusCode.OK);
+        var json = await metadata.Content.ReadFromJsonAsync<JsonElement>(ct);
+        json.GetProperty("resource").GetString().Should().Be(KeycloakFixture.McpAudience);
+        json.GetProperty("authorization_servers").EnumerateArray().Select(e => e.GetString())
+            .Should().Contain(kc.Authority);
     }
 
     private async Task<HttpStatusCode> FrontRealmStatusAsync(string? backchannelUrl)
@@ -223,16 +204,11 @@ public sealed class McpBearerAuthTests(PostgresFixture pg, KeycloakFixture kc) :
     }
 
     [Fact]
-    public async Task Bearer_PublicIssuerViaBackchannel_Accepted() =>
-        (await FrontRealmStatusAsync(kc.BaseAddress)).Should().Be(HttpStatusCode.OK);
-
-    [Fact]
-    public async Task Bearer_PublicIssuerWithoutBackchannel_Rejected() =>
-        (await FrontRealmStatusAsync(null)).Should().Be(HttpStatusCode.Unauthorized);
-
-    [Fact]
-    public async Task Metadata_AdvertisesPublicAuthority_NotBackchannel()
+    public async Task The_public_issuer_is_accepted_only_through_the_backchannel_and_only_the_public_one_is_advertised()
     {
+        (await FrontRealmStatusAsync(kc.BaseAddress)).Should().Be(HttpStatusCode.OK, "with a backchannel");
+        (await FrontRealmStatusAsync(null)).Should().Be(HttpStatusCode.Unauthorized, "without a backchannel");
+
         using var host = await BuildHostAsync(kc.FrontRealmPublicAuthority, kc.BaseAddress);
         using var client = host.GetTestClient();
 
@@ -242,17 +218,5 @@ public sealed class McpBearerAuthTests(PostgresFixture pg, KeycloakFixture kc) :
         var body = await res.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         body.Should().Contain(kc.FrontRealmPublicAuthority).And.NotContain(kc.BaseAddress);
         await host.StopAsync(TestContext.Current.CancellationToken);
-    }
-
-    [Fact]
-    public async Task Metadata_NamesRealmAndResource()
-    {
-        var res = await _client.GetAsync("/.well-known/oauth-protected-resource", TestContext.Current.CancellationToken);
-
-        res.StatusCode.Should().Be(HttpStatusCode.OK);
-        var json = await res.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
-        json.GetProperty("resource").GetString().Should().Be(KeycloakFixture.McpAudience);
-        json.GetProperty("authorization_servers").EnumerateArray().Select(e => e.GetString())
-            .Should().Contain(kc.Authority);
     }
 }

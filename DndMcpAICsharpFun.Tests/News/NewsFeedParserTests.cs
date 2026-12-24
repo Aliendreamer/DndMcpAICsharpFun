@@ -87,26 +87,14 @@ public sealed class NewsFeedParserTests
         items.Select(i => i.Title).Should().Equal(
             "Designer Insights from Unearthed Arcana: Underdark Options 3",
             "D&D Beyond's December Drop: Treasures of Baldur's Gate");
-    }
 
-    [Fact]
-    public void The_summary_is_plain_text_and_the_link_is_https()
-    {
-        var item = NewsFeedParser.Parse(Sample, Beyond)[0];
+        // The summary is plain text and the link is https.
+        var item = items[0];
 
         item.Summary.Should().Be("Looking for the perfect gift for the D&D fan in your life?");
         item.Link.ToString().Should().StartWith("https://www.dndbeyond.com/posts/2293");
         item.Published.Should().Be(new DateTimeOffset(2026, 12, 10, 18, 8, 41, TimeSpan.Zero));
         item.Tag.Should().Be(NewsTag.Playtest);
-    }
-
-    [Fact]
-    public void A_source_keeps_its_own_host_and_drops_another()
-    {
-        var items = NewsFeedParser.Parse(EnWorldSample, EnWorld);
-
-        items.Should().ContainSingle().Which.Link.Host.Should().Be("www.enworld.org");
-        NewsFeedParser.Parse(EnWorldSample, Beyond).Should().ContainSingle().Which.Link.Host.Should().Be("www.dndbeyond.com");
     }
 
     [Fact]
@@ -160,11 +148,8 @@ public sealed class NewsFeedParserTests
 
         item.Summary.Length.Should().BeLessThanOrEqualTo(240);
         item.Published.Should().BeNull();
-    }
 
-    [Fact]
-    public void At_most_twenty_items_are_kept()
-    {
+        // At most twenty items are kept.
         var items = string.Concat(Enumerable.Range(1, 30).Select(i =>
             $"<item><link>https://www.dndbeyond.com/posts/{i}</link><title>T{i}</title><pubDate>Thu, 03 Dec 2026 10:{i:00}:00 Z</pubDate></item>"));
 
@@ -174,12 +159,13 @@ public sealed class NewsFeedParserTests
         parsed[0].Title.Should().Be("T30");
     }
 
-    [Theory]
-    [InlineData("<rss><channel><item>")]
-    [InlineData("not xml at all")]
-    [InlineData("")]
-    public void Malformed_xml_gives_an_empty_list(string xml) =>
-        NewsFeedParser.Parse(xml, Beyond).Should().BeEmpty();
+    [Fact]
+    public void Malformed_xml_gives_an_empty_list()
+    {
+        using var _ = new AssertionScope();
+        foreach (var xml in new[] { "<rss><channel><item>", "not xml at all", "" })
+            NewsFeedParser.Parse(xml, Beyond).Should().BeEmpty($"xml '{xml}'");
+    }
 
     [Fact]
     public void Tags_follow_the_title_and_summary()

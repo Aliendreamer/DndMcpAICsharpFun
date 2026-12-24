@@ -35,13 +35,13 @@ public sealed class CombatRepositoryRoleTests(PostgresFixture pg) : IAsyncLifeti
     }
 
     [Fact]
-    public async Task Player_sees_no_combats()
+    public async Task The_DMs_run_combats_of_a_live_campaign_and_nobody_else_sees_or_changes_them()
     {
         var (c, combat) = await SeedFightAsync();
 
         foreach (var user in new[] { PlayerId, ViewerId, StrangerId })
         {
-            using var _ = pg.Session.RunAsUser(user);
+            using var asOther = pg.Session.RunAsUser(user);
             (await _repo.GetByIdAsync(combat, c, user)).Should().BeNull();
             (await _repo.GetCombatantsAsync(combat, c, user)).Should().BeEmpty();
             (await _repo.GetHistoryAsync(c, user)).Should().BeEmpty();
@@ -50,39 +50,33 @@ public sealed class CombatRepositoryRoleTests(PostgresFixture pg) : IAsyncLifeti
             await _repo.EndAsync(combat, c, user);
         }
 
-        await using var db = pg.NewContext();
-        (await db.Combats.SingleAsync(Ct)).Status.Should().Be(CombatStatus.Active);
-        (await db.Combatants.AnyAsync(Ct)).Should().BeFalse();
-    }
+        await using (var db = pg.NewContext())
+        {
+            (await db.Combats.SingleAsync(Ct)).Status.Should().Be(CombatStatus.Active);
+            (await db.Combatants.AnyAsync(Ct)).Should().BeFalse();
+        }
 
-    [Fact]
-    public async Task CoDm_runs_combat_in_owner_campaign()
-    {
-        var (c, combat) = await SeedFightAsync();
-        using var _ = pg.Session.RunAsUser(CoDmId);
+        using (pg.Session.RunAsUser(CoDmId))
+        {
+            (await _repo.GetByIdAsync(combat, c, CoDmId))!.Status.Should().Be(CombatStatus.Active);
+            var goblin = await _repo.AddCombatantAsync(combat, c, CoDmId, new Combatant { Name = "Goblin", MaxHp = 7, CurrentHp = 7 });
+            goblin.Should().BeGreaterThan(0);
+            (await _repo.GetCombatantsAsync(combat, c, CoDmId)).Should().ContainSingle();
 
-        (await _repo.GetByIdAsync(combat, c, CoDmId))!.Status.Should().Be(CombatStatus.Active);
-        var goblin = await _repo.AddCombatantAsync(combat, c, CoDmId, new Combatant { Name = "Goblin", MaxHp = 7, CurrentHp = 7 });
-        goblin.Should().BeGreaterThan(0);
-        (await _repo.GetCombatantsAsync(combat, c, CoDmId)).Should().ContainSingle();
+            await _repo.EndAsync(combat, c, CoDmId);
 
-        await _repo.EndAsync(combat, c, CoDmId);
+            (await _repo.GetHistoryAsync(c, CoDmId)).Should().ContainSingle();
+        }
 
-        (await _repo.GetHistoryAsync(c, CoDmId)).Should().ContainSingle();
-    }
-
-    [Fact]
-    public async Task Archived_combat_commands_change_nothing()
-    {
-        var (c, combat) = await SeedFightAsync(archived: true);
+        var (old, shut) = await SeedFightAsync(archived: true);
         using var _ = pg.Session.RunAsUser(OwnerId);
 
-        (await _repo.GetByIdAsync(combat, c, OwnerId)).Should().NotBeNull("an archived campaign stays readable");
-        (await _repo.AddCombatantAsync(combat, c, OwnerId, new Combatant { Name = "Goblin", MaxHp = 7, CurrentHp = 7 })).Should().Be(0);
-        await _repo.EndAsync(combat, c, OwnerId);
+        (await _repo.GetByIdAsync(shut, old, OwnerId)).Should().NotBeNull("an archived campaign stays readable");
+        (await _repo.AddCombatantAsync(shut, old, OwnerId, new Combatant { Name = "Goblin", MaxHp = 7, CurrentHp = 7 })).Should().Be(0);
+        await _repo.EndAsync(shut, old, OwnerId);
 
-        await using var db = pg.NewContext();
-        (await db.Combats.SingleAsync(Ct)).Status.Should().Be(CombatStatus.Active);
-        (await db.Combatants.AnyAsync(Ct)).Should().BeFalse();
+        await using var after = pg.NewContext();
+        (await after.Combats.SingleAsync(x => x.Id == shut, Ct)).Status.Should().Be(CombatStatus.Active);
+        (await after.Combatants.AnyAsync(x => x.CombatId == shut, Ct)).Should().BeFalse();
     }
 }

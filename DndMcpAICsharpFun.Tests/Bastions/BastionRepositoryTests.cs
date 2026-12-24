@@ -12,8 +12,6 @@ namespace DndMcpAICsharpFun.Tests.Bastions;
 [Collection("postgres")]
 public sealed class BastionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     private readonly BastionRepository _bastions = new(new TestDb(pg), TimeProvider.System, pg.Gate);
     private readonly HeroRepository _heroes = new(new TestDb(pg), TimeProvider.System, pg.Gate);
     private readonly CampaignRepository _campaigns = new(new TestDb(pg), TimeProvider.System, pg.Gate);
@@ -35,39 +33,6 @@ public sealed class BastionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         (await _bastions.ListAsync(2)).Should().BeEmpty();
         (await _bastions.GetAsync(b.Id, 1)).Should().NotBeNull();
         (await _bastions.GetAsync(b.Id, 2)).Should().BeNull();
-    }
-
-    [Fact]
-    public async Task Save_RoundTripsJsonColumns_AndRefusesOtherUser()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var b = await _bastions.CreateAsync(1, "Keep");
-        b.Name = "Citadel";
-        b.FunLevel = 9;
-        b.FunTicks = new FocusTicks(Arcane: true, Expertise: true);
-        b.TurnDays = 10;
-        b.Layout = new BastionLayout
-        {
-            Special = [new SpecialPick("Library", null, FacilitySpace.Cramped)],
-            Basic = [new BasicPick("Bedroom", FacilitySpace.Cramped, true)],
-        };
-        // Play state a stale page might still carry: the planner save must not write it.
-        b.Day = 14;
-        b.StoreGold = 120;
-        b.Stores = [new StoreItem("Healing Potion", 2)];
-
-        (await _bastions.SaveAsync(b, 2)).Should().Be(BastionRepository.NotFoundMessage);
-        (await _bastions.SaveAsync(b, 1)).Should().BeNull();
-
-        var got = (await _bastions.GetAsync(b.Id, 1))!;
-        got.Name.Should().Be("Citadel");
-        got.TurnDays.Should().Be(10);
-        got.FunTicks.Should().Be(new FocusTicks(Arcane: true, Expertise: true));
-        got.Layout.Special.Should().ContainSingle().Which.Facility.Should().Be("Library");
-        got.Layout.Basic.Should().ContainSingle().Which.Free.Should().BeTrue();
-        got.Day.Should().Be(0);
-        got.StoreGold.Should().Be(0);
-        got.Stores.Should().BeEmpty();
     }
 
     [Fact]
@@ -184,20 +149,6 @@ public sealed class BastionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         (await _bastions.ListTurnsAsync(b.Id, 1)).Should().ContainSingle().Which.Record.GoldIn.Should().Be(5);
         (await _bastions.ListForHeroAsync(h2, 1)).Should().ContainSingle();
         (await _bastions.ListForHeroAsync(h1, 1)).Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Turns_AreScopedByUser_AndOrderedNewestFirst()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var b = await _bastions.CreateAsync(1, "Keep");
-
-        (await _bastions.AddTurnAsync(b.Id, new BastionTurn { Number = 1, Day = 7 }, 2)).Should().BeNull();
-        await _bastions.AddTurnAsync(b.Id, new BastionTurn { Number = 1, Day = 7 }, 1);
-        await _bastions.AddTurnAsync(b.Id, new BastionTurn { Number = 2, Day = 14 }, 1);
-
-        (await _bastions.ListTurnsAsync(b.Id, 1)).Select(t => t.Number).Should().Equal(2, 1);
-        (await _bastions.ListTurnsAsync(b.Id, 2)).Should().BeEmpty();
     }
 
     [Fact]

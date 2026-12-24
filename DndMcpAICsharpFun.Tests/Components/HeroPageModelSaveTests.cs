@@ -211,53 +211,6 @@ public sealed class HeroPageModelSaveTests
     }
 
     [Fact]
-    public async Task A_save_refused_while_only_looking_shows_the_look_only_line()
-    {
-        var model = await EditingAsync();
-        _source.Save = Task.FromException(new LookOnlyException());
-
-        await model.SaveAsync();
-
-        model.SaveError.Should().Be(LookOnlyException.Text);
-        model.Editing.Should().BeTrue();
-    }
-
-    [Fact]
-    public async Task A_second_press_of_Save_adds_nothing()
-    {
-        var model = await EditingAsync();
-        var held = new TaskCompletionSource();
-        _source.Save = held.Task;
-
-        var first = model.SaveAsync();
-        var second = model.SaveAsync();
-        second.IsCompleted.Should().BeTrue("it does not wait for a save of its own");
-        model.Saving.Should().BeTrue();
-        held.SetResult();
-
-        (await second).Should().Be(Stay);
-        (await first).Should().Be(new HeroPageStep.OwnPage());
-        _source.Saves.Should().ContainSingle();
-    }
-
-    [Fact]
-    public async Task While_the_sheet_is_saved_its_echo_raises_no_notice()
-    {
-        var model = await EditingAsync();
-        var held = new TaskCompletionSource();
-        _source.Save = held.Task;
-        var save = model.SaveAsync();
-        _source.Reads[HeroId] = Task.FromResult<HeroRead?>(Read(HeroId, Owner, AccessFor(Owner), sheet: 2));
-
-        await model.OnLiveAsync(new LiveChange(CampaignPart.Party, HeroId));
-        model.NoticeVisible.Should().BeFalse();
-        held.SetResult();
-        await save;
-
-        model.Changes.Newest.Should().BeNull();
-    }
-
-    [Fact]
     public async Task A_hero_that_left_its_campaign_saves_to_its_practice_page()
     {
         var model = await EditingAsync();

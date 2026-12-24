@@ -107,22 +107,19 @@ public sealed class ResolveCharacterFeatureToolTests(PostgresFixture pg) : IAsyn
 
     // ─── tests ──────────────────────────────────────────────────────────────
 
-    /// <summary>
-    /// Confirms the container actually started (not skipped/mocked).
-    /// </summary>
     [Fact]
-    public void Postgres_container_is_running()
+    public async Task ResolveForUser_answers_the_owner_and_refuses_anyone_else()
     {
-        pg.Container.State.Should().Be(DotNet.Testcontainers.Containers.TestcontainersStates.Running,
-            "Testcontainers must have started the Postgres container");
+        await ResolveForUser_owner_RedDragonborn_Level11_returns_expected_fact();
+        await pg.ResetAsync();
+        await ResolveForUser_non_owner_throws_UnauthorizedAccess_and_returns_no_fact();
     }
 
     /// <summary>
     /// The OWNER of a Red Dragonborn L11 (Con 16) snapshot can resolve its breath weapon:
     /// 15 ft. cone of fire, Dexterity save DC 15, 3d6, with provenance and confidence "ok".
     /// </summary>
-    [Fact]
-    public async Task ResolveForUser_owner_RedDragonborn_Level11_returns_expected_fact()
+    private async Task ResolveForUser_owner_RedDragonborn_Level11_returns_expected_fact()
     {
         // Arrange
         await SeedStructuredFactsAsync();
@@ -154,8 +151,7 @@ public sealed class ResolveCharacterFeatureToolTests(PostgresFixture pg) : IAsyn
     /// ownership-scoped lookup must return null for the non-owner while returning the snapshot
     /// for the owner.
     /// </summary>
-    [Fact]
-    public async Task ResolveForUser_non_owner_throws_UnauthorizedAccess_and_returns_no_fact()
+    private async Task ResolveForUser_non_owner_throws_UnauthorizedAccess_and_returns_no_fact()
     {
         // Arrange — snapshot owned by user A; a different user B exists
         await SeedStructuredFactsAsync();

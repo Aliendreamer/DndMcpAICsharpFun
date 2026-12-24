@@ -5,14 +5,14 @@ using AwesomeAssertions;
 using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
-using DndMcpAICsharpFun.Domain.Entities.Fields;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Combat.Live;
-using DndMcpAICsharpFun.Features.CharacterAdvice;
 using DndMcpAICsharpFun.Features.Dice;
-using DndMcpAICsharpFun.Features.LevelUp;
 using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Domain.Entities;
+using DndMcpAICsharpFun.Domain.Entities.Fields;
+using DndMcpAICsharpFun.Features.CharacterAdvice;
+using DndMcpAICsharpFun.Features.LevelUp;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 using ZiggyCreatures.Caching.Fusion;
@@ -75,77 +75,62 @@ public sealed class RollsActorTests(PostgresFixture pg) : IAsyncLifetime
     private Task<long> RowCountAsync(FightHarness fight, long campaign) =>
         fight.ExecuteScalarAsync($"SELECT count(*) FROM \"CampaignLogEntries\" WHERE \"CampaignId\" = {campaign}");
 
-    [Theory]
-    [InlineData(AccessViewer.Owner)]
-    [InlineData(AccessViewer.CoDm)]
-    public async Task Owner_and_Co_DM_roll_as_the_DM(AccessViewer who)
-    {
-        var campaign = await CampaignAsync();
-        await using var fight = await FightHarness.StartAsync(pg, campaign, random: new ScriptedRandom(14));
-        var user = CampaignAccessWorld.UserOf(who);
-        using var _ = fight.AsUser(user);
-
-        var outcome = await fight.Rolls.RollAsync(campaign, user, DmRoll());
-
-        outcome.Refusal.Should().Be(RollRefusal.None);
-        var entry = await EntryAsync(fight, campaign, outcome.EntryId!.Value);
-        entry.UserId.Should().Be(user);
-        PayloadOf(entry).Total.Should().Be(14);
-    }
-
     [Fact]
-    public async Task A_player_rolls_for_their_own_hero()
+    public async Task The_DMs_roll_as_the_DM_a_player_for_their_hero_and_nobody_else_rolls()
     {
         var campaign = await CampaignAsync();
-        await using var fight = await FightHarness.StartAsync(pg, campaign, random: new ScriptedRandom(9));
+        await using var fight = await FightHarness.StartAsync(pg, campaign, random: new ScriptedRandom(14, 14, 9));
+        foreach (var who in new[] { AccessViewer.Owner, AccessViewer.CoDm })
+        {
+            var user = CampaignAccessWorld.UserOf(who);
+            using var _ = fight.AsUser(user);
+
+            var outcome = await fight.Rolls.RollAsync(campaign, user, DmRoll());
+
+            outcome.Refusal.Should().Be(RollRefusal.None, $"{who}");
+            var dmEntry = await EntryAsync(fight, campaign, outcome.EntryId!.Value);
+            dmEntry.UserId.Should().Be(user);
+            PayloadOf(dmEntry).Total.Should().Be(14);
+        }
+
         var hero = await fight.HeroAsync("Aria", 10, 10);
-
         var entry = await RollAsPlayerAsync(fight, campaign, D20(hero, new RollPurpose(RollPurposeKind.Skill, "Athletics")));
-
         var saved = PayloadOf(await EntryAsync(fight, campaign, entry));
         saved.HeroId.Should().Be(hero);
         saved.Dice.Should().Equal(9);
-    }
 
-    [Theory]
-    [InlineData(AccessViewer.ViewerMember)]
-    [InlineData(AccessViewer.NonMember)]
-    public async Task Viewers_and_strangers_cannot_roll(AccessViewer who)
-    {
-        var campaign = await CampaignAsync();
-        await using var fight = await FightHarness.StartAsync(pg, campaign);
-        var user = CampaignAccessWorld.UserOf(who);
-        using var _ = fight.AsUser(user);
+        var rows = await RowCountAsync(fight, campaign);
+        foreach (var who in new[] { AccessViewer.ViewerMember, AccessViewer.NonMember })
+        {
+            var user = CampaignAccessWorld.UserOf(who);
+            using var _ = fight.AsUser(user);
 
-        var outcome = await fight.Rolls.RollAsync(campaign, user, D20());
+            var outcome = await fight.Rolls.RollAsync(campaign, user, D20());
 
-        outcome.Should().Be(new RollOutcome(RollRefusal.NotAllowed, null));
-        (await RowCountAsync(fight, campaign)).Should().Be(0);
-    }
+            outcome.Should().Be(new RollOutcome(RollRefusal.NotAllowed, null), $"{who}");
+        }
+        (await RowCountAsync(fight, campaign)).Should().Be(rows);
 
-    [Theory]
-    [InlineData(AccessViewer.Owner)]
-    [InlineData(AccessViewer.CoDm)]
-    [InlineData(AccessViewer.Player)]
-    public async Task An_archived_campaign_refuses_every_roll(AccessViewer who)
-    {
-        var campaign = await CampaignAsync();
-        await using var fight = await FightHarness.StartAsync(pg, campaign);
+        await SomeoneElsesHeroIsRefusedAsync(fight, campaign);
+
+        // An archived campaign refuses every roll.
         await fight.ExecuteAsync($"UPDATE \"Campaigns\" SET \"ArchivedAt\" = now() WHERE \"Id\" = {campaign}");
-        var user = CampaignAccessWorld.UserOf(who);
-        using var _ = fight.AsUser(user);
 
-        var outcome = await fight.Rolls.RollAsync(campaign, user, who == AccessViewer.Player ? D20() : DmRoll());
+        foreach (var who in new[] { AccessViewer.Owner, AccessViewer.CoDm, AccessViewer.Player })
+        {
+            var user = CampaignAccessWorld.UserOf(who);
+            using var _ = fight.AsUser(user);
 
-        outcome.Refusal.Should().Be(RollRefusal.NotAllowed);
-        (await RowCountAsync(fight, campaign)).Should().Be(0);
+            var outcome = await fight.Rolls.RollAsync(campaign, user, who == AccessViewer.Player ? D20() : DmRoll());
+
+            outcome.Refusal.Should().Be(RollRefusal.NotAllowed, $"{who}");
+        }
+        (await RowCountAsync(fight, campaign)).Should().Be(rows);
     }
 
-    [Fact]
-    public async Task Rolling_for_someone_elses_hero_is_refused()
+    private async Task SomeoneElsesHeroIsRefusedAsync(FightHarness fight, long campaign)
     {
-        var campaign = await CampaignAsync();
-        await using var fight = await FightHarness.StartAsync(pg, campaign);
+        var before = await RowCountAsync(fight, campaign);
         var others = await fight.HeroAsync("Borin", 10, 10, userId: CampaignAccessWorld.CoDmId);
         var elsewhere = await pg.CampaignAsync(CampaignAccessWorld.StrangerId, "Other");
         var foreign = await fight.ExecuteScalarAsync(
@@ -159,7 +144,28 @@ public sealed class RollsActorTests(PostgresFixture pg) : IAsyncLifetime
         theirs.Refusal.Should().Be(RollRefusal.NotYourHero);
         notHere.Refusal.Should().Be(RollRefusal.NotYourHero);
         missing.Refusal.Should().Be(RollRefusal.NotYourHero);
-        (await RowCountAsync(fight, campaign)).Should().Be(0);
+        (await RowCountAsync(fight, campaign)).Should().Be(before);
+    }
+
+    private static CharacterSheet PlainSheet()
+    {
+        var sheet = new CharacterSheet { Strength = 10, Dexterity = 10, Constitution = 10, Intelligence = 10, Wisdom = 10, Charisma = 10 };
+        sheet.SetSingleClass("Rogue", "", 5);
+        return sheet;
+    }
+
+    private static CharacterSheet PaladinSheet()
+    {
+        var sheet = PlainSheet();
+        sheet.Charisma = 16;
+        sheet.Features.Add(new CharacterFeature { Name = "Aura of Protection" });
+        return sheet;
+    }
+
+    private static async Task<RollLogPayload> SaveAsync(FightHarness fight, long campaign, long hero)
+    {
+        var entry = await RollAsPlayerAsync(fight, campaign, D20(hero, new RollPurpose(RollPurposeKind.Save, "Wisdom")));
+        return PayloadOf(await EntryAsync(fight, campaign, entry));
     }
 
     private sealed class CloakData : IClassDataSource
@@ -190,41 +196,23 @@ public sealed class RollsActorTests(PostgresFixture pg) : IAsyncLifetime
         if (attuned) sheet.AttunedItems.Add("Cloak of Protection");
         var hero = await fight.HeroAsync("Mira", 10, 10, userId: Player, sheet: sheet);
 
-        var entry = await RollAsPlayerAsync(fight, campaign, D20(hero, new RollPurpose(RollPurposeKind.Save, "Wisdom")));
+        var payload = await SaveAsync(fight, campaign, hero);
 
-        var payload = PayloadOf(await EntryAsync(fight, campaign, entry));
         payload.Bonus.Should().Be(bonus);
         payload.BonusUnknown.Should().BeFalse();
     }
 
-    private static CharacterSheet PlainSheet()
-    {
-        var sheet = new CharacterSheet { Strength = 10, Dexterity = 10, Constitution = 10, Intelligence = 10, Wisdom = 10, Charisma = 10 };
-        sheet.SetSingleClass("Rogue", "", 5);
-        return sheet;
-    }
-
-    private static CharacterSheet PaladinSheet()
-    {
-        var sheet = PlainSheet();
-        sheet.Charisma = 16;
-        sheet.Features.Add(new CharacterFeature { Name = "Aura of Protection" });
-        return sheet;
-    }
-
-    private static async Task<RollLogPayload> SaveAsync(FightHarness fight, long campaign, long hero)
-    {
-        var entry = await RollAsPlayerAsync(fight, campaign, D20(hero, new RollPurpose(RollPurposeKind.Save, "Wisdom")));
-        return PayloadOf(await EntryAsync(fight, campaign, entry));
-    }
-
     [Fact]
-    public async Task Save_of_hero_in_aura_adds_paladin_cha()
+    public async Task The_aura_and_the_dueling_choice_reach_the_bonus()
     {
         var campaign = await CampaignAsync();
-        await using var fight = await FightHarness.StartAsync(pg, campaign, random: new ScriptedRandom(10));
+        await using var fight = await FightHarness.StartAsync(
+            pg, campaign, random: new ScriptedRandom(10, 4, 4), weapons: WeaponsWith("Longsword"));
         await fight.HeroAsync("Sir Paul", 10, 10, userId: CampaignAccessWorld.CoDmId, sheet: PaladinSheet());
-        var hero = await fight.HeroAsync("Mira", 10, 10, userId: Player, sheet: PlainSheet());
+        var sheet = PlainSheet();
+        sheet.Features.Add(new CharacterFeature { Name = "Dueling" });
+        sheet.Equipment.Add("Longsword");
+        var hero = await fight.HeroAsync("Mira", 10, 10, userId: Player, sheet: sheet);
         await fight.ExecuteAsync(
             $"INSERT INTO \"HeroAuraStates\" (\"HeroId\", \"CampaignId\", \"InAura\", \"AuraOn\") VALUES ({hero}, {campaign}, true, true)");
 
@@ -232,6 +220,16 @@ public sealed class RollsActorTests(PostgresFixture pg) : IAsyncLifetime
 
         payload.Bonus.Should().Be(3);
         payload.BonusUnknown.Should().BeFalse();
+
+        foreach (var (oneWeapon, bonus) in new[] { (true, 2), (false, 0) })
+        {
+            var request = D20(hero, new RollPurpose(RollPurposeKind.WeaponDamage, "Longsword")) with { OneWeaponInHand = oneWeapon };
+            var entry = await RollAsPlayerAsync(fight, campaign, request);
+
+            var damage = PayloadOf(await EntryAsync(fight, campaign, entry));
+            damage.Bonus.Should().Be(bonus, $"one weapon: {oneWeapon}");
+            damage.BonusUnknown.Should().BeFalse();
+        }
     }
 
     [Fact]
@@ -246,27 +244,6 @@ public sealed class RollsActorTests(PostgresFixture pg) : IAsyncLifetime
 
         payload.BonusUnknown.Should().BeTrue();
         payload.Dice.Should().Equal(10);
-    }
-
-    [Theory]
-    [InlineData(true, 2)]
-    [InlineData(false, 0)]
-    public async Task Dueling_choice_reaches_the_bonus(bool oneWeapon, int bonus)
-    {
-        var campaign = await CampaignAsync();
-        await using var fight = await FightHarness.StartAsync(
-            pg, campaign, random: new ScriptedRandom(4), weapons: WeaponsWith("Longsword"));
-        var sheet = PlainSheet();
-        sheet.Features.Add(new CharacterFeature { Name = "Dueling" });
-        sheet.Equipment.Add("Longsword");
-        var hero = await fight.HeroAsync("Mira", 10, 10, userId: Player, sheet: sheet);
-
-        var request = D20(hero, new RollPurpose(RollPurposeKind.WeaponDamage, "Longsword")) with { OneWeaponInHand = oneWeapon };
-        var entry = await RollAsPlayerAsync(fight, campaign, request);
-
-        var payload = PayloadOf(await EntryAsync(fight, campaign, entry));
-        payload.Bonus.Should().Be(bonus);
-        payload.BonusUnknown.Should().BeFalse();
     }
 
     private sealed class ThrowingDb : IDbContextFactory<AppDbContext>
@@ -298,49 +275,16 @@ public sealed class RollsActorTests(PostgresFixture pg) : IAsyncLifetime
 
     private static WeaponLookup WeaponsWith(string name) => new(new OneWeaponStore(name), new FusionCache(new FusionCacheOptions()));
 
-    [Fact]
-    public async Task A_free_roll_without_a_hero_names_the_player()
-    {
-        var campaign = await CampaignAsync();
-        await using var fight = await FightHarness.StartAsync(pg, campaign);
-        await using (var db = pg.NewContext())
-            await db.Database.ExecuteSqlAsync(
-                $"""INSERT INTO "Users" ("Id", "Username", "KeycloakSubject") VALUES ({Player}, 'mira-player', 'sub-mira')""",
-                TestContext.Current.CancellationToken);
-        const string username = "mira-player";
-
-        var entry = await RollAsPlayerAsync(fight, campaign);
-
-        PayloadOf(await EntryAsync(fight, campaign, entry)).Roller.Should().Be(username);
-    }
 
     [Fact]
-    public async Task A_player_purpose_that_is_not_a_real_skill_save_ability_or_weapon_is_invalid()
+    public async Task A_roll_needs_dice_a_short_text_and_a_real_purpose_for_who_rolls()
     {
-        (RollPurposeKind Kind, string? Name)[] rows =
+        (RollPurposeKind Kind, string? Name)[] invalid =
         [
             (RollPurposeKind.Skill, "Stealthiness"), (RollPurposeKind.Skill, null), (RollPurposeKind.Save, "Luck"),
             (RollPurposeKind.Ability, "Sanity"), (RollPurposeKind.WeaponAttack, " "), (RollPurposeKind.WeaponDamage, null),
         ];
-        var campaign = await CampaignAsync();
-        await using var fight = await FightHarness.StartAsync(pg, campaign);
-        var hero = await fight.HeroAsync("Mira", 10, 10, userId: Player);
-        using var user = fight.AsUser(Player);
-
-        using var _ = new AssertionScope();
-        foreach (var (kind, name) in rows)
-        {
-            var outcome = await fight.Rolls.RollAsync(campaign, Player, D20(hero, new RollPurpose(kind, name)));
-
-            outcome.Refusal.Should().Be(RollRefusal.Invalid, $"{kind} '{name}'");
-        }
-        (await RowCountAsync(fight, campaign)).Should().Be(0);
-    }
-
-    [Fact]
-    public async Task A_player_purpose_with_a_real_name_rolls()
-    {
-        (RollPurposeKind Kind, string? Name)[] rows =
+        (RollPurposeKind Kind, string? Name)[] valid =
         [
             (RollPurposeKind.Skill, "stealth"), (RollPurposeKind.Save, "Dexterity"), (RollPurposeKind.Ability, "Wisdom"),
             (RollPurposeKind.WeaponAttack, "Some odd blade"), (RollPurposeKind.Initiative, null),
@@ -348,10 +292,31 @@ public sealed class RollsActorTests(PostgresFixture pg) : IAsyncLifetime
         var campaign = await CampaignAsync();
         await using var fight = await FightHarness.StartAsync(pg, campaign);
         var hero = await fight.HeroAsync("Mira", 10, 10, userId: Player);
-        using var user = fight.AsUser(Player);
 
         using var _ = new AssertionScope();
-        foreach (var (kind, name) in rows)
+        using (fight.AsUser(Owner))
+        {
+            var none = await fight.Rolls.RollAsync(campaign, Owner, DmRoll() with { Counts = new Dictionary<int, int>() });
+            var tooLong = await fight.Rolls.RollAsync(campaign, Owner, DmRoll(new string('x', 101)));
+            none.Refusal.Should().Be(RollRefusal.Invalid);
+            tooLong.Refusal.Should().Be(RollRefusal.Invalid);
+        }
+
+        using var user = fight.AsUser(Player);
+        // Without a hero there is no skill roll, and a Player never rolls as the DM.
+        var skill = await fight.Rolls.RollAsync(campaign, Player, D20(null, new RollPurpose(RollPurposeKind.Skill, "Athletics")));
+        var asDm = await fight.Rolls.RollAsync(campaign, Player, DmRoll());
+        skill.Refusal.Should().Be(RollRefusal.Invalid);
+        asDm.Refusal.Should().Be(RollRefusal.Invalid);
+        foreach (var (kind, name) in invalid)
+        {
+            var outcome = await fight.Rolls.RollAsync(campaign, Player, D20(hero, new RollPurpose(kind, name)));
+
+            outcome.Refusal.Should().Be(RollRefusal.Invalid, $"{kind} '{name}'");
+        }
+        (await RowCountAsync(fight, campaign)).Should().Be(0);
+
+        foreach (var (kind, name) in valid)
         {
             var outcome = await fight.Rolls.RollAsync(campaign, Player, D20(hero, new RollPurpose(kind, name)));
 
@@ -360,54 +325,27 @@ public sealed class RollsActorTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_player_without_a_hero_cannot_roll_for_a_skill_and_cannot_roll_as_the_DM()
+    public async Task A_reroll_needs_the_DMs_allowance_on_a_players_roll_and_one_allowance_gives_one()
     {
         var campaign = await CampaignAsync();
-        await using var fight = await FightHarness.StartAsync(pg, campaign);
-        using var _ = fight.AsUser(Player);
-
-        var skill = await fight.Rolls.RollAsync(campaign, Player, D20(null, new RollPurpose(RollPurposeKind.Skill, "Athletics")));
-        var asDm = await fight.Rolls.RollAsync(campaign, Player, DmRoll());
-
-        skill.Refusal.Should().Be(RollRefusal.Invalid);
-        asDm.Refusal.Should().Be(RollRefusal.Invalid);
-    }
-
-    [Fact]
-    public async Task A_roll_of_no_dice_or_too_long_a_text_is_invalid()
-    {
-        var campaign = await CampaignAsync();
-        await using var fight = await FightHarness.StartAsync(pg, campaign);
-        using var _ = fight.AsUser(Owner);
-
-        var none = await fight.Rolls.RollAsync(campaign, Owner, DmRoll() with { Counts = new Dictionary<int, int>() });
-        var long_ = await fight.Rolls.RollAsync(campaign, Owner, DmRoll(new string('x', 101)));
-
-        none.Refusal.Should().Be(RollRefusal.Invalid);
-        long_.Refusal.Should().Be(RollRefusal.Invalid);
-        (await RowCountAsync(fight, campaign)).Should().Be(0);
-    }
-
-    [Fact]
-    public async Task Reroll_without_allowance_is_refused()
-    {
-        var campaign = await CampaignAsync();
-        await using var fight = await FightHarness.StartAsync(pg, campaign, random: new ScriptedRandom(5, 18));
+        await using var fight = await FightHarness.StartAsync(pg, campaign, random: new ScriptedRandom(5, 11, 18));
         var entry = await RollAsPlayerAsync(fight, campaign);
 
-        using var _ = fight.AsUser(Player);
-        var refusal = (await fight.Rolls.RerollAsync(campaign, Player, entry)).Refusal;
-
-        refusal.Should().Be(RollRefusal.NoReroll);
+        using (fight.AsUser(Player))
+        {
+            (await fight.Rolls.RerollAsync(campaign, Player, entry)).Refusal.Should().Be(RollRefusal.NoReroll);
+            (await fight.Rolls.AllowRerollAsync(campaign, Player, entry)).Should().Be(RollRefusal.NotAllowed, "only the DM allows");
+        }
         PayloadOf(await EntryAsync(fight, campaign, entry)).Total.Should().Be(5);
-    }
 
-    [Fact]
-    public async Task One_allowance_gives_one_reroll()
-    {
-        var campaign = await CampaignAsync();
-        await using var fight = await FightHarness.StartAsync(pg, campaign, random: new ScriptedRandom(5, 18, 11));
-        var entry = await RollAsPlayerAsync(fight, campaign);
+        long dmEntry;
+        using (fight.AsUser(Owner))
+            dmEntry = (await fight.Rolls.RollAsync(campaign, Owner, DmRoll())).EntryId!.Value;
+        (await AllowAsync(fight, campaign, dmEntry)).Should().Be(RollRefusal.NoReroll, "DM rolls cannot be rerolled");
+        using (fight.AsUser(Owner))
+            (await fight.Rolls.RerollAsync(campaign, Owner, dmEntry)).Refusal.Should().Be(RollRefusal.NotAllowed, "only a Player rerolls");
+
+        // One allowance gives one reroll.
         (await AllowAsync(fight, campaign, entry)).Should().Be(RollRefusal.None);
 
         RollOutcome[] outcomes;
@@ -466,69 +404,47 @@ public sealed class RollsActorTests(PostgresFixture pg) : IAsyncLifetime
         rolls!.RerollAllowedFor.Should().BeEmpty();
         (await AllowAsync(fight, campaign, first)).Should().Be(RollRefusal.NoReroll, "only the player's latest roll can be allowed");
         (await AllowAsync(fight, campaign, second)).Should().Be(RollRefusal.None);
-    }
 
-    [Fact]
-    public async Task DM_rolls_cannot_be_rerolled()
-    {
-        var campaign = await CampaignAsync();
-        await using var fight = await FightHarness.StartAsync(pg, campaign);
-        long entry;
-        using (fight.AsUser(Owner))
-            entry = (await fight.Rolls.RollAsync(campaign, Owner, DmRoll())).EntryId!.Value;
-
-        (await AllowAsync(fight, campaign, entry)).Should().Be(RollRefusal.NoReroll);
-        using var _ = fight.AsUser(Owner);
-        (await fight.Rolls.RerollAsync(campaign, Owner, entry)).Refusal.Should().Be(RollRefusal.NotAllowed, "only a Player rerolls");
-    }
-
-    [Fact]
-    public async Task Only_the_DM_allows_a_reroll()
-    {
-        var campaign = await CampaignAsync();
-        await using var fight = await FightHarness.StartAsync(pg, campaign);
-        var entry = await RollAsPlayerAsync(fight, campaign);
-
-        using var _ = fight.AsUser(Player);
-        (await fight.Rolls.AllowRerollAsync(campaign, Player, entry)).Should().Be(RollRefusal.NotAllowed);
-    }
-
-    [Fact]
-    public async Task Reroll_after_losing_the_player_role_is_refused()
-    {
-        var campaign = await CampaignAsync();
-        await using var fight = await FightHarness.StartAsync(pg, campaign, random: new ScriptedRandom(5, 18));
-        var entry = await RollAsPlayerAsync(fight, campaign);
-        await AllowAsync(fight, campaign, entry);
+        // A player who became DM and rolls loses the old allowance.
         await fight.ExecuteAsync(
-            $"UPDATE \"CampaignMembers\" SET \"Role\" = {(int)CampaignRole.Viewer} WHERE \"CampaignId\" = {campaign} AND \"UserId\" = {Player}");
+            $"UPDATE \"CampaignMembers\" SET \"Role\" = {(int)CampaignRole.CoDm} WHERE \"CampaignId\" = {campaign} AND \"UserId\" = {Player}");
+        (await fight.Rolls.RollAsync(campaign, Player, DmRoll())).Refusal.Should().Be(RollRefusal.None);
+        var after = await fight.Rolls.GetAsync(campaign, Player);
 
-        using var _ = fight.AsUser(Player);
-        var outcome = await fight.Rolls.RerollAsync(campaign, Player, entry);
-
-        outcome.Refusal.Should().Be(RollRefusal.NotAllowed);
-        PayloadOf(await EntryAsync(fight, campaign, entry)).Total.Should().Be(5);
+        after!.RerollAllowedFor.Should().BeEmpty();
+        after.AllowableIds.Should().BeEmpty();
     }
 
     [Fact]
-    public async Task Reroll_after_the_hero_left_the_campaign_is_refused()
+    public async Task Reroll_is_refused_for_a_deleted_entry_a_hero_that_left_or_a_lost_player_role()
     {
         var campaign = await CampaignAsync();
-        await using var fight = await FightHarness.StartAsync(pg, campaign, random: new ScriptedRandom(5, 18));
+        await using var fight = await FightHarness.StartAsync(pg, campaign, random: new ScriptedRandom(5, 5, 18));
+        var deleted = await RollAsPlayerAsync(fight, campaign);
+        await AllowAsync(fight, campaign, deleted);
+        var announced = fight.Announcer.Items.Count(i => i.Part == CampaignPart.Rolls);
+        await fight.ExecuteAsync($"DELETE FROM \"CampaignLogEntries\" WHERE \"Id\" = {deleted}");
+        using (fight.AsUser(Player))
+            (await fight.Rolls.RerollAsync(campaign, Player, deleted)).Refusal.Should().Be(RollRefusal.NoReroll);
+        fight.Announcer.Items.Count(i => i.Part == CampaignPart.Rolls).Should().Be(announced, "without a trace");
         var hero = await fight.HeroAsync("Aria", 10, 10);
         var entry = await RollAsPlayerAsync(fight, campaign, D20(hero));
         await AllowAsync(fight, campaign, entry);
         await fight.ExecuteAsync($"DELETE FROM \"Heroes\" WHERE \"Id\" = {hero}");
 
-        using var _ = fight.AsUser(Player);
-        var outcome = await fight.Rolls.RerollAsync(campaign, Player, entry);
+        using (fight.AsUser(Player))
+            (await fight.Rolls.RerollAsync(campaign, Player, entry)).Refusal.Should().Be(RollRefusal.NotYourHero);
 
-        outcome.Refusal.Should().Be(RollRefusal.NotYourHero);
+        await fight.ExecuteAsync(
+            $"UPDATE \"CampaignMembers\" SET \"Role\" = {(int)CampaignRole.Viewer} WHERE \"CampaignId\" = {campaign} AND \"UserId\" = {Player}");
+
+        using (fight.AsUser(Player))
+            (await fight.Rolls.RerollAsync(campaign, Player, entry)).Refusal.Should().Be(RollRefusal.NotAllowed);
         PayloadOf(await EntryAsync(fight, campaign, entry)).Total.Should().Be(5);
     }
 
     [Fact]
-    public async Task Reroll_after_restart_is_refused()
+    public async Task A_restart_forgets_the_allowance_and_only_the_latest_tracked_roll_can_be_allowed()
     {
         var campaign = await CampaignAsync();
         long entry;
@@ -540,34 +456,22 @@ public sealed class RollsActorTests(PostgresFixture pg) : IAsyncLifetime
         }
 
         await using var fight = await FightHarness.StartAsync(pg, campaign, random: new ScriptedRandom(18));
-        using var _ = fight.AsUser(Player);
-        var outcome = await fight.Rolls.RerollAsync(campaign, Player, entry);
-
-        outcome.Refusal.Should().Be(RollRefusal.NoReroll);
-        (await fight.Rolls.GetAsync(campaign, Player))!.RerollAllowedFor.Should().BeEmpty();
-        PayloadOf(await EntryAsync(fight, campaign, entry)).Total.Should().Be(5);
-    }
-
-    [Fact]
-    public async Task Only_the_latest_player_rolls_the_actor_still_tracks_can_be_allowed()
-    {
-        var campaign = await CampaignAsync();
-        long old;
-        await using (var before = await FightHarness.StartAsync(pg, campaign))
-        {
-            old = await RollAsPlayerAsync(before, campaign);
-            await before.StopAsync();
-        }
-
-        await using var fight = await FightHarness.StartAsync(pg, campaign);
         using (fight.AsUser(Player))
-            (await fight.Rolls.GetAsync(campaign, Player))!.AllowableIds.Should().BeEmpty("a restart forgot the roll");
+        {
+            var outcome = await fight.Rolls.RerollAsync(campaign, Player, entry);
+            outcome.Refusal.Should().Be(RollRefusal.NoReroll);
+            var after = (await fight.Rolls.GetAsync(campaign, Player))!;
+            after.RerollAllowedFor.Should().BeEmpty();
+            after.AllowableIds.Should().BeEmpty("a restart forgot the roll");
+        }
+        PayloadOf(await EntryAsync(fight, campaign, entry)).Total.Should().Be(5);
+
         var first = await RollAsPlayerAsync(fight, campaign);
         var second = await RollAsPlayerAsync(fight, campaign);
 
         using var _ = fight.AsUser(Owner);
         (await fight.Rolls.GetAsync(campaign, Owner))!.AllowableIds.Should().BeEquivalentTo(new[] { second });
-        old.Should().NotBe(first);
+        entry.Should().NotBe(first);
     }
 
     [Fact]
@@ -597,57 +501,6 @@ public sealed class RollsActorTests(PostgresFixture pg) : IAsyncLifetime
         PayloadOf(await EntryAsync(fight, campaign, entry)).Total.Should().Be(5);
     }
 
-    [Fact]
-    public async Task Reroll_of_an_entry_the_DM_deleted_is_refused_without_a_trace()
-    {
-        var campaign = await CampaignAsync();
-        await using var fight = await FightHarness.StartAsync(pg, campaign, random: new ScriptedRandom(5, 18));
-        var entry = await RollAsPlayerAsync(fight, campaign);
-        await AllowAsync(fight, campaign, entry);
-        var announced = fight.Announcer.Items.Count(i => i.Part == CampaignPart.Rolls);
-        await fight.ExecuteAsync($"DELETE FROM \"CampaignLogEntries\" WHERE \"Id\" = {entry}");
-
-        using var _ = fight.AsUser(Player);
-        var outcome = await fight.Rolls.RerollAsync(campaign, Player, entry);
-
-        outcome.Refusal.Should().Be(RollRefusal.NoReroll);
-        fight.Announcer.Items.Count(i => i.Part == CampaignPart.Rolls).Should().Be(announced);
-    }
-
-    [Fact]
-    public async Task A_player_who_became_DM_and_rolls_loses_the_old_allowance()
-    {
-        var campaign = await CampaignAsync();
-        await using var fight = await FightHarness.StartAsync(pg, campaign);
-        var entry = await RollAsPlayerAsync(fight, campaign);
-        await AllowAsync(fight, campaign, entry);
-        await fight.ExecuteAsync(
-            $"UPDATE \"CampaignMembers\" SET \"Role\" = {(int)CampaignRole.CoDm} WHERE \"CampaignId\" = {campaign} AND \"UserId\" = {Player}");
-
-        using var _ = fight.AsUser(Player);
-        (await fight.Rolls.RollAsync(campaign, Player, DmRoll())).Refusal.Should().Be(RollRefusal.None);
-        var rolls = await fight.Rolls.GetAsync(campaign, Player);
-
-        rolls!.RerollAllowedFor.Should().BeEmpty();
-        rolls.AllowableIds.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task A_roll_announces_after_commit()
-    {
-        var campaign = await CampaignAsync();
-        await using var fight = await FightHarness.StartAsync(pg, campaign);
-        fight.Announcer.AtAnnounce = () => fight.ScalarNow(
-            $"SELECT count(*) FROM \"CampaignLogEntries\" WHERE \"CampaignId\" = {campaign}");
-
-        var entry = await RollAsPlayerAsync(fight, campaign);
-
-        var rolls = fight.Announcer.Items.Where(i => i.Part == CampaignPart.Rolls).ToList();
-        rolls.Should().ContainSingle();
-        rolls[0].CampaignId.Should().Be(campaign);
-        rolls[0].Seen.Should().Be(1, "the entry was already saved when the page was told");
-        entry.Should().BeGreaterThan(0);
-    }
 
     [Fact]
     public async Task Expired_roll_is_dropped()
@@ -666,17 +519,28 @@ public sealed class RollsActorTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Rolls_do_not_touch_a_running_fight_and_no_faces_are_logged()
+    public async Task A_free_roll_names_the_player_announces_after_commit_leaves_the_fight_and_logs_no_faces()
     {
         var campaign = await CampaignAsync();
         await using var fight = await FightHarness.StartAsync(pg, campaign, random: new ScriptedRandom(17));
+        await using (var db = pg.NewContext())
+            await db.Database.ExecuteSqlAsync(
+                $"""INSERT INTO "Users" ("Id", "Username", "KeycloakSubject") VALUES ({Player}, 'mira-player', 'sub-mira')""",
+                TestContext.Current.CancellationToken);
         await fight.StartFightAsync();
         var before = await fight.FightAsync();
+        fight.Announcer.Clear();
+        fight.Announcer.AtAnnounce = () => fight.ScalarNow(
+            $"SELECT count(*) FROM \"CampaignLogEntries\" WHERE \"CampaignId\" = {campaign}");
 
         var entry = await RollAsPlayerAsync(fight, campaign);
 
+        var rolls = fight.Announcer.Items.Where(i => i.Part == CampaignPart.Rolls).ToList();
+        rolls.Should().ContainSingle();
+        rolls[0].CampaignId.Should().Be(campaign);
+        rolls[0].Seen.Should().Be(1, "the entry was already saved when the page was told");
+        PayloadOf(await EntryAsync(fight, campaign, entry)).Roller.Should().Be("mira-player");
         (await fight.FightAsync()).Round.Should().Be(before.Round);
-        entry.Should().BeGreaterThan(0);
         fight.Logs.Items.Select(i => i.Message).Should().NotContain(m => m.Contains("Free roll") || m.Contains("17"));
     }
 
@@ -684,10 +548,10 @@ public sealed class RollsActorTests(PostgresFixture pg) : IAsyncLifetime
         D20(hero, new RollPurpose(kind, name)) with { Buffs = new HashSet<RollBuff>(buffs) };
 
     [Fact]
-    public async Task Bless_on_a_save_rolls_one_d4_and_a_reroll_rerolls_it()
+    public async Task A_buff_adds_a_d4_that_a_reroll_rerolls_and_nothing_where_it_does_not_apply()
     {
         var campaign = await CampaignAsync();
-        await using var fight = await FightHarness.StartAsync(pg, campaign, random: new ScriptedRandom(10, 3, 12, 4));
+        await using var fight = await FightHarness.StartAsync(pg, campaign, random: new ScriptedRandom(10, 3, 12, 4, 10, 11, 14, 3));
         var hero = await fight.HeroAsync("Mira", 10, 10, userId: Player, sheet: PlainSheet());
 
         var entry = await RollAsPlayerAsync(fight, campaign, Buffed(hero, RollPurposeKind.Save, "Wisdom", RollBuff.Bless));
@@ -703,14 +567,8 @@ public sealed class RollsActorTests(PostgresFixture pg) : IAsyncLifetime
         again.Buffs.Should().Equal(new BuffDieLog(RollBuff.Bless, 4));
         again.Total.Should().Be(12 + 4 + again.Bonus!.Value);
         again.Rerolled.Should().BeTrue();
-    }
 
-    [Fact]
-    public async Task A_buff_that_does_not_apply_or_is_a_free_roll_adds_nothing()
-    {
-        var campaign = await CampaignAsync();
-        await using var fight = await FightHarness.StartAsync(pg, campaign, random: new ScriptedRandom(10, 11));
-        var hero = await fight.HeroAsync("Mira", 10, 10, userId: Player, sheet: PlainSheet());
+        // A buff that does not apply, a free roll and the DM get nothing added.
 
         var save = await RollAsPlayerAsync(fight, campaign, Buffed(hero, RollPurposeKind.Save, "Wisdom", RollBuff.Hex, RollBuff.HuntersMark));
         var free = await RollAsPlayerAsync(fight, campaign, D20(hero) with { Buffs = new HashSet<RollBuff> { RollBuff.Bless } });
@@ -718,17 +576,9 @@ public sealed class RollsActorTests(PostgresFixture pg) : IAsyncLifetime
         PayloadOf(await EntryAsync(fight, campaign, save)).Buffs.Should().BeNullOrEmpty();
         PayloadOf(await EntryAsync(fight, campaign, free)).Buffs.Should().BeNullOrEmpty();
         PayloadOf(await EntryAsync(fight, campaign, free)).Dice.Should().Equal(11);
-    }
 
-    [Fact]
-    public async Task The_DM_gets_no_buffs()
-    {
-        var campaign = await CampaignAsync();
-        await using var fight = await FightHarness.StartAsync(pg, campaign, random: new ScriptedRandom(14, 3));
         using var _ = fight.AsUser(Owner);
-
         var outcome = await fight.Rolls.RollAsync(campaign, Owner, DmRoll() with { Buffs = new HashSet<RollBuff> { RollBuff.Bless } });
-
         var payload = PayloadOf(await EntryAsync(fight, campaign, outcome.EntryId!.Value));
         payload.Buffs.Should().BeNullOrEmpty();
         payload.Total.Should().Be(14);

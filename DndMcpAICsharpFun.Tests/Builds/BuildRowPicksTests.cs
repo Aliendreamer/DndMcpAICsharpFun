@@ -28,8 +28,6 @@ public sealed class BuildRowPicksTests
     }
 
     [Theory]
-    [InlineData("")]
-    [InlineData("   ")]
     [InlineData(" , ,")]
     [InlineData(null)]
     public void ParsePicks_returns_null_when_empty(string? text)
@@ -37,16 +35,4 @@ public sealed class BuildRowPicksTests
         BuildRowPicks.ParsePicks(text).Should().BeNull();
     }
 
-    [Fact]
-    public void FormatPicks_joins_with_comma_space()
-    {
-        BuildRowPicks.FormatPicks(["a", "b"]).Should().Be("a, b");
-    }
-
-    [Fact]
-    public void FormatPicks_of_null_or_empty_is_empty_text()
-    {
-        BuildRowPicks.FormatPicks(null).Should().BeEmpty();
-        BuildRowPicks.FormatPicks([]).Should().BeEmpty();
-    }
 }

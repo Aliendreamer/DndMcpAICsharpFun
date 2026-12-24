@@ -89,37 +89,6 @@ public sealed class EncounterGeneratorTests
     }
 
     [Fact]
-    public async Task BuildAsync_forwards_theme_and_explicit_cr_bounds_to_the_source()
-    {
-        var source = new FakeMonsterSource(FiveCr3Monsters());
-        var generator = new EncounterGenerator(source, new EncounterAssessor());
-
-        await generator.BuildAsync(
-            Party4L5, Difficulty.Trivial, DndVersion.Edition2014, theme: "Undead", crLte: 6.0, crGte: 2.0, CancellationToken.None);
-
-        source.CapturedTheme.Should().Be("Undead");
-        source.CapturedCrGte.Should().Be(2.0);
-        source.CapturedCrLte.Should().Be(6.0);
-        source.CapturedEdition.Should().Be(DndVersion.Edition2014);
-        source.CapturedSrdOnly.Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task BuildAsync_derives_a_sensible_default_cr_band_when_none_supplied()
-    {
-        var source = new FakeMonsterSource(FiveCr3Monsters());
-        var generator = new EncounterGenerator(source, new EncounterAssessor());
-
-        await generator.BuildAsync(
-            Party4L5, Difficulty.Trivial, DndVersion.Edition2014, theme: null, crLte: null, crGte: null, CancellationToken.None);
-
-        source.CapturedCrGte.Should().NotBeNull();
-        source.CapturedCrLte.Should().NotBeNull();
-        source.CapturedCrGte!.Value.Should().BeGreaterThanOrEqualTo(0);
-        source.CapturedCrGte!.Value.Should().BeLessThan(source.CapturedCrLte!.Value);
-    }
-
-    [Fact]
     public async Task BuildAsync_falls_back_to_the_closest_set_when_candidates_are_sparse()
     {
         // Only a CR1/8 (25 XP) monster is available and Hard is unreachable for a 4×L5 party even at
@@ -188,25 +157,6 @@ public sealed class EncounterGeneratorTests
         result.Assessment.Difficulty.Should().Be(Difficulty.Easy);
         result.FullyMatched.Should().BeTrue();
         result.Assessment.Monsters.Should().ContainSingle(m => m.Id == "mm.monster.anchor");
-    }
-
-    [Fact]
-    public async Task BuildAsync_stacks_a_uniform_swarm_when_no_candidate_is_cheaper_than_the_anchor()
-    {
-        // Only one CR (all candidates same XP): there is no strictly-cheaper minion tier, so the fill
-        // must re-select the anchor tier itself rather than dead-ending at a solo anchor.
-        var source = new FakeMonsterSource(FiveCr3Monsters()); // all CR3 = 700 XP
-        var assessor = new EncounterAssessor();
-        var generator = new EncounterGenerator(source, assessor);
-
-        var result = await generator.BuildAsync(
-            Party4L5, Difficulty.Hard, DndVersion.Edition2014, theme: null, crLte: null, crGte: null, CancellationToken.None);
-
-        result.Assessment.Monsters.Count.Should().BeGreaterThan(1); // stacked, not a solo anchor
-        result.Assessment.Difficulty.Should().Be(Difficulty.Hard);
-        assessor.Assess(Party4L5, result.Assessment.Monsters, DndVersion.Edition2014)
-            .Difficulty.Should().Be(Difficulty.Hard);
-        result.Assessment.Monsters.Select(m => m.Id).Distinct().Should().ContainSingle(); // true repetition of one monster, not distinct picks
     }
 
     [Fact]
@@ -319,19 +269,5 @@ public sealed class EncounterGeneratorTests
             Party4L5, Difficulty.Medium, DndVersion.Edition2014, theme: null, crLte: 2.0, crGte: 10.0, CancellationToken.None);
 
         await act.Should().ThrowAsync<ArgumentException>();
-    }
-
-    [Fact]
-    public async Task Theme_with_no_candidates_returns_note()
-    {
-        var generator = new EncounterGenerator(new FakeMonsterSource([]), new EncounterAssessor());
-
-        var result = await generator.BuildAsync(
-            Party4L5, Difficulty.Hard, DndVersion.Edition2014, theme: " goblin ", crLte: null, crGte: null,
-            TestContext.Current.CancellationToken);
-
-        result.Assessment.Monsters.Should().BeEmpty();
-        result.FullyMatched.Should().BeFalse();
-        result.Note.Should().Be("No monsters match \"goblin\" at this level.");
     }
 }

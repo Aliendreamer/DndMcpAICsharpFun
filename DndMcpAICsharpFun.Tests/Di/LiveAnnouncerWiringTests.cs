@@ -60,7 +60,13 @@ public sealed class LiveAnnouncerWiringTests
     }
 
     [Fact]
-    public void TheApp_GivesEveryWriterTheRealAnnouncer()
+    public void TheApp_WiresEveryWriterToTheRealAnnouncerAndTheAdminToItsCampaignLookup()
+    {
+        TheApp_GivesEveryWriterTheRealAnnouncer();
+        TheApp_GivesUserAdministrationItsCampaignLookup();
+    }
+
+    private static void TheApp_GivesEveryWriterTheRealAnnouncer()
     {
         using var root = Build();
         using var scope = root.CreateScope();
@@ -78,8 +84,7 @@ public sealed class LiveAnnouncerWiringTests
         }
     }
 
-    [Fact]
-    public void TheApp_GivesUserAdministrationItsCampaignLookup()
+    private static void TheApp_GivesUserAdministrationItsCampaignLookup()
     {
         using var root = Build();
         using var scope = root.CreateScope();

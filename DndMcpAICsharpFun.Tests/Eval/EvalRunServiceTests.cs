@@ -58,8 +58,35 @@ public sealed class EvalRunServiceTests(PostgresFixture pg) : IAsyncLifetime
         return await db.EvalRuns.AsNoTracking().ToListAsync(Ct);
     }
 
+    private async Task EachOnItsOwnAsync(params Func<EvalRunServiceTests, Task>[] parts)
+    {
+        foreach (var part in parts)
+        {
+            var fresh = new EvalRunServiceTests(pg);
+            await fresh.InitializeAsync();
+            await part(fresh);
+            await fresh.DisposeAsync();
+        }
+    }
+
     [Fact]
-    public async Task Inactive_acting_user_is_refused_and_creates_no_row()
+    public Task A_start_that_is_refused_or_fails_leaves_no_running_row() => EachOnItsOwnAsync(
+        t => t.Inactive_acting_user_is_refused_and_creates_no_row(),
+        t => t.Missing_cases_file_is_refused_naming_the_path(),
+        t => t.Malformed_cases_file_is_refused_with_a_readable_message_and_creates_no_row(),
+        t => t.Second_start_is_refused_while_a_run_is_active_and_creates_no_second_row(),
+        t => t.Failure_after_the_row_is_created_marks_that_row_Failed_and_releases_the_gate());
+
+    [Fact]
+    public Task A_run_is_started_followed_and_cancelled_by_an_active_user() => EachOnItsOwnAsync(
+        t => t.Start_creates_a_Running_row_queues_a_request_and_exposes_progress(),
+        t => t.Cancel_cancels_the_request_token(),
+        t => t.Cancel_by_an_inactive_user_does_nothing(),
+        t => t.Cancel_with_nothing_running_reports_nothing_running(),
+        t => { t.Preview_estimates_cases_times_18_seconds(); return Task.CompletedTask; },
+        t => t.Changed_fires_on_start_progress_and_completion_and_a_throwing_subscriber_is_ignored());
+
+    private async Task Inactive_acting_user_is_refused_and_creates_no_row()
     {
         WriteCases("reference.json", 2);
         _status.Inactive.Add(5);
@@ -72,8 +99,7 @@ public sealed class EvalRunServiceTests(PostgresFixture pg) : IAsyncLifetime
         _svc.IsRunning.Should().BeFalse();
     }
 
-    [Fact]
-    public async Task Missing_cases_file_is_refused_naming_the_path()
+    private async Task Missing_cases_file_is_refused_naming_the_path()
     {
         var r = await _svc.StartAsync(EvalSet.Reference, 1, Ct);
 
@@ -82,8 +108,7 @@ public sealed class EvalRunServiceTests(PostgresFixture pg) : IAsyncLifetime
         (await Rows()).Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task Start_creates_a_Running_row_queues_a_request_and_exposes_progress()
+    private async Task Start_creates_a_Running_row_queues_a_request_and_exposes_progress()
     {
         WriteCases("reference.json", 3);
 
@@ -105,8 +130,7 @@ public sealed class EvalRunServiceTests(PostgresFixture pg) : IAsyncLifetime
         req.Set.Should().Be(EvalSet.Reference);
     }
 
-    [Fact]
-    public async Task Second_start_is_refused_while_a_run_is_active_and_creates_no_second_row()
+    private async Task Second_start_is_refused_while_a_run_is_active_and_creates_no_second_row()
     {
         WriteCases("reference.json", 1);
         WriteCases("crosscheck.json", 1);
@@ -119,8 +143,7 @@ public sealed class EvalRunServiceTests(PostgresFixture pg) : IAsyncLifetime
         (await Rows()).Should().HaveCount(1);
     }
 
-    [Fact]
-    public async Task Cancel_cancels_the_request_token()
+    private async Task Cancel_cancels_the_request_token()
     {
         WriteCases("reference.json", 1);
         await _svc.StartAsync(EvalSet.Reference, 1, Ct);
@@ -132,8 +155,7 @@ public sealed class EvalRunServiceTests(PostgresFixture pg) : IAsyncLifetime
         req!.Token.IsCancellationRequested.Should().BeTrue();
     }
 
-    [Fact]
-    public async Task Cancel_by_an_inactive_user_does_nothing()
+    private async Task Cancel_by_an_inactive_user_does_nothing()
     {
         WriteCases("reference.json", 1);
         await _svc.StartAsync(EvalSet.Reference, 1, Ct);
@@ -147,14 +169,12 @@ public sealed class EvalRunServiceTests(PostgresFixture pg) : IAsyncLifetime
         (await _svc.CancelAsync(1)).Should().Be(EvalCancelResult.Cancelled);
     }
 
-    [Fact]
-    public async Task Cancel_with_nothing_running_reports_nothing_running()
+    private async Task Cancel_with_nothing_running_reports_nothing_running()
     {
         (await _svc.CancelAsync(1)).Should().Be(EvalCancelResult.NothingRunning);
     }
 
-    [Fact]
-    public void Preview_estimates_cases_times_18_seconds()
+    private void Preview_estimates_cases_times_18_seconds()
     {
         WriteCases("reference.json", 4);
 
@@ -166,8 +186,7 @@ public sealed class EvalRunServiceTests(PostgresFixture pg) : IAsyncLifetime
         _svc.Preview(EvalSet.Crosscheck).Error.Should().Be($"cases file not found: {Path.Combine(_dir, "crosscheck.json")}");
     }
 
-    [Fact]
-    public async Task Changed_fires_on_start_progress_and_completion_and_a_throwing_subscriber_is_ignored()
+    private async Task Changed_fires_on_start_progress_and_completion_and_a_throwing_subscriber_is_ignored()
     {
         WriteCases("reference.json", 2);
         var fired = 0;
@@ -191,8 +210,7 @@ public sealed class EvalRunServiceTests(PostgresFixture pg) : IAsyncLifetime
         (await _svc.StartAsync(EvalSet.Reference, 1, Ct)).Started.Should().BeTrue();
     }
 
-    [Fact]
-    public async Task Failure_after_the_row_is_created_marks_that_row_Failed_and_releases_the_gate()
+    private async Task Failure_after_the_row_is_created_marks_that_row_Failed_and_releases_the_gate()
     {
         WriteCases("reference.json", 1);
         var first = await _svc.StartAsync(EvalSet.Reference, 1, Ct);
@@ -212,8 +230,7 @@ public sealed class EvalRunServiceTests(PostgresFixture pg) : IAsyncLifetime
         _svc.Current.Should().BeNull();
     }
 
-    [Fact]
-    public async Task Malformed_cases_file_is_refused_with_a_readable_message_and_creates_no_row()
+    private async Task Malformed_cases_file_is_refused_with_a_readable_message_and_creates_no_row()
     {
         File.WriteAllText(Path.Combine(_dir, "reference.json"), "[{\"id\":\"a\"");
 

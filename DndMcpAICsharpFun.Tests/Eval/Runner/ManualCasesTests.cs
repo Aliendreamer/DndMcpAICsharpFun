@@ -14,13 +14,30 @@ public class ManualCasesTests
     }
 
     [Fact]
-    public void Load_MissingFile_ReturnsEmpty()
+    public void A_case_file_is_loaded_or_refused_naming_the_case_and_the_field()
+    {
+        Load_MissingFile_ReturnsEmpty();
+        Load_ForcesManualTag();
+        Load_MissingPrompt_ThrowsWithId();
+        Load_EmptyAnswerFacts_Throws();
+        Load_BadToolDataFacts_Throws();
+        Load_MissingExpectedTools_Throws();
+        Load_MalformedJson_Throws();
+    }
+
+    [Fact]
+    public void The_shipped_case_files_load_and_reference_and_crosscheck_are_comparable()
+    {
+        ShippedManualFile_LoadsAllCategories();
+        Reference_and_crosscheck_sets_are_alike_and_share_no_question();
+    }
+
+    private static void Load_MissingFile_ReturnsEmpty()
     {
         ManualCases.Load(Path.Combine(Path.GetTempPath(), $"nope-{Guid.NewGuid():N}.json")).Should().BeEmpty();
     }
 
-    [Fact]
-    public void Load_ForcesManualTag()
+    private static void Load_ForcesManualTag()
     {
         var path = WriteTemp("""
             [{"id":"m.1","category":"x","tag":"generated","prompt":"p","expectedTools":["get_entity"],
@@ -37,8 +54,7 @@ public class ManualCasesTests
         finally { File.Delete(path); }
     }
 
-    [Fact]
-    public void Load_MissingPrompt_ThrowsWithId()
+    private static void Load_MissingPrompt_ThrowsWithId()
     {
         var path = WriteTemp("""
             [{"id":"m.bad","category":"x","expectedTools":["get_entity"],"answerFacts":[{"variants":["d6"]}]}]
@@ -51,8 +67,7 @@ public class ManualCasesTests
         finally { File.Delete(path); }
     }
 
-    [Fact]
-    public void ShippedManualFile_LoadsAllCategories()
+    private static void ShippedManualFile_LoadsAllCategories()
     {
         var cases = ManualCases.Load(TestPaths.RepoFile("Tools/ModelEval/cases/manual.json"));
         cases.Select(c => c.Id).Should().OnlyHaveUniqueItems();
@@ -63,8 +78,7 @@ public class ManualCasesTests
         counts["not-found"].Should().Be(2);
     }
 
-    [Fact]
-    public void Reference_and_crosscheck_sets_are_alike_and_share_no_question()
+    private static void Reference_and_crosscheck_sets_are_alike_and_share_no_question()
     {
         var reference = ManualCases.Load(TestPaths.RepoFile("Tools/ModelEval/cases/reference.json"));
         var crosscheck = ManualCases.Load(TestPaths.RepoFile("Tools/ModelEval/cases/crosscheck.json"));
@@ -91,20 +105,16 @@ public class ManualCasesTests
         finally { File.Delete(path); }
     }
 
-    [Fact]
-    public void Load_EmptyAnswerFacts_Throws() =>
+    private static void Load_EmptyAnswerFacts_Throws() =>
         AssertThrows("""[{"id":"m.e","prompt":"p","expectedTools":["t"],"answerFacts":[]}]""", "*m.e*answerFacts*");
 
-    [Fact]
-    public void Load_BadToolDataFacts_Throws() =>
+    private static void Load_BadToolDataFacts_Throws() =>
         AssertThrows("""[{"id":"m.t","prompt":"p","expectedTools":["t"],"toolDataFacts":[{"variants":[]}],"answerFacts":[{"variants":["a"]}]}]""", "*m.t*toolDataFacts*");
 
-    [Fact]
-    public void Load_MissingExpectedTools_Throws() =>
+    private static void Load_MissingExpectedTools_Throws() =>
         AssertThrows("""[{"id":"m.x","prompt":"p","answerFacts":[{"variants":["a"]}]}]""", "*m.x*expectedTools*");
 
-    [Fact]
-    public void Load_MalformedJson_Throws()
+    private static void Load_MalformedJson_Throws()
     {
         var path = WriteTemp("[{ not json");
         try

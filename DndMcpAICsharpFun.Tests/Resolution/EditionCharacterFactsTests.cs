@@ -49,104 +49,74 @@ public sealed class EditionCharacterFactsTests(PostgresFixture pg) : IAsyncLifet
         new() { Classes = [new ClassLevel { Class = "Wizard", Level = level }] };
 
     [Fact]
-    public async Task ClassFeatures_2024_reads_phb24_table_not_ambiguous()
+    public async Task Each_edition_reads_its_own_class_and_slot_tables()
     {
+        var ct = TestContext.Current.CancellationToken;
         using var _ = pg.Session.RunAsUser(1);
-        await SeedBookTablesAsync("PHB", "Edition2014", "phb14.table.wizard");
-        await SeedBookTablesAsync("XPHB", "Edition2024", "phb24.table.wizard");
-        var (id, svc) = await HeroAsync(DndVersion.Edition2024, Wizard(5));
 
-        var fact = await svc.ResolveForUserAsync(id, 1, "class features", TestContext.Current.CancellationToken);
+        // Only 2014 tables so far: a 2024 hero finds nothing, it never borrows them.
+        await SeedBookTablesAsync("PHB", "Edition2014", "phb14.table.wizard", "phb14.table.life-domain-spells");
+        var (early, earlySvc) = await HeroAsync(DndVersion.Edition2024, Wizard(5));
+        var missing = await earlySvc.ResolveForUserAsync(early, 1, "class features", ct);
+        missing.Confidence.Should().Be("needsReview");
+        missing.Components.Should().ContainSingle(c => c.Value.Contains("not found"));
 
-        fact.Confidence.Should().Be("ok");
-        fact.Value.Should().NotContain("ambiguous");
-        fact.Components.Should().ContainSingle(c => c.Label == "Wizard");
-        fact.Components[0].Provenance!.BlockId.Should().StartWith("phb24.");
-    }
+        var (cleric, clericSvc) = await HeroAsync(DndVersion.Edition2024,
+            new CharacterSheet { Classes = [new ClassLevel { Class = "Cleric", Level = 5, Subclass = "Life Domain" }] });
+        var domain = await clericSvc.ResolveForUserAsync(cleric, 1, "subclass spells", ct);
+        domain.Confidence.Should().Be("needsReview");
+        domain.Components.Should().ContainSingle(c => c.Value.Contains("not found"));
 
-    [Fact]
-    public async Task ClassFeatures_2014_still_reads_phb14_table_when_phb24_present()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        await SeedBookTablesAsync("PHB", "Edition2014", "phb14.table.wizard");
-        await SeedBookTablesAsync("XPHB", "Edition2024", "phb24.table.wizard");
-        var (id, svc) = await HeroAsync(DndVersion.Edition2014, Wizard(5));
+        await SeedBookTablesAsync("XPHB", "Edition2024", "phb24.table.wizard", "phb24.table.bard");
 
-        var fact = await svc.ResolveForUserAsync(id, 1, "class features", TestContext.Current.CancellationToken);
+        var (modern, modernSvc) = await HeroAsync(DndVersion.Edition2024,
+            new CharacterSheet { Classes = [new ClassLevel { Class = "Wizard", Level = 5 }], Intelligence = 16 });
+        var features = await modernSvc.ResolveForUserAsync(modern, 1, "class features", ct);
+        features.Confidence.Should().Be("ok");
+        features.Value.Should().NotContain("ambiguous");
+        features.Components.Should().ContainSingle(c => c.Label == "Wizard");
+        features.Components[0].Provenance!.BlockId.Should().StartWith("phb24.");
 
-        fact.Confidence.Should().Be("ok");
-        fact.Value.Should().NotContain("ambiguous");
-        fact.Components[0].Provenance!.BlockId.Should().StartWith("phb14.");
-    }
-
-    [Fact]
-    public async Task ClassFeatures_2024_without_phb24_table_is_not_found_even_if_2014_exists()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        await SeedBookTablesAsync("PHB", "Edition2014", "phb14.table.wizard");
-        var (id, svc) = await HeroAsync(DndVersion.Edition2024, Wizard(5));
-
-        var fact = await svc.ResolveForUserAsync(id, 1, "class features", TestContext.Current.CancellationToken);
-
-        fact.Confidence.Should().Be("needsReview");
-        fact.Components.Should().ContainSingle(c => c.Value.Contains("not found"));
-    }
-
-    [Fact]
-    public async Task SpellSlots_2024_reads_the_2024_table()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        await new MulticlassSlotTableSeeder(new TestDb(pg)).SeedAsync(TestContext.Current.CancellationToken);
-        // 2024 Paladin L2 has slots (Spellcasting from L1); 2014 Paladin L1 has none -> proves the 2024 half-caster table.
-        var sheet = new CharacterSheet { Classes = [new ClassLevel { Class = "Paladin", Level = 2 }] };
-        var (id, svc) = await HeroAsync(DndVersion.Edition2024, sheet);
-
-        var fact = await svc.ResolveForUserAsync(id, 1, "spell slots", TestContext.Current.CancellationToken);
-
-        fact.Confidence.Should().Be("ok");
-        fact.Components.Should().ContainSingle(c => c.Label == "level 1 slots" && c.Value == "2");
-        fact.Components[0].Provenance!.BlockId.Should().Be("phb24.block.multiclassing");
-    }
-
-    // Source: 5etools XPHB class tables (projected as phb24.table.*): columns "Cantrips" / "Prepared Spells".
-    [Fact]
-    public async Task SpellCount_2024_reads_cantrips_and_prepared_spells_from_the_phb24_row()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        await SeedBookTablesAsync("XPHB", "Edition2024", "phb24.table.wizard");
-        var sheet = new CharacterSheet
-        {
-            Classes = [new ClassLevel { Class = "Wizard", Level = 5 }],
-            Intelligence = 16,
-        };
-        var (id, svc) = await HeroAsync(DndVersion.Edition2024, sheet);
-
-        var fact = await svc.ResolveForUserAsync(id, 1, "spell count", TestContext.Current.CancellationToken);
-
+        // Source: 5etools XPHB class tables (projected as phb24.table.*): columns "Cantrips" / "Prepared Spells".
         // 2024 Wizard L5: 4 cantrips, 9 prepared spells (table row), not the 2014 mod+level formula.
-        fact.Value.Should().Contain("9 prepared").And.Contain("4 cantrips");
-        fact.Components.Should().ContainSingle(c => c.Label == "Wizard" && c.Provenance != null);
-    }
+        var count = await modernSvc.ResolveForUserAsync(modern, 1, "spell count", ct);
+        count.Value.Should().Contain("9 prepared").And.Contain("4 cantrips");
+        count.Components.Should().ContainSingle(c => c.Label == "Wizard" && c.Provenance != null);
 
-    [Fact]
-    public async Task ClassResources_2024_do_not_list_cantrips_or_prepared_spells()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        await SeedBookTablesAsync("XPHB", "Edition2024", "phb24.table.bard");
-        var sheet = new CharacterSheet { Classes = [new ClassLevel { Class = "Bard", Level = 5 }] };
-        var (id, svc) = await HeroAsync(DndVersion.Edition2024, sheet);
+        var (old, oldSvc) = await HeroAsync(DndVersion.Edition2014, Wizard(5));
+        var classic = await oldSvc.ResolveForUserAsync(old, 1, "class features", ct);
+        classic.Confidence.Should().Be("ok");
+        classic.Value.Should().NotContain("ambiguous");
+        classic.Components[0].Provenance!.BlockId.Should().StartWith("phb14.");
 
-        var fact = await svc.ResolveForUserAsync(id, 1, "class resources", TestContext.Current.CancellationToken);
+        var (bard, bardSvc) = await HeroAsync(DndVersion.Edition2024,
+            new CharacterSheet { Classes = [new ClassLevel { Class = "Bard", Level = 5 }] });
+        var resources = await bardSvc.ResolveForUserAsync(bard, 1, "class resources", ct);
+        resources.Value.Should().Contain("Bardic Die");
+        resources.Value.Should().NotContain("Cantrips").And.NotContain("Prepared Spells");
 
-        fact.Value.Should().Contain("Bardic Die");
-        fact.Value.Should().NotContain("Cantrips").And.NotContain("Prepared Spells");
+        // 2024 Paladin L2 has slots (Spellcasting from L1); 2014 Paladin L1 has none -> proves the 2024 half-caster table.
+        await new MulticlassSlotTableSeeder(new TestDb(pg)).SeedAsync(ct);
+        var (paladin, paladinSvc) = await HeroAsync(DndVersion.Edition2024,
+            new CharacterSheet { Classes = [new ClassLevel { Class = "Paladin", Level = 2 }] });
+        var slots = await paladinSvc.ResolveForUserAsync(paladin, 1, "spell slots", ct);
+        slots.Confidence.Should().Be("ok");
+        slots.Components.Should().ContainSingle(c => c.Label == "level 1 slots" && c.Value == "2");
+        slots.Components[0].Provenance!.BlockId.Should().Be("phb24.block.multiclassing");
     }
 
     // phb24.race.dragonborn (p.186): 1d10, +1d10 at character levels 5, 11 and 17; DC 8 + Con mod + Proficiency Bonus.
     [Fact]
-    public async Task BreathWeapon_2024_dice_by_level_and_dc()
+    public async Task BreathWeapon_2024_dice_dc_and_damage_type_of_the_ancestry()
     {
         (int Level, string Dice)[] rows = [(4, "1d10"), (5, "2d10"), (10, "2d10"), (11, "3d10"), (16, "3d10"), (17, "4d10")];
+        (string Ancestry, string Type)[] ancestries =
+        [
+            ("Black", "Acid"), ("Blue", "Lightning"), ("Green", "Poison"), ("Silver", "Cold"), ("Brass", "Fire"),
+            ("Red Dragon", "Fire"),                                       // suffix form
+            ("phb24.choiceset.draconic-ancestry:Blue", "Lightning"),      // choiceset:key form
+            ("phb24.choiceset.draconic-ancestry:Silver Dragon", "Cold"),
+        ];
 
         using var user = pg.Session.RunAsUser(1);
         using var _ = new AssertionScope();
@@ -173,17 +143,8 @@ public sealed class EditionCharacterFactsTests(PostgresFixture pg) : IAsyncLifet
             fact.Components.Single(c => c.Label == "damageType").Provenance!.BlockId.Should().Be("phb24.race.dragonborn", row);
             fact.Value.Should().Contain(dice, row);
         }
-    }
 
-    [Fact]
-    public async Task BreathWeapon_2024_damage_type_from_ancestry()
-    {
-        (string Ancestry, string Type)[] rows =
-            [("Black", "Acid"), ("Blue", "Lightning"), ("Green", "Poison"), ("Silver", "Cold"), ("Brass", "Fire")];
-
-        using var user = pg.Session.RunAsUser(1);
-        using var _ = new AssertionScope();
-        foreach (var (ancestry, type) in rows)
+        foreach (var (ancestry, type) in ancestries)
         {
             var sheet = new CharacterSheet
             {
@@ -194,41 +155,8 @@ public sealed class EditionCharacterFactsTests(PostgresFixture pg) : IAsyncLifet
 
             var fact = await svc.ResolveForUserAsync(id, 1, "breath weapon", TestContext.Current.CancellationToken);
 
+            fact.Confidence.Should().Be("ok", $"ancestry {ancestry}");
             fact.Components.Single(c => c.Label == "damageType").Value.Should().Be(type, $"ancestry {ancestry}");
         }
-    }
-
-    [Theory]
-    [InlineData("Red Dragon", "Fire")]                        // suffix form
-    [InlineData("phb24.choiceset.draconic-ancestry:Blue", "Lightning")] // choiceset:key form
-    [InlineData("phb24.choiceset.draconic-ancestry:Silver Dragon", "Cold")]
-    public async Task BreathWeapon_2024_parses_suffix_and_choiceset_key_forms(string ancestry, string type)
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var sheet = new CharacterSheet
-        {
-            Classes = [new ClassLevel { Class = "Fighter", Level = 3 }],
-            ResolvedChoices = new Dictionary<string, string> { ["ancestry"] = ancestry },
-        };
-        var (id, svc) = await HeroAsync(DndVersion.Edition2024, sheet);
-
-        var fact = await svc.ResolveForUserAsync(id, 1, "breath weapon", TestContext.Current.CancellationToken);
-
-        fact.Confidence.Should().Be("ok");
-        fact.Components.Single(c => c.Label == "damageType").Value.Should().Be(type);
-    }
-
-    [Fact]
-    public async Task SubclassSpells_2024_hero_with_a_2014_only_subclass_is_not_found()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        await SeedBookTablesAsync("PHB", "Edition2014", "phb14.table.life-domain-spells");
-        var sheet = new CharacterSheet { Classes = [new ClassLevel { Class = "Cleric", Level = 5, Subclass = "Life Domain" }] };
-        var (id, svc) = await HeroAsync(DndVersion.Edition2024, sheet);
-
-        var fact = await svc.ResolveForUserAsync(id, 1, "subclass spells", TestContext.Current.CancellationToken);
-
-        fact.Confidence.Should().Be("needsReview");
-        fact.Components.Should().ContainSingle(c => c.Value.Contains("not found"));
     }
 }

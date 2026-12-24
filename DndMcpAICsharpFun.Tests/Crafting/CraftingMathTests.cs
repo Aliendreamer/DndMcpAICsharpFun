@@ -37,13 +37,16 @@ public sealed class CraftingMathTests
         r.Days.Should().Be(18); // ceil(17.5)
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(-10)]
-    public void CraftNonmagical_NonPositiveValue_Throws(int value)
+    [Fact]
+    public void CraftNonmagical_NonPositive_value_or_cost_throws()
     {
-        var act = () => CraftingMath.CraftNonmagical(value);
-        act.Should().Throw<ArgumentOutOfRangeException>();
+        foreach (var value in new[] { 0, -10 })
+        {
+            var old = () => CraftingMath.CraftNonmagical(value);
+            old.Should().Throw<ArgumentOutOfRangeException>($"2014 value {value}");
+            var modern = () => CraftingMath.CraftNonmagical2024(value);
+            modern.Should().Throw<ArgumentOutOfRangeException>($"2024 cost {value}");
+        }
     }
 
     [Fact]
@@ -119,15 +122,6 @@ public sealed class CraftingMathTests
         var r = CraftingMath.CraftNonmagical2024(50, 0);
         r.Crafters.Should().Be(1);
         r.Days.Should().Be(5);
-    }
-
-    [Theory]
-    [InlineData(0)]
-    [InlineData(-10)]
-    public void CraftNonmagical2024_NonPositiveCost_Throws(int cost)
-    {
-        var act = () => CraftingMath.CraftNonmagical2024(cost);
-        act.Should().Throw<ArgumentOutOfRangeException>();
     }
 
     [Fact]

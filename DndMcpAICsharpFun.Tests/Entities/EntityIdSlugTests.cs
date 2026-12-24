@@ -12,22 +12,6 @@ namespace DndMcpAICsharpFun.Tests.Entities;
 
 public class EntityIdSlugTests
 {
-    [Theory]
-    [InlineData("Player's Handbook 2014", EntityType.Class, "Fighter", "phb14.class.fighter")]
-    [InlineData("Monster Manual 2014", EntityType.Monster, "Aboleth", "mm14.monster.aboleth")]
-    [InlineData("Tasha's Cauldron of Everything", EntityType.Subclass, "Swashbuckler", "tce.subclass.swashbuckler")]
-    public void Generates_expected_slug(string book, EntityType type, string name, string expected)
-    {
-        EntityIdSlug.For(book, type, name).Should().Be(expected);
-    }
-
-    [Fact]
-    public void Folds_non_ascii_characters()
-    {
-        EntityIdSlug.For("Player's Handbook 2014", EntityType.Spell, "Déjà Vu")
-            .Should().Be("phb14.spell.deja-vu");
-    }
-
     /// <summary>
     /// Regression lock for the UUID v5 determinism that prevents orphaned Qdrant points.
     /// The expected value was computed once from the algorithm and hardcoded here so that
@@ -57,7 +41,7 @@ public class EntityIdSlugTests
 
     // Source key alias tests — both pipelines must produce the same slug
     [Fact]
-    public void Source_key_produces_expected_book_prefix()
+    public void Slugs_come_from_the_source_key_or_the_book_name_alike()
     {
         using var _ = new AssertionScope();
         foreach (var (sourceKey, expectedPrefix) in new (string, string)[]
@@ -78,13 +62,19 @@ public class EntityIdSlugTests
             ("ERLW", "erlw"),
         })
             EntityIdSlug.For(sourceKey, EntityType.Class, "Fighter").Should().StartWith(expectedPrefix + ".", "{0}", sourceKey);
-    }
 
-    [Fact]
-    public void TCE_source_key_and_display_name_produce_same_prefix()
-    {
-        var fromKey = EntityIdSlug.For("TCE", EntityType.Subclass, "Circle of Spores");
-        var fromName = EntityIdSlug.For("Tasha's Cauldron of Everything", EntityType.Subclass, "Circle of Spores");
-        fromKey.Should().Be(fromName);
+        foreach (var (book, type, name, expected) in new (string, EntityType, string, string)[]
+        {
+            ("Player's Handbook 2014", EntityType.Class, "Fighter", "phb14.class.fighter"),
+            ("Monster Manual 2014", EntityType.Monster, "Aboleth", "mm14.monster.aboleth"),
+            ("Tasha's Cauldron of Everything", EntityType.Subclass, "Swashbuckler", "tce.subclass.swashbuckler"),
+            // non-ASCII characters are folded
+            ("Player's Handbook 2014", EntityType.Spell, "Déjà Vu", "phb14.spell.deja-vu"),
+        })
+            EntityIdSlug.For(book, type, name).Should().Be(expected, "{0} {1}", book, name);
+
+        // a book's source key and its display name give the same slug
+        EntityIdSlug.For("TCE", EntityType.Subclass, "Circle of Spores").Should()
+            .Be(EntityIdSlug.For("Tasha's Cauldron of Everything", EntityType.Subclass, "Circle of Spores"));
     }
 }

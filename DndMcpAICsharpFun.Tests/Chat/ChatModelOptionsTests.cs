@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Infrastructure.Chat;
 
@@ -50,32 +51,33 @@ public sealed class ChatModelOptionsTests
         o.Model.Should().Be("qwen3:8b");
     }
 
-    [Theory]
-    [InlineData("Strata")]
-    [InlineData("42")]
-    public void An_unknown_provider_fails_validation(string provider)
+    [Fact]
+    public void An_unknown_provider_fails_validation()
     {
-        var o = ChatModelOptions.FromConfiguration(Config(("ChatModel:Provider", provider)));
+        using var _ = new AssertionScope();
+        foreach (var provider in new[] { "Strata", "42" })
+        {
+            var o = ChatModelOptions.FromConfiguration(Config(("ChatModel:Provider", provider)));
 
-        var result = new ChatModelOptionsValidator().Validate(null, o);
+            var result = new ChatModelOptionsValidator().Validate(null, o);
 
-        result.Failed.Should().BeTrue();
-        result.FailureMessage.Should().Contain("ChatModel:Provider").And.Contain("OpenAI");
+            result.Failed.Should().BeTrue(provider);
+            result.FailureMessage.Should().Contain("ChatModel:Provider", provider).And.Contain("OpenAI", provider);
+        }
     }
 
-    [Theory]
-    [InlineData("none", true)]
-    [InlineData("HIGH", true)]
-    [InlineData("xhigh", true)]
-    [InlineData("", true)]
-    [InlineData("max", false)]
-    public void Reasoning_effort_must_be_a_known_level_or_empty(string effort, bool ok)
+    [Fact]
+    public void Reasoning_effort_must_be_a_known_level_or_empty()
     {
-        var o = ChatModelOptions.FromConfiguration(Config(("ChatModel:ReasoningEffort", effort)));
+        using var _ = new AssertionScope();
+        foreach (var (effort, ok) in new[] { ("none", true), ("HIGH", true), ("xhigh", true), ("", true), ("max", false) })
+        {
+            var o = ChatModelOptions.FromConfiguration(Config(("ChatModel:ReasoningEffort", effort)));
 
-        var result = new ChatModelOptionsValidator().Validate(null, o);
+            var result = new ChatModelOptionsValidator().Validate(null, o);
 
-        result.Succeeded.Should().Be(ok);
-        if (!ok) result.FailureMessage.Should().Contain("ReasoningEffort").And.Contain("xhigh");
+            result.Succeeded.Should().Be(ok, $"effort '{effort}'");
+            if (!ok) result.FailureMessage.Should().Contain("ReasoningEffort").And.Contain("xhigh");
+        }
     }
 }

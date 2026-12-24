@@ -5,23 +5,6 @@ namespace DndMcpAICsharpFun.Tests.Ingestion;
 public sealed class BlockSplitterTests
 {
     [Fact]
-    public void SplitLongBlock_ShortText_ReturnsSingleChunk()
-    {
-        var text = new string('a', 500);
-        var result = BlockIngestionOrchestrator.SplitLongBlock(text).ToList();
-        Assert.Single(result);
-        Assert.Equal(text, result[0]);
-    }
-
-    [Fact]
-    public void SplitLongBlock_LongText_ReturnsMultipleChunks()
-    {
-        var text = new string('a', 3000);
-        var result = BlockIngestionOrchestrator.SplitLongBlock(text).ToList();
-        Assert.True(result.Count >= 2, $"expected ≥2 chunks, got {result.Count}");
-    }
-
-    [Fact]
     public void SplitLongBlock_AllChunksUnderMaxChars()
     {
         var text = new string('a', 5000);

@@ -51,32 +51,23 @@ public sealed class ForwardedHeaderTrustTests
         return await response.Content.ReadAsStringAsync(Ct);
     }
 
-    [Theory]
-    [InlineData]
-    [InlineData("not-an-address")]
-    [InlineData(Proxy)]
-    public async Task An_unknown_sender_cannot_choose_its_address_or_scheme(params string[] knownProxies)
-    {
-        (await SeenAsync(Stranger, knownProxies)).Should().Be($"{Stranger} http");
-    }
-
     [Fact]
-    public async Task A_configured_proxy_is_believed()
+    public async Task Only_a_configured_proxy_or_with_none_configured_loopback_may_say_where_a_request_came_from()
     {
-        (await SeenAsync(Proxy, Proxy)).Should().Be($"{Claimed} https");
-    }
-
-    [Theory]
-    [InlineData]
-    [InlineData("not-an-address")]
-    public async Task With_no_proxy_configured_loopback_is_believed(params string[] knownProxies)
-    {
-        (await SeenAsync(Loopback, knownProxies)).Should().Be($"{Claimed} https");
-    }
-
-    [Fact]
-    public async Task With_a_proxy_configured_only_that_proxy_is_believed()
-    {
-        (await SeenAsync(Loopback, Proxy)).Should().Be($"{Loopback} http");
+        using var _ = new AwesomeAssertions.Execution.AssertionScope();
+        foreach (var (name, from, knownProxies, expected) in new (string, string, string[], string)[]
+        {
+            // An unknown sender cannot choose its address or scheme.
+            ("stranger, no proxy", Stranger, [], $"{Stranger} http"),
+            ("stranger, bad proxy entry", Stranger, ["not-an-address"], $"{Stranger} http"),
+            ("stranger, proxy configured", Stranger, [Proxy], $"{Stranger} http"),
+            ("configured proxy", Proxy, [Proxy], $"{Claimed} https"),
+            ("loopback, no proxy", Loopback, [], $"{Claimed} https"),
+            ("loopback, bad proxy entry", Loopback, ["not-an-address"], $"{Claimed} https"),
+            ("loopback, proxy configured", Loopback, [Proxy], $"{Loopback} http"),
+        })
+        {
+            (await SeenAsync(from, knownProxies)).Should().Be(expected, name);
+        }
     }
 }

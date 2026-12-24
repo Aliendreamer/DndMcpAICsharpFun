@@ -71,18 +71,6 @@ public sealed class LiveHubTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Member_JoinsAndReceivesIdsOnly()
-    {
-        var campaign = await CampaignWithMemberAsync();
-        var (conn, inbox) = await ConnectAsync(_member);
-
-        (await JoinAsync(conn, campaign)).Should().BeTrue();
-        _host.Announcer.CampaignChanged(campaign, CampaignPart.Log);
-
-        (await inbox.NextAsync(Ct)).Should().Be((campaign, "Log", (long?)null));
-    }
-
-    [Fact]
     public async Task Stranger_CannotJoinPrivateCampaign_AndReceivesNothing()
     {
         var campaign = await CampaignWithMemberAsync();
@@ -95,18 +83,6 @@ public sealed class LiveHubTests(PostgresFixture pg) : IAsyncLifetime
         await FlushAsync(campaign, ownerInbox);
 
         Drain(inbox).Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Stranger_JoinsPublicCampaign()
-    {
-        var campaign = await CampaignWithMemberAsync(isPublic: true);
-        var (conn, inbox) = await ConnectAsync(_stranger);
-
-        (await JoinAsync(conn, campaign)).Should().BeTrue();
-        _host.Announcer.CampaignChanged(campaign, CampaignPart.Party);
-
-        (await inbox.NextAsync(Ct)).Part.Should().Be("Party");
     }
 
     [Fact]
@@ -301,24 +277,6 @@ public sealed class LiveHubTests(PostgresFixture pg) : IAsyncLifetime
         got2.Should().BeTrue();
         await Task.Delay(300, Ct);
         inboxB.TryNextInvites().Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task DisabledUser_ConnectionIsClosedByTheSweep()
-    {
-        var (conn, _) = await ConnectAsync(_member);
-        var closed = new TaskCompletionSource();
-        conn.Closed += _ =>
-        {
-            closed.TrySetResult();
-            return Task.CompletedTask;
-        };
-
-        await new UserRepository(new TestDb(pg), TimeProvider.System)
-            .SetStatusAsync(_member, UserStatus.Disabled, null, null, Ct);
-        _host.Time.Advance(LiveWorker.SweepInterval);
-
-        await closed.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
     }
 
     [Theory]

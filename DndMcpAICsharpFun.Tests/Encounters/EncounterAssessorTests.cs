@@ -30,16 +30,4 @@ public sealed class EncounterAssessorTests
         result.AdjustedXp.Should().Be(4200); // 2100 × 2.0 (3 monsters, party of 4)
         result.Boundaries.Should().ContainEquivalentOf(new BandBoundary(Difficulty.Deadly, 4400));
     }
-
-    [Fact]
-    public void Assess_2024_no_multiplier_and_reports_easy()
-    {
-        var assessor = new EncounterAssessor();
-
-        var result = assessor.Assess(Party4L5, ThreeCr3Monsters(), DndVersion.Edition2024);
-
-        result.Difficulty.Should().Be(Difficulty.Easy);
-        result.TotalMonsterXp.Should().Be(2100);
-        result.AdjustedXp.Should().Be(result.TotalMonsterXp);
-    }
 }

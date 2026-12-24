@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.Features.Live;
@@ -130,23 +131,19 @@ public sealed class LiveReloadQueueTests
         _ran.Should().Equal(Party, new LiveChange(CampaignPart.Notes, null));
     }
 
-    [Theory]
-    [InlineData("Notes", CampaignPart.Notes)]
-    [InlineData("Deleted", CampaignPart.Deleted)]
-    public void KnownPartNames_AreParsed(string name, CampaignPart expected)
+    [Fact]
+    public void Only_exact_part_names_are_parsed()
     {
-        LiveChange.TryParse(name, 5, out var change).Should().BeTrue();
-        change.Should().Be(new LiveChange(expected, 5));
-    }
+        using var _ = new AssertionScope();
+        foreach (var (name, expected) in new[] { ("Notes", CampaignPart.Notes), ("Deleted", CampaignPart.Deleted) })
+        {
+            LiveChange.TryParse(name, 5, out var change).Should().BeTrue($"name {name}");
+            change.Should().Be(new LiveChange(expected, 5));
+        }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("Wibble")]
-    [InlineData("3")]
-    [InlineData("notes")]
-    public void UnknownPartNames_AreIgnored(string? name) =>
-        LiveChange.TryParse(name, null, out _).Should().BeFalse();
+        foreach (var name in new[] { null, "", "Wibble", "3", "notes" })
+            LiveChange.TryParse(name, null, out var ignored).Should().BeFalse($"name '{name}'");
+    }
 
     private Task Record(LiveChange change)
     {

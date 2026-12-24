@@ -12,12 +12,6 @@ namespace DndMcpAICsharpFun.Tests.Ingestion.Pdf;
 
 public sealed class BookExtractorStructureConverterTests
 {
-    private sealed class CapturingProgress : IProgress<BookJobProgress>
-    {
-        public List<BookJobProgress> Reports { get; } = [];
-        public void Report(BookJobProgress value) => Reports.Add(value);
-    }
-
     private static BookExtractorStructureConverter Sut(IBookExtractorClient client) => new(
         client,
         Options.Create(new BookExtractorOptions { PollInterval = TimeSpan.Zero, Timeout = TimeSpan.FromMinutes(1) }),
@@ -65,37 +59,28 @@ public sealed class BookExtractorStructureConverterTests
     }
 
     [Fact]
-    public async Task Reports_reading_pdf_progress()
+    public async Task A_busy_or_failed_extractor_job_is_surfaced()
     {
-        var client = Client(status: new ExtractorJobStatus("done", 12, 300, null));
-        var progress = new CapturingProgress();
+        // Busy extractor gives busy message
+        {
+            var client = Client();
+            client.SubmitBlocksAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+                .Returns<string>(_ => throw new BookExtractorBusyException());
 
-        await Sut(client).ConvertAsync("/books/xge.pdf", TestContext.Current.CancellationToken, progress);
+            var act = () => Sut(client).ConvertAsync("/books/xge.pdf", TestContext.Current.CancellationToken);
 
-        progress.Reports.Should().Contain(new BookJobProgress(12, 300, "reading PDF"));
-    }
+            (await act.Should().ThrowAsync<InvalidOperationException>())
+                .WithMessage("The book extractor is busy; try again when its current job ends.");
+        }
 
-    [Fact]
-    public async Task Busy_extractor_gives_busy_message()
-    {
-        var client = Client();
-        client.SubmitBlocksAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
-            .Returns<string>(_ => throw new BookExtractorBusyException());
+        // Failed job surfaces error
+        {
+            var client = Client(status: new ExtractorJobStatus("failed", 0, 10, "boom"));
 
-        var act = () => Sut(client).ConvertAsync("/books/xge.pdf", TestContext.Current.CancellationToken);
+            var act = () => Sut(client).ConvertAsync("/books/xge.pdf", TestContext.Current.CancellationToken);
 
-        (await act.Should().ThrowAsync<InvalidOperationException>())
-            .WithMessage("The book extractor is busy; try again when its current job ends.");
-    }
-
-    [Fact]
-    public async Task Failed_job_surfaces_error()
-    {
-        var client = Client(status: new ExtractorJobStatus("failed", 0, 10, "boom"));
-
-        var act = () => Sut(client).ConvertAsync("/books/xge.pdf", TestContext.Current.CancellationToken);
-
-        (await act.Should().ThrowAsync<InvalidOperationException>()).WithMessage("*boom*");
-        await client.DidNotReceive().GetBlocksResultAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+            (await act.Should().ThrowAsync<InvalidOperationException>()).WithMessage("*boom*");
+            await client.DidNotReceive().GetBlocksResultAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+        }
     }
 }

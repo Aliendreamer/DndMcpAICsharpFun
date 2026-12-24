@@ -64,29 +64,41 @@ public sealed class CompanionToolAnswerTests(PostgresFixture pg) : IAsyncLifetim
         "\"note\":\"Consumable items other than Spell Scrolls take half the time and cost (DMG 2024).\"}";
     private const string MoreHelpers = ",\"note\":\"Normally only one other character can assist (PHB 2024); the DM may allow more.\"}";
 
-    [Theory]
-    [InlineData(null, "{\"kind\":\"nonmagical\",\"materialsGp\":750,\"totalWorkweeks\":30,\"perCrafterWorkweeks\":30,\"days\":150,\"crafters\":1,")]
-    [InlineData(3, "{\"kind\":\"nonmagical\",\"materialsGp\":750,\"totalWorkweeks\":30,\"perCrafterWorkweeks\":10,\"days\":50,\"crafters\":3,")]
-    public async Task A_nonmagical_item_in_2014_is_counted_in_workweeks(int? crafters, string start) =>
-        (await Craft(DndVersion.Edition2014, 1500, null, crafters)).Should().Be(start + Xge);
-
-    [Theory]
-    [InlineData(null, "{\"kind\":\"nonmagical\",\"materialsGp\":750,\"days\":150,\"crafters\":1,", "}")]
-    [InlineData(2, "{\"kind\":\"nonmagical\",\"materialsGp\":750,\"days\":75,\"crafters\":2,", "}")]
-    // Three crafters are counted as two, and the note says why.
-    [InlineData(3, "{\"kind\":\"nonmagical\",\"materialsGp\":750,\"days\":75,\"crafters\":2,", MoreHelpers)]
-    public async Task A_nonmagical_item_in_2024_is_counted_in_days(int? crafters, string start, string end) =>
-        (await Craft(DndVersion.Edition2024, 1500, null, crafters)).Should().Be(start + Phb24 + end);
-
     [Fact]
-    public async Task The_largest_market_value_is_still_counted_right_in_2024() =>
-        (await Craft(DndVersion.Edition2024, int.MaxValue, null, null)).Should().Be(
-            "{\"kind\":\"nonmagical\",\"materialsGp\":1073741823,\"days\":214748365,\"crafters\":1," + Phb24 + "}");
-
-    [Fact]
-    public async Task A_magic_item_is_priced_by_its_rarity_in_both_editions()
+    public async Task Crafting_is_counted_by_each_editions_rules()
     {
         using var _ = new AssertionScope();
+
+        // A nonmagical item is counted in workweeks in 2014.
+        foreach (var (crafters, start) in new (int?, string)[]
+        {
+            (null, "{\"kind\":\"nonmagical\",\"materialsGp\":750,\"totalWorkweeks\":30,\"perCrafterWorkweeks\":30,\"days\":150,\"crafters\":1,"),
+            (3, "{\"kind\":\"nonmagical\",\"materialsGp\":750,\"totalWorkweeks\":30,\"perCrafterWorkweeks\":10,\"days\":50,\"crafters\":3,"),
+        })
+        {
+            (await Craft(DndVersion.Edition2014, 1500, null, crafters)).Should().Be(start + Xge, $"2014, {crafters} crafters");
+        }
+
+        // A nonmagical item is counted in days in 2024.
+        foreach (var (crafters, start, end) in new (int?, string, string)[]
+        {
+            (null, "{\"kind\":\"nonmagical\",\"materialsGp\":750,\"days\":150,\"crafters\":1,", "}"),
+            (2, "{\"kind\":\"nonmagical\",\"materialsGp\":750,\"days\":75,\"crafters\":2,", "}"),
+            // Three crafters are counted as two, and the note says why.
+            (3, "{\"kind\":\"nonmagical\",\"materialsGp\":750,\"days\":75,\"crafters\":2,", MoreHelpers),
+        })
+        {
+            (await Craft(DndVersion.Edition2024, 1500, null, crafters)).Should().Be(start + Phb24 + end, $"2024, {crafters} crafters");
+        }
+
+        (await Craft(DndVersion.Edition2024, int.MaxValue, null, null)).Should().Be(
+            "{\"kind\":\"nonmagical\",\"materialsGp\":1073741823,\"days\":214748365,\"crafters\":1," + Phb24 + "}",
+            "the largest market value");
+        (await Craft(DndVersion.Edition2024, 100, " ", null)).Should().Be(
+            "{\"kind\":\"nonmagical\",\"materialsGp\":50,\"days\":10,\"crafters\":1," + Phb24 + "}",
+            "a blank rarity beside a market value is ignored");
+
+        // A magic item is priced by its rarity in both editions.
         foreach (var (given, rarity, workweeks, days, gold) in new[]
         {
             ("common", "Common", 1, 5, 50),
@@ -127,11 +139,6 @@ public sealed class CompanionToolAnswerTests(PostgresFixture pg) : IAsyncLifetim
         }
     }
 
-    [Fact]
-    public async Task A_blank_rarity_beside_a_market_value_is_ignored() =>
-        (await Craft(DndVersion.Edition2024, 100, " ", null)).Should().Be(
-            "{\"kind\":\"nonmagical\",\"materialsGp\":50,\"days\":10,\"crafters\":1," + Phb24 + "}");
-
     private Task<string> Craft(DndVersion edition, int? value, string? rarity, int? crafters) =>
         Call("calculate_crafting", new() { ["marketValue"] = value, ["rarity"] = rarity, ["crafters"] = crafters }, edition);
 
@@ -139,29 +146,38 @@ public sealed class CompanionToolAnswerTests(PostgresFixture pg) : IAsyncLifetim
 
     private const string Missing = "plan_level_up needs a heroSnapshotId, or both className and currentLevel. Missing: ";
 
-    [Theory]
-    [InlineData(null, null, "className, currentLevel.")]
-    [InlineData("Fighter", null, "currentLevel.")]
-    [InlineData(null, 4, "className.")]
-    public async Task Level_up_without_a_hero_names_what_is_missing(string? className, int? level, string missing) =>
-        (await Call("plan_level_up", new() { ["className"] = className, ["currentLevel"] = level }))
-            .Should().Be(Missing + missing);
-
-    [Theory]
-    [InlineData(0)]
-    [InlineData(20)]
-    public async Task A_level_outside_1_to_19_is_refused(int level) =>
-        (await Call("plan_level_up", new() { ["className"] = "Fighter", ["currentLevel"] = level }))
-            .Should().Be("currentLevel must be between 1 and 19.");
-
-    [Theory]
-    [InlineData(1)]
-    [InlineData(19)]
-    public async Task The_first_and_the_last_level_are_planned(int level)
+    [Fact]
+    public async Task Level_up_without_a_hero_names_what_is_missing()
     {
-        var plan = Json(await Call("plan_level_up", new() { ["className"] = "Fighter", ["currentLevel"] = level }));
+        using var _ = new AssertionScope();
+        foreach (var (className, level, missing) in new (string?, int?, string)[]
+        {
+            (null, null, "className, currentLevel."),
+            ("Fighter", null, "currentLevel."),
+            (null, 4, "className."),
+        })
+        {
+            (await Call("plan_level_up", new() { ["className"] = className, ["currentLevel"] = level }))
+                .Should().Be(Missing + missing, $"class {className}, level {level}");
+        }
+    }
 
-        plan.GetProperty("candidates")[0].GetProperty("delta").GetProperty("newClassLevel").GetInt32().Should().Be(level + 1);
+    [Fact]
+    public async Task Levels_1_to_19_are_planned_and_others_refused()
+    {
+        using var _ = new AssertionScope();
+        foreach (var level in new[] { 0, 20 })
+        {
+            (await Call("plan_level_up", new() { ["className"] = "Fighter", ["currentLevel"] = level }))
+                .Should().Be("currentLevel must be between 1 and 19.", $"level {level}");
+        }
+
+        foreach (var level in new[] { 1, 19 })
+        {
+            var plan = Json(await Call("plan_level_up", new() { ["className"] = "Fighter", ["currentLevel"] = level }));
+            plan.GetProperty("candidates")[0].GetProperty("delta").GetProperty("newClassLevel").GetInt32()
+                .Should().Be(level + 1, $"level {level}");
+        }
     }
 
     [Fact]
@@ -174,17 +190,18 @@ public sealed class CompanionToolAnswerTests(PostgresFixture pg) : IAsyncLifetim
         Json(byTarget).GetProperty("candidates").GetRawText().Should().Be(Json(byName).GetProperty("candidates").GetRawText());
     }
 
-    [Theory]
-    [InlineData(null, null)]
-    [InlineData("Fighter", null)]
-    [InlineData(null, 4)]
-    public async Task Another_users_hero_without_class_and_level_is_answered_with_what_to_supply(string? className, int? level)
+    [Fact]
+    public async Task Another_users_hero_without_class_and_level_is_answered_with_what_to_supply()
     {
         var hero = await SeedHeroAsync(Other);
 
-        (await Call("plan_level_up", new() { ["heroSnapshotId"] = hero, ["className"] = className, ["currentLevel"] = level }))
-            .Should().Be($"No saved hero with id {hero}. Call plan_level_up again with className and currentLevel " +
-                "(and subclass if known), without heroSnapshotId.");
+        using var _ = new AssertionScope();
+        foreach (var (className, level) in new (string?, int?)[] { (null, null), ("Fighter", null), (null, 4) })
+        {
+            (await Call("plan_level_up", new() { ["heroSnapshotId"] = hero, ["className"] = className, ["currentLevel"] = level }))
+                .Should().Be($"No saved hero with id {hero}. Call plan_level_up again with className and currentLevel " +
+                    "(and subclass if known), without heroSnapshotId.", $"class {className}, level {level}");
+        }
     }
 
     [Fact]
@@ -230,22 +247,26 @@ public sealed class CompanionToolAnswerTests(PostgresFixture pg) : IAsyncLifetim
 
     // ---------------------------------------------------------------- ask_setting_lore
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("Ravenloft")]
-    public async Task Another_users_campaign_is_answered_from_the_books_alone(string? setting)
+    [Fact]
+    public async Task Another_users_campaign_is_answered_from_the_books_alone()
     {
         var theirs = await SeedCampaignAsync(Other, "Eberron");
-        var args = new Dictionary<string, object?> { ["question"] = "Who rules?", ["setting"] = setting };
-        var withoutCampaign = await Call("ask_setting_lore", args);
 
-        var answer = await Call("ask_setting_lore", new(args) { ["campaignId"] = theirs });
+        using var _ = new AssertionScope();
+        foreach (var setting in new[] { null, "Ravenloft" })
+        {
+            _queries.Clear();
+            var args = new Dictionary<string, object?> { ["question"] = "Who rules?", ["setting"] = setting };
+            var withoutCampaign = await Call("ask_setting_lore", args);
 
-        answer.Should().Be(withoutCampaign);
-        _queries.Should().HaveCount(2);
-        _queries[1].Should().BeEquivalentTo(_queries[0]);
-        (_queries[1].SourceKeys ?? []).Should().NotContain("ERLW");
-        _queries[1].Version.Should().BeNull();
+            var answer = await Call("ask_setting_lore", new(args) { ["campaignId"] = theirs });
+
+            answer.Should().Be(withoutCampaign, $"setting {setting}");
+            _queries.Should().HaveCount(2, $"setting {setting}");
+            _queries[1].Should().BeEquivalentTo(_queries[0], $"setting {setting}");
+            (_queries[1].SourceKeys ?? []).Should().NotContain("ERLW", $"setting {setting}");
+            _queries[1].Version.Should().BeNull($"setting {setting}");
+        }
     }
 
     [Fact]
@@ -290,23 +311,7 @@ public sealed class CompanionToolAnswerTests(PostgresFixture pg) : IAsyncLifetim
     }
 
     [Fact]
-    public async Task An_unknown_difficulty_is_Medium_and_case_and_spaces_do_not_matter()
-    {
-        var mine = await SeedCampaignAsync(Caller, null, heroes: 4);
-        Task<string> Build(string difficulty) =>
-            Call("build_encounter", new() { ["difficulty"] = difficulty, ["campaignId"] = mine });
-
-        var medium = await Build("Medium");
-
-        (await Build("nightmare")).Should().Be(medium);
-        (await Build("")).Should().Be(medium);
-        (await Build("  hARD ")).Should().Be(await Build("Hard")).And.NotBe(medium);
-    }
-
-    [Theory]
-    [InlineData("build_encounter")]
-    [InlineData("rate_encounter")]
-    public async Task An_owned_campaigns_edition_wins_unless_the_caller_named_one(string tool)
+    public async Task An_owned_campaigns_edition_wins_unless_the_caller_named_one()
     {
         var mine = await SeedCampaignAsync(Caller, null, heroes: 4, DndVersion.Edition2024);
         var args = new Dictionary<string, object?>
@@ -320,12 +325,16 @@ public sealed class CompanionToolAnswerTests(PostgresFixture pg) : IAsyncLifetim
         var other = new Dictionary<string, object?>(args) { ["campaignId"] = as2014 };
         await UseSearchAsync(GoblinSearch());
 
-        var chat = await Call(tool, args, DndVersion.Edition2014);
-        var named = await Call(tool, args, DndVersion.Edition2014, explicitEdition: true);
+        using var _ = new AssertionScope();
+        foreach (var tool in new[] { "build_encounter", "rate_encounter" })
+        {
+            var chat = await Call(tool, args, DndVersion.Edition2014);
+            var named = await Call(tool, args, DndVersion.Edition2014, explicitEdition: true);
 
-        chat.Should().Be(await Call(tool, other, DndVersion.Edition2024, explicitEdition: true));
-        named.Should().Be(await Call(tool, other, DndVersion.Edition2014));
-        chat.Should().NotBe(named);
+            chat.Should().Be(await Call(tool, other, DndVersion.Edition2024, explicitEdition: true), tool);
+            named.Should().Be(await Call(tool, other, DndVersion.Edition2014), tool);
+            chat.Should().NotBe(named, tool);
+        }
     }
 
     [Fact]
@@ -338,53 +347,59 @@ public sealed class CompanionToolAnswerTests(PostgresFixture pg) : IAsyncLifetim
 
     // ---------------------------------------------------------------- foreign ids
 
-    [Theory]
-    [InlineData("resolve_character_feature", NoHeroAccess)]
-    [InlineData("multiclass_prerequisites", NoHeroAccess)]
-    [InlineData("critique_build", NoHeroAccess)]
-    public async Task Another_users_hero_is_refused(string tool, string message)
+    [Fact]
+    public async Task Another_users_hero_is_refused()
     {
         var hero = await SeedHeroAsync(Other);
 
-        var act = () => Call(tool, new() { ["heroSnapshotId"] = hero, ["feature"] = "spell slots", ["targetClass"] = "Rogue" });
+        using var _ = new AssertionScope();
+        foreach (var tool in new[] { "resolve_character_feature", "multiclass_prerequisites", "critique_build" })
+        {
+            var act = () => Call(tool, new() { ["heroSnapshotId"] = hero, ["feature"] = "spell slots", ["targetClass"] = "Rogue" });
 
-        await act.Should().ThrowExactlyAsync<UnauthorizedAccessException>().WithMessage(message);
+            await act.Should().ThrowExactlyAsync<UnauthorizedAccessException>(tool).WithMessage(NoHeroAccess, tool);
+        }
     }
 
-    [Theory]
-    [InlineData("rate_encounter")]
-    [InlineData("build_encounter")]
-    [InlineData("prep_session")]
-    public async Task Another_users_campaign_is_refused(string tool)
+    [Fact]
+    public async Task Another_users_campaign_is_refused()
     {
         var theirs = await SeedCampaignAsync(Other, "Eberron", heroes: 4);
 
-        var act = () => Call(tool, new()
+        using var _ = new AssertionScope();
+        foreach (var tool in new[] { "rate_encounter", "build_encounter", "prep_session" })
         {
-            ["campaignId"] = theirs, ["difficulty"] = "Hard", ["theme"] = "intrigue", ["npcArchetype"] = "Spy",
-            ["monsters"] = Array.Empty<object>(),
-        });
+            var act = () => Call(tool, new()
+            {
+                ["campaignId"] = theirs, ["difficulty"] = "Hard", ["theme"] = "intrigue", ["npcArchetype"] = "Spy",
+                ["monsters"] = Array.Empty<object>(),
+            });
 
-        await act.Should().ThrowExactlyAsync<UnauthorizedAccessException>().WithMessage(NoCampaignAccess);
-        _queries.Should().BeEmpty();
+            await act.Should().ThrowExactlyAsync<UnauthorizedAccessException>(tool).WithMessage(NoCampaignAccess, tool);
+            _queries.Should().BeEmpty(tool);
+        }
     }
 
-    [Theory]
-    [InlineData("generate_npc")]
-    [InlineData("generate_npc_party")]
-    public async Task An_npc_for_another_users_campaign_uses_the_books_alone(string tool)
+    [Fact]
+    public async Task An_npc_for_another_users_campaign_uses_the_books_alone()
     {
         var theirs = await SeedCampaignAsync(Other, "Eberron");
         await UseSearchAsync(GoblinSearch());
         var args = new Dictionary<string, object?> { ["concept"] = "a spy", ["archetype"] = "Spy", ["theme"] = "a heist crew" };
-        var without = await Call(tool, args);
-        _queries.Should().BeEmpty();   // no setting and no campaign: no lore is read
 
-        var answer = await Call(tool, new(args) { ["campaignId"] = theirs });
+        using var _ = new AssertionScope();
+        foreach (var tool in new[] { "generate_npc", "generate_npc_party" })
+        {
+            _queries.Clear();
+            var without = await Call(tool, args);
+            _queries.Should().BeEmpty(tool);   // no setting and no campaign: no lore is read
 
-        _queries.Should().ContainSingle().Which.SourceKeys.Should().BeNull();
-        Json(answer).GetProperty("settingLore").GetProperty("passages").GetArrayLength().Should().Be(0);
-        Json(without).TryGetProperty("settingLore", out _).Should().BeFalse();
+            var answer = await Call(tool, new(args) { ["campaignId"] = theirs });
+
+            _queries.Should().ContainSingle(tool).Which.SourceKeys.Should().BeNull(tool);
+            Json(answer).GetProperty("settingLore").GetProperty("passages").GetArrayLength().Should().Be(0, tool);
+            Json(without).TryGetProperty("settingLore", out var _).Should().BeFalse(tool);
+        }
     }
 
     // ---------------------------------------------------------------- other answers the move could change

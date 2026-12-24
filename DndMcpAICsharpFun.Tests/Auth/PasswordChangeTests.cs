@@ -40,7 +40,26 @@ public sealed class PasswordChangeTests
     }
 
     [Fact]
-    public void Start_challenges_oidc_with_update_password_and_safe_return()
+    public async Task Changing_the_password_goes_to_keycloak_with_a_safe_return_and_never_while_viewing()
+    {
+        Start_challenges_oidc_with_update_password_and_safe_return();
+        Start_falls_back_to_home_for_unsafe_return();
+        await Start_refuses_a_viewing_principal();
+        AddActionParameter_sets_kc_action_only_for_password_change();
+        LinkVisible_only_for_signed_in_non_viewing_users();
+        Route_requires_authorization();
+    }
+
+    [Fact]
+    public async Task A_failed_password_change_returns_safely_and_other_failures_are_left_alone()
+    {
+        await Remote_failure_of_a_password_change_returns_to_the_safe_url();
+        await Remote_failure_of_a_password_change_with_an_unsafe_url_goes_home();
+        await Remote_failure_of_a_normal_sign_in_is_left_alone();
+        await Inactive_account_still_gets_403_on_a_password_change_round_trip();
+    }
+
+    private static void Start_challenges_oidc_with_update_password_and_safe_return()
     {
         var result = PasswordChange.Start(Ctx(SignedIn()), "/campaigns/3");
         var challenge = result.Should().BeOfType<ChallengeHttpResult>().Subject;
@@ -49,15 +68,13 @@ public sealed class PasswordChangeTests
         challenge.Properties.Items[PasswordChange.ItemKey].Should().Be(PasswordChange.UpdatePasswordAction);
     }
 
-    [Fact]
-    public void Start_falls_back_to_home_for_unsafe_return()
+    private static void Start_falls_back_to_home_for_unsafe_return()
     {
         var result = PasswordChange.Start(Ctx(SignedIn()), "https://evil.example");
         result.Should().BeOfType<ChallengeHttpResult>().Subject.Properties!.RedirectUri.Should().Be("/");
     }
 
-    [Fact]
-    public async Task Start_refuses_a_viewing_principal()
+    private static async Task Start_refuses_a_viewing_principal()
     {
         var ctx = Ctx(Viewing());
         var result = PasswordChange.Start(ctx, "/");
@@ -67,8 +84,7 @@ public sealed class PasswordChangeTests
         Encoding.UTF8.GetString(((MemoryStream)ctx.Response.Body).ToArray()).Should().Be(LookOnlyException.Text);
     }
 
-    [Fact]
-    public void AddActionParameter_sets_kc_action_only_for_password_change()
+    private static void AddActionParameter_sets_kc_action_only_for_password_change()
     {
         var withItem = new AuthenticationProperties();
         withItem.Items[PasswordChange.ItemKey] = PasswordChange.UpdatePasswordAction;
@@ -85,16 +101,14 @@ public sealed class PasswordChangeTests
         none.GetParameter(PasswordChange.KcActionParameter).Should().BeNull();
     }
 
-    [Fact]
-    public void LinkVisible_only_for_signed_in_non_viewing_users()
+    private static void LinkVisible_only_for_signed_in_non_viewing_users()
     {
         PasswordChange.LinkVisible(new ClaimsPrincipal(new ClaimsIdentity())).Should().BeFalse();
         PasswordChange.LinkVisible(SignedIn()).Should().BeTrue();
         PasswordChange.LinkVisible(Viewing()).Should().BeFalse();
     }
 
-    [Fact]
-    public void Route_requires_authorization()
+    private static void Route_requires_authorization()
     {
         var builder = WebApplication.CreateBuilder();
         builder.Services.AddAuthorization();
@@ -114,8 +128,7 @@ public sealed class PasswordChangeTests
         return props;
     }
 
-    [Fact]
-    public async Task Remote_failure_of_a_password_change_returns_to_the_safe_url()
+    private static async Task Remote_failure_of_a_password_change_returns_to_the_safe_url()
     {
         var ctx = Ctx(SignedIn());
         var handled = await PasswordChange.HandleRemoteFailureAsync(ctx, new InvalidOperationException("access_denied"), PasswordProps("/campaigns/3"));
@@ -124,16 +137,14 @@ public sealed class PasswordChangeTests
         ctx.Response.Headers.Location.ToString().Should().Be("/campaigns/3");
     }
 
-    [Fact]
-    public async Task Remote_failure_of_a_password_change_with_an_unsafe_url_goes_home()
+    private static async Task Remote_failure_of_a_password_change_with_an_unsafe_url_goes_home()
     {
         var ctx = Ctx(SignedIn());
         await PasswordChange.HandleRemoteFailureAsync(ctx, new InvalidOperationException("x"), PasswordProps("https://evil.example"));
         ctx.Response.Headers.Location.ToString().Should().Be("/");
     }
 
-    [Fact]
-    public async Task Remote_failure_of_a_normal_sign_in_is_left_alone()
+    private static async Task Remote_failure_of_a_normal_sign_in_is_left_alone()
     {
         var ctx = Ctx(SignedIn());
         var handled = await PasswordChange.HandleRemoteFailureAsync(ctx, new InvalidOperationException("x"), new AuthenticationProperties { RedirectUri = "/" });
@@ -141,8 +152,7 @@ public sealed class PasswordChangeTests
         ctx.Response.StatusCode.Should().Be(200);
     }
 
-    [Fact]
-    public async Task Inactive_account_still_gets_403_on_a_password_change_round_trip()
+    private static async Task Inactive_account_still_gets_403_on_a_password_change_round_trip()
     {
         var ctx = Ctx(SignedIn());
         var failure = new AccountInactiveException(UserStatus.Disabled);

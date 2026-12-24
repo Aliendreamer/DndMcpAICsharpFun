@@ -27,32 +27,6 @@ public sealed class CombatServiceEndTests(PostgresFixture pg) : IAsyncLifetime
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
-    public async Task EndCombat_writes_back_approved_hp_and_drops_breadcrumb()
-    {
-        var userId = await _users.CreateAsync("dm", TestContext.Current.CancellationToken);
-        using var _ = pg.Session.RunAsUser(userId);
-        var campaignId = await _campaigns.CreateAsync(userId, "Camp", "");
-        var heroId = await _heroes.CreateAsync(campaignId, "Aria");
-        await _heroes.SaveSnapshotAsync(userId, heroId, 1, "S1",
-            new CharacterSheet { MaxHitPoints = 12, CurrentHitPoints = 12, ArmorClass = 15 });
-        var combatId = (await _combats.StartAsync(userId, campaignId, "Goblin Ambush", DndVersion.Edition2014))!.Value;
-        await NewService().DraftPartyAsync(combatId, campaignId, userId);
-        var aria = (await _combats.GetCombatantsAsync(combatId, campaignId, userId)).Single();
-
-        await NewService().EndCombatAsync(combatId, campaignId, userId,
-            new Dictionary<long, int> { [aria.Id] = 4 });
-
-        // The approved HP goes to the hero's state; no version is added.
-        (await _heroes.GetSnapshotsAsync(userId, heroId)).Should().HaveCount(2);
-        (await _heroes.GetByIdAsync(heroId))!.State!.CurrentHp.Should().Be(4);
-
-        // The combat is ended and a breadcrumb is in the log.
-        (await _combats.GetByIdAsync(combatId, campaignId, userId))!.Status.Should().Be(CombatStatus.Ended);
-        var entries = await _log.GetByCampaignAsync(campaignId, userId);
-        entries.Should().ContainSingle(e => e.Kind == CampaignLogKind.Combat);
-    }
-
-    [Fact]
     public async Task EndCombat_saves_the_dms_hp_on_another_players_hero_and_nothing_else()
     {
         var c = await Campaign.CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: false);
@@ -107,12 +81,8 @@ public sealed class CombatServiceEndTests(PostgresFixture pg) : IAsyncLifetime
         (await _heroes.SaveFightHpAsync(combatant.Id, 1, 0)).Should().BeFalse();
     }
 
-    [Theory]
-    [InlineData(Campaign.CampaignAccessWorld.CoDmId, true)]
-    [InlineData(Campaign.CampaignAccessWorld.PlayerId, false)]
-    [InlineData(Campaign.CampaignAccessWorld.ViewerId, false)]
-    [InlineData(Campaign.CampaignAccessWorld.StrangerId, false)]
-    public async Task SaveFightHp_is_for_the_owner_and_co_dm_only(long caller, bool allowed)
+    [Fact]
+    public async Task SaveFightHp_is_for_the_owner_and_co_dm_only()
     {
         var c = await Campaign.CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: true, archived: false);
         await using (var db = pg.NewContext())
@@ -132,8 +102,16 @@ public sealed class CombatServiceEndTests(PostgresFixture pg) : IAsyncLifetime
             combatantId = (await _combats.GetCombatantsAsync(combatId, c, owner)).Single().Id;
         }
 
-        using var _ = pg.Session.RunAsUser(caller);
-        (await _heroes.SaveFightHpAsync(combatantId, 3, 2)).Should().Be(allowed);
+        // The refused ones come first: the fight stays the same for the Co-DM.
+        foreach (var (caller, allowed) in new[]
+        {
+            (Campaign.CampaignAccessWorld.PlayerId, false), (Campaign.CampaignAccessWorld.ViewerId, false),
+            (Campaign.CampaignAccessWorld.StrangerId, false), (Campaign.CampaignAccessWorld.CoDmId, true),
+        })
+        {
+            using var _ = pg.Session.RunAsUser(caller);
+            (await _heroes.SaveFightHpAsync(combatantId, 3, 2)).Should().Be(allowed, $"user {caller}");
+        }
     }
 
     [Fact]

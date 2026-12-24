@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Extensions;
 using DndMcpAICsharpFun.Infrastructure.Chat;
@@ -37,11 +38,15 @@ public sealed class OpenAiChatClientTests
         "message":{"role":"assistant","content":"hi"}}],"usage":{"prompt_tokens":5,"completion_tokens":1,"total_tokens":6}}
         """;
 
-    [Theory]
-    [InlineData("http://strata:8080")]
-    [InlineData("http://strata:8080/")]
-    [InlineData("http://strata:8080/v1")]
-    public async Task Sends_a_chat_completions_request_with_tools_model_sampling_and_bearer_key_and_parses_the_tool_call(string baseUrl)
+    [Fact]
+    public async Task Sends_a_chat_completions_request_with_tools_model_sampling_and_bearer_key_and_parses_the_tool_call()
+    {
+        using var _ = new AssertionScope();
+        foreach (var baseUrl in new[] { "http://strata:8080", "http://strata:8080/", "http://strata:8080/v1" })
+            await SendsAChatCompletionsRequest(baseUrl);
+    }
+
+    private static async Task SendsAChatCompletionsRequest(string baseUrl)
     {
         var server = new FakeServer(ToolCallReply);
         using var http = new HttpClient(server);
@@ -103,37 +108,32 @@ public sealed class OpenAiChatClientTests
         root.TryGetProperty("repeat_penalty", out _).Should().BeFalse();
     }
 
-    [Theory]
-    [InlineData("none", true)]
-    [InlineData("", false)]
-    public async Task The_chat_stack_sends_reasoning_effort_only_when_set(string effort, bool sent)
+    [Fact]
+    public async Task The_chat_and_the_notes_writer_send_reasoning_effort_only_when_set()
     {
-        var server = new FakeServer(TextReply);
-        using var http = new HttpClient(server);
-        var client = ChatExtensions.BuildChatClient(http, "qwen4", 8192, provider: ChatProvider.OpenAI, baseUrl: "http://strata:8080", reasoningEffort: effort);
+        using var _ = new AssertionScope();
+        foreach (var (effort, sent) in new[] { ("none", true), ("", false) })
+        {
+            var server = new FakeServer(TextReply);
+            using var http = new HttpClient(server);
+            var client = ChatExtensions.BuildChatClient(http, "qwen4", 8192, provider: ChatProvider.OpenAI, baseUrl: "http://strata:8080", reasoningEffort: effort);
 
-        await client.GetResponseAsync([new ChatMessage(ChatRole.User, "hi")], new ChatOptions(), TestContext.Current.CancellationToken);
+            await client.GetResponseAsync([new ChatMessage(ChatRole.User, "hi")], new ChatOptions(), TestContext.Current.CancellationToken);
 
-        using var doc = JsonDocument.Parse(server.Body);
-        doc.RootElement.TryGetProperty("reasoning_effort", out var value).Should().Be(sent);
-        if (sent) value.GetString().Should().Be("none");
-    }
+            using (var doc = JsonDocument.Parse(server.Body))
+            {
+                doc.RootElement.TryGetProperty("reasoning_effort", out var value).Should().Be(sent, $"chat, effort '{effort}'");
+                if (sent) value.GetString().Should().Be("none", "chat");
+            }
 
-    [Theory]
-    [InlineData("none", true)]
-    [InlineData("", false)]
-    public async Task The_notes_writer_sends_reasoning_effort_only_when_set(string effort, bool sent)
-    {
-        var server = new FakeServer(TextReply);
-        using var http = new HttpClient(server);
-        var client = ChatExtensions.BuildChatClient(http, "qwen4", 8192, provider: ChatProvider.OpenAI, baseUrl: "http://strata:8080", reasoningEffort: effort);
-        var writer = new DndMcpAICsharpFun.Features.Chat.ConversationNotesWriter(
-            client, Microsoft.Extensions.Options.Options.Create(new ChatModelOptions { Provider = ChatProvider.OpenAI }));
+            var writer = new DndMcpAICsharpFun.Features.Chat.ConversationNotesWriter(
+                client, Microsoft.Extensions.Options.Options.Create(new ChatModelOptions { Provider = ChatProvider.OpenAI }));
 
-        await writer.WriteAsync(null, [new ChatMessage(ChatRole.User, "I am a dwarf cleric")], TestContext.Current.CancellationToken);
+            await writer.WriteAsync(null, [new ChatMessage(ChatRole.User, "I am a dwarf cleric")], TestContext.Current.CancellationToken);
 
-        using var doc = JsonDocument.Parse(server.Body);
-        doc.RootElement.TryGetProperty("reasoning_effort", out var value).Should().Be(sent);
-        if (sent) value.GetString().Should().Be("none");
+            using var notes = JsonDocument.Parse(server.Body);
+            notes.RootElement.TryGetProperty("reasoning_effort", out var noted).Should().Be(sent, $"notes, effort '{effort}'");
+            if (sent) noted.GetString().Should().Be("none", "notes");
+        }
     }
 }

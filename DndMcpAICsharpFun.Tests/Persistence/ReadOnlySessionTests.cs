@@ -136,20 +136,6 @@ public sealed class ReadOnlySessionTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_nested_user_scope_inside_a_read_only_session_cannot_insert()
-    {
-        // The live access check runs RunAsUser inside the circuit's (possibly read-only) scope.
-        var campaign = await pg.CampaignAsync(OwnerId);
-        using var scope = pg.Session.RunAsUser(OwnerId, readOnly: true);
-        using (pg.Session.RunAsUser(OwnerId))
-        {
-            var act = () => InsertNoteAsync(campaign);
-            await act.Should().ThrowAsync<LookOnlyException>();
-        }
-        (await NoteCountAsync()).Should().Be(0);
-    }
-
-    [Fact]
     public void Only_the_view_end_uses_allowWrite()
     {
         var root = AppContext.BaseDirectory;

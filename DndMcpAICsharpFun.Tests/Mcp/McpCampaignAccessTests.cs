@@ -108,6 +108,20 @@ public sealed class McpCampaignAccessTests(PostgresFixture pg) : IAsyncLifetime
             new SettingLoreService(_campaigns, rag), _campaigns);
     }
 
+    [Fact]
+    public async Task Each_role_gets_from_a_campaign_and_its_heroes_only_what_it_may()
+    {
+        // The party-levels part counts the heroes, so it runs before the others seed theirs.
+        await Player_build_encounter_uses_party_levels();
+        await Viewer_campaign_is_rejected();
+        await Player_prep_session_rejected();
+        await CoDm_prep_session_allowed();
+        await CoDm_critiques_player_hero();
+        await Player_cannot_critique_other_player_hero();
+        await Edition_from_member_campaign();
+        await Personal_key_sees_its_campaign_through_a_tool();
+    }
+
     // ---- through an MCP tool call ---------------------------------------------------------------------------
 
     private sealed class EditionProbeTools(CampaignRepository campaigns) : ICompanionTools
@@ -124,8 +138,7 @@ public sealed class McpCampaignAccessTests(PostgresFixture pg) : IAsyncLifetime
         ];
     }
 
-    [Fact]
-    public async Task Personal_key_sees_its_campaign_through_a_tool()
+    private async Task Personal_key_sees_its_campaign_through_a_tool()
     {
         string plain;
         using (pg.Session.RunAsUser(_player))
@@ -184,8 +197,7 @@ public sealed class McpCampaignAccessTests(PostgresFixture pg) : IAsyncLifetime
 
     // ---- editions and encounters ----------------------------------------------------------------------------
 
-    [Fact]
-    public async Task Edition_from_member_campaign()
+    private async Task Edition_from_member_campaign()
     {
         var rules = new McpEditionRules(_campaigns, _heroes);
         var args = new Dictionary<string, JsonElement> { ["campaignId"] = JsonSerializer.SerializeToElement(_campaign) };
@@ -212,8 +224,7 @@ public sealed class McpCampaignAccessTests(PostgresFixture pg) : IAsyncLifetime
         (await Resolve(_viewer)).Error.Should().Be(McpEditionRules.RequiredError);
     }
 
-    [Fact]
-    public async Task Player_build_encounter_uses_party_levels()
+    private async Task Player_build_encounter_uses_party_levels()
     {
         await SeedHeroAsync(_owner, 5);
         await SeedHeroAsync(_player2, 3);
@@ -225,8 +236,7 @@ public sealed class McpCampaignAccessTests(PostgresFixture pg) : IAsyncLifetime
         built.PartyLevels.Should().BeEquivalentTo([5, 3]);
     }
 
-    [Fact]
-    public async Task Viewer_campaign_is_rejected()
+    private async Task Viewer_campaign_is_rejected()
     {
         await SeedHeroAsync(_owner, 5);
 
@@ -244,8 +254,7 @@ public sealed class McpCampaignAccessTests(PostgresFixture pg) : IAsyncLifetime
 
     // ---- session prep ---------------------------------------------------------------------------------------
 
-    [Fact]
-    public async Task Player_prep_session_rejected()
+    private async Task Player_prep_session_rejected()
     {
         await SeedHeroAsync(_owner, 5);
 
@@ -255,8 +264,7 @@ public sealed class McpCampaignAccessTests(PostgresFixture pg) : IAsyncLifetime
             .Should().ThrowAsync<UnauthorizedAccessException>();
     }
 
-    [Fact]
-    public async Task CoDm_prep_session_allowed()
+    private async Task CoDm_prep_session_allowed()
     {
         await SeedHeroAsync(_owner, 5);
 
@@ -271,8 +279,7 @@ public sealed class McpCampaignAccessTests(PostgresFixture pg) : IAsyncLifetime
 
     private BuildCritiqueService Critique() => new(_heroes, Substitute.For<IEntityRetrievalService>());
 
-    [Fact]
-    public async Task CoDm_critiques_player_hero()
+    private async Task CoDm_critiques_player_hero()
     {
         var snap = await SeedHeroAsync(_player, 3);
 
@@ -282,8 +289,7 @@ public sealed class McpCampaignAccessTests(PostgresFixture pg) : IAsyncLifetime
         critique.HeroSnapshotId.Should().Be(snap);
     }
 
-    [Fact]
-    public async Task Player_cannot_critique_other_player_hero()
+    private async Task Player_cannot_critique_other_player_hero()
     {
         var snap = await SeedHeroAsync(_player2, 3);
 

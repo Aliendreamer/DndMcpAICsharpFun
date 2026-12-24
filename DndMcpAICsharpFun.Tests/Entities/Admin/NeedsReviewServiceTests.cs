@@ -83,10 +83,10 @@ public sealed class NeedsReviewServiceTests : IDisposable
         await patch.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
     }
 
-    // ── List tests ────────────────────────────────────────────────────────────
+    // ── List and get ──────────────────────────────────────────────────────────
 
     [Fact]
-    public async Task List_ReturnsOnlyNeedsReviewEntities()
+    public async Task List_returns_flagged_entities_with_a_reason_filtered_and_paged()
     {
         var sut = BuildSut();
         var result = await sut.ListAsync(null, null, 0, 50, CancellationToken.None);
@@ -96,86 +96,33 @@ public sealed class NeedsReviewServiceTests : IDisposable
         result.Items.Select(i => i.Id).Should()
             .Contain("needs-review-book.spell.fireball")
             .And.Contain("needs-review-book.monster.b ullywug");
-    }
+        // "Fireball" has no OCR artifacts → low-confidence; "B ullywug" has a split-word artifact.
+        result.Items.Single(i => i.Id == "needs-review-book.spell.fireball").Reason.Should().Be("low-confidence");
+        result.Items.Single(i => i.Id == "needs-review-book.monster.b ullywug").Reason.Should().Be("ocr-artifact");
 
-    [Fact]
-    public async Task List_FilterByBook_OnlyMatchingBookReturned()
-    {
-        var sut = BuildSut();
-        var result = await sut.ListAsync("needs-review-book", null, 0, 50, CancellationToken.None);
+        var byBook = await sut.ListAsync("needs-review-book", null, 0, 50, CancellationToken.None);
+        byBook.Items.Should().HaveCount(2);
+        byBook.Items.Should().OnlyContain(i => i.Book == "needs-review-book");
 
-        result.Items.Should().HaveCount(2);
-        result.Items.Should().OnlyContain(i => i.Book == "needs-review-book");
-    }
+        var byReason = await sut.ListAsync(null, "ocr-artifact", 0, 50, CancellationToken.None);
+        byReason.Items.Should().HaveCount(1);
+        byReason.Items[0].Id.Should().Be("needs-review-book.monster.b ullywug");
 
-    [Fact]
-    public async Task List_DeriveReason_LowConfidenceForCleanName()
-    {
-        var sut = BuildSut();
-        var result = await sut.ListAsync(null, null, 0, 50, CancellationToken.None);
+        var page = await sut.ListAsync(null, null, 1, 1, CancellationToken.None);
+        page.Total.Should().Be(2, "total includes all matches, not just the page");
+        page.Items.Should().HaveCount(1, "limit=1");
 
-        // "Fireball" has no OCR artifacts → low-confidence.
-        var fireball = result.Items.Single(i => i.Id == "needs-review-book.spell.fireball");
-        fireball.Reason.Should().Be("low-confidence");
-    }
-
-    [Fact]
-    public async Task List_DeriveReason_OcrArtifactForSplitName()
-    {
-        var sut = BuildSut();
-        var result = await sut.ListAsync(null, null, 0, 50, CancellationToken.None);
-
-        // "B ullywug" has a split-word OCR artifact → ocr-artifact.
-        var bullywug = result.Items.Single(i => i.Id == "needs-review-book.monster.b ullywug");
-        bullywug.Reason.Should().Be("ocr-artifact");
-    }
-
-    [Fact]
-    public async Task List_FilterByReason_OnlyOcrArtifact()
-    {
-        var sut = BuildSut();
-        var result = await sut.ListAsync(null, "ocr-artifact", 0, 50, CancellationToken.None);
-
-        result.Items.Should().HaveCount(1);
-        result.Items[0].Id.Should().Be("needs-review-book.monster.b ullywug");
-    }
-
-    [Fact]
-    public async Task List_Paging_OffsetAndLimit()
-    {
-        var sut = BuildSut();
-        var result = await sut.ListAsync(null, null, 1, 1, CancellationToken.None);
-
-        result.Total.Should().Be(2, "total includes all matches, not just the page");
-        result.Items.Should().HaveCount(1, "limit=1");
-    }
-
-    // ── Get tests ─────────────────────────────────────────────────────────────
-
-    [Fact]
-    public async Task Get_KnownId_ReturnsEntity()
-    {
-        var sut = BuildSut();
         var entity = await sut.GetAsync("needs-review-book.spell.fireball", CancellationToken.None);
-
         entity.Should().NotBeNull();
         entity!.Id.Should().Be("needs-review-book.spell.fireball");
         entity.Name.Should().Be("Fireball");
+        (await sut.GetAsync("nonexistent.entity.id", CancellationToken.None)).Should().BeNull();
     }
 
-    [Fact]
-    public async Task Get_UnknownId_ReturnsNull()
-    {
-        var sut = BuildSut();
-        var entity = await sut.GetAsync("nonexistent.entity.id", CancellationToken.None);
-
-        entity.Should().BeNull();
-    }
-
-    // ── Resolve: accept ───────────────────────────────────────────────────────
+    // ── Resolve ───────────────────────────────────────────────────────────────
 
     [Fact]
-    public async Task Resolve_Accept_ClearsFlagAndCallsReindex()
+    public async Task Resolve_Accept_ClearsFlagReindexesAndCanBeRepeated()
     {
         var sut = BuildSut();
         var found = await sut.ResolveAsync(
@@ -192,9 +139,11 @@ public sealed class NeedsReviewServiceTests : IDisposable
         // Reindex was called exactly once for this entity.
         await _orchestrator.Received(1).ReindexEntityAsync(
             Arg.Any<int>(), "needs-review-book.spell.fireball", Arg.Any<CancellationToken>());
-    }
 
-    // ── Resolve: edit ─────────────────────────────────────────────────────────
+        // Second resolve on the same entity (flag already false) must not throw.
+        (await sut.ResolveAsync(
+            "needs-review-book.spell.fireball", "accept", null, null, CancellationToken.None)).Should().BeTrue();
+    }
 
     [Fact]
     public async Task Resolve_Edit_AppliesNameAndClearsFlag()
@@ -212,50 +161,32 @@ public sealed class NeedsReviewServiceTests : IDisposable
         entity.NeedsReview.Should().BeFalse();
     }
 
-    // ── Resolve: unknown id ───────────────────────────────────────────────────
-
     [Fact]
-    public async Task Resolve_UnknownId_ReturnsFalse()
+    public async Task Resolve_RefusesAnUnknownIdOrAction()
     {
         var sut = BuildSut();
-        var found = await sut.ResolveAsync(
-            "nonexistent.entity.id", "accept", null, null, CancellationToken.None);
+        (await sut.ResolveAsync("nonexistent.entity.id", "accept", null, null, CancellationToken.None))
+            .Should().BeFalse();
 
-        found.Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task Resolve_BadAction_Throws()
-    {
-        var sut = BuildSut();
         var act = async () => await sut.ResolveAsync(
             "needs-review-book.spell.fireball", "destroy", null, null, CancellationToken.None);
 
         await act.Should().ThrowAsync<ArgumentException>().WithMessage("*action*");
     }
 
-    // ── Resolve: already-resolved (idempotent) ────────────────────────────────
-
-    [Fact]
-    public async Task Resolve_AlreadyResolved_IdempotentSuccess()
-    {
-        var sut = BuildSut();
-
-        // First resolve.
-        await sut.ResolveAsync(
-            "needs-review-book.spell.fireball", "accept", null, null, CancellationToken.None);
-
-        // Second resolve on the same entity (flag already false) — must not throw.
-        var secondResult = await sut.ResolveAsync(
-            "needs-review-book.spell.fireball", "accept", null, null, CancellationToken.None);
-
-        secondResult.Should().BeTrue();
-    }
-
     // ── Bulk accept ───────────────────────────────────────────────────────────
 
     [Fact]
-    public async Task BulkAccept_NoFilter_ClearsAllFlaggedEntities()
+    public async Task BulkAccept_FilterByBook_OnlyClearsMatchingBook()
+    {
+        var sut = BuildSut();
+        var cleared = (await sut.BulkAcceptAsync("needs-review-book", null, CancellationToken.None)).Cleared;
+
+        cleared.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task BulkAccept_NoFilter_ClearsAndReindexesAllFlaggedEntities()
     {
         var sut = BuildSut();
         var cleared = (await sut.BulkAcceptAsync(null, null, CancellationToken.None)).Cleared;
@@ -265,6 +196,11 @@ public sealed class NeedsReviewServiceTests : IDisposable
         var after = await _loader.LoadAsync(
             Path.Combine(_dir, "needs-review-book.json"), CancellationToken.None);
         after.Entities.Should().OnlyContain(e => !e.NeedsReview);
+
+        await _orchestrator.Received(1).ReindexEntityAsync(
+            Arg.Any<int>(), "needs-review-book.spell.fireball", Arg.Any<CancellationToken>());
+        await _orchestrator.Received(1).ReindexEntityAsync(
+            Arg.Any<int>(), "needs-review-book.monster.b ullywug", Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -285,27 +221,5 @@ public sealed class NeedsReviewServiceTests : IDisposable
         // "B ullywug" (ocr-artifact) must remain flagged.
         after.Entities.Single(e => e.Id == "needs-review-book.monster.b ullywug")
             .NeedsReview.Should().BeTrue();
-    }
-
-    [Fact]
-    public async Task BulkAccept_FilterByBook_OnlyClearsMatchingBook()
-    {
-        var sut = BuildSut();
-        var cleared = (await sut.BulkAcceptAsync("needs-review-book", null, CancellationToken.None)).Cleared;
-
-        cleared.Should().Be(2);
-    }
-
-    [Fact]
-    public async Task BulkAccept_CallsReindexForEachClearedEntity()
-    {
-        var sut = BuildSut();
-        await sut.BulkAcceptAsync(null, null, CancellationToken.None);
-
-        // Both entities should have been reindexed.
-        await _orchestrator.Received(1).ReindexEntityAsync(
-            Arg.Any<int>(), "needs-review-book.spell.fireball", Arg.Any<CancellationToken>());
-        await _orchestrator.Received(1).ReindexEntityAsync(
-            Arg.Any<int>(), "needs-review-book.monster.b ullywug", Arg.Any<CancellationToken>());
     }
 }

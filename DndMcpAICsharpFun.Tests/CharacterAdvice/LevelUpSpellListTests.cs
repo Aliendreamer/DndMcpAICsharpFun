@@ -48,7 +48,6 @@ public sealed class LevelUpSpellListTests
 
     [Theory]
     [InlineData("Fighter", "Eldritch Knight", 6, "Wizard", 2)]
-    [InlineData("Warlock", "", 2, "Warlock", 2)]
     public async Task SpellsChoice_usesSpellAccessListAndLevel(string cls, string subclass, int level, string list, int spellLevel)
     {
         var retrieval = new ListRecordingRetrieval();

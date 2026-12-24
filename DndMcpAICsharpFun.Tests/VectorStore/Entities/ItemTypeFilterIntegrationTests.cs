@@ -72,19 +72,15 @@ public sealed class ItemTypeFilterIntegrationTests : IAsyncLifetime
         Keyword: null, CrNumericLte: null, CrNumericGte: null, SpellLevel: null, DamageType: null, TopK: 10);
 
     [Fact]
-    public async Task Item_search_also_finds_magic_items_weapons_and_armor()
+    public async Task An_item_search_covers_carried_things_and_a_magic_item_search_only_a_named_one()
     {
         var hits = await _sut.SearchAsync(Query(EntityType.Item), CancellationToken.None);
 
         hits.Select(h => h.Id).Should().BeEquivalentTo(
             ["test.item.staff", "test.magicitem.staff-of-power", "test.weapon.quarterstaff", "test.armor.leather"]);
-    }
 
-    [Fact]
-    public async Task MagicItem_search_adds_another_type_only_when_the_query_names_it()
-    {
         // "staff" names the plain Staff, so the type guess does not hide it; Quarterstaff is not named.
-        var hits = await _sut.SearchAsync(Query(EntityType.MagicItem), CancellationToken.None);
+        hits = await _sut.SearchAsync(Query(EntityType.MagicItem), CancellationToken.None);
 
         hits.Select(h => h.Id).Should().Equal("test.item.staff", "test.magicitem.staff-of-power");
     }

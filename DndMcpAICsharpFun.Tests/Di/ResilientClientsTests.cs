@@ -66,7 +66,17 @@ public sealed class ResilientClientsTests
     }
 
     [Fact]
-    public async Task Every_outgoing_client_has_the_resilience_pipeline()
+    public async Task Every_outgoing_client_is_resilient_and_each_kind_of_work_uses_its_own()
+    {
+        await Every_outgoing_client_has_the_resilience_pipeline();
+        await The_embedding_ollama_client_is_built_from_the_resilient_factory_client();
+        await An_open_ingest_breaker_does_not_affect_the_search_ollama_client();
+        await Bulk_embeddings_and_extraction_use_the_ingest_client_and_query_embeddings_use_search();
+        Chat_client_resolves_reuse_pooled_handler();
+        await Chat_path_keeps_error_body_logging();
+    }
+
+    private static async Task Every_outgoing_client_has_the_resilience_pipeline()
     {
         using var scope = new AssertionScope();
         foreach (var clientName in new[]
@@ -87,8 +97,7 @@ public sealed class ResilientClientsTests
         }
     }
 
-    [Fact]
-    public async Task The_embedding_ollama_client_is_built_from_the_resilient_factory_client()
+    private static async Task The_embedding_ollama_client_is_built_from_the_resilient_factory_client()
     {
         var fake = new Fake(n => n == 1
             ? new HttpResponseMessage(HttpStatusCode.InternalServerError)
@@ -101,8 +110,7 @@ public sealed class ResilientClientsTests
         fake.Calls.Should().Be(2);
     }
 
-    [Fact]
-    public async Task An_open_ingest_breaker_does_not_affect_the_search_ollama_client()
+    private static async Task An_open_ingest_breaker_does_not_affect_the_search_ollama_client()
     {
         var ingest = new Fake(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError));
         var search = new Fake(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"models\":[]}") });
@@ -121,8 +129,7 @@ public sealed class ResilientClientsTests
         search.Calls.Should().Be(1);
     }
 
-    [Fact]
-    public async Task Bulk_embeddings_and_extraction_use_the_ingest_client_and_query_embeddings_use_search()
+    private static async Task Bulk_embeddings_and_extraction_use_the_ingest_client_and_query_embeddings_use_search()
     {
         var ingest = new Fake(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"models\":[]}") });
         var search = new Fake(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"models\":[]}") });
@@ -139,8 +146,7 @@ public sealed class ResilientClientsTests
         search.Calls.Should().BeGreaterThan(0);
     }
 
-    [Fact]
-    public void Chat_client_resolves_reuse_pooled_handler()
+    private static void Chat_client_resolves_reuse_pooled_handler()
     {
         var handlersCreated = 0;
         using var sp = Build(name =>
@@ -154,8 +160,7 @@ public sealed class ResilientClientsTests
         handlersCreated.Should().Be(1, "the factory pools the handler; a resolve must not build a new one");
     }
 
-    [Fact]
-    public async Task Chat_path_keeps_error_body_logging()
+    private static async Task Chat_path_keeps_error_body_logging()
     {
         var fake = new Fake(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError)
         {

@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Features.Chat;
 
@@ -17,135 +18,68 @@ public sealed class ChatTurnTraceTests
         new(ChatRole.Tool, [new FunctionResultContent(callId, result) { Exception = ex }]);
 
     [Fact]
-    public void Build_PairsCallWithResultByCallId()
+    public void Build_pairs_each_call_with_its_result_by_call_id_in_order()
     {
         var response = Response(
             Call("c1", "get_entity", new Dictionary<string, object?> { ["id"] = "phb14.spell.fireball" }),
-            Result("c1", "Fireball text"));
-
-        var traces = ChatTurnTraceBuilder.Build(response);
-
-        traces.Should().ContainSingle();
-        traces[0].Name.Should().Be("get_entity");
-        traces[0].ArgumentsJson.Should().Contain("phb14.spell.fireball");
-        traces[0].Result.Should().Be("Fireball text");
-        traces[0].Error.Should().BeNull();
-    }
-
-    [Fact]
-    public void Build_SerializesObjectResultsAsJson()
-    {
-        var response = Response(Call("c1", "calculate_crafting"), Result("c1", new { materialsGp = 750 }));
-
-        var traces = ChatTurnTraceBuilder.Build(response);
-
-        traces[0].Result.Should().Contain("\"materialsGp\":750");
-        traces[0].Error.Should().BeNull();
-    }
-
-    [Fact]
-    public void Build_ExceptionResult_SetsError()
-    {
-        var response = Response(
-            Call("c1", "calculate_crafting"),
-            Result("c1", null, new InvalidOperationException("missing required parameter")));
-
-        var traces = ChatTurnTraceBuilder.Build(response);
-
-        traces[0].Error.Should().Contain("missing required parameter");
-    }
-
-    [Fact]
-    public void Build_ErrorObjectOrErrorText_SetsError()
-    {
-        var response = Response(
-            Call("c1", "calculate_crafting"), Result("c1", new { error = "Unknown rarity" }),
-            Call("c2", "get_entity"), Result("c2", "Error: boom"));
-
-        var traces = ChatTurnTraceBuilder.Build(response);
-
-        traces[0].Error.Should().Contain("Unknown rarity");
-        traces[1].Error.Should().Contain("boom");
-    }
-
-    [Fact]
-    public void Build_MultipleCalls_PreservesOrder()
-    {
-        var response = Response(
-            Call("a", "first"), Result("a", "1"),
+            Result("c1", "Fireball text"),
             Call("b", "second"), Result("b", "2"),
             Call("c", "third"));
 
         var traces = ChatTurnTraceBuilder.Build(response);
 
-        traces.Select(t => t.Name).Should().Equal("first", "second", "third");
+        traces.Select(t => t.Name).Should().Equal("get_entity", "second", "third");
+        traces[0].ArgumentsJson.Should().Contain("phb14.spell.fireball");
+        traces[0].Result.Should().Be("Fireball text");
+        traces[0].Error.Should().BeNull();
         traces[2].Result.Should().BeNull();
     }
 
     [Fact]
-    public void Build_McpCallToolResult_UnwrapsContentText()
+    public void Build_reads_every_form_of_a_failed_call_as_an_error()
     {
-        var el = System.Text.Json.JsonDocument.Parse(
-            "{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"hd\\\":{\\\"faces\\\":6}}\"}],\"isError\":false}").RootElement.Clone();
-        var traces = ChatTurnTraceBuilder.Build(Response(Call("c1", "t"), Result("c1", el)));
-
-        traces[0].Result.Should().Contain("\"faces\":6");
-        traces[0].Error.Should().BeNull();
-    }
-
-    [Fact]
-    public void Build_McpIsError_SetsError()
-    {
-        var el = System.Text.Json.JsonDocument.Parse(
+        var isError = System.Text.Json.JsonDocument.Parse(
             "{\"content\":[{\"type\":\"text\",\"text\":\"bad rarity\"}],\"isError\":true}").RootElement.Clone();
-        var empty = System.Text.Json.JsonDocument.Parse("{\"content\":[],\"isError\":true}").RootElement.Clone();
+        var emptyError = System.Text.Json.JsonDocument.Parse("{\"content\":[],\"isError\":true}").RootElement.Clone();
+
         var traces = ChatTurnTraceBuilder.Build(Response(
-            Call("a", "t"), Result("a", el), Call("b", "t"), Result("b", empty)));
+            Call("a", "calculate_crafting"),
+            Result("a", null, new InvalidOperationException("missing required parameter")),
+            Call("b", "calculate_crafting"), Result("b", new { error = "Unknown rarity" }),
+            Call("c", "get_entity"), Result("c", "Error: boom"),
+            Call("d", "t"), Result("d", isError),
+            Call("e", "t"), Result("e", emptyError),
+            Call("f", "t"), Result("f", new { error = " " })));
 
-        traces[0].Error.Should().Be("bad rarity");
-        traces[1].Error.Should().Be("MCP tool error");
+        using var _ = new AssertionScope();
+        traces[0].Error.Should().Contain("missing required parameter");
+        traces[1].Error.Should().Contain("Unknown rarity");
+        traces[2].Error.Should().Contain("boom");
+        traces[3].Error.Should().Be("bad rarity");
+        traces[4].Error.Should().Be("MCP tool error");
+        traces[5].Error.Should().Be("error");
     }
 
     [Fact]
-    public void Build_JsonElementStringResult_IsUnwrapped()
+    public void Build_unwraps_the_text_of_every_form_of_result()
     {
-        var el = System.Text.Json.JsonDocument.Parse("\"plain text\"").RootElement.Clone();
-        var traces = ChatTurnTraceBuilder.Build(Response(Call("c1", "t"), Result("c1", el)));
+        var mcp = System.Text.Json.JsonDocument.Parse(
+            "{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"hd\\\":{\\\"faces\\\":6}}\"}],\"isError\":false}").RootElement.Clone();
+        var text = System.Text.Json.JsonDocument.Parse("\"plain text\"").RootElement.Clone();
 
-        traces[0].Result.Should().Be("plain text");
-        traces[0].Error.Should().BeNull();
-    }
+        var traces = ChatTurnTraceBuilder.Build(Response(
+            Call("a", "t"), Result("a", mcp),
+            Call("b", "t"), Result("b", text),
+            Call("c", "get_entity"), Result("c", new TextContent("{\"fields\":{\"level\":3}}")),
+            Call("d", "t"), Result("d", new List<AIContent> { new TextContent("first"), new TextContent("second") }),
+            Call("e", "calculate_crafting"), Result("e", new { materialsGp = 750 })));
 
-    [Fact]
-    public void Build_BlankErrorProperty_StillErrors()
-    {
-        var traces = ChatTurnTraceBuilder.Build(Response(Call("c1", "t"), Result("c1", new { error = " " })));
-
-        traces[0].Error.Should().Be("error");
-    }
-
-    [Fact]
-    public void Build_McpTextContentResult_UnwrapsText()
-    {
-        var response = Response(Call("c1", "get_entity"),
-            Result("c1", new TextContent("{\"fields\":{\"level\":3}}")));
-
-        var traces = ChatTurnTraceBuilder.Build(response);
-
-        traces[0].Result.Should().Contain("\"level\":3");
-        traces[0].Result.Should().NotContain("$type");
-        traces[0].Error.Should().BeNull();
-    }
-
-    [Fact]
-    public void Build_AIContentList_JoinsTextParts()
-    {
-        var response = Response(Call("c1", "t"),
-            Result("c1", new List<AIContent> { new TextContent("first"), new TextContent("second") }));
-
-        var traces = ChatTurnTraceBuilder.Build(response);
-
-        traces[0].Result.Should().Be("first\nsecond");
-        traces[0].Error.Should().BeNull();
+        using var _ = new AssertionScope();
+        traces.Should().OnlyContain(t => t.Error == null);
+        traces[0].Result.Should().Contain("\"faces\":6");
+        traces[1].Result.Should().Be("plain text");
+        traces[2].Result.Should().Contain("\"level\":3").And.NotContain("$type");
+        traces[3].Result.Should().Be("first\nsecond");
+        traces[4].Result.Should().Contain("\"materialsGp\":750");
     }
 }

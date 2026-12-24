@@ -58,8 +58,11 @@ public sealed class QdrantVectorStoreSourceKeyTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Counts_by_source_book_then_backfill_counts_by_source_key()
+    public async Task Blocks_are_counted_by_book_and_key_backfilled_and_the_unknown_ones_named()
     {
+        // The app's collection has this index; counting per book needs it.
+        await _client.CreatePayloadIndexAsync(CollectionName, "source_book", PayloadSchemaType.Keyword, cancellationToken: TestContext.Current.CancellationToken);
+
         var phbBlocks = Enumerable.Range(0, 3)
             .Select(i => MakeBlock("PlayerHandbook 2014", "hash-phb", i))
             .ToList();
@@ -79,14 +82,7 @@ public sealed class QdrantVectorStoreSourceKeyTests : IAsyncLifetime
         var keyCounts = await _store.GetSourceKeyCountsAsync(TestContext.Current.CancellationToken);
         keyCounts["PHB"].Should().Be(3);
         keyCounts["MM"].Should().Be(0);
-    }
-
-    [Fact]
-    public async Task GetUnknownSourceKeyBooksAsync_names_the_books_with_no_key_or_a_key_outside_BookCatalog()
-    {
         var ct = TestContext.Current.CancellationToken;
-        // The app's collection has this index; counting per book needs it.
-        await _client.CreatePayloadIndexAsync(CollectionName, "source_book", PayloadSchemaType.Keyword, cancellationToken: ct);
         var keyed = MakeBlock("Homebrew Grimoire", "hash-homebrew-drift", 0);
         keyed.Chunk = keyed.Chunk with { Metadata = keyed.Chunk.Metadata with { SourceKey = "NOT-A-REAL-CATALOG-KEY" } };
         var known = MakeBlock("Player's Handbook 2024", "hash-xphb", 0);
@@ -96,7 +92,6 @@ public sealed class QdrantVectorStoreSourceKeyTests : IAsyncLifetime
 
         var books = await _store.GetUnknownSourceKeyBooksAsync(ct);
 
-        // the collection is shared with the other test in this class, so only these three books are asserted
         books["Homebrew Grimoire"].Should().Be(1);
         books["Keyless Companion"].Should().Be(1);
         books.Should().NotContainKey("Player's Handbook 2024");

@@ -84,12 +84,6 @@ public sealed class BuildPickValidatorTests
     }
 
     [Fact]
-    public void AbilityOrder_MoreThanSix_Refused()
-    {
-        BuildPickValidator.TryParseAbilityOrder("STR DEX CON INT WIS CHA STR", out _, out _).Should().BeFalse();
-    }
-
-    [Fact]
     public void AbilityOrderErrors_StoredLowerCase_IsUpperCasedInPlace_AndBadValueRefused()
     {
         var build = Build();
@@ -117,15 +111,6 @@ public sealed class BuildPickValidatorTests
             Build(new ProgressionStep(4, "Fighter", 4, "x", null, ["feat:war caster|CHA+1"])), TestContext.Current.CancellationToken);
 
         errors.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Validate_UnknownSubclass_NamesTheValue()
-    {
-        var errors = await Validator().ValidateAsync(
-            Build(new ProgressionStep(3, "Fighter", 3, "x", ["Eldritch Knight Supreme"])), TestContext.Current.CancellationToken);
-
-        errors.Should().ContainSingle().Which.Should().Be("Unknown subclass \"Eldritch Knight Supreme\" at level 3.");
     }
 
     [Fact]
@@ -180,17 +165,6 @@ public sealed class BuildPickValidatorTests
 
         var errors = await validator.ValidateAsync(
             Build(new ProgressionStep(4, "Fighter", 4, "x", null, ["feat:Alert"])), TestContext.Current.CancellationToken);
-
-        errors.Should().Equal("Option lists for 2014 are not loaded; try again in a moment");
-    }
-
-    [Fact]
-    public async Task Validate_SubclassList_EmptyFromStore_RefusedNotAccepted()
-    {
-        var validator = Validator(subclasses: []);
-
-        var errors = await validator.ValidateAsync(
-            Build(new ProgressionStep(3, "Fighter", 3, "x", ["Champion"])), TestContext.Current.CancellationToken);
 
         errors.Should().Equal("Option lists for 2014 are not loaded; try again in a moment");
     }

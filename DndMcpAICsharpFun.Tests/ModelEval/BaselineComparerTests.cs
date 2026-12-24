@@ -17,15 +17,25 @@ public class BaselineComparerTests
         Enumerable.Range(0, total).Select(i => C($"s{i}", "spell", i < passing)).ToArray();
 
     [Fact]
-    public void NoBaseline_ExitZero_HasBaselineFalse()
+    public void A_run_is_compared_with_its_baseline_and_gives_the_exit_code()
+    {
+        NoBaseline_ExitZero_HasBaselineFalse();
+        TwoCaseDrop_Regressed_Exit2();
+        OneCaseDrop_NotRegressed_Exit0();
+        NewlyFailingAndPassingListed();
+        DifferentCaseSets_CompareSharedIdsOnly();
+        InfraErrors_ExitOne_TakesPrecedenceOverRegression();
+        NoInfraErrors_ExitCodeUnchanged();
+    }
+
+    private static void NoBaseline_ExitZero_HasBaselineFalse()
     {
         var c = BaselineComparer.Compare(null, R(C("a", "spell", true)));
         c.HasBaseline.Should().BeFalse();
         BaselineComparer.ExitCode(c).Should().Be(0);
     }
 
-    [Fact]
-    public void TwoCaseDrop_Regressed_Exit2()
+    private static void TwoCaseDrop_Regressed_Exit2()
     {
         var c = BaselineComparer.Compare(R(Spells(5, 5)), R(Spells(3, 5)));
         c.RegressedCategories.Should().Contain("spell");
@@ -33,16 +43,14 @@ public class BaselineComparerTests
         BaselineComparer.ExitCode(c).Should().Be(2);
     }
 
-    [Fact]
-    public void OneCaseDrop_NotRegressed_Exit0()
+    private static void OneCaseDrop_NotRegressed_Exit0()
     {
         var c = BaselineComparer.Compare(R(Spells(5, 5)), R(Spells(4, 5)));
         c.RegressedCategories.Should().BeEmpty();
         BaselineComparer.ExitCode(c).Should().Be(0);
     }
 
-    [Fact]
-    public void NewlyFailingAndPassingListed()
+    private static void NewlyFailingAndPassingListed()
     {
         var b = R(C("a", "spell", true), C("b", "spell", false));
         var cur = R(C("a", "spell", false), C("b", "spell", true));
@@ -51,8 +59,7 @@ public class BaselineComparerTests
         c.NewlyPassing.Should().Equal("b");
     }
 
-    [Fact]
-    public void DifferentCaseSets_CompareSharedIdsOnly()
+    private static void DifferentCaseSets_CompareSharedIdsOnly()
     {
         var b = R(C("a", "spell", true), C("b", "spell", true), C("c", "spell", true));
         var cur = R(C("b", "spell", true), C("c", "spell", false), C("d", "spell", true));
@@ -63,8 +70,7 @@ public class BaselineComparerTests
         c.NewlyPassing.Should().BeEmpty();
     }
 
-    [Fact]
-    public void InfraErrors_ExitOne_TakesPrecedenceOverRegression()
+    private static void InfraErrors_ExitOne_TakesPrecedenceOverRegression()
     {
         var current = R(Spells(3, 5)) with { InfraErrors = 2 };
         var c = BaselineComparer.Compare(R(Spells(5, 5)), current);
@@ -73,8 +79,7 @@ public class BaselineComparerTests
         BaselineComparer.ExitCode(c, current).Should().Be(1);
     }
 
-    [Fact]
-    public void NoInfraErrors_ExitCodeUnchanged()
+    private static void NoInfraErrors_ExitCodeUnchanged()
     {
         var current = R(Spells(3, 5));
         BaselineComparer.ExitCode(BaselineComparer.Compare(R(Spells(5, 5)), current), current).Should().Be(2);

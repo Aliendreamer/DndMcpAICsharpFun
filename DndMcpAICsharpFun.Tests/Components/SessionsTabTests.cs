@@ -90,23 +90,6 @@ public sealed class SessionsTabTests(PostgresFixture pg) : IAsyncLifetime
     // ---- the list ----
 
     [Fact]
-    public async Task Sessions_are_listed_newest_first_with_number_date_title_and_open_mark()
-    {
-        var c = await _w.CampaignAsync();
-        await PastAsync(c, "The broken bridge", 7);
-        await _w.RunAsync(c);
-        using var user = pg.Session.RunAsUser(OwnerId);
-
-        var cut = Render(c);
-
-        Titles(cut).Should().Equal("Session 2", "1 · The broken bridge");
-        cut.FindAll(".session-card .history-date").Select(d => d.TextContent).Should().Equal(
-            _w.Now.ToLocalTime().ToString("yyyy-MM-dd"), _w.Now.AddDays(-7).ToLocalTime().ToString("yyyy-MM-dd"));
-        cut.FindAll(".session-card .badge").Should().ContainSingle();
-        cut.FindAll(".session-card")[0].QuerySelector(".badge")!.TextContent.Should().Be("open");
-    }
-
-    [Fact]
     public async Task A_viewer_reads_the_sessions_and_has_nothing_to_change_them_with()
     {
         var c = await _w.CampaignAsync();
@@ -117,21 +100,6 @@ public sealed class SessionsTabTests(PostgresFixture pg) : IAsyncLifetime
         await OpenAsync(cut, "1 · x");
 
         cut.FindAll("button").Select(b => b.ClassName).Should().Equal("session-open");
-    }
-
-    [Fact]
-    public async Task Show_older_appends_the_next_page()
-    {
-        var c = await _w.CampaignAsync();
-        for (var i = 21; i >= 1; i--) await PastAsync(c, "", i);
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = Render(c);
-        Titles(cut).Should().HaveCount(SessionRepository.PageSize);
-
-        await PressAsync(cut, CampaignDetailModel.ShowOlderText);
-
-        cut.WaitForAssertion(() => Titles(cut).Should().HaveCount(21), Wait);
-        Titles(cut)[^1].Should().Be("Session 1");
     }
 
     // ---- the journal ----
@@ -172,19 +140,6 @@ public sealed class SessionsTabTests(PostgresFixture pg) : IAsyncLifetime
 
         await PressAsync(cut, "Session 2", ".session-open");
         cut.FindAll(".session-journal").Should().BeEmpty("pressing the open one closes it");
-    }
-
-    [Fact]
-    public async Task An_open_session_with_nothing_says_what_will_appear()
-    {
-        var c = await _w.CampaignAsync();
-        await _w.RunAsync(c);
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = Render(c);
-
-        await OpenAsync(cut, "Session 1");
-
-        cut.Find(".journal-empty").TextContent.Should().Be(SessionText.NothingOpen);
     }
 
     [Fact]
@@ -378,7 +333,7 @@ public sealed class SessionsTabTests(PostgresFixture pg) : IAsyncLifetime
     {
         var c = await _w.CampaignAsync();
         var id = await PastAsync(c, "gone", 2);
-        await PastAsync(c, "stays", 1);
+        var stays = await PastAsync(c, "stays", 1);
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = Render(c);
         await OpenAsync(cut, "1 · gone");
@@ -392,19 +347,9 @@ public sealed class SessionsTabTests(PostgresFixture pg) : IAsyncLifetime
 
         await OpenAsync(cut, "1 · stays");
         cut.FindAll(".session-deleted").Should().BeEmpty();
-    }
 
-    /// <summary>The journal can learn of the delete before the list does.</summary>
-    [Fact]
-    public async Task A_journal_read_that_finds_no_session_closes_it_too()
-    {
-        var c = await _w.CampaignAsync();
-        var id = await PastAsync(c, "gone", 2);
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = Render(c);
-        await OpenAsync(cut, "1 · gone");
-
-        await _w.AsAsync(OwnerId, () => _w.Sessions.DeleteAsync(c, id, Ct));
+        // The journal can learn of the delete before the list does.
+        await _w.AsAsync(OwnerId, () => _w.Sessions.DeleteAsync(c, stays, Ct));
         await LiveAsync(cut, list: false);
 
         cut.WaitForAssertion(() => cut.Find(".session-deleted"), Wait);

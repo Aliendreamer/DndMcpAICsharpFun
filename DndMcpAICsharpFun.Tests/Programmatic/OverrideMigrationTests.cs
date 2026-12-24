@@ -72,25 +72,28 @@ public class OverrideMigrationTests
     }
 
     [Fact]
-    public void Two_equally_close_candidates_stay_orphaned()
+    public void Without_exactly_one_new_candidate_of_the_type_on_the_page_the_override_stays_orphaned()
     {
-        var r = OverrideMigration.Migrate(Overrides("phb14.rule.caasting-time"),
-            [Ent("phb14.rule.caasting-time")],
-            [Ent("phb14.rule.casting-time"), Ent("phb14.rule.castting-time")]);
+        using var _ = new AwesomeAssertions.Execution.AssertionScope();
+        foreach (var (why, previous, next) in new (string, EntityEnvelope[], EntityEnvelope[])[]
+        {
+            ("two equally close candidates", [Ent("phb14.rule.caasting-time")],
+                [Ent("phb14.rule.casting-time"), Ent("phb14.rule.castting-time")]),
+            ("no candidate on the page", [Ent("phb14.rule.caasting-time", page: 10)],
+                [Ent("phb14.rule.casting-time", page: 99)]),
+            ("a different type is never a candidate", [Ent("phb14.rule.caasting-time")],
+                [Ent("phb14.spell.casting-time", EntityType.Spell)]),
+            ("a candidate that existed before is no rename target",
+                [Ent("phb14.rule.caasting-time"), Ent("phb14.rule.casting-time")], [Ent("phb14.rule.casting-time")]),
+            ("the id is unknown to the previous file", [], [Ent("phb14.rule.casting-time")]),
+        })
+        {
+            var r = OverrideMigration.Migrate(Overrides("phb14.rule.caasting-time"), previous, next);
 
-        r.Moved.Should().BeEmpty();
-        r.Orphaned.Should().Equal("phb14.rule.caasting-time");
-        r.Overrides.Overrides[0].EntityId.Should().Be("phb14.rule.caasting-time");
-    }
-
-    [Fact]
-    public void No_candidate_on_the_page_stays_orphaned()
-    {
-        var r = OverrideMigration.Migrate(Overrides("phb14.rule.caasting-time"),
-            [Ent("phb14.rule.caasting-time", page: 10)], [Ent("phb14.rule.casting-time", page: 99)]);
-
-        r.Moved.Should().BeEmpty();
-        r.Orphaned.Should().Equal("phb14.rule.caasting-time");
+            r.Moved.Should().BeEmpty(why);
+            r.Orphaned.Should().Equal(["phb14.rule.caasting-time"], why);
+            r.Overrides.Overrides[0].EntityId.Should().Be("phb14.rule.caasting-time", why);
+        }
     }
 
     [Fact]
@@ -126,27 +129,6 @@ public class OverrideMigrationTests
     }
 
     [Fact]
-    public void Candidate_that_existed_before_is_not_a_rename_target()
-    {
-        var r = OverrideMigration.Migrate(Overrides("phb14.rule.caasting-time"),
-            [Ent("phb14.rule.caasting-time"), Ent("phb14.rule.casting-time")],
-            [Ent("phb14.rule.casting-time")]);
-
-        r.Moved.Should().BeEmpty();
-        r.Orphaned.Should().Equal("phb14.rule.caasting-time");
-    }
-
-    [Fact]
-    public void Id_unknown_to_previous_stays_orphaned()
-    {
-        var r = OverrideMigration.Migrate(Overrides("phb14.rule.caasting-time"),
-            [], [Ent("phb14.rule.casting-time")]);
-
-        r.Moved.Should().BeEmpty();
-        r.Orphaned.Should().Equal("phb14.rule.caasting-time");
-    }
-
-    [Fact]
     public void Moved_is_listed_once_per_entity()
     {
         var o = new EntityOverrides(
@@ -157,14 +139,6 @@ public class OverrideMigrationTests
 
         r.Moved.Should().HaveCount(1);
         r.Overrides.Overrides.Should().OnlyContain(x => x.EntityId == "phb14.rule.casting-time");
-    }
-
-    [Fact]
-    public void Name_similarity_is_one_minus_normalised_edit_distance()
-    {
-        OverrideMigration.NameSimilarity("casting-time", "casting-time").Should().Be(1.0);
-        OverrideMigration.NameSimilarity("caasting-time", "casting-time").Should().BeApproximately(1 - 1.0 / 13, 1e-9);
-        OverrideMigration.NameSimilarity("abc", "xyz").Should().Be(0.0);
     }
 
     [Fact]

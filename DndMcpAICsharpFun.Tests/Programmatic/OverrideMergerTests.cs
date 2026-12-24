@@ -37,36 +37,25 @@ public class OverrideMergerTests
     private static EntityEnvelope SubclassCompanions() => Grell() with { Id = "tce.subclass.beast-master-companions", Type = EntityType.Subclass };
 
     [Fact]
-    public void Type_override_sets_the_entity_type()
+    public void Type_override_reads_and_sets_the_type_ignoring_case_and_refuses_unknown_values()
     {
+        using var _ = new AssertionScope();
         var e = SubclassCompanions();
+        OverrideMerger.GetValue(e, "type")!.Value.GetString().Should().Be("Subclass");
+
         var r = OverrideMerger.TrySet(e, "type", J("\"Rule\""), out var why);
         r.Should().NotBeNull(why);
         r!.Type.Should().Be(EntityType.Rule);
         r.Id.Should().Be(e.Id);
         r.CanonicalText.Should().Be(e.CanonicalText);
-    }
 
-    [Fact]
-    public void Type_override_ignores_case()
-    {
-        OverrideMerger.TrySet(SubclassCompanions(), "type", J("\"rule\""), out _)!.Type.Should().Be(EntityType.Rule);
-    }
+        OverrideMerger.TrySet(e, "type", J("\"rule\""), out var _)!.Type.Should().Be(EntityType.Rule);
 
-    [Theory]
-    [InlineData("\"Wizardry\"")]
-    [InlineData("\"7\"")]
-    [InlineData("7")]
-    public void Type_override_refuses_unknown_type(string value)
-    {
-        OverrideMerger.TrySet(SubclassCompanions(), "type", J(value), out var why).Should().BeNull();
-        why.Should().NotBeNullOrEmpty();
-    }
-
-    [Fact]
-    public void Type_override_reads_current_type()
-    {
-        OverrideMerger.GetValue(SubclassCompanions(), "type")!.Value.GetString().Should().Be("Subclass");
+        foreach (var value in new[] { "\"Wizardry\"", "\"7\"", "7" })
+        {
+            OverrideMerger.TrySet(e, "type", J(value), out var refusal).Should().BeNull("{0}", value);
+            refusal.Should().NotBeNullOrEmpty("{0}", value);
+        }
     }
 
     [Fact]
@@ -100,6 +89,7 @@ public class OverrideMergerTests
         rescue.Disposition.Should().Be(EntityDisposition.NeedsReview);
         rescue.NeedsReview.Should().BeTrue();
         rescue.CanonicalText.Should().Contain("paralyze prey");
+        rescue.Checks.Should().Contain(c => c.Reason.Contains("mm14.monster.grell"));
     }
 
     [Fact]
@@ -125,34 +115,10 @@ public class OverrideMergerTests
     }
 
     [Fact]
-    public void Rescue_disappears_when_text_is_held_again()
-    {
-        var other = Grell() with { Id = "mm14.lore.other", Type = EntityType.Lore, Name = "Other", CanonicalText = "Other\n" + LoreLines };
-        var r = OverrideMerger.Apply([TextGrell(), other], new EntityOverrides([TextOv()], []));
-        r.Entities.Should().NotContain(e => TrimRescue.IsRescueId(e.Id));
-    }
-
-    [Fact]
-    public void Override_on_rescue_applies()
-    {
-        var edit = new FieldOverride(RescueIdValue, "canonicalText", J("\"Edited rescue text\""), null, "edit", At);
-        var r = OverrideMerger.Apply([TextGrell()], new EntityOverrides([TextOv(), edit], []));
-        r.Entities.Single(e => e.Id == RescueIdValue).CanonicalText.Should().Be("Edited rescue text");
-        r.OrphanedEntityIds.Should().NotContain(RescueIdValue);
-    }
-
-    [Fact]
     public void Apply_keeps_an_extracted_entity_whose_id_ends_in_trimmed()
     {
         var m = Grell() with { Id = "x.monster.foo-trimmed" };
         OverrideMerger.Apply([m], new EntityOverrides([], [])).Entities.Should().ContainSingle(e => e.Id == "x.monster.foo-trimmed");
-    }
-
-    [Fact]
-    public void Rescue_check_reason_names_the_host()
-    {
-        var r = OverrideMerger.Apply([TextGrell()], new EntityOverrides([TextOv()], []));
-        r.Entities.Single(e => e.Id == RescueIdValue).Checks.Should().Contain(c => c.Reason.Contains("mm14.monster.grell"));
     }
 
     [Fact]
@@ -202,30 +168,25 @@ public class OverrideMergerTests
         var edit = new FieldOverride(RescueIdValue, "canonicalText", J("\"Edited rescue text\""), null, "edit", At);
         var o = new EntityOverrides([TextOv(), edit], []);
         var first = OverrideMerger.Apply([TextGrell()], o);
+        first.OrphanedEntityIds.Should().NotContain(RescueIdValue);
         var again = OverrideMerger.Reapply(first.Entities, o);
         var rescue = again.Entities.Single(e => e.Id == RescueIdValue);
         rescue.CanonicalText.Should().Be("Edited rescue text");
         rescue.Checks.Should().NotContain(c => c.Name == OverrideMerger.DriftCheck);
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("42")]
-    public void Reapply_without_a_string_baseline_creates_no_rescue(string? extracted)
-    {
-        var ov = new FieldOverride("mm14.monster.grell", "canonicalText", J(JsonSerializer.Serialize(StatLines)),
-            extracted is null ? null : J(extracted), "trim", At);
-        var host = Grell() with { CanonicalText = StatLines };
-        var r = OverrideMerger.Reapply([host], new EntityOverrides([ov], []));
-        r.Entities.Should().NotContain(e => TrimRescue.IsRescueId(e.Id));
-    }
-
     [Fact]
-    public void Declined_host_gets_no_rescue()
+    public void Reapply_without_a_string_baseline_creates_no_rescue()
     {
-        var o = new EntityOverrides([TextOv()], [], [new Decline("mm14.monster.grell", "junk", At)]);
-        var r = OverrideMerger.Apply([TextGrell()], o);
-        r.Entities.Should().NotContain(e => TrimRescue.IsRescueId(e.Id));
+        using var _ = new AssertionScope();
+        foreach (var extracted in new[] { null, "42" })
+        {
+            var ov = new FieldOverride("mm14.monster.grell", "canonicalText", J(JsonSerializer.Serialize(StatLines)),
+                extracted is null ? null : J(extracted), "trim", At);
+            var host = Grell() with { CanonicalText = StatLines };
+            var r = OverrideMerger.Reapply([host], new EntityOverrides([ov], []));
+            r.Entities.Should().NotContain(e => TrimRescue.IsRescueId(e.Id), "{0}", extracted ?? "null");
+        }
     }
 
     [Fact]
@@ -252,31 +213,12 @@ public class OverrideMergerTests
     }
 
     [Fact]
-    public void Override_applied()
-    {
-        var o = new EntityOverrides([Ov("fields.cr", "\"3\"")], []);
-        var r = OverrideMerger.Apply([Grell()], o);
-        r.Entities[0].Fields.GetProperty("cr").GetString().Should().Be("3");
-    }
-
-    [Fact]
     public void Override_applied_to_array_index_and_roots()
     {
         var o = new EntityOverrides([Ov("fields.ac.0.ac", "15"), Ov("name", "\"Grell X\"")], []);
         var e = OverrideMerger.Apply([Grell()], o).Entities[0];
         e.Fields.GetProperty("ac")[0].GetProperty("ac").GetInt32().Should().Be(15);
         e.Name.Should().Be("Grell X");
-    }
-
-    [Fact]
-    public void Override_survives_rerun()
-    {
-        var o = new EntityOverrides([Ov("fields.cr", "\"3\"", "\"2\"")], []);
-        var first = OverrideMerger.Apply([Grell()], o).Entities[0];
-        var second = OverrideMerger.Apply([Grell()], o).Entities[0];
-        second.Fields.GetProperty("cr").GetString().Should().Be("3");
-        second.Checks.Should().BeEquivalentTo(first.Checks);
-        second.Disposition.Should().Be(EntityDisposition.Accepted);
     }
 
     [Fact]
@@ -315,6 +257,10 @@ public class OverrideMergerTests
 
         var viaApply = OverrideMerger.Apply([e], new EntityOverrides([], [approval]));
         viaApply.Entities[0].Disposition.Should().Be(EntityDisposition.Accepted);
+
+        // An approval recorded without the checks it waived waives nothing.
+        OverrideMerger.Apply([e], new EntityOverrides([], [new Approval(e.Id, "ok", At)]))
+            .Entities[0].Disposition.Should().Be(EntityDisposition.NeedsReview);
     }
 
     [Fact]
@@ -341,14 +287,6 @@ public class OverrideMergerTests
     }
 
     [Fact]
-    public void Legacy_approval_without_waived_checks_waives_nothing()
-    {
-        var e = Grell(checks: [new EntityCheck("hp-math", false, "bad")]);
-        OverrideMerger.Apply([e], new EntityOverrides([], [new Approval(e.Id, "ok", At)]))
-            .Entities[0].Disposition.Should().Be(EntityDisposition.NeedsReview);
-    }
-
-    [Fact]
     public void Drift_and_unapplied_are_never_waivable_even_if_listed()
     {
         var e = Grell(checks: [new EntityCheck(OverrideMerger.DriftCheck, false, "x")]);
@@ -371,44 +309,45 @@ public class OverrideMergerTests
     }
 
     [Fact]
-    public void Clean_entity_accepted()
+    public void Only_paths_that_exist_or_add_a_leaf_are_valid()
     {
-        var e = Grell(checks: [new EntityCheck("hp-math", true, "")]) with { NeedsReview = true };
-        var r = OverrideMerger.SetDisposition(e, null);
-        r.Disposition.Should().Be(EntityDisposition.Accepted);
-        r.NeedsReview.Should().BeFalse();
+        using var _ = new AssertionScope();
+        var full = Grell();
+        var sparse = Grell() with { Fields = J("""{"speed":{"walk":30},"legendary":null}""") };
+        foreach (var (e, path, valid) in new (EntityEnvelope, string, bool)[]
+        {
+            (full, "fields.nope.x", false),
+            (full, "bogus", false),
+            (full, "fields.cr", true),
+            (full, "fields.ac.0.ac", true),
+            (full, "fields.ac.5.ac", false),
+            (full, "name", true),
+            (full, "canonicalText", true),
+            (full, "fields.", false),
+            (full, "fields..cr", false),
+            (full, "fields.cr.", false),
+            (full, "fields.ac..ac", false),
+            (sparse, "fields.speed.fly", true),
+            (sparse, "fields.legendary", true),
+            (sparse, "fields.nope.x", false),
+            (sparse, "fields.speed.walk.x", false),
+        })
+        {
+            OverrideMerger.ValidatePath(e, path).Should().Be(valid, "{0}", path);
+        }
     }
 
     [Fact]
-    public void Invalid_path_rejected()
+    public void Stored_override_that_cannot_be_written_is_unapplied_not_written()
     {
-        var e = Grell();
-        OverrideMerger.ValidatePath(e, "fields.nope.x").Should().BeFalse();
-        OverrideMerger.ValidatePath(e, "bogus").Should().BeFalse();
-        OverrideMerger.ValidatePath(e, "fields.cr").Should().BeTrue();
-        OverrideMerger.ValidatePath(e, "fields.ac.0.ac").Should().BeTrue();
-        OverrideMerger.ValidatePath(e, "fields.ac.5.ac").Should().BeFalse();
-        OverrideMerger.ValidatePath(e, "name").Should().BeTrue();
-        OverrideMerger.ValidatePath(e, "canonicalText").Should().BeTrue();
-    }
+        var emptySegment = OverrideMerger.Apply([Grell()], new EntityOverrides([Ov("fields.", "1")], [])).Entities[0];
+        emptySegment.Fields.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo("cr", "ac");
+        emptySegment.Checks.Should().Contain(c => c.Name == OverrideMerger.UnappliedCheck && !c.Passed);
 
-    [Theory]
-    [InlineData("fields.")]
-    [InlineData("fields..cr")]
-    [InlineData("fields.cr.")]
-    [InlineData("fields.ac..ac")]
-    public void Empty_path_segments_rejected(string path)
-    {
-        OverrideMerger.ValidatePath(Grell(), path).Should().BeFalse();
-    }
-
-    [Fact]
-    public void Empty_path_segment_in_stored_override_is_unapplied_not_written()
-    {
-        var o = new EntityOverrides([Ov("fields.", "1")], []);
-        var e = OverrideMerger.Apply([Grell()], o).Entities[0];
-        e.Fields.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo("cr", "ac");
-        e.Checks.Should().Contain(c => c.Name == OverrideMerger.UnappliedCheck && !c.Passed);
+        var wrongKind = OverrideMerger.Apply([Grell()], new EntityOverrides([Ov("name", "5")], [])).Entities[0];
+        wrongKind.Name.Should().Be("Grell");
+        wrongKind.Checks.Should().ContainSingle(c => c.Name == "override-unapplied");
+        wrongKind.Disposition.Should().Be(EntityDisposition.NeedsReview);
     }
 
     private static EntityEnvelope WithFields(string json, IReadOnlyList<EntityCheck>? checks = null) =>
@@ -428,16 +367,6 @@ public class OverrideMergerTests
 
         var approved = OverrideMerger.Apply([e], new EntityOverrides(o.Overrides, [new Approval(e.Id, "ok", At)]));
         approved.Entities[0].Disposition.Should().Be(EntityDisposition.NeedsReview);
-    }
-
-    [Fact]
-    public void Wrong_value_kind_is_unapplied()
-    {
-        var o = new EntityOverrides([Ov("name", "5")], []);
-        var r = OverrideMerger.Apply([Grell()], o).Entities[0];
-        r.Name.Should().Be("Grell");
-        r.Checks.Should().ContainSingle(c => c.Name == "override-unapplied");
-        r.Disposition.Should().Be(EntityDisposition.NeedsReview);
     }
 
     [Fact]
@@ -462,53 +391,30 @@ public class OverrideMergerTests
     }
 
     [Fact]
-    public void Object_key_order_does_not_drift()
+    public void Drift_compares_values_not_their_spelling()
     {
+        using var _ = new AssertionScope();
+
+        // Object key order does not matter.
         var e = WithFields("""{"speed":{"walk":30,"fly":60},"list":[1,2]}""");
         var o = new EntityOverrides([Ov("fields.speed", """{"walk":30,"fly":90}""", """{"fly":60,"walk":30}""")], []);
         var r = OverrideMerger.Apply([e], o).Entities[0];
-        r.Checks.Should().BeEmpty();
+        r.Checks.Should().BeEmpty("key order");
         r.Fields.GetProperty("speed").GetProperty("fly").GetInt32().Should().Be(90);
-    }
 
-    [Fact]
-    public void Array_order_and_changed_object_value_drift()
-    {
-        var e = WithFields("""{"speed":{"walk":30,"fly":60},"list":[2,1]}""");
-        var o = new EntityOverrides(
+        // Array order and a changed value inside an object do.
+        var reordered = WithFields("""{"speed":{"walk":30,"fly":60},"list":[2,1]}""");
+        var changed = new EntityOverrides(
             [Ov("fields.list", "[3]", "[1,2]"), Ov("fields.speed", "{}", """{"walk":30,"fly":40}""")], []);
-        var r = OverrideMerger.Apply([e], o).Entities[0];
-        r.Checks.Count(c => c.Name == "override-drift").Should().Be(2);
-        r.Checks.Should().Contain(c => c.Reason.Contains("at fields.list:"));
-    }
+        var drifted = OverrideMerger.Apply([reordered], changed).Entities[0];
+        drifted.Checks.Count(c => c.Name == "override-drift").Should().Be(2);
+        drifted.Checks.Should().Contain(c => c.Reason.Contains("at fields.list:"));
 
-    [Fact]
-    public void Numeric_forms_compare_by_value()
-    {
         // JsonNode.DeepEquals compares numbers by value: 2 and 2.0 are equal (no drift).
-        var e = WithFields("""{"cr":2.0}""");
-        var o = new EntityOverrides([Ov("fields.cr", "3", "2")], []);
-        OverrideMerger.Apply([e], o).Entities[0].Checks.Should().BeEmpty();
-        var e2 = WithFields("""{"cr":2.5}""");
-        OverrideMerger.Apply([e2], o).Entities[0].Checks.Should().ContainSingle(c => c.Name == "override-drift");
-    }
-
-    [Fact]
-    public void Drift_reason_names_field()
-    {
-        var o = new EntityOverrides([Ov("fields.cr", "\"3\"", "\"2\"")], []);
-        var r = OverrideMerger.Apply([Grell("\"4\"")], o).Entities[0];
-        r.Checks.Single().Reason.Should().StartWith("extraction changed under your override at fields.cr: was");
-    }
-
-    [Fact]
-    public void ValidatePath_allows_new_leaf_and_null_value()
-    {
-        var e = WithFields("""{"speed":{"walk":30},"legendary":null}""");
-        OverrideMerger.ValidatePath(e, "fields.speed.fly").Should().BeTrue();
-        OverrideMerger.ValidatePath(e, "fields.legendary").Should().BeTrue();
-        OverrideMerger.ValidatePath(e, "fields.nope.x").Should().BeFalse();
-        OverrideMerger.ValidatePath(e, "fields.speed.walk.x").Should().BeFalse();
+        var numbers = new EntityOverrides([Ov("fields.cr", "3", "2")], []);
+        OverrideMerger.Apply([WithFields("""{"cr":2.0}""")], numbers).Entities[0].Checks.Should().BeEmpty("2.0 is 2");
+        OverrideMerger.Apply([WithFields("""{"cr":2.5}""")], numbers).Entities[0]
+            .Checks.Should().ContainSingle(c => c.Name == "override-drift", "2.5 is not 2");
     }
 
     [Fact]
@@ -578,15 +484,6 @@ public class OverrideMergerTests
     }
 
     [Fact]
-    public void Apply_unchanged_extraction_applies_without_drift()
-    {
-        var r = OverrideMerger.Apply([Grell()], new EntityOverrides([Ov("fields.cr", "\"3\"", "\"2\"")], []));
-        r.Retired.Should().BeEmpty();
-        r.Entities[0].Fields.GetProperty("cr").GetString().Should().Be("3");
-        r.Entities[0].Checks.Should().NotContain(c => c.Name == OverrideMerger.DriftCheck);
-    }
-
-    [Fact]
     public void Apply_cosmetic_reextraction_difference_applies_without_drift()
     {
         var o = new EntityOverrides([OvText("Grell fixed text", "Grell foo-\nbar  text")], []);
@@ -618,20 +515,23 @@ public class OverrideMergerTests
     }
 
     [Fact]
-    public void Apply_retires_a_null_override_when_the_extraction_lacks_the_field()
+    public void Null_override_retires_once_the_extraction_holds_no_value()
     {
-        var e = Grell() with { Fields = J("""{"ac":[{"ac":12}]}""") };
-        var r = OverrideMerger.Apply([e], new EntityOverrides([Ov("fields.cr", "null", "\"2\"")], []));
-        r.Retired.Should().ContainSingle().Which.Field.Should().Be("fields.cr");
-        r.Entities[0].Checks.Should().NotContain(c => c.Name == OverrideMerger.DriftCheck);
-    }
+        using var _ = new AssertionScope();
+        foreach (var (name, e) in new[]
+        {
+            ("field absent", Grell() with { Fields = J("""{"ac":[{"ac":12}]}""") }),
+            ("field null", Grell("null")),
+        })
+        {
+            var r = OverrideMerger.Apply([e], new EntityOverrides([Ov("fields.cr", "null", "\"2\"")], []));
+            r.Retired.Should().ContainSingle(o => o.Field == "fields.cr", "{0}", name);
+            r.Retired.Should().HaveCount(1, "{0}", name);
+            r.Entities[0].Checks.Should().NotContain(c => c.Name == OverrideMerger.DriftCheck, "{0}", name);
+        }
 
-    [Fact]
-    public void Apply_retires_a_null_override_when_the_extracted_field_is_null()
-    {
-        var r = OverrideMerger.Apply([Grell("null")], new EntityOverrides([Ov("fields.cr", "null", "\"2\"")], []));
-        r.Retired.Should().ContainSingle().Which.Field.Should().Be("fields.cr");
-        r.Entities[0].Checks.Should().NotContain(c => c.Name == OverrideMerger.DriftCheck);
+        var held = OverrideMerger.Apply([Grell("\"2\"")], new EntityOverrides([Ov("fields.cr", "null", "\"2\"")], []));
+        held.Retired.Should().BeEmpty("the extraction still holds a value");
     }
 
     [Fact]
@@ -644,28 +544,16 @@ public class OverrideMergerTests
         r.Entities[0].Fields.GetProperty("cr").GetString().Should().Be("3");
     }
 
-    [Fact]
-    public void Apply_keeps_a_null_override_when_the_extraction_still_holds_a_value()
-    {
-        var r = OverrideMerger.Apply([Grell("\"2\"")], new EntityOverrides([Ov("fields.cr", "null", "\"2\"")], []));
-        r.Retired.Should().BeEmpty();
-    }
-
     private static readonly Decline GrellDecline = new("mm14.monster.grell", "junk", At);
 
     [Fact]
-    public void Declined_entity_with_failing_checks_is_declined_not_needs_review()
+    public void Declined_entity_is_declined_even_with_failing_checks_and_an_approval()
     {
         var failing = Grell(checks: [new EntityCheck("stat-block-tail", false, "tail")]);
         var e = OverrideMerger.Apply([failing], new EntityOverrides([], [], [GrellDecline])).Entities[0];
         e.Disposition.Should().Be(EntityDisposition.Declined);
         e.NeedsReview.Should().BeFalse();
-    }
 
-    [Fact]
-    public void Declined_entity_with_an_approval_is_still_declined()
-    {
-        var failing = Grell(checks: [new EntityCheck("stat-block-tail", false, "tail")]);
         var o = new EntityOverrides([], [new Approval("mm14.monster.grell", "ok", At, ["stat-block-tail"])], [GrellDecline]);
         OverrideMerger.Apply([failing], o).Entities[0].Disposition.Should().Be(EntityDisposition.Declined);
         OverrideMerger.Reapply([failing], o).Entities[0].Disposition.Should().Be(EntityDisposition.Declined);

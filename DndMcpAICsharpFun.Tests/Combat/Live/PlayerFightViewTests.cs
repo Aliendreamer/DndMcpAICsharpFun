@@ -34,12 +34,13 @@ public sealed class PlayerFightViewTests
     [Fact]
     public void Monster_states()
     {
-        (int Hp, int Max, HealthState Expected)[] rows =
+        (int Hp, int Max, HealthState? Expected)[] rows =
         [
             (20, 20, HealthState.Unhurt), (19, 20, HealthState.Hurt), (11, 20, HealthState.Hurt),
             (10, 20, HealthState.Bloodied), (1, 20, HealthState.Bloodied), (0, 20, HealthState.Down),
             (int.MaxValue, int.MaxValue, HealthState.Unhurt), (1_100_000_000, int.MaxValue, HealthState.Hurt),
             (1_073_741_823, int.MaxValue, HealthState.Bloodied),
+            (0, 0, null),
         ];
 
         using var _ = new AssertionScope();
@@ -61,10 +62,6 @@ public sealed class PlayerFightViewTests
         view.Fighters.Should().HaveCount(2, "the hidden hero is left out with its level");
         PlayerFightViews.For(state, Viewer).Fighters.Should().OnlyContain(f => f.Exhaustion == 0);
     }
-
-    [Fact]
-    public void Monster_without_max_hp_has_no_state() =>
-        One(S(false, null, Monster(1, 0, 0)), Viewer, 1).State.Should().BeNull();
 
     [Fact]
     public void Monster_numbers_are_null_until_show_all()
@@ -106,33 +103,22 @@ public sealed class PlayerFightViewTests
     }
 
     [Fact]
-    public void Hidden_fighter_owned_by_the_caller_is_absent_too()
+    public void A_hidden_fighter_of_the_callers_own_is_absent_and_the_current_one_is_marked_in_initiative_order()
     {
-        var state = S(false, null, Hero(1, 5, 9, hidden: true), Hero(2, 5, 9, owner: 99, heroId: 101));
-        PlayerFightViews.For(state, Mira).Fighters.Select(f => f.Id).Should().Equal(2);
-    }
+        var own = S(false, null, Hero(1, 5, 9, hidden: true), Hero(2, 5, 9, owner: 99, heroId: 101));
+        PlayerFightViews.For(own, Mira).Fighters.Select(f => f.Id).Should().Equal(2);
 
-    [Fact]
-    public void Visible_current_fighter_is_marked()
-    {
-        var state = S(false, 1, Monster(1, 10, 10, roll: 5), Monster(2, 10, 10, hidden: true, roll: 20));
-        var view = PlayerFightViews.For(state, Viewer);
-        view.DmIsActing.Should().BeFalse();
-        view.Fighters.Single().IsCurrent.Should().BeTrue();
-    }
+        var current = PlayerFightViews.For(
+            S(false, 1, Monster(1, 10, 10, roll: 5), Monster(2, 10, 10, hidden: true, roll: 20)), Viewer);
+        current.DmIsActing.Should().BeFalse();
+        current.Fighters.Single().IsCurrent.Should().BeTrue();
 
-    [Fact]
-    public void Turn_before_it_is_passed_follows_the_top_of_the_order()
-    {
-        var state = S(false, null, Monster(1, 10, 10, roll: 5), Monster(2, 10, 10, hidden: true, roll: 20));
-        PlayerFightViews.For(state, Viewer).DmIsActing.Should().BeTrue();
-    }
+        // Before the first turn is passed the top of the order acts, hidden or not.
+        var first = S(false, null, Monster(1, 10, 10, roll: 5), Monster(2, 10, 10, hidden: true, roll: 20));
+        PlayerFightViews.For(first, Viewer).DmIsActing.Should().BeTrue();
 
-    [Fact]
-    public void Fighters_come_in_initiative_order()
-    {
-        var state = S(false, null, Monster(1, 10, 10, roll: 5), Monster(2, 10, 10, roll: 20), Monster(3, 10, 10, roll: null));
-        PlayerFightViews.For(state, Viewer).Fighters.Select(f => f.Id).Should().Equal(2, 1, 3);
+        var order = S(false, null, Monster(1, 10, 10, roll: 5), Monster(2, 10, 10, roll: 20), Monster(3, 10, 10, roll: null));
+        PlayerFightViews.For(order, Viewer).Fighters.Select(f => f.Id).Should().Equal(2, 1, 3);
     }
 
     [Fact]
@@ -161,7 +147,7 @@ public sealed class PlayerFightViewTests
     }
 
     [Fact]
-    public void Only_my_fighter_has_actions()
+    public void Only_my_fighter_on_its_turn_has_actions_and_viewers_and_the_dm_have_none()
     {
         var state = S(false, 1, Hero(1, 5, 9, roll: null), Hero(2, 5, 9, owner: 99, heroId: 101, roll: null, added: 1), Monster(3, 5, 9, roll: null, added: 2));
         var mine = One(state, Mira, 1);
@@ -177,19 +163,11 @@ public sealed class PlayerFightViewTests
             other.CanChangeHp.Should().BeFalse();
             other.CanEndTurn.Should().BeFalse();
         }
-    }
 
-    [Fact]
-    public void My_fighter_cannot_end_a_turn_that_is_not_its_own()
-    {
-        var state = S(false, 2, Hero(1, 5, 9), Hero(2, 5, 9, owner: 99, heroId: 101, roll: 1));
-        One(state, Mira, 1).CanEndTurn.Should().BeFalse();
-    }
+        var theirTurn = S(false, 2, Hero(1, 5, 9), Hero(2, 5, 9, owner: 99, heroId: 101, roll: 1));
+        One(theirTurn, Mira, 1).CanEndTurn.Should().BeFalse();
 
-    [Fact]
-    public void Viewer_has_no_actions()
-    {
-        var state = S(false, 1, Hero(1, 5, 9));
+        var watched = S(false, 1, Hero(1, 5, 9));
         foreach (var caller in new[] { Viewer, new FightCaller(MiraUser, null), new FightCaller(MiraUser, CampaignRole.Viewer) })
         {
             var f = One(state, caller, 1);
@@ -198,26 +176,18 @@ public sealed class PlayerFightViewTests
             f.CanChangeHp.Should().BeFalse();
             f.CanEndTurn.Should().BeFalse();
         }
-    }
 
-    [Fact]
-    public void Dm_caller_gets_the_masked_view_with_no_actions_or_extra_data()
-    {
-        var state = S(false, null, Monster(1, 137, 200), Hero(2, 5, 9, owner: 1));
-        var f = One(state, Dm, 1);
-        f.CurrentHp.Should().BeNull();
-        f.Ac.Should().BeNull();
-        One(state, Dm, 2).IsMine.Should().BeFalse();
-        One(state, Dm, 2).CanChangeHp.Should().BeFalse();
-    }
+        var masked = S(false, null, Monster(1, 137, 200), Hero(2, 5, 9, owner: 1));
+        var asDm = One(masked, Dm, 1);
+        asDm.CurrentHp.Should().BeNull();
+        asDm.Ac.Should().BeNull();
+        One(masked, Dm, 2).IsMine.Should().BeFalse();
+        One(masked, Dm, 2).CanChangeHp.Should().BeFalse();
 
-    [Fact]
-    public void Conditions_and_initiative_pass_through()
-    {
-        var state = S(false, null, Monster(1, 5, 9, roll: 14, conditions: new ConditionTimer(Condition.Prone, 2)));
-        var f = One(state, Viewer, 1);
-        f.Initiative.Should().Be(14);
-        f.Conditions.Should().ContainSingle().Which.Should().Be(new ConditionTimer(Condition.Prone, 2));
+        var passed = S(false, null, Monster(1, 5, 9, roll: 14, conditions: new ConditionTimer(Condition.Prone, 2)));
+        var seen = One(passed, Viewer, 1);
+        seen.Initiative.Should().Be(14);
+        seen.Conditions.Should().ContainSingle().Which.Should().Be(new ConditionTimer(Condition.Prone, 2));
     }
 
     [Fact]

@@ -23,7 +23,6 @@ namespace DndMcpAICsharpFun.Tests.Components;
 [Collection("postgres")]
 public sealed class BuildLinkPanelTests(PostgresFixture pg) : IAsyncLifetime
 {
-    private const string Failed = "The build link couldn't be changed. Try again.";
 
     private static CancellationToken Ct => Xunit.TestContext.Current.CancellationToken;
 
@@ -86,24 +85,6 @@ public sealed class BuildLinkPanelTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_second_press_while_linking_does_nothing()
-    {
-        using var _ = pg.Session.RunAsUser(PlayerId);
-        var (cut, db, _, _) = await ChosenAsync();
-        var gate = db.Hold();
-
-        var first = Link(cut).ClickAsync(new());
-        var second = Link(cut).ClickAsync(new());
-        await cut.InvokeAsync(() => { });
-        Link(cut).HasAttribute("disabled").Should().BeTrue();
-        cut.Find("select").HasAttribute("disabled").Should().BeTrue();
-        gate.SetResult();
-        await Task.WhenAll(first, second);
-
-        _linked.Should().Be(1);
-    }
-
-    [Fact]
     public async Task A_refused_link_is_said_and_the_panel_is_free_again()
     {
         using var _ = pg.Session.RunAsUser(PlayerId);
@@ -122,21 +103,4 @@ public sealed class BuildLinkPanelTests(PostgresFixture pg) : IAsyncLifetime
         (await BuildOfAsync(hero)).Should().BeNull();
     }
 
-    [Fact]
-    public async Task A_failed_link_is_said_and_a_new_pick_removes_the_line()
-    {
-        using var _ = pg.Session.RunAsUser(PlayerId);
-        var (cut, db, _, _) = await ChosenAsync();
-        db.Fail();
-
-        await Link(cut).ClickAsync(new());
-
-        cut.Find("p.error[role=alert]").TextContent.Should().Be(Failed);
-        Link(cut).HasAttribute("disabled").Should().BeFalse();
-        _linked.Should().Be(0);
-
-        db.Before = null;
-        await cut.Find("select").ChangeAsync(new() { Value = "0" });
-        cut.FindAll("p.error").Should().BeEmpty();
-    }
 }

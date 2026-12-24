@@ -32,16 +32,6 @@ public static class CampaignAccessWorld
         _ => new(isPublic ? CampaignRole.Viewer : null, true),
     };
 
-    public static TheoryData<AccessViewer, bool, bool> Coordinates()
-    {
-        var data = new TheoryData<AccessViewer, bool, bool>();
-        foreach (var who in Enum.GetValues<AccessViewer>())
-            foreach (var isPublic in new[] { false, true })
-                foreach (var archived in new[] { false, true })
-                    data.Add(who, isPublic, archived);
-        return data;
-    }
-
     /// <summary>One campaign with an Owner, Co-DM, Player and Viewer member.</summary>
     public static async Task<long> SeedCampaignAsync(PostgresFixture pg, bool isPublic, bool archived)
     {

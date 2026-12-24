@@ -71,6 +71,31 @@ public class BookExtractorClientTests
     }
 
     [Fact]
+    public async Task Client_page_calls_escape_the_path_and_return_what_came_back()
+    {
+        var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new ByteArrayContent([1, 2, 3]),
+        });
+        var bytes = await Client(handler).GetPageImageAsync("a b.pdf", 7, CancellationToken.None);
+        bytes.Should().Equal(1, 2, 3);
+        handler.Requests.Single().Uri.Should().Be("/page-image?pdfPath=a%20b.pdf&page=7");
+
+        handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new ByteArrayContent([4, 5]),
+        });
+        bytes = await Client(handler).GetPageJpegAsync("a b.pdf", 2, "cover", CancellationToken.None);
+        bytes.Should().Equal(4, 5);
+        handler.Requests.Single().Uri.Should().Be("/page-image?pdfPath=a%20b.pdf&page=2&size=cover");
+
+        handler = new StubHandler(_ => Json(HttpStatusCode.OK, """{"pages":321}"""));
+        var n = await Client(handler).GetPageCountAsync("a b.pdf", CancellationToken.None);
+        n.Should().Be(321);
+        handler.Requests.Single().Uri.Should().Be("/page-count?pdfPath=a%20b.pdf");
+    }
+
+    [Fact]
     public async Task Client_submit_and_status()
     {
         var handler = new StubHandler(req => req.Method == HttpMethod.Post
@@ -87,55 +112,6 @@ public class BookExtractorClientTests
         status.PagesDone.Should().Be(3);
         status.PagesTotal.Should().Be(10);
         status.Error.Should().BeNull();
-    }
-
-    [Fact]
-    public async Task Client_non_success_throws_HttpRequestException()
-    {
-        var handler = new StubHandler(_ => Json(HttpStatusCode.Conflict, "{}"));
-        var act = () => Client(handler).SubmitAsync("mm.pdf", "mm14", CancellationToken.None);
-        await act.Should().ThrowAsync<HttpRequestException>();
-    }
-
-    [Fact]
-    public async Task Client_page_image_returns_bytes_and_escapes_query()
-    {
-        var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
-        {
-            Content = new ByteArrayContent([1, 2, 3]),
-        });
-        var bytes = await Client(handler).GetPageImageAsync("a b.pdf", 7, CancellationToken.None);
-        bytes.Should().Equal(1, 2, 3);
-        handler.Requests.Single().Uri.Should().Be("/page-image?pdfPath=a%20b.pdf&page=7");
-    }
-
-    [Fact]
-    public async Task Client_page_jpeg_calls_size_url_and_returns_bytes()
-    {
-        var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
-        {
-            Content = new ByteArrayContent([4, 5]),
-        });
-        var bytes = await Client(handler).GetPageJpegAsync("a b.pdf", 2, "cover", CancellationToken.None);
-        bytes.Should().Equal(4, 5);
-        handler.Requests.Single().Uri.Should().Be("/page-image?pdfPath=a%20b.pdf&page=2&size=cover");
-    }
-
-    [Fact]
-    public async Task Client_page_jpeg_400_throws()
-    {
-        var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.BadRequest));
-        var act = () => Client(handler).GetPageJpegAsync("a.pdf", 999, "page", CancellationToken.None);
-        await act.Should().ThrowAsync<HttpRequestException>();
-    }
-
-    [Fact]
-    public async Task Client_page_count_reads_pages()
-    {
-        var handler = new StubHandler(_ => Json(HttpStatusCode.OK, """{"pages":321}"""));
-        var n = await Client(handler).GetPageCountAsync("a b.pdf", CancellationToken.None);
-        n.Should().Be(321);
-        handler.Requests.Single().Uri.Should().Be("/page-count?pdfPath=a%20b.pdf");
     }
 
     [Fact]

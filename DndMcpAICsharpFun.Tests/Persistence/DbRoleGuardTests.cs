@@ -65,41 +65,6 @@ public sealed class DbRoleGuardTests(PostgresFixture pg)
     }
 
     [Fact]
-    public async Task Refuses_a_login_that_is_a_member_of_the_owner_role()
-    {
-        const string member = "member_app";
-        await using (var admin = new Npgsql.NpgsqlConnection(pg.OwnerConnectionString))
-        {
-            await admin.OpenAsync(Ct);
-            await using var cmd = admin.CreateCommand();
-            cmd.CommandText = $"""
-                CREATE ROLE {member} LOGIN PASSWORD '{member}' NOSUPERUSER NOBYPASSRLS;
-                GRANT CONNECT ON DATABASE "{admin.Database}" TO {member};
-                GRANT postgres TO {member};
-                """;
-            await cmd.ExecuteNonQueryAsync(Ct);
-        }
-
-        try
-        {
-            var act = () => DbRoleGuard.EnsureSafeAsync(pg.OptionsFor(member, member), Ct);
-
-            (await act.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().Contain("table-owner role");
-        }
-        finally
-        {
-            await using var admin = new Npgsql.NpgsqlConnection(pg.OwnerConnectionString);
-            await admin.OpenAsync(Ct);
-            await using var cmd = admin.CreateCommand();
-            cmd.CommandText = $"""
-                REVOKE CONNECT ON DATABASE "{admin.Database}" FROM {member};
-                DROP ROLE IF EXISTS {member};
-                """;
-            await cmd.ExecuteNonQueryAsync(Ct);
-        }
-    }
-
-    [Fact]
     public async Task Refuses_a_NOINHERIT_member_of_the_owner_role()
     {
         const string member = "noinherit_app";

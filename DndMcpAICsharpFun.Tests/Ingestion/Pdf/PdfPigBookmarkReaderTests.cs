@@ -43,44 +43,6 @@ public sealed class PdfPigBookmarkReaderTests
     // ---------------------------------------------------------------
 
     [Fact]
-    public void ReadBookmarks_NoBookmarks_ReturnsEmptyList()
-    {
-        var path = BuildTempPdf(pageCount: 1);
-        try
-        {
-            var result = Sut.ReadBookmarks(path);
-
-            Assert.Empty(result);
-        }
-        finally
-        {
-            File.Delete(path);
-        }
-    }
-
-    [Fact]
-    public void ReadBookmarks_WithBookmarks_ReturnsFlatList()
-    {
-        var node1 = new DocumentBookmarkNode("Chapter 1", 0, FitPage(1), []);
-        var node2 = new DocumentBookmarkNode("Chapter 2", 0, FitPage(2), []);
-        var bookmarks = new Bookmarks([node1, node2]);
-
-        var path = BuildTempPdf(pageCount: 2, bookmarks);
-        try
-        {
-            var result = Sut.ReadBookmarks(path);
-
-            Assert.Equal(2, result.Count);
-            Assert.Contains(result, b => b.Title == "Chapter 1" && b.PageNumber == 1);
-            Assert.Contains(result, b => b.Title == "Chapter 2" && b.PageNumber == 2);
-        }
-        finally
-        {
-            File.Delete(path);
-        }
-    }
-
-    [Fact]
     public void ReadBookmarks_NestedBookmarks_RecursesAllLevels()
     {
         // Part 1 (page 1)

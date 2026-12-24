@@ -7,7 +7,7 @@ namespace DndMcpAICsharpFun.Tests.Combat;
 public sealed class CombatantConditionsTests
 {
     [Fact]
-    public void New_shape_round_trips_timed_and_indefinite()
+    public void Saved_conditions_read_back_in_the_new_shape_and_the_legacy_string_array()
     {
         var json = CombatantConditions.Serialize(new[]
         {
@@ -18,13 +18,9 @@ public sealed class CombatantConditionsTests
         back.Should().HaveCount(2);
         back.Single(t => t.Condition == Condition.Poisoned).RoundsRemaining.Should().Be(2);
         back.Single(t => t.Condition == Condition.Prone).RoundsRemaining.Should().BeNull();
-    }
 
-    [Fact]
-    public void Legacy_string_array_reads_as_indefinite()
-    {
-        var back = CombatantConditions.Deserialize("[\"Poisoned\",\"Prone\"]");
-        back.Select(t => t.Condition).Should().BeEquivalentTo(new[] { Condition.Poisoned, Condition.Prone });
-        back.Should().OnlyContain(t => t.RoundsRemaining == null);
+        var legacy = CombatantConditions.Deserialize("[\"Poisoned\",\"Prone\"]");
+        legacy.Select(t => t.Condition).Should().BeEquivalentTo(new[] { Condition.Poisoned, Condition.Prone });
+        legacy.Should().OnlyContain(t => t.RoundsRemaining == null);
     }
 }

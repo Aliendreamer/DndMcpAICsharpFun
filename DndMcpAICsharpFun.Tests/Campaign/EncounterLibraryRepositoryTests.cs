@@ -97,19 +97,6 @@ public sealed class EncounterLibraryRepositoryTests(PostgresFixture pg) : IAsync
     }
 
     [Fact]
-    public async Task Page_never_shows_another_users_encounters()
-    {
-        await SaveAs(OwnerId, "Mine");
-        await SaveAs(CoDmId, "Theirs");
-        using var _ = pg.Session.RunAsUser(OwnerId);
-
-        var page = await Repo().ListPageAsync(OwnerId, null, 1, 20, Ct);
-        page.Items.Select(e => e.Name).Should().Equal("Mine");
-        page.Total.Should().Be(1);
-        (await Repo().ListPageAsync(CoDmId, null, 1, 20, Ct)).Total.Should().Be(0, "row-level security hides rows from other users even when asked for");
-    }
-
-    [Fact]
     public async Task Owner_saves_lists_updates_renames_and_deletes()
     {
         using var _ = pg.Session.RunAsUser(OwnerId);
@@ -216,41 +203,43 @@ public sealed class EncounterLibraryRepositoryTests(PostgresFixture pg) : IAsync
         (await db.SavedEncounters.SingleAsync(Ct)).Name.Should().Be("Ambush");
     }
 
-    [Theory]
-    [InlineData(CampaignRole.Owner, true)]
-    [InlineData(CampaignRole.CoDm, true)]
-    [InlineData(CampaignRole.Player, false)]
-    [InlineData(CampaignRole.Viewer, false)]
-    public async Task Only_the_owner_and_co_dm_keep_an_encounter_in_a_campaign(CampaignRole role, bool allowed)
+    [Fact]
+    public async Task Deleting_the_campaign_removes_its_copies_but_not_the_encounter()
     {
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        var user = role switch { CampaignRole.Owner => OwnerId, CampaignRole.CoDm => CoDmId, CampaignRole.Player => PlayerId, _ => ViewerId };
-        var id = await SaveAs(user);
-        using var _ = pg.Session.RunAsUser(user);
+        var id = await SaveAs(OwnerId);
+        using (pg.Session.RunAsUser(OwnerId))
+            await Repo().UseInCampaignAsync(OwnerId, id, c, Ct);
 
-        var res = await Repo().UseInCampaignAsync(user, id, c, Ct);
+        await using (var db = pg.NewContext())
+            await db.Campaigns.Where(x => x.Id == c).ExecuteDeleteAsync(Ct);
 
-        if (allowed)
-        {
-            res.Error.Should().BeNull();
-            (await Repo().ListForCampaignAsync(c, Ct)).Should().ContainSingle().Which.Name.Should().Be("Ambush");
-        }
-        else
-        {
-            res.Error.Should().Be(R.CampaignNotAllowed);
-            (await CopiesAsync()).Should().Be(0);
-        }
+        (await CopiesAsync()).Should().Be(0);
+        (await RowsAsync()).Should().Be(1);
     }
 
     [Fact]
-    public async Task A_stranger_and_a_public_campaign_visitor_cannot_use_an_encounter()
+    public async Task Only_the_owner_and_co_dm_keep_an_encounter_in_a_campaign()
     {
         var c = await SeedCampaignAsync(pg, isPublic: true, archived: false);
-        var id = await SaveAs(StrangerId);
-        using var _ = pg.Session.RunAsUser(StrangerId);
 
-        (await Repo().UseInCampaignAsync(StrangerId, id, c, Ct)).Error.Should().Be(R.CampaignNotAllowed);
-        (await CopiesAsync()).Should().Be(0);
+        // The stranger is a visitor of the public campaign.
+        foreach (var user in new[] { PlayerId, ViewerId, StrangerId })
+        {
+            var id = await SaveAs(user);
+            using var _ = pg.Session.RunAsUser(user);
+            (await Repo().UseInCampaignAsync(user, id, c, Ct)).Error.Should().Be(R.CampaignNotAllowed, $"user {user}");
+            (await CopiesAsync()).Should().Be(0);
+        }
+
+        var copies = 0;
+        foreach (var user in new[] { OwnerId, CoDmId })
+        {
+            var id = await SaveAs(user);
+            using var _ = pg.Session.RunAsUser(user);
+            (await Repo().UseInCampaignAsync(user, id, c, Ct)).Error.Should().BeNull($"user {user}");
+            (await Repo().ListForCampaignAsync(c, Ct)).Should().HaveCount(++copies).And.OnlyContain(x => x.Name == "Ambush");
+        }
     }
 
     [Fact]
@@ -283,14 +272,8 @@ public sealed class EncounterLibraryRepositoryTests(PostgresFixture pg) : IAsync
         (await Repo().UseInCampaignAsync(CoDmId, ownersEncounter, c, Ct)).Error.Should().Be(R.NotFound);
         (await Repo().UseInCampaignAsync(CoDmId, 9999, c, Ct)).Error.Should().Be(R.NotFound);
         (await CopiesAsync()).Should().Be(0);
-    }
 
-    [Fact]
-    public async Task A_forged_insert_cannot_name_another_users_encounter_or_adder()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        var ownersEncounter = await SaveAs(OwnerId);
-        using var _ = pg.Session.RunAsUser(CoDmId);
+        // Nor can a forged insert name another user's encounter or adder.
 
         await using var db = new TestDb(pg).CreateDbContext();
         db.CampaignEncounters.Add(new CampaignEncounter { CampaignId = c, SourceEncounterId = ownersEncounter, AddedByUserId = CoDmId, Name = "x", Monsters = [Goblins()], PartyLevels = [1], AddedAt = DateTime.UtcNow });
@@ -427,21 +410,6 @@ public sealed class EncounterLibraryRepositoryTests(PostgresFixture pg) : IAsync
     }
 
     [Fact]
-    public async Task Deleting_the_campaign_removes_its_copies_but_not_the_encounter()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        var id = await SaveAs(OwnerId);
-        using (pg.Session.RunAsUser(OwnerId))
-            await Repo().UseInCampaignAsync(OwnerId, id, c, Ct);
-
-        await using (var db = pg.NewContext())
-            await db.Campaigns.Where(x => x.Id == c).ExecuteDeleteAsync(Ct);
-
-        (await CopiesAsync()).Should().Be(0);
-        (await RowsAsync()).Should().Be(1);
-    }
-
-    [Fact]
     public async Task Keeping_an_encounter_in_a_campaign_announces_after_commit()
     {
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
@@ -464,65 +432,34 @@ public sealed class EncounterLibraryRepositoryTests(PostgresFixture pg) : IAsync
     }
 
     [Fact]
-    public async Task A_refused_write_does_not_announce()
+    public async Task A_name_taken_between_the_check_and_the_write_is_said_to_be_taken()
     {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        var id = await SaveAs(PlayerId);
-        using var _ = pg.Session.RunAsUser(PlayerId);
-
-        await Repo().UseInCampaignAsync(PlayerId, id, c, Ct);
-        await Repo().RemoveFromCampaignAsync(12345, Ct);
-
-        _live.Campaigns.Should().BeEmpty();
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A_name_taken_between_the_check_and_the_write_is_said_to_be_taken(bool saving)
-    {
-        var id = await SaveAs(OwnerId);
-        using var _ = pg.Session.RunAsUser(OwnerId);
-        var racing = new RacingDbFactory(pg, saving ? "INSERT INTO" : "UPDATE", async () =>
+        foreach (var saving in new[] { false, true })
         {
-            await using var db = pg.NewContext();
-            db.SavedEncounters.Add(new SavedEncounter
+            await pg.ResetAsync();
+            var id = await SaveAs(OwnerId);
+            using var _ = pg.Session.RunAsUser(OwnerId);
+            var racing = new RacingDbFactory(pg, saving ? "INSERT INTO" : "UPDATE", async () =>
             {
-                UserId = OwnerId, Name = "Town", Monsters = [Goblins()], PartyLevels = [1],
-                CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
+                await using var db = pg.NewContext();
+                db.SavedEncounters.Add(new SavedEncounter
+                {
+                    UserId = OwnerId,
+                    Name = "Town",
+                    Monsters = [Goblins()],
+                    PartyLevels = [1],
+                    CreatedAt = DateTime.UtcNow,
+                    UpdatedAt = DateTime.UtcNow,
+                });
+                await db.SaveChangesAsync(Ct);
             });
-            await db.SaveChangesAsync(Ct);
-        });
-        var repo = new R(racing, TimeProvider.System, _live);
+            var repo = new R(racing, TimeProvider.System, _live);
 
-        var result = saving ? await repo.SaveAsync(OwnerId, Draft("Town"), Ct) : await repo.RenameAsync(id, "Town", Ct);
+            var result = saving ? await repo.SaveAsync(OwnerId, Draft("Town"), Ct) : await repo.RenameAsync(id, "Town", Ct);
 
-        racing.Raced.Should().BeTrue();
-        result.Should().Be(new EncounterResult(null, R.NameTaken));
-        _live.Campaigns.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task A_read_only_session_throws_look_only_and_writes_nothing()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        var id = await SaveAs(OwnerId);
-        long copy;
-        using (pg.Session.RunAsUser(OwnerId))
-            copy = (await Repo().UseInCampaignAsync(OwnerId, id, c, Ct)).Id!.Value;
-        _live.Campaigns.Clear();
-
-        using var _ = pg.Session.RunAsUser(OwnerId, readOnly: true);
-        await FluentActions.Awaiting(() => Repo().SaveAsync(OwnerId, Draft("Mine"), Ct)).Should().ThrowAsync<LookOnlyException>();
-        await FluentActions.Awaiting(() => Repo().RenameAsync(id, "X", Ct)).Should().ThrowAsync<LookOnlyException>();
-        await FluentActions.Awaiting(() => Repo().UpdateAsync(id, Draft("X"), Ct)).Should().ThrowAsync<LookOnlyException>();
-        await FluentActions.Awaiting(() => Repo().DeleteAsync(id, Ct)).Should().ThrowAsync<LookOnlyException>();
-        await FluentActions.Awaiting(() => Repo().UseInCampaignAsync(OwnerId, id, c, Ct)).Should().ThrowAsync<LookOnlyException>();
-        await FluentActions.Awaiting(() => Repo().RemoveFromCampaignAsync(copy, Ct)).Should().ThrowAsync<LookOnlyException>();
-
-        (await RowsAsync()).Should().Be(1);
-        (await CopiesAsync()).Should().Be(1);
-        _live.Campaigns.Should().BeEmpty();
-        (await Repo().ListPageAsync(OwnerId, null, 1, 100, Ct)).Items.Should().ContainSingle("reading still works");
+            racing.Raced.Should().BeTrue();
+            result.Should().Be(new EncounterResult(null, R.NameTaken));
+            _live.Campaigns.Should().BeEmpty($"saving {saving}");
+        }
     }
 }

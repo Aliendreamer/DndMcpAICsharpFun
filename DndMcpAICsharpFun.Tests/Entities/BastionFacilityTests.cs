@@ -25,11 +25,8 @@ public class BastionFacilityTests
     {
         new BastionFacilityCanonicalTextRenderer().Render("Barrack", J(Barrack)).Should().Be(
             "Barrack. Level 5 bastion facility. Prerequisite: None. Orders: Recruit. A Bastion can have more than one Barrack.");
-    }
 
-    [Fact]
-    public void Renderer_omits_prerequisite_when_absent_and_joins_orders()
-    {
+        // without a prerequisite it is left out, and several orders are joined
         var f = J("{\"level\":5,\"orders\":[\"Craft\",\"Trade\"],\"entries\":[\"First entry.\"]}");
         new BastionFacilityCanonicalTextRenderer().Render("Workshop", f).Should().Be(
             "Workshop. Level 5 bastion facility. Orders: Craft, Trade. First entry.");
@@ -39,20 +36,10 @@ public class BastionFacilityTests
         Path.Combine(AppContext.BaseDirectory, "Schemas", "canonical", "BastionFacilityFields.schema.json"));
 
     [Fact]
-    public async Task Schema_accepts_a_facility()
+    public async Task Schema_takes_a_facility_and_refuses_an_extra_key_or_missing_orders()
     {
         (await LoadSchema()).Validate(Barrack).Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Schema_rejects_an_extra_key()
-    {
         (await LoadSchema()).Validate(Barrack.Replace("{\"level\"", "{\"gear\":1,\"level\"")).Should().NotBeEmpty();
-    }
-
-    [Fact]
-    public async Task Schema_rejects_missing_orders()
-    {
         var noOrders = Barrack.Replace("\"orders\":[\"Recruit\"],", "");
         (await LoadSchema()).Validate(noOrders).Should().NotBeEmpty();
     }

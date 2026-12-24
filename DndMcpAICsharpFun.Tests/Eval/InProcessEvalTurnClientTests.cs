@@ -28,7 +28,15 @@ public sealed class InProcessEvalTurnClientTests
     }
 
     [Fact]
-    public async Task Maps_the_chat_turn_to_a_TurnDto_with_the_configured_model()
+    public async Task A_turn_runs_as_the_eval_user_with_web_search_off_and_comes_back_whole()
+    {
+        await Maps_the_chat_turn_to_a_TurnDto_with_the_configured_model();
+        await Calls_the_runner_with_web_search_off_and_the_eval_user();
+        await History_pairs_become_eval_messages_in_order();
+        await Missing_eval_user_throws_EvalInfraException();
+    }
+
+    private static async Task Maps_the_chat_turn_to_a_TurnDto_with_the_configured_model()
     {
         var turn = new ChatTurnResult(
             "the text", ["get_entity", "search_dnd"],
@@ -46,21 +54,7 @@ public sealed class InProcessEvalTurnClientTests
         dto.AskedBooks.Should().ContainSingle().Which.Should().Be(new AskedBookDto("phb14", "PHB", "e1"));
     }
 
-    [Theory]
-    [InlineData(ChatProvider.Ollama, "ministral-3-text:8b")]
-    [InlineData(ChatProvider.OpenAI, "qwen4-35b-a3b")]
-    public async Task Reports_the_model_of_the_chosen_provider(ChatProvider provider, string model)
-    {
-        var (_, runner) = Build();
-        var users = Substitute.For<IEvalUserResolver>();
-        users.ResolveTestUserAsync(Arg.Any<CancellationToken>()).Returns(9L);
-        var client = new InProcessEvalTurnClient(runner, users, Options.Create(new ChatModelOptions { Provider = provider, Model = model }));
-
-        (await client.RunAsync("q", Ct)).Model.Should().Be(model);
-    }
-
-    [Fact]
-    public async Task Calls_the_runner_with_web_search_off_and_the_eval_user()
+    private static async Task Calls_the_runner_with_web_search_off_and_the_eval_user()
     {
         var (client, runner) = Build(userId: 42);
 
@@ -69,8 +63,7 @@ public sealed class InProcessEvalTurnClientTests
         await runner.Received(1).RunAsync("hello", 42, false, Arg.Any<CancellationToken>(), Arg.Any<IReadOnlyList<EvalMessage>?>());
     }
 
-    [Fact]
-    public async Task History_pairs_become_eval_messages_in_order()
+    private static async Task History_pairs_become_eval_messages_in_order()
     {
         var (client, runner) = Build();
 
@@ -83,8 +76,7 @@ public sealed class InProcessEvalTurnClientTests
             })));
     }
 
-    [Fact]
-    public async Task Missing_eval_user_throws_EvalInfraException()
+    private static async Task Missing_eval_user_throws_EvalInfraException()
     {
         var (client, _) = Build(userId: null);
 

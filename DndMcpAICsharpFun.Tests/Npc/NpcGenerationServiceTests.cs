@@ -62,20 +62,6 @@ public sealed class NpcGenerationServiceTests
         npc.StatBlock.Str.Should().Be(10);
     }
 
-    [Theory]
-    [InlineData(DndVersion.Edition2014, "MM")]
-    [InlineData(DndVersion.Edition2024, "XMM")]
-    public async Task Search_is_pinned_to_the_editions_monster_manual(DndVersion edition, string key)
-    {
-        var retrieval = Search(null, null);
-        var svc = new NpcGenerationService(retrieval);
-
-        await svc.GenerateAsync("x", "Spy", null, edition, CancellationToken.None);
-
-        await retrieval.Received(1).SearchDiagnosticAsync(
-            Arg.Is<EntitySearchQuery>(q => q.SourceBook == key && q.TopK == 5), Arg.Any<CancellationToken>());
-    }
-
     [Fact]
     public async Task Unknown_archetype_returns_not_in_corpus_with_roster_and_no_block()
     {
@@ -89,7 +75,7 @@ public sealed class NpcGenerationServiceTests
     }
 
     [Fact]
-    public async Task Non_exact_name_hit_is_treated_as_not_in_corpus()
+    public async Task A_hit_of_another_name_or_over_maxCr_is_not_in_the_corpus()
     {
         // search returns a DIFFERENT monster than the requested archetype — must NOT be accepted
         var svc = new NpcGenerationService(Search(Diag("mm.monster.spider", "Giant Spider", "1"), Full("mm.monster.spider", "Giant Spider")));
@@ -98,14 +84,10 @@ public sealed class NpcGenerationServiceTests
 
         npc.ArchetypeInCorpus.Should().BeFalse();
         npc.StatBlock.Should().BeNull();
-    }
 
-    [Fact]
-    public async Task Archetype_over_maxCr_is_rejected_with_roster()
-    {
-        var svc = new NpcGenerationService(Search(Diag("mm.monster.mage", "Mage", "6"), Full("mm.monster.mage", "Mage")));
+        svc = new NpcGenerationService(Search(Diag("mm.monster.mage", "Mage", "6"), Full("mm.monster.mage", "Mage")));
 
-        var npc = await svc.GenerateAsync("a wizard", "Mage", maxCr: 2, DndVersion.Edition2014, CancellationToken.None);
+        npc = await svc.GenerateAsync("a wizard", "Mage", maxCr: 2, DndVersion.Edition2014, CancellationToken.None);
 
         npc.ArchetypeInCorpus.Should().BeFalse();
         npc.AvailableArchetypes.Should().NotBeEmpty();

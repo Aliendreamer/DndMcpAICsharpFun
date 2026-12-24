@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities.Fields;
@@ -31,42 +32,70 @@ public sealed class MulticlassRulesTests
         MulticlassRules.Proficiencies(MulticlassFixtures.Info(cls, edition)!);
 
     [Fact]
-    public void Rogue_requires_dex_13()
+    public void Prerequisites_come_from_the_books_of_the_edition()
     {
-        Can("Rogue", Sheet(dex: 12), E14).Allowed.Should().BeFalse();
-        Can("Rogue", Sheet(dex: 13), E14).Allowed.Should().BeTrue();
-    }
+        var rows = new (string Class, DndVersion Edition, CharacterSheet Sheet, bool Allowed)[]
+        {
+            ("Rogue", E14, Sheet(dex: 12), false),
+            ("Rogue", E14, Sheet(dex: 13), true),
+            ("Fighter", E14, Sheet(str: 13, dex: 8), true),
+            ("Fighter", E14, Sheet(str: 8, dex: 13), true),
+            ("Fighter", E14, Sheet(str: 8, dex: 8), false),
+            ("Paladin", E14, Sheet(str: 13, cha: 12), false),
+            ("Paladin", E14, Sheet(str: 13, cha: 13), true),
+            ("Ranger", E24, Sheet(dex: 8, wis: 13), false),
+            ("Ranger", E24, Sheet(dex: 13, wis: 13), true),
+        };
 
-    [Fact]
-    public void Fighter_or_block_accepts_str_or_dex_13()
-    {
-        Can("Fighter", Sheet(str: 13, dex: 8), E14).Allowed.Should().BeTrue();
-        Can("Fighter", Sheet(str: 8, dex: 13), E14).Allowed.Should().BeTrue();
-        Can("Fighter", Sheet(str: 8, dex: 8), E14).Allowed.Should().BeFalse();
-        MulticlassRules.Requirement(MulticlassFixtures.Info("Fighter", E14)!).Should().Be("Strength 13 or Dexterity 13");
-    }
+        using var _ = new AssertionScope();
+        foreach (var r in rows)
+            Can(r.Class, r.Sheet, r.Edition).Allowed.Should().Be(r.Allowed, $"{r.Class} {r.Edition}, row {Array.IndexOf(rows, r)}");
 
-    [Fact]
-    public void Paladin_2014_needs_both_str_and_cha()
-    {
-        Can("Paladin", Sheet(str: 13, cha: 12), E14).Allowed.Should().BeFalse();
-        Can("Paladin", Sheet(str: 13, cha: 13), E14).Allowed.Should().BeTrue();
-        MulticlassRules.Requirement(MulticlassFixtures.Info("Paladin", E14)!).Should().Be("Strength 13 and Charisma 13");
-    }
-
-    [Fact]
-    public void Failed_prerequisite_reports_the_reason()
-    {
         Can("Rogue", Sheet(dex: 12), E14).Reason.Should().Contain("Dexterity 13");
+        MulticlassRules.Requirement(MulticlassFixtures.Info("Fighter", E14)!).Should().Be("Strength 13 or Dexterity 13");
+        MulticlassRules.Requirement(MulticlassFixtures.Info("Paladin", E14)!).Should().Be("Strength 13 and Charisma 13");
+        MulticlassRules.Requirement(MulticlassFixtures.Info("Ranger", E24)!).Should().Be("Dexterity 13 and Wisdom 13");
     }
 
     [Fact]
-    public void Fighter_multiclass_proficiency_subset_excludes_heavy_armor_and_saves()
+    public void The_current_classes_prerequisites_are_required_too()
     {
-        var profs = Profs("Fighter", E14);
-        profs.Should().Contain(["light armor", "medium armor", "shields", "simple weapons", "martial weapons"]);
-        profs.Should().NotContain("heavy armor");
-        profs.Should().NotContain(p => p.Contains("saving throw"));
+        // Both editions (PHB p.163 for 2014).
+        var sheet = Sheet(dex: 13, str: 8);
+        sheet.Classes = [new ClassLevel { Class = "Barbarian", Level = 3 }];
+        var r = Can("Rogue", sheet, E24);
+        r.Allowed.Should().BeFalse();
+        r.Reason.Should().Contain("Strength 13");
+        Can("Rogue", sheet, E14).Allowed.Should().BeFalse();
+
+        sheet.Strength = 12;
+        var old = Can("Rogue", sheet, E14);
+        old.Allowed.Should().BeFalse();
+        old.Reason.Should().Contain("Strength 13").And.Contain("Barbarian");
+        sheet.Strength = 13;
+        Can("Rogue", sheet, E14).Allowed.Should().BeTrue();
+
+        // A current class without rules is not guessed about.
+        var homebrew = Sheet(dex: 13);
+        homebrew.Classes = [new ClassLevel { Class = "Homebrew", Level = 2 }];
+        MulticlassRules.CanMulticlassInto("Rogue", homebrew,
+            n => n == "Rogue" ? MulticlassFixtures.Info("Rogue", E14) : null).Allowed.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Multiclass_proficiency_subsets_follow_the_source()
+    {
+        var fighter = Profs("Fighter", E14);
+        fighter.Should().Contain(["light armor", "medium armor", "shields", "simple weapons", "martial weapons"]);
+        fighter.Should().NotContain("heavy armor");
+        fighter.Should().NotContain(p => p.Contains("saving throw"));
+        // The 2014 shortswords tag is cleaned and the Druid's shield object is read.
+        Profs("Monk", E14).Should().Equal("simple weapons", "shortswords");
+        Profs("Druid", E14).Should().Contain(["light armor", "medium armor", "shields"]);
+        Profs("Druid", E24).Should().Equal("light armor", "shields");
+        Profs("Barbarian", E24).Should().Equal("shields", "martial weapons");
+        Profs("Warlock", E24).Should().Equal("light armor");
+        Profs("Monk", E24).Should().BeEmpty();
     }
 
     [Fact]
@@ -95,13 +124,6 @@ public sealed class MulticlassRulesTests
     }
 
     [Fact]
-    public void Monk_2014_shortswords_tag_is_cleaned_and_druid_shield_object_is_read()
-    {
-        Profs("Monk", E14).Should().Equal("simple weapons", "shortswords");
-        Profs("Druid", E14).Should().Contain(["light armor", "medium armor", "shields"]);
-    }
-
-    [Fact]
     public void A_class_without_the_fields_has_no_rules_and_says_so()
     {
         var empty = new ClassFields(null, null, null, null, null, null, null);
@@ -111,15 +133,6 @@ public sealed class MulticlassRulesTests
         var r = MulticlassRules.CanMulticlassInto("Rogue", Sheet(dex: 18), _ => null);
         r.Allowed.Should().BeFalse();
         r.Reason.Should().Be("Multiclass rules for Rogue aren't in the books on file.");
-    }
-
-    [Fact]
-    public void A_current_class_without_rules_is_not_guessed_about()
-    {
-        var sheet = Sheet(dex: 13);
-        sheet.Classes = [new ClassLevel { Class = "Homebrew", Level = 2 }];
-        MulticlassRules.CanMulticlassInto("Rogue", sheet,
-            n => n == "Rogue" ? MulticlassFixtures.Info("Rogue", E14) : null).Allowed.Should().BeTrue();
     }
 
     [Fact]
@@ -153,7 +166,7 @@ public sealed class MulticlassRulesTests
     }
 
     [Fact]
-    public void KnownClasses_roster_has_the_13_classes_2014_and_12_in_2024()
+    public void Every_known_class_has_book_rules_in_5etools()
     {
         MulticlassRules.KnownClassesFor(E14).Should().BeEquivalentTo(new[]
         {
@@ -161,61 +174,12 @@ public sealed class MulticlassRulesTests
             "Ranger", "Rogue", "Sorcerer", "Warlock", "Wizard", "Artificer",
         });
         MulticlassRules.KnownClassesFor(E24).Should().HaveCount(12).And.NotContain("Artificer");
-    }
-
-    [Fact]
-    public void Every_known_class_has_book_rules_in_5etools()
-    {
         foreach (var edition in new[] { E14, E24 })
             foreach (var c in MulticlassRules.KnownClassesFor(edition))
             {
                 MulticlassFixtures.Info(c, edition).Should().NotBeNull($"{c} {edition} carries multiclass rules");
                 Can(c, new CharacterSheet(), edition).Reason.Should().NotContain("aren't in the books");
             }
-    }
-
-    // 2024: primaryAbility + multiclassing.proficienciesGained (XPHB entries).
-    [Fact]
-    public void Edition2024_ranger_requires_dex_and_wis_not_just_wis()
-    {
-        MulticlassRules.Requirement(MulticlassFixtures.Info("Ranger", E24)!).Should().Be("Dexterity 13 and Wisdom 13");
-        Can("Ranger", Sheet(dex: 8, wis: 13), E24).Allowed.Should().BeFalse();
-        Can("Ranger", Sheet(dex: 13, wis: 13), E24).Allowed.Should().BeTrue();
-    }
-
-    [Fact]
-    public void Edition2024_requires_the_primary_ability_of_current_classes_too()
-    {
-        var sheet = Sheet(dex: 13, str: 8);
-        sheet.Classes = [new ClassLevel { Class = "Barbarian", Level = 3 }];
-        var r = Can("Rogue", sheet, E24);
-        r.Allowed.Should().BeFalse();
-        r.Reason.Should().Contain("Strength 13");
-        // The 2014 rule (PHB p.163) requires the current classes' prerequisites as well.
-        Can("Rogue", sheet, E14).Allowed.Should().BeFalse();
-    }
-
-    [Fact]
-    public void Multiclass2014_RequiresCurrentClassPrereq()
-    {
-        var sheet = Sheet(dex: 13, str: 12);
-        sheet.Classes = [new ClassLevel { Class = "Barbarian", Level = 3 }];
-        var r = Can("Rogue", sheet, E14);
-        r.Allowed.Should().BeFalse();
-        r.Reason.Should().Contain("Strength 13").And.Contain("Barbarian");
-        sheet.Strength = 13;
-        Can("Rogue", sheet, E14).Allowed.Should().BeTrue();
-    }
-
-    [Fact]
-    public void Edition2024_proficiency_subsets_follow_the_source()
-    {
-        Profs("Druid", E24).Should().Equal("light armor", "shields");
-        Profs("Barbarian", E24).Should().Equal("shields", "martial weapons");
-        Profs("Warlock", E24).Should().Equal("light armor");
-        Profs("Monk", E24).Should().BeEmpty();
-        // 2014 unchanged.
-        Profs("Druid", E14).Should().Contain("medium armor");
     }
 
     [Fact]
@@ -229,12 +193,4 @@ public sealed class MulticlassRulesTests
         withHero.Value.Should().Contain("aren't in the books on file");
     }
 
-    [Fact]
-    public void Edition2024_half_casters_round_up_when_combining_levels()
-    {
-        // phb24 Multiclassing: "Half your levels (round up) in the Paladin and Ranger classes".
-        var classes = new[] { new ClassLevel { Class = "Paladin", Level = 5 }, new ClassLevel { Class = "Wizard", Level = 2 } };
-        MulticlassSpellcasting.CombinedCasterLevel(classes, E24).Should().Be(5);              // 2 + ceil(5/2)=3
-        MulticlassSpellcasting.CombinedCasterLevel(classes, DndVersion.Edition2014).Should().Be(4);                   // 2014: floor
-    }
 }

@@ -23,9 +23,6 @@ namespace DndMcpAICsharpFun.Tests.Components;
 public sealed class LevelWizardSaveTests(PostgresFixture pg) : IAsyncLifetime
 {
     private const long Owner = 1;
-    private const string LevelFailed = "The level couldn't be saved. Nothing was changed. Try again.";
-    private const string EditFailed = "The change couldn't be saved. Nothing was changed. Try again.";
-    private const string AnswersFailed = "The answers couldn't be saved. Nothing was changed. Try again.";
 
     private static CancellationToken Ct => Xunit.TestContext.Current.CancellationToken;
 
@@ -148,28 +145,6 @@ public sealed class LevelWizardSaveTests(PostgresFixture pg) : IAsyncLifetime
         (await SnapshotsAsync(hero)).Should().Be(2);
     }
 
-    [Fact]
-    public async Task A_failed_level_is_said_and_next_saves_it_again()
-    {
-        using var _ = pg.Session.RunAsUser(Owner);
-        var (cut, hero) = await RenderAsync(await FighterAsync(2));
-        await PlanLevelThreeAsync(cut);
-        _db.Fail();
-
-        await Button(cut, "Next").ClickAsync(new());
-
-        Alert(cut).Should().Be(LevelFailed);
-        cut.Instance.Locked.Should().BeFalse();
-        _told.Should().BeEmpty();
-
-        _db.Before = null;
-        await Button(cut, "Next").ClickAsync(new());
-
-        cut.FindAll("p.error[role=alert]").Should().BeEmpty();
-        (await SavedAsync(hero)).Level.Should().Be(3);
-        _told.Should().Equal(true);
-    }
-
     private static AngleSharp.Dom.IElement HpSelect(IRenderedComponent<LevelUpWizard> cut, int level) =>
         cut.Find($"select[aria-label='HP of level {level}']");
 
@@ -193,77 +168,5 @@ public sealed class LevelWizardSaveTests(PostgresFixture pg) : IAsyncLifetime
         (await SnapshotsAsync(hero)).Should().Be(3);
         _told.Should().Equal(true, true);
         cut.Instance.Locked.Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task A_refused_edit_is_said_and_a_failed_one_too()
-    {
-        using var _ = pg.Session.RunAsUser(Owner);
-        var (cut, hero) = await RenderAsync(await FighterAsync(3));
-
-        await HpSelect(cut, 2).ChangeAsync(new() { Value = "rolled" });
-        await cut.Find("input[aria-label='Hit die roll of level 2']").ChangeAsync(new() { Value = "99" });
-
-        cut.FindAll("p.error[role=alert]").Should().ContainSingle();
-        cut.Instance.Locked.Should().BeFalse();
-        _told.Should().Equal(true);
-        (await SnapshotsAsync(hero)).Should().Be(2);
-
-        _db.Fail();
-        await HpSelect(cut, 3).ChangeAsync(new() { Value = "rolled" });
-
-        Alert(cut).Should().Be(EditFailed);
-        cut.Instance.Locked.Should().BeFalse();
-        _told.Should().Equal(true);
-    }
-
-    /// <summary>A level-1 fighter whose fighting style was never answered.</summary>
-    private async Task<CharacterSheet> OwingAsync()
-    {
-        var sheet = await FighterAsync(1);
-        sheet.LevelHistory[0].Choices.Remove(ChoiceKeys.FightingStyle);
-        return sheet;
-    }
-
-    private static void Answer(IRenderedComponent<LevelUpWizard> cut) =>
-        ((Dictionary<string, string>)cut.FindComponent<LevelStepPanel>().Instance.Answers)[ChoiceKeys.FightingStyle] = "Defense";
-
-    [Fact]
-    public async Task A_second_press_on_save_answers_saves_once_and_the_page_is_told_while_locked()
-    {
-        using var _ = pg.Session.RunAsUser(Owner);
-        var (cut, hero) = await RenderAsync(await OwingAsync());
-        Ready(cut, "Save answers");
-        Answer(cut);
-        var gate = _db.Hold();
-
-        var first = Button(cut, "Save answers").ClickAsync(new());
-        var second = Button(cut, "Save answers").ClickAsync(new());
-        await cut.InvokeAsync(() => { });
-        cut.Instance.Locked.Should().BeTrue();
-        gate.SetResult();
-        await Task.WhenAll(first, second);
-
-        (await SnapshotsAsync(hero)).Should().Be(2);
-        _told.Should().Equal(true);
-        cut.Instance.Locked.Should().BeFalse();
-        cut.FindAll("button").Should().NotContain(b => b.TextContent.Trim() == "Save answers");
-    }
-
-    [Fact]
-    public async Task Failed_answers_are_said_and_the_button_is_free_again()
-    {
-        using var _ = pg.Session.RunAsUser(Owner);
-        var (cut, hero) = await RenderAsync(await OwingAsync());
-        Ready(cut, "Save answers");
-        Answer(cut);
-        _db.Fail();
-
-        await Button(cut, "Save answers").ClickAsync(new());
-
-        Alert(cut).Should().Be(AnswersFailed);
-        Button(cut, "Save answers").HasAttribute("disabled").Should().BeFalse();
-        _told.Should().BeEmpty();
-        (await SnapshotsAsync(hero)).Should().Be(1);
     }
 }

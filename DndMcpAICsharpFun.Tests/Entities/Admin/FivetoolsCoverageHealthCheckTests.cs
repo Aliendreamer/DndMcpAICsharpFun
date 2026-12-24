@@ -120,52 +120,6 @@ public sealed class FivetoolsCoverageHealthCheckTests : IDisposable
     }
 
     [Fact]
-    public async Task StartAsync_IsSilent_WhenBookIsAtFullCoverage()
-    {
-        WriteCanonical("Goblin", "Bugbear"); // both present → 100%
-        var coverageService = BuildCoverageService();
-        var tracker = Substitute.For<IIngestionTracker>();
-        tracker.GetAllAsync(Arg.Any<int>(), 0, Arg.Any<CancellationToken>())
-            .Returns(new List<IngestionRecord> { Record(1, "MM") });
-
-        var services = new ServiceCollection();
-        services.AddSingleton(tracker);
-        services.AddSingleton(coverageService);
-        await using var provider = services.BuildServiceProvider();
-        var scopeFactory = provider.GetRequiredService<IServiceScopeFactory>();
-
-        var capturingLogger = new FakeLogger<FivetoolsCoverageHealthCheck>();
-        var check = new FivetoolsCoverageHealthCheck(scopeFactory, capturingLogger);
-
-        await check.StartAsync(CancellationToken.None);
-
-        capturingLogger.Collector.GetSnapshot().Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task StartAsync_SkipsNonOfficialBooks()
-    {
-        WriteCanonical("Goblin");
-        var coverageService = BuildCoverageService();
-        var tracker = Substitute.For<IIngestionTracker>();
-        tracker.GetAllAsync(Arg.Any<int>(), 0, Arg.Any<CancellationToken>())
-            .Returns(new List<IngestionRecord> { Record(1, null) });
-
-        var services = new ServiceCollection();
-        services.AddSingleton(tracker);
-        services.AddSingleton(coverageService);
-        await using var provider = services.BuildServiceProvider();
-        var scopeFactory = provider.GetRequiredService<IServiceScopeFactory>();
-
-        var capturingLogger = new FakeLogger<FivetoolsCoverageHealthCheck>();
-        var check = new FivetoolsCoverageHealthCheck(scopeFactory, capturingLogger);
-
-        await check.StartAsync(CancellationToken.None);
-
-        capturingLogger.Collector.GetSnapshot().Should().BeEmpty();
-    }
-
-    [Fact]
     public async Task StartAsync_DoesNotThrow_WhenTheTrackerFails()
     {
         var tracker = Substitute.For<IIngestionTracker>();

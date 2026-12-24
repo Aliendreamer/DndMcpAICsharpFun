@@ -23,7 +23,25 @@ public sealed class MaintenanceServiceTests
     }
 
     [Fact]
-    public async Task Inactive_acting_admin_is_refused_without_taking_the_gate()
+    public async Task One_action_runs_at_a_time_for_an_active_admin_and_the_gate_is_always_released()
+    {
+        await Inactive_acting_admin_is_refused_without_taking_the_gate();
+        await Second_action_while_running_returns_busy();
+        await Exception_becomes_error_result_and_releases_the_gate();
+        await Gate_is_released_when_the_body_is_cancelled();
+        await Gate_remembers_the_last_result_and_time();
+        await A_throwing_changed_subscriber_does_not_break_the_run();
+        await Each_run_gets_its_own_scope_that_is_disposed_afterwards();
+    }
+
+    [Fact]
+    public void A_results_text_counts_everything_and_cuts_a_long_detail()
+    {
+        Validation_with_only_needs_review_is_ok_but_a_notice();
+        Detail_is_capped_at_200_lines_with_the_full_count_in_the_summary();
+    }
+
+    private async Task Inactive_acting_admin_is_refused_without_taking_the_gate()
     {
         var gate = new MaintenanceGate(_clock);
         var status = new FakeUserStatus();
@@ -44,8 +62,7 @@ public sealed class MaintenanceServiceTests
         gate.LastResult.Should().BeNull();
     }
 
-    [Fact]
-    public async Task Second_action_while_running_returns_busy()
+    private async Task Second_action_while_running_returns_busy()
     {
         var (gate, svc) = Create();
         var release = new TaskCompletionSource();
@@ -71,8 +88,7 @@ public sealed class MaintenanceServiceTests
         gate.IsBusy.Should().BeFalse();
     }
 
-    [Fact]
-    public async Task Exception_becomes_error_result_and_releases_the_gate()
+    private async Task Exception_becomes_error_result_and_releases_the_gate()
     {
         var (gate, svc) = Create();
 
@@ -84,8 +100,7 @@ public sealed class MaintenanceServiceTests
         gate.IsBusy.Should().BeFalse();
     }
 
-    [Fact]
-    public async Task Gate_is_released_when_the_body_is_cancelled()
+    private async Task Gate_is_released_when_the_body_is_cancelled()
     {
         var (gate, svc) = Create();
 
@@ -97,8 +112,7 @@ public sealed class MaintenanceServiceTests
             .Should().BeTrue();
     }
 
-    [Fact]
-    public async Task Gate_remembers_the_last_result_and_time()
+    private async Task Gate_remembers_the_last_result_and_time()
     {
         var (gate, svc) = Create();
         gate.LastResult.Should().BeNull();
@@ -110,8 +124,7 @@ public sealed class MaintenanceServiceTests
         gate.LastFinishedAt.Should().Be(_clock.GetUtcNow());
     }
 
-    [Fact]
-    public async Task A_throwing_changed_subscriber_does_not_break_the_run()
+    private async Task A_throwing_changed_subscriber_does_not_break_the_run()
     {
         var (gate, svc) = Create();
         gate.Changed += () => throw new InvalidOperationException("dead circuit");
@@ -122,8 +135,7 @@ public sealed class MaintenanceServiceTests
         gate.IsBusy.Should().BeFalse();
     }
 
-    [Fact]
-    public async Task Each_run_gets_its_own_scope_that_is_disposed_afterwards()
+    private async Task Each_run_gets_its_own_scope_that_is_disposed_afterwards()
     {
         var services = new ServiceCollection();
         services.AddScoped<ScopedProbe>();
@@ -147,8 +159,7 @@ public sealed class MaintenanceServiceTests
         public void Dispose() => Disposed = true;
     }
 
-    [Fact]
-    public void Validation_with_only_needs_review_is_ok_but_a_notice()
+    private void Validation_with_only_needs_review_is_ok_but_a_notice()
     {
         var result = MaintenanceService.DescribeValidation(new CanonicalValidationReport(
             3, 100, [], [], [new CanonicalNeedsReviewWarning("mm.json", 4)]));
@@ -159,8 +170,7 @@ public sealed class MaintenanceServiceTests
         result.Detail.Should().Contain("mm.json");
     }
 
-    [Fact]
-    public void Detail_is_capped_at_200_lines_with_the_full_count_in_the_summary()
+    private void Detail_is_capped_at_200_lines_with_the_full_count_in_the_summary()
     {
         var groups = Enumerable.Range(0, 250)
             .Select(i => new DuplicateGroup($"k{i}", "w", ["l"]))

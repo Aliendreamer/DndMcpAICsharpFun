@@ -83,15 +83,6 @@ public sealed class LevelUpOptionsCacheTests : IDisposable
         "Ranger", 2, null, DndVersion.Edition2014, null, considerDip: false, TestContext.Current.CancellationToken);
 
     [Fact]
-    public async Task Class_lookup_does_not_use_semantic_search()
-    {
-        var advice = await PlanRanger(Service(new RangerStore()));
-
-        var ranger = advice.Candidates.Should().ContainSingle(c => c.ClassName == "Ranger").Subject;
-        ranger.Delta.NewClassLevel.Should().Be(3);
-    }
-
-    [Fact]
     public async Task Option_listing_is_read_once_while_cached()
     {
         var store = new RangerStore();

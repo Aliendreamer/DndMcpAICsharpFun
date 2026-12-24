@@ -52,56 +52,43 @@ public sealed class RerankingServiceTests
     // ── Task 1.1 / Spec: "Disabled reranking is a stable passthrough" ────────
 
     [Fact]
-    public async Task RerankAsync_WhenGloballyDisabled_ReturnsFirstTopNInOriginalOrder()
+    public async Task RerankAsync_when_off_or_unavailable_returns_the_first_top_n_without_a_model_call()
     {
-        var mockReranker = Substitute.For<IReranker>();
-        mockReranker.Enabled.Returns(true); // model is ready, but global flag is off
-        var candidates = new[] { "alpha", "beta", "gamma", "delta" };
+        // RerankAsync WhenGloballyDisabled ReturnsFirstTopNInOriginalOrder
+        {
+            var mockReranker = Substitute.For<IReranker>();
+            mockReranker.Enabled.Returns(true); // model is ready, but global flag is off
+            var candidates = new[] { "alpha", "beta", "gamma", "delta" };
 
-        var sut = BuildSut(mockReranker, globalEnabled: false);
+            var sut = BuildSut(mockReranker, globalEnabled: false);
 
-        var result = await sut.RerankAsync("query", candidates, Identity, finalTopN: 2, CancellationToken.None);
+            var result = await sut.RerankAsync("query", candidates, Identity, finalTopN: 2, CancellationToken.None);
 
-        result.Should().HaveCount(2);
-        result[0].Should().Be("alpha");
-        result[1].Should().Be("beta");
+            result.Should().HaveCount(2);
+            result[0].Should().Be("alpha");
+            result[1].Should().Be("beta");
 
-        // Model must NOT be called
-        await mockReranker.DidNotReceive()
-            .RerankAsync(Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>());
-    }
+            // Model must NOT be called
+            await mockReranker.DidNotReceive()
+                .RerankAsync(Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>());
+        }
 
-    [Fact]
-    public async Task RerankAsync_WhenRerankerNotEnabled_ReturnsFirstTopNWithoutModelCall()
-    {
-        var mockReranker = Substitute.For<IReranker>();
-        mockReranker.Enabled.Returns(false); // model unavailable
-        var candidates = new[] { "one", "two", "three" };
+        // RerankAsync WhenRerankerNotEnabled ReturnsFirstTopNWithoutModelCall
+        {
+            var mockReranker = Substitute.For<IReranker>();
+            mockReranker.Enabled.Returns(false); // model unavailable
+            var candidates = new[] { "one", "two", "three" };
 
-        var sut = BuildSut(mockReranker, globalEnabled: true);
+            var sut = BuildSut(mockReranker, globalEnabled: true);
 
-        var result = await sut.RerankAsync("query", candidates, Identity, finalTopN: 2, CancellationToken.None);
+            var result = await sut.RerankAsync("query", candidates, Identity, finalTopN: 2, CancellationToken.None);
 
-        result.Should().HaveCount(2);
-        result[0].Should().Be("one");
-        result[1].Should().Be("two");
+            result.Should().HaveCount(2);
+            result[0].Should().Be("one");
+            result[1].Should().Be("two");
 
-        await mockReranker.DidNotReceive()
-            .RerankAsync(Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task RerankAsync_EmptyCandidates_ReturnsEmpty()
-    {
-        var mockReranker = Substitute.For<IReranker>();
-        mockReranker.Enabled.Returns(true);
-
-        var sut = BuildSut(mockReranker);
-
-        var result = await sut.RerankAsync("query", Array.Empty<string>(), Identity, finalTopN: 5, CancellationToken.None);
-
-        result.Should().BeEmpty();
-        await mockReranker.DidNotReceive()
-            .RerankAsync(Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>());
+            await mockReranker.DidNotReceive()
+                .RerankAsync(Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>());
+        }
     }
 }

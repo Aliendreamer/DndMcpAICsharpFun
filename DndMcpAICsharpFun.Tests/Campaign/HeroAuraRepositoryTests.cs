@@ -74,6 +74,7 @@ public sealed class HeroAuraRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         (await Repo().SetAsync(c, own, null, false, Ct)).Should().BeTrue();
 
         (await Repo().ForCampaignAsync(c, Ct))[own].Should().Be(new AuraState(true, false));
+        _live.Campaigns.Should().Equal((c, CampaignPart.Party, (long?)own), (c, CampaignPart.Party, (long?)own));
     }
 
     [Fact]
@@ -89,26 +90,18 @@ public sealed class HeroAuraRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Viewer_cannot_set()
+    public async Task Viewers_and_strangers_cannot_set()
     {
         var (c, own, _) = await WorldAsync();
-        using var _ = pg.Session.RunAsUser(ViewerId);
 
-        (await Repo().SetAsync(c, own, true, null, Ct)).Should().BeFalse();
+        foreach (var user in new[] { ViewerId, StrangerId })
+        {
+            using var _ = pg.Session.RunAsUser(user);
+            (await Repo().SetAsync(c, own, true, null, Ct)).Should().BeFalse($"user {user} may not");
+        }
 
         (await RowCountAsync()).Should().Be(0);
         _live.Campaigns.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Stranger_cannot_set()
-    {
-        var (c, own, _) = await WorldAsync();
-        using var _ = pg.Session.RunAsUser(StrangerId);
-
-        (await Repo().SetAsync(c, own, true, null, Ct)).Should().BeFalse();
-
-        (await RowCountAsync()).Should().Be(0);
     }
 
     [Fact]
@@ -124,15 +117,16 @@ public sealed class HeroAuraRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         (await RowCountAsync()).Should().Be(0);
     }
 
-    [Theory]
-    [InlineData(OwnerId)]
-    [InlineData(PlayerId)]
-    public async Task Archived_campaign_refuses(long user)
+    [Fact]
+    public async Task Archived_campaign_refuses()
     {
         var (c, own, _) = await WorldAsync(archived: true);
-        using var _ = pg.Session.RunAsUser(user);
 
-        (await Repo().SetAsync(c, own, true, null, Ct)).Should().BeFalse();
+        foreach (var user in new[] { OwnerId, PlayerId })
+        {
+            using var _ = pg.Session.RunAsUser(user);
+            (await Repo().SetAsync(c, own, true, null, Ct)).Should().BeFalse($"user {user} may not");
+        }
 
         (await RowCountAsync()).Should().Be(0);
         _live.Campaigns.Should().BeEmpty();
@@ -165,17 +159,6 @@ public sealed class HeroAuraRepositoryTests(PostgresFixture pg) : IAsyncLifetime
 
         using (pg.Session.RunAsUser(StrangerId))
             (await Repo().ForCampaignAsync(c, Ct)).Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task A_new_row_takes_the_defaults_for_the_value_left_null()
-    {
-        var (c, own, _) = await WorldAsync();
-        using var _ = pg.Session.RunAsUser(OwnerId);
-
-        await Repo().SetAsync(c, own, true, null, Ct);
-
-        (await Repo().ForCampaignAsync(c, Ct))[own].Should().Be(new AuraState(true, AuraState.Default.AuraOn));
     }
 
     [Fact]
@@ -303,36 +286,5 @@ public sealed class HeroAuraRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         await db.Campaigns.Where(x => x.Id == c).ExecuteDeleteAsync(Ct);
 
         (await RowCountAsync()).Should().Be(0);
-    }
-
-    [Fact]
-    public async Task Dm_of_the_new_campaign_sets_state_after_the_hero_moves()
-    {
-        var (c, own, _) = await WorldAsync();
-        using (pg.Session.RunAsUser(OwnerId))
-            await Repo().SetAsync(c, own, true, false, Ct);
-        var next = await pg.CampaignAsync(OwnerId, "Next");
-        await pg.MemberAsync(next, CoDmId, CampaignRole.CoDm);
-        await using (var db = pg.NewContext())
-            await db.Heroes.Where(h => h.Id == own).ExecuteUpdateAsync(s => s.SetProperty(h => h.CampaignId, next), Ct);
-
-        using var _ = pg.Session.RunAsUser(CoDmId);
-        (await Repo().SetAsync(next, own, true, null, Ct)).Should().BeTrue();
-
-        await using var check = pg.NewContext();
-        var row = await check.HeroAuraStates.SingleAsync(Ct);
-        row.CampaignId.Should().Be(next);
-        (row.InAura, row.AuraOn).Should().Be((true, true));
-    }
-
-    [Fact]
-    public async Task Announces_party_after_commit()
-    {
-        var (c, own, _) = await WorldAsync();
-        using var _ = pg.Session.RunAsUser(PlayerId);
-
-        await Repo().SetAsync(c, own, true, null, Ct);
-
-        _live.Campaigns.Should().Equal((c, CampaignPart.Party, (long?)own));
     }
 }

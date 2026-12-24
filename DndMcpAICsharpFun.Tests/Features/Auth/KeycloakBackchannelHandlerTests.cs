@@ -69,14 +69,4 @@ public sealed class KeycloakBackchannelHandlerTests
     public void CreateOrNull_Throws_WhenBackchannelNotBareHttpOrigin(string value) =>
         FluentActions.Invoking(() => KeycloakBackchannelHandler.CreateOrNull(new KeycloakOptions { BackchannelUrl = value }))
             .Should().Throw<InvalidOperationException>().WithMessage("*BackchannelUrl*");
-
-    [Fact]
-    public void CreateOrNull_ReturnsHandler_WhenBackchannelSet()
-    {
-        var handler = KeycloakBackchannelHandler.CreateOrNull(new KeycloakOptions { BackchannelUrl = "http://keycloak.pcc.localhost" });
-
-        handler.Should().BeOfType<KeycloakBackchannelHandler>()
-            .Which.InnerHandler.Should().BeOfType<HttpClientHandler>()
-            .Which.AllowAutoRedirect.Should().BeFalse();
-    }
 }

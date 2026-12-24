@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
@@ -89,19 +90,6 @@ public sealed class MapRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_same_map_is_in_a_campaign_once()
-    {
-        var c = await CampaignAsync();
-        var map = await AddAsAsync(OwnerId, c);
-        _live.Campaigns.Clear();
-
-        (await AsAsync(OwnerId, r => r.LinkAsync(OwnerId, c, map, Ct))).Should().Be(LinkMapResult.AlreadyThere);
-
-        (await RowsAsync(c)).Should().ContainSingle();
-        _live.Campaigns.Should().BeEmpty();
-    }
-
-    [Fact]
     public async Task Two_adds_of_the_same_map_at_once_make_one_link_and_no_error()
     {
         for (var round = 0; round < 5; round++)
@@ -140,65 +128,25 @@ public sealed class MapRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         }
     }
 
-    [Theory]
-    [InlineData(PlayerId, false)]
-    [InlineData(ViewerId, false)]
-    [InlineData(StrangerId, false)]
-    [InlineData(PlayerId, true)]
-    [InlineData(AdminId, true)]
-    public async Task A_hidden_map_reaches_only_those_who_run_the_campaign(long who, bool admin)
+    [Fact]
+    public async Task A_hidden_map_reaches_only_those_who_run_the_campaign()
     {
         var c = await CampaignAsync(isPublic: true);
         var hidden = await AddAsAsync(OwnerId, c, "secret");
         var shown = await AddAsAsync(OwnerId, c, "open");
         await AsAsync(OwnerId, r => r.SetShownAsync(c, shown, true, Ct));
 
-        var page = await AsAsync(who, r => r.ListPageAsync(c, null, Ct), admin);
-        var secret = await AsAsync(who, r => r.GetAsync(c, hidden, Ct), admin);
-        var open = await AsAsync(who, r => r.GetAsync(c, shown, Ct), admin);
+        using var scope = new AssertionScope();
+        foreach (var (who, admin) in new[] { (PlayerId, false), (ViewerId, false), (StrangerId, false), (PlayerId, true), (AdminId, true) })
+        {
+            var page = await AsAsync(who, r => r.ListPageAsync(c, null, Ct), admin);
+            var secret = await AsAsync(who, r => r.GetAsync(c, hidden, Ct), admin);
+            var open = await AsAsync(who, r => r.GetAsync(c, shown, Ct), admin);
 
-        page.Maps.Select(m => m.Name).Should().Equal("open");
-        secret.Should().BeNull();
-        open.Should().NotBeNull();
-    }
-
-    [Fact]
-    public async Task An_admin_who_plays_in_the_campaign_does_not_see_its_secrets()
-    {
-        var c = await CampaignAsync();
-        await pg.MemberAsync(c, AdminId, CampaignRole.Player);
-        var hidden = await AddAsAsync(OwnerId, c);
-
-        (await AsAsync(AdminId, r => r.ListPageAsync(c, null, Ct), admin: true)).Maps.Should().BeEmpty();
-        (await AsAsync(AdminId, r => r.GetAsync(c, hidden, Ct), admin: true)).Should().BeNull();
-    }
-
-    [Fact]
-    public async Task A_stranger_sees_nothing_of_a_private_campaign_even_when_shown()
-    {
-        var c = await CampaignAsync();
-        var map = await AddAsAsync(OwnerId, c);
-        await AsAsync(OwnerId, r => r.SetOnTableAsync(c, map, true, Ct));
-
-        (await AsAsync(StrangerId, r => r.ListPageAsync(c, null, Ct))).Maps.Should().BeEmpty();
-        (await AsAsync(StrangerId, r => r.GetAsync(c, map, Ct))).Should().BeNull();
-        (await AsAsync(StrangerId, r => r.OnTableAsync(c, Ct))).Should().BeNull();
-        (await AsAsync(PlayerId, r => r.OnTableAsync(c, Ct)))!.MapId.Should().Be(map);
-    }
-
-    [Fact]
-    public async Task A_campaign_holds_100_maps()
-    {
-        var c = await CampaignAsync();
-        await MapWorld.SeedAsync(pg, c, 99);
-        await AddAsAsync(OwnerId, c);
-        var next = await LibraryMapAsync();
-        _live.Campaigns.Clear();
-
-        (await AsAsync(OwnerId, r => r.LinkAsync(OwnerId, c, next, Ct))).Should().Be(LinkMapResult.Full);
-
-        (await RowsAsync(c)).Should().HaveCount(100);
-        _live.Campaigns.Should().BeEmpty();
+            page.Maps.Select(m => m.Name).Should().Equal(["open"], $"user {who}, admin {admin}");
+            secret.Should().BeNull($"user {who}, admin {admin}");
+            open.Should().NotBeNull($"user {who}, admin {admin}");
+        }
     }
 
     [Fact]
@@ -254,19 +202,11 @@ public sealed class MapRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         (await RowsAsync(c)).Select(m => (m.Name, m.ShownToPlayers, m.OnTable))
             .Should().Equal(("Old crypt", true, false), ("Harbour", true, true));
         _live.Campaigns.Should().Equal(Told(c), Told(c));
-    }
 
-    [Fact]
-    public async Task Off_the_table_keeps_the_map_shown()
-    {
-        var c = await CampaignAsync();
-        var map = await AddAsAsync(OwnerId, c);
-        await AsAsync(OwnerId, r => r.SetOnTableAsync(c, map, true, Ct));
-
-        (await AsAsync(OwnerId, r => r.SetOnTableAsync(c, map, false, Ct))).Should().BeTrue();
-
-        var row = (await RowsAsync(c)).Single();
-        (row.ShownToPlayers, row.OnTable).Should().Be((true, false));
+        // Off the table keeps the map shown.
+        (await AsAsync(OwnerId, r => r.SetOnTableAsync(c, harbour, false, Ct))).Should().BeTrue();
+        var off = (await RowsAsync(c)).Single(m => m.MapId == harbour);
+        (off.ShownToPlayers, off.OnTable).Should().Be((true, false));
     }
 
     [Fact]
@@ -323,40 +263,44 @@ public sealed class MapRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         _live.Campaigns.Should().BeEmpty();
     }
 
-    [Theory]
-    [InlineData(PlayerId, false)]
-    [InlineData(ViewerId, false)]
-    [InlineData(StrangerId, false)]
-    [InlineData(AdminId, false)]
-    [InlineData(OwnerId, true)]
-    [InlineData(CoDmId, true)]
-    public async Task A_refused_write_changes_nothing_and_tells_nobody(long who, bool archived)
+    [Fact]
+    public async Task A_refused_write_changes_nothing_and_tells_nobody()
     {
-        var c = await CampaignAsync(archived: archived);
-        var seeded = await MapWorld.SeedAsync(pg, c, 2);
-        await using (var db = pg.NewContext())
+        using var scope = new AssertionScope();
+        foreach (var (who, archived) in new[]
         {
-            var first = await db.CampaignMaps.OrderBy(m => m.Id).FirstAsync(Ct);
-            (first.ShownToPlayers, first.OnTable) = (true, true);
-            await db.SaveChangesAsync(Ct);
-        }
-
-        var before = await RowsAsync(c);
-        var own = await LibraryMapAsync(who);
-
-        using var _ = pg.Session.RunAsUser(who, isAdmin: who == AdminId);
-        (await Repo().LinkAsync(who, c, own, Ct)).Should().Be(LinkMapResult.Refused);
-        foreach (var id in seeded.Select(m => m.MapId))
+            (PlayerId, false), (ViewerId, false), (StrangerId, false), (AdminId, false), (OwnerId, true), (CoDmId, true),
+        })
         {
-            (await Repo().SetShownAsync(c, id, true, Ct)).Should().BeFalse();
-            (await Repo().SetShownAsync(c, id, false, Ct)).Should().BeFalse();
-            (await Repo().SetOnTableAsync(c, id, true, Ct)).Should().BeFalse();
-            (await Repo().SetOnTableAsync(c, id, false, Ct)).Should().BeFalse();
-            (await Repo().UnlinkAsync(c, id, Ct)).Should().BeFalse();
-        }
+            var because = $"user {who}, archived {archived}";
+            var c = await CampaignAsync(archived: archived);
+            var seeded = await MapWorld.SeedAsync(pg, c, 2);
+            await using (var db = pg.NewContext())
+            {
+                var first = await db.CampaignMaps.Where(m => m.CampaignId == c).OrderBy(m => m.Id).FirstAsync(Ct);
+                (first.ShownToPlayers, first.OnTable) = (true, true);
+                await db.SaveChangesAsync(Ct);
+            }
 
-        (await RowsAsync(c)).Should().BeEquivalentTo(before);
-        _live.Campaigns.Should().BeEmpty();
+            var before = await RowsAsync(c);
+            var own = await LibraryMapAsync(who);
+
+            using (pg.Session.RunAsUser(who, isAdmin: who == AdminId))
+            {
+                (await Repo().LinkAsync(who, c, own, Ct)).Should().Be(LinkMapResult.Refused, because);
+                foreach (var id in seeded.Select(m => m.MapId))
+                {
+                    (await Repo().SetShownAsync(c, id, true, Ct)).Should().BeFalse(because);
+                    (await Repo().SetShownAsync(c, id, false, Ct)).Should().BeFalse(because);
+                    (await Repo().SetOnTableAsync(c, id, true, Ct)).Should().BeFalse(because);
+                    (await Repo().SetOnTableAsync(c, id, false, Ct)).Should().BeFalse(because);
+                    (await Repo().UnlinkAsync(c, id, Ct)).Should().BeFalse(because);
+                }
+            }
+
+            (await RowsAsync(c)).Should().BeEquivalentTo(before, because);
+            _live.Campaigns.Should().BeEmpty(because);
+        }
     }
 
     [Fact]

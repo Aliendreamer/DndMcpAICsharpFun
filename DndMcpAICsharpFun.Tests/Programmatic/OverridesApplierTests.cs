@@ -99,31 +99,6 @@ public class OverridesApplierTests : IDisposable
         await _ingestion.DidNotReceive().IngestEntitiesAsync(Arg.Any<int>(), Arg.Any<CancellationToken>());
     }
 
-    [Theory]
-    [InlineData("", true)]
-    [InlineData("?reingest=true", true)]
-    [InlineData("?reingest=false", false)]
-    public async Task Endpoint_passes_reingest_flag_default_true(string query, bool expected)
-    {
-        var applier = Substitute.For<IOverridesApplier>();
-        applier.ApplyAsync(1, Arg.Any<CancellationToken>(), Arg.Any<bool>()).Returns(new ApplyOverridesResult(3, 10, 2));
-        var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
-        builder.Services.AddSingleton(applier);
-        builder.Services.AddSingleton(Substitute.For<IIngestionTracker>());
-        builder.Services.AddSingleton(Substitute.For<IProgrammaticExtractionQueue>());
-        builder.Services.AddSingleton(Substitute.For<DndMcpAICsharpFun.Features.Ingestion.IIngestionQueue>());
-        builder.Services.AddSingleton(Substitute.For<DndMcpAICsharpFun.Features.Ingestion.IBookDeletionService>());
-        var app = builder.Build();
-        app.MapGroup("/admin").MapBooksAdmin();
-        await app.StartAsync(TestContext.Current.CancellationToken);
-
-        var resp = await app.GetTestClient().PostAsync("/admin/books/1/apply-overrides" + query, null, TestContext.Current.CancellationToken);
-
-        resp.StatusCode.Should().Be(HttpStatusCode.OK);
-        await applier.Received(1).ApplyAsync(1, Arg.Any<CancellationToken>(), expected);
-    }
-
     [Fact]
     public async Task Unknown_book_is_null_and_missing_or_legacy_file_throws()
     {
@@ -138,7 +113,7 @@ public class OverridesApplierTests : IDisposable
     public async Task Endpoint_200_404_409()
     {
         var applier = Substitute.For<IOverridesApplier>();
-        applier.ApplyAsync(1, Arg.Any<CancellationToken>()).Returns(new ApplyOverridesResult(3, 10, 2));
+        applier.ApplyAsync(1, Arg.Any<CancellationToken>(), Arg.Any<bool>()).Returns(new ApplyOverridesResult(3, 10, 2));
         applier.ApplyAsync(404, Arg.Any<CancellationToken>()).Returns((ApplyOverridesResult?)null);
         applier.ApplyAsync(9, Arg.Any<CancellationToken>()).Returns<ApplyOverridesResult?>(_ => throw new NoProgrammaticFileException("none"));
         var builder = WebApplication.CreateBuilder();
@@ -158,5 +133,14 @@ public class OverridesApplierTests : IDisposable
         (await ok.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().Be("""{"bookId":1,"applied":3,"accepted":10,"needsReview":2}""");
         (await client.PostAsync("/admin/books/404/apply-overrides", null, TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await client.PostAsync("/admin/books/9/apply-overrides", null, TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+
+        // reingest defaults to true and is passed on as asked
+        foreach (var (query, expected) in new (string, bool)[] { ("", true), ("?reingest=true", true), ("?reingest=false", false) })
+        {
+            applier.ClearReceivedCalls();
+            var resp = await client.PostAsync("/admin/books/1/apply-overrides" + query, null, TestContext.Current.CancellationToken);
+            resp.StatusCode.Should().Be(HttpStatusCode.OK);
+            await applier.Received(1).ApplyAsync(1, Arg.Any<CancellationToken>(), expected);
+        }
     }
 }

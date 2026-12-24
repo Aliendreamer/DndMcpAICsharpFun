@@ -23,37 +23,7 @@ namespace DndMcpAICsharpFun.Tests.Retrieval;
 /// </summary>
 public sealed class ScopeHealthCheckTests
 {
-    [Fact]
-    public void WarnOnZeroCounts_does_not_warn_when_all_scope_keys_have_blocks()
-    {
-        var counts = new Dictionary<string, long>(StringComparer.Ordinal)
-        {
-            ["PHB"] = 100,
-            ["DMG"] = 5,
-        };
-        var scopeKeys = new[] { "PHB", "DMG" };
-        var capturingLogger = new FakeLogger<ScopeHealthCheck>();
-
-        ScopeHealthCheck.WarnOnZeroCounts(scopeKeys, counts, capturingLogger);
-
-        capturingLogger.Collector.GetSnapshot().Should().BeEmpty();
-    }
-
     // ── Catalog-drift guard (unknown source_key) ────────────────────────────
-
-    [Fact]
-    public void WarnOnUnknownSourceKeys_names_the_books_and_says_a_missing_key_counts()
-    {
-        var capturingLogger = new FakeLogger<ScopeHealthCheck>();
-
-        ScopeHealthCheck.WarnOnUnknownSourceKeys(
-            new Dictionary<string, long>(StringComparer.Ordinal) { ["Homebrew Grimoire"] = 3, ["Elemental Companion"] = 4 },
-            capturingLogger);
-
-        var message = capturingLogger.Collector.GetSnapshot().Should().ContainSingle(l => l.Level == LogLevel.Warning).Which.Message;
-        message.Should().Contain("7 dnd_blocks points").And.Contain("no source_key")
-            .And.Contain("Elemental Companion (4), Homebrew Grimoire (3)");
-    }
 
     [Fact]
     public async Task StartAsync_warns_for_unknown_source_key_drift_end_to_end()

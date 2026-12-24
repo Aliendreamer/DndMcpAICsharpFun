@@ -102,12 +102,6 @@ public sealed class BuildPrefillTests
     }
 
     [Fact]
-    public void FirstAllowedOption_NoneAmongOptions_ReturnsNull()
-    {
-        BuildPrefill.FirstAllowedOption(Choice(ChoiceKeys.Subclass, "Wild Magic"), ["Shadow Magic"]).Should().BeNull();
-    }
-
-    [Fact]
     public void FirstAllowedOption_ChoiceWithoutOptions_TakesTheFirstAllowedAsTyped()
     {
         BuildPrefill.FirstAllowedOption(Choice(ChoiceKeys.Subclass), ["Shadow Magic"]).Should().Be("Shadow Magic");

@@ -28,7 +28,7 @@ public sealed class EntityRetrievalEndpointsTests
     }
 
     [Fact]
-    public async Task Get_by_id_returns_404_for_unknown_id()
+    public async Task Unknown_id_is_404_and_a_search_without_q_is_400()
     {
         var (client, svc) = await BuildClientAsync();
         svc.GetByIdAsync("does-not-exist", Arg.Any<CancellationToken>())
@@ -37,14 +37,8 @@ public sealed class EntityRetrievalEndpointsTests
         var response = await client.GetAsync("/retrieval/entities/does-not-exist", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-    }
 
-    [Fact]
-    public async Task Search_returns_400_when_q_missing()
-    {
-        var (client, _) = await BuildClientAsync();
-
-        var response = await client.GetAsync("/retrieval/entities/search", TestContext.Current.CancellationToken);
+        response = await client.GetAsync("/retrieval/entities/search", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }

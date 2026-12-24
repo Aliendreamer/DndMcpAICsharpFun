@@ -26,37 +26,17 @@ public sealed class EncounterWorkbenchTests
     // ---- list filtering ----
 
     [Fact]
-    public void An_environment_keeps_only_the_monsters_that_live_there()
+    public void The_list_filters_by_environment_cr_and_name_and_shows_a_reprint_once()
     {
         MonsterFilter.Apply(Pool, "Swamp", null, null, null).Select(m => m.Name).Should().Equal("Harpy", "Troll");
         MonsterFilter.Apply(Pool, "", null, null, null).Should().HaveCount(6);
-    }
-
-    [Fact]
-    public void The_cr_range_is_inclusive_and_either_end_may_be_open()
-    {
         MonsterFilter.Apply(Pool, null, 0.25, 1, null).Should().HaveCount(5);
         MonsterFilter.Apply(Pool, null, 1, null, null).Select(m => m.Name).Should().Equal("Ghoul", "Harpy", "Troll");
         MonsterFilter.Apply(Pool, null, null, 0.125, null).Should().BeEmpty();
-    }
-
-    [Fact]
-    public void Typing_narrows_by_name_in_any_case_and_every_word_must_match()
-    {
         MonsterFilter.Apply(Pool, null, null, null, "GOB").Select(m => m.Name).Should().Equal("Goblin");
         MonsterFilter.Apply(Pool, null, null, null, "wolf spi").Select(m => m.Name).Should().Equal("Giant Wolf Spider");
         MonsterFilter.Apply(Pool, null, null, null, "wolf harpy").Should().BeEmpty();
-    }
-
-    [Fact]
-    public void Filters_combine()
-    {
         MonsterFilter.Apply(Pool, "underdark", 1, null, "g").Select(m => m.Name).Should().Equal("Ghoul");
-    }
-
-    [Fact]
-    public void The_same_creature_printed_twice_is_listed_once()
-    {
         MonsterFilter.Distinct([Goblin, Goblin with { Id = "other.goblin" }, Harpy]).Should().HaveCount(2);
     }
 
@@ -103,15 +83,11 @@ public sealed class EncounterWorkbenchTests
         r.Boundaries.Select(b => b.MinXp).Should().Equal(100, 200, 300, 400);
         r.XpToTarget.Should().Be(25);
         r.RoomText.Should().Be("+25 XP to Deadly");
-    }
 
-    [Fact]
-    public void Adding_a_monster_changes_the_multiplier_and_the_room()
-    {
-        var r = LiveRating.Compute(FourFirstLevel, [Harpy, Spider, Goblin], DndVersion.Edition2014, Difficulty.Deadly);
+        var more = LiveRating.Compute(FourFirstLevel, [Harpy, Spider, Goblin], DndVersion.Edition2014, Difficulty.Deadly);
 
-        r.Multiplier.Should().Be(2.0); // three to six monsters
-        r.AdjustedXp.Should().Be(600); // 300 x 2
+        more.Multiplier.Should().Be(2.0); // three to six monsters
+        more.AdjustedXp.Should().Be(600); // 300 x 2
     }
 
     [Fact]
@@ -168,12 +144,6 @@ public sealed class EncounterWorkbenchTests
 
         p.Dropped.Should().Be(1);
         p.Monsters.Select(m => m.Name).Should().Equal("Harpy", "Zombie");
-    }
-
-    [Fact]
-    public void A_proposal_of_only_unknown_monsters_is_left_out()
-    {
-        Resolve([new RawProposal("x", "", [new ProposedChange("add", "Nothing Real", 1)])], Line(Harpy, 1)).Should().BeEmpty();
     }
 
     [Fact]
@@ -256,14 +226,6 @@ public sealed class EncounterWorkbenchTests
         chat.Prompts.Single().Should().Contain("1x Harpy, CR 1, 200 XP each").And.Contain("adjusted 375 XP").And.Contain("levels 1, 1, 1, 1");
     }
 
-    [Fact]
-    public async Task A_comment_needs_a_monster()
-    {
-        var advisor = new EncounterAdvisor(new FakeChat(_ => Task.FromResult("x")));
-
-        (await advisor.CommentAsync(Ctx() with { Monsters = [] }, TestContext.Current.CancellationToken)).Error.Should().Be(EncounterAdvisor.NeedMonsters);
-    }
-
     private const string ThreeProposals = """
         Here you go:
         ```json
@@ -306,30 +268,21 @@ public sealed class EncounterWorkbenchTests
     }
 
     [Fact]
-    public async Task Proposals_that_all_name_unknown_monsters_give_the_nothing_usable_message()
+    public async Task A_missing_monster_an_unusable_answer_a_failure_or_a_slow_model_is_a_message()
     {
-        var advisor = new EncounterAdvisor(new FakeChat(_ => Task.FromResult(
+        var ct = TestContext.Current.CancellationToken;
+        var idle = new EncounterAdvisor(new FakeChat(_ => Task.FromResult("x")));
+        (await idle.CommentAsync(Ctx() with { Monsters = [] }, ct)).Error.Should().Be(EncounterAdvisor.NeedMonsters);
+
+        var unknown = new EncounterAdvisor(new FakeChat(_ => Task.FromResult(
             """{"proposals":[{"title":"x","note":"","changes":[{"op":"add","monster":"Imaginary","count":1}]}]}""")));
+        (await unknown.SuggestAsync(Ctx(), "", Pool, ct)).Error.Should().Be(EncounterAdvisor.NothingUsable);
 
-        (await advisor.SuggestAsync(Ctx(), "", Pool, TestContext.Current.CancellationToken)).Error.Should().Be(EncounterAdvisor.NothingUsable);
-    }
+        var failing = new EncounterAdvisor(new FakeChat(_ => throw new HttpRequestException("secret prompt text")));
+        (await failing.CommentAsync(Ctx(), ct)).Error.Should().Be(EncounterAdvisor.Unavailable).And.NotContain("secret");
 
-    [Fact]
-    public async Task A_model_failure_is_a_message_not_an_exception()
-    {
-        var advisor = new EncounterAdvisor(new FakeChat(_ => throw new HttpRequestException("secret prompt text")));
-
-        var r = await advisor.CommentAsync(Ctx(), TestContext.Current.CancellationToken);
-
-        r.Error.Should().Be(EncounterAdvisor.Unavailable).And.NotContain("secret");
-    }
-
-    [Fact]
-    public async Task A_slow_model_times_out_with_a_message()
-    {
-        var advisor = new EncounterAdvisor(
+        var slow = new EncounterAdvisor(
             new FakeChat(_ => Task.FromResult("late")) { Delay = TimeSpan.FromSeconds(30) }, null, TimeSpan.FromMilliseconds(50));
-
-        (await advisor.CommentAsync(Ctx(), TestContext.Current.CancellationToken)).Error.Should().Be(EncounterAdvisor.TooSlow);
+        (await slow.CommentAsync(Ctx(), ct)).Error.Should().Be(EncounterAdvisor.TooSlow);
     }
 }

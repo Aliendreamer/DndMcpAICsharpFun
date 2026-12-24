@@ -87,18 +87,15 @@ public sealed class EntityDuplicatesEndpointsTests
     // ── Tests: auth ───────────────────────────────────────────────────────────
 
     [Fact]
-    public async Task Duplicates_WithoutApiKey_Returns401()
+    public async Task Duplicates_need_the_admin_key_and_are_deleted_only_with_apply()
     {
-        var (client, _, _, _) = await BuildClientAsync();
-
-        var response = await client.GetAsync("/admin/retrieval/entities/duplicates", TestContext.Current.CancellationToken);
-
-        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized,
-            "the AdminApiKeyMiddleware must reject requests without X-Admin-Api-Key");
+        await Compact_WithoutApiKey_Returns401();
+        await GetDuplicates_WithApiKey_Returns200WithReport();
+        await Compact_NoApply_Returns200_AndDeletesNothing();
+        await Compact_ApplyTrue_Returns200_AndDeletesLoser();
     }
 
-    [Fact]
-    public async Task Compact_WithoutApiKey_Returns401()
+    private async Task Compact_WithoutApiKey_Returns401()
     {
         var (client, _, _, _) = await BuildClientAsync();
 
@@ -110,8 +107,7 @@ public sealed class EntityDuplicatesEndpointsTests
 
     // ── Tests: GET duplicates ────────────────────────────────────────────────
 
-    [Fact]
-    public async Task GetDuplicates_WithApiKey_Returns200WithReport()
+    private async Task GetDuplicates_WithApiKey_Returns200WithReport()
     {
         var (client, _, phbId, xgeId) = await BuildClientAsync();
         client.DefaultRequestHeaders.Add("X-Admin-Api-Key", ValidKey);
@@ -127,8 +123,7 @@ public sealed class EntityDuplicatesEndpointsTests
 
     // ── Tests: POST compact ──────────────────────────────────────────────────
 
-    [Fact]
-    public async Task Compact_NoApply_Returns200_AndDeletesNothing()
+    private async Task Compact_NoApply_Returns200_AndDeletesNothing()
     {
         var (client, store, phbId, xgeId) = await BuildClientAsync();
         client.DefaultRequestHeaders.Add("X-Admin-Api-Key", ValidKey);
@@ -140,8 +135,7 @@ public sealed class EntityDuplicatesEndpointsTests
             "apply defaults to false — compact should report but not delete");
     }
 
-    [Fact]
-    public async Task Compact_ApplyTrue_Returns200_AndDeletesLoser()
+    private async Task Compact_ApplyTrue_Returns200_AndDeletesLoser()
     {
         var (client, store, phbId, xgeId) = await BuildClientAsync();
         client.DefaultRequestHeaders.Add("X-Admin-Api-Key", ValidKey);

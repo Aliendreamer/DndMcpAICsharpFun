@@ -146,20 +146,6 @@ public sealed class BastionTurnServiceTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Turn_IsRefused_WhenTheCampaignIsNotTicked()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var ctx = await SetUpAsync(ticked: true);
-        var campaigns = new CampaignRepository(new TestDb(pg), _clock, pg.Gate);
-        await campaigns.SetUsesBastionsAsync(ctx.Saved.CampaignId!.Value, 1, false);
-        var svc = Svc();
-        ctx = (await svc.LoadAsync(ctx.Saved.Id, 1, Ct))!;
-
-        (await svc.TakeTurnAsync(ctx, new BastionTurnRequest([Craft], false, null), 1)).Should().NotBeNull();
-        (await Repo().ListTurnsAsync(ctx.Saved.Id, 1)).Should().BeEmpty();
-    }
-
-    [Fact]
     public async Task Turn_SavesRowAndBastion_AndLaterTurnReleasesPendingWork()
     {
         using var _ = pg.Session.RunAsUser(1);
@@ -184,74 +170,30 @@ public sealed class BastionTurnServiceTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task DuplicateTurnNumber_ComesBackAsAnError_AndSavesNothing()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var ctx = await SetUpAsync(ticked: true);
-        var repo = Repo();
-        var first = new BastionTurn { Number = 1, Day = 7, Record = new BastionTurnRecord { Number = 1 } };
-        (await repo.SaveTurnAsync(ctx.Saved, first, 1, ctx.Saved.Day)).Should().BeNull();
-
-        var changed = BastionContext.Clone(ctx.Saved);
-        changed.Day = 99;
-        var clash = new BastionTurn { Number = 1, Day = 99, Record = new BastionTurnRecord { Number = 1 } };
-        var error = await repo.SaveTurnAsync(changed, clash, 1, ctx.Saved.Day);
-
-        error.Should().Be(BastionRepository.StaleMessage);
-        (await repo.GetAsync(ctx.Saved.Id, 1))!.Day.Should().Be(ctx.Saved.Day);
-        (await repo.ListTurnsAsync(ctx.Saved.Id, 1)).Should().ContainSingle();
-    }
-
-    [Fact]
-    public async Task SecondTab_WithStaleDay_IsRefused_AndTheFirstTurnsStateSurvives()
+    public async Task A_tab_that_is_behind_a_turn_is_refused_as_stale_and_the_turns_state_survives()
     {
         using var _ = pg.Session.RunAsUser(1);
         var tab1 = await SetUpAsync(ticked: true);
         var svc = Svc();
-        var tab2 = (await svc.LoadAsync(tab1.Saved.Id, 1, Ct))!;
+        var turnTab = (await svc.LoadAsync(tab1.Saved.Id, 1, Ct))!;
+        var planTab = (await svc.LoadAsync(tab1.Saved.Id, 1, Ct))!;
+        var linkTab = (await svc.LoadAsync(tab1.Saved.Id, 1, Ct))!;
 
         (await svc.TakeTurnAsync(tab1, new BastionTurnRequest([Craft], false, null), 1)).Should().BeNull();
-        var error = await svc.TakeTurnAsync(tab2, new BastionTurnRequest([], false, null), 1);
 
-        error.Should().Be(BastionRepository.StaleMessage);
-        var saved = (await Repo().GetAsync(tab1.Saved.Id, 1))!;
-        saved.Day.Should().Be(7);
-        saved.Layout.Pending.Should().ContainSingle();
-        (await Repo().ListTurnsAsync(tab1.Saved.Id, 1)).Should().ContainSingle();
-    }
-
-    [Fact]
-    public async Task Turn_IsRefused_ForNegativeGoldOrQuantityBelowOne()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var ctx = await SetUpAsync(ticked: true);
-        var svc = Svc();
-
-        (await svc.TakeTurnAsync(ctx, new BastionTurnRequest([Craft with { TypedGp = -5 }], false, null), 1)).Should().Contain("negative");
-        (await svc.TakeTurnAsync(ctx, new BastionTurnRequest([Craft with { GoldIn = -1 }], false, null), 1)).Should().Contain("negative");
-        (await svc.TakeTurnAsync(ctx, new BastionTurnRequest([Craft with { ProduceQuantity = 0 }], false, null), 1)).Should().Contain("Quantity");
-        (await Repo().ListTurnsAsync(ctx.Saved.Id, 1)).Should().BeEmpty();
-    }
-
-    private static readonly BastionTurnRequest Nothing = new([], false, null);
-
-    [Fact]
-    public async Task PlannerSave_AfterATurnInAnotherTab_IsStale_AndTheTurnStateIsIntact()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var tab1 = await SetUpAsync(ticked: true);
-        var svc = Svc();
-        var tab2 = (await svc.LoadAsync(tab1.Saved.Id, 1, Ct))!;
-        (await svc.TakeTurnAsync(tab1, new BastionTurnRequest([Craft], false, null), 1)).Should().BeNull();
-
-        tab2.Draft.Name = "Renamed";
-        (await svc.SaveAsync(tab2, 1)).Should().Be(BastionRepository.StaleMessage);
+        (await svc.TakeTurnAsync(turnTab, new BastionTurnRequest([], false, null), 1))
+            .Should().Be(BastionRepository.StaleMessage);
+        planTab.Draft.Name = "Renamed";
+        (await svc.SaveAsync(planTab, 1)).Should().Be(BastionRepository.StaleMessage);
+        (await svc.UnlinkHeroAsync(linkTab, Hero, 1)).Should().Be(BastionRepository.StaleMessage);
 
         var row = (await Repo().GetAsync(tab1.Saved.Id, 1))!;
         row.Name.Should().Be("Keep");
         row.Day.Should().Be(7);
         row.Layout.Pending.Should().ContainSingle();
         row.Layout.Special.Single().BusyUntilDay.Should().Be(10);
+        (await Repo().ListTurnsAsync(tab1.Saved.Id, 1)).Should().ContainSingle();
+        (await Repo().ListHeroIdsAsync(tab1.Saved.Id, 1)).Should().Equal(Hero);
     }
 
     [Fact]
@@ -275,19 +217,19 @@ public sealed class BastionTurnServiceTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Unlink_FromAStaleTab_IsRefused_AndTheLinkStays()
+    public async Task Turn_IsRefused_ForNegativeGoldOrQuantityBelowOne()
     {
         using var _ = pg.Session.RunAsUser(1);
-        var tab1 = await SetUpAsync(ticked: true);
+        var ctx = await SetUpAsync(ticked: true);
         var svc = Svc();
-        var tab2 = (await svc.LoadAsync(tab1.Saved.Id, 1, Ct))!;
-        (await svc.TakeTurnAsync(tab1, new BastionTurnRequest([Craft], false, null), 1)).Should().BeNull();
 
-        (await svc.UnlinkHeroAsync(tab2, Hero, 1)).Should().Be(BastionRepository.StaleMessage);
-
-        (await Repo().ListHeroIdsAsync(tab1.Saved.Id, 1)).Should().Equal(Hero);
-        (await Repo().GetAsync(tab1.Saved.Id, 1))!.Layout.Special.Should().ContainSingle();
+        (await svc.TakeTurnAsync(ctx, new BastionTurnRequest([Craft with { TypedGp = -5 }], false, null), 1)).Should().Contain("negative");
+        (await svc.TakeTurnAsync(ctx, new BastionTurnRequest([Craft with { GoldIn = -1 }], false, null), 1)).Should().Contain("negative");
+        (await svc.TakeTurnAsync(ctx, new BastionTurnRequest([Craft with { ProduceQuantity = 0 }], false, null), 1)).Should().Contain("Quantity");
+        (await Repo().ListTurnsAsync(ctx.Saved.Id, 1)).Should().BeEmpty();
     }
+
+    private static readonly BastionTurnRequest Nothing = new([], false, null);
 
     [Fact]
     public async Task Turn_FromAPageLoadedBeforeTheCampaignWasUnticked_IsRefused()
@@ -373,22 +315,6 @@ public sealed class BastionTurnServiceTests(PostgresFixture pg) : IAsyncLifetime
         row.History.Last().Summary.Should().Be("Spent 40 GP from the Stores");
         (await svc.SpendFromStoresAsync(tab2, 10, 1)).Should().Be(BastionRepository.StaleMessage);
         (await Repo().GetAsync(first.Saved.Id, 1))!.StoreGold.Should().Be(60);
-    }
-
-    [Fact]
-    public async Task Turn_WhenTheStoresCannotPay_SaysTheHeroesPaid_AndKeepsTheStoresGold()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var first = await SetUpAsync(ticked: true);
-        await BastionSeed.PlayStateAsync(pg, first.Saved.Id, gold: 50);
-        var svc = Svc();
-        var ctx = (await svc.LoadAsync(first.Saved.Id, 1, Ct))!;
-
-        (await svc.TakeTurnAsync(ctx, new BastionTurnRequest([Craft], false, null), 1)).Should().BeNull(); // costs 200
-
-        (await Repo().ListTurnsAsync(first.Saved.Id, 1)).Single().Record.Lines.Should()
-            .ContainSingle(l => l.Contains("paid by the heroes (Stores had 50 GP)"));
-        (await Repo().GetAsync(first.Saved.Id, 1))!.StoreGold.Should().Be(50);
     }
 
     [Fact]

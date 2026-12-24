@@ -49,20 +49,13 @@ public sealed class NpcEditionTests
     }
 
     [Fact]
-    public async Task Miss_in_2024_offers_the_2024_roster()
+    public void Rosters_exist_as_monsters_in_the_edition_monster_manual()
     {
-        var s = Substitute.For<IEntityRetrievalService>();
-        s.SearchDiagnosticAsync(Arg.Any<EntitySearchQuery>(), Arg.Any<CancellationToken>())
-            .Returns(new List<EntityDiagnosticResult>());
-        var npc = await new NpcGenerationService(s)
-            .GenerateAsync("x", "Nope", null, DndVersion.Edition2024, CancellationToken.None);
-        npc.AvailableArchetypes.Should().BeEquivalentTo(NpcArchetypes.For(DndVersion.Edition2024));
+        RostersExistIn("mm14", DndVersion.Edition2014);
+        RostersExistIn("mm24", DndVersion.Edition2024);
     }
 
-    [Theory]
-    [InlineData("mm14", DndVersion.Edition2014)]
-    [InlineData("mm24", DndVersion.Edition2024)]
-    public void Rosters_exist_as_monsters_in_the_edition_monster_manual(string slug, DndVersion edition)
+    private static void RostersExistIn(string slug, DndVersion edition)
     {
         var path = FindCanonical(slug);
         using var doc = JsonDocument.Parse(File.ReadAllText(path));

@@ -118,22 +118,15 @@ public sealed class RestFeatureRulesTests
     }
 
     [Fact]
-    public void Rage_does_not_come_back_on_a_short_rest()
+    public void Font_of_inspiration_gives_bardic_inspiration_back_from_level_5()
     {
-        var outcome = Short(Sheet(("Barbarian", 3, "")), State(("barbarian.rage", 2)), uses: Rage);
+        using var _ = new AssertionScope();
+        foreach (var (level, back) in new[] { (5, 3), (4, 0) })
+        {
+            var outcome = Short(Sheet(("Bard", level, "")), State(("bard.bardic-inspiration", 3)), uses: Inspiration);
 
-        outcome.Gains.Uses.Should().BeEmpty();
-        outcome.Next.UsedFeatures["barbarian.rage"].Used.Should().Be(2);
-    }
-
-    [Theory]
-    [InlineData(5, 3)]
-    [InlineData(4, 0)]
-    public void Font_of_inspiration_gives_bardic_inspiration_back_from_level_5(int level, int back)
-    {
-        var outcome = Short(Sheet(("Bard", level, "")), State(("bard.bardic-inspiration", 3)), uses: Inspiration);
-
-        outcome.Gains.Uses.Sum(u => u.Back).Should().Be(back);
+            outcome.Gains.Uses.Sum(u => u.Back).Should().Be(back, $"that is what level {level} gets back");
+        }
     }
 
     [Fact]
@@ -147,23 +140,34 @@ public sealed class RestFeatureRulesTests
         outcome.Next.UsedFeatures["sorcerer.sorcery-points"].Used.Should().Be(6);
     }
 
-    [Theory]
-    [InlineData(10, 3)] // half of level 7, rounded down
-    [InlineData(2, 2)]  // never above what is spent
-    public void Sorcerous_restoration_of_2024_gives_half_the_level_when_chosen_and_is_then_used(int spent, int back)
+    [Fact]
+    public void Sorcerous_restoration_of_2024_gives_half_the_level_when_chosen_and_is_then_used()
     {
+        (int Spent, int Back)[] rows =
+        [
+            (10, 3), // half of level 7, rounded down
+            (2, 2), // never above what is spent
+        ];
         var sheet = Sheet(("Sorcerer", 7, ""));
-        var state = State(("sorcerer.sorcery-points", spent));
         var books = Books(Points, Restoration2024);
 
-        RestRules.PointChoices(sheet, state, books).Should().Equal(new PointChoice(
-            "sorcerer.sorcerous-restoration", "Sorcerous Restoration", "Sorcery Points", back));
-        var outcome = Short(sheet, state, PointsOf("sorcerer.sorcerous-restoration"), uses: [Points, Restoration2024]);
+        using var _ = new AssertionScope();
+        foreach (var (spent, back) in rows)
+        {
+            var row = $"with {spent} spent";
+            var state = State(("sorcerer.sorcery-points", spent));
 
-        outcome.Gains.Uses.Should().Equal(new CounterBack("sorcerer.sorcery-points", "Sorcery Points", back));
-        outcome.Next.UsedFeatures["sorcerer.sorcerous-restoration"].Used.Should().Be(1);
-        RestRules.PointChoices(sheet, State(("sorcerer.sorcery-points", spent), ("sorcerer.sorcerous-restoration", 1)),
-            books).Should().BeEmpty();
+            RestRules.PointChoices(sheet, state, books).Should().Equal(
+                [new PointChoice("sorcerer.sorcerous-restoration", "Sorcerous Restoration", "Sorcery Points", back)],
+                $"that is the offer {row}");
+            var outcome = Short(sheet, state, PointsOf("sorcerer.sorcerous-restoration"), uses: [Points, Restoration2024]);
+
+            outcome.Gains.Uses.Should().Equal(
+                [new CounterBack("sorcerer.sorcery-points", "Sorcery Points", back)], $"those come back {row}");
+            outcome.Next.UsedFeatures["sorcerer.sorcerous-restoration"].Used.Should().Be(1, $"it is then used {row}");
+            RestRules.PointChoices(sheet, State(("sorcerer.sorcery-points", spent), ("sorcerer.sorcerous-restoration", 1)),
+                books).Should().BeEmpty($"it is not offered twice {row}");
+        }
     }
 
     [Fact]

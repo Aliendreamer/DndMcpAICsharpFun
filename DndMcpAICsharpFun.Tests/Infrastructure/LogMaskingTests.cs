@@ -36,45 +36,59 @@ public sealed class LogMaskingTests
         ((ScalarValue)e.Properties[name]).Value?.ToString() ?? "";
 
     [Fact]
-    public void PersonalKey_InMessage_IsMasked()
+    public void Keys_emails_and_passwords_are_masked_and_everything_else_is_left_alone()
+    {
+        PersonalKey_InMessage_IsMasked();
+        PersonalKey_InsideText_IsMasked();
+        Email_IsMasked();
+        ConnectionStringPassword_IsMasked();
+        ConnectionStringPassword_LastSegment_IsMasked();
+        ConnectionStringPwdKey_WithSpaces_IsMasked();
+        ConnectionStringPsw_IsMasked();
+        PasswordInUrlQuery_StopsAtAmpersand();
+        SensitivePropertyNames_AreMasked();
+        SensitivePropertyName_IgnoresCase();
+        NonStringTokenProperty_IsMasked();
+        OrdinaryRequestEvent_IsUnchanged();
+        HexHashCacheKey_IsUnchanged();
+        Isbn_IsUnchanged("978-0-7869-6560-1");
+        Isbn_IsUnchanged("9780786965601");
+    }
+
+    private void PersonalKey_InMessage_IsMasked()
     {
         var e = LogOne(l => l.Information("key {K}", "dndmcp_AbC123-x_y"));
         var rendered = e.RenderMessage();
         rendered.Should().Contain("***MASKED***").And.NotContain("dndmcp_AbC123");
     }
 
-    [Fact]
-    public void PersonalKey_InsideText_IsMasked()
+    private void PersonalKey_InsideText_IsMasked()
     {
         var e = LogOne(l => l.Information("{U}", "http://h/mcp?k=dndmcp_abc123&x=1"));
         var rendered = e.RenderMessage();
         rendered.Should().NotContain("dndmcp_abc123").And.Contain("&x=1");
     }
 
-    [Fact]
-    public void Email_IsMasked()
+    private void Email_IsMasked()
     {
         var e = LogOne(l => l.Information("{E}", "player@example.com"));
         e.RenderMessage().Should().NotContain("player@example.com");
     }
 
-    [Fact]
-    public void ConnectionStringPassword_IsMasked()
+    private void ConnectionStringPassword_IsMasked()
     {
         var e = LogOne(l => l.Information("{C}", "Host=db;Password=s3cret;Database=dnd"));
         e.RenderMessage().Should().Contain("Password=***MASKED***;Database=dnd").And.Contain("Host=db");
     }
 
-    [Fact]
-    public void ConnectionStringPassword_LastSegment_IsMasked()
+    private void ConnectionStringPassword_LastSegment_IsMasked()
     {
         var e = LogOne(l => l.Information("{C}", "Host=db;Password=s3cret"));
         // RenderMessage quotes string values, so assert on the property value itself.
         Scalar(e, "C").Should().Be("Host=db;Password=***MASKED***");
     }
 
-    [Fact]
-    public void SensitivePropertyNames_AreMasked()
+    private void SensitivePropertyNames_AreMasked()
     {
         using var _ = new AssertionScope();
         foreach (var name in new[] { "ApiKey", "AdminApiKey", "McpApiKey", "Password", "Token" })
@@ -85,16 +99,14 @@ public sealed class LogMaskingTests
         }
     }
 
-    [Fact]
-    public void SensitivePropertyName_IgnoresCase()
+    private void SensitivePropertyName_IgnoresCase()
     {
         var e = LogOne(l => l.Information("{apiKey} {token}", "free-form-value", "other-value"));
         Scalar(e, "apiKey").Should().Be("***MASKED***");
         Scalar(e, "token").Should().Be("***MASKED***");
     }
 
-    [Fact]
-    public void NonStringTokenProperty_IsMasked()
+    private void NonStringTokenProperty_IsMasked()
     {
         LogEvent? e = null;
         var act = () => e = LogOne(l => l.Information("{Token}", 42));
@@ -102,8 +114,7 @@ public sealed class LogMaskingTests
         Scalar(e!, "Token").Should().Be("***MASKED***");
     }
 
-    [Fact]
-    public void OrdinaryRequestEvent_IsUnchanged()
+    private void OrdinaryRequestEvent_IsUnchanged()
     {
         const string template = "HTTP {Method} {Path} responded {Status} for {ClientIp}";
         var (masked, maskedSink) = Build(true);
@@ -123,24 +134,21 @@ public sealed class LogMaskingTests
         }
     }
 
-    [Fact]
-    public void ConnectionStringPwdKey_WithSpaces_IsMasked()
+    private void ConnectionStringPwdKey_WithSpaces_IsMasked()
     {
         var e = LogOne(l => l.Information("{C}", "Pwd = s3cret;Host=db"));
         var v = Scalar(e, "C");
         v.Should().NotContain("s3cret").And.Contain("***MASKED***").And.Contain(";Host=db");
     }
 
-    [Fact]
-    public void PasswordInUrlQuery_StopsAtAmpersand()
+    private void PasswordInUrlQuery_StopsAtAmpersand()
     {
         var e = LogOne(l => l.Information("{U}", "http://h/x?Password=abc&x=1"));
         var v = Scalar(e, "U");
         v.Should().NotContain("abc").And.Contain("&x=1");
     }
 
-    [Fact]
-    public void HexHashCacheKey_IsUnchanged()
+    private void HexHashCacheKey_IsUnchanged()
     {
         // Contains an IBAN-shaped run (ab12cdef3456789) that the package's default IBAN operator would mask.
         const string key = "emb:mxbai-embed-large:18cc82757ab12cdef34567892b7f31f265c7127208de7480";
@@ -148,17 +156,13 @@ public sealed class LogMaskingTests
         Scalar(e, "K").Should().Be(key);
     }
 
-    [Theory]
-    [InlineData("978-0-7869-6560-1")]
-    [InlineData("9780786965601")]
-    public void Isbn_IsUnchanged(string isbn)
+    private void Isbn_IsUnchanged(string isbn)
     {
         var e = LogOne(l => l.Information("{Isbn}", isbn));
         Scalar(e, "Isbn").Should().Be(isbn);
     }
 
-    [Fact]
-    public void ConnectionStringPsw_IsMasked()
+    private void ConnectionStringPsw_IsMasked()
     {
         var e = LogOne(l => l.Information("{C}", "Host=db;psw=s3cret"));
         Scalar(e, "C").Should().Be("Host=db;psw=***MASKED***");

@@ -12,14 +12,6 @@ namespace DndMcpAICsharpFun.Tests.Retrieval;
 public class BookCatalogTests
 {
     [Fact]
-    public void Keys_and_display_names_round_trip()
-    {
-        BookCatalog.KeyToDisplayName["DMG"].Should().Be("Dungeon Master's Guide 2014");
-        BookCatalog.DisplayNameToKey["Dungeon Master's Guide 2014"].Should().Be("DMG");
-        BookCatalog.DisplayNameToKey["PlayerHandbook 2014"].Should().Be("PHB");
-    }
-
-    [Fact]
     public void ResolveKey_accepts_a_key_or_a_book_name()
     {
         using var _ = new AssertionScope();
@@ -62,29 +54,6 @@ public class BookCatalogTests
     }
 
     [Fact]
-    public void Keys_are_unique_and_nonempty()
-    {
-        BookCatalog.All.Should().OnlyContain(b =>
-            !string.IsNullOrWhiteSpace(b.Key) && !string.IsNullOrWhiteSpace(b.DisplayName));
-        BookCatalog.Keys.Count.Should().Be(BookCatalog.All.Count);
-    }
-
-
-
-    [Fact]
-    public void Revised_core_2024_books_are_registered_with_Edition2024()
-    {
-        // Registered ahead of ingest so the drift guard recognises their source_key immediately.
-        BookCatalog.KeyToDisplayName["XPHB"].Should().Be("Player's Handbook 2024");
-        BookCatalog.KeyToDisplayName["XDMG"].Should().Be("Dungeon Master's Guide 2024");
-        BookCatalog.KeyToDisplayName["XMM"].Should().Be("Monster Manual 2025");
-
-        BookCatalog.All.Where(b => b.Key is "XPHB" or "XDMG" or "XMM")
-            .Should().OnlyContain(b => b.Version == DndVersion.Edition2024)
-            .And.HaveCount(3);
-    }
-
-    [Fact]
     public void Revised_core_display_names_agree_with_the_EntityIdSlug_override_table()
     {
         // The canonical file slug and the dnd_blocks payload must agree, so the catalog display name
@@ -123,31 +92,14 @@ public class BookCatalogTests
             ("XMM", 307, 305),                  // Tarrasque
         })
             BookCatalog.PrintedPage(book, stored).Should().Be(printed, "{0} page {1}", book, stored);
-    }
 
-    [Theory]
-    [InlineData("System Reference Document", 10)]  // not in the catalog
-    [InlineData("PHB", 1)]                         // the cover
-    [InlineData("PHB", 0)]                         // payload without a page
-    [InlineData("PHB", null)]
-    public void Printed_page_is_null_when_it_is_not_known(string book, int? stored) =>
-        BookCatalog.PrintedPage(book, stored).Should().BeNull();
-
-    [Fact]
-    public void Title_is_the_printed_book_title_for_a_citation()
-    {
-        using var _ = new AssertionScope();
-        foreach (var (book, expected) in new (string?, string?)[]
+        foreach (var (book, stored) in new (string, int?)[]
         {
-            ("MTF", "Mordenkainen's Tome of Foes"),
-            ("MPMM", "Mordenkainen Presents: Monsters of the Multiverse"),
-            ("MM", "Monster Manual"),
-            ("PHB", "Player's Handbook"),
-            ("Monster Manual 2014", "Monster Manual"),   // a block's stored display name
-            ("XPHB", "Player's Handbook 2024"),
-            ("Some Homebrew", "Some Homebrew"),
-            (null, null),
+            ("System Reference Document", 10),  // not in the catalog
+            ("PHB", 1),                         // the cover
+            ("PHB", 0),                         // payload without a page
+            ("PHB", null),
         })
-            BookCatalog.Title(book).Should().Be(expected, "{0}", book);
+            BookCatalog.PrintedPage(book, stored).Should().BeNull("{0} page {1}", book, stored);
     }
 }

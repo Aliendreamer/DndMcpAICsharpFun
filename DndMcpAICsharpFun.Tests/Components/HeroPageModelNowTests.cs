@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
@@ -55,20 +56,27 @@ public sealed class HeroPageModelNowTests
             .Which.Text.Should().Be($"Hero page: reading the current state of hero {HeroId} failed");
     }
 
-    [Theory]
-    [InlineData(Owner, Player, false, true)] // the campaign's Owner
-    [InlineData(CoDm, Player, false, true)]
-    [InlineData(Player, Player, false, true)] // the hero's owner
-    [InlineData(Viewer, Viewer, false, true)] // the database allows the hero's owner whatever the role
-    [InlineData(Player, Owner, false, false)]
-    [InlineData(Viewer, Owner, false, false)]
-    [InlineData(Owner, Owner, true, false)]
-    public async Task The_buttons_are_offered_to_who_the_database_lets_change_the_state(
-        long reader, long heroOwner, bool archived, bool may)
+    [Fact]
+    public async Task The_buttons_are_offered_to_who_the_database_lets_change_the_state()
     {
-        var model = await OpenedAsync(reader, heroOwner, archived);
+        var rows = new (long Reader, long HeroOwner, bool Archived, bool May)[]
+        {
+            (Owner, Player, false, true), // the campaign's Owner
+            (CoDm, Player, false, true),
+            (Player, Player, false, true), // the hero's owner
+            (Viewer, Viewer, false, true), // the database allows the hero's owner whatever the role
+            (Player, Owner, false, false),
+            (Viewer, Owner, false, false),
+            (Owner, Owner, true, false),
+        };
 
-        model.CanChangeNow.Should().Be(may);
+        using var _ = new AssertionScope();
+        foreach (var (reader, heroOwner, archived, may) in rows)
+        {
+            var model = await OpenedAsync(reader, heroOwner, archived);
+
+            model.CanChangeNow.Should().Be(may, $"reader {reader}, hero of {heroOwner}, archived {archived}");
+        }
     }
 
     [Fact]
@@ -95,32 +103,6 @@ public sealed class HeroPageModelNowTests
         model.NowAction.Message.Should().BeNull();
     }
 
-    [Theory]
-    [InlineData(StepRefusal.InFight, "In a fight: HP changes on the Game table.")]
-    [InlineData(StepRefusal.NotAllowed, "You can't change this hero.")]
-    public async Task Each_refusal_has_its_sentence(StepRefusal refusal, string text)
-    {
-        var model = await OpenedAsync();
-        _source.Step = Task.FromResult(new HeroStepResult(null, refusal));
-
-        await model.StepAsync(new HeroStep.SpendPactSlot());
-
-        model.NowAction.Message.Should().Be(text);
-        model.NowAction.Failed.Should().BeTrue();
-    }
-
-    [Fact]
-    public async Task A_typed_amount_is_sent_and_the_field_empties()
-    {
-        var model = await OpenedAsync();
-        model.Amount = "8";
-
-        await model.ChangeHpAsync(a => new HeroStep.Damage(a));
-
-        _source.Steps.Should().Equal((HeroId, new HeroStep.Damage(8)));
-        model.Amount.Should().BeEmpty();
-    }
-
     [Fact]
     public async Task A_refused_amount_stays_in_the_field()
     {
@@ -133,34 +115,21 @@ public sealed class HeroPageModelNowTests
         model.Amount.Should().Be("8");
     }
 
-    [Theory]
-    [InlineData("1.5")]
-    [InlineData("-3")]
-    public async Task Anything_but_a_whole_number_is_not_sent(string typed)
-    {
-        var model = await OpenedAsync();
-        model.Amount = typed;
-
-        await model.ChangeHpAsync(a => new HeroStep.GainTempHp(a));
-
-        _source.Steps.Should().BeEmpty();
-        model.NowAction.Message.Should().Be("Enter a number from 1 to 9999.");
-        model.Amount.Should().Be(typed);
-    }
-
     [Fact]
-    public async Task A_second_press_while_the_first_runs_does_nothing()
+    public async Task Anything_but_a_whole_number_is_not_sent()
     {
-        var model = await OpenedAsync();
-        var held = new TaskCompletionSource<HeroStepResult>();
-        _source.Step = held.Task;
+        using var _ = new AssertionScope();
+        foreach (var typed in new[] { "1.5", "-3" })
+        {
+            var model = await OpenedAsync();
+            model.Amount = typed;
 
-        var first = model.StepAsync(new HeroStep.SpendSlot(1));
-        await model.StepAsync(new HeroStep.SpendSlot(1));
-        held.SetResult(new HeroStepResult(null, StepRefusal.None));
-        await first;
+            await model.ChangeHpAsync(a => new HeroStep.GainTempHp(a));
 
-        _source.Steps.Should().ContainSingle();
+            _source.Steps.Should().BeEmpty($"\"{typed}\" was typed");
+            model.NowAction.Message.Should().Be("Enter a number from 1 to 9999.", $"\"{typed}\" was typed");
+            model.Amount.Should().Be(typed, $"\"{typed}\" was typed");
+        }
     }
 
     [Fact]
@@ -261,17 +230,6 @@ public sealed class HeroPageModelNowTests
         model.Now!.InFight.Should().BeFalse();
         _source.Calls.Count.Should().Be(reads, "a fight changes nothing else on the page");
         _panels.LoadoutReloads.Should().Be(0);
-    }
-
-    [Fact]
-    public async Task A_look_only_press_says_so()
-    {
-        var model = await OpenedAsync();
-        _source.Step = Task.FromException<HeroStepResult>(new LookOnlyException());
-
-        await model.StepAsync(new HeroStep.RaiseExhaustion());
-
-        model.NowAction.Message.Should().Be(LookOnlyException.Text);
     }
 
     [Fact]

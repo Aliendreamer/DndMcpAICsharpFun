@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
@@ -120,20 +121,6 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
     }
 
     [Fact]
-    public async Task Create_SourceMatchesNoEntry_Refused()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var store = new FakeLevelUpRetrieval();
-        store.Add(EntityType.Race, "Aarakocra", "Edition2014", "{}", "MPMM");
-
-        var result = await Service(new RetrievalOriginData(store)).CreateAsync(
-            1, Input() with { Species = "Aarakocra", SpeciesSource = "DMG" }, Ct);
-
-        result.HeroId.Should().BeNull();
-        result.Error.Should().Contain("Aarakocra");
-    }
-
-    [Fact]
     public async Task Create_GrantedLanguages_AddedByBookName_OpenGrantsNotFilled()
     {
         using var _ = pg.Session.RunAsUser(1);
@@ -159,21 +146,7 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
         }, Ct);
 
     [Fact]
-    public async Task Create_BuildNeedsCharismaHeroLacks_RefusedNothingSaved()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var buildId = await AddMulticlassBuildAsync();
-
-        var result = await Service().CreateAsync(
-            1, Input(method: "manual", scores: new AbilityScores(15, 13, 14, 8, 12, 10)) with { BuildId = buildId }, Ct);
-
-        result.HeroId.Should().BeNull();
-        result.Error.Should().Contain("Charisma 13");
-        (await _heroes.GetAllByUserAsync(1)).Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Create_OriginIncreaseLiftsCharismaToNeed_Allowed()
+    public async Task Create_HalfElf_FixedPlusChoosePicks_LiftCharismaToWhatTheBuildNeeds()
     {
         using var _ = pg.Session.RunAsUser(1);
         var buildId = await AddMulticlassBuildAsync();
@@ -187,6 +160,14 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
         result.Error.Should().BeNull();
         var sheet = (await _heroes.GetForUserAsync(result.HeroId!.Value, 1))!.Value.Hero.LatestSnapshot!.Sheet;
         sheet.Charisma.Should().Be(13);
+
+        var picked = await Service().CreateAsync(1, Input() with { Species = "Half-Elf", Increases = new() { ["dex"] = 1, ["con"] = 1 } }, Ct);
+
+        picked.Error.Should().BeNull();
+        var lower = (await _heroes.GetForUserAsync(picked.HeroId!.Value, 1))!.Value.Hero.LatestSnapshot!.Sheet;
+        lower.Charisma.Should().Be(12);
+        lower.Dexterity.Should().Be(14);
+        lower.Constitution.Should().Be(15);
     }
 
     [Fact]
@@ -212,14 +193,9 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
             new[] { sheet.Strength, sheet.Dexterity, sheet.Constitution, sheet.Intelligence, sheet.Wisdom, sheet.Charisma }
                 .Should().Equal(t["STR"], t["DEX"], t["CON"], t["INT"], t["WIS"], t["CHA"]);
         }
-    }
 
-    [Fact]
-    public void LevelOneTotals_ClampsAtTwenty()
-    {
-        using var _ = pg.Session.RunAsUser(1);
         AbilityScoreRules.LevelOneTotals(new AbilityScores(19, 8, 8, 8, 8, 8), new Dictionary<string, int> { ["str"] = 2 })["STR"]
-            .Should().Be(20);
+            .Should().Be(20, "a total stops at twenty");
     }
 
     private async Task<int> AddBuildAsync(string slug, string edition) => await new PopularBuildRepository(new TestDb(pg)).AddAsync(
@@ -236,42 +212,6 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
             Progression = [new(1, "Fighter", 1, "g")],
         }, Ct);
 
-    [Fact]
-    public async Task Create_WithSameEditionBuild_LinksHero()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var buildId = await AddBuildAsync("same", BuildEdition.Text(DndVersion.Edition2014));
-
-        var result = await Service().CreateAsync(1, Input() with { BuildId = buildId }, Ct);
-
-        result.Error.Should().BeNull();
-        (await _heroes.GetForUserAsync(result.HeroId!.Value, 1))!.Value.Hero.BuildId.Should().Be(buildId);
-    }
-
-    [Fact]
-    public async Task Create_WithOtherEditionBuild_RefusedNothingSaved()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var buildId = await AddBuildAsync("other", BuildEdition.Text(DndVersion.Edition2024));
-
-        var result = await Service().CreateAsync(1, Input(DndVersion.Edition2014) with { BuildId = buildId }, Ct);
-
-        result.HeroId.Should().BeNull();
-        result.Error.Should().Be($"That build is for {BuildEdition.Text(DndVersion.Edition2024)}");
-        (await _heroes.GetAllByUserAsync(1)).Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Create_WithMissingBuild_RefusedNothingSaved()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var result = await Service().CreateAsync(1, Input() with { BuildId = 9999 }, Ct);
-
-        result.HeroId.Should().BeNull();
-        result.Error.Should().Be("That build no longer exists");
-        (await _heroes.GetAllByUserAsync(1)).Should().BeEmpty();
-    }
-
     private static NewHeroInput Input(
         DndVersion edition = DndVersion.Edition2014, string name = "Brienne", string background = "Soldier",
         string method = "array", AbilityScores? scores = null, Dictionary<string, int>? increases = null)
@@ -287,41 +227,88 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
                 : new Dictionary<string, string> { ["skills"] = "Acrobatics,Perception", ["fightingStyle"] = "Defense" },
             Alignment: "Lawful Good");
 
-    [Theory]
-    [InlineData("   ")]
-    [InlineData("Lawful Awesome")]
-    public async Task Create_WithoutValidAlignment_ReturnsErrorAndSavesNothing(string alignment)
+    [Fact]
+    public async Task A_refused_hero_gives_the_reason_and_saves_nothing()
     {
         using var _ = pg.Session.RunAsUser(1);
-        var result = await Service().CreateAsync(1, Input() with { Alignment = alignment }, Ct);
+        var otherEdition = await AddBuildAsync("other", BuildEdition.Text(DndVersion.Edition2024));
+        var needsCharisma = await AddMulticlassBuildAsync();
+        var store = new FakeLevelUpRetrieval();
+        store.Add(EntityType.Race, "Aarakocra", "Edition2014", "{}", "MPMM");
+        var books = new RetrievalOriginData(store);
+        static Dictionary<string, int> HalfElf(string first, string second)
+        {
+            var picks = new Dictionary<string, int> { [first] = 1 };
+            if (second.Length > 0 && second != first) picks[second] = 1;
+            if (second == first) picks[first] = 2;
+            return picks;
+        }
 
-        result.HeroId.Should().BeNull();
-        result.Error.Should().Be("Pick an alignment");
+        var rows = new (string Name, NewHeroInput Input, string Error, IOriginData? Origins)[]
+        {
+            ("no entry of that source", Input() with { Species = "Aarakocra", SpeciesSource = "DMG" }, "*Aarakocra*", books),
+            ("build needs Charisma", Input(method: "manual", scores: new AbilityScores(15, 13, 14, 8, 12, 10)) with { BuildId = needsCharisma },
+                "*Charisma 13*", null),
+            ("build of the other edition", Input(DndVersion.Edition2014) with { BuildId = otherEdition },
+                $"That build is for {BuildEdition.Text(DndVersion.Edition2024)}", null),
+            ("missing build", Input() with { BuildId = 9999 }, "That build no longer exists", null),
+            ("blank alignment", Input() with { Alignment = "   " }, "Pick an alignment", null),
+            ("unknown alignment", Input() with { Alignment = "Lawful Awesome" }, "Pick an alignment", null),
+            ("point buy over budget", Input(method: "pointbuy", scores: new AbilityScores(15, 15, 15, 15, 8, 8)), "*over*", null),
+            ("unknown background", Input(background: "Nowhere"), "*Nowhere*", null),
+            ("missing name", Input(name: "  "), "?*", null),
+            ("the engine refuses the step", Input() with { Level1Choices = new Dictionary<string, string> { ["skills"] = "Acrobatics,Perception" } },
+                "*Fighting Style*", null),
+            ("a client bonus over the fixed increases", Input() with { Increases = new() { ["str"] = 9 } }, "?*", null),
+            ("Half-Elf same ability twice", Input() with { Species = "Half-Elf", Increases = HalfElf("dex", "dex") },
+                "*Choose 2 different abilities*", null),
+            ("Half-Elf not in the choose list", Input() with { Species = "Half-Elf", Increases = HalfElf("dex", "cha") },
+                "*Choose 2 different abilities*", null),
+            ("Half-Elf only one pick", Input() with { Species = "Half-Elf", Increases = HalfElf("dex", "") },
+                "*Choose 2 different abilities*", null),
+            ("open skill already granted", Input() with { ExtraGrants = new() { ["Skill"] = "Athletics" } }, "?*", null),
+            ("open skill not on the list", Input() with { ExtraGrants = new() { ["Skill"] = "Basket Weaving" } }, "?*", null),
+            ("more languages than the books allow", Input() with { ExtraGrants = new() { ["Language"] = "Elvish, Dwarvish" } }, "*", null),
+            ("class skill the background already grants", Input() with
+            {
+                Level1Choices = new Dictionary<string, string> { ["skills"] = "Athletics,Perception", ["fightingStyle"] = "Defense" },
+            }, "*Athletics*", null),
+            ("class not in the books", Input() with { Class = "Blood Hunter" }, "*not in the 2014 books on file*", null),
+        };
+
+        using var scope = new AssertionScope();
+        foreach (var (name, input, error, origins) in rows)
+        {
+            var result = await Service(origins).CreateAsync(1, input, Ct);
+
+            result.HeroId.Should().BeNull(name);
+            result.Error.Should().Match(error, name);
+            if (name == "the engine refuses the step")
+                result.Error.Should().NotContain("Parameter", name);
+        }
         (await _heroes.GetAllByUserAsync(1)).Should().BeEmpty();
-    }
-
-    [Theory]
-    [InlineData("lawful good", "Lawful Good")]
-    [InlineData("True Neutral", "Neutral")]
-    public async Task Create_SavesCanonicalAlignment(string typed, string saved)
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var result = await Service().CreateAsync(1, Input() with { Alignment = typed }, Ct);
-
-        result.Error.Should().BeNull();
-        var hero = (await _heroes.GetAllByUserAsync(1)).Single();
-        hero.Hero.LatestSnapshot!.Sheet.Alignment.Should().Be(saved);
     }
 
     [Fact]
-    public async Task Create_PointBuyOverBudget_ReturnsErrorAndSavesNothing()
+    public async Task Create_links_the_build_saves_the_canonical_alignment_and_works_out_speed_initiative_and_ac()
     {
         using var _ = pg.Session.RunAsUser(1);
-        var result = await Service().CreateAsync(1, Input(method: "pointbuy", scores: new AbilityScores(15, 15, 15, 15, 8, 8)), Ct);
+        var buildId = await AddBuildAsync("same", BuildEdition.Text(DndVersion.Edition2014));
 
-        result.HeroId.Should().BeNull();
-        result.Error.Should().Contain("over");
-        (await _heroes.GetAllByUserAsync(1)).Should().BeEmpty();
+        var plain = await Service().CreateAsync(1, Input() with { BuildId = buildId, Alignment = "lawful good" }, Ct);
+        var woodElf = await Service().CreateAsync(1, Input() with { Species = "Wood Elf", Alignment = "True Neutral" }, Ct);
+
+        plain.Error.Should().BeNull();
+        var hero = (await _heroes.GetForUserAsync(plain.HeroId!.Value, 1))!.Value.Hero;
+        hero.BuildId.Should().Be(buildId);
+        var sheet = hero.LatestSnapshot!.Sheet;
+        sheet.Alignment.Should().Be("Lawful Good");
+        sheet.Speed.Should().Be(30);
+        sheet.Initiative.Should().Be(1);   // DEX 13
+        sheet.ArmorClass.Should().Be(11);
+        var elf = (await _heroes.GetForUserAsync(woodElf.HeroId!.Value, 1))!.Value.Hero.LatestSnapshot!.Sheet;
+        elf.Speed.Should().Be(35);
+        elf.Alignment.Should().Be("Neutral");
     }
 
     [Fact]
@@ -346,40 +333,6 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
     }
 
     [Fact]
-    public async Task Create_UnknownBackground_ReturnsError()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var result = await Service().CreateAsync(1, Input(background: "Nowhere"), Ct);
-
-        result.HeroId.Should().BeNull();
-        result.Error.Should().Contain("Nowhere");
-    }
-
-    [Fact]
-    public async Task Create_MissingName_Error()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var result = await Service().CreateAsync(1, Input(name: "  "), Ct);
-
-        result.HeroId.Should().BeNull();
-        result.Error.Should().NotBeNullOrEmpty();
-        (await _heroes.GetAllByUserAsync(1)).Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Create_EngineRefusesStep_ErrorAndNothingSaved()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var input = Input() with { Level1Choices = new Dictionary<string, string> { ["skills"] = "Acrobatics,Perception" } };
-
-        var result = await Service().CreateAsync(1, input, Ct);
-
-        result.HeroId.Should().BeNull();
-        result.Error.Should().Contain("Fighting Style").And.NotContain("Parameter");
-        (await _heroes.GetAllByUserAsync(1)).Should().BeEmpty();
-    }
-
-    [Fact]
     public async Task Create_2014CustomOrigin_KeepsSpeciesAndBackgroundGrants()
     {
         using var _ = pg.Session.RunAsUser(1);
@@ -397,130 +350,17 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
     }
 
     [Fact]
-    public async Task Create_2014FixedIncreasesComeFromCorpus_ClientBonusRefused()
+    public async Task Create_OpenGrantPicks_LandOnTheSheet_FeatLabelledOriginFeat()
     {
         using var _ = pg.Session.RunAsUser(1);
-        var result = await Service().CreateAsync(1, Input() with { Increases = new() { ["str"] = 9 } }, Ct);
-
-        result.HeroId.Should().BeNull();
-        result.Error.Should().NotBeNullOrEmpty();
-        (await _heroes.GetAllByUserAsync(1)).Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Create_2014HalfElf_FixedPlusValidatedChoosePicks()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var ok = Input() with { Species = "Half-Elf", Increases = new() { ["dex"] = 1, ["con"] = 1 } };
-
-        var result = await Service().CreateAsync(1, ok, Ct);
-
-        result.Error.Should().BeNull();
-        var sheet = (await _heroes.GetForUserAsync(result.HeroId!.Value, 1))!.Value.Hero.LatestSnapshot!.Sheet;
-        sheet.Charisma.Should().Be(12);
-        sheet.Dexterity.Should().Be(14);
-        sheet.Constitution.Should().Be(15);
-    }
-
-    [Theory]
-    [InlineData("dex", "dex")]   // same ability twice collapses to one pick
-    [InlineData("dex", "cha")]   // not in the choose list
-    [InlineData("dex", "")]      // only one pick
-    public async Task Create_2014HalfElf_BadChoosePicks_Refused(string first, string second)
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var picks = new Dictionary<string, int> { [first] = 1 };
-        if (second.Length > 0 && second != first) picks[second] = 1;
-        if (second == first) picks[first] = 2;
-
-        var result = await Service().CreateAsync(1, Input() with { Species = "Half-Elf", Increases = picks }, Ct);
-
-        result.HeroId.Should().BeNull();
-        result.Error.Should().Contain("Choose 2 different abilities");
-        (await _heroes.GetAllByUserAsync(1)).Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Create_OpenGrantPicks_StoredButNotBeyondWhatBooksAllow()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var ok = Input() with { ExtraGrants = new() { ["Language"] = "Elvish" } };
-        var tooMany = Input() with { ExtraGrants = new() { ["Language"] = "Elvish, Dwarvish" } };
-
-        var good = await Service().CreateAsync(1, ok, Ct);
-        var bad = await Service().CreateAsync(1, tooMany, Ct);
-
-        good.Error.Should().BeNull();
-        (await _heroes.GetForUserAsync(good.HeroId!.Value, 1))!.Value.Hero.LatestSnapshot!.Sheet.Languages.Should().Contain("Elvish");
-        bad.HeroId.Should().BeNull();
-    }
-
-    [Fact]
-    public async Task Create_OpenSkillAndFeatPicks_LandOnTheSheet_FeatLabelledOriginFeat()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var input = Input() with { ExtraGrants = new() { ["Skill"] = "History", ["Feat"] = "Alert" } };
+        var input = Input() with { ExtraGrants = new() { ["Language"] = "Elvish", ["Skill"] = "History", ["Feat"] = "Alert" } };
 
         var result = await Service().CreateAsync(1, input, Ct);
 
         result.Error.Should().BeNull();
         var sheet = (await _heroes.GetForUserAsync(result.HeroId!.Value, 1))!.Value.Hero.LatestSnapshot!.Sheet;
+        sheet.Languages.Should().Contain("Elvish");
         sheet.SkillProficiencies.Should().Contain("History");
         sheet.Features.Should().Contain(f => f.Name == "Alert" && f.Description == "Origin feat");
-    }
-
-    [Theory]
-    [InlineData("Athletics")]    // already granted by the background
-    [InlineData("Basket Weaving")] // not one of the 18 skills
-    public async Task Create_OpenSkillPick_MustBeNewAndOnTheList(string skill)
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var result = await Service().CreateAsync(1, Input() with { ExtraGrants = new() { ["Skill"] = skill } }, Ct);
-
-        result.HeroId.Should().BeNull();
-        result.Error.Should().NotBeNullOrEmpty();
-        (await _heroes.GetAllByUserAsync(1)).Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Create_ClassSkillAlreadyGrantedByBackground_Refused()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var input = Input() with
-        {
-            Level1Choices = new Dictionary<string, string> { ["skills"] = "Athletics,Perception", ["fightingStyle"] = "Defense" },
-        };
-
-        var result = await Service().CreateAsync(1, input, Ct);
-
-        result.HeroId.Should().BeNull();
-        result.Error.Should().Contain("Athletics");
-        (await _heroes.GetAllByUserAsync(1)).Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Create_SetsSpeedInitiativeAndUnarmoredAc()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var plain = await Service().CreateAsync(1, Input(), Ct);
-        var woodElf = await Service().CreateAsync(1, Input() with { Species = "Wood Elf" }, Ct);
-
-        var sheet = (await _heroes.GetForUserAsync(plain.HeroId!.Value, 1))!.Value.Hero.LatestSnapshot!.Sheet;
-        sheet.Speed.Should().Be(30);
-        sheet.Initiative.Should().Be(1);   // DEX 13
-        sheet.ArmorClass.Should().Be(11);
-        (await _heroes.GetForUserAsync(woodElf.HeroId!.Value, 1))!.Value.Hero.LatestSnapshot!.Sheet.Speed.Should().Be(35);
-    }
-
-    [Fact]
-    public async Task Create_ClassNotInCorpus_ErrorAndNothingSaved()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var input = Input() with { Class = "Blood Hunter" };
-
-        var result = await Service().CreateAsync(1, input, Ct);
-
-        result.Error.Should().Contain("not in the 2014 books on file");
-        (await _heroes.GetAllByUserAsync(1)).Should().BeEmpty();
     }
 }

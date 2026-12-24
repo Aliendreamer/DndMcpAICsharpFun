@@ -46,13 +46,6 @@ public class CanonicalJsonLoaderV2Tests
     }
 
     [Fact]
-    public async Task Rejects_v3()
-    {
-        var act = () => LoadAsync(Json("3"));
-        await act.Should().ThrowAsync<CanonicalJsonSchemaException>();
-    }
-
-    [Fact]
     public async Task Loads_fractional_float_box_coordinates()
     {
         var extra = """

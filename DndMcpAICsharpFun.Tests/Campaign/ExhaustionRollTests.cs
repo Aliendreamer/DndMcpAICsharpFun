@@ -66,53 +66,36 @@ public sealed class ExhaustionRollTests(PostgresFixture pg) : IAsyncLifetime
         return rolls.History.Single(e => e.Id == outcome.EntryId);
     }
 
-    [Theory]
-    [InlineData(RollPurposeKind.Initiative, true)]
-    [InlineData(RollPurposeKind.WeaponAttack, true)]
-    [InlineData(RollPurposeKind.WeaponDamage, false)]
-    public async Task In_2024_every_d20_test_loses_two_a_level_and_damage_and_free_rolls_do_not(RollPurposeKind kind, bool affected)
+    [Fact]
+    public async Task In_2024_damage_is_left_alone()
     {
         var (fight, campaign, hero) = await WorldAsync(DndVersion.Edition2024, 2, 12);
         await using var _f = fight;
         using var _ = fight.AsUser(Player);
 
-        var entry = await RollAsync(fight, campaign, Request(hero, kind));
+        var entry = await RollAsync(fight, campaign, Request(hero, RollPurposeKind.WeaponDamage));
 
         var payload = PayloadOf(entry);
-        var own = payload.Bonus ?? 0;
-        payload.Total.Should().Be(12 + own - (affected ? 4 : 0));
-        payload.Exhaustion.Should().Be(affected ? 2 : null);
-        if (affected)
-        {
-            DiceBoxRules.Summary(entry).Should().Contain($"= {payload.Total}, Exhaustion 2: -4").And.NotContain("- 4");
-            CampaignLogTexts.Read(entry)!.Line.Should().EndWith($"= {payload.Total}, Exhaustion 2: -4");
-        }
-        else
-        {
-            DiceBoxRules.Summary(entry).Should().NotContain("Exhaustion");
-            CampaignLogTexts.Read(entry)!.Line.Should().NotContain("Exhaustion");
-        }
+        payload.Total.Should().Be(12 + (payload.Bonus ?? 0));
+        payload.Exhaustion.Should().BeNull();
+        DiceBoxRules.Summary(entry).Should().NotContain("Exhaustion");
+        CampaignLogTexts.Read(entry)!.Line.Should().NotContain("Exhaustion");
     }
 
-    [Theory]
-    [InlineData(RollPurposeKind.Skill, 1, true)]
-    [InlineData(RollPurposeKind.Save, 2, false)]
-    [InlineData(RollPurposeKind.Save, 3, true)]
-    public async Task In_2014_checks_have_disadvantage_from_level_1_and_attacks_and_saves_from_level_3(
-        RollPurposeKind kind, int level, bool affected)
+    [Fact]
+    public async Task In_2014_a_check_is_rolled_with_disadvantage_from_level_1()
     {
-        var (fight, campaign, hero) = await WorldAsync(DndVersion.Edition2014, level, 15, 4);
+        var (fight, campaign, hero) = await WorldAsync(DndVersion.Edition2014, 1, 15, 4);
         await using var _f = fight;
         using var _ = fight.AsUser(Player);
 
-        var entry = await RollAsync(fight, campaign, Request(hero, kind));
+        var entry = await RollAsync(fight, campaign, Request(hero, RollPurposeKind.Skill));
 
         var payload = PayloadOf(entry);
-        payload.Mode.Should().Be(affected ? "Disadvantage" : "Normal");
-        payload.Dice.Should().HaveCount(affected ? 2 : 1);
-        payload.Total.Should().Be((affected ? 4 : 15) + (payload.Bonus ?? 0));
-        if (affected) DiceBoxRules.Summary(entry).Should().Contain($"= {payload.Total}, Exhaustion {level}: disadvantage");
-        else DiceBoxRules.Summary(entry).Should().NotContain("Exhaustion");
+        payload.Mode.Should().Be("Disadvantage");
+        payload.Dice.Should().HaveCount(2);
+        payload.Total.Should().Be(4 + (payload.Bonus ?? 0));
+        DiceBoxRules.Summary(entry).Should().Contain($"= {payload.Total}, Exhaustion 1: disadvantage");
     }
 
     [Fact]

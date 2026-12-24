@@ -30,7 +30,26 @@ public sealed class EvalRunRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Create_add_finish_round_trips_run_and_case_rows()
+    public async Task Runs_and_their_cases_are_saved_paged_charted_and_deleted_together()
+    {
+        foreach (var part in new Func<Task>[]
+        {
+            Create_add_finish_round_trips_run_and_case_rows,
+            MarkRunningInterrupted_flips_only_running_rows_and_returns_count,
+            GetPage_is_newest_first_and_pages_in_sql,
+            GetSeries_is_oldest_first_completed_only,
+            GetSeries_carries_source_and_infra_errors,
+            GetFailedCases_returns_only_failed_with_outcome_labels,
+            Duplicate_report_file_name_is_rejected_and_ReportImported_reports_it,
+            Deleting_a_run_cascades_its_case_rows,
+        })
+        {
+            await InitializeAsync();
+            await part();
+        }
+    }
+
+    private async Task Create_add_finish_round_trips_run_and_case_rows()
     {
         var id = await _repo.CreateRunAsync(EvalSet.Reference, EvalRunSource.App, "qwen", null, T0, Ct);
         await _repo.AddCaseResultAsync(id, new EvalCaseResult
@@ -58,8 +77,7 @@ public sealed class EvalRunRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         run.Cases[0].Detail.Should().Be("[]");
     }
 
-    [Fact]
-    public async Task MarkRunningInterrupted_flips_only_running_rows_and_returns_count()
+    private async Task MarkRunningInterrupted_flips_only_running_rows_and_returns_count()
     {
         var running = await _repo.CreateRunAsync(EvalSet.Core, EvalRunSource.App, "m", null, T0, Ct);
         var done = await Completed(EvalSet.Core, T0.AddHours(1));
@@ -74,8 +92,7 @@ public sealed class EvalRunRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         (await db.EvalRuns.SingleAsync(x => x.Id == done, Ct)).Status.Should().Be(EvalRunStatus.Completed);
     }
 
-    [Fact]
-    public async Task GetPage_is_newest_first_and_pages_in_sql()
+    private async Task GetPage_is_newest_first_and_pages_in_sql()
     {
         for (var i = 0; i < 25; i++)
             await Completed(EvalSet.Reference, T0.AddHours(i));
@@ -90,8 +107,7 @@ public sealed class EvalRunRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         p0.Items[0].StartedAt.Should().Be(T0.AddHours(24));
     }
 
-    [Fact]
-    public async Task GetSeries_is_oldest_first_completed_only()
+    private async Task GetSeries_is_oldest_first_completed_only()
     {
         await Completed(EvalSet.Reference, T0.AddHours(2), 5, 10);
         await Completed(EvalSet.Crosscheck, T0, 10, 10);
@@ -106,8 +122,7 @@ public sealed class EvalRunRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         s[1].Percent.Should().Be(50);
     }
 
-    [Fact]
-    public async Task GetSeries_carries_source_and_infra_errors()
+    private async Task GetSeries_carries_source_and_infra_errors()
     {
         var id = await _repo.CreateRunAsync(EvalSet.Core, EvalRunSource.App, "m", null, T0, Ct);
         await _repo.FinishRunAsync(id, EvalRunStatus.Completed, 8, 10, 3, "h", null, T0.AddMinutes(1), Ct);
@@ -117,8 +132,7 @@ public sealed class EvalRunRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         s.Should().ContainSingle().Which.Should().Match<EvalSeriesPoint>(p => p.Source == EvalRunSource.App && p.InfraErrors == 3);
     }
 
-    [Fact]
-    public async Task GetFailedCases_returns_only_failed_with_outcome_labels()
+    private async Task GetFailedCases_returns_only_failed_with_outcome_labels()
     {
         var id = await _repo.CreateRunAsync(EvalSet.Core, EvalRunSource.App, "m", null, T0, Ct);
         await _repo.AddCaseResultAsync(id, new EvalCaseResult { CaseId = "ok", Category = "a", Tag = "t", Passed = true, Outcomes = ["Pass"] }, Ct);
@@ -131,8 +145,7 @@ public sealed class EvalRunRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         failed[0].Outcomes.Should().Equal("Fail");
     }
 
-    [Fact]
-    public async Task Duplicate_report_file_name_is_rejected_and_ReportImported_reports_it()
+    private async Task Duplicate_report_file_name_is_rejected_and_ReportImported_reports_it()
     {
         static EvalRun Imp() => new()
         {
@@ -153,8 +166,7 @@ public sealed class EvalRunRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         await act.Should().ThrowAsync<DbUpdateException>();
     }
 
-    [Fact]
-    public async Task Deleting_a_run_cascades_its_case_rows()
+    private async Task Deleting_a_run_cascades_its_case_rows()
     {
         var id = await _repo.CreateRunAsync(EvalSet.Core, EvalRunSource.App, "m", null, T0, Ct);
         await _repo.AddCaseResultAsync(id, new EvalCaseResult { CaseId = "c", Category = "a", Tag = "t", Passed = true }, Ct);

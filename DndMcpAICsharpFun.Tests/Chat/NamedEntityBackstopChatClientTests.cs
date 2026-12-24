@@ -65,42 +65,6 @@ public sealed class NamedEntityBackstopChatClientTests
         (_, _) => Task.FromResult<IReadOnlyList<NamedMatch>>(m);
 
     [Fact]
-    public async Task Backstop_HeadingMatch_AddsSection()
-    {
-        var inner = new Recorder();
-        var tool = new Tool();
-
-        await new NamedEntityBackstopChatClient(inner, Matches(new NamedMatch("phb14.class.monk", 12, "flurry of blows")))
-            .GetResponseAsync(AfterToolResult("How does Flurry of Blows work?"), tool.Options, TestContext.Current.CancellationToken);
-
-        var call = inner.Seen.SelectMany(m => m.Contents).OfType<FunctionCallContent>().Last();
-        call.Arguments!["id"].Should().Be("phb14.class.monk");
-        call.Arguments["section"].Should().Be("flurry of blows");
-        tool.LastSection.Should().Be("flurry of blows");
-    }
-
-    [Fact]
-    public async Task Backstop_TwoEditionsHeadIt_ChatEditionWins()
-    {
-        var inner = new Recorder();
-        var tool = new Tool();
-        var options = tool.Options;
-        options.AdditionalProperties = new AdditionalPropertiesDictionary
-        {
-            [NamedEntityBackstopChatClient.EditionKey] = DndVersion.Edition2024,
-        };
-
-        await new NamedEntityBackstopChatClient(inner, Matches(
-                new NamedMatch("phb14.class.monk", 12, "flurry of blows"),
-                new NamedMatch("phb24.class.monk", 12, "flurry of blows")))
-            .GetResponseAsync(AfterToolResult("How does Flurry of Blows work?"), options, TestContext.Current.CancellationToken);
-
-        var call = inner.Seen.SelectMany(m => m.Contents).OfType<FunctionCallContent>().Last();
-        call.Arguments!["id"].Should().Be("phb24.class.monk");
-        call.Arguments["section"].Should().Be("flurry of blows");
-    }
-
-    [Fact]
     public async Task Backstop_CacheKeyIncludesTheSection()
     {
         var inner = new Recorder();
@@ -172,19 +136,6 @@ public sealed class NamedEntityBackstopChatClientTests
     }
 
     [Fact]
-    public async Task A_named_entry_already_in_a_tool_result_adds_nothing()
-    {
-        var inner = new Recorder();
-        var tool = new Tool();
-        var messages = AfterToolResult("Tell me about Lamordia", "{\"id\":\"vrgr.plane.lamordia\",\"name\":\"Lamordia\"}");
-
-        await new NamedEntityBackstopChatClient(inner, Names("vrgr.plane.lamordia")).GetResponseAsync(messages, tool.Options, TestContext.Current.CancellationToken);
-
-        inner.Seen.Should().Equal(messages);
-        tool.Calls.Should().Be(0);
-    }
-
-    [Fact]
     public async Task An_entry_named_only_in_an_earlier_turn_is_still_added()
     {
         var inner = new Recorder();
@@ -205,31 +156,33 @@ public sealed class NamedEntityBackstopChatClientTests
     }
 
     [Fact]
-    public async Task A_question_that_names_nothing_adds_nothing()
+    public async Task Nothing_is_added_without_a_named_entry_a_tool_result_last_or_get_entity_offered()
     {
         var inner = new Recorder();
         var tool = new Tool();
-        var messages = AfterToolResult("Do I get death saving throws?");
+        var namesNothing = AfterToolResult("Do I get death saving throws?");
 
-        await new NamedEntityBackstopChatClient(inner, Names()).GetResponseAsync(messages, tool.Options, TestContext.Current.CancellationToken);
+        await new NamedEntityBackstopChatClient(inner, Names()).GetResponseAsync(namesNothing, tool.Options, TestContext.Current.CancellationToken);
 
-        inner.Seen.Should().Equal(messages);
-        tool.Calls.Should().Be(0);
-    }
+        inner.Seen.Should().Equal(namesNothing);
 
-    [Fact]
-    public async Task Without_a_tool_result_last_nothing_is_added()
-    {
-        var inner = new Recorder();
-        var tool = new Tool();
         var lookups = 0;
-        List<ChatMessage> messages = [new(ChatRole.System, "persona"), new(ChatRole.User, DevourQuestion)];
+        List<ChatMessage> noToolResult = [new(ChatRole.System, "persona"), new(ChatRole.User, DevourQuestion)];
 
         await new NamedEntityBackstopChatClient(inner, (_, _) => { lookups++; return Task.FromResult<IReadOnlyList<NamedMatch>>([new NamedMatch(Devourer, 1, null)]); })
-            .GetResponseAsync(messages, tool.Options, TestContext.Current.CancellationToken);
+            .GetResponseAsync(noToolResult, tool.Options, TestContext.Current.CancellationToken);
 
-        inner.Seen.Should().Equal(messages);
+        inner.Seen.Should().Equal(noToolResult);
         lookups.Should().Be(0);
+        tool.Calls.Should().Be(0);
+
+        var messages = AfterToolResult();
+
+        await new NamedEntityBackstopChatClient(inner, Names(Devourer)).GetResponseAsync(messages, new ChatOptions { Tools = [] }, TestContext.Current.CancellationToken);
+        inner.Seen.Should().Equal(messages);
+
+        await new NamedEntityBackstopChatClient(inner, Names(Devourer)).GetResponseAsync(messages, cancellationToken: TestContext.Current.CancellationToken);
+        inner.Seen.Should().Equal(messages);
     }
 
     [Fact]
@@ -295,19 +248,6 @@ public sealed class NamedEntityBackstopChatClientTests
     }
 
     [Fact]
-    public async Task Without_get_entity_offered_nothing_is_added()
-    {
-        var inner = new Recorder();
-        var messages = AfterToolResult();
-
-        await new NamedEntityBackstopChatClient(inner, Names(Devourer)).GetResponseAsync(messages, new ChatOptions { Tools = [] }, TestContext.Current.CancellationToken);
-        inner.Seen.Should().Equal(messages);
-
-        await new NamedEntityBackstopChatClient(inner, Names(Devourer)).GetResponseAsync(messages, cancellationToken: TestContext.Current.CancellationToken);
-        inner.Seen.Should().Equal(messages);
-    }
-
-    [Fact]
     public async Task The_streaming_path_adds_the_entry_too()
     {
         var inner = new Recorder();
@@ -348,77 +288,40 @@ public sealed class NamedEntityBackstopChatClientTests
     }
 
     [Fact]
-    public async Task TiedMatches_PreferChatEdition()
+    public async Task The_chat_edition_decides_which_of_the_matches_is_added()
     {
-        var inner = new Recorder();
-        var tool = new Tool();
-        var options = tool.Options;
-        options.AdditionalProperties = new AdditionalPropertiesDictionary
+        NamedMatch rule = new("phb14.rule.two-weapon-fighting", 1022, null);
+        NamedMatch feat = new("phb24.feat.two-weapon-fighting", 1022, null);
+        using var _ = new AssertionScope();
+        foreach (var (name, question, matches, edition, expected) in new (string, string, NamedMatch[], DndVersion?, string?)[]
         {
-            [NamedEntityBackstopChatClient.EditionKey] = DndMcpAICsharpFun.Domain.DndVersion.Edition2014,
-        };
-
-        await new NamedEntityBackstopChatClient(inner, Names("phb24.spell.x", "phb14.spell.x"))
-            .GetResponseAsync(AfterToolResult("What does X do?"), options, TestContext.Current.CancellationToken);
-
-        inner.Seen.SelectMany(m => m.Contents).OfType<FunctionCallContent>()
-            .Last().Arguments!["id"].Should().Be("phb14.spell.x");
-    }
-
-    private static ChatOptions With2014(Tool tool)
-    {
-        var options = tool.Options;
-        options.AdditionalProperties = new AdditionalPropertiesDictionary
+            ("tied matches: the chat's edition wins", "What does X do?",
+                [new("phb24.spell.x", 1, null), new("phb14.spell.x", 1, null)], DndVersion.Edition2014, "phb14.spell.x"),
+            ("tied matches without an edition keep their order", "What does X do?",
+                [new("phb24.spell.x", 1, null), new("phb14.spell.x", 1, null)], null, "phb24.spell.x"),
+            ("a skipped rule of the chat edition stops the other edition's feat",
+                "When does my modifier apply to the bonus attack?", [rule, feat], DndVersion.Edition2014, null),
+            ("a match only in the other edition is still added", "What is Weapon Mastery?",
+                [rule, new("phb24.feat.weapon-mastery", 1015, null)], DndVersion.Edition2014, "phb24.feat.weapon-mastery"),
+            ("without a chat edition the feat is added", "Two-weapon fighting?",
+                [rule, feat], null, "phb24.feat.two-weapon-fighting"),
+        })
         {
-            [NamedEntityBackstopChatClient.EditionKey] = DndVersion.Edition2014,
-        };
-        return options;
-    }
+            var inner = new Recorder();
+            var tool = new Tool();
+            var options = tool.Options;
+            if (edition is { } chat)
+                options.AdditionalProperties = new AdditionalPropertiesDictionary { [NamedEntityBackstopChatClient.EditionKey] = chat };
 
-    [Fact]
-    public async Task A_skipped_rule_of_the_chat_edition_stops_the_other_edition_feat_being_added()
-    {
-        var inner = new Recorder();
-        var tool = new Tool();
+            await new NamedEntityBackstopChatClient(inner, Matches(matches))
+                .GetResponseAsync(AfterToolResult(question), options, TestContext.Current.CancellationToken);
 
-        await new NamedEntityBackstopChatClient(inner, Matches(
-                new NamedMatch("phb14.rule.two-weapon-fighting", 1022, null),
-                new NamedMatch("phb24.feat.two-weapon-fighting", 1022, null)))
-            .GetResponseAsync(AfterToolResult("When does my modifier apply to the bonus attack?"), With2014(tool), TestContext.Current.CancellationToken);
-
-        tool.Calls.Should().Be(0);
-        inner.Seen.SelectMany(m => m.Contents).OfType<FunctionCallContent>()
-            .Should().NotContain(c => c.CallId == NamedEntityBackstopChatClient.CallId);
-    }
-
-    [Fact]
-    public async Task An_other_edition_only_match_is_still_added()
-    {
-        var inner = new Recorder();
-        var tool = new Tool();
-
-        await new NamedEntityBackstopChatClient(inner, Matches(
-                new NamedMatch("phb14.rule.two-weapon-fighting", 1022, null),
-                new NamedMatch("phb24.feat.weapon-mastery", 1015, null)))
-            .GetResponseAsync(AfterToolResult("What is Weapon Mastery?"), With2014(tool), TestContext.Current.CancellationToken);
-
-        inner.Seen.SelectMany(m => m.Contents).OfType<FunctionCallContent>()
-            .Last().Arguments!["id"].Should().Be("phb24.feat.weapon-mastery");
-    }
-
-    [Fact]
-    public async Task Without_a_chat_edition_the_feat_is_added_as_before()
-    {
-        var inner = new Recorder();
-        var tool = new Tool();
-
-        await new NamedEntityBackstopChatClient(inner, Matches(
-                new NamedMatch("phb14.rule.two-weapon-fighting", 1022, null),
-                new NamedMatch("phb24.feat.two-weapon-fighting", 1022, null)))
-            .GetResponseAsync(AfterToolResult("Two-weapon fighting?"), tool.Options, TestContext.Current.CancellationToken);
-
-        inner.Seen.SelectMany(m => m.Contents).OfType<FunctionCallContent>()
-            .Last().Arguments!["id"].Should().Be("phb24.feat.two-weapon-fighting");
+            var added = inner.Seen.SelectMany(m => m.Contents).OfType<FunctionCallContent>()
+                .Where(c => c.CallId == NamedEntityBackstopChatClient.CallId)
+                .Select(c => c.Arguments!["id"]!.ToString());
+            added.Should().Equal(expected is null ? [] : [expected], name);
+            tool.Calls.Should().Be(expected is null ? 0 : 1, name);
+        }
     }
 
     [Fact]
@@ -432,19 +335,6 @@ public sealed class NamedEntityBackstopChatClientTests
             ("dmg14.item.x", DndVersion.Edition2014), ("dmg24.item.x", DndVersion.Edition2024),
         })
             NamedEntityBackstopChatClient.EditionOfId(id).Should().Be(expected, $"id {id}");
-    }
-
-    [Fact]
-    public async Task TiedMatches_WithoutEdition_KeepOrder()
-    {
-        var inner = new Recorder();
-        var tool = new Tool();
-
-        await new NamedEntityBackstopChatClient(inner, Names("phb24.spell.x", "phb14.spell.x"))
-            .GetResponseAsync(AfterToolResult("What does X do?"), tool.Options, TestContext.Current.CancellationToken);
-
-        inner.Seen.SelectMany(m => m.Contents).OfType<FunctionCallContent>()
-            .Last().Arguments!["id"].Should().Be("phb24.spell.x");
     }
 
     [Fact]

@@ -35,14 +35,15 @@ public sealed class SignInFailureTests
             .And.NotContain("Correlation");
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("https://evil.example/")]
-    [InlineData("//evil.example")]
-    public async Task The_way_back_in_never_leaves_the_app(string? target)
+    [Fact]
+    public async Task The_way_back_in_never_leaves_the_app()
     {
-        var (_, _, body) = await AnswerAsync(target is null ? null : new AuthenticationProperties { RedirectUri = target });
+        using var _ = new AwesomeAssertions.Execution.AssertionScope();
+        foreach (var target in new[] { null, "https://evil.example/", "//evil.example" })
+        {
+            var (_, _, body) = await AnswerAsync(target is null ? null : new AuthenticationProperties { RedirectUri = target });
 
-        body.Should().Contain("href=\"/login?returnUrl=%2F\"").And.NotContain("evil");
+            body.Should().Contain("href=\"/login?returnUrl=%2F\"", $"target {target}").And.NotContain("evil", $"target {target}");
+        }
     }
 }

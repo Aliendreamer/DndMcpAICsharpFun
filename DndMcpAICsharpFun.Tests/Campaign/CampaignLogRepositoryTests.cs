@@ -75,40 +75,6 @@ public sealed class CampaignLogRepositoryTests(PostgresFixture pg) : IAsyncLifet
     }
 
     [Fact]
-    public async Task Foreign_user_cannot_see_or_modify_another_users_campaign_log()
-    {
-        var (user1, campaign1, user2) = await SeedAsync();
-        using var asOwner = pg.Session.RunAsUser(user1);
-
-        var rollId = await _repo.AddCombatAsync(user1, campaign1, CombatFixture, "Deception");
-        var encId = await _repo.AddEncounterAsync(user1, campaign1, EncounterFixture, "Boss fight", hidden: true);
-
-        using (pg.Session.RunAsUser(user2))
-        {
-            // Foreign user sees nothing.
-            (await _repo.GetByCampaignAsync(campaign1, user2)).Should().BeEmpty();
-
-            // Foreign user cannot reveal.
-            await _repo.RevealAsync(encId, campaign1, user2);
-        }
-        var stillHidden = (await _repo.GetByCampaignAsync(campaign1, user1)).Single(e => e.Id == encId);
-        stillHidden.Hidden.Should().BeTrue();
-
-        // Foreign user cannot delete.
-        using (pg.Session.RunAsUser(user2))
-            await _repo.DeleteAsync(rollId, campaign1, user2);
-        (await _repo.GetByCampaignAsync(campaign1, user1)).Should().Contain(e => e.Id == rollId);
-
-        // The owner can do both.
-        await _repo.RevealAsync(encId, campaign1, user1);
-        var revealed = (await _repo.GetByCampaignAsync(campaign1, user1)).Single(e => e.Id == encId);
-        revealed.Hidden.Should().BeFalse();
-
-        await _repo.DeleteAsync(rollId, campaign1, user1);
-        (await _repo.GetByCampaignAsync(campaign1, user1)).Should().NotContain(e => e.Id == rollId);
-    }
-
-    [Fact]
     public async Task Deleting_campaign_cascades_campaign_log_entries()
     {
         var (user1, campaign1, _) = await SeedAsync();

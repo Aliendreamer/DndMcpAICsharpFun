@@ -21,24 +21,26 @@ public class ProgrammaticEquipmentHazardTests
     };
 
     [Fact]
-    public async Task Fixture_LoadsAllEightTypes_WithRawFieldsKept()
+    public async Task Fixture_loads_all_eight_types_and_each_renders_real_text()
     {
-        var entities = (await new CanonicalJsonLoader().LoadAsync(Path_, CancellationToken.None)).Entities;
-        entities.Select(e => e.Type).Should().BeEquivalentTo(Expected);
-        foreach (var e in entities)
-            e.Fields.EnumerateObject().Should().NotBeEmpty(e.Type.ToString());
-    }
-
-    [Fact]
-    public async Task Dispatcher_RendersRealText_ForEachNewType()
-    {
-        var entities = (await new CanonicalJsonLoader().LoadAsync(Path_, CancellationToken.None)).Entities;
-        var dispatcher = new EntityCanonicalTextDispatcher();
-        foreach (var e in entities)
+        // Fixture LoadsAllEightTypes WithRawFieldsKept
         {
-            var text = dispatcher.Render(e);
-            text.Should().NotBeNullOrWhiteSpace(e.Type.ToString());
-            text.Should().NotStartWith($"{e.Name} ({e.Type})", e.Type.ToString());
+            var entities = (await new CanonicalJsonLoader().LoadAsync(Path_, CancellationToken.None)).Entities;
+            entities.Select(e => e.Type).Should().BeEquivalentTo(Expected);
+            foreach (var e in entities)
+                e.Fields.EnumerateObject().Should().NotBeEmpty(e.Type.ToString());
+        }
+
+        // Dispatcher RendersRealText ForEachNewType
+        {
+            var entities = (await new CanonicalJsonLoader().LoadAsync(Path_, CancellationToken.None)).Entities;
+            var dispatcher = new EntityCanonicalTextDispatcher();
+            foreach (var e in entities)
+            {
+                var text = dispatcher.Render(e);
+                text.Should().NotBeNullOrWhiteSpace(e.Type.ToString());
+                text.Should().NotStartWith($"{e.Name} ({e.Type})", e.Type.ToString());
+            }
         }
     }
 }

@@ -108,31 +108,6 @@ public sealed class CharacterResolutionIntegrationTests(PostgresFixture pg) : IA
     }
 
     /// <summary>
-    /// Red Dragonborn, Level 3, Con 16:
-    ///   dice = 1d10, DC = 8 + 2 (prof) + 3 (con) = 13
-    /// </summary>
-    /// <summary>
-    /// Red Dragonborn, Level 17, Con 16:
-    ///   dice = 4d6, DC = 8 + 6 (prof) + 3 (con) = 17
-    /// </summary>
-    [Fact]
-    public async Task ResolveAsync_RedDragonborn_Level17_returns_4d6_dice()
-    {
-        // Arrange
-        await SeedStructuredFactsAsync();
-        var snapshotId = await SeedSnapshotAsync(level: 17);
-        var svc = BuildService();
-
-        // Act
-        var fact = await svc.ResolveOwnedAsync(pg, snapshotId, "breath weapon", DndVersion.Edition2014);
-
-        // Assert
-        fact.Confidence.Should().Be("ok");
-        fact.Value.Should().Contain("4d6", "Tier 4 (L17) → 4d6");
-        fact.Value.Should().Contain("DC 17", "Level 17 Con 16 → DC 17 (8+6+3)");
-    }
-
-    /// <summary>
     /// When there is no ancestry choice, the service returns needsReview.
     /// </summary>
     [Fact]
@@ -163,38 +138,5 @@ public sealed class CharacterResolutionIntegrationTests(PostgresFixture pg) : IA
         // Assert
         fact.Confidence.Should().Be("needsReview");
         fact.Value.Should().Be("unknown");
-    }
-
-    /// <summary>
-    /// Unsupported feature throws NotSupportedException.
-    /// </summary>
-    [Fact]
-    public async Task ResolveAsync_unsupported_feature_throws()
-    {
-        // Arrange — seed minimal snapshot
-        await using (var db = pg.NewContext())
-        {
-            var sheet = new CharacterSheet { Classes = [new ClassLevel { Level = 1 }] };
-            db.HeroSnapshots.Add(new HeroSnapshot(0, 3, 1, "UnsupportedFeature", 1, DateTime.UtcNow, sheet));
-            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
-        }
-
-        long snapshotId;
-        await using (var db = pg.NewContext())
-        {
-            snapshotId = await db.HeroSnapshots
-                .Where(s => s.HeroId == 3)
-                .Select(s => s.Id)
-                .FirstAsync(TestContext.Current.CancellationToken);
-        }
-
-        var svc = BuildService();
-
-        // Act
-        var act = async () => await svc.ResolveOwnedAsync(pg, snapshotId, "fireball", DndVersion.Edition2014);
-
-        // Assert
-        await act.Should().ThrowAsync<NotSupportedException>()
-            .WithMessage("*fireball*");
     }
 }

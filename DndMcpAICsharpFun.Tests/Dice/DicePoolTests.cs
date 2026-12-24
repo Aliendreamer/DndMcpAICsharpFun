@@ -102,20 +102,6 @@ public sealed class DicePoolTests
     }
 
     [Fact]
-    public void Negative_count_is_refused() => ErrorOf(RollMode.Normal, (6, -1)).Should().Be(DicePoolError.InvalidCount);
-
-    [Fact]
-    public void Undefined_mode_is_refused() => ErrorOf((RollMode)99, (20, 1)).Should().Be(DicePoolError.InvalidMode);
-
-    [Fact]
-    public void Exactly_100_of_one_size_is_allowed()
-    {
-        var pool = Pool(RollMode.Normal, 0, (6, 100));
-
-        pool.DiceCount.Should().Be(100);
-    }
-
-    [Fact]
     public void Dice_come_out_d20_first_then_ascending_with_a_tied_advantage_d20()
     {
         var pool = Pool(RollMode.Advantage, 0, (100, 1), (10, 1), (20, 1));

@@ -160,7 +160,18 @@ public sealed class HistoryRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Deleting_the_campaign_removes_its_entries()
+    public async Task Invalid_text_is_refused_without_touching_the_database()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var _ = pg.Session.RunAsUser(OwnerId);
+
+        (await _repo.AddAsync(OwnerId, c, "", Day, "b")).Should().BeNull();
+        var id = await AddAsAsync(OwnerId, c);
+        (await _repo.UpdateAsync(id, c, new string('x', 121), Day, "b")).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Deleting_the_campaign_removes_its_entries_and_refuses_new_ones()
     {
         using var _ = pg.Session.RunAsUser(OwnerId);
         var campaigns = new CampaignRepository(new TestDb(pg), TimeProvider.System, pg.Gate);
@@ -171,27 +182,6 @@ public sealed class HistoryRepositoryTests(PostgresFixture pg) : IAsyncLifetime
 
         await using var db = pg.NewContext();
         db.CampaignHistoryEntries.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Writing_to_a_campaign_that_was_deleted_is_refused()
-    {
-        using var _ = pg.Session.RunAsUser(OwnerId);
-        var campaigns = new CampaignRepository(new TestDb(pg), TimeProvider.System, pg.Gate);
-        var c = await campaigns.CreateAsync(OwnerId, "C", "");
-        (await campaigns.DeleteAsync(c, OwnerId)).Should().BeTrue();
-
         (await _repo.AddAsync(OwnerId, c, "t", Day, "b")).Should().BeNull();
-    }
-
-    [Fact]
-    public async Task Invalid_text_is_refused_without_touching_the_database()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        using var _ = pg.Session.RunAsUser(OwnerId);
-
-        (await _repo.AddAsync(OwnerId, c, "", Day, "b")).Should().BeNull();
-        var id = await AddAsAsync(OwnerId, c);
-        (await _repo.UpdateAsync(id, c, new string('x', 121), Day, "b")).Should().BeFalse();
     }
 }

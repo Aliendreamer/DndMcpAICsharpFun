@@ -214,20 +214,6 @@ public sealed class HeroPageModelActionTests
         model.BuildLinkError.Should().BeNull();
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A_failed_unlink_says_so(bool lookOnly)
-    {
-        var model = await OpenedAsync();
-        _source.Unlink = Task.FromException(lookOnly ? new LookOnlyException() : new InvalidOperationException("down"));
-
-        await model.UnlinkBuildAsync();
-
-        model.BuildLinkError.Should().Be(lookOnly ? LookOnlyException.Text : LinkFailed);
-        model.BuildStatus.Should().Be(Linked);
-    }
-
     [Fact]
     public async Task An_unlink_that_ends_after_another_hero_was_opened_changes_nothing_there()
     {

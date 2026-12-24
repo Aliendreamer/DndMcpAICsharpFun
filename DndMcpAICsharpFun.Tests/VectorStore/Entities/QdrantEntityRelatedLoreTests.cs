@@ -44,27 +44,17 @@ public sealed class QdrantEntityRelatedLoreTests(QdrantFixture fixture) : IAsync
         [[0.1f, 0.2f, 0.3f, 0.4f], [0.4f, 0.3f, 0.2f, 0.1f]], "hash");
 
     [Fact]
-    public async Task Upsert_writes_related_lore_and_GetById_reads_it_back()
+    public async Task Related_lore_is_stored_read_back_and_synced_without_touching_the_vectors()
     {
         await _store.UpsertAsync([Point("mm14.monster.rl-dragon", ["mm14.lore.dragons", "mm14.lore.red"])], TestContext.Current.CancellationToken);
 
         var env = await _store.GetByIdAsync("mm14.monster.rl-dragon", TestContext.Current.CancellationToken);
 
         env!.RelatedLore.Should().Equal("mm14.lore.dragons", "mm14.lore.red");
-    }
-
-    [Fact]
-    public async Task An_empty_list_round_trips_as_empty_and_a_missing_key_reads_as_null()
-    {
         await _store.UpsertAsync([Point("mm14.monster.rl-empty", []), Point("mm14.monster.rl-old", null)], TestContext.Current.CancellationToken);
 
         (await _store.GetByIdAsync("mm14.monster.rl-empty", TestContext.Current.CancellationToken))!.RelatedLore.Should().NotBeNull().And.BeEmpty();
         (await _store.GetByIdAsync("mm14.monster.rl-old", TestContext.Current.CancellationToken))!.RelatedLore.Should().BeNull();
-    }
-
-    [Fact]
-    public async Task SetRelatedLoreAsync_changes_the_payload_and_leaves_the_vector_untouched()
-    {
         const string id = "mm14.monster.rl-sync";
         await _store.UpsertAsync([Point(id, null)], TestContext.Current.CancellationToken);
         var pointId = Guid.Parse(UuidV5.Create(EntityNs, System.Text.Encoding.UTF8.GetBytes(id)).ToString());
@@ -82,15 +72,10 @@ public sealed class QdrantEntityRelatedLoreTests(QdrantFixture fixture) : IAsync
         var after = await _client.RetrieveAsync(CollectionName, [pointId], withPayload: false, withVectors: true, cancellationToken: TestContext.Current.CancellationToken);
         before.Should().HaveCount(1);
         after.Single().Vectors.Should().Be(before.Single().Vectors);
-    }
-
-    [Fact]
-    public async Task SetRelatedLoreAsync_groups_points_sharing_a_list_and_counts_every_point()
-    {
         await _store.UpsertAsync([Point("mm14.monster.rl-g1", null), Point("mm14.monster.rl-g2", null),
             Point("mm14.monster.rl-g3", null), Point("mm14.monster.rl-g4", ["mm14.lore.old"])], TestContext.Current.CancellationToken);
 
-        var updated = await _store.SetRelatedLoreAsync(new Dictionary<string, IReadOnlyList<string>>
+        updated = await _store.SetRelatedLoreAsync(new Dictionary<string, IReadOnlyList<string>>
         {
             ["mm14.monster.rl-g1"] = [],
             ["mm14.monster.rl-g2"] = [],

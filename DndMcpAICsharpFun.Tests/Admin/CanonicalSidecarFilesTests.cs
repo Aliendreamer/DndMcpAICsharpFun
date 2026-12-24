@@ -21,12 +21,9 @@ public class CanonicalSidecarFilesTests
             "/books/canonical/mm.declined.json",
         })
             CanonicalSidecarFiles.IsSidecar(path).Should().BeTrue("{0}", path);
+
+        foreach (var path in new[] { "phb14.json", "/books/canonical/mm.json", "system-reference-document.json" })
+            CanonicalSidecarFiles.IsSidecar(path).Should().BeFalse("{0}", path);
     }
 
-    [Theory]
-    [InlineData("phb14.json")]
-    [InlineData("/books/canonical/mm.json")]
-    [InlineData("system-reference-document.json")]
-    public void Canonical_entity_files_are_not_sidecars(string path) =>
-        CanonicalSidecarFiles.IsSidecar(path).Should().BeFalse();
 }

@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Entities;
@@ -51,10 +52,6 @@ public sealed class CanonicalJsonLoaderFeatureUseTests : IDisposable
         return node.ToJsonString();
     }
 
-    private async Task RefusedAsync(string json, string mentions) =>
-        (await FluentActions.Awaiting(() => LoadAsync(json)).Should().ThrowAsync<CanonicalJsonSchemaException>())
-            .Which.Message.Should().Contain(mentions);
-
     [Fact]
     public async Task A_book_file_carries_its_feature_uses()
     {
@@ -68,58 +65,40 @@ public sealed class CanonicalJsonLoaderFeatureUseTests : IDisposable
         use.ShortRest.Should().BeNull();
     }
 
-    [Fact]
-    public async Task A_key_used_twice_is_refused() =>
-        await RefusedAsync(Book(Rage, Rage), "barbarian.rage");
-
-    [Fact]
-    public async Task An_unknown_entity_is_refused() =>
-        await RefusedAsync(Book(With(Rage, u => u["entityId"] = "tb.class.nobody")), "barbarian.rage");
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("barbarian.nothing")]
-    public async Task A_change_without_a_known_key_to_change_is_refused(string? changes) =>
-        await RefusedAsync(Book(Rage, With(Rage, u =>
-        {
-            u["key"] = "barbarian.more-rage";
-            u["kind"] = "Change";
-            u.Remove("count");
-            u["changes"] = changes;
-        })), "barbarian.more-rage");
-
-    [Fact]
-    public async Task A_return_to_an_unknown_key_is_refused() =>
-        await RefusedAsync(Book(With(Rage, u => u["recoversHalfLevelOf"] = "barbarian.nothing")), "barbarian.rage");
-
-    [Fact]
-    public async Task A_counter_without_a_count_is_refused() =>
-        await RefusedAsync(Book(With(Rage, u => u.Remove("count"))), "barbarian.rage");
-
-    [Theory]
-    [InlineData("[]")]
-    [InlineData("""["  "]""")]
-    [InlineData("null")]
-    public async Task An_entry_without_a_sentence_is_refused(string sentences) =>
-        await RefusedAsync(Book(With(Rage, u => u["sentences"] = JsonNode.Parse(sentences))), "barbarian.rage");
-
-    [Fact]
-    public async Task An_unknown_ability_is_refused() =>
-        await RefusedAsync(
-            Book(With(Rage, u => u["count"] = JsonNode.Parse("""{"ability":"luck"}"""))), "barbarian.rage");
-
-    [Fact]
-    public async Task A_column_the_class_table_lacks_is_refused() =>
-        await RefusedAsync(
-            Book(With(Rage, u => u["count"] = JsonNode.Parse("""{"column":"Furies"}"""))), "barbarian.rage");
-
-    [Fact]
-    public async Task A_column_cell_that_is_no_number_is_refused()
+    private static string Change(string? changes) => With(Rage, u =>
     {
-        var file = JsonNode.Parse(Book(Rage))!.AsObject();
-        file["tables"]![0]!["rows"] = JsonNode.Parse("""[{"cells":[{"value":"1"},{"value":"1d4"}]}]""");
+        u["key"] = "barbarian.more-rage";
+        u["kind"] = "Change";
+        u.Remove("count");
+        u["changes"] = changes;
+    });
 
-        await RefusedAsync(file.ToJsonString(), "barbarian.rage");
+    [Fact]
+    public async Task A_broken_entry_is_refused_and_named()
+    {
+        var badCell = JsonNode.Parse(Book(Rage))!.AsObject();
+        badCell["tables"]![0]!["rows"] = JsonNode.Parse("""[{"cells":[{"value":"1"},{"value":"1d4"}]}]""");
+
+        using var _ = new AssertionScope();
+        foreach (var (row, json, mentions) in new (string, string, string)[]
+        {
+            ("key used twice", Book(Rage, Rage), "barbarian.rage"),
+            ("unknown entity", Book(With(Rage, u => u["entityId"] = "tb.class.nobody")), "barbarian.rage"),
+            ("change without a key", Book(Rage, Change(null)), "barbarian.more-rage"),
+            ("change of an unknown key", Book(Rage, Change("barbarian.nothing")), "barbarian.more-rage"),
+            ("return to an unknown key", Book(With(Rage, u => u["recoversHalfLevelOf"] = "barbarian.nothing")), "barbarian.rage"),
+            ("counter without a count", Book(With(Rage, u => u.Remove("count"))), "barbarian.rage"),
+            ("no sentences", Book(With(Rage, u => u["sentences"] = JsonNode.Parse("[]"))), "barbarian.rage"),
+            ("blank sentence", Book(With(Rage, u => u["sentences"] = JsonNode.Parse("""["  "]"""))), "barbarian.rage"),
+            ("null sentences", Book(With(Rage, u => u["sentences"] = JsonNode.Parse("null"))), "barbarian.rage"),
+            ("unknown ability", Book(With(Rage, u => u["count"] = JsonNode.Parse("""{"ability":"luck"}"""))), "barbarian.rage"),
+            ("column the table lacks", Book(With(Rage, u => u["count"] = JsonNode.Parse("""{"column":"Furies"}"""))), "barbarian.rage"),
+            ("column cell that is no number", badCell.ToJsonString(), "barbarian.rage"),
+        })
+        {
+            var refused = await FluentActions.Awaiting(() => LoadAsync(json)).Should().ThrowAsync<CanonicalJsonSchemaException>(row);
+            refused.Which.Message.Should().Contain(mentions, "{0}", row);
+        }
     }
 
     [Fact]

@@ -51,8 +51,40 @@ public sealed class ViewAsRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         return row.Id;
     }
 
+    private async Task EachOnItsOwnAsync(params Func<Task>[] parts)
+    {
+        foreach (var part in parts)
+        {
+            await InitializeAsync();
+            await part();
+        }
+    }
+
     [Fact]
-    public async Task An_admin_starts_and_lists_a_view()
+    public Task Only_an_admin_reads_view_records_and_nobody_writes_one_for_another_or_changes_one() => EachOnItsOwnAsync(
+        A_player_cannot_read_view_records,
+        The_target_cannot_read_their_own_view_records,
+        An_admin_cannot_insert_a_record_for_another_admin,
+        A_player_cannot_insert_a_view_record,
+        A_direct_update_outside_system_mode_changes_nothing);
+
+    [Fact]
+    public Task A_view_is_listed_ends_once_and_expires_at_the_limit() => EachOnItsOwnAsync(
+        An_admin_starts_and_lists_a_view,
+        End_is_idempotent_and_works_from_a_read_only_session,
+        // advances the clock, so it runs last
+        An_open_view_past_the_limit_reads_as_time_limit);
+
+    [Fact]
+    public Task The_viewed_user_alone_gets_a_notice_of_a_finished_view_until_they_dismiss_that_date() => EachOnItsOwnAsync(
+        The_target_gets_the_latest_date_until_dismissed,
+        Dismissing_covers_only_the_date_shown,
+        An_open_view_past_the_limit_gives_a_notice,
+        The_notice_never_returns_the_admin,
+        An_open_view_inside_the_limit_gives_no_notice,
+        Another_user_gets_no_notice);
+
+    private async Task An_admin_starts_and_lists_a_view()
     {
         using var scope = pg.Session.RunAsUser(AdminId, isAdmin: true);
 
@@ -63,8 +95,7 @@ public sealed class ViewAsRepositoryTests(PostgresFixture pg) : IAsyncLifetime
             new ViewAsListItem(id, "alice", "bob", _clock.GetUtcNow(), null, null));
     }
 
-    [Fact]
-    public async Task A_player_cannot_read_view_records()
+    private async Task A_player_cannot_read_view_records()
     {
         await SeedAsync(PlayerId, TimeSpan.FromMinutes(1), ViewEndReason.Exit);
         using var scope = pg.Session.RunAsUser(OtherId);
@@ -72,8 +103,7 @@ public sealed class ViewAsRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         (await _repo.RecentAsync(20, Ct)).Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task The_target_cannot_read_their_own_view_records()
+    private async Task The_target_cannot_read_their_own_view_records()
     {
         await SeedAsync(PlayerId, TimeSpan.FromMinutes(1), ViewEndReason.Exit);
         using var scope = pg.Session.RunAsUser(PlayerId);
@@ -83,8 +113,7 @@ public sealed class ViewAsRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         (await _repo.RecentAsync(20, Ct)).Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task An_admin_cannot_insert_a_record_for_another_admin()
+    private async Task An_admin_cannot_insert_a_record_for_another_admin()
     {
         using var scope = pg.Session.RunAsUser(AdminId, isAdmin: true);
 
@@ -95,8 +124,7 @@ public sealed class ViewAsRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         (await db.ViewAsSessions.CountAsync(Ct)).Should().Be(0);
     }
 
-    [Fact]
-    public async Task A_direct_update_outside_system_mode_changes_nothing()
+    private async Task A_direct_update_outside_system_mode_changes_nothing()
     {
         var id = await SeedAsync(PlayerId, TimeSpan.FromMinutes(1));
 
@@ -113,8 +141,7 @@ public sealed class ViewAsRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         (await owner.ViewAsSessions.SingleAsync(Ct)).EndReason.Should().BeNull();
     }
 
-    [Fact]
-    public async Task A_player_cannot_insert_a_view_record()
+    private async Task A_player_cannot_insert_a_view_record()
     {
         using var scope = pg.Session.RunAsUser(OtherId);
 
@@ -125,8 +152,7 @@ public sealed class ViewAsRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         (await db.ViewAsSessions.CountAsync(Ct)).Should().Be(0);
     }
 
-    [Fact]
-    public async Task An_open_view_past_the_limit_reads_as_time_limit()
+    private async Task An_open_view_past_the_limit_reads_as_time_limit()
     {
         using var scope = pg.Session.RunAsUser(AdminId, isAdmin: true);
         await _repo.StartAsync(AdminId, PlayerId, Ct);
@@ -139,8 +165,7 @@ public sealed class ViewAsRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         item.Reason.Should().Be(ViewEndReason.TimeLimit);
     }
 
-    [Fact]
-    public async Task End_is_idempotent_and_works_from_a_read_only_session()
+    private async Task End_is_idempotent_and_works_from_a_read_only_session()
     {
         long id;
         using (pg.Session.RunAsUser(AdminId, isAdmin: true))
@@ -159,8 +184,7 @@ public sealed class ViewAsRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         row.EndedAt.Should().Be(new DateTimeOffset(2026, 12, 19, 10, 0, 0, TimeSpan.Zero));
     }
 
-    [Fact]
-    public async Task The_target_gets_the_latest_date_until_dismissed()
+    private async Task The_target_gets_the_latest_date_until_dismissed()
     {
         await SeedAsync(PlayerId, TimeSpan.FromDays(3), ViewEndReason.Exit);
         await SeedAsync(PlayerId, TimeSpan.FromDays(1), ViewEndReason.TimeLimit);
@@ -175,8 +199,7 @@ public sealed class ViewAsRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         (await _repo.PendingNoticeAsync(Ct)).Should().BeNull();
     }
 
-    [Fact]
-    public async Task Dismissing_covers_only_the_date_shown()
+    private async Task Dismissing_covers_only_the_date_shown()
     {
         await SeedAsync(PlayerId, TimeSpan.FromDays(3), ViewEndReason.Exit);
         using var scope = pg.Session.RunAsUser(PlayerId);
@@ -189,8 +212,7 @@ public sealed class ViewAsRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         (await _repo.PendingNoticeAsync(Ct)).Should().BeCloseTo(DateTimeOffset.UtcNow - TimeSpan.FromDays(1), TimeSpan.FromMinutes(1));
     }
 
-    [Fact]
-    public async Task An_open_view_past_the_limit_gives_a_notice()
+    private async Task An_open_view_past_the_limit_gives_a_notice()
     {
         await SeedAsync(PlayerId, TimeSpan.FromMinutes(45));
         using var scope = pg.Session.RunAsUser(PlayerId);
@@ -198,8 +220,7 @@ public sealed class ViewAsRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         (await _repo.PendingNoticeAsync(Ct)).Should().NotBeNull();
     }
 
-    [Fact]
-    public async Task The_notice_never_returns_the_admin()
+    private async Task The_notice_never_returns_the_admin()
     {
         await SeedAsync(PlayerId, TimeSpan.FromDays(1), ViewEndReason.Exit);
         using var scope = pg.Session.RunAsUser(PlayerId);
@@ -212,8 +233,7 @@ public sealed class ViewAsRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         (await _repo.RecentAsync(20, Ct)).Should().BeEmpty("a target cannot read the record itself");
     }
 
-    [Fact]
-    public async Task An_open_view_inside_the_limit_gives_no_notice()
+    private async Task An_open_view_inside_the_limit_gives_no_notice()
     {
         await SeedAsync(PlayerId, TimeSpan.FromMinutes(5));
         using var scope = pg.Session.RunAsUser(PlayerId);
@@ -224,8 +244,7 @@ public sealed class ViewAsRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         (await db.ViewAsSessions.SingleAsync(Ct)).NoticeDismissedAt.Should().BeNull("a running view is not dismissed early");
     }
 
-    [Fact]
-    public async Task Another_user_gets_no_notice()
+    private async Task Another_user_gets_no_notice()
     {
         await SeedAsync(PlayerId, TimeSpan.FromDays(1), ViewEndReason.Exit);
         using var scope = pg.Session.RunAsUser(OtherId);

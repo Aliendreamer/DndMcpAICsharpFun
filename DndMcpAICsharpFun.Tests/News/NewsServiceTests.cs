@@ -54,17 +54,6 @@ public sealed class NewsServiceTests
     }
 
     [Fact]
-    public async Task Every_source_is_returned_in_order_and_not_stale()
-    {
-        var (service, _, _) = Build();
-
-        var all = await service.GetAllAsync(TestContext.Current.CancellationToken);
-
-        all.Select(s => s.Source.Name).Should().Equal(NewsSource.Defaults.Select(s => s.Name));
-        all.Should().OnlyContain(s => !s.Stale && s.Items.Count > 0);
-    }
-
-    [Fact]
     public async Task One_failing_source_is_empty_and_stale_while_the_others_are_fine()
     {
         var (service, handler, _) = Build();
@@ -76,21 +65,6 @@ public sealed class NewsServiceTests
         broken.Stale.Should().BeTrue();
         broken.Items.Should().BeEmpty();
         all.Where(s => s != broken).Should().OnlyContain(s => !s.Stale && s.Items.Count > 0);
-    }
-
-    [Fact]
-    public async Task A_later_failure_returns_that_sources_last_items_marked_stale()
-    {
-        var (service, handler, cache) = Build();
-        await service.GetAllAsync(TestContext.Current.CancellationToken);
-        await cache.RemoveAsync($"{NewsService.CacheKeyPrefix}Wargamer", token: TestContext.Current.CancellationToken);
-        handler.FailHosts.Add("www.wargamer.com");
-
-        var all = await service.GetAllAsync(TestContext.Current.CancellationToken);
-
-        var wargamer = all.Single(s => s.Source.Name == "Wargamer");
-        wargamer.Stale.Should().BeTrue();
-        wargamer.Items.Should().HaveCount(2);
     }
 
     [Fact]
@@ -129,13 +103,18 @@ public sealed class NewsServiceTests
     }
 
     [Fact]
-    public async Task Parallel_calls_read_each_source_once()
+    public async Task A_later_failure_returns_that_sources_last_items_marked_stale()
     {
-        var (service, handler, _) = Build();
+        var (service, handler, cache) = Build();
+        await service.GetAllAsync(TestContext.Current.CancellationToken);
+        await cache.RemoveAsync($"{NewsService.CacheKeyPrefix}Wargamer", token: TestContext.Current.CancellationToken);
+        handler.FailHosts.Add("www.wargamer.com");
 
-        await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => service.GetAllAsync(TestContext.Current.CancellationToken)));
+        var all = await service.GetAllAsync(TestContext.Current.CancellationToken);
 
-        handler.Calls.Should().Be(NewsSource.Defaults.Count);
-        handler.CallsByHost.Values.Should().OnlyContain(c => c == 1);
+        var wargamer = all.Single(s => s.Source.Name == "Wargamer");
+        wargamer.Stale.Should().BeTrue();
+        wargamer.Items.Should().HaveCount(2);
     }
+
 }

@@ -124,18 +124,6 @@ public sealed class BastionEngineTests
     }
 
     [Fact]
-    public void Hero_now_level_5_with_four_picks_flags_two()
-    {
-        var layout = Layout([
-            new SpecialPick("Armory", 1, FacilitySpace.Roomy), new SpecialPick("Pub", 1, FacilitySpace.Roomy),
-            new SpecialPick("Gym", 1, FacilitySpace.Roomy), new SpecialPick("Laboratory", 1, FacilitySpace.Roomy)]);
-        var plan = PlanFor(layout, new ContributorFacts(1, "Hero", 5, new HashSet<FocusKind> { FocusKind.Arcane }, true, true));
-        plan.Picks.Count(p => p.Unqualified).Should().Be(2);
-        plan.Picks.Where(p => p.Unqualified).Select(p => p.Facility).Should().BeEquivalentTo(["Gym", "Laboratory"]);
-        plan.Slots.Single().Used.Should().Be(2, "only qualifying picks use a slot");
-    }
-
-    [Fact]
     public void Flagged_picks_do_not_use_slots_so_a_free_slot_still_allows_adding()
     {
         // Level 9: 4 slots. Two qualifying picks, two flagged ones (no Fighting Style, no Expertise).

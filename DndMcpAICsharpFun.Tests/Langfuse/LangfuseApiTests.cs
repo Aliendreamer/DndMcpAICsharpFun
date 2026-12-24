@@ -35,7 +35,16 @@ public class LangfuseApiTests
         new(sdk, new HttpClient(handler) { BaseAddress = new Uri("http://langfuse") });
 
     [Fact]
-    public async Task DeleteTracesOlderThan_pages_by_cursor_and_deletes_distinct_ids_once()
+    public async Task Scores_dataset_lookups_and_old_trace_deletion_go_through_the_api_as_expected()
+    {
+        await DeleteTracesOlderThan_pages_by_cursor_and_deletes_distinct_ids_once();
+        await DeleteTracesOlderThan_with_no_observations_deletes_nothing();
+        await Score_goes_through_the_sdk_as_numeric_and_categorical();
+        await Score_with_observation_id_puts_it_in_the_request();
+        await GetDatasetId_returns_the_sdk_dataset_id_and_null_on_404();
+    }
+
+    private static async Task DeleteTracesOlderThan_pages_by_cursor_and_deletes_distinct_ids_once()
     {
         var handler = new FakeHandler(
             """{"data":[{"id":"o1","traceId":"t1"},{"id":"o2","traceId":"t1"},{"id":"o3","traceId":"t2"}],"meta":{"cursor":"c2"}}""",
@@ -52,8 +61,7 @@ public class LangfuseApiTests
         handler.Calls[1].Path.Should().Contain("cursor=c2");
     }
 
-    [Fact]
-    public async Task DeleteTracesOlderThan_with_no_observations_deletes_nothing()
+    private static async Task DeleteTracesOlderThan_with_no_observations_deletes_nothing()
     {
         var handler = new FakeHandler("""{"data":[],"meta":{}}""");
         var sdk = Substitute.For<ILangfuseClient>();
@@ -64,8 +72,7 @@ public class LangfuseApiTests
         await sdk.DidNotReceive().DeleteTraceManyAsync(Arg.Any<DeleteTraceManyRequest>(), Arg.Any<CancellationToken>());
     }
 
-    [Fact]
-    public async Task Score_goes_through_the_sdk_as_numeric_and_categorical()
+    private static async Task Score_goes_through_the_sdk_as_numeric_and_categorical()
     {
         var sdk = Substitute.For<ILangfuseClient>();
         var api = Api(new FakeHandler(), sdk);
@@ -77,8 +84,7 @@ public class LangfuseApiTests
         await sdk.Received(1).CreateScoreAsync(Arg.Is<ScoreCreateRequest>(r => r.DataType == ScoreDataType.Categorical && (string)r.Value == "ok"), Arg.Any<CancellationToken>());
     }
 
-    [Fact]
-    public async Task Score_with_observation_id_puts_it_in_the_request()
+    private static async Task Score_with_observation_id_puts_it_in_the_request()
     {
         var sdk = Substitute.For<ILangfuseClient>();
         var api = Api(new FakeHandler(), sdk);
@@ -91,8 +97,7 @@ public class LangfuseApiTests
         await sdk.Received(1).CreateScoreAsync(Arg.Is<ScoreCreateRequest>(r => r.Name == "other" && r.ObservationId == null), Arg.Any<CancellationToken>());
     }
 
-    [Fact]
-    public async Task GetDatasetId_returns_the_sdk_dataset_id_and_null_on_404()
+    private static async Task GetDatasetId_returns_the_sdk_dataset_id_and_null_on_404()
     {
         var sdk = Substitute.For<ILangfuseClient>();
         sdk.GetDatasetAsync("known", Arg.Any<CancellationToken>()).Returns(new DatasetModel { Id = "d-1", Name = "known" });

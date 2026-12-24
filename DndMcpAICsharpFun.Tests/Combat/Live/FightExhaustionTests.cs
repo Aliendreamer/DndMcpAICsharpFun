@@ -73,12 +73,13 @@ public sealed class FightExhaustionTests(PostgresFixture pg) : IAsyncLifetime
         }
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A_hero_at_level_4_joins_with_half_the_maximum(bool encounter)
+    [Fact]
+    public async Task A_hero_at_level_4_joins_with_half_the_maximum()
     {
-        var campaign = await CampaignAsync();
+        // Both ways in: Add party and starting an encounter.
+        foreach (var encounter in new[] { false, true })
+        {
+            var campaign = await CampaignAsync();
         var prepared = await pg.EncounterAsync(campaign, "Ambush");
         await using var fight = await StartAsync(campaign);
         var hero = await HeroAsync(fight, exhaustion: 4);
@@ -97,6 +98,21 @@ public sealed class FightExhaustionTests(PostgresFixture pg) : IAsyncLifetime
         var mira = await FighterAsync(fight, hero);
         (mira.CurrentHp, mira.MaxHp).Should().Be((22, 22));
         (await pg.HeroStateAsync(hero)).CurrentHp.Should().Be(44, "joining rewrites nothing of the hero");
+        }
+
+        // A 2024 hero keeps the maximum.
+        var modern = await CampaignAsync();
+        await using (var db = pg.NewContext())
+        {
+            await db.Campaigns.Where(c => c.Id == modern)
+                .ExecuteUpdateAsync(s => s.SetProperty(c => c.Edition, DndVersion.Edition2024), Ct);
+        }
+
+        await using var table = await StartAsync(modern);
+        var other = await HeroAsync(table, exhaustion: 4);
+        await JoinAsync(table);
+
+        (await FighterAsync(table, other)).MaxHp.Should().Be(44);
     }
 
     [Fact]
@@ -126,6 +142,12 @@ public sealed class FightExhaustionTests(PostgresFixture pg) : IAsyncLifetime
 
         var back = await FighterAsync(again, hero);
         (back.CurrentHp, back.MaxHp).Should().Be((22, 44));
+
+        // A fighter that missed the new maximum gets it from the same level again.
+        await StepAsync(again, hero, new HeroStep.SetExhaustion(4), new Follows());
+        (await FighterAsync(again, hero)).MaxHp.Should().Be(44);
+        await StepAsync(again, hero, new HeroStep.SetExhaustion(4));
+        (await FighterAsync(again, hero)).MaxHp.Should().Be(22);
     }
 
     [Fact]
@@ -149,15 +171,24 @@ public sealed class FightExhaustionTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_maximum_the_DM_typed_stays()
+    public async Task A_maximum_the_DM_typed_stays_and_the_page_is_told_whether_it_is_halved()
     {
         var campaign = await CampaignAsync();
         await using var fight = await StartAsync(campaign);
-        var hero = await HeroAsync(fight, exhaustion: 1);
+        var hero = await HeroAsync(fight, exhaustion: 4);
         await JoinAsync(fight);
-        var mira = await FighterAsync(fight, hero);
-        await fight.DoAsync(FightHarness.Dm, new SetMaxHp(mira.Id, 60));
+        using (fight.AsUser(PlayerId))
+        {
+            (await fight.Service.HeroHpAsync(campaign, PlayerId))[hero].MaxHalved.Should().BeTrue();
 
+            var mira = await FighterAsync(fight, hero);
+            await fight.DoAsync(FightHarness.Dm, new SetMaxHp(mira.Id, 22));
+
+            (await fight.Service.HeroHpAsync(campaign, PlayerId))[hero].MaxHalved.Should().BeFalse("the DM typed it");
+            await fight.DoAsync(FightHarness.Dm, new SetMaxHp(mira.Id, 60));
+        }
+
+        await StepAsync(fight, hero, new HeroStep.SetExhaustion(0));
         await StepAsync(fight, hero, new HeroStep.RaiseExhaustion());
         await StepAsync(fight, hero, new HeroStep.SetExhaustion(4));
 
@@ -207,48 +238,27 @@ public sealed class FightExhaustionTests(PostgresFixture pg) : IAsyncLifetime
         (mira.CurrentHp, mira.MaxHp).Should().Be((22, 22));
     }
 
-    [Fact]
-    public async Task The_heros_page_is_told_whether_the_fighters_maximum_is_halved()
-    {
-        var campaign = await CampaignAsync();
-        await using var fight = await StartAsync(campaign);
-        var hero = await HeroAsync(fight, exhaustion: 4);
-        await JoinAsync(fight);
-        using var user = fight.AsUser(PlayerId);
-
-        (await fight.Service.HeroHpAsync(campaign, PlayerId))[hero].MaxHalved.Should().BeTrue();
-
-        var mira = await FighterAsync(fight, hero);
-        await fight.DoAsync(FightHarness.Dm, new SetMaxHp(mira.Id, 22));
-
-        (await fight.Service.HeroHpAsync(campaign, PlayerId))[hero].MaxHalved.Should().BeFalse("the DM typed it");
-    }
-
-    [Fact]
-    public async Task A_2024_hero_keeps_the_maximum()
-    {
-        var campaign = await CampaignAsync();
-        await using (var db = pg.NewContext())
-        {
-            await db.Campaigns.Where(c => c.Id == campaign)
-                .ExecuteUpdateAsync(s => s.SetProperty(c => c.Edition, DndVersion.Edition2024), Ct);
-        }
-
-        await using var fight = await StartAsync(campaign);
-        var hero = await HeroAsync(fight, exhaustion: 4);
-        await JoinAsync(fight);
-
-        (await FighterAsync(fight, hero)).MaxHp.Should().Be(44);
-    }
-
     // Two people change one hero's exhaustion at once: the fight is told after each commit, in whatever order that arrives.
     [Fact]
-    public async Task A_maximum_saved_earlier_does_not_replace_a_later_one()
+    public async Task Following_ignores_an_older_maximum_and_a_hero_outside_the_fight()
     {
         var campaign = await CampaignAsync();
         await using var fight = await StartAsync(campaign);
         var hero = await HeroAsync(fight);
-        await JoinAsync(fight);
+
+        await fight.HeroMax.FollowAsync(campaign, hero, new HeroMaxChange(true, DateTime.UtcNow));
+        (await fight.GetAsync()).Refusal.Should().Be(FightRefusal.NoFight);
+
+        await fight.StartFightAsync();
+        await fight.AddFighterAsync("Goblin", 7);
+        fight.Announcer.Clear();
+        await fight.HeroMax.FollowAsync(campaign, hero, new HeroMaxChange(true, DateTime.UtcNow));
+
+        (await fight.FightAsync()).Fighters.Should().ContainSingle().Which.MaxHp.Should().Be(7);
+        fight.Announcer.Items.Should().BeEmpty();
+
+        using (fight.AsUser(OwnerId))
+            (await fight.Service.AddPartyAsync(campaign, OwnerId)).Should().Be(FightRefusal.None);
         var saved = DateTime.UtcNow;
 
         // Saved: halved, then no longer. The second arrives first.
@@ -262,10 +272,10 @@ public sealed class FightExhaustionTests(PostgresFixture pg) : IAsyncLifetime
 
     // Only the DM sets a fighter's maximum: a sheet the player edits during the fight stays out of it.
     // Twice the maximum is the hard case: half of it is what the fighter has.
-    [Theory]
-    [InlineData(88)]
-    public async Task A_maximum_typed_on_the_sheet_during_the_fight_does_not_come_in_with_exhaustion(int typed)
+    [Fact]
+    public async Task A_maximum_typed_on_the_sheet_during_the_fight_does_not_come_in_with_exhaustion()
     {
+        const int typed = 88;
         var campaign = await CampaignAsync();
         await using var fight = await StartAsync(campaign);
         var hero = await HeroAsync(fight);
@@ -282,25 +292,6 @@ public sealed class FightExhaustionTests(PostgresFixture pg) : IAsyncLifetime
         await StepAsync(fight, hero, new HeroStep.SetExhaustion(0));
 
         (await FighterAsync(fight, hero)).MaxHp.Should().Be(44);
-    }
-
-    [Fact]
-    public async Task Following_does_nothing_without_a_fight_or_for_a_hero_outside_it()
-    {
-        var campaign = await CampaignAsync();
-        await using var fight = await StartAsync(campaign);
-        var hero = await HeroAsync(fight);
-
-        await fight.HeroMax.FollowAsync(campaign, hero, new HeroMaxChange(true, DateTime.UtcNow));
-        (await fight.GetAsync()).Refusal.Should().Be(FightRefusal.NoFight);
-
-        await fight.StartFightAsync();
-        await fight.AddFighterAsync("Goblin", 7);
-        fight.Announcer.Clear();
-        await fight.HeroMax.FollowAsync(campaign, hero, new HeroMaxChange(true, DateTime.UtcNow));
-
-        (await fight.FightAsync()).Fighters.Should().ContainSingle().Which.MaxHp.Should().Be(7);
-        fight.Announcer.Items.Should().BeEmpty();
     }
 
     [Fact]

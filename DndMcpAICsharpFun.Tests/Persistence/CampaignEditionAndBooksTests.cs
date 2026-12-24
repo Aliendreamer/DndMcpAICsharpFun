@@ -18,18 +18,6 @@ public sealed class CampaignEditionAndBooksTests(PostgresFixture pg) : IAsyncLif
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
-    public async Task New_2014_campaign_defaults_to_the_2014_core_only()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var id = await _repo.CreateAsync(1, "Classic", "d");
-        var c = (await _repo.GetByIdAsync(id, 1))!;
-
-        c.Edition.Should().Be(DndVersion.Edition2014);
-        c.AllowedBookKeys.Should().BeEquivalentTo(["PHB", "DMG", "MM"],
-            "supplements are opt-in for a new table");
-    }
-
-    [Fact]
     public async Task New_2024_campaign_defaults_to_the_revised_core_only()
     {
         using var _ = pg.Session.RunAsUser(1);
@@ -96,35 +84,6 @@ public sealed class CampaignEditionAndBooksTests(PostgresFixture pg) : IAsyncLif
         full!.AllowedBookKeys.Should().BeEmpty();
     }
 
-    // A syntactically valid JSON array that contains a null element (e.g. '["PHB",null]') must not
-    // reach CampaignScopeResolver.Resolve's HashSet<string>().Contains(null) or the value comparer's
-    // hash — both would throw. The null is filtered rather than the whole row being treated as
-    // malformed.
-    [Fact]
-    public async Task A_null_element_in_AllowedBookKeys_JSON_is_filtered_not_thrown()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        const string name = "Null-element row";
-        await using (var db = pg.NewContext())
-        {
-            await db.Database.ExecuteSqlAsync($"""
-                INSERT INTO "Campaigns" ("UserId", "Name", "Description", "CreatedAt", "Edition", "AllowedBookKeys")
-                VALUES (1, {name}, 'd', now(), 0, '["PHB",null]')
-                """, TestContext.Current.CancellationToken);
-            await db.Database.ExecuteSqlAsync($"""
-                INSERT INTO "CampaignMembers" ("CampaignId", "UserId", "Role", "Status", "InvitedAt", "RespondedAt")
-                SELECT "Id", 1, 'Owner', 'Accepted', now(), now() FROM "Campaigns" WHERE "Name" = {name}
-                """, TestContext.Current.CancellationToken);
-        }
-
-        var campaign = (await _repo.GetMineAsync(1)).Single(c => c.Name == name);
-        var full = await _repo.GetByIdAsync(campaign.Id, 1);
-        full!.AllowedBookKeys.Should().BeEquivalentTo(["PHB"]);
-
-        var scope = CampaignScopeResolver.Resolve(full);
-        scope.LoreScope.Should().BeEquivalentTo(["PHB"]);
-    }
-
     [Fact]
     public async Task SetBooksAsync_updates_owned_campaign_and_ignores_foreign()
     {
@@ -138,5 +97,16 @@ public sealed class CampaignEditionAndBooksTests(PostgresFixture pg) : IAsyncLif
 
         await _repo.SetBooksAsync(id, userId: 2, DndVersion.Edition2014, ["PHB"]); // foreign — no-op
         (await _repo.GetByIdAsync(id, 1))!.AllowedBookKeys.Should().BeEquivalentTo(["XPHB", "ERLW"]);
+    }
+    [Fact]
+    public async Task New_2014_campaign_defaults_to_the_2014_core_only()
+    {
+        using var _ = pg.Session.RunAsUser(1);
+        var id = await _repo.CreateAsync(1, "Classic", "d");
+        var c = (await _repo.GetByIdAsync(id, 1))!;
+
+        c.Edition.Should().Be(DndVersion.Edition2014);
+        c.AllowedBookKeys.Should().BeEquivalentTo(["PHB", "DMG", "MM"],
+            "supplements are opt-in for a new table");
     }
 }

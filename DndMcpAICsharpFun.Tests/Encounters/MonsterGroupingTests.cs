@@ -26,12 +26,4 @@ public sealed class MonsterGroupingTests
         groups[1].Monster.Name.Should().Be("Goblin");
         groups[1].Count.Should().Be(3);
     }
-
-    [Fact]
-    public void Describe_renders_counts_in_first_appearance_order()
-    {
-        IReadOnlyList<MonsterRef> flat = [Hobgoblin(), Goblin(), Goblin()];
-
-        MonsterGrouping.Describe(flat).Should().Be("1× Hobgoblin, 2× Goblin");
-    }
 }

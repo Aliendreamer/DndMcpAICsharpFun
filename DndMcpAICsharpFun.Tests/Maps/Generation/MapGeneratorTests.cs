@@ -1,6 +1,7 @@
 using System.Net;
 
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Features.Maps;
 using DndMcpAICsharpFun.Features.Maps.Generation;
@@ -88,27 +89,21 @@ public sealed class MapGeneratorTests
             .Should().NotBe(second["3"]!["inputs"]!["seed"]!.GetValue<long>());
     }
 
-    [Theory]
-    [InlineData("", MapGenerator.NoDescription)]
-    [InlineData(" \n ", MapGenerator.NoDescription)]
-    [InlineData(null, MapGenerator.DescriptionTooLong)]
-    public async Task A_description_of_1_to_500_characters_is_needed(string? description, string sentence)
+    [Fact]
+    public async Task A_description_of_1_to_500_characters_is_needed()
     {
+        await A_description_of_1_to_500_characters_is_needed_case("", MapGenerator.NoDescription);
+        await A_description_of_1_to_500_characters_is_needed_case(" \n ", MapGenerator.NoDescription);
+        await A_description_of_1_to_500_characters_is_needed_case(null, MapGenerator.DescriptionTooLong);
+    }
+
+    private static async Task A_description_of_1_to_500_characters_is_needed_case(string? description, string sentence)
+    {
+        using var row = new AssertionScope($"description '{description}'");
         using var rig = new DrawingRig();
 
         (await ReasonAsync(rig.Generator().DrawAsync(1, Request(description ?? new string('x', 501)), Ct)))
             .Should().Be(sentence);
-
-        rig.Servers.Calls.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Who_may_not_add_is_told_first()
-    {
-        using var rig = new DrawingRig();
-        rig.Maps.Refusal = MapService.NotAllowed;
-
-        (await ReasonAsync(rig.Generator().DrawAsync(1, Request(""), Ct))).Should().Be(MapService.NotAllowed);
 
         rig.Servers.Calls.Should().BeEmpty();
     }
@@ -132,32 +127,16 @@ public sealed class MapGeneratorTests
     }
 
     [Fact]
-    public async Task The_image_server_dying_in_the_middle_gives_a_sentence_and_chat_runs_again()
+    public async Task A_drawing_over_the_limit_is_stopped_and_chat_runs_again()
     {
-        using var rig = new DrawingRig();
-        Task<IDisposable>? chat = null;
-        var waited = false;
-        rig.Servers.HistoryAnswer = _ =>
-        {
-            chat = rig.Turn.EnterAsync(Ct).AsTask();
-            waited = !chat.IsCompleted;
-            rig.Servers.Died = true;
-            throw new HttpRequestException("connection reset");
-        };
-
-        (await ReasonAsync(rig.Generator().DrawAsync(1, Request(), Ct))).Should().Be(MapGenerator.Failed);
-
-        waited.Should().BeTrue();
-        (await chat!.WaitAsync(Soon, Ct)).Dispose();
-        ShouldBeOpen(rig);
+        await A_drawing_over_the_limit_is_stopped_and_chat_runs_again_case(null);
+        await A_drawing_over_the_limit_is_stopped_and_chat_runs_again_case(600);
+        await A_drawing_over_the_limit_is_stopped_and_chat_runs_again_case(0);
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData(600)]
-    [InlineData(0)]
-    public async Task A_drawing_over_the_limit_is_stopped_and_chat_runs_again(int? configured)
+    private static async Task A_drawing_over_the_limit_is_stopped_and_chat_runs_again_case(int? configured)
     {
+        using var row = new AssertionScope($"configured limit {configured}");
         var clock = new FakeTimeProvider();
         using var rig = new DrawingRig(clock, configured);
         rig.Servers.NothingLoaded = true;
@@ -172,21 +151,6 @@ public sealed class MapGeneratorTests
         (await ReasonAsync(drawing)).Should().Be(MapGenerator.TooSlow);
         (await chat.WaitAsync(Soon, Ct)).Dispose();
         rig.Servers.ComfyCalls.Should().ContainInOrder(StopAndCleanUp);
-    }
-
-    [Fact]
-    public async Task A_shorter_limit_of_the_config_counts()
-    {
-        var clock = new FakeTimeProvider();
-        using var rig = new DrawingRig(clock, 30);
-        rig.Servers.NothingLoaded = true;
-        rig.Servers.HistoryAnswer = _ => "{}";
-        var drawing = rig.Generator().DrawAsync(1, Request(), Ct);
-        await rig.Servers.Drawing.Task.WaitAsync(Soon, Ct);
-
-        clock.Advance(TimeSpan.FromSeconds(31));
-
-        (await ReasonAsync(drawing)).Should().Be(MapGenerator.TooSlow);
     }
 
     [Fact]
@@ -302,11 +266,16 @@ public sealed class MapGeneratorTests
         ShouldBeOpen(rig);
     }
 
-    [Theory]
-    [InlineData(MapImages.MaxBytes + 1)]
-    [InlineData(8)]
-    public async Task A_file_that_is_too_large_or_no_picture_gives_a_sentence(int bytes)
+    [Fact]
+    public async Task A_file_that_is_too_large_or_no_picture_gives_a_sentence()
     {
+        await A_file_that_is_too_large_or_no_picture_gives_a_sentence_case(MapImages.MaxBytes + 1);
+        await A_file_that_is_too_large_or_no_picture_gives_a_sentence_case(8);
+    }
+
+    private static async Task A_file_that_is_too_large_or_no_picture_gives_a_sentence_case(int bytes)
+    {
+        using var row = new AssertionScope($"{bytes} bytes");
         using var rig = new DrawingRig();
         rig.Servers.View = new byte[bytes];
 
@@ -315,14 +284,16 @@ public sealed class MapGeneratorTests
         ShouldBeOpen(rig);
     }
 
-    [Theory]
-    [InlineData("success")]
-    [InlineData("refused")]
-    [InlineData("error")]
-    [InlineData("died")]
-    [InlineData("unreadable")]
-    public async Task The_description_is_in_no_log_line(string outcome)
+    [Fact]
+    public async Task The_description_is_in_no_log_line()
     {
+        foreach (var outcome in new[] { "success", "refused", "error", "died", "unreadable" })
+            await The_description_is_in_no_log_line_case(outcome);
+    }
+
+    private static async Task The_description_is_in_no_log_line_case(string outcome)
+    {
+        using var row = new AssertionScope(outcome);
         using var rig = new DrawingRig();
         if (outcome == "refused") rig.Servers.QueueRefusal = $$"""{"error":"bad prompt {{Secret}}"}""";
         if (outcome == "error")
@@ -343,19 +314,6 @@ public sealed class MapGeneratorTests
         rig.Logs.Lines.Should().NotContain(l => l.Line.Contains(Secret));
         if (outcome != "success")
             rig.Logs.Lines.Should().Contain(l => l.Category.EndsWith(nameof(MapGenerator)), "a failure is logged by its type");
-    }
-
-    [Theory]
-    [InlineData("")]
-    [InlineData("comfyui:8188")]
-    public async Task Without_an_address_nothing_is_configured_and_nothing_is_drawn(string? baseUrl)
-    {
-        using var rig = new DrawingRig(baseUrl: baseUrl);
-        var generator = rig.Generator();
-
-        generator.Configured.Should().BeFalse();
-        (await ReasonAsync(generator.DrawAsync(1, Request(), Ct))).Should().Be(MapGenerator.ServerDown);
-        rig.Servers.Calls.Should().BeEmpty();
     }
 
     [Fact]

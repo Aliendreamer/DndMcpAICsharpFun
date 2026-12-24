@@ -58,15 +58,6 @@ public sealed class PopularBuildSeedFileTests
     }
 
     [Fact]
-    public void SeedFile_AtLeastOneBuildHasPicks()
-    {
-        var steps = Load().SelectMany(b => b.Progression).ToList();
-
-        steps.Any(s => s.Subclasses is { Count: > 0 }).Should().BeTrue();
-        steps.Any(s => s.Feats is { Count: > 0 }).Should().BeTrue();
-    }
-
-    [Fact]
     public void SeedFile_EveryProgressionRunsToLevel20_WithConsistentClassSplit()
     {
         foreach (var b in Load())

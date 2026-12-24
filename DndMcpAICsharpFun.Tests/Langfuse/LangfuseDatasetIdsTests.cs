@@ -19,7 +19,16 @@ public class LangfuseDatasetIdsTests
     }
 
     [Fact]
-    public async Task Resolve_returns_the_api_id_and_caches_it()
+    public async Task A_dataset_id_is_cached_and_a_dead_or_hung_server_gives_the_name_instead()
+    {
+        await Resolve_returns_the_api_id_and_caches_it();
+        await Resolve_returns_the_name_when_the_api_throws();
+        await Resolve_gives_up_on_a_hung_lookup_and_returns_the_name();
+        await Resolve_propagates_the_callers_cancellation();
+        await Resolve_caches_a_miss_for_a_minute();
+    }
+
+    private static async Task Resolve_returns_the_api_id_and_caches_it()
     {
         var api = Substitute.For<ILangfuseApi>();
         api.GetDatasetIdAsync("dnd-eval-reference", Arg.Any<CancellationToken>()).Returns("id-1");
@@ -31,8 +40,7 @@ public class LangfuseDatasetIdsTests
         await api.Received(1).GetDatasetIdAsync("dnd-eval-reference", Arg.Any<CancellationToken>());
     }
 
-    [Fact]
-    public async Task Resolve_returns_the_name_when_the_api_throws()
+    private static async Task Resolve_returns_the_name_when_the_api_throws()
     {
         var api = Substitute.For<ILangfuseApi>();
         api.GetDatasetIdAsync("ds", Arg.Any<CancellationToken>()).Returns<string?>(_ => throw new HttpRequestException("down"));
@@ -40,8 +48,7 @@ public class LangfuseDatasetIdsTests
         (await Build(api).ResolveAsync("ds", CancellationToken.None)).Should().Be("ds");
     }
 
-    [Fact]
-    public async Task Resolve_gives_up_on_a_hung_lookup_and_returns_the_name()
+    private static async Task Resolve_gives_up_on_a_hung_lookup_and_returns_the_name()
     {
         var api = Substitute.For<ILangfuseApi>();
         api.GetDatasetIdAsync("ds", Arg.Any<CancellationToken>())
@@ -50,8 +57,7 @@ public class LangfuseDatasetIdsTests
         (await Build(api).ResolveAsync("ds", CancellationToken.None)).Should().Be("ds");
     }
 
-    [Fact]
-    public async Task Resolve_propagates_the_callers_cancellation()
+    private static async Task Resolve_propagates_the_callers_cancellation()
     {
         var api = Substitute.For<ILangfuseApi>();
         api.GetDatasetIdAsync("ds", Arg.Any<CancellationToken>())
@@ -64,8 +70,7 @@ public class LangfuseDatasetIdsTests
         await act.Should().ThrowAsync<OperationCanceledException>();
     }
 
-    [Fact]
-    public async Task Resolve_caches_a_miss_for_a_minute()
+    private static async Task Resolve_caches_a_miss_for_a_minute()
     {
         var api = Substitute.For<ILangfuseApi>();
         api.GetDatasetIdAsync("ds", Arg.Any<CancellationToken>()).Returns((string?)null);

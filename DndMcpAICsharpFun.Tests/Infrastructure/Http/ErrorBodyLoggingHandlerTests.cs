@@ -28,7 +28,13 @@ public class ErrorBodyLoggingHandlerTests
     }
 
     [Fact]
-    public async Task A_failed_response_logs_its_body_and_keeps_it_readable()
+    public async Task Only_a_failed_response_logs_its_body_and_it_stays_readable()
+    {
+        await A_failed_response_logs_its_body_and_keeps_it_readable();
+        await A_successful_response_logs_nothing();
+    }
+
+    private static async Task A_failed_response_logs_its_body_and_keeps_it_readable()
     {
         var log = new Recorder();
         using var http = new HttpClient(new ErrorBodyLoggingHandler(log,
@@ -41,8 +47,7 @@ public class ErrorBodyLoggingHandlerTests
         (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().Be("{\"error\":\"tool 'search_entities' not found\"}");
     }
 
-    [Fact]
-    public async Task A_successful_response_logs_nothing()
+    private static async Task A_successful_response_logs_nothing()
     {
         var log = new Recorder();
         using var http = new HttpClient(new ErrorBodyLoggingHandler(log, new Fixed(HttpStatusCode.OK, "fine")));

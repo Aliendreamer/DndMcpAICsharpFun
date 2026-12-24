@@ -55,21 +55,6 @@ public sealed class PartyPickerTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public void Number_inputs_are_wrapped_in_a_number_field_with_two_arrow_buttons()
-    {
-        var cut = RenderPicker(OwnerId, []);
-
-        foreach (var sel in new[] { "input.party-size", "input.party-level" })
-        {
-            var wrap = cut.Find(sel).ParentElement!;
-            wrap.ClassList.Should().Contain("num-field");
-            var buttons = wrap.QuerySelectorAll(".num-arrows button");
-            buttons.Select(b => b.GetAttribute("data-step")).Should().Equal("1", "-1");
-            buttons.Should().OnlyContain(b => b.GetAttribute("type") == "button" && b.GetAttribute("tabindex") == "-1");
-        }
-    }
-
-    [Fact]
     public async Task Real_heroes_are_added_as_chips_with_their_line_and_removed_again()
     {
         var c = await SeedCampaignAsync(pg, false, false);
@@ -207,19 +192,6 @@ public sealed class PartyPickerTests(PostgresFixture pg) : IAsyncLifetime
         cut.FindAll(".encounter-monster-line").Single().TextContent.Should().Contain("Ghoul");
         cut.Find("button.enc-comment").HasAttribute("disabled").Should().BeFalse();
         chat.Prompts.Single().Should().Contain("Monsters: none yet").And.Contain("deadly undead ambush");
-    }
-
-    [Fact]
-    public void The_theme_is_a_dropdown_of_the_types_in_the_data_and_filters_the_add_monster_list()
-    {
-        RenderPanelServices();
-        var cut = _ctx.Render<EncounterPanel>(p => p.Add(c => c.UserId, OwnerId).Add(c => c.PartyLevels, [5, 5]).Add(c => c.Edition, DndVersion.Edition2014));
-
-        cut.Find("select.encounter-theme").Children.Select(o => o.TextContent.Trim()).Should().Equal("Any", "Beast", "Undead");
-        cut.Markup.Should().NotContain("(for Fill)");
-        cut.Do(() => cut.Find("select.encounter-theme").Change("undead"));
-
-        cut.FindAll(".monster-option").Select(o => o.TextContent.Split(" ·")[0]).Should().Equal("Zombie", "Ghoul");
     }
 
     [Fact]

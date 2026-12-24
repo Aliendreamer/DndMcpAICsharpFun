@@ -116,13 +116,6 @@ public sealed class WeaponLookupTests
     }
 
     [Fact]
-    public async Task Longsword_is_martial_1d8_not_finesse()
-    {
-        var w = (await Find(Lookup(Store()), "Longsword")).Single();
-        w.Should().Be(new WeaponInfo("Longsword", "Martial", "1d8", false, false));
-    }
-
-    [Fact]
     public async Task Rapier_is_finesse_and_a_tagged_finesse_code_is_read()
     {
         var found = await Find(Lookup(Store()), "Rapier", "Dagger");
@@ -139,14 +132,6 @@ public sealed class WeaponLookupTests
         found.Single(w => w.Name == "Greatsword").TwoHanded.Should().BeTrue();
         found.Single(w => w.Name == "Light Crossbow").TwoHanded.Should().BeTrue();
         found.Single(w => w.Name == "Longsword").TwoHanded.Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task Shortbow_is_ranged_and_a_thrown_melee_weapon_is_not()
-    {
-        var found = await Find(Lookup(Store()), "Shortbow", "Handaxe");
-        found.Single(w => w.Name == "Shortbow").Ranged.Should().BeTrue();
-        found.Single(w => w.Name == "Handaxe").Ranged.Should().BeFalse();
     }
 
     [Fact]
@@ -278,28 +263,6 @@ public sealed class WeaponLookupTests
             .Should().Equal("Longsword");
         (await lookup.ForEquipmentAsync(["Longsword", "Greatsword"], DndVersion.Edition2024, ct)).Select(w => w.Name)
             .Should().Equal("Greatsword");
-        store.ListCalls.Should().Be(2);
-    }
-
-    [Fact]
-    public async Task The_edition_list_is_cached()
-    {
-        var store = Store();
-        var lookup = Lookup(store);
-        await Find(lookup, "Longsword");
-        await Find(lookup, "Rapier");
-        store.ListCalls.Should().Be(1);
-    }
-
-    [Fact]
-    public async Task An_empty_list_is_kept_only_briefly()
-    {
-        var store = new WeaponStore();
-        var lookup = Lookup(store, TimeSpan.FromMilliseconds(50));
-        (await Find(lookup, "Longsword")).Should().BeEmpty();
-        store.Add("Longsword", Ed, """{"type":"M","weaponCategory":"martial","dmg1":"1d8"}""");
-        await Task.Delay(300, TestContext.Current.CancellationToken);
-        (await Find(lookup, "Longsword")).Should().ContainSingle();
         store.ListCalls.Should().Be(2);
     }
 }

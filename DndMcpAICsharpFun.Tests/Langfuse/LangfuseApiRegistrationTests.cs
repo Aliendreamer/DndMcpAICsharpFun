@@ -22,7 +22,15 @@ public class LangfuseApiRegistrationTests
     }
 
     [Fact]
-    public void Disabled_resolves_NoOp_and_no_worker_even_with_keys()
+    public async Task Langfuse_is_called_only_when_enabled_with_keys_and_a_url_and_then_at_that_host()
+    {
+        Disabled_resolves_NoOp_and_no_worker_even_with_keys();
+        Keys_without_ApiUrl_resolve_NoOp();
+        Empty_keys_register_no_sdk_and_validate_on_build();
+        await Sdk_score_call_goes_to_api_public_scores_under_the_configured_host();
+    }
+
+    private static void Disabled_resolves_NoOp_and_no_worker_even_with_keys()
     {
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
@@ -37,16 +45,14 @@ public class LangfuseApiRegistrationTests
         sp.GetService<ILangfuseClient>().Should().BeNull();
     }
 
-    [Fact]
-    public void Keys_without_ApiUrl_resolve_NoOp()
+    private static void Keys_without_ApiUrl_resolve_NoOp()
     {
         using var sp = Build(new() { ["Langfuse:PublicKey"] = "pk", ["Langfuse:SecretKey"] = "sk" });
         sp.GetRequiredService<ILangfuseApi>().Should().BeOfType<NoOpLangfuseApi>();
         sp.GetService<ILangfuseClient>().Should().BeNull();
     }
 
-    [Fact]
-    public void Empty_keys_register_no_sdk_and_validate_on_build()
+    private static void Empty_keys_register_no_sdk_and_validate_on_build()
     {
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Langfuse:Enabled"] = "true", ["Langfuse:ApiUrl"] = "http://langfuse-web:3000" }).Build();
         var services = new ServiceCollection();
@@ -57,8 +63,7 @@ public class LangfuseApiRegistrationTests
         sp.GetService<ILangfuseClient>().Should().BeNull();
     }
 
-    [Fact]
-    public async Task Sdk_score_call_goes_to_api_public_scores_under_the_configured_host()
+    private static async Task Sdk_score_call_goes_to_api_public_scores_under_the_configured_host()
     {
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {

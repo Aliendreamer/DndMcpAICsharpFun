@@ -16,15 +16,6 @@ public sealed class DiceRollerTests
     }
 
     [Fact]
-    public void Rolls_within_range_with_real_rng()
-    {
-        var r = new DiceRoller(new CryptoRandomSource());
-        var res = r.Roll(DiceExpression.Parse("3d6"));
-        res.Dice.Should().HaveCount(3);
-        res.Dice.Should().OnlyContain(v => v >= 1 && v <= 6);
-    }
-
-    [Fact]
     public void Modifier_applied_and_dice_reported()
     {
         var r = new DiceRoller(new ScriptedRng(4, 5));

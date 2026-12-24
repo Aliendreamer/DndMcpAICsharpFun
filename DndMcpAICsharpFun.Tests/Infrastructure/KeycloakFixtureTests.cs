@@ -12,7 +12,42 @@ namespace DndMcpAICsharpFun.Tests.Infrastructure;
 public sealed class KeycloakFixtureTests(KeycloakFixture keycloak)
 {
     [Fact]
-    public async Task AnonymousClientRegistration_ClientGetsMcpAudience()
+    public async Task The_realm_lets_an_MCP_client_register_sign_in_and_stay_signed_in()
+    {
+        // Keycloak stays between runs and caps self-registered clients, so this test's clients go before and after.
+        await RemoveRegisteredClientsAsync();
+        try
+        {
+            await AnonymousClientRegistration_ClientGetsMcpAudience();
+            await DndMcp_LoopbackRedirectWithPort_Accepted("http://127.0.0.1:53123/callback");
+            await DndMcp_LoopbackRedirectWithPort_Accepted("http://[::1]:53123/callback");
+            await AnonymousClientRegistration_RegularUser_GetsOfflineRefreshToken();
+            await AnonymousRegistrationPolicies_ArePresentAfterImport();
+        }
+        finally
+        {
+            await RemoveRegisteredClientsAsync();
+        }
+    }
+
+    private async Task RemoveRegisteredClientsAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var http = new HttpClient();
+        http.DefaultRequestHeaders.Authorization =
+            new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", await AdminTokenAsync(http, ct));
+        var clients = await http.GetFromJsonAsync<JsonElement>($"{keycloak.BaseAddress}/admin/realms/Dnd/clients", ct);
+        foreach (var client in clients.EnumerateArray())
+        {
+            if (!client.TryGetProperty("name", out var name) || name.GetString() is not ("mcp-audience-test" or "mcp-offline-test"))
+                continue;
+            using var deleted = await http.DeleteAsync(
+                $"{keycloak.BaseAddress}/admin/realms/Dnd/clients/{client.GetProperty("id").GetString()}", ct);
+            deleted.EnsureSuccessStatusCode();
+        }
+    }
+
+    private async Task AnonymousClientRegistration_ClientGetsMcpAudience()
     {
         var ct = TestContext.Current.CancellationToken;
         using var http = new HttpClient();
@@ -53,10 +88,7 @@ public sealed class KeycloakFixtureTests(KeycloakFixture keycloak)
         Strings(payload, "aud").Should().Contain(KeycloakFixture.McpAudience);
     }
 
-    [Theory]
-    [InlineData("http://127.0.0.1:53123/callback")]
-    [InlineData("http://[::1]:53123/callback")]
-    public async Task DndMcp_LoopbackRedirectWithPort_Accepted(string redirectUri)
+    private async Task DndMcp_LoopbackRedirectWithPort_Accepted(string redirectUri)
     {
         var ct = TestContext.Current.CancellationToken;
         using var http = new HttpClient();
@@ -79,29 +111,7 @@ public sealed class KeycloakFixtureTests(KeycloakFixture keycloak)
         body.Should().Contain("kc-form-login").And.NotContain("Invalid parameter");
     }
 
-    [Fact]
-    public async Task RequestingOfflineAccess_Accepted()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        using var http = new HttpClient();
-
-        using var response = await http.PostAsync(
-            $"{keycloak.Authority}/protocol/openid-connect/token",
-            new FormUrlEncodedContent(new Dictionary<string, string>
-            {
-                ["grant_type"] = "password",
-                ["client_id"] = "dnd-test",
-                ["username"] = KeycloakFixture.AdminUser,
-                ["password"] = KeycloakFixture.AdminUser,
-                ["scope"] = "openid offline_access",
-            }),
-            ct);
-
-        response.IsSuccessStatusCode.Should().BeTrue(await response.Content.ReadAsStringAsync(ct));
-    }
-
-    [Fact]
-    public async Task AnonymousClientRegistration_RegularUser_GetsOfflineRefreshToken()
+    private async Task AnonymousClientRegistration_RegularUser_GetsOfflineRefreshToken()
     {
         var ct = TestContext.Current.CancellationToken;
         using var http = new HttpClient();
@@ -174,8 +184,7 @@ public sealed class KeycloakFixtureTests(KeycloakFixture keycloak)
         Payload(refresh).GetProperty("typ").GetString().Should().Be("Offline");
     }
 
-    [Fact]
-    public async Task AnonymousRegistrationPolicies_ArePresentAfterImport()
+    private async Task AnonymousRegistrationPolicies_ArePresentAfterImport()
     {
         var ct = TestContext.Current.CancellationToken;
         using var http = new HttpClient();

@@ -73,18 +73,7 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
     }
 
     [Fact]
-    public async Task Untraced_turn_has_null_trace_id()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var svc = NewService();
-
-        (await svc.SendAsync("What does fireball do?", false, CancellationToken.None)).Should().BeTrue();
-
-        (await _repo.GetHistoryAsync(1)).Single(t => t.Role == "assistant").TraceId.Should().BeNull();
-    }
-
-    [Fact]
-    public async Task LoadHistory_restores_sources()
+    public async Task LoadHistory_restores_sources_and_cards()
     {
         using var _ = pg.Session.RunAsUser(1);
         await _repo.AddAsync(new ChatTurn { UserId = 1, Role = "user", Content = "q", CreatedAt = DateTime.UtcNow.AddMinutes(-2) });
@@ -95,32 +84,14 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
             Content = "a",
             CreatedAt = DateTime.UtcNow.AddMinutes(-1),
             Sources = [new ChatSource("PHB", 228)],
+            Cards = ["goblin-id"],
         });
-        var svc = NewService();
 
+        var svc = NewService();
         await svc.LoadHistoryAsync();
 
         ChatSources.Of(svc.History[1]).Should().Equal(new ChatSource("PHB", 228));
         ChatSources.Of(svc.History[0]).Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task LoadHistory_restores_cards()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        await _repo.AddAsync(new ChatTurn { UserId = 1, Role = "user", Content = "q", CreatedAt = DateTime.UtcNow.AddMinutes(-2) });
-        await _repo.AddAsync(new ChatTurn
-        {
-            UserId = 1,
-            Role = "assistant",
-            Content = "a",
-            CreatedAt = DateTime.UtcNow.AddMinutes(-1),
-            Cards = ["goblin-id"],
-        });
-        var svc = NewService();
-
-        await svc.LoadHistoryAsync();
-
         ChatCards.Of(svc.History[1]).Should().Equal("goblin-id");
         ChatCards.Of(svc.History[0]).Should().BeEmpty();
     }

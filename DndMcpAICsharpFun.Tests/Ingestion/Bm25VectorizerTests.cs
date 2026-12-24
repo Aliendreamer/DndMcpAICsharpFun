@@ -26,28 +26,6 @@ public sealed class Bm25VectorizerTests
     }
 
     [Fact]
-    public void ComputeDocVectors_EmptyText_ReturnsEmptySparseVector()
-    {
-        var result = Bm25Vectorizer.ComputeDocVectors([""], Stats());
-        Assert.Empty(result[0].Indices);
-        Assert.Empty(result[0].Values);
-    }
-
-    [Fact]
-    public void ComputeDocVectors_IdenticalTextSameStats_IdenticalWeights()
-    {
-        // IDF is applied exactly once from the SAME global stats, so identical text yields
-        // identical sparse weights regardless of any surrounding batch.
-        var stats = Stats(docCount: 100, avgDocLen: 5,
-            ("fire", 20), ("bolt", 8), ("damage", 40));
-        var a = Bm25Vectorizer.ComputeDocVectors(["fire bolt deals fire damage"], stats)[0];
-        var b = Bm25Vectorizer.ComputeDocVectors(["fire bolt deals fire damage"], stats)[0];
-
-        Assert.Equal(a.Indices, b.Indices);
-        Assert.Equal(a.Values, b.Values);
-    }
-
-    [Fact]
     public void ComputeDocVectors_RareTermScoresHigherThanCommonTerm()
     {
         // Global df drives IDF: "rare" (df=1) must outweigh "common" (df=90) for equal tf/docLen.
@@ -98,12 +76,8 @@ public sealed class Bm25VectorizerTests
         // COR-14: numeric/alphanumeric keyword terms (e.g. "123", "2d6") must survive tokenization.
         var tokens = Bm25Vectorizer.Tokenize("hello, world! 123 test");
         Assert.Equal(["hello", "world", "123", "test"], tokens);
-    }
 
-    [Fact]
-    public void Tokenize_KeepsAlphanumericDiceTerms()
-    {
-        var tokens = Bm25Vectorizer.Tokenize("deals 2d6 fire damage");
+        tokens = Bm25Vectorizer.Tokenize("deals 2d6 fire damage");
         Assert.Contains("2d6", tokens);
     }
 

@@ -135,7 +135,7 @@ public sealed class EntityBackfillServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Compute_MapsRosterGap_ToBackfillEntity()
+    public async Task Compute_appends_only_the_books_missing_entries_and_reports_the_extras()
     {
         var result = await _service.ComputeAsync(Record("MM"), CancellationToken.None);
 
@@ -147,76 +147,28 @@ public sealed class EntityBackfillServiceTests : IDisposable
         Assert.Equal("Bullywug", entity.Name);
         Assert.Equal("5etools-backfill", entity.DataSource);
         Assert.Equal(EntityDisposition.Accepted, entity.Disposition);
-    }
-
-    [Fact]
-    public async Task Compute_SkipsAlreadyPresent_ByNormalizedName()
-    {
-        var result = await _service.ComputeAsync(Record("MM"), CancellationToken.None);
 
         Assert.DoesNotContain(result.ToAppend, e => e.Name == "Goblin");
         Assert.Equal(1, result.AlreadyPresent); // Goblin
-    }
-
-    [Fact]
-    public async Task Compute_ExcludesRosterElementsFromOtherSources()
-    {
-        var result = await _service.ComputeAsync(Record("MM"), CancellationToken.None);
 
         Assert.DoesNotContain(result.ToAppend, e => e.Name == "Aboleth");
         Assert.DoesNotContain("Aboleth", result.Missing);
-    }
-
-    [Fact]
-    public async Task Compute_Extra_ReportsCanonicalEntitiesAbsentFromRoster()
-    {
-        var result = await _service.ComputeAsync(Record("MM"), CancellationToken.None);
 
         Assert.Contains("Vault Guardian", result.Extra);
         Assert.Contains("Ghost Recall", result.Extra);
         Assert.Contains("Aboleth", result.Extra);
         Assert.DoesNotContain("Goblin", result.Extra); // Goblin is in the roster
-    }
-
-    [Fact]
-    public async Task Compute_ExtraOtherSource_ReportsNamesMatchingAnotherSourceInRoster()
-    {
-        var result = await _service.ComputeAsync(Record("MM"), CancellationToken.None);
 
         // Aboleth is extra for MM (sourced MPMM in the roster) but matches a roster element elsewhere —
         // a plausible cross-print, not a false positive.
         Assert.Contains("Aboleth", result.ExtraOtherSource);
         Assert.DoesNotContain("Vault Guardian", result.ExtraOtherSource);
         Assert.DoesNotContain("Ghost Recall", result.ExtraOtherSource);
-    }
-
-    [Fact]
-    public async Task Compute_ExtraUnknown_ReportsNamesMatchingNoRosterElement()
-    {
-        var result = await _service.ComputeAsync(Record("MM"), CancellationToken.None);
 
         // Vault Guardian and Ghost Recall match no roster element under any source.
         Assert.Contains("Vault Guardian", result.ExtraUnknown);
         Assert.Contains("Ghost Recall", result.ExtraUnknown);
         Assert.DoesNotContain("Aboleth", result.ExtraUnknown);
-    }
-
-    [Fact]
-    public async Task Compute_IsIdempotent_AfterApplyingBackfill()
-    {
-        var first = await _service.ComputeAsync(Record("MM"), CancellationToken.None);
-        Assert.NotEmpty(first.ToAppend);
-
-        // Apply the gap (append + write), exactly like the backfill endpoint.
-        var file = await _loader.LoadAsync(first.CanonicalPath!, CancellationToken.None);
-        var merged = file.Entities.Concat(first.ToAppend).ToList();
-        var writer = new CanonicalJsonWriter();
-        await writer.WriteAsync(first.CanonicalPath!, file with { Entities = merged }, CancellationToken.None);
-
-        // A second run has no gaps: nothing to append.
-        var second = await _service.ComputeAsync(Record("MM"), CancellationToken.None);
-        Assert.Empty(second.ToAppend);
-        Assert.Empty(second.Missing);
     }
 
     [Fact]

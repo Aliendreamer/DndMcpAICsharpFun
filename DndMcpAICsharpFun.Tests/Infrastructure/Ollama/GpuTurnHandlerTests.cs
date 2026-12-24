@@ -31,7 +31,14 @@ public sealed class GpuTurnHandlerTests
         invoker.SendAsync(new HttpRequestMessage(HttpMethod.Post, url), Ct);
 
     [Fact]
-    public async Task Only_paths_that_load_a_model_wait()
+    public async Task A_request_holds_the_turn_only_when_it_loads_a_model_and_gives_it_back()
+    {
+        await Only_paths_that_load_a_model_wait();
+        await The_turn_is_held_until_the_response_is_there_and_no_longer();
+        await A_failed_request_gives_the_turn_back();
+    }
+
+    private static async Task Only_paths_that_load_a_model_wait()
     {
         using var _ = new AssertionScope();
         foreach (var (url, waits) in new[]
@@ -66,8 +73,7 @@ public sealed class GpuTurnHandlerTests
         }
     }
 
-    [Fact]
-    public async Task The_turn_is_held_until_the_response_is_there_and_no_longer()
+    private static async Task The_turn_is_held_until_the_response_is_there_and_no_longer()
     {
         var turn = new GpuTurn();
         var headers = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -83,8 +89,7 @@ public sealed class GpuTurnHandlerTests
         (await closing.WaitAsync(Soon, Ct)).Dispose();
     }
 
-    [Fact]
-    public async Task A_failed_request_gives_the_turn_back()
+    private static async Task A_failed_request_gives_the_turn_back()
     {
         var turn = new GpuTurn();
         var fake = new Fake(_ => throw new HttpRequestException("refused"));

@@ -14,23 +14,18 @@ public sealed class FightTrackerRulesTests
     // ----- I7: only a write, the end review or a new fight's name holds a reload back ----------------------------------
 
     [Fact]
-    public void An_open_panel_or_add_form_no_longer_holds_the_tracker_back()
+    public void Only_a_write_the_end_review_or_something_half_typed_holds_the_tracker_back()
     {
         FightTrackerRules.LiveBlocked(busy: false, ending: false, noFight: false, newNameLength: 0).Should().BeFalse();
-    }
-
-    [Theory]
-    [InlineData(true, false, false, 0)]
-    [InlineData(false, true, false, 0)]
-    [InlineData(false, false, true, 3)]
-    public void A_write_the_end_review_or_a_typed_fight_name_holds_it_back(bool busy, bool ending, bool noFight, int nameLength) =>
-        FightTrackerRules.LiveBlocked(busy, ending, noFight, nameLength).Should().BeTrue();
-
-    [Fact]
-    public void A_name_left_in_the_box_while_a_fight_runs_does_not_hold_it_back()
-    {
+        FightTrackerRules.LiveBlocked(true, false, false, 0).Should().BeTrue();
+        FightTrackerRules.LiveBlocked(false, true, false, 0).Should().BeTrue();
+        FightTrackerRules.LiveBlocked(false, false, true, 3).Should().BeTrue();
         FightTrackerRules.LiveBlocked(false, false, noFight: false, newNameLength: 5).Should().BeFalse();
         FightTrackerRules.LiveBlocked(false, false, noFight: true, newNameLength: 0).Should().BeFalse();
+
+        // A reload would replace the text the DM is typing in the "Name for players" box.
+        FightTrackerRules.LiveBlocked(false, false, noFight: false, newNameLength: 0, typingText: true).Should().BeTrue();
+        FightTrackerRules.LiveBlocked(false, false, noFight: false, newNameLength: 0, typingText: false).Should().BeFalse();
     }
 
     // ----- C1: players see the fight's name, so a hidden encounter's theme must never become it ------------------------
@@ -39,17 +34,9 @@ public sealed class FightTrackerRulesTests
     public void A_hidden_encounter_starts_a_fight_with_the_plain_name()
     {
         FightNames.ForEncounter("doppelganger", hidden: true).Should().Be(FightTrackerRules.DefaultFightName);
-    }
 
-    [Fact]
-    public void An_encounter_that_is_shown_keeps_its_theme_as_the_name()
-    {
         FightNames.ForEncounter("  undead  ", hidden: false).Should().Be("undead");
-    }
 
-    [Fact]
-    public void Without_a_theme_the_name_is_the_plain_one()
-    {
         FightNames.ForEncounter("   ", hidden: false).Should().Be(FightTrackerRules.DefaultFightName);
     }
 
@@ -114,14 +101,6 @@ public sealed class FightTrackerRulesTests
     // ----- the DM's controls over what players see ---------------------------------------------------------------------
 
     [Fact]
-    public void A_half_typed_player_name_holds_it_back_like_a_number_does()
-    {
-        // A reload would replace the text the DM is typing in the "Name for players" box.
-        FightTrackerRules.LiveBlocked(false, false, noFight: false, newNameLength: 0, typingText: true).Should().BeTrue();
-        FightTrackerRules.LiveBlocked(false, false, noFight: false, newNameLength: 0, typingText: false).Should().BeFalse();
-    }
-
-    [Fact]
     public void A_refusal_says_nothing_when_the_fight_is_just_gone_and_a_plain_sentence_otherwise()
     {
         (FightRefusal Refusal, string? Text)[] rows =
@@ -152,17 +131,9 @@ public sealed class FightTrackerRulesTests
     public void A_read_that_shows_no_fight_closes_the_review()
     {
         FightTrackerRules.ClosesReview(ending: true, reviewedFightId: 7, readFightId: null).Should().BeTrue();
-    }
 
-    [Fact]
-    public void A_read_that_shows_another_fight_closes_the_review()
-    {
         FightTrackerRules.ClosesReview(ending: true, reviewedFightId: 7, readFightId: 8).Should().BeTrue();
-    }
 
-    [Fact]
-    public void A_read_of_the_same_fight_keeps_the_review_open_and_what_was_typed()
-    {
         var review = new FightEndReview();
         var aria = new Combatant { Id = 1, IsPlayer = true, HeroId = 9, CurrentHp = 12 };
         review.Begin([aria]);
@@ -171,11 +142,7 @@ public sealed class FightTrackerRulesTests
         FightTrackerRules.ClosesReview(ending: true, reviewedFightId: 7, readFightId: 7).Should().BeFalse();
 
         review.HpFor(aria).Should().Be(5);
-    }
 
-    [Fact]
-    public void Without_a_review_a_read_closes_nothing()
-    {
         FightTrackerRules.ClosesReview(ending: false, reviewedFightId: null, readFightId: null).Should().BeFalse();
         FightTrackerRules.ClosesReview(ending: false, reviewedFightId: null, readFightId: 3).Should().BeFalse();
     }
@@ -191,11 +158,7 @@ public sealed class FightTrackerRulesTests
         using var _ = new AssertionScope();
         foreach (var (shown, read, dropped) in rows)
             FightTrackerRules.ResetsRowState(shown, read).Should().Be(dropped, $"shown {shown}, read {read}");
-    }
 
-    [Fact]
-    public void A_failed_end_message_goes_when_the_fight_turns_out_to_be_gone_but_other_text_stays()
-    {
         FightTrackerRules.ErrorAfterReviewClosed(FightTrackerRules.WriteFailedText).Should().BeNull();
         FightTrackerRules.ErrorAfterReviewClosed(FightTrackerRules.AlreadyRunningText).Should().Be(FightTrackerRules.AlreadyRunningText);
         FightTrackerRules.ErrorAfterReviewClosed(null).Should().BeNull();
@@ -249,27 +212,5 @@ public sealed class FightTrackerRulesTests
         FightTrackerRules.LooksDefeated([hero]).Should().BeTrue("every monster is gone");
         FightTrackerRules.LooksDefeated([hero, down, new Combatant { MaxHp = 7, CurrentHp = 1 }]).Should().BeFalse();
         FightTrackerRules.LooksDefeated([down, new Combatant { MaxHp = 0, CurrentHp = 0 }]).Should().BeFalse("its HP was never set");
-    }
-
-    [Theory]
-    [InlineData(-7, "Ogre: Hit 7, now 34 HP")]
-    [InlineData(7, "Ogre: Heal 7, now 34 HP")]
-    public void The_undo_line_says_what_changed(int delta, string text) =>
-        FightTrackerRules.UndoText("Ogre", delta, 34).Should().Be(text);
-
-    [Fact]
-    public void A_line_is_read_out_with_its_name_first_and_then_what_it_shows()
-    {
-        var fighter = new Combatant
-        {
-            Name = "Goblin 2", MaxHp = 7, CurrentHp = 3, Hidden = true, Concentration = "Bless",
-            Conditions = [new ConditionTimer(Condition.Prone, 2)],
-        };
-
-        FightTrackerRules.LineLabel(fighter).Should().Be("Goblin 2, hidden, Prone (2 rounds), concentrating, 3 of 7 HP");
-        FightTrackerRules.LineLabel(new Combatant { Name = "Guard", CurrentHp = 4 }).Should().Be("Guard, 4 HP");
-        FightTrackerRules.LineLabel(new Combatant { Name = "Mira", CurrentHp = 4 }, 2).Should().Be("Mira, Exhaustion 2, 4 HP");
-        FightTrackerRules.LineLabel(new Combatant { Name = "Mira", CurrentHp = 4 }, 6)
-            .Should().Be("Mira, Exhaustion 6, dies at exhaustion 6, 4 HP");
     }
 }

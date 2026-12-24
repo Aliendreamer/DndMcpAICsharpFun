@@ -62,6 +62,7 @@ public sealed class EditionPinningChatClientTests
         await Pipeline(toolsSeen).GetResponseAsync([new ChatMessage(ChatRole.User, "fireball")], options, TestContext.Current.CancellationToken);
 
         seen.Should().Equal("2014", "2014");
+        options.Tools.Should().ContainSingle().Which.Should().BeSameAs(original, "the caller's options are not changed");
         toolsSeen.Should().HaveCount(3);
         foreach (var tools in toolsSeen)
         {
@@ -83,21 +84,5 @@ public sealed class EditionPinningChatClientTests
 
         seen.Should().Equal("2024", "2024");
         toolsSeen.Should().OnlyContain(t => ReferenceEquals(t!.Single(), original));
-    }
-
-    [Fact]
-    public async Task CallersOptions_AreNotMutated()
-    {
-        var toolsSeen = new List<IList<AITool>?>();
-        var original = Search([]);
-        var options = new ChatOptions
-        {
-            Tools = [original],
-            AdditionalProperties = new AdditionalPropertiesDictionary { [EditionPinningChatClient.EditionKey] = DndVersion.Edition2024 },
-        };
-
-        await Pipeline(toolsSeen).GetResponseAsync([new ChatMessage(ChatRole.User, "x")], options, TestContext.Current.CancellationToken);
-
-        options.Tools.Should().ContainSingle().Which.Should().BeSameAs(original);
     }
 }

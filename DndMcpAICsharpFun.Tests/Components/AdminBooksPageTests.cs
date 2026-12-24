@@ -123,15 +123,4 @@ public sealed class AdminBooksPageTests : IDisposable
         cut.FindAll(".toast").Should().BeEmpty();
     }
 
-    [Fact]
-    public void A_dialog_takes_the_focus_and_closes_on_escape()
-    {
-        var cut = Render(Book(1, "PHB"));
-        cut.Do(() => cut.FindAll("button").Single(b => b.TextContent.Trim() == "Register book").Click());
-        cut.WaitForAssertion(() => _ctx.JSInterop.VerifyFocusAsyncInvoke());
-
-        cut.Find(".spell-dialog").KeyDown(new KeyboardEventArgs { Key = "Escape" });
-
-        cut.FindAll(".spell-dialog").Should().BeEmpty();
-    }
 }

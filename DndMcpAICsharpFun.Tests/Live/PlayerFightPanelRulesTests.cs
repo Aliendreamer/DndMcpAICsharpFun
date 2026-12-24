@@ -18,35 +18,25 @@ public sealed class PlayerFightPanelRulesTests
     private static PlayerFightView View(params PlayerFighter[] fighters) => new("Ambush", 3, false, fighters);
 
     [Fact]
-    public void Numbers_show_as_current_over_max_and_no_state_word()
+    public void The_status_is_numbers_or_a_state_word_and_the_bar_needs_both_numbers()
     {
-        var f = Fighter(hp: 24, max: 31);
-        PlayerFightPanelRules.StatusText(f).Should().Be("24/31");
-        PlayerFightPanelRules.ShowsBar(f).Should().BeTrue();
-    }
+        (PlayerFighter Fighter, string Text, bool Bar)[] rows =
+        [
+            (Fighter(hp: 24, max: 31), "24/31", true),
+            (Fighter(state: HealthState.Unhurt), "Unhurt", false),
+            (Fighter(state: HealthState.Hurt), "Hurt", false),
+            (Fighter(state: HealthState.Bloodied), "Bloodied", false),
+            (Fighter(state: HealthState.Down), "Down", false),
+            (Fighter(), "", false),
+            (Fighter(hp: 7, max: 0), "7 HP", false),
+        ];
 
-    [Theory]
-    [InlineData(HealthState.Unhurt, "Unhurt")]
-    [InlineData(HealthState.Hurt, "Hurt")]
-    [InlineData(HealthState.Bloodied, "Bloodied")]
-    [InlineData(HealthState.Down, "Down")]
-    public void Without_numbers_the_state_word_shows_and_there_is_no_bar(HealthState state, string word)
-    {
-        var f = Fighter(state: state);
-        PlayerFightPanelRules.StatusText(f).Should().Be(word);
-        PlayerFightPanelRules.ShowsBar(f).Should().BeFalse();
-    }
-
-    [Fact]
-    public void A_fighter_with_neither_numbers_nor_state_shows_nothing() =>
-        PlayerFightPanelRules.StatusText(Fighter()).Should().BeEmpty();
-
-    [Fact]
-    public void A_fighter_without_a_maximum_shows_only_the_current_hp()
-    {
-        var f = Fighter(hp: 7, max: 0);
-        PlayerFightPanelRules.StatusText(f).Should().Be("7 HP");
-        PlayerFightPanelRules.ShowsBar(f).Should().BeFalse();
+        using var _ = new AssertionScope();
+        foreach (var (fighter, text, bar) in rows)
+        {
+            PlayerFightPanelRules.StatusText(fighter).Should().Be(text, $"that is {fighter}");
+            PlayerFightPanelRules.ShowsBar(fighter).Should().Be(bar, $"that is {fighter}");
+        }
     }
 
     [Fact]
@@ -118,19 +108,14 @@ public sealed class PlayerFightPanelRulesTests
         command.Should().Be(new EndMyTurn(4, 3));
     }
 
-    [Theory]
-    [InlineData("12", 12)]
-    [InlineData("-1", -1)]
-    public void A_number_in_the_initiative_field_is_set(string raw, int roll) =>
-        PlayerFightPanelRules.InitiativeCommand(Fighter(id: 2), raw).Should().Be(new SetInitiative(2, roll));
-
     [Fact]
-    public void An_empty_initiative_field_clears_it() =>
+    public void The_initiative_field_sets_clears_or_changes_nothing()
+    {
+        PlayerFightPanelRules.InitiativeCommand(Fighter(id: 2), "12").Should().Be(new SetInitiative(2, 12));
+        PlayerFightPanelRules.InitiativeCommand(Fighter(id: 2), "-1").Should().Be(new SetInitiative(2, -1));
         PlayerFightPanelRules.InitiativeCommand(Fighter(id: 2), "  ").Should().Be(new SetInitiative(2, null));
-
-    [Fact]
-    public void Text_that_is_not_a_valid_number_changes_nothing() =>
         PlayerFightPanelRules.InitiativeCommand(Fighter(id: 2), "99999999999").Should().BeNull();
+    }
 
     [Fact]
     public void A_failed_first_read_shows_the_error_and_not_the_no_fight_line()

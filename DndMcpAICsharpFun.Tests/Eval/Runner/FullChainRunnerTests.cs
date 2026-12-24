@@ -31,7 +31,33 @@ public class FullChainRunnerTests
         new() { new AskedBookDto("vgm", "Volo's Guide to Monsters", "vgm.monster.shadar-kai"), new AskedBookDto("mtf", "Mordenkainen's Tome of Foes", "mtf.monster.shadar-kai") });
 
     [Fact]
-    public async Task FullChainRunner_passes_tag_to_client()
+    public async Task A_case_runs_answers_the_book_question_and_records_each_run()
+    {
+        await FullChainRunner_passes_tag_to_client();
+        await Book_question_is_answered_from_the_evidence_book();
+        await The_first_evidence_entry_among_the_asked_books_decides();
+        await Book_question_without_matching_evidence_scores_the_first_reply();
+        await OnCaseDone_is_called_once_per_case_in_order_with_index_and_total();
+        await Report_RecordsRunDetail();
+        A_tool_call_keeps_its_arguments_and_the_start_of_a_long_result();
+        A_search_made_by_the_app_is_in_the_run_detail(true);
+        A_search_made_by_the_app_is_in_the_run_detail(false);
+        await Majority_Passed();
+    }
+
+    [Fact]
+    public async Task An_unreachable_app_stops_the_run_a_later_failure_marks_the_run_and_cancel_propagates()
+    {
+        await An_error_on_the_book_answer_turn_is_an_infra_error_run();
+        await InfraErrorRun_RecordsEmptyToolsAndErrorText();
+        await FirstCallUnreachable_ThrowsInfra();
+        await FirstCall401_ThrowsInfra();
+        await MidRunTimeout_InfraErrorRun();
+        await CallerCancellation_Propagates();
+        await Cancellation_after_a_case_keeps_earlier_callbacks_and_throws();
+    }
+
+    private static async Task FullChainRunner_passes_tag_to_client()
     {
         var client = new FakeClient(_ => new TurnDto("qwen", "second", new() { "t" }, new(), 5, TraceId: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"));
         var (_, results) = await FullChainRunner.RunAsync(
@@ -42,8 +68,7 @@ public class FullChainRunnerTests
         results.Single().Runs.Single().TraceId.Should().Be("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
     }
 
-    [Fact]
-    public async Task Book_question_is_answered_from_the_evidence_book()
+    private static async Task Book_question_is_answered_from_the_evidence_book()
     {
         var client = new FakeClient(n => n == 1 ? Asked() : new TurnDto("qwen", "the second reply", new() { "t" }, new(), 5));
 
@@ -56,8 +81,7 @@ public class FullChainRunnerTests
         results[0].Runs[0].LatencyMs.Should().Be(12);
     }
 
-    [Fact]
-    public async Task The_first_evidence_entry_among_the_asked_books_decides()
+    private static async Task The_first_evidence_entry_among_the_asked_books_decides()
     {
         var c = new EvalCase("c3", "monster", "manual", "Tell me about the shadar-kai.", new[] { "t" }, null,
             new[] { new Fact(new[] { "second" }) }, new[] { "mpmm.monster.shadar-kai", "mtf.monster.shadar-kai" });
@@ -71,8 +95,7 @@ public class FullChainRunnerTests
         client.Sent[1].Prompt.Should().Be("Monsters of the Multiverse");
     }
 
-    [Fact]
-    public async Task Book_question_without_matching_evidence_scores_the_first_reply()
+    private static async Task Book_question_without_matching_evidence_scores_the_first_reply()
     {
         var other = new TurnDto("qwen", "second", new() { "t" }, new() { new ToolCallDto("t", "{}", "r", null) }, 7,
             new() { new AskedBookDto("vgm", "Volo's Guide to Monsters", "vgm.monster.shadar-kai") });
@@ -84,8 +107,7 @@ public class FullChainRunnerTests
         results[0].Runs[0].LatencyMs.Should().Be(7);
     }
 
-    [Fact]
-    public async Task An_error_on_the_book_answer_turn_is_an_infra_error_run()
+    private static async Task An_error_on_the_book_answer_turn_is_an_infra_error_run()
     {
         // Run 1 is the pre-flight (no ask); run 2 asks, and its answer turn fails.
         var client = new FakeClient(n => n == 2 ? Asked() : n == 3 ? throw new HttpRequestException("boom") : Good());
@@ -101,8 +123,7 @@ public class FullChainRunnerTests
     private static TurnDto Good() => new("qwen", "ok", new() { "t" }, new() { new ToolCallDto("t", "{}", "r", null) }, 10);
     private static TurnDto Bad() => new("qwen", "nope", new() { "t" }, new() { new ToolCallDto("t", "{}", "r", null) }, 10);
 
-    [Fact]
-    public async Task OnCaseDone_is_called_once_per_case_in_order_with_index_and_total()
+    private static async Task OnCaseDone_is_called_once_per_case_in_order_with_index_and_total()
     {
         var client = new FakeClient(_ => Good());
         var seen = new List<(int Index, int Total, string Id)>();
@@ -117,8 +138,7 @@ public class FullChainRunnerTests
         seen.Should().Equal([(0, 2, "c1"), (1, 2, "c2")]);
     }
 
-    [Fact]
-    public async Task Cancellation_after_a_case_keeps_earlier_callbacks_and_throws()
+    private static async Task Cancellation_after_a_case_keeps_earlier_callbacks_and_throws()
     {
         using var cts = new CancellationTokenSource();
         var client = new FakeClient(_ => Good());
@@ -136,8 +156,7 @@ public class FullChainRunnerTests
         seen.Should().Equal("c1");
     }
 
-    [Fact]
-    public async Task Report_RecordsRunDetail()
+    private static async Task Report_RecordsRunDetail()
     {
         var c = new EvalCase("c1", "spell", "manual", "p", new[] { "get_entity" }, null, new[] { new Fact(new[] { "zzz" }) });
         var client = new FakeClient(_ => new TurnDto("qwen", new string('a', 1000), new() { "get_entity" },
@@ -152,8 +171,7 @@ public class FullChainRunnerTests
         d[0].Text.Length.Should().Be(600);
     }
 
-    [Fact]
-    public void A_tool_call_keeps_its_arguments_and_the_start_of_a_long_result()
+    private static void A_tool_call_keeps_its_arguments_and_the_start_of_a_long_result()
     {
         var call = new ToolCallDto("search_entities", """{"query":"mystic arcanum"}""", new string('r', 9000), null, true);
         var t = RunDetail.From(new TurnDto("qwen", "ok", new(), new() { call }, 10)).Tools!.Single();
@@ -164,15 +182,11 @@ public class FullChainRunnerTests
         t.ByApp.Should().BeTrue();
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void A_search_made_by_the_app_is_in_the_run_detail(bool byApp) =>
+    private static void A_search_made_by_the_app_is_in_the_run_detail(bool byApp) =>
         RunDetail.From(new TurnDto("qwen", "ok", new(), new() { new ToolCallDto("ask_rules", "{}", "r", null, byApp) }, 10))
             .AppSearched.Should().Be(byApp);
 
-    [Fact]
-    public async Task InfraErrorRun_RecordsEmptyToolsAndErrorText()
+    private static async Task InfraErrorRun_RecordsEmptyToolsAndErrorText()
     {
         var client = new FakeClient(n => n == 1 ? Good() : throw new HttpRequestException("refused"));
         var (model, results) = await FullChainRunner.RunAsync(new[] { Case() }, 2, client, CancellationToken.None);
@@ -182,24 +196,21 @@ public class FullChainRunnerTests
         d[1].Text.Should().Contain("refused");
     }
 
-    [Fact]
-    public async Task FirstCallUnreachable_ThrowsInfra()
+    private static async Task FirstCallUnreachable_ThrowsInfra()
     {
         var client = new FakeClient(_ => throw new HttpRequestException("refused"));
         var act = () => FullChainRunner.RunAsync(new[] { Case() }, 3, client, CancellationToken.None);
         await act.Should().ThrowAsync<EvalInfraException>().WithMessage("*refused*");
     }
 
-    [Fact]
-    public async Task FirstCall401_ThrowsInfra()
+    private static async Task FirstCall401_ThrowsInfra()
     {
         var client = new FakeClient(_ => throw new HttpRequestException("HTTP 401", null, HttpStatusCode.Unauthorized));
         var act = () => FullChainRunner.RunAsync(new[] { Case() }, 3, client, CancellationToken.None);
         await act.Should().ThrowAsync<EvalInfraException>().WithMessage("*401*");
     }
 
-    [Fact]
-    public async Task MidRunTimeout_InfraErrorRun()
+    private static async Task MidRunTimeout_InfraErrorRun()
     {
         var client = new FakeClient(n => n == 3 ? throw new TaskCanceledException("timeout") : Good());
         var (model, results) = await FullChainRunner.RunAsync(new[] { Case() }, 3, client, CancellationToken.None);
@@ -212,8 +223,7 @@ public class FullChainRunnerTests
         client.Calls.Should().Be(3);
     }
 
-    [Fact]
-    public async Task CallerCancellation_Propagates()
+    private static async Task CallerCancellation_Propagates()
     {
         using var cts = new CancellationTokenSource();
         var client = new FakeClient(n =>
@@ -225,8 +235,7 @@ public class FullChainRunnerTests
         await act.Should().ThrowAsync<OperationCanceledException>();
     }
 
-    [Fact]
-    public async Task Majority_Passed()
+    private static async Task Majority_Passed()
     {
         var two = new FakeClient(n => n == 2 ? Bad() : Good());
         var (_, r2) = await FullChainRunner.RunAsync(new[] { Case() }, 3, two, CancellationToken.None);
@@ -237,11 +246,4 @@ public class FullChainRunnerTests
         r1[0].Passed.Should().BeFalse();
     }
 
-    [Fact]
-    public void EvalArgs_RunsDefaultDependsOnMode()
-    {
-        EvalArgs.Parse(new[] { "--mode", "full", "--x", "y" }).Runs.Should().Be(1);
-        EvalArgs.Parse(new[] { "--model", "m", "--x", "y" }).Runs.Should().Be(5);
-        EvalArgs.Parse(new[] { "--mode", "full", "--runs", "7", "--x", "y" }).Runs.Should().Be(7);
-    }
 }

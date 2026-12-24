@@ -43,8 +43,15 @@ public sealed class FeatureUseSourceTests(PostgresFixture pg) : IAsyncLifetime
         (await source.ListAsync(edition, TestContext.Current.CancellationToken)).Select(u => u.Use.Key);
 
     [Fact]
-    public async Task Each_edition_is_read_once_and_kept()
+    public async Task An_edition_is_read_once_and_kept_but_an_empty_list_only_thirty_seconds()
     {
+        FeatureUseSource.EmptyDuration.Should().Be(TimeSpan.FromSeconds(30));
+        // Zero stands for those seconds having passed.
+        var expiring = new FeatureUseSource(new TestDb(pg), new FusionCache(new FusionCacheOptions()), TimeSpan.Zero);
+        (await KeysAsync(expiring, DndVersion.Edition2014)).Should().BeEmpty();
+        await ProjectAsync(Book("Edition2014", "lucky.old"));
+        (await KeysAsync(expiring, DndVersion.Edition2014)).Should().Equal("lucky.old");
+
         var source = new FeatureUseSource(new TestDb(pg), new FusionCache(new FusionCacheOptions()));
         await ProjectAsync(Book("Edition2014", "lucky.old"));
         await ProjectAsync(Book("Edition2024", "lucky.new"));
@@ -52,19 +59,6 @@ public sealed class FeatureUseSourceTests(PostgresFixture pg) : IAsyncLifetime
         (await KeysAsync(source, DndVersion.Edition2024)).Should().Equal("lucky.new");
 
         await ProjectAsync(Book("Edition2014"));
-
-        (await KeysAsync(source, DndVersion.Edition2014)).Should().Equal("lucky.old");
-    }
-
-    [Fact]
-    public async Task An_empty_list_is_kept_for_thirty_seconds_only()
-    {
-        FeatureUseSource.EmptyDuration.Should().Be(TimeSpan.FromSeconds(30));
-        // Zero stands for those seconds having passed.
-        var source = new FeatureUseSource(new TestDb(pg), new FusionCache(new FusionCacheOptions()), TimeSpan.Zero);
-        (await KeysAsync(source, DndVersion.Edition2014)).Should().BeEmpty();
-
-        await ProjectAsync(Book("Edition2014", "lucky.old"));
 
         (await KeysAsync(source, DndVersion.Edition2014)).Should().Equal("lucky.old");
     }

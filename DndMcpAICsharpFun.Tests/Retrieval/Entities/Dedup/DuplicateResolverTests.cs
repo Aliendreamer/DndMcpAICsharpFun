@@ -23,59 +23,22 @@ public sealed class DuplicateResolverTests
             sourceBook: source, dataSource: ds, needsReview: needsReview, canonicalText: text);
 
     [Fact]
-    public void Core_book_beats_supplement()
+    public void The_winner_is_chosen_by_book_authority_then_datasource_review_text_length_and_id()
     {
-        var core = E("a", "PHB");
-        var supp = E("b", "XGE");
-        DuplicateResolver.Winner([supp, core], Books).Should().Be(core);
-    }
-
-    [Fact]
-    public void Authority_outranks_needs_review()
-    {
-        var coreFlagged = E("a", "PHB", needsReview: true);
-        var suppClean = E("b", "XGE", needsReview: false);
-        DuplicateResolver.Winner([suppClean, coreFlagged], Books).Should().Be(coreFlagged);
-    }
-
-    [Fact]
-    public void Authoritative_datasource_beats_parsed_within_same_book()
-    {
-        var backfill = E("a", "PHB", ds: "5etools-backfill");
-        var parsed = E("b", "PHB", ds: "");
-        DuplicateResolver.Winner([parsed, backfill], Books).Should().Be(backfill);
-    }
-
-    [Fact]
-    public void Not_needs_review_beats_needs_review_when_authority_ties()
-    {
-        var clean = E("a", "PHB", needsReview: false);
-        var flagged = E("b", "PHB", needsReview: true);
-        DuplicateResolver.Winner([flagged, clean], Books).Should().Be(clean);
-    }
-
-    [Fact]
-    public void Longer_text_wins_when_higher_tiers_tie()
-    {
-        var shortT = E("a", "PHB", text: "x");
-        var longT = E("b", "PHB", text: "xxxxxxxxxx");
-        DuplicateResolver.Winner([shortT, longT], Books).Should().Be(longT);
-    }
-
-    [Fact]
-    public void Lexicographic_id_is_the_final_deterministic_tiebreak()
-    {
-        var z = E("zzz", "PHB");
-        var a = E("aaa", "PHB");
-        DuplicateResolver.Winner([z, a], Books).Should().Be(a);
-        DuplicateResolver.Winner([a, z], Books).Should().Be(a); // order-independent
-    }
-
-    [Fact]
-    public void Unmapped_source_book_is_unknown_authority()
-    {
-        var known = E("a", "PHB");            // Core
-        var unmapped = E("b", "MYSTERY");       // not in map → Unknown (lowest)
-        DuplicateResolver.Winner([unmapped, known], Books).Should().Be(known);
+        using var _ = new AwesomeAssertions.Execution.AssertionScope();
+        foreach (var (why, loser, winner) in new (string, EntityEnvelope, EntityEnvelope)[]
+        {
+            ("a core book beats a supplement", E("b", "XGE"), E("a", "PHB")),
+            ("authority outranks needs-review", E("b", "XGE", needsReview: false), E("a", "PHB", needsReview: true)),
+            ("an authoritative datasource beats parsed within the same book", E("b", "PHB", ds: ""), E("a", "PHB", ds: "5etools-backfill")),
+            ("not needing review wins when authority ties", E("b", "PHB", needsReview: true), E("a", "PHB", needsReview: false)),
+            ("longer text wins when the higher tiers tie", E("a", "PHB", text: "x"), E("b", "PHB", text: "xxxxxxxxxx")),
+            ("the lexicographic id is the final tiebreak", E("zzz", "PHB"), E("aaa", "PHB")),
+            ("an unmapped source book has unknown authority", E("b", "MYSTERY"), E("a", "PHB")),
+        })
+        {
+            DuplicateResolver.Winner([loser, winner], Books).Should().Be(winner, why);
+            DuplicateResolver.Winner([winner, loser], Books).Should().Be(winner, why); // order-independent
+        }
     }
 }

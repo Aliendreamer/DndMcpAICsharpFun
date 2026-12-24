@@ -115,7 +115,23 @@ public sealed class McpListEntitiesEditionTests : IAsyncLifetime
     private static string Text(CallToolResult r) => string.Concat(r.Content.OfType<TextContentBlock>().Select(c => c.Text));
 
     [Fact]
-    public async Task UserCall_With2024_ReturnsOnly2024Rows()
+    public async Task List_entities_filters_by_a_user_calls_edition_only_and_the_shared_listing_has_none()
+    {
+        foreach (var part in new Func<Task>[]
+        {
+            UserCall_With2024_ReturnsOnly2024Rows,
+            UserCall_With2014_ReturnsOnly2014Rows,
+            SharedKeyCall_IsUnaffected_NoEditionFilter,
+            EditionOfOneUserCall_DoesNotLeakIntoTheNextSharedCall,
+            ListEntitiesSchema_ForTheSharedKey_HasNoEditionProperty,
+        })
+        {
+            _entities.Editions.Clear();
+            await part();
+        }
+    }
+
+    private async Task UserCall_With2024_ReturnsOnly2024Rows()
     {
         await using var client = await ConnectAsync("user:5");
 
@@ -126,8 +142,7 @@ public sealed class McpListEntitiesEditionTests : IAsyncLifetime
         _entities.Editions.Should().Equal("Edition2024");
     }
 
-    [Fact]
-    public async Task UserCall_With2014_ReturnsOnly2014Rows()
+    private async Task UserCall_With2014_ReturnsOnly2014Rows()
     {
         await using var client = await ConnectAsync("user:5");
 
@@ -137,8 +152,7 @@ public sealed class McpListEntitiesEditionTests : IAsyncLifetime
         _entities.Editions.Should().Equal("Edition2014");
     }
 
-    [Fact]
-    public async Task SharedKeyCall_IsUnaffected_NoEditionFilter()
+    private async Task SharedKeyCall_IsUnaffected_NoEditionFilter()
     {
         await using var client = await ConnectAsync("service");
 
@@ -148,8 +162,7 @@ public sealed class McpListEntitiesEditionTests : IAsyncLifetime
         _entities.Editions.Should().Equal([null]);
     }
 
-    [Fact]
-    public async Task EditionOfOneUserCall_DoesNotLeakIntoTheNextSharedCall()
+    private async Task EditionOfOneUserCall_DoesNotLeakIntoTheNextSharedCall()
     {
         await using var user = await ConnectAsync("user:5");
         await user.CallToolAsync("list_entities", new Dictionary<string, object?> { ["edition"] = "2024" }, cancellationToken: TestContext.Current.CancellationToken);
@@ -160,8 +173,7 @@ public sealed class McpListEntitiesEditionTests : IAsyncLifetime
         _entities.Editions.Should().Equal("Edition2024", null);
     }
 
-    [Fact]
-    public async Task ListEntitiesSchema_ForTheSharedKey_HasNoEditionProperty()
+    private async Task ListEntitiesSchema_ForTheSharedKey_HasNoEditionProperty()
     {
         await using var client = await ConnectAsync("service");
 

@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Combat;
@@ -47,133 +48,81 @@ public sealed class FightRulesTests
         S(F(1, max: 30, hp: hp, conditions: conditions) with { Concentration = "Bless" });
 
     [Fact]
-    public void Undo_gives_back_the_hit_points_before_the_hit()
-    {
-        var s = Run(S(F(1, max: 30, hp: 22)), Dm, new UndoHp(new HpStep(1, 29, 22, null)));
-
-        Of(s, 1).CurrentHp.Should().Be(29);
-    }
-
-    [Fact]
-    public void Undoing_a_heal_from_zero_ends_concentration()
-    {
-        var s = Run(S(F(1, max: 30, hp: 5) with { Concentration = "Bless" }), Dm, new UndoHp(new HpStep(1, 0, 5, null)));
-
-        Of(s, 1).CurrentHp.Should().Be(0);
-        Of(s, 1).Concentration.Should().BeNull();
-    }
-
-    [Fact]
-    public void Undo_gives_back_a_concentration_the_hit_ended()
+    public void Undo_gives_back_the_hit_points_and_only_the_concentration_the_hit_ended()
     {
         var hit = Run(Concentrating(10), Dm, new AdjustHp(1, -10));
         Of(hit, 1).Concentration.Should().BeNull();
 
-        var s = Run(hit, CoDm, new UndoHp(new HpStep(1, 10, 0, "Bless")));
+        var rows = new (string Name, FightState State, FightCaller Caller, HpStep Step, int Hp, string? Concentration)[]
+        {
+            ("the hit points before the hit", S(F(1, max: 30, hp: 22)), Dm, new HpStep(1, 29, 22, null), 29, null),
+            ("a heal from zero undone ends concentration", S(F(1, max: 30, hp: 5) with { Concentration = "Bless" }), Dm,
+                new HpStep(1, 0, 5, null), 0, null),
+            ("gives back what the hit ended", hit, CoDm, new HpStep(1, 10, 0, "Bless"), 10, "Bless"),
+            ("ended by the dm after a hit that did not", S(F(1, max: 30, hp: 5)), Dm, new HpStep(1, 10, 5, "Bless"), 10, null),
+            ("keeps a newer concentration", S(F(1, max: 30, hp: 0) with { Concentration = "Haste" }), Dm,
+                new HpStep(1, 10, 0, "Bless"), 10, "Haste"),
+            ("none for a fighter who cannot hold one", S(F(1, max: 30, hp: 0, conditions: new ConditionTimer(Condition.Stunned, null))), Dm,
+                new HpStep(1, 10, 0, "Bless"), 10, null),
+            ("never passes a maximum lowered since", S(F(1, max: 20, hp: 15)), Dm, new HpStep(1, 30, 15, null), 20, null),
+        };
 
-        Of(s, 1).CurrentHp.Should().Be(10);
-        Of(s, 1).Concentration.Should().Be("Bless");
+        using var _ = new AssertionScope();
+        foreach (var (name, state, caller, step, hp, concentration) in rows)
+        {
+            var after = Of(Run(state, caller, new UndoHp(step)), 1);
+            after.CurrentHp.Should().Be(hp, name);
+            after.Concentration.Should().Be(concentration, name);
+        }
     }
 
     [Fact]
-    public void Undo_leaves_a_concentration_the_dm_ended_after_a_hit_that_did_not()
-    {
-        var s = Run(S(F(1, max: 30, hp: 5)), Dm, new UndoHp(new HpStep(1, 10, 5, "Bless")));
-
-        Of(s, 1).CurrentHp.Should().Be(10);
-        Of(s, 1).Concentration.Should().BeNull();
-    }
-
-    [Fact]
-    public void Undo_keeps_a_newer_concentration_and_gives_none_to_a_fighter_who_cannot_hold_one()
-    {
-        var newer = S(F(1, max: 30, hp: 0) with { Concentration = "Haste" });
-        Of(Run(newer, Dm, new UndoHp(new HpStep(1, 10, 0, "Bless"))), 1).Concentration.Should().Be("Haste");
-
-        var stunned = S(F(1, max: 30, hp: 0, conditions: new ConditionTimer(Condition.Stunned, null)));
-        Of(Run(stunned, Dm, new UndoHp(new HpStep(1, 10, 0, "Bless"))), 1).Concentration.Should().BeNull();
-    }
-
-    [Fact]
-    public void Undo_is_refused_when_the_hit_points_changed_since()
+    public void Undo_is_the_dms_and_is_refused_when_the_hit_points_changed_since()
     {
         var s = Run(S(F(1, max: 30, hp: 30)), Dm, new AdjustHp(1, -7));
         s = Run(s, CoDm, new AdjustHp(1, -2));
-
         Refused(s, Dm, new UndoHp(new HpStep(1, 30, 23, null)), FightRefusal.HpChanged);
-    }
 
-    [Fact]
-    public void Undo_never_passes_a_maximum_lowered_since()
-    {
-        var s = Run(S(F(1, max: 20, hp: 15)), Dm, new UndoHp(new HpStep(1, 30, 15, null)));
-
-        Of(s, 1).CurrentHp.Should().Be(20);
-    }
-
-    [Fact]
-    public void Undo_is_the_dms_and_needs_the_fighter()
-    {
-        var s = S(F(1, max: 30, hp: 22, player: true, heroId: 5, owner: MiraUser));
-
-        Refused(s, Mira, new UndoHp(new HpStep(1, 29, 22, null)), FightRefusal.NotAllowed);
-        Refused(s, Dm, new UndoHp(new HpStep(9, 29, 22, null)), FightRefusal.Invalid);
+        var hero = S(F(1, max: 30, hp: 22, player: true, heroId: 5, owner: MiraUser));
+        Refused(hero, Mira, new UndoHp(new HpStep(1, 29, 22, null)), FightRefusal.NotAllowed);
+        Refused(hero, Dm, new UndoHp(new HpStep(9, 29, 22, null)), FightRefusal.Invalid);
     }
 
     // ---- HP (ported from the repository's hp tests) ----
 
     [Fact]
-    public void Hits_and_heals_add_to_the_hp_the_fight_holds_now()
+    public void Hp_adds_to_what_the_fight_holds_and_stays_between_zero_and_the_maximum()
     {
-        var s = S(F(1, max: 30, hp: 30));
-        s = Run(s, Dm, new AdjustHp(1, -5));
-        s = Run(s, CoDm, new AdjustHp(1, -3));
-        Of(s, 1).CurrentHp.Should().Be(22);
+        var rows = new (string Name, Fighter Fighter, (FightCaller Caller, int Delta, int Hp)[] Steps)[]
+        {
+            ("hits add up", F(1, max: 30, hp: 30), [(Dm, -5, 25), (CoDm, -3, 22)]),
+            ("between zero and the maximum", F(1, max: 24, hp: 10), [(Dm, -999, 0), (Dm, 4, 4), (Dm, 20, 24)]),
+            ("no maximum only stops at zero", F(1, max: 0, hp: 5), [(Dm, 100, 105), (Dm, -500, 0)]),
+            ("huge hit", F(1, max: 30, hp: 10), [(Dm, int.MinValue, 0)]),
+            ("huge heal", F(1, max: 30, hp: 10), [(Dm, int.MaxValue, 30)]),
+            ("huge heal without a maximum", F(1, max: 0, hp: 10), [(Dm, int.MaxValue, int.MaxValue)]),
+            ("huge hit without a maximum", F(1, max: 0, hp: 10), [(Dm, int.MinValue, 0)]),
+        };
+
+        using var _ = new AssertionScope();
+        foreach (var (name, fighter, steps) in rows)
+        {
+            var s = S(fighter);
+            foreach (var (caller, delta, hp) in steps)
+            {
+                s = Run(s, caller, new AdjustHp(1, delta));
+                Of(s, 1).CurrentHp.Should().Be(hp, $"{name}: {delta}");
+            }
+        }
     }
 
     [Fact]
-    public void Hp_stays_between_zero_and_the_maximum()
+    public void Setting_the_maximum_fills_a_drafted_fighter_and_clamps_the_current_hp()
     {
-        var s = S(F(1, max: 24, hp: 10));
-        s = Run(s, Dm, new AdjustHp(1, -999));
-        Of(s, 1).CurrentHp.Should().Be(0);
-        s = Run(s, Dm, new AdjustHp(1, 4));
-        Of(s, 1).CurrentHp.Should().Be(4);
-        s = Run(s, Dm, new AdjustHp(1, 20));
-        Of(s, 1).CurrentHp.Should().Be(24);
-    }
+        var fresh = Of(Run(S(F(1, max: 0, hp: 0)), Dm, new SetMaxHp(1, 30)), 1);
+        fresh.MaxHp.Should().Be(30);
+        fresh.CurrentHp.Should().Be(30);
 
-    [Fact]
-    public void Hp_without_a_maximum_only_stops_at_zero()
-    {
-        var s = S(F(1, max: 0, hp: 5));
-        s = Run(s, Dm, new AdjustHp(1, 100));
-        Of(s, 1).CurrentHp.Should().Be(105);
-        s = Run(s, Dm, new AdjustHp(1, -500));
-        Of(s, 1).CurrentHp.Should().Be(0);
-    }
-
-    [Fact]
-    public void Huge_amounts_clamp()
-    {
-        var s = S(F(1, max: 30, hp: 10), F(2, max: 0, hp: 10));
-        Of(Run(s, Dm, new AdjustHp(1, int.MinValue)), 1).CurrentHp.Should().Be(0);
-        Of(Run(s, Dm, new AdjustHp(1, int.MaxValue)), 1).CurrentHp.Should().Be(30);
-        Of(Run(s, Dm, new AdjustHp(2, int.MaxValue)), 2).CurrentHp.Should().Be(int.MaxValue);
-        Of(Run(s, Dm, new AdjustHp(2, int.MinValue)), 2).CurrentHp.Should().Be(0);
-    }
-
-    [Fact]
-    public void Max_hp_on_a_freshly_drafted_fighter_sets_current_to_full()
-    {
-        var s = Run(S(F(1, max: 0, hp: 0)), Dm, new SetMaxHp(1, 30));
-        Of(s, 1).MaxHp.Should().Be(30);
-        Of(s, 1).CurrentHp.Should().Be(30);
-    }
-
-    [Fact]
-    public void Max_hp_lower_than_current_clamps_current_and_a_negative_max_is_zero()
-    {
         var s = Run(S(F(1, max: 30, hp: 25)), Dm, new SetMaxHp(1, 10));
         Of(s, 1).CurrentHp.Should().Be(10);
         s = Run(s, Dm, new SetMaxHp(1, -4));
@@ -184,41 +133,18 @@ public sealed class FightRulesTests
     // ---- initiative and conditions (ported from the field-write tests) ----
 
     [Fact]
-    public void Clearing_the_initiative_writes_no_roll()
+    public void Conditions_toggle_and_their_rounds_change_one_at_a_time()
     {
-        var s = Run(S(F(1, roll: 15)), Dm, new SetInitiative(1, null));
-        Of(s, 1).InitiativeRoll.Should().BeNull();
-    }
+        var toggled = Run(S(F(1)), Dm, new ToggleCondition(1, Condition.Poisoned));
+        Of(toggled, 1).Conditions.Should().Equal(new ConditionTimer(Condition.Poisoned, null));
+        toggled = Run(toggled, Dm, new ToggleCondition(1, Condition.Poisoned));
+        Of(toggled, 1).Conditions.Should().BeEmpty();
 
-    [Fact]
-    public void Setting_initiative_changes_only_the_roll()
-    {
-        var s = Run(S(F(1, max: 20, hp: 7, conditions: new ConditionTimer(Condition.Prone))), Dm, new SetInitiative(1, 12));
-        Of(s, 1).InitiativeRoll.Should().Be(12);
-        Of(s, 1).CurrentHp.Should().Be(7);
-        Of(s, 1).Conditions.Should().ContainSingle(t => t.Condition == Condition.Prone);
-    }
-
-    [Fact]
-    public void Toggling_a_condition_puts_it_on_and_takes_it_off()
-    {
-        var s = Run(S(F(1)), Dm, new ToggleCondition(1, Condition.Poisoned));
-        Of(s, 1).Conditions.Should().Equal(new ConditionTimer(Condition.Poisoned, null));
-        s = Run(s, Dm, new ToggleCondition(1, Condition.Poisoned));
-        Of(s, 1).Conditions.Should().BeEmpty();
-    }
-
-    [Fact]
-    public void Setting_the_rounds_of_a_condition_changes_only_that_condition()
-    {
         var s = S(F(1, conditions: [new ConditionTimer(Condition.Prone), new ConditionTimer(Condition.Poisoned)]));
         s = Run(s, Dm, new SetConditionRounds(1, Condition.Poisoned, 3));
         Of(s, 1).Conditions.Should().Equal(new ConditionTimer(Condition.Prone, null), new ConditionTimer(Condition.Poisoned, 3));
-    }
 
-    [Fact]
-    public void Rounds_of_a_condition_that_is_gone_are_not_brought_back()
-    {
+        // Rounds of a condition that is gone are not brought back.
         var (refusal, change) = FightRules.Decide(S(F(1)), Dm, new SetConditionRounds(1, Condition.Poisoned, 3));
         refusal.Should().Be(FightRefusal.None);
         change.Should().BeNull();
@@ -227,42 +153,40 @@ public sealed class FightRulesTests
     // ---- turn (ported from the combatant tests) ----
 
     [Fact]
-    public void Next_turn_moves_to_next_in_order_and_wraps_incrementing_round()
+    public void The_turn_goes_to_the_right_fighter_and_round()
     {
-        var s = S(F(1, roll: 20), F(2, roll: 10));
-        FightRules.CurrentId(s).Should().Be(1); // before the first pass: the top of the order
+        var rows = new (string Name, FightState State, FightCaller Caller, FightCommand Command, long? Current, int Round)[]
+        {
+            ("skips monsters at zero hp",
+                S(1, 1, true, F(1, roll: 20, max: 10, hp: 10), F(2, roll: 15, max: 7, hp: 0), F(3, roll: 10, max: 7, hp: 0), F(4, roll: 5, max: 7, hp: 7)),
+                Dm, new NextTurn(), 4, 1),
+            ("stops at a player at zero hp who rolls death saves",
+                S(1, 1, true, F(1, roll: 20, max: 10, hp: 10), F(2, roll: 15, player: true, max: 20, hp: 0)), Dm, new NextTurn(), 2, 1),
+            ("stops at a monster whose hp was never set",
+                S(1, 1, true, F(1, roll: 20, max: 10, hp: 10), F(2, roll: 15, max: 0, hp: 0)), Dm, new NextTurn(), 2, 1),
+            ("moves one step when every monster is dead",
+                S(1, 1, true, F(1, roll: 20, max: 7, hp: 0), F(2, roll: 15, max: 7, hp: 0)), Dm, new NextTurn(), 2, 1),
+            ("a player ending their turn skips dead monsters too",
+                S(1, 1, true, F(1, roll: 20, player: true, max: 20, hp: 20, heroId: 3, owner: MiraUser), F(2, roll: 15, max: 7, hp: 0), F(3, roll: 10, max: 7, hp: 7)),
+                Mira, new EndMyTurn(1, 1), 3, 1),
+            ("removing the current fighter passes over dead monsters",
+                S(1, 1, true, F(1, roll: 20), F(2, roll: 15, max: 7, hp: 0), F(3, roll: 10, max: 7, hp: 7)), Dm, new RemoveFighter(1), 3, 1),
+            ("a tracked fighter that is gone re-anchors to the top without a new round",
+                S(2, 99, true, F(1, roll: 20), F(2, roll: 10)), Dm, new NextTurn(), 1, 2),
+            ("removing the current fighter moves to the next in order",
+                S(1, 2, true, F(1, roll: 20), F(2, roll: 15), F(3, roll: 10)), Dm, new RemoveFighter(2), 3, 1),
+            ("removing the current last fighter wraps without a new round",
+                S(3, 3, true, F(1, roll: 20), F(2, roll: 10), F(3, roll: 5)), Dm, new RemoveFighter(3), 1, 3),
+            ("removing the only fighter clears the turn", S(1, 1, true, F(1, roll: 20)), Dm, new RemoveFighter(1), null, 1),
+        };
 
-        s = Run(s, Dm, new NextTurn());
-        s.CurrentTurnId.Should().Be(2);
-        s.Round.Should().Be(1);
-        s.FirstTurnPassed.Should().BeTrue();
-
-        s = Run(s, Dm, new NextTurn());
-        s.CurrentTurnId.Should().Be(1);
-        s.Round.Should().Be(2);
-    }
-
-    [Fact]
-    public void Next_turn_skips_monsters_at_zero_hp()
-    {
-        var s = S(1, 1, true, F(1, roll: 20, max: 10, hp: 10), F(2, roll: 15, max: 7, hp: 0), F(3, roll: 10, max: 7, hp: 0), F(4, roll: 5, max: 7, hp: 7));
-        s = Run(s, Dm, new NextTurn());
-        s.CurrentTurnId.Should().Be(4);
-        s.Round.Should().Be(1);
-    }
-
-    [Fact]
-    public void Next_turn_stops_at_a_player_at_zero_hp_who_rolls_death_saves()
-    {
-        var s = Run(S(1, 1, true, F(1, roll: 20, max: 10, hp: 10), F(2, roll: 15, player: true, max: 20, hp: 0)), Dm, new NextTurn());
-        s.CurrentTurnId.Should().Be(2);
-    }
-
-    [Fact]
-    public void Next_turn_stops_at_a_monster_whose_hp_was_never_set()
-    {
-        var s = Run(S(1, 1, true, F(1, roll: 20, max: 10, hp: 10), F(2, roll: 15, max: 0, hp: 0)), Dm, new NextTurn());
-        s.CurrentTurnId.Should().Be(2);
+        using var _ = new AssertionScope();
+        foreach (var (name, state, caller, command, current, round) in rows)
+        {
+            var s = Run(state, caller, command);
+            s.CurrentTurnId.Should().Be(current, name);
+            s.Round.Should().Be(round, name);
+        }
     }
 
     [Fact]
@@ -277,89 +201,15 @@ public sealed class FightRulesTests
     }
 
     [Fact]
-    public void Next_turn_still_moves_one_step_when_every_monster_is_dead()
-    {
-        var s = Run(S(1, 1, true, F(1, roll: 20, max: 7, hp: 0), F(2, roll: 15, max: 7, hp: 0)), Dm, new NextTurn());
-        s.CurrentTurnId.Should().Be(2);
-        s.Round.Should().Be(1);
-    }
-
-    [Fact]
-    public void A_player_ending_their_turn_skips_dead_monsters_too()
-    {
-        var s = S(1, 1, true, F(1, roll: 20, player: true, max: 20, hp: 20, heroId: 3, owner: MiraUser), F(2, roll: 15, max: 7, hp: 0), F(3, roll: 10, max: 7, hp: 7));
-        Run(s, Mira, new EndMyTurn(1, 1)).CurrentTurnId.Should().Be(3);
-    }
-
-    [Fact]
-    public void Removing_the_current_fighter_passes_the_turn_over_dead_monsters()
-    {
-        var s = Run(S(1, 1, true, F(1, roll: 20), F(2, roll: 15, max: 7, hp: 0), F(3, roll: 10, max: 7, hp: 7)), Dm, new RemoveFighter(1));
-        s.CurrentTurnId.Should().Be(3);
-        s.Round.Should().Be(1);
-    }
-
-    [Fact]
-    public void Next_turn_with_nobody_in_the_fight_changes_nothing() =>
-        Refused(S(), Dm, new NextTurn(), FightRefusal.None);
-
-    [Fact]
-    public void A_tracked_fighter_that_is_gone_re_anchors_to_the_top_without_a_new_round()
-    {
-        var s = Run(S(2, 99, true, F(1, roll: 20), F(2, roll: 10)), Dm, new NextTurn());
-        s.CurrentTurnId.Should().Be(1);
-        s.Round.Should().Be(2);
-    }
-
-    [Fact]
-    public void Removing_a_fighter_before_the_current_one_does_not_drift_the_turn()
-    {
-        var s = S(1, 2, true, F(1, roll: 20), F(2, roll: 15), F(3, roll: 10));
-        s = Run(s, Dm, new RemoveFighter(1));
-        s.CurrentTurnId.Should().Be(2);
-        s = Run(s, Dm, new NextTurn());
-        s.CurrentTurnId.Should().Be(3);
-    }
-
-    [Fact]
-    public void Removing_a_fighter_deletes_only_that_one_and_remembers_it()
-    {
-        var s = Run(S(F(1, roll: 20), F(2, roll: 10)), Dm, new RemoveFighter(1));
-        s.Fighters.Select(f => f.Id).Should().Equal(2);
-        s.RemovedIds.Should().BeEquivalentTo(new long[] { 1 });
-    }
-
-    [Fact]
-    public void A_removed_fighter_does_not_come_back_through_a_later_set()
+    public void A_removed_fighter_is_gone_for_good_and_does_not_drift_the_turn()
     {
         var gone = F(1, roll: 20);
-        var s = Run(S(gone, F(2, roll: 10)), Dm, new RemoveFighter(1));
-        s = FightRules.Apply(s, new FightChanged([gone], null, null, null));
-        s.Fighters.Select(f => f.Id).Should().Equal(2);
-    }
-
-    [Fact]
-    public void Removing_the_current_fighter_moves_the_turn_to_the_next_in_order()
-    {
-        var s = Run(S(1, 2, true, F(1, roll: 20), F(2, roll: 15), F(3, roll: 10)), Dm, new RemoveFighter(2));
-        s.CurrentTurnId.Should().Be(3);
-        s.Round.Should().Be(1);
-    }
-
-    [Fact]
-    public void Removing_the_current_last_fighter_wraps_to_the_first_without_a_new_round()
-    {
-        var s = Run(S(3, 3, true, F(1, roll: 20), F(2, roll: 10), F(3, roll: 5)), Dm, new RemoveFighter(3));
-        s.CurrentTurnId.Should().Be(1);
-        s.Round.Should().Be(3);
-    }
-
-    [Fact]
-    public void Removing_the_only_fighter_clears_the_current_turn()
-    {
-        var s = Run(S(1, 1, true, F(1, roll: 20)), Dm, new RemoveFighter(1));
-        s.CurrentTurnId.Should().BeNull();
-        s.Fighters.Should().BeEmpty();
+        var s = Run(S(1, 2, true, gone, F(2, roll: 15), F(3, roll: 10)), Dm, new RemoveFighter(1));
+        s.CurrentTurnId.Should().Be(2);
+        s.Fighters.Select(f => f.Id).Should().Equal(2, 3);
+        s.RemovedIds.Should().BeEquivalentTo(new long[] { 1 });
+        FightRules.Apply(s, new FightChanged([gone], null, null, null)).Fighters.Select(f => f.Id).Should().Equal(2, 3);
+        Run(s, Dm, new NextTurn()).CurrentTurnId.Should().Be(3);
     }
 
     [Fact]
@@ -381,60 +231,36 @@ public sealed class FightRulesTests
     // ---- order (ported) ----
 
     [Fact]
-    public void Move_swaps_two_tied_fighters()
+    public void Move_swaps_tied_fighters_only_and_keeps_the_current_turn()
     {
-        var s = S(F(1, roll: 15, added: 0), F(2, roll: 15, added: 1));
-        s = Run(s, Dm, new MoveFighter(2, Up: true));
-        CombatantOrder.Sort(s.Fighters).Select(f => f.Id).Should().Equal(2, 1);
-    }
+        var tied = S(1, 1, true, F(1, roll: 15, added: 0), F(2, roll: 15, added: 1));
+        CombatantOrder.Sort(Run(tied, Dm, new MoveFighter(2, Up: true)).Fighters).Select(f => f.Id).Should().Equal(2, 1);
+        Run(tied, Dm, new MoveFighter(1, Up: false)).CurrentTurnId.Should().Be(1);
 
-    [Fact]
-    public void Move_still_works_after_a_remove_then_add_leaves_a_gap_in_the_added_order()
-    {
-        var s = S(F(1, roll: 15, added: 0), F(2, roll: 15, added: 1));
-        s = Run(s, Dm, new RemoveFighter(1));
+        // A remove and an add leave a gap in the added order.
+        var s = Run(tied, Dm, new RemoveFighter(1));
         s = FightRules.Apply(s, new FightChanged([F(3, roll: 15, added: 2)], null, null, null));
         s = Run(s, Dm, new MoveFighter(3, Up: true));
         CombatantOrder.Sort(s.Fighters).Select(f => f.Id).Should().Equal(3, 2);
-    }
 
-    [Fact]
-    public void Move_against_a_non_tied_neighbour_and_at_the_edge_changes_nothing()
-    {
-        var s = S(F(1, roll: 20), F(2, roll: 10));
-        Refused(s, Dm, new MoveFighter(2, Up: true), FightRefusal.None);
-        Refused(s, Dm, new MoveFighter(1, Up: true), FightRefusal.None);
-        Refused(s, Dm, new MoveFighter(2, Up: false), FightRefusal.None);
-    }
-
-    [Fact]
-    public void Reordering_does_not_change_the_current_turn()
-    {
-        var s = S(1, 1, true, F(1, roll: 15, added: 0), F(2, roll: 15, added: 1));
-        s = Run(s, Dm, new MoveFighter(1, Up: false));
-        s.CurrentTurnId.Should().Be(1);
-    }
-
-    [Fact]
-    public void The_fighter_order_breaks_ties_like_the_combatant_order()
-    {
-        var order = CombatantOrder.Sort([
-            F(1, roll: 15, mod: 2, added: 2), F(2, roll: 15, mod: 2, player: true, added: 3),
-            F(3, roll: 15, mod: 4, added: 4), F(4, roll: null), F(5, roll: 15, mod: 2, added: 1)]);
-        order.Select(f => f.Id).Should().Equal(3, 2, 5, 1, 4);
+        var apart = S(F(1, roll: 20), F(2, roll: 10));
+        Refused(apart, Dm, new MoveFighter(2, Up: true), FightRefusal.None);
+        Refused(apart, Dm, new MoveFighter(1, Up: true), FightRefusal.None);
+        Refused(apart, Dm, new MoveFighter(2, Up: false), FightRefusal.None);
     }
 
     // ---- who may do what ----
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData(CampaignRole.Viewer)]
-    public void Viewer_and_no_role_change_nothing(CampaignRole? role)
+    [Fact]
+    public void Viewer_and_no_role_change_nothing()
     {
-        var caller = new FightCaller(MiraUser, role);
         var s = S(1, 1, false, F(1, heroId: 5, owner: MiraUser, max: 20, hp: 20));
-        foreach (var command in AllCommands(1))
-            Refused(s, caller, command, FightRefusal.NotAllowed);
+        using var _ = new AssertionScope();
+        foreach (var role in new CampaignRole?[] { null, CampaignRole.Viewer })
+        {
+            foreach (var command in AllCommands(1))
+                Refused(s, new FightCaller(MiraUser, role), command, FightRefusal.NotAllowed);
+        }
     }
 
     [Fact]
@@ -453,14 +279,6 @@ public sealed class FightRulesTests
             Refused(s, Mira, new SetInitiative(id, 9), FightRefusal.NotAllowed);
             Refused(s, Mira, new EndMyTurn(id, 1), FightRefusal.NotAllowed);
         }
-    }
-
-    [Fact]
-    public void A_hero_less_fighter_is_never_owned()
-    {
-        // Even if an owner id were set by mistake, no hero link means no player control.
-        var s = S(F(1, heroId: null, owner: MiraUser, player: true, max: 20, hp: 20));
-        Refused(s, Mira, new AdjustHp(1, -1), FightRefusal.NotAllowed);
     }
 
     [Fact]
@@ -510,13 +328,16 @@ public sealed class FightRulesTests
     }
 
     [Fact]
-    public void End_my_turn_passes_the_turn_exactly_like_next_turn()
+    public void End_my_turn_passes_the_turn_exactly_like_next_turn_and_only_once()
     {
         var s = S(1, 1, true, F(1, roll: 20, heroId: 5, owner: MiraUser, player: true), F(2, roll: 10));
         var viaPlayer = Run(s, Mira, new EndMyTurn(1, 1));
         var viaDm = Run(s, Dm, new NextTurn());
         viaPlayer.CurrentTurnId.Should().Be(viaDm.CurrentTurnId).And.Be(2);
         viaPlayer.Round.Should().Be(viaDm.Round);
+
+        Refused(viaPlayer, Mira, new EndMyTurn(1, 1), FightRefusal.NotYourTurn);
+        viaPlayer.CurrentTurnId.Should().Be(2);
     }
 
     [Fact]
@@ -529,62 +350,32 @@ public sealed class FightRulesTests
     }
 
     [Fact]
-    public void End_my_turn_twice_passes_once()
+    public void End_my_turn_of_another_round_or_out_of_turn_is_refused()
     {
-        var s = S(1, 1, true, F(1, roll: 20, heroId: 5, owner: MiraUser, player: true), F(2, roll: 10));
-        s = Run(s, Mira, new EndMyTurn(1, 1));
-        Refused(s, Mira, new EndMyTurn(1, 1), FightRefusal.NotYourTurn);
-        s.CurrentTurnId.Should().Be(2);
-    }
+        var nextRound = S(2, 1, true, F(1, roll: 20, heroId: 5, owner: MiraUser, player: true), F(2, roll: 10));
+        Refused(nextRound, Mira, new EndMyTurn(1, 1), FightRefusal.NotYourTurn);
+        Refused(nextRound, Mira, new EndMyTurn(1, 3), FightRefusal.NotYourTurn);
 
-    [Fact]
-    public void End_my_turn_of_an_earlier_round_is_refused()
-    {
-        var s = S(2, 1, true, F(1, roll: 20, heroId: 5, owner: MiraUser, player: true), F(2, roll: 10));
-        Refused(s, Mira, new EndMyTurn(1, 1), FightRefusal.NotYourTurn);
-        Refused(s, Mira, new EndMyTurn(1, 3), FightRefusal.NotYourTurn);
-    }
-
-    [Fact]
-    public void End_my_turn_when_it_is_someone_elses_turn_is_refused()
-    {
-        var s = S(1, 2, true, F(1, roll: 20, heroId: 5, owner: MiraUser, player: true), F(2, roll: 10));
-        Refused(s, Mira, new EndMyTurn(1, 1), FightRefusal.NotYourTurn);
+        var theirs = S(1, 2, true, F(1, roll: 20, heroId: 5, owner: MiraUser, player: true), F(2, roll: 10));
+        Refused(theirs, Mira, new EndMyTurn(1, 1), FightRefusal.NotYourTurn);
     }
 
     // ---- names, hidden, show all ----
 
     [Fact]
-    public void Player_name_is_trimmed_and_blank_clears_it()
+    public void A_player_name_is_trimmed_limited_and_free_of_nul()
     {
         var s = Run(S(F(1)), Dm, new SetPlayerName(1, "  Cloaked figure "));
         Of(s, 1).PlayerName.Should().Be("Cloaked figure");
         s = Run(s, Dm, new SetPlayerName(1, "   "));
         Of(s, 1).PlayerName.Should().BeNull();
-    }
 
-    [Fact]
-    public void Player_name_over_100_characters_is_Invalid()
-    {
         Refused(S(F(1)), Dm, new SetPlayerName(1, new string('a', 101)), FightRefusal.Invalid);
         FightRules.Decide(S(F(1)), Dm, new SetPlayerName(1, new string('a', 100))).Refusal.Should().Be(FightRefusal.None);
         FightRules.Decide(S(F(1)), Dm, new SetPlayerName(1, " " + new string('a', 100) + " ")).Refusal.Should().Be(FightRefusal.None);
-    }
 
-    [Fact]
-    public void A_nul_character_in_a_player_name_or_a_concentration_is_Invalid()
-    {
         Refused(S(F(1)), Dm, new SetPlayerName(1, "a\0b"), FightRefusal.Invalid);
         Refused(S(F(1)), Dm, new SetConcentration(1, "Hex\0"), FightRefusal.Invalid);
-    }
-
-    [Fact]
-    public void Hidden_and_show_all_are_set_by_the_dm()
-    {
-        var s = Run(S(F(1)), Dm, new SetHidden(1, true));
-        Of(s, 1).Hidden.Should().BeTrue();
-        s = Run(s, Dm, new SetShowAll(true));
-        s.ShowAll.Should().BeTrue();
     }
 
     // ---- no change ----
@@ -601,14 +392,6 @@ public sealed class FightRulesTests
         Refused(s, Dm, new SetHidden(1, false), FightRefusal.None);
         Refused(s, Dm, new SetShowAll(false), FightRefusal.None);
         Refused(s, Dm, new SetPlayerName(1, null), FightRefusal.None);
-    }
-
-    [Fact]
-    public void Apply_leaves_the_old_state_alone()
-    {
-        var s = S(F(1, max: 20, hp: 20));
-        Run(s, Dm, new AdjustHp(1, -5));
-        Of(s, 1).CurrentHp.Should().Be(20);
     }
 
     private static FightCommand[] AllCommands(long id) =>

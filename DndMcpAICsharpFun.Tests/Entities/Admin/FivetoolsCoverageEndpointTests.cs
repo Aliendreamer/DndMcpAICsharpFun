@@ -129,64 +129,37 @@ public sealed class FivetoolsCoverageEndpointTests : IDisposable
     };
 
     [Fact]
-    public async Task Coverage_WithoutApiKey_Returns401()
+    public async Task Coverage_is_admin_only_and_names_the_missing_entries_of_a_known_book()
     {
         var tracker = Substitute.For<IIngestionTracker>();
         tracker.GetByIdAsync(1, Arg.Any<CancellationToken>()).Returns(Record(1, "Monster Manual 2014", "MM"));
+        tracker.GetByIdAsync(99, Arg.Any<CancellationToken>()).Returns((IngestionRecord?)null);
         var client = await BuildClientAsync(tracker);
 
-        var response = await client.GetAsync("/admin/books/1/coverage", TestContext.Current.CancellationToken);
-
-        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized,
+        var noKey = await client.GetAsync("/admin/books/1/coverage", TestContext.Current.CancellationToken);
+        noKey.StatusCode.Should().Be(HttpStatusCode.Unauthorized,
             "the AdminApiKeyMiddleware must reject requests without X-Admin-Api-Key");
-    }
 
-    [Fact]
-    public async Task Coverage_WithWrongApiKey_Returns401()
-    {
-        var tracker = Substitute.For<IIngestionTracker>();
-        tracker.GetByIdAsync(1, Arg.Any<CancellationToken>()).Returns(Record(1, "Monster Manual 2014", "MM"));
-        var client = await BuildClientAsync(tracker);
         client.DefaultRequestHeaders.Add("X-Admin-Api-Key", "wrong-key");
+        var wrongKey = await client.GetAsync("/admin/books/1/coverage", TestContext.Current.CancellationToken);
+        wrongKey.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
 
-        var response = await client.GetAsync("/admin/books/1/coverage", TestContext.Current.CancellationToken);
-
-        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
-    }
-
-    [Fact]
-    public async Task Coverage_WithCorrectApiKey_ReturnsBookCoverageWithNamedGaps()
-    {
-        var tracker = Substitute.For<IIngestionTracker>();
-        tracker.GetByIdAsync(1, Arg.Any<CancellationToken>()).Returns(Record(1, "Monster Manual 2014", "MM"));
-        var client = await BuildClientAsync(tracker);
+        client.DefaultRequestHeaders.Remove("X-Admin-Api-Key");
         client.DefaultRequestHeaders.Add("X-Admin-Api-Key", ValidKey);
-
         var response = await client.GetAsync("/admin/books/1/coverage", TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var body = await response.Content.ReadFromJsonAsync<BookCoverage>(TestContext.Current.CancellationToken);
         body.Should().NotBeNull();
         body!.SourceKey.Should().Be("MM");
-
         var monster = body.PerType.Single(t => t.Type == EntityType.Monster);
         monster.RosterCount.Should().Be(2);
         monster.Present.Should().Be(1);
         monster.MissingCount.Should().Be(1);
         monster.MissingNames.Should().Contain("Bullywug");
-    }
 
-    [Fact]
-    public async Task Coverage_BookNotFound_Returns404()
-    {
-        var tracker = Substitute.For<IIngestionTracker>();
-        tracker.GetByIdAsync(99, Arg.Any<CancellationToken>()).Returns((IngestionRecord?)null);
-        var client = await BuildClientAsync(tracker);
-        client.DefaultRequestHeaders.Add("X-Admin-Api-Key", ValidKey);
-
-        var response = await client.GetAsync("/admin/books/99/coverage", TestContext.Current.CancellationToken);
-
-        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var unknown = await client.GetAsync("/admin/books/99/coverage", TestContext.Current.CancellationToken);
+        unknown.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     public void Dispose()

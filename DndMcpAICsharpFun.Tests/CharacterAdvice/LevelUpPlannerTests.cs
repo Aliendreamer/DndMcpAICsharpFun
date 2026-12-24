@@ -27,46 +27,6 @@ public class LevelUpPlannerTests
         Entries: null,
         SubclassTitle: "Martial Archetype");
 
-    private static CharacterSheet FighterAt(int level)
-    {
-        var s = new CharacterSheet { Constitution = 14 };            // +2 CON
-        s.SetSingleClass("Fighter", "", level);
-        return s;
-    }
-
-    [Fact]
-    public void Level4_opensAbilityScoreOrFeatChoice()
-    {
-        var delta = new LevelUpPlanner().Plan(FighterAt(3), "Fighter", FighterFields(), null, DndVersion.Edition2014);
-        delta.OpenChoices.Select(c => c.Kind).Should().Contain(OpenChoiceKind.AbilityScoreOrFeat);
-    }
-
-    [Fact]
-    public void Level3_opensSubclassSelection()
-    {
-        var delta = new LevelUpPlanner().Plan(FighterAt(2), "Fighter", FighterFields(), null, DndVersion.Edition2014);
-        delta.IsSubclassSelectionLevel.Should().BeTrue();
-        delta.OpenChoices.Select(c => c.Kind).Should().Contain(OpenChoiceKind.Subclass);
-    }
-
-    [Theory]
-    [InlineData("", true)]
-    [InlineData("Eldritch Knight", false)]
-    public void ArchetypeFeatureLevel_asksForASubclassOnlyWhenNoneIsChosen(string subclass, bool asks)
-    {
-        var fields = FighterFields() with
-        {
-            ClassFeatures = JsonSerializer.Deserialize<List<JsonElement>>("""[ "Martial Archetype feature|Fighter|PHB|7" ]"""),
-        };
-        var sheet = new CharacterSheet { Constitution = 14 };
-        sheet.SetSingleClass("Fighter", subclass, 6);
-
-        var delta = new LevelUpPlanner().Plan(sheet, "Fighter", fields, null, DndVersion.Edition2014);
-
-        delta.IsSubclassSelectionLevel.Should().Be(asks);
-        delta.OpenChoices.Any(c => c.Kind == OpenChoiceKind.Subclass).Should().Be(asks);
-    }
-
     private static CharacterSheet Multi(params (string Class, int Level)[] classes)
     {
         var s = new CharacterSheet { Constitution = 14 };
@@ -78,41 +38,10 @@ public class LevelUpPlannerTests
         delta.OpenChoices.Where(c => c.Kind == OpenChoiceKind.Spells).Select(c => c.Label);
 
     [Fact]
-    public void Warlock_2to3_opensLevel2Spells()
-    {
-        var sheet = new CharacterSheet { Constitution = 14 };
-        sheet.SetSingleClass("Warlock", "", 2);
-        var delta = new LevelUpPlanner().Plan(sheet, "Warlock", FighterFields(), null, DndVersion.Edition2014);
-        SpellChoices(delta).Should().Equal("New level-2 spells");
-    }
-
-    [Fact]
-    public void OpenChoice_without_key_serializes_no_key_property()
-    {
-        var json = JsonSerializer.Serialize(new OpenChoice(OpenChoiceKind.Spells, "New level-2 spells", []));
-        json.Should().NotContainEquivalentOf("\"key\"");
-    }
-
-    [Fact]
     public void ClericWizardDip_advancingWizardTo2_opensNoSpellsChoice()
     {
         var delta = new LevelUpPlanner().Plan(Multi(("Cleric", 3), ("Wizard", 1)), "Wizard", FighterFields(), null, DndVersion.Edition2014);
         SpellChoices(delta).Should().BeEmpty();
-    }
-
-    [Fact]
-    public void ClericWizard_advancingWizardTo3_opensLevel2Spells()
-    {
-        var delta = new LevelUpPlanner().Plan(Multi(("Cleric", 4), ("Wizard", 2)), "Wizard", FighterFields(), null, DndVersion.Edition2014);
-        SpellChoices(delta).Should().Equal("New level-2 spells");
-    }
-
-    [Fact]
-    public void NonCaster_hasNoSlotChange()
-    {
-        var delta = new LevelUpPlanner().Plan(FighterAt(4), "Fighter", FighterFields(), null, DndVersion.Edition2014);
-        delta.SpellSlotsBefore.Should().OnlyContain(x => x == 0);
-        delta.SpellSlotsAfter.Should().OnlyContain(x => x == 0);
     }
 
     [Fact]

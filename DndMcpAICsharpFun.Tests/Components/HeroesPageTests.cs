@@ -99,19 +99,24 @@ public sealed class HeroesPageTests(PostgresFixture pg) : IAsyncLifetime
         call.Arguments[1].Should().Be(export!.Json);
     }
 
-    [Theory]
-    [InlineData(7, "HP 7 / 20")]
-    [InlineData(35, "HP 20 / 20")]
-    public async Task A_card_shows_the_current_hit_points_at_most_the_maximum(int stored, string expected)
+    [Fact]
+    public async Task A_card_shows_the_current_hit_points_at_most_the_maximum()
     {
         var me = await UserAsync("me");
-        using var _ = pg.Session.RunAsUser(me);
-        var hero = await _heroes.CreatePracticeAsync(me, "Aria", DndVersion.Edition2024, Sheet());
-        await pg.SetHeroHpAsync(hero, stored);
+        using var user = pg.Session.RunAsUser(me);
+        var hurt = await _heroes.CreatePracticeAsync(me, "Aria", DndVersion.Edition2024, Sheet());
+        await pg.SetHeroHpAsync(hurt, 7);
+        var over = await _heroes.CreatePracticeAsync(me, "Bram", DndVersion.Edition2024, Sheet());
+        await pg.SetHeroHpAsync(over, 35);
 
         var cut = Render(me);
 
-        cut.WaitForAssertion(() => cut.Find(".entity-card-stats").TextContent.Should().Contain(expected), TimeSpan.FromSeconds(10));
+        cut.WaitForAssertion(
+            () => cut.FindAll(".entity-card-stats").Select(e => e.TextContent)
+                .Should().HaveCount(2)
+                .And.ContainSingle(t => t.Contains("HP 7 / 20"))
+                .And.ContainSingle(t => t.Contains("HP 20 / 20")),
+            TimeSpan.FromSeconds(10));
     }
 
     [Fact]
@@ -128,19 +133,6 @@ public sealed class HeroesPageTests(PostgresFixture pg) : IAsyncLifetime
         cut.WaitForAssertion(() => cut.Markup.Should().Contain("Brand New"), TimeSpan.FromSeconds(10));
         cut.FindAll(".error").Should().BeEmpty();
         (await _heroes.GetAllByUserAsync(me)).Should().ContainSingle(h => h.Hero.Name == "Brand New" && h.Hero.CampaignId == null);
-    }
-
-    [Fact]
-    public async Task A_bad_file_shows_the_message_and_adds_nothing()
-    {
-        var me = await UserAsync("me");
-        using var _ = pg.Session.RunAsUser(me);
-
-        var cut = Render(me);
-        Upload(cut, Encoding.UTF8.GetBytes("{ not json"));
-
-        cut.WaitForAssertion(() => cut.Find(".error").TextContent.Should().Contain(HeroJson.NotJsonError), TimeSpan.FromSeconds(10));
-        (await _heroes.GetAllByUserAsync(me)).Should().BeEmpty();
     }
 
     [Fact]

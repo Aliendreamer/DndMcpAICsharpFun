@@ -34,7 +34,10 @@ public sealed class DowntimeServiceTests
             .Returns(Results(("Crafting: ...", "Xanathar's Guide to Everything")));
         var svc = new DowntimeService(rag);
 
-        await svc.PlanAsync("craft plate armor", edition: null, CancellationToken.None);
+        var result = await svc.PlanAsync("craft plate armor", edition: null, CancellationToken.None);
+
+        result.Passages.Should().ContainSingle();
+        result.Passages[0].SourceBook.Should().Be("Xanathar's Guide to Everything");
 
         await rag.Received().SearchAsync(
             Arg.Is<RetrievalQuery>(q => q.SourceKeys != null
@@ -42,27 +45,5 @@ public sealed class DowntimeServiceTests
                 && q.SourceKeys.Contains("DMG")
                 && q.TopK == DowntimeSources.TopK),
             Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task Projects_results_to_cited_passages()
-    {
-        var rag = Substitute.For<IRagRetrievalService>();
-        rag.SearchAsync(Arg.Any<RetrievalQuery>(), Arg.Any<CancellationToken>())
-            .Returns(Results(("Crafting rule text", "Xanathar's Guide to Everything")));
-        var svc = new DowntimeService(rag);
-
-        var result = await svc.PlanAsync("crafting", null, CancellationToken.None);
-
-        result.Passages.Should().ContainSingle();
-        result.Passages[0].SourceBook.Should().Be("Xanathar's Guide to Everything");
-    }
-
-    [Fact]
-    public async Task Empty_retrieval_returns_explicit_empty()
-    {
-        var rag = Substitute.For<IRagRetrievalService>();
-        rag.SearchAsync(Arg.Any<RetrievalQuery>(), Arg.Any<CancellationToken>()).Returns(new List<RetrievalResult>());
-        (await new DowntimeService(rag).PlanAsync("nonsense", null, CancellationToken.None)).Passages.Should().BeEmpty();
     }
 }

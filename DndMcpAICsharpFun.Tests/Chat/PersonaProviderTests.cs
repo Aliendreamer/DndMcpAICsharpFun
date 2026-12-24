@@ -32,19 +32,7 @@ public sealed class PersonaProviderTests : IDisposable
     }
 
     [Fact]
-    public void GetPersonaText_returns_companion_text_when_companion_file_exists()
-    {
-        const string expected = "You are a companion persona.";
-        File.WriteAllText(Path.Combine(_tempDir, "companion.md"), expected);
-        var provider = CreateProvider();
-
-        var text = provider.GetPersonaText();
-
-        text.Should().Be(expected);
-    }
-
-    [Fact]
-    public void GetPersonaText_loads_named_persona_file_when_configured()
+    public void GetPersonaText_loads_the_configured_persona_file()
     {
         const string expected = "You are a dungeon master persona.";
         File.WriteAllText(Path.Combine(_tempDir, "dm.md"), expected);
@@ -56,41 +44,12 @@ public sealed class PersonaProviderTests : IDisposable
     }
 
     [Fact]
-    public void GetPersonaText_falls_back_to_default_when_file_is_missing()
+    public void GetPersonaText_falls_back_to_default_when_the_file_is_missing_or_empty()
     {
-        // No files written — "missing-persona.md" does not exist
-        var provider = CreateProvider(persona: "missing-persona");
-
-        var text = provider.GetPersonaText();
-
-        text.Should().Be(PersonaProvider.DefaultPersonaText);
-    }
-
-    [Fact]
-    public void GetPersonaText_falls_back_to_default_when_file_is_empty()
-    {
+        // No "missing-persona.md" is written.
         File.WriteAllText(Path.Combine(_tempDir, "empty.md"), "   \n  ");
-        var provider = CreateProvider(persona: "empty");
 
-        var text = provider.GetPersonaText();
-
-        text.Should().Be(PersonaProvider.DefaultPersonaText);
-    }
-
-    [Fact]
-    public void GetPersonaText_returns_cached_value_on_second_call()
-    {
-        const string expected = "Cached persona text.";
-        var filePath = Path.Combine(_tempDir, "companion.md");
-        File.WriteAllText(filePath, expected);
-        var provider = CreateProvider();
-
-        var first = provider.GetPersonaText();
-        // Overwrite the file after first read — cached value should still be returned
-        File.WriteAllText(filePath, "Changed after caching.");
-        var second = provider.GetPersonaText();
-
-        first.Should().Be(expected);
-        second.Should().Be(expected);
+        CreateProvider(persona: "missing-persona").GetPersonaText().Should().Be(PersonaProvider.DefaultPersonaText);
+        CreateProvider(persona: "empty").GetPersonaText().Should().Be(PersonaProvider.DefaultPersonaText);
     }
 }

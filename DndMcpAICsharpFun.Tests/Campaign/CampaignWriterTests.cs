@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Writes;
@@ -93,96 +94,95 @@ public sealed class CampaignWriterTests(PostgresFixture pg) : IAsyncLifetime
         _live.Invites.Should().BeEmpty();
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Insert_ByAPlayer_IsRefused_AndTellsNobody(bool inTransaction)
+    [Fact]
+    public async Task Insert_ByAPlayer_IsRefused_AndTellsNobody()
     {
         using var _ = pg.Session.RunAsUser(PlayerId);
 
-        var result = await RunAsync(inTransaction, db => InsertAsync(db, Entry()));
+        foreach (var inTransaction in new[] { false, true })
+        {
+            var result = await RunAsync(inTransaction, db => InsertAsync(db, Entry()));
 
-        (result is Refused { Constraint: null }).Should().BeTrue();
+            (result is Refused { Constraint: null }).Should().BeTrue($"in a transaction: {inTransaction}");
+        }
+
         (await TitlesAsync()).Should().BeEmpty();
         ToldNobody();
     }
 
     [Fact]
-    public async Task Update_ByAPlayer_IsRefused()
+    public async Task UpdateAndDelete_ByAPlayer_AreRefused()
     {
         var id = await SeedEntryAsync();
         using var _ = pg.Session.RunAsUser(PlayerId);
 
-        var result = await RunAsync(false, async db => Change.Rows(
+        var updated = await RunAsync(false, async db => Change.Rows(
             await db.CampaignHistoryEntries.Where(e => e.Id == id).ExecuteUpdateAsync(s => s.SetProperty(e => e.Title, "x"), Ct), id));
+        var deleted = await RunAsync(false, async db => Change.Rows(
+            await db.CampaignHistoryEntries.Where(e => e.Id == id).ExecuteDeleteAsync(Ct), id));
 
-        (result is Refused).Should().BeTrue();
+        (updated is Refused).Should().BeTrue();
+        (deleted is Refused).Should().BeTrue();
         (await TitlesAsync()).Should().Equal("Session");
         ToldNobody();
     }
 
     [Fact]
-    public async Task Delete_ByAPlayer_IsRefused()
+    public async Task TrackedUpdate_OfAHiddenRow_IsRefused()
     {
         var id = await SeedEntryAsync();
         using var _ = pg.Session.RunAsUser(PlayerId);
 
-        var result = await RunAsync(false, async db => Change.Rows(
-            await db.CampaignHistoryEntries.Where(e => e.Id == id).ExecuteDeleteAsync(Ct), id));
-
-        (result is Refused).Should().BeTrue();
-        (await TitlesAsync()).Should().Equal("Session");
-        ToldNobody();
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task TrackedUpdate_OfAHiddenRow_IsRefused(bool inTransaction)
-    {
-        var id = await SeedEntryAsync();
-        using var _ = pg.Session.RunAsUser(PlayerId);
-
-        var result = await RunAsync(inTransaction, async db =>
+        foreach (var inTransaction in new[] { false, true })
         {
-            var row = Entry();
-            row.Id = id;
-            db.CampaignHistoryEntries.Attach(row);
-            row.Title = "x";
-            db.Entry(row).Property(e => e.Title).IsModified = true;
-            await db.SaveChangesAsync(Ct);
-            return Change.Done(id);
-        });
+            var result = await RunAsync(inTransaction, async db =>
+            {
+                var row = Entry();
+                row.Id = id;
+                db.CampaignHistoryEntries.Attach(row);
+                row.Title = "x";
+                db.Entry(row).Property(e => e.Title).IsModified = true;
+                await db.SaveChangesAsync(Ct);
+                return Change.Done(id);
+            });
 
-        (result is Refused).Should().BeTrue();
+            (result is Refused).Should().BeTrue($"in a transaction: {inTransaction}");
+        }
+
         (await TitlesAsync()).Should().Equal("Session");
         ToldNobody();
     }
 
-    [Theory]
-    [InlineData(PostgresErrorCodes.InsufficientPrivilege, false)]
-    [InlineData(PostgresErrorCodes.InsufficientPrivilege, true)]
-    [InlineData(PostgresErrorCodes.ForeignKeyViolation, false)]
-    [InlineData(PostgresErrorCodes.ForeignKeyViolation, true)]
-    [InlineData(PostgresErrorCodes.UniqueViolation, false)]
-    [InlineData(PostgresErrorCodes.UniqueViolation, true)]
-    public async Task EachCode_IsRecognised_BareAndWrapped(string code, bool wrapped)
+    [Fact]
+    public async Task EachCode_IsRecognised_BareAndWrapped()
     {
         using var _ = pg.Session.RunAsUser(OwnerId);
+        using var scope = new AssertionScope();
 
-        var result = await RunAsync<long>(false, _ =>
+        foreach (var code in new[]
         {
-            var error = new PostgresException("no", "ERROR", "ERROR", code, constraintName: "the_constraint");
-            throw wrapped ? new DbUpdateException("save failed", error) : error;
-        });
+            PostgresErrorCodes.InsufficientPrivilege, PostgresErrorCodes.ForeignKeyViolation,
+            PostgresErrorCodes.UniqueViolation,
+        })
+        {
+            foreach (var wrapped in new[] { false, true })
+            {
+                var result = await RunAsync<long>(false, _ =>
+                {
+                    var error = new PostgresException("no", "ERROR", "ERROR", code, constraintName: "the_constraint");
+                    throw wrapped ? new DbUpdateException("save failed", error) : error;
+                });
 
-        var expected = code switch
-        {
-            PostgresErrorCodes.UniqueViolation => result is Conflict { Constraint: "the_constraint" },
-            PostgresErrorCodes.ForeignKeyViolation => result is Refused { Constraint: "the_constraint" },
-            _ => result is Refused { Constraint: null },
-        };
-        expected.Should().BeTrue();
+                var expected = code switch
+                {
+                    PostgresErrorCodes.UniqueViolation => result is Conflict { Constraint: "the_constraint" },
+                    PostgresErrorCodes.ForeignKeyViolation => result is Refused { Constraint: "the_constraint" },
+                    _ => result is Refused { Constraint: null },
+                };
+                expected.Should().BeTrue($"that is the answer for {code}, wrapped {wrapped}");
+            }
+        }
+
         ToldNobody();
     }
 
@@ -208,48 +208,55 @@ public sealed class CampaignWriterTests(PostgresFixture pg) : IAsyncLifetime
         (await check.SavedEncounters.CountAsync(Ct)).Should().Be(1);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task MissingParent_IsRefused_WithTheConstraint(bool inTransaction)
+    [Fact]
+    public async Task MissingParent_IsRefused_WithTheConstraint()
     {
         // System mode, so it is the foreign key that says no and not row-level security.
         using var _ = pg.Session.EnterSystemMode("test");
 
-        var result = await RunAsync(inTransaction, db => InsertAsync(db, Entry(campaign: 999_999)));
-
-        (result is Refused { Constraint: "FK_CampaignHistoryEntries_Campaigns_CampaignId" }).Should().BeTrue();
-        ToldNobody();
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Nothing_IsNotARefusal_AndTellsNobody(bool inTransaction)
-    {
-        using var _ = pg.Session.RunAsUser(OwnerId);
-
-        var result = await RunAsync(inTransaction, _ => Task.FromResult(Change.Nothing<long>()));
-
-        (result is NothingToChange).Should().BeTrue();
-        ToldNobody();
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task InATransaction_ARefusalOrNothing_RollsBackWhatWasWritten(bool nothing)
-    {
-        using var _ = pg.Session.RunAsUser(OwnerId);
-
-        var result = await RunAsync(true, async db =>
+        foreach (var inTransaction in new[] { false, true })
         {
-            var written = await InsertAsync(db, Entry());
-            return nothing ? Change.Nothing<long>() : Change.Rows(0, written.Value);
-        });
+            var result = await RunAsync(inTransaction, db => InsertAsync(db, Entry(campaign: 999_999)));
 
-        (nothing ? result is NothingToChange : result is Refused).Should().BeTrue();
-        (await TitlesAsync()).Should().BeEmpty();
+            (result is Refused { Constraint: "FK_CampaignHistoryEntries_Campaigns_CampaignId" }).Should()
+                .BeTrue($"in a transaction: {inTransaction}");
+        }
+
+        ToldNobody();
+    }
+
+    [Fact]
+    public async Task Nothing_IsNotARefusal_AndTellsNobody()
+    {
+        using var _ = pg.Session.RunAsUser(OwnerId);
+
+        foreach (var inTransaction in new[] { false, true })
+        {
+            var result = await RunAsync(inTransaction, _ => Task.FromResult(Change.Nothing<long>()));
+
+            (result is NothingToChange).Should().BeTrue($"in a transaction: {inTransaction}");
+        }
+
+        ToldNobody();
+    }
+
+    [Fact]
+    public async Task InATransaction_ARefusalOrNothing_RollsBackWhatWasWritten()
+    {
+        using var _ = pg.Session.RunAsUser(OwnerId);
+
+        foreach (var nothing in new[] { false, true })
+        {
+            var result = await RunAsync(true, async db =>
+            {
+                var written = await InsertAsync(db, Entry());
+                return nothing ? Change.Nothing<long>() : Change.Rows(0, written.Value);
+            });
+
+            (nothing ? result is NothingToChange : result is Refused).Should().BeTrue($"with nothing: {nothing}");
+            (await TitlesAsync()).Should().BeEmpty();
+        }
+
         ToldNobody();
     }
 
@@ -301,52 +308,42 @@ public sealed class CampaignWriterTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task NoneWithReason_TellsNobody()
-    {
-        using var _ = pg.Session.RunAsUser(OwnerId);
-
-        var result = await RunAsync(false, db => InsertAsync(db, Entry()), _ => LiveSignal.None("test"));
-
-        (result is Saved<long>).Should().BeTrue();
-        ToldNobody();
-        _live.LookupFailures.Should().BeEmpty();
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task LookOnly_PassesThrough(bool inTransaction)
+    public async Task LookOnly_PassesThrough()
     {
         var id = await SeedEntryAsync();
         using var _ = pg.Session.RunAsUser(OwnerId, readOnly: true);
 
-        var insert = () => RunAsync(inTransaction, db => InsertAsync(db, Entry()));
-        var update = () => RunAsync(inTransaction, async db => Change.Rows(
-            await db.CampaignHistoryEntries.Where(e => e.Id == id).ExecuteUpdateAsync(s => s.SetProperty(e => e.Title, "x"), Ct), id));
+        foreach (var inTransaction in new[] { false, true })
+        {
+            var insert = () => RunAsync(inTransaction, db => InsertAsync(db, Entry()));
+            var update = () => RunAsync(inTransaction, async db => Change.Rows(
+                await db.CampaignHistoryEntries.Where(e => e.Id == id).ExecuteUpdateAsync(s => s.SetProperty(e => e.Title, "x"), Ct), id));
 
-        await insert.Should().ThrowExactlyAsync<LookOnlyException>();
-        await update.Should().ThrowExactlyAsync<LookOnlyException>();
+            await insert.Should().ThrowExactlyAsync<LookOnlyException>();
+            await update.Should().ThrowExactlyAsync<LookOnlyException>();
+        }
+
         ToldNobody();
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task OtherDatabaseError_PassesThrough(bool inTransaction)
+    [Fact]
+    public async Task OtherDatabaseError_PassesThrough()
     {
         using var _ = pg.Session.RunAsUser(OwnerId);
 
-        var act = () => RunAsync(inTransaction, db => InsertAsync(db, Entry(title: "")));
+        foreach (var inTransaction in new[] { false, true })
+        {
+            var act = () => RunAsync(inTransaction, db => InsertAsync(db, Entry(title: "")));
 
-        (await act.Should().ThrowAsync<DbUpdateException>()).Which.InnerException.Should().BeOfType<PostgresException>()
-            .Which.SqlState.Should().Be(PostgresErrorCodes.CheckViolation);
+            (await act.Should().ThrowAsync<DbUpdateException>()).Which.InnerException.Should().BeOfType<PostgresException>()
+                .Which.SqlState.Should().Be(PostgresErrorCodes.CheckViolation);
+        }
+
         ToldNobody();
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Cancellation_PassesThrough(bool inTransaction)
+    [Fact]
+    public async Task Cancellation_PassesThrough()
     {
         using var cancelled = new CancellationTokenSource();
         await cancelled.CancelAsync();
@@ -357,11 +354,14 @@ public sealed class CampaignWriterTests(PostgresFixture pg) : IAsyncLifetime
             return Change.Done(1L);
         };
 
-        var act = () => inTransaction
-            ? Writer().RunInTransactionAsync(change, _ => LiveSignal.None("test"), cancelled.Token)
-            : Writer().RunAsync(change, _ => LiveSignal.None("test"), cancelled.Token);
+        foreach (var inTransaction in new[] { false, true })
+        {
+            var act = () => inTransaction
+                ? Writer().RunInTransactionAsync(change, _ => LiveSignal.None("test"), cancelled.Token)
+                : Writer().RunAsync(change, _ => LiveSignal.None("test"), cancelled.Token);
 
-        await act.Should().ThrowAsync<OperationCanceledException>();
+            await act.Should().ThrowAsync<OperationCanceledException>();
+        }
     }
 
     [Fact]

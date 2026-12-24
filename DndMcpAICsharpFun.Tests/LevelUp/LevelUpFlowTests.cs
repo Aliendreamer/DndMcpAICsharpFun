@@ -34,21 +34,6 @@ public sealed class LevelUpFlowTests
         LevelUpFlow.Decide(Plan(3, hp: 0), 5).Should().Be(FlowAction.ClassMissing);
 
     [Fact]
-    public void WalkToLevel10_StopsOnlyOnLevelsThatAsk()
-    {
-        // Fighter 5 to 10: level 6 asks (ASI), 7 does not, 8 asks, 9 and 10 do not.
-        var asking = new HashSet<int> { 6, 8 };
-        var stops = new List<int>();
-        for (var level = 6; level <= 12; level++)
-        {
-            var action = LevelUpFlow.Decide(Plan(level, choice: asking.Contains(level)), 10);
-            if (action == FlowAction.NeedsInput) stops.Add(level);
-            if (action == FlowAction.TargetReached) break;
-        }
-        stops.Should().Equal(6, 8);
-    }
-
-    [Fact]
     public void TargetMustLieAfterTheCurrentLevelAndNotPast20()
     {
         (int Current, int Target, bool Valid)[] rows = [(5, 6, true), (5, 20, true), (5, 5, false), (5, 4, false), (5, 21, false)];
@@ -57,15 +42,6 @@ public sealed class LevelUpFlowTests
         foreach (var (current, target, valid) in rows)
             LevelUpFlow.TargetValid(current, target).Should().Be(valid, $"from {current} to {target}");
     }
-
-    [Fact]
-    public void WarningsForLevel_KeepsOnlyThatLevel()
-    {
-        string[] all = ["Level 4: STR is capped at 20.", "Level 6: STR is capped at 20.", "Something else"];
-
-        LevelUpFlow.WarningsForLevel(all, 6).Should().Equal("Level 6: STR is capped at 20.");
-    }
-
 
     [Fact]
     public void NextTarget_MovesAReachedTargetToTheNextLevel()

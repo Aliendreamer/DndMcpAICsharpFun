@@ -48,11 +48,15 @@ public sealed class ChatToolSnapshotTests
         return sb.ToString();
     }
 
-    [Theory]
-    [InlineData("user-web-on", 7L, true)]
-    [InlineData("user-web-off", 7L, false)]
-    [InlineData("anonymous-web-on", null, true)]
-    public async Task ChatToolList_MatchesSnapshot(string name, long? userId, bool web)
+    [Fact]
+    public async Task ChatToolList_MatchesSnapshot_for_a_user_and_for_nobody_with_web_search_on_and_off()
+    {
+        await ChatToolList_MatchesSnapshot("user-web-on", 7L, true);
+        await ChatToolList_MatchesSnapshot("user-web-off", 7L, false);
+        await ChatToolList_MatchesSnapshot("anonymous-web-on", null, true);
+    }
+
+    private static async Task ChatToolList_MatchesSnapshot(string name, long? userId, bool web)
     {
         var actual = (await CaptureAsync(userId, web)).ReplaceLineEndings("\n");
         var path = SnapshotPath(name);

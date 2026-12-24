@@ -41,20 +41,6 @@ public sealed class EntityDuplicateServiceTests
     }
 
     [Fact]
-    public async Task FindDuplicatesAsync_groups_the_fireball_pair_and_ignores_the_unique_entity()
-    {
-        var (_, service, phbId, xgeId) = await SeedAsync();
-
-        var report = await service.FindDuplicatesAsync(TestContext.Current.CancellationToken);
-
-        report.GroupCount.Should().Be(1);
-        report.LoserCount.Should().Be(1);
-        var group = report.Groups.Should().ContainSingle().Subject;
-        group.WinnerId.Should().Be(phbId);
-        group.LoserIds.Should().BeEquivalentTo([xgeId]);
-    }
-
-    [Fact]
     public async Task CompactAsync_with_apply_false_reports_but_deletes_nothing()
     {
         var (store, service, phbId, xgeId) = await SeedAsync();

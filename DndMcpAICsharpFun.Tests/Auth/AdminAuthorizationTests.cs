@@ -31,14 +31,11 @@ public sealed class AdminAuthorizationTests
     }
 
     [Fact]
-    public async Task Policy_succeeds_with_dnd_admin_role() =>
-        (await AdminSucceedsAsync(Principal("dnd-admin"))).Should().BeTrue();
-
-    [Fact]
-    public async Task Policy_fails_without_the_role() =>
-        (await AdminSucceedsAsync(Principal("something-else"))).Should().BeFalse();
-
-    [Fact]
-    public async Task Policy_fails_for_anonymous() =>
-        (await AdminSucceedsAsync(new ClaimsPrincipal(new ClaimsIdentity()))).Should().BeFalse();
+    public async Task The_admin_policy_needs_the_dnd_admin_role()
+    {
+        using var _ = new AwesomeAssertions.Execution.AssertionScope();
+        (await AdminSucceedsAsync(Principal("dnd-admin"))).Should().BeTrue("dnd-admin");
+        (await AdminSucceedsAsync(Principal("something-else"))).Should().BeFalse("another role");
+        (await AdminSucceedsAsync(new ClaimsPrincipal(new ClaimsIdentity()))).Should().BeFalse("anonymous");
+    }
 }

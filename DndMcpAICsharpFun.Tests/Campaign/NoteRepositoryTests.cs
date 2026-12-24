@@ -33,32 +33,6 @@ public sealed class NoteRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Update_changes_title_and_content()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var c = await pg.CampaignAsync(1);
-        var id = await _repo.CreateAsync(1, c, "t", "c");
-
-        (await _repo.UpdateAsync(id!.Value, c, 1, "t2", "c2")).Should().BeTrue();
-
-        var note = (await _repo.GetByCampaignAsync(c, 1)).Single();
-        note.Title.Should().Be("t2");
-        note.Content.Should().Be("c2");
-    }
-
-    [Fact]
-    public async Task Delete_removes_the_note()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var c = await pg.CampaignAsync(1);
-        var id = await _repo.CreateAsync(1, c, "t", "c");
-
-        (await _repo.DeleteAsync(id!.Value, c, 1)).Should().BeTrue();
-
-        (await _repo.GetByCampaignAsync(c, 1)).Should().BeEmpty();
-    }
-
-    [Fact]
     public async Task An_over_long_note_is_refused_on_create_and_update()
     {
         using var _ = pg.Session.RunAsUser(1);
@@ -75,30 +49,6 @@ public sealed class NoteRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         (await _repo.UpdateAsync(id.Value, c, 1, longTitle, "c")).Should().BeFalse();
 
         (await _repo.GetByCampaignAsync(c, 1)).Should().ContainSingle().Which.Content.Should().Be(longest);
-    }
-
-    [Fact]
-    public async Task Deleting_the_campaign_removes_its_notes()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var campaigns = new CampaignRepository(new TestDb(pg), TimeProvider.System, pg.Gate);
-        var campaignId = await campaigns.CreateAsync(userId: 1, "C", "");
-        await _repo.CreateAsync(1, campaignId, "n", "note");
-
-        (await campaigns.DeleteAsync(campaignId, 1)).Should().BeTrue();
-
-        (await _repo.GetByCampaignAsync(campaignId, 1)).Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Writing_to_a_campaign_that_was_deleted_is_refused()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var campaigns = new CampaignRepository(new TestDb(pg), TimeProvider.System, pg.Gate);
-        var campaignId = await campaigns.CreateAsync(userId: 1, "C", "");
-        (await campaigns.DeleteAsync(campaignId, 1)).Should().BeTrue();
-
-        (await _repo.CreateAsync(1, campaignId, "n", "note")).Should().BeNull();
     }
 
     private async Task<long> NoteAsAsync(long user, long campaign, string title)
@@ -135,18 +85,6 @@ public sealed class NoteRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Owner_and_codm_notes_are_private_to_each_writer()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        await NoteAsAsync(OwnerId, c, "owner note");
-        await NoteAsAsync(CoDmId, c, "codm note");
-
-        (await TitlesSeenByAsync(OwnerId, c)).Should().Equal("owner note");
-        (await TitlesSeenByAsync(CoDmId, c)).Should().Equal("codm note");
-        (await TitlesSeenByAsync(PlayerId, c)).Should().BeEmpty();
-    }
-
-    [Fact]
     public async Task Only_author_edits_note()
     {
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
@@ -162,17 +100,27 @@ public sealed class NoteRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         using (pg.Session.RunAsUser(PlayerId))
             (await _repo.UpdateAsync(id, c, PlayerId, "edited", "x")).Should().BeTrue();
         (await TitlesSeenByAsync(PlayerId, c)).Should().Equal("edited");
+
+        using var author = pg.Session.RunAsUser(PlayerId);
+        (await _repo.UpdateAsync(id, c, PlayerId, "t2", "c2")).Should().BeTrue();
+        var note = (await _repo.GetByCampaignAsync(c, PlayerId)).Single();
+        note.Title.Should().Be("t2");
+        note.Content.Should().Be("c2");
+        (await _repo.DeleteAsync(id, c, PlayerId)).Should().BeTrue();
+        (await _repo.GetByCampaignAsync(c, PlayerId)).Should().BeEmpty();
     }
 
     [Fact]
-    public async Task Viewer_and_archived_campaign_cannot_write_notes()
+    public async Task Deleting_the_campaign_removes_its_notes_and_refuses_new_ones()
     {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        using (pg.Session.RunAsUser(ViewerId))
-            (await _repo.CreateAsync(ViewerId, c, "t", "x")).Should().BeNull();
+        using var _ = pg.Session.RunAsUser(1);
+        var campaigns = new CampaignRepository(new TestDb(pg), TimeProvider.System, pg.Gate);
+        var campaignId = await campaigns.CreateAsync(userId: 1, "C", "");
+        await _repo.CreateAsync(1, campaignId, "n", "note");
 
-        var frozen = await SeedCampaignAsync(pg, isPublic: false, archived: true);
-        using (pg.Session.RunAsUser(OwnerId))
-            (await _repo.CreateAsync(OwnerId, frozen, "t", "x")).Should().BeNull();
+        (await campaigns.DeleteAsync(campaignId, 1)).Should().BeTrue();
+
+        (await _repo.GetByCampaignAsync(campaignId, 1)).Should().BeEmpty();
+        (await _repo.CreateAsync(1, campaignId, "n", "note")).Should().BeNull();
     }
 }

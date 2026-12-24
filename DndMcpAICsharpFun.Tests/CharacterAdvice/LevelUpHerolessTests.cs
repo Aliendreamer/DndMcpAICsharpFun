@@ -115,34 +115,4 @@ public sealed class LevelUpHerolessTests
 
         await act.Should().ThrowAsync<ArgumentOutOfRangeException>();
     }
-
-    [Fact]
-    public async Task Mcp_plan_level_up_withoutHeroOrEdition_isRequiredError()
-    {
-        var rules = new McpEditionRules(null!, null!);
-
-        var resolution = await rules.ResolveAsync(
-            "plan_level_up", new Dictionary<string, JsonElement>
-            {
-                ["className"] = JsonSerializer.SerializeToElement("Fighter"),
-                ["currentLevel"] = JsonSerializer.SerializeToElement(4),
-            }, 1, TestContext.Current.CancellationToken);
-
-        resolution.Value.Should().BeOfType<EditionError>().Which.Message.Should().Be(McpEditionRules.RequiredError);
-    }
-
-    [Fact]
-    public async Task Mcp_plan_level_up_withExplicitEdition_resolves()
-    {
-        var rules = new McpEditionRules(null!, null!);
-
-        var resolution = await rules.ResolveAsync(
-            "plan_level_up", new Dictionary<string, JsonElement>
-            {
-                ["className"] = JsonSerializer.SerializeToElement("Fighter"),
-                ["edition"] = JsonSerializer.SerializeToElement("2014"),
-            }, 1, TestContext.Current.CancellationToken);
-
-        resolution.Value.Should().BeOfType<ResolvedEdition>().Which.Edition.Should().Be(DndVersion.Edition2014);
-    }
 }

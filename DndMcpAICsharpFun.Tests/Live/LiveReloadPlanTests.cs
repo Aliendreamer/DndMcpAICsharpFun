@@ -67,11 +67,7 @@ public sealed class LiveReloadPlanTests
         CampaignPagePlan.For(Of(CampaignPart.Combat)).Should()
             .Be(new CampaignPagePlan(false, false, false, true, false, false, Journal: true), "the hero cards show the fight's hit points");
         CampaignPagePlan.For(Of(CampaignPart.Maps)).Should().Be(default(CampaignPagePlan));
-    }
 
-    [Fact]
-    public void Campaign_page_reads_access_first_for_members_settings_and_deleted()
-    {
         CampaignPagePlan.For(Of(CampaignPart.Members)).Access.Should().BeTrue();
         CampaignPagePlan.For(Of(CampaignPart.Settings)).Should().Match<CampaignPagePlan>(p => p.Access && p.Campaign && p.Bastions);
         CampaignPagePlan.For(Of(CampaignPart.Deleted)).Should().Be(new CampaignPagePlan(true, false, false, false, false, false));
@@ -106,11 +102,7 @@ public sealed class LiveReloadPlanTests
         TablePlan.For(Of(CampaignPart.Settings)).Should().Be(new TablePlan(true, true, false, false, true, false, true));
         TablePlan.For(Of(CampaignPart.Members)).Should().Be(new TablePlan(true, false, true, true, true, false, true, true, true));
         TablePlan.For(Of(CampaignPart.Deleted)).Should().Be(new TablePlan(true, false, false, false, false));
-    }
 
-    [Fact]
-    public void Table_reloads_the_dice_box_for_rolls_and_for_changes_to_heroes_and_roles()
-    {
         TablePlan.For(Of(CampaignPart.Rolls, 9)).Should().Be(new TablePlan(false, false, true, false, true));
         // The Hero tab, and the fight panels that show what a hero's state says.
         TablePlan.For(Of(CampaignPart.Party)).Should().Be(new TablePlan(false, false, false, true, true, Hero: true));

@@ -35,21 +35,23 @@ public sealed class QdrantPayloadMapperTests
     }
 
     [Fact]
-    public void ToChunkMetadata_UnknownVersion_MapsToDefault()
+    public void ToChunkMetadata_UnknownVersionOrCategory_MapsToDefault()
     {
-        var payload = FullPayload();
-        payload[QdrantPayloadFields.Version] = "NotAVersion";
-        ChunkMetadata result = QdrantPayloadMapper.ToChunkMetadata(payload);
-        Assert.Equal(default(DndVersion), result.Version);
-    }
+        // ToChunkMetadata UnknownVersion MapsToDefault
+        {
+            var payload = FullPayload();
+            payload[QdrantPayloadFields.Version] = "NotAVersion";
+            ChunkMetadata result = QdrantPayloadMapper.ToChunkMetadata(payload);
+            Assert.Equal(default(DndVersion), result.Version);
+        }
 
-    [Fact]
-    public void ToChunkMetadata_UnknownCategory_MapsToDefault()
-    {
-        var payload = FullPayload();
-        payload[QdrantPayloadFields.Category] = "NotACategory";
-        ChunkMetadata result = QdrantPayloadMapper.ToChunkMetadata(payload);
-        Assert.Equal(default(ContentCategory), result.Category);
+        // ToChunkMetadata UnknownCategory MapsToDefault
+        {
+            var payload = FullPayload();
+            payload[QdrantPayloadFields.Category] = "NotACategory";
+            ChunkMetadata result = QdrantPayloadMapper.ToChunkMetadata(payload);
+            Assert.Equal(default(ContentCategory), result.Category);
+        }
     }
 
 }

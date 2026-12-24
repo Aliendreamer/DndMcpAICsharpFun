@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
 
@@ -8,38 +9,35 @@ namespace DndMcpAICsharpFun.Tests.Entities.Extraction;
 
 public class NeedsReviewHeuristicTests
 {
-    [Theory]
-    [InlineData("Circle of Spores", false)]
-    [InlineData("Fireball", false)]
-    [InlineData("Tasha's Cauldron of Everything", false)]
-    public void Clean_names_do_not_trigger_heuristic(string name, bool expected)
-        => ExtractionNeedsReview.HasOcrArtifacts(name).Should().Be(expected);
-
-    [Theory]
-    [InlineData("CIRCLE OF SPORES", true)]
-    [InlineData("Path of the Beast f eature", true)]
-    [InlineData("Gons OF YouR WoRLD", true)]
-    [InlineData("Some ..... Thing", true)]
-    public void Artifact_names_trigger_heuristic(string name, bool expected)
-        => ExtractionNeedsReview.HasOcrArtifacts(name).Should().Be(expected);
+    [Fact]
+    public void Only_artifact_names_trigger_the_heuristic()
+    {
+        using var _ = new AssertionScope();
+        foreach (var (name, expected) in new (string, bool)[]
+        {
+            ("Circle of Spores", false),
+            ("Fireball", false),
+            ("Tasha's Cauldron of Everything", false),
+            ("CIRCLE OF SPORES", true),
+            ("Path of the Beast f eature", true),
+            ("Gons OF YouR WoRLD", true),
+            ("Some ..... Thing", true),
+        })
+            ExtractionNeedsReview.HasOcrArtifacts(name).Should().Be(expected, "{0}", name);
+    }
 
     [Fact]
-    public void Low_confidence_sets_needs_review_regardless_of_name()
-        => ExtractionNeedsReview.Derive("Circle of Spores", "low").Should().BeTrue();
-
-    [Fact]
-    public void Medium_confidence_sets_needs_review_regardless_of_name()
-        => ExtractionNeedsReview.Derive("Fireball", "medium").Should().BeTrue();
-
-    [Fact]
-    public void High_confidence_clean_name_does_not_set_needs_review()
-        => ExtractionNeedsReview.Derive("Circle of Spores", "high").Should().BeFalse();
-
-    [Fact]
-    public void High_confidence_artifact_name_still_sets_needs_review()
-        => ExtractionNeedsReview.Derive("CIRCLE OF SPORES", "high").Should().BeTrue();
-
-    [Fact]
-    public void Null_confidence_uses_heuristic_only()
-        => ExtractionNeedsReview.Derive("Circle of Spores", null).Should().BeFalse();
+    public void Review_is_needed_for_a_low_or_medium_confidence_or_an_artifact_name()
+    {
+        using var _ = new AssertionScope();
+        foreach (var (name, confidence, expected) in new (string, string?, bool)[]
+        {
+            ("Circle of Spores", "low", true),
+            ("Fireball", "medium", true),
+            ("Circle of Spores", "high", false),
+            ("CIRCLE OF SPORES", "high", true),
+            ("Circle of Spores", null, false),
+        })
+            ExtractionNeedsReview.Derive(name, confidence).Should().Be(expected, "{0} at {1}", name, confidence);
+    }
 }

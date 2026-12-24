@@ -18,25 +18,10 @@ public sealed class McpToolsProviderTests
         Microsoft.Extensions.Options.Options.Create(
             new McpClientOptions { Url = "http://localhost/mcp", ApiKey = "test-key" });
 
-    [Fact]
-    public async Task FirstCallFails_ReturnsEmptyTools_DoesNotThrow()
-    {
-        var provider = new McpToolsProvider(
-            Options(),
-            NullLogger<McpToolsProvider>.Instance,
-            NoFactory,
-            connect: _ => Task.FromException<(IAsyncDisposable?, IReadOnlyList<AITool>)>(
-                new InvalidOperationException("connection refused")));
-
-        var tools = await provider.GetToolsAsync(TestContext.Current.CancellationToken);
-
-        Assert.Empty(tools);
-    }
-
     private static readonly IHttpClientFactory NoFactory = Substitute.For<IHttpClientFactory>();
 
     [Fact]
-    public async Task Connect_failure_returns_no_tools_and_retries_next_turn()
+    public async Task Connect_failure_returns_no_tools_retries_next_turn_and_keeps_the_tools_once_connected()
     {
         var callCount = 0;
         var expectedTools = new List<AITool> { AIFunctionFactory.Create(() => "ok", name: "dummy_tool") };
@@ -60,6 +45,8 @@ public sealed class McpToolsProviderTests
 
         first.Should().BeEmpty();
         second.Should().BeSameAs(expectedTools);
+        var third = await provider.GetToolsAsync(TestContext.Current.CancellationToken);
+        third.Should().BeSameAs(expectedTools);
         callCount.Should().Be(2);
     }
 
@@ -120,21 +107,6 @@ public sealed class McpToolsProviderTests
     }
 
     [Fact]
-    public async Task Open_breaker_returns_no_tools_immediately()
-    {
-        var (provider, server, _) = BuildWithBreaker([]);
-        var ct = TestContext.Current.CancellationToken;
-
-        await provider.GetToolsAsync(ct);
-        await provider.GetToolsAsync(ct); // two failures: the breaker opens
-        var callsWhenOpen = server.Calls;
-        var tools = await provider.GetToolsAsync(ct);
-
-        tools.Should().BeEmpty();
-        server.Calls.Should().Be(callsWhenOpen, "an open breaker must not reach the server");
-    }
-
-    [Fact]
     public async Task Tools_return_after_breaker_closes()
     {
         var expectedTools = new List<AITool> { AIFunctionFactory.Create(() => "ok", name: "dummy_tool") };
@@ -142,35 +114,14 @@ public sealed class McpToolsProviderTests
         var ct = TestContext.Current.CancellationToken;
         await provider.GetToolsAsync(ct);
         await provider.GetToolsAsync(ct);
+        var callsWhenOpen = server.Calls;
         (await provider.GetToolsAsync(ct)).Should().BeEmpty();
+        server.Calls.Should().Be(callsWhenOpen, "an open breaker must not reach the server");
 
         server.Status = HttpStatusCode.OK;
         clock.Advance(TimeSpan.FromSeconds(2)); // past BreakSeconds: the next call is the half-open probe
         var tools = await provider.GetToolsAsync(ct);
 
         tools.Should().BeSameAs(expectedTools);
-    }
-
-    [Fact]
-    public async Task AfterSuccess_SubsequentCalls_ReturnCachedTools_WithoutReconnecting()
-    {
-        var callCount = 0;
-        var expectedTools = new List<AITool> { AIFunctionFactory.Create(() => "ok", name: "dummy_tool") };
-        var provider = new McpToolsProvider(
-            Options(),
-            NullLogger<McpToolsProvider>.Instance,
-            NoFactory,
-            connect: _ =>
-            {
-                callCount++;
-                return Task.FromResult<(IAsyncDisposable?, IReadOnlyList<AITool>)>((null, expectedTools));
-            });
-
-        var first = await provider.GetToolsAsync(TestContext.Current.CancellationToken);
-        var second = await provider.GetToolsAsync(TestContext.Current.CancellationToken);
-
-        Assert.Same(expectedTools, first);
-        Assert.Same(first, second);
-        Assert.Equal(1, callCount);
     }
 }

@@ -192,43 +192,6 @@ public sealed class BuildRecommenderServiceTests
         rec.Spells.Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task CasterClass_ConceptReachesSpellRetrieval()
-    {
-        const string concept = "a battlefield controller who locks down enemies";
-        var fake = new FakeEntityRetrievalService
-        {
-            DiagnosticResponder = query => query.Type switch
-            {
-                EntityType.Class =>
-                [
-                    MakeClassResult(
-                        "Wizard", "Edition2014",
-                        """{"hd":{"number":1,"faces":6},"proficiency":["int","wis"],"subclassTitle":"Arcane Tradition","spellcastingAbility":"int"}""")
-                ],
-                EntityType.Subclass => [MakeSubclassResult("Evocation", "Wizard", "Edition2014")],
-                _ => []
-            },
-            SearchResponder = query => query.Type switch
-            {
-                EntityType.Feat => [MakeSearchResult(EntityType.Feat, "War Caster", "Edition2014")],
-                EntityType.Spell => [MakeSearchResult(EntityType.Spell, "Web", "Edition2014")],
-                _ => []
-            }
-        };
-        var options = new EntityOptionProvider(fake);
-        var sut = new BuildRecommenderService(fake, options);
-
-        var rec = await sut.RecommendBuildOptionsAsync("Wizard", concept, null, DndVersion.Edition2014, TestContext.Current.CancellationToken);
-
-        rec.ClassInCorpus.Should().BeTrue();
-        rec.SpellcastingAbility.Should().Be("int");
-        rec.Spells.Should().NotBeEmpty();
-        fake.LastQueryByType[EntityType.Spell].QueryText.Should().Be(concept);
-        fake.LastQueryByType[EntityType.Feat].QueryText.Should().Be(concept);
-    }
-
-
     [Theory]
     [InlineData(5, new[] { 1, 2, 3 })]
     [InlineData(null, new[] { 1 })]

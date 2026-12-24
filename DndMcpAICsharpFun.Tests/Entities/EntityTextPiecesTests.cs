@@ -18,12 +18,9 @@ public sealed class EntityTextPiecesTests
         foreach (var p in pieces) Array.Fill(covered, true, p.Start, p.Text.Length);
         covered.Should().NotContain(false);
         Enumerable.Zip(pieces, pieces.Skip(1)).Should().OnlyContain(x => x.Second.Start < x.First.Start + x.First.Text.Length, "pieces overlap");
-    }
 
-    [Fact]
-    public void Text_without_any_break_is_still_split()
-    {
-        var pieces = EntityTextPieces.Split(new string('x', 5000));
+        // text without any break is still split
+        pieces = EntityTextPieces.Split(new string('x', 5000));
         pieces.Should().HaveCountGreaterThan(3);
         pieces[^1].Start.Should().BeLessThan(5000);
         (pieces[^1].Start + pieces[^1].Text.Length).Should().Be(5000);
@@ -131,21 +128,15 @@ public sealed class EntityTextPiecesTests
         EntityTextPieces.Part(text, n).Should().Contain("TwInned SPEll");
         EntityTextPieces.Part(text, 0).Should().BeNull();
         EntityTextPieces.Part(text, pieces.Count + 1).Should().BeNull();
-    }
 
-    [Fact]
-    public void Outline_finds_features_and_options_in_the_stored_paragraph_form()
-    {
-        var body = string.Concat(Enumerable.Repeat("Some words of the book. ", 15));
-        var text = "Metamagic. At 3rd level, you gain options. " + body
+        // features and options in the stored paragraph form
+        body = string.Concat(Enumerable.Repeat("Some words of the book. ", 15));
+        text = "Metamagic. At 3rd level, you gain options. " + body
             + "Distant Spell When you cast a spell, you can double its range. " + body
             + "TwInned SPEll When you cast a spell that targets one creature, you can target a second.";
         EntityTextPieces.Outline(text).Should().Equal("1: Metamagic, Distant Spell, Twinned Spell");
-    }
 
-    [Fact]
-    public void Outline_uses_the_opening_words_when_a_part_has_no_heading()
-    {
+        // a part without a heading is named by its opening words
         EntityTextPieces.Outline("no heading here at all, just words.").Should().Equal("1: no heading here at all, just …");
     }
 }

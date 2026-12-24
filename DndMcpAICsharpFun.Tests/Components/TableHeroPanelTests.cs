@@ -95,9 +95,6 @@ public sealed class TableHeroPanelTests(PostgresFixture pg) : IAsyncLifetime
     private static Task ReloadAsync(IRenderedComponent<TableHeroPanel> cut) =>
         cut.InvokeAsync(() => cut.Instance.ReloadFromLiveAsync());
 
-    private static string[] Picker(IRenderedComponent<TableHeroPanel> cut) =>
-        [.. cut.FindAll("select[aria-label='Hero'] option").Select(o => o.TextContent.Trim())];
-
     private static string Name(IRenderedComponent<TableHeroPanel> cut) =>
         cut.FindAll("select[aria-label='Hero'] option[selected]").Concat(cut.FindAll(".table-hero-head h3"))
             .First().TextContent.Trim();
@@ -107,8 +104,6 @@ public sealed class TableHeroPanelTests(PostgresFixture pg) : IAsyncLifetime
 
     private static bool HasButton(IRenderedComponent<TableHeroPanel> cut, string text) =>
         cut.FindAll("button").Any(b => b.TextContent.Trim() == text);
-
-    private async Task<int> UsedSlotsAsync(long hero) => (await pg.HeroStateAsync(hero)).UsedSlots[0];
 
     [Fact]
     public async Task A_player_gets_only_their_own_hero_without_a_picker_and_a_link_to_its_page()
@@ -127,48 +122,6 @@ public sealed class TableHeroPanelTests(PostgresFixture pg) : IAsyncLifetime
         HasButton(cut, "Damage").Should().BeFalse("hit points are not changed here");
         HasButton(cut, "Add counter").Should().BeFalse("own counters are edited on the hero page");
         cut.Markup.Should().NotContain("Zed");
-    }
-
-    [Fact]
-    public async Task The_dm_picks_any_hero_of_the_campaign_and_spends_from_it()
-    {
-        await HeroAsync("Alda");
-        var zed = await HeroAsync("Zed", OwnerId);
-        using var user = pg.Session.RunAsUser(CoDmId);
-        var cut = Render(CoDmId, CampaignRole.CoDm);
-        Picker(cut).Should().Equal("Alda", "Zed");
-
-        cut.Do(() => cut.Find("select[aria-label='Hero']").Change(zed.ToString()));
-        cut.WaitForAssertion(() =>
-        {
-            cut.Find(".table-hero-head a").GetAttribute("href").Should().EndWith($"/{zed}");
-            cut.FindAll("[aria-label='Level 1 slot, 2 of 2 left: spend one']").Should().NotBeEmpty();
-        }, Wait);
-        Press(cut, "Level 1 slot, 2 of 2 left: spend one");
-
-        cut.WaitForAssertion(() => cut.FindAll("[aria-label^='Level 1 slot, 1 of 2']").Should().NotBeEmpty(), Wait);
-        (await UsedSlotsAsync(zed)).Should().Be(1);
-        HasButton(cut, "Party rest").Should().BeTrue();
-    }
-
-    [Fact]
-    public async Task A_player_spends_and_gives_back_and_sets_exhaustion()
-    {
-        var alda = await HeroAsync("Alda");
-        using var user = pg.Session.RunAsUser(PlayerId);
-        var cut = Render(PlayerId, CampaignRole.Player);
-
-        Press(cut, "Level 1 slot, 2 of 2 left: spend one");
-        cut.WaitForAssertion(() => cut.Find("[aria-label='Level 1 slot, 1 of 2 left: give one back']"), Wait);
-        (await UsedSlotsAsync(alda)).Should().Be(1);
-
-        Press(cut, "Level 1 slot, 1 of 2 left: give one back");
-        cut.WaitForAssertion(() => cut.FindAll("[aria-label^='Level 1 slot, 2 of 2']").Should().NotBeEmpty(), Wait);
-        (await UsedSlotsAsync(alda)).Should().Be(0);
-
-        Press(cut, "Raise exhaustion");
-        cut.WaitForAssertion(() => cut.Find(".now-exhaustion .data").TextContent.Should().Be("1"), Wait);
-        (await pg.HeroStateAsync(alda)).Exhaustion.Should().Be(1);
     }
 
     [Fact]
@@ -227,19 +180,6 @@ public sealed class TableHeroPanelTests(PostgresFixture pg) : IAsyncLifetime
 
         cut.Find(".now-hp").TextContent.Should().Contain("15 / 15");
         cut.Find(".now-hp").TextContent.Contains("Exhaustion 4").Should().Be(halved);
-    }
-
-    [Fact]
-    public async Task In_a_look_only_view_the_press_shows_the_refusal()
-    {
-        var alda = await HeroAsync("Alda");
-        using var user = pg.Session.RunAsUser(PlayerId, readOnly: true);
-        var cut = Render(PlayerId, CampaignRole.Player);
-
-        Press(cut, "Level 1 slot, 2 of 2 left: spend one");
-
-        cut.WaitForAssertion(() => cut.Find("[role=alert]").TextContent.Should().Be(LookOnlyException.Text), Wait);
-        (await UsedSlotsAsync(alda)).Should().Be(0);
     }
 
     [Fact]

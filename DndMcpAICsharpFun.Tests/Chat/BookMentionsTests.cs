@@ -19,11 +19,8 @@ public class BookMentionsTests
         Keys("MPMM or PHB").Should().Equal("PHB", "MPMM");
         Keys("Monsters of the Multiverse").Should().Equal("MPMM");
         Keys("Tasha’s").Should().Equal("TCE");
-    }
 
-    [Fact]
-    public void Find_ignores_keys_inside_words()
-    {
+        // Keys inside words do not count.
         Keys("summon a mmm creature").Should().BeEmpty();
         Keys("phb").Should().Equal("PHB");
     }
@@ -33,11 +30,5 @@ public class BookMentionsTests
     {
         BookMentions.Resolve("MTF")!.Key.Should().Be("MTF");
         BookMentions.Resolve("Elemental Evil Player's Companion")!.Key.Should().Be("EEPC");
-    }
-
-    [Fact]
-    public void Title_uses_the_human_name()
-    {
-        BookMentions.Title(BookMentions.Resolve("PHB")!).Should().Be("Player's Handbook");
     }
 }

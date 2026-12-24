@@ -1,6 +1,5 @@
-using System.Text.Json;
-
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.CompanionUI.Components;
 using DndMcpAICsharpFun.Domain;
@@ -27,51 +26,26 @@ public sealed class CampaignLogFormattingTests
     };
 
     [Fact]
-    public void Encounter_entry_with_null_Monsters_is_skipped_not_thrown()
+    public void A_broken_log_entry_is_skipped_or_shown_partly_and_never_throws()
     {
-        // "Monsters" explicitly null — deserializes fine, but the old code did
-        // payload.Monsters.Select(...) which threw NullReferenceException.
-        var json = """{"Difficulty":"Deadly","TotalXp":500,"AdjustedXp":750,"PartyLevels":[3,3],"Monsters":null,"FullyMatched":true,"Note":null}""";
-        var entry = Entry(CampaignLogKind.Encounter, json);
+        (CampaignLogKind Kind, string Json, string? Line)[] rows =
+        [
+            // "Monsters" explicitly null — deserializes fine, but the old code did
+            // payload.Monsters.Select(...) which threw NullReferenceException.
+            (CampaignLogKind.Encounter, """{"Difficulty":"Deadly","TotalXp":500,"AdjustedXp":750,"PartyLevels":[3,3],"Monsters":null,"FullyMatched":true,"Note":null}""", null),
+            (CampaignLogKind.Encounter, """{"Difficulty":"Deadly","TotalXp":500,"AdjustedXp":750,"PartyLevels":[3,3],"Monsters":[null],"FullyMatched":true}""", "Label · Deadly · ?"),
+            (CampaignLogKind.Roll, """{"Expression":"2d6+3","Breakdown":null,"Total":12,"Dice":[4,5],"Kept":[4,5],"Mode":"Normal"}""", "Label · 12"),
+            (CampaignLogKind.Encounter, "{not valid json", null),
+        ];
 
-        var act = () => CampaignLog.FormatEntry(entry);
+        using var _ = new AssertionScope();
+        foreach (var (kind, json, line) in rows)
+        {
+            var entry = Entry(kind, json);
+            var act = () => CampaignLog.FormatEntry(entry);
 
-        act.Should().NotThrow();
-        act().Should().BeNull();
-    }
-
-    [Fact]
-    public void Encounter_entry_with_null_entry_in_monsters_array_renders_placeholder_not_thrown()
-    {
-        var json = """{"Difficulty":"Deadly","TotalXp":500,"AdjustedXp":750,"PartyLevels":[3,3],"Monsters":[null],"FullyMatched":true}""";
-        var entry = Entry(CampaignLogKind.Encounter, json);
-
-        var act = () => CampaignLog.FormatEntry(entry);
-
-        act.Should().NotThrow();
-        act().Should().Be("Label · Deadly · ?");
-    }
-
-    [Fact]
-    public void Roll_entry_with_null_breakdown_renders_the_total_not_thrown()
-    {
-        var json = """{"Expression":"2d6+3","Breakdown":null,"Total":12,"Dice":[4,5],"Kept":[4,5],"Mode":"Normal"}""";
-        var entry = Entry(CampaignLogKind.Roll, json);
-
-        var act = () => CampaignLog.FormatEntry(entry);
-
-        act.Should().NotThrow();
-        act().Should().Be("Label · 12");
-    }
-
-    [Fact]
-    public void Garbage_json_is_skipped_not_thrown()
-    {
-        var entry = Entry(CampaignLogKind.Encounter, "{not valid json");
-
-        var act = () => CampaignLog.FormatEntry(entry);
-
-        act.Should().NotThrow();
-        act().Should().BeNull();
+            act.Should().NotThrow($"that is {json}");
+            act().Should().Be(line, $"that is the line for {json}");
+        }
     }
 }

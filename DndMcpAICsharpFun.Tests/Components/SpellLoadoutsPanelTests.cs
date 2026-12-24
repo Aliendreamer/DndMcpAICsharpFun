@@ -91,45 +91,6 @@ public sealed class SpellLoadoutsPanelTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task No_loadouts_yet_is_not_said_before_they_have_been_read()
-    {
-        var hero = await HeroAsync();
-        using var _ = pg.Session.RunAsUser(PlayerId);
-        var db = new GatedDbFactory(new TestDb(pg));
-        _ctx.Services.AddLogging();
-        _ctx.Services.AddSingleton(new HeroSpellLoadoutRepository(db, TimeProvider.System, new RecordingAnnouncer()));
-        _ctx.Services.AddSingleton(pg.Session);
-
-        var gate = db.Hold();
-        var cut = _ctx.Render<SpellLoadoutsPanel>(p => p.Add(c => c.HeroId, hero).Add(c => c.Known, Known).Add(c => c.CanWrite, true));
-        cut.Markup.Should().NotContain(SpellLoadoutsPanelRules.NoneText);
-
-        db.Before = null;
-        gate.SetResult();
-        cut.WaitForAssertion(() => cut.Markup.Should().Contain(SpellLoadoutsPanelRules.NoneText), TimeSpan.FromSeconds(10));
-    }
-
-    [Fact]
-    public async Task A_second_activation_moves_the_mark()
-    {
-        var hero = await HeroAsync();
-        using var _ = pg.Session.RunAsUser(PlayerId);
-        var cut = Render(hero, canWrite: true);
-        Create(cut, "One", "Fireball");
-        cut.WaitForAssertion(() => Names(cut).Should().Equal("One"), TimeSpan.FromSeconds(10));
-        Create(cut, "Two", "Shield");
-        cut.WaitForAssertion(() => Names(cut).Should().Equal("One", "Two"), TimeSpan.FromSeconds(10));
-
-        cut.Do(() => cut.Find("button[aria-label='Use One']").Click());
-        cut.WaitForAssertion(() => _active.Should().BeEquivalentTo("Fireball"), TimeSpan.FromSeconds(10));
-        cut.Do(() => cut.Find("button[aria-label='Use Two']").Click());
-
-        cut.WaitForAssertion(() => _active.Should().BeEquivalentTo("Shield"), TimeSpan.FromSeconds(10));
-        cut.FindAll("span.loadout-active").Should().ContainSingle();
-        (await Repo().ListAsync(hero, Ct)).Count(l => l.IsActive).Should().Be(1);
-    }
-
-    [Fact]
     public async Task Owner_renames_and_deletes()
     {
         var hero = await HeroAsync();
@@ -246,50 +207,6 @@ public sealed class SpellLoadoutsPanelTests(PostgresFixture pg) : IAsyncLifetime
         gate.SetResult();
         cut.WaitForAssertion(() => Names(cut).Should().Equal("Dungeon"), TimeSpan.FromSeconds(10));
         cut.FindAll("p.error").Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task A_failed_change_says_so_until_the_editor_is_opened()
-    {
-        var hero = await HeroAsync();
-        using var _ = pg.Session.RunAsUser(PlayerId);
-        await Repo().CreateAsync(hero, "Dungeon", ["Bless"], Ct);
-        var db = new GatedDbFactory(new TestDb(pg));
-        var cut = RenderGated(db, hero);
-        cut.WaitForAssertion(() => Names(cut).Should().Equal("Dungeon"), TimeSpan.FromSeconds(10));
-
-        // Only the write fails; the read after it works.
-        db.Before = () =>
-        {
-            db.Before = null;
-            throw new InvalidOperationException("db down");
-        };
-        Retry(cut, () => cut.Find("button[aria-label='Delete Dungeon']").Click());
-
-        cut.WaitForAssertion(() => cut.Find("p.error[role=alert]").TextContent.Should().Be(SpellLoadoutsPanelRules.FailedText), TimeSpan.FromSeconds(10));
-        cut.WaitForAssertion(() => cut.Find("button[aria-label='Delete Dungeon']").HasAttribute("disabled").Should().BeFalse(), TimeSpan.FromSeconds(10));
-        Names(cut).Should().Equal("Dungeon");
-
-        Retry(cut, () => cut.Find("button:contains('New loadout')").Click());
-        cut.FindAll("p.error").Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task A_change_in_a_look_only_view_asks_the_page_for_its_bar()
-    {
-        var hero = await HeroAsync();
-        using (pg.Session.RunAsUser(PlayerId))
-            await Repo().CreateAsync(hero, "Dungeon", ["Bless"], Ct);
-        using var _ = pg.Session.RunAsUser(PlayerId, readOnly: true);
-        var looked = 0;
-        var cut = RenderGated(new GatedDbFactory(new TestDb(pg)), hero, () => looked++);
-        cut.WaitForAssertion(() => Names(cut).Should().Equal("Dungeon"), TimeSpan.FromSeconds(10));
-
-        Retry(cut, () => cut.Find("button[aria-label='Delete Dungeon']").Click());
-
-        cut.WaitForAssertion(() => looked.Should().Be(1), TimeSpan.FromSeconds(10));
-        cut.FindAll("p.error").Should().BeEmpty();
-        Names(cut).Should().Equal("Dungeon");
     }
 
     [Fact]

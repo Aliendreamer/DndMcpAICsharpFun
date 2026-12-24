@@ -49,8 +49,29 @@ public sealed class EvalReportImporterTests(PostgresFixture pg) : IAsyncLifetime
         File.WriteAllText(path, content);
     }
 
+    private async Task EachOnItsOwnAsync(params Func<EvalReportImporterTests, Task>[] parts)
+    {
+        foreach (var part in parts)
+        {
+            var fresh = new EvalReportImporterTests(pg);
+            await fresh.InitializeAsync();
+            await part(fresh);
+            await fresh.DisposeAsync();
+        }
+    }
+
     [Fact]
-    public async Task Imports_reference_crosscheck_and_core_reports_with_the_right_set()
+    public Task Old_reports_are_imported_once_and_an_unreadable_one_does_not_stop_the_rest() => EachOnItsOwnAsync(
+        t => t.Imports_reference_crosscheck_and_core_reports_with_the_right_set(),
+        t => t.Second_import_imports_nothing_and_reports_every_file_skipped(),
+        t => t.Concurrent_imports_import_each_report_once_and_report_none_unreadable(),
+        t => t.A_corrupt_file_is_counted_unreadable_and_does_not_stop_the_rest(),
+        t => t.Aieval_subfolder_and_non_json_files_are_ignored(),
+        t => t.Imported_run_totals_count_passed_cases_not_runs(),
+        t => t.A_full_report_with_a_case_missing_outcomes_is_unreadable_and_the_valid_file_still_imports(),
+        t => t.Missing_reports_dir_returns_zeros());
+
+    private async Task Imports_reference_crosscheck_and_core_reports_with_the_right_set()
     {
         Write("reference/r1-full.json", ReportJson("m1", "2026-11-25T13:51:04Z", CaseJson("a", true)));
         Write("crosscheck/c1-full.json", ReportJson("m2", "2026-11-26T13:51:04Z", CaseJson("b", true)));
@@ -76,8 +97,7 @@ public sealed class EvalReportImporterTests(PostgresFixture pg) : IAsyncLifetime
         runs.Single(r => r.Set == EvalSet.Core).ReportFileName.Should().Be("core1-full.json");
     }
 
-    [Fact]
-    public async Task Second_import_imports_nothing_and_reports_every_file_skipped()
+    private async Task Second_import_imports_nothing_and_reports_every_file_skipped()
     {
         Write("reference/r1-full.json", ReportJson("m1", "2026-11-25T13:51:04Z", CaseJson("a", true)));
         Write("core1-full.json", ReportJson("m3", "2026-11-03T13:51:04Z", CaseJson("c", true)));
@@ -90,8 +110,7 @@ public sealed class EvalReportImporterTests(PostgresFixture pg) : IAsyncLifetime
         (await db.EvalRuns.CountAsync(Ct)).Should().Be(2);
     }
 
-    [Fact]
-    public async Task Concurrent_imports_import_each_report_once_and_report_none_unreadable()
+    private async Task Concurrent_imports_import_each_report_once_and_report_none_unreadable()
     {
         for (var i = 0; i < 6; i++)
             Write($"reference/r{i}-full.json", ReportJson("m1", $"2026-11-{10 + i}T13:51:04Z", CaseJson("a", true)));
@@ -104,8 +123,7 @@ public sealed class EvalReportImporterTests(PostgresFixture pg) : IAsyncLifetime
         (await db.EvalRuns.CountAsync(Ct)).Should().Be(6);
     }
 
-    [Fact]
-    public async Task A_corrupt_file_is_counted_unreadable_and_does_not_stop_the_rest()
+    private async Task A_corrupt_file_is_counted_unreadable_and_does_not_stop_the_rest()
     {
         Write("reference/a-bad-full.json", "{ not json");
         Write("reference/b-notfull.json", ReportJson("m1", "2026-11-25T13:51:04Z", CaseJson("a", true)).Replace("\"full\"", "\"quick\""));
@@ -116,8 +134,7 @@ public sealed class EvalReportImporterTests(PostgresFixture pg) : IAsyncLifetime
         result.Should().Be(new EvalImportResult(1, 0, 2));
     }
 
-    [Fact]
-    public async Task Aieval_subfolder_and_non_json_files_are_ignored()
+    private async Task Aieval_subfolder_and_non_json_files_are_ignored()
     {
         Write("aieval/x-full.json", ReportJson("m1", "2026-11-25T13:51:04Z", CaseJson("a", true)));
         Write(".claude/y-full.json", ReportJson("m1", "2026-11-25T13:51:04Z", CaseJson("a", true)));
@@ -129,8 +146,7 @@ public sealed class EvalReportImporterTests(PostgresFixture pg) : IAsyncLifetime
         result.Should().Be(new EvalImportResult(0, 0, 0));
     }
 
-    [Fact]
-    public async Task Imported_run_totals_count_passed_cases_not_runs()
+    private async Task Imported_run_totals_count_passed_cases_not_runs()
     {
         Write("reference/r1-full.json", ReportJson("m1", "2026-11-25T13:51:04Z",
             CaseJson("a", true), CaseJson("b", true), CaseJson("c", false)));
@@ -143,8 +159,7 @@ public sealed class EvalReportImporterTests(PostgresFixture pg) : IAsyncLifetime
         run.Total.Should().Be(3);
     }
 
-    [Fact]
-    public async Task A_full_report_with_a_case_missing_outcomes_is_unreadable_and_the_valid_file_still_imports()
+    private async Task A_full_report_with_a_case_missing_outcomes_is_unreadable_and_the_valid_file_still_imports()
     {
         Write("reference/a-bad-full.json", ReportJson("m1", "2026-11-25T13:51:04Z",
             """{"id":"x","category":"rules","tag":"manual","passes":0,"runs":3,"passed":false}"""));
@@ -159,8 +174,7 @@ public sealed class EvalReportImporterTests(PostgresFixture pg) : IAsyncLifetime
         result.Should().Be(new EvalImportResult(1, 0, 3));
     }
 
-    [Fact]
-    public async Task Missing_reports_dir_returns_zeros()
+    private async Task Missing_reports_dir_returns_zeros()
     {
         var importer = Build(Path.Combine(_dir, "does-not-exist"));
 

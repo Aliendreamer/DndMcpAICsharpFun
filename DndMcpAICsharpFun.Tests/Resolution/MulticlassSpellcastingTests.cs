@@ -12,126 +12,66 @@ public sealed class MulticlassSpellcastingTests
         new() { Class = cls, Level = lvl, Subclass = sub };
 
     [Fact]
-    public void Full_casters_sum_directly()
+    public void Combined_caster_level_by_class_and_edition()
     {
-        MulticlassSpellcasting.CombinedCasterLevel([C("Wizard", 5), C("Cleric", 3)], DndVersion.Edition2014)
-            .Should().Be(8);
+        const DndVersion E14 = DndVersion.Edition2014;
+        const DndVersion E24 = DndVersion.Edition2024;
+        var rows = new (string Name, ClassLevel[] Classes, DndVersion Edition, int Level)[]
+        {
+            ("full casters sum", [C("Wizard", 5), C("Cleric", 3)], E14, 8),
+            ("Paladin 6 -> floor(6/2)=3, + Sorcerer 2", [C("Paladin", 6), C("Sorcerer", 2)], E14, 5),
+            ("Artificer 3 -> ceil(3/2)=2", [C("Artificer", 3)], E14, 2),
+            ("Eldritch Knight 7 -> floor(7/3)=2", [C("Fighter", 7, "Eldritch Knight")], E14, 2),
+            ("plain Fighter contributes 0", [C("Fighter", 7, "Champion")], E14, 0),
+            ("Warlock is excluded", [C("Warlock", 3), C("Sorcerer", 2)], E14, 2),
+            ("non-casters", [C("Rogue", 3), C("Fighter", 2)], E14, 0),
+            ("EK subclass on the wrong parent class", [C("Barbarian", 6, "Eldritch Knight")], E14, 0),
+            // phb24 Multiclassing: "Half your levels (round up) in the Paladin and Ranger classes".
+            ("2024 rounds half casters up: 2 + ceil(5/2)", [C("Paladin", 5), C("Wizard", 2)], E24, 5),
+            ("2014 rounds them down", [C("Paladin", 5), C("Wizard", 2)], E14, 4),
+        };
+
+        using var _ = new AssertionScope();
+        foreach (var r in rows)
+            MulticlassSpellcasting.CombinedCasterLevel(r.Classes, r.Edition).Should().Be(r.Level, r.Name);
+        MulticlassSpellcasting.Classify(C("Barbarian", 6, "Eldritch Knight")).Should().Be(CasterType.None);
     }
 
     [Fact]
-    public void Half_casters_round_down_and_add_to_full()
+    public void Warlock_pact_slots_and_spellcasting_abilities()
     {
-        // Paladin 6 -> floor(6/2)=3 ; + Sorcerer 2 (full) = 5
-        MulticlassSpellcasting.CombinedCasterLevel([C("Paladin", 6), C("Sorcerer", 2)], DndVersion.Edition2014)
-            .Should().Be(5);
-    }
-
-    [Fact]
-    public void Artificer_rounds_up()
-    {
-        // Artificer 3 -> ceil(3/2)=2
-        MulticlassSpellcasting.CombinedCasterLevel([C("Artificer", 3)], DndVersion.Edition2014).Should().Be(2);
-    }
-
-    [Fact]
-    public void Third_caster_subclass_rounds_down()
-    {
-        // Fighter 7 Eldritch Knight -> floor(7/3)=2 ; plain Fighter contributes 0
-        MulticlassSpellcasting.CombinedCasterLevel([C("Fighter", 7, "Eldritch Knight")], DndVersion.Edition2014).Should().Be(2);
-        MulticlassSpellcasting.CombinedCasterLevel([C("Fighter", 7, "Champion")], DndVersion.Edition2014).Should().Be(0);
-    }
-
-    [Fact]
-    public void Warlock_is_excluded_from_combined_level_and_reported_separately()
-    {
-        var classes = new[] { C("Warlock", 3), C("Sorcerer", 2) };
-        MulticlassSpellcasting.CombinedCasterLevel(classes, DndVersion.Edition2014).Should().Be(2); // only the Sorcerer
-        var pact = MulticlassSpellcasting.WarlockPact(classes)!;
-        pact.SlotCount.Should().Be(2);   // Warlock 3 => 2 pact slots
-        pact.SlotLevel.Should().Be(2);   // Warlock 3 => 2nd-level slots
-    }
-
-    [Fact]
-    public void Non_casters_yield_zero_and_no_pact()
-    {
-        MulticlassSpellcasting.CombinedCasterLevel([C("Rogue", 3), C("Fighter", 2)], DndVersion.Edition2014).Should().Be(0);
+        // Warlock 2: two 1st-level slots (the slot level advances at 3); Warlock 3: 2nd; Warlock 5: 3rd.
+        foreach (var (level, count, slot) in new[] { (2, 2, 1), (3, 2, 2), (5, 2, 3) })
+        {
+            var pact = MulticlassSpellcasting.WarlockPact([C("Warlock", level)])!;
+            (pact.SlotCount, pact.SlotLevel).Should().Be((count, slot), $"Warlock {level}");
+        }
         MulticlassSpellcasting.WarlockPact([C("Rogue", 3)]).Should().BeNull();
-    }
 
-    [Fact]
-    public void Spellcasting_ability_is_per_class()
-    {
         MulticlassSpellcasting.SpellcastingAbility("Cleric").Should().Be("Wisdom");
         MulticlassSpellcasting.SpellcastingAbility("Wizard").Should().Be("Intelligence");
         MulticlassSpellcasting.SpellcastingAbility("Rogue").Should().BeNull();
     }
 
     [Fact]
-    public void Warlock_level_2_has_two_first_level_pact_slots()
+    public void Slot_table_and_level_to_read()
     {
-        var pact = MulticlassSpellcasting.WarlockPact([C("Warlock", 2)])!;
-        pact.SlotCount.Should().Be(2);
-        pact.SlotLevel.Should().Be(1);   // NOT 2 — slot level advances at Warlock 3
-    }
+        var rows = new (string Name, ClassLevel[] Classes, MulticlassSpellcasting.SlotKind Kind, int Level)[]
+        {
+            ("single Paladin at class level", [C("Paladin", 5)], MulticlassSpellcasting.SlotKind.Half, 5),
+            ("single Eldritch Knight at class level", [C("Fighter", 7, "Eldritch Knight")], MulticlassSpellcasting.SlotKind.Third, 7),
+            ("single Wizard", [C("Wizard", 5)], MulticlassSpellcasting.SlotKind.Multiclass, 5),
+            ("two casting classes combine", [C("Paladin", 6), C("Sorcerer", 2)], MulticlassSpellcasting.SlotKind.Multiclass, 5),
+            ("one casting class plus Warlock", [C("Warlock", 3), C("Paladin", 2)], MulticlassSpellcasting.SlotKind.Half, 2),
+            ("Warlock and non-casters", [C("Warlock", 5), C("Fighter", 3)], MulticlassSpellcasting.SlotKind.None, 0),
+        };
 
-    [Fact]
-    public void Warlock_level_5_has_two_third_level_pact_slots()
-    {
-        var pact = MulticlassSpellcasting.WarlockPact([C("Warlock", 5)])!;
-        pact.SlotCount.Should().Be(2);
-        pact.SlotLevel.Should().Be(3);
-    }
-
-    [Fact]
-    public void Third_caster_subclass_on_wrong_parent_class_is_not_a_caster()
-    {
-        // A malformed ClassLevel pairing an EK subclass with a non-Fighter class must NOT be a caster.
-        MulticlassSpellcasting.CombinedCasterLevel([C("Barbarian", 6, "Eldritch Knight")], DndVersion.Edition2014).Should().Be(0);
-        MulticlassSpellcasting.Classify(C("Barbarian", 6, "Eldritch Knight"))
-            .Should().Be(CasterType.None);
-    }
-
-    [Fact]
-    public void Single_class_paladin_reads_the_half_caster_table_at_class_level()
-    {
-        var s = MulticlassSpellcasting.ResolveSlotSource([C("Paladin", 5)], DndVersion.Edition2014);
-        s.Kind.Should().Be(MulticlassSpellcasting.SlotKind.Half); s.Level.Should().Be(5);   // NOT combined level 2
-    }
-
-    [Fact]
-    public void Single_class_eldritch_knight_reads_the_third_caster_table_at_class_level()
-    {
-        var s = MulticlassSpellcasting.ResolveSlotSource([C("Fighter", 7, "Eldritch Knight")], DndVersion.Edition2014);
-        s.Kind.Should().Be(MulticlassSpellcasting.SlotKind.Third); s.Level.Should().Be(7);  // NOT combined level 2
-    }
-
-    [Fact]
-    public void Single_class_wizard_uses_the_multiclass_table_which_coincides()
-    {
-        var s = MulticlassSpellcasting.ResolveSlotSource([C("Wizard", 5)], DndVersion.Edition2014);
-        s.Kind.Should().Be(MulticlassSpellcasting.SlotKind.Multiclass); s.Level.Should().Be(5);
-    }
-
-    [Fact]
-    public void Two_spellcasting_classes_use_the_combined_multiclass_table()
-    {
-        var s = MulticlassSpellcasting.ResolveSlotSource([C("Paladin", 6), C("Sorcerer", 2)], DndVersion.Edition2014);
-        s.Kind.Should().Be(MulticlassSpellcasting.SlotKind.Multiclass); s.Level.Should().Be(5);  // ⌊6/2⌋+2
-    }
-
-    [Fact]
-    public void One_spellcasting_class_plus_warlock_reads_that_class_table_not_combined()
-    {
-        // Warlock is Pact (not a "spellcasting class" for the fork); Paladin is the sole caster class.
-        var s = MulticlassSpellcasting.ResolveSlotSource([C("Warlock", 3), C("Paladin", 2)], DndVersion.Edition2014);
-        s.Kind.Should().Be(MulticlassSpellcasting.SlotKind.Half); s.Level.Should().Be(2);
-    }
-
-    [Fact]
-    public void Pure_warlock_and_non_casters_resolve_to_the_none_source()
-    {
-        var s = MulticlassSpellcasting.ResolveSlotSource([C("Warlock", 5), C("Fighter", 3)], DndVersion.Edition2014);
-        s.Kind.Should().Be(MulticlassSpellcasting.SlotKind.None); s.Level.Should().Be(0);
+        using var _ = new AssertionScope();
+        foreach (var r in rows)
+        {
+            var s = MulticlassSpellcasting.ResolveSlotSource(r.Classes, DndVersion.Edition2014);
+            (s.Kind, s.Level).Should().Be((r.Kind, r.Level), r.Name);
+        }
     }
 
     [Fact]

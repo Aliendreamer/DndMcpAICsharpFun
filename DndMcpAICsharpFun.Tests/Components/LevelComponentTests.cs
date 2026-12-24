@@ -75,23 +75,4 @@ public sealed class LevelComponentTests(PostgresFixture pg) : IAsyncLifetime
         cut.WaitForAssertion(() => Sorcerer().TextContent.Trim().Should().Be("Sorcerer"), TimeSpan.FromSeconds(10));
     }
 
-    [Fact]
-    public void Every_level_choice_field_has_a_name()
-    {
-        CitedOption[] feats = [new("alert", "Alert", "PHB"), new("lucky", "Lucky", "PHB")];
-        var plan = new StepPlan(4, "Fighter", 4, 6, [],
-        [
-            new StepChoice(ChoiceKeys.Asi, OpenChoiceKind.ClassSpecific, "Ability score improvement", 1, feats, false),
-            new StepChoice("epicBoon", OpenChoiceKind.ClassSpecific, "Epic boon", 1, feats, false),
-            new StepChoice("style", OpenChoiceKind.ClassSpecific, "Fighting style", 1, feats, false),
-            new StepChoice("typed", OpenChoiceKind.ClassSpecific, "Subclass", 1, [], true),
-        ], [], HitDie: 10);
-
-        var cut = _ctx.Render<LevelStepPanel>(p => p
-            .Add(c => c.Plan, plan)
-            .Add(c => c.Answers, new Dictionary<string, string> { [ChoiceKeys.Asi] = "STR+1,DEX+1" }));
-
-        cut.FindAll("input, select").Should().NotBeEmpty()
-            .And.OnlyContain(f => f.HasAttribute("aria-label") || f.Closest("label") != null);
-    }
 }

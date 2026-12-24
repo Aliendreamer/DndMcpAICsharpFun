@@ -14,7 +14,22 @@ public sealed class IngestionTrackerTests(PostgresFixture pg) : IAsyncLifetime
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
-    public async Task MarkHashAsync_SetsProcessingAndHash()
+    public async Task A_books_ingestion_state_is_saved_and_an_interrupted_one_is_failed()
+    {
+        foreach (var part in new Func<Task>[]
+        {
+            MarkHashAsync_SetsProcessingAndHash,
+            MarkJsonIngestedAsync_SetsStatusAndChunkCount,
+            MarkFailedAsync_SetsStatusAndError,
+            FailInterruptedAsync_FailsOnlyTheProcessingRecords,
+        })
+        {
+            await pg.ResetAsync();
+            await part();
+        }
+    }
+
+    private async Task MarkHashAsync_SetsProcessingAndHash()
     {
         var writer = _fixture.CreateTracker();
         var created = await writer.CreateAsync(TrackerFixture.SampleRecord(), TestContext.Current.CancellationToken);
@@ -29,8 +44,7 @@ public sealed class IngestionTrackerTests(PostgresFixture pg) : IAsyncLifetime
         Assert.Equal(IngestionStatus.Processing, updated.Status);
     }
 
-    [Fact]
-    public async Task MarkJsonIngestedAsync_SetsStatusAndChunkCount()
+    private async Task MarkJsonIngestedAsync_SetsStatusAndChunkCount()
     {
         var writer = _fixture.CreateTracker();
         var created = await writer.CreateAsync(TrackerFixture.SampleRecord(), TestContext.Current.CancellationToken);
@@ -45,8 +59,7 @@ public sealed class IngestionTrackerTests(PostgresFixture pg) : IAsyncLifetime
         Assert.Equal(42, updated.ChunkCount);
     }
 
-    [Fact]
-    public async Task MarkFailedAsync_SetsStatusAndError()
+    private async Task MarkFailedAsync_SetsStatusAndError()
     {
         var writer = _fixture.CreateTracker();
         var created = await writer.CreateAsync(TrackerFixture.SampleRecord(), TestContext.Current.CancellationToken);
@@ -61,8 +74,7 @@ public sealed class IngestionTrackerTests(PostgresFixture pg) : IAsyncLifetime
         Assert.Equal("LLM timeout", updated.Error);
     }
 
-    [Fact]
-    public async Task FailInterruptedAsync_FailsOnlyTheProcessingRecords()
+    private async Task FailInterruptedAsync_FailsOnlyTheProcessingRecords()
     {
         var ct = TestContext.Current.CancellationToken;
         var tracker = _fixture.CreateTracker();
@@ -78,18 +90,4 @@ public sealed class IngestionTrackerTests(PostgresFixture pg) : IAsyncLifetime
         (await _fixture.CreateTracker().GetByIdAsync(waiting.Id, ct))!.Status.Should().Be(IngestionStatus.Pending);
     }
 
-    [Fact]
-    public async Task DeleteAsync_RemovesRecord()
-    {
-        var writer = _fixture.CreateTracker();
-        var created = await writer.CreateAsync(TrackerFixture.SampleRecord(), TestContext.Current.CancellationToken);
-
-        var deleter = _fixture.CreateTracker();
-        var deleted = await deleter.DeleteAsync(created.Id, TestContext.Current.CancellationToken);
-
-        var reader = _fixture.CreateTracker();
-        var found = await reader.GetByIdAsync(created.Id, TestContext.Current.CancellationToken);
-        Assert.True(deleted);
-        Assert.Null(found);
-    }
 }

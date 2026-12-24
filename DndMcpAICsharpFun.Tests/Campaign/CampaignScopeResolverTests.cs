@@ -42,9 +42,10 @@ public sealed class CampaignScopeResolverTests
         scope.LoreScope.Should().BeEquivalentTo(["PHB"]);
     }
 
-    [Theory]
-    [InlineData(DndVersion.Edition2014, "PHB", "DMG", "MM")]
-    [InlineData(DndVersion.Edition2024, "XPHB", "XDMG", "XMM")]
-    public void Core_default_is_the_editions_three_rulebooks(DndVersion edition, params string[] expected) =>
-        CampaignScopeResolver.CoreBooksFor(edition).Should().BeEquivalentTo(expected);
+    [Fact]
+    public void Core_default_is_the_editions_three_rulebooks()
+    {
+        CampaignScopeResolver.CoreBooksFor(DndVersion.Edition2014).Should().BeEquivalentTo("PHB", "DMG", "MM");
+        CampaignScopeResolver.CoreBooksFor(DndVersion.Edition2024).Should().BeEquivalentTo("XPHB", "XDMG", "XMM");
+    }
 }

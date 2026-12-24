@@ -138,13 +138,6 @@ public sealed class PartyTests(PostgresFixture pg) : IAsyncLifetime
         line.Items.Should().Equal("Ring of Protection");
         line.Label.Should().Be("Brann — Fighter 5 (World)");
         line.Summary.Should().Contain("AC 18").And.Contain("HP 44").And.Contain("Longsword: +6 to hit, 1d8+3").And.Contain("Ring of Protection");
-    }
-
-    [Fact]
-    public async Task A_hero_carries_the_numbers_the_fight_estimate_reads()
-    {
-        var hero = new Hero(9, null, "Brann", DateTime.UtcNow) { UserId = OwnerId, LatestSnapshot = new HeroSnapshot(1, 9, 0, "", 5, DateTime.UtcNow, Fighter()) };
-        var line = await Service().BuildAsync(hero, "World", DndVersion.Edition2014, Ct);
 
         line.WeaponToHit.Should().Be(6);
         line.WeaponDamageAverage.Should().Be(7.5);
@@ -159,6 +152,9 @@ public sealed class PartyTests(PostgresFixture pg) : IAsyncLifetime
         c.SpellAttack.Should().Be(6);
         c.WeaponToHit.Should().BeNull("no weapon is known: never guessed");
         c.WeaponDamageAverage.Should().BeNull();
+        c.Caster.Should().Be("spell DC 14, spell attack +6");
+        c.Weapon.Should().BeNull();
+        c.Summary.Should().Contain("no known weapon");
     }
 
     [Fact]
@@ -169,18 +165,6 @@ public sealed class PartyTests(PostgresFixture pg) : IAsyncLifetime
         sheet.Features.Add(new CharacterFeature { Name = "Extra Attack" });
         PartyService.AttacksFor(sheet).Should().Be(3);
         PartyService.AttacksFor(Fighter(5).WithFeature("Extra Attack")).Should().Be(2);
-    }
-
-    [Fact]
-    public async Task A_caster_line_shows_the_spell_dc_and_attack()
-    {
-        var hero = new Hero(9, null, "Mira", DateTime.UtcNow) { UserId = OwnerId, LatestSnapshot = new HeroSnapshot(1, 9, 0, "", 3, DateTime.UtcNow, Cleric()) };
-
-        var line = await Service().BuildAsync(hero, null, DndVersion.Edition2014, Ct);
-
-        line.Caster.Should().Be("spell DC 14, spell attack +6");
-        line.Weapon.Should().BeNull();
-        line.Summary.Should().Contain("no known weapon");
     }
 
     [Fact]
@@ -198,59 +182,28 @@ public sealed class PartyTests(PostgresFixture pg) : IAsyncLifetime
             .Should().Be("Longsword: +6 to hit, 1d8 + bonus unknown");
     }
 
-    [Fact]
-    public void The_advisor_lines_carry_the_page_only_switches()
-    {
-        var hero = new PartyHero(1, "Brann", "Fighter", 5, 18, 44, "Longsword: +6 to hit, 1d8+3", null, [], null, DndVersion.Edition2014);
-
-        var lines = PartyRules.AdvisorLines([new PartyEntry(hero, true, "  Bless ")]);
-
-        lines.Should().ContainSingle().Which.Should().Contain("AC 18").And.Contain("blessed").And.Contain("concentrating on Bless");
-    }
-
     // ---- row-level security ----
 
     [Fact]
-    public async Task All_of_my_heroes_are_offered_with_a_label_and_nobody_elses()
+    public async Task Only_the_heroes_the_user_may_read_are_offered()
     {
         var c = await SeedCampaignAsync(pg, false, false);
-        await Components.ComponentWorld.HeroAsync(pg, c, PlayerId, "Pip", Fighter(4));
+        var pip = await Components.ComponentWorld.HeroAsync(pg, c, PlayerId, "Pip", Fighter(4));
         await PracticeHeroAsync(pg, PlayerId, "Solo", Cleric());
         await Components.ComponentWorld.HeroAsync(pg, c, OwnerId, "Dm hero", Fighter());
-        await PracticeHeroAsync(pg, StrangerId, "Secret", Fighter());
-
-        using var user = pg.Session.RunAsUser(PlayerId);
-        var mine = await Service().MyHeroesAsync(PlayerId);
-
-        mine.Select(m => m.Label).Should().BeEquivalentTo("Pip — Fighter 4 (World)", "Solo — Cleric 3 (no campaign)");
-        mine.Select(m => m.Level).Should().BeEquivalentTo([4, 3]);
-    }
-
-    [Fact]
-    public async Task A_hero_the_user_cannot_read_is_not_returned_by_id()
-    {
-        var c = await SeedCampaignAsync(pg, false, false);
-        var mine = await Components.ComponentWorld.HeroAsync(pg, c, PlayerId, "Pip", Fighter());
         var secret = await PracticeHeroAsync(pg, StrangerId, "Secret", Fighter());
-
-        using var user = pg.Session.RunAsUser(PlayerId);
-        var found = await Service().ByIdsAsync(PlayerId, [secret, mine], Ct);
-
-        found.Select(h => h.Name).Should().Equal("Pip");
-    }
-
-    [Fact]
-    public async Task All_heroes_of_a_campaign_follow_the_users_role_in_it()
-    {
-        var c = await SeedCampaignAsync(pg, false, false);
-        await Components.ComponentWorld.HeroAsync(pg, c, OwnerId, "Owner hero", Fighter());
-        await Components.ComponentWorld.HeroAsync(pg, c, PlayerId, "Player hero", Cleric());
 
         using (pg.Session.RunAsUser(PlayerId))
         {
             var s = Service();
+            var mine = await s.MyHeroesAsync(PlayerId);
+            mine.Select(m => m.Label).Should().BeEquivalentTo("Pip — Fighter 4 (World)", "Solo — Cleric 3 (no campaign)");
+            mine.Select(m => m.Level).Should().BeEquivalentTo([4, 3]);
+
+            (await s.ByIdsAsync(PlayerId, [secret, pip], Ct)).Select(h => h.Name).Should().Equal("Pip");
+
             (await s.CampaignsAsync(PlayerId)).Select(x => x.Name).Should().Equal("World");
-            (await s.CampaignHeroesAsync(c, PlayerId, Ct)).Select(h => h.Name).Should().BeEquivalentTo("Owner hero", "Player hero");
+            (await s.CampaignHeroesAsync(c, PlayerId, Ct)).Select(h => h.Name).Should().BeEquivalentTo("Pip", "Dm hero");
         }
 
         using (pg.Session.RunAsUser(StrangerId))
@@ -294,17 +247,20 @@ public sealed class PartyTests(PostgresFixture pg) : IAsyncLifetime
         MonsterFilter.Types(pool).Should().Equal("beast", "undead");
         MonsterFilter.Apply(pool, null, null, null, null, "Undead").Select(m => m.Name).Should().Equal("Zombie", "Ghoul");
         MonsterFilter.Apply(pool, null, null, null, null, "").Should().HaveCount(4);
-    }
 
-    [Theory]
-    [InlineData("""{"type":"undead","cr":"1"}""", "undead")]
-    [InlineData("""{"type":{"type":"Humanoid","tags":["goblinoid"]}}""", "humanoid")]
-    [InlineData("""{"type":{"choose":["fiend","undead"]}}""", null)]
-    [InlineData("""{"cr":"1"}""", null)]
-    public void The_creature_type_is_read_from_the_entity_fields(string json, string? expected)
-    {
-        using var doc = JsonDocument.Parse(json);
-        MonsterTypes.Read(doc.RootElement).Should().Be(expected);
+        // The type is read from the entity fields.
+        (string Json, string? Type)[] rows =
+        [
+            ("""{"type":"undead","cr":"1"}""", "undead"),
+            ("""{"type":{"type":"Humanoid","tags":["goblinoid"]}}""", "humanoid"),
+            ("""{"type":{"choose":["fiend","undead"]}}""", null),
+            ("""{"cr":"1"}""", null),
+        ];
+        foreach (var (json, expected) in rows)
+        {
+            using var doc = JsonDocument.Parse(json);
+            MonsterTypes.Read(doc.RootElement).Should().Be(expected, json);
+        }
     }
 
     // ---- the advisor ----

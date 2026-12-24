@@ -53,11 +53,18 @@ public sealed class GpuTurnWiringTests
     private static Task<HttpResponseMessage> Post(HttpClient client) =>
         client.PostAsync("http://localhost/api/chat", new StringContent("{}"), Ct);
 
-    [Theory]
-    [InlineData("ollama")]
-    [InlineData("ollama-ingest")]
-    [InlineData("ollama-chat")]
-    public async Task An_ollama_client_waits_while_a_drawing_has_the_card(string clientName)
+    [Fact]
+    public async Task Every_client_that_loads_a_model_waits_for_a_drawing_and_the_others_do_not()
+    {
+        await An_ollama_client_waits_while_a_drawing_has_the_card("ollama");
+        await An_ollama_client_waits_while_a_drawing_has_the_card("ollama-ingest");
+        await An_ollama_client_waits_while_a_drawing_has_the_card("ollama-chat");
+        await The_chat_client_of_an_OpenAI_provider_does_not_wait();
+        await The_client_that_unloads_the_models_does_not_wait();
+        await A_wait_of_700_seconds_does_not_count_as_a_tries_timeout();
+    }
+
+    private static async Task An_ollama_client_waits_while_a_drawing_has_the_card(string clientName)
     {
         var fake = new Fake();
         using var sp = Build(fake);
@@ -73,8 +80,7 @@ public sealed class GpuTurnWiringTests
         fake.Calls.Should().Be(1);
     }
 
-    [Fact]
-    public async Task The_chat_client_of_an_OpenAI_provider_does_not_wait()
+    private static async Task The_chat_client_of_an_OpenAI_provider_does_not_wait()
     {
         var fake = new Fake();
         using var sp = Build(fake, provider: "OpenAI");
@@ -86,8 +92,7 @@ public sealed class GpuTurnWiringTests
         response.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
-    [Fact]
-    public async Task The_client_that_unloads_the_models_does_not_wait()
+    private static async Task The_client_that_unloads_the_models_does_not_wait()
     {
         var fake = new Fake();
         using var sp = Build(fake);
@@ -101,8 +106,7 @@ public sealed class GpuTurnWiringTests
         sp.GetRequiredService<IOllamaModels>().Should().BeOfType<OllamaModels>();
     }
 
-    [Fact]
-    public async Task A_wait_of_700_seconds_does_not_count_as_a_tries_timeout()
+    private static async Task A_wait_of_700_seconds_does_not_count_as_a_tries_timeout()
     {
         var fake = new Fake();
         var clock = new FakeTimeProvider();

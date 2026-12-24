@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
@@ -49,30 +50,48 @@ public sealed class HeroSaveHpTests(PostgresFixture pg) : IAsyncLifetime
         return (saved.State!.CurrentHp, saved.LatestSnapshot!.Sheet.CurrentHitPoints);
     }
 
-    [Theory]
-    [InlineData(0, 0, 20, 20)]
-    [InlineData(12, 12, 20, 20)]
-    [InlineData(12, 9, 20, 9)]
-    [InlineData(20, 20, 12, 12)]
-    public async Task A_practice_hero_at_full_health_stays_full(int oldMax, int current, int newMax, int expected)
+    [Fact]
+    public async Task A_practice_hero_at_full_health_stays_full()
     {
+        (int OldMax, int Current, int NewMax, int Expected)[] rows =
+        [
+            (0, 0, 20, 20),
+            (12, 12, 20, 20),
+            (12, 9, 20, 9),
+            (20, 20, 12, 12),
+        ];
         using var _ = pg.Session.RunAsUser(PlayerId);
-        var hero = await PracticeAsync(oldMax, current);
 
-        (await SaveAsync(hero, newMax)).Should().Be((expected, expected));
+        using var scope = new AssertionScope();
+        foreach (var (oldMax, current, newMax, expected) in rows)
+        {
+            var hero = await PracticeAsync(oldMax, current);
+
+            (await SaveAsync(hero, newMax)).Should()
+                .Be((expected, expected), $"that is {current} of {oldMax} with a new maximum of {newMax}");
+        }
     }
 
-    [Theory]
-    [InlineData(0, 0, 20, 20)]
-    [InlineData(12, 12, 20, 12)]
-    [InlineData(20, 15, 12, 12)]
-    [InlineData(30, 7, 30, 7)]
-    public async Task A_campaign_heros_hit_points_stay(int oldMax, int current, int newMax, int expected)
+    [Fact]
+    public async Task A_campaign_heros_hit_points_stay()
     {
-        var hero = await CampaignHeroAsync(oldMax, current);
-        using var _ = pg.Session.RunAsUser(PlayerId);
+        (int OldMax, int Current, int NewMax, int Expected)[] rows =
+        [
+            (0, 0, 20, 20),
+            (12, 12, 20, 12),
+            (20, 15, 12, 12),
+            (30, 7, 30, 7),
+        ];
 
-        (await SaveAsync(hero, newMax)).Should().Be((expected, expected));
+        using var scope = new AssertionScope();
+        foreach (var (oldMax, current, newMax, expected) in rows)
+        {
+            var hero = await CampaignHeroAsync(oldMax, current);
+            using var _ = pg.Session.RunAsUser(PlayerId);
+
+            (await SaveAsync(hero, newMax)).Should()
+                .Be((expected, expected), $"that is {current} of {oldMax} with a new maximum of {newMax}");
+        }
     }
 
     [Fact]

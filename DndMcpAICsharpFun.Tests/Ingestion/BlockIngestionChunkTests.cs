@@ -28,28 +28,30 @@ public sealed class BlockIngestionChunkTests
     ];
 
     [Fact]
-    public void BuildChunks_returns_empty_when_no_block_page_falls_in_any_section()
+    public void BuildChunks_are_page_aligned_and_empty_outside_every_section()
     {
-        // Bookmark-derived TOC whose only section starts at page 100 — every block (pages 1-3) misses.
-        var bookmarkToc = new TocCategoryMap([new TocSectionEntry("Chapter 1", ContentCategory.Rule, 100)]);
+        // BuildChunks returns empty when no block page falls in any section
+        {
+            // Bookmark-derived TOC whose only section starts at page 100 — every block (pages 1-3) misses.
+            var bookmarkToc = new TocCategoryMap([new TocSectionEntry("Chapter 1", ContentCategory.Rule, 100)]);
 
-        var chunks = BlockIngestionOrchestrator.BuildChunks(Blocks, bookmarkToc, Record(), DndVersion.Edition2014);
+            var chunks = BlockIngestionOrchestrator.BuildChunks(Blocks, bookmarkToc, Record(), DndVersion.Edition2014);
 
-        chunks.Should().BeEmpty();
-    }
+            chunks.Should().BeEmpty();
+        }
 
-    [Fact]
-    public void BuildChunks_produces_page_aligned_chunks_from_a_full_coverage_toc()
-    {
-        // Heading-derived TOC starting at page 1 covers every block.
-        var headingToc = new TocCategoryMap([new TocSectionEntry("Welcome", ContentCategory.Rule, 1)]);
+        // BuildChunks produces page aligned chunks from a full coverage toc
+        {
+            // Heading-derived TOC starting at page 1 covers every block.
+            var headingToc = new TocCategoryMap([new TocSectionEntry("Welcome", ContentCategory.Rule, 1)]);
 
-        var chunks = BlockIngestionOrchestrator.BuildChunks(Blocks, headingToc, Record(), DndVersion.Edition2014);
+            var chunks = BlockIngestionOrchestrator.BuildChunks(Blocks, headingToc, Record(), DndVersion.Edition2014);
 
-        chunks.Should().HaveCount(3);
-        chunks.Should().OnlyContain(c => c.Metadata.SectionTitle == "Welcome");
-        chunks.Select(c => c.Metadata.GlobalIndex).Should().Equal(0, 1, 2);
-        chunks.Should().OnlyContain(c => c.Metadata.SourceKey == "TST");
+            chunks.Should().HaveCount(3);
+            chunks.Should().OnlyContain(c => c.Metadata.SectionTitle == "Welcome");
+            chunks.Select(c => c.Metadata.GlobalIndex).Should().Equal(0, 1, 2);
+            chunks.Should().OnlyContain(c => c.Metadata.SourceKey == "TST");
+        }
     }
 
     [Fact]

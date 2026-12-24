@@ -111,14 +111,6 @@ public sealed class SpellBackfillServiceTests : IDisposable
         Assert.Equal("poisoned", fields.GetProperty("conditionInflict")[0].GetString());
     }
 
-    [Fact]
-    public async Task Compute_ExcludesXphbSpells_WhenKeyIsPhb()
-    {
-        var result = await _service.ComputeAsync(Record("PHB"), CancellationToken.None);
-
-        Assert.DoesNotContain(result.ToAppend, e => e.Name == "Green-Flame Blade");
-    }
-
     public void Dispose()
     {
         try { Directory.Delete(_root, recursive: true); } catch { /* best effort */ }

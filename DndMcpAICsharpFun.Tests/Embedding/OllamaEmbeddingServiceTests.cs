@@ -71,19 +71,6 @@ public sealed class OllamaEmbeddingServiceTests
     }
 
     [Fact]
-    public async Task Adapter_returns_vectors_unchanged()
-    {
-        var handler = new EmbedHandler(_ => """{"model":"m","embeddings":[[1.5,2,3],[4,5,6.25]]}""");
-        var sut = BuildSut(handler);
-
-        var result = await sut.EmbedAsync(["a", "b"], TestContext.Current.CancellationToken);
-
-        result.Should().HaveCount(2);
-        result[0].Should().Equal(1.5f, 2f, 3f);
-        result[1].Should().Equal(4f, 5f, 6.25f);
-    }
-
-    [Fact]
     public async Task Null_embeddings_throw_same_message()
     {
         var handler = new EmbedHandler(_ => """{"model":"m"}""");

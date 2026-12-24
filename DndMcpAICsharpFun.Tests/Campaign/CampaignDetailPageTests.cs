@@ -221,16 +221,6 @@ public sealed class CampaignDetailPageTests
     }
 
     [Fact]
-    public void Archived_campaign_table_has_no_dice_tab()
-    {
-        new CampaignTableModel(Access(CampaignRole.Owner, archived: true)).Tabs.Should().Equal("Map", "Log");
-        new CampaignTableModel(Access(CampaignRole.CoDm, archived: true)).Tabs.Should().Equal("Map", "Log");
-        new CampaignTableModel(Access(null, archived: true, admin: true)).Tabs.Should().Equal("Map", "Log");
-        new CampaignTableModel(Access(CampaignRole.Player, archived: true)).Tabs.Should().Equal("Map", "Log");
-        new CampaignTableModel(Access(CampaignRole.Player, archived: true)).ShowDice.Should().BeFalse();
-    }
-
-    [Fact]
     public async Task Cancelling_the_public_confirm_redraws_the_switch_and_a_success_notice_is_not_an_error()
     {
         var model = Model(CampaignRole.Owner);

@@ -79,7 +79,7 @@ public sealed class CampaignPermissionsTests
     }
 
     [Fact]
-    public void Player_adds_only_own_unhidden_roll()
+    public void Player_adds_only_an_own_unhidden_roll_or_rest()
     {
         var v = As(CampaignRole.Player);
 
@@ -88,12 +88,8 @@ public sealed class CampaignPermissionsTests
         CampaignPermissions.CanAddLogEntry(v, CampaignLogKind.Encounter, false, RowOwner.Self, false).Should().BeFalse();
         CampaignPermissions.CanAddLogEntry(v, CampaignLogKind.Roll, false, RowOwner.OtherMember, false).Should().BeFalse();
         CampaignPermissions.CanReadLogEntry(v, hidden: true).Should().BeFalse();
-    }
 
-    [Fact]
-    public void Player_adds_an_own_unhidden_rest_as_a_roll()
-    {
-        var v = As(CampaignRole.Player);
+        // A rest is added as a roll is.
 
         CampaignPermissions.CanAddLogEntry(v, CampaignLogKind.Rest, false, RowOwner.Self, false).Should().BeTrue();
         CampaignPermissions.CanAddLogEntry(v, CampaignLogKind.Rest, true, RowOwner.Self, false).Should().BeFalse();

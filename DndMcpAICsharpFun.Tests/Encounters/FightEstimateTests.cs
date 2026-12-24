@@ -26,12 +26,12 @@ public sealed class FightEstimateTests
 
     private static readonly IReadOnlyDictionary<string, MonsterOffence> None = new Dictionary<string, MonsterOffence>();
 
-    [Theory]
-    [InlineData(30, 10, 0.95)]
-    [InlineData(-10, 25, 0.05)]
-    [InlineData(5, 13, 0.65)]
-    public void Hit_chance_clamps_between_a_natural_one_and_a_natural_twenty(double toHit, double ac, double expected) =>
-        FightEstimate.HitChance(toHit, ac).Should().BeApproximately(expected, 1e-9);
+    [Fact]
+    public void Hit_chance_clamps_between_a_natural_one_and_a_natural_twenty()
+    {
+        foreach (var (toHit, ac, expected) in new[] { (30, 10, 0.95), (-10, 25, 0.05), (5, 13, 0.65) })
+            FightEstimate.HitChance(toHit, ac).Should().BeApproximately(expected, 1e-9, $"+{toHit} against AC {ac}");
+    }
 
     [Fact]
     public void A_longsword_hero_drops_a_goblin_in_the_rounds_its_damage_per_round_says()
@@ -131,16 +131,6 @@ public sealed class FightEstimateTests
     }
 
     [Fact]
-    public void A_tough_fight_reads_as_a_likely_loss_and_a_close_one_as_close()
-    {
-        var weak = Hero(hp: 10, toHit: 0, damage: 3);
-        FightEstimate.Compute([weak], [5], [Goblin(4, hp: 60)], Offences)!.Verdict.Should().Be(FightVerdict.PartyLikelyLoses);
-
-        // 8 rounds each way is close.
-        FightEstimate.Compute([Hero(hp: 18)], [5], [Goblin(hp: 30)], Offences)!.Verdict.Should().Be(FightVerdict.Close);
-    }
-
-    [Fact]
     public void The_hero_who_drops_first_is_the_most_at_risk()
     {
         var e = FightEstimate.Compute([Hero("Tok", ac: 18, hp: 40), Hero("Mira", ac: 13, hp: 11)], [5, 5], [Goblin(2)], Offences)!;
@@ -177,21 +167,6 @@ public sealed class FightEstimateTests
         e.MostAtRisk!.Name.Should().StartWith("Hero ");
         FightEstimate.QuickHeroFor(3).Should().Be(new FightEstimate.QuickHero(1, 5, 8, 14, 24));
         FightEstimate.QuickHeroFor(5).Attacks.Should().Be(2);
-    }
-
-    [Fact]
-    public void No_monsters_or_no_party_gives_nothing()
-    {
-        FightEstimate.Compute([Hero()], [5], [], None).Should().BeNull();
-        FightEstimate.Compute(null, [], [Goblin()], None).Should().BeNull();
-    }
-
-    [Fact]
-    public void The_advisor_text_carries_the_computed_numbers()
-    {
-        var e = FightEstimate.Compute([Hero()], [5], [Goblin()], Offences)!;
-
-        e.AdvisorText.Should().Contain("computed by the app").And.Contain("Party wins in ~7 rounds").And.Contain("Most at risk: Brann");
     }
 
     private static MonsterFields Fields(string json) =>

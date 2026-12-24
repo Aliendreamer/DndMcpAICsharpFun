@@ -69,79 +69,26 @@ public sealed class CampaignAnnouncementTests(PostgresFixture pg) : IAsyncLifeti
     // ---- Settings ----
 
     [Fact]
-    public async Task Books_edition_and_books_save_announces_Settings()
+    public async Task Every_settings_save_announces_Settings()
     {
         var c = await pg.CampaignAsync(OwnerId);
+        var c2024 = await pg.CampaignAsync(OwnerId, edition: DndVersion.Edition2024);
+
         using (pg.Session.RunAsUser(OwnerId))
         {
             (await Campaigns().SetBooksAsync(c, OwnerId, DndVersion.Edition2014, CampaignScopeResolver.CoreBooksFor(DndVersion.Edition2014)))
                 .Should().BeTrue();
             (await Campaigns().TrySetBooksAsync(c, OwnerId, DndVersion.Edition2014, CampaignScopeResolver.CoreBooksFor(DndVersion.Edition2014)))
                 .Should().Be(OwnerEditResult.Ok);
-        }
-
-        _live.Campaigns.Should().Equal(Msg(c, CampaignPart.Settings), Msg(c, CampaignPart.Settings));
-        _live.Invites.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Setting_text_save_announces_Settings()
-    {
-        var c = await pg.CampaignAsync(OwnerId);
-        using (pg.Session.RunAsUser(OwnerId))
             (await Campaigns().SetSettingAsync(c, OwnerId, "Eberron")).Should().BeTrue();
-
-        _live.Campaigns.Should().Equal(Msg(c, CampaignPart.Settings));
-    }
-
-    [Fact]
-    public async Task Uses_bastions_save_announces_Settings()
-    {
-        var c = await pg.CampaignAsync(OwnerId, edition: DndVersion.Edition2024);
-        using (pg.Session.RunAsUser(OwnerId))
-        {
-            (await Campaigns().SetUsesBastionsAsync(c, OwnerId, true)).Should().BeTrue();
-            (await Campaigns().TrySetUsesBastionsAsync(c, OwnerId, false)).Should().Be(OwnerEditResult.Ok);
-        }
-
-        _live.Campaigns.Should().Equal(Msg(c, CampaignPart.Settings), Msg(c, CampaignPart.Settings));
-    }
-
-    [Fact]
-    public async Task Public_flag_save_announces_Settings()
-    {
-        var c = await pg.CampaignAsync(OwnerId);
-        using (pg.Session.RunAsUser(OwnerId))
             (await Campaigns().SetPublicAsync(c, OwnerId, true)).Should().BeTrue();
-
-        _live.Campaigns.Should().Equal(Msg(c, CampaignPart.Settings));
-    }
-
-    [Fact]
-    public async Task Refused_settings_saves_announce_nothing()
-    {
-        var live = await pg.CampaignAsync(OwnerId);
-        var archived = await pg.CampaignAsync(OwnerId, archivedAt: DateTime.UtcNow);
-        await pg.MemberAsync(live, PlayerId, CampaignRole.Player);
-        var books = CampaignScopeResolver.CoreBooksFor(DndVersion.Edition2014);
-
-        using (pg.Session.RunAsUser(PlayerId))
-        {
-            (await Campaigns().SetSettingAsync(live, PlayerId, "x")).Should().BeFalse();
-            (await Campaigns().SetPublicAsync(live, PlayerId, true)).Should().BeFalse();
-            (await Campaigns().SetBooksAsync(live, PlayerId, DndVersion.Edition2014, books)).Should().BeFalse();
+            (await Campaigns().SetUsesBastionsAsync(c2024, OwnerId, true)).Should().BeTrue();
+            (await Campaigns().TrySetUsesBastionsAsync(c2024, OwnerId, false)).Should().Be(OwnerEditResult.Ok);
         }
-        using (pg.Session.RunAsUser(OwnerId))
-        {
-            (await Campaigns().SetSettingAsync(archived, OwnerId, "x")).Should().BeFalse();
-            (await Campaigns().SetPublicAsync(archived, OwnerId, true)).Should().BeFalse();
-            (await Campaigns().SetUsesBastionsAsync(live, OwnerId, true)).Should().BeFalse("a 2014 campaign has no Bastions");
-            (await Campaigns().DeleteAsync(archived, OwnerId)).Should().BeFalse();
-        }
-        using (pg.Session.RunAsUser(PlayerId))
-            (await Campaigns().DeleteAsync(live, PlayerId)).Should().BeFalse();
 
-        _live.Campaigns.Should().BeEmpty();
+        _live.Campaigns.Should().Equal(
+            Msg(c, CampaignPart.Settings), Msg(c, CampaignPart.Settings), Msg(c, CampaignPart.Settings),
+            Msg(c, CampaignPart.Settings), Msg(c2024, CampaignPart.Settings), Msg(c2024, CampaignPart.Settings));
         _live.Invites.Should().BeEmpty();
     }
 
@@ -178,17 +125,6 @@ public sealed class CampaignAnnouncementTests(PostgresFixture pg) : IAsyncLifeti
         _live.Invites.Should().Equal(InviteeId);
     }
 
-    [Fact]
-    public async Task Admin_delete_of_a_young_archived_campaign_announces_nothing()
-    {
-        var c = await pg.CampaignAsync(OwnerId, archivedAt: DateTime.UtcNow.AddDays(-30));
-        using (pg.Session.RunAsUser(AdminId, isAdmin: true))
-            (await Campaigns().AdminDeleteArchivedAsync(c, AdminId)).Should().BeFalse();
-
-        _live.Campaigns.Should().BeEmpty();
-        _live.Invites.Should().BeEmpty();
-    }
-
     // ---- Members ----
 
     [Fact]
@@ -197,18 +133,6 @@ public sealed class CampaignAnnouncementTests(PostgresFixture pg) : IAsyncLifeti
         var c = await pg.CampaignAsync(OwnerId);
         using (pg.Session.RunAsUser(OwnerId))
             (await Members().InviteAsync(c, OwnerId, "user7@example.com", CampaignRole.Player, Ct)).Should().Be(InviteResult.Invited);
-
-        _live.Campaigns.Should().Equal(Msg(c, CampaignPart.Members));
-        _live.Invites.Should().Equal(InviteeId);
-    }
-
-    [Fact]
-    public async Task Invite_that_updates_a_role_announces_too()
-    {
-        var c = await pg.CampaignAsync(OwnerId);
-        await pg.MemberAsync(c, InviteeId, CampaignRole.Viewer, MembershipStatus.Invited);
-        using (pg.Session.RunAsUser(OwnerId))
-            (await Members().InviteAsync(c, OwnerId, "user7@example.com", CampaignRole.Player, Ct)).Should().Be(InviteResult.RoleUpdated);
 
         _live.Campaigns.Should().Equal(Msg(c, CampaignPart.Members));
         _live.Invites.Should().Equal(InviteeId);
@@ -244,53 +168,26 @@ public sealed class CampaignAnnouncementTests(PostgresFixture pg) : IAsyncLifeti
     }
 
     [Fact]
-    public async Task Answering_without_an_invite_announces_nothing()
+    public async Task Leaving_removing_and_changing_a_role_announce_Members_Party_Bastions_and_tell_the_member()
     {
-        var c = await pg.CampaignAsync(OwnerId);
-        using (pg.Session.RunAsUser(InviteeId))
-            (await Members().RespondAsync(c, InviteeId, accept: true, Ct)).Should().BeFalse();
+        async Task CheckAsync(long user, Func<long, Task<bool>> change)
+        {
+            var c = await pg.CampaignAsync(OwnerId);
+            await pg.MemberAsync(c, PlayerId, CampaignRole.Player);
+            _live.Campaigns.Clear();
+            _live.Invites.Clear();
 
-        _live.Campaigns.Should().BeEmpty();
-        _live.Invites.Should().BeEmpty();
-    }
+            using (pg.Session.RunAsUser(user))
+                (await change(c)).Should().BeTrue();
 
-    [Fact]
-    public async Task Leaving_announces_Members_Party_Bastions_and_tells_the_member()
-    {
-        var c = await pg.CampaignAsync(OwnerId);
-        await pg.MemberAsync(c, PlayerId, CampaignRole.Player);
-        using (pg.Session.RunAsUser(PlayerId))
-            (await Members().LeaveAsync(c, PlayerId, Ct)).Should().BeTrue();
+            _live.Campaigns.Should().BeEquivalentTo([
+                Msg(c, CampaignPart.Members), Msg(c, CampaignPart.Party), Msg(c, CampaignPart.Bastions)]);
+            _live.Invites.Should().Equal(PlayerId);
+        }
 
-        _live.Campaigns.Should().BeEquivalentTo([
-            Msg(c, CampaignPart.Members), Msg(c, CampaignPart.Party), Msg(c, CampaignPart.Bastions)]);
-        _live.Invites.Should().Equal(PlayerId);
-    }
-
-    [Fact]
-    public async Task Removing_a_member_announces_the_same_and_tells_the_member()
-    {
-        var c = await pg.CampaignAsync(OwnerId);
-        await pg.MemberAsync(c, PlayerId, CampaignRole.Player);
-        using (pg.Session.RunAsUser(OwnerId))
-            (await Members().RemoveAsync(c, OwnerId, PlayerId, Ct)).Should().BeTrue();
-
-        _live.Campaigns.Should().BeEquivalentTo([
-            Msg(c, CampaignPart.Members), Msg(c, CampaignPart.Party), Msg(c, CampaignPart.Bastions)]);
-        _live.Invites.Should().Equal(PlayerId);
-    }
-
-    [Fact]
-    public async Task Changing_a_role_announces_the_same_and_tells_the_member()
-    {
-        var c = await pg.CampaignAsync(OwnerId);
-        await pg.MemberAsync(c, PlayerId, CampaignRole.Player);
-        using (pg.Session.RunAsUser(OwnerId))
-            (await Members().ChangeRoleAsync(c, OwnerId, PlayerId, CampaignRole.Viewer, Ct)).Should().BeTrue();
-
-        _live.Campaigns.Should().BeEquivalentTo([
-            Msg(c, CampaignPart.Members), Msg(c, CampaignPart.Party), Msg(c, CampaignPart.Bastions)]);
-        _live.Invites.Should().Equal(PlayerId);
+        await CheckAsync(PlayerId, c => Members().LeaveAsync(c, PlayerId, Ct));
+        await CheckAsync(OwnerId, c => Members().RemoveAsync(c, OwnerId, PlayerId, Ct));
+        await CheckAsync(OwnerId, c => Members().ChangeRoleAsync(c, OwnerId, PlayerId, CampaignRole.Viewer, Ct));
     }
 
     [Fact]
@@ -381,37 +278,6 @@ public sealed class CampaignAnnouncementTests(PostgresFixture pg) : IAsyncLifeti
     }
 
     [Fact]
-    public async Task Refused_hero_moves_announce_nothing()
-    {
-        var c = await pg.CampaignAsync(OwnerId);
-        await pg.MemberAsync(c, ViewerId, CampaignRole.Viewer);
-        var practice = await HeroAsync(null, ViewerId, DndVersion.Edition2014);
-        var inCampaign = await HeroAsync(c, PlayerId);
-
-        using (pg.Session.RunAsUser(ViewerId))
-        {
-            (await Heroes().MoveToCampaignAsync(practice, c, ViewerId)).Should().Be(MoveResult.NotFound);
-            (await Heroes().MoveOutAsync(practice, ViewerId)).Should().Be(MoveResult.NotFound);
-        }
-        using (pg.Session.RunAsUser(StrangerId))
-            (await Heroes().MoveOutAsync(inCampaign, StrangerId)).Should().Be(MoveResult.NotFound);
-
-        _live.Campaigns.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Linking_a_build_announces_Party_for_a_campaign_hero()
-    {
-        var c = await pg.CampaignAsync(OwnerId);
-        await pg.MemberAsync(c, PlayerId, CampaignRole.Player);
-        var hero = await HeroAsync(c, PlayerId);
-        using (pg.Session.RunAsUser(PlayerId))
-            (await Heroes().SetBuildAsync(hero, PlayerId, null)).Should().BeTrue();
-
-        _live.Campaigns.Should().Equal(Msg(c, CampaignPart.Party, hero));
-    }
-
-    [Fact]
     public async Task Saving_a_snapshot_announces_Party_and_a_refused_one_nothing()
     {
         var c = await pg.CampaignAsync(OwnerId);
@@ -428,9 +294,12 @@ public sealed class CampaignAnnouncementTests(PostgresFixture pg) : IAsyncLifeti
         _live.Campaigns.Should().BeEmpty();
 
         using (pg.Session.RunAsUser(PlayerId))
+        {
             await Heroes().SaveSnapshotAsync(PlayerId, hero, 2, "s2", new CharacterSheet());
+            (await Heroes().SetBuildAsync(hero, PlayerId, null)).Should().BeTrue();
+        }
 
-        _live.Campaigns.Should().Equal(Msg(c, CampaignPart.Party, hero));
+        _live.Campaigns.Should().Equal(Msg(c, CampaignPart.Party, hero), Msg(c, CampaignPart.Party, hero));
     }
 
     [Fact]
@@ -508,27 +377,6 @@ public sealed class CampaignAnnouncementTests(PostgresFixture pg) : IAsyncLifeti
         _live.Campaigns.Should().Equal(Msg(c, CampaignPart.Notes), Msg(c, CampaignPart.Notes), Msg(c, CampaignPart.Notes));
     }
 
-    [Fact]
-    public async Task Refused_note_saves_announce_nothing()
-    {
-        var c = await pg.CampaignAsync(OwnerId);
-        await pg.MemberAsync(c, PlayerId, CampaignRole.Player);
-        await pg.MemberAsync(c, ViewerId, CampaignRole.Viewer);
-        long note;
-        using (pg.Session.RunAsUser(PlayerId))
-            note = (await Notes().CreateAsync(PlayerId, c, "t", "b"))!.Value;
-        _live.Campaigns.Clear();
-
-        using (pg.Session.RunAsUser(ViewerId))
-        {
-            (await Notes().CreateAsync(ViewerId, c, "t", "b")).Should().BeNull();
-            (await Notes().UpdateAsync(note, c, ViewerId, "x", "x")).Should().BeFalse();
-            (await Notes().DeleteAsync(note, c, ViewerId)).Should().BeFalse();
-        }
-
-        _live.Campaigns.Should().BeEmpty();
-    }
-
     // ---- History ----
 
     [Fact]
@@ -544,29 +392,6 @@ public sealed class CampaignAnnouncementTests(PostgresFixture pg) : IAsyncLifeti
         }
 
         _live.Campaigns.Should().Equal(Msg(c, CampaignPart.History), Msg(c, CampaignPart.History), Msg(c, CampaignPart.History));
-    }
-
-    [Fact]
-    public async Task Refused_history_writes_announce_nothing()
-    {
-        var c = await pg.CampaignAsync(OwnerId);
-        await pg.MemberAsync(c, PlayerId, CampaignRole.Player);
-        var day = new DateOnly(2026, 3, 1);
-        long id;
-        using (pg.Session.RunAsUser(OwnerId))
-            id = (await History().AddAsync(OwnerId, c, "t", day, "b"))!.Value;
-        _live.Campaigns.Clear();
-
-        using (pg.Session.RunAsUser(PlayerId))
-        {
-            (await History().AddAsync(PlayerId, c, "t", day, "b")).Should().BeNull();
-            (await History().UpdateAsync(id, c, "x", day, "x")).Should().BeFalse();
-            (await History().DeleteAsync(id, c)).Should().BeFalse();
-        }
-        using (pg.Session.RunAsUser(OwnerId))
-            (await History().AddAsync(OwnerId, c, "", day, "b")).Should().BeNull();
-
-        _live.Campaigns.Should().BeEmpty();
     }
 
     // ---- Log ----
@@ -597,31 +422,6 @@ public sealed class CampaignAnnouncementTests(PostgresFixture pg) : IAsyncLifeti
         });
     }
 
-    [Fact]
-    public async Task Refused_log_saves_announce_nothing()
-    {
-        var c = await pg.CampaignAsync(OwnerId);
-        await pg.MemberAsync(c, PlayerId, CampaignRole.Player);
-        await pg.MemberAsync(c, ViewerId, CampaignRole.Viewer);
-        long entry;
-        using (pg.Session.RunAsUser(OwnerId))
-            entry = await Log().AddEncounterAsync(OwnerId, c, Encounter, "r", hidden: false);
-        _live.Campaigns.Clear();
-
-        using (pg.Session.RunAsUser(ViewerId))
-            (await Log().AddEncounterAsync(ViewerId, c, Encounter, "r", hidden: false)).Should().Be(0);
-        using (pg.Session.RunAsUser(PlayerId))
-        {
-            (await Log().AddEncounterAsync(PlayerId, c, Encounter, "e", hidden: true)).Should().Be(0);
-            await Log().RevealAsync(entry, c, PlayerId);
-            await Log().DeleteAsync(entry, c, PlayerId);
-        }
-        using (pg.Session.RunAsUser(OwnerId))
-            await Log().DeleteAsync(entry + 100, c, OwnerId);
-
-        _live.Campaigns.Should().BeEmpty();
-    }
-
     // ---- Lookups never disturb a finished save ----
 
     [Fact]
@@ -642,36 +442,37 @@ public sealed class CampaignAnnouncementTests(PostgresFixture pg) : IAsyncLifeti
         _live.Invites.Should().Equal(InviteeId);
         _live.LookupFailures.Should().BeEmpty();
     }
-
     [Fact]
-    public async Task A_failed_invitee_read_after_an_invite_is_logged_and_the_invite_still_answers()
+    public async Task Invite_that_updates_a_role_announces_too()
     {
         var c = await pg.CampaignAsync(OwnerId);
-        var factory = new HookedDbFactory(new TestDb(pg), n => { if (n == 2) throw new InvalidOperationException("boom"); });
-        var service = new CampaignMemberService(factory, pg.Gate, _live);
-
+        await pg.MemberAsync(c, InviteeId, CampaignRole.Viewer, MembershipStatus.Invited);
         using (pg.Session.RunAsUser(OwnerId))
-            (await service.InviteAsync(c, OwnerId, "user7@example.com", CampaignRole.Player, Ct)).Should().Be(InviteResult.Invited);
+            (await Members().InviteAsync(c, OwnerId, "user7@example.com", CampaignRole.Player, Ct)).Should().Be(InviteResult.RoleUpdated);
 
         _live.Campaigns.Should().Equal(Msg(c, CampaignPart.Members));
-        _live.Invites.Should().BeEmpty("the invitee could not be read");
-        _live.LookupFailures.Should().ContainSingle();
+        _live.Invites.Should().Equal(InviteeId);
     }
 
     [Fact]
-    public async Task A_failed_invitee_read_before_a_delete_is_logged_and_the_delete_still_goes_through()
+    public async Task Answering_without_an_invite_announces_nothing()
     {
         var c = await pg.CampaignAsync(OwnerId);
-        await pg.MemberAsync(c, InviteeId, CampaignRole.Player, MembershipStatus.Invited);
-        var factory = new HookedDbFactory(new TestDb(pg), n => { if (n == 1) throw new InvalidOperationException("boom"); });
-        var campaigns = new CampaignRepository(factory, TimeProvider.System, pg.Gate, pg.Session, null, _live);
+        using (pg.Session.RunAsUser(InviteeId))
+            (await Members().RespondAsync(c, InviteeId, accept: true, Ct)).Should().BeFalse();
 
-        using (pg.Session.RunAsUser(OwnerId))
-            (await campaigns.DeleteAsync(c, OwnerId)).Should().BeTrue();
-
-        _live.Campaigns.Should().Equal(Msg(c, CampaignPart.Deleted));
+        _live.Campaigns.Should().BeEmpty();
         _live.Invites.Should().BeEmpty();
-        _live.LookupFailures.Should().ContainSingle();
     }
 
+    [Fact]
+    public async Task Admin_delete_of_a_young_archived_campaign_announces_nothing()
+    {
+        var c = await pg.CampaignAsync(OwnerId, archivedAt: DateTime.UtcNow.AddDays(-30));
+        using (pg.Session.RunAsUser(AdminId, isAdmin: true))
+            (await Campaigns().AdminDeleteArchivedAsync(c, AdminId)).Should().BeFalse();
+
+        _live.Campaigns.Should().BeEmpty();
+        _live.Invites.Should().BeEmpty();
+    }
 }

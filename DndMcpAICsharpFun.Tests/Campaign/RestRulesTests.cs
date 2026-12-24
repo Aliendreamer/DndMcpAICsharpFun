@@ -56,25 +56,25 @@ public sealed class RestRulesTests
     private static RestRefusal CanStart(RestKind kind, HeroState state, DndVersion edition) =>
         RestRules.CanStart(kind, HeroStateRules.Read(Sheet(), state, Dice), edition);
 
-    [Theory]
-    [InlineData(RestKind.Long, Old, RestRefusal.NoHitPoints)]
-    [InlineData(RestKind.Short, Old, RestRefusal.None)]
-    [InlineData(RestKind.Long, New, RestRefusal.NoHitPoints)]
-    [InlineData(RestKind.Short, New, RestRefusal.NoHitPoints)]
-    public void At_0_hit_points_only_a_2014_short_rest_can_start(RestKind kind, DndVersion edition, RestRefusal refusal)
+    [Fact]
+    public void Which_rest_can_start_at_0_hit_points_and_at_exhaustion_6()
     {
-        CanStart(kind, State(hp: 0), edition).Should().Be(refusal);
-        CanStart(kind, State(hp: 1), edition).Should().Be(RestRefusal.None);
-    }
+        (RestKind Kind, DndVersion Edition, RestRefusal AtZero)[] rows =
+        [
+            (RestKind.Long, Old, RestRefusal.NoHitPoints),
+            (RestKind.Short, Old, RestRefusal.None),
+            (RestKind.Long, New, RestRefusal.NoHitPoints),
+            (RestKind.Short, New, RestRefusal.NoHitPoints),
+        ];
 
-    [Theory]
-    [InlineData(RestKind.Long, Old)]
-    [InlineData(RestKind.Short, Old)]
-    [InlineData(RestKind.Long, New)]
-    [InlineData(RestKind.Short, New)]
-    public void Exhaustion_6_is_death_and_allows_no_rest(RestKind kind, DndVersion edition)
-    {
-        CanStart(kind, State(exhaustion: 6), edition).Should().Be(RestRefusal.Dead);
+        using var _ = new AssertionScope();
+        foreach (var (kind, edition, refusal) in rows)
+        {
+            var row = $"for a {kind} rest of {edition}";
+            CanStart(kind, State(hp: 0), edition).Should().Be(refusal, $"that is the answer at 0 {row}");
+            CanStart(kind, State(hp: 1), edition).Should().Be(RestRefusal.None, $"1 hit point is enough {row}");
+            CanStart(kind, State(exhaustion: 6), edition).Should().Be(RestRefusal.Dead, $"exhaustion 6 is death {row}");
+        }
     }
 
     [Fact]
@@ -145,34 +145,21 @@ public sealed class RestRulesTests
     }
 
     [Fact]
-    public void A_die_needs_an_open_short_rest()
-    {
-        Roll(Sheet(), State(hp: 10), Old, 10, 5).Refusal.Should().Be(RestRefusal.NotOpen);
-    }
-
-    [Theory]
-    [InlineData(10)]
-    [InlineData(6)]
-    public void Without_a_die_of_the_size_left_the_hero_is_told_so_even_at_full_hit_points(int size)
+    public void Without_a_die_of_the_size_left_the_hero_is_told_so_even_at_full_hit_points()
     {
         // The second of two presses for the last die: the first may have filled the hit points.
-        Roll(Sheet(), Open(State(hp: 44, spent: (10, 5))), Old, size, 3).Refusal.Should().Be(RestRefusal.NoDiceLeft);
+        foreach (var size in new[] { 10, 6 })
+            Roll(Sheet(), Open(State(hp: 44, spent: (10, 5))), Old, size, 3).Refusal.Should().Be(RestRefusal.NoDiceLeft);
+
+        // A class without a known die has none to roll.
+        Roll(Sheet(classes: [("Homebrew", 3)]), Open(State(hp: 10)), Old, 8, 3).Refusal.Should().Be(RestRefusal.NoDiceLeft);
     }
 
     [Fact]
-    public void A_class_without_a_known_die_has_none_to_roll()
+    public void A_hero_brought_to_0_during_the_rest_rolls_only_by_2014()
     {
-        var sheet = Sheet(classes: [("Homebrew", 3)]);
-
-        Roll(sheet, Open(State(hp: 10)), Old, 8, 3).Refusal.Should().Be(RestRefusal.NoDiceLeft);
-    }
-
-    [Theory]
-    [InlineData(Old, RestRefusal.None)]
-    [InlineData(New, RestRefusal.NoHitPoints)]
-    public void A_hero_brought_to_0_during_the_rest_rolls_only_by_2014(DndVersion edition, RestRefusal refusal)
-    {
-        Roll(Sheet(), Open(State(hp: 0)), edition, 10, 5).Refusal.Should().Be(refusal);
+        Roll(Sheet(), Open(State(hp: 0)), Old, 10, 5).Refusal.Should().Be(RestRefusal.None);
+        Roll(Sheet(), Open(State(hp: 0)), New, 10, 5).Refusal.Should().Be(RestRefusal.NoHitPoints);
     }
 
     [Fact]
@@ -195,30 +182,36 @@ public sealed class RestRulesTests
     }
 
     [Fact]
-    public void Finishing_needs_an_open_rest_and_a_living_hero()
+    public void Rolling_and_finishing_need_an_open_rest_and_a_living_hero()
     {
+        Roll(Sheet(), State(hp: 10), Old, 10, 5).Refusal.Should().Be(RestRefusal.NotOpen);
         Finish(Sheet(), State()).Refusal.Should().Be(RestRefusal.NotOpen);
         Finish(Sheet(), Open(State(exhaustion: 6))).Refusal.Should().Be(RestRefusal.Dead);
     }
 
-    [Theory]
-    [InlineData(Old)]
-    [InlineData(New)]
-    public void A_long_rest_gives_back_hit_points_and_all_slots_and_ends_temporary_hit_points(DndVersion edition)
+    [Fact]
+    public void A_long_rest_gives_back_hit_points_and_all_slots_and_ends_temporary_hit_points()
     {
         var sheet = Sheet(slots: Slots(4, 4), classes: [("Warlock", 3), ("Sorcerer", 3)]);
-        var state = State(hp: 20, temp: 6, exhaustion: 3);
-        state.UsedSlots[0] = 3;
-        state.UsedPactSlots = 1;
 
-        var outcome = Long(sheet, state, edition);
+        using var _ = new AssertionScope();
+        foreach (var edition in new[] { Old, New })
+        {
+            var row = $"of {edition}";
+            var state = State(hp: 20, temp: 6, exhaustion: 3);
+            state.UsedSlots[0] = 3;
+            state.UsedPactSlots = 1;
 
-        outcome.Refusal.Should().Be(RestRefusal.None);
-        outcome.Gains.Should().BeEquivalentTo(
-            new RestGains(24, 6, [new SlotsLeft(1, 3, 4)], 1, new Dictionary<int, int>(), 1, [], 0));
-        (outcome.Next.CurrentHp, outcome.Next.TempHp, outcome.Next.Exhaustion).Should().Be((44, 0, 2));
-        outcome.Next.UsedSlots.Should().OnlyContain(u => u == 0);
-        outcome.Next.UsedPactSlots.Should().Be(0);
+            var outcome = Long(sheet, state, edition);
+
+            outcome.Refusal.Should().Be(RestRefusal.None, $"that is the answer {row}");
+            outcome.Gains.Should().BeEquivalentTo(
+                new RestGains(24, 6, [new SlotsLeft(1, 3, 4)], 1, new Dictionary<int, int>(), 1, [], 0),
+                $"those are the gains {row}");
+            (outcome.Next.CurrentHp, outcome.Next.TempHp, outcome.Next.Exhaustion).Should().Be((44, 0, 2), row);
+            outcome.Next.UsedSlots.Should().OnlyContain(u => u == 0, row);
+            outcome.Next.UsedPactSlots.Should().Be(0, row);
+        }
     }
 
     [Fact]
@@ -294,20 +287,29 @@ public sealed class RestRulesTests
         outcome.Next.SpentHitDice[6].Should().Be(0);
     }
 
-    [Theory]
-    [InlineData(1, 2)] // too few
-    [InlineData(3, 2)] // too many
-    [InlineData(0, 4)] // more d6 than are spent
-    [InlineData(5, -1)] // a negative number
-    public void Any_other_choice_of_dice_is_refused(int tens, int sixes)
+    [Fact]
+    public void Any_other_choice_of_dice_is_refused()
     {
-        var state = State(hp: 10, spent: [(10, 3), (6, 3)]);
-        var options = new LongRestOptions(HitDice: new Dictionary<int, int> { [10] = tens, [6] = sixes });
+        (int Tens, int Sixes)[] rows =
+        [
+            (1, 2), // too few
+            (3, 2), // too many
+            (0, 4), // more d6 than are spent
+            (5, -1), // a negative number
+        ];
 
-        var outcome = Long(Sheet(classes: [("Wizard", 4), ("Fighter", 4)]), state, Old, options);
+        using var _ = new AssertionScope();
+        foreach (var (tens, sixes) in rows)
+        {
+            var row = $"for {tens} d10 and {sixes} d6";
+            var state = State(hp: 10, spent: [(10, 3), (6, 3)]);
+            var options = new LongRestOptions(HitDice: new Dictionary<int, int> { [10] = tens, [6] = sixes });
 
-        outcome.Refusal.Should().Be(RestRefusal.WrongDice);
-        outcome.Next.Should().BeEquivalentTo(state);
+            var outcome = Long(Sheet(classes: [("Wizard", 4), ("Fighter", 4)]), state, Old, options);
+
+            outcome.Refusal.Should().Be(RestRefusal.WrongDice, $"that is the answer {row}");
+            outcome.Next.Should().BeEquivalentTo(state, $"nothing changes {row}");
+        }
     }
 
     [Fact]
@@ -319,26 +321,31 @@ public sealed class RestRulesTests
             .Should().Be(RestRefusal.WrongDice);
     }
 
-    [Theory]
-    [InlineData(Old, true, 1)]
-    [InlineData(Old, false, 2)]
-    [InlineData(New, true, 1)]
-    [InlineData(New, false, 1)]
-    public void Exhaustion_goes_down_one_level_and_in_2014_only_with_food(DndVersion edition, bool ate, int after)
-    {
-        var outcome = Long(Sheet(), State(exhaustion: 2), edition, new LongRestOptions(ate));
-
-        outcome.Next.Exhaustion.Should().Be(after);
-        outcome.Gains.Exhaustion.Should().Be(2 - after);
-    }
-
     [Fact]
-    public void A_long_rest_of_a_fresh_hero_gives_nothing()
+    public void Exhaustion_goes_down_one_level_and_in_2014_only_with_food()
     {
-        var outcome = Long(Sheet(), State(), Old);
+        (DndVersion Edition, bool Ate, int After)[] rows =
+        [
+            (Old, true, 1),
+            (Old, false, 2),
+            (New, true, 1),
+            (New, false, 1),
+        ];
 
-        outcome.Refusal.Should().Be(RestRefusal.None);
-        outcome.Gains.Nothing.Should().BeTrue();
+        using var _ = new AssertionScope();
+        foreach (var (edition, ate, after) in rows)
+        {
+            var row = $"of {edition}, ate and drank {ate}";
+            var outcome = Long(Sheet(), State(exhaustion: 2), edition, new LongRestOptions(ate));
+
+            outcome.Next.Exhaustion.Should().Be(after, $"that is the level {row}");
+            outcome.Gains.Exhaustion.Should().Be(2 - after, $"that is the gain {row}");
+        }
+
+        // A fresh hero has nothing to get back.
+        var fresh = Long(Sheet(), State(), Old);
+        fresh.Refusal.Should().Be(RestRefusal.None);
+        fresh.Gains.Nothing.Should().BeTrue();
     }
 
     [Fact]

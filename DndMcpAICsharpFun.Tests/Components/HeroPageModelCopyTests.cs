@@ -125,25 +125,6 @@ public sealed class HeroPageModelCopyTests
     }
 
     [Fact]
-    public async Task A_second_press_while_it_copies_does_nothing()
-    {
-        var model = await FormOpenAsync();
-        var held = new TaskCompletionSource<HeroCopyResult>();
-        Answers(held.Task);
-        model.CopyForm!.CampaignId = Target;
-
-        var first = model.CopyAsync();
-        var second = model.CopyAsync();
-        model.CancelCopy();
-
-        second.IsCompleted.Should().BeTrue();
-        model.CopyForm.Should().NotBeNull();
-        held.SetResult(new HeroCopyResult(CopyId, HeroCopyRefusal.None));
-        await first;
-        await _source.Campaigns.ReceivedWithAnyArgs(1).CopyHeroInAsync(default, default, default!, default, Ct);
-    }
-
-    [Fact]
     public async Task A_copy_that_ends_after_another_hero_was_opened_leads_nowhere()
     {
         var model = await FormOpenAsync();

@@ -88,10 +88,28 @@ public sealed class AdminKeyGuessLimitTests : IAsyncLifetime
             (await GetAsync(path, $"guess-{i}")).Should().Be(HttpStatusCode.Unauthorized);
     }
 
-    [Theory]
-    [InlineData(Metrics)]
-    [InlineData(Unmapped)]
-    public async Task Wrong_keys_are_refused_with_429_once_the_address_used_its_budget(string path)
+    [Fact]
+    public async Task Wrong_admin_keys_use_up_an_addresss_budget_for_a_minute_and_right_keys_never_do()
+    {
+        foreach (var part in new Func<Task>[]
+        {
+            () => Wrong_keys_are_refused_with_429_once_the_address_used_its_budget(Metrics),
+            () => Wrong_keys_are_refused_with_429_once_the_address_used_its_budget(Unmapped),
+            The_right_key_on_an_exhausted_address_is_refused,
+            Parallel_wrong_guesses_get_no_more_than_the_budget,
+            Right_keys_never_use_up_the_budget,
+            The_budget_comes_back_after_a_minute,
+            // restarts the app with a budget of one, so it runs last
+            A_long_request_with_the_right_key_holds_no_budget,
+        })
+        {
+            await DisposeAsync();
+            await StartAsync(Limit);
+            await part();
+        }
+    }
+
+    private async Task Wrong_keys_are_refused_with_429_once_the_address_used_its_budget(string path)
     {
         await ExhaustAsync(path);
 
@@ -101,8 +119,7 @@ public sealed class AdminKeyGuessLimitTests : IAsyncLifetime
         (await GetAsync(path, "wrong", address: Elsewhere)).Should().Be(HttpStatusCode.Unauthorized);
     }
 
-    [Fact]
-    public async Task The_right_key_on_an_exhausted_address_is_refused()
+    private async Task The_right_key_on_an_exhausted_address_is_refused()
     {
         await ExhaustAsync(Metrics);
 
@@ -110,8 +127,7 @@ public sealed class AdminKeyGuessLimitTests : IAsyncLifetime
         (await GetAsync(Metrics, Key, address: Elsewhere)).Should().Be(HttpStatusCode.OK);
     }
 
-    [Fact]
-    public async Task Parallel_wrong_guesses_get_no_more_than_the_budget()
+    private async Task Parallel_wrong_guesses_get_no_more_than_the_budget()
     {
         var codes = await Task.WhenAll(Enumerable.Range(0, Limit * 10).Select(i => GetAsync(Metrics, $"guess-{i}")));
 
@@ -119,8 +135,7 @@ public sealed class AdminKeyGuessLimitTests : IAsyncLifetime
         codes.Count(c => c == HttpStatusCode.TooManyRequests).Should().Be(Limit * 9);
     }
 
-    [Fact]
-    public async Task Right_keys_never_use_up_the_budget()
+    private async Task Right_keys_never_use_up_the_budget()
     {
         for (var i = 0; i < Limit * 3; i++)
             (await GetAsync(Metrics, Key)).Should().Be(HttpStatusCode.OK);
@@ -128,8 +143,7 @@ public sealed class AdminKeyGuessLimitTests : IAsyncLifetime
         await ExhaustAsync(Metrics);
     }
 
-    [Fact]
-    public async Task A_long_request_with_the_right_key_holds_no_budget()
+    private async Task A_long_request_with_the_right_key_holds_no_budget()
     {
         await DisposeAsync();
         await StartAsync(1);
@@ -143,8 +157,7 @@ public sealed class AdminKeyGuessLimitTests : IAsyncLifetime
         (await slow).Should().Be(HttpStatusCode.OK);
     }
 
-    [Fact]
-    public async Task The_budget_comes_back_after_a_minute()
+    private async Task The_budget_comes_back_after_a_minute()
     {
         await ExhaustAsync(Metrics);
         _clock.Advance(TimeSpan.FromSeconds(59));

@@ -38,11 +38,11 @@ public sealed class BookSpreadTests
             BookSpread.Turn(r.Page, r.Count, r.Offset, r.Direction, r.Single).Should().Be(r.Expected, $"row {r}");
     }
 
-    [Theory]
-    [InlineData(-5, 352, 1)]
-    [InlineData(0, 352, 1)]
-    [InlineData(9999, 352, 352)]
-    [InlineData(40, 352, 40)]
-    public void Clamp_keeps_page_in_range(int page, int count, int expected) =>
-        BookSpread.Clamp(page, count).Should().Be(expected);
+    [Fact]
+    public void Clamp_keeps_page_in_range()
+    {
+        using var _ = new AssertionScope();
+        foreach (var (page, count, expected) in new[] { (-5, 352, 1), (0, 352, 1), (9999, 352, 352), (40, 352, 40) })
+            BookSpread.Clamp(page, count).Should().Be(expected, $"page {page} of {count}");
+    }
 }

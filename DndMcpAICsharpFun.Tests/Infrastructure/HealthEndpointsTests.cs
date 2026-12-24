@@ -30,27 +30,16 @@ public sealed class HealthEndpointsTests
     }
 
     [Fact]
-    public async Task Ready_AllHealthy_Returns200Json()
+    public async Task Ready_reports_each_check_fails_only_when_unhealthy_and_tells_no_secrets()
     {
-        await using var app = await StartAsync(("a", () => HealthCheckResult.Healthy()), ("b", () => HealthCheckResult.Healthy()));
-        var response = await app.GetTestClient().GetAsync("/ready", TestContext.Current.CancellationToken);
-
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
-        response.Content.Headers.ContentType!.MediaType.Should().Be("application/json");
-        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        doc.RootElement.GetProperty("status").GetString().Should().Be("Healthy");
-        var checks = doc.RootElement.GetProperty("checks");
-        checks.GetArrayLength().Should().Be(2);
-        foreach (var c in checks.EnumerateArray())
-        {
-            c.GetProperty("name").GetString().Should().NotBeNullOrEmpty();
-            c.GetProperty("status").GetString().Should().Be("Healthy");
-            c.GetProperty("durationMs").GetInt64().Should().BeGreaterThanOrEqualTo(0);
-        }
+        await Ready_OneDegraded_Returns200Degraded();
+        await Ready_Unhealthy_Returns503Json();
+        await Ready_CheckThrows_BodyHasNoExceptionMessage();
+        await Ready_HandWrittenDescriptionWithException_KeepsDescriptionOnly();
+        await Health_IgnoresReadyChecks();
     }
 
-    [Fact]
-    public async Task Ready_OneDegraded_Returns200Degraded()
+    private static async Task Ready_OneDegraded_Returns200Degraded()
     {
         await using var app = await StartAsync(
             ("a", () => HealthCheckResult.Healthy()),
@@ -62,8 +51,7 @@ public sealed class HealthEndpointsTests
         doc.RootElement.GetProperty("status").GetString().Should().Be("Degraded");
     }
 
-    [Fact]
-    public async Task Ready_Unhealthy_Returns503Json()
+    private static async Task Ready_Unhealthy_Returns503Json()
     {
         await using var app = await StartAsync(
             ("a", () => HealthCheckResult.Healthy()),
@@ -79,8 +67,7 @@ public sealed class HealthEndpointsTests
                                    && c.GetProperty("status").GetString() == "Unhealthy");
     }
 
-    [Fact]
-    public async Task Ready_CheckThrows_BodyHasNoExceptionMessage()
+    private static async Task Ready_CheckThrows_BodyHasNoExceptionMessage()
     {
         await using var app = await StartAsync(
             ("db", () => throw new InvalidOperationException("Host=secret-db;Password=pw")));
@@ -91,8 +78,7 @@ public sealed class HealthEndpointsTests
         body.Should().NotContain("secret-db").And.NotContain("pw");
     }
 
-    [Fact]
-    public async Task Ready_HandWrittenDescriptionWithException_KeepsDescriptionOnly()
+    private static async Task Ready_HandWrittenDescriptionWithException_KeepsDescriptionOnly()
     {
         await using var app = await StartAsync(
             ("db", () => HealthCheckResult.Unhealthy("Postgres is unreachable", new Exception("Host=secret-db;Password=pw"))));
@@ -102,24 +88,7 @@ public sealed class HealthEndpointsTests
         body.Should().Contain("Postgres is unreachable").And.NotContain("secret-db").And.NotContain("pw");
     }
 
-    [Fact]
-    public async Task HealthReady_Alias_MatchesReady()
-    {
-        await using var app = await StartAsync(
-            ("a", () => HealthCheckResult.Healthy()),
-            ("b", () => HealthCheckResult.Degraded("x")));
-        var client = app.GetTestClient();
-        var ready = await client.GetAsync("/ready", TestContext.Current.CancellationToken);
-        var alias = await client.GetAsync("/health/ready", TestContext.Current.CancellationToken);
-
-        alias.StatusCode.Should().Be(ready.StatusCode);
-        using var a = JsonDocument.Parse(await alias.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        using var r = JsonDocument.Parse(await ready.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        a.RootElement.GetProperty("status").GetString().Should().Be(r.RootElement.GetProperty("status").GetString());
-    }
-
-    [Fact]
-    public async Task Health_IgnoresReadyChecks()
+    private static async Task Health_IgnoresReadyChecks()
     {
         await using var app = await StartAsync(("db", () => HealthCheckResult.Unhealthy("down")));
         var response = await app.GetTestClient().GetAsync("/health", TestContext.Current.CancellationToken);

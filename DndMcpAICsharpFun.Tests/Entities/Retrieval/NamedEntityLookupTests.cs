@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
@@ -49,7 +50,7 @@ public sealed class NamedEntityLookupTests
         new(Store(hits), NullLogger<NamedEntityLookup>.Instance, TimeProvider.System);
 
     [Fact]
-    public async Task Lookup_BeforeMaxAge_ReusesSnapshot()
+    public async Task Lookup_ReusesTheSnapshotUntilItsMaxAgeThenRebuilds()
     {
         var clock = new FakeTimeProvider(DateTimeOffset.Parse("2026-01-02T03:04:05Z"));
         var store = Store(Corpus);
@@ -60,17 +61,8 @@ public sealed class NamedEntityLookupTests
         await lookup.ByNameAsync("monk", CancellationToken.None);
 
         await store.Received(1).ScrollAllAsync(Arg.Any<CancellationToken>());
-    }
 
-    [Fact]
-    public async Task Lookup_AfterMaxAge_Rebuilds()
-    {
-        var clock = new FakeTimeProvider(DateTimeOffset.Parse("2026-01-02T03:04:05Z"));
-        var store = Store(Corpus);
-        var lookup = new NamedEntityLookup(store, NullLogger<NamedEntityLookup>.Instance, clock);
-
-        await lookup.ByNameAsync("monk", CancellationToken.None);
-        clock.Advance(TimeSpan.FromMinutes(30) + TimeSpan.FromTicks(1));
+        clock.Advance(TimeSpan.FromTicks(2));
         await lookup.ByNameAsync("monk", CancellationToken.None);
 
         await store.Received(2).ScrollAllAsync(Arg.Any<CancellationToken>());
@@ -98,41 +90,23 @@ public sealed class NamedEntityLookupTests
         NamedEntityLookup.PrintedNames("TwInned SPEll When you cast").Should().Contain("twinned spell");
     }
 
-    [Theory]
-    [InlineData("What does Flurry of Blows cost a monk?")]
-    [InlineData("what does flurry of blows cost a monk?")]
-    [InlineData("WHAT DOES FLURRY OF BLOWS COST A MONK?")]
-    [InlineData("what does flurry-of-blows cost")]
-    public async Task The_question_finds_the_same_whatever_its_case_or_punctuation(string query)
-    {
-        var found = await Index(Corpus).FindAsync(query, null, CancellationToken.None);
-        found.Select(f => f.Id).Should().Equal("phb14.class.monk");
-    }
-
     [Fact]
-    public async Task A_lowercase_question_finds_a_subclass_by_its_name()
+    public async Task A_feature_finds_its_entity_whatever_the_case_or_punctuation()
     {
-        var found = await Index(Corpus).FindAsync("what does dread ambusher add to a gloom stalker's initiative",
-            null, CancellationToken.None);
-        found[0].Id.Should().Be("xge.subclass.gloom-stalker");
-        found[0].NameLength.Should().BeGreaterThan(1000);
-    }
-
-    [Fact]
-    public async Task A_feature_named_in_the_query_finds_the_entity_whose_text_holds_it()
-    {
-        var found = await Index(Corpus).FindAsync("Flurry of Blows", null, CancellationToken.None);
-        found.Select(f => f.Id).Should().Equal("phb14.class.monk");
-    }
-
-    [Fact]
-    public async Task The_entry_that_introduces_a_feature_comes_before_those_that_refer_back_to_it()
-    {
-        var found = await Index(
-            Hit("xge.subclass.drunken-master", "Way of the Drunken Master", EntityType.Subclass,
-                "When you use your Flurry of Blows, you gain more. Whenever you use Flurry of Blows, you move."),
-            Corpus[0]).FindAsync("Flurry of Blows", null, CancellationToken.None);
-        found.Select(f => f.Id).Should().Equal("phb14.class.monk", "xge.subclass.drunken-master");
+        using var _ = new AssertionScope();
+        var index = Index(Corpus);
+        foreach (var query in new[]
+        {
+            "Flurry of Blows",
+            "What does Flurry of Blows cost a monk?",
+            "what does flurry of blows cost a monk?",
+            "WHAT DOES FLURRY OF BLOWS COST A MONK?",
+            "what does flurry-of-blows cost",
+        })
+        {
+            var found = await index.FindAsync(query, null, CancellationToken.None);
+            found.Select(f => f.Id).Should().Equal(["phb14.class.monk"], "{0}", query);
+        }
     }
 
     [Fact]
@@ -157,6 +131,8 @@ public sealed class NamedEntityLookupTests
                 "When you use your Flurry of Blows, you gain more. Whenever you use Flurry of Blows, you move."),
             Corpus[0]);
         var found = await index.FindMatchesAsync("Flurry of Blows", null, CancellationToken.None);
+        // The entry that introduces the feature comes before those that refer back to it.
+        found.Select(f => f.Id).Should().Equal("phb14.class.monk", "xge.subclass.drunken-master");
         found.Single(f => f.Id == "xge.subclass.drunken-master").Mention.Should().BeTrue();
         found.Single(f => f.Id == "phb14.class.monk").Mention.Should().BeFalse();
 
@@ -177,8 +153,13 @@ public sealed class NamedEntityLookupTests
     }
 
     [Fact]
-    public async Task An_entity_name_match_comes_before_a_feature_match()
+    public async Task An_entity_name_match_comes_before_a_feature_match_in_any_case()
     {
+        var lower = await Index(Corpus).FindAsync("what does dread ambusher add to a gloom stalker's initiative",
+            null, CancellationToken.None);
+        lower[0].Id.Should().Be("xge.subclass.gloom-stalker");
+        lower[0].NameLength.Should().BeGreaterThan(1000);
+
         var found = await Index(Corpus).FindAsync(
             "What does Dread Ambusher add to a Gloom Stalker's initiative?", null, CancellationToken.None);
         found[0].Id.Should().Be("xge.subclass.gloom-stalker");
@@ -232,18 +213,14 @@ public sealed class NamedEntityLookupTests
             .Should().Equal("indomitable", "evasion");
         NamedEntityLookup.CapitalisedWords("How often can I use Indomitable at 13th level?")
             .Should().Equal("indomitable");
+        // A stored stat block's one-word feature line.
+        NamedEntityLookup.HeadingWords(BansheeText).Should().Equal("wail");
     }
 
     private const string BansheeText =
         "Banshee — Medium undead\nSaving Throws: wis +2\nActions:\n" +
         "  Horrifying Visage: Each creature must succeed on a DC 13 Wisdom saving throw.\n" +
         "  Wail (1/Day): The banshee releases a mournful wail.";
-
-    [Fact]
-    public void A_stored_one_word_feature_line_is_a_heading_word()
-    {
-        NamedEntityLookup.HeadingWords(BansheeText).Should().Equal("wail");
-    }
 
     [Fact]
     public async Task A_one_word_stat_block_feature_names_its_monster_whatever_type_was_guessed()
@@ -356,59 +333,47 @@ public sealed class NamedEntityLookupTests
         versions.Select(v => v.SourceBook).Should().Equal("MTF", "MPMM");
         versions.Select(v => v.Name).Distinct().Should().Equal("Juiblex");
         versions.Select(v => v.Id).Should().Equal("mtf.monster.juiblex", "mpmm.monster.juiblex");
-    }
 
-    [Fact]
-    public async Task Rule_and_lore_matches_have_no_versions()
-    {
-        var index = Index(
-            Hit("phb14.rule.cover", "Cover", EntityType.Rule, "Cover. Walls give half cover to a creature behind them.", "PHB"),
-            Hit("xge.lore.cover", "Cover", EntityType.Lore, "Cover. A wholly different account of hiding behind a thing.", "XGE"));
-
-        (await index.VersionsAsync("How does Cover work", CancellationToken.None)).Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Different_things_sharing_a_name_have_no_versions()
-    {
-        var index = Index(
-            Hit("phb14.class.druid", "Druid", EntityType.Class, "Druid. Priests of the old faith wield the elemental forces of nature itself.", "PHB"),
-            Hit("mm.monster.druid", "Druid", EntityType.Monster, "Druid — Medium humanoid. Armor Class 11. Hit Points 27. Spellcasting. The druid is a 4th-level spellcaster.", "MM"));
-
-        (await index.VersionsAsync("What does the Druid do?", CancellationToken.None)).Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task A_subrace_in_one_book_and_a_race_in_another_are_versions()
-    {
-        var index = Index(
+        // A subrace in one book and a race in another are versions too.
+        var kin = Index(
             Hit("mtf.subrace.shadar-kai", "Shadar-kai", EntityType.Subrace, "Shadar-kai. Elf subrace of the Shadowfell. Blessing of the Raven Queen teleports you.", "MTF"),
             Hit("mpmm.race.shadar-kai", "Shadar-kai", EntityType.Race, "Shadar-kai. Creature type Humanoid. Necrotic Resistance and a fey step from the Shadowfell.", "MPMM"));
 
-        var versions = await index.VersionsAsync("What traits do shadar-kai have?", CancellationToken.None);
-
-        versions.Select(v => v.SourceBook).Should().Equal("MTF", "MPMM");
+        (await kin.VersionsAsync("What traits do shadar-kai have?", CancellationToken.None))
+            .Select(v => v.SourceBook).Should().Equal("MTF", "MPMM");
     }
 
     [Fact]
-    public async Task A_rule_name_outranking_mention_holders_has_no_versions()
+    public async Task Entries_that_only_share_a_name_have_no_versions()
     {
-        var index = Index(
-            Hit("phb14.rule.travel-pace", "Travel Pace", EntityType.Rule, "Travel Pace. Fast 30 miles per day.", "PHB"),
-            Hit("mtf.monster.pacer", "Pacer", EntityType.Monster, "Pacer — Large beast. It ignores the Travel Pace table and runs ahead of every caravan on the road.", "MTF"),
-            Hit("mpmm.monster.pacer", "Pacer", EntityType.Monster, "Pacer — Large beast. Hit Points 90. Amid the Travel Pace of a caravan it gallops, kicking dust.", "MPMM"));
-
-        (await index.VersionsAsync("How does Travel Pace work", CancellationToken.None)).Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task A_book_outside_the_catalog_is_not_a_version()
-    {
-        var index = Index(
-            Hit("mtf.monster.juiblex", "Juiblex", EntityType.Monster, OozeOld, "MTF"),
-            Hit("srd.monster.juiblex", "Juiblex", EntityType.Monster, OozeNew, "System Reference Document"));
-
-        (await index.VersionsAsync("Tell me about Juiblex", CancellationToken.None)).Should().BeEmpty();
+        using var _ = new AssertionScope();
+        foreach (var (row, query, hits) in new (string, string, EntitySearchHit[])[]
+        {
+            ("rule and lore", "How does Cover work",
+            [
+                Hit("phb14.rule.cover", "Cover", EntityType.Rule, "Cover. Walls give half cover to a creature behind them.", "PHB"),
+                Hit("xge.lore.cover", "Cover", EntityType.Lore, "Cover. A wholly different account of hiding behind a thing.", "XGE"),
+            ]),
+            ("different things", "What does the Druid do?",
+            [
+                Hit("phb14.class.druid", "Druid", EntityType.Class, "Druid. Priests of the old faith wield the elemental forces of nature itself.", "PHB"),
+                Hit("mm.monster.druid", "Druid", EntityType.Monster, "Druid — Medium humanoid. Armor Class 11. Hit Points 27. Spellcasting. The druid is a 4th-level spellcaster.", "MM"),
+            ]),
+            ("rule name outranks mention holders", "How does Travel Pace work",
+            [
+                Hit("phb14.rule.travel-pace", "Travel Pace", EntityType.Rule, "Travel Pace. Fast 30 miles per day.", "PHB"),
+                Hit("mtf.monster.pacer", "Pacer", EntityType.Monster, "Pacer — Large beast. It ignores the Travel Pace table and runs ahead of every caravan on the road.", "MTF"),
+                Hit("mpmm.monster.pacer", "Pacer", EntityType.Monster, "Pacer — Large beast. Hit Points 90. Amid the Travel Pace of a caravan it gallops, kicking dust.", "MPMM"),
+            ]),
+            ("a book outside the catalog", "Tell me about Juiblex",
+            [
+                Hit("mtf.monster.juiblex", "Juiblex", EntityType.Monster, OozeOld, "MTF"),
+                Hit("srd.monster.juiblex", "Juiblex", EntityType.Monster, OozeNew, "System Reference Document"),
+            ]),
+        })
+        {
+            (await Index(hits).VersionsAsync(query, CancellationToken.None)).Should().BeEmpty("{0}", row);
+        }
     }
 
     private const string TravelProse =

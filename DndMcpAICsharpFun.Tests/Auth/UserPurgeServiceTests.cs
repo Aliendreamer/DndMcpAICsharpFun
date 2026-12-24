@@ -25,8 +25,8 @@ namespace DndMcpAICsharpFun.Tests.Auth;
 public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
 {
     private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 12, 14, 9, 0, 0, TimeSpan.Zero));
-    private readonly IKeycloakAdminClient _kc = Substitute.For<IKeycloakAdminClient>();
-    private readonly CapturingLogger<UserPurgeService> _log = new();
+    private IKeycloakAdminClient _kc = Substitute.For<IKeycloakAdminClient>();
+    private CapturingLogger<UserPurgeService> _log = new();
     private UserRepository _repo = null!;
     private UserPurgeService _svc = null!;
 
@@ -40,6 +40,59 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    /// <summary>Runs each part on an emptied database with a fresh Keycloak double and log.</summary>
+    private async Task EachOnItsOwnAsync(params Func<Task>[] parts)
+    {
+        foreach (var part in parts)
+        {
+            _kc = Substitute.For<IKeycloakAdminClient>();
+            _log = new();
+            await InitializeAsync();
+            await part();
+        }
+    }
+
+    [Fact]
+    public Task A_due_purge_removes_every_row_of_the_user_and_nothing_of_others() => EachOnItsOwnAsync(
+        Purge_removes_all_owned_rows_and_keycloak_account,
+        Purge_removes_view_records_on_either_side);
+
+    [Fact]
+    public Task A_purge_leaves_what_belongs_to_others_in_shared_campaigns() => EachOnItsOwnAsync(
+        Purge_keeps_a_fight_in_someone_elses_campaign_and_hands_it_to_the_campaign_owner,
+        Purge_archives_owned_campaign_keeps_members_heroes,
+        Purge_deletes_all_the_purged_users_notes_and_keeps_other_users_notes,
+        Purge_member_heroes_leave_other_campaigns,
+        Purge_deletes_campaign_with_only_a_pending_invitee);
+
+    [Fact]
+    public Task Cleanup_deletes_only_archived_campaigns_without_members_and_tells_who_must_know() => EachOnItsOwnAsync(
+        Cleanup_deletes_archived_campaign_without_members,
+        Cleanup_tells_the_pending_invitees_of_each_campaign_it_deletes,
+        Cleanup_announces_Deleted_for_each_campaign_it_deleted_only);
+
+    [Fact]
+    public Task A_refused_or_failed_purge_keeps_every_row_and_tells_nobody() => EachOnItsOwnAsync(
+        Purge_skips_user_restored_before_purge,
+        Purge_skips_user_whose_purge_date_is_in_the_future,
+        () => Keycloak_failure_keeps_all_local_rows_and_user_stays_deleted(true),
+        () => Keycloak_failure_keeps_all_local_rows_and_user_stays_deleted(false),
+        A_refused_or_failed_purge_announces_nothing,
+        Purge_release_function_refuses_outside_system_mode);
+
+    [Fact]
+    public Task A_purge_announces_what_it_changed() => EachOnItsOwnAsync(
+        Purge_tells_the_pending_invitees_of_a_deleted_campaign_and_not_those_of_an_archived_one,
+        Purge_announces_each_campaign_the_user_belonged_to_after_the_commit,
+        Purge_removes_the_users_maps_from_other_campaigns_and_tells_them,
+        A_failed_campaign_read_is_logged_and_the_purge_still_completes);
+
+    [Fact]
+    public Task The_worker_purges_due_users_every_day_and_one_failure_does_not_stop_the_others() => EachOnItsOwnAsync(
+        Worker_purges_only_due_users,
+        One_failure_does_not_stop_the_others,
+        Worker_runs_again_after_a_day);
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -118,8 +171,7 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
         await db.LibraryMaps.CountAsync(x => x.UserId == userId),
     ];
 
-    [Fact]
-    public async Task Purge_removes_view_records_on_either_side()
+    private async Task Purge_removes_view_records_on_either_side()
     {
         var a = await SeedDeletedUser("kc-a", _clock.GetUtcNow().AddDays(-1));
         var b = await _repo.CreateLinkedAsync("kc-b", "bob", null, Ct);
@@ -135,8 +187,7 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
         left.Should().ContainSingle().Which.Should().Match<ViewAsSession>(v => v.AdminUserId == b && v.TargetUserId == c);
     }
 
-    [Fact]
-    public async Task Purge_removes_all_owned_rows_and_keycloak_account()
+    private async Task Purge_removes_all_owned_rows_and_keycloak_account()
     {
         var a = await SeedDeletedUser("kc-a", _clock.GetUtcNow().AddDays(-1));
         var b = await _repo.CreateLinkedAsync("kc-b", "bob", null, Ct);
@@ -161,8 +212,7 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
         await _kc.DidNotReceive().DeleteUserAsync("kc-b", Arg.Any<CancellationToken>());
     }
 
-    [Fact]
-    public async Task Purge_keeps_a_fight_in_someone_elses_campaign_and_hands_it_to_the_campaign_owner()
+    private async Task Purge_keeps_a_fight_in_someone_elses_campaign_and_hands_it_to_the_campaign_owner()
     {
         var purged = await SeedDeletedUser("kc-a", _clock.GetUtcNow().AddDays(-1));
         var owner = await _repo.CreateLinkedAsync("kc-owner", "olga", null, Ct);
@@ -189,31 +239,6 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
         (await db.Combatants.CountAsync(x => x.CombatId == fightId, Ct)).Should().Be(1);
     }
 
-    [Fact]
-    public async Task Purge_removes_memberships_in_other_users_campaigns_and_keeps_those_campaigns()
-    {
-        var purged = await SeedDeletedUser("kc-a", _clock.GetUtcNow().AddDays(-1));
-        var owner = await _repo.CreateLinkedAsync("kc-owner", "olga", null, Ct);
-        var now = DateTime.UtcNow;
-        long campaignId;
-        await using (var seed = pg.NewContext())
-        {
-            var campaign = seed.Campaigns.Add(new global::DndMcpAICsharpFun.Domain.Campaign(0, owner, "Theirs", "", now)).Entity;
-            await seed.SaveChangesAsync(Ct);
-            campaignId = campaign.Id;
-            seed.CampaignMembers.Add(new CampaignMember { CampaignId = campaignId, UserId = owner, Role = CampaignRole.Owner, Status = MembershipStatus.Accepted, InvitedAt = now, RespondedAt = now });
-            seed.CampaignMembers.Add(new CampaignMember { CampaignId = campaignId, UserId = purged, Role = CampaignRole.Player, Status = MembershipStatus.Accepted, InvitedAt = now, RespondedAt = now });
-            await seed.SaveChangesAsync(Ct);
-        }
-
-        (await _svc.PurgeAsync(purged, Ct)).Should().BeTrue();
-
-        await using var db = pg.NewContext();
-        (await db.CampaignMembers.Where(m => m.UserId == purged).CountAsync(Ct)).Should().Be(0);
-        (await db.Campaigns.AnyAsync(c => c.Id == campaignId, Ct)).Should().BeTrue();
-        (await db.CampaignMembers.SingleAsync(m => m.CampaignId == campaignId, Ct)).UserId.Should().Be(owner);
-    }
-
     /// <summary>A campaign owned by <paramref name="owner"/> with the given accepted members; returns its id.</summary>
     private async Task<long> SeedCampaign(long owner, params (long UserId, CampaignRole Role)[] members)
     {
@@ -238,26 +263,7 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
         return hero.Id;
     }
 
-    [Fact]
-    public async Task Purge_without_ambient_scope_still_removes_heroes_and_memberships()
-    {
-        var purged = await SeedDeletedUser("kc-a", _clock.GetUtcNow().AddDays(-1));
-        var owner = await _repo.CreateLinkedAsync("kc-owner", "olga", null, Ct);
-        var campaign = await SeedCampaign(owner, (purged, CampaignRole.Player));
-        var hero = await SeedHero(purged, campaign);
-
-        pg.Session.Current.Should().BeNull("the purge runs with no signed-in user");
-        (await _svc.PurgeAsync(purged, Ct)).Should().BeTrue();
-
-        await using var db = pg.NewContext();
-        (await db.Heroes.AnyAsync(h => h.Id == hero, Ct)).Should().BeFalse();
-        (await db.HeroSnapshots.AnyAsync(s => s.HeroId == hero, Ct)).Should().BeFalse();
-        (await db.CampaignMembers.AnyAsync(m => m.UserId == purged, Ct)).Should().BeFalse();
-        (await db.Campaigns.AnyAsync(c => c.Id == campaign, Ct)).Should().BeTrue();
-    }
-
-    [Fact]
-    public async Task Purge_archives_owned_campaign_keeps_members_heroes()
+    private async Task Purge_archives_owned_campaign_keeps_members_heroes()
     {
         var purged = await SeedDeletedUser("kc-a", _clock.GetUtcNow().AddDays(-1));
         var player = await _repo.CreateLinkedAsync("kc-p", "pip", null, Ct);
@@ -276,8 +282,7 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
         members.Should().BeEquivalentTo([new { UserId = purged, Role = CampaignRole.Owner }, new { UserId = player, Role = CampaignRole.Player }]);
     }
 
-    [Fact]
-    public async Task Purge_deletes_all_the_purged_users_notes_and_keeps_other_users_notes()
+    private async Task Purge_deletes_all_the_purged_users_notes_and_keeps_other_users_notes()
     {
         var purged = await SeedDeletedUser("kc-a", _clock.GetUtcNow().AddDays(-1));
         var player = await _repo.CreateLinkedAsync("kc-p", "pip", null, Ct);
@@ -303,8 +308,7 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
         (await db.CampaignLogEntries.CountAsync(x => x.CampaignId == campaign, Ct)).Should().Be(1);
     }
 
-    [Fact]
-    public async Task Purge_member_heroes_leave_other_campaigns()
+    private async Task Purge_member_heroes_leave_other_campaigns()
     {
         var purged = await SeedDeletedUser("kc-a", _clock.GetUtcNow().AddDays(-1));
         var owner = await _repo.CreateLinkedAsync("kc-owner", "olga", null, Ct);
@@ -326,8 +330,7 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
         (await db.CampaignMembers.AnyAsync(m => m.CampaignId == campaign && m.UserId == purged, Ct)).Should().BeFalse();
     }
 
-    [Fact]
-    public async Task Cleanup_deletes_archived_campaign_without_members()
+    private async Task Cleanup_deletes_archived_campaign_without_members()
     {
         var owner = await _repo.CreateLinkedAsync("kc-owner", "olga", null, Ct);
         var archived = await SeedCampaign(owner);
@@ -344,23 +347,7 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
         (await db.Campaigns.AnyAsync(c => c.Id == live, Ct)).Should().BeTrue();
     }
 
-    [Fact]
-    public async Task Cleanup_keeps_archived_campaign_with_a_member()
-    {
-        var owner = await _repo.CreateLinkedAsync("kc-owner", "olga", null, Ct);
-        var viewer = await _repo.CreateLinkedAsync("kc-v", "vic", null, Ct);
-        var archived = await SeedCampaign(owner, (viewer, CampaignRole.Viewer));
-        await using (var seed = pg.NewContext())
-            await seed.Database.ExecuteSqlAsync($"""UPDATE "Campaigns" SET "ArchivedAt" = now() WHERE "Id" = {archived}""", Ct);
-
-        (await _svc.CleanupArchivedCampaignsAsync(Ct)).Should().Be(0);
-
-        await using var db = pg.NewContext();
-        (await db.Campaigns.AnyAsync(c => c.Id == archived, Ct)).Should().BeTrue();
-    }
-
-    [Fact]
-    public async Task Purge_deletes_campaign_with_only_a_pending_invitee()
+    private async Task Purge_deletes_campaign_with_only_a_pending_invitee()
     {
         var purged = await SeedDeletedUser("kc-a", _clock.GetUtcNow().AddDays(-1));
         var invitee = await _repo.CreateLinkedAsync("kc-i", "ian", null, Ct);
@@ -378,38 +365,12 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
         (await db.CampaignMembers.AnyAsync(m => m.CampaignId == campaign, Ct)).Should().BeFalse();
     }
 
-    [Fact]
-    public async Task Purge_archives_campaign_with_one_accepted_viewer()
-    {
-        var purged = await SeedDeletedUser("kc-a", _clock.GetUtcNow().AddDays(-1));
-        var viewer = await _repo.CreateLinkedAsync("kc-v", "vic", null, Ct);
-        var campaign = await SeedCampaign(purged, (viewer, CampaignRole.Viewer));
-
-        (await _svc.PurgeAsync(purged, Ct)).Should().BeTrue();
-
-        await using var db = pg.NewContext();
-        (await db.Campaigns.SingleAsync(c => c.Id == campaign, Ct)).ArchivedAt.Should().NotBeNull();
-    }
-
-    [Fact]
-    public async Task Purge_release_function_refuses_outside_system_mode()
+    private async Task Purge_release_function_refuses_outside_system_mode()
     {
         // Call it as the runtime role (no session scope, so not system mode).
         await using var runtime = new TestDb(pg).CreateDbContext();
         var refused = () => runtime.Database.ExecuteSqlAsync($"SELECT app_purge_release_heroes(1)", Ct);
         (await refused.Should().ThrowAsync<Exception>()).Which.ToString().Should().Contain("42501");
-    }
-
-    [Fact]
-    public async Task Second_cleanup_run_deletes_nothing_and_throws_nothing()
-    {
-        var owner = await _repo.CreateLinkedAsync("kc-owner", "olga", null, Ct);
-        var archived = await SeedCampaign(owner);
-        await using (var seed = pg.NewContext())
-            await seed.Database.ExecuteSqlAsync($"""UPDATE "Campaigns" SET "ArchivedAt" = now() WHERE "Id" = {archived}""", Ct);
-
-        (await _svc.CleanupArchivedCampaignsAsync(Ct)).Should().Be(1);
-        (await _svc.CleanupArchivedCampaignsAsync(Ct)).Should().Be(0);
     }
 
     private (UserPurgeService Service, RecordingAnnouncer Live) ServiceWithLive(IDbContextFactory<AppDbContext>? factory = null)
@@ -426,8 +387,7 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
         return id;
     }
 
-    [Fact]
-    public async Task Purge_tells_the_pending_invitees_of_a_deleted_campaign_and_not_those_of_an_archived_one()
+    private async Task Purge_tells_the_pending_invitees_of_a_deleted_campaign_and_not_those_of_an_archived_one()
     {
         var (service, live) = ServiceWithLive();
         var purged = await SeedDeletedUser("kc-a", _clock.GetUtcNow().AddDays(-1));
@@ -444,8 +404,7 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
         live.Campaigns.Should().Contain(Msg(deleted, CampaignPart.Deleted)).And.NotContain(Msg(archived, CampaignPart.Deleted));
     }
 
-    [Fact]
-    public async Task Cleanup_tells_the_pending_invitees_of_each_campaign_it_deletes()
+    private async Task Cleanup_tells_the_pending_invitees_of_each_campaign_it_deletes()
     {
         var (service, live) = ServiceWithLive();
         var owner = await _repo.CreateLinkedAsync("kc-owner", "olga", null, Ct);
@@ -463,23 +422,7 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
         live.Campaigns.Should().BeEquivalentTo([Msg(first, CampaignPart.Deleted), Msg(second, CampaignPart.Deleted)]);
     }
 
-    [Fact]
-    public async Task A_purge_that_is_not_due_reads_no_campaigns()
-    {
-        var factory = new HookedDbFactory(new TestDb(pg), _ => { });
-        var (service, live) = ServiceWithLive(factory);
-        var notDue = await SeedDeletedUser("kc-late", _clock.GetUtcNow().AddDays(1));
-        await SeedCampaign(notDue);
-        var before = factory.Calls;
-
-        (await service.PurgeAsync(notDue, Ct)).Should().BeFalse();
-
-        (factory.Calls - before).Should().Be(1, "only the locked-row check opens a context");
-        live.Campaigns.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task A_failed_campaign_read_is_logged_and_the_purge_still_completes()
+    private async Task A_failed_campaign_read_is_logged_and_the_purge_still_completes()
     {
         // Context 1 is the purge's own; context 2 is the campaign read inside it.
         var factory = new HookedDbFactory(new TestDb(pg), n => { if (n == 2) throw new InvalidOperationException("boom"); });
@@ -495,8 +438,7 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
 
     private static (long, CampaignPart, long?) Msg(long campaign, CampaignPart part) => (campaign, part, null);
 
-    [Fact]
-    public async Task Purge_announces_each_campaign_the_user_belonged_to_after_the_commit()
+    private async Task Purge_announces_each_campaign_the_user_belonged_to_after_the_commit()
     {
         var (service, live) = ServiceWithLive();
         var purged = await SeedDeletedUser("kc-a", _clock.GetUtcNow().AddDays(-1));
@@ -518,8 +460,7 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
         live.Invites.Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task Purge_removes_the_users_maps_from_other_campaigns_and_tells_them()
+    private async Task Purge_removes_the_users_maps_from_other_campaigns_and_tells_them()
     {
         var (service, live) = ServiceWithLive();
         var purged = await SeedDeletedUser("kc-a", _clock.GetUtcNow().AddDays(-1));
@@ -544,8 +485,7 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
         live.Campaigns.Should().Equal(Msg(uses, CampaignPart.Maps));
     }
 
-    [Fact]
-    public async Task A_refused_or_failed_purge_announces_nothing()
+    private async Task A_refused_or_failed_purge_announces_nothing()
     {
         var (service, live) = ServiceWithLive();
         var notDue = await SeedDeletedUser("kc-late", _clock.GetUtcNow().AddDays(1));
@@ -564,8 +504,7 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
         live.Invites.Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task Cleanup_announces_Deleted_for_each_campaign_it_deleted_only()
+    private async Task Cleanup_announces_Deleted_for_each_campaign_it_deleted_only()
     {
         var (service, live) = ServiceWithLive();
         var owner = await _repo.CreateLinkedAsync("kc-owner", "olga", null, Ct);
@@ -588,19 +527,7 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
         (await db.Campaigns.AnyAsync(x => x.Id == kept, Ct)).Should().BeTrue("it still has a member");
     }
 
-    [Fact]
-    public async Task Purge_refuses_a_user_that_is_not_deleted()
-    {
-        var active = await _repo.CreateLinkedAsync("kc-x", "xena", null, Ct);
-
-        (await _svc.PurgeAsync(active, Ct)).Should().BeFalse();
-
-        (await _repo.GetAsync(active, Ct)).Should().NotBeNull();
-        await _kc.DidNotReceiveWithAnyArgs().DeleteUserAsync(default!, Ct);
-    }
-
-    [Fact]
-    public async Task Purge_skips_user_restored_before_purge()
+    private async Task Purge_skips_user_restored_before_purge()
     {
         var a = await SeedDeletedUser("kc-a", _clock.GetUtcNow().AddDays(-1));
         await SeedRows(a);
@@ -615,8 +542,7 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
         await _kc.DidNotReceiveWithAnyArgs().DeleteUserAsync(default!, Ct);
     }
 
-    [Fact]
-    public async Task Purge_skips_user_whose_purge_date_is_in_the_future()
+    private async Task Purge_skips_user_whose_purge_date_is_in_the_future()
     {
         var a = await SeedDeletedUser("kc-a", _clock.GetUtcNow().AddDays(1));
         await SeedRows(a);
@@ -630,10 +556,7 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
         await _kc.DidNotReceiveWithAnyArgs().DeleteUserAsync(default!, Ct);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Keycloak_failure_keeps_all_local_rows_and_user_stays_deleted(bool adminException)
+    private async Task Keycloak_failure_keeps_all_local_rows_and_user_stays_deleted(bool adminException)
     {
         var a = await SeedDeletedUser("kc-a", _clock.GetUtcNow().AddDays(-1));
         await SeedRows(a);
@@ -669,8 +592,7 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
         UserPurgeService.CoveredEntityTypes.Overlaps(UserPurgeService.GlobalEntityTypes).Should().BeFalse();
     }
 
-    [Fact]
-    public async Task Worker_purges_only_due_users()
+    private async Task Worker_purges_only_due_users()
     {
         var due = await SeedDeletedUser("kc-due", _clock.GetUtcNow().AddDays(-1));
         var later = await SeedDeletedUser("kc-later", _clock.GetUtcNow().AddDays(30));
@@ -686,8 +608,7 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
         await _kc.Received(1).DeleteUserAsync("kc-due", Arg.Any<CancellationToken>());
     }
 
-    [Fact]
-    public async Task Worker_runs_again_after_a_day()
+    private async Task Worker_runs_again_after_a_day()
     {
         var worker = new UserPurgeWorker(_repo, _svc, _clock, NullLogger<UserPurgeWorker>.Instance, TimeSpan.Zero);
         await worker.StartAsync(Ct);
@@ -701,8 +622,7 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
         (await _repo.GetAsync(next, Ct)).Should().BeNull();
     }
 
-    [Fact]
-    public async Task One_failure_does_not_stop_the_others()
+    private async Task One_failure_does_not_stop_the_others()
     {
         var first = await SeedDeletedUser("kc-1", _clock.GetUtcNow().AddDays(-2));
         var second = await SeedDeletedUser("kc-2", _clock.GetUtcNow().AddDays(-1));

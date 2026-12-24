@@ -38,11 +38,8 @@ public sealed class MagicVariantNameTests
         using var _ = new AssertionScope();
         foreach (var (name, baseName, bonus) in rows)
             MagicVariantName.Split(name).Should().Be((baseName, bonus), $"name '{name}'");
-    }
 
-    [Fact]
-    public void Compose_builds_the_name_and_a_zero_bonus_is_the_plain_name()
-    {
+        // Composing: a zero bonus is the plain name.
         MagicVariantName.Compose("Plate Armor", 1).Should().Be("Plate Armor +1");
         MagicVariantName.Compose("Plate Armor", 0).Should().Be("Plate Armor");
     }
@@ -57,7 +54,18 @@ public sealed class MagicVariantNameTests
     }
 
     [Fact]
-    public void Magic_armour_adds_its_bonus_to_the_base_armour()
+    public void Armour_class_counts_the_known_magic_bonuses()
+    {
+        using var _ = new AssertionScope();
+        Magic_armour_adds_its_bonus_to_the_base_armour();
+        Magic_shield_in_the_equipment_adds_to_the_shield();
+        Armour_and_shield_bonuses_add_together();
+        An_unknown_variant_is_not_a_bonus();
+        The_typed_bonus_of_a_hand_typed_hero_still_counts();
+        ArmorOptions_keep_the_bonus_of_the_carried_armour();
+    }
+
+    private static void Magic_armour_adds_its_bonus_to_the_base_armour()
     {
         var s = Sheet("Plate +2", false, "Plate Armor +2");
         var fact = CharacterResolutionService.ResolveArmorClass(s);
@@ -65,8 +73,7 @@ public sealed class MagicVariantNameTests
         ValueBreakdown.ArmorClassText(s).Should().Be("AC 20 = Plate 18 + magic +2");
     }
 
-    [Fact]
-    public void Magic_shield_in_the_equipment_adds_to_the_shield()
+    private static void Magic_shield_in_the_equipment_adds_to_the_shield()
     {
         var s = Sheet("Plate", true, "Plate Armor", "Shield +1");
         CharacterResolutionService.ResolveArmorClass(s).Value.Should().Be("21"); // 18 + 2 + 1
@@ -75,30 +82,26 @@ public sealed class MagicVariantNameTests
         CharacterResolutionService.ResolveArmorClass(Sheet("Plate", false, "Shield +1")).Value.Should().Be("18");
     }
 
-    [Fact]
-    public void Armour_and_shield_bonuses_add_together()
+    private static void Armour_and_shield_bonuses_add_together()
     {
         var s = Sheet("Plate +1", true, "Plate Armor +1", "Shield +2");
         CharacterResolutionService.ResolveArmorClass(s).Value.Should().Be("23"); // 18 + 2 + 1 + 2
     }
 
-    [Fact]
-    public void An_unknown_variant_is_not_a_bonus()
+    private static void An_unknown_variant_is_not_a_bonus()
     {
         CharacterResolutionService.ResolveArmorClass(Sheet("Plate +4", false)).Confidence.Should().Be("needsReview");
         CharacterResolutionService.ResolveArmorClass(Sheet("Plate", true, "Shield +4")).Value.Should().Be("20"); // 18 + 2
     }
 
-    [Fact]
-    public void The_typed_bonus_of_a_hand_typed_hero_still_counts()
+    private static void The_typed_bonus_of_a_hand_typed_hero_still_counts()
     {
         var s = Sheet("Plate", false);
         s.WornArmor.MagicBonus = 1;
         CharacterResolutionService.ResolveArmorClass(s).Value.Should().Be("19");
     }
 
-    [Fact]
-    public void ArmorOptions_keep_the_bonus_of_the_carried_armour()
+    private static void ArmorOptions_keep_the_bonus_of_the_carried_armour()
     {
         ValueBreakdown.ArmorOptions(["Plate Armor +2", "Leather Armor"], "Plate +2").Should().Equal("Leather", "Plate +2");
         ValueBreakdown.HasShield(["Shield +1"]).Should().BeTrue();

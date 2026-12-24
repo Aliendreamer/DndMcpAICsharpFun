@@ -57,16 +57,6 @@ public sealed partial class MapLibraryPageTests
         return cut;
     }
 
-    [Fact]
-    public void Every_user_is_offered_a_drawing()
-    {
-        using var user = pg.Session.RunAsUser(PlayerId);
-
-        var cut = RenderDrawing(PlayerId);
-
-        cut.FindAll("form.map-draw").Should().ContainSingle();
-    }
-
     [Theory]
     [InlineData(false, true)]
     [InlineData(true, false)]
@@ -106,23 +96,6 @@ public sealed partial class MapLibraryPageTests
             .Contain(["Keep", "Try again", "Discard"]);
         cut.FindAll(".map-draft [role=status]").Should().BeEmpty();
         (await MapWorld.LibraryRowsAsync(pg)).Should().BeEmpty("nothing is saved before Keep");
-    }
-
-    [Fact]
-    public async Task Stop_cancels_the_drawing_and_shows_no_picture_and_no_error()
-    {
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = RenderDrawing();
-        Create(cut);
-
-        WaitForDrawing(cut, 0);
-        await cut.InvokeAsync(() => DraftButton(cut, "Stop").Click());
-
-        _generator.Drawings.Single().Token.IsCancellationRequested.Should().BeTrue();
-        DraftButton(cut, "Stop").HasAttribute("disabled").Should().BeTrue();
-        End(cut, new MapNotDrawn(MapGenerator.Stopped));
-        cut.FindAll(".map-draft").Should().BeEmpty();
-        cut.FindAll("[role=alert]").Should().BeEmpty();
     }
 
     [Fact]

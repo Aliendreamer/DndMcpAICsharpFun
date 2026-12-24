@@ -7,7 +7,17 @@ namespace DndMcpAICsharpFun.Tests.ModelEval;
 public class EvalArgsTests
 {
     [Fact]
-    public void Parse_TrendRebuildAsLastArg_SetsRebuild()
+    public void The_eval_tools_arguments_are_read_or_refused()
+    {
+        Parse_TrendRebuildAsLastArg_SetsRebuild();
+        Full_mode_keeps_the_set_for_trace_tags();
+        Parse_TrendReport_SetsPath();
+        Parse_TrendWithoutReportOrRebuild_Error();
+        Parse_TrendWithBothReportAndRebuild_Error();
+        Parse_TrendUnknownSet_Error();
+    }
+
+    private static void Parse_TrendRebuildAsLastArg_SetsRebuild()
     {
         var a = EvalArgs.Parse(["--mode", "trend", "--set", "reference", "--rebuild"]);
 
@@ -18,8 +28,7 @@ public class EvalArgsTests
         a.TrendReportPath.Should().BeNull();
     }
 
-    [Fact]
-    public void Full_mode_keeps_the_set_for_trace_tags()
+    private static void Full_mode_keeps_the_set_for_trace_tags()
     {
         var a = EvalArgs.Parse(["--mode", "full", "--set", "crosscheck"]);
 
@@ -27,8 +36,7 @@ public class EvalArgsTests
         a.TrendSet.Should().Be("crosscheck");
     }
 
-    [Fact]
-    public void Parse_TrendReport_SetsPath()
+    private static void Parse_TrendReport_SetsPath()
     {
         var a = EvalArgs.Parse(["--mode", "trend", "--set", "core", "--report", "x.json"]);
 
@@ -37,15 +45,12 @@ public class EvalArgsTests
         a.TrendRebuild.Should().BeFalse();
     }
 
-    [Fact]
-    public void Parse_TrendWithoutReportOrRebuild_Error() =>
+    private static void Parse_TrendWithoutReportOrRebuild_Error() =>
         EvalArgs.Parse(["--mode", "trend", "--set", "core"]).Error.Should().NotBeNull();
 
-    [Fact]
-    public void Parse_TrendWithBothReportAndRebuild_Error() =>
+    private static void Parse_TrendWithBothReportAndRebuild_Error() =>
         EvalArgs.Parse(["--mode", "trend", "--set", "core", "--rebuild", "--report", "x.json"]).Error.Should().NotBeNull();
 
-    [Fact]
-    public void Parse_TrendUnknownSet_Error() =>
+    private static void Parse_TrendUnknownSet_Error() =>
         EvalArgs.Parse(["--mode", "trend", "--set", "nope", "--rebuild"]).Error.Should().Contain("nope");
 }

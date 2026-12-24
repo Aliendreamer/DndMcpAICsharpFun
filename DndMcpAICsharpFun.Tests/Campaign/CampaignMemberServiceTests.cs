@@ -66,6 +66,11 @@ public sealed class CampaignMemberServiceTests(PostgresFixture pg) : IAsyncLifet
         var row = await RowAsync(c, InviteeId);
         row!.Status.Should().Be(MembershipStatus.Invited);
         row.Role.Should().Be(CampaignRole.Player);
+
+        // Inviting again while it is pending changes the role.
+        using (pg.Session.RunAsUser(OwnerId))
+            (await Service().InviteAsync(c, OwnerId, "user7@example.com", CampaignRole.CoDm, Ct)).Should().Be(InviteResult.RoleUpdated);
+        (await RowAsync(c, InviteeId))!.Role.Should().Be(CampaignRole.CoDm);
     }
 
     [Fact]
@@ -82,20 +87,6 @@ public sealed class CampaignMemberServiceTests(PostgresFixture pg) : IAsyncLifet
             foreach (var email in new[] { "nobody@example.com", "user2@example.com", "user3@example.com", "user4@example.com", "user1@example.com" })
                 (await svc.InviteAsync(c, OwnerId, email, CampaignRole.Player, Ct)).Should().Be(InviteResult.NoSuchAccount, email);
         }
-    }
-
-    [Fact]
-    public async Task Invite_pending_again_updates_role()
-    {
-        var c = await pg.CampaignAsync(OwnerId);
-        using (pg.Session.RunAsUser(OwnerId))
-        {
-            var svc = Service();
-            (await svc.InviteAsync(c, OwnerId, "user7@example.com", CampaignRole.Player, Ct)).Should().Be(InviteResult.Invited);
-            (await svc.InviteAsync(c, OwnerId, "user7@example.com", CampaignRole.CoDm, Ct)).Should().Be(InviteResult.RoleUpdated);
-        }
-
-        (await RowAsync(c, InviteeId))!.Role.Should().Be(CampaignRole.CoDm);
     }
 
     [Fact]
@@ -124,6 +115,10 @@ public sealed class CampaignMemberServiceTests(PostgresFixture pg) : IAsyncLifet
         using (pg.Session.RunAsUser(InviteeId))
         {
             var svc = Service();
+            // An invite alone gives no access.
+            (await pg.Gate.ForAsync(c, InviteeId, Ct)).Should().BeNull();
+            await using (var db = new TestDb(pg).CreateDbContext())
+                (await db.Campaigns.AnyAsync(x => x.Id == c, Ct)).Should().BeFalse();
             var pending = await svc.PendingAsync(InviteeId, Ct);
             pending.Should().ContainSingle().Which.Should().BeEquivalentTo(
                 new { CampaignId = c, CampaignName = "Secret", OwnerUsername = "user1", Role = CampaignRole.Player, IsPublic = false });
@@ -153,20 +148,6 @@ public sealed class CampaignMemberServiceTests(PostgresFixture pg) : IAsyncLifet
     }
 
     [Fact]
-    public async Task Invitee_cannot_read_campaign_before_accepting()
-    {
-        var c = await pg.CampaignAsync(OwnerId, "Secret");
-        await pg.MemberAsync(c, InviteeId, CampaignRole.Player, MembershipStatus.Invited);
-
-        using (pg.Session.RunAsUser(InviteeId))
-        {
-            (await pg.Gate.ForAsync(c, InviteeId, Ct)).Should().BeNull("an invite alone gives no access");
-            await using var db = new TestDb(pg).CreateDbContext();
-            (await db.Campaigns.AnyAsync(x => x.Id == c, Ct)).Should().BeFalse();
-        }
-    }
-
-    [Fact]
     public async Task Others_cannot_answer_someone_elses_invite()
     {
         var c = await pg.CampaignAsync(OwnerId);
@@ -182,10 +163,11 @@ public sealed class CampaignMemberServiceTests(PostgresFixture pg) : IAsyncLifet
     }
 
     [Fact]
-    public async Task Member_cannot_promote_self()
+    public async Task Member_rows_cannot_be_changed_directly_only_through_the_functions()
     {
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
 
+        // A member cannot promote themself.
         using (pg.Session.RunAsUser(PlayerId))
         {
             await using var db = new TestDb(pg).CreateDbContext();
@@ -193,14 +175,6 @@ public sealed class CampaignMemberServiceTests(PostgresFixture pg) : IAsyncLifet
                 $"UPDATE \"CampaignMembers\" SET \"Role\" = 'CoDm' WHERE \"CampaignId\" = {c} AND \"UserId\" = {PlayerId}", Ct);
             rows.Should().Be(0);
         }
-
-        (await RowAsync(c, PlayerId))!.Role.Should().Be(CampaignRole.Player);
-    }
-
-    [Fact]
-    public async Task Owner_cannot_change_rows_directly_only_through_the_functions()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
 
         using (pg.Session.RunAsUser(OwnerId))
         {
@@ -210,20 +184,10 @@ public sealed class CampaignMemberServiceTests(PostgresFixture pg) : IAsyncLifet
             (await db.Database.ExecuteSqlAsync(
                 $"DELETE FROM \"CampaignMembers\" WHERE \"CampaignId\" = {c} AND \"UserId\" = {PlayerId}", Ct)).Should().Be(0);
             (await Service().ChangeRoleAsync(c, OwnerId, PlayerId, CampaignRole.Owner, Ct)).Should().BeFalse();
+            (await Service().LeaveAsync(c, OwnerId, Ct)).Should().BeFalse("the owner cannot leave");
         }
 
         (await RowAsync(c, PlayerId))!.Role.Should().Be(CampaignRole.Player);
-    }
-
-    [Fact]
-    public async Task Owner_cannot_leave()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-
-        using (pg.Session.RunAsUser(OwnerId))
-            (await Service().LeaveAsync(c, OwnerId, Ct)).Should().BeFalse();
-
-        (await RowAsync(c, OwnerId))!.Role.Should().Be(CampaignRole.Owner);
     }
 
     [Fact]
@@ -340,20 +304,15 @@ public sealed class CampaignMemberServiceTests(PostgresFixture pg) : IAsyncLifet
         (await RowAsync(c, PlayerId)).Should().BeNull();
         await using var db = pg.NewContext();
         (await db.Heroes.AsNoTracking().SingleAsync(h => h.Id == hero, Ct)).CampaignId.Should().Be(c);
-    }
 
-    [Fact]
-    public async Task In_an_archived_campaign_the_owner_changes_nothing()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: true);
-
+        // Nor does the Owner change anything there.
         using (pg.Session.RunAsUser(OwnerId))
         {
-            (await Service().RemoveAsync(c, OwnerId, PlayerId, Ct)).Should().BeFalse();
-            (await Service().ChangeRoleAsync(c, OwnerId, PlayerId, CampaignRole.Viewer, Ct)).Should().BeFalse();
+            (await Service().RemoveAsync(c, OwnerId, CoDmId, Ct)).Should().BeFalse();
+            (await Service().ChangeRoleAsync(c, OwnerId, CoDmId, CampaignRole.Viewer, Ct)).Should().BeFalse();
         }
 
-        (await RowAsync(c, PlayerId))!.Role.Should().Be(CampaignRole.Player);
+        (await RowAsync(c, CoDmId))!.Role.Should().Be(CampaignRole.CoDm);
     }
 
     [Fact]
@@ -370,15 +329,6 @@ public sealed class CampaignMemberServiceTests(PostgresFixture pg) : IAsyncLifet
             all.Should().HaveCount(4);
             all.Single(m => m.UserId == PlayerId).Username.Should().Be("renamed");
         }
-    }
-
-    [Fact]
-    public async Task Player_lists_only_own_row()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-
-        using (pg.Session.RunAsUser(PlayerId))
-            (await Service().ListAsync(c, PlayerId, Ct)).Should().ContainSingle().Which.UserId.Should().Be(PlayerId);
     }
 
     [Fact]
@@ -460,15 +410,6 @@ public sealed class CampaignMemberServiceTests(PostgresFixture pg) : IAsyncLifet
 
         using (pg.Session.RunAsUser(InviteeId))
             (await Service().PendingAsync(InviteeId, Ct)).Should().ContainSingle().Which.CampaignId.Should().Be(live);
-    }
-
-    [Fact]
-    public async Task Inviting_yourself_is_NoSuchAccount()
-    {
-        var c = await pg.CampaignAsync(OwnerId);
-
-        using (pg.Session.RunAsUser(OwnerId))
-            (await Service().InviteAsync(c, OwnerId, "user1@example.com", CampaignRole.Player, Ct)).Should().Be(InviteResult.NoSuchAccount);
     }
 
     [Fact]
@@ -565,13 +506,5 @@ public sealed class CampaignMemberServiceTests(PostgresFixture pg) : IAsyncLifet
         await db.Users.Where(u => u.Id == InviteeId).ExecuteDeleteAsync(Ct);
 
         (await db.Database.SqlQuery<long>($"SELECT count(*) AS \"Value\" FROM \"InviteAttempts\"").SingleAsync(Ct)).Should().Be(0);
-    }
-
-    [Fact]
-    public void Every_invite_result_has_a_message_and_the_cap_message_is_the_agreed_text()
-    {
-        foreach (var result in Enum.GetValues<InviteResult>())
-            CampaignMemberService.Describe(result).Should().NotBeNullOrWhiteSpace();
-        CampaignMemberService.Describe(InviteResult.TooManyAttempts).Should().Be("Too many invites in the last hour — try again later.");
     }
 }

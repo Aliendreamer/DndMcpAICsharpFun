@@ -1,6 +1,3 @@
-using System.Text.Json;
-
-using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.FivetoolsIngestion.Providers;
 
 namespace DndMcpAICsharpFun.Tests.Entities.Admin;
@@ -10,90 +7,11 @@ namespace DndMcpAICsharpFun.Tests.Entities.Admin;
 /// base-item PARTITION set (design D2). Each mundane items-base.json/items.json element must be
 /// claimed by exactly one of the three, and magic items (rarity present, handled by
 /// MagicItemBackfillProvider) must be claimed by none of them. See
-/// <see cref="CatalogBackfillProviderTests"/> for the sibling prose-catalog providers.
+/// <see cref="BackfillRenderCompatTests"/> for what the built entities carry. A magic weapon (rarity AND
+/// weaponCategory) must be claimed by none of the three.
 /// </summary>
 public sealed class BaseItemBackfillProviderTests
 {
-
-    [Fact]
-    public void WeaponBackfillProvider_BuildEntity_ProjectsRawRendererFieldsForDagger()
-    {
-        var provider = new WeaponBackfillProvider();
-        using var doc = JsonDocument.Parse("""
-            { "name": "Dagger", "source": "PHB", "page": 149, "srd": true,
-              "type": "M", "rarity": "none", "weight": 1, "value": 200,
-              "weaponCategory": "simple", "property": [ "F", "L", "T" ],
-              "range": "20/60", "dmg1": "1d4", "dmgType": "P",
-              "entries": [ "A simple blade, easily concealed and thrown." ] }
-            """);
-
-        var entity = provider.BuildEntity("PHB", "Edition2014", "Dagger", doc.RootElement);
-
-        Assert.Equal("phb14.weapon.dagger", entity.Id);
-        Assert.Equal(EntityType.Weapon, entity.Type);
-        Assert.Equal("5etools-backfill", entity.DataSource);
-        Assert.Equal(EntityDisposition.Accepted, entity.Disposition);
-
-        var fields = entity.Fields;
-        Assert.Equal("simple", fields.GetProperty("weaponCategory").GetString());
-        Assert.Equal("1d4", fields.GetProperty("dmg1").GetString());
-        Assert.Equal("P", fields.GetProperty("dmgType").GetString());
-        var entries = fields.GetProperty("entries");
-        Assert.Equal(JsonValueKind.String, entries[0].ValueKind);
-        Assert.Contains("simple blade", entries[0].GetString());
-    }
-
-    [Fact]
-    public void ArmorBackfillProvider_BuildEntity_ProjectsRawRendererFieldsForChainMail()
-    {
-        var provider = new ArmorBackfillProvider();
-        using var doc = JsonDocument.Parse("""
-            { "name": "Chain Mail", "source": "PHB", "page": 145, "srd": true,
-              "type": "HA", "rarity": "none", "weight": 55, "value": 7500,
-              "ac": 16, "strength": "13", "stealth": true,
-              "entries": [ "Made of interlocking metal rings." ] }
-            """);
-
-        var entity = provider.BuildEntity("PHB", "Edition2014", "Chain Mail", doc.RootElement);
-
-        Assert.Equal("phb14.armor.chain-mail", entity.Id);
-        Assert.Equal(EntityType.Armor, entity.Type);
-        Assert.Equal("5etools-backfill", entity.DataSource);
-        Assert.Equal(EntityDisposition.Accepted, entity.Disposition);
-
-        var fields = entity.Fields;
-        Assert.Equal("HA", fields.GetProperty("type").GetString());
-        Assert.Equal(16, fields.GetProperty("ac").GetInt32());
-        var entries = fields.GetProperty("entries");
-        Assert.Equal(JsonValueKind.String, entries[0].ValueKind);
-        Assert.Contains("interlocking metal rings", entries[0].GetString());
-    }
-
-    [Fact]
-    public void ItemBackfillProvider_BuildEntity_ProjectsRawRendererFieldsForCrowbar()
-    {
-        var provider = new ItemBackfillProvider();
-        using var doc = JsonDocument.Parse("""
-            { "name": "Crowbar", "source": "PHB", "page": 153, "srd": true,
-              "type": "AT", "rarity": "none", "weight": 5, "value": 200,
-              "entries": [ "Using a crowbar grants advantage to Strength checks where the crowbar's leverage can be applied." ] }
-            """);
-
-        var entity = provider.BuildEntity("PHB", "Edition2014", "Crowbar", doc.RootElement);
-
-        Assert.Equal("phb14.item.crowbar", entity.Id);
-        Assert.Equal(EntityType.Item, entity.Type);
-        Assert.Equal("5etools-backfill", entity.DataSource);
-        Assert.Equal(EntityDisposition.Accepted, entity.Disposition);
-
-        var fields = entity.Fields;
-        Assert.Equal("AT", fields.GetProperty("type").GetString());
-        Assert.Equal(200, fields.GetProperty("value").GetInt32());
-        var entries = fields.GetProperty("entries");
-        Assert.Equal(JsonValueKind.String, entries[0].ValueKind);
-        Assert.Contains("advantage to Strength checks", entries[0].GetString());
-    }
-
     [Fact]
     public void BaseItemProviders_Partition_ClaimsEachMundaneItemExactlyOnceAndExcludesMagicItems()
     {
@@ -119,7 +37,10 @@ public sealed class BaseItemBackfillProviderTests
                 { "item": [
                     { "name": "Bag of Holding", "source": "DMG", "type": "AT", "rarity": "uncommon",
                       "reqAttune": false,
-                      "entries": [ "This bag has an interior space considerably larger than its outside dimensions." ] }
+                      "entries": [ "This bag has an interior space considerably larger than its outside dimensions." ] },
+                    { "name": "+1 Longsword", "source": "DMG", "type": "M", "rarity": "rare",
+                      "weaponCategory": "martial", "reqAttune": false, "weight": 3, "value": 1500,
+                      "property": [ "V" ], "dmg1": "1d8", "dmg2": "1d10", "dmgType": "S", "bonusWeapon": "+1" }
                   ]
                 }
                 """);
@@ -138,48 +59,6 @@ public sealed class BaseItemBackfillProviderTests
             Assert.DoesNotContain("Bag of Holding", weaponNames);
             Assert.DoesNotContain("Bag of Holding", armorNames);
             Assert.DoesNotContain("Bag of Holding", itemNames);
-        }
-        finally
-        {
-            Directory.Delete(root, recursive: true);
-        }
-    }
-
-    /// <summary>
-    /// Review finding (design D2): a magic WEAPON — a base item carrying BOTH a
-    /// <c>"weaponCategory"</c> (so <see cref="BaseItemPartition.Classify"/> would otherwise call
-    /// it a weapon) AND a present, non-"none" <c>"rarity"</c> (so it's a magic item, not mundane
-    /// gear) — must be excluded from all three mundane partitions by
-    /// <see cref="BaseItemPartition.IsMundane"/>. The existing partition test above only seeds a
-    /// magic ITEM (Bag of Holding, no <c>weaponCategory</c>); this closes the double-count risk
-    /// specific to a magic item that ALSO looks like a weapon by shape.
-    /// </summary>
-    [Fact]
-    public void BaseItemProviders_Partition_ExcludesMagicWeapon_FromAllThreeMundaneProviders()
-    {
-        var root = Path.Combine(Path.GetTempPath(), "baseitem-backfill-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(root);
-        try
-        {
-            File.WriteAllText(Path.Combine(root, "items.json"), """
-                { "item": [
-                    { "name": "+1 Longsword", "source": "DMG", "type": "M", "rarity": "rare",
-                      "weaponCategory": "martial", "reqAttune": false, "weight": 3, "value": 1500,
-                      "property": [ "V" ], "dmg1": "1d8", "dmg2": "1d10", "dmgType": "S", "bonusWeapon": "+1" }
-                  ]
-                }
-                """);
-
-            var weaponNames = new WeaponBackfillProvider().EnumerateRoster(root)
-                .Select(e => e.GetProperty("name").GetString()).ToList();
-            var armorNames = new ArmorBackfillProvider().EnumerateRoster(root)
-                .Select(e => e.GetProperty("name").GetString()).ToList();
-            var itemNames = new ItemBackfillProvider().EnumerateRoster(root)
-                .Select(e => e.GetProperty("name").GetString()).ToList();
-
-            Assert.DoesNotContain("+1 Longsword", weaponNames);
-            Assert.DoesNotContain("+1 Longsword", armorNames);
-            Assert.DoesNotContain("+1 Longsword", itemNames);
         }
         finally
         {

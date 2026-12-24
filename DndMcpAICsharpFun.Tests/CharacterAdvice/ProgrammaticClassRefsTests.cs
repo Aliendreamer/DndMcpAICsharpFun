@@ -35,15 +35,6 @@ public class ProgrammaticClassRefsTests
     }
 
     [Fact]
-    public async Task Barbarian_IncludesRageAtLevel1_WithEmptySource()
-    {
-        var loader = new CanonicalJsonLoader();
-        var barb = (await LoadAsync("phb14-classes.json")).Single(e => e.Type == EntityType.Class && e.Name == "Barbarian");
-        var refs = ClassFeatureRefParser.Parse(loader.DeserialiseFields<ClassFields>(barb).ClassFeatures, "classFeature");
-        refs.Should().Contain(new FeatureRef("Rage", "", 1));
-    }
-
-    [Fact]
     public async Task EverySubclass_LosesNoFeatureRef()
     {
         var loader = new CanonicalJsonLoader();

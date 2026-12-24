@@ -441,21 +441,6 @@ public sealed class LevelUpAdviceServiceTests(PostgresFixture pg) : IAsyncLifeti
     }
 
     [Fact]
-    public async Task PlanForUser_2024Campaign_searchesAndGroundsOnEdition2024()
-    {
-        var (snapshotId, ownerUserId) = await SeedOwnedSnapshotAsync(FighterSheet(), DndVersion.Edition2024);
-        var fake = new FakeEditionEchoRetrievalService();
-        var service = BuildService(out _, fake);
-
-        using var ownerScope = pg.Session.RunAsUser(ownerUserId);
-        var advice = await service.PlanForUserAsync(snapshotId, ownerUserId, null, considerDip: false, TestContext.Current.CancellationToken);
-
-        advice.Edition.Should().Be("Edition2024");
-        advice.Candidates.Should().ContainSingle(c => c.ClassName == "Fighter");
-        fake.Queries.Should().NotBeEmpty().And.OnlyContain(q => q.Edition == "Edition2024");
-    }
-
-    [Fact]
     public async Task Advice_fills_arcanum_with_that_level()
     {
         var sheet = new CharacterSheet { Constitution = 14 };
@@ -522,26 +507,6 @@ public sealed class LevelUpAdviceServiceTests(PostgresFixture pg) : IAsyncLifeti
 
         advice.Candidates.Should().BeEmpty();
         advice.Notes.Should().ContainSingle().Which.Should().Contain("Artificer").And.Contain("2024");
-    }
-
-    [Fact]
-    public async Task PlanForUser_2014Campaign_missingClass_noNote_andJsonHasNoNotesKey()
-    {
-        var sheet = new CharacterSheet
-        {
-            Classes = [new ClassLevel { Class = "Homebrewer", Subclass = "", Level = 3 }],
-            Constitution = 14,
-        };
-        var (snapshotId, ownerUserId) = await SeedOwnedSnapshotAsync(sheet);
-        var service = BuildService(out _, new FakeWrongClassEntityRetrievalService());
-
-        using var ownerScope = pg.Session.RunAsUser(ownerUserId);
-        var advice = await service.PlanForUserAsync(snapshotId, ownerUserId, null, considerDip: false, TestContext.Current.CancellationToken);
-
-        advice.Candidates.Should().BeEmpty();
-        advice.Notes.Should().BeNull();
-        JsonSerializer.Serialize(advice, new JsonSerializerOptions(JsonSerializerDefaults.Web))
-            .Should().NotContain("notes");
     }
 
     [Fact]

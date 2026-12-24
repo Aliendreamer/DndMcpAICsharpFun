@@ -55,28 +55,22 @@ public sealed class IngestEntitiesEndpointTests
         };
 
     [Fact]
-    public async Task IngestEntities_RecordNotFound_Returns404()
+    public async Task IngestEntities_answers_404_for_an_unknown_book_and_enqueues_a_known_one()
     {
-        var (client, tracker, _) = await BuildClientAsync();
+        var (client, tracker, queue) = await BuildClientAsync();
         tracker.GetByIdAsync(9999, Arg.Any<CancellationToken>()).Returns((IngestionRecord?)null);
 
         var response = await client.PostAsync("/admin/books/9999/ingest-entities", null, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-    }
 
-    [Fact]
-    public async Task IngestEntities_Success_Returns202_AndEnqueues()
-    {
-        var (client, tracker, queue) = await BuildClientAsync();
         tracker.GetByIdAsync(1, Arg.Any<CancellationToken>()).Returns(MakeRecord(1));
         queue.TryEnqueue(Arg.Any<IngestionWorkItem>()).Returns(true);
 
-        var response = await client.PostAsync("/admin/books/1/ingest-entities", null, TestContext.Current.CancellationToken);
+        response = await client.PostAsync("/admin/books/1/ingest-entities", null, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         queue.Received(1).TryEnqueue(Arg.Is<IngestionWorkItem>(w =>
             w.Type == IngestionWorkType.IngestEntities && w.BookId == 1));
     }
-
 }

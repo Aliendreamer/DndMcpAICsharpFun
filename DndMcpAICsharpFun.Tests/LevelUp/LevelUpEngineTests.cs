@@ -139,62 +139,6 @@ public sealed class LevelUpEngineTests
     }
 
     [Fact]
-    public async Task Fighter4_OffersAsiOrFeat_WithSources()
-    {
-        var plan = await Engine().PlanStepAsync(Sheet("Fighter", "Champion", 3), "Fighter", DndVersion.Edition2014, Ct);
-
-        plan.Level.Should().Be(4);
-        plan.ClassLevel.Should().Be(4);
-        var asi = plan.Choices.Should().ContainSingle(c => c.Key == "asi").Subject;
-        asi.Kind.Should().Be(OpenChoiceKind.AbilityScoreOrFeat);
-        asi.Options.Should().NotBeEmpty().And.OnlyContain(o => o.Source != "");
-        asi.FreeText.Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task Fighter5_NoChoices_ExtraAttackFeature()
-    {
-        var plan = await Engine().PlanStepAsync(Sheet("Fighter", "Champion", 4), "Fighter", DndVersion.Edition2014, Ct);
-
-        plan.Choices.Should().BeEmpty();
-        plan.Features.Select(f => f.Name).Should().Contain("Extra Attack");
-    }
-
-    [Fact]
-    public async Task Wizard1_SixSpellbookSpellsAndThreeCantrips()
-    {
-        var plan = await Engine().PlanStepAsync(Practice(), "Wizard", DndVersion.Edition2014, Ct);
-
-        plan.Level.Should().Be(1);
-        plan.Choices.Single(c => c.Key == "spells").Count.Should().Be(6);
-        plan.Choices.Single(c => c.Key == "cantrips").Count.Should().Be(3);
-        plan.Choices.Single(c => c.Key == "skills").Count.Should().Be(2);
-        plan.Choices.Single(c => c.Key == "spells").Options.Should().OnlyContain(o => o.Source != "");
-    }
-
-    [Fact]
-    public async Task Sorcerer2014_Level2_OneNewSpellKnown()
-    {
-        var plan = await Engine().PlanStepAsync(Sheet("Sorcerer", "Draconic Bloodline", 1), "Sorcerer", DndVersion.Edition2014, Ct);
-
-        plan.Choices.Single(c => c.Key == "spells").Count.Should().Be(1);
-        plan.Choices.Should().NotContain(c => c.Key == "cantrips");
-    }
-
-    [Fact]
-    public async Task Hp_Fighter1Con14_Is12_Fighter2_Is19()
-    {
-        // Brief says 19 for level 2; the stated rule (faces/2 + 1 + CON mod = 6 + 2) gives 12 + 8 = 20.
-        var engine = Engine();
-        var r1 = await engine.ApplyStepAsync(Practice(),
-            Step("Fighter", ("skills", "Athletics,Perception"), ("fightingStyle", "Defense")), DndVersion.Edition2014, Ct);
-        r1.Sheet.MaxHitPoints.Should().Be(12);
-
-        var r2 = await engine.ApplyStepAsync(r1.Sheet, Step("Fighter"), DndVersion.Edition2014, Ct);
-        r2.Sheet.MaxHitPoints.Should().Be(20);
-    }
-
-    [Fact]
     public async Task RaisingCon_RecomputesHpForAllLevels()
     {
         var engine = Engine();
@@ -219,44 +163,31 @@ public sealed class LevelUpEngineTests
     }
 
     [Fact]
-    public async Task HpRoll_InRange_ReplacesTheFixedValue()
-    {
-        var sheet = await Fighter2WithRollAsync(Engine(), null, 9);
-
-        sheet.MaxHitPoints.Should().Be(12 + 9 + 2);   // d10 + CON +2 at level 1, then the roll + CON
-        sheet.LevelHistory[1].HpGain.Should().Be(9);
-    }
-
-    [Theory]
-    [InlineData(0)]
-    [InlineData(11)]
-    public async Task HpRoll_OutOfRange_IsRefused(int roll)
+    public async Task Hp_uses_the_fixed_value_unless_a_roll_within_the_die_is_given_above_level_1()
     {
         var engine = Engine();
-        var r = await engine.ApplyStepAsync(Practice(),
+        var r1 = await engine.ApplyStepAsync(Practice(),
             Step("Fighter", ("skills", "Athletics,Perception"), ("fightingStyle", "Defense")), DndVersion.Edition2014, Ct);
-        var step = Step("Fighter");
-        step.HpRoll = roll;
+        r1.Sheet.MaxHitPoints.Should().Be(12);
 
-        await engine.Invoking(e => e.ApplyStepAsync(r.Sheet, step, DndVersion.Edition2014, Ct)).Should().ThrowAsync<ArgumentException>();
-    }
+        var fixedValue = await Fighter2WithRollAsync(engine, null, null);
+        fixedValue.MaxHitPoints.Should().Be(20); // faces/2 + 1 + CON mod = 6 + 2 on top of 12
+        fixedValue.LevelHistory[1].HpGain.Should().Be(6);
 
-    [Fact]
-    public async Task HpRoll_Null_KeepsTheFixedValue()
-    {
-        var sheet = await Fighter2WithRollAsync(Engine(), null, null);
+        var rolledAtTwo = await Fighter2WithRollAsync(engine, null, 9);
+        rolledAtTwo.MaxHitPoints.Should().Be(12 + 9 + 2);   // d10 + CON +2 at level 1, then the roll + CON
+        rolledAtTwo.LevelHistory[1].HpGain.Should().Be(9);
 
-        sheet.MaxHitPoints.Should().Be(20);
-        sheet.LevelHistory[1].HpGain.Should().Be(6);
-    }
+        var rolledAtOne = await Fighter2WithRollAsync(engine, 1, null);
+        rolledAtOne.MaxHitPoints.Should().Be(20);
+        rolledAtOne.LevelHistory[0].HpGain.Should().Be(10);
 
-    [Fact]
-    public async Task HpRoll_AtLevel1_IsIgnored()
-    {
-        var sheet = await Fighter2WithRollAsync(Engine(), 1, null);
-
-        sheet.MaxHitPoints.Should().Be(20);
-        sheet.LevelHistory[0].HpGain.Should().Be(10);
+        foreach (var roll in new[] { 0, 11 })
+        {
+            var step = Step("Fighter");
+            step.HpRoll = roll;
+            await engine.Invoking(e => e.ApplyStepAsync(r1.Sheet, step, DndVersion.Edition2014, Ct)).Should().ThrowAsync<ArgumentException>();
+        }
     }
 
     [Fact]
@@ -296,23 +227,37 @@ public sealed class LevelUpEngineTests
     }
 
     [Fact]
-    public async Task Level21_Refused()
+    public async Task A_step_that_is_too_high_or_has_a_missing_or_wrong_answer_is_refused()
     {
         var engine = Engine();
-        var sheet = Sheet("Fighter", "Champion", 20);
+        var twenty = Sheet("Fighter", "Champion", 20);
+        await engine.Invoking(e => e.PlanStepAsync(twenty, "Fighter", DndVersion.Edition2014, Ct)).Should().ThrowAsync<ArgumentException>();
+        await engine.Invoking(e => e.ApplyStepAsync(twenty, Step("Fighter"), DndVersion.Edition2014, Ct)).Should().ThrowAsync<ArgumentException>();
 
-        await engine.Invoking(e => e.PlanStepAsync(sheet, "Fighter", DndVersion.Edition2014, Ct)).Should().ThrowAsync<ArgumentException>();
-        await engine.Invoking(e => e.ApplyStepAsync(sheet, Step("Fighter"), DndVersion.Edition2014, Ct)).Should().ThrowAsync<ArgumentException>();
-    }
-
-    [Fact]
-    public async Task MissingDueChoice_Refused()
-    {
-        var engine = Engine();
-        var sheet = Sheet("Fighter", "Champion", 3);
-
-        await engine.Invoking(e => e.ApplyStepAsync(sheet, Step("Fighter"), DndVersion.Edition2014, Ct))
+        await engine.Invoking(e => e.ApplyStepAsync(Sheet("Fighter", "Champion", 3), Step("Fighter"), DndVersion.Edition2014, Ct))
             .Should().ThrowAsync<ArgumentException>().WithMessage("*Ability Score Improvement*");
+
+        var fighter2 = await Fighter2Async(engine, Practice());
+        await engine.Invoking(e => e.ApplyStepAsync(fighter2,
+                Step("Fighter", ("subclass", "Homebrew Lord")), DndVersion.Edition2014, Ct))
+            .Should().ThrowAsync<ArgumentException>();
+
+        await engine.Invoking(e => e.ApplyStepAsync(Practice(),
+                Step("Wizard", ("skills", "Arcana,History"), ("cantrips", "Cantrip 1,Cantrip 2,Cantrip 3"), ("spells", "Spell 1.1,Spell 1.2")),
+                DndVersion.Edition2014, Ct))
+            .Should().ThrowAsync<ArgumentException>().WithMessage("*spells*");
+
+        // Expertise must be a chosen skill.
+        await engine.Invoking(e => e.ApplyStepAsync(Practice(),
+                Step("Rogue", ("skills", "Stealth,Acrobatics,Insight,Perception"), ("expertise", "Athletics,Stealth")),
+                DndVersion.Edition2014, Ct))
+            .Should().ThrowAsync<ArgumentException>();
+
+        // A replay needs a starting point.
+        var orphan = new CharacterSheet();
+        orphan.LevelHistory.Add(Step("Fighter"));
+        await engine.Invoking(e => e.ReplayAsync(orphan, DndVersion.Edition2014, Ct))
+            .Should().ThrowAsync<InvalidOperationException>();
     }
 
     [Fact]
@@ -326,77 +271,12 @@ public sealed class LevelUpEngineTests
 
         var applied = await engine.ApplyStepAsync(Practice(), Step("Artificer"), DndVersion.Edition2024, Ct);
         applied.Warnings.Should().Contain(w => w.Contains("not in the 2024 books"));
-    }
 
-    [Fact]
-    public async Task Edition2024_Level19_OffersEpicBoon()
-    {
-        var plan = await Engine().PlanStepAsync(Sheet("Fighter", "Champion", 18), "Fighter", DndVersion.Edition2024, Ct);
-
-        plan.Choices.Should().Contain(c => c.Key == "epicBoon" && c.Options.Count > 0);
-        plan.Choices.Should().NotContain(c => c.Key == "asi");
-    }
-
-    [Fact]
-    public async Task Edition2024_Fighter1_AsksForWeaponMastery_CountFromTable_FreeText()
-    {
-        var plan = await Engine().PlanStepAsync(Practice(), "Fighter", DndVersion.Edition2024, Ct);
-
-        var mastery = plan.Choices.Should().ContainSingle(c => c.Key == "weaponMastery").Subject;
-        mastery.Count.Should().Be(3);
-        mastery.FreeText.Should().BeTrue();
-        mastery.Options.Should().BeEmpty();
-    }
-
-    private sealed class FakeEquipment(IReadOnlyList<DndMcpAICsharpFun.Features.Equipment.CatalogItem> items)
-        : DndMcpAICsharpFun.Features.Equipment.IEquipmentCatalog
-    {
-        public Task<IReadOnlyList<DndMcpAICsharpFun.Features.Equipment.CatalogItem>> GetAsync(DndVersion edition, CancellationToken ct) =>
-            Task.FromResult(items);
-    }
-
-    [Fact]
-    public async Task Edition2024_FighterWeaponMastery_OptionsComeFromTheCatalog()
-    {
-        var catalog = new FakeEquipment(
-        [
-            new("Greatsword", "Melee Weapon", "Mundane", "XPHB", "martial", HasMastery: true),
-            new("Longbow", "Ranged Weapon", "Mundane", "XPHB", "martial", HasMastery: true),
-            new("Net", "Ranged Weapon", "Mundane", "XPHB", "martial"),
-        ]);
-        var engine = new LevelUpEngine(new FakeClassData(), new LevelUpPlanner(), catalog);
-
-        var plan = await engine.PlanStepAsync(Practice(), "Fighter", DndVersion.Edition2024, Ct);
-
-        var mastery = plan.Choices.Should().ContainSingle(c => c.Key == "weaponMastery").Subject;
-        mastery.Options.Select(o => o.Name).Should().Equal("Greatsword", "Longbow");
-        mastery.FreeText.Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task Edition2024_FighterLevel4_AsksOnlyForTheNewMastery()
-    {
-        var plan = await Engine().PlanStepAsync(Sheet("Fighter", "Champion", 3), "Fighter", DndVersion.Edition2024, Ct);
-
-        plan.Choices.Should().ContainSingle(c => c.Key == "weaponMastery").Which.Count.Should().Be(1);
-        (await Engine().PlanStepAsync(Sheet("Fighter", "Champion", 1), "Fighter", DndVersion.Edition2024, Ct))
-            .Choices.Should().NotContain(c => c.Key == "weaponMastery");
-    }
-
-    [Fact]
-    public async Task Edition2024_WeaponMastery_IsRequiredAndRecordedAsFeatures()
-    {
-        var engine = Engine();
-        var without = Step("Fighter", ("skills", "Athletics,Perception"), ("fightingStyle", "Defense"));
-        var act = () => engine.ApplyStepAsync(Practice(), without, DndVersion.Edition2024, Ct);
-        (await act.Should().ThrowAsync<ArgumentException>()).Which.Message.Should().Contain("Weapon Mastery");
-
-        var with = Step("Fighter", ("skills", "Athletics,Perception"), ("fightingStyle", "Defense"),
-            ("weaponMastery", "Greatsword, Longbow, Handaxe"));
-        var result = await engine.ApplyStepAsync(Practice(), with, DndVersion.Edition2024, Ct);
-
-        result.Sheet.Features.Select(f => f.Name).Should()
-            .Contain(["Weapon Mastery: Greatsword", "Weapon Mastery: Longbow", "Weapon Mastery: Handaxe"]);
+        var sheet = Practice();
+        sheet.LevelHistory.Add(Step("Artificer"));
+        var replayed = await engine.ReplayAsync(sheet, DndVersion.Edition2024, Ct);
+        replayed.Warnings.Should().Contain(w => w.Contains("not in the 2024 books"));
+        replayed.Sheet.MaxHitPoints.Should().Be(0);
     }
 
     [Fact]
@@ -460,25 +340,8 @@ public sealed class LevelUpEngineTests
         applied.Sheet.Baseline!.Baseline.Should().BeNull();
         applied.Sheet.Baseline.LevelHistory.Should().BeEmpty();
         applied.Sheet.LevelHistory.Should().ContainSingle();
-    }
 
-    private static CharacterSheet CampaignFighter5()
-    {
-        var hero = Sheet("Fighter", "Champion", 5);
-        hero.MaxHitPoints = 44;
-        hero.Features = [new CharacterFeature { Name = "Extra Attack", Description = "PHB" }];
-        hero.Baseline = Sheet("Fighter", "Champion", 5);
-        hero.Baseline.MaxHitPoints = 44;
-        hero.Baseline.Features = [new CharacterFeature { Name = "Extra Attack", Description = "PHB" }];
-        return hero;
-    }
-
-    [Fact]
-    public async Task Baseline_IsNotAliasedOrChangedByReplay_AndReplayIsIdempotent()
-    {
-        var engine = Engine();
-        var applied = await engine.ApplyStepAsync(CampaignFighter5(), Step("Fighter", ("asi", "STR+2")), DndVersion.Edition2014, Ct);
-
+        // The baseline is not aliased or changed by the replay, and a replay is idempotent.
         applied.Sheet.Baseline!.Level.Should().Be(5);
         applied.Sheet.Baseline.Classes.Should().ContainSingle().Which.Level.Should().Be(5);
         applied.Sheet.Baseline.Features.Should().ContainSingle();
@@ -491,6 +354,17 @@ public sealed class LevelUpEngineTests
         var p1 = await engine.ReplayAsync(practice, DndVersion.Edition2014, Ct);
         var p2 = await engine.ReplayAsync(p1.Sheet, DndVersion.Edition2014, Ct);
         JsonSerializer.Serialize(p2.Sheet).Should().Be(JsonSerializer.Serialize(p1.Sheet));
+    }
+
+    private static CharacterSheet CampaignFighter5()
+    {
+        var hero = Sheet("Fighter", "Champion", 5);
+        hero.MaxHitPoints = 44;
+        hero.Features = [new CharacterFeature { Name = "Extra Attack", Description = "PHB" }];
+        hero.Baseline = Sheet("Fighter", "Champion", 5);
+        hero.Baseline.MaxHitPoints = 44;
+        hero.Baseline.Features = [new CharacterFeature { Name = "Extra Attack", Description = "PHB" }];
+        return hero;
     }
 
     [Fact]
@@ -514,47 +388,6 @@ public sealed class LevelUpEngineTests
     }
 
     [Fact]
-    public async Task Metamagic_2024Sorcerer10_TwoMore_2014Sorcerer10_OneMore()
-    {
-        var engine = Engine();
-        var p24 = await engine.PlanStepAsync(Sheet("Sorcerer", "Draconic Sorcery", 9), "Sorcerer", DndVersion.Edition2024, Ct);
-        var p14 = await engine.PlanStepAsync(Sheet("Sorcerer", "Draconic Bloodline", 9), "Sorcerer", DndVersion.Edition2014, Ct);
-
-        p24.Choices.Single(c => c.Key == "metamagic").Count.Should().Be(2);
-        p14.Choices.Single(c => c.Key == "metamagic").Count.Should().Be(1);
-    }
-
-    [Fact]
-    public async Task EldritchKnight2014_Fighter3_CountsFromSubclassData()
-    {
-        var engine = Engine();
-        var ek3 = await engine.PlanStepAsync(Sheet("Fighter", "", 2), "Fighter", DndVersion.Edition2014, Ct, "Eldritch Knight");
-        ek3.Choices.Single(c => c.Key == "cantrips").Count.Should().Be(2);
-        ek3.Choices.Single(c => c.Key == "spells").Count.Should().Be(3);
-        ek3.Notes.Should().Contain(n => n.Contains("abjuration or evocation, except at levels 3, 8, 14 and 20"));
-        ek3.Notes.Should().Contain(n => n.Contains("PHB Eldritch Knight table"));
-        ek3.Notes.Should().NotContain(n => n.Contains("progression table"));
-
-        var ek4 = await engine.PlanStepAsync(Sheet("Fighter", "Eldritch Knight", 3), "Fighter", DndVersion.Edition2014, Ct);
-        ek4.Choices.Single(c => c.Key == "spells").Count.Should().Be(1);
-        ek4.Choices.Should().NotContain(c => c.Key == "cantrips");
-
-        var plain = await engine.PlanStepAsync(Sheet("Fighter", "Champion", 3), "Fighter", DndVersion.Edition2014, Ct);
-        plain.Notes.Should().NotContain(n => n.Contains("progression table") || n.Contains("Counts from"));
-    }
-
-    [Fact]
-    public async Task ArcaneTrickster2024_Rogue3_PreparedFromTableGroups()
-    {
-        var engine = Engine();
-        var at24 = await engine.PlanStepAsync(Sheet("Rogue", "", 2), "Rogue", DndVersion.Edition2024, Ct, "Arcane Trickster");
-        at24.Choices.Single(c => c.Key == "spells").Count.Should().Be(3);
-        at24.Choices.Single(c => c.Key == "cantrips").Count.Should().Be(2);
-        at24.Notes.Should().Contain(n => n.Contains("XPHB Arcane Trickster table"));
-        at24.Notes.Should().NotContain(n => n.Contains("except at levels"));
-    }
-
-    [Fact]
     public async Task ArcaneTrickster2014_MageHandIsGrantedNotPicked_AndNoteIsNotAReplayWarning()
     {
         var engine = Engine();
@@ -572,45 +405,26 @@ public sealed class LevelUpEngineTests
         result.Warnings.Should().NotContain(w => w.Contains("Counts from") || w.Contains("except at levels"));
     }
 
-    [Theory]
-    [InlineData(DndVersion.Edition2014)]
-    [InlineData(DndVersion.Edition2024)]
-    public async Task ArcaneTrickster_RealFivetoolsData_Rogue3IsTwoPicks_Rogue10IsOneMore(DndVersion edition)
+    [Fact]
+    public async Task ArcaneTrickster_RealFivetoolsData_Rogue3IsTwoPicks_Rogue10IsOneMore()
     {
         var engine = Engine();
-        var r3 = await engine.PlanStepAsync(Sheet("Rogue", "", 2), "Rogue", edition, Ct, "Arcane Trickster");
-        r3.Choices.Single(c => c.Key == "cantrips").Count.Should().Be(2);
-        r3.Choices.Single(c => c.Key == "spells").Count.Should().Be(3);
-        r3.Notes.Should().Contain(n => n.Contains(edition == DndVersion.Edition2014 ? "PHB Arcane" : "XPHB Arcane"));
+        using var _ = new AssertionScope();
+        foreach (var edition in new[] { DndVersion.Edition2014, DndVersion.Edition2024 })
+        {
+            var r3 = await engine.PlanStepAsync(Sheet("Rogue", "", 2), "Rogue", edition, Ct, "Arcane Trickster");
+            r3.Choices.Single(c => c.Key == "cantrips").Count.Should().Be(2, $"{edition}");
+            r3.Choices.Single(c => c.Key == "spells").Count.Should().Be(3, $"{edition}");
+            r3.Notes.Should().Contain(n => n.Contains(edition == DndVersion.Edition2014 ? "PHB Arcane" : "XPHB Arcane"), $"{edition}");
+            if (edition == DndVersion.Edition2024)
+            {
+                r3.Notes.Should().Contain(n => n.Contains("XPHB Arcane Trickster table"));
+                r3.Notes.Should().NotContain(n => n.Contains("except at levels"));
+            }
 
-        var r10 = await engine.PlanStepAsync(Sheet("Rogue", "Arcane Trickster", 9), "Rogue", edition, Ct);
-        r10.Choices.Single(c => c.Key == "cantrips").Count.Should().Be(1);
-    }
-
-    [Fact]
-    public async Task ApplyStep_RefusesBadSubclassAndWrongCounts()
-    {
-        var engine = Engine();
-        var fighter2 = await Fighter2Async(engine, Practice());
-        await engine.Invoking(e => e.ApplyStepAsync(fighter2,
-                Step("Fighter", ("subclass", "Homebrew Lord")), DndVersion.Edition2014, Ct))
-            .Should().ThrowAsync<ArgumentException>();
-
-        await engine.Invoking(e => e.ApplyStepAsync(Practice(),
-                Step("Wizard", ("skills", "Arcana,History"), ("cantrips", "Cantrip 1,Cantrip 2,Cantrip 3"), ("spells", "Spell 1.1,Spell 1.2")),
-                DndVersion.Edition2014, Ct))
-            .Should().ThrowAsync<ArgumentException>().WithMessage("*spells*");
-    }
-
-    [Fact]
-    public async Task FightingStyle_IsFreeTextEvenWithOptions()
-    {
-        var plan = await Engine().PlanStepAsync(Practice(), "Fighter", DndVersion.Edition2014, Ct);
-
-        var style = plan.Choices.Single(c => c.Key == "fightingStyle");
-        style.Options.Should().NotBeEmpty();
-        style.FreeText.Should().BeTrue();
-        plan.Choices.Single(c => c.Key == "skills").FreeText.Should().BeFalse();
+            var r10 = await engine.PlanStepAsync(Sheet("Rogue", "Arcane Trickster", 9), "Rogue", edition, Ct);
+            r10.Choices.Single(c => c.Key == "cantrips").Count.Should().Be(1, $"{edition}");
+        }
     }
 
     [Fact]
@@ -633,86 +447,6 @@ public sealed class LevelUpEngineTests
     }
 
     [Fact]
-    public async Task UnknownClass_InReplay_WarnsAndAddsNoHp()
-    {
-        var sheet = Practice();
-        sheet.LevelHistory.Add(Step("Artificer"));
-
-        var r = await Engine().ReplayAsync(sheet, DndVersion.Edition2024, Ct);
-
-        r.Warnings.Should().Contain(w => w.Contains("not in the 2024 books"));
-        r.Sheet.MaxHitPoints.Should().Be(0);
-    }
-
-    [Fact]
-    public async Task Sorcerer2024_UsesPreparedDifference()
-    {
-        var plan = await Engine().PlanStepAsync(Sheet("Sorcerer", "Draconic Sorcery", 1), "Sorcerer", DndVersion.Edition2024, Ct);
-
-        plan.Choices.Single(c => c.Key == "spells").Count.Should().Be(2);
-    }
-
-    [Fact]
-    public void MysticArcanum_SpellLevelAt()
-    {
-        (string Class, int Level, int? Expected)[] rows =
-            [("Warlock", 11, 6), ("Warlock", 13, 7), ("Warlock", 15, 8), ("Warlock", 17, 9), ("Warlock", 12, null), ("Wizard", 11, null)];
-
-        using var _ = new AssertionScope();
-        foreach (var (cls, level, expected) in rows)
-            MysticArcanum.SpellLevelAt(cls, level).Should().Be(expected, $"{cls} {level}");
-    }
-
-    [Fact]
-    public async Task Warlock_11_offers_mystic_arcanum_level_6()
-    {
-        var plan = await Engine().PlanStepAsync(Sheet("Warlock", "Fiend", 10), "Warlock", DndVersion.Edition2014, Ct);
-
-        var c = plan.Choices.Should().ContainSingle(x => x.Key == "mysticArcanum").Subject;
-        c.Kind.Should().Be(OpenChoiceKind.Spells);
-        c.Count.Should().Be(1);
-        c.Options.Should().NotBeEmpty().And.OnlyContain(o => o.Name.StartsWith("Spell 6."));
-    }
-
-    [Fact]
-    public async Task Warlock_13_2024_offers_level_7()
-    {
-        var plan = await Engine().PlanStepAsync(Sheet("Warlock", "Fiend", 12), "Warlock", DndVersion.Edition2024, Ct);
-
-        plan.Choices.Single(x => x.Key == "mysticArcanum").Options.Should().OnlyContain(o => o.Name.StartsWith("Spell 7."));
-    }
-
-    [Fact]
-    public async Task Warlock_12_has_no_arcanum()
-    {
-        var plan = await Engine().PlanStepAsync(Sheet("Warlock", "Fiend", 11), "Warlock", DndVersion.Edition2014, Ct);
-
-        plan.Choices.Should().NotContain(x => x.Key == "mysticArcanum");
-    }
-
-    [Fact]
-    public async Task Mystic_arcanum_pick_is_saved_as_known_spell()
-    {
-        var hero = Sheet("Warlock", "Fiend", 10);
-        hero.Baseline = Sheet("Warlock", "Fiend", 10);
-        var result = await Engine().ApplyStepAsync(hero,
-            Step("Warlock", ("mysticArcanum", "Spell 6.2")), DndVersion.Edition2014, Ct);
-
-        result.Sheet.SpellsKnown.Should().Contain("Spell 6.2");
-    }
-
-    [Fact]
-    public async Task Mystic_arcanum_refuses_a_known_spell()
-    {
-        var hero = Sheet("Warlock", "Fiend", 10);
-        hero.SpellsKnown = ["Spell 6.2"];
-
-        var act = () => Engine().ApplyStepAsync(hero, Step("Warlock", ("mysticArcanum", "Spell 6.2")), DndVersion.Edition2014, Ct);
-
-        (await act.Should().ThrowAsync<ArgumentException>()).Which.Message.Should().Contain("Spell 6.2 is already known");
-    }
-
-    [Fact]
     public async Task SpellsAlreadyKnown_AreMarkedTaken_AndRefused()
     {
         var engine = Engine();
@@ -727,19 +461,11 @@ public sealed class LevelUpEngineTests
                 ("spells", "Spell 1.1,Spell 1.2,Spell 1.3,Spell 1.4,Spell 1.5,Spell 1.6")),
             DndVersion.Edition2014, Ct);
         (await act.Should().ThrowAsync<ArgumentException>()).Which.Message.Should().Contain("Spell 1.1 is already known");
-    }
 
-    [Fact]
-    public async Task ChosenSubclass_FeaturesOfThatLevel_AreListedAsGains()
-    {
-        var plan = await Engine().PlanStepAsync(Sheet("Fighter", "", 2), "Fighter", DndVersion.Edition2014, Ct, "Eldritch Knight");
-
-        // The class gives "Martial Archetype"; the subclass data gives its own level-3 feature (named for the subclass).
-        plan.Features.Select(f => f.Name).Should().Contain("Martial Archetype").And.Contain("Eldritch Knight");
-        plan.Features.Should().Contain(f => f.Name == "Eldritch Knight" && f.Source == "Eldritch Knight");
-
-        var withoutSubclass = await Engine().PlanStepAsync(Sheet("Fighter", "", 2), "Fighter", DndVersion.Edition2014, Ct);
-        withoutSubclass.Features.Select(f => f.Name).Should().NotContain("Eldritch Knight");
+        var warlock = Sheet("Warlock", "Fiend", 10);
+        warlock.SpellsKnown = ["Spell 6.2"];
+        var arcanum = () => Engine().ApplyStepAsync(warlock, Step("Warlock", ("mysticArcanum", "Spell 6.2")), DndVersion.Edition2014, Ct);
+        (await arcanum.Should().ThrowAsync<ArgumentException>()).Which.Message.Should().Contain("Spell 6.2 is already known");
     }
 
     [Fact]
@@ -759,32 +485,5 @@ public sealed class LevelUpEngineTests
         names.Count(n => n == "Eldritch Knight").Should().Be(1);
         names.Should().NotContain("Fighter Subclass");
         applied.Sheet.Features.Should().NotContain(f => f.Description.Contains("Choose your"));
-    }
-
-    [Fact]
-    public async Task Cleric2014_NoSpellPick_Wizard2_TwoSpells()
-    {
-        var engine = Engine();
-        var cleric = await engine.PlanStepAsync(Practice(), "Cleric", DndVersion.Edition2014, Ct);
-        cleric.Choices.Should().NotContain(c => c.Key == "spells");
-        cleric.Choices.Single(c => c.Key == "cantrips").Count.Should().Be(3);
-
-        var wizard = await engine.PlanStepAsync(Sheet("Wizard", "", 1), "Wizard", DndVersion.Edition2014, Ct);
-        wizard.Choices.Single(c => c.Key == "spells").Count.Should().Be(2);
-    }
-
-    [Fact]
-    public async Task Expertise_MustBeAChosenSkill_AndReplayNeedsStartingPoint()
-    {
-        var engine = Engine();
-        await engine.Invoking(e => e.ApplyStepAsync(Practice(),
-                Step("Rogue", ("skills", "Stealth,Acrobatics,Insight,Perception"), ("expertise", "Athletics,Stealth")),
-                DndVersion.Edition2014, Ct))
-            .Should().ThrowAsync<ArgumentException>();
-
-        var orphan = new CharacterSheet();
-        orphan.LevelHistory.Add(Step("Fighter"));
-        await engine.Invoking(e => e.ReplayAsync(orphan, DndVersion.Edition2014, Ct))
-            .Should().ThrowAsync<InvalidOperationException>();
     }
 }

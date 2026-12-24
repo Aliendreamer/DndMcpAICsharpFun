@@ -95,7 +95,6 @@ public sealed class TableMapPanelTests(PostgresFixture pg) : IAsyncLifetime
         Item(cut, name).QuerySelector("input.map-ontable")!.HasAttribute("checked");
 
     [Theory]
-    [InlineData(OwnerId)]
     [InlineData(PlayerId)]
     [InlineData(ViewerId)]
     public async Task Everyone_sees_the_map_on_the_table(long who)
@@ -105,43 +104,15 @@ public sealed class TableMapPanelTests(PostgresFixture pg) : IAsyncLifetime
         var crypt = await SeedAsync(c, "Crypt", onTable: true);
         using var user = pg.Session.RunAsUser(who);
 
-        var cut = Render(c, canWrite: who == OwnerId);
+        var cut = Render(c, canWrite: false);
+
+        // Nothing to choose from and no link to the Maps tab.
+        cut.FindAll(".table-map-item, input, a").Should().BeEmpty();
 
         var img = cut.Find(".table-map-view img");
         img.GetAttribute("alt").Should().Be("Crypt");
         img.GetAttribute("src").Should().Be(MapEndpoints.ImageUrl(c, crypt.MapId, MapImageSize.Full));
         _changes.Should().BeEmpty("the first read is not news");
-    }
-
-    [Fact]
-    public async Task An_empty_table_says_so()
-    {
-        var c = await CampaignAsync();
-        await SeedAsync(c, "Harbour", shown: true);
-        using var user = pg.Session.RunAsUser(PlayerId);
-
-        var cut = Render(c, canWrite: false);
-
-        cut.Find(".table-map-empty").TextContent.Trim().Should().Be("No map is on the table.");
-        cut.FindAll("button").Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Full_size_and_fit_switch()
-    {
-        var c = await CampaignAsync();
-        await SeedAsync(c, "Crypt", onTable: true);
-        using var user = pg.Session.RunAsUser(PlayerId);
-        var cut = Render(c, canWrite: false);
-        cut.Find(".table-map-view").ClassList.Should().NotContain("full");
-
-        cut.Find("button.table-map-size").TextContent.Trim().Should().Be("Full size");
-        cut.Do(() => cut.Find("button.table-map-size").Click());
-
-        cut.Find(".table-map-view").ClassList.Should().Contain("full");
-        cut.Find("button.table-map-size").TextContent.Trim().Should().Be("Fit");
-        cut.Do(() => cut.Find("button.table-map-size").Click());
-        cut.Find(".table-map-view").ClassList.Should().NotContain("full");
     }
 
     [Fact]
@@ -158,20 +129,6 @@ public sealed class TableMapPanelTests(PostgresFixture pg) : IAsyncLifetime
         (Ticked(cut, "Crypt"), Ticked(cut, "Harbour")).Should().Be((true, false));
         Item(cut, "Harbour").QuerySelector("img")!.GetAttribute("src").Should().EndWith("/image?size=thumb");
         cut.Find("a.table-map-all").GetAttribute("href").Should().Be($"/campaigns/{c}?tab=Maps");
-    }
-
-    [Fact]
-    public async Task Others_get_no_maps_to_choose_from_and_no_link()
-    {
-        var c = await CampaignAsync();
-        await SeedAsync(c, "Harbour", shown: true);
-        using var user = pg.Session.RunAsUser(PlayerId);
-
-        var cut = Render(c, canWrite: false);
-
-        cut.FindAll(".table-map-item").Should().BeEmpty();
-        cut.FindAll("input").Should().BeEmpty();
-        cut.FindAll("a").Should().BeEmpty();
     }
 
     [Fact]
@@ -216,20 +173,6 @@ public sealed class TableMapPanelTests(PostgresFixture pg) : IAsyncLifetime
 
         cut.WaitForAssertion(() => cut.Find("[role=alert]").TextContent.Should().Be(CampaignMapsModel.ChangeRefusedText), Wait);
         Ticked(cut, "Crypt").Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task A_tick_in_a_look_only_view_tells_the_page()
-    {
-        var c = await CampaignAsync();
-        await SeedAsync(c, "Crypt");
-        using var user = pg.Session.RunAsUser(OwnerId, readOnly: true);
-        var cut = Render(c, canWrite: true);
-
-        Tick(cut, "Crypt", true);
-
-        cut.WaitForAssertion(() => _lookOnly.Should().Be(1), Wait);
-        cut.WaitForAssertion(() => Ticked(cut, "Crypt").Should().BeFalse(), Wait);
     }
 
     [Fact]

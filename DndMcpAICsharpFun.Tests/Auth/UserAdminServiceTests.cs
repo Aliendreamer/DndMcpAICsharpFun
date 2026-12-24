@@ -54,7 +54,7 @@ public sealed class UserAdminServiceTests(PostgresFixture pg) : IAsyncLifetime
     private Task<long> Seed(string subject, string name) => _repo.CreateLinkedAsync(subject, name, null, Ct);
 
     [Fact]
-    public async Task List_flags_admins_from_one_role_call_and_hides_service_users()
+    public async Task List_flags_admins_from_one_role_call_hides_service_users_and_refetches_after_SetAdmin()
     {
         var a = await Seed("s1", "alice");
         await Seed("s2", "bob");
@@ -68,17 +68,7 @@ public sealed class UserAdminServiceTests(PostgresFixture pg) : IAsyncLifetime
         list.Single(x => x.Id == a).IsAdmin.Should().BeTrue();
         list.Single(x => x.Username == "bob").IsAdmin.Should().BeFalse();
         page.Total.Should().Be(2);
-        await _kc.Received(1).GetRealmRoleMemberIdsAsync(KeycloakSignIn.AdminRole, Arg.Any<CancellationToken>());
-    }
 
-    [Fact]
-    public async Task The_admin_set_is_fetched_once_across_pages_and_evicted_by_SetAdmin()
-    {
-        var a = await Seed("s1", "alice");
-        await Seed("s2", "bob");
-        _kc.GetRealmRoleMemberIdsAsync(KeycloakSignIn.AdminRole, Arg.Any<CancellationToken>()).Returns(new HashSet<string> { "s1" });
-
-        await _svc.ListPageAsync(null, UserStatusFilter.ActiveAndDisabled, false, 1, Ct);
         await _svc.ListPageAsync("bob", UserStatusFilter.All, false, 1, Ct);
         await _kc.Received(1).GetRealmRoleMemberIdsAsync(KeycloakSignIn.AdminRole, Arg.Any<CancellationToken>());
 
@@ -130,7 +120,7 @@ public sealed class UserAdminServiceTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Create_conflict_is_reported_and_nothing_is_linked()
+    public async Task Create_conflict_or_keycloak_failure_is_reported_and_nothing_is_linked()
     {
         _kc.CreateUserAsync("alice", "a@x.test", Ct).ThrowsAsync(new KeycloakConflictException("exists"));
 
@@ -138,17 +128,13 @@ public sealed class UserAdminServiceTests(PostgresFixture pg) : IAsyncLifetime
 
         r.Outcome.Should().Be(UserAdminOutcome.Conflict);
         (await _repo.ListAccountsPageAsync(new UserListQuery(null, UserStatusFilter.All, null, 1, 100), Ct)).Items.Should().BeEmpty();
-    }
 
-    [Fact]
-    public async Task Create_keycloak_failure_returns_failed_and_creates_nothing()
-    {
         _kc.CreateUserAsync("alice", "a@x.test", Ct).ThrowsAsync(new KeycloakAdminException("unreachable"));
 
-        var r = await _svc.CreateAsync("alice", "a@x.test", 999, Ct);
+        var failed = await _svc.CreateAsync("alice", "a@x.test", 999, Ct);
 
-        r.Outcome.Should().Be(UserAdminOutcome.Failed);
-        r.Message.Should().Contain("unreachable");
+        failed.Outcome.Should().Be(UserAdminOutcome.Failed);
+        failed.Message.Should().Contain("unreachable");
         (await _repo.ListAccountsPageAsync(new UserListQuery(null, UserStatusFilter.All, null, 1, 100), Ct)).Items.Should().BeEmpty();
     }
 
@@ -176,30 +162,22 @@ public sealed class UserAdminServiceTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Admin_cannot_disable_self()
+    public async Task Admin_cannot_disable_or_delete_self_or_remove_own_admin()
     {
         var id = await Seed("s1", "alice");
 
         var r = await _svc.DisableAsync(id, actingUserId: id, Ct);
 
         r.Outcome.Should().Be(UserAdminOutcome.Refused);
-        (await _repo.GetStatusAsync(id, Ct)).Should().Be(UserStatus.Active);
-        await _kc.DidNotReceiveWithAnyArgs().SetEnabledAsync(default!, default, Ct);
-    }
-
-    [Fact]
-    public async Task Admin_cannot_delete_self_or_remove_own_admin()
-    {
-        var id = await Seed("s1", "alice");
-
         (await _svc.DeleteAsync(id, id, Ct)).Outcome.Should().Be(UserAdminOutcome.Refused);
         (await _svc.SetAdminAsync(id, false, id, Ct)).Outcome.Should().Be(UserAdminOutcome.Refused);
         (await _repo.GetStatusAsync(id, Ct)).Should().Be(UserStatus.Active);
+        await _kc.DidNotReceiveWithAnyArgs().SetEnabledAsync(default!, default, Ct);
         await _kc.DidNotReceiveWithAnyArgs().RemoveRealmRoleAsync(default!, default!, Ct);
     }
 
     [Fact]
-    public async Task Keycloak_failure_on_enable_leaves_status_unchanged()
+    public async Task Keycloak_failure_on_enable_or_restore_leaves_status_unchanged()
     {
         var id = await Seed("s1", "alice");
         await _repo.SetStatusAsync(id, UserStatus.Disabled, null, null, Ct);
@@ -210,40 +188,39 @@ public sealed class UserAdminServiceTests(PostgresFixture pg) : IAsyncLifetime
         r.Outcome.Should().Be(UserAdminOutcome.Failed);
         r.Message.Should().Contain("down");
         (await _repo.GetStatusAsync(id, Ct)).Should().Be(UserStatus.Disabled);
+
+        var deleted = await Seed("s2", "bob");
+        await _repo.SetStatusAsync(deleted, UserStatus.Deleted, _clock.GetUtcNow(), _clock.GetUtcNow().AddMonths(6), Ct);
+        _kc.SetEnabledAsync("s2", true, Arg.Any<CancellationToken>()).ThrowsAsync(new KeycloakAdminException("down"));
+
+        (await _svc.RestoreAsync(deleted, 999, Ct)).Outcome.Should().Be(UserAdminOutcome.Failed);
+
+        (await _repo.GetStatusAsync(deleted, Ct)).Should().Be(UserStatus.Deleted);
     }
 
     [Fact]
-    public async Task Keycloak_failure_on_restore_leaves_status_unchanged()
+    public async Task Revoking_keeps_local_block_when_keycloak_fails()
     {
-        var id = await Seed("s1", "bob");
-        await _repo.SetStatusAsync(id, UserStatus.Deleted, _clock.GetUtcNow(), _clock.GetUtcNow().AddMonths(6), Ct);
-        _kc.SetEnabledAsync("s1", true, Arg.Any<CancellationToken>()).ThrowsAsync(new KeycloakAdminException("down"));
+        var n = 0;
+        foreach (var (delete, logoutFails) in new[] { (false, false), (false, true), (true, false), (true, true) })
+        {
+            var subject = $"s{++n}";
+            var row = $"delete {delete}, logout fails {logoutFails}";
+            var id = await Seed(subject, $"user{n}");
+            (await _status.IsActiveAsync(id, Ct)).Should().BeTrue(row);
+            if (logoutFails)
+                _kc.LogoutAsync(subject, Arg.Any<CancellationToken>()).ThrowsAsync(new KeycloakAdminException("down"));
+            else
+                _kc.SetEnabledAsync(subject, false, Arg.Any<CancellationToken>()).ThrowsAsync(new KeycloakAdminException("down"));
 
-        (await _svc.RestoreAsync(id, 999, Ct)).Outcome.Should().Be(UserAdminOutcome.Failed);
-        (await _repo.GetStatusAsync(id, Ct)).Should().Be(UserStatus.Deleted);
-    }
+            var r = delete ? await _svc.DeleteAsync(id, 999, Ct) : await _svc.DisableAsync(id, 999, Ct);
 
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public async Task Revoking_keeps_local_block_when_keycloak_fails(bool delete, bool logoutFails)
-    {
-        var id = await Seed("s1", "alice");
-        (await _status.IsActiveAsync(id, Ct)).Should().BeTrue();
-        if (logoutFails)
-            _kc.LogoutAsync("s1", Arg.Any<CancellationToken>()).ThrowsAsync(new KeycloakAdminException("down"));
-        else
-            _kc.SetEnabledAsync("s1", false, Arg.Any<CancellationToken>()).ThrowsAsync(new KeycloakAdminException("down"));
-
-        var r = delete ? await _svc.DeleteAsync(id, 999, Ct) : await _svc.DisableAsync(id, 999, Ct);
-
-        r.Outcome.Should().Be(UserAdminOutcome.BlockedKeycloakNotUpdated);
-        r.Succeeded.Should().BeFalse();
-        r.Message.Should().Be("Blocked in the app, but Keycloak was not updated: down. Try again.");
-        (await _repo.GetStatusAsync(id, Ct)).Should().Be(delete ? UserStatus.Deleted : UserStatus.Disabled);
-        (await _status.IsActiveAsync(id, Ct)).Should().BeFalse();
+            r.Outcome.Should().Be(UserAdminOutcome.BlockedKeycloakNotUpdated, row);
+            r.Succeeded.Should().BeFalse(row);
+            r.Message.Should().Be("Blocked in the app, but Keycloak was not updated: down. Try again.", row);
+            (await _repo.GetStatusAsync(id, Ct)).Should().Be(delete ? UserStatus.Deleted : UserStatus.Disabled, row);
+            (await _status.IsActiveAsync(id, Ct)).Should().BeFalse(row);
+        }
     }
 
     [Fact]
@@ -262,57 +239,74 @@ public sealed class UserAdminServiceTests(PostgresFixture pg) : IAsyncLifetime
 
         await _kc.DidNotReceiveWithAnyArgs().SetEnabledAsync(default!, default, Ct);
         (await _repo.GetStatusAsync(active, Ct)).Should().Be(UserStatus.Active);
-    }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Retry_after_partial_failure_completes_revoke(bool delete)
-    {
-        var id = await Seed("s1", "alice");
-        _kc.SetEnabledAsync("s1", false, Arg.Any<CancellationToken>())
-            .Returns(Task.FromException(new KeycloakAdminException("down")), Task.CompletedTask);
+        // A row with no Keycloak subject is refused too.
+        var unlinked = await _repo.CreateAsync("eval", Ct);
+        (await _svc.DisableAsync(unlinked, 999, Ct)).Outcome.Should().Be(UserAdminOutcome.Refused);
+        (await _svc.SendPasswordResetAsync(unlinked, 999, Ct)).Outcome.Should().Be(UserAdminOutcome.Refused);
 
-        var first = delete ? await _svc.DeleteAsync(id, 999, Ct) : await _svc.DisableAsync(id, 999, Ct);
-        first.Outcome.Should().Be(UserAdminOutcome.BlockedKeycloakNotUpdated);
-        var afterFirst = await _repo.GetAsync(id, Ct);
-        _clock.Advance(TimeSpan.FromDays(3));
-
-        var second = delete ? await _svc.DeleteAsync(id, 999, Ct) : await _svc.DisableAsync(id, 999, Ct);
-
-        second.Outcome.Should().Be(UserAdminOutcome.Ok);
-        second.Succeeded.Should().BeTrue();
-        var afterSecond = await _repo.GetAsync(id, Ct);
-        afterSecond!.Status.Should().Be(delete ? UserStatus.Deleted : UserStatus.Disabled);
-        afterSecond.DeletedAt.Should().Be(afterFirst!.DeletedAt);
-        afterSecond.PurgeAfter.Should().Be(afterFirst.PurgeAfter);
-        await _kc.Received(2).SetEnabledAsync("s1", false, Arg.Any<CancellationToken>());
-        await _kc.Received(1).LogoutAsync("s1", Arg.Any<CancellationToken>());
+        // A disabled account may still be deleted.
+        (await _svc.DeleteAsync(disabled, 999, Ct)).Outcome.Should().Be(UserAdminOutcome.Ok);
+        (await _repo.GetStatusAsync(disabled, Ct)).Should().Be(UserStatus.Deleted);
     }
 
     [Fact]
-    public async Task Delete_of_deleted_keeps_purge_date()
+    public async Task Retry_after_partial_failure_completes_revoke()
+    {
+        var n = 0;
+        foreach (var delete in new[] { false, true })
+        {
+            var subject = $"s{++n}";
+            var row = $"delete {delete}";
+            var id = await Seed(subject, $"user{n}");
+            _kc.SetEnabledAsync(subject, false, Arg.Any<CancellationToken>())
+                .Returns(Task.FromException(new KeycloakAdminException("down")), Task.CompletedTask);
+
+            var first = delete ? await _svc.DeleteAsync(id, 999, Ct) : await _svc.DisableAsync(id, 999, Ct);
+            first.Outcome.Should().Be(UserAdminOutcome.BlockedKeycloakNotUpdated, row);
+            var afterFirst = await _repo.GetAsync(id, Ct);
+            _clock.Advance(TimeSpan.FromDays(3));
+
+            var second = delete ? await _svc.DeleteAsync(id, 999, Ct) : await _svc.DisableAsync(id, 999, Ct);
+
+            second.Outcome.Should().Be(UserAdminOutcome.Ok, row);
+            second.Succeeded.Should().BeTrue(row);
+            var afterSecond = await _repo.GetAsync(id, Ct);
+            afterSecond!.Status.Should().Be(delete ? UserStatus.Deleted : UserStatus.Disabled, row);
+            afterSecond.DeletedAt.Should().Be(afterFirst!.DeletedAt, row);
+            afterSecond.PurgeAfter.Should().Be(afterFirst.PurgeAfter, row);
+            await _kc.Received(2).SetEnabledAsync(subject, false, Arg.Any<CancellationToken>());
+            await _kc.Received(1).LogoutAsync(subject, Arg.Any<CancellationToken>());
+        }
+    }
+
+    [Fact]
+    public async Task Delete_sets_a_purge_date_six_months_later_that_stays_and_Restore_clears_it()
     {
         var id = await Seed("s1", "bob");
-        await _svc.DeleteAsync(id, 999, Ct);
-        var first = await _repo.GetAsync(id, Ct);
+
+        var r = await _svc.DeleteAsync(id, 999, Ct);
+
+        r.Outcome.Should().Be(UserAdminOutcome.Ok);
+        (await _status.IsActiveAsync(id, Ct)).Should().BeFalse();
+        var u = await _repo.GetAsync(id, Ct);
+        u!.Status.Should().Be(UserStatus.Deleted);
+        u.DeletedAt.Should().Be(_clock.GetUtcNow());
+        u.PurgeAfter.Should().Be(new DateTimeOffset(2027, 6, 14, 9, 0, 0, TimeSpan.Zero));
+        await _kc.Received(1).LogoutAsync("s1", Arg.Any<CancellationToken>());
+
         _clock.Advance(TimeSpan.FromDays(30));
-
         (await _svc.DeleteAsync(id, 999, Ct)).Outcome.Should().Be(UserAdminOutcome.Ok);
+        var again = await _repo.GetAsync(id, Ct);
+        again!.DeletedAt.Should().Be(u.DeletedAt);
+        again.PurgeAfter.Should().Be(u.PurgeAfter);
 
-        var second = await _repo.GetAsync(id, Ct);
-        second!.DeletedAt.Should().Be(first!.DeletedAt);
-        second.PurgeAfter.Should().Be(first.PurgeAfter);
-    }
-
-    [Fact]
-    public async Task Delete_of_disabled_account_is_allowed()
-    {
-        var id = await Seed("s1", "alice");
-        await _repo.SetStatusAsync(id, UserStatus.Disabled, null, null, Ct);
-
-        (await _svc.DeleteAsync(id, 999, Ct)).Outcome.Should().Be(UserAdminOutcome.Ok);
-        (await _repo.GetStatusAsync(id, Ct)).Should().Be(UserStatus.Deleted);
+        (await _svc.RestoreAsync(id, 999, Ct)).Outcome.Should().Be(UserAdminOutcome.Ok);
+        var restored = await _repo.GetAsync(id, Ct);
+        restored!.Status.Should().Be(UserStatus.Active);
+        restored.DeletedAt.Should().BeNull();
+        restored.PurgeAfter.Should().BeNull();
+        await _kc.Received(1).SetEnabledAsync("s1", true, Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -326,38 +320,6 @@ public sealed class UserAdminServiceTests(PostgresFixture pg) : IAsyncLifetime
         r.Outcome.Should().Be(UserAdminOutcome.Failed);
         r.Message.Should().Be("Account created in Keycloak but not linked locally; it links on first sign-in.");
         await _kc.DidNotReceiveWithAnyArgs().SendUpdatePasswordEmailAsync(default!, Ct);
-    }
-
-    [Fact]
-    public async Task Delete_sets_purge_date_six_months_later()
-    {
-        var id = await Seed("s1", "bob");
-
-        var r = await _svc.DeleteAsync(id, 999, Ct);
-
-        r.Outcome.Should().Be(UserAdminOutcome.Ok);
-        (await _status.IsActiveAsync(id, Ct)).Should().BeFalse();
-        var u = await _repo.GetAsync(id, Ct);
-        u!.Status.Should().Be(UserStatus.Deleted);
-        u.DeletedAt.Should().Be(_clock.GetUtcNow());
-        u.PurgeAfter.Should().Be(new DateTimeOffset(2027, 6, 14, 9, 0, 0, TimeSpan.Zero));
-        await _kc.Received(1).LogoutAsync("s1", Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task Restore_returns_deleted_to_active_and_clears_dates()
-    {
-        var id = await Seed("s1", "bob");
-        await _svc.DeleteAsync(id, 999, Ct);
-
-        var r = await _svc.RestoreAsync(id, 999, Ct);
-
-        r.Outcome.Should().Be(UserAdminOutcome.Ok);
-        var u = await _repo.GetAsync(id, Ct);
-        u!.Status.Should().Be(UserStatus.Active);
-        u.DeletedAt.Should().BeNull();
-        u.PurgeAfter.Should().BeNull();
-        await _kc.Received(1).SetEnabledAsync("s1", true, Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -397,16 +359,7 @@ public sealed class UserAdminServiceTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Row_without_subject_is_refused()
-    {
-        var id = await _repo.CreateAsync("eval", Ct);
-
-        (await _svc.DisableAsync(id, 999, Ct)).Outcome.Should().Be(UserAdminOutcome.Refused);
-        (await _svc.SendPasswordResetAsync(id, 999, Ct)).Outcome.Should().Be(UserAdminOutcome.Refused);
-    }
-
-    [Fact]
-    public async Task Password_reset_and_temporary_password_call_keycloak()
+    public async Task Password_reset_temporary_password_and_the_admin_role_reach_keycloak()
     {
         var id = await Seed("s1", "alice");
 
@@ -415,12 +368,6 @@ public sealed class UserAdminServiceTests(PostgresFixture pg) : IAsyncLifetime
 
         await _kc.Received(1).SendUpdatePasswordEmailAsync("s1", Arg.Any<CancellationToken>());
         await _kc.Received(1).SetTemporaryPasswordAsync("s1", "Tmp-pass-1", Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task SetAdmin_adds_and_removes_the_realm_role()
-    {
-        var id = await Seed("s1", "alice");
 
         (await _svc.SetAdminAsync(id, true, 999, Ct)).Outcome.Should().Be(UserAdminOutcome.Ok);
         (await _svc.SetAdminAsync(id, false, 999, Ct)).Outcome.Should().Be(UserAdminOutcome.Ok);
@@ -452,7 +399,7 @@ public sealed class UserAdminServiceTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Delete_announces_Members_for_each_campaign_the_user_belongs_to()
+    public async Task Delete_and_Restore_announce_Members_for_each_campaign_the_user_belongs_to()
     {
         var (service, live) = ServiceWithLive();
         var (alice, campaigns) = await UserInCampaignsAsync();
@@ -461,18 +408,9 @@ public sealed class UserAdminServiceTests(PostgresFixture pg) : IAsyncLifetime
 
         live.Campaigns.Should().BeEquivalentTo(campaigns.Select(c => (c, CampaignPart.Members, (long?)null)));
         live.Invites.Should().BeEmpty();
-    }
 
-    [Fact]
-    public async Task Restore_announces_Members_for_each_campaign_the_user_belongs_to()
-    {
-        var (service, live) = ServiceWithLive();
-        var (alice, campaigns) = await UserInCampaignsAsync();
-        await service.DeleteAsync(alice, 999, Ct);
         live.Campaigns.Clear();
-
         (await service.RestoreAsync(alice, 999, Ct)).Outcome.Should().Be(UserAdminOutcome.Ok);
-
         live.Campaigns.Should().BeEquivalentTo(campaigns.Select(c => (c, CampaignPart.Members, (long?)null)));
     }
 
@@ -488,20 +426,11 @@ public sealed class UserAdminServiceTests(PostgresFixture pg) : IAsyncLifetime
         (await service.EnableAsync(alice, 999, Ct)).Outcome.Should().Be(UserAdminOutcome.Ok);
         _status.Inactive.Add(777);
         (await service.DeleteAsync(alice, 777, Ct)).Outcome.Should().Be(UserAdminOutcome.Refused, "the acting admin is inactive");
+        var carol = await Seed("s3", "carol");
+        (await service.DeleteAsync(carol, 999, Ct)).Outcome.Should().Be(UserAdminOutcome.Ok, "in no campaign");
 
         live.Campaigns.Should().BeEmpty();
         live.Invites.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Deleting_a_user_who_is_in_no_campaign_announces_nothing()
-    {
-        var (service, live) = ServiceWithLive();
-        var carol = await Seed("s3", "carol");
-
-        (await service.DeleteAsync(carol, 999, Ct)).Outcome.Should().Be(UserAdminOutcome.Ok);
-
-        live.Campaigns.Should().BeEmpty();
     }
 
     [Fact]

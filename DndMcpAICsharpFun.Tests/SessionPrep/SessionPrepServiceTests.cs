@@ -71,14 +71,8 @@ public sealed class SessionPrepServiceTests(PostgresFixture pg) : IAsyncLifetime
         // lore question derived from the theme
         await rag.Received().SearchAsync(
             Arg.Is<RetrievalQuery>(q => q.QueryText.Contains("Sharn intrigue")), Arg.Any<CancellationToken>());
-    }
-
-    [Fact] // the setting books are the 2014 ones: an edition filter would leave a 2024 campaign with no hooks
-    public async Task Lore_hooks_are_not_filtered_by_edition()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var (svc, rag) = Build();
-        var campaignId = await SeedCampaignWithHeroLevelAsync(userId: 1, level: 5);
+        // the setting books are the 2014 ones: an edition filter would leave a 2024 campaign with no hooks
+        rag.ClearReceivedCalls();
 
         await svc.PrepForUserAsync(
             1, campaignId, "Sharn intrigue", Difficulty.Hard, "Spy", DndVersion.Edition2024, CancellationToken.None);

@@ -58,7 +58,14 @@ public sealed class OllamaModelsTests
     }
 
     [Fact]
-    public async Task Unloading_repeats_until_none_is_loaded()
+    public async Task Unloading_asks_until_no_model_is_loaded_and_stops_when_cancelled()
+    {
+        await Unloading_repeats_until_none_is_loaded();
+        await With_nothing_loaded_it_asks_once_and_is_done();
+        await It_waits_half_a_second_before_asking_again_and_stops_when_cancelled();
+    }
+
+    private static async Task Unloading_repeats_until_none_is_loaded()
     {
         var ollama = new FakeOllama(["qwen3:8b", "mxbai-embed-large"], ["qwen3:8b"], []);
         var clock = new FakeTimeProvider();
@@ -69,8 +76,7 @@ public sealed class OllamaModelsTests
         ollama.ClientNames.Should().OnlyContain(n => n == OllamaModels.ClientName);
     }
 
-    [Fact]
-    public async Task With_nothing_loaded_it_asks_once_and_is_done()
+    private static async Task With_nothing_loaded_it_asks_once_and_is_done()
     {
         var ollama = new FakeOllama([[]]);
 
@@ -79,8 +85,7 @@ public sealed class OllamaModelsTests
         ollama.Requests.Should().Equal("ps");
     }
 
-    [Fact]
-    public async Task It_waits_half_a_second_before_asking_again_and_stops_when_cancelled()
+    private static async Task It_waits_half_a_second_before_asking_again_and_stops_when_cancelled()
     {
         var ollama = new FakeOllama(["qwen3:8b"]);
         var clock = new FakeTimeProvider();

@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Domain.Entities.Fields;
@@ -163,52 +164,42 @@ public class CanonicalTextRendererTests
         text.Should().NotContain("HP 0").And.NotContain("AC ?");
     }
 
+    // A renderer that throws gets its entity skipped out of dnd_entities: whatever the shape, the text
+    // must come back and carry the name.
     [Fact]
-    public void Monster_renderer_handles_real_sacred_statue_sparse_fields_Mtf()
+    public void Renderers_never_throw_on_sparse_or_wrong_kind_fields()
     {
-        var fields = Parse("""
-            { "size": ["L"], "type": { "type": "object", "tags": ["construct"] }, "cr": "1/8",
-              "keywords": ["Construct"], "traitTags": ["False Appearance"], "senseTags": ["D"],
-              "languageTags": ["LF"], "_fivetoolsFilledFields": ["languageTags", "senseTags", "traitTags"] }
-            """);
-        var text = new EntityCanonicalTextDispatcher().Render(BuildEnvelope(EntityType.Monster, "Sacred Statue", fields));
-        text.Should().Contain("Sacred Statue");
-    }
-
-    [Fact]
-    public void Monster_renderer_never_throws_when_fields_are_completely_sparse()
-    {
-        var fields = Parse("{}");
-        var text = new EntityCanonicalTextDispatcher().Render(BuildEnvelope(EntityType.Monster, "Blank Golem", fields));
-        text.Should().Contain("Blank Golem");
-    }
-
-    [Fact]
-    public void Monster_renderer_never_throws_when_nested_type_subproperty_is_wrong_kind()
-    {
-        // 5etools monster.type is usually {"type": "<string>", "tags": [...]} (or a plain string),
-        // but malformed/LLM-extracted canonical JSON can carry a wrong-kind nested "type" value.
-        var fields = Parse("""{ "size": ["L"], "type": { "type": 42, "tags": [] }, "cr": "1/8" }""");
-        var text = new EntityCanonicalTextDispatcher().Render(BuildEnvelope(EntityType.Monster, "Odd Statue", fields));
-        text.Should().Contain("Odd Statue");
-    }
-
-    [Fact]
-    public void Monster_renderer_never_throws_when_nested_cr_subproperty_is_wrong_kind()
-    {
-        // Nested cr shape {"cr": "1/2", "lair": "1"} is normal; a numeric nested "cr" is not.
-        var fields = Parse("""{ "size": ["L"], "type": "construct", "cr": { "cr": 0.125 } }""");
-        var text = new EntityCanonicalTextDispatcher().Render(BuildEnvelope(EntityType.Monster, "Fractional Statue", fields));
-        text.Should().Contain("Fractional Statue");
-    }
-
-    [Fact]
-    public void Monster_renderer_never_throws_when_nested_ac_subproperty_is_wrong_kind()
-    {
-        // ac[0] = {"ac": <int>, "from": [...]} is normal; a string "ac" sub-value is not.
-        var fields = Parse("""{ "size": ["L"], "cr": "1/8", "ac": [ { "ac": "15 (natural armor)" } ] }""");
-        var text = new EntityCanonicalTextDispatcher().Render(BuildEnvelope(EntityType.Monster, "Typo Statue", fields));
-        text.Should().Contain("Typo Statue");
+        using var _ = new AssertionScope();
+        foreach (var (type, name, json) in new (EntityType, string, string)[]
+        {
+            // The real sparse corpus record (mtf.monster.sacred-statue).
+            (EntityType.Monster, "Sacred Statue", """
+                { "size": ["L"], "type": { "type": "object", "tags": ["construct"] }, "cr": "1/8",
+                  "keywords": ["Construct"], "traitTags": ["False Appearance"], "senseTags": ["D"],
+                  "languageTags": ["LF"], "_fivetoolsFilledFields": ["languageTags", "senseTags", "traitTags"] }
+                """),
+            (EntityType.Monster, "Blank Golem", "{}"),
+            // 5etools monster.type is usually {"type": "<string>", "tags": [...]} or a plain string.
+            (EntityType.Monster, "Odd Statue", """{ "size": ["L"], "type": { "type": 42, "tags": [] }, "cr": "1/8" }"""),
+            // Nested cr shape {"cr": "1/2", "lair": "1"} is normal; a numeric nested "cr" is not.
+            (EntityType.Monster, "Fractional Statue", """{ "size": ["L"], "type": "construct", "cr": { "cr": 0.125 } }"""),
+            // ac[0] = {"ac": <int>, "from": [...]} is normal; a string "ac" sub-value is not.
+            (EntityType.Monster, "Typo Statue", """{ "size": ["L"], "cr": "1/8", "ac": [ { "ac": "15 (natural armor)" } ] }"""),
+            (EntityType.Object, "Typo Object", """{ "ac": [ { "ac": "15 (natural armor)" } ] }"""),
+            (EntityType.Class, "Null Prof Class", """{ "hd": { "number": 1, "faces": 8 }, "proficiency": ["str", null] }"""),
+            (EntityType.Class, "Odd Level Class", """
+                { "hd": { "number": 1, "faces": 8 },
+                  "classFeatures": [ { "classFeature": "Weird Feature|Test||1.5", "level": 1.5 } ] }
+                """),
+            // The typed fields cannot even be deserialised: the render degrades instead.
+            (EntityType.Monster, "Wordy Statue", """{ "size": ["L"], "type": "construct", "cr": "1/8", "hp": { "average": "many" } }"""),
+            (EntityType.Class, "Wordy Class", """{ "hd": { "number": "one", "faces": 8 } }"""),
+        })
+        {
+            var text = new EntityCanonicalTextDispatcher().Render(BuildEnvelope(type, name, Parse(json)));
+            text.Should().Contain(name, "{0}", name);
+            if (name == "Null Prof Class") text.Should().Contain("STR", "{0}", name);
+        }
     }
 
     private static string RenderMonster(string json) =>
@@ -310,59 +301,4 @@ public class CanonicalTextRendererTests
         text.Should().Contain("CR 5").And.Contain("Coven: Three hags share a pool. Pool. It has 10 points.");
     }
 
-    [Fact]
-    public void Object_renderer_never_throws_when_nested_ac_subproperty_is_wrong_kind()
-    {
-        var fields = Parse("""{ "ac": [ { "ac": "15 (natural armor)" } ] }""");
-        var text = new EntityCanonicalTextDispatcher().Render(BuildEnvelope(EntityType.Object, "Typo Object", fields));
-        text.Should().Contain("Typo Object");
-    }
-
-    [Fact]
-    public void Class_renderer_never_throws_when_proficiency_array_contains_null()
-    {
-        var fields = Parse("""{ "hd": { "number": 1, "faces": 8 }, "proficiency": ["str", null] }""");
-        var text = new EntityCanonicalTextDispatcher().Render(BuildEnvelope(EntityType.Class, "Null Prof Class", fields));
-        text.Should().Contain("Null Prof Class").And.Contain("STR");
-    }
-
-    [Fact]
-    public void Class_renderer_never_throws_when_classFeature_level_is_non_integral()
-    {
-        var fields = Parse("""
-            { "hd": { "number": 1, "faces": 8 },
-              "classFeatures": [ { "classFeature": "Weird Feature|Test||1.5", "level": 1.5 } ] }
-            """);
-        var text = new EntityCanonicalTextDispatcher().Render(BuildEnvelope(EntityType.Class, "Odd Level Class", fields));
-        text.Should().Contain("Odd Level Class");
-    }
-
-
-    // COR-render-nodrop: whole-branch follow-up. DeserialiseFields<TFields> calls
-    // envelope.Fields.Deserialize<TFields>(JsonOptions) UNGUARDED — a type-boundary mismatch
-    // (e.g. JSON null or a wrong-kind value bound to a non-nullable value-type property) throws
-    // JsonException *before* the (now-hardened) renderer body ever runs. That throw propagates
-    // out of Render() and is caught by EntityIngestionOrchestrator's per-entity try/catch, which
-    // SKIPS the entity — silently dropping it from dnd_entities. Render() must degrade to a
-    // non-empty, name-bearing canonicalText instead of throwing, for ANY failure mode.
-
-    [Fact]
-    public void Monster_renderer_degrades_instead_of_throwing_when_hp_average_is_wrong_kind()
-    {
-        // Same type-boundary failure, different wrong-kind value: a JSON string bound to the
-        // non-nullable int Average property.
-        var fields = Parse("""{ "size": ["L"], "type": "construct", "cr": "1/8", "hp": { "average": "many" } }""");
-        var text = new EntityCanonicalTextDispatcher().Render(BuildEnvelope(EntityType.Monster, "Wordy Statue", fields));
-        text.Should().NotBeNullOrWhiteSpace().And.Contain("Wordy Statue");
-    }
-
-    [Fact]
-    public void Class_renderer_degrades_instead_of_throwing_when_hitdice_number_is_wrong_kind()
-    {
-        // HitDice.Number is a non-nullable int — same DeserialiseFields<ClassFields>
-        // type-boundary throw for the Class-typed renderer path.
-        var fields = Parse("""{ "hd": { "number": "one", "faces": 8 } }""");
-        var text = new EntityCanonicalTextDispatcher().Render(BuildEnvelope(EntityType.Class, "Wordy Class", fields));
-        text.Should().NotBeNullOrWhiteSpace().And.Contain("Wordy Class");
-    }
 }

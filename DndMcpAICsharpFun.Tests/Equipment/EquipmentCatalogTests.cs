@@ -23,7 +23,17 @@ public sealed class EquipmentCatalogTests
     }
 
     [Fact]
-    public void Code_IsNamedThroughTheTable_AndSourceSuffixIsStripped()
+    public void Build_names_the_category_and_rarity_and_drops_what_is_no_equipment()
+    {
+        Code_IsNamedThroughTheTable_AndSourceSuffixIsStripped();
+        PlainWords_MapToWeaponArmorOrTitleCaseBeforeParenthesis();
+        NoType_IsWondrousWhenFlagged_OtherwiseSkipped();
+        MissingOrNoneRarity_IsMundane();
+        SystemReferenceDocument_IsExcluded();
+        SameNameAndCategory_IsDedupedIgnoringCase_ButSameNameInAnotherCategoryStays();
+    }
+
+    private static void Code_IsNamedThroughTheTable_AndSourceSuffixIsStripped()
     {
         var items = EquipmentCatalog.Build(
             [Item("Club", EntityType.Weapon, """{"type":"M","weaponCategory":"simple"}"""),
@@ -33,8 +43,7 @@ public sealed class EquipmentCatalogTests
         items.Should().ContainSingle(i => i.Name == "Gold Statue" && i.Category == "Treasure (Art Object)");
     }
 
-    [Fact]
-    public void PlainWords_MapToWeaponArmorOrTitleCaseBeforeParenthesis()
+    private static void PlainWords_MapToWeaponArmorOrTitleCaseBeforeParenthesis()
     {
         var items = EquipmentCatalog.Build(
             [Item("Flame Tongue", EntityType.MagicItem, """{"type":"weapon (Greataxe)","rarity":"rare"}"""),
@@ -48,8 +57,7 @@ public sealed class EquipmentCatalogTests
         items.Single(i => i.Name == "Bag of Holding").Category.Should().Be("Wondrous Item");
     }
 
-    [Fact]
-    public void NoType_IsWondrousWhenFlagged_OtherwiseSkipped()
+    private static void NoType_IsWondrousWhenFlagged_OtherwiseSkipped()
     {
         var items = EquipmentCatalog.Build(
             [Item("Cloak", EntityType.MagicItem, """{"wondrous":true,"rarity":"rare"}"""),
@@ -58,8 +66,7 @@ public sealed class EquipmentCatalogTests
         items.Should().ContainSingle().Which.Should().Match<CatalogItem>(i => i.Name == "Cloak" && i.Category == "Wondrous Item");
     }
 
-    [Fact]
-    public void MissingOrNoneRarity_IsMundane()
+    private static void MissingOrNoneRarity_IsMundane()
     {
         var items = EquipmentCatalog.Build(
             [Item("Rope", EntityType.Item, """{"type":"G"}"""), Item("Torch", EntityType.Item, """{"type":"G","rarity":"none"}""")], Codes);
@@ -67,8 +74,7 @@ public sealed class EquipmentCatalogTests
         items.Should().OnlyContain(i => i.Rarity == "Mundane");
     }
 
-    [Fact]
-    public void SystemReferenceDocument_IsExcluded()
+    private static void SystemReferenceDocument_IsExcluded()
     {
         var items = EquipmentCatalog.Build(
             [Item("Rule", EntityType.Item, """{"type":"G"}""", "System Reference Document", "system-reference-document.item.rule"),
@@ -77,8 +83,7 @@ public sealed class EquipmentCatalogTests
         items.Should().ContainSingle().Which.Name.Should().Be("Rope");
     }
 
-    [Fact]
-    public void SameNameAndCategory_IsDedupedIgnoringCase_ButSameNameInAnotherCategoryStays()
+    private static void SameNameAndCategory_IsDedupedIgnoringCase_ButSameNameInAnotherCategoryStays()
     {
         var items = EquipmentCatalog.Build(
             [Item("Dagger", EntityType.Weapon, """{"type":"M"}"""),

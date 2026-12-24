@@ -30,7 +30,35 @@ public sealed class ViewingPrincipalTests(PostgresFixture pg) : IAsyncLifetime
     private static User Target(long id = 5) => new(id, "bob") { KeycloakSubject = "sub-bob" };
 
     [Fact]
-    public void Create_carries_the_target_and_no_roles()
+    public void A_viewing_principal_carries_the_target_no_roles_and_reads_back()
+    {
+        Create_carries_the_target_and_no_roles();
+        Create_refuses_a_target_without_a_keycloak_subject();
+        Read_round_trips();
+        Read_is_null_for_a_normal_principal();
+    }
+
+    [Fact]
+    public async Task A_view_is_ok_only_while_its_time_record_admin_and_target_hold()
+    {
+        foreach (var part in new Func<Task>[]
+        {
+            Check_ok_for_a_disabled_target,
+            Check_admin_inactive,
+            Check_target_deleted,
+            Check_ended_when_the_record_was_ended,
+            IsOpen_false_for_a_mismatched_admin_or_target,
+            // advances the clock, so it runs last
+            Check_time_limit_after_30_minutes,
+        })
+        {
+            _status.Inactive.Clear();
+            await pg.ResetAsync();
+            await part();
+        }
+    }
+
+    private void Create_carries_the_target_and_no_roles()
     {
         var principal = ViewingPrincipal.Create(Target(), adminId: 1, viewId: 7, Start + ViewAsLimits.Limit);
 
@@ -45,16 +73,14 @@ public sealed class ViewingPrincipalTests(PostgresFixture pg) : IAsyncLifetime
         principal.FindFirstValue(ViewingPrincipal.ViewUntil).Should().Be("2026-12-19T10:30:00.0000000+00:00");
     }
 
-    [Fact]
-    public void Create_refuses_a_target_without_a_keycloak_subject()
+    private void Create_refuses_a_target_without_a_keycloak_subject()
     {
         var act = () => ViewingPrincipal.Create(new User(5, "eval"), 1, 7, Start);
 
         act.Should().Throw<ArgumentException>();
     }
 
-    [Fact]
-    public void Read_round_trips()
+    private void Read_round_trips()
     {
         var until = Start + ViewAsLimits.Limit;
         var principal = ViewingPrincipal.Create(Target(), 1, 7, until);
@@ -62,8 +88,7 @@ public sealed class ViewingPrincipalTests(PostgresFixture pg) : IAsyncLifetime
         ViewingPrincipal.Read(principal).Should().Be(new ViewInfo(1, 7, until));
     }
 
-    [Fact]
-    public void Read_is_null_for_a_normal_principal() =>
+    private void Read_is_null_for_a_normal_principal() =>
         ViewingPrincipal.Read(new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, "5")], "x")))
             .Should().BeNull();
 
@@ -85,8 +110,7 @@ public sealed class ViewingPrincipalTests(PostgresFixture pg) : IAsyncLifetime
     private Task<ViewCheck> CheckAsync(ViewInfo view, long target) =>
         ViewingPrincipal.CheckAsync(view, target, _users, _status, _views, _clock.GetUtcNow(), Ct);
 
-    [Fact]
-    public async Task Check_ok_for_a_disabled_target()
+    private async Task Check_ok_for_a_disabled_target()
     {
         var (view, _, id) = await OpenViewAsync();
         await _users.SetStatusAsync(id, UserStatus.Disabled, null, null, Ct);
@@ -95,8 +119,7 @@ public sealed class ViewingPrincipalTests(PostgresFixture pg) : IAsyncLifetime
         (await CheckAsync(view, id)).Should().Be(ViewCheck.Ok);
     }
 
-    [Fact]
-    public async Task Check_time_limit_after_30_minutes()
+    private async Task Check_time_limit_after_30_minutes()
     {
         var (view, _, id) = await OpenViewAsync();
 
@@ -107,8 +130,7 @@ public sealed class ViewingPrincipalTests(PostgresFixture pg) : IAsyncLifetime
         (await CheckAsync(view, id)).Should().Be(ViewCheck.TimeLimit);
     }
 
-    [Fact]
-    public async Task Check_admin_inactive()
+    private async Task Check_admin_inactive()
     {
         var (view, admin, id) = await OpenViewAsync();
         _status.Inactive.Add(admin);
@@ -116,8 +138,7 @@ public sealed class ViewingPrincipalTests(PostgresFixture pg) : IAsyncLifetime
         (await CheckAsync(view, id)).Should().Be(ViewCheck.AdminInactive);
     }
 
-    [Fact]
-    public async Task Check_target_deleted()
+    private async Task Check_target_deleted()
     {
         var (view, _, id) = await OpenViewAsync();
         await _users.SetStatusAsync(id, UserStatus.Deleted, null, null, Ct);
@@ -125,8 +146,7 @@ public sealed class ViewingPrincipalTests(PostgresFixture pg) : IAsyncLifetime
         (await CheckAsync(view, id)).Should().Be(ViewCheck.TargetDeleted);
     }
 
-    [Fact]
-    public async Task Check_ended_when_the_record_was_ended()
+    private async Task Check_ended_when_the_record_was_ended()
     {
         var (view, _, id) = await OpenViewAsync();
         await _views.EndAsync(view.ViewId, ViewEndReason.Exit, Ct);
@@ -134,8 +154,7 @@ public sealed class ViewingPrincipalTests(PostgresFixture pg) : IAsyncLifetime
         (await CheckAsync(view, id)).Should().Be(ViewCheck.Ended);
     }
 
-    [Fact]
-    public async Task IsOpen_false_for_a_mismatched_admin_or_target()
+    private async Task IsOpen_false_for_a_mismatched_admin_or_target()
     {
         var (view, admin, target) = await OpenViewAsync();
 

@@ -61,7 +61,13 @@ public sealed class QdrantSearchClientAdapterTests
     }
 
     [Fact]
-    public async Task SearchAsync_sends_default_vector_query_with_filter_limit_threshold_and_rescore()
+    public async Task A_search_sends_exactly_the_filter_limit_threshold_and_rescoring_it_was_given()
+    {
+        await SearchAsync_sends_default_vector_query_with_filter_limit_threshold_and_rescore();
+        await SearchAsync_without_threshold_or_rescore_omits_them();
+    }
+
+    private static async Task SearchAsync_sends_default_vector_query_with_filter_limit_threshold_and_rescore()
     {
         var (adapter, handler) = Create(new QdrantQuantizationOptions { Enabled = true, Rescore = true, Oversampling = 2.5 });
         var filter = new Filter();
@@ -84,8 +90,7 @@ public sealed class QdrantSearchClientAdapterTests
         req.WithVectors.Enable.Should().BeFalse();
     }
 
-    [Fact]
-    public async Task SearchAsync_without_threshold_or_rescore_omits_them()
+    private static async Task SearchAsync_without_threshold_or_rescore_omits_them()
     {
         var (adapter, handler) = Create(new QdrantQuantizationOptions { Enabled = false });
 

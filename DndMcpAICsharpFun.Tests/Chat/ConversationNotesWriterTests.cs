@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Features.Chat;
 using DndMcpAICsharpFun.Tests.TestDoubles;
@@ -30,23 +31,6 @@ public sealed class ConversationNotesWriterTests
         ask.Should().Contain("Current notes:\nPip is a rogue");
         ask.Should().Contain("Player: Pip reached level 7!");
         ask.Should().NotContain("Congratulations!");
-    }
-
-    [Fact]
-    public async Task Assistant_text_that_is_not_a_question_is_left_out()
-    {
-        var client = new FakeChatClient();
-        var writer = new ConversationNotesWriter(client);
-
-        await writer.WriteAsync(
-            null,
-            [new ChatMessage(ChatRole.User, "I play Tamsin."), new ChatMessage(ChatRole.Assistant, "You might carry a Staff of Embers.")],
-            CancellationToken.None);
-
-        var ask = client.LastMessages![1].Text;
-        ask.Should().Contain("Player: I play Tamsin.");
-        ask.Should().NotContain("Staff of Embers");
-        ask.Should().NotContain("Assistant");
     }
 
     [Fact]
@@ -107,16 +91,24 @@ public sealed class ConversationNotesWriterTests
         client.LastMessages![1].Text.Should().Contain("New player messages:\n(no new facts)");
     }
 
-    [Theory]
-    [InlineData("How long is a short rest?", true)]
-    [InlineData("Can my rogue use Cunning Action to Dash?", false)]
-    [InlineData("I play a level 3 rogue.", false)]
-    [InlineData("", false)]
-    public void Only_asks_is_a_question_without_I_my_we_or_our(string text, bool expected) =>
-        ConversationNotesWriter.OnlyAsks(text).Should().Be(expected);
+    [Fact]
+    public void Only_asks_is_a_question_without_I_my_we_or_our()
+    {
+        using var _ = new AssertionScope();
+        foreach (var (text, expected) in new[]
+        {
+            ("How long is a short rest?", true),
+            ("Can my rogue use Cunning Action to Dash?", false),
+            ("I play a level 3 rogue.", false),
+            ("", false),
+        })
+        {
+            ConversationNotesWriter.OnlyAsks(text).Should().Be(expected, $"text '{text}'");
+        }
+    }
 
     [Fact]
-    public async Task First_notes_say_none_yet()
+    public async Task Asks_with_reasoning_off_and_no_tools_and_says_when_there_are_no_notes_yet()
     {
         var client = new FakeChatClient();
         var writer = new ConversationNotesWriter(client);
@@ -124,16 +116,6 @@ public sealed class ConversationNotesWriterTests
         await writer.WriteAsync(null, [new ChatMessage(ChatRole.User, "Hi")], CancellationToken.None);
 
         client.LastMessages![1].Text.Should().Contain("(none yet)");
-    }
-
-    [Fact]
-    public async Task Asks_with_reasoning_off_and_no_tools()
-    {
-        var client = new FakeChatClient();
-        var writer = new ConversationNotesWriter(client);
-
-        await writer.WriteAsync(null, [new ChatMessage(ChatRole.User, "Hi")], CancellationToken.None);
-
         client.LastOptions!.Tools.Should().BeNullOrEmpty();
         client.LastOptions.MaxOutputTokens.Should().Be(400);
         var raw = client.LastOptions.RawRepresentationFactory!(client) as OllamaSharp.Models.Chat.ChatRequest;

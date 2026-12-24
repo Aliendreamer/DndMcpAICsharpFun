@@ -123,20 +123,22 @@ public sealed class HeroCopyTests(PostgresFixture pg) : IAsyncLifetime
         (await _heroes.CopyToCampaignAsync(newest, target, "Mira", PlayerId)).Refusal.Should().Be(HeroCopyRefusal.None);
     }
 
-    [Theory]
-    [InlineData(OwnerId)] // the DM of the hero's campaign
-    [InlineData(StrangerId)]
-    public async Task Someone_elses_hero_is_not_found(long user)
+    [Fact]
+    public async Task Someone_elses_hero_is_not_found()
     {
         var (_, _, _, newest) = await WoundedAsync();
-        var own = await CampaignAsync(user);
-        using (pg.Session.RunAsUser(user))
-        {
-            (await _heroes.CopyToCampaignAsync(newest, own, "Mira", user))
-                .Should().Be(new HeroCopyResult(null, HeroCopyRefusal.NotFound));
-        }
 
-        (await HeroCountAsync(own)).Should().Be(0);
+        // The DM of the hero's campaign, and a stranger.
+        foreach (var user in new[] { OwnerId, StrangerId })
+        {
+            var own = await CampaignAsync(user);
+
+            using (pg.Session.RunAsUser(user))
+                (await _heroes.CopyToCampaignAsync(newest, own, "Mira", user))
+                    .Should().Be(new HeroCopyResult(null, HeroCopyRefusal.NotFound), $"the hero is not user {user}'s");
+
+            (await HeroCountAsync(own)).Should().Be(0);
+        }
     }
 
     [Fact]

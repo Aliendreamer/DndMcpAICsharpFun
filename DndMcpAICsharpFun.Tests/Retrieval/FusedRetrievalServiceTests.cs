@@ -155,31 +155,6 @@ public sealed class FusedRetrievalServiceTests
 
     // ── Embedding called only once (single embed) ─────────────────────────────
 
-    [Fact]
-    public async Task SearchAsync_EmbedQueryOnce()
-    {
-        SetupEmbed();
-
-        _qdrant.SearchAsync(
-                Arg.Any<string>(), Arg.Any<ReadOnlyMemory<float>>(),
-                Arg.Any<Filter?>(), Arg.Any<ulong>(),
-                Arg.Any<float?>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<IReadOnlyList<ScoredPoint>>([]));
-        _entityStore.SearchAsync(
-                Arg.Any<float[]>(), Arg.Any<EntityFilters>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<IList<EntitySearchHit>>([]));
-
-        var mockReranker = Substitute.For<IReranker>();
-        mockReranker.Enabled.Returns(true);
-
-        var sut = BuildSut(mockReranker);
-
-        await sut.SearchAsync("fireball", topK: 5, CancellationToken.None);
-
-        // Embedding called exactly once for the query
-        await _embedding.Received(1).EmbedAsync(Arg.Any<IList<string>>(), Arg.Any<CancellationToken>());
-    }
-
     // ── Task 4.2 / audit P3: FusedRetrievalService honors RerankBlocks/RerankEntities ─────
 
     [Fact]

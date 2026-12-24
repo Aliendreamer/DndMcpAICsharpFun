@@ -12,15 +12,6 @@ public sealed class RestLogTextTests
         CampaignLogTexts.Read(new CampaignLogEntry { Kind = CampaignLogKind.Rest, PayloadJson = payload });
 
     [Fact]
-    public void A_rest_entry_names_the_heroes_and_what_each_got_back()
-    {
-        var payload = RestLog.Write(new RestLogPayload(RestKind.Short,
-            [new(1, "Alda", new RestLine(9, 0, 2, 0, 0, 0)), new(2, "Bren", null)]));
-
-        Read(payload)!.Should().Be(new LogText("Short rest", "Alda +9 HP, 2 warlock slots · Bren"));
-    }
-
-    [Fact]
     public void Feature_uses_are_counted_and_an_entry_from_before_them_still_reads()
     {
         var payload = RestLog.Write(new RestLogPayload(RestKind.Long,
@@ -33,8 +24,10 @@ public sealed class RestLogTextTests
              """)!.Line.Should().Be("Short rest · Alda +9 HP");
     }
 
-    [Theory]
-    [InlineData("""{"Kind":"Short","Heroes":[null]}""")]
-    [InlineData("{broken")]
-    public void A_broken_rest_entry_is_left_out(string payload) => Read(payload).Should().BeNull();
+    [Fact]
+    public void A_broken_rest_entry_is_left_out()
+    {
+        Read("""{"Kind":"Short","Heroes":[null]}""").Should().BeNull();
+        Read("{broken").Should().BeNull();
+    }
 }

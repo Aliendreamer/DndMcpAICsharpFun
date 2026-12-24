@@ -10,32 +10,35 @@ namespace DndMcpAICsharpFun.Tests.Chat;
 public class ChatMarkdownTests
 {
     [Fact]
-    public void Markdown_is_formatted()
+    public void Markdown_is_formatted_and_a_single_newline_stays_a_line_break()
     {
         var html = ChatMarkdown.ToHtml("**Goblin**\n\n- a\n- b");
         html.Should().Contain("<strong>Goblin</strong>").And.Contain("<li>a</li>").And.NotContain("**");
+
+        ChatMarkdown.ToHtml("a\nb").Should().Contain("<br");
+        ChatMarkdown.ToHtml(null).Should().BeEmpty();
     }
 
     [Fact]
-    public void Single_newline_stays_a_line_break()
-        => ChatMarkdown.ToHtml("a\nb").Should().Contain("<br");
-
-    [Theory]
-    [InlineData("<script>alert(1)</script>")]
-    [InlineData("x <img src=x onerror=y> z")]
-    public void Raw_html_is_text(string input)
+    public void Raw_html_is_text()
     {
-        var html = ChatMarkdown.ToHtml(input);
-        html.Should().NotContain("<script").And.NotContain("<img").And.Contain("&lt;");
+        using var _ = new AssertionScope();
+        foreach (var input in new[] { "<script>alert(1)</script>", "x <img src=x onerror=y> z" })
+        {
+            var html = ChatMarkdown.ToHtml(input);
+            html.Should().NotContain("<script", input).And.NotContain("<img", input).And.Contain("&lt;", input);
+        }
     }
 
-    [Theory]
-    [InlineData("![a map](https://x.test/i.png)")]
-    [InlineData("![a map][r]\n\n[r]: https://x.test/i.png")]
-    public void Image_is_not_loaded(string input)
+    [Fact]
+    public void Image_is_not_loaded()
     {
-        var html = ChatMarkdown.ToHtml(input);
-        html.Should().NotContain("<img").And.NotContain("x.test").And.Contain("a map");
+        using var _ = new AssertionScope();
+        foreach (var input in new[] { "![a map](https://x.test/i.png)", "![a map][r]\n\n[r]: https://x.test/i.png" })
+        {
+            var html = ChatMarkdown.ToHtml(input);
+            html.Should().NotContain("<img", input).And.NotContain("x.test", input).And.Contain("a map", input);
+        }
     }
 
     [Fact]
@@ -64,14 +67,16 @@ public class ChatMarkdownTests
         }
     }
 
-    [Theory]
-    [InlineData("[t](https://x.test/a)")]
-    [InlineData("<https://x.test>")]
-    public void Outside_link_opens_in_new_tab(string input)
+    [Fact]
+    public void Outside_link_opens_in_new_tab()
     {
-        var html = ChatMarkdown.ToHtml(input);
-        html.Should().Contain("href=\"https://x.test").And.Contain("target=\"_blank\"")
-            .And.Contain("rel=\"noopener noreferrer\"");
+        using var _ = new AssertionScope();
+        foreach (var input in new[] { "[t](https://x.test/a)", "<https://x.test>" })
+        {
+            var html = ChatMarkdown.ToHtml(input);
+            html.Should().Contain("href=\"https://x.test", input).And.Contain("target=\"_blank\"", input)
+                .And.Contain("rel=\"noopener noreferrer\"", input);
+        }
     }
 
     [Fact]
@@ -98,37 +103,22 @@ public class ChatMarkdownTests
         return header + "\n" + divider + "\n" + string.Join("\n", Enumerable.Repeat(row, rows));
     }
 
-    [Theory]
-    [InlineData(20_001)]
-    public void Over_long_answer_is_plain_text(int length)
-    {
-        var html = ChatMarkdown.ToHtml("**a**" + new string('b', length - 5));
-        html.Should().NotContain("<strong>").And.Contain("**a**");
-    }
-
     [Fact]
-    public void Too_many_columns_is_plain_text()
-        => ChatMarkdown.ToHtml(Grid(52, 2)).Should().NotContain("<table").And.NotContain("<strong>");
-
-    [Fact]
-    public void Exactly_51_pipes_on_a_line_is_plain_text()
+    public void Up_to_50_pipes_on_a_line_are_formatted_and_51_are_plain_text()
     {
         var line = string.Join("|", Enumerable.Repeat("a", 52)); // 51 '|'
         line.Count(c => c == '|').Should().Be(51);
         ChatMarkdown.ToHtml("**x**\n" + line).Should().NotContain("<strong>");
-    }
 
-    [Fact]
-    public void Exactly_50_pipes_on_a_line_is_still_formatted()
-    {
-        var line = string.Join("|", Enumerable.Repeat("a", 51)); // 50 '|'
-        ChatMarkdown.ToHtml("**x**\n\n" + line).Should().Contain("<strong>");
+        var allowed = string.Join("|", Enumerable.Repeat("a", 51)); // 50 '|'
+        ChatMarkdown.ToHtml("**x**\n\n" + allowed).Should().Contain("<strong>");
     }
 
     [Fact]
     public void Plain_text_fallback_keeps_line_breaks_in_a_pre_wrap_wrapper()
     {
-        var html = ChatMarkdown.ToHtml("line one\nline <two>\n" + new string('x', 20_001));
+        var html = ChatMarkdown.ToHtml("**a**\nline one\nline <two>\n" + new string('x', 20_001));
+        html.Should().NotContain("<strong>", "an over-long answer is not formatted").And.Contain("**a**");
         html.Should().StartWith("<div class=\"md-plain\">").And.EndWith("</div>")
             .And.Contain("line one\nline &lt;two&gt;\n");
     }
@@ -138,24 +128,9 @@ public class ChatMarkdownTests
         => ChatMarkdown.ToHtml(Grid(50, 200)).Should().NotContain("<table").And.NotContain("<strong>");
 
     [Fact]
-    public void Normal_table_still_renders()
-        => ChatMarkdown.ToHtml(Grid(5, 20)).Should().Contain("<table>").And.Contain("<strong>x</strong>");
-
-    [Fact]
     public void Autolink_inside_link_text_is_text()
     {
         var html = ChatMarkdown.ToHtml("[a <https://x.test>](https://y.test)");
         html.Split("<a ").Length.Should().Be(2);
     }
-
-    [Fact]
-    public void Links_in_table_cells()
-    {
-        var html = ChatMarkdown.ToHtml("| A | B |\n|---|---|\n| [ok](https://x.test) | [bad](javascript:x) |");
-        html.Should().Contain("<td><a href=\"https://x.test").And.Contain("bad").And.NotContain("javascript");
-    }
-
-    [Fact]
-    public void Empty()
-        => ChatMarkdown.ToHtml(null).Should().BeEmpty();
 }

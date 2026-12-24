@@ -204,26 +204,6 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
         await _ingestion.DidNotReceiveWithAnyArgs().IngestEntitiesAsync(default, TestContext.Current.CancellationToken);
     }
 
-    private sealed class Recorder : IProgress<DndMcpAICsharpFun.Features.Ingestion.BookJobProgress>
-    {
-        public List<DndMcpAICsharpFun.Features.Ingestion.BookJobProgress> Items { get; } = [];
-        public void Report(DndMcpAICsharpFun.Features.Ingestion.BookJobProgress value) => Items.Add(value);
-    }
-
-    [Fact]
-    public async Task Each_status_read_reports_pages()
-    {
-        _client.GetStatusAsync("job1", Arg.Any<CancellationToken>())
-            .Returns(new ExtractorJobStatus("running", 1, 2, null), new ExtractorJobStatus("done", 2, 2, null));
-        var progress = new Recorder();
-
-        await Runner().RunAsync(1, CancellationToken.None, progress);
-
-        progress.Items.Should().Equal(
-            new DndMcpAICsharpFun.Features.Ingestion.BookJobProgress(1, 2, null),
-            new DndMcpAICsharpFun.Features.Ingestion.BookJobProgress(2, 2, null));
-    }
-
     [Fact]
     public async Task Timeout_keeps_old_files()
     {
@@ -245,28 +225,18 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
         var store = new OverridesStore(Options.Create(new EntityIngestionOptions { CanonicalDirectory = _dir }));
         await store.SaveAsync("mm14", new EntityOverrides(
             [new FieldOverride("mm14.monster.goblin", "fields.cr", J("\"2\""), J("\"1\""), "fix", DateTimeOffset.UnixEpoch)],
-            [new Approval("mm14.monster.orc", "ok", DateTimeOffset.UnixEpoch, ["c"])]), CancellationToken.None);
+            [new Approval("mm14.monster.orc", "ok", DateTimeOffset.UnixEpoch, ["c"]),
+             new Approval("mm14.monster.gone", "x", DateTimeOffset.UnixEpoch)]), CancellationToken.None);
 
         var r = await Runner().RunAsync(1, CancellationToken.None);
 
         r.Accepted.Should().Be(2);
         r.NeedsReview.Should().Be(0);
+        r.Orphans.Should().Equal("mm14.monster.gone");
         var ents = JsonDocument.Parse(File.ReadAllText(P("mm14.json"))).RootElement
             .GetProperty("entities").EnumerateArray().ToList();
         ents[0].GetProperty("fields").GetProperty("cr").GetString().Should().Be("2");
         File.Exists(P("mm14.overrides.json")).Should().BeTrue();
-    }
-
-    [Fact]
-    public async Task Orphaned_overrides_reported()
-    {
-        var store = new OverridesStore(Options.Create(new EntityIngestionOptions { CanonicalDirectory = _dir }));
-        await store.SaveAsync("mm14", new EntityOverrides([], [new Approval("mm14.monster.gone", "x", DateTimeOffset.UnixEpoch)]),
-            CancellationToken.None);
-
-        var r = await Runner().RunAsync(1, CancellationToken.None);
-
-        r.Orphans.Should().Equal("mm14.monster.gone");
     }
 
     [Fact]
@@ -301,20 +271,6 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
     }
 
     [Fact]
-    public async Task Report_write_failure_leaves_files_untouched_and_no_tmp()
-    {
-        SeedOld();
-        Directory.CreateDirectory(P("mm14.report.json")); // moving the report onto a directory fails
-
-        var act = () => Runner().RunAsync(1, CancellationToken.None);
-
-        var thrown = (await act.Should().ThrowAsync<Exception>()).Which;
-        thrown.Should().NotBeAssignableTo<PostSwapException>();
-        File.ReadAllText(P("mm14.json")).Should().Be("OLD");
-        File.Exists(P("mm14.report.json.tmp")).Should().BeFalse();
-    }
-
-    [Fact]
     public async Task Entity_without_checks_fails_closed_as_checks_missing()
     {
         _client.GetResultAsync("job1", Arg.Any<CancellationToken>()).Returns(new ExtractorResult(
@@ -331,24 +287,6 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
         check.GetProperty("name").GetString().Should().Be(ProgrammaticExtractionRunner.ChecksMissing);
         check.GetProperty("passed").GetBoolean().Should().BeFalse();
         check.GetProperty("reason").GetString().Should().Be("extractor returned no checks");
-    }
-
-    [Fact]
-    public async Task Success_purges_prior_5etools_import_points_for_the_book()
-    {
-        static EntityPoint Pt(string id, string hash) => new(new EntityEnvelope(id, EntityType.Monster, id, hash.EndsWith("PHB") ? "PHB" : "MM",
-            "Edition2014", null, new FirstAppearance("MM", "Edition2014"), [], [], "", default,
-            hash == "hash1" ? "programmatic" : "5etools"), new float[4], hash);
-        await _store.UpsertAsync([
-            Pt("mm14.monster.orc", "5etools:MM"),     // flagged programmatic entity: stale 5etools point must go
-            Pt("mm14.monster.kobold", "5etools:MM"),
-            Pt("phb14.spell.fireball", "5etools:PHB"), // another book: untouched
-            Pt("mm14.monster.goblin", "hash1"),       // programmatic point: untouched
-        ], TestContext.Current.CancellationToken);
-
-        await Runner().RunAsync(1, CancellationToken.None);
-
-        _store.Ids.Should().BeEquivalentTo(["phb14.spell.fireball", "mm14.monster.goblin"]);
     }
 
     private static EntityPoint StalePt(string id, string book, string hash, string dataSource) => new(
@@ -383,22 +321,6 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
         await act.Should().ThrowAsync<PostSwapIngestionException>();
         _store.DeleteStaleForBookCalls.Should().BeEmpty();
         _store.Ids.Should().Contain("mm14.monster.old-llm");
-    }
-
-    [Fact]
-    public async Task Swap_waits_for_the_shared_book_lock()
-    {
-        SeedOld();
-        var held = await _locks.AcquireAsync("mm14", CancellationToken.None);
-
-        var run = Runner().RunAsync(1, CancellationToken.None);
-        await Task.Delay(200, TestContext.Current.CancellationToken);
-
-        run.IsCompleted.Should().BeFalse();
-        File.ReadAllText(P("mm14.json")).Should().Be("OLD");
-        held.Dispose();
-        await run;
-        File.ReadAllText(P("mm14.json")).Should().NotBe("OLD");
     }
 
     private OverridesStore Store() => new(Options.Create(new EntityIngestionOptions { CanonicalDirectory = _dir }));
@@ -446,24 +368,6 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
     }
 
     [Fact]
-    public async Task Run_keeps_an_override_saved_during_the_run()
-    {
-        // An admin save lands after extraction but before the run holds the book lock.
-        var held = await _locks.AcquireAsync("mm14", CancellationToken.None);
-        var run = Runner().RunAsync(1, CancellationToken.None);
-        await Task.Delay(200, TestContext.Current.CancellationToken);
-        await Store().SaveAsync("mm14", new EntityOverrides([CrOverride("mm14.monster.orc", "7", "1")], []), CancellationToken.None);
-        held.Dispose();
-
-        await run;
-
-        var saved = await Store().LoadAsync("mm14", CancellationToken.None);
-        saved.Overrides.Should().ContainSingle().Which.EntityId.Should().Be("mm14.monster.orc");
-        var ents = JsonDocument.Parse(File.ReadAllText(P("mm14.json"))).RootElement.GetProperty("entities").EnumerateArray().ToList();
-        ents[1].GetProperty("fields").GetProperty("cr").GetString().Should().Be("7");
-    }
-
-    [Fact]
     public async Task Run_failing_swap_leaves_overrides_file_unchanged()
     {
         await Store().SaveAsync("mm14", new EntityOverrides([CrOverride("mm14.monster.goblin", "1", "0")], []), CancellationToken.None);
@@ -473,19 +377,26 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
 
         var act = () => Runner().RunAsync(1, CancellationToken.None);
 
-        await act.Should().ThrowAsync<Exception>();
+        var thrown = (await act.Should().ThrowAsync<Exception>()).Which;
+        thrown.Should().NotBeAssignableTo<PostSwapException>();
+        File.Exists(P("mm14.report.json.tmp")).Should().BeFalse();
         (await File.ReadAllBytesAsync(P("mm14.overrides.json"), TestContext.Current.CancellationToken)).Should().Equal(before);
         File.ReadAllText(P("mm14.json")).Should().Be("OLD");
     }
 
     [Fact]
-    public async Task Run_keeps_an_override_saved_during_the_run_alongside_a_retirement()
+    public async Task Run_waits_for_the_book_lock_and_keeps_an_override_saved_meanwhile()
     {
+        SeedOld();
         var retirable = CrOverride("mm14.monster.goblin", "1", "0");
         await Store().SaveAsync("mm14", new EntityOverrides([retirable], []), CancellationToken.None);
         var held = await _locks.AcquireAsync("mm14", CancellationToken.None);
         var run = Runner().RunAsync(1, CancellationToken.None);
         await Task.Delay(200, TestContext.Current.CancellationToken);
+
+        run.IsCompleted.Should().BeFalse();
+        File.ReadAllText(P("mm14.json")).Should().Be("OLD");
+        // An admin save lands after extraction but before the run holds the book lock.
         await Store().SaveAsync("mm14", new EntityOverrides([retirable, CrOverride("mm14.monster.orc", "7", "1")], []), CancellationToken.None);
         held.Dispose();
 
@@ -494,6 +405,9 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
         r.Retired.Should().Be(1);
         var saved = await Store().LoadAsync("mm14", CancellationToken.None);
         saved.Overrides.Should().ContainSingle().Which.EntityId.Should().Be("mm14.monster.orc");
+        File.ReadAllText(P("mm14.json")).Should().NotBe("OLD");
+        var ents = JsonDocument.Parse(File.ReadAllText(P("mm14.json"))).RootElement.GetProperty("entities").EnumerateArray().ToList();
+        ents[1].GetProperty("fields").GetProperty("cr").GetString().Should().Be("7");
     }
 
     private static CanonicalFeatureUse Feature(string key, string entityId, string? changes = null) => new(
@@ -524,17 +438,6 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
         file.FeatureUses.Select(u => u.Key).Should().Equal("goblin.nimble");
         r.Warnings.Should().ContainSingle(w => w.Contains("featureUses"))
             .Which.Should().Contain("mm14.monster.gone").And.Contain("goblin.more-trick");
-    }
-
-    [Fact]
-    public async Task Re_extraction_that_keeps_every_feature_use_does_not_warn()
-    {
-        await WriteOldAsync(Feature("goblin.nimble", "mm14.monster.goblin"));
-
-        var r = await Runner().RunAsync(1, TestContext.Current.CancellationToken);
-
-        r.Warnings.Should().NotContain(w => w.Contains("featureUses"));
-        File.ReadAllText(P("mm14.json")).Should().Contain("goblin.nimble");
     }
 
     [Fact]

@@ -147,7 +147,7 @@ public sealed class FivetoolsCoverageServiceTests : IDisposable
             Disposition: EntityDisposition.Accepted);
 
     [Fact]
-    public async Task Compute_AggregatesPerType_WithRosterPresentAndMissingNames()
+    public async Task Compute_reports_per_type_and_total_coverage_and_the_unmodeled_files_of_the_book()
     {
         var result = await _service.ComputeAsync(Record("MM"), CancellationToken.None);
 
@@ -164,30 +164,12 @@ public sealed class FivetoolsCoverageServiceTests : IDisposable
         Assert.Equal(1, spell.Present);
         Assert.Equal(1, spell.MissingCount);
         Assert.Contains("Magic Missile", spell.MissingNames);
-    }
-
-    [Fact]
-    public async Task Compute_Totals_AggregateAcrossTypes_WithCorrectCoveragePct()
-    {
-        var result = await _service.ComputeAsync(Record("MM"), CancellationToken.None);
 
         Assert.Equal(2, result.TotalPresent); // Goblin + Fireball
         Assert.Equal(4, result.TotalRoster);  // 2 Monster + 2 Spell
         Assert.Equal(50.0, result.CoveragePct);
-    }
-
-    [Fact]
-    public async Task Compute_Unmodeled_ContainsOptionalfeatures_WhenBookHasEntriesThere()
-    {
-        var result = await _service.ComputeAsync(Record("MM"), CancellationToken.None);
 
         Assert.Contains("optionalfeatures", result.Unmodeled);
-    }
-
-    [Fact]
-    public async Task Compute_Unmodeled_ExcludesFile_WhenBookHasNoEntriesThere()
-    {
-        var result = await _service.ComputeAsync(Record("MM"), CancellationToken.None);
 
         // senses.json exists but has no MM-sourced entry — must not surface for this book.
         Assert.DoesNotContain("senses", result.Unmodeled);

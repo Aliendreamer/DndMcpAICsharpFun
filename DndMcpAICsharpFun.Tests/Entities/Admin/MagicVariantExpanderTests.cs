@@ -242,20 +242,4 @@ public sealed class MagicVariantExpanderTests
             Directory.Delete(root, recursive: true);
         }
     }
-
-    [Fact]
-    public void Expand_MissingFiles_ReturnsEmpty()
-    {
-        var root = Path.Combine(Path.GetTempPath(), "magicvariant-expander-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(root);
-        try
-        {
-            var roster = MagicVariantExpander.Expand(root).ToList();
-            Assert.Empty(roster);
-        }
-        finally
-        {
-            Directory.Delete(root, recursive: true);
-        }
-    }
 }

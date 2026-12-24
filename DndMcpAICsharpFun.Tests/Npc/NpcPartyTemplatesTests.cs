@@ -16,12 +16,9 @@ public sealed class NpcPartyTemplatesTests
         name.Should().Be("criminal");
         roster[0].Archetype.Should().Be("Bandit Captain");
         roster.Select(r => r.Archetype).Should().Contain("Thug").And.Contain("Spy");
-    }
 
-    [Fact]
-    public void Unmatched_theme_falls_back_to_default_never_empty()
-    {
-        var (name, roster) = NpcPartyTemplates.Resolve("a quiet afternoon in the meadow", DndVersion.Edition2014);
+        // An unmatched theme falls back to the default, never empty.
+        (name, roster) = NpcPartyTemplates.Resolve("a quiet afternoon in the meadow", DndVersion.Edition2014);
         name.Should().Be("default");
         roster.Should().NotBeEmpty();
         roster[0].Archetype.Should().Be("Veteran");

@@ -51,10 +51,6 @@ public sealed class PopularBuildServiceValidationTests
     }
 
     [Fact]
-    public void Validate_NullBuild_Refused() =>
-        PopularBuildService.Validate(null).Should().NotBeEmpty();
-
-    [Fact]
     public void Validate_NoClasses_Refused()
     {
         var b = Valid();
@@ -62,15 +58,15 @@ public sealed class PopularBuildServiceValidationTests
         PopularBuildService.Validate(b).Should().NotBeEmpty();
     }
 
-    [Theory]
-    [InlineData("javascript:alert(1)")]
-    [InlineData("rpgbot.net/x")]
-    [InlineData("/relative")]
-    public void Validate_BadUrl_Refused(string url)
+    [Fact]
+    public void Validate_BadUrl_Refused()
     {
-        var b = Valid();
-        b.SourceUrl = url;
-        PopularBuildService.Validate(b).Should().NotBeEmpty();
+        foreach (var url in new[] { "javascript:alert(1)", "rpgbot.net/x", "/relative" })
+        {
+            var b = Valid();
+            b.SourceUrl = url;
+            PopularBuildService.Validate(b).Should().NotBeEmpty(url);
+        }
     }
 
     [Theory]
@@ -255,18 +251,6 @@ public sealed class PopularBuildServiceSaveTests(PostgresFixture pg) : IAsyncLif
 
         r.Saved.Should().BeFalse();
         r.Errors.Should().Contain("A build with this short name already exists.");
-    }
-
-    [Fact]
-    public async Task SaveAsync_Invalid_ReturnsValidationErrors()
-    {
-        var b = Valid();
-        b.Edition = "5e";
-
-        var r = await _svc.SaveAsync(User("dnd-admin"), b, TestContext.Current.CancellationToken);
-
-        r.Saved.Should().BeFalse();
-        r.Errors.Should().NotBeEmpty();
     }
 
     [Fact]

@@ -86,17 +86,6 @@ public sealed class EmbeddingCacheTests
     }
 
     [Fact]
-    public async Task Cache_key_is_model_plus_sha256_of_the_text()
-    {
-        var cache = NewCache();
-        var (sut, _) = BuildQuery(cache);
-        await sut.EmbedAsync(["abc"], TestContext.Current.CancellationToken);
-
-        var key = "emb:nomic-embed-text:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData("abc"u8));
-        (await cache.TryGetAsync<Embedding<float>>(key, token: TestContext.Current.CancellationToken)).HasValue.Should().BeTrue();
-    }
-
-    [Fact]
     public async Task Cache_failure_falls_back_to_model()
     {
         var cache = Substitute.For<IFusionCache>();
@@ -150,25 +139,5 @@ public sealed class EmbeddingCacheTests
     {
         sp.GetRequiredService<IFusionCacheProvider>().GetCache("embeddings"); // the named cache exists and is built
         return ((MemoryCache)sp.GetRequiredKeyedService<IMemoryCache>("embeddings")).GetCurrentStatistics()!.CurrentEntryCount;
-    }
-
-    [Fact]
-    public void Query_consumers_get_cached_service_and_ingestion_gets_bulk()
-    {
-        static string? KeyOf(Type t) => t.GetConstructors().Single().GetParameters()
-            .Single(p => p.ParameterType == typeof(IEmbeddingService))
-            .GetCustomAttribute<FromKeyedServicesAttribute>()?.Key as string;
-
-        foreach (var query in new[]
-        {
-            typeof(FusedRetrievalService), typeof(RagRetrievalService), typeof(EntityRetrievalService), typeof(QueryRouter),
-        })
-            KeyOf(query).Should().Be("query", query.Name);
-
-        foreach (var bulk in new[]
-        {
-            typeof(BlockIngestionOrchestrator), typeof(EntityIngestionOrchestrator), typeof(FivetoolsIngestionService),
-        })
-            KeyOf(bulk).Should().BeNull(bulk.Name);
     }
 }

@@ -163,41 +163,7 @@ public sealed partial class MapLibraryPageTests(PostgresFixture pg) : IAsyncLife
         cut.Find(".map-empty").TextContent.Trim().Should().Be(MapLibraryText.NoMapsText);
     }
 
-    [Fact]
-    public async Task A_picture_that_does_not_load_says_that_maps_are_not_available()
-    {
-        await SeedAsync(OwnerId, "Old crypt");
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = Render();
-
-        await cut.InvokeAsync(() => cut.Find(".map-thumb img").TriggerEvent("onerror", new Microsoft.AspNetCore.Components.Web.ErrorEventArgs()));
-
-        cut.WaitForAssertion(() => cut.Markup.Should().Contain(MapService.StoreDown));
-    }
-
     // ----- upload -----
-
-    [Fact]
-    public async Task An_upload_is_listed_first_and_clears_the_form()
-    {
-        await SeedAsync(OwnerId, "Harbour");
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = Render();
-        var input = cut.FindComponent<InputFile>().Instance;
-        cut.Do(() => cut.Find("input.map-name-input").Input("Old crypt"));
-        PickFile(cut, Png(), "scan-7.png");
-        Typed(cut, "input.map-name-input").Should().Be("Old crypt", "a typed name is kept");
-
-        Submit(cut);
-
-        cut.WaitForAssertion(() => Names(cut).Should().Equal("Old crypt", "Harbour"), Wait);
-        cut.WaitForAssertion(() => Typed(cut, "input.map-name-input").Should().Be(""), Wait);
-        cut.FindComponent<InputFile>().Instance.Should().NotBeSameAs(input, "the browser keeps the file in the old input");
-
-        Submit(cut);
-        cut.WaitForAssertion(
-            () => cut.Find("[role=alert]").TextContent.Should().Be(MapLibraryRepository.NameMissing), Wait);
-    }
 
     [Fact]
     public void A_refused_upload_says_why_and_keeps_the_name()
@@ -267,19 +233,6 @@ public sealed partial class MapLibraryPageTests(PostgresFixture pg) : IAsyncLife
         cut.Markup.Should().NotContain(MapLibraryText.UploadingText);
         (await MapWorld.LibraryRowsAsync(pg)).Should().ContainSingle();
         _store.Saved.Should().ContainSingle();
-    }
-
-    [Fact]
-    public void An_upload_in_a_look_only_view_is_refused_and_stores_nothing()
-    {
-        using var user = pg.Session.RunAsUser(OwnerId, readOnly: true);
-        var cut = Render();
-        PickFile(cut, Png(), "crypt.png");
-
-        Submit(cut);
-
-        cut.WaitForAssertion(() => cut.Find(".look-only-bar").TextContent.Should().Contain(LookOnlyException.Text), Wait);
-        _store.Calls.Should().BeEmpty();
     }
 
     // ----- rename and delete -----

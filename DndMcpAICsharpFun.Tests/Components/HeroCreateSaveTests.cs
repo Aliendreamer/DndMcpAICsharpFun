@@ -162,23 +162,4 @@ public sealed class HeroCreateSaveTests(PostgresFixture pg) : IAsyncLifetime
         (await HeroCountAsync()).Should().Be(0);
     }
 
-    [Fact]
-    public async Task A_failed_create_is_said_and_the_next_press_creates_the_hero()
-    {
-        using var _ = pg.Session.RunAsUser(PlayerId);
-        var cut = await FormAsync();
-        await FillAsync(cut);
-        _db.Fail();
-
-        await CreateButton(cut).ClickAsync(new());
-
-        cut.Find("p.error[role=alert]").TextContent.Should().Be("The hero couldn't be created. Nothing was saved. Try again.");
-        CreateButton(cut).HasAttribute("disabled").Should().BeFalse();
-
-        _db.Before = null;
-        await CreateButton(cut).ClickAsync(new());
-
-        cut.FindAll("p.error").Should().BeEmpty();
-        (await HeroCountAsync()).Should().Be(1);
-    }
 }

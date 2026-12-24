@@ -24,12 +24,10 @@ public sealed class MonsterAcTests
         ac.Should().Be(17);
     }
 
-    [Theory]
-    [InlineData("{\"ac\":[{\"special\":\"x\"}]}")]
-    [InlineData("{\"ac\":[]}")]
-    [InlineData("{}")]
-    public void Unusable_shapes_are_false(string json)
+    [Fact]
+    public void Unusable_shapes_are_false()
     {
-        MonsterAc.TryRead(Fields(json), out _).Should().BeFalse();
+        foreach (var json in new[] { "{\"ac\":[{\"special\":\"x\"}]}", "{\"ac\":[]}", "{}" })
+            MonsterAc.TryRead(Fields(json), out _).Should().BeFalse(json);
     }
 }

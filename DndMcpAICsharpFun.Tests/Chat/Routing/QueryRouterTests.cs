@@ -19,7 +19,7 @@ public sealed class QueryRouterTests
     public void Signals_detect_unambiguous_intent()
     {
         using var _ = new AssertionScope();
-        foreach (var (query, expected) in new[]
+        foreach (var (query, expected) in new (string, string?)[]
         {
             ("what is my breath weapon", ToolGroups.CharacterResolution),
             ("can I cast counterspell", ToolGroups.CharacterResolution),
@@ -28,16 +28,12 @@ public sealed class QueryRouterTests
             ("how many legendary actions does a beholder have", ToolGroups.StructuredLookup),
             ("generate an NPC innkeeper", ToolGroups.Generation),
             ("prep a session for tonight", ToolGroups.Generation),
+            ("describe the city of Waterdeep", null), // no signal → embedding backstop
+            ("list all my spells", null),             // ambiguous: structured + resolution → defer
+            ("", null),
         })
             QuerySignals.Detect(query).Should().Be(expected, $"query '{query}'");
     }
-
-    [Theory]
-    [InlineData("describe the city of Waterdeep")] // no signal → embedding backstop
-    [InlineData("list all my spells")]             // ambiguous: structured + resolution → defer
-    [InlineData("")]
-    public void Signals_return_null_when_ambiguous_or_absent(string query) =>
-        QuerySignals.Detect(query).Should().BeNull();
 
     // ── QueryRouter (fakes) ──────────────────────────────────────────────────
 
@@ -126,30 +122,20 @@ public sealed class QueryRouterTests
     }
 
     [Fact]
-    public async Task Prep_session_is_offered_for_session_prep_even_when_my_routes_elsewhere()
+    public async Task Prep_session_and_plan_level_up_are_offered_only_when_asked_for()
     {
-        var tools = AllTools.Append(Tool("prep_session")).ToArray();
+        var tools = AllTools.Append(Tool("prep_session")).Append(Tool("plan_level_up")).ToArray();
         var router = Build(new FakeIndex(null, 0)); // "my" signal → character-resolution
 
         var prep = await router.RouteAsync("Prep my next game session for campaign 3", tools, CancellationToken.None);
-        var other = await router.RouteAsync("what is my spell save DC", tools, CancellationToken.None);
-
-        Names(prep).Should().Contain("prep_session");
-        Names(other).Should().NotContain("prep_session");
-    }
-
-    [Fact]
-    public async Task Plan_level_up_is_offered_only_for_level_up_questions()
-    {
-        var tools = AllTools.Append(Tool("plan_level_up")).ToArray();
-        var router = Build(new FakeIndex(null, 0)); // "my" signal → character-resolution
-
         var levelUp = await router.RouteAsync(
             "My fighter is level 4. What should I take when I reach level 5?", tools, CancellationToken.None);
         var other = await router.RouteAsync("what is my spell save DC", tools, CancellationToken.None);
 
+        Names(prep).Should().Contain("prep_session");
         Names(levelUp).Should().Contain("plan_level_up").And.Contain("resolve_character_feature");
-        Names(other).Should().NotContain("plan_level_up").And.Contain("resolve_character_feature");
+        Names(other).Should().NotContain("prep_session").And.NotContain("plan_level_up")
+            .And.Contain("resolve_character_feature");
     }
 
     [Fact]
@@ -164,32 +150,33 @@ public sealed class QueryRouterTests
             .And.NotContain("resolve_character_feature");
     }
 
-    [Theory]
-    [InlineData("How much gold and how many workweeks does it take to craft a rare magic item?", "calculate_crafting")]
-    [InlineData("Give me the stat block for the Gloomfang Vespertine monster, and generate an NPC", "search_entities")]
-    public async Task A_tool_the_persona_names_is_offered_whatever_the_group(string query, string tool)
+    [Fact]
+    public async Task A_tool_the_persona_names_is_offered_whatever_the_group()
     {
         var router = Build(new FakeIndex(null, 0));
-        Names(await router.RouteAsync(query, AllTools, CancellationToken.None)).Should().Contain(tool);
+
+        using var _ = new AssertionScope();
+        foreach (var (query, tool) in new[]
+        {
+            ("How much gold and how many workweeks does it take to craft a rare magic item?", "calculate_crafting"),
+            ("Give me the stat block for the Gloomfang Vespertine monster, and generate an NPC", "search_entities"),
+        })
+        {
+            Names(await router.RouteAsync(query, AllTools, CancellationToken.None)).Should().Contain(tool, query);
+        }
     }
 
     [Fact]
-    public async Task Low_confidence_falls_back_to_the_full_tool_set()
+    public async Task Low_confidence_or_a_disabled_router_offers_the_full_tool_set()
     {
-        var router = Build(new FakeIndex(ToolGroups.Generation, 0.2)); // below default 0.45
-        var offered = await router.RouteAsync("some vague thing", AllTools, CancellationToken.None);
+        // 0.2 is below the default 0.45.
+        var unsure = await Build(new FakeIndex(ToolGroups.Generation, 0.2))
+            .RouteAsync("some vague thing", AllTools, CancellationToken.None);
+        var disabled = await Build(new FakeIndex(ToolGroups.Generation, 0.99), new QueryRouterOptions { Enabled = false })
+            .RouteAsync("generate an NPC", AllTools, CancellationToken.None);
 
-        Names(offered).Should().BeEquivalentTo(Names(AllTools));
-    }
-
-    [Fact]
-    public async Task Disabled_router_is_a_no_op()
-    {
-        var router = Build(new FakeIndex(ToolGroups.Generation, 0.99),
-            new QueryRouterOptions { Enabled = false });
-        var offered = await router.RouteAsync("generate an NPC", AllTools, CancellationToken.None);
-
-        Names(offered).Should().BeEquivalentTo(Names(AllTools));
+        Names(unsure).Should().BeEquivalentTo(Names(AllTools));
+        Names(disabled).Should().BeEquivalentTo(Names(AllTools));
     }
 
     // ── ExemplarIndex (real, with a scoped fake embedding) ───────────────────

@@ -67,19 +67,21 @@ public sealed class CrossEncoderRerankerTokenizationTests : IDisposable
     public void Dispose() => File.Delete(_vocabPath);
 
     [Fact]
-    public void Encode_SyntheticVocab_MatchesPinnedIds()
+    public void Encode_MatchesPinnedIds_of_the_synthetic_and_the_real_vocab()
     {
-        File.WriteAllLines(_vocabPath, Vocab);
-        AssertAll(CrossEncoderReranker.CreateTokenizer(_vocabPath), Synthetic);
-    }
+        // Encode SyntheticVocab MatchesPinnedIds
+        {
+            File.WriteAllLines(_vocabPath, Vocab);
+            AssertAll(CrossEncoderReranker.CreateTokenizer(_vocabPath), Synthetic);
+        }
 
-    [Fact]
-    public void Encode_RealMiniLmVocab_MatchesPinnedIds()
-    {
-        var real = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,
-            "../../../../models/ms-marco-MiniLM-L-6-v2/vocab.txt"));
-        if (!File.Exists(real)) return; // models/ is git-ignored; only pinned where the model is downloaded
-        AssertAll(CrossEncoderReranker.CreateTokenizer(real), RealVocab);
+        // Encode RealMiniLmVocab MatchesPinnedIds
+        {
+            var real = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,
+                "../../../../models/ms-marco-MiniLM-L-6-v2/vocab.txt"));
+            if (!File.Exists(real)) return; // models/ is git-ignored; only pinned where the model is downloaded
+            AssertAll(CrossEncoderReranker.CreateTokenizer(real), RealVocab);
+        }
     }
 
     private static void AssertAll(BertTokenizer tokenizer, Case[] expected)

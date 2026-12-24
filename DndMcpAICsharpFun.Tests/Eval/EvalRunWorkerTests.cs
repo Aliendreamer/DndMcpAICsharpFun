@@ -104,8 +104,38 @@ public sealed class EvalRunWorkerTests(PostgresFixture pg) : IAsyncLifetime
     private static string ReportJson() =>
         """{"mode":"full","model":"m1","utcTimestamp":"2026-11-25T13:51:04Z","seed":1,"books":[],"caseSetHash":"abc","cases":[{"id":"a","category":"rules","tag":"manual","passes":1,"runs":1,"passed":true,"outcomes":["pass"]}],"passedByCategory":{},"totalByCategory":{},"infraErrors":0}""";
 
+    private async Task EachOnItsOwnAsync(params Func<EvalRunWorkerTests, Task>[] parts)
+    {
+        foreach (var part in parts)
+        {
+            var fresh = new EvalRunWorkerTests(pg);
+            await fresh.InitializeAsync();
+            await part(fresh);
+            await fresh.DisposeAsync();
+        }
+    }
+
     [Fact]
-    public async Task Langfuse_down_logs_once_and_run_completes()
+    public Task A_completed_run_stores_every_case_as_it_finishes_and_its_scores() => EachOnItsOwnAsync(
+        t => t.Completed_run_stores_passed_total_and_one_case_row_per_question(),
+        t => t.Worker_runs_the_cases_carried_by_the_request_without_reading_the_file_again(),
+        t => t.Infra_errors_are_counted_from_the_run_outcomes(),
+        t => t.Each_case_is_persisted_as_it_finishes(),
+        t => t.Progress_snapshot_counts_done_and_passed_and_clears_after_completion(),
+        t => t.Worker_stores_case_trace_id(),
+        t => t.Tag_carries_expected_facts_and_root_span_id_reaches_the_scores(),
+        t => t.Langfuse_down_logs_once_and_run_completes());
+
+    [Fact]
+    public Task A_run_that_is_cancelled_stopped_or_fails_is_marked_so_and_frees_the_next() => EachOnItsOwnAsync(
+        t => t.Cancel_after_two_of_five_stores_Cancelled_with_two_case_rows(),
+        t => t.Host_shutdown_stores_Interrupted(),
+        t => t.Infra_exception_on_preflight_stores_Failed_with_the_message(),
+        t => t.Startup_marks_leftover_Running_rows_Interrupted(),
+        t => t.Startup_imports_reports_only_when_there_are_no_runs(),
+        t => t.Gate_is_released_after_failure_so_the_next_start_is_accepted());
+
+    private async Task Langfuse_down_logs_once_and_run_completes()
     {
         WriteCases(3);
         var api = new LangfuseEvalSinkTests.RecordingApi { Throw = true };
@@ -123,8 +153,7 @@ public sealed class EvalRunWorkerTests(PostgresFixture pg) : IAsyncLifetime
         api.Calls.Should().HaveCount(1);
     }
 
-    [Fact]
-    public async Task Worker_stores_case_trace_id()
+    private async Task Worker_stores_case_trace_id()
     {
         WriteCases(2);
         _client.OnTurn = (prompt, _, _) => Task.FromResult(Pass() with { TraceId = prompt == "p0" ? "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" : null });
@@ -138,8 +167,7 @@ public sealed class EvalRunWorkerTests(PostgresFixture pg) : IAsyncLifetime
         _client.Tags.Should().OnlyContain(t => t!.Session == $"eval-{req.RunId}" && t.Set == "reference");
     }
 
-    [Fact]
-    public async Task Tag_carries_expected_facts_and_root_span_id_reaches_the_scores()
+    private async Task Tag_carries_expected_facts_and_root_span_id_reaches_the_scores()
     {
         WriteCases(1);
         var api = new LangfuseEvalSinkTests.RecordingApi();
@@ -155,8 +183,7 @@ public sealed class EvalRunWorkerTests(PostgresFixture pg) : IAsyncLifetime
         api.Calls.Should().Contain("score:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:passed:1@bbbbbbbbbbbbbbbb");
     }
 
-    [Fact]
-    public async Task Completed_run_stores_passed_total_and_one_case_row_per_question()
+    private async Task Completed_run_stores_passed_total_and_one_case_row_per_question()
     {
         WriteCases(3);
         _client.OnTurn = (prompt, _, _) => Task.FromResult(prompt == "p1" ? Fail() : Pass());
@@ -179,8 +206,7 @@ public sealed class EvalRunWorkerTests(PostgresFixture pg) : IAsyncLifetime
         _svc.IsRunning.Should().BeFalse();
     }
 
-    [Fact]
-    public async Task Worker_runs_the_cases_carried_by_the_request_without_reading_the_file_again()
+    private async Task Worker_runs_the_cases_carried_by_the_request_without_reading_the_file_again()
     {
         WriteCases(2);
         var req = await StartAsync();
@@ -193,8 +219,7 @@ public sealed class EvalRunWorkerTests(PostgresFixture pg) : IAsyncLifetime
         run.Total.Should().Be(2);
     }
 
-    [Fact]
-    public async Task Infra_errors_are_counted_from_the_run_outcomes()
+    private async Task Infra_errors_are_counted_from_the_run_outcomes()
     {
         WriteCases(3);
         _client.OnTurn = (prompt, n, _) => n == 1 || prompt != "p2" ? Task.FromResult(Pass()) : throw new InvalidOperationException("flaky");
@@ -207,8 +232,7 @@ public sealed class EvalRunWorkerTests(PostgresFixture pg) : IAsyncLifetime
         run.InfraErrors.Should().Be(1);
     }
 
-    [Fact]
-    public async Task Each_case_is_persisted_as_it_finishes()
+    private async Task Each_case_is_persisted_as_it_finishes()
     {
         WriteCases(3);
         var seen = new List<int>();
@@ -226,8 +250,7 @@ public sealed class EvalRunWorkerTests(PostgresFixture pg) : IAsyncLifetime
         (await CaseRowCount()).Should().Be(3);
     }
 
-    [Fact]
-    public async Task Cancel_after_two_of_five_stores_Cancelled_with_two_case_rows()
+    private async Task Cancel_after_two_of_five_stores_Cancelled_with_two_case_rows()
     {
         WriteCases(5);
         _client.OnTurn = async (_, n, ct) =>
@@ -252,8 +275,7 @@ public sealed class EvalRunWorkerTests(PostgresFixture pg) : IAsyncLifetime
         _svc.Last!.Value.Status.Should().Be(EvalRunStatus.Cancelled);
     }
 
-    [Fact]
-    public async Task Host_shutdown_stores_Interrupted()
+    private async Task Host_shutdown_stores_Interrupted()
     {
         WriteCases(3);
         using var stopping = new CancellationTokenSource();
@@ -276,8 +298,7 @@ public sealed class EvalRunWorkerTests(PostgresFixture pg) : IAsyncLifetime
         _svc.IsRunning.Should().BeFalse();
     }
 
-    [Fact]
-    public async Task Infra_exception_on_preflight_stores_Failed_with_the_message()
+    private async Task Infra_exception_on_preflight_stores_Failed_with_the_message()
     {
         WriteCases(2);
         _client.OnTurn = (_, _, _) => throw new InvalidOperationException("ollama is down");
@@ -291,8 +312,7 @@ public sealed class EvalRunWorkerTests(PostgresFixture pg) : IAsyncLifetime
         run.Cases.Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task Startup_marks_leftover_Running_rows_Interrupted()
+    private async Task Startup_marks_leftover_Running_rows_Interrupted()
     {
         var id = await _repo.CreateRunAsync(EvalSet.Core, EvalRunSource.App, "m", 1, _clock.GetUtcNow(), Ct);
 
@@ -304,8 +324,7 @@ public sealed class EvalRunWorkerTests(PostgresFixture pg) : IAsyncLifetime
         run.FinishedAt.Should().Be(_clock.GetUtcNow());
     }
 
-    [Fact]
-    public async Task Startup_imports_reports_only_when_there_are_no_runs()
+    private async Task Startup_imports_reports_only_when_there_are_no_runs()
     {
         Directory.CreateDirectory(Path.Combine(_dir, "reference"));
         File.WriteAllText(Path.Combine(_dir, "reference", "r1-full.json"), ReportJson());
@@ -324,8 +343,7 @@ public sealed class EvalRunWorkerTests(PostgresFixture pg) : IAsyncLifetime
         (await db2.EvalRuns.CountAsync(Ct)).Should().Be(1);
     }
 
-    [Fact]
-    public async Task Progress_snapshot_counts_done_and_passed_and_clears_after_completion()
+    private async Task Progress_snapshot_counts_done_and_passed_and_clears_after_completion()
     {
         WriteCases(3);
         var snapshots = new List<EvalProgressSnapshot?>();
@@ -348,8 +366,7 @@ public sealed class EvalRunWorkerTests(PostgresFixture pg) : IAsyncLifetime
         _svc.Last.Value.Total.Should().Be(3);
     }
 
-    [Fact]
-    public async Task Gate_is_released_after_failure_so_the_next_start_is_accepted()
+    private async Task Gate_is_released_after_failure_so_the_next_start_is_accepted()
     {
         WriteCases(2);
         _client.OnTurn = (_, _, _) => throw new InvalidOperationException("down");

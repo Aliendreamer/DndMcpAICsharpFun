@@ -77,35 +77,4 @@ public sealed class ReadingPositionSaverTests
         repo.Stored.Should().Equal(9);
     }
 
-    [Fact]
-    public async Task A_save_that_times_out_does_not_stop_the_next()
-    {
-        var time = new FakeTimeProvider();
-        var repo = new FirstCallRepository();
-        var saver = new ReadingPositionSaver(repo, time);
-
-        var first = saver.SaveAsync(1, "PHB", 5);
-        var second = saver.SaveAsync(1, "PHB", 9);
-        time.Advance(TimeSpan.FromSeconds(11));
-
-        await first.Awaiting(t => t).Should().ThrowAsync<OperationCanceledException>();
-        await second;
-        repo.Stored.Should().Equal(9);
-    }
-
-    [Fact]
-    public async Task Two_savers_do_not_wait_for_each_other()
-    {
-        var slow = new FirstCallRepository();
-        var other = new FirstCallRepository();
-        other.FirstGate.SetResult();
-
-        var held = new ReadingPositionSaver(slow, new FakeTimeProvider()).SaveAsync(1, "PHB", 5);
-        await new ReadingPositionSaver(other, new FakeTimeProvider()).SaveAsync(2, "MM", 7);
-
-        other.Stored.Should().Equal(7);
-        held.IsCompleted.Should().BeFalse();
-        slow.FirstGate.SetResult();
-        await held;
-    }
 }

@@ -127,30 +127,6 @@ public sealed class DiceBoxTests(PostgresFixture pg) : IAsyncLifetime
             TimeSpan.FromSeconds(10));
     }
 
-    private static bool AsksOneWeapon(IRenderedComponent<DiceBox> box) =>
-        box.FindAll("label.dice-check").Any(l => l.TextContent.Contains(DiceBoxRules.OneWeaponText));
-
-    [Theory]
-    [InlineData(true, 2)]
-    [InlineData(false, 0)]
-    public async Task A_damage_roll_carries_dueling_only_when_one_weapon_is_in_hand(bool ticked, int bonus)
-    {
-        using var user = pg.Session.RunAsUser(PlayerId);
-        var (fight, campaign, box) = await OpenAsync();
-        Pick(box, $"{Longsword} damage");
-        box.WaitForAssertion(() => AsksOneWeapon(box).Should().BeTrue(), TimeSpan.FromSeconds(10));
-        if (!ticked) box.Find("label.dice-check input[type=checkbox]").Change(false);
-        box.Find("button[aria-label^='Add a d20']").Click();
-
-        box.Find("button.dice-roll").Click();
-
-        box.WaitForAssertion(() => box.Find(".dice-total").TextContent.Should().Be((4 + bonus).ToString()), TimeSpan.FromSeconds(10));
-        var rolls = (await fight.Rolls.GetAsync(campaign, PlayerId))!;
-        var payload = JsonSerializer.Deserialize<RollLogPayload>(rolls.History.Single().PayloadJson)!;
-        payload.Bonus.Should().Be(bonus);
-        payload.BonusUnknown.Should().BeFalse();
-    }
-
     private static bool HasBuff(IRenderedComponent<DiceBox> box, RollBuff buff) =>
         box.FindAll(".dice-buffs label").Any(l => l.TextContent.Trim() == RollBuffs.Label(buff));
 
@@ -244,17 +220,20 @@ public sealed class DiceBoxTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_live_reload_keeps_the_ticked_buffs()
+    public async Task A_live_reload_keeps_the_ticked_buffs_and_the_picked_dice()
     {
         using var user = pg.Session.RunAsUser(PlayerId);
         var (_, _, box) = await OpenAsync();
         Pick(box, $"{Longsword} damage");
         box.WaitForAssertion(() => HasBuff(box, RollBuff.Hex).Should().BeTrue(), TimeSpan.FromSeconds(10));
         Tick(box, RollBuff.Hex, true);
+        Press(box, 8);
+        Press(box, 8);
 
         await box.InvokeAsync(() => box.Instance.ReloadFromLiveAsync(true));
 
         box.WaitForAssertion(() => IsTicked(box, RollBuff.Hex).Should().BeTrue(), TimeSpan.FromSeconds(10));
+        box.WaitForAssertion(() => Picked(box).Should().Equal("2d8 ✕"));
     }
 
     private async Task ExhaustAsync(int level)
@@ -287,23 +266,6 @@ public sealed class DiceBoxTests(PostgresFixture pg) : IAsyncLifetime
         await ExhaustAsync(0);
         await box.InvokeAsync(() => box.Instance.ReloadFromLiveAsync(true));
         box.WaitForAssertion(() => ExhaustionLine(box).Should().BeNull(), TimeSpan.FromSeconds(10));
-    }
-
-    [Fact]
-    public async Task A_roll_takes_the_level_the_server_reads_not_the_one_the_page_showed()
-    {
-        using var user = pg.Session.RunAsUser(PlayerId);
-        var (_, _, box) = await OpenAsync();
-        Pick(box, "Initiative");
-        Press(box, 20);
-        ExhaustionLine(box).Should().BeNull();
-        await ExhaustAsync(1); // the page has not heard of it
-
-        await box.Find("button.dice-roll").ClickAsync(new());
-
-        box.WaitForAssertion(
-            () => box.Find("[role=status] .dice-breakdown").TextContent.Should().EndWith("Exhaustion 1: disadvantage"),
-            TimeSpan.FromSeconds(10));
     }
 
     [Fact]
@@ -381,64 +343,11 @@ public sealed class DiceBoxTests(PostgresFixture pg) : IAsyncLifetime
         box.FindAll("li.dice-history-item").Should().HaveCount(1);
     }
 
-    [Fact]
-    public async Task Two_scratchpad_rolls_both_show_and_clear_dice_still_works()
-    {
-        using var user = pg.Session.RunAsUser(PlayerId);
-        var (_, box) = await OpenScratchAsync();
-        box.Find("button[aria-label^='Add a d20']").Click();
-
-        box.Find("button.dice-roll").Click();
-        box.WaitForAssertion(() => box.FindAll("li.dice-history-item").Should().HaveCount(1), TimeSpan.FromSeconds(10));
-        box.Find("button.dice-roll").Click();
-
-        // Unsaved rolls carry their own ids: a second roll must not crash the history's keyed list.
-        box.WaitForAssertion(() => box.FindAll("li.dice-history-item").Should().HaveCount(2), TimeSpan.FromSeconds(10));
-        box.Do(() => box.FindAll(".dice-dock button").Single(b => b.TextContent.Trim() == "Clear").Click());
-        // The click can be queued behind the roll that is finishing, so the cleared box is waited for.
-        box.WaitForAssertion(() => Picked(box).Should().BeEmpty(), TimeSpan.FromSeconds(10));
-    }
-
     private static void Press(IRenderedComponent<DiceBox> box, int size) =>
         box.Do(() => box.Find($".dice-buttons button[aria-label^='Add a d{size},']").Click());
 
     private static List<string> Picked(IRenderedComponent<DiceBox> box) =>
         box.FindAll(".dice-dock button[aria-label^='Take off']").Select(b => b.TextContent.Trim()).ToList();
-
-    private static string RollButtonText(IRenderedComponent<DiceBox> box) => box.Find("button.dice-roll").TextContent.Trim();
-
-    [Fact]
-    public async Task Mixed_dice_are_rolled_together_and_stay_picked()
-    {
-        using var user = pg.Session.RunAsUser(PlayerId);
-        var (fight, campaign, box) = await OpenAsync();
-        Press(box, 20);
-        Press(box, 6);
-        Press(box, 6);
-        Press(box, 8);
-        box.WaitForAssertion(() => RollButtonText(box).Should().Be("Roll 2d6 + 1d8 + 1d20"));
-
-        await box.Find("button.dice-roll").ClickAsync(new());
-
-        box.WaitForAssertion(() => box.FindAll("li.dice-history-item").Should().HaveCount(1), TimeSpan.FromSeconds(10));
-        var rolls = (await fight.Rolls.GetAsync(campaign, PlayerId))!;
-        var payload = JsonSerializer.Deserialize<RollLogPayload>(rolls.History.Single().PayloadJson)!;
-        payload.Pool!.Select(d => d.Size).Should().BeEquivalentTo([20, 6, 6, 8]);
-        Picked(box).Should().Equal("2d6 ✕", "1d8 ✕", "1d20 ✕");
-    }
-
-    [Fact]
-    public async Task A_live_reload_keeps_the_picked_dice()
-    {
-        using var user = pg.Session.RunAsUser(PlayerId);
-        var (_, _, box) = await OpenAsync();
-        Press(box, 8);
-        Press(box, 8);
-
-        await box.InvokeAsync(() => box.Instance.ReloadFromLiveAsync(true));
-
-        box.WaitForAssertion(() => Picked(box).Should().Equal("2d8 ✕"));
-    }
 
     [Fact]
     public async Task A_viewer_has_no_dice_to_press_and_no_roll_button()

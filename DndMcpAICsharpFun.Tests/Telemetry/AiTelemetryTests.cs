@@ -66,7 +66,15 @@ public sealed class AiTelemetryTests
                 .Concat(a.Events.SelectMany(e => e.Tags.Select(t => $"{t.Key}={t.Value}")))));
 
     [Fact]
-    public async Task Chat_turn_with_tool_call_emits_chat_span_with_child_tool_span()
+    public async Task A_chat_turn_is_traced_with_its_tool_and_records_text_only_when_allowed()
+    {
+        await Chat_turn_with_tool_call_emits_chat_span_with_child_tool_span();
+        await Prompt_text_is_not_recorded_by_default();
+        await Prompt_text_is_recorded_when_AiSensitiveData_is_on();
+        Telemetry_disabled_registers_no_tracer();
+    }
+
+    private static async Task Chat_turn_with_tool_call_emits_chat_span_with_child_tool_span()
     {
         var spans = await RunTurnAsync(sensitive: false);
 
@@ -81,15 +89,13 @@ public sealed class AiTelemetryTests
         tool.ParentId.Should().NotBeNull("the tool span hangs under the function-invocation turn");
     }
 
-    [Fact]
-    public async Task Prompt_text_is_not_recorded_by_default()
+    private static async Task Prompt_text_is_not_recorded_by_default()
     {
         var spans = await RunTurnAsync(sensitive: false);
         AllTagsAndEvents(spans).Should().NotContain("secret player prompt");
     }
 
-    [Fact]
-    public async Task Prompt_text_is_recorded_when_AiSensitiveData_is_on()
+    private static async Task Prompt_text_is_recorded_when_AiSensitiveData_is_on()
     {
         var spans = await RunTurnAsync(sensitive: true);
         AllTagsAndEvents(spans).Should().Contain("secret player prompt");
@@ -104,8 +110,7 @@ public sealed class AiTelemetryTests
         return services.BuildServiceProvider();
     }
 
-    [Fact]
-    public void Telemetry_disabled_registers_no_tracer()
+    private static void Telemetry_disabled_registers_no_tracer()
     {
         using var sp = Observability(new() { ["OpenTelemetry:Enabled"] = "false" });
         sp.GetService<TracerProvider>().Should().BeNull();

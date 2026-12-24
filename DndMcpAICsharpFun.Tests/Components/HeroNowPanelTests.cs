@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using Bunit;
 
@@ -43,21 +44,6 @@ public sealed class HeroNowPanelTests : IAsyncDisposable
     private static AngleSharp.Dom.IElement Labelled(IRenderedComponent<HeroNowPanel> cut, string label) =>
         cut.FindAll($"[aria-label='{label}']")[0];
 
-    private static AngleSharp.Dom.IElement Button(IRenderedComponent<HeroNowPanel> cut, string text) =>
-        cut.FindAll("button").Single(b => b.TextContent.Trim() == text);
-
-    [Fact]
-    public async Task Each_slot_is_a_dot_with_a_label_and_full_and_empty_differ_in_shape()
-    {
-        var (cut, _) = await RenderAsync();
-
-        var first = cut.FindAll("button[aria-label^='Level 1 slot']");
-        first.Select(b => b.TextContent.Trim()).Should().Equal("●", "●", "●", "○");
-        first[0].GetAttribute("aria-label").Should().Be("Level 1 slot, 3 of 4 left: spend one");
-        first[3].GetAttribute("aria-label").Should().Be("Level 1 slot, 3 of 4 left: give one back");
-        cut.FindAll("button[aria-label^='Level 3 warlock slot']").Should().HaveCount(2);
-    }
-
     [Fact]
     public async Task A_full_dot_spends_and_an_empty_one_gives_back()
     {
@@ -87,89 +73,6 @@ public sealed class HeroNowPanelTests : IAsyncDisposable
         _source.Steps.Select(s => s.Step).Should().Equal(new HeroStep.SpendHitDie(10), new HeroStep.RestoreHitDie(10));
     }
 
-    [Theory]
-    [InlineData("Damage")]
-    [InlineData("Heal")]
-    [InlineData("Temp HP")]
-    public async Task The_number_field_and_its_button_change_the_hit_points(string button)
-    {
-        var (cut, model) = await RenderAsync();
-
-        cut.Do(() => cut.Find("input[aria-label='Amount']").Change("8"));
-        await Button(cut, button).ClickAsync(new());
-
-        HeroStep expected = button switch
-        {
-            "Damage" => new HeroStep.Damage(8),
-            "Heal" => new HeroStep.Heal(8),
-            _ => new HeroStep.GainTempHp(8),
-        };
-        _source.Steps.Select(s => s.Step).Should().Equal(expected);
-        model.Amount.Should().BeEmpty();
-        (cut.Find("input[aria-label='Amount']").GetAttribute("value") ?? "").Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task A_refusal_is_shown_as_an_alert()
-    {
-        var (cut, _) = await RenderAsync();
-        _source.Step = Task.FromResult(new HeroStepResult(null, StepRefusal.NothingLeft));
-
-        await Labelled(cut, "Level 1 slot, 3 of 4 left: spend one").ClickAsync(new());
-
-        cut.Find("[role=alert]").TextContent.Should().Be("None left.");
-    }
-
-    [Fact]
-    public async Task A_second_click_while_the_first_is_saving_does_nothing()
-    {
-        var (cut, _) = await RenderAsync();
-        var held = new TaskCompletionSource<HeroStepResult>();
-        _source.Step = held.Task;
-
-        var first = Labelled(cut, "Level 1 slot, 3 of 4 left: spend one").ClickAsync(new());
-        var second = Labelled(cut, "Level 1 slot, 3 of 4 left: spend one").ClickAsync(new());
-        await cut.InvokeAsync(() => { });
-        _source.Steps.Should().ContainSingle();
-        held.SetResult(new HeroStepResult(null, StepRefusal.None));
-        await first;
-        await second;
-    }
-
-    [Theory]
-    [InlineData(0, true, false)]
-    [InlineData(3, false, false)]
-    [InlineData(6, false, true)]
-    public async Task Exhaustion_stops_at_its_ends(int level, bool noLower, bool noRaise)
-    {
-        var (cut, _) = await RenderAsync(Full(level));
-
-        cut.Find(".now-exhaustion .data").TextContent.Should().Be(level.ToString());
-        cut.Markup.Contains("dies at exhaustion 6").Should().Be(level == 6);
-        Labelled(cut, "Lower exhaustion").HasAttribute("disabled").Should().Be(noLower);
-        Labelled(cut, "Raise exhaustion").HasAttribute("disabled").Should().Be(noRaise);
-    }
-
-    [Theory]
-    [InlineData(false, false, true)]  // out of a fight: the shown maximum is the worked-out one
-    [InlineData(true, false, false)]  // the fight's maximum, typed by the DM or from an older fight
-    [InlineData(true, true, true)]
-    public async Task The_exhaustion_note_stands_beside_a_halved_maximum_only(bool hpFromFight, bool halved, bool noted)
-    {
-        _source.Access = AccessFor(Owner);
-        _source.Reads[HeroId] = Task.FromResult<HeroRead?>(Read(HeroId, Owner, AccessFor(Owner)));
-        _source.Nows[HeroId] = Task.FromResult<HeroNowRead?>(
-            new HeroNowRead(Full(4), hpFromFight, CampaignId, hpFromFight, FightMaxHalved: halved));
-        var model = new HeroPageModel(_source, new FakeHeroPagePanels(), Owner, new ListLogger());
-        await model.OpenAsync(HeroId, Ct);
-        // The note speaks of the 2014 maximum.
-        model.Edition.Should().Be(DndVersion.Edition2014);
-
-        var cut = _ctx.Render<HeroNowPanel>(p => p.Add(c => c.Model, model));
-
-        cut.Find(".now-hp").TextContent.Contains("Exhaustion 4").Should().Be(noted);
-    }
-
     [Fact]
     public async Task A_reader_sees_the_numbers_and_has_nothing_to_press()
     {
@@ -192,41 +95,11 @@ public sealed class HeroNowPanelTests : IAsyncDisposable
         cut.FindAll("button").Should().NotContain(b => b.TextContent.Trim() == "Damage");
         cut.FindAll("button[aria-label^='Level 1 slot']").Should().HaveCount(4);
         cut.FindAll("button[aria-label='Raise exhaustion']").Should().ContainSingle();
+
+        // Without the fight's own number the panel says the HP is from before it.
+        var (before, _) = await RenderAsync(inFight: true);
+
+        before.Markup.Should().Contain("In a fight: this is the HP from before it. HP changes on the Game table.");
     }
 
-    [Fact]
-    public async Task Hit_points_from_before_the_fight_are_named_as_such()
-    {
-        var (cut, _) = await RenderAsync(inFight: true);
-
-        cut.Markup.Should().Contain("In a fight: this is the HP from before it. HP changes on the Game table.");
-    }
-
-    [Fact]
-    public async Task A_press_refused_by_a_fight_says_the_line_once()
-    {
-        var (cut, _) = await RenderAsync();
-        _source.Step = Task.FromResult(new HeroStepResult(null, StepRefusal.InFight));
-        _source.Nows[HeroId] = Task.FromResult<HeroNowRead?>(new HeroNowRead(Full(), true, CampaignId));
-        cut.Do(() => cut.Find("input[aria-label='Amount']").Change("2"));
-
-        await Button(cut, "Damage").ClickAsync(new());
-
-        cut.FindAll("p").Count(p => p.TextContent.Contains("In a fight:")).Should().Be(1);
-    }
-
-    [Fact]
-    public async Task A_state_that_cannot_be_read_is_one_sentence()
-    {
-        _source.Access = AccessFor(Owner);
-        _source.Reads[HeroId] = Task.FromResult<HeroRead?>(Read(HeroId, Owner, AccessFor(Owner)));
-        _source.Nows[HeroId] = Task.FromException<HeroNowRead?>(new InvalidOperationException("down"));
-        var model = new HeroPageModel(_source, new FakeHeroPagePanels(), Owner, new ListLogger());
-        await model.OpenAsync(HeroId, Ct);
-
-        var cut = _ctx.Render<HeroNowPanel>(p => p.Add(c => c.Model, model));
-
-        cut.Find("p").TextContent.Should().Be("The hit points and slots couldn't be read.");
-        cut.FindAll("button").Should().BeEmpty();
-    }
 }

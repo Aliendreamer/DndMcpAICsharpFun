@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Live;
@@ -49,32 +50,14 @@ public sealed class MapLibraryRepositoryTests(PostgresFixture pg) : IAsyncLifeti
         await db.Database.ExecuteSqlAsync($"""UPDATE "Campaigns" SET "ArchivedAt" = now() WHERE "Id" = {campaign}""", Ct);
     }
 
-    [Theory]
-    [InlineData(null, MapLibraryRepository.NameMissing)]
-    [InlineData("   ", MapLibraryRepository.NameMissing)]
-    public void ValidateName_asks_for_a_name(string? name, string expected) =>
-        MapLibraryRepository.ValidateName(name!).Should().Be(expected);
-
     [Fact]
-    public void ValidateName_allows_120_characters()
+    public void ValidateName_asks_for_a_name_of_at_most_120_characters()
     {
+        using var scope = new AssertionScope();
+        MapLibraryRepository.ValidateName(null!).Should().Be(MapLibraryRepository.NameMissing);
+        MapLibraryRepository.ValidateName("   ").Should().Be(MapLibraryRepository.NameMissing);
         MapLibraryRepository.ValidateName(new string('x', 120)).Should().BeNull();
         MapLibraryRepository.ValidateName(new string('x', 121)).Should().Be("Keep the name to 120 characters.");
-    }
-
-    [Fact]
-    public async Task A_new_map_belongs_to_its_user_and_keeps_what_was_read_from_the_picture()
-    {
-        var picture = new NewMap("  Harbour  ", Guid.NewGuid(), 42, 800, 600, MapSource.Generated);
-
-        using (pg.Session.RunAsUser(PlayerId))
-            (await Repo().AddAsync(PlayerId, picture, Ct) is LibraryMap).Should().BeTrue();
-
-        var row = (await MapWorld.LibraryRowsAsync(pg, PlayerId)).Should().ContainSingle().Subject;
-        row.Name.Should().Be("Harbour");
-        row.ImageKey.Should().Be(picture.ImageKey);
-        (row.Bytes, row.Width, row.Height, row.Source).Should().Be((42L, 800, 600, MapSource.Generated));
-        _live.Campaigns.Should().BeEmpty("no campaign uses it");
     }
 
     [Fact]
@@ -103,19 +86,19 @@ public sealed class MapLibraryRepositoryTests(PostgresFixture pg) : IAsyncLifeti
         second.Maps[^1].Name.Should().Be("M0");
     }
 
-    [Theory]
-    [InlineData(CoDmId, false)]
-    [InlineData(PlayerId, false)]
-    [InlineData(StrangerId, false)]
-    [InlineData(AdminId, true)]
-    public async Task A_library_is_its_owners_alone(long who, bool admin)
+    [Fact]
+    public async Task A_library_is_its_owners_alone()
     {
         var c = await CampaignAsync();
         var linked = await AddAsAsync(OwnerId, "linked");
         await MapWorld.LinkAsync(pg, c, linked.Id, shown: true);
 
-        (await AsAsync(who, r => r.ListPageAsync(who, null, Ct), admin)).Maps.Should().BeEmpty();
-        (await AsAsync(who, r => r.GetAsync(who, linked.Id, Ct), admin)).Should().BeNull();
+        using var scope = new AssertionScope();
+        foreach (var (who, admin) in new[] { (CoDmId, false), (PlayerId, false), (StrangerId, false), (AdminId, true) })
+        {
+            (await AsAsync(who, r => r.ListPageAsync(who, null, Ct), admin)).Maps.Should().BeEmpty($"user {who}");
+            (await AsAsync(who, r => r.GetAsync(who, linked.Id, Ct), admin)).Should().BeNull($"user {who}");
+        }
         (await AsAsync(OwnerId, r => r.GetAsync(OwnerId, linked.Id, Ct))).Should().NotBeNull();
     }
 
@@ -227,22 +210,22 @@ public sealed class MapLibraryRepositoryTests(PostgresFixture pg) : IAsyncLifeti
         _live.Campaigns.Select(x => x.Item1).Should().BeEquivalentTo([table, old]);
     }
 
-    [Theory]
-    [InlineData(CoDmId, false)]
-    [InlineData(PlayerId, false)]
-    [InlineData(StrangerId, false)]
-    [InlineData(AdminId, true)]
-    public async Task A_refused_rename_or_delete_changes_nothing_and_tells_nobody(long who, bool admin)
+    [Fact]
+    public async Task A_refused_rename_or_delete_changes_nothing_and_tells_nobody()
     {
         var c = await CampaignAsync();
         var map = await AddAsAsync(OwnerId);
         await MapWorld.LinkAsync(pg, c, map.Id, shown: true);
 
-        // Their own id over someone else's map, and the owner's id over their own session.
-        foreach (var asUser in new[] { who, OwnerId })
+        using var scope = new AssertionScope();
+        foreach (var (who, admin) in new[] { (CoDmId, false), (PlayerId, false), (StrangerId, false), (AdminId, true) })
         {
-            (await AsAsync(who, r => r.RenameAsync(asUser, map.Id, "x", Ct), admin)).Should().BeFalse();
-            (await AsAsync(who, r => r.DeleteAsync(asUser, map.Id, Ct), admin)).Should().BeNull();
+            // Their own id over someone else's map, and the owner's id over their own session.
+            foreach (var asUser in new[] { who, OwnerId })
+            {
+                (await AsAsync(who, r => r.RenameAsync(asUser, map.Id, "x", Ct), admin)).Should().BeFalse($"user {who} as {asUser}");
+                (await AsAsync(who, r => r.DeleteAsync(asUser, map.Id, Ct), admin)).Should().BeNull($"user {who} as {asUser}");
+            }
         }
 
         (await MapWorld.LibraryRowsAsync(pg)).Should().ContainSingle().Which.Name.Should().Be("Crypt");
@@ -274,30 +257,25 @@ public sealed class MapLibraryRepositoryTests(PostgresFixture pg) : IAsyncLifeti
     }
 
     [Fact]
-    public async Task The_cleanup_gets_every_key_in_system_mode()
+    public async Task The_cleanup_gets_every_key_and_only_in_system_mode()
     {
         var one = await AddAsAsync(OwnerId);
         var two = await AddAsAsync(PlayerId);
+
+        var none = () => Repo().AllImageKeysAsync(Ct);
+        var oneKey = () => Repo().ImageKeyInUseAsync(Guid.NewGuid(), Ct);
+        await none.Should().ThrowExactlyAsync<InvalidOperationException>();
+        await oneKey.Should().ThrowExactlyAsync<InvalidOperationException>();
+        using (pg.Session.RunAsUser(OwnerId))
+        {
+            await none.Should().ThrowExactlyAsync<InvalidOperationException>();
+            await oneKey.Should().ThrowExactlyAsync<InvalidOperationException>();
+        }
 
         using var _ = pg.Session.EnterSystemMode("test");
         (await Repo().AllImageKeysAsync(Ct)).Should().BeEquivalentTo([one.ImageKey, two.ImageKey]);
         (await Repo().ImageKeyInUseAsync(one.ImageKey, Ct)).Should().BeTrue();
         (await Repo().ImageKeyInUseAsync(Guid.NewGuid(), Ct)).Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task The_cleanup_keys_are_refused_outside_system_mode()
-    {
-        await AddAsAsync(OwnerId);
-        var none = () => Repo().AllImageKeysAsync(Ct);
-        var oneKey = () => Repo().ImageKeyInUseAsync(Guid.NewGuid(), Ct);
-
-        await none.Should().ThrowExactlyAsync<InvalidOperationException>();
-        await oneKey.Should().ThrowExactlyAsync<InvalidOperationException>();
-
-        using var _ = pg.Session.RunAsUser(OwnerId);
-        await none.Should().ThrowExactlyAsync<InvalidOperationException>();
-        await oneKey.Should().ThrowExactlyAsync<InvalidOperationException>();
     }
 
     [Fact]

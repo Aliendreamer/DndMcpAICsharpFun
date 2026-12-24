@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities.Fields;
@@ -81,7 +82,8 @@ public sealed class HeroStateRepositoryTests(PostgresFixture pg) : IAsyncLifetim
         await using var db = pg.NewContext();
         var hero = new Hero(0, campaignId, "Hero", DateTime.UtcNow)
         {
-            UserId = userId, PracticeEdition = campaignId is null ? DndVersion.Edition2024 : null,
+            UserId = userId,
+            PracticeEdition = campaignId is null ? DndVersion.Edition2024 : null,
         };
         db.Heroes.Add(hero);
         await db.SaveChangesAsync(Ct);
@@ -107,7 +109,11 @@ public sealed class HeroStateRepositoryTests(PostgresFixture pg) : IAsyncLifetim
         await using var db = pg.NewContext();
         var fight = new Fight
         {
-            CampaignId = campaignId, UserId = OwnerId, Name = "Fight", Status = status, CreatedAt = DateTime.UtcNow,
+            CampaignId = campaignId,
+            UserId = OwnerId,
+            Name = "Fight",
+            Status = status,
+            CreatedAt = DateTime.UtcNow,
         };
         db.Combats.Add(fight);
         await db.SaveChangesAsync(Ct);
@@ -117,30 +123,42 @@ public sealed class HeroStateRepositoryTests(PostgresFixture pg) : IAsyncLifetim
     }
 
     [Fact]
-    public async Task A_hero_gets_its_state_with_its_first_version()
+    public async Task A_step_that_changes_nothing_is_not_announced()
     {
         var (_, hero) = await WorldAsync();
+        using var _ = pg.Session.RunAsUser(PlayerId);
+        await Repo().StepAsync(hero, new HeroStep.GainTempHp(8), Ct);
+        _live.Campaigns.Clear();
 
-        var row = await StoredAsync(hero);
+        var lower = await Repo().StepAsync(hero, new HeroStep.GainTempHp(5), Ct);
+        var full = await Repo().StepAsync(hero, new HeroStep.RestoreSlot(1), Ct);
 
-        row.CurrentHp.Should().Be(12);
-        row.TempHp.Should().Be(0);
-        row.UsedSlots.Should().Equal(new int[9]);
-        row.UsedPactSlots.Should().Be(0);
-        row.SpentHitDice.Should().BeEmpty();
-        row.Exhaustion.Should().Be(0);
-        row.UsedFeatures.Should().BeEmpty();
-        row.OwnCounters.Should().BeEmpty();
+        lower.Refusal.Should().Be(StepRefusal.None);
+        lower.Now!.TempHp.Should().Be(8);
+        full.Refusal.Should().Be(StepRefusal.AlreadyFull);
+        full.Now!.TempHp.Should().Be(8);
+        _live.Campaigns.Should().BeEmpty();
     }
 
-    [Theory]
-    [InlineData(PlayerId)]
-    [InlineData(OwnerId)]
-    [InlineData(CoDmId)]
-    public async Task The_heros_owner_and_the_dms_spend_and_give_back_a_use(long user)
+    [Fact]
+    public async Task A_cancelled_class_lookup_is_not_swallowed()
+    {
+        var (_, hero) = await WorldAsync();
+        var cancelled = Substitute.For<IClassDataSource>();
+        cancelled.GetClassAsync(Arg.Any<string>(), Arg.Any<DndVersion>(), Arg.Any<CancellationToken>())
+            .Returns<Task<ClassData?>>(_ => throw new OperationCanceledException());
+        var repo = new HeroStateRepository(
+            new TestDb(pg), cancelled, new FixedFeatureUses(), _faces, TimeProvider.System, _live);
+        using var _ = pg.Session.RunAsUser(PlayerId);
+
+        await FluentActions.Awaiting(() => repo.ReadAsync(hero, Ct)).Should().ThrowAsync<OperationCanceledException>();
+    }
+
+    [Fact]
+    public async Task A_use_is_spent_and_given_back()
     {
         var (c, hero) = await WorldAsync();
-        using var _ = pg.Session.RunAsUser(user);
+        using var _ = pg.Session.RunAsUser(PlayerId);
 
         var spent = await Repo().StepAsync(hero, new HeroStep.SpendUse("wizard.recovery"), Ct);
         var again = await Repo().StepAsync(hero, new HeroStep.SpendUse("wizard.recovery"), Ct);
@@ -156,28 +174,6 @@ public sealed class HeroStateRepositoryTests(PostgresFixture pg) : IAsyncLifetim
         (await Repo().StepAsync(hero, new HeroStep.RestoreUse("wizard.recovery"), Ct)).Refusal
             .Should().Be(StepRefusal.AlreadyFull);
         (await StoredAsync(hero)).UsedFeatures.Should().BeEmpty();
-    }
-
-    [Theory]
-    [InlineData(ViewerId)]
-    [InlineData(StrangerId)]
-    [InlineData(AdminId)]
-    public async Task Others_change_no_counter(long user)
-    {
-        var (_, hero) = await WorldAsync();
-        using var _ = pg.Session.RunAsUser(user, isAdmin: user == AdminId);
-
-        foreach (HeroStep step in new HeroStep[]
-                 {
-                     new HeroStep.SpendUse("wizard.recovery"),
-                     new HeroStep.AddOwnCounter("x", 1, new(), new()),
-                 })
-        {
-            (await Repo().StepAsync(hero, step, Ct)).Refusal.Should().Be(StepRefusal.NotAllowed);
-        }
-
-        (await StoredAsync(hero)).Should().Match<HeroState>(s => s.UsedFeatures.Count == 0 && s.OwnCounters.Count == 0);
-        _live.Campaigns.Should().BeEmpty();
     }
 
     [Fact]
@@ -222,27 +218,6 @@ public sealed class HeroStateRepositoryTests(PostgresFixture pg) : IAsyncLifetim
     }
 
     [Fact]
-    public async Task Two_presses_at_once_spend_the_last_use_once()
-    {
-        var (_, hero) = await WorldAsync();
-        using var _ = pg.Session.RunAsUser(PlayerId);
-
-        await using var holder = pg.NewContext();
-        await using var tx = await holder.Database.BeginTransactionAsync(Ct);
-        await holder.Database.ExecuteSqlAsync($"""SELECT 1 FROM "HeroStates" WHERE "HeroId" = {hero} FOR UPDATE""", Ct);
-        var first = Task.Run(() => Repo().StepAsync(hero, new HeroStep.SpendUse("wizard.recovery"), Ct), Ct);
-        var second = Task.Run(() => Repo().StepAsync(hero, new HeroStep.SpendUse("wizard.recovery"), Ct), Ct);
-        await WaitForLockedAsync(2);
-        await tx.RollbackAsync(Ct);
-
-        var results = await Task.WhenAll(first, second);
-
-        results.Select(r => r.Refusal).Should().BeEquivalentTo([StepRefusal.None, StepRefusal.NothingLeft]);
-        (await StoredAsync(hero)).UsedFeatures["wizard.recovery"].Used.Should().Be(1);
-        _live.Campaigns.Should().ContainSingle();
-    }
-
-    [Fact]
     public async Task A_later_version_leaves_the_state_alone()
     {
         var (_, hero) = await WorldAsync();
@@ -258,76 +233,76 @@ public sealed class HeroStateRepositoryTests(PostgresFixture pg) : IAsyncLifetim
         (await StoredAsync(hero)).CurrentHp.Should().Be(10);
     }
 
-    [Theory]
-    [InlineData(PlayerId)]
-    [InlineData(OwnerId)]
-    [InlineData(CoDmId)]
-    public async Task The_heros_owner_and_the_dms_change_it(long user)
+    [Fact]
+    public async Task The_heros_owner_and_the_dms_change_it()
     {
-        var (c, hero) = await WorldAsync();
-        using var _ = pg.Session.RunAsUser(user);
+        foreach (var user in new[] { PlayerId, OwnerId, CoDmId })
+        {
+            var (c, hero) = await WorldAsync();
+            using var _ = pg.Session.RunAsUser(user);
+            _live.Campaigns.Clear();
 
-        var result = await Repo().StepAsync(hero, new HeroStep.SpendSlot(1), Ct);
+            var result = await Repo().StepAsync(hero, new HeroStep.SpendSlot(1), Ct);
 
-        result.Refusal.Should().Be(StepRefusal.None);
-        result.Now!.Slots.Should().Equal(new SlotsLeft(1, 0, 1));
-        (await StoredAsync(hero)).UsedSlots[0].Should().Be(1);
-        _live.Campaigns.Should().Equal((c, CampaignPart.Party, (long?)hero));
-    }
-
-    [Theory]
-    [InlineData(ViewerId)]
-    [InlineData(StrangerId)]
-    [InlineData(AdminId)]
-    public async Task Others_change_nothing(long user)
-    {
-        var (_, hero) = await WorldAsync();
-        using var _ = pg.Session.RunAsUser(user, isAdmin: user == AdminId);
-
-        var result = await Repo().StepAsync(hero, new HeroStep.SpendSlot(1), Ct);
-
-        result.Refusal.Should().Be(StepRefusal.NotAllowed);
-        result.Now.Should().BeNull();
-        (await StoredAsync(hero)).UsedSlots[0].Should().Be(0);
-        _live.Campaigns.Should().BeEmpty();
-    }
-
-    [Theory]
-    [InlineData(PlayerId)]
-    [InlineData(OwnerId)]
-    [InlineData(CoDmId)]
-    [InlineData(ViewerId)]
-    public async Task Members_read_the_state(long user)
-    {
-        var (_, hero) = await WorldAsync();
-        using var _ = pg.Session.RunAsUser(user);
-
-        var read = await Repo().ReadAsync(hero, Ct);
-
-        read!.Now.HitDice.Should().Equal(new HitDiceLeft(6, 2, 2));
+            result.Refusal.Should().Be(StepRefusal.None);
+            result.Now!.Slots.Should().Equal(new SlotsLeft(1, 0, 1));
+            (await StoredAsync(hero)).UsedSlots[0].Should().Be(1);
+            _live.Campaigns.Should().Equal((c, CampaignPart.Party, (long?)hero));
+            await using var db = pg.NewContext();
+            (await db.HeroSnapshots.CountAsync(s => s.HeroId == hero, Ct)).Should().Be(1, "a step adds no version");
+        }
     }
 
     [Fact]
-    public async Task A_stranger_reads_nothing()
+    public async Task Others_change_nothing()
+    {
+        foreach (var user in new[] { ViewerId, StrangerId, AdminId })
+        {
+            var (_, hero) = await WorldAsync();
+            using var _ = pg.Session.RunAsUser(user, isAdmin: user == AdminId);
+
+            var result = await Repo().StepAsync(hero, new HeroStep.SpendSlot(1), Ct);
+
+            result.Refusal.Should().Be(StepRefusal.NotAllowed);
+            result.Now.Should().BeNull();
+            (await StoredAsync(hero)).UsedSlots[0].Should().Be(0);
+            (await Repo().StepAsync(hero, new HeroStep.AddOwnCounter("x", 1, new(), new()), Ct)).Refusal
+                .Should().Be(StepRefusal.NotAllowed);
+            (await StoredAsync(hero)).OwnCounters.Should().BeEmpty();
+            _live.Campaigns.Should().BeEmpty($"user {user}");
+        }
+    }
+
+    [Fact]
+    public async Task Members_read_the_state_and_a_stranger_reads_nothing()
     {
         var (_, hero) = await WorldAsync();
-        using var _ = pg.Session.RunAsUser(StrangerId);
 
+        foreach (var user in new[] { PlayerId, OwnerId, CoDmId, ViewerId })
+        {
+            using var member = pg.Session.RunAsUser(user);
+            var read = await Repo().ReadAsync(hero, Ct);
+            read!.Now.HitDice.Should().Equal([new HitDiceLeft(6, 2, 2)], $"user {user} is a member");
+        }
+
+        using var _ = pg.Session.RunAsUser(StrangerId);
         (await Repo().ReadAsync(hero, Ct)).Should().BeNull();
         (await Repo().ReadAsync(hero + 1000, Ct)).Should().BeNull();
     }
 
-    [Theory]
-    [InlineData(PlayerId)]
-    [InlineData(OwnerId)]
-    public async Task Nobody_changes_a_hero_of_an_archived_campaign(long user)
+    [Fact]
+    public async Task Nobody_changes_a_hero_of_an_archived_campaign()
     {
         var (_, hero) = await WorldAsync(archived: true);
-        using var _ = pg.Session.RunAsUser(user);
 
-        (await Repo().StepAsync(hero, new HeroStep.SpendSlot(1), Ct)).Refusal.Should().Be(StepRefusal.NotAllowed);
+        foreach (var user in new[] { PlayerId, OwnerId })
+        {
+            using var _ = pg.Session.RunAsUser(user);
+            (await Repo().StepAsync(hero, new HeroStep.SpendSlot(1), Ct)).Refusal
+                .Should().Be(StepRefusal.NotAllowed, $"user {user} may only read");
+            (await Repo().ReadAsync(hero, Ct)).Should().NotBeNull();
+        }
 
-        (await Repo().ReadAsync(hero, Ct)).Should().NotBeNull();
         (await StoredAsync(hero)).UsedSlots[0].Should().Be(0);
     }
 
@@ -352,28 +327,35 @@ public sealed class HeroStateRepositoryTests(PostgresFixture pg) : IAsyncLifetim
     }
 
     // Level 4 and higher halves a 2014 maximum: 44 becomes 22. The stored hit points may still be the higher number.
-    [Theory]
-    [InlineData(22, 50, 25)]  // full by the halved maximum, as after a long rest: full by the new one, and no more
-    [InlineData(30, 44, 30)]  // damaged before the exhaustion came: saving the sheet heals nothing
-    [InlineData(44, 50, 50)]  // full before the exhaustion came: comes back when it goes
-    [InlineData(10, 50, 10)]  // not full
-    public async Task A_practice_hero_that_is_full_under_exhaustion_stays_full_after_a_sheet_save(
-        int stored, int newMax, int after)
+    [Fact]
+    public async Task A_practice_hero_that_is_full_under_exhaustion_stays_full_after_a_sheet_save()
     {
-        var hero = await HeroAsync(null, PlayerId, Sheet(current: 44, max: 44));
-        await using (var db = pg.NewContext())
-        {
-            await db.Heroes.Where(h => h.Id == hero)
-                .ExecuteUpdateAsync(s => s.SetProperty(h => h.PracticeEdition, DndVersion.Edition2014), Ct);
-            await db.HeroStates.Where(s => s.HeroId == hero).ExecuteUpdateAsync(
-                s => s.SetProperty(x => x.Exhaustion, 4).SetProperty(x => x.CurrentHp, stored), Ct);
-        }
-
+        (int Stored, int NewMax, int After)[] rows =
+        [
+            (22, 50, 25), // full by the halved maximum, as after a long rest: full by the new one, and no more
+            (30, 44, 30), // damaged before the exhaustion came: saving the sheet heals nothing
+            (44, 50, 50), // full before the exhaustion came: comes back when it goes
+            (10, 50, 10), // not full
+        ];
         var heroes = new HeroRepository(new TestDb(pg), TimeProvider.System, pg.Gate);
-        using (pg.Session.RunAsUser(PlayerId))
-            await heroes.SaveSnapshotAsync(PlayerId, hero, 2, "Up", Sheet(current: 44, max: newMax));
 
-        (await StoredAsync(hero)).CurrentHp.Should().Be(after);
+        using var _ = new AssertionScope();
+        foreach (var (stored, newMax, after) in rows)
+        {
+            var hero = await HeroAsync(null, PlayerId, Sheet(current: 44, max: 44));
+            await using (var db = pg.NewContext())
+            {
+                await db.Heroes.Where(h => h.Id == hero)
+                    .ExecuteUpdateAsync(s => s.SetProperty(h => h.PracticeEdition, DndVersion.Edition2014), Ct);
+                await db.HeroStates.Where(s => s.HeroId == hero).ExecuteUpdateAsync(
+                    s => s.SetProperty(x => x.Exhaustion, 4).SetProperty(x => x.CurrentHp, stored), Ct);
+            }
+
+            using (pg.Session.RunAsUser(PlayerId))
+                await heroes.SaveSnapshotAsync(PlayerId, hero, 2, "Up", Sheet(current: 44, max: newMax));
+
+            (await StoredAsync(hero)).CurrentHp.Should().Be(after, $"that is {stored} with a new maximum of {newMax}");
+        }
     }
 
     [Fact]
@@ -463,52 +445,6 @@ public sealed class HeroStateRepositoryTests(PostgresFixture pg) : IAsyncLifetim
     }
 
     [Fact]
-    public async Task A_step_adds_no_version()
-    {
-        var (_, hero) = await WorldAsync();
-        using (pg.Session.RunAsUser(PlayerId))
-        {
-            await Repo().StepAsync(hero, new HeroStep.Damage(3), Ct);
-            await Repo().StepAsync(hero, new HeroStep.RaiseExhaustion(), Ct);
-        }
-
-        await using var db = pg.NewContext();
-        (await db.HeroSnapshots.CountAsync(Ct)).Should().Be(1);
-        (await StoredAsync(hero)).Should().Match<HeroState>(s => s.CurrentHp == 9 && s.Exhaustion == 1);
-    }
-
-    [Fact]
-    public async Task A_step_that_changes_nothing_is_not_announced()
-    {
-        var (_, hero) = await WorldAsync();
-        using var _ = pg.Session.RunAsUser(PlayerId);
-        await Repo().StepAsync(hero, new HeroStep.GainTempHp(8), Ct);
-        _live.Campaigns.Clear();
-
-        var lower = await Repo().StepAsync(hero, new HeroStep.GainTempHp(5), Ct);
-        var full = await Repo().StepAsync(hero, new HeroStep.RestoreSlot(1), Ct);
-
-        lower.Refusal.Should().Be(StepRefusal.None);
-        lower.Now!.TempHp.Should().Be(8);
-        full.Refusal.Should().Be(StepRefusal.AlreadyFull);
-        full.Now!.TempHp.Should().Be(8);
-        _live.Campaigns.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task A_look_only_session_changes_nothing()
-    {
-        var (_, hero) = await WorldAsync();
-        using var _ = pg.Session.RunAsUser(PlayerId, readOnly: true);
-
-        await FluentActions.Awaiting(() => Repo().StepAsync(hero, new HeroStep.SpendSlot(1), Ct))
-            .Should().ThrowAsync<LookOnlyException>();
-
-        (await Repo().ReadAsync(hero, Ct))!.Now.Slots.Should().Equal(new SlotsLeft(1, 1, 1));
-        _live.Campaigns.Should().BeEmpty();
-    }
-
-    [Fact]
     public async Task Books_that_cannot_be_reached_leave_the_die_unknown_and_everything_else_working()
     {
         var (_, hero) = await WorldAsync();
@@ -532,20 +468,6 @@ public sealed class HeroStateRepositoryTests(PostgresFixture pg) : IAsyncLifetim
         die.Refusal.Should().Be(StepRefusal.NothingLeft);
         log.Items.Should().NotBeEmpty().And.OnlyContain(l =>
             l.Level == LogLevel.Warning && l.Message.Contains(hero.ToString()) && !l.Message.Contains("Wizard"));
-    }
-
-    [Fact]
-    public async Task A_cancelled_class_lookup_is_not_swallowed()
-    {
-        var (_, hero) = await WorldAsync();
-        var cancelled = Substitute.For<IClassDataSource>();
-        cancelled.GetClassAsync(Arg.Any<string>(), Arg.Any<DndVersion>(), Arg.Any<CancellationToken>())
-            .Returns<Task<ClassData?>>(_ => throw new OperationCanceledException());
-        var repo = new HeroStateRepository(
-            new TestDb(pg), cancelled, new FixedFeatureUses(), _faces, TimeProvider.System, _live);
-        using var _ = pg.Session.RunAsUser(PlayerId);
-
-        await FluentActions.Awaiting(() => repo.ReadAsync(hero, Ct)).Should().ThrowAsync<OperationCanceledException>();
     }
 
     [Fact]

@@ -28,40 +28,28 @@ public class LoreLinkerTests
     private static JsonElement J(string json) => JsonDocument.Parse(json).RootElement.Clone();
 
     [Fact]
-    public void Doppelganger_links_its_lore()
+    public void Monsters_link_their_own_and_their_family_lore()
     {
+        using var _ = new AssertionScope();
         var linked = LoreLinker.Link(Load("mm14"));
         var d = Get(linked, "mm14.monster.doppelganger");
         d.RelatedLore.Should().Equal("mm14.lore.doppelganger");
         d.Checks.Should().NotContain(c => c.Name == LoreLinker.ByPageCheck);
-    }
 
-    [Fact]
-    public void Black_dragon_family_links_all_ages()
-    {
         // Real structure: the stat blocks are on pp.88-89 and the "Black Dragon" lore on p.90, after them.
-        var linked = LoreLinker.Link(Load("mm14"));
         foreach (var id in new[] { "ancient-black-dragon", "adult-black-dragon", "young-black-dragon", "black-dragon-wyrmling" })
             Get(linked, $"mm14.monster.{id}").RelatedLore.Should()
                 .Equal(["mm14.lore.black-dragon"], id);
-    }
+        Get(linked, "mm14.monster.ancient-blue-dragon").RelatedLore.Should().Equal("mm14.lore.blue-dragon");
 
-    [Fact]
-    public void Blue_dragons_do_not_get_black_lore()
-    {
-        var blue = Get(LoreLinker.Link(Load("mm14")), "mm14.monster.ancient-blue-dragon");
-        blue.RelatedLore.Should().Equal("mm14.lore.blue-dragon");
-    }
-
-    [Fact]
-    public void Demon_family_links()
-    {
-        var linked = LoreLinker.Link(Load("mm14"));
         // "Demons" (p.51) is the family lore of a fiend tagged demon; "Balor"/"Vrock" are their own lore.
         Get(linked, "mm14.monster.vrock").RelatedLore.Should().Equal("mm14.lore.demons", "mm14.lore.vrock");
         Get(linked, "mm14.monster.balor").RelatedLore.Should().Equal("mm14.lore.demons", "mm14.lore.balor");
         // A devil gets the "Devils" section, not "Demons", and the Demons section ends at the next family-level lore.
         Get(linked, "mm14.monster.barbed-devil").RelatedLore.Should().Equal("mm14.lore.devils");
+
+        // A god links its same-name lore.
+        Get(LoreLinker.Link(Load("mtf")), "mtf.god.sehanine-moonbow").RelatedLore.Should().Equal("mtf.lore.sehanine-moonbow");
     }
 
     [Fact]
@@ -97,6 +85,12 @@ public class LoreLinkerTests
         book.Add(Make("t.lore.zog2", EntityType.Lore, "Zog", 30)); // a later exact-name lore must survive the cap
         var zog = Get(LoreLinker.Link(book), "t.monster.zog");
         zog.RelatedLore.Should().Equal("t.lore.zog", "t.lore.sub1", "t.lore.sub2", "t.lore.sub3", "t.lore.sub4", "t.lore.zog2");
+
+        // Without it the follow-ons fill the list up to the cap of 6 and no further.
+        for (var n = 7; n <= 9; n++) book.Add(Make($"t.lore.sub{n}", EntityType.Lore, $"Section {n}", 5));
+        book.RemoveAll(e => e.Id == "t.lore.zog2");
+        Get(LoreLinker.Link(book), "t.monster.zog").RelatedLore.Should()
+            .Equal("t.lore.zog", "t.lore.sub1", "t.lore.sub2", "t.lore.sub3", "t.lore.sub4", "t.lore.sub5");
     }
 
     [Fact]
@@ -112,13 +106,6 @@ public class LoreLinkerTests
     }
 
     [Fact]
-    public void Crossed_page_names_are_not_repeated_in_the_check()
-    {
-        var reason = Get(LoreLinker.Link(Load("mm14")), "mm14.monster.beholder").Checks.Single(c => c.Name == LoreLinker.ByPageCheck).Reason;
-        reason.Split("Lair Actions").Length.Should().Be(2);
-    }
-
-    [Fact]
     public void Follow_on_crossing_page_flags_check()
     {
         var beholder = Get(LoreLinker.Link(Load("mm14")), "mm14.monster.beholder");
@@ -130,6 +117,7 @@ public class LoreLinkerTests
         var check = beholder.Checks.Should().ContainSingle(c => c.Name == LoreLinker.ByPageCheck).Subject;
         check.Passed.Should().BeFalse();
         check.Reason.Should().Contain("Lair Actions (p.28)");
+        check.Reason.Split("Lair Actions").Length.Should().Be(2); // a crossed page's name is not repeated
     }
 
     [Fact]
@@ -152,17 +140,6 @@ public class LoreLinkerTests
     }
 
     [Fact]
-    public void Follow_on_capped_at_6()
-    {
-        static EntityEnvelope Make(string id, EntityType type, string name, int page) =>
-            Get(Load("phb14"), "phb14.feat.alert") with { Id = id, Type = type, Name = name, Page = page };
-        var book = new List<EntityEnvelope> { Make("t.monster.zog", EntityType.Monster, "Zog", 20), Make("t.lore.zog", EntityType.Lore, "Zog", 5) };
-        for (var n = 1; n <= 9; n++) book.Add(Make($"t.lore.sub{n}", EntityType.Lore, $"Section {n}", 5));
-        var zog = Get(LoreLinker.Link(book), "t.monster.zog");
-        zog.RelatedLore.Should().Equal("t.lore.zog", "t.lore.sub1", "t.lore.sub2", "t.lore.sub3", "t.lore.sub4", "t.lore.sub5");
-    }
-
-    [Fact]
     public void Declined_lore_never_linked()
     {
         var mm14 = Load("mm14");
@@ -176,12 +153,6 @@ public class LoreLinkerTests
         var declined = mm14.Select(e => e.Id == "mm14.lore.doppelganger" ? e with { Disposition = EntityDisposition.Declined } : e).ToList();
         Get(LoreLinker.Link(declined), "mm14.monster.doppelganger").RelatedLore.Should().BeEmpty();
         Get(LoreLinker.Link(Load("mtf")), "mtf.god.corellon-larethian").RelatedLore.Should().BeEmpty();
-    }
-
-    [Fact]
-    public void God_links_its_same_name_lore()
-    {
-        Get(LoreLinker.Link(Load("mtf")), "mtf.god.sehanine-moonbow").RelatedLore.Should().Equal("mtf.lore.sehanine-moonbow");
     }
 
     [Fact]
@@ -204,13 +175,8 @@ public class LoreLinkerTests
         var linked = LoreLinker.Link(Load("mm14"));
         linked.Where(e => e.Type == EntityType.Lore).Should().OnlyContain(e => e.RelatedLore == null);
         linked.Where(e => e.Type != EntityType.Lore).Should().OnlyContain(e => e.RelatedLore != null);
-    }
-
-    [Fact]
-    public void Unlinked_entity_gets_empty_list()
-    {
-        var feat = Get(LoreLinker.Link(Load("phb14")), "phb14.feat.alert");
-        feat.RelatedLore.Should().NotBeNull().And.BeEmpty();
+        // An entity with nothing to link gets an empty list.
+        Get(LoreLinker.Link(Load("phb14")), "phb14.feat.alert").RelatedLore.Should().NotBeNull().And.BeEmpty();
     }
 
     [Fact]

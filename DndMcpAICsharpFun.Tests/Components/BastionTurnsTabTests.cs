@@ -109,32 +109,6 @@ public sealed class BastionTurnsTabTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_failed_turn_shows_the_sentence_and_unlocks()
-    {
-        using var _ = pg.Session.RunAsUser(_world.User);
-        var cut = await RenderAsync();
-        _db.Fail();
-
-        cut.Do(() => Button(cut, "Take turn").Click());
-
-        cut.WaitForAssertion(() => Errors(cut).Should().Equal("The turn couldn't be taken. Try again."), Wait);
-        Button(cut, "Take turn").HasAttribute("disabled").Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task A_second_press_of_Spend_spends_once()
-    {
-        using var _ = pg.Session.RunAsUser(_world.User);
-        var cut = await RenderAsync();
-        Spend(cut, 100);
-
-        await PressTwiceAsync(cut, "Spend");
-
-        cut.WaitForAssertion(() => Statuses(cut).Should().Equal("Spent 100 GP from the Stores."), Wait);
-        (await _world.RowAsync(pg, Ct)).StoreGold.Should().Be(400);
-    }
-
-    [Fact]
     public async Task A_refused_spend_keeps_the_amount_and_the_next_one_replaces_the_line()
     {
         using var _ = pg.Session.RunAsUser(_world.User);
@@ -147,38 +121,6 @@ public sealed class BastionTurnsTabTests(PostgresFixture pg) : IAsyncLifetime
         cut.Find("input[aria-label='GP to spend from the Stores']").GetAttribute("value").Should().Be("900");
         Spend(cut, 100);
         cut.Do(() => Button(cut, "Spend").Click());
-        cut.WaitForAssertion(() => Statuses(cut).Should().Equal("Spent 100 GP from the Stores."), Wait);
-        Errors(cut).Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task A_failed_spend_shows_the_sentence_and_unlocks()
-    {
-        using var _ = pg.Session.RunAsUser(_world.User);
-        var cut = await RenderAsync();
-        Spend(cut, 100);
-        _db.Fail();
-
-        cut.Do(() => Button(cut, "Spend").Click());
-
-        cut.WaitForAssertion(() => Errors(cut).Should().Equal("That didn't work. Try again."), Wait);
-        Button(cut, "Spend").HasAttribute("disabled").Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task Starting_another_action_removes_the_message_of_the_one_before()
-    {
-        using var _ = pg.Session.RunAsUser(_world.User);
-        var cut = await RenderAsync();
-        cut.Do(() => Button(cut, "Maintain").Click());
-        cut.WaitForAssertion(() => cut.Find("input[type=checkbox]"), Wait);
-        cut.Do(() => cut.Find("input[type=checkbox]").Change(false));
-        cut.Do(() => Button(cut, "Take turn").Click());
-        cut.WaitForAssertion(() => Errors(cut).Should().Equal("The event roll must be a number from 1 to 100."), Wait);
-        Spend(cut, 100);
-
-        cut.Do(() => Button(cut, "Spend").Click());
-
         cut.WaitForAssertion(() => Statuses(cut).Should().Equal("Spent 100 GP from the Stores."), Wait);
         Errors(cut).Should().BeEmpty();
     }

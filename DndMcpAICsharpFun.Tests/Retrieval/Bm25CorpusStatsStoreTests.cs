@@ -20,7 +20,7 @@ public sealed class Bm25CorpusStatsStoreTests(PostgresFixture pg) : IAsyncLifeti
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
-    public async Task ApplyBook_Twice_IsSelfCorrecting_NotDoubled()
+    public async Task Books_add_up_a_reapply_never_doubles_a_remove_reverts_and_rebuild_rederives()
     {
         var df = new Dictionary<string, int> { ["fire"] = 3, ["ice"] = 1 };
 
@@ -39,11 +39,8 @@ public sealed class Bm25CorpusStatsStoreTests(PostgresFixture pg) : IAsyncLifeti
         afterSecond.DocFrequencies["ice"].Should().Be(1);
         afterSecond.DocumentCount.Should().Be(5);
         afterSecond.AvgDocLength.Should().Be(200.0 / 5);
-    }
 
-    [Fact]
-    public async Task TwoBooks_AddUp_AndRemoveReverts()
-    {
+        // two books add up, and removing one reverts it
         await _store.ApplyBookAsync("hashA",
             new Dictionary<string, int> { ["fire"] = 3, ["ice"] = 1 }, 5, 200, TestContext.Current.CancellationToken);
         await _store.ApplyBookAsync("hashB",
@@ -64,12 +61,7 @@ public sealed class Bm25CorpusStatsStoreTests(PostgresFixture pg) : IAsyncLifeti
         afterRemove.DocFrequencies.Should().NotContainKey("water", "hashB's only term must be gone");
         afterRemove.DocumentCount.Should().Be(5);
         afterRemove.AvgDocLength.Should().Be(200.0 / 5);
-    }
 
-
-    [Fact]
-    public async Task Rebuild_RederivesGlobals_FromPerBookRows()
-    {
         await _store.ApplyBookAsync("hashA",
             new Dictionary<string, int> { ["fire"] = 3, ["ice"] = 1 }, 5, 200, TestContext.Current.CancellationToken);
         await _store.ApplyBookAsync("hashB",

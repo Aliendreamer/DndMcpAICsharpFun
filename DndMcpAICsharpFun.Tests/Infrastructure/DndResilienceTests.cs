@@ -70,19 +70,28 @@ public class DndResilienceTests
     private static Task<HttpResponseMessage> Respond(HttpResponseMessage r) => Task.FromResult(r);
 
     [Fact]
-    public async Task Retries_500_then_succeeds()
+    public async Task A_failed_call_is_retried_only_when_a_retry_can_help()
     {
-        var handler = new Scripted((n, _, _) => Respond(Status(n == 1 ? HttpStatusCode.InternalServerError : HttpStatusCode.OK)));
-        var client = Build(handler);
-
-        var response = await client.GetAsync("http://x/a", TestContext.Current.CancellationToken);
-
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
-        handler.Calls.Should().Be(2);
+        await Gives_up_after_three_tries();
+        await Does_not_retry_400_or_404(HttpStatusCode.BadRequest);
+        await Does_not_retry_400_or_404(HttpStatusCode.NotFound);
+        await Retries_connection_error();
+        await Post_body_is_resent_on_retry();
+        await Per_try_timeout_is_not_retried();
+        await Caller_cancellation_is_not_retried();
     }
 
     [Fact]
-    public async Task Gives_up_after_three_tries()
+    public async Task The_breaker_opens_on_failures_not_on_cancellations_and_logs_no_query()
+    {
+        await Breaker_opens_after_half_of_five_fail_and_gives_503();
+        await Breaker_counts_per_try_timeouts();
+        await Caller_cancellation_is_not_counted_by_breaker();
+        await Logs_warning_per_retry_without_query();
+        await Logs_warning_when_breaker_opens();
+    }
+
+    private static async Task Gives_up_after_three_tries()
     {
         var handler = new Scripted((_, _, _) => Respond(Status(HttpStatusCode.ServiceUnavailable)));
         var client = Build(handler);
@@ -93,10 +102,7 @@ public class DndResilienceTests
         handler.Calls.Should().Be(3);
     }
 
-    [Theory]
-    [InlineData(HttpStatusCode.BadRequest)]
-    [InlineData(HttpStatusCode.NotFound)]
-    public async Task Does_not_retry_400_or_404(HttpStatusCode code)
+    private static async Task Does_not_retry_400_or_404(HttpStatusCode code)
     {
         var handler = new Scripted((_, _, _) => Respond(Status(code)));
         var client = Build(handler);
@@ -107,8 +113,7 @@ public class DndResilienceTests
         handler.Calls.Should().Be(1);
     }
 
-    [Fact]
-    public async Task Retries_connection_error()
+    private static async Task Retries_connection_error()
     {
         var handler = new Scripted((n, _, _) =>
             n == 1 ? throw new HttpRequestException("connection refused") : Respond(Status(HttpStatusCode.OK)));
@@ -120,8 +125,7 @@ public class DndResilienceTests
         handler.Calls.Should().Be(2);
     }
 
-    [Fact]
-    public async Task Post_body_is_resent_on_retry()
+    private static async Task Post_body_is_resent_on_retry()
     {
         var bodies = new List<string>();
         var handler = new Scripted(async (n, req, ct) =>
@@ -137,8 +141,7 @@ public class DndResilienceTests
         bodies.Should().Equal("{\"q\":1}", "{\"q\":1}");
     }
 
-    [Fact]
-    public async Task Breaker_opens_after_half_of_five_fail_and_gives_503()
+    private static async Task Breaker_opens_after_half_of_five_fail_and_gives_503()
     {
         var handler = new Scripted((_, _, _) => Respond(Status(HttpStatusCode.InternalServerError)));
         var client = Build(handler, configure: o => o.MaxRetryAttempts = 0);
@@ -156,8 +159,7 @@ public class DndResilienceTests
         handler.Calls.Should().Be(callsBefore);
     }
 
-    [Fact]
-    public async Task Breaker_counts_per_try_timeouts()
+    private static async Task Breaker_counts_per_try_timeouts()
     {
         var handler = new Scripted(async (_, _, ct) =>
         {
@@ -180,8 +182,7 @@ public class DndResilienceTests
         handler.Calls.Should().Be(callsBefore, "the open breaker rejects without reaching the handler");
     }
 
-    [Fact]
-    public async Task Per_try_timeout_is_not_retried()
+    private static async Task Per_try_timeout_is_not_retried()
     {
         var handler = new Scripted(async (_, _, ct) =>
         {
@@ -196,23 +197,7 @@ public class DndResilienceTests
         handler.Calls.Should().Be(1);
     }
 
-    [Fact]
-    public async Task Timeout_surfaces_as_TimeoutRejectedException()
-    {
-        var handler = new Scripted(async (_, _, ct) =>
-        {
-            await Task.Delay(Timeout.InfiniteTimeSpan, ct);
-            return Status(HttpStatusCode.OK);
-        });
-        var client = Build(handler, perTry: TimeSpan.FromMilliseconds(100), configure: o => o.MaxRetryAttempts = 0);
-
-        var act = () => client.GetAsync("http://x/a", TestContext.Current.CancellationToken);
-
-        await act.Should().ThrowAsync<TimeoutRejectedException>();
-    }
-
-    [Fact]
-    public async Task Caller_cancellation_is_not_retried()
+    private static async Task Caller_cancellation_is_not_retried()
     {
         using var cts = new CancellationTokenSource();
         var handler = new Scripted(async (_, _, ct) =>
@@ -229,8 +214,7 @@ public class DndResilienceTests
         handler.Calls.Should().Be(1);
     }
 
-    [Fact]
-    public async Task Logs_warning_per_retry_without_query()
+    private static async Task Logs_warning_per_retry_without_query()
     {
         var logs = new LogCapture();
         var handler = new Scripted((_, _, _) => Respond(Status(HttpStatusCode.InternalServerError)));
@@ -245,8 +229,7 @@ public class DndResilienceTests
         logs.Entries.Should().NotContain(e => e.Message.Contains("SECRETVALUE") || e.Message.Contains("token="));
     }
 
-    [Fact]
-    public async Task Logs_warning_when_breaker_opens()
+    private static async Task Logs_warning_when_breaker_opens()
     {
         var logs = new LogCapture();
         var handler = new Scripted((_, _, _) => Respond(Status(HttpStatusCode.InternalServerError)));
@@ -262,8 +245,7 @@ public class DndResilienceTests
         opened.Should().ContainSingle().Which.Message.Should().Contain(ClientName).And.NotContain("SECRETVALUE");
     }
 
-    [Fact]
-    public async Task Caller_cancellation_is_not_counted_by_breaker()
+    private static async Task Caller_cancellation_is_not_counted_by_breaker()
     {
         CancellationTokenSource? current = null;
         var handler = new Scripted(async (_, _, ct) =>

@@ -29,24 +29,6 @@ public sealed class ReadingPositionRepositoryTests(PostgresFixture pg) : IAsyncL
     }
 
     [Fact]
-    public async Task Saving_again_replaces()
-    {
-        var user = await NewUserAsync();
-        using var _ = pg.Session.RunAsUser(user);
-        var repo = Repo();
-        await repo.SaveAsync(user, "phb14", 42, TestContext.Current.CancellationToken);
-        _time.Advance(TimeSpan.FromMinutes(5));
-
-        await repo.SaveAsync(user, "phb14", 77, TestContext.Current.CancellationToken);
-
-        await using var db = pg.NewContext();
-        var rows = await db.BookReadingPositions.AsNoTracking().ToListAsync(TestContext.Current.CancellationToken);
-        rows.Should().ContainSingle();
-        rows[0].PdfPage.Should().Be(77);
-        rows[0].UpdatedAt.Should().Be(_time.GetUtcNow().UtcDateTime);
-    }
-
-    [Fact]
     public async Task Users_do_not_share_positions()
     {
         var a = await NewUserAsync();

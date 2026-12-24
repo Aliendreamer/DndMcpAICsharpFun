@@ -15,37 +15,26 @@ public sealed class SavingThrowsResolutionTests
     }
 
     [Fact]
-    public void Proficient_save_adds_pb_nonproficient_does_not()
+    public void Save_proficiency_comes_from_the_starting_class_only()
     {
         var fact = CharacterResolutionService.ResolveSavingThrows(Sheet(("Wizard", 4))); // INT/WIS saves, PB +2, WIS 14 (+2)
         fact.Confidence.Should().Be("ok");
         fact.Components.First(c => c.Label == "Wisdom").Value.Should().Be("+4 (proficient)"); // +2 mod + 2 PB
         fact.Components.First(c => c.Label == "Strength").Value.Should().Be("+0"); // 10 -> +0, not proficient
-    }
 
-    [Fact]
-    public void Multiclass_save_proficiency_comes_only_from_starting_class()
-    {
         // Classes[0] = Fighter (STR/CON). Wizard's INT/WIS must NOT be proficient.
-        var fact = CharacterResolutionService.ResolveSavingThrows(Sheet(("Fighter", 1), ("Wizard", 1)));
-        fact.Components.First(c => c.Label == "Constitution").Value.Should().Contain("proficient");
-        fact.Components.First(c => c.Label == "Wisdom").Value.Should().NotContain("proficient");
-    }
+        var multi = CharacterResolutionService.ResolveSavingThrows(Sheet(("Fighter", 1), ("Wizard", 1)));
+        multi.Components.First(c => c.Label == "Constitution").Value.Should().Contain("proficient");
+        multi.Components.First(c => c.Label == "Wisdom").Value.Should().NotContain("proficient");
 
-    [Fact] // tce Artificer: "Saving Throws: Constitution, Intelligence"
-    public void Artificer_is_proficient_in_constitution_and_intelligence()
-    {
-        var fact = CharacterResolutionService.ResolveSavingThrows(Sheet(("Artificer", 1)));
+        // tce Artificer: "Saving Throws: Constitution, Intelligence"
+        var artificer = CharacterResolutionService.ResolveSavingThrows(Sheet(("Artificer", 1)));
 
-        fact.Confidence.Should().Be("ok");
-        fact.Components.Where(c => c.Value.Contains("proficient")).Select(c => c.Label)
+        artificer.Confidence.Should().Be("ok");
+        artificer.Components.Where(c => c.Value.Contains("proficient")).Select(c => c.Label)
             .Should().Equal("Constitution", "Intelligence");
-    }
 
-    [Fact]
-    public void Unknown_starting_class_is_needsReview()
-    {
-        var fact = CharacterResolutionService.ResolveSavingThrows(Sheet(("Homebrewer", 3)));
-        fact.Confidence.Should().Be("needsReview");
+        var unknown = CharacterResolutionService.ResolveSavingThrows(Sheet(("Homebrewer", 3)));
+        unknown.Confidence.Should().Be("needsReview");
     }
 }

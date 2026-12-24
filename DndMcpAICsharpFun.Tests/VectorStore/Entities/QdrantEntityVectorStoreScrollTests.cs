@@ -88,6 +88,22 @@ public sealed class QdrantEntityVectorStoreScrollTests : IAsyncLifetime
             fireballCore.Envelope.Id,
             iceKnife.Envelope.Id,
         ]);
+
+        // The stale purge removes only the book's points not written by the current run.
+        static EntityPoint P(string id, string book, string ds, string hash) => new(
+            TestEnvelopes.Make(id, id, EntityType.Spell, "Edition2014", sourceBook: book, dataSource: ds), Vector(1), hash);
+        await _store.UpsertAsync([
+            P("tce.class.primal-paths", "TCE", "llm", ""),
+            P("tce.spell.old", "TCE", "programmatic", "oldhash"),
+            P("tce.spell.new", "TCE", "programmatic", "newhash"),
+            P("phb14.spell.fireball", "PHB", "llm", ""),
+        ], TestContext.Current.CancellationToken);
+
+        await _store.DeleteStaleForBookAsync("TCE", "newhash", TestContext.Current.CancellationToken);
+
+        var left = await _store.ScrollAllAsync(TestContext.Current.CancellationToken);
+        left.Select(h => h.Envelope.Id).Should().BeEquivalentTo(
+            ["tce.spell.new", "phb14.spell.fireball", iceKnife.Envelope.Id]);
     }
 
     private static float[] Vector(int seed) =>

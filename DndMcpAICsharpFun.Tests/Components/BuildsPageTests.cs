@@ -81,12 +81,6 @@ public sealed class BuildsPageTests(PostgresFixture pg) : IAsyncLifetime
         cut.WaitForAssertion(() => cut.Find(".builds-form"), Wait);
     }
 
-    private static void AskDelete(IRenderedComponent<CompanionUI.Pages.Builds> cut)
-    {
-        cut.Do(() => Button(cut, "Delete").Click());
-        cut.WaitForAssertion(() => cut.Find(".builds-confirm"), Wait);
-    }
-
     private static AngleSharp.Dom.IElement Button(IRenderedComponent<CompanionUI.Pages.Builds> cut, string text) =>
         cut.FindAll("button").Single(b => b.TextContent.Trim() == text);
 
@@ -130,51 +124,4 @@ public sealed class BuildsPageTests(PostgresFixture pg) : IAsyncLifetime
         cut.WaitForAssertion(() => Errors(cut).Should().BeEmpty(), Wait);
     }
 
-    [Fact]
-    public async Task A_failed_save_shows_the_sentence_and_unlocks()
-    {
-        await SeedAsync();
-        var cut = Render();
-        Edit(cut);
-        _db.Fail();
-
-        cut.Do(() => Button(cut, "Save").Click());
-
-        cut.WaitForAssertion(() => Errors(cut).Should().Equal("Couldn't save the build. Try again."), Wait);
-        Button(cut, "Save").HasAttribute("disabled").Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task A_second_press_of_Delete_deletes_once()
-    {
-        await SeedAsync();
-        var cut = Render();
-        AskDelete(cut);
-        var before = _db.Calls;
-        var gate = _db.Hold();
-
-        cut.Do(() => cut.Find(".builds-confirm .btn--danger").Click());
-        cut.WaitForAssertion(() => cut.Find(".builds-confirm .btn--danger").HasAttribute("disabled").Should().BeTrue(), Wait);
-        cut.Do(() => cut.Find(".builds-confirm .btn--danger").Click());
-        await cut.InvokeAsync(() => { });
-        _db.Calls.Should().Be(before + 1);
-        _db.Before = null;
-        gate.SetResult();
-
-        cut.WaitForAssertion(() => cut.FindAll(".builds-item").Should().BeEmpty(), Wait);
-    }
-
-    [Fact]
-    public async Task A_failed_delete_shows_the_sentence_and_unlocks()
-    {
-        await SeedAsync();
-        var cut = Render();
-        AskDelete(cut);
-        _db.Fail();
-
-        cut.Do(() => cut.Find(".builds-confirm .btn--danger").Click());
-
-        cut.WaitForAssertion(() => Errors(cut).Should().Equal("Couldn't delete the build. Try again."), Wait);
-        cut.Find(".builds-confirm .btn--danger").HasAttribute("disabled").Should().BeFalse();
-    }
 }

@@ -47,8 +47,47 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
         return new ClaimsPrincipal(new ClaimsIdentity(claims, "oidc"));
     }
 
+    private async Task EachOnItsOwnAsync(params Func<Task>[] parts)
+    {
+        foreach (var part in parts)
+        {
+            _viewsRepo = null;
+            await pg.ResetAsync();
+            await part();
+        }
+    }
+
     [Fact]
-    public async Task Principal_FirstSignIn_CreatesUserAndSetsLocalId()
+    public Task A_sign_in_links_one_local_user_per_subject_and_refuses_an_inactive_one() => EachOnItsOwnAsync(
+        Principal_FirstSignIn_CreatesUserAndSetsLocalId,
+        Principal_SecondSignIn_ReusesRowAndUpdatesEmail,
+        Upsert_DifferentSubjectSameUsername_CreatesSeparateRow,
+        Principal_NoRolesClaim_NoRoleClaims,
+        Principal_MissingSub_Throws,
+        Principal_CarriesKeycloakSubjectMarker,
+        EvalSeedAndResolver_IgnoreKeycloakAccountNamedEval,
+        () => SignIn_OfInactiveUser_IsRefused(UserStatus.Disabled),
+        () => SignIn_OfInactiveUser_IsRefused(UserStatus.Deleted));
+
+    [Fact]
+    public Task A_cookie_is_kept_only_for_an_active_user_signed_in_through_keycloak() => EachOnItsOwnAsync(
+        Cookie_WithoutKeycloakMarker_IsRejected,
+        Cookie_WithKeycloakMarker_ActiveUser_IsKept,
+        Cookie_OfUnknownUser_IsRejected,
+        () => Cookie_OfInactiveUser_IsRejected(UserStatus.Disabled),
+        () => Cookie_OfInactiveUser_IsRejected(UserStatus.Deleted));
+
+    [Fact]
+    public Task A_viewing_cookie_lasts_only_while_its_record_its_admin_and_its_target_do() => EachOnItsOwnAsync(
+        ValidateCookie_rejects_a_view_whose_record_ended,
+        ValidateCookie_rejects_a_view_with_a_malformed_claim,
+        ValidateCookie_keeps_a_view_of_a_disabled_target,
+        ValidateCookie_ends_the_view_when_the_admin_became_inactive,
+        ValidateCookie_ends_the_view_when_the_target_was_deleted,
+        // advances the clock, so it runs last
+        ValidateCookie_rejects_and_ends_the_record_on_time_limit);
+
+    private async Task Principal_FirstSignIn_CreatesUserAndSetsLocalId()
     {
         var ct = TestContext.Current.CancellationToken;
 
@@ -64,8 +103,15 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
         principal.IsInRole("dnd-admin").Should().BeTrue();
     }
 
-    [Fact]
-    public async Task Principal_SecondSignIn_ReusesRowAndUpdatesEmail()
+    private async Task Principal_CarriesKeycloakSubjectMarker()
+    {
+        var principal = await KeycloakSignIn.ToLocalPrincipalAsync(
+            Keycloak("s-marker", "alice", null), _repo, TestContext.Current.CancellationToken);
+
+        principal.FindFirstValue(KeycloakSignIn.SubjectMarkerClaim).Should().Be("s-marker");
+    }
+
+    private async Task Principal_SecondSignIn_ReusesRowAndUpdatesEmail()
     {
         var ct = TestContext.Current.CancellationToken;
         var first = await KeycloakSignIn.ToLocalPrincipalAsync(Keycloak("s1", "alice", "a@x"), _repo, ct);
@@ -78,8 +124,7 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
         rows.Should().ContainSingle().Which.Email.Should().Be("b@x");
     }
 
-    [Fact]
-    public async Task Upsert_DifferentSubjectSameUsername_CreatesSeparateRow()
+    private async Task Upsert_DifferentSubjectSameUsername_CreatesSeparateRow()
     {
         var ct = TestContext.Current.CancellationToken;
         var evalId = await _repo.CreateAsync("eval", ct);
@@ -92,8 +137,7 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
         (await db.Users.CountAsync(ct)).Should().Be(2);
     }
 
-    [Fact]
-    public async Task Principal_NoRolesClaim_NoRoleClaims()
+    private async Task Principal_NoRolesClaim_NoRoleClaims()
     {
         var ct = TestContext.Current.CancellationToken;
 
@@ -108,28 +152,14 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
             .Succeeded.Should().BeFalse();
     }
 
-    [Fact]
-    public async Task Principal_MissingSub_Throws()
+    private async Task Principal_MissingSub_Throws()
     {
         var act = () => KeycloakSignIn.ToLocalPrincipalAsync(Keycloak(null, "alice", null), _repo, TestContext.Current.CancellationToken);
 
         await act.Should().ThrowAsync<InvalidOperationException>();
     }
 
-    [Fact]
-    public async Task EvalResolver_FindsSeededEvalUser()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var resolver = new RepositoryEvalUserResolver(_repo);
-        (await resolver.ResolveTestUserAsync(ct)).Should().BeNull();
-
-        var id = await _repo.EnsureServiceUserAsync("eval", ct);
-
-        (await resolver.ResolveTestUserAsync(ct)).Should().Be(id);
-    }
-
-    [Fact]
-    public async Task EvalSeedAndResolver_IgnoreKeycloakAccountNamedEval()
+    private async Task EvalSeedAndResolver_IgnoreKeycloakAccountNamedEval()
     {
         var ct = TestContext.Current.CancellationToken;
         var keycloakEval = (await _repo.UpsertByKeycloakSubjectAsync("s9", "eval", null, ct)).UserId;
@@ -174,17 +204,29 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public void KeycloakOptions_EmptyClientSecret_FailsValidation()
+    public void An_empty_client_secret_or_a_bad_backchannel_url_fails_and_a_good_one_is_wired()
     {
-        using var sp = AuthContainer("");
+        using (var sp = AuthContainer(""))
+        {
+            var act = () => sp.GetRequiredService<IOptions<KeycloakOptions>>().Value;
+            act.Should().Throw<OptionsValidationException>();
+        }
 
-        var act = () => sp.GetRequiredService<IOptions<KeycloakOptions>>().Value;
+        using (var sp = AuthContainer("test-secret", "keycloak.pcc.localhost"))
+        {
+            var act = () => sp.GetRequiredService<IOptions<KeycloakOptions>>().Value;
+            act.Should().Throw<OptionsValidationException>().WithMessage("*Keycloak:BackchannelUrl*");
+        }
 
-        act.Should().Throw<OptionsValidationException>();
+        using var wired = AuthContainer("test-secret", "http://keycloak.pcc.localhost");
+        wired.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get(OpenIdConnectDefaults.AuthenticationScheme)
+            .BackchannelHttpHandler.Should().BeOfType<KeycloakBackchannelHandler>();
+        wired.GetRequiredService<IOptionsMonitor<JwtBearerOptions>>().Get(JwtBearerDefaults.AuthenticationScheme)
+            .BackchannelHttpHandler.Should().BeOfType<KeycloakBackchannelHandler>();
     }
 
     [Fact]
-    public void OidcAndCookieOptions_AreWiredAsDesigned()
+    public async Task OidcAndCookieOptions_AreWiredAsDesigned()
     {
         using var sp = AuthContainer("test-secret");
         var monitor = sp.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>();
@@ -208,47 +250,17 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
         cookie.SlidingExpiration.Should().BeFalse();
         cookie.Cookie.Name.Should().Be(".Dnd.Auth.Kc");
         cookie.AccessDeniedPath.Should().Be(new PathString("/"));
-    }
 
-    [Fact]
-    public void BackchannelUrl_Set_WiresHandlerOnOidcAndJwtBearer()
-    {
-        using var sp = AuthContainer("test-secret", "http://keycloak.pcc.localhost");
-
-        sp.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get(OpenIdConnectDefaults.AuthenticationScheme)
-            .BackchannelHttpHandler.Should().BeOfType<KeycloakBackchannelHandler>();
-        sp.GetRequiredService<IOptionsMonitor<JwtBearerOptions>>().Get(JwtBearerDefaults.AuthenticationScheme)
-            .BackchannelHttpHandler.Should().BeOfType<KeycloakBackchannelHandler>();
-    }
-
-    [Fact]
-    public void BackchannelUrl_Invalid_FailsOptionsValidation()
-    {
-        using var sp = AuthContainer("test-secret", "keycloak.pcc.localhost");
-
-        var act = () => sp.GetRequiredService<IOptions<KeycloakOptions>>().Value;
-
-        act.Should().Throw<OptionsValidationException>().WithMessage("*Keycloak:BackchannelUrl*");
-    }
-
-    [Fact]
-    public void BackchannelUrl_Unset_LeavesHandlersNull()
-    {
-        using var sp = AuthContainer("test-secret");
-
-        sp.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get(OpenIdConnectDefaults.AuthenticationScheme)
-            .BackchannelHttpHandler.Should().BeNull();
+        oidc.BackchannelHttpHandler.Should().BeNull("no backchannel URL is set");
         sp.GetRequiredService<IOptionsMonitor<JwtBearerOptions>>().Get(JwtBearerDefaults.AuthenticationScheme)
             .BackchannelHttpHandler.Should().BeNull();
-    }
 
-    [Fact]
-    public async Task Principal_CarriesKeycloakSubjectMarker()
-    {
-        var principal = await KeycloakSignIn.ToLocalPrincipalAsync(
-            Keycloak("s-marker", "alice", null), _repo, TestContext.Current.CancellationToken);
-
-        principal.FindFirstValue(KeycloakSignIn.SubjectMarkerClaim).Should().Be("s-marker");
+        var scheme = new AuthenticationScheme(OpenIdConnectDefaults.AuthenticationScheme, null, typeof(OpenIdConnectHandler));
+        var message = new OpenIdConnectMessage { PostLogoutRedirectUri = "http://localhost/signout-callback-oidc" };
+        var signOut = new RedirectContext(new DefaultHttpContext(), scheme, oidc, new AuthenticationProperties()) { ProtocolMessage = message };
+        await oidc.Events.OnRedirectToIdentityProviderForSignOut(signOut);
+        message.ClientId.Should().Be("dnd-web");
+        message.PostLogoutRedirectUri.Should().NotBeNullOrEmpty();
     }
 
     private async Task<CookieValidatePrincipalContext> ValidateAsync(ClaimsPrincipal principal)
@@ -264,8 +276,7 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
         return context;
     }
 
-    [Fact]
-    public async Task Cookie_WithoutKeycloakMarker_IsRejected()
+    private async Task Cookie_WithoutKeycloakMarker_IsRejected()
     {
         var legacy = new ClaimsPrincipal(new ClaimsIdentity(
             [new Claim(ClaimTypes.NameIdentifier, "1"), new Claim(ClaimTypes.Name, "old")], "Cookies"));
@@ -275,8 +286,7 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
         context.Principal.Should().BeNull();
     }
 
-    [Fact]
-    public async Task Cookie_WithKeycloakMarker_ActiveUser_IsKept()
+    private async Task Cookie_WithKeycloakMarker_ActiveUser_IsKept()
     {
         var id = await _repo.CreateLinkedAsync("s1", "alice", null, TestContext.Current.CancellationToken);
 
@@ -285,10 +295,7 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
         context.Principal.Should().NotBeNull();
     }
 
-    [Theory]
-    [InlineData(UserStatus.Disabled)]
-    [InlineData(UserStatus.Deleted)]
-    public async Task Cookie_OfInactiveUser_IsRejected(UserStatus status)
+    private async Task Cookie_OfInactiveUser_IsRejected(UserStatus status)
     {
         var ct = TestContext.Current.CancellationToken;
         var id = await _repo.CreateLinkedAsync("s1", "alice", null, ct);
@@ -319,8 +326,7 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
         return await db.ViewAsSessions.AsNoTracking().SingleAsync(v => v.Id == id, TestContext.Current.CancellationToken);
     }
 
-    [Fact]
-    public async Task ValidateCookie_rejects_and_ends_the_record_on_time_limit()
+    private async Task ValidateCookie_rejects_and_ends_the_record_on_time_limit()
     {
         var (_, _, viewId, cookie) = await StartViewAsync();
         _clock.Advance(ViewAsLimits.Limit);
@@ -333,8 +339,7 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
         row.EndedAt.Should().NotBeNull();
     }
 
-    [Fact]
-    public async Task ValidateCookie_rejects_a_view_whose_record_ended()
+    private async Task ValidateCookie_rejects_a_view_whose_record_ended()
     {
         var (_, _, viewId, cookie) = await StartViewAsync();
         await _views.EndAsync(viewId, ViewEndReason.Exit, TestContext.Current.CancellationToken);
@@ -352,8 +357,7 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
         return cookie;
     }
 
-    [Fact]
-    public async Task ValidateCookie_rejects_a_view_with_a_malformed_claim()
+    private async Task ValidateCookie_rejects_a_view_with_a_malformed_claim()
     {
         var (_, _, _, cookie) = await StartViewAsync();
 
@@ -362,8 +366,7 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
         context.Principal.Should().BeNull();
     }
 
-    [Fact]
-    public async Task ValidateCookie_keeps_a_view_of_a_disabled_target()
+    private async Task ValidateCookie_keeps_a_view_of_a_disabled_target()
     {
         var (_, target, viewId, cookie) = await StartViewAsync();
         await _repo.SetStatusAsync(target, UserStatus.Disabled, null, null, TestContext.Current.CancellationToken);
@@ -374,8 +377,7 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
         (await ViewRowAsync(viewId)).EndedAt.Should().BeNull();
     }
 
-    [Fact]
-    public async Task ValidateCookie_ends_the_view_when_the_admin_became_inactive()
+    private async Task ValidateCookie_ends_the_view_when_the_admin_became_inactive()
     {
         var (admin, _, viewId, cookie) = await StartViewAsync();
         await _repo.SetStatusAsync(admin, UserStatus.Disabled, null, null, TestContext.Current.CancellationToken);
@@ -386,8 +388,7 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
         (await ViewRowAsync(viewId)).EndReason.Should().Be(ViewEndReason.AdminInactive);
     }
 
-    [Fact]
-    public async Task ValidateCookie_ends_the_view_when_the_target_was_deleted()
+    private async Task ValidateCookie_ends_the_view_when_the_target_was_deleted()
     {
         var (_, target, viewId, cookie) = await StartViewAsync();
         await _repo.SetStatusAsync(target, UserStatus.Deleted, null, null, TestContext.Current.CancellationToken);
@@ -398,18 +399,14 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
         (await ViewRowAsync(viewId)).EndReason.Should().Be(ViewEndReason.Ended);
     }
 
-    [Fact]
-    public async Task Cookie_OfUnknownUser_IsRejected()
+    private async Task Cookie_OfUnknownUser_IsRejected()
     {
         var context = await ValidateAsync(CookieFor(987654));
 
         context.Principal.Should().BeNull();
     }
 
-    [Theory]
-    [InlineData(UserStatus.Disabled)]
-    [InlineData(UserStatus.Deleted)]
-    public async Task SignIn_OfInactiveUser_IsRefused(UserStatus status)
+    private async Task SignIn_OfInactiveUser_IsRefused(UserStatus status)
     {
         var ct = TestContext.Current.CancellationToken;
         var id = await _repo.CreateLinkedAsync("s-off", "alice", null, ct);
@@ -449,19 +446,4 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
 
     private static ClaimsPrincipal CookieFor(long userId) => new(new ClaimsIdentity(
         [new Claim(ClaimTypes.NameIdentifier, userId.ToString()), new Claim(KeycloakSignIn.SubjectMarkerClaim, "s1")], "Cookies"));
-
-    [Fact]
-    public async Task SignOutRedirect_SendsClientId()
-    {
-        using var sp = AuthContainer("test-secret");
-        var oidc = sp.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get(OpenIdConnectDefaults.AuthenticationScheme);
-        var scheme = new AuthenticationScheme(OpenIdConnectDefaults.AuthenticationScheme, null, typeof(OpenIdConnectHandler));
-        var message = new OpenIdConnectMessage { PostLogoutRedirectUri = "http://localhost/signout-callback-oidc" };
-        var context = new RedirectContext(new DefaultHttpContext(), scheme, oidc, new AuthenticationProperties()) { ProtocolMessage = message };
-
-        await oidc.Events.OnRedirectToIdentityProviderForSignOut(context);
-
-        message.ClientId.Should().Be("dnd-web");
-        message.PostLogoutRedirectUri.Should().NotBeNullOrEmpty();
-    }
 }

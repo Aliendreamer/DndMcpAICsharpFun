@@ -36,7 +36,16 @@ public sealed class FullModeRunnerTests : IDisposable
         };
 
     [Fact]
-    public void BuildCases_DuplicateIdAcrossGeneratedAndManual_Throws()
+    public async Task A_full_run_builds_its_cases_or_stops_with_exit_one_on_bad_input()
+    {
+        BuildCases_DuplicateIdAcrossGeneratedAndManual_Throws();
+        BuildCases_CategoriesFilterManualCases();
+        await RunAsync_BadBaselinePath_ExitsOneBeforeRunning();
+        await RunAsync_MissingBooksFile_ExitsOne();
+        EvalArgs_UnknownMode_SetsErrorAndKeepsStubDefault();
+    }
+
+    private void BuildCases_DuplicateIdAcrossGeneratedAndManual_Throws()
     {
         var a = Args(WriteManual(("gen.crafting.nonmagical.50", "crafting")));
 
@@ -45,8 +54,7 @@ public sealed class FullModeRunnerTests : IDisposable
         act.Should().Throw<InvalidDataException>().WithMessage("*gen.crafting.nonmagical.50*");
     }
 
-    [Fact]
-    public void BuildCases_CategoriesFilterManualCases()
+    private void BuildCases_CategoriesFilterManualCases()
     {
         var a = Args(WriteManual(("m.craft", "crafting"), ("m.other", "other")), count: 0);
 
@@ -55,24 +63,21 @@ public sealed class FullModeRunnerTests : IDisposable
         cases.Select(c => c.Id).Should().Equal("m.craft");
     }
 
-    [Fact]
-    public async Task RunAsync_BadBaselinePath_ExitsOneBeforeRunning()
+    private async Task RunAsync_BadBaselinePath_ExitsOneBeforeRunning()
     {
         var a = Args(WriteManual(("m.craft", "crafting")), baseline: Path.Combine(_dir, "missing.json"));
 
         (await FullModeRunner.RunAsync(a)).Should().Be(1);
     }
 
-    [Fact]
-    public async Task RunAsync_MissingBooksFile_ExitsOne()
+    private async Task RunAsync_MissingBooksFile_ExitsOne()
     {
         var a = Args(Path.Combine(_dir, "none.json"));
 
         (await FullModeRunner.RunAsync(a with { Books = "nobook", Categories = "class" })).Should().Be(1);
     }
 
-    [Fact]
-    public void EvalArgs_UnknownMode_SetsErrorAndKeepsStubDefault()
+    private void EvalArgs_UnknownMode_SetsErrorAndKeepsStubDefault()
     {
         var a = EvalArgs.Parse(["--mode", "bogus", "--runs", "1"]);
 

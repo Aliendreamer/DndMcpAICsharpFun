@@ -99,69 +99,40 @@ public sealed class McpAuthMiddlewareTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task SharedKey_IsServiceCaller()
+    public async Task Only_the_shared_key_and_an_active_users_unrevoked_key_are_let_in()
     {
+        var ct = TestContext.Current.CancellationToken;
+        var users = new UserRepository(new TestDb(pg), TimeProvider.System);
+
+        // Inactive users' keys first: their status is set before the host has read (and cached) it.
+        foreach (var (name, status) in new[] { ("dan", UserStatus.Disabled), ("eve", UserStatus.Deleted) })
+        {
+            var inactive = await users.CreateAsync(name, ct);
+            using var asInactive = pg.Session.RunAsUser(inactive);
+            var (_, theirs) = await _repo.CreateAsync(inactive, "laptop");
+            await users.SetStatusAsync(inactive, status, null, null, ct);
+            (await CallAsync(theirs)).StatusCode.Should().Be(System.Net.HttpStatusCode.Unauthorized, $"{status}");
+        }
+
         var res = await CallAsync(Shared);
+        res.StatusCode.Should().Be(System.Net.HttpStatusCode.OK, "shared key, also with users disabled");
+        (await res.Content.ReadAsStringAsync(ct)).Should().Be("Service:");
 
-        res.StatusCode.Should().Be(System.Net.HttpStatusCode.OK);
-        (await res.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().Be("Service:");
-    }
+        (await CallAsync("dndmcp_nope")).StatusCode.Should().Be(System.Net.HttpStatusCode.Unauthorized, "unknown key");
+        (await CallAsync(null)).StatusCode.Should().Be(System.Net.HttpStatusCode.Unauthorized, "no header");
 
-    [Fact]
-    public async Task ActivePersonalKey_IsUserCaller_AndTouchesLastUsed()
-    {
         using var asUser = pg.Session.RunAsUser(_user);
-        var (_, plaintext) = await _repo.CreateAsync(_user, "laptop");
+        var (key, plaintext) = await _repo.CreateAsync(_user, "laptop");
 
-        var res = await CallAsync(plaintext);
+        var personal = await CallAsync(plaintext);
 
-        res.StatusCode.Should().Be(System.Net.HttpStatusCode.OK);
-        (await res.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().Be($"User:{_user}");
-        await using var db = pg.NewContext();
-        (await db.McpApiKeys.SingleAsync(TestContext.Current.CancellationToken)).LastUsedAt.Should().NotBeNull();
-    }
+        personal.StatusCode.Should().Be(System.Net.HttpStatusCode.OK, "personal key");
+        (await personal.Content.ReadAsStringAsync(ct)).Should().Be($"User:{_user}");
+        await using (var db = pg.NewContext())
+            (await db.McpApiKeys.SingleAsync(k => k.Id == key.Id, ct)).LastUsedAt.Should().NotBeNull();
 
-    [Theory]
-    [InlineData(UserStatus.Disabled)]
-    [InlineData(UserStatus.Deleted)]
-    public async Task PersonalKey_OfInactiveUser_Is401(UserStatus status)
-    {
-        using var asUser = pg.Session.RunAsUser(_user);
-        var (_, plaintext) = await _repo.CreateAsync(_user, "laptop");
-        await new UserRepository(new TestDb(pg), TimeProvider.System).SetStatusAsync(_user, status, null, null, TestContext.Current.CancellationToken);
-
-        (await CallAsync(plaintext)).StatusCode.Should().Be(System.Net.HttpStatusCode.Unauthorized);
-    }
-
-    [Fact]
-    public async Task SharedKey_StillWorks_WhenUsersAreDisabled()
-    {
-        await new UserRepository(new TestDb(pg), TimeProvider.System).SetStatusAsync(_user, UserStatus.Disabled, null, null, TestContext.Current.CancellationToken);
-
-        (await CallAsync(Shared)).StatusCode.Should().Be(System.Net.HttpStatusCode.OK);
-    }
-
-    [Fact]
-    public async Task UnknownKey_Is401()
-    {
-        (await CallAsync("dndmcp_nope")).StatusCode.Should().Be(System.Net.HttpStatusCode.Unauthorized);
-    }
-
-    [Fact]
-    public async Task MissingHeader_Is401()
-    {
-        (await CallAsync(null)).StatusCode.Should().Be(System.Net.HttpStatusCode.Unauthorized);
-    }
-
-    [Fact]
-    public async Task KeyRevokedBetweenRequests_SecondIs401()
-    {
-        using var asUser = pg.Session.RunAsUser(_user);
-        var (key, plaintext) = await _repo.CreateAsync(_user, "k");
-
-        (await CallAsync(plaintext)).StatusCode.Should().Be(System.Net.HttpStatusCode.OK);
         await _repo.RevokeAsync(key.Id, _user);
-        (await CallAsync(plaintext)).StatusCode.Should().Be(System.Net.HttpStatusCode.Unauthorized);
+        (await CallAsync(plaintext)).StatusCode.Should().Be(System.Net.HttpStatusCode.Unauthorized, "revoked");
     }
 
     [Fact]
@@ -180,8 +151,18 @@ public sealed class McpAuthMiddlewareTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task ParallelWrongGuesses_GetNoMoreThanTheBudget()
+    public async Task Only_wrong_guesses_use_up_the_budget_and_it_comes_back_after_a_minute()
     {
+        using var asUser = pg.Session.RunAsUser(_user);
+        var (_, plaintext) = await _repo.CreateAsync(_user, "laptop");
+
+        // Right keys never use up the budget.
+        for (var i = 0; i <= RateLimitExtensions.DefaultAdminMcpPerMinute; i++)
+        {
+            (await CallAsync(Shared)).StatusCode.Should().Be(System.Net.HttpStatusCode.OK);
+            (await CallAsync(plaintext)).StatusCode.Should().Be(System.Net.HttpStatusCode.OK);
+        }
+
         var responses = await Task.WhenAll(
             Enumerable.Range(0, RateLimitExtensions.DefaultAdminMcpPerMinute * 2).Select(i => CallAsync($"dndmcp_guess-{i}")));
 
@@ -189,26 +170,6 @@ public sealed class McpAuthMiddlewareTests(PostgresFixture pg) : IAsyncLifetime
             .Should().Be(RateLimitExtensions.DefaultAdminMcpPerMinute);
         responses.Count(r => r.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
             .Should().Be(RateLimitExtensions.DefaultAdminMcpPerMinute);
-    }
-
-    [Fact]
-    public async Task RightKeys_NeverUseUpTheBudget()
-    {
-        using var asUser = pg.Session.RunAsUser(_user);
-        var (_, plaintext) = await _repo.CreateAsync(_user, "laptop");
-
-        for (var i = 0; i <= RateLimitExtensions.DefaultAdminMcpPerMinute; i++)
-        {
-            (await CallAsync(Shared)).StatusCode.Should().Be(System.Net.HttpStatusCode.OK);
-            (await CallAsync(plaintext)).StatusCode.Should().Be(System.Net.HttpStatusCode.OK);
-        }
-    }
-
-    [Fact]
-    public async Task TheBudget_ComesBackAfterAMinute()
-    {
-        for (var i = 0; i < RateLimitExtensions.DefaultAdminMcpPerMinute; i++)
-            await CallAsync($"dndmcp_guess-{i}");
         (await CallAsync(Shared)).StatusCode.Should().Be(System.Net.HttpStatusCode.TooManyRequests);
 
         _clock.Advance(TimeSpan.FromMinutes(1));

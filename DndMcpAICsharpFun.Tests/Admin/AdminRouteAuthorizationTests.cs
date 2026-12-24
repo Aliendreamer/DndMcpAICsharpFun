@@ -21,7 +21,7 @@ public sealed class AdminRouteAuthorizationTests
             .Where(x => x.Template.StartsWith("/admin", StringComparison.OrdinalIgnoreCase));
 
     [Fact]
-    public void Every_admin_route_requires_the_admin_policy()
+    public void Every_admin_page_and_the_quality_route_require_the_admin_policy()
     {
         var routes = AdminRoutes().ToList();
         routes.Should().NotBeEmpty();
@@ -32,24 +32,14 @@ public sealed class AdminRouteAuthorizationTests
                 .Cast<AuthorizeAttribute>()
                 .Should().Contain(a => a.Policy == AuthPolicies.Admin, $"{type.Name} ({template}) must require the admin policy");
         }
-    }
 
-    [Fact]
-    public void Quality_route_is_admin_only()
-    {
-        var type = typeof(DndMcpAICsharpFun.CompanionUI.Pages.Quality);
-
-        type.GetCustomAttributes(typeof(RouteAttribute), inherit: false).Cast<RouteAttribute>()
+        var quality = typeof(DndMcpAICsharpFun.CompanionUI.Pages.Quality);
+        quality.GetCustomAttributes(typeof(RouteAttribute), inherit: false).Cast<RouteAttribute>()
             .Should().Contain(r => r.Template == "/quality");
-        type.GetCustomAttributes(typeof(AuthorizeAttribute), inherit: true).Cast<AuthorizeAttribute>()
+        quality.GetCustomAttributes(typeof(AuthorizeAttribute), inherit: true).Cast<AuthorizeAttribute>()
             .Should().Contain(a => a.Policy == AuthPolicies.Admin, "players must not see eval history");
-    }
 
-    [Fact]
-    public void Admin_ui_paths_match_the_admin_routes_exactly()
-    {
-        var routes = AdminRoutes().Select(r => r.Template).ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        WebApplicationExtensions.AdminUiPaths.Should().BeEquivalentTo(routes);
+        WebApplicationExtensions.AdminUiPaths.Should().BeEquivalentTo(
+            routes.Select(r => r.Template).ToHashSet(StringComparer.OrdinalIgnoreCase));
     }
 }

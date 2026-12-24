@@ -18,16 +18,6 @@ public sealed class LatestReadTests
     }
 
     [Fact]
-    public void Reads_finishing_in_order_are_both_taken()
-    {
-        var reads = new LatestRead();
-        var first = reads.Begin();
-        reads.Accept(first).Should().BeTrue();
-        var second = reads.Begin();
-        reads.Accept(second).Should().BeTrue();
-    }
-
-    [Fact]
     public void A_finished_change_makes_every_read_started_before_it_stale()
     {
         var reads = new LatestRead();

@@ -61,7 +61,19 @@ public sealed class LangfuseEvalSinkTests
         new() { CaseId = id, Category = "spell", Tag = "manual", Passed = passed, Outcomes = [outcome], TraceId = trace };
 
     [Fact]
-    public async Task Start_upserts_one_item_per_case_into_set_dataset()
+    public async Task A_run_sends_its_items_and_scores_and_a_dead_server_is_logged_once_and_left()
+    {
+        await Start_upserts_one_item_per_case_into_set_dataset();
+        await Graded_case_sends_passed_and_outcome_scores();
+        await Scores_carry_the_root_span_id_when_known();
+        await Case_without_trace_id_sends_nothing();
+        await Failure_logs_once_and_skips_the_rest_of_the_run();
+        await Timeout_while_run_is_live_counts_as_failure();
+        await Api_is_resolved_once_per_run_and_released_at_end();
+        await NoOp_api_when_keys_missing_makes_no_calls();
+    }
+
+    private static async Task Start_upserts_one_item_per_case_into_set_dataset()
     {
         var api = new RecordingApi();
         var sink = new LangfuseEvalSink(api, NullLogger<LangfuseEvalSink>.Instance);
@@ -73,8 +85,7 @@ public sealed class LangfuseEvalSinkTests
             "item:dnd-eval-reference:b:q2:3d6\nfire");
     }
 
-    [Fact]
-    public async Task Graded_case_sends_passed_and_outcome_scores()
+    private static async Task Graded_case_sends_passed_and_outcome_scores()
     {
         var api = new RecordingApi();
         var sink = new LangfuseEvalSink(api, NullLogger<LangfuseEvalSink>.Instance);
@@ -86,8 +97,7 @@ public sealed class LangfuseEvalSinkTests
         api.Calls.Should().Contain("score:t2:passed:0").And.Contain("score:t2:outcome:wrong-tool");
     }
 
-    [Fact]
-    public async Task Scores_carry_the_root_span_id_when_known()
+    private static async Task Scores_carry_the_root_span_id_when_known()
     {
         var api = new RecordingApi();
         var sink = new LangfuseEvalSink(api, NullLogger<LangfuseEvalSink>.Instance);
@@ -97,8 +107,7 @@ public sealed class LangfuseEvalSinkTests
         api.Calls.Should().Equal("score:t1:passed:1@root1", "score:t1:outcome:pass@root1");
     }
 
-    [Fact]
-    public async Task Case_without_trace_id_sends_nothing()
+    private static async Task Case_without_trace_id_sends_nothing()
     {
         var api = new RecordingApi();
         var sink = new LangfuseEvalSink(api, NullLogger<LangfuseEvalSink>.Instance);
@@ -108,8 +117,7 @@ public sealed class LangfuseEvalSinkTests
         api.Calls.Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task Failure_logs_once_and_skips_the_rest_of_the_run()
+    private static async Task Failure_logs_once_and_skips_the_rest_of_the_run()
     {
         var api = new RecordingApi { Throw = true };
         var log = new CountingLogger();
@@ -123,8 +131,7 @@ public sealed class LangfuseEvalSinkTests
         log.Warnings.Should().Be(1);
     }
 
-    [Fact]
-    public async Task Timeout_while_run_is_live_counts_as_failure()
+    private static async Task Timeout_while_run_is_live_counts_as_failure()
     {
         var api = new RecordingApi { Timeout = true };
         var log = new CountingLogger();
@@ -137,8 +144,7 @@ public sealed class LangfuseEvalSinkTests
         log.Warnings.Should().Be(1);
     }
 
-    [Fact]
-    public async Task Api_is_resolved_once_per_run_and_released_at_end()
+    private static async Task Api_is_resolved_once_per_run_and_released_at_end()
     {
         var resolved = 0;
         var sink = new LangfuseEvalSink(() => { resolved++; return new RecordingApi(); }, NullLogger<LangfuseEvalSink>.Instance);
@@ -151,8 +157,7 @@ public sealed class LangfuseEvalSinkTests
         resolved.Should().Be(2);
     }
 
-    [Fact]
-    public async Task NoOp_api_when_keys_missing_makes_no_calls()
+    private static async Task NoOp_api_when_keys_missing_makes_no_calls()
     {
         var sink = new LangfuseEvalSink(new NoOpLangfuseApi(), NullLogger<LangfuseEvalSink>.Instance);
 

@@ -67,14 +67,6 @@ public sealed class BuildRequirementsTests
     }
 
     [Fact]
-    public void PlaceStandardArray_NoOrder_StrToChaDescending()
-    {
-        var placed = BuildRequirements.PlaceStandardArray(null);
-
-        new[] { "STR", "DEX", "CON", "INT", "WIS", "CHA" }.Select(a => placed[a]).Should().Equal(15, 14, 13, 12, 10, 8);
-    }
-
-    [Fact]
     public void Missing_CharismaTooLow_NamesWarlockAtLevel4AndTheScore()
     {
         var needs = BuildRequirements.Needs(Sorlock(), Rules(Charisma));
@@ -100,14 +92,6 @@ public sealed class BuildRequirementsTests
 
         var message = messages.Should().ContainSingle().Which;
         message.Should().Contain("for its Paladin levels").And.Contain("Strength").And.Contain("Warlock at level 3");
-    }
-
-    [Fact]
-    public void Missing_SheetMeetsEverything_NoMessages()
-    {
-        var needs = BuildRequirements.Needs(Sorlock(), Rules(Charisma));
-
-        BuildRequirements.Missing(Sorlock(), needs, new CharacterSheet { Charisma = 13 }).Should().BeEmpty();
     }
 
     [Fact]

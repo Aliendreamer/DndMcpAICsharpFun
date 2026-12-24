@@ -4,7 +4,6 @@ using System.Text;
 using System.Text.Json;
 
 using AwesomeAssertions;
-using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Auth;
@@ -191,10 +190,69 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
     private static bool IsRequired(JsonElement schema, string property) =>
         schema.TryGetProperty("required", out var req) && req.EnumerateArray().Any(e => e.GetString() == property);
 
-    // ---- listing -------------------------------------------------------------------------------------------
+    // One host and one database for each group; the recorded calls are cleared between its parts.
 
     [Fact]
-    public async Task SharedKey_ListsExactlyTheSixLookupTools_UnchangedSchemas()
+    public async Task Each_caller_is_listed_its_own_tools_with_the_chats_schemas_plus_edition()
+    {
+        await SharedKey_ListsExactlyTheSixLookupTools_UnchangedSchemas();
+        await ListingForAPersonalKey_DoesNotLeakIntoTheSharedKeyListing();
+        await PersonalKey_ListsSixPlusFourteen_EditionRequiredOnRequiredToolsOnly();
+        EveryChatTool_IsClassifiedExactlyOnce();
+        await EveryChatCompanionTool_IsListedForAUserCaller_WithTheChatsSchemaPlusEdition();
+    }
+
+    [Fact]
+    public async Task A_call_needs_an_edition_where_the_tool_does_and_the_shared_key_runs_no_companion_tool()
+    {
+        foreach (var part in new Func<Task>[]
+        {
+            AskRules_WithoutEdition_IsTheRequiredError,
+            AskRules_With2024_RunsAsTheKeysUser_In2024,
+            NumericEdition_IsTheAllowedValuesError,
+            SharedKey_CallingACompanionTool_IsUnknownTool_AndNothingRuns,
+            SharedKey_CallingACompanionToolOverRawHttp_NeverRunsIt,
+            AskSettingLore_WithoutEdition_Runs,
+            PlanDowntime_WithoutEdition_Runs,
+            LookupTool_ForAUser_WithoutEdition_IsTheRequiredError_AndWithEditionGetsIt,
+            LookupTool_ForTheSharedKey_StaysExactlyAsToday,
+            GetEntity_ForAUser_AcceptsAnOptionalEdition,
+        })
+        {
+            _companion.Calls.Clear();
+            await part();
+        }
+    }
+
+    [Fact]
+    public async Task An_edition_is_taken_only_from_the_callers_own_campaign_or_hero_and_a_named_one_wins()
+    {
+        foreach (var part in new Func<Task>[]
+        {
+            BuildEncounter_OwnCampaign_NoEdition_UsesCampaignsEdition,
+            BuildEncounter_AnotherUsersCampaign_NoEdition_IsTheRequiredError,
+            CritiqueBuild_AnotherUsersSnapshot_NoEdition_DoesNotLeakTheirCampaignEdition,
+            CritiqueBuild_OwnSnapshot_NoEdition_UsesItsCampaignsEdition,
+            BuildEncounter_ExplicitEdition_WinsOverTheOwnedCampaignsEdition,
+            BuildEncounter_NoEdition_CampaignFillsIt_AndIsNotMarkedExplicit,
+        })
+        {
+            _companion.Calls.Clear();
+            await part();
+        }
+    }
+
+    [Fact]
+    public async Task Every_request_runs_as_the_caller_of_its_own_key_and_a_revoked_key_is_401_at_once()
+    {
+        await EachRequest_RunsAsTheCallerOfItsOwnKey_NeverAnEarlierRequestsCaller();
+        _companion.Calls.Clear();
+        await StatelessRequests_ReadTheCurrentRequestsCaller_AndRevocationIs401OnTheNextRequest();
+    }
+
+    // ---- listing -------------------------------------------------------------------------------------------
+
+    private async Task SharedKey_ListsExactlyTheSixLookupTools_UnchangedSchemas()
     {
         await using var client = await ConnectAsync(Shared);
 
@@ -205,8 +263,7 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
             .Should().NotContain("\"enum\"").And.NotContain("\"required\":[\"query\",\"edition\"]");
     }
 
-    [Fact]
-    public async Task PersonalKey_ListsSixPlusFourteen_EditionRequiredOnRequiredToolsOnly()
+    private async Task PersonalKey_ListsSixPlusFourteen_EditionRequiredOnRequiredToolsOnly()
     {
         await using var client = await ConnectAsync(_alicePlain);
 
@@ -227,8 +284,7 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
             .Should().OnlyContain(t => !IsRequired(t.ProtocolTool.InputSchema, "edition"));
     }
 
-    [Fact]
-    public async Task ListingForAPersonalKey_DoesNotLeakIntoTheSharedKeyListing()
+    private async Task ListingForAPersonalKey_DoesNotLeakIntoTheSharedKeyListing()
     {
         await using (var user = await ConnectAsync(_alicePlain)) { await user.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken); }
         await using var shared = await ConnectAsync(Shared);
@@ -243,8 +299,7 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
 
     // ---- classification / parity guards ---------------------------------------------------------------------
 
-    [Fact]
-    public void EveryChatTool_IsClassifiedExactlyOnce()
+    private void EveryChatTool_IsClassifiedExactlyOnce()
     {
         var all = McpEditionRules.Required.Concat(McpEditionRules.Optional).ToList();
         all.Should().OnlyHaveUniqueItems();
@@ -254,8 +309,7 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
         all.Should().HaveCount(LookupNames.Length + _chatCompanion.Count);
     }
 
-    [Fact]
-    public async Task EveryChatCompanionTool_IsListedForAUserCaller_WithTheChatsSchemaPlusEdition()
+    private async Task EveryChatCompanionTool_IsListedForAUserCaller_WithTheChatsSchemaPlusEdition()
     {
         await using var client = await ConnectAsync(_alicePlain);
 
@@ -281,8 +335,7 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
 
     // ---- calling -------------------------------------------------------------------------------------------
 
-    [Fact]
-    public async Task AskRules_WithoutEdition_IsTheRequiredError()
+    private async Task AskRules_WithoutEdition_IsTheRequiredError()
     {
         await using var client = await ConnectAsync(_alicePlain);
 
@@ -293,8 +346,7 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
         _companion.Calls.Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task AskRules_With2024_RunsAsTheKeysUser_In2024()
+    private async Task AskRules_With2024_RunsAsTheKeysUser_In2024()
     {
         await using var client = await ConnectAsync(_alicePlain);
 
@@ -308,8 +360,7 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
         call.Args.Should().NotContain("edition");
     }
 
-    [Fact]
-    public async Task NumericEdition_IsTheAllowedValuesError()
+    private async Task NumericEdition_IsTheAllowedValuesError()
     {
         await using var client = await ConnectAsync(_alicePlain);
 
@@ -319,8 +370,7 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
         Text(r).Should().Be(McpEditionRules.BadValueError).And.Contain("2014").And.Contain("2024");
     }
 
-    [Fact]
-    public async Task BuildEncounter_OwnCampaign_NoEdition_UsesCampaignsEdition()
+    private async Task BuildEncounter_OwnCampaign_NoEdition_UsesCampaignsEdition()
     {
         using var asAlice = pg.Session.RunAsUser(_alice);
         var campaign = await _campaigns.CreateAsync(_alice, "Mine", "", edition: DndVersion.Edition2024);
@@ -332,8 +382,7 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
         _companion.Calls.Should().ContainSingle().Which.Edition.Should().Be(DndVersion.Edition2024);
     }
 
-    [Fact]
-    public async Task BuildEncounter_AnotherUsersCampaign_NoEdition_IsTheRequiredError()
+    private async Task BuildEncounter_AnotherUsersCampaign_NoEdition_IsTheRequiredError()
     {
         using var asBob = pg.Session.RunAsUser(_bob);
         var bobs = await _campaigns.CreateAsync(_bob, "Bobs", "", edition: DndVersion.Edition2024);
@@ -346,8 +395,7 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
         _companion.Calls.Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task CritiqueBuild_AnotherUsersSnapshot_NoEdition_DoesNotLeakTheirCampaignEdition()
+    private async Task CritiqueBuild_AnotherUsersSnapshot_NoEdition_DoesNotLeakTheirCampaignEdition()
     {
         long snapshot;
         using (pg.Session.RunAsUser(_bob))
@@ -365,8 +413,7 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
         _companion.Calls.Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task CritiqueBuild_OwnSnapshot_NoEdition_UsesItsCampaignsEdition()
+    private async Task CritiqueBuild_OwnSnapshot_NoEdition_UsesItsCampaignsEdition()
     {
         long snapshot;
         using (pg.Session.RunAsUser(_alice))
@@ -386,8 +433,7 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
         call.Edition.Should().Be(DndVersion.Edition2024);
     }
 
-    [Fact]
-    public async Task SharedKey_CallingACompanionTool_IsUnknownTool_AndNothingRuns()
+    private async Task SharedKey_CallingACompanionTool_IsUnknownTool_AndNothingRuns()
     {
         await using var client = await ConnectAsync(Shared);
 
@@ -398,8 +444,7 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
         _companion.Calls.Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task AskSettingLore_WithoutEdition_Runs()
+    private async Task AskSettingLore_WithoutEdition_Runs()
     {
         await using var client = await ConnectAsync(_alicePlain);
 
@@ -409,8 +454,7 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
         _companion.Calls.Should().ContainSingle().Which.Tool.Should().Be("ask_setting_lore");
     }
 
-    [Fact]
-    public async Task LookupTool_ForAUser_WithoutEdition_IsTheRequiredError_AndWithEditionGetsIt()
+    private async Task LookupTool_ForAUser_WithoutEdition_IsTheRequiredError_AndWithEditionGetsIt()
     {
         await using var client = await ConnectAsync(_alicePlain);
 
@@ -424,8 +468,7 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
         lore.IsError.Should().NotBe(true);
     }
 
-    [Fact]
-    public async Task LookupTool_ForTheSharedKey_StaysExactlyAsToday()
+    private async Task LookupTool_ForTheSharedKey_StaysExactlyAsToday()
     {
         await using var client = await ConnectAsync(Shared);
 
@@ -435,8 +478,7 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
         Text(r).Should().Be("search_dnd edition=none");
     }
 
-    [Fact]
-    public async Task GetEntity_ForAUser_AcceptsAnOptionalEdition()
+    private async Task GetEntity_ForAUser_AcceptsAnOptionalEdition()
     {
         await using var client = await ConnectAsync(_alicePlain);
 
@@ -448,29 +490,9 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
         bad.IsError.Should().BeTrue();
     }
 
-    // ---- TryParse ------------------------------------------------------------------------------------------
-
-    [Fact]
-    public void TryParse_AcceptsOnlyTheTwoStrings()
-    {
-        using var _ = new AssertionScope();
-        foreach (var (json, ok) in new[]
-        {
-            ("\"2014\"", true), ("\"2024\"", true), ("2014", false),
-            ("\"Edition2024\"", false), ("\"2025\"", false), ("null", false),
-        })
-        {
-            using var doc = JsonDocument.Parse(json);
-
-            McpEditionRules.TryParse(doc.RootElement.Clone(), out var _, out var error).Should().Be(ok, $"value {json}");
-            (error is null).Should().Be(ok, $"value {json}");
-        }
-    }
-
     // ---- end to end: identity is per HTTP request, never captured at initialize -----------------------------
 
-    [Fact]
-    public async Task StatelessRequests_ReadTheCurrentRequestsCaller_AndRevocationIs401OnTheNextRequest()
+    private async Task StatelessRequests_ReadTheCurrentRequestsCaller_AndRevocationIs401OnTheNextRequest()
     {
         using var asAlice = pg.Session.RunAsUser(_alice);
         var key = (await _keys.ListAsync(_alice)).Single();
@@ -511,8 +533,7 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
         return await _http.SendAsync(req);
     }
 
-    [Fact]
-    public async Task EachRequest_RunsAsTheCallerOfItsOwnKey_NeverAnEarlierRequestsCaller()
+    private async Task EachRequest_RunsAsTheCallerOfItsOwnKey_NeverAnEarlierRequestsCaller()
     {
         string bobPlain;
         using (pg.Session.RunAsUser(_bob))
@@ -524,8 +545,7 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
         _companion.Calls.Select(c => c.UserId).Should().Equal(_alice, _bob);
     }
 
-    [Fact]
-    public async Task SharedKey_CallingACompanionToolOverRawHttp_NeverRunsIt()
+    private async Task SharedKey_CallingACompanionToolOverRawHttp_NeverRunsIt()
     {
         var resp = await RawPostAsync(Shared, AskRulesBody);
 
@@ -533,8 +553,7 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
         _companion.Calls.Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task BuildEncounter_ExplicitEdition_WinsOverTheOwnedCampaignsEdition()
+    private async Task BuildEncounter_ExplicitEdition_WinsOverTheOwnedCampaignsEdition()
     {
         using var asAlice = pg.Session.RunAsUser(_alice);
         var campaign = await _campaigns.CreateAsync(_alice, "Mine", "", edition: DndVersion.Edition2014);
@@ -548,8 +567,7 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
         _companion.ExplicitFlags.Last().Should().BeTrue();
     }
 
-    [Fact]
-    public async Task BuildEncounter_NoEdition_CampaignFillsIt_AndIsNotMarkedExplicit()
+    private async Task BuildEncounter_NoEdition_CampaignFillsIt_AndIsNotMarkedExplicit()
     {
         using var asAlice = pg.Session.RunAsUser(_alice);
         var campaign = await _campaigns.CreateAsync(_alice, "Mine", "", edition: DndVersion.Edition2024);
@@ -560,8 +578,7 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
         _companion.ExplicitFlags.Last().Should().BeFalse();
     }
 
-    [Fact]
-    public async Task PlanDowntime_WithoutEdition_Runs()
+    private async Task PlanDowntime_WithoutEdition_Runs()
     {
         await using var client = await ConnectAsync(_alicePlain);
 

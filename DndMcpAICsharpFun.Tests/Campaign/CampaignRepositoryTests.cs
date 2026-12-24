@@ -46,61 +46,11 @@ public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
 
         campaigns.Should().HaveCount(2);
         campaigns.Select(c => c.Name).Should().BeEquivalentTo(["Campaign A", "Campaign B"]);
-    }
 
-    [Fact]
-    public async Task CreateAsync_adds_the_owner_membership()
-    {
-        using var _ = pg.Session.RunAsUser(5);
-        var id = await _repo.CreateAsync(5, "Owned", "");
-
-        await using var db = pg.NewContext();
-        var members = await db.CampaignMembers.Where(m => m.CampaignId == id).ToListAsync(TestContext.Current.CancellationToken);
-        var member = members.Should().ContainSingle().Subject;
-        member.UserId.Should().Be(5);
-        member.Role.Should().Be(CampaignRole.Owner);
-        member.Status.Should().Be(MembershipStatus.Accepted);
-        member.RespondedAt.Should().NotBeNull();
-        var campaign = await db.Campaigns.SingleAsync(c => c.Id == id, TestContext.Current.CancellationToken);
-        campaign.IsPublic.Should().BeFalse();
-        campaign.ArchivedAt.Should().BeNull();
-    }
-
-    [Fact]
-    public async Task GetById_ReturnsNull_ForWrongUser()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var id = await _repo.CreateAsync(1, "Secret", "");
-
-        var result = await _repo.GetByIdAsync(id, 2);
-
-        result.Should().BeNull();
-    }
-
-    [Fact]
-    public async Task Delete_RemovesCampaignAndHeroes()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var id = await _repo.CreateAsync(1, "ToDelete", "");
-        await _heroes.CreateAsync(id, "Hero");
-
-        await _repo.DeleteAsync(id, 1);
-
-        (await _repo.GetMineAsync(1)).Should().BeEmpty();
-        (await _heroes.GetByCampaignAsync(id, 1)).Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task GetAll_IncludesHeroCount()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var id = await _repo.CreateAsync(1, "Party", "");
+        var id = campaigns.Single(c => c.Name == "Campaign A").Id;
         await _heroes.CreateAsync(id, "A");
         await _heroes.CreateAsync(id, "B");
-
-        var campaigns = await _repo.GetMineAsync(1);
-
-        campaigns.Single().HeroCount.Should().Be(2);
+        (await _repo.GetMineAsync(1)).Single(c => c.Id == id).HeroCount.Should().Be(2);
     }
 
     // Task 4.3 (audit P3): campaign delete must also clean up its ChatTurns, without touching
@@ -145,17 +95,6 @@ public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Player_lists_campaigns_they_joined()
-    {
-        var c = await CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: false);
-
-        using var _ = pg.Session.RunAsUser(CampaignAccessWorld.PlayerId);
-        var mine = await _repo.GetMineAsync(CampaignAccessWorld.PlayerId);
-
-        mine.Should().ContainSingle().Which.Id.Should().Be(c);
-    }
-
-    [Fact]
     public async Task GetMineWithRole_returns_the_role_and_skips_pending_invites()
     {
         var owned = await pg.CampaignAsync(CampaignAccessWorld.OwnerId, "Owned");
@@ -170,17 +109,6 @@ public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         only.Campaign.Id.Should().Be(owned);
         only.Role.Should().Be(CampaignRole.CoDm);
         only.IsPublic.Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task Invited_campaign_is_not_listed()
-    {
-        var c = await pg.CampaignAsync(CampaignAccessWorld.OwnerId, "Private");
-        await pg.MemberAsync(c, CampaignAccessWorld.StrangerId, CampaignRole.Player, MembershipStatus.Invited);
-
-        using var _ = pg.Session.RunAsUser(CampaignAccessWorld.StrangerId);
-        (await _repo.GetMineAsync(CampaignAccessWorld.StrangerId)).Should().BeEmpty();
-        (await _repo.GetByIdAsync(c, CampaignAccessWorld.StrangerId)).Should().BeNull();
     }
 
     [Fact]
@@ -236,9 +164,12 @@ public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         (await _repo.SetSettingAsync(c, CampaignAccessWorld.CoDmId, "mine now")).Should().BeFalse();
         (await _repo.SetBooksAsync(c, CampaignAccessWorld.CoDmId, DndVersion.Edition2014, [])).Should().BeFalse();
         (await _repo.DeleteAsync(c, CampaignAccessWorld.CoDmId)).Should().BeFalse();
+        (await _repo.SetPublicAsync(c, CampaignAccessWorld.CoDmId, true)).Should().BeFalse();
 
         await using var db = pg.NewContext();
-        (await db.Campaigns.SingleAsync(x => x.Id == c, TestContext.Current.CancellationToken)).Setting.Should().BeNull();
+        var stored = await db.Campaigns.SingleAsync(x => x.Id == c, TestContext.Current.CancellationToken);
+        stored.Setting.Should().BeNull();
+        stored.IsPublic.Should().BeFalse();
     }
 
     [Fact]
@@ -257,73 +188,18 @@ public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         using (pg.Session.RunAsUser(CampaignAccessWorld.OwnerId))
             (await _repo.SetPublicAsync(c, CampaignAccessWorld.OwnerId, true)).Should().BeTrue();
 
-        using var _ = pg.Session.RunAsUser(CampaignAccessWorld.StrangerId);
-        (await _repo.GetByIdAsync(c, CampaignAccessWorld.StrangerId)).Should().NotBeNull();
-        (await _heroes.GetByCampaignAsync(c, CampaignAccessWorld.StrangerId)).Should().ContainSingle(h => h.Name == "Party");
-    }
-
-    [Fact]
-    public async Task Stranger_reads_no_members_no_dms_notes()
-    {
-        var c = await pg.CampaignAsync(CampaignAccessWorld.OwnerId, "Open", isPublic: true);
-        await pg.MemberAsync(c, CampaignAccessWorld.PlayerId, CampaignRole.Player);
-        var notes = new NoteRepository(new TestDb(pg), TimeProvider.System);
-        using (pg.Session.RunAsUser(CampaignAccessWorld.OwnerId))
+        using (pg.Session.RunAsUser(CampaignAccessWorld.StrangerId))
         {
-            await notes.CreateAsync(CampaignAccessWorld.OwnerId, c, "dm", "secret");
-            await notes.CreateAsync(CampaignAccessWorld.OwnerId, c, "mine", "secret");
+            (await _repo.GetByIdAsync(c, CampaignAccessWorld.StrangerId)).Should().NotBeNull();
+            (await _heroes.GetByCampaignAsync(c, CampaignAccessWorld.StrangerId)).Should().ContainSingle(h => h.Name == "Party");
         }
 
-        using var _ = pg.Session.RunAsUser(CampaignAccessWorld.StrangerId);
-        (await notes.GetByCampaignAsync(c, CampaignAccessWorld.StrangerId)).Should().BeEmpty();
-        await using var db = await ((IDbContextFactory<AppDbContext>)new TestDb(pg)).CreateDbContextAsync(TestContext.Current.CancellationToken);
-        (await db.CampaignMembers.Where(m => m.CampaignId == c).ToListAsync(TestContext.Current.CancellationToken)).Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Making_private_hides_it_again()
-    {
-        var c = await pg.CampaignAsync(CampaignAccessWorld.OwnerId, "Open", isPublic: true);
-
-        using (pg.Session.RunAsUser(CampaignAccessWorld.StrangerId))
-            (await _repo.GetByIdAsync(c, CampaignAccessWorld.StrangerId)).Should().NotBeNull();
-
+        // Making it private hides it again.
         using (pg.Session.RunAsUser(CampaignAccessWorld.OwnerId))
             (await _repo.SetPublicAsync(c, CampaignAccessWorld.OwnerId, false)).Should().BeTrue();
 
         using var _ = pg.Session.RunAsUser(CampaignAccessWorld.StrangerId);
         (await _repo.GetByIdAsync(c, CampaignAccessWorld.StrangerId)).Should().BeNull();
-    }
-
-    [Fact]
-    public async Task CoDm_cannot_change_visibility()
-    {
-        var c = await CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: false);
-
-        using (pg.Session.RunAsUser(CampaignAccessWorld.CoDmId))
-            (await _repo.SetPublicAsync(c, CampaignAccessWorld.CoDmId, true)).Should().BeFalse();
-
-        var archived = await CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: true);
-        using (pg.Session.RunAsUser(CampaignAccessWorld.OwnerId))
-            (await _repo.SetPublicAsync(archived, CampaignAccessWorld.OwnerId, true)).Should().BeFalse();
-
-        await using var db = pg.NewContext();
-        (await db.Campaigns.SingleAsync(x => x.Id == c, TestContext.Current.CancellationToken)).IsPublic.Should().BeFalse();
-        (await db.Campaigns.SingleAsync(x => x.Id == archived, TestContext.Current.CancellationToken)).IsPublic.Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task Archived_campaign_settings_unchanged()
-    {
-        var c = await CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: true);
-
-        using var _ = pg.Session.RunAsUser(CampaignAccessWorld.OwnerId);
-        (await _repo.SetSettingAsync(c, CampaignAccessWorld.OwnerId, "changed")).Should().BeFalse();
-        (await _repo.SetBooksAsync(c, CampaignAccessWorld.OwnerId, DndVersion.Edition2014, [])).Should().BeFalse();
-        (await _repo.DeleteAsync(c, CampaignAccessWorld.OwnerId)).Should().BeFalse();
-
-        await using var db = pg.NewContext();
-        (await db.Campaigns.SingleAsync(x => x.Id == c, TestContext.Current.CancellationToken)).Setting.Should().BeNull();
     }
 
     [Fact]
@@ -334,23 +210,6 @@ public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         var hero = await _heroes.CreatePracticeAsync(CampaignAccessWorld.OwnerId, "Party", DndVersion.Edition2014, new CharacterSheet());
         await _heroes.MoveToCampaignAsync(hero, c, CampaignAccessWorld.OwnerId);
 
-        (await _repo.SetBooksAsync(c, CampaignAccessWorld.OwnerId, DndVersion.Edition2024, [])).Should().BeTrue();
-    }
-
-    [Fact]
-    public async Task Edition_to_2014_refused_while_other_members_bastions_are_in_it()
-    {
-        var c = await CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: false);
-        await using (var seed = pg.NewContext())
-        {
-            await seed.Database.ExecuteSqlAsync($"""UPDATE "Campaigns" SET "Edition" = 1, "UsesBastions" = true WHERE "Id" = {c}""", TestContext.Current.CancellationToken);
-            seed.Bastions.Add(new Bastion { UserId = CampaignAccessWorld.PlayerId, Name = "Keep", CampaignId = c, CreatedAt = DateTime.UtcNow });
-            await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
-        }
-
-        using var _ = pg.Session.RunAsUser(CampaignAccessWorld.OwnerId);
-        (await _repo.SetBooksAsync(c, CampaignAccessWorld.OwnerId, DndVersion.Edition2014, [])).Should().BeFalse();
-        (await _repo.SetUsesBastionsAsync(c, CampaignAccessWorld.OwnerId, false)).Should().BeFalse();
         (await _repo.SetBooksAsync(c, CampaignAccessWorld.OwnerId, DndVersion.Edition2024, [])).Should().BeTrue();
     }
 

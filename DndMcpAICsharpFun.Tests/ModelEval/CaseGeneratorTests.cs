@@ -64,8 +64,57 @@ public sealed class CaseGeneratorTests : IDisposable
         c.Id + "|" + c.Prompt + "|" + string.Join(";", c.AnswerFacts.Select(f => string.Join("/", f.Variants)))
         + "|" + string.Join(";", c.ToolDataFacts!.Select(f => string.Join("/", f.Variants)))));
 
+    /// <summary>Runs each part on a fresh instance with its own fixture folder.</summary>
+    private static void EachOnItsOwn(params Action<CaseGeneratorTests>[] parts)
+    {
+        foreach (var part in parts)
+        {
+            using var fresh = new CaseGeneratorTests();
+            part(fresh);
+        }
+    }
+
     [Fact]
-    public void SameSeed_SameCases()
+    public void A_seed_picks_the_same_cases_again_from_the_canonical_files_only() => EachOnItsOwn(
+        t => t.SameSeed_SameCases(),
+        t => t.DifferentSeed_DifferentSelection(),
+        t => t.FewerCandidatesThanCount_ReturnsAllWithoutRepeats(),
+        t => t.BakAndProgressFilesIgnored(),
+        t => t.BookScoping_MonstersOnlyFromMm14_ClassSpellOnlyFromOthers(),
+        t => t.NoClassEntities_NoClassCases_AndANote());
+
+    [Fact]
+    public void Class_and_spell_questions_ask_only_what_is_trusted() => EachOnItsOwn(
+        t => t.ClassWithoutHitDie_Excluded(),
+        t => t.ClassCases_UseBriefedPromptsAndFacts(),
+        t => t.SpellNeedingReview_Excluded(),
+        t => t.SpellFieldNotFivetoolsFilled_NotAsked(),
+        t => t.ProgrammaticAcceptedSpell_AllFieldsTrusted(),
+        t => t.ProgrammaticSpellNotAccepted_Excluded("NeedsReview", true),
+        t => t.ProgrammaticSpellNotAccepted_Excluded("Accepted", true),
+        t => t.SpellFacts_FollowBrief(),
+        t => t.Cantrip_LevelNotAsked(),
+        t => t.Spell_OrdinalWordLevelVariant_Matches());
+
+    [Fact]
+    public void Crafting_questions_expect_the_rules_numbers_with_their_units() => EachOnItsOwn(
+        t => t.CraftingExpectation_EqualsCraftingMath(),
+        t => t.CraftingFacts_AreUnitQualified(),
+        t => t.Crafting_NumberWordWorkweekVariant_Matches());
+
+    [Fact]
+    public void Monster_questions_keep_only_reviewed_agreeing_and_readable_values() => EachOnItsOwn(
+        t => t.Monster_ReviewedEntity_ProducesAcHpCrCases(),
+        t => t.Monster_Truth_KeepsOnlyAgreeingFields_AndSkipsUnknownMonsters(),
+        t => t.Monster_NeedsReview_Excluded(),
+        t => t.Monster_AcShapes_IntListAndInt_Render(12),
+        t => t.Monster_UnrenderableShapes_SkippedWithoutThrow(),
+        t => t.Monster_ToolDataVariants_IncludeRawJsonForms(),
+        t => t.Monster_CategoryFilter_OnlyMonsters(),
+        t => t.Monster_CrWithXpSuffix_UsesLeadingNumberInAnswersAndRawInToolData(),
+        t => t.Monster_HpAnswerVariants_IncludeStatBlockForms());
+
+    private void SameSeed_SameCases()
     {
         BigFixture();
         var a = CaseGenerator.Generate(_dir, Opts());
@@ -75,8 +124,7 @@ public sealed class CaseGeneratorTests : IDisposable
         CaseGenerator.CaseSetHash(a, ["phb14"]).Should().Be(CaseGenerator.CaseSetHash(b, ["phb14"]));
     }
 
-    [Fact]
-    public void DifferentSeed_DifferentSelection()
+    private void DifferentSeed_DifferentSelection()
     {
         BigFixture();
         var a = CaseGenerator.Generate(_dir, Opts(seed: 1));
@@ -85,8 +133,7 @@ public sealed class CaseGeneratorTests : IDisposable
         a.Select(c => c.Id).Should().NotEqual(b.Select(c => c.Id));
     }
 
-    [Fact]
-    public void ClassWithoutHitDie_Excluded()
+    private void ClassWithoutHitDie_Excluded()
     {
         Write("phb14.json",
             Class("phb14.class.wizard", "Wizard", 6, "int", "wis"),
@@ -97,8 +144,7 @@ public sealed class CaseGeneratorTests : IDisposable
         cases.Should().NotBeEmpty().And.OnlyContain(c => !c.Id.Contains("action-surge"));
     }
 
-    [Fact]
-    public void ClassCases_UseBriefedPromptsAndFacts()
+    private void ClassCases_UseBriefedPromptsAndFacts()
     {
         Write("phb14.json", Class("phb14.class.wizard", "Wizard", 6, "int", "wis"));
         var cases = new List<EvalCase>();
@@ -115,8 +161,7 @@ public sealed class CaseGeneratorTests : IDisposable
         hit.ExpectedTools.Should().Equal("get_entity", "search_entities", "search_lore", "search_dnd");
     }
 
-    [Fact]
-    public void SpellNeedingReview_Excluded()
+    private void SpellNeedingReview_Excluded()
     {
         Write("phb14.json",
             Spell("phb14.spell.ok", "Ok", 3, "V", 150),
@@ -127,8 +172,7 @@ public sealed class CaseGeneratorTests : IDisposable
         cases.Should().NotBeEmpty().And.OnlyContain(c => !c.Id.Contains(".bad."));
     }
 
-    [Fact]
-    public void SpellFieldNotFivetoolsFilled_NotAsked()
+    private void SpellFieldNotFivetoolsFilled_NotAsked()
     {
         Write("phb14.json", Spell("phb14.spell.x", "X", 3, "V", 150, filled: ["school"]));
         var cases = new List<EvalCase>();
@@ -156,8 +200,7 @@ public sealed class CaseGeneratorTests : IDisposable
             },
         };
 
-    [Fact]
-    public void ProgrammaticAcceptedSpell_AllFieldsTrusted()
+    private void ProgrammaticAcceptedSpell_AllFieldsTrusted()
     {
         Write("phb14.json", ProgSpell("phb14.spell.fb", "Fireball", 3, "V", 150));
         var cases = new List<EvalCase>();
@@ -170,18 +213,14 @@ public sealed class CaseGeneratorTests : IDisposable
             .Should().Equal("\"school\":\"V\"", "Evocation");
     }
 
-    [Theory]
-    [InlineData("NeedsReview", true)]
-    [InlineData("Accepted", true)]
-    public void ProgrammaticSpellNotAccepted_Excluded(string disposition, bool needsReview)
+    private void ProgrammaticSpellNotAccepted_Excluded(string disposition, bool needsReview)
     {
         Write("phb14.json", ProgSpell("phb14.spell.fb", "Fireball", 3, "V", 150, disposition, needsReview));
 
         CaseGenerator.Generate(_dir, Opts(count: 10, cats: ["spell"]), TextWriter.Null).Should().BeEmpty();
     }
 
-    [Fact]
-    public void NoClassEntities_NoClassCases_AndANote()
+    private void NoClassEntities_NoClassCases_AndANote()
     {
         Write("phb14.json", ProgSpell("phb14.spell.fb", "Fireball", 3, "V", 150));
         var log = new StringWriter();
@@ -192,8 +231,7 @@ public sealed class CaseGeneratorTests : IDisposable
         log.ToString().Should().Contain("no Class entities").And.Contain("no class cases");
     }
 
-    [Fact]
-    public void SpellFacts_FollowBrief()
+    private void SpellFacts_FollowBrief()
     {
         Write("phb14.json", Spell("phb14.spell.fb", "Fireball", 3, "V", 150));
         var cases = new List<EvalCase>();
@@ -210,8 +248,7 @@ public sealed class CaseGeneratorTests : IDisposable
             .Should().Equal("150 feet", "150 ft", "150-foot");
     }
 
-    [Fact]
-    public void Cantrip_LevelNotAsked()
+    private void Cantrip_LevelNotAsked()
     {
         Write("phb14.json", Spell("phb14.spell.c", "C", 0, "V", 60));
         var cases = new List<EvalCase>();
@@ -221,8 +258,7 @@ public sealed class CaseGeneratorTests : IDisposable
         cases.Should().NotContain(c => c.Id.EndsWith(".level"));
     }
 
-    [Fact]
-    public void CraftingExpectation_EqualsCraftingMath()
+    private void CraftingExpectation_EqualsCraftingMath()
     {
         var cases = CaseGenerator.Generate(_dir, Opts(count: 20, cats: ["crafting"]));
 
@@ -241,8 +277,7 @@ public sealed class CaseGeneratorTests : IDisposable
         vr.AnswerFacts.Select(f => f.Variants[0]).Should().Equal("20000 gp", "25 workweek");
     }
 
-    [Fact]
-    public void CraftingFacts_AreUnitQualified()
+    private void CraftingFacts_AreUnitQualified()
     {
         var cases = CaseGenerator.Generate(_dir, Opts(count: 20, cats: ["crafting"]));
 
@@ -253,8 +288,7 @@ public sealed class CaseGeneratorTests : IDisposable
             "step 1, level 3, 50 gp").Should().BeFalse();
     }
 
-    [Fact]
-    public void FewerCandidatesThanCount_ReturnsAllWithoutRepeats()
+    private void FewerCandidatesThanCount_ReturnsAllWithoutRepeats()
     {
         Write("phb14.json", Class("phb14.class.a", "A", 8, "str"), Class("phb14.class.b", "B", 10, "dex"));
 
@@ -264,8 +298,7 @@ public sealed class CaseGeneratorTests : IDisposable
         cases.Select(c => c.Id).Should().OnlyHaveUniqueItems();
     }
 
-    [Fact]
-    public void BakAndProgressFilesIgnored()
+    private void BakAndProgressFilesIgnored()
     {
         Write("phb14.json", Class("phb14.class.a", "A", 8, "str"));
         File.WriteAllText(Path.Combine(_dir, "phb14.json.bak"), "not json");
@@ -276,8 +309,7 @@ public sealed class CaseGeneratorTests : IDisposable
         cases.Should().HaveCount(1);
     }
 
-    [Fact]
-    public void Spell_OrdinalWordLevelVariant_Matches()
+    private void Spell_OrdinalWordLevelVariant_Matches()
     {
         Write("phb14.json", Spell("phb14.spell.fireball", "Fireball", 3, "V", 150));
         var level = CaseGenerator.Generate(_dir, Opts(count: 5, cats: ["spell"])).First(c => c.Id.EndsWith(".level"));
@@ -286,8 +318,7 @@ public sealed class CaseGeneratorTests : IDisposable
         FactMatcher.AllMatch(level.AnswerFacts, "It is a third level evocation").Should().BeTrue();
     }
 
-    [Fact]
-    public void Crafting_NumberWordWorkweekVariant_Matches()
+    private void Crafting_NumberWordWorkweekVariant_Matches()
     {
         var c = CaseGenerator.Generate(_dir, Opts(count: 20, cats: ["crafting"]))
             .Single(x => x.Id == "gen.crafting.nonmagical.150");
@@ -315,8 +346,7 @@ public sealed class CaseGeneratorTests : IDisposable
         Write("mm14.json", list.ToArray());
     }
 
-    [Fact]
-    public void Monster_ReviewedEntity_ProducesAcHpCrCases()
+    private void Monster_ReviewedEntity_ProducesAcHpCrCases()
     {
         MonsterFixture();
 
@@ -332,8 +362,7 @@ public sealed class CaseGeneratorTests : IDisposable
         cases.SelectMany(c => c.AnswerFacts).Should().OnlyContain(f => f.Variants.All(v => !v.All(char.IsDigit)));
     }
 
-    [Fact]
-    public void Monster_Truth_KeepsOnlyAgreeingFields_AndSkipsUnknownMonsters()
+    private void Monster_Truth_KeepsOnlyAgreeingFields_AndSkipsUnknownMonsters()
     {
         MonsterFixture(n: 2); // M0, M1: ac 16, hp 27, cr "1"
         // 5etools truth: M0 agrees on AC and HP but has CR 3; M1 is absent.
@@ -352,17 +381,14 @@ public sealed class CaseGeneratorTests : IDisposable
         ids.Should().BeEquivalentTo(["ac", "hp"]);
     }
 
-    [Fact]
-    public void Monster_NeedsReview_Excluded()
+    private void Monster_NeedsReview_Excluded()
     {
         Write("mm14.json", Monster("mm14.monster.bad", "Bad", 12, new { average = 5 }, "1", needsReview: true));
 
         CaseGenerator.Generate(_dir, MonsterOpts(cats: ["monster"])).Should().BeEmpty();
     }
 
-    [Theory]
-    [InlineData(12)]
-    public void Monster_AcShapes_IntListAndInt_Render(int ac)
+    private void Monster_AcShapes_IntListAndInt_Render(int ac)
     {
         Write("mm14.json", Monster("mm14.monster.a", "A", new[] { ac }, null, null),
             Monster("mm14.monster.b", "B", ac, null, null));
@@ -373,8 +399,7 @@ public sealed class CaseGeneratorTests : IDisposable
         cases.Should().OnlyContain(c => c.AnswerFacts.Single().Variants.Contains("armor class 12"));
     }
 
-    [Fact]
-    public void Monster_UnrenderableShapes_SkippedWithoutThrow()
+    private void Monster_UnrenderableShapes_SkippedWithoutThrow()
     {
         Write("mm14.json", Monster("mm14.monster.x", "X", "see text", new { formula = "1d8" }, new[] { 1 }));
 
@@ -384,8 +409,7 @@ public sealed class CaseGeneratorTests : IDisposable
         act().Should().BeEmpty();
     }
 
-    [Fact]
-    public void Monster_ToolDataVariants_IncludeRawJsonForms()
+    private void Monster_ToolDataVariants_IncludeRawJsonForms()
     {
         MonsterFixture();
         var cases = CaseGenerator.Generate(_dir, MonsterOpts(count: 30, cats: ["monster"]));
@@ -398,8 +422,7 @@ public sealed class CaseGeneratorTests : IDisposable
             .Should().Contain(["\"cr\":\"1\"", "challenge rating 1"]);
     }
 
-    [Fact]
-    public void Monster_CategoryFilter_OnlyMonsters()
+    private void Monster_CategoryFilter_OnlyMonsters()
     {
         MonsterFixture(5);
         Write("phb14.json", Class("phb14.class.a", "A", 8, "str"));
@@ -410,8 +433,7 @@ public sealed class CaseGeneratorTests : IDisposable
         cases.Should().NotBeEmpty().And.OnlyContain(c => c.Category == "monster");
     }
 
-    [Fact]
-    public void Monster_CrWithXpSuffix_UsesLeadingNumberInAnswersAndRawInToolData()
+    private void Monster_CrWithXpSuffix_UsesLeadingNumberInAnswersAndRawInToolData()
     {
         Write("mm14.json", Monster("mm14.monster.d", "D", null, null, "10 (5,900 XP)"));
 
@@ -423,8 +445,7 @@ public sealed class CaseGeneratorTests : IDisposable
             .And.Contain("challenge rating 10");
     }
 
-    [Fact]
-    public void Monster_HpAnswerVariants_IncludeStatBlockForms()
+    private void Monster_HpAnswerVariants_IncludeStatBlockForms()
     {
         MonsterFixture();
         var cases = CaseGenerator.Generate(_dir, MonsterOpts(count: 30, cats: ["monster"]));
@@ -434,8 +455,7 @@ public sealed class CaseGeneratorTests : IDisposable
         hp.ToolDataFacts!.Single().Variants.Should().Contain(["hit points 27", "hp 27"]);
     }
 
-    [Fact]
-    public void BookScoping_MonstersOnlyFromMm14_ClassSpellOnlyFromOthers()
+    private void BookScoping_MonstersOnlyFromMm14_ClassSpellOnlyFromOthers()
     {
         Write("phb14.json", Class("phb14.class.a", "A", 8, "str"),
             Monster("phb14.monster.stray", "Stray", 12, new { average = 5 }, "1"));

@@ -43,30 +43,16 @@ public sealed class OriginSourceTests
     }
 
     [Fact]
-    public async Task Lookups_NeverUseTheEmbeddingModel()
+    public async Task ASubrace_BelongsToItsOwnSpeciesOnly()
     {
         var store = new FakeLevelUpRetrieval();
         var ed = DndVersion.Edition2014.ToString();
-        store.Add(EntityType.Race, "Elf", ed, "{}");
         store.Add(EntityType.Subrace, "High Elf", ed, """{"raceName":"Elf"}""");
-        store.Add(EntityType.Background, "Acolyte", ed, "{}");
+        store.Add(EntityType.Subrace, "Hill Dwarf", ed, """{"raceName":"Dwarf"}""");
         var o = new RetrievalOriginData(store);
 
-        (await o.GetSpeciesAsync("elf", DndVersion.Edition2014, Ct)).Should().NotBeNull();
-        (await o.SubraceNamesAsync("Elf", Ct)).Should().Equal("High Elf");
-        (await o.GetSubraceAsync("High Elf", "Elf", Ct)).Should().NotBeNull();
-        (await o.GetBackgroundAsync("Acolyte", DndVersion.Edition2014, Ct)).Should().NotBeNull();
-
-        store.ListCalls.Should().Be(4);
-        store.EmbeddingCalls.Should().Be(0);
-    }
-
-    [Fact]
-    public async Task Background_WithASource_IsThatBooksEntry()
-    {
-        var o = Origins();
-
-        (await o.GetBackgroundAsync("Acolyte", DndVersion.Edition2014, Ct, "XYZ"))!.Tools.Should().Equal("Dice Set");
-        (await o.GetBackgroundAsync("Acolyte", DndVersion.Edition2014, Ct, "PHB"))!.Tools.Should().BeEmpty();
+        (await o.SubraceNamesAsync("elf", Ct)).Should().Equal("High Elf");
+        (await o.GetSubraceAsync("high elf", "Elf", Ct)).Should().NotBeNull();
+        (await o.GetSubraceAsync("Hill Dwarf", "Elf", Ct)).Should().BeNull();
     }
 }

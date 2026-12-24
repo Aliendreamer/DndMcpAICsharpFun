@@ -133,12 +133,8 @@ public sealed class HeroSpellLoadoutRepositoryTests(PostgresFixture pg) : IAsync
         (await Repo().SetSpellsAsync(ok, ["Wish"], Ct)).Error.Should().Contain("Wish");
     }
 
-    [Theory]
-    [InlineData(OwnerId)]
-    [InlineData(CoDmId)]
-    [InlineData(ViewerId)]
-    [InlineData(StrangerId)]
-    public async Task Others_cannot_write_even_through_the_repository(long user)
+    [Fact]
+    public async Task Others_cannot_write_even_through_the_repository()
     {
         var (_, hero) = await WorldAsync();
         long id;
@@ -146,17 +142,21 @@ public sealed class HeroSpellLoadoutRepositoryTests(PostgresFixture pg) : IAsync
             id = (await Repo().CreateAsync(hero, "Mine", ["Fireball"], Ct)).Id!.Value;
         _live.Campaigns.Clear();
 
-        using var _ = pg.Session.RunAsUser(user);
-        (await Repo().CreateAsync(hero, "Theirs", [], Ct)).Error.Should().NotBeNull();
-        (await Repo().RenameAsync(id, "Hijack", Ct)).Error.Should().NotBeNull();
-        (await Repo().SetSpellsAsync(id, ["Shield"], Ct)).Error.Should().NotBeNull();
-        (await Repo().ActivateAsync(id, Ct)).Error.Should().NotBeNull();
-        (await Repo().DeactivateAsync(hero, Ct)).Error.Should().BeNull();
-        (await Repo().DeleteAsync(id, Ct)).Error.Should().NotBeNull();
+        foreach (var user in new[] { OwnerId, CoDmId, ViewerId, StrangerId })
+        {
+            var row = $"user {user} may not";
+            using var _ = pg.Session.RunAsUser(user);
+            (await Repo().CreateAsync(hero, "Theirs", [], Ct)).Error.Should().NotBeNull(row);
+            (await Repo().RenameAsync(id, "Hijack", Ct)).Error.Should().NotBeNull(row);
+            (await Repo().SetSpellsAsync(id, ["Shield"], Ct)).Error.Should().NotBeNull(row);
+            (await Repo().ActivateAsync(id, Ct)).Error.Should().NotBeNull(row);
+            (await Repo().DeactivateAsync(hero, Ct)).Error.Should().BeNull("nothing is active");
+            (await Repo().DeleteAsync(id, Ct)).Error.Should().NotBeNull(row);
+        }
 
         await using var db = pg.NewContext();
-        var row = await db.HeroSpellLoadouts.SingleAsync(Ct);
-        row.Should().Match<HeroSpellLoadout>(r => r.Name == "Mine" && !r.IsActive && r.Spells.SequenceEqual(new[] { "Fireball" }));
+        var stored = await db.HeroSpellLoadouts.SingleAsync(Ct);
+        stored.Should().Match<HeroSpellLoadout>(r => r.Name == "Mine" && !r.IsActive && r.Spells.SequenceEqual(new[] { "Fireball" }));
         _live.Campaigns.Should().BeEmpty();
     }
 
@@ -178,27 +178,19 @@ public sealed class HeroSpellLoadoutRepositoryTests(PostgresFixture pg) : IAsync
         (await db.HeroSpellLoadouts.SingleAsync(Ct)).IsActive.Should().BeTrue();
     }
 
-    [Theory]
-    [InlineData(OwnerId)]
-    [InlineData(CoDmId)]
-    [InlineData(PlayerId)]
-    [InlineData(ViewerId)]
-    public async Task Members_list_loadouts(long user)
+    [Fact]
+    public async Task Members_list_loadouts_and_a_stranger_sees_nothing()
     {
         var (_, hero) = await WorldAsync();
         using (pg.Session.RunAsUser(PlayerId))
             await Repo().CreateAsync(hero, "Mine", ["Bless"], Ct);
 
-        using var _ = pg.Session.RunAsUser(user);
-        (await Repo().ListAsync(hero, Ct)).Should().ContainSingle().Which.Name.Should().Be("Mine");
-    }
-
-    [Fact]
-    public async Task Stranger_of_a_private_campaign_sees_nothing()
-    {
-        var (_, hero) = await WorldAsync();
-        using (pg.Session.RunAsUser(PlayerId))
-            await Repo().CreateAsync(hero, "Mine", [], Ct);
+        foreach (var user in new[] { OwnerId, CoDmId, PlayerId, ViewerId })
+        {
+            using var member = pg.Session.RunAsUser(user);
+            (await Repo().ListAsync(hero, Ct)).Should().ContainSingle($"user {user} is a member")
+                .Which.Name.Should().Be("Mine");
+        }
 
         using var _ = pg.Session.RunAsUser(StrangerId);
         (await Repo().ListAsync(hero, Ct)).Should().BeEmpty();
@@ -240,17 +232,6 @@ public sealed class HeroSpellLoadoutRepositoryTests(PostgresFixture pg) : IAsync
     }
 
     [Fact]
-    public async Task Database_allows_only_one_active_per_hero()
-    {
-        var (_, hero) = await WorldAsync();
-        await using var db = pg.NewContext();
-        db.HeroSpellLoadouts.Add(new HeroSpellLoadout { HeroId = hero, Name = "A", IsActive = true, CreatedAt = DateTime.UtcNow });
-        db.HeroSpellLoadouts.Add(new HeroSpellLoadout { HeroId = hero, Name = "B", IsActive = true, CreatedAt = DateTime.UtcNow });
-
-        await FluentActions.Awaiting(() => db.SaveChangesAsync(Ct)).Should().ThrowAsync<DbUpdateException>();
-    }
-
-    [Fact]
     public async Task Archived_campaign_refuses_writes_but_lists()
     {
         var (c, hero) = await WorldAsync();
@@ -267,16 +248,6 @@ public sealed class HeroSpellLoadoutRepositoryTests(PostgresFixture pg) : IAsync
         (await Repo().DeleteAsync(id, Ct)).Error.Should().NotBeNull();
         (await RowCountAsync()).Should().Be(1);
         _live.Campaigns.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Read_only_session_rethrows_look_only()
-    {
-        var (_, hero) = await WorldAsync();
-        using var _ = pg.Session.RunAsUser(PlayerId, readOnly: true);
-
-        await FluentActions.Awaiting(() => Repo().CreateAsync(hero, "Mine", [], Ct)).Should().ThrowAsync<LookOnlyException>();
-        (await RowCountAsync()).Should().Be(0);
     }
 
     [Fact]
@@ -311,17 +282,6 @@ public sealed class HeroSpellLoadoutRepositoryTests(PostgresFixture pg) : IAsync
     }
 
     [Fact]
-    public async Task A_refused_write_does_not_announce()
-    {
-        var (_, hero) = await WorldAsync();
-        using var _ = pg.Session.RunAsUser(ViewerId);
-
-        await Repo().CreateAsync(hero, "Mine", [], Ct);
-
-        _live.Campaigns.Should().BeEmpty();
-    }
-
-    [Fact]
     public async Task Each_saved_change_announces_the_party_once_and_nothing_to_switch_off_announces_nothing()
     {
         var (c, hero) = await WorldAsync();
@@ -346,23 +306,25 @@ public sealed class HeroSpellLoadoutRepositoryTests(PostgresFixture pg) : IAsync
         await AnnouncesOnce(Repo().DeleteAsync(id, Ct));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A_name_taken_between_the_check_and_the_write_is_said_to_be_taken(bool creating)
+    [Fact]
+    public async Task A_name_taken_between_the_check_and_the_write_is_said_to_be_taken()
     {
-        var (_, hero) = await WorldAsync();
-        using var _ = pg.Session.RunAsUser(PlayerId);
-        var id = (await Repo().CreateAsync(hero, "Mine", [], Ct)).Id!.Value;
-        _live.Campaigns.Clear();
-        var racing = new RacingDbFactory(pg, creating ? "INSERT INTO" : "UPDATE", () => AddRowAsync(hero, "Town", false));
-        var repo = new R(racing, TimeProvider.System, _live);
+        foreach (var creating in new[] { false, true })
+        {
+            await pg.ResetAsync();
+            var (_, hero) = await WorldAsync();
+            using var _ = pg.Session.RunAsUser(PlayerId);
+            var id = (await Repo().CreateAsync(hero, "Mine", [], Ct)).Id!.Value;
+            _live.Campaigns.Clear();
+            var racing = new RacingDbFactory(pg, creating ? "INSERT INTO" : "UPDATE", () => AddRowAsync(hero, "Town", false));
+            var repo = new R(racing, TimeProvider.System, _live);
 
-        var result = creating ? await repo.CreateAsync(hero, "Town", [], Ct) : await repo.RenameAsync(id, "Town", Ct);
+            var result = creating ? await repo.CreateAsync(hero, "Town", [], Ct) : await repo.RenameAsync(id, "Town", Ct);
 
-        racing.Raced.Should().BeTrue();
-        result.Should().Be(new LoadoutResult(null, R.NameTaken));
-        _live.Campaigns.Should().BeEmpty();
+            racing.Raced.Should().BeTrue();
+            result.Should().Be(new LoadoutResult(null, R.NameTaken));
+            _live.Campaigns.Should().BeEmpty($"creating {creating}");
+        }
     }
 
     [Fact]

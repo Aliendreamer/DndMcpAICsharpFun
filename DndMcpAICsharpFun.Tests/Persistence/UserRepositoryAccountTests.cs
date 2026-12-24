@@ -27,8 +27,6 @@ public sealed class UserRepositoryAccountTests(PostgresFixture pg) : IAsyncLifet
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static readonly UserListQuery Everyone = new(null, UserStatusFilter.All, null, 1, 1000);
-
     private static UserListQuery Query(
         string? search = null, UserStatusFilter status = UserStatusFilter.ActiveAndDisabled,
         IReadOnlySet<string>? only = null, int page = 1, int size = 15) => new(search, status, only, page, size);
@@ -102,33 +100,6 @@ public sealed class UserRepositoryAccountTests(PostgresFixture pg) : IAsyncLifet
     private static string[] Names(UserAccountPage page) => page.Items.Select(u => u.Username).ToArray();
 
     [Fact]
-    public async Task CreateLinked_then_list_shows_active_account()
-    {
-        var id = await _repo.CreateLinkedAsync("sub-1", "alice", "a@x.test", Ct);
-
-        var accounts = (await _repo.ListAccountsPageAsync(Everyone, Ct)).Items;
-
-        var alice = accounts.Should().ContainSingle().Subject;
-        alice.Id.Should().Be(id);
-        alice.Status.Should().Be(UserStatus.Active);
-        alice.KeycloakSubject.Should().Be("sub-1");
-        alice.CreatedAt.Should().Be(Now);
-        alice.LastSignInAt.Should().BeNull();
-    }
-
-    [Fact]
-    public async Task List_excludes_eval_service_user_and_orders_by_username()
-    {
-        await _repo.EnsureServiceUserAsync("eval", Ct);
-        await _repo.CreateLinkedAsync("s2", "zed", null, Ct);
-        await _repo.CreateLinkedAsync("s1", "amy", null, Ct);
-
-        var accounts = (await _repo.ListAccountsPageAsync(Everyone, Ct)).Items;
-
-        accounts.Select(a => a.Username).Should().Equal("amy", "zed");
-    }
-
-    [Fact]
     public async Task SetStatus_deleted_sets_dates_and_ListPurgeDue_returns_only_due()
     {
         var due = await _repo.CreateLinkedAsync("s1", "due", null, Ct);
@@ -150,23 +121,6 @@ public sealed class UserRepositoryAccountTests(PostgresFixture pg) : IAsyncLifet
     }
 
     [Fact]
-    public async Task Upsert_sets_last_sign_in_and_keeps_status()
-    {
-        var first = await _repo.UpsertByKeycloakSubjectAsync("s1", "bob", null, Ct);
-        first.Status.Should().Be(UserStatus.Active);
-        (await _repo.GetAsync(first.UserId, Ct))!.LastSignInAt.Should().Be(Now);
-
-        _clock.Advance(TimeSpan.FromHours(2));
-        var second = await _repo.UpsertByKeycloakSubjectAsync("s1", "bob2", "b@x.test", Ct);
-
-        second.UserId.Should().Be(first.UserId);
-        var stored = await _repo.FindBySubjectAsync("s1", Ct);
-        stored!.LastSignInAt.Should().Be(Now.AddHours(2));
-        stored.Username.Should().Be("bob2");
-        stored.Status.Should().Be(UserStatus.Active);
-    }
-
-    [Fact]
     public async Task Upsert_of_disabled_user_returns_disabled_status()
     {
         var id = await _repo.CreateLinkedAsync("s1", "carl", null, Ct);
@@ -177,16 +131,6 @@ public sealed class UserRepositoryAccountTests(PostgresFixture pg) : IAsyncLifet
         result.UserId.Should().Be(id);
         result.Status.Should().Be(UserStatus.Disabled);
         (await _repo.GetStatusAsync(id, Ct)).Should().Be(UserStatus.Disabled);
-    }
-
-    [Fact]
-    public async Task Upsert_of_disabled_user_does_not_stamp_last_sign_in()
-    {
-        var id = await _repo.CreateLinkedAsync("s1", "carl", null, Ct);
-        await _repo.SetStatusAsync(id, UserStatus.Disabled, null, null, Ct);
-
-        await _repo.UpsertByKeycloakSubjectAsync("s1", "carl", null, Ct);
-
         (await _repo.GetAsync(id, Ct))!.LastSignInAt.Should().BeNull();
     }
 

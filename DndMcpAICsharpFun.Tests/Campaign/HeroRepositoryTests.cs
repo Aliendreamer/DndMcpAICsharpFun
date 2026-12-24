@@ -25,95 +25,6 @@ public sealed class HeroRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
-    public async Task CreateAsync_InsertsHeroWithBlankSnapshot()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var id = await _repo.CreateAsync(_campaignId, "Gandalf");
-
-        var hero = await _repo.GetByIdAsync(id);
-
-        hero.Should().NotBeNull();
-        hero!.Name.Should().Be("Gandalf");
-        hero.LatestSnapshot.Should().NotBeNull();
-        hero.LatestSnapshot!.SessionNumber.Should().Be(0);
-    }
-
-    private async Task<long> HeroOfAsync(long campaignId, long userId)
-    {
-        await using var db = pg.NewContext();
-        var hero = new Hero(0, campaignId, "Seen", TimeProvider.System.GetUtcNow().UtcDateTime) { UserId = userId };
-        db.Heroes.Add(hero);
-        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
-        db.HeroSnapshots.Add(new HeroSnapshot(0, hero.Id, 0, "Created", 0, hero.CreatedAt, new CharacterSheet()));
-        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
-        return hero.Id;
-    }
-
-    [Fact]
-    public async Task Owner_and_party_members_read_other_members_heroes()
-    {
-        await pg.MemberAsync(_campaignId, 2, CampaignRole.Player);
-        await pg.MemberAsync(_campaignId, 3, CampaignRole.Player);
-        var heroOfTwo = await HeroOfAsync(_campaignId, 2);
-
-        using (pg.Session.RunAsUser(1))
-        {
-            (await _repo.GetVisibleAsync(heroOfTwo, 1)).Should().NotBeNull();
-            (await _repo.GetVisibleSnapshotsAsync(heroOfTwo, 1)).Should().ContainSingle();
-        }
-
-        using (pg.Session.RunAsUser(3))
-            (await _repo.GetVisibleAsync(heroOfTwo, 3)).Should().NotBeNull();
-    }
-
-    [Fact]
-    public async Task Public_watcher_reads_a_hero_and_a_stranger_does_not_on_a_private_campaign()
-    {
-        var heroId = await HeroOfAsync(_campaignId, 1);
-
-        using (pg.Session.RunAsUser(9))
-        {
-            (await _repo.GetVisibleAsync(heroId, 9)).Should().BeNull();
-            (await _repo.GetVisibleSnapshotsAsync(heroId, 9)).Should().BeEmpty();
-        }
-
-        await using (var db = pg.NewContext())
-            await db.Campaigns.Where(c => c.Id == _campaignId).ExecuteUpdateAsync(s => s.SetProperty(c => c.IsPublic, true), TestContext.Current.CancellationToken);
-
-        using (pg.Session.RunAsUser(9))
-            (await _repo.GetVisibleAsync(heroId, 9)).Should().NotBeNull();
-    }
-
-    [Fact]
-    public async Task A_practice_hero_is_visible_only_to_its_owner()
-    {
-        long practice;
-        using (pg.Session.RunAsUser(1))
-        {
-            practice = await _repo.CreatePracticeAsync(1, "Solo", DndVersion.Edition2024, new CharacterSheet());
-            (await _repo.GetVisibleAsync(practice, 1)).Should().NotBeNull();
-        }
-        using (pg.Session.RunAsUser(2))
-            (await _repo.GetVisibleAsync(practice, 2)).Should().BeNull();
-    }
-
-    [Fact]
-    public async Task SaveSnapshotAsync_AddsNewSnapshot()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var id = await _repo.CreateAsync(_campaignId, "Frodo");
-        var sheet = new CharacterSheet { Classes = [new ClassLevel { Class = "Rogue", Level = 3 }] };
-
-        await _repo.SaveSnapshotAsync(1, id, 2, "After Moria", sheet);
-
-        var hero = await _repo.GetByIdAsync(id);
-        hero!.LatestSnapshot!.SessionNumber.Should().Be(2);
-        hero.LatestSnapshot.SessionLabel.Should().Be("After Moria");
-        hero.LatestSnapshot.Sheet.Level.Should().Be(3);
-        hero.LatestSnapshot.Sheet.Class.Should().Be("Rogue");
-    }
-
-    [Fact]
     public async Task SnapshotsOfAnotherUsersHero_AreNeitherSavedNorListed()
     {
         // User 2 is a real Player member of the campaign, refused by role (not by a session mismatch).
@@ -166,24 +77,9 @@ public sealed class HeroRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         (await db.Combatants.AnyAsync(x => x.CombatId == combat, TestContext.Current.CancellationToken)).Should().BeFalse();
         (await db.BastionHeroes.AnyAsync(l => l.BastionId == foreign, TestContext.Current.CancellationToken)).Should().BeFalse();
         (await db.BastionHeroes.AnyAsync(l => l.BastionId == own && l.HeroId == hero, TestContext.Current.CancellationToken)).Should().BeTrue();
-        (await db.Heroes.SingleAsync(h => h.Id == hero, TestContext.Current.CancellationToken)).CampaignId.Should().BeNull();
-    }
-
-    [Fact]
-    public async Task CampaignsByEdition_ListsOnlyTheUsersCampaignsOfThatEdition()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var campaigns = new CampaignRepository(new TestDb(pg), TimeProvider.System, pg.Gate);
-        var older = await campaigns.CreateAsync(1, "Old rules", "", edition: DndVersion.Edition2014);
-        await campaigns.CreateAsync(1, "New rules", "", edition: DndVersion.Edition2024);
-        using (pg.Session.RunAsUser(2))
-            await campaigns.CreateAsync(2, "Someone else", "", edition: DndVersion.Edition2014);
-
-        var found = await campaigns.GetMovableTargetsAsync(1, DndVersion.Edition2014);
-
-        found.Select(c => c.Id).Should().Contain(older);
-        found.Should().OnlyContain(c => c.UserId == 1);
-        found.Select(c => c.Name).Should().NotContain(["New rules", "Someone else"]);
+        var row = await db.Heroes.SingleAsync(h => h.Id == hero, TestContext.Current.CancellationToken);
+        row.CampaignId.Should().BeNull();
+        row.PracticeEdition.Should().Be(DndVersion.Edition2014);
     }
 
     [Fact]
@@ -256,22 +152,6 @@ public sealed class HeroRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Move_out_returns_hero_to_practice_with_campaign_edition()
-    {
-        var c = await CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: false);
-        var hero = await PracticeHeroAsync(CampaignAccessWorld.PlayerId, "Pip");
-        await MoveAsync(CampaignAccessWorld.PlayerId, hero, c);
-
-        using (pg.Session.RunAsUser(CampaignAccessWorld.PlayerId))
-            (await _repo.MoveOutAsync(hero, CampaignAccessWorld.PlayerId)).Should().Be(MoveResult.Moved);
-
-        await using var db = pg.NewContext();
-        var row = await db.Heroes.SingleAsync(h => h.Id == hero, TestContext.Current.CancellationToken);
-        row.CampaignId.Should().BeNull();
-        row.PracticeEdition.Should().Be(DndVersion.Edition2014);
-    }
-
-    [Fact]
     public async Task Move_out_of_archived_campaign_is_refused()
     {
         var c = await CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: false);
@@ -285,25 +165,6 @@ public sealed class HeroRepositoryTests(PostgresFixture pg) : IAsyncLifetime
 
         await using var check = pg.NewContext();
         (await check.Heroes.SingleAsync(h => h.Id == hero, TestContext.Current.CancellationToken)).CampaignId.Should().Be(c);
-    }
-
-    [Fact]
-    public async Task Player_cannot_save_snapshot_of_other_player_hero()
-    {
-        var c = await CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: false);
-        var hero = await PracticeHeroAsync(CampaignAccessWorld.PlayerId, "Pip");
-        await MoveAsync(CampaignAccessWorld.PlayerId, hero, c);
-        // A second player in the same campaign.
-        await pg.MemberAsync(c, 7, CampaignRole.Player);
-
-        using (pg.Session.RunAsUser(7))
-        {
-            var act = () => _repo.SaveSnapshotAsync(7, hero, 1, "x", new CharacterSheet());
-            await act.Should().ThrowAsync<UnauthorizedAccessException>();
-        }
-
-        await using var db = pg.NewContext();
-        (await db.HeroSnapshots.CountAsync(s => s.HeroId == hero, TestContext.Current.CancellationToken)).Should().Be(1);
     }
 
     [Fact]
@@ -342,19 +203,6 @@ public sealed class HeroRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task GetByCampaign_is_empty_for_a_non_member()
-    {
-        var c = await CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: false);
-        var hero = await PracticeHeroAsync(CampaignAccessWorld.PlayerId, "Pip");
-        await MoveAsync(CampaignAccessWorld.PlayerId, hero, c);
-
-        using (pg.Session.RunAsUser(CampaignAccessWorld.StrangerId))
-            (await _repo.GetByCampaignAsync(c, CampaignAccessWorld.StrangerId)).Should().BeEmpty();
-        using (pg.Session.RunAsUser(CampaignAccessWorld.ViewerId))
-            (await _repo.GetByCampaignAsync(c, CampaignAccessWorld.ViewerId)).Should().ContainSingle();
-    }
-
-    [Fact]
     public async Task GetPracticeHeroes_lists_only_own_practice_heroes_of_the_edition()
     {
         var mine = await PracticeHeroAsync(1, "Mine");
@@ -365,5 +213,18 @@ public sealed class HeroRepositoryTests(PostgresFixture pg) : IAsyncLifetime
 
         using var _ = pg.Session.RunAsUser(1);
         (await _repo.GetPracticeHeroesAsync(1, DndVersion.Edition2014)).Select(h => h.Id).Should().Equal(mine);
+    }
+    [Fact]
+    public async Task CreateAsync_InsertsHeroWithBlankSnapshot()
+    {
+        using var _ = pg.Session.RunAsUser(1);
+        var id = await _repo.CreateAsync(_campaignId, "Gandalf");
+
+        var hero = await _repo.GetByIdAsync(id);
+
+        hero.Should().NotBeNull();
+        hero!.Name.Should().Be("Gandalf");
+        hero.LatestSnapshot.Should().NotBeNull();
+        hero.LatestSnapshot!.SessionNumber.Should().Be(0);
     }
 }

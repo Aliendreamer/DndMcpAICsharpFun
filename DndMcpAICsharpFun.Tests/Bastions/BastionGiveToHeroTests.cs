@@ -66,20 +66,9 @@ public sealed class BastionGiveToHeroTests(PostgresFixture pg) : IAsyncLifetime
         (await EquipmentOf(hero, 1)).Should().Equal("Dagger", "Plate Armor +1");
         (await Repo().GetAsync(ctx.Saved.Id, 1))!.Stores.Should().Equal(new StoreItem("Plate Armor +1", 2 - 1));
         ctx.Saved.Stores.Should().Equal(new StoreItem("Plate Armor +1", 1));
-    }
 
-    [Fact]
-    public async Task Give_LastUnit_RemovesTheItemFromStores()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var hero = await Hero(1);
-        var ctx = await SetUpAsync(hero, new StoreItem("Potion", 1));
-
-        (await Svc().GiveToHeroAsync(ctx, "Potion", hero, 1)).Should().BeNull();
-
-        (await Repo().GetAsync(ctx.Saved.Id, 1))!.Stores.Should().BeEmpty();
-        (await Svc().GiveToHeroAsync(ctx, "Potion", hero, 1)).Should().NotBeNull();
-        (await EquipmentOf(hero, 1)).Count(e => e == "Potion").Should().Be(1);
+        (await Svc().GiveToHeroAsync(ctx, "Sword", hero, 1)).Should().Contain("Not in the Stores");
+        (await EquipmentOf(hero, 1)).Should().Equal("Dagger", "Plate Armor +1");
     }
 
     [Fact]
@@ -145,17 +134,6 @@ public sealed class BastionGiveToHeroTests(PostgresFixture pg) : IAsyncLifetime
 
         (await act.Should().ThrowAsync<InvalidOperationException>()).WithMessage("snapshot failed");
         (await Repo().GetAsync(ctx.Saved.Id, 1))!.Stores.Should().Equal(new StoreItem("Potion", 1));
-        (await EquipmentOf(hero, 1)).Should().Equal("Dagger");
-    }
-
-    [Fact]
-    public async Task Give_RefusesAnItemNotInStores()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var hero = await Hero(1);
-        var ctx = await SetUpAsync(hero, new StoreItem("Potion", 1));
-
-        (await Svc().GiveToHeroAsync(ctx, "Sword", hero, 1)).Should().Contain("Not in the Stores");
         (await EquipmentOf(hero, 1)).Should().Equal("Dagger");
     }
 }

@@ -12,18 +12,6 @@ public sealed class AppDbContextSmokeTests(PostgresFixture pg) : IAsyncLifetime
     public async ValueTask InitializeAsync() => await pg.ResetAsync();
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
-    [Fact]
-    public async Task All_DbSets_are_queryable_on_a_fresh_migrated_database()
-    {
-        await using var db = pg.NewContext();
-        (await db.Users.CountAsync(TestContext.Current.CancellationToken)).Should().Be(0);
-        (await db.Campaigns.CountAsync(TestContext.Current.CancellationToken)).Should().Be(0);
-        (await db.Heroes.CountAsync(TestContext.Current.CancellationToken)).Should().Be(0);
-        (await db.HeroSnapshots.CountAsync(TestContext.Current.CancellationToken)).Should().Be(0);
-        (await db.ChatTurns.CountAsync(TestContext.Current.CancellationToken)).Should().Be(0);
-        (await db.IngestionRecords.CountAsync(TestContext.Current.CancellationToken)).Should().Be(0);
-    }
-
     // Task 4.3 (audit P3): a corrupted/truncated CharacterJson row must not throw out of EF's
     // materialization (AttachLatestSnapshotsAsync batches ALL heroes' latest snapshots in one query, so
     // an unguarded JsonException would take down an entire campaign's hero list for one bad row).

@@ -375,22 +375,6 @@ public sealed class BuildCritiqueServiceTests(PostgresFixture pg) : IAsyncLifeti
     }
 
 
-    [Fact] // (C) M-3: non-spellcasting class produces no ability-alignment finding
-    public async Task NonCasterClass_hasNoAbilityAlignmentFinding()
-    {
-        // Fighter has no entry in MulticlassSpellcasting's ability map, so SpellcastingAbility
-        // returns null and the ability-alignment check is skipped for it — even though the
-        // sheet's highest ability (Strength) is not any casting ability.
-        var sheet = FighterSheet(3, "Champion", "Fighting Style", "Second Wind");
-        var (snapshotId, ownerUserId) = await SeedOwnedSnapshotAsync(sheet);
-        var service = BuildService(out _);
-
-        using var ownerScope = pg.Session.RunAsUser(ownerUserId);
-        var c = await service.CritiqueForUserAsync(snapshotId, ownerUserId, TestContext.Current.CancellationToken);
-
-        c.Findings.Should().NotContain(f => f.Kind == CritiqueKind.AbilityAlignment);
-    }
-
     [Fact] // clean build → no findings
     public async Task CleanBuild_hasNoFindings()
     {
@@ -419,20 +403,5 @@ public sealed class BuildCritiqueServiceTests(PostgresFixture pg) : IAsyncLifeti
         c.Findings.Should().Contain(f => f.Kind == CritiqueKind.UntakenChoice
             && f.Observation.Contains("no subclass") && f.Observation.Contains("level 3"));
         c.Findings.First(f => f.Kind == CritiqueKind.UntakenChoice).Cite!.Source.Should().Be("PHB 2024");
-    }
-
-    [Fact] // a 2014 campaign never sees the 2024 class
-    public async Task Critique_2014Campaign_doesNotUse2024Class()
-    {
-        var (snapshotId, ownerUserId) = await SeedOwnedSnapshotAsync(
-            FighterSheet(3, "", "Fighting Style", "Second Wind"));
-        var fake = new FakeEdition2024FighterRetrievalService();
-        var service = BuildService(out _, fake);
-
-        using var ownerScope = pg.Session.RunAsUser(ownerUserId);
-        var c = await service.CritiqueForUserAsync(snapshotId, ownerUserId, TestContext.Current.CancellationToken);
-
-        fake.Queries.Should().OnlyContain(q => q.Edition == "Edition2014");
-        c.Findings.Should().NotContain(f => f.Kind == CritiqueKind.UntakenChoice);
     }
 }

@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
@@ -69,14 +70,7 @@ public sealed class BookLibraryTests : IDisposable
 
         list.Select(b => (b.Key, b.Group)).Should().Equal(
             ("PHB", LibraryGroup.Rules2014), ("ERLW", LibraryGroup.Worlds), ("XPHB", LibraryGroup.Rules2024));
-    }
-
-    [Fact]
-    public async Task List_titles_match_citations()
-    {
-        Stored("PHB");
-        var list = await Build().ListAsync(TestContext.Current.CancellationToken);
-        list.Single().Title.Should().Be("Player's Handbook");
+        list[0].Title.Should().Be("Player's Handbook", "titles match citations");
     }
 
     [Fact]
@@ -101,14 +95,21 @@ public sealed class BookLibraryTests : IDisposable
         chapters.Should().Equal(new BookChapter("Bestiary", 13), new BookChapter("Intro", 5));
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("not json")]
-    [InlineData("{\"data\":5}")]
-    public async Task Chapters_empty_for_missing_or_malformed_file(string? content)
+    [Fact]
+    public async Task Chapters_and_entries_are_empty_for_a_missing_or_malformed_file()
     {
-        if (content is not null) File.WriteAllText(Path.Combine(_fivetools, "book", "book-mm.json"), content);
-        (await Build().ChaptersAsync("MM", TestContext.Current.CancellationToken)).Should().BeEmpty();
+        _records.Add(Rec("PHB", "PlayerHandbook 2014"));
+        using var _ = new AssertionScope();
+        foreach (var content in new[] { null, "not json", "{\"data\":5}" })
+        {
+            if (content is not null) File.WriteAllText(Path.Combine(_fivetools, "book", "book-mm.json"), content);
+            (await Build().ChaptersAsync("MM", TestContext.Current.CancellationToken)).Should().BeEmpty($"chapters of '{content}'");
+        }
+        foreach (var content in new[] { null, "not json" })
+        {
+            if (content is not null) File.WriteAllText(Path.Combine(_canonical, "phb14.json"), content);
+            (await Build().EntriesAsync("PHB", TestContext.Current.CancellationToken)).Should().BeEmpty($"entries of '{content}'");
+        }
     }
 
     private static string Canonical(params string[] entities) => "{\"entities\":[" + string.Join(",", entities) + "]}";
@@ -125,43 +126,6 @@ public sealed class BookLibraryTests : IDisposable
         var entries = await Build().EntriesAsync("PHB", TestContext.Current.CancellationToken);
 
         entries.Should().Equal(new BookEntry("Wizard", EntityType.Class, 113));
-    }
-
-    [Fact]
-    public async Task Entries_for_book_without_source_key()
-    {
-        _records.Add(Rec(null, "Elemental Evil Player's Companion"));
-        File.WriteAllText(Path.Combine(_canonical, "elemental-evil-player-s-companion.json"), Canonical(
-            """{"name":"Aarakocra","type":"Race","page":5,"disposition":"Accepted"}"""));
-
-        var entries = await Build().EntriesAsync("EEPC", TestContext.Current.CancellationToken);
-
-        entries.Select(e => e.Name).Should().Equal("Aarakocra");
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("not json")]
-    public async Task Entries_empty_for_missing_or_malformed_file(string? content)
-    {
-        _records.Add(Rec("PHB", "PlayerHandbook 2014"));
-        if (content is not null) File.WriteAllText(Path.Combine(_canonical, "phb14.json"), content);
-        (await Build().EntriesAsync("PHB", TestContext.Current.CancellationToken)).Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task PageCount_null_when_extractor_fails_then_recovers()
-    {
-        Stored("PHB");
-        var calls = 0;
-        _extractor.GetPageCountAsync("PHB.pdf", Arg.Any<CancellationToken>()).Returns(_ =>
-            ++calls == 1 ? Task.FromException<int>(new HttpRequestException("down")) : Task.FromResult(352));
-        var lib = Build();
-
-        (await lib.PageCountAsync("PHB", TestContext.Current.CancellationToken)).Should().BeNull();
-        (await lib.PageCountAsync("PHB", TestContext.Current.CancellationToken)).Should().Be(352);
-        (await lib.PageCountAsync("PHB", TestContext.Current.CancellationToken)).Should().Be(352);
-        calls.Should().Be(2);
     }
 
     [Fact]
@@ -182,11 +146,22 @@ public sealed class BookLibraryTests : IDisposable
         entries.Select(e => e.Name).Should().Equal("Fireball", "Wizard");
     }
 
-    [Theory]
-    [MemberData(nameof(BadExtractorResults))]
-    public async Task PageCount_null_for_bad_extractor_result_then_recovers(Exception? failure, int count)
+    [Fact]
+    public async Task PageCount_null_for_bad_extractor_result_then_recovers()
     {
         Stored("PHB");
+        using var _ = new AssertionScope();
+        foreach (var (failure, count) in new (Exception?, int)[]
+        {
+            (new HttpRequestException("down"), 0), (new InvalidOperationException("empty body"), 0),
+            (new System.Text.Json.JsonException("bad body"), 0), (null, 0), (null, -3),
+        })
+            await PageCountRecoversAsync(failure, count);
+    }
+
+    private async Task PageCountRecoversAsync(Exception? failure, int count)
+    {
+        using var row = new AssertionScope($"{failure?.GetType().Name} {count}");
         var calls = 0;
         _extractor.GetPageCountAsync("PHB.pdf", Arg.Any<CancellationToken>()).Returns(_ =>
             ++calls == 1
@@ -196,30 +171,8 @@ public sealed class BookLibraryTests : IDisposable
 
         (await lib.PageCountAsync("PHB", TestContext.Current.CancellationToken)).Should().BeNull();
         (await lib.PageCountAsync("PHB", TestContext.Current.CancellationToken)).Should().Be(352);
-        calls.Should().Be(2);
+        (await lib.PageCountAsync("PHB", TestContext.Current.CancellationToken)).Should().Be(352);
+        calls.Should().Be(2, "a good count is kept, a bad one is not");
     }
 
-    public static TheoryData<Exception?, int> BadExtractorResults => new()
-    {
-        { new InvalidOperationException("empty body"), 0 },
-        { new System.Text.Json.JsonException("bad body"), 0 },
-        { null, 0 },
-        { null, -3 },
-    };
-
-    [Fact]
-    public async Task PageCount_propagates_caller_cancellation()
-    {
-        Stored("PHB");
-        using var cts = new CancellationTokenSource();
-        _extractor.GetPageCountAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(_ =>
-        {
-            cts.Cancel();
-            return Task.FromCanceled<int>(cts.Token);
-        });
-
-        var act = () => Build().PageCountAsync("PHB", cts.Token);
-
-        await act.Should().ThrowAsync<OperationCanceledException>();
-    }
 }

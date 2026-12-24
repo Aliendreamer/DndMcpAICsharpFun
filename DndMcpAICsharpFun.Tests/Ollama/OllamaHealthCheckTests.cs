@@ -13,29 +13,21 @@ public sealed class OllamaHealthCheckTests
         => new(client);
 
     [Fact]
-    public async Task CheckHealthAsync_WhenListLocalModelsSucceeds_ReturnsHealthy()
+    public async Task CheckHealthAsync_is_healthy_when_the_models_can_be_listed_and_degraded_when_not()
     {
         var client = Substitute.For<IOllamaApiClient>();
         client.ListLocalModelsAsync(Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IEnumerable<Model>>(Array.Empty<Model>()));
 
-        var sut = BuildSut(client);
-        var result = await sut.CheckHealthAsync(new HealthCheckContext(), CancellationToken.None);
+        var healthy = await BuildSut(client).CheckHealthAsync(new HealthCheckContext(), CancellationToken.None);
 
-        Assert.Equal(HealthStatus.Healthy, result.Status);
-        await client.Received(1).ListLocalModelsAsync(Arg.Any<CancellationToken>());
-    }
+        Assert.Equal(HealthStatus.Healthy, healthy.Status);
 
-    [Fact]
-    public async Task CheckHealthAsync_WhenListLocalModelsFails_ReturnsDegraded()
-    {
-        var client = Substitute.For<IOllamaApiClient>();
         var thrownException = new Exception("unreachable");
         client.ListLocalModelsAsync(Arg.Any<CancellationToken>())
             .Returns<Task<IEnumerable<Model>>>(_ => throw thrownException);
 
-        var sut = BuildSut(client);
-        var result = await sut.CheckHealthAsync(new HealthCheckContext(), CancellationToken.None);
+        var result = await BuildSut(client).CheckHealthAsync(new HealthCheckContext(), CancellationToken.None);
 
         Assert.Equal(HealthStatus.Degraded, result.Status);
         Assert.Contains("Ollama is unreachable", result.Description);

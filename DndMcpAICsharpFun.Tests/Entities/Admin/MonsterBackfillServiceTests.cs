@@ -129,13 +129,6 @@ public sealed class MonsterBackfillServiceTests : IDisposable
         Assert.False(monster.NeedsReview);
         Assert.True(monster.Srd);
         Assert.Contains("Amphibious", monster.Keywords);
-    }
-
-    [Fact]
-    public async Task Compute_BackfilledMonster_RoundTripsAsValidMonsterFields()
-    {
-        var result = await _service.ComputeAsync(Record("MM"), CancellationToken.None);
-        var monster = Assert.Single(result.ToAppend);
 
         // The projected fields must deserialise 1:1 as a typed MonsterFields.
         var fields = _loader.DeserialiseFields<MonsterFields>(monster);
@@ -152,12 +145,6 @@ public sealed class MonsterBackfillServiceTests : IDisposable
         Assert.Contains("swamp", fields.Environment!);
         Assert.Equal(JsonValueKind.Object, fields.Skill!.Value.ValueKind);
     }
-
-
-
-
-
-
 
     public void Dispose()
     {

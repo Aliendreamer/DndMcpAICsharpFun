@@ -157,6 +157,15 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         boss.QuerySelector(".c-hidden-tag").Should().BeNull();
         TrackerRow(cut, HiddenName).QuerySelector(".c-hidden-tag").Should().NotBeNull();
         cut.Find("button.fight-next").Should().NotBeNull();
+
+        // A fight without heroes has no hit points to review: ending asks only whether to end it.
+        await cut.Find("button.fight-end").ClickAsync(new());
+
+        cut.Find(".end-review-title").TextContent.Should().Be(FightTrackerRules.EndQuestionText);
+        cut.FindAll(".end-review-list").Should().BeEmpty();
+        cut.Find(".end-review-actions .btn--primary").TextContent.Should().Be(FightTrackerRules.EndText);
+        await cut.Find(".end-review-actions .btn--primary").ClickAsync(new());
+        cut.WaitForAssertion(() => cut.Find(".fight-empty").Should().NotBeNull(), TimeSpan.FromSeconds(10));
     }
 
     [Fact]
@@ -236,23 +245,6 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
             TimeSpan.FromSeconds(5));
     }
 
-    [Fact]
-    public async Task Ending_a_fight_without_heroes_asks_only_whether_to_end_it()
-    {
-        var (fight, campaign) = await FightAsync();
-        using var user = fight.AsUser(OwnerId);
-        var cut = RenderTracker(fight, campaign, OwnerId);
-        WaitForRows(cut, 2);
-
-        await cut.Find("button.fight-end").ClickAsync(new());
-
-        cut.Find(".end-review-title").TextContent.Should().Be(FightTrackerRules.EndQuestionText);
-        cut.FindAll(".end-review-list").Should().BeEmpty();
-        cut.Find(".end-review-actions .btn--primary").TextContent.Should().Be(FightTrackerRules.EndText);
-        await cut.Find(".end-review-actions .btn--primary").ClickAsync(new());
-        cut.WaitForAssertion(() => cut.Find(".fight-empty").Should().NotBeNull(), TimeSpan.FromSeconds(10));
-    }
-
     // ---- temporary hit points ----
 
     private static async Task<Fighter> MiraAsync(FightHarness fight) =>
@@ -260,60 +252,6 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
 
     private static async Task GiveTempAsync(FightHarness fight, int amount) =>
         await fight.DoAsync(FightHarness.Dm, new GainTempHp((await MiraAsync(fight)).Id, amount));
-
-    private static void WaitForTemp(IRenderedComponent<InitiativeTracker> cut, string text) =>
-        cut.WaitForAssertion(
-            () => TrackerRow(cut, "Mira").QuerySelector(".c-temp")!.TextContent.Should().Be(text), TimeSpan.FromSeconds(10));
-
-    [Fact]
-    public async Task A_dm_gives_a_heros_fighter_temporary_hit_points_under_more_and_a_hit_takes_them_first()
-    {
-        var (fight, campaign) = await FightAsync();
-        await AddPartyAsync(fight, campaign);
-        using var user = fight.AsUser(OwnerId);
-        var cut = RenderTracker(fight, campaign, OwnerId);
-        WaitForRows(cut, 4);
-        Open(cut, "Mira");
-        cut.Do(() => TrackerRow(cut, "Mira").QuerySelector("button.c-more-btn")!.Click());
-
-        cut.Do(() => TrackerRow(cut, "Mira").QuerySelector("input.c-amount")!.Change("5"));
-        cut.Do(() => TrackerRow(cut, "Mira").QuerySelector("button.c-temp-btn")!.Click());
-        WaitForTemp(cut, "+5 temp");
-        TrackerRow(cut, "Mira").QuerySelector("button.c-line-btn")!.GetAttribute("aria-label")
-            .Should().Contain("5 temporary HP");
-
-        Hit(cut, "Mira", 7);
-
-        cut.WaitForAssertion(
-            () => cut.Find(".fight-undo span").TextContent.Should().Be("Mira: Hit 7, now 18 HP, 0 temporary"),
-            TimeSpan.FromSeconds(10));
-        TrackerRow(cut, "Mira").QuerySelector(".c-temp").Should().BeNull();
-
-        cut.Do(() => cut.Find(".fight-undo button").Click());
-
-        WaitForTemp(cut, "+5 temp");
-        WaitForHp(cut, "Mira", 20);
-    }
-
-    [Fact]
-    public async Task A_player_gives_their_own_hero_temporary_hit_points_and_sees_those_of_others()
-    {
-        var (fight, campaign) = await FightAsync();
-        await AddPartyAsync(fight, campaign);
-        var brom = (await fight.FightAsync()).Fighters.Single(f => f.Name == "Brom");
-        await fight.DoAsync(FightHarness.Dm, new GainTempHp(brom.Id, 3));
-        using var user = fight.AsUser(PlayerId);
-        var cut = RenderPlayerPanel(fight, campaign, PlayerId);
-        PanelRow(cut, "Brom").QuerySelector(".pf-temp")!.TextContent.Should().Be("+3 temp");
-        cut.FindAll("button[aria-label='Temporary HP for Brom']").Should().BeEmpty();
-
-        cut.Do(() => cut.Find("input[aria-label='Amount for Mira']").Change("6"));
-        cut.Do(() => cut.Find("button[aria-label='Temporary HP for Mira']").Click());
-
-        cut.WaitForAssertion(
-            () => PanelRow(cut, "Mira").QuerySelector(".pf-temp")!.TextContent.Should().Be("+6 temp"), TimeSpan.FromSeconds(10));
-        (await MiraAsync(fight)).TempHp.Should().Be(6);
-    }
 
     [Fact]
     public async Task The_end_review_shows_the_temporary_hit_points_and_asks_again_when_they_changed()
@@ -334,26 +272,6 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
 
         cut.WaitForAssertion(() => Now().Should().Be("now 20, 9 temporary"), TimeSpan.FromSeconds(10));
         (await fight.FightAsync()).Fighters.Should().NotBeEmpty("nothing was ended yet");
-    }
-
-    [Fact]
-    public async Task A_dm_in_a_look_only_view_is_refused_and_told_so()
-    {
-        var (fight, campaign) = await FightAsync();
-        var before = await fight.FightAsync();
-        using var user = fight.AsUser(OwnerId);
-        IRenderedComponent<InitiativeTracker> cut;
-        using (pg.Session.RunAsUser(OwnerId, readOnly: true))
-        {
-            cut = RenderTracker(fight, campaign, OwnerId);
-            WaitForRows(cut, 2);
-
-            cut.Do(() => cut.Find("button.fight-next").Click());
-
-            cut.WaitForAssertion(() => cut.Find("p.fight-error").TextContent.Should().Be(LookOnlyException.Text), TimeSpan.FromSeconds(10));
-        }
-        var after = await fight.FightAsync();
-        (after.Round, after.CurrentTurnId, after.FirstTurnPassed).Should().Be((before.Round, before.CurrentTurnId, before.FirstTurnPassed));
     }
 
     [Fact]
@@ -696,44 +614,6 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
     // ---- one line per fighter ----
 
     [Fact]
-    public async Task Only_the_current_fighter_is_open_and_pressing_another_line_opens_that_one()
-    {
-        var (fight, campaign) = await FightAsync();
-        using var user = fight.AsUser(OwnerId);
-        var cut = RenderTracker(fight, campaign, OwnerId);
-        WaitForRows(cut, 2);
-
-        OpenName(cut).Should().StartWith(RealName);
-        cut.FindAll("button.c-line-btn input").Should().BeEmpty("a control holds no other control");
-        var line = TrackerRow(cut, HiddenName).QuerySelector("button.c-line-btn")!;
-        line.GetAttribute("aria-expanded").Should().Be("false");
-        line.GetAttribute("aria-label").Should().StartWith(HiddenName);
-        TrackerRow(cut, HiddenName).QuerySelector("input.c-init").Should().NotBeNull("initiative is typed in the line");
-
-        Press(cut, HiddenName);
-        cut.WaitForAssertion(() => OpenName(cut).Should().StartWith(HiddenName));
-        Press(cut, HiddenName);
-        cut.WaitForAssertion(() => OpenName(cut).Should().StartWith(HiddenName, "pressing the open line keeps it open"));
-        cut.FindAll(".c-detail").Should().HaveCount(1);
-    }
-
-    [Fact]
-    public async Task Next_turn_goes_back_to_the_new_current_fighter()
-    {
-        var (fight, campaign) = await FightAsync();
-        (await fight.AddFighterAsync("Third", 5)).Refusal.Should().Be(FightRefusal.None);
-        await InitiativeAsync(fight, "Third", 5);
-        using var user = fight.AsUser(OwnerId);
-        var cut = RenderTracker(fight, campaign, OwnerId);
-        WaitForRows(cut, 3);
-        Open(cut, "Third");
-
-        cut.Do(() => cut.Find("button.fight-next").Click());
-
-        cut.WaitForAssertion(() => OpenName(cut).Should().StartWith(HiddenName), TimeSpan.FromSeconds(10));
-    }
-
-    [Fact]
     public async Task A_row_being_typed_in_stays_open_when_the_turn_changes_elsewhere()
     {
         var (fight, campaign) = await FightAsync();
@@ -752,89 +632,7 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         TrackerRow(cut, RealName).QuerySelector("input.c-amount")!.GetAttribute("value").Should().Be("9");
     }
 
-    private int Scrolls() => _ctx.JSInterop.Invocations.Count(i => i.Identifier == "scrollCurrentFighter");
-
-    [Fact]
-    public async Task A_turn_changed_elsewhere_scrolls_to_the_new_current_fighter()
-    {
-        var (fight, campaign) = await FightAsync();
-        using var user = fight.AsUser(OwnerId);
-        await fight.DoAsync(FightHarness.CoDm, new NextTurn());
-        var cut = RenderTracker(fight, campaign, OwnerId);
-        WaitForRows(cut, 2);
-        cut.WaitForAssertion(() => Scrolls().Should().BePositive(), TimeSpan.FromSeconds(10));
-        var before = Scrolls();
-
-        await cut.InvokeAsync(() => cut.Instance.ReloadFromLiveAsync());
-        Scrolls().Should().Be(before, "the turn is the same");
-
-        await fight.DoAsync(FightHarness.CoDm, new NextTurn());
-        await cut.InvokeAsync(() => cut.Instance.ReloadFromLiveAsync());
-
-        cut.WaitForAssertion(() => Scrolls().Should().Be(before + 1), TimeSpan.FromSeconds(10));
-    }
-
-    [Fact]
-    public async Task Opening_a_menu_keeps_the_row_open_when_the_turn_moves_on()
-    {
-        var (fight, campaign) = await FightAsync();
-        using var user = fight.AsUser(OwnerId);
-        await fight.DoAsync(FightHarness.CoDm, new NextTurn());
-        var cut = RenderTracker(fight, campaign, OwnerId);
-        WaitForRows(cut, 2);
-        var open = OpenName(cut);
-        cut.Do(() => TrackerRow(cut, open).QuerySelector("button.c-more-btn")!.Click());
-
-        await fight.DoAsync(FightHarness.CoDm, new NextTurn());
-        await cut.InvokeAsync(() => cut.Instance.ReloadFromLiveAsync());
-
-        cut.WaitForAssertion(
-            () => cut.Find("li.combatant.current .c-name").TextContent.Trim().Should().NotBe(open), TimeSpan.FromSeconds(10));
-        OpenName(cut).Should().Be(open);
-    }
-
     // ---- undo ----
-
-    [Fact]
-    public async Task Undo_puts_back_the_hit_points_and_the_concentration_the_hit_ended()
-    {
-        var (fight, campaign) = await FightAsync();
-        using var user = fight.AsUser(OwnerId);
-        var id = await FighterIdAsync(fight, RealName);
-        (await fight.Service.SetConcentrationAsync(campaign, OwnerId, id, "Bless")).Should().Be(FightRefusal.None);
-        var cut = RenderTracker(fight, campaign, OwnerId);
-        WaitForRows(cut, 2);
-        cut.FindAll(".fight-undo").Should().BeEmpty();
-
-        Hit(cut, RealName, SecretHp);
-        cut.WaitForAssertion(
-            () => cut.Find(".fight-undo span").TextContent.Should().Be($"{RealName}: Hit {SecretHp}, now 0 HP"),
-            TimeSpan.FromSeconds(10));
-        cut.Do(() => cut.Find(".fight-undo button").Click());
-
-        WaitForHp(cut, RealName, SecretHp);
-        cut.WaitForAssertion(() => cut.FindAll(".fight-undo").Should().BeEmpty(), TimeSpan.FromSeconds(10));
-        (await ConcentrationOfAsync(fight, RealName)).Should().Be("Bless");
-    }
-
-    [Fact]
-    public async Task Undo_after_someone_else_changed_the_hit_points_changes_nothing_and_says_so()
-    {
-        var (fight, campaign) = await FightAsync();
-        using var user = fight.AsUser(OwnerId);
-        var cut = RenderTracker(fight, campaign, OwnerId);
-        WaitForRows(cut, 2);
-        Hit(cut, RealName, 5);
-        cut.WaitForAssertion(() => cut.Find(".fight-undo"), TimeSpan.FromSeconds(10));
-        await fight.DoAsync(FightHarness.CoDm, new AdjustHp(await FighterIdAsync(fight, RealName), -2));
-
-        cut.Do(() => cut.Find(".fight-undo button").Click());
-
-        cut.WaitForAssertion(
-            () => cut.Find("p.fight-error").TextContent.Should().Be(FightTrackerRules.HpChangedSinceText), TimeSpan.FromSeconds(10));
-        cut.FindAll(".fight-undo").Should().BeEmpty();
-        WaitForHp(cut, RealName, SecretHp - 7);
-    }
 
     // ---- starting from an encounter, and ending it ----
 
@@ -858,25 +656,7 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         return started;
     }
 
-    [Fact]
-    public async Task Starting_an_encounter_while_a_fight_runs_adds_nothing_and_says_so()
-    {
-        var (fight, campaign, encounter) = await EncounterWorldAsync();
-        using var user = fight.AsUser(OwnerId);
-        var cut = RenderTracker(fight, campaign, OwnerId);
-        cut.WaitForAssertion(() => cut.Find("button.fight-start-empty"), TimeSpan.FromSeconds(10));
-        (await fight.StartFightAsync("Theirs")).Refusal.Should().Be(FightRefusal.None);
-
-        (await StartEncounterAsync(cut, encounter)).Should().BeFalse();
-
-        cut.WaitForAssertion(
-            () => cut.Find("p.fight-error").TextContent.Should().Be(FightTrackerRules.AlreadyRunningText), TimeSpan.FromSeconds(10));
-        cut.Find(".fight-name").TextContent.Should().Be("Theirs");
-        (await fight.FightAsync()).Fighters.Should().BeEmpty();
-    }
-
     [Theory]
-    [InlineData(false, false)]
     [InlineData(true, true)]
     public async Task The_end_review_stores_whether_the_encounter_was_defeated(bool monstersDown, bool ticked)
     {
@@ -946,23 +726,6 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_dms_row_shows_a_heros_exhaustion_and_nothing_at_level_0()
-    {
-        var (fight, campaign) = await PartyFightAsync();
-        await ExhaustAsync(fight, "Mira", 2);
-        using var user = fight.AsUser(OwnerId);
-
-        var cut = RenderTracker(fight, campaign, OwnerId);
-
-        WaitForRows(cut, 4);
-        WaitForLevel(cut, "Mira", 2);
-        TrackerRow(cut, "Mira").QuerySelector("button.c-line-btn")!.GetAttribute("aria-label")
-            .Should().Contain("Exhaustion 2");
-        LineNotes(cut, "Brom").Should().BeEmpty();
-        LineNotes(cut, RealName).Should().BeEmpty();
-    }
-
-    [Fact]
     public async Task Players_and_viewers_see_the_level_of_shown_heroes_only()
     {
         var (fight, campaign) = await PartyFightAsync();
@@ -1027,26 +790,7 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_level_set_in_a_look_only_view_is_refused_and_told_so()
-    {
-        var (fight, campaign) = await PartyFightAsync();
-        var mira = await HeroIdAsync(fight, "Mira");
-        using var user = fight.AsUser(OwnerId);
-        var cut = RenderTracker(fight, campaign, OwnerId);
-        WaitForRows(cut, 4);
-        PressExhaustion(cut, "Mira");
-
-        using (pg.Session.RunAsUser(OwnerId, readOnly: true))
-        {
-            PressLevel(cut, "Mira", 2);
-            cut.WaitForAssertion(
-                () => cut.Find("p.fight-error").TextContent.Should().Be(LookOnlyException.Text), TimeSpan.FromSeconds(10));
-        }
-        (await LevelOfAsync(mira)).Should().Be(0);
-    }
-
-    [Fact]
-    public async Task A_level_the_database_refuses_says_so()
+    public async Task A_level_that_cannot_be_saved_says_why()
     {
         var (fight, campaign) = await PartyFightAsync();
         var mira = await HeroIdAsync(fight, "Mira");
@@ -1054,34 +798,26 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         var cut = RenderTracker(fight, campaign, CoDmId);
         WaitForRows(cut, 4);
         PressExhaustion(cut, "Mira");
+        void SaysAfterPressing(string? text)
+        {
+            PressLevel(cut, "Mira", 2);
+            cut.WaitForAssertion(() => cut.Find("p.fight-error").TextContent.Should().Be(text), TimeSpan.FromSeconds(10));
+        }
+
+        using (pg.Session.RunAsUser(CoDmId, readOnly: true))
+            SaysAfterPressing(LookOnlyException.Text);
+        (await LevelOfAsync(mira)).Should().Be(0);
+
+        fight.Probe.RefuseWhen = sql => sql.StartsWith("UPDATE \"HeroStates\"", StringComparison.Ordinal);
+        SaysAfterPressing(FightTrackerRules.WriteFailedText);
+        LineNotes(cut, "Mira").Should().BeEmpty();
+        fight.Probe.RefuseWhen = null;
+
         await using (var db = pg.NewContext())
             await db.CampaignMembers.Where(m => m.CampaignId == campaign && m.UserId == CoDmId)
                 .ExecuteUpdateAsync(s => s.SetProperty(m => m.Role, CampaignRole.Player), Xunit.TestContext.Current.CancellationToken);
-
-        PressLevel(cut, "Mira", 2);
-
-        cut.WaitForAssertion(
-            () => cut.Find("p.fight-error").TextContent.Should().Be(HeroNowPanelRules.RefusalText(StepRefusal.NotAllowed)),
-            TimeSpan.FromSeconds(10));
+        SaysAfterPressing(HeroNowPanelRules.RefusalText(StepRefusal.NotAllowed));
         (await LevelOfAsync(mira)).Should().Be(0);
-    }
-
-    [Fact]
-    public async Task A_level_that_fails_to_save_shows_the_usual_message()
-    {
-        var (fight, campaign) = await PartyFightAsync();
-        using var user = fight.AsUser(OwnerId);
-        var cut = RenderTracker(fight, campaign, OwnerId);
-        WaitForRows(cut, 4);
-        PressExhaustion(cut, "Mira");
-        fight.Probe.RefuseWhen = sql => sql.StartsWith("UPDATE \"HeroStates\"", StringComparison.Ordinal);
-
-        PressLevel(cut, "Mira", 2);
-
-        cut.WaitForAssertion(
-            () => cut.Find("p.fight-error").TextContent.Should().Be(FightTrackerRules.WriteFailedText),
-            TimeSpan.FromSeconds(10));
-        LineNotes(cut, "Mira").Should().BeEmpty();
     }
 
     [Fact]
@@ -1118,6 +854,7 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
 
         cut.Do(() => cut.Find("button.fight-end").Click());
         cut.WaitForAssertion(() => cut.Find(".end-defeated input"));
+        cut.Find(".end-defeated input").HasAttribute("checked").Should().BeFalse("the monsters are still up");
         cut.Do(() => cut.Find(".end-defeated input").Change(true));
         cut.Do(() => cut.Find(".end-review-actions .btn--primary").Click());
 

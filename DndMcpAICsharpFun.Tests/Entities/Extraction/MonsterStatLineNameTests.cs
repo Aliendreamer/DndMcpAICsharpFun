@@ -10,44 +10,24 @@ namespace DndMcpAICsharpFun.Tests.Entities.Extraction;
 public sealed class MonsterStatLineNameTests
 {
     [Fact]
-    public void Strip_ancient_black_dragon_statline_removes_suffix() =>
-        MonsterStatLineName.Strip("ANCIENT BLACK DRAGON Gargantuan dragon, chaotic evil")
-            .Should().Be("ANCIENT BLACK DRAGON");
-
-    [Fact]
-    public void Strip_animated_armor_statline_removes_suffix() =>
-        MonsterStatLineName.Strip("ANIMATED ARMOR Medium construct, unaligned")
-            .Should().Be("ANIMATED ARMOR");
-
-    // Leading size word in the NAME itself ("GIANT") is preserved — only the trailing
-    // "<Size> <type>" stat line ("Huge beast, unaligned") is stripped.
-    [Fact]
-    public void Strip_giant_ape_statline_preserves_leading_size_word_in_name() =>
-        MonsterStatLineName.Strip("GIANT APE Huge beast, unaligned")
-            .Should().Be("GIANT APE");
-
-    [Fact]
-    public void Strip_swarm_of_bats_statline_covers_swarm_type() =>
-        MonsterStatLineName.Strip("SWARM OF BATS Medium swarm of Tiny beasts, unaligned")
-            .Should().Be("SWARM OF BATS");
-
-    [Fact]
-    public void Strip_clean_name_without_trailing_statline_returns_unchanged()
+    public void Strip_removes_only_a_trailing_statline_and_never_leaves_nothing()
     {
         using var _ = new AssertionScope();
-        foreach (var name in new[]
+        foreach (var (name, expected) in new (string, string)[]
         {
-            "Dragon Turtle",
-            "Giant Ape",
-            "Beholder",
-            "Aboleth",
-            "Swarm of Bats",
+            ("ANCIENT BLACK DRAGON Gargantuan dragon, chaotic evil", "ANCIENT BLACK DRAGON"),
+            ("ANIMATED ARMOR Medium construct, unaligned", "ANIMATED ARMOR"),
+            // the leading size word in the NAME itself is preserved
+            ("GIANT APE Huge beast, unaligned", "GIANT APE"),
+            ("SWARM OF BATS Medium swarm of Tiny beasts, unaligned", "SWARM OF BATS"),
+            ("Dragon Turtle", "Dragon Turtle"),
+            ("Giant Ape", "Giant Ape"),
+            ("Beholder", "Beholder"),
+            ("Aboleth", "Aboleth"),
+            ("Swarm of Bats", "Swarm of Bats"),
+            // the whole string is a stat line: stripping would leave nothing
+            ("Gargantuan dragon", "Gargantuan dragon"),
         })
-            MonsterStatLineName.Strip(name).Should().Be(name);
+            MonsterStatLineName.Strip(name).Should().Be(expected, "{0}", name);
     }
-
-    // Whole-string-is-statline guard: stripping would leave nothing, so return unchanged.
-    [Fact]
-    public void Strip_whole_string_is_statline_returns_unchanged() =>
-        MonsterStatLineName.Strip("Gargantuan dragon").Should().Be("Gargantuan dragon");
 }

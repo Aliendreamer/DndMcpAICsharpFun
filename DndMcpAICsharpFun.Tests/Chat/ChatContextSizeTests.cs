@@ -31,43 +31,7 @@ public sealed class ChatContextSizeTests
     }
 
     [Fact]
-    public async Task Json_schema_response_format_reaches_ollama_as_format()
-    {
-        // LLM extraction relies on this: ChatResponseFormat.ForJsonSchema must arrive as Ollama's `format`
-        // (constrained decoding). Guards the OllamaSharp <-> MEAI mapping across package upgrades.
-        var handler = new CapturingHandler();
-        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://ollama.test") };
-        IChatClient client = new OllamaSharp.OllamaApiClient(http, "m");
-        using var schema = JsonDocument.Parse(
-            """{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}""");
-
-        await client.GetResponseAsync([new ChatMessage(ChatRole.User, "hello")],
-            new ChatOptions { ResponseFormat = ChatResponseFormat.ForJsonSchema(schema.RootElement) }, TestContext.Current.CancellationToken);
-
-        using var doc = JsonDocument.Parse(handler.Body);
-        var format = doc.RootElement.GetProperty("format");
-        format.ValueKind.Should().Be(JsonValueKind.Object);
-        format.GetProperty("required")[0].GetString().Should().Be("name");
-        format.GetProperty("properties").GetProperty("name").GetProperty("type").GetString().Should().Be("string");
-    }
-
-    [Fact]
-    public async Task Every_chat_request_carries_num_ctx_and_leaves_reasoning_alone()
-    {
-        var handler = new CapturingHandler();
-        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://ollama.test") };
-        var client = ChatExtensions.BuildChatClient(http, "m", 8192);
-
-        await client.GetResponseAsync([new ChatMessage(ChatRole.User, "hello")], new ChatOptions(), TestContext.Current.CancellationToken);
-
-        using var doc = JsonDocument.Parse(handler.Body);
-        doc.RootElement.GetProperty("options").GetProperty("num_ctx").GetInt32().Should().Be(8192);
-        if (doc.RootElement.TryGetProperty("think", out var think)) think.ValueKind.Should().Be(JsonValueKind.Null);
-    }
-
-
-    [Fact]
-    public async Task Every_chat_request_carries_qwen3_thinking_sampling_a_seed_and_a_length_cap()
+    public async Task Every_chat_request_carries_num_ctx_qwen3_sampling_a_seed_and_a_length_cap_and_leaves_reasoning_alone()
     {
         var handler = new CapturingHandler();
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://ollama.test") };
@@ -77,6 +41,8 @@ public sealed class ChatContextSizeTests
 
         using var doc = JsonDocument.Parse(handler.Body);
         var options = doc.RootElement.GetProperty("options");
+        options.GetProperty("num_ctx").GetInt32().Should().Be(8192);
+        if (doc.RootElement.TryGetProperty("think", out var think)) think.ValueKind.Should().Be(JsonValueKind.Null);
         options.GetProperty("temperature").GetSingle().Should().Be(0.6f);
         options.GetProperty("top_p").GetSingle().Should().Be(0.95f);
         options.GetProperty("top_k").GetInt32().Should().Be(20);
@@ -144,35 +110,6 @@ public sealed class ChatContextSizeTests
         var client = ChatExtensions.BuildChatClient(
             http, "m", 8192, namedEntityId: (_, _) => Task.FromResult<IReadOnlyList<DndMcpAICsharpFun.Features.Retrieval.Entities.NamedMatch>>([new(id, 1, null)]));
 
-        await client.GetResponseAsync(
-            [new ChatMessage(ChatRole.User, "What does an intellect devourer do?")],
-            new ChatOptions
-            {
-                Tools =
-                [
-                    AIFunctionFactory.Create(() => "some other text", "search_entities"),
-                    AIFunctionFactory.Create(
-                        (string id) => "{\"id\":\"mm14.monster.intellect-devourer\",\"name\":\"Intellect Devourer\"}", "get_entity"),
-                ],
-            }, TestContext.Current.CancellationToken);
-
-        handler.Bodies.Should().HaveCountGreaterThan(1);
-        var second = handler.Bodies[1];
-        second.Should().Contain(id);
-        using var doc = JsonDocument.Parse(second);
-        var messages = doc.RootElement.GetProperty("messages");
-        messages[messages.GetArrayLength() - 1].GetProperty("content").GetString()
-            .Should().StartWith("Using only the tool results above");
-    }
-
-    [Fact]
-    public async Task The_collector_in_the_options_receives_the_backstop_pair_through_the_pipeline()
-    {
-        const string id = "mm14.monster.intellect-devourer";
-        var handler = new ToolThenAnswerHandler();
-        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://ollama.test") };
-        var client = ChatExtensions.BuildChatClient(
-            http, "m", 8192, namedEntityId: (_, _) => Task.FromResult<IReadOnlyList<DndMcpAICsharpFun.Features.Retrieval.Entities.NamedMatch>>([new(id, 1, null)]));
         var added = new List<ChatMessage>();
 
         await client.GetResponseAsync(
@@ -188,6 +125,15 @@ public sealed class ChatContextSizeTests
                 ],
             }, TestContext.Current.CancellationToken);
 
+        handler.Bodies.Should().HaveCountGreaterThan(1);
+        var second = handler.Bodies[1];
+        second.Should().Contain(id);
+        using var doc = JsonDocument.Parse(second);
+        var messages = doc.RootElement.GetProperty("messages");
+        messages[messages.GetArrayLength() - 1].GetProperty("content").GetString()
+            .Should().StartWith("Using only the tool results above");
+
+        // The caller's collector in the options received the backstop pair through the pipeline.
         added.Should().HaveCount(2);
         added[0].Contents.OfType<FunctionCallContent>().Single().CallId.Should().Be(DndMcpAICsharpFun.Features.Chat.NamedEntityBackstopChatClient.CallId);
     }

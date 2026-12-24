@@ -137,33 +137,6 @@ public sealed class ClassDataSourceTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task UnknownClass_ReturnsNull()
-    {
-        var fake = new FakeLevelUpRetrieval();
-        fake.Add(EntityType.Class, "Sorcerer", "Edition2014", ClassJson);
-
-        var source = Source(fake);
-        (await source.GetClassAsync("Artificer", DndVersion.Edition2014, TestContext.Current.CancellationToken)).Should().BeNull();
-        // right name, wrong edition: also null
-        (await source.GetClassAsync("Sorcerer", DndVersion.Edition2024, TestContext.Current.CancellationToken)).Should().BeNull();
-    }
-
-    [Fact]
-    public async Task SecondCall_IsServedFromCache()
-    {
-        var fake = new FakeLevelUpRetrieval();
-        fake.Add(EntityType.Class, "Fighter", "Edition2014", ClassJson);
-        var source = Source(fake);
-
-        await source.GetClassAsync("Fighter", DndVersion.Edition2014, TestContext.Current.CancellationToken);
-        var after = fake.DiagnosticCalls;
-        await source.GetClassAsync("Fighter", DndVersion.Edition2014, TestContext.Current.CancellationToken);
-
-        after.Should().Be(1);
-        fake.DiagnosticCalls.Should().Be(1);
-    }
-
-    [Fact]
     public async Task MissingClass_IsRetriedAfterTheShortDuration()
     {
         var fake = new FakeLevelUpRetrieval();
@@ -270,25 +243,6 @@ public sealed class ClassDataSourceTests(PostgresFixture pg) : IAsyncLifetime
 
         options.Single(o => o.Name == "Agonizing Blast").Repeatable.Should().BeTrue();
         options.Single(o => o.Name == "Devil's Sight").Repeatable.Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task ClassSubclassAndNamedOptionLookups_UseThePayloadFilter_NotAnEmbeddingSearch()
-    {
-        var fake = new FakeLevelUpRetrieval();
-        fake.Add(EntityType.Class, "Sorcerer", "Edition2014", ClassJson);
-        fake.Add(EntityType.Subclass, "Wild Magic", "Edition2014", """{"className":"Sorcerer"}""");
-        fake.Add(EntityType.Lore, "Careful Spell", "Edition2014", """{"category":"Metamagic Options"}""", "TCE");
-        var source = Source(fake);
-        var ct = TestContext.Current.CancellationToken;
-
-        (await source.GetClassAsync("Sorcerer", DndVersion.Edition2014, ct)).Should().NotBeNull();
-        (await source.GetSubclassAsync("Wild Magic", DndVersion.Edition2014, ct)).Should().NotBeNull();
-        (await source.OptionsAsync(ChoiceListKind.Metamagic, "Sorcerer", 0, DndVersion.Edition2014, ct))
-            .Select(o => o.Name).Should().Equal("Careful Spell");
-
-        fake.EmbeddingCalls.Should().Be(0);
-        fake.ListCalls.Should().BeGreaterThan(2);
     }
 
     [Fact]

@@ -85,9 +85,11 @@ public sealed class FightActorTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Adding_the_party_shows_the_heroes_once()
+    public async Task Adding_the_party_shows_the_heroes_once_and_brings_a_just_removed_one_back()
     {
-        await using var fight = await FightHarness.StartAsync(pg, _campaign);
+        // The tables follow only after an hour, so the removed hero's row is still there when the party is added.
+        var never = new FightTimings(TimeSpan.FromHours(1), TimeSpan.FromHours(1), TimeSpan.FromMinutes(30), TimeSpan.FromSeconds(10));
+        await using var fight = await FightHarness.StartAsync(pg, _campaign, never);
         await fight.HeroAsync("Mira", 30, 30);
         await fight.HeroAsync("Thorn", 40, 40, CampaignAccessWorld.CoDmId);
         var combatId = (await fight.StartFightAsync()).State!.CombatId;
@@ -97,24 +99,14 @@ public sealed class FightActorTests(PostgresFixture pg) : IAsyncLifetime
 
         first.State!.Fighters.Select(f => f.Name).Should().BeEquivalentTo("Mira", "Thorn");
         again.State!.Fighters.Should().HaveCount(2);
-        Named(again.State, "Mira").HeroOwnerId.Should().Be(CampaignAccessWorld.PlayerId);
+        var mira = Named(again.State, "Mira");
+        mira.HeroOwnerId.Should().Be(CampaignAccessWorld.PlayerId);
         (await fight.RowsAsync(combatId)).Should().HaveCount(2);
-    }
 
-    [Fact]
-    public async Task Adding_the_party_right_after_removing_a_hero_brings_the_hero_back()
-    {
-        // The tables follow only after an hour, so the removed hero's row is still there when the party is added.
-        var never = new FightTimings(TimeSpan.FromHours(1), TimeSpan.FromHours(1), TimeSpan.FromMinutes(30), TimeSpan.FromSeconds(10));
-        await using var fight = await FightHarness.StartAsync(pg, _campaign, never);
-        await fight.HeroAsync("Mira", 30, 30);
-        await fight.StartFightAsync();
-        var mira = Named((await fight.AskAsync<FightReply>(new AddParty(_campaign, FightHarness.Dm))).State!, "Mira");
+        (await fight.DoAsync(FightHarness.Dm, new RemoveFighter(mira.Id))).State!.Fighters.Select(f => f.Name).Should().Equal("Thorn");
+        var back = await fight.AskAsync<FightReply>(new AddParty(_campaign, FightHarness.Dm));
 
-        (await fight.DoAsync(FightHarness.Dm, new RemoveFighter(mira.Id))).State!.Fighters.Should().BeEmpty();
-        var again = await fight.AskAsync<FightReply>(new AddParty(_campaign, FightHarness.Dm));
-
-        again.State!.Fighters.Select(f => f.Name).Should().Equal("Mira");
+        back.State!.Fighters.Select(f => f.Name).Should().BeEquivalentTo("Mira", "Thorn");
     }
 
     // An open hero page asks the tables whether the hero is still in the fight, and they follow a moment later.
@@ -137,30 +129,7 @@ public sealed class FightActorTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_player_cannot_start_add_or_end()
-    {
-        await using var fight = await FightHarness.StartAsync(pg, _campaign);
-        (await fight.StartFightAsync(caller: FightHarness.Player)).Refusal.Should().Be(FightRefusal.NotAllowed);
-        (await fight.GetAsync()).Refusal.Should().Be(FightRefusal.NoFight);
-
-        var combatId = (await fight.StartFightAsync()).State!.CombatId;
-        (await fight.StartFightAsync(caller: FightHarness.Player)).Refusal.Should().Be(FightRefusal.NotAllowed);
-        (await fight.StartFightAsync()).Refusal.Should().Be(FightRefusal.AlreadyRunning);
-
-        var player = FightHarness.Player;
-        (await fight.AskAsync<FightReply>(new AddParty(_campaign, player))).Refusal.Should().Be(FightRefusal.NotAllowed);
-        (await fight.AskAsync<FightReply>(new AddFighter(_campaign, player, "Orc", 10, false, null, false)))
-            .Refusal.Should().Be(FightRefusal.NotAllowed);
-        (await fight.AskAsync<FightEnded>(new EndFight(_campaign, player, new Dictionary<long, int>())))
-            .Refusal.Should().Be(FightRefusal.NotAllowed);
-
-        (await fight.FightAsync()).Fighters.Should().BeEmpty();
-        (await fight.RowsAsync(combatId)).Should().BeEmpty();
-        (await fight.CombatRowAsync(combatId))!.Status.Should().Be(DndMcpAICsharpFun.Features.Combat.CombatStatus.Active);
-    }
-
-    [Fact]
-    public async Task A_hero_that_leaves_on_its_turn_is_gone_and_the_turn_moves_on()
+    public async Task A_hero_that_leaves_on_its_turn_is_gone_the_turn_moves_on_and_pages_are_told_after()
     {
         await using var fight = await FightHarness.StartAsync(pg, _campaign);
         await fight.HeroAsync("Mira", 30, 30);
@@ -173,6 +142,14 @@ public sealed class FightActorTests(PostgresFixture pg) : IAsyncLifetime
         await fight.DoAsync(FightHarness.Dm, new SetInitiative(thorn.Id, 12));
         (await fight.DoAsync(FightHarness.Dm, new NextTurn())).State!.CurrentTurnId.Should().Be(thorn.Id);
         (await fight.DoAsync(FightHarness.Dm, new NextTurn())).State!.CurrentTurnId.Should().Be(mira.Id);
+        fight.Announcer.Clear();
+
+        // What a page does when told: it reads. Nobody announced the removal (the database function did, before the actor knew).
+        Task<FightReply>? read = null;
+        fight.Announcer.OnAnnounce = part =>
+        {
+            if (part == CampaignPart.Combat) read ??= Task.Run(() => fight.GetAsync());
+        };
 
         // The database function that takes a leaving hero out of the fight deletes its row; the worker then tells the table.
         await fight.ExecuteAsync($"DELETE FROM \"Combatants\" WHERE \"Id\" = {mira.Id}");
@@ -183,28 +160,6 @@ public sealed class FightActorTests(PostgresFixture pg) : IAsyncLifetime
         state.CurrentTurnId.Should().Be(thorn.Id);
         state.RemovedIds.Should().Contain(mira.Id);
         (await fight.RowsAsync(combatId)).Select(r => r.Id).Should().Equal(thorn.Id);
-    }
-
-    [Fact]
-    public async Task A_change_found_in_the_rows_is_announced_after_the_state_changed()
-    {
-        await using var fight = await FightHarness.StartAsync(pg, _campaign);
-        await fight.HeroAsync("Mira", 30, 30);
-        await fight.HeroAsync("Thorn", 40, 40, CampaignAccessWorld.CoDmId);
-        await fight.StartFightAsync();
-        var party = (await fight.AskAsync<FightReply>(new AddParty(_campaign, FightHarness.Dm))).State!;
-        var mira = Named(party, "Mira");
-        fight.Announcer.Clear();
-
-        // What a page does when told: it reads. Nobody announced the removal (the database function did, before the actor knew).
-        Task<FightReply>? read = null;
-        fight.Announcer.OnAnnounce = part =>
-        {
-            if (part == CampaignPart.Combat) read ??= Task.Run(() => fight.GetAsync());
-        };
-        await fight.ExecuteAsync($"DELETE FROM \"Combatants\" WHERE \"Id\" = {mira.Id}");
-        await fight.TellAsync(new CampaignRowsChanged(_campaign));
-
         await Wait.UntilAsync(
             () => Task.FromResult(Volatile.Read(ref read) is not null), "the announcement after the removal"); // recorded first, then read
         (await read!).State!.Fighters.Select(f => f.Name).Should().Equal("Thorn");
@@ -230,7 +185,7 @@ public sealed class FightActorTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_change_announces_after_it_is_stored()
+    public async Task A_change_announces_after_it_is_stored_and_a_refused_one_leaves_the_fight_as_it_was()
     {
         await using var fight = await FightHarness.StartAsync(pg, _campaign);
         var combatId = (await fight.StartFightAsync()).State!.CombatId;
@@ -247,14 +202,6 @@ public sealed class FightActorTests(PostgresFixture pg) : IAsyncLifetime
         var announced = fight.Announcer.Items.Single(i => i.Part == CampaignPart.Combat);
         announced.CampaignId.Should().Be(_campaign);
         announced.Seen.Should().Be(storedBefore + 1, "the event is in the journal when the pages are told");
-    }
-
-    [Fact]
-    public async Task A_journal_that_refuses_a_change_leaves_the_fight_as_it_was()
-    {
-        await using var fight = await FightHarness.StartAsync(pg, _campaign);
-        await fight.StartFightAsync();
-        var goblin = Named((await fight.AddFighterAsync("Goblin", 30)).State!, "Goblin");
 
         await fight.ExecuteAsync("ALTER TABLE akka.journal RENAME TO journal_away");
         try
@@ -267,17 +214,30 @@ public sealed class FightActorTests(PostgresFixture pg) : IAsyncLifetime
             await fight.ExecuteAsync("ALTER TABLE akka.journal_away RENAME TO journal");
         }
 
-        (await fight.FightAsync()).Fighters.Single().CurrentHp.Should().Be(30);
-        (await fight.DoAsync(FightHarness.Dm, new AdjustHp(goblin.Id, -5))).State!.Fighters.Single().CurrentHp.Should().Be(25);
+        (await fight.FightAsync()).Fighters.Single().CurrentHp.Should().Be(26);
+        (await fight.DoAsync(FightHarness.Dm, new AdjustHp(goblin.Id, -5))).State!.Fighters.Single().CurrentHp.Should().Be(21);
     }
 
     [Fact]
-    public async Task A_second_start_answers_AlreadyRunning()
+    public async Task A_player_cannot_start_add_or_end_and_a_second_start_is_refused_also_after_a_restart()
     {
         long combatId;
         await using (var first = await FightHarness.StartAsync(pg, _campaign))
         {
+            var player = FightHarness.Player;
+            (await first.StartFightAsync(caller: player)).Refusal.Should().Be(FightRefusal.NotAllowed);
+            (await first.GetAsync()).Refusal.Should().Be(FightRefusal.NoFight);
+
             combatId = (await first.StartFightAsync()).State!.CombatId;
+            (await first.StartFightAsync(caller: player)).Refusal.Should().Be(FightRefusal.NotAllowed);
+            (await first.AskAsync<FightReply>(new AddParty(_campaign, player))).Refusal.Should().Be(FightRefusal.NotAllowed);
+            (await first.AskAsync<FightReply>(new AddFighter(_campaign, player, "Orc", 10, false, null, false)))
+                .Refusal.Should().Be(FightRefusal.NotAllowed);
+            (await first.AskAsync<FightEnded>(new EndFight(_campaign, player, new Dictionary<long, int>())))
+                .Refusal.Should().Be(FightRefusal.NotAllowed);
+            (await first.FightAsync()).Fighters.Should().BeEmpty();
+            (await first.RowsAsync(combatId)).Should().BeEmpty();
+            (await first.CombatRowAsync(combatId))!.Status.Should().Be(DndMcpAICsharpFun.Features.Combat.CombatStatus.Active);
             var again = await first.StartFightAsync("Another");
             again.Refusal.Should().Be(FightRefusal.AlreadyRunning);
             again.State.Should().BeNull();
@@ -313,27 +273,7 @@ public sealed class FightActorTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_change_whose_deadline_passes_while_it_waits_behind_a_slow_add_is_dropped()
-    {
-        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(DateTimeOffset.UtcNow);
-        await using var fight = await FightHarness.StartAsync(pg, _campaign, clock: clock);
-        await fight.StartFightAsync();
-        var goblin = Named((await fight.AddFighterAsync("Goblin", 30)).State!, "Goblin");
-
-        fight.Probe.SlowNext(t => t.StartsWith("INSERT", StringComparison.OrdinalIgnoreCase) && t.Contains("\"Combatants\""));
-        var add = fight.AddFighterAsync("Orc", 60);
-        await fight.Probe.Entered.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
-        await fight.TellAsync(new ChangeFight(_campaign, FightHarness.Dm, new AdjustHp(goblin.Id, -4), clock.GetUtcNow().AddSeconds(5)));
-        clock.Advance(TimeSpan.FromSeconds(6)); // the sender gave up while the change waited
-        await add;
-
-        var state = await fight.FightAsync(); // queues behind the dropped change
-        Named(state, "Goblin").CurrentHp.Should().Be(30, "a change its sender gave up on is not applied later");
-        state.Fighters.Should().HaveCount(2);
-    }
-
-    [Fact]
-    public async Task A_message_whose_deadline_has_passed_is_dropped_before_anything_is_decided_or_written()
+    public async Task A_message_whose_deadline_has_passed_or_passes_while_it_waits_is_dropped()
     {
         var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(DateTimeOffset.UtcNow);
         await using var fight = await FightHarness.StartAsync(pg, _campaign, clock: clock);
@@ -351,6 +291,17 @@ public sealed class FightActorTests(PostgresFixture pg) : IAsyncLifetime
         state.CombatId.Should().Be(combatId, "the fight was not ended");
         state.Fighters.Should().ContainSingle().Which.CurrentHp.Should().Be(30);
         (await fight.RowsAsync(combatId)).Should().ContainSingle();
+
+        fight.Probe.SlowNext(t => t.StartsWith("INSERT", StringComparison.OrdinalIgnoreCase) && t.Contains("\"Combatants\""));
+        var add = fight.AddFighterAsync("Orc", 60);
+        await fight.Probe.Entered.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+        await fight.TellAsync(new ChangeFight(_campaign, FightHarness.Dm, new AdjustHp(goblin.Id, -4), clock.GetUtcNow().AddSeconds(5)));
+        clock.Advance(TimeSpan.FromSeconds(6)); // the sender gave up while the change waited
+        await add;
+
+        var after = await fight.FightAsync(); // queues behind the dropped change
+        Named(after, "Goblin").CurrentHp.Should().Be(30, "a change its sender gave up on is not applied later");
+        after.Fighters.Should().HaveCount(2);
     }
 
     /// <summary>Every column the sync writes, and the ones it must leave alone, for every fighter and the fight row.</summary>

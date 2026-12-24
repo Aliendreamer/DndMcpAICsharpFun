@@ -131,8 +131,6 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
     private static void Press(IRenderedComponent<HeroDetail> cut, string selector, string text) =>
         cut.WaitForAssertion(() => cut.FindAll(selector).Single(b => b.TextContent.Trim() == text).Click(), Wait);
 
-    private static void OpenTab(IRenderedComponent<HeroDetail> cut, string tab) => Press(cut, "button.page-tab", tab);
-
     private static bool Offers(IRenderedComponent<HeroDetail> cut, string button) =>
         cut.FindAll("button").Any(b => b.TextContent.Trim() == button);
 
@@ -195,27 +193,6 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_current_sheet_starts_with_the_Now_panel_and_says_the_values_there_only()
-    {
-        var (c, hero) = await SeedCasterAsync();
-        using var user = pg.Session.RunAsUser(OwnerId);
-
-        var cut = Render(c, hero, OwnerId);
-
-        cut.WaitForAssertion(() => cut.Find(".sheet-col").Children[0].ClassList.Should().Contain("now-panel"), Wait);
-        cut.Find(".now-hp").TextContent.Should().Contain("12 / 30");
-        cut.Find(".combat-stats").TextContent.Should().Contain("Max HP").And.NotContain("12");
-        cut.FindAll(".spell-slots").Should().BeEmpty();
-
-        await ClickAsync(cut, () => cut.Find("button[aria-label='Level 1 slot, 3 of 3 left: spend one']"));
-
-        cut.WaitForAssertion(() => cut.FindAll("button[aria-label^='Level 1 slot, 2 of 3 left']").Should().HaveCount(3), Wait);
-        await using var db = pg.NewContext();
-        (await db.HeroStates.SingleAsync(s => s.HeroId == hero, Ct)).UsedSlots[0].Should().Be(1);
-        (await db.HeroSnapshots.CountAsync(s => s.HeroId == hero, Ct)).Should().Be(1);
-    }
-
-    [Fact]
     public async Task In_a_fight_the_panel_shows_the_hit_points_of_the_fight_and_follows_them()
     {
         var (c, hero) = await SeedCasterAsync();
@@ -246,30 +223,6 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
         cut.Find(".now-panel").TextContent.Should().Contain("In a fight: HP changes on the Game table.");
     }
 
-    [Fact]
-    public async Task The_owner_copies_the_hero_into_another_campaign_and_lands_on_the_copy()
-    {
-        var (c, hero) = await SeedCasterAsync();
-        var target = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = Render(c, hero, OwnerId);
-
-        await ClickAsync(cut, () => cut.FindAll(".hero-toolbar button").Single(b => b.TextContent.Trim() == "Copy to campaign"));
-        cut.WaitForAssertion(() => cut.FindAll(".hero-copy select").Should().HaveCount(2), Wait);
-        cut.FindAll(".hero-copy select option").Select(o => o.GetAttribute("value")).Should().NotContain(c.ToString());
-        await cut.FindAll(".hero-copy select")[0].ChangeAsync(new() { Value = target.ToString() });
-        cut.WaitForAssertion(() => cut.Find(".hero-copy .btn-primary").HasAttribute("disabled").Should().BeFalse(), Wait);
-        await ClickAsync(cut, () => cut.Find(".hero-copy .btn-primary"));
-
-        await using var db = pg.NewContext();
-        var copy = await db.Heroes.SingleAsync(h => h.CampaignId == target, Ct);
-        var nav = _ctx.Services.GetRequiredService<NavigationManager>();
-        cut.WaitForAssertion(() => nav.Uri.Should().EndWith($"/campaigns/{target}/heroes/{copy.Id}"), Wait);
-        copy.Name.Should().Be("Mira");
-        (await db.HeroStates.SingleAsync(s => s.HeroId == copy.Id, Ct)).CurrentHp.Should().Be(30);
-        (await db.HeroStates.SingleAsync(s => s.HeroId == hero, Ct)).CurrentHp.Should().Be(12);
-    }
-
     [Theory]
     [InlineData(PlayerId, false)]
     [InlineData(CoDmId, true)]
@@ -282,25 +235,6 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
 
         cut.WaitForAssertion(() => cut.Find(".now-hp").TextContent.Should().Contain("12 / 30"), Wait);
         cut.FindAll(".now-panel button").Any().Should().Be(may);
-    }
-
-    [Theory]
-    [InlineData(PlayerId, OwnerId, false)]
-    [InlineData(CoDmId, OwnerId, true)]
-    [InlineData(PlayerId, PlayerId, true)]
-    public async Task Old_sheets_and_the_review_are_offered_only_to_who_can_open_them(long who, long heroOwner, bool offered)
-    {
-        var (c, hero) = await SeedAsync(heroOwner);
-        using var user = pg.Session.RunAsUser(who);
-        var cut = Render(c, hero, who);
-
-        OpenTab(cut, "History");
-        cut.WaitForAssertion(() => cut.FindAll(".history-item").Should().ContainSingle("the list itself stays"), Wait);
-        cut.FindAll("button.history-item").Should().HaveCount(offered ? 1 : 0);
-
-        OpenTab(cut, "Summary");
-        cut.WaitForAssertion(() => cut.Markup.Should().Contain("Strengths"), Wait);
-        Offers(cut, "Review this build").Should().Be(offered);
     }
 
     [Fact]

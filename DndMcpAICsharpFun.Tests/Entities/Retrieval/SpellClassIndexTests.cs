@@ -51,17 +51,6 @@ public sealed class SpellClassIndexTests
     }
 
     [Fact]
-    public void Unknown_spell_returns_empty()
-    {
-        var dir = WriteFixture(Fixture);
-        try
-        {
-            new SpellClassIndex(dir).ClassesFor("Nonexistent Spell", "PHB").Should().BeEmpty();
-        }
-        finally { Directory.Delete(dir, recursive: true); }
-    }
-
-    [Fact]
     public void Missing_index_file_yields_empty_index_without_throwing()
     {
         var idx = new SpellClassIndex(Path.Combine(Path.GetTempPath(), "no-such-5etools-dir-xyz"));

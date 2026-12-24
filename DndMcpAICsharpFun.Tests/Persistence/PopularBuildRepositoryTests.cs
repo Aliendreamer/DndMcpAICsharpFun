@@ -43,49 +43,6 @@ public sealed class PopularBuildRepositoryTests(PostgresFixture pg) : IAsyncLife
     };
 
     [Fact]
-    public async Task AddAsync_DuplicateSlug_Throws()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        await _repo.AddAsync(Build(), TestContext.Current.CancellationToken);
-
-        var act = () => _repo.AddAsync(Build(name: "Other"), TestContext.Current.CancellationToken);
-
-        await act.Should().ThrowAsync<DbUpdateException>();
-    }
-
-    [Fact]
-    public async Task ListAsync_OrdersByName_AndSlugsAndExistsWork()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var b = await _repo.AddAsync(Build("b-build", "Bravo"), TestContext.Current.CancellationToken);
-        await _repo.AddAsync(Build("a-build", "Alpha"), TestContext.Current.CancellationToken);
-
-        (await _repo.ListAsync(TestContext.Current.CancellationToken)).Select(x => x.Name).Should().Equal("Alpha", "Bravo");
-        (await _repo.SlugsAsync(TestContext.Current.CancellationToken)).Should().BeEquivalentTo("a-build", "b-build");
-        (await _repo.SlugExistsAsync("b-build", null, TestContext.Current.CancellationToken)).Should().BeTrue();
-        (await _repo.SlugExistsAsync("b-build", b, TestContext.Current.CancellationToken)).Should().BeFalse();
-        (await _repo.SlugExistsAsync("zzz", null, TestContext.Current.CancellationToken)).Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task UpdateAsync_PersistsChanges_AndDeleteAsync_Removes()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var id = await _repo.AddAsync(Build(), TestContext.Current.CancellationToken);
-        var got = (await _repo.GetAsync(id, TestContext.Current.CancellationToken))!;
-        got.Name = "Renamed";
-        got.Progression.Add(new(4, "Warlock", 3, "More"));
-
-        await _repo.UpdateAsync(got, TestContext.Current.CancellationToken);
-
-        var again = (await _repo.GetAsync(id, TestContext.Current.CancellationToken))!;
-        again.Name.Should().Be("Renamed");
-        again.Progression.Should().HaveCount(4);
-        (await _repo.DeleteAsync(id, TestContext.Current.CancellationToken)).Should().BeTrue();
-        (await _repo.DeleteAsync(id, TestContext.Current.CancellationToken)).Should().BeFalse();
-    }
-
-    [Fact]
     public async Task MalformedProgressionJson_ReadsAsEmptyList()
     {
         using var _ = pg.Session.RunAsUser(1);
@@ -97,26 +54,6 @@ public sealed class PopularBuildRepositoryTests(PostgresFixture pg) : IAsyncLife
         }
 
         (await _repo.GetAsync(id, TestContext.Current.CancellationToken))!.Progression.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Progression_PicksLists_RoundTripThroughJson()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var build = Build();
-        build.Progression =
-        [
-            new(1, "Sorcerer", 1, "Spellcasting", ["Draconic Bloodline"], ["feat:War Caster", "CHA+2"]),
-            new(2, "Warlock", 1, "Pact Magic"),
-        ];
-        var id = await _repo.AddAsync(build, TestContext.Current.CancellationToken);
-
-        var got = await _repo.GetAsync(id, TestContext.Current.CancellationToken);
-
-        got!.Progression[0].Subclasses.Should().Equal("Draconic Bloodline");
-        got.Progression[0].Feats.Should().Equal("feat:War Caster", "CHA+2");
-        got.Progression[1].Subclasses.Should().BeNull();
-        got.Progression[1].Feats.Should().BeNull();
     }
 
     [Fact]

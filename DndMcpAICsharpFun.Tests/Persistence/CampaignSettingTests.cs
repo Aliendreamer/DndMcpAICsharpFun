@@ -15,14 +15,6 @@ public sealed class CampaignSettingTests(PostgresFixture pg) : IAsyncLifetime
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
-    public async Task Create_with_setting_round_trips()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var id = await _repo.CreateAsync(1, "Eberron Game", "desc", setting: "Eberron");
-        (await _repo.GetByIdAsync(id, 1))!.Setting.Should().Be("Eberron");
-    }
-
-    [Fact]
     public async Task SetSettingAsync_updates_owned_campaign_and_ignores_foreign()
     {
         using var _ = pg.Session.RunAsUser(1);

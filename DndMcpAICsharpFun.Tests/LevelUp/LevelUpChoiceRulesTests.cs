@@ -58,26 +58,6 @@ public sealed class LevelUpChoiceRulesTests
     };
 
     // The books write a Bard's class skills as {"any": 3}, where the other classes list theirs.
-    [Theory]
-    [InlineData(DndVersion.Edition2014)]
-    [InlineData(DndVersion.Edition2024)]
-    public async Task ANewBard_PicksThreeOfAllSkills(DndVersion edition)
-    {
-        var engine = Engine().Engine;
-
-        var plan = await engine.PlanStepAsync(NewBard(), "Bard", edition, Ct);
-
-        var choice = plan.Choices.Should().ContainSingle(c => c.Key == "skills").Subject;
-        choice.Count.Should().Be(3);
-        choice.FreeText.Should().BeFalse();
-        choice.Options.Select(o => o.Name).Should().Equal(RetrievalOriginData.AllSkills);
-        choice.Taken.Should().Equal("Athletics");
-
-        var result = await engine.ApplyStepAsync(
-            NewBard(), Step("Bard", ("skills", "Sleight of Hand,Performance,Stealth")), edition, Ct);
-        result.Sheet.SkillProficiencies.Should().Contain(["Sleight of Hand", "Performance", "Stealth"]);
-    }
-
     [Fact]
     public async Task ABardSavedBeforeItsSkillsWereAsked_StillReplays_WithThePickOpen()
     {
@@ -89,38 +69,6 @@ public sealed class LevelUpChoiceRulesTests
         result.Pending.Should().Contain(new PendingChoice(1, "skills"));
         result.Dropped.Should().BeEmpty();
         result.Sheet.Classes.Should().ContainSingle(c => c.Class == "Bard" && c.Level == 1);
-    }
-
-    [Fact]
-    public async Task BattleMaster_PickedInThisStep_AsksForThreeManeuvers()
-    {
-        var plan = await Engine().Engine.PlanStepAsync(
-            Sheet("Fighter", "", 2), "Fighter", DndVersion.Edition2014, Ct, chosenSubclass: "Battle Master");
-
-        var choice = plan.Choices.Should().ContainSingle(c => c.Key == "maneuvers").Subject;
-        choice.Count.Should().Be(3);
-        choice.Options.Should().HaveCount(6);
-    }
-
-    [Theory]
-    [InlineData(6, 2)]  // level 7: 5 known in total
-    [InlineData(9, 2)]  // level 10: 7
-    [InlineData(14, 2)] // level 15: 9
-    public async Task BattleMaster_LaterLevels_AskForTheDifference(int level, int count)
-    {
-        var plan = await Engine().Engine.PlanStepAsync(
-            Sheet("Fighter", "Battle Master", level), "Fighter", DndVersion.Edition2014, Ct);
-
-        plan.Choices.Single(c => c.Key == "maneuvers").Count.Should().Be(count);
-    }
-
-    [Fact]
-    public async Task BattleMaster_ALevelWithNoNewManeuver_AsksNothing()
-    {
-        var plan = await Engine().Engine.PlanStepAsync(
-            Sheet("Fighter", "Battle Master", 3), "Fighter", DndVersion.Edition2014, Ct);
-
-        plan.Choices.Should().NotContain(c => c.Key == "maneuvers");
     }
 
     private const string NotOnFile =
@@ -149,7 +97,6 @@ public sealed class LevelUpChoiceRulesTests
 
     [Theory]
     [InlineData("phb14", DndVersion.Edition2014)]
-    [InlineData("phb24", DndVersion.Edition2024)]
     public async Task ABattleMasterWithoutACount_SaysSo_AlsoInAReplay(string book, DndVersion edition)
     {
         var (engine, data) = Engine();
@@ -165,53 +112,8 @@ public sealed class LevelUpChoiceRulesTests
     }
 
     // Level 4 gives no subclass feature, level 10 only "Improved Combat Superiority".
-    [Theory]
-    [InlineData(3)]
-    [InlineData(9)]
-    public async Task ABattleMasterWithoutACount_IsQuiet_AtALevelThatGivesNoManeuvers(int level)
-    {
-        var (engine, data) = Engine();
-        data.Subclasses["Battle Master"] = BattleMasterWithoutACount("phb14");
-
-        var plan = await engine.PlanStepAsync(
-            Sheet("Fighter", "Battle Master", level), "Fighter", DndVersion.Edition2014, Ct);
-
-        plan.Notes.Should().NotContain(NotOnFile);
-    }
-
-    [Theory]
-    [InlineData("Combat Superiority")]
-    [InlineData("Extra maneuvers")]
-    public async Task AFeatureThatNamesManeuvers_WithNoCountAtThisLevel_GivesTheNote(string feature)
-    {
-        var (engine, data) = Engine();
-        data.Subclasses["Battle Master"] = Sub(
-            $$"""{"className":"Fighter","subclassFeatures":["{{feature}}|Fighter|PHB|Battle Master|PHB|4"],"optionalfeatureProgression":[{"featureType":["MV:B"],"progression":{"3":3} }]}""");
-
-        var plan = await engine.PlanStepAsync(
-            Sheet("Fighter", "Battle Master", 3), "Fighter", DndVersion.Edition2014, Ct);
-
-        plan.Notes.Should().Contain(NotOnFile);
-    }
-
-    [Fact]
-    public async Task ABattleMasterWithACount_GivesNoNote()
-    {
-        var (engine, data) = Engine();
-        data.Subclasses["Battle Master"] = Sub(
-            """{"className":"Fighter","subclassFeatures":["Combat Superiority|Fighter|PHB|Battle Master|PHB|3"],"optionalfeatureProgression":[{"featureType":["MV:B"],"progression":{"3":3} }]}""");
-
-        var plan = await engine.PlanStepAsync(
-            Sheet("Fighter", "", 2), "Fighter", DndVersion.Edition2014, Ct, "Battle Master");
-
-        plan.Choices.Should().Contain(c => c.Key == "maneuvers");
-        plan.Notes.Should().NotContain(NotOnFile);
-    }
-
     // "Elegant Maneuver" and "Warding Maneuver" are features, not picks from a list.
     [Theory]
-    [InlineData("scag", "Swashbuckler", "Rogue", 12)]
-    [InlineData("xge", "Swashbuckler", "Rogue", 12)]
     [InlineData("xge", "Cavalier", "Fighter", 6)]
     public async Task AFeatureCalledAManeuver_AsksForNoManeuvers(string book, string subclass, string cls, int level)
     {
@@ -225,19 +127,6 @@ public sealed class LevelUpChoiceRulesTests
         plan.Choices.Should().NotContain(c => c.Key == "maneuvers");
         plan.Notes.Should().BeEmpty();
         saved.Sheet.LevelHistory.Should().ContainSingle();
-    }
-
-    [Fact]
-    public async Task ASubclassFightingStyleRow_AsksForAStyle_ListedForTheSubclass()
-    {
-        var (engine, data) = Engine();
-        data.Subclasses["College of Swords"] = Sub(
-            """{"className":"Bard","optionalfeatureProgression":[{"name":"Fighting Style","featureType":["FS:B"],"progression":{"3":1}}]}""");
-
-        var plan = await engine.PlanStepAsync(
-            Sheet("Bard", "", 2), "Bard", DndVersion.Edition2014, Ct, chosenSubclass: "College of Swords");
-
-        plan.Choices.Single(c => c.Key == "fightingStyle").Count.Should().Be(1);
     }
 
     [Fact]

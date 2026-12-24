@@ -1,3 +1,5 @@
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Features.Admin;
 
 using Microsoft.AspNetCore.Http;
@@ -9,90 +11,31 @@ public sealed class AdminApiKeyMiddlewareTests
     private const string ValidKey = "super-secret";
 
     [Fact]
-    public async Task InvokeAsync_ValidKey_CallsNext()
+    public async Task Only_the_configured_key_is_let_through_and_an_unconfigured_key_lets_nobody_through()
     {
-        bool nextCalled = false;
-        RequestDelegate next = _ => { nextCalled = true; return Task.CompletedTask; };
-        var opts = Options.Create(new AdminOptions { ApiKey = ValidKey });
-        var middleware = new AdminApiKeyMiddleware(next, opts, TimeProvider.System);
+        using var _ = new AwesomeAssertions.Execution.AssertionScope();
+        foreach (var (name, configured, sent, allowed) in new (string, string?, string?, bool)[]
+        {
+            ("the key", ValidKey, ValidKey, true),
+            ("no header", ValidKey, null, false),
+            ("a wrong key", ValidKey, "wrong-key", false),
+            ("null configured, no header", null, null, false),
+            ("empty configured, no header", "", null, false),
+            ("null configured, empty header", null, "", false),
+            ("empty configured, empty header", "", "", false),
+        })
+        {
+            var nextCalled = false;
+            RequestDelegate next = _ => { nextCalled = true; return Task.CompletedTask; };
+            var middleware = new AdminApiKeyMiddleware(
+                next, Options.Create(new AdminOptions { ApiKey = configured! }), TimeProvider.System);
+            var context = new DefaultHttpContext();
+            if (sent is not null) context.Request.Headers["X-Admin-Api-Key"] = sent;
 
-        var context = new DefaultHttpContext();
-        context.Request.Headers["X-Admin-Api-Key"] = ValidKey;
+            await middleware.InvokeAsync(context);
 
-        await middleware.InvokeAsync(context);
-
-        Assert.True(nextCalled);
-        Assert.NotEqual(401, context.Response.StatusCode);
-    }
-
-    [Fact]
-    public async Task InvokeAsync_MissingHeader_Returns401()
-    {
-        bool nextCalled = false;
-        RequestDelegate next = _ => { nextCalled = true; return Task.CompletedTask; };
-        var opts = Options.Create(new AdminOptions { ApiKey = ValidKey });
-        var middleware = new AdminApiKeyMiddleware(next, opts, TimeProvider.System);
-
-        var context = new DefaultHttpContext();
-
-        await middleware.InvokeAsync(context);
-
-        Assert.Equal(401, context.Response.StatusCode);
-        Assert.False(nextCalled);
-    }
-
-    [Fact]
-    public async Task InvokeAsync_WrongKey_Returns401()
-    {
-        bool nextCalled = false;
-        RequestDelegate next = _ => { nextCalled = true; return Task.CompletedTask; };
-        var opts = Options.Create(new AdminOptions { ApiKey = ValidKey });
-        var middleware = new AdminApiKeyMiddleware(next, opts, TimeProvider.System);
-
-        var context = new DefaultHttpContext();
-        context.Request.Headers["X-Admin-Api-Key"] = "wrong-key";
-
-        await middleware.InvokeAsync(context);
-
-        Assert.Equal(401, context.Response.StatusCode);
-        Assert.False(nextCalled);
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    public async Task InvokeAsync_EmptyConfiguredKey_FailsClosed_NoHeader(string? configuredKey)
-    {
-        bool nextCalled = false;
-        RequestDelegate next = _ => { nextCalled = true; return Task.CompletedTask; };
-        var opts = Options.Create(new AdminOptions { ApiKey = configuredKey! });
-        var middleware = new AdminApiKeyMiddleware(next, opts, TimeProvider.System);
-
-        var context = new DefaultHttpContext();
-
-        await middleware.InvokeAsync(context);
-
-        Assert.Equal(401, context.Response.StatusCode);
-        Assert.False(nextCalled);
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    public async Task InvokeAsync_EmptyConfiguredKey_FailsClosed_EvenWithMatchingHeader(string? configuredKey)
-    {
-        bool nextCalled = false;
-        RequestDelegate next = _ => { nextCalled = true; return Task.CompletedTask; };
-        var opts = Options.Create(new AdminOptions { ApiKey = configuredKey! });
-        var middleware = new AdminApiKeyMiddleware(next, opts, TimeProvider.System);
-
-        var context = new DefaultHttpContext();
-        // An attacker sending an empty header must not be admitted when the key is unconfigured.
-        context.Request.Headers["X-Admin-Api-Key"] = configuredKey ?? string.Empty;
-
-        await middleware.InvokeAsync(context);
-
-        Assert.Equal(401, context.Response.StatusCode);
-        Assert.False(nextCalled);
+            nextCalled.Should().Be(allowed, name);
+            (context.Response.StatusCode == 401).Should().Be(!allowed, name);
+        }
     }
 }

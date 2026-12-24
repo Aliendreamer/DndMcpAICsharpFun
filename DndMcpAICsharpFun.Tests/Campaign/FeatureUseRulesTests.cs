@@ -58,40 +58,41 @@ public sealed class FeatureUseRulesTests
         HeroStateRules.Apply(sheet, state, step, Books(uses));
 
     [Fact]
-    public void A_counter_of_a_plain_number_is_full_and_names_its_class()
+    public void A_count_by_ability_is_the_modifier_and_at_least_one()
     {
-        var use = Use("fighter.second-wind", "Fighter", Number(1), name: "Second Wind", shortRest: new(Number: 1), longRest: All);
-
-        One(Sheet(("Fighter", 1, "")), use).Should().Be(new HeroCounter(
-            "fighter.second-wind", "Second Wind", "Fighter", 1, 1, new(Number: 1), All, false));
-    }
-
-    [Theory]
-    [InlineData(16, 3)]
-    [InlineData(10, 1)]
-    [InlineData(8, 1)]
-    [InlineData(0, 1)] // a score nobody filled in
-    public void A_count_by_ability_is_the_modifier_and_at_least_one(int wisdom, int uses)
-    {
-        var sheet = Sheet(("Ranger", 3, "Gloom Stalker"));
-        sheet.Wisdom = wisdom;
+        (int Wisdom, int Uses)[] rows =
+        [
+            (16, 3),
+            (10, 1),
+            (8, 1),
+            (0, 1), // a score nobody filled in
+        ];
         var use = Use("gloom-stalker.dread-ambusher", "Gloom Stalker", new UseCount(Ability: "wis"), 3,
             EntityType.Subclass, "Ranger");
 
-        One(sheet, use).Max.Should().Be(uses);
+        using var _ = new AssertionScope();
+        foreach (var (wisdom, uses) in rows)
+        {
+            var sheet = Sheet(("Ranger", 3, "Gloom Stalker"));
+            sheet.Wisdom = wisdom;
+
+            One(sheet, use).Max.Should().Be(uses, $"that is the count with Wisdom {wisdom}");
+        }
     }
 
-    [Theory]
-    [InlineData(1, 2)]
-    [InlineData(5, 3)]
-    [InlineData(17, 6)]
-    public void A_count_by_proficiency_follows_the_heros_level(int level, int uses)
+    [Fact]
+    public void A_count_by_proficiency_follows_the_heros_level()
     {
-        var sheet = Sheet(("Fighter", level, ""));
-        sheet.Race = "Orc";
         var use = Use("orc.adrenaline-rush", "Orc", new UseCount(Proficiency: 1), type: EntityType.Race);
 
-        One(sheet, use).Max.Should().Be(uses);
+        using var _ = new AssertionScope();
+        foreach (var (level, uses) in new[] { (1, 2), (5, 3), (17, 6) })
+        {
+            var sheet = Sheet(("Fighter", level, ""));
+            sheet.Race = "Orc";
+
+            One(sheet, use).Max.Should().Be(uses, $"that is the count at level {level}");
+        }
     }
 
     [Fact]
@@ -169,20 +170,29 @@ public sealed class FeatureUseRulesTests
         One(Sheet(("Fighter", 3, "battle master ")), use).Max.Should().Be(4);
     }
 
-    [Theory]
-    [InlineData("wizard ", "", "")]
-    [InlineData("Wizard", "Dwarf (Hill Dwarf)", "")]
-    [InlineData("Wizard", "", "Dwarf (Hill Dwarf)")]
-    [InlineData("Wizard", "", " hill dwarf ")]
-    public void Names_typed_by_hand_are_found(string className, string origin, string race)
+    [Fact]
+    public void Names_typed_by_hand_are_found()
     {
-        var sheet = Sheet((className, 3, ""));
-        sheet.Race = race;
-        if (origin.Length > 0) sheet.Origin = new HeroOrigin { Species = origin };
-        var uses = new List<FeatureUse> { Use("wizard.arcane-recovery", "Wizard", Number(1)) };
-        if (origin.Length + race.Length > 0) uses.Add(Use("dwarf.stonecunning", "Dwarf", Number(2), type: EntityType.Race));
+        (string ClassName, string Origin, string Race)[] rows =
+        [
+            ("wizard ", "", ""),
+            ("Wizard", "Dwarf (Hill Dwarf)", ""),
+            ("Wizard", "", "Dwarf (Hill Dwarf)"),
+            ("Wizard", "", " hill dwarf "),
+        ];
 
-        FeatureUseRules.Read(sheet, State(), uses).Counters.Should().HaveCount(uses.Count);
+        using var _ = new AssertionScope();
+        foreach (var (className, origin, race) in rows)
+        {
+            var sheet = Sheet((className, 3, ""));
+            sheet.Race = race;
+            if (origin.Length > 0) sheet.Origin = new HeroOrigin { Species = origin };
+            var uses = new List<FeatureUse> { Use("wizard.arcane-recovery", "Wizard", Number(1)) };
+            if (origin.Length + race.Length > 0) uses.Add(Use("dwarf.stonecunning", "Dwarf", Number(2), type: EntityType.Race));
+
+            FeatureUseRules.Read(sheet, State(), uses).Counters.Should()
+                .HaveCount(uses.Count, $"that is what '{className}', '{origin}', '{race}' finds");
+        }
     }
 
     [Fact]
@@ -225,16 +235,19 @@ public sealed class FeatureUseRulesTests
         }
     }
 
-    [Theory]
-    [InlineData("Magic Initiate", "Feat")]
-    [InlineData("magic initiate (Cleric)", "")]
-    public void A_feat_is_found_among_the_features_with_or_without_its_choice(string feature, string description)
+    [Fact]
+    public void A_feat_is_found_among_the_features_with_or_without_its_choice()
     {
-        var sheet = Sheet(("Wizard", 1, ""));
-        sheet.Features = [new CharacterFeature { Name = feature, Description = description }];
         var feat = Use("magic-initiate.spell", "Magic Initiate", Number(1), type: EntityType.Feat);
 
-        One(sheet, feat).Source.Should().Be("Magic Initiate");
+        using var _ = new AssertionScope();
+        foreach (var (feature, description) in new[] { ("Magic Initiate", "Feat"), ("magic initiate (Cleric)", "") })
+        {
+            var sheet = Sheet(("Wizard", 1, ""));
+            sheet.Features = [new CharacterFeature { Name = feature, Description = description }];
+
+            One(sheet, feat).Source.Should().Be("Magic Initiate", $"that is what '{feature}' is");
+        }
     }
 
     private static FeatureUse Repeatable()
@@ -346,10 +359,8 @@ public sealed class FeatureUseRulesTests
             .Counters.Select(c => c.Source).Should().Equal("Paladin", "Cleric");
     }
 
-    [Theory]
-    [InlineData(4, false)]
-    [InlineData(5, true)]
-    public void A_change_works_from_its_own_level(int level, bool changed)
+    [Fact]
+    public void A_change_works_from_its_own_level()
     {
         var uses = new[]
         {
@@ -357,10 +368,14 @@ public sealed class FeatureUseRulesTests
             Use("bard.font", "Bard", level: 5, kind: FeatureUseKind.Change, shortRest: All, changes: "bard.inspiration"),
         };
 
-        var counter = FeatureUseRules.Read(Sheet(("Bard", level, "")), State(), uses).Counters.Should().ContainSingle().Subject;
+        using var _ = new AssertionScope();
+        foreach (var (level, changed) in new[] { (4, false), (5, true) })
+        {
+            var counter = FeatureUseRules.Read(Sheet(("Bard", level, "")), State(), uses).Counters.Should().ContainSingle().Subject;
 
-        counter.ShortRest.Should().Be(changed ? All : None);
-        counter.LongRest.Should().Be(All);
+            counter.ShortRest.Should().Be(changed ? All : None, $"that is the short rest at level {level}");
+            counter.LongRest.Should().Be(All, $"that is the long rest at level {level}");
+        }
     }
 
     [Fact]
@@ -449,15 +464,14 @@ public sealed class FeatureUseRulesTests
         back.UsedFeatures.Should().BeEmpty();
     }
 
-    [Theory]
-    [InlineData(1)]
-    [InlineData(9)]
-    public void A_wait_takes_only_what_its_dice_can_roll(int rests)
+    [Fact]
+    public void A_wait_takes_only_what_its_dice_can_roll()
     {
         var use = Use("cleric.intervention", "Cleric", Number(1), waitDice: "2d4");
 
-        Apply(Sheet(("Cleric", 1, "")), State(), new HeroStep.StartWait("cleric.intervention", rests), use)
-            .Refusal.Should().Be(StepRefusal.InvalidAmount);
+        foreach (var rests in new[] { 1, 9 })
+            Apply(Sheet(("Cleric", 1, "")), State(), new HeroStep.StartWait("cleric.intervention", rests), use)
+                .Refusal.Should().Be(StepRefusal.InvalidAmount);
     }
 
     [Fact]
@@ -518,11 +532,8 @@ public sealed class FeatureUseRulesTests
         foreach (var (name, max, refusal) in rows)
             Apply(Sheet(), State(), new HeroStep.AddOwnCounter(name, max, None, All)).Refusal.Should()
                 .Be(refusal, $"that is the answer for '{name}' with {max} uses");
-    }
 
-    [Fact]
-    public void A_rest_of_an_own_counter_gives_back_nought_to_99()
-    {
+        // What a rest gives back is 0 to 99 too.
         Apply(Sheet(), State(), new HeroStep.AddOwnCounter("x", 1, new(Number: -1), All)).Refusal.Should().Be(StepRefusal.InvalidAmount);
         Apply(Sheet(), State(), new HeroStep.AddOwnCounter("x", 1, None, new(Number: 100))).Refusal.Should().Be(StepRefusal.InvalidAmount);
     }

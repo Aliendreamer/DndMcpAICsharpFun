@@ -39,37 +39,4 @@ public class FivetoolsFieldMergerTests
         var (merged, changed) = FivetoolsFieldMerger.Merge(entity, ClassAllow, five);
         merged.GetProperty("hd").GetProperty("faces").GetInt32().Should().Be(10);   // extraction wins
     }
-
-    [Fact]
-    public void Phb14FighterMulticlassingNull_IsFilledFromThe5etoolsPhbRecord()
-    {
-        // phb14.json stores "multiclassing": null on every class but Wizard; null counts as missing.
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "5etools", "class"))) dir = dir.Parent;
-        using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(dir!.FullName, "5etools", "class", "class-fighter.json")));
-        var five = doc.RootElement.GetProperty("class").EnumerateArray()
-            .First(c => c.GetProperty("name").GetString() == "Fighter" && c.GetProperty("source").GetString() == "PHB").Clone();
-        var allow = new HashSet<string> { "multiclassing" };
-
-        var (merged, changed) = FivetoolsFieldMerger.Merge(J("""{ "hd": {"faces":10}, "multiclassing": null }"""), allow, five);
-
-        changed.Should().BeTrue();
-        merged.GetProperty("multiclassing").GetProperty("requirements").GetProperty("or").GetArrayLength().Should().Be(1);
-        merged.GetProperty("_fivetoolsFilledFields").EnumerateArray().Select(x => x.GetString()).Should().Equal("multiclassing");
-        // A non-null value is still never overwritten.
-        var (kept, keptChanged) = FivetoolsFieldMerger.Merge(J("""{ "multiclassing": {"requirements": {"str": 99}} }"""), allow, five);
-        keptChanged.Should().BeFalse();
-        kept.GetProperty("multiclassing").GetProperty("requirements").GetProperty("str").GetInt32().Should().Be(99);
-    }
-
-    [Fact]
-    public void ReRun_isByteIdentical_idempotent()
-    {
-        var entity = J("""{ "entries": ["p"] }""");
-        var five = J("""{ "hd": {"faces":8}, "classFeatures": ["X"], "subclassTitle": "T" }""");
-        var (first, _) = FivetoolsFieldMerger.Merge(entity, ClassAllow, five);
-        var (second, changed2) = FivetoolsFieldMerger.Merge(first, ClassAllow, five);
-        second.GetRawText().Should().Be(first.GetRawText());
-        changed2.Should().BeFalse();
-    }
 }

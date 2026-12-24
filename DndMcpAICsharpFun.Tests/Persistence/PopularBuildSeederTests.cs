@@ -80,20 +80,6 @@ public sealed class PopularBuildSeederTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Seed_EditedExistingBuild_KeepsItsEdit()
-    {
-        var path = Write(Entry("a"));
-        await _seeder.SeedAsync(path, TestContext.Current.CancellationToken);
-        var existing = (await _repo.ListAsync(TestContext.Current.CancellationToken)).Single();
-        existing.Summary = "edited by admin";
-        await _repo.UpdateAsync(existing, TestContext.Current.CancellationToken);
-
-        await _seeder.SeedAsync(path, TestContext.Current.CancellationToken);
-
-        (await _repo.ListAsync(TestContext.Current.CancellationToken)).Single().Summary.Should().Be("edited by admin");
-    }
-
-    [Fact]
     public async Task Seed_InvalidEntriesAndDuplicateSlugs_AreSkipped_OthersAdded()
     {
         var path = Write(
@@ -122,46 +108,28 @@ public sealed class PopularBuildSeederTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Seed_RenamedSeededBuild_IsNotReAdded()
-    {
-        var path = Write(Entry("a"));
-        await _seeder.SeedAsync(path, TestContext.Current.CancellationToken);
-        var a = (await _repo.ListAsync(TestContext.Current.CancellationToken)).Single();
-        a.Slug = "renamed";
-        await _repo.UpdateAsync(a, TestContext.Current.CancellationToken);
-
-        (await _seeder.SeedAsync(path, TestContext.Current.CancellationToken)).Should().Be(0);
-
-        (await _repo.SlugsAsync(TestContext.Current.CancellationToken)).Should().BeEquivalentTo("renamed");
-    }
-
-    [Fact]
     public async Task Seed_FileSlugAlreadyAHandMadeBuild_IsRecordedNotAdded()
     {
         var hand = new PopularBuild
         {
-            Slug = "a", Name = "Hand", Edition = "2014", Classes = ["Fighter"], Tags = [],
-            SourceUrl = "https://example.com/x", Progression = [],
+            Slug = "a", Name = "Hand", Edition = "2014", Classes = ["Sorcerer"], Tags = [],
+            SourceUrl = "https://example.com/x",
+            Progression = [new ProgressionStep(1, "Sorcerer", 1, "x"), new ProgressionStep(6, "Sorcerer", 2, "x")],
         };
         await _repo.AddAsync(hand, TestContext.Current.CancellationToken);
-        var path = Write(Entry("a"));
+        var path = Write(Entry("a", extraRows: Picks, order: "\"CHA\""));
 
         (await _seeder.SeedAsync(path, TestContext.Current.CancellationToken)).Should().Be(0);
         (await _repo.SeededSlugsAsync(TestContext.Current.CancellationToken)).Should().Contain("a");
+
+        // A hand-made build is never filled from the file, not on a later run either.
+        await _seeder.SeedAsync(path, TestContext.Current.CancellationToken);
+        Row6(await OneAsync()).Subclasses.Should().BeNull();
+        Row6(await OneAsync()).Feats.Should().BeNull();
+        (await OneAsync()).AbilityOrder.Should().BeNullOrEmpty();
         await _repo.DeleteAsync(hand.Id, TestContext.Current.CancellationToken);
 
         (await _seeder.SeedAsync(path, TestContext.Current.CancellationToken)).Should().Be(0);
-    }
-
-    [Fact]
-    public async Task Seed_NewBuildWithPicks_StoresPicks_AndSetsPicksSeededAt()
-    {
-        await _seeder.SeedAsync(Write(Entry("a", extraRows: Picks)), TestContext.Current.CancellationToken);
-
-        var row = Row6(await OneAsync());
-        row.Subclasses.Should().Equal("Wild Magic");
-        row.Feats.Should().Equal("feat:War Caster");
-        (await _repo.GetPicksSeededAtAsync("a", TestContext.Current.CancellationToken)).Should().NotBeNull();
     }
 
     private async Task SeedWithoutPicksThenEditAsync()
@@ -246,26 +214,6 @@ public sealed class PopularBuildSeederTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Seed_FileSlugAlreadyAHandMadeBuild_WithPicksInFile_IsNeverFilled()
-    {
-        var hand = new PopularBuild
-        {
-            Slug = "a", Name = "Hand", Edition = "2014", Classes = ["Sorcerer"], Tags = [],
-            SourceUrl = "https://example.com/x",
-            Progression = [new ProgressionStep(1, "Sorcerer", 1, "x"), new ProgressionStep(6, "Sorcerer", 2, "x")],
-        };
-        await _repo.AddAsync(hand, TestContext.Current.CancellationToken);
-        var path = Write(Entry("a", extraRows: Picks));
-
-        await _seeder.SeedAsync(path, TestContext.Current.CancellationToken);
-        await _seeder.SeedAsync(path, TestContext.Current.CancellationToken);
-
-        var row = Row6(await OneAsync());
-        row.Subclasses.Should().BeNull();
-        row.Feats.Should().BeNull();
-    }
-
-    [Fact]
     public async Task Seed_AdminChangedClassAtLevel_PicksNotWrittenIntoThatRow()
     {
         await SeedWithoutPicksThenEditAsync();
@@ -342,24 +290,6 @@ public sealed class PopularBuildSeederTests(PostgresFixture pg) : IAsyncLifetime
 
         (await OneAsync()).AbilityOrder.Should().Equal("WIS", "STR");
         (await _repo.GetAbilityOrderSeededAtAsync("a", TestContext.Current.CancellationToken)).Should().NotBeNull();
-    }
-
-    [Fact]
-    public async Task Seed_HandMadeBuild_NeverGetsAnAbilityOrder()
-    {
-        var hand = new PopularBuild
-        {
-            Slug = "a", Name = "Hand", Edition = "2014", Classes = ["Sorcerer"], Tags = [],
-            SourceUrl = "https://example.com/x",
-            Progression = [new ProgressionStep(1, "Sorcerer", 1, "x")],
-        };
-        await _repo.AddAsync(hand, TestContext.Current.CancellationToken);
-        var path = Write(Entry("a", order: "\"CHA\""));
-
-        await _seeder.SeedAsync(path, TestContext.Current.CancellationToken);
-        await _seeder.SeedAsync(path, TestContext.Current.CancellationToken);
-
-        (await OneAsync()).AbilityOrder.Should().BeNullOrEmpty();
     }
 
     [Fact]

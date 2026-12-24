@@ -82,22 +82,23 @@ public sealed class SessionJournalTests(PostgresFixture pg) : IAsyncLifetime
             new JournalItem(JournalKind.History, e.History, At(8), "The broken bridge", null));
     }
 
-    [Theory]
-    [InlineData(PlayerId)]
-    [InlineData(ViewerId)]
-    public async Task Players_and_viewers_get_no_hidden_entry_no_others_note_and_no_encounter(long user)
+    [Fact]
+    public async Task Players_and_viewers_get_no_hidden_entry_no_others_note_and_no_encounter()
     {
         var e = await EveningAsync();
 
-        var items = await ReadAsync(user, e.Campaign, e.Session);
+        foreach (var user in new[] { PlayerId, ViewerId })
+        {
+            var items = await ReadAsync(user, e.Campaign, e.Session);
 
-        var expected = new List<(JournalKind, long)> { (JournalKind.Roll, e.Roll) };
-        if (user == PlayerId) expected.Add((JournalKind.Note, e.PlayerNote));
-        expected.AddRange(
-        [
-            (JournalKind.Fight, e.Fight), (JournalKind.SavedEncounterRating, e.Rating), (JournalKind.History, e.History),
-        ]);
-        Keys(items).Should().Equal(expected);
+            var expected = new List<(JournalKind, long)> { (JournalKind.Roll, e.Roll) };
+            if (user == PlayerId) expected.Add((JournalKind.Note, e.PlayerNote));
+            expected.AddRange(
+            [
+                (JournalKind.Fight, e.Fight), (JournalKind.SavedEncounterRating, e.Rating), (JournalKind.History, e.History),
+            ]);
+            Keys(items).Should().Equal(expected, $"that is what user {user} reads");
+        }
     }
 
     [Fact]

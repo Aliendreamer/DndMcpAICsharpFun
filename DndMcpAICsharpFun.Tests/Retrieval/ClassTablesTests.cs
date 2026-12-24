@@ -45,28 +45,20 @@ public class ClassTablesTests
     }
 
     [Fact]
-    public void Every_level_names_each_value()
+    public void Level_lines_name_every_value_slot_level_and_feature_and_leave_empty_cells_out()
     {
         var lines = Lines(Barbarian);
         lines.Should().HaveCount(20);
         lines[16].Should().Be("Level 17: proficiency bonus +6; features: Brutal Critical (3 dice); Rages 6; Rage Damage +4");
         lines[0].Should().Be("Level 1: proficiency bonus +2; features: Rage; Rages 2; Rage Damage +2");
         lines[2].Should().NotContain("Primal Knowledge", "another book's option is not in the printed table");
-    }
 
-    [Fact]
-    public void Spell_slots_name_their_level_and_empty_cells_are_left_out()
-    {
-        var lines = Lines(Wizard);
+        lines = Lines(Wizard);
         lines[0].Should().Be("Level 1: proficiency bonus +2; spell slots: 1st-level 2");
         lines[2].Should().Be("Level 3: proficiency bonus +2; spell slots: 1st-level 4, 2nd-level 2");
         lines[3].Should().Be("Level 4: proficiency bonus +2");
-    }
 
-    [Fact]
-    public void Warlock_features_and_slot_columns_read_plainly()
-    {
-        var lines = Lines(Warlock);
+        lines = Lines(Warlock);
         lines[0].Should().Be("Level 1: proficiency bonus +2; Spell Slots 1; Slot Level 1st");
         lines[14].Should().Contain("features: Mystic Arcanum (8th level)");
     }

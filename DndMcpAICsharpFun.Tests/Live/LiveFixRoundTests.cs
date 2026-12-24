@@ -67,11 +67,7 @@ public sealed class LiveFixRoundTests
         // No access and the hero was not returned: the practice address, loaded afresh.
         HeroLiveAccess.Decide(null, Of(CampaignPart.Members), true, returnedToPractice: false, editorOpen: true, Practice)
             .Should().Be(new HeroAccessDecision(HeroAccessAction.GoTo, Practice, ForceLoad: true));
-    }
 
-    [Fact]
-    public void Another_members_hero_goes_to_the_campaign_list_and_an_admin_stays()
-    {
         HeroLiveAccess.Decide(null, Of(CampaignPart.Members), own: false, returnedToPractice: false, editorOpen: true, Practice)
             .Should().Be(new HeroAccessDecision(HeroAccessAction.GoTo, LiveAccess.ClosedHref, ForceLoad: false));
         HeroLiveAccess.Decide(null, Of(CampaignPart.Deleted), false, false, false, Practice)
@@ -90,11 +86,7 @@ public sealed class LiveFixRoundTests
         // The notice was raised for 12 while the editor opened from "Load the new version".
         EditNotice.NewerAfterOpen(baseId: 10, heroNewest: 10, noticeNewest: 12).Should().Be(12);
         EditNotice.NewerAfterOpen(10, 11, 12).Should().Be(12);
-    }
 
-    [Fact]
-    public void Nothing_newer_after_the_editor_opened_raises_nothing()
-    {
         EditNotice.NewerAfterOpen(10, 10, null).Should().BeNull();
         EditNotice.NewerAfterOpen(10, null, null).Should().BeNull();
         EditNotice.NewerAfterOpen(null, null, null).Should().BeNull();

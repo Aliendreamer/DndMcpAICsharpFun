@@ -32,8 +32,26 @@ public sealed class TrendRecorderTests : IDisposable
         return names;
     }
 
+    private static async Task EachOnItsOwnAsync(params Func<TrendRecorderTests, Task>[] parts)
+    {
+        foreach (var part in parts)
+        {
+            using var fresh = new TrendRecorderTests();
+            await part(fresh);
+        }
+    }
+
     [Fact]
-    public async Task Record_WritesOneExecution()
+    public Task A_report_is_recorded_once_and_a_rebuild_follows_the_report_files() => EachOnItsOwnAsync(
+        t => t.Record_WritesOneExecution(),
+        t => t.Record_SameReportTwice_NoDuplicate(),
+        t => t.Rebuild_LoadsAllInDateOrder_AndIsRepeatable(),
+        t => t.Rebuild_SkipsCorruptReport(),
+        t => t.Rebuild_RemovesExecutionWhoseReportWasDeleted(),
+        t => t.Rebuild_DuplicateCaseIdInCaseFile_StillRebuilds(),
+        t => t.Record_CrossSetIsolation());
+
+    private async Task Record_WritesOneExecution()
     {
         var set = Set("reference");
         var path = Write(set, new DateTime(2026, 11, 1, 10, 0, 0, DateTimeKind.Utc));
@@ -43,8 +61,7 @@ public sealed class TrendRecorderTests : IDisposable
         (await Executions(set)).Should().Equal(Path.GetFileNameWithoutExtension(path));
     }
 
-    [Fact]
-    public async Task Record_SameReportTwice_NoDuplicate()
+    private async Task Record_SameReportTwice_NoDuplicate()
     {
         var set = Set("reference");
         var path = Write(set, new DateTime(2026, 11, 1, 10, 0, 0, DateTimeKind.Utc));
@@ -59,8 +76,7 @@ public sealed class TrendRecorderTests : IDisposable
         results.Should().HaveCount(2);
     }
 
-    [Fact]
-    public async Task Rebuild_LoadsAllInDateOrder_AndIsRepeatable()
+    private async Task Rebuild_LoadsAllInDateOrder_AndIsRepeatable()
     {
         var set = Set("reference");
         Write(set, new DateTime(2026, 11, 3, 10, 0, 0, DateTimeKind.Utc));
@@ -80,8 +96,7 @@ public sealed class TrendRecorderTests : IDisposable
             time.Should().Be(EvalReportStore.Load(Path.Combine(set.ReportsDir, name + ".json"))!.UtcTimestamp);
     }
 
-    [Fact]
-    public async Task Rebuild_SkipsCorruptReport()
+    private async Task Rebuild_SkipsCorruptReport()
     {
         var set = Set("reference");
         Write(set, new DateTime(2026, 11, 1, 10, 0, 0, DateTimeKind.Utc));
@@ -96,8 +111,7 @@ public sealed class TrendRecorderTests : IDisposable
             Directory.GetFiles(set.ReportsDir, "*-qwen3_8b-full.json").Select(Path.GetFileNameWithoutExtension));
     }
 
-    [Fact]
-    public async Task Rebuild_RemovesExecutionWhoseReportWasDeleted()
+    private async Task Rebuild_RemovesExecutionWhoseReportWasDeleted()
     {
         var set = Set("reference");
         var keep = Write(set, new DateTime(2026, 11, 1, 10, 0, 0, DateTimeKind.Utc));
@@ -110,8 +124,7 @@ public sealed class TrendRecorderTests : IDisposable
         (await Executions(set)).Should().Equal(Path.GetFileNameWithoutExtension(keep));
     }
 
-    [Fact]
-    public async Task Rebuild_DuplicateCaseIdInCaseFile_StillRebuilds()
+    private async Task Rebuild_DuplicateCaseIdInCaseFile_StillRebuilds()
     {
         var set = Set("reference");
         Write(set, new DateTime(2026, 11, 1, 10, 0, 0, DateTimeKind.Utc));
@@ -122,8 +135,7 @@ public sealed class TrendRecorderTests : IDisposable
         (await TrendRecorder.RebuildAsync(set, TextWriter.Null, TestContext.Current.CancellationToken)).Should().Be(1);
     }
 
-    [Fact]
-    public async Task Record_CrossSetIsolation()
+    private async Task Record_CrossSetIsolation()
     {
         var reference = Set("reference");
         var cross = Set("crosscheck");

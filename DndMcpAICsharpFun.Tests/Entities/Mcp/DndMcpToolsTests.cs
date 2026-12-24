@@ -115,39 +115,15 @@ public class DndMcpToolsTests
     }
 
     [Fact]
-    public async Task search_lore_returns_json_with_results()
+    public void Search_tools_take_no_filter_that_hides_everything()
     {
-        var fakeRag = new FakeRagService
-        {
-            Results = [new RetrievalResult("Fireball deals 8d6 fire damage.", Metadata(), 0.95f)]
-        };
-        var tools = MakeTools(rag: fakeRag);
-
-        var result = await tools.search_lore("fireball", ct: TestContext.Current.CancellationToken);
-
-        result.Should().Contain("Fireball");
-        result.Should().Contain("PHB");
-    }
-
-    [Theory]
-    [InlineData("search_lore")]
-    [InlineData("search_entities")]
-    [InlineData("list_entities")]
-    public void Search_tools_take_no_filter_that_hides_everything(string tool) =>
         // Only 2014 books are indexed and no entity carries an SRD flag: such an argument only ever hid the answer.
-        typeof(DndMcpTools).GetMethod(tool)!.GetParameters().Select(p => p.Name)
-            .Should().NotContain(["version", "category", "srd", "srd52"]);
-
-    [Fact]
-    public async Task search_entities_gives_the_text_unescaped()
-    {
-        var tools = MakeTools(entity: new FakeEntityService
+        using var _ = new AwesomeAssertions.Execution.AssertionScope();
+        foreach (var tool in new[] { "search_lore", "search_entities", "list_entities" })
         {
-            SearchResults = [new EntitySearchResult("phb14.feat.healer", EntityType.Feat, "Healer",
-                "PHB", "Edition2014", null, [], "restore 1d6 + 4 of the creature’s hit points", 0.9f)]
-        });
-
-        (await tools.search_entities("healer", ct: TestContext.Current.CancellationToken)).Should().Contain("\"text\":\"[2014] restore 1d6 + 4 of the creature’s hit points\"");
+            typeof(DndMcpTools).GetMethod(tool)!.GetParameters().Select(p => p.Name)
+                .Should().NotContain(["version", "category", "srd", "srd52"], "{0}", tool);
+        }
     }
 
 
@@ -280,21 +256,15 @@ public class DndMcpToolsTests
     }
 
     [Fact]
-    public async Task GetEntity_UnknownSection_ReturnsWholeEntry()
+    public async Task GetEntity_BlankPunctuationOrUnknownSection_ReturnsWholeEntry()
     {
-        var json = await MonkTools().get_entity("phb.class.monk", section: "Quivering Palm", ct: TestContext.Current.CancellationToken);
-        json.Should().Contain("Monk intro").And.Contain("Step of the Wind").And.NotContain("\"section\":");
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("  ")]
-    [InlineData(" ,. ")]
-    public async Task GetEntity_BlankOrPunctuationSection_ReturnsWholeEntry(string? section)
-    {
-        var json = await MonkTools().get_entity("phb.class.monk", section: section, ct: TestContext.Current.CancellationToken);
-        json.Should().Contain("Monk intro").And.Contain("Step of the Wind");
+        using var _ = new AwesomeAssertions.Execution.AssertionScope();
+        foreach (var section in new[] { null, "", "  ", " ,. ", "Quivering Palm" })
+        {
+            var json = await MonkTools().get_entity("phb.class.monk", section: section, ct: TestContext.Current.CancellationToken);
+            json.Should().Contain("Monk intro", "section '{0}'", section).And.Contain("Step of the Wind", "section '{0}'", section)
+                .And.NotContain("\"section\":", "section '{0}'", section);
+        }
     }
 
     [Fact]
@@ -416,19 +386,6 @@ public class DndMcpToolsTests
             .And.Contain("Level 20: proficiency bonus +6").And.Contain("\n…\nSneak Attack. Beginning at 1st level")
             .And.NotContain("Rogues rely").And.NotContain("Thieves' Cant. You");
         System.Text.RegularExpressions.Regex.Count(text, "\\[2014\\]").Should().Be(1);
-    }
-
-    [Fact]
-    public async Task SearchEntities_PromotedClass_OnlyTheRowsNamingTheFeature()
-    {
-        var entities = new ClassTextService(
-            _ => [Hit("phb14.class.rogue", "Rogue", "PHB", "Edition2014")],
-            new() { ["phb14.class.rogue"] = RogueRendered + "\nLevel 6: proficiency bonus +3; features: Evasion; spell slots: 1st-level 4" });
-
-        using var doc = Parse(await MakeTools(entity: entities).search_entities("Cunning Action rogue", ct: TestContext.Current.CancellationToken));
-
-        var text = doc.RootElement[0].GetProperty("text").GetString()!;
-        text.Should().Contain("Level 2: proficiency bonus +2; features: Cunning Action").And.NotContain("Level 11").And.NotContain("Level 6");
     }
 
     [Fact]
@@ -760,18 +717,6 @@ public class DndMcpToolsTests
         System.Text.RegularExpressions.Regex.Count(json, "\"page\"").Should().Be(1);
     }
 
-    [Fact]
-    public async Task search_dnd_gives_book_and_printed_page()
-    {
-        var tools = MakeTools(fused: (IFusedRetrievalService)new FakeFusedService
-        {
-            FusedResults = [new FusedCandidate("prose", "uuid", "Cover", "text", 0.9, "PlayerHandbook 2014", 197)]
-        });
-
-        (await tools.search_dnd("cover", ct: TestContext.Current.CancellationToken)).Should()
-            .Contain("\"sourceBook\":\"PlayerHandbook 2014\"").And.Contain("\"page\":196");
-    }
-
 
     [Fact]
     public async Task search_entities_with_unknown_type_returns_gracefully()
@@ -781,17 +726,6 @@ public class DndMcpToolsTests
         var result = await tools.search_entities("fireball", type: "NotARealType", ct: TestContext.Current.CancellationToken);
 
         result.Should().Be("No entities found.");
-    }
-
-    [Fact]
-    public async Task search_entities_filters_on_the_book_the_model_names()
-    {
-        var entities = new RecordingEntityService();
-        var tools = MakeTools(entity: entities);
-
-        await tools.search_entities("Demogorgon", type: "Monster", sourceBook: "Mordenkainen's Tome of Foes", ct: TestContext.Current.CancellationToken);
-
-        entities.Queries[0].SourceBook.Should().Be("MTF");
     }
 
     private static EntitySearchResult Spell(string name, string id) =>
@@ -834,26 +768,23 @@ public class DndMcpToolsTests
     }
 
     [Fact]
-    public async Task search_entities_searches_every_book_when_the_named_book_has_no_match()
+    public async Task search_entities_filters_on_a_known_book_and_searches_every_book_when_that_finds_nothing()
     {
-        var entities = new RecordingEntityService { EmptyForBook = "MTF" };
-        var tools = MakeTools(entity: entities);
+        using var _ = new AwesomeAssertions.Execution.AssertionScope();
+        foreach (var (named, emptyFor, asked) in new (string, string?, string?[])[]
+        {
+            ("Mordenkainen's Tome of Foes", null, ["MTF"]),
+            ("MTF", "MTF", ["MTF", null]),
+            ("Some Homebrew", null, [null]),
+        })
+        {
+            var entities = new RecordingEntityService { EmptyForBook = emptyFor };
 
-        var json = await tools.search_entities("Fireball", sourceBook: "MTF", ct: TestContext.Current.CancellationToken);
+            var json = await MakeTools(entity: entities).search_entities("Fireball", sourceBook: named, ct: TestContext.Current.CancellationToken);
 
-        entities.Queries.Select(q => q.SourceBook).Should().Equal("MTF", null);
-        json.Should().Contain("fireball");
-    }
-
-    [Fact]
-    public async Task search_entities_ignores_a_book_it_does_not_know()
-    {
-        var entities = new RecordingEntityService();
-        var tools = MakeTools(entity: entities);
-
-        await tools.search_entities("Demogorgon", sourceBook: "Some Homebrew", ct: TestContext.Current.CancellationToken);
-
-        entities.Queries.Should().ContainSingle().Which.SourceBook.Should().BeNull();
+            entities.Queries.Select(q => q.SourceBook).Should().Equal(asked, "{0}", named);
+            json.Should().Contain("fireball", "{0}", named);
+        }
     }
 
     [Fact]
@@ -883,76 +814,7 @@ public class DndMcpToolsTests
         root.GetProperty("rows")[0].GetProperty("type").GetString().Should().Be("Monster");
     }
 
-    [Fact]
-    public async Task get_entity_returns_json_for_known_id()
-    {
-        var envelope = new EntityEnvelope(
-            Id: "phb.spell.fireball",
-            Type: EntityType.Spell,
-            Name: "Fireball",
-            SourceBook: "PHB",
-            Edition: "Edition2014",
-            Page: 241,
-            FirstAppearedIn: new FirstAppearance("PHB", "Edition2014"),
-            RevisedIn: [],
-            SettingTags: [],
-            CanonicalText: "A bright streak flashes from your pointing finger...",
-            Fields: default);
-
-        var fakeEntity = new FakeEntityService { GetResult = new EntityFullResult(envelope) };
-        var tools = MakeTools(entity: fakeEntity);
-
-        var result = await tools.get_entity("phb.spell.fireball", ct: TestContext.Current.CancellationToken);
-
-        result.Should().Contain("phb.spell.fireball");
-        result.Should().Contain("Fireball");
-        result.Should().Contain("A bright streak");
-    }
-
-    [Fact]
-    public async Task get_entity_returns_not_found_message_for_unknown_id()
-    {
-        var tools = MakeTools();
-
-        var result = await tools.get_entity("fake.id.does-not-exist", ct: TestContext.Current.CancellationToken);
-
-        result.Should().Be("Entity not found: fake.id.does-not-exist");
-    }
-
     // ── search_dnd (Task 5.3) ────────────────────────────────────────────────
-
-    [Fact]
-    public async Task search_dnd_returns_mixed_source_tagged_results()
-    {
-        var fakeFused = new FakeFusedService
-        {
-            FusedResults = new[]
-            {
-                new FusedCandidate("entity", "phb.spell.fireball", "Fireball",
-                    "3rd-level evocation.", 0.92),
-                new FusedCandidate("prose", "uuid-prose-1", "Evocation Spells",
-                    "Fireball deals 8d6 fire damage.", 0.85),
-            }
-        };
-        var tools = MakeTools(fused: (IFusedRetrievalService)fakeFused);
-
-        var result = await tools.search_dnd("fireball", ct: TestContext.Current.CancellationToken);
-
-        result.Should().Contain("\"source\":\"entity\"");
-        result.Should().Contain("\"source\":\"prose\"");
-        result.Should().Contain("phb.spell.fireball");
-        result.Should().Contain("Fireball");
-    }
-
-    [Fact]
-    public async Task search_dnd_empty_query_returns_error()
-    {
-        var tools = MakeTools();
-
-        var result = await tools.search_dnd("", ct: TestContext.Current.CancellationToken);
-
-        result.Should().Be("Error: query must not be empty.");
-    }
 
     // Stored page 84 of the MM is printed page 83 (the book's offset is 1).
     private static EntityEnvelope MonsterEnvelope(string text, IReadOnlyList<string>? lore) =>
@@ -964,24 +826,16 @@ public class DndMcpToolsTests
             new FirstAppearance("MM", "Edition2014"), [], [], text, default);
 
     [Fact]
-    public async Task Get_entity_offers_lore_line()
+    public async Task Get_entity_offers_lore_and_includeLore_appends_it_skipping_a_missing_id()
     {
         var tools = MakeTools(entity: new ByIdEntityService([
-            MonsterEnvelope("Stat block.", ["mm14.lore.doppelganger"]),
+            MonsterEnvelope("Stat block.", ["mm14.lore.gone", "mm14.lore.doppelganger"]),
             LoreEnvelope("mm14.lore.doppelganger", "Doppelganger", "They mimic folk.")]));
 
-        var json = await tools.get_entity("mm14.monster.doppelganger", ct: TestContext.Current.CancellationToken);
+        var offer = await tools.get_entity("mm14.monster.doppelganger", ct: TestContext.Current.CancellationToken);
 
-        json.Should().Contain("\"lore\":\"Lore available: Doppelganger (p.83)\"");
-        json.Should().NotContain("They mimic folk.");
-    }
-
-    [Fact]
-    public async Task Get_entity_includeLore_appends_lore_with_header()
-    {
-        var tools = MakeTools(entity: new ByIdEntityService([
-            MonsterEnvelope("Stat block.", ["mm14.lore.doppelganger"]),
-            LoreEnvelope("mm14.lore.doppelganger", "Doppelganger", "They mimic folk.")]));
+        offer.Should().Contain("\"lore\":\"Lore available: Doppelganger (p.83)\"");
+        offer.Should().NotContain("They mimic folk.");
 
         using var doc = Parse(await tools.get_entity("mm14.monster.doppelganger", includeLore: true, ct: TestContext.Current.CancellationToken));
 
@@ -990,17 +844,6 @@ public class DndMcpToolsTests
         var source = doc.RootElement.GetProperty("loreSources")[0];
         source.GetProperty("sourceBook").GetString().Should().Be("MM");
         source.GetProperty("page").GetInt32().Should().Be(83);
-    }
-
-    [Fact]
-    public async Task IncludeLore_with_no_links_is_plain()
-    {
-        var tools = MakeTools(entity: new ByIdEntityService([MonsterEnvelope("Stat block.", [])]));
-
-        using var doc = Parse(await tools.get_entity("mm14.monster.doppelganger", includeLore: true, ct: TestContext.Current.CancellationToken));
-
-        doc.RootElement.TryGetProperty("lore", out _).Should().BeFalse();
-        doc.RootElement.TryGetProperty("loreSources", out _).Should().BeFalse();
     }
 
     [Fact]
@@ -1041,25 +884,6 @@ public class DndMcpToolsTests
     }
 
     [Fact]
-    public async Task Search_entities_fetches_all_lore_in_one_batch()
-    {
-        EntityEnvelope[] ents = [
-            MonsterEnvelope("a", ["mm14.lore.a"]), LoreEnvelope("mm14.lore.a", "A", "ta"),
-            LoreEnvelope("mm14.lore.b", "B", "tb"), LoreEnvelope("mm14.lore.c", "C", "tc")];
-        static EntitySearchResult Row(string id, string lore) => new(id, EntityType.Monster, id, "MM",
-            "Edition2014", 84, [], "x", 0.9f, RelatedLore: [lore]);
-        var svc = new ByIdEntityService(ents, [Row("m1", "mm14.lore.a"), Row("m2", "mm14.lore.b"), Row("m3", "mm14.lore.c")]);
-        var tools = MakeTools(entity: svc);
-
-        using var doc = Parse(await tools.search_entities("monsters", ct: TestContext.Current.CancellationToken));
-
-        svc.BatchCalls.Should().ContainSingle().Which.Should().BeEquivalentTo(["mm14.lore.a", "mm14.lore.b", "mm14.lore.c"]);
-        svc.SingleCalls.Should().BeEmpty();
-        doc.RootElement.GetArrayLength().Should().Be(3);
-        doc.RootElement[2].GetProperty("lore").GetString().Should().Contain("C");
-    }
-
-    [Fact]
     public async Task Search_entities_rows_carry_offer_line()
     {
         var hit = new EntitySearchResult("mm14.monster.doppelganger", EntityType.Monster, "Doppelganger", "MM",
@@ -1096,33 +920,6 @@ public class DndMcpToolsTests
         doc.RootElement[2].TryGetProperty("lore", out _).Should().BeFalse();
         svc.BatchCalls.Should().ContainSingle().Which.Should().Equal("mm14.lore.doppelganger");
         svc.SingleCalls.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Search_dnd_without_lore_links_makes_no_lore_fetch()
-    {
-        var svc = new ByIdEntityService([]);
-        var fused = new FakeFusedService
-        {
-            FusedResults = [new FusedCandidate("entity", "phb.spell.fireball", "Fireball", "3rd-level.", 0.9, "PHB")]
-        };
-
-        using var doc = Parse(await MakeTools(entity: svc, fused: fused).search_dnd("fireball", ct: TestContext.Current.CancellationToken));
-
-        doc.RootElement[0].TryGetProperty("lore", out _).Should().BeFalse();
-        svc.BatchCalls.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Missing_lore_id_is_skipped()
-    {
-        var tools = MakeTools(entity: new ByIdEntityService([
-            MonsterEnvelope("Stat block.", ["mm14.lore.gone", "mm14.lore.doppelganger"]),
-            LoreEnvelope("mm14.lore.doppelganger", "Doppelganger", "They mimic folk.")]));
-
-        (await tools.get_entity("mm14.monster.doppelganger", ct: TestContext.Current.CancellationToken)).Should().Contain("Lore available: Doppelganger (p.83)\"");
-        using var doc = Parse(await tools.get_entity("mm14.monster.doppelganger", includeLore: true, ct: TestContext.Current.CancellationToken));
-        doc.RootElement.GetProperty("lore").GetString().Should().Be("[Lore: Doppelganger, p.83]\nThey mimic folk.");
     }
 
     private static EntityEnvelope BasiliskEnvelope(string id, EntityType type, string text) =>

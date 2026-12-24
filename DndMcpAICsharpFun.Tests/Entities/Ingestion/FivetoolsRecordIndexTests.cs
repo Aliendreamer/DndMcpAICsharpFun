@@ -38,52 +38,52 @@ public class FivetoolsRecordIndexTests
     // ── tests ─────────────────────────────────────────────────────────────────
 
     [Fact]
-    public async Task BuildAsync_KnownSpell_MapsToExpectedId()
+    public async Task BuildAsync_maps_records_to_ids_and_honours_the_source_key_filter()
     {
-        // EntityIdSlug.For("PHB", Spell, "Fireball") → "phb14.spell.fireball"
-        var tmp = CreateTinySpellsDir();
-        try
+        // BuildAsync KnownSpell MapsToExpectedId
         {
-            var index = await FivetoolsRecordIndex.BuildAsync(tmp, ct: TestContext.Current.CancellationToken);
+            // EntityIdSlug.For("PHB", Spell, "Fireball") → "phb14.spell.fireball"
+            var tmp = CreateTinySpellsDir();
+            try
+            {
+                var index = await FivetoolsRecordIndex.BuildAsync(tmp, ct: TestContext.Current.CancellationToken);
 
-            index.TryGetValue("phb14.spell.fireball", out var envelope).Should().BeTrue();
-            envelope!.Name.Should().Be("Fireball");
-            envelope.Srd.Should().BeTrue();
-            envelope.DataSource.Should().Be("5etools");
+                index.TryGetValue("phb14.spell.fireball", out var envelope).Should().BeTrue();
+                envelope!.Name.Should().Be("Fireball");
+                envelope.Srd.Should().BeTrue();
+                envelope.DataSource.Should().Be("5etools");
+            }
+            finally { Directory.Delete(tmp, recursive: true); }
         }
-        finally { Directory.Delete(tmp, recursive: true); }
-    }
 
-    [Fact]
-    public async Task BuildAsync_AbsentDirectory_ReturnsEmptyIndex()
-    {
-        var missing = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString(), "no-5etools");
-        var index = await FivetoolsRecordIndex.BuildAsync(missing, ct: TestContext.Current.CancellationToken);
-        index.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task BuildAsync_FilteredToMatchingSourceKey_ReturnsThatBook()
-    {
-        var tmp = CreateTinySpellsDir();
-        try
+        // BuildAsync AbsentDirectory ReturnsEmptyIndex
         {
-            var indexPhb = await FivetoolsRecordIndex.BuildAsync(tmp, sourceKeyFilter: ["PHB"], TestContext.Current.CancellationToken);
-            indexPhb.Should().ContainKey("phb14.spell.fireball");
+            var missing = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString(), "no-5etools");
+            var index = await FivetoolsRecordIndex.BuildAsync(missing, ct: TestContext.Current.CancellationToken);
+            index.Should().BeEmpty();
         }
-        finally { Directory.Delete(tmp, recursive: true); }
-    }
 
-    [Fact]
-    public async Task BuildAsync_FilteredToUnrelatedSourceKey_ReturnsEmpty()
-    {
-        var tmp = CreateTinySpellsDir();
-        try
+        // BuildAsync FilteredToMatchingSourceKey ReturnsThatBook
         {
-            var indexTce = await FivetoolsRecordIndex.BuildAsync(tmp, sourceKeyFilter: ["TCE"], TestContext.Current.CancellationToken);
-            indexTce.Should().BeEmpty();
+            var tmp = CreateTinySpellsDir();
+            try
+            {
+                var indexPhb = await FivetoolsRecordIndex.BuildAsync(tmp, sourceKeyFilter: ["PHB"], TestContext.Current.CancellationToken);
+                indexPhb.Should().ContainKey("phb14.spell.fireball");
+            }
+            finally { Directory.Delete(tmp, recursive: true); }
         }
-        finally { Directory.Delete(tmp, recursive: true); }
+
+        // BuildAsync FilteredToUnrelatedSourceKey ReturnsEmpty
+        {
+            var tmp = CreateTinySpellsDir();
+            try
+            {
+                var indexTce = await FivetoolsRecordIndex.BuildAsync(tmp, sourceKeyFilter: ["TCE"], TestContext.Current.CancellationToken);
+                indexTce.Should().BeEmpty();
+            }
+            finally { Directory.Delete(tmp, recursive: true); }
+        }
     }
 
 }

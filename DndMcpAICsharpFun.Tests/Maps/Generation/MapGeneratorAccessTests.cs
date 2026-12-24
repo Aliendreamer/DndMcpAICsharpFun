@@ -42,30 +42,28 @@ public sealed class MapGeneratorAccessTests(PostgresFixture pg) : IAsyncLifetime
         };
     }
 
-    [Theory]
-    [InlineData(PlayerId, OwnerId, MapService.NotAllowed)]
-    [InlineData(OwnerId, OwnerId, MapLibraryRepository.TooMany)]
-    public async Task Another_users_library_and_a_full_one_are_refused_before_anything_is_unloaded(
-        long who, long asUser, string sentence)
+    [Fact]
+    public async Task Another_users_library_and_a_full_one_are_refused_before_anything_is_unloaded()
     {
         await MapWorld.LibraryAsync(pg, OwnerId, 200);
         using var rig = new DrawingRig();
 
-        (await DrawAsync(rig, who, asUser)).Should().Be(sentence);
+        (await DrawAsync(rig, PlayerId, OwnerId)).Should().Be(MapService.NotAllowed);
+        (await DrawAsync(rig, OwnerId, OwnerId)).Should().Be(MapLibraryRepository.TooMany);
 
         rig.Servers.Calls.Should().BeEmpty();
     }
 
-    [Theory]
-    [InlineData(OwnerId)]
-    [InlineData(StrangerId)]
-    public async Task Any_user_may_draw_into_their_own_library_and_nothing_is_saved(long who)
+    [Fact]
+    public async Task Any_user_may_draw_into_their_own_library_and_nothing_is_saved()
     {
         using var rig = new DrawingRig();
 
-        (await DrawAsync(rig, who, who)).Should().Be("a picture");
-
-        (await MapWorld.LibraryRowsAsync(pg, who)).Should().BeEmpty();
+        foreach (var who in new[] { OwnerId, StrangerId })
+        {
+            (await DrawAsync(rig, who, who)).Should().Be("a picture", $"user {who}");
+            (await MapWorld.LibraryRowsAsync(pg, who)).Should().BeEmpty($"user {who}");
+        }
         _store.Calls.Should().BeEmpty();
     }
 

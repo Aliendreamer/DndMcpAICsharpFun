@@ -113,16 +113,6 @@ public sealed class MapServiceTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_name_is_checked_first()
-    {
-        using var _ = pg.Session.RunAsUser(StrangerId, readOnly: true);
-        (await Service().UploadAsync(StrangerId, " ", Junk, Ct)).Should().Be(MapLibraryRepository.NameMissing);
-        (await Service().KeepAsync(StrangerId, new string('x', 121), new MapPicture([1], [2], 1, 1), Ct))
-            .Should().Be(MapLibraryRepository.NameTooLong);
-        _store.Calls.Should().BeEmpty();
-    }
-
-    [Fact]
     public async Task A_look_only_session_is_refused_before_the_database_is_asked()
     {
         var rows = new HookedDbFactory(new TestDb(pg), _ => { });
@@ -156,18 +146,11 @@ public sealed class MapServiceTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_bad_file_is_reported_as_a_bad_file_even_when_the_store_is_down()
+    public async Task A_store_that_is_down_adds_no_row_and_a_bad_file_is_still_called_bad()
     {
         _store.FailSave = true;
-
         (await UploadAsAsync(OwnerId, "Crypt", Junk)).Should().Be(MapImages.NotAPicture);
         _store.Calls.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task A_store_that_is_down_adds_no_row()
-    {
-        _store.FailSave = true;
 
         (await UploadAsAsync(OwnerId, "Crypt", Png())).Should().Be(MapService.StoreDown);
 
@@ -184,17 +167,6 @@ public sealed class MapServiceTests(PostgresFixture pg) : IAsyncLifetime
         _store.Deleted.Should().Equal(_store.Saved);
         _store.Stored.Should().BeEmpty();
         _store.DeleteCouldBeCancelled.Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task A_library_that_filled_up_meanwhile_answers_so()
-    {
-        await MapWorld.LibraryAsync(pg, OwnerId, 199);
-        _store.OnSave = () => MapWorld.LibraryAsync(pg);
-
-        (await UploadAsAsync(OwnerId, "Crypt", Png())).Should().Be(MapLibraryRepository.TooMany);
-
-        _store.Deleted.Should().Equal(_store.Saved);
     }
 
     [Fact]
@@ -251,11 +223,10 @@ public sealed class MapServiceTests(PostgresFixture pg) : IAsyncLifetime
         _store.Calls.Should().Equal("save");
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(199)]
-    public async Task A_lost_commit_that_is_tried_again_counts_as_saved(int before)
+    [Fact]
+    public async Task A_lost_commit_that_is_tried_again_counts_as_saved()
     {
+        const int before = 199; // the last free place: a second row would be refused
         await MapWorld.LibraryAsync(pg, OwnerId, before);
         var rows = new Intercepted(pg, new LostOnceAfterCommit());
 

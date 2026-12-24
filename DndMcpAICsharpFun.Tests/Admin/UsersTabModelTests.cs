@@ -20,32 +20,41 @@ public sealed class UsersTabModelTests
     private static UserAccountView WithSubject(long id, UserStatus status, string? subject) =>
         new(id, "u" + id, null, false, status, null, null, subject);
 
-    [Theory]
-    [InlineData(UserStatus.Active)]
-    [InlineData(UserStatus.Disabled)]
-    public void View_as_is_offered_for_other_active_and_disabled_users(UserStatus status)
+    [Fact]
+    public void A_row_offers_only_the_actions_its_status_and_owner_allow()
+    {
+        View_as_is_offered_for_other_active_and_disabled_users(UserStatus.Active);
+        View_as_is_offered_for_other_active_and_disabled_users(UserStatus.Disabled);
+        View_as_is_not_offered_for_self_deleted_or_no_keycloak();
+        ActiveUser_OffersDisableDeleteAndTheCommonActions();
+        DisabledUser_OffersEnableAndDelete_NotDisable();
+        DeletedUser_OffersOnlyRestore();
+        OwnRow_HidesDisableDeleteAndRemoveAdmin();
+        RetryAfterBlocked_KeepsThatActionAvailable();
+        RetryAfterBlocked_DoesNotOverrideTheOwnRowGuard();
+        ToastText_UsesSuccessTextOnSuccess_AndMessageOtherwise();
+    }
+
+    private static void View_as_is_offered_for_other_active_and_disabled_users(UserStatus status)
     {
         UsersTabModel.ActionsFor(WithSubject(Other, status, "kc-2"), Me).Should().Contain(UserRowAction.ViewAs);
     }
 
-    [Fact]
-    public void View_as_is_not_offered_for_self_deleted_or_no_keycloak()
+    private static void View_as_is_not_offered_for_self_deleted_or_no_keycloak()
     {
         UsersTabModel.ActionsFor(WithSubject(Me, UserStatus.Active, "kc-1"), Me).Should().NotContain(UserRowAction.ViewAs);
         UsersTabModel.ActionsFor(WithSubject(Other, UserStatus.Deleted, "kc-2"), Me).Should().NotContain(UserRowAction.ViewAs);
         UsersTabModel.ActionsFor(WithSubject(Other, UserStatus.Active, null), Me).Should().NotContain(UserRowAction.ViewAs);
     }
 
-    [Fact]
-    public void ActiveUser_OffersDisableDeleteAndTheCommonActions()
+    private static void ActiveUser_OffersDisableDeleteAndTheCommonActions()
     {
         UsersTabModel.ActionsFor(User(Other, UserStatus.Active), Me).Should().Equal(
             UserRowAction.Disable, UserRowAction.Delete, UserRowAction.SendReset,
             UserRowAction.SetPassword, UserRowAction.MakeAdmin);
     }
 
-    [Fact]
-    public void DisabledUser_OffersEnableAndDelete_NotDisable()
+    private static void DisabledUser_OffersEnableAndDelete_NotDisable()
     {
         var actions = UsersTabModel.ActionsFor(User(Other, UserStatus.Disabled, admin: true), Me);
 
@@ -53,14 +62,12 @@ public sealed class UsersTabModelTests
         actions.Should().NotContain([UserRowAction.Disable, UserRowAction.MakeAdmin]);
     }
 
-    [Fact]
-    public void DeletedUser_OffersOnlyRestore()
+    private static void DeletedUser_OffersOnlyRestore()
     {
         UsersTabModel.ActionsFor(User(Other, UserStatus.Deleted), Me).Should().Equal(UserRowAction.Restore);
     }
 
-    [Fact]
-    public void OwnRow_HidesDisableDeleteAndRemoveAdmin()
+    private static void OwnRow_HidesDisableDeleteAndRemoveAdmin()
     {
         var actions = UsersTabModel.ActionsFor(User(Me, UserStatus.Active, admin: true), Me);
 
@@ -68,8 +75,7 @@ public sealed class UsersTabModelTests
         actions.Should().Contain([UserRowAction.SendReset, UserRowAction.SetPassword]);
     }
 
-    [Fact]
-    public void RetryAfterBlocked_KeepsThatActionAvailable()
+    private static void RetryAfterBlocked_KeepsThatActionAvailable()
     {
         var actions = UsersTabModel.ActionsFor(User(Other, UserStatus.Disabled), Me, UserRowAction.Disable);
 
@@ -77,8 +83,7 @@ public sealed class UsersTabModelTests
         actions.Count(a => a == UserRowAction.Disable).Should().Be(1);
     }
 
-    [Fact]
-    public void RetryAfterBlocked_DoesNotOverrideTheOwnRowGuard()
+    private static void RetryAfterBlocked_DoesNotOverrideTheOwnRowGuard()
     {
         UsersTabModel.ActionsFor(User(Me, UserStatus.Disabled), Me, UserRowAction.Disable)
             .Should().NotContain(UserRowAction.Disable);
@@ -101,8 +106,7 @@ public sealed class UsersTabModelTests
             UsersTabModel.ToastKindFor(outcome).Should().Be(expected, "{0}", outcome);
     }
 
-    [Fact]
-    public void ToastText_UsesSuccessTextOnSuccess_AndMessageOtherwise()
+    private static void ToastText_UsesSuccessTextOnSuccess_AndMessageOtherwise()
     {
         UsersTabModel.ToastText(UserAdminResult.Ok(), "Done.").Should().Be("Done.");
         UsersTabModel.ToastText(UserAdminResult.Refused("No."), "Done.").Should().Be("No.");

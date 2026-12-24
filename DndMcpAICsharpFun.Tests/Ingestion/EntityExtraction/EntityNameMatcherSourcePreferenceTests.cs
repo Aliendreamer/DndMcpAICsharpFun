@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
@@ -18,41 +19,19 @@ public sealed class EntityNameMatcherSourcePreferenceTests
         new(new EntityNameIndex(TestPaths.RepoFile("5etools")));
 
     [Fact]
-    public void Prefers_the_books_own_source_over_another_books_entry()
+    public void Prefers_the_books_own_entry_and_falls_back_to_the_global_one()
     {
+        using var _ = new AssertionScope();
         // Global Match returns the bestiary Orc because bestiary-* loads before races.json.
         Matcher.Match("Orc")!.Value.Type.Should().Be(EntityType.Monster,
             "baseline: the global first-wins lookup is what mis-typed EGW's Orc page");
-
         Matcher.MatchPreferSource("Orc", "EGW")!.Value.Type.Should().Be(EntityType.Race,
             "EGW's own Orc entry is a Race, and that is what the book's page is about");
-    }
+        Matcher.MatchPreferSource("Pallid", "EGW")!.Value.Should().Be(("Pallid", EntityType.Subrace));
 
-    [Fact]
-    public void Prefers_the_books_own_subrace_entry()
-    {
-        Matcher.MatchPreferSource("Pallid", "EGW")!.Value
-            .Should().Be(("Pallid", EntityType.Subrace));
-    }
-
-    [Fact]
-    public void Falls_back_to_global_when_the_book_has_no_matching_entry()
-    {
-        // "Aboleth" is not an EGW entity; the global bestiary entry must still be returned so a
-        // reprint is recovered rather than dropped.
-        Matcher.MatchPreferSource("Aboleth", "EGW")!.Value
-            .Should().Be(("Aboleth", EntityType.Monster));
-    }
-
-    [Fact]
-    public void Returns_null_when_nothing_matches_at_the_confidence_bar()
-    {
+        // "Aboleth" is not an EGW entity: a reprint is recovered rather than dropped.
+        Matcher.MatchPreferSource("Aboleth", "EGW")!.Value.Should().Be(("Aboleth", EntityType.Monster));
         Matcher.MatchPreferSource("Zzyzxqqq Nonexistent Heading", "EGW").Should().BeNull();
-    }
-
-    [Fact]
-    public void A_null_or_unknown_source_key_behaves_as_a_global_lookup()
-    {
         Matcher.MatchPreferSource("Aboleth", null)!.Value.Type.Should().Be(EntityType.Monster);
         Matcher.MatchPreferSource("Aboleth", "NOT_A_SOURCE")!.Value.Type.Should().Be(EntityType.Monster);
     }

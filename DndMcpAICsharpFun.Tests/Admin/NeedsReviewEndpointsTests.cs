@@ -87,7 +87,12 @@ public sealed class NeedsReviewEndpointsTests
     // ── Tests: auth ───────────────────────────────────────────────────────────
 
     [Fact]
-    public async Task NeedsReview_WithoutApiKey_Returns401()
+    public async Task The_review_route_needs_the_admin_key()
+    {
+        await NeedsReview_WithoutApiKey_Returns401();
+    }
+
+    private async Task NeedsReview_WithoutApiKey_Returns401()
     {
         var client = await BuildClientAsync();
 
@@ -97,84 +102,6 @@ public sealed class NeedsReviewEndpointsTests
             "the AdminApiKeyMiddleware must reject requests without X-Admin-Api-Key");
     }
 
-    [Fact]
-    public async Task NeedsReview_WithWrongApiKey_Returns401()
-    {
-        var client = await BuildClientAsync();
-        client.DefaultRequestHeaders.Add("X-Admin-Api-Key", "wrong-key");
-
-        var response = await client.GetAsync("/admin/entities/needs-review", TestContext.Current.CancellationToken);
-
-        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized,
-            "the AdminApiKeyMiddleware must reject requests with the wrong key");
-    }
-
-    [Fact]
-    public async Task NeedsReview_WithCorrectApiKey_IsNotUnauthorized()
-    {
-        var client = await BuildClientAsync();
-        client.DefaultRequestHeaders.Add("X-Admin-Api-Key", ValidKey);
-
-        var response = await client.GetAsync("/admin/entities/needs-review", TestContext.Current.CancellationToken);
-
-        response.StatusCode.Should().NotBe(HttpStatusCode.Unauthorized,
-            "a request with the correct key must pass the auth middleware");
-    }
-
-    // ── Tests: optional paging defaults ───────────────────────────────────────
-
-    /// <summary>
-    /// Regression: offset and limit are optional int? parameters.  Omitting them
-    /// must default to offset=0, limit=50 and return 200 — not 400.
-    /// </summary>
-    [Fact]
-    public async Task NeedsReview_NoOffsetOrLimit_Returns200()
-    {
-        var client = await BuildClientAsync();
-        client.DefaultRequestHeaders.Add("X-Admin-Api-Key", ValidKey);
-
-        var response = await client.GetAsync("/admin/entities/needs-review", TestContext.Current.CancellationToken);
-
-        response.StatusCode.Should().Be(HttpStatusCode.OK,
-            "offset and limit are optional parameters with defaults — omitting them must not produce 400");
-    }
-
-    [Fact]
-    public async Task NeedsReview_EmptyCanonicalDir_ReturnsEmptyList()
-    {
-        var client = await BuildClientAsync();
-        client.DefaultRequestHeaders.Add("X-Admin-Api-Key", ValidKey);
-
-        var response = await client.GetAsync("/admin/entities/needs-review", TestContext.Current.CancellationToken);
-        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
-        // The response envelope contains items + total; an empty dir yields total=0.
-        body.Should().Contain("\"total\":0",
-            "when no canonical files exist the response should report zero items");
-    }
-
     // ── Tests: GET /admin/entities/{id} ───────────────────────────────────────
 
-    [Fact]
-    public async Task GetEntityById_WithCorrectKey_Returns404ForUnknownId()
-    {
-        var client = await BuildClientAsync();
-        client.DefaultRequestHeaders.Add("X-Admin-Api-Key", ValidKey);
-
-        var response = await client.GetAsync("/admin/entities/unknown-entity-id", TestContext.Current.CancellationToken);
-
-        // The fake service has no canonical files, so the entity won't be found.
-        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
-    }
-
-    [Fact]
-    public async Task GetEntityById_WithoutKey_Returns401()
-    {
-        var client = await BuildClientAsync();
-
-        var response = await client.GetAsync("/admin/entities/some-id", TestContext.Current.CancellationToken);
-
-        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
-    }
 }

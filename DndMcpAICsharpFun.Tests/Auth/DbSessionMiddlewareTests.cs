@@ -17,23 +17,22 @@ namespace DndMcpAICsharpFun.Tests.Auth;
 public sealed class DbSessionMiddlewareTests
 {
     [Fact]
-    public async Task Personal_mcp_key_runs_as_its_user() =>
-        (await SeenAsync(new McpCallerInfo(McpCallerKind.User, 9), principal: null))!.UserId.Should().Be(9);
+    public async Task A_request_runs_as_its_caller_and_a_view_read_only_as_the_target()
+    {
+        using var _ = new AwesomeAssertions.Execution.AssertionScope();
 
-    [Fact]
-    public async Task Shared_mcp_key_gets_no_scope() =>
-        (await SeenAsync(new McpCallerInfo(McpCallerKind.Service, null), principal: null)).Should().BeNull();
+        (await SeenAsync(new McpCallerInfo(McpCallerKind.User, 9), principal: null))!.UserId.Should().Be(9, "personal MCP key");
 
-    [Fact]
-    public async Task Cookie_user_runs_as_itself() =>
+        (await SeenAsync(new McpCallerInfo(McpCallerKind.Service, null), principal: null))
+            .Should().BeNull("the shared MCP key gets no scope");
+
         (await SeenAsync(null, new ClaimsPrincipal(new ClaimsIdentity(
-            [new Claim(ClaimTypes.NameIdentifier, "3")], "cookie"))))!.UserId.Should().Be(3);
+            [new Claim(ClaimTypes.NameIdentifier, "3")], "cookie"))))!.UserId.Should().Be(3, "cookie user");
 
-    [Fact]
-    public async Task Middleware_runs_a_view_read_only_as_the_target() =>
         (await SeenAsync(null, ViewingPrincipal.Create(
             new User(3, "bob") { KeycloakSubject = "s" }, 1, 7, DateTimeOffset.UtcNow.AddMinutes(30))))
-            .Should().Be(new DbSessionState(3, false, DbSessionMode.User, ReadOnly: true));
+            .Should().Be(new DbSessionState(3, false, DbSessionMode.User, ReadOnly: true), "view");
+    }
 
     [Fact]
     public void From_treats_a_partial_view_as_read_only()

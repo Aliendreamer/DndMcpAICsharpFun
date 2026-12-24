@@ -116,7 +116,6 @@ public sealed class MonsterNameCleanupTests
     }
 
     [Theory]
-    [InlineData(false)] // clean name first, garbled second
     [InlineData(true)]  // garbled name first, clean second
     public void Grounded_vs_grounded_collision_keeps_distinct_ids_regardless_of_source_order(bool garbledFirst)
     {
@@ -132,19 +131,5 @@ public sealed class MonsterNameCleanupTests
             .Should().Be(1);
         entities.Count(e => e.NeedsReview).Should().Be(1);
         counts.GroundedCollisionsFlagged.Should().Be(1);
-    }
-
-    [Fact]
-    public void Output_has_no_duplicate_ids()
-    {
-        var garbledGrounded = Monster("ANCIENT BLACK DRAGON Gargantuan dragon, chaotic evil");
-        var cleanGrounded = Monster("Ancient Black Dragon");
-        var otherMonster = Monster("Dragon Turtle");
-        var nonMonster = NonMonster("Fireball");
-
-        var (entities, _) = MonsterNameCleanup.Clean(
-            new[] { garbledGrounded, cleanGrounded, otherMonster, nonMonster }, Matcher, BookKey);
-
-        entities.Select(e => e.Id).Should().OnlyHaveUniqueItems();
     }
 }

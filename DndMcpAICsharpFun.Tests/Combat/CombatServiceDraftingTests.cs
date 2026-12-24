@@ -57,22 +57,13 @@ public sealed class CombatServiceDraftingTests(PostgresFixture pg) : IAsyncLifet
         aria.Ac.Should().Be(15);
         aria.InitiativeRoll.Should().BeNull();
         aria.InitiativeModifier.Should().Be(3);
-    }
 
-    [Fact]
-    public async Task A_hero_with_more_hit_points_than_its_sheet_allows_is_drafted_with_the_maximum()
-    {
-        var userId = await _users.CreateAsync("dm", TestContext.Current.CancellationToken);
-        using var _ = pg.Session.RunAsUser(userId);
-        var campaignId = await _campaigns.CreateAsync(userId, "Camp", "");
-        var heroId = await _heroes.CreateAsync(campaignId, "Aria");
-        await _heroes.SaveSnapshotAsync(userId, heroId, 1, "S1", new CharacterSheet { MaxHitPoints = 12 });
-        await pg.SetHeroHpAsync(heroId, 30);
-        var combatId = (await _combats.StartAsync(userId, campaignId, "Fight", DndVersion.Edition2014))!.Value;
-
+        // A hero with more hit points than its sheet allows is drafted with the maximum.
+        var borin = await _heroes.CreateAsync(campaignId, "Borin");
+        await _heroes.SaveSnapshotAsync(userId, borin, 1, "S1", new CharacterSheet { MaxHitPoints = 12 });
+        await pg.SetHeroHpAsync(borin, 30);
         await NewService().DraftPartyAsync(combatId, campaignId, userId);
-
-        (await _combats.GetCombatantsAsync(combatId, campaignId, userId)).Single().CurrentHp.Should().Be(12);
+        (await _combats.GetCombatantsAsync(combatId, campaignId, userId)).Single(c => c.HeroId == borin).CurrentHp.Should().Be(12);
     }
 
     // The fighters of a fight started from an encounter of these monsters.
@@ -91,33 +82,34 @@ public sealed class CombatServiceDraftingTests(PostgresFixture pg) : IAsyncLifet
     }
 
     [Fact]
-    public async Task A_started_monster_adds_its_initiative_modifier()
+    public async Task Started_monsters_are_numbered_have_their_ac_and_modifier_and_average_hit_points()
     {
-        var ogre = (await StartWithAsync(false, new EncounterMonster("mm.monster.ogre", "Ogre", 1, 2, 450, 3))).Single();
+        var all = await StartWithAsync(false,
+            new EncounterMonster("mm.monster.ogre", "Ogre", 1, 2, 450, 3),
+            new EncounterMonster("g", "Goblin", 2, 0.25, 50, Ac: 15), new EncounterMonster("g2", "Goblin", 1, 0.25, 50, Ac: 15),
+            new EncounterMonster("k", "Kobold", 1, 0.25, 50, 0, 7, "2d6"));
 
+        var ogre = all.Single(c => c.Name == "Ogre");
         ogre.InitiativeModifier.Should().Be(3);
         ogre.InitiativeRoll.Should().Be(4);
-    }
-
-    [Theory]
-    [InlineData(false, "2d6", 7)] // not rolled: the average
-    [InlineData(true, "2d6", 2)] // MinRandomSource → each d6 = 1
-    [InlineData(true, null, 7)] // no formula: the average
-    public async Task A_started_monsters_hit_points_are_rolled_only_when_asked_and_possible(bool roll, string? formula, int hp)
-    {
-        var goblin = (await StartWithAsync(roll, new EncounterMonster("mm.monster.goblin", "Goblin", 1, 0.25, 50, 0, 7, formula))).Single();
-
-        (goblin.MaxHp, goblin.CurrentHp).Should().Be((hp, hp));
+        var goblins = all.Where(c => c.Name.StartsWith("Goblin")).ToList();
+        goblins.Select(c => c.Name).Should().BeEquivalentTo("Goblin 1", "Goblin 2", "Goblin 3");
+        goblins.Should().OnlyContain(c => c.Ac == 15);
+        var kobold = all.Single(c => c.Name == "Kobold");
+        (kobold.MaxHp, kobold.CurrentHp).Should().Be((7, 7), "not rolled: the average");
     }
 
     [Fact]
-    public async Task Started_copies_of_a_monster_are_numbered_and_have_their_ac()
+    public async Task A_started_monsters_hit_points_are_rolled_when_asked_and_possible()
     {
-        var all = await StartWithAsync(false,
-            new EncounterMonster("g", "Goblin", 2, 0.25, 50, Ac: 15), new EncounterMonster("g2", "Goblin", 1, 0.25, 50, Ac: 15));
+        var all = await StartWithAsync(true,
+            new EncounterMonster("mm.monster.goblin", "Goblin", 1, 0.25, 50, 0, 7, "2d6"),
+            new EncounterMonster("mm.monster.kobold", "Kobold", 1, 0.25, 50, 0, 7, null));
 
-        all.Select(c => c.Name).Should().BeEquivalentTo("Goblin 1", "Goblin 2", "Goblin 3");
-        all.Should().OnlyContain(c => c.Ac == 15);
+        var rolled = all.Single(c => c.Name == "Goblin"); // MinRandomSource → each d6 = 1
+        (rolled.MaxHp, rolled.CurrentHp).Should().Be((2, 2));
+        var average = all.Single(c => c.Name == "Kobold"); // no formula: the average
+        (average.MaxHp, average.CurrentHp).Should().Be((7, 7));
     }
 
     [Fact]

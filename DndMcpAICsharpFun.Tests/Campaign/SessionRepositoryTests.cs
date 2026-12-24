@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
@@ -117,28 +118,30 @@ public sealed class SessionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         Announced.Should().Equal(CampaignPart.Sessions);
     }
 
-    [Theory]
-    [InlineData(PlayerId)]
-    [InlineData(ViewerId)]
-    [InlineData(StrangerId)]
-    [InlineData(AdminId)]
-    public async Task Others_may_not_run_end_or_change_a_session(long user)
+    [Fact]
+    public async Task Others_may_not_run_end_or_change_a_session()
     {
         var c = await _w.CampaignAsync();
-        (await TryRunAsync(c, user)).Should().BeNull();
+        long[] others = [PlayerId, ViewerId, StrangerId, AdminId];
+        foreach (var user in others)
+            (await TryRunAsync(c, user)).Should().BeNull($"user {user} is no DM");
         var open = await _w.RunAsync(c);
         var history = await _w.HistoryAsync(c);
         var encounter = await _w.EncounterAsync(c);
         _w.Live.Campaigns.Clear();
 
-        (await TryRunAsync(c, user)).Should().BeNull("an open session is not theirs to continue either");
-        (await PastAsync(c, "x", _w.Now, user)).Should().BeNull();
-        (await DmAsync(s => s.EndAsync(c, open.Id, Ct), user)).Should().BeFalse();
-        (await DmAsync(s => s.RenameAsync(c, open.Id, "x", Ct), user)).Should().BeFalse();
-        (await DmAsync(s => s.DeleteAsync(c, open.Id, Ct), user)).Should().BeFalse();
-        (await DmAsync(s => s.LinkHistoryAsync(c, history, null, Ct), user)).Should().BeFalse();
-        (await DmAsync(s => s.LinkEncounterAsync(c, encounter, open.Id, Ct), user)).Should().BeFalse();
-        (await DmAsync(s => s.UnlinkEncounterAsync(c, encounter, open.Id, Ct), user)).Should().BeFalse();
+        foreach (var user in others)
+        {
+            var row = $"user {user} is no DM";
+            (await TryRunAsync(c, user)).Should().BeNull("an open session is not theirs to continue either");
+            (await PastAsync(c, "x", _w.Now, user)).Should().BeNull(row);
+            (await DmAsync(s => s.EndAsync(c, open.Id, Ct), user)).Should().BeFalse(row);
+            (await DmAsync(s => s.RenameAsync(c, open.Id, "x", Ct), user)).Should().BeFalse(row);
+            (await DmAsync(s => s.DeleteAsync(c, open.Id, Ct), user)).Should().BeFalse(row);
+            (await DmAsync(s => s.LinkHistoryAsync(c, history, null, Ct), user)).Should().BeFalse(row);
+            (await DmAsync(s => s.LinkEncounterAsync(c, encounter, open.Id, Ct), user)).Should().BeFalse(row);
+            (await DmAsync(s => s.UnlinkEncounterAsync(c, encounter, open.Id, Ct), user)).Should().BeFalse(row);
+        }
 
         _w.Live.Campaigns.Should().BeEmpty();
         (await PageAsync(c)).Sessions.Should().ContainSingle().Which.Should().Be(open);
@@ -185,67 +188,36 @@ public sealed class SessionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
 
     // ---- the forgotten session ----
 
-    [Fact]
-    public async Task An_empty_session_quiet_for_12_hours_ends_at_its_start()
-    {
-        var c = await _w.CampaignAsync();
-        var first = await _w.RunAsync(c);
-        _w.Clock.Advance(TimeSpan.FromHours(12));
-
-        var second = await _w.RunAsync(c);
-
-        second.Id.Should().NotBe(first.Id);
-        (await PageAsync(c)).Sessions[1].EndedAt.Should().Be(first.StartedAt);
-    }
-
-    [Fact]
-    public async Task A_quiet_session_ends_at_its_last_entry()
-    {
-        var c = await _w.CampaignAsync();
-        var first = await _w.RunAsync(c);
-        _w.Clock.Advance(TimeSpan.FromHours(1));
-        await _w.RollAsync(c);
-        var last = _w.Now;
-        _w.Clock.Advance(TimeSpan.FromHours(12));
-
-        var second = await _w.RunAsync(c);
-
-        second.Number.Should().Be(2);
-        (await PageAsync(c)).Sessions[1].EndedAt.Should().Be(last);
-    }
-
     public enum Sign { Roll, History, OthersNote, FightBegan, FightEnded, Encounter }
 
-    [Theory]
-    [InlineData(Sign.Roll)]
-    [InlineData(Sign.History)]
-    [InlineData(Sign.OthersNote)]
-    [InlineData(Sign.FightBegan)]
-    [InlineData(Sign.FightEnded)]
-    [InlineData(Sign.Encounter)]
-    public async Task Anything_that_happened_in_the_last_12_hours_keeps_the_session(Sign sign)
+    [Fact]
+    public async Task Anything_that_happened_in_the_last_12_hours_keeps_the_session()
     {
-        var c = await _w.CampaignAsync();
-        var before = _w.Now.AddDays(-3);
-        var first = await _w.RunAsync(c);
-        _w.Clock.Advance(TimeSpan.FromHours(10));
-        switch (sign)
+        using var _ = new AssertionScope();
+        foreach (var sign in Enum.GetValues<Sign>())
         {
-            case Sign.Roll: await _w.RollAsync(c); break;
-            case Sign.History: await _w.HistoryAsync(c); break;
-            // The Owner cannot read it; it counts all the same.
-            case Sign.OthersNote: await _w.NoteAsync(c); break;
-            case Sign.FightBegan: await _w.FightAsync(c, _w.Now); break;
-            case Sign.FightEnded: await _w.FightAsync(c, before, _w.Now); break;
-            default:
-                var encounter = await _w.EncounterAsync(c);
-                (await DmAsync(s => s.LinkEncounterAsync(c, encounter, first.Id, Ct))).Should().BeTrue();
-                break;
+            var c = await _w.CampaignAsync();
+            var before = _w.Now.AddDays(-3);
+            var first = await _w.RunAsync(c);
+            _w.Clock.Advance(TimeSpan.FromHours(10));
+
+            switch (sign)
+            {
+                case Sign.Roll: await _w.RollAsync(c); break;
+                case Sign.History: await _w.HistoryAsync(c); break;
+                // The Owner cannot read it; it counts all the same.
+                case Sign.OthersNote: await _w.NoteAsync(c); break;
+                case Sign.FightBegan: await _w.FightAsync(c, _w.Now); break;
+                case Sign.FightEnded: await _w.FightAsync(c, before, _w.Now); break;
+                default:
+                    var encounter = await _w.EncounterAsync(c);
+                    (await DmAsync(s => s.LinkEncounterAsync(c, encounter, first.Id, Ct))).Should().BeTrue();
+                    break;
+            }
+
+            _w.Clock.Advance(TimeSpan.FromHours(11));
+            (await _w.RunAsync(c)).Id.Should().Be(first.Id, $"the session had a {sign}");
         }
-
-        _w.Clock.Advance(TimeSpan.FromHours(11));
-
-        (await _w.RunAsync(c)).Id.Should().Be(first.Id);
     }
 
     [Fact]
@@ -261,23 +233,26 @@ public sealed class SessionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     /// <summary>The trigger's own 12 hours, held against <see cref="SessionRepository.QuietTime"/> to the second.</summary>
-    [Theory]
-    [InlineData(-1, true)]
-    [InlineData(0, false)]
-    public async Task A_row_is_linked_only_while_the_open_session_is_not_quiet(int secondsFromQuietTime, bool linked)
+    [Fact]
+    public async Task A_row_is_linked_only_while_the_open_session_is_not_quiet()
     {
-        var c = await _w.CampaignAsync();
-        var open = await _w.RunAsync(c);
-        _w.Clock.Advance(SessionRepository.QuietTime + TimeSpan.FromSeconds(secondsFromQuietTime));
+        using var _ = new AssertionScope();
+        foreach (var (secondsFromQuietTime, linked) in new[] { (-1, true), (0, false) })
+        {
+            var row = $"at {secondsFromQuietTime} s from the quiet time";
+            var c = await _w.CampaignAsync();
+            var open = await _w.RunAsync(c);
+            _w.Clock.Advance(SessionRepository.QuietTime + TimeSpan.FromSeconds(secondsFromQuietTime));
 
-        var roll = await _w.RollAsync(c);
-        var history = await _w.HistoryAsync(c);
-        var note = await _w.NoteAsync(c);
+            var roll = await _w.RollAsync(c);
+            var history = await _w.HistoryAsync(c);
+            var note = await _w.NoteAsync(c);
 
-        var expected = linked ? open.Id : (long?)null;
-        (await SessionOfLogAsync(roll)).Should().Be(expected);
-        (await SessionOfHistoryAsync(history)).Should().Be(expected);
-        (await SessionOfNoteAsync(note)).Should().Be(expected);
+            var expected = linked ? open.Id : (long?)null;
+            (await SessionOfLogAsync(roll)).Should().Be(expected, $"that is the roll's session {row}");
+            (await SessionOfHistoryAsync(history)).Should().Be(expected, $"that is the entry's session {row}");
+            (await SessionOfNoteAsync(note)).Should().Be(expected, $"that is the note's session {row}");
+        }
     }
 
     /// <summary>A fight begun on the table, and a row put into the session by hand, come after the quiet too.</summary>
@@ -319,6 +294,19 @@ public sealed class SessionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         });
 
         (await ask.Should().ThrowAsync<PostgresException>()).Which.SqlState.Should().Be("42501");
+
+        // The one it may ask answers the DMs only.
+        foreach (var user in new[] { PlayerId, StrangerId })
+        {
+            var asOther = await _w.AsAsync(user, async () =>
+            {
+                await using var db = new TestDb(pg).CreateDbContext();
+                return await db.Database
+                    .SqlQuery<DateTime?>($"SELECT app_session_last_activity({c}, {open.Id}) AS \"Value\"").SingleAsync(Ct);
+            });
+
+            asOther.Should().BeNull($"user {user} is no DM");
+        }
     }
 
     // ---- picking a session with the text ----
@@ -611,23 +599,5 @@ public sealed class SessionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         await using var owner = pg.NewContext();
         (await owner.CampaignSessions.CountAsync(Ct)).Should().Be(0);
         (await owner.CampaignSessionEncounters.CountAsync(Ct)).Should().Be(0);
-    }
-
-    [Theory]
-    [InlineData(PlayerId)]
-    [InlineData(StrangerId)]
-    public async Task The_time_of_the_last_activity_is_told_to_the_dms_only(long user)
-    {
-        var c = await _w.CampaignAsync();
-        var open = await _w.RunAsync(c);
-
-        var asOther = await _w.AsAsync(user, async () =>
-        {
-            await using var db = new TestDb(pg).CreateDbContext();
-            return await db.Database
-                .SqlQuery<DateTime?>($"SELECT app_session_last_activity({c}, {open.Id}) AS \"Value\"").SingleAsync(Ct);
-        });
-
-        asOther.Should().BeNull();
     }
 }

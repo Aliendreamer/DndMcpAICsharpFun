@@ -66,15 +66,6 @@ public sealed class EncounterEnvironmentTests
     }
 
     [Fact]
-    public async Task Without_variety_an_asked_environment_still_filters()
-    {
-        var result = await Build(Generator(Mixed), environment: "desert", variety: false);
-
-        result.Environment.Should().Be("desert");
-        result.Assessment.Monsters.Should().OnlyContain(m => m.Environments!.Contains("desert"));
-    }
-
-    [Fact]
     public async Task An_asked_environment_is_passed_to_the_source_so_candidates_past_the_cut_are_found()
     {
         IReadOnlyList<MonsterRef> pool = [.. Filler(80), M("Polar1", "arctic"), M("Polar2", "arctic")];
@@ -184,22 +175,6 @@ public sealed class EncounterEnvironmentTests
         result.FullyMatched.Should().BeFalse();
         result.Environment.Should().Be("swamp");
         result.Note.Should().Be("No monsters live in the swamp environment at this level.");
-    }
-
-    [Fact]
-    public async Task Asked_environment_and_theme_both_apply_and_the_note_names_both()
-    {
-        var result = await Build(Generator([]), environment: "swamp", theme: " ghoul ");
-
-        result.Note.Should().Be("No monsters match \"ghoul\" in the swamp environment at this level.");
-    }
-
-    [Fact]
-    public async Task Monsters_without_environment_data_are_ignored_when_one_is_asked_for()
-    {
-        var result = await Build(Generator([M("Drifter"), M("Wolf", "forest")]), environment: "forest");
-
-        result.Assessment.Monsters.Should().OnlyContain(m => m.Name == "Wolf");
     }
 
     [Fact]

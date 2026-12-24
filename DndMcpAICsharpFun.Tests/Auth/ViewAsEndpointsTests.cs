@@ -116,8 +116,40 @@ public sealed class ViewAsEndpointsTests(PostgresFixture pg) : IAsyncLifetime
         return await ViewAsEndpoints.StartAsync(target, ctx, new FakeAntiforgery(validToken), _users, _views, _clock, NullLogger<ViewAsEndpoints>.Instance);
     }
 
+    private async Task EachOnItsOwnAsync(params Func<Task>[] parts)
+    {
+        foreach (var part in parts)
+        {
+            await InitializeAsync();
+            await part();
+        }
+    }
+
     [Fact]
-    public async Task Start_signs_in_a_viewing_principal_and_records_it()
+    public Task Start_signs_in_and_records_a_view_of_a_user_who_may_be_viewed() => EachOnItsOwnAsync(
+        Start_signs_in_a_viewing_principal_and_records_it,
+        Start_allows_a_disabled_user);
+
+    [Fact]
+    public Task A_refused_or_failed_start_leaves_no_open_view() => EachOnItsOwnAsync(
+        () => Start_refuses_self_deleted_missing_keycloak_and_unknown(AdminId),
+        () => Start_refuses_self_deleted_missing_keycloak_and_unknown(DeletedId),
+        () => Start_refuses_self_deleted_missing_keycloak_and_unknown(NoKeycloakId),
+        () => Start_refuses_self_deleted_missing_keycloak_and_unknown(999L),
+        Start_refuses_when_already_viewing,
+        Start_without_a_valid_antiforgery_token_does_nothing,
+        Start_ends_the_record_when_signing_in_fails);
+
+    [Fact]
+    public Task Exit_and_logout_end_only_the_callers_own_view() => EachOnItsOwnAsync(
+        Exit_ends_the_record_and_signs_out_the_cookie_only,
+        Logout_during_a_view_ends_the_record,
+        Logout_without_a_view_changes_nothing,
+        Exit_without_a_valid_antiforgery_token_does_nothing,
+        Exit_without_a_view_just_redirects,
+        Exit_by_get_changes_nothing_and_goes_to_the_users_page);
+
+    private async Task Start_signs_in_a_viewing_principal_and_records_it()
     {
         var (ctx, auth) = Context(Admin());
 
@@ -136,8 +168,7 @@ public sealed class ViewAsEndpointsTests(PostgresFixture pg) : IAsyncLifetime
         (await _views.RecentAsync(20, Ct)).Should().ContainSingle().Which.Id.Should().Be(view.ViewId);
     }
 
-    [Fact]
-    public async Task Start_allows_a_disabled_user()
+    private async Task Start_allows_a_disabled_user()
     {
         var (ctx, auth) = Context(Admin());
         var (status, location) = await RunAsync(await StartAs(DisabledId, ctx), ctx);
@@ -146,12 +177,7 @@ public sealed class ViewAsEndpointsTests(PostgresFixture pg) : IAsyncLifetime
         auth.SignIns.Should().ContainSingle();
     }
 
-    [Theory]
-    [InlineData(AdminId)]
-    [InlineData(DeletedId)]
-    [InlineData(NoKeycloakId)]
-    [InlineData(999L)]
-    public async Task Start_refuses_self_deleted_missing_keycloak_and_unknown(long target)
+    private async Task Start_refuses_self_deleted_missing_keycloak_and_unknown(long target)
     {
         var (ctx, auth) = Context(Admin());
         var (status, location) = await RunAsync(await StartAs(target, ctx), ctx);
@@ -162,8 +188,7 @@ public sealed class ViewAsEndpointsTests(PostgresFixture pg) : IAsyncLifetime
         (await _views.RecentAsync(20, Ct)).Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task Start_refuses_when_already_viewing()
+    private async Task Start_refuses_when_already_viewing()
     {
         var viewing = ViewingPrincipal.Create(Row(PlayerId, "bob"), AdminId, 7, _clock.GetUtcNow().AddMinutes(5));
         var (ctx, auth) = Context(viewing);
@@ -173,8 +198,7 @@ public sealed class ViewAsEndpointsTests(PostgresFixture pg) : IAsyncLifetime
         auth.SignIns.Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task Exit_ends_the_record_and_signs_out_the_cookie_only()
+    private async Task Exit_ends_the_record_and_signs_out_the_cookie_only()
     {
         long viewId;
         using (pg.Session.RunAsUser(AdminId, isAdmin: true))
@@ -196,8 +220,7 @@ public sealed class ViewAsEndpointsTests(PostgresFixture pg) : IAsyncLifetime
         item.EndedAt.Should().NotBeNull();
     }
 
-    [Fact]
-    public async Task Logout_during_a_view_ends_the_record()
+    private async Task Logout_during_a_view_ends_the_record()
     {
         long viewId;
         using (pg.Session.RunAsUser(AdminId, isAdmin: true))
@@ -213,8 +236,7 @@ public sealed class ViewAsEndpointsTests(PostgresFixture pg) : IAsyncLifetime
         item.EndedAt.Should().NotBeNull();
     }
 
-    [Fact]
-    public async Task Logout_without_a_view_changes_nothing()
+    private async Task Logout_without_a_view_changes_nothing()
     {
         using (pg.Session.RunAsUser(AdminId, isAdmin: true))
             await _views.StartAsync(AdminId, PlayerId, Ct);
@@ -226,8 +248,7 @@ public sealed class ViewAsEndpointsTests(PostgresFixture pg) : IAsyncLifetime
         (await _views.RecentAsync(20, Ct)).Should().ContainSingle().Which.EndedAt.Should().BeNull();
     }
 
-    [Fact]
-    public async Task Start_without_a_valid_antiforgery_token_does_nothing()
+    private async Task Start_without_a_valid_antiforgery_token_does_nothing()
     {
         var (ctx, auth) = Context(Admin());
 
@@ -239,8 +260,7 @@ public sealed class ViewAsEndpointsTests(PostgresFixture pg) : IAsyncLifetime
         (await _views.RecentAsync(20, Ct)).Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task Exit_without_a_valid_antiforgery_token_does_nothing()
+    private async Task Exit_without_a_valid_antiforgery_token_does_nothing()
     {
         long viewId;
         using (pg.Session.RunAsUser(AdminId, isAdmin: true))
@@ -257,8 +277,7 @@ public sealed class ViewAsEndpointsTests(PostgresFixture pg) : IAsyncLifetime
         (await _views.RecentAsync(20, Ct)).Should().ContainSingle().Which.EndedAt.Should().BeNull();
     }
 
-    [Fact]
-    public async Task Start_ends_the_record_when_signing_in_fails()
+    private async Task Start_ends_the_record_when_signing_in_fails()
     {
         var (ctx, auth) = Context(Admin(), throwOnSignIn: true);
 
@@ -270,8 +289,7 @@ public sealed class ViewAsEndpointsTests(PostgresFixture pg) : IAsyncLifetime
         (await _views.RecentAsync(20, Ct)).Should().ContainSingle().Which.Reason.Should().Be(ViewEndReason.Ended);
     }
 
-    [Fact]
-    public async Task Exit_without_a_view_just_redirects()
+    private async Task Exit_without_a_view_just_redirects()
     {
         var (ctx, auth) = Context(Admin());
         var result = await ViewAsEndpoints.ExitAsync(ctx, new FakeAntiforgery(true), _views, NullLogger<ViewAsEndpoints>.Instance);
@@ -281,8 +299,7 @@ public sealed class ViewAsEndpointsTests(PostgresFixture pg) : IAsyncLifetime
         auth.SignOuts.Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task Exit_by_get_changes_nothing_and_goes_to_the_users_page()
+    private async Task Exit_by_get_changes_nothing_and_goes_to_the_users_page()
     {
         var (ctx, auth) = Context(Admin());
         var (status, location) = await RunAsync(ViewAsEndpoints.ExitAfterViewEnded(), ctx);
@@ -292,15 +309,6 @@ public sealed class ViewAsEndpointsTests(PostgresFixture pg) : IAsyncLifetime
         (await _views.RecentAsync(20, Ct)).Should().BeEmpty();
     }
 
-    [Fact]
-    public void CanView_refuses_self_deleted_and_no_keycloak()
-    {
-        ViewAsEndpoints.CanView(Row(PlayerId, "bob"), AdminId).Should().BeTrue();
-        ViewAsEndpoints.CanView(Row(DisabledId, "erin") with { Status = UserStatus.Disabled }, AdminId).Should().BeTrue();
-        ViewAsEndpoints.CanView(Row(AdminId, "alice"), AdminId).Should().BeFalse();
-        ViewAsEndpoints.CanView(Row(DeletedId, "c") with { Status = UserStatus.Deleted }, AdminId).Should().BeFalse();
-        ViewAsEndpoints.CanView(Row(NoKeycloakId, "d") with { KeycloakSubject = null }, AdminId).Should().BeFalse();
-    }
 }
 
 public sealed class ViewAsRoutesTests
@@ -324,26 +332,16 @@ public sealed class ViewAsRoutesTests
             && e.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods.Contains(method ?? HttpMethods.Post));
 
     [Fact]
-    public void Start_route_requires_the_admin_policy()
+    public void Both_routes_are_post_only_with_antiforgery_start_for_admins_exit_for_the_signed_in()
     {
         Find(ViewAsEndpoints.StartRoute).Metadata.GetOrderedMetadata<IAuthorizeData>()
             .Should().Contain(a => a.Policy == AuthPolicies.Admin);
-    }
-
-    [Fact]
-    public void Exit_route_requires_an_authenticated_user()
-    {
         Find(ViewAsEndpoints.ExitRoute).Metadata.GetOrderedMetadata<IAuthorizeData>().Should().NotBeEmpty();
+        foreach (var route in new[] { ViewAsEndpoints.StartRoute, ViewAsEndpoints.ExitRoute })
+        {
+            var endpoint = Find(route);
+            endpoint.Metadata.GetMetadata<IAntiforgeryMetadata>()!.RequiresValidation.Should().BeTrue(route);
+            endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods.Should().Equal(HttpMethods.Post);
+        }
     }
-
-    [Theory]
-    [InlineData(ViewAsEndpoints.StartRoute)]
-    [InlineData(ViewAsEndpoints.ExitRoute)]
-    public void Both_routes_require_antiforgery_and_are_post_only(string route)
-    {
-        var endpoint = Find(route);
-        endpoint.Metadata.GetMetadata<IAntiforgeryMetadata>()!.RequiresValidation.Should().BeTrue();
-        endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods.Should().Equal(HttpMethods.Post);
-    }
-
 }

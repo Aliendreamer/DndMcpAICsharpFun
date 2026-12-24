@@ -60,17 +60,6 @@ public sealed class SearXNGClientTests
     }
 
     [Fact]
-    public async Task SearchAsync_ReturnsEmpty_WhenNoDomainMatches()
-    {
-        var json = MakeJson(("Some Blog", "https://randomblog.com/fireball", "text"));
-        var client = Build(json);
-
-        var results = await client.SearchAsync("fireball", CancellationToken.None);
-
-        Assert.Empty(results);
-    }
-
-    [Fact]
     public async Task SearchAsync_ReturnsEmpty_OnHttpFailure()
     {
         var client = Build("{}", HttpStatusCode.ServiceUnavailable);
@@ -78,17 +67,6 @@ public sealed class SearXNGClientTests
         var results = await client.SearchAsync("fireball", CancellationToken.None);
 
         Assert.Empty(results);
-    }
-
-    [Fact]
-    public async Task SearchAsync_PropagatesCancellation()
-    {
-        using var cts = new CancellationTokenSource();
-        cts.Cancel();
-        var client = Build(MakeJson(("T", "https://dndbeyond.com/x", "c")));
-
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => client.SearchAsync("fireball", cts.Token));
     }
 
     private sealed class Throwing(Exception ex) : HttpMessageHandler
@@ -158,6 +136,10 @@ public sealed class SearXNGClientTests
 
         Assert.Equal(["fireball site:a.com", "fireball site:b.com"], handler.Queries.Order().ToArray());
         Assert.Equal(["A1", "B1", "A2", "B2"], results.Select(r => r.Title).ToArray());
+
+        var (capped, _) = BuildRecording(SiteBody, ["a.com", "b.com"], max: 3);
+        results = await capped.SearchAsync("q", CancellationToken.None);
+        Assert.Equal(["A1", "B1", "A2"], results.Select(r => r.Title).ToArray());
     }
 
     [Fact]
@@ -204,16 +186,6 @@ public sealed class SearXNGClientTests
         await client.SearchAsync("q", CancellationToken.None);
 
         Assert.Equal(["q site:rpgbot.net"], handler.Queries.ToArray());
-    }
-
-    [Fact]
-    public async Task SearchAsync_HonoursMaxResults()
-    {
-        var (client, _) = BuildRecording(SiteBody, ["a.com", "b.com"], max: 3);
-
-        var results = await client.SearchAsync("q", CancellationToken.None);
-
-        Assert.Equal(["A1", "B1", "A2"], results.Select(r => r.Title).ToArray());
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
@@ -13,67 +14,40 @@ public sealed class EntityNameIndexTests
     private static readonly EntityNameIndex Index = new(TestPaths.RepoFile("5etools"));
 
     [Fact]
-    public void Loads_fireball_as_spell() =>
-        Index.Entries[EntityNameIndex.Normalize("FIREBALL")]
-            .Should().Be(("Fireball", EntityType.Spell));
-
-
-    // ── Source on entries + subrace roster (extraction-roster-recovery-generalization) ───────
-
-    [Fact]
-    public void EntriesByName_carries_the_5etools_source()
+    public void Entries_hold_the_first_loaded_entry_of_each_name()
     {
-        Index.EntriesByName[EntityNameIndex.Normalize("FIREBALL")]
-            .Should().Contain(e => e.Type == EntityType.Spell && e.Source == "PHB");
-    }
+        using var _ = new AssertionScope();
+        foreach (var (name, expected, type) in new (string, string, EntityType)[]
+        {
+            ("FIREBALL", "Fireball", EntityType.Spell),
+            // A subclass[] entry of class-barbarian.json (SCAG), by full name and by shortName.
+            ("Path of the Battlerager", "Path of the Battlerager", EntityType.Subclass),
+            ("Battlerager", "Path of the Battlerager", EntityType.Subclass),
+            // Base classes are loaded before subclasses, so a collision resolves to Class.
+            ("Barbarian", "Barbarian", EntityType.Class),
+        })
+            Index.Entries[EntityNameIndex.Normalize(name)].Should().Be((expected, type), "{0}", name);
 
-    // "Orc" is the cross-source collision that mis-typed EGW's race pages as Monsters: both an EGW
-    // Race entry and a bestiary Monster entry must be retained, each with its own source.
-    [Fact]
-    public void EntriesByName_retains_both_sources_for_a_cross_type_collision()
-    {
-        var orc = Index.EntriesByName[EntityNameIndex.Normalize("Orc")];
-        orc.Should().Contain(e => e.Type == EntityType.Race && e.Source == "EGW");
-        orc.Should().Contain(e => e.Type == EntityType.Monster);
-    }
-
-    // races.json's subrace[] array was never loaded, so these were unmatchable by any caller.
-    [Theory]
-    [InlineData("Draconblood")]
-    [InlineData("Ravenite")]
-    [InlineData("Pallid")]
-    [InlineData("Lotusden")]
-    public void Loads_egw_subraces_as_subrace(string name)
-    {
-        Index.EntriesByName[EntityNameIndex.Normalize(name)]
-            .Should().Contain(e => e.Type == EntityType.Subrace && e.Source == "EGW");
-    }
-
-    [Fact]
-    public void Does_not_contain_spellcasting() =>
         Index.Entries.Should().NotContainKey(EntityNameIndex.Normalize("Spellcasting"));
+    }
 
-    // ── Subclass roster (extraction-authority-ladder Tier 1) ─────────────────────────
-
-    // "Path of the Battlerager" is a subclass[] entry in class-barbarian.json (source SCAG).
     [Fact]
-    public void Loads_path_of_the_battlerager_as_subclass() =>
-        Index.Entries[EntityNameIndex.Normalize("Path of the Battlerager")]
-            .Should().Be(("Path of the Battlerager", EntityType.Subclass));
-
-    // Bare shortName "Battlerager" (distinct from the full name) must also resolve, grounding
-    // to the subclass's canonical (full) name.
-    [Fact]
-    public void Loads_battlerager_shortname_as_subclass() =>
-        Index.Entries[EntityNameIndex.Normalize("Battlerager")]
-            .Should().Be(("Path of the Battlerager", EntityType.Subclass));
-
-    // "Mastermind" (class-rogue.json) is a subclass whose shortName equals its full name.
-
-    // Base classes are loaded before subclasses, so a name collision (none expected today, but
-    // this locks the ordering guarantee) resolves to Class.
-    [Fact]
-    public void Loads_barbarian_as_class_not_subclass() =>
-        Index.Entries[EntityNameIndex.Normalize("Barbarian")]
-            .Should().Be(("Barbarian", EntityType.Class));
+    public void EntriesByName_keeps_every_source_and_type_of_a_name()
+    {
+        using var _ = new AssertionScope();
+        // "Orc" is the collision that mis-typed EGW's race pages as Monsters; the EGW subraces
+        // (races.json subrace[]) were once never loaded.
+        foreach (var (name, type, source) in new (string, EntityType, string?)[]
+        {
+            ("FIREBALL", EntityType.Spell, "PHB"),
+            ("Orc", EntityType.Race, "EGW"),
+            ("Orc", EntityType.Monster, null),
+            ("Draconblood", EntityType.Subrace, "EGW"),
+            ("Ravenite", EntityType.Subrace, "EGW"),
+            ("Pallid", EntityType.Subrace, "EGW"),
+            ("Lotusden", EntityType.Subrace, "EGW"),
+        })
+            Index.EntriesByName[EntityNameIndex.Normalize(name)]
+                .Should().Contain(e => e.Type == type && (source == null || e.Source == source), "{0} {1}", name, type);
+    }
 }

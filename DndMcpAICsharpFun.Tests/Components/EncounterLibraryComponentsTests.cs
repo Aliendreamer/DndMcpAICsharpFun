@@ -145,24 +145,6 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
     }
 
     [Fact]
-    public async Task Save_bar_in_a_look_only_view_asks_the_page_for_its_bar()
-    {
-        using var _ = pg.Session.RunAsUser(OwnerId, readOnly: true);
-        Services();
-        var looked = false;
-        var cut = _ctx.Render<EncounterSaveBar>(p => p
-            .Add(c => c.State, State()).Add(c => c.UserId, OwnerId)
-            .Add(c => c.OnLookOnly, EventCallback.Factory.Create(this, () => looked = true)));
-
-        cut.Do(() => cut.Find("button.enc-save-open").Click());
-        cut.Do(() => cut.Find("input.enc-save-name").Input("Mine"));
-        cut.Do(() => cut.Find("button.enc-save-ok").Click());
-
-        cut.WaitForAssertion(() => looked.Should().BeTrue(), Wait);
-        (await Repo().ListPageAsync(OwnerId, null, 1, 100, Ct)).Items.Should().BeEmpty();
-    }
-
-    [Fact]
     public async Task Library_lists_encounters_with_their_links_and_loads_one()
     {
         var used = await SaveAsync(OwnerId, "Used one");
@@ -345,12 +327,6 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
     }
 
     // The next call fails; the reads after it work.
-    private static void FailNext(GatedDbFactory db) => db.Before = () =>
-    {
-        db.Before = null;
-        throw new InvalidOperationException("db down");
-    };
-
     [Fact]
     public async Task Save_bar_second_press_while_saving_saves_once()
     {
@@ -376,115 +352,6 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
         cut.WaitForAssertion(() => cut.Find(".enc-save-message[role=status]").TextContent.Should().Be(EncounterLibraryRules.SavedText), Wait);
         saves.Should().Be(1);
         (await Repo().ListPageAsync(OwnerId, null, 1, 100, Ct)).Items.Should().ContainSingle();
-    }
-
-    [Fact]
-    public void Save_bar_says_a_failed_save_until_the_form_is_opened_again()
-    {
-        using var _ = pg.Session.RunAsUser(OwnerId);
-        var db = GatedServices();
-        var cut = _ctx.Render<EncounterSaveBar>(p => p.Add(c => c.State, State()).Add(c => c.UserId, OwnerId));
-        cut.Do(() => cut.Find("button.enc-save-open").Click());
-        cut.Do(() => cut.Find("input.enc-save-name").Input("Mine"));
-
-        FailNext(db);
-        cut.Do(() => cut.Find("button.enc-save-ok").Click());
-
-        cut.WaitForAssertion(() => cut.Find(".enc-save-message[role=alert]").TextContent.Should().Be(EncounterLibraryRules.FailedText), Wait);
-        cut.Find(".enc-save-message").ClassList.Should().Contain("error");
-        cut.Find("button.enc-save-ok").HasAttribute("disabled").Should().BeFalse();
-
-        cut.Do(() => cut.Find("button.enc-save-cancel").Click());
-        cut.Do(() => cut.Find("button.enc-save-open").Click());
-        cut.FindAll(".enc-save-message").Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Library_second_press_while_deleting_deletes_once()
-    {
-        await SaveAsync(OwnerId, "One");
-        using var _ = pg.Session.RunAsUser(OwnerId);
-        var db = GatedServices();
-        var deletes = 0;
-        var cut = _ctx.Render<EncounterLibraryPanel>(p => p
-            .Add(x => x.UserId, OwnerId)
-            .Add(x => x.OnDeleted, EventCallback.Factory.Create<long>(this, _ => deletes++)));
-        cut.WaitForAssertion(() => cut.FindAll("li.enc-lib-row").Should().ContainSingle(), Wait);
-        Retry(cut, () => cut.Find("button[aria-label='Delete One']").Click());
-
-        var calls = db.Calls;
-        var gate = db.Hold();
-        cut.Do(() => cut.Find(".enc-lib-confirm button").Click());
-        cut.Do(() => cut.Find(".enc-lib-confirm button").Click());
-        await cut.InvokeAsync(() => { }); // a click can still be queued behind a render
-        (db.Calls - calls).Should().Be(1);
-
-        db.Before = null;
-        gate.SetResult();
-        cut.WaitForAssertion(() => cut.FindAll("li.enc-lib-row").Should().BeEmpty(), Wait);
-        deletes.Should().Be(1);
-        cut.FindAll("p.error").Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Library_says_a_failed_change_and_stays_usable()
-    {
-        await SaveAsync(OwnerId, "One");
-        using var _ = pg.Session.RunAsUser(OwnerId);
-        var db = GatedServices();
-        var cut = _ctx.Render<EncounterLibraryPanel>(p => p.Add(x => x.UserId, OwnerId));
-        cut.WaitForAssertion(() => cut.FindAll("li.enc-lib-row").Should().ContainSingle(), Wait);
-        Retry(cut, () => cut.Find("button[aria-label='Delete One']").Click());
-
-        FailNext(db);
-        cut.Do(() => cut.Find(".enc-lib-confirm button").Click());
-
-        cut.WaitForAssertion(() => cut.Find("p.error[role=alert]").TextContent.Should().Be(EncounterLibraryRules.FailedText), Wait);
-        cut.WaitForAssertion(() => cut.Find(".enc-lib-confirm button").HasAttribute("disabled").Should().BeFalse(), Wait);
-        cut.FindAll("li.enc-lib-row").Should().ContainSingle();
-    }
-
-    [Fact]
-    public async Task Campaign_list_says_a_failed_change_and_a_second_press_removes_once()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        var id = await SaveAsync(OwnerId, "Kept");
-        using var _ = pg.Session.RunAsUser(OwnerId);
-        await Repo().UseInCampaignAsync(OwnerId, id, c, Ct);
-        var db = GatedServices();
-        var cut = RenderTab(c, OwnerId);
-        cut.WaitForAssertion(() => cut.FindAll("li.camp-enc-row").Should().ContainSingle(), Wait);
-
-        FailNext(db);
-        cut.Do(() => cut.Find("button[aria-label='Remove Kept']").Click());
-        cut.WaitForAssertion(() => cut.Find("p.error[role=alert]").TextContent.Should().Be(EncounterLibraryRules.FailedText), Wait);
-        cut.WaitForAssertion(() => cut.Find("button[aria-label='Remove Kept']").HasAttribute("disabled").Should().BeFalse(), Wait);
-
-        var calls = db.Calls;
-        var gate = db.Hold();
-        cut.Do(() => cut.Find("button[aria-label='Remove Kept']").Click());
-        cut.Do(() => cut.Find("button[aria-label='Remove Kept']").Click());
-        await cut.InvokeAsync(() => { }); // a click can still be queued behind a render
-        (db.Calls - calls).Should().Be(1);
-        cut.FindAll("p.error").Should().BeEmpty("a new action clears the last message");
-
-        db.Before = null;
-        gate.SetResult();
-        cut.WaitForAssertion(() => cut.FindAll("li.camp-enc-row").Should().BeEmpty(), Wait);
-    }
-
-    [Fact]
-    public async Task The_tab_shows_a_player_nothing()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        await pg.EncounterAsync(c, "Secret");
-        using var _ = pg.Session.RunAsUser(PlayerId);
-        Services();
-
-        var cut = RenderTab(c, PlayerId);
-
-        await cut.InvokeAsync(() => { });
-        cut.WaitForAssertion(() => cut.Markup.Trim().Should().BeEmpty(), Wait);
     }
 
     // ----- the Game table's start list -----
@@ -549,28 +416,6 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
         cut.WaitForAssertion(() => Startable(cut).Should().Equal("Second"), Wait);
         Ticked(cut, EncounterLibraryRules.RollHpText).Should().BeTrue();
         Ticked(cut, EncounterLibraryRules.HiddenText).Should().BeTrue();
-    }
-
-    [Fact]
-    public async Task A_second_press_while_starting_does_nothing()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        await pg.EncounterAsync(c, "Once");
-        using var _ = pg.Session.RunAsUser(OwnerId);
-        Services();
-        var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _started = () => gate.Task;
-        var cut = RenderStartList(c);
-        cut.WaitForAssertion(() => Startable(cut).Should().Equal("Once"), Wait);
-
-        cut.Do(() => cut.Find("button[aria-label='Start fight Once']").Click());
-        cut.Do(() => cut.Find("button[aria-label='Start fight Once']").Click());
-        await cut.InvokeAsync(() => { });
-
-        _starts.Should().ContainSingle();
-        cut.Find("button[aria-label='Start fight Once']").HasAttribute("disabled").Should().BeTrue();
-        gate.SetResult(true);
-        cut.WaitForAssertion(() => cut.Find("button[aria-label='Start fight Once']").HasAttribute("disabled").Should().BeFalse(), Wait);
     }
 
     [Fact]

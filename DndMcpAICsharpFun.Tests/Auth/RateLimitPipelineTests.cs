@@ -117,7 +117,27 @@ public sealed class RateLimitPipelineTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Two_signed_in_users_behind_one_address_have_their_own_budgets()
+    public async Task A_page_budget_belongs_to_a_signed_in_user_or_else_to_an_address()
+    {
+        await Two_signed_in_users_behind_one_address_have_their_own_budgets();
+        await An_anonymous_caller_is_limited_per_address_on_pages_and_circuit_endpoints();
+        await DisposeAsync();
+        await StartAsync([]);
+        await Thirty_page_loads_a_minute_by_one_signed_in_user_are_not_refused();
+    }
+
+    [Fact]
+    public async Task Each_mcp_caller_has_its_own_budget_and_guessing_spends_only_the_guessers()
+    {
+        await The_shared_key_used_by_the_chat_is_not_held_to_one_users_mcp_budget();
+        await Each_personal_key_user_has_their_own_mcp_budget();
+        await Failed_key_guesses_are_limited_per_address();
+        // no admin key sent: 401 says the admin guard still had an attempt to give
+        (await GetAsync("/metrics")).Should().Be(HttpStatusCode.Unauthorized);
+        await The_shared_key_still_has_a_limit_of_its_own();
+    }
+
+    private async Task Two_signed_in_users_behind_one_address_have_their_own_budgets()
     {
         (await RepeatAsync(PageBudget, "/page", user: 1)).Should().OnlyContain(c => c == HttpStatusCode.OK);
 
@@ -125,8 +145,7 @@ public sealed class RateLimitPipelineTests(PostgresFixture pg) : IAsyncLifetime
         (await GetAsync("/page", user: 2)).Should().Be(HttpStatusCode.OK);
     }
 
-    [Fact]
-    public async Task An_anonymous_caller_is_limited_per_address_on_pages_and_circuit_endpoints()
+    private async Task An_anonymous_caller_is_limited_per_address_on_pages_and_circuit_endpoints()
     {
         (await RepeatAsync(PageBudget, "/page")).Should().OnlyContain(c => c == HttpStatusCode.OK);
 
@@ -135,8 +154,7 @@ public sealed class RateLimitPipelineTests(PostgresFixture pg) : IAsyncLifetime
         (await GetAsync("/page", address: Elsewhere)).Should().Be(HttpStatusCode.OK);
     }
 
-    [Fact]
-    public async Task Thirty_page_loads_a_minute_by_one_signed_in_user_are_not_refused()
+    private async Task Thirty_page_loads_a_minute_by_one_signed_in_user_are_not_refused()
     {
         var codes = new List<HttpStatusCode>();
         for (var load = 0; load < 30; load++)
@@ -150,14 +168,12 @@ public sealed class RateLimitPipelineTests(PostgresFixture pg) : IAsyncLifetime
         codes.Should().OnlyContain(c => c == HttpStatusCode.OK);
     }
 
-    [Fact]
-    public async Task The_shared_key_used_by_the_chat_is_not_held_to_one_users_mcp_budget()
+    private async Task The_shared_key_used_by_the_chat_is_not_held_to_one_users_mcp_budget()
     {
         (await RepeatAsync(McpBudget + 1, "/mcp", key: Shared)).Should().OnlyContain(c => c == HttpStatusCode.OK);
     }
 
-    [Fact]
-    public async Task The_shared_key_still_has_a_limit_of_its_own()
+    private async Task The_shared_key_still_has_a_limit_of_its_own()
     {
         await DisposeAsync();
         await StartAsync(new() { ["RateLimit:McpServiceRequestsPerMinute"] = "3" });
@@ -166,8 +182,7 @@ public sealed class RateLimitPipelineTests(PostgresFixture pg) : IAsyncLifetime
             HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.TooManyRequests);
     }
 
-    [Fact]
-    public async Task Each_personal_key_user_has_their_own_mcp_budget()
+    private async Task Each_personal_key_user_has_their_own_mcp_budget()
     {
         var mira = await PersonalKeyAsync("mira");
         var bram = await PersonalKeyAsync("bram");
@@ -178,8 +193,7 @@ public sealed class RateLimitPipelineTests(PostgresFixture pg) : IAsyncLifetime
         (await GetAsync("/mcp", key: bram)).Should().Be(HttpStatusCode.OK);
     }
 
-    [Fact]
-    public async Task Failed_key_guesses_are_limited_per_address()
+    private async Task Failed_key_guesses_are_limited_per_address()
     {
         var codes = new List<HttpStatusCode>();
         for (var i = 0; i < McpBudget; i++) codes.Add(await GetAsync("/mcp", key: $"guess-{i}"));
@@ -189,15 +203,5 @@ public sealed class RateLimitPipelineTests(PostgresFixture pg) : IAsyncLifetime
         // once an address is out of guesses the key is not even looked at
         (await GetAsync("/mcp", key: Shared)).Should().Be(HttpStatusCode.TooManyRequests);
         (await GetAsync("/mcp", address: Elsewhere, key: "wrong")).Should().Be(HttpStatusCode.Unauthorized);
-    }
-
-    [Fact]
-    public async Task Guesses_at_the_mcp_key_do_not_spend_the_admin_keys_budget()
-    {
-        for (var i = 0; i < McpBudget; i++) await GetAsync("/mcp", key: $"guess-{i}");
-
-        (await GetAsync("/mcp", key: Shared)).Should().Be(HttpStatusCode.TooManyRequests);
-        // no admin key sent: 401 says the admin guard still had an attempt to give
-        (await GetAsync("/metrics")).Should().Be(HttpStatusCode.Unauthorized);
     }
 }
