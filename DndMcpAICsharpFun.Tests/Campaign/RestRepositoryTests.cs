@@ -547,6 +547,47 @@ public sealed class RestRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         Live.Campaigns.Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData(OwnerId)]
+    [InlineData(CoDmId)]
+    public async Task A_party_rest_is_refused_for_everyone_while_the_campaign_has_a_fight_even_an_empty_one(long dm)
+    {
+        var (c, hero) = await WorldAsync();
+        var bren = await HeroAsync(c, OwnerId, "Bren");
+        await ActiveFightAsync(c);
+        var seen = await SeenAsync(hero, bren);
+        var before = await StoredAsync(hero);
+        Live.Campaigns.Clear();
+        using var _ = As(dm);
+
+        var shortParty = await Rests().PartyShortAsync(c, [hero, bren], Ct);
+        var longParty = await Rests().PartyLongAsync(c, seen, Ct);
+        var party = await Rests().PartyReadAsync(c, Ct);
+
+        foreach (var result in new[] { shortParty, longParty })
+        {
+            result.Rested.Should().BeEmpty();
+            result.NotRested.Should().Equal((hero, "Alda", RestRefusal.InFight), (bren, "Bren", RestRefusal.InFight));
+        }
+
+        party.Select(p => (p.Rest.ShortRefusal, p.Rest.LongRefusal))
+            .Should().Equal((RestRefusal.InFight, RestRefusal.InFight), (RestRefusal.InFight, RestRefusal.InFight));
+        (await StoredAsync(hero)).Should().BeEquivalentTo(before);
+        (await EntriesAsync()).Should().BeEmpty();
+        Live.Campaigns.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_hero_outside_the_fight_still_rests_alone()
+    {
+        var (c, hero) = await WorldAsync();
+        await ActiveFightAsync(c);
+        using var _ = As(PlayerId);
+
+        (await Rests().LongAsync(hero, new LongRestOptions(), (await StoredAsync(hero)).UpdatedAt, Ct))
+            .Refusal.Should().Be(RestRefusal.None);
+    }
+
     [Fact]
     public async Task Joining_a_fight_closes_the_open_rest_and_keeps_the_rolled_hit_points()
     {
@@ -766,9 +807,15 @@ public sealed class RestRepositoryTests(PostgresFixture pg) : IAsyncLifetime
 
         (probe.Count - before).Should().Be(forOne);
         party.Select(p => (p.HeroId, p.Name)).Should().Equal((alda, "Alda"), (bren, "Bren"), (cole, "Cole"));
+        // The one difference: while a fight runs the party rests nobody, though a hero outside it still rests alone.
         foreach (var hero in party)
-            hero.Rest.Should().BeEquivalentTo(await Rests().ReadAsync(hero.HeroId, new LongRestOptions(), Ct));
-        party[2].Rest.LongRefusal.Should().Be(RestRefusal.InFight);
+        {
+            hero.Rest.Should().BeEquivalentTo(await Rests().ReadAsync(hero.HeroId, new LongRestOptions(), Ct),
+                o => o.Excluding(r => r!.LongRefusal).Excluding(r => r!.ShortRefusal));
+        }
+
+        party.Select(p => (p.Rest.LongRefusal, p.Rest.ShortRefusal))
+            .Should().Equal(Enumerable.Repeat((RestRefusal.InFight, RestRefusal.InFight), 3));
     }
 
     [Fact]

@@ -394,6 +394,56 @@ public sealed class PartyRestCardTests(PostgresFixture pg) : IAsyncLifetime
         cut.WaitForAssertion(() => Lines(cut).Should().Equal("Not rested: Alda (not allowed)."), Wait);
     }
 
+    private async Task StartFightAsync()
+    {
+        await using var db = pg.NewContext();
+        db.Combats.Add(new DndMcpAICsharpFun.Features.Combat.Combat
+        {
+            CampaignId = _campaign, UserId = OwnerId, Name = "Ambush",
+            Status = DndMcpAICsharpFun.Features.Combat.CombatStatus.Active, CreatedAt = DateTime.UtcNow,
+        });
+        await db.SaveChangesAsync(Ct);
+    }
+
+    [Fact]
+    public async Task During_a_fight_the_card_says_so_and_offers_no_rest()
+    {
+        await HeroAsync("Alda");
+        await StartFightAsync();
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = await RenderAsync();
+
+        Press(cut, "Party rest");
+
+        cut.WaitForAssertion(() =>
+        {
+            Lines(cut).Should().Equal("No rest during a fight.");
+            Locked(cut, "Short rest").Should().BeTrue();
+            Locked(cut, "Long rest").Should().BeTrue();
+        }, Wait);
+    }
+
+    [Fact]
+    public async Task A_fight_that_starts_while_the_long_question_is_open_locks_it_on_the_next_reload()
+    {
+        var alda = await HeroAsync("Alda");
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = await RenderAsync();
+        Press(cut, "Party rest");
+        Press(cut, "Long rest");
+        cut.WaitForAssertion(() => Locked(cut, "Take the long rest").Should().BeFalse(), Wait);
+
+        await StartFightAsync();
+        await ReloadAsync(cut);
+
+        cut.WaitForAssertion(() =>
+        {
+            Lines(cut).Should().Equal("No rest during a fight.");
+            Locked(cut, "Take the long rest").Should().BeTrue();
+        }, Wait);
+        (await HpAsync(alda)).Should().Be(10);
+    }
+
     [Fact]
     public async Task A_second_press_while_the_rest_runs_does_nothing()
     {

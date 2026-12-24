@@ -1,6 +1,7 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.Campaigns.Writes;
+using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.LevelUp;
 using DndMcpAICsharpFun.Features.Live;
@@ -161,6 +162,8 @@ public sealed class RestRepository(
                     .SqlQuery<long>($"""SELECT h AS "Value" FROM unnest({ids}) h WHERE app_hero_in_fight(h)""")
                     .ToListAsync(ct))
                 .ToHashSet();
+            // The party card shows what a party rest would answer.
+            if (await FightRunsAsync(db, campaignId, ct)) fighting.UnionWith(ids);
 
             heroes.AddRange(found.Select(h => (
                 new HeroInfo(h.Id, campaignId, edition, h.Name, sheets.GetValueOrDefault(h.Id) ?? new CharacterSheet()),
@@ -198,11 +201,13 @@ public sealed class RestRepository(
             var notRested = new List<(long, string, RestRefusal)>();
             var log = new List<(RestLogHero Hero, long? EntryId)>();
             var wrote = false;
-            foreach (var row in await LockPartyAsync(db, campaignId, heroIds, ct))
+            var rows = await LockPartyAsync(db, campaignId, heroIds, ct);
+            var fight = await FightRunsAsync(db, campaignId, ct);
+            foreach (var row in rows)
             {
                 var hero = (await HeroStateAccess.HeroAsync(db, row.HeroId, ct))!;
                 var found = books.GetValueOrDefault(hero.Id) ?? NoBooks(hero.Edition);
-                var refusal = await HeroStateAccess.InFightAsync(db, row.HeroId, ct) ? RestRefusal.InFight
+                var refusal = fight || await HeroStateAccess.InFightAsync(db, row.HeroId, ct) ? RestRefusal.InFight
                     : row.UpdatedAt != seen[hero.Id] ? RestRefusal.Changed
                     : RestRefusal.None;
                 var outcome = refusal == RestRefusal.None
@@ -240,10 +245,12 @@ public sealed class RestRepository(
             var rested = new List<long>();
             var joining = new List<(HeroState Row, HeroInfo Hero)>();
             var notRested = new List<(long, string, RestRefusal)>();
-            foreach (var row in await LockPartyAsync(db, campaignId, heroIds, ct))
+            var rows = await LockPartyAsync(db, campaignId, heroIds, ct);
+            var fight = await FightRunsAsync(db, campaignId, ct);
+            foreach (var row in rows)
             {
                 var hero = (await HeroStateAccess.HeroAsync(db, row.HeroId, ct))!;
-                var refusal = await HeroStateAccess.InFightAsync(db, row.HeroId, ct) ? RestRefusal.InFight
+                var refusal = fight || await HeroStateAccess.InFightAsync(db, row.HeroId, ct) ? RestRefusal.InFight
                     : row.ShortRest is not null ? RestRefusal.None
                     : RestRules.CanStart(
                         RestKind.Short, HeroStateRules.Read(hero.Sheet, row, NoBooks(hero.Edition)), hero.Edition);
@@ -443,6 +450,11 @@ public sealed class RestRepository(
             SELECT (NOT app_campaign_archived({campaignId})
                     AND COALESCE(app_campaign_role({campaignId}) IN ('Owner','CoDm'), false)) AS "Value"
             """).SingleAsync(ct);
+
+    /// <summary>A party rests only between fights, also an empty one. Only the Owner and Co-DMs (and admins) see the
+    /// fight's row, and they are who may rest the party.</summary>
+    private static Task<bool> FightRunsAsync(AppDbContext db, long campaignId, CancellationToken ct) =>
+        db.Combats.AnyAsync(c => c.CampaignId == campaignId && c.Status == CombatStatus.Active, ct);
 
     private static async Task<IReadOnlyList<(long, string, RestRefusal)>> RefusedAsync(
         AppDbContext db, long campaignId, IReadOnlyList<long> heroIds, CancellationToken ct)
