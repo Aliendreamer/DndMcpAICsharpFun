@@ -36,6 +36,7 @@ public sealed partial class FightActor : ReceivePersistentActor
     private readonly ILogger _log;
     private readonly CancellationTokenSource _cts = new();
     private readonly HashSet<long> _dirty = [];
+    private readonly Dictionary<long, DateTime> _followed = []; // per hero, when the last maximum told here was saved
 
     private FightState? _state;
     private bool _rowDirty;
@@ -260,8 +261,17 @@ public sealed partial class FightActor : ReceivePersistentActor
     private void Follow(FollowHeroMaxHp m)
     {
         if (_ended || _state is null) Sender.Tell(new FightReply(FightRefusal.NoFight, null));
-        else if (FightRules.FollowMaxHp(_state, m.HeroId, m.MaxHp) is { } change) Store(change, Sender);
-        else Sender.Tell(new FightReply(FightRefusal.None, _state));
+        else if (_followed.TryGetValue(m.HeroId, out var last) && m.Change.SavedAt < last)
+        {
+            // Two steps are told after their commits, so the earlier one can arrive last.
+            Sender.Tell(new FightReply(FightRefusal.None, _state));
+        }
+        else
+        {
+            _followed[m.HeroId] = m.Change.SavedAt;
+            if (FightRules.FollowMaxHp(_state, m.HeroId, m.Change.Halved) is { } change) Store(change, Sender);
+            else Sender.Tell(new FightReply(FightRefusal.None, _state));
+        }
     }
 
     // Order: persist, apply, reply, announce, mark dirty. A journal that refuses leaves the state as it was.

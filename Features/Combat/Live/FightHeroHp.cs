@@ -16,25 +16,29 @@ public interface IFightHeroHp
     Task<IReadOnlyDictionary<long, FightHp>> ReadAsync(long campaignId, long userId);
 }
 
-/// <summary>Tells the running fight that a hero's hit point maximum changed outside it.</summary>
+/// <summary>Whether exhaustion halves a hero's maximum now. No number: the fight works it out from the maximum the hero
+/// joined with. <paramref name="SavedAt"/> gives the order of two steps.</summary>
+public sealed record HeroMaxChange(bool Halved, DateTime SavedAt);
+
+/// <summary>Tells the running fight that a hero's exhaustion halves its hit point maximum, or no longer does.</summary>
 public interface IFightHeroMax
 {
-    /// <summary>The hero's fighter takes <paramref name="maxHp"/>. Nothing happens without a fight or when the hero is
-    /// not in it. Never throws: what was saved stays saved.</summary>
-    Task FollowAsync(long campaignId, long heroId, int maxHp);
+    /// <summary>The hero's fighter follows. Nothing happens without a fight, when the hero is not in it, when the DM typed
+    /// its fighter's maximum, or when a later change arrived first. Never throws: what was saved stays saved.</summary>
+    Task FollowAsync(long campaignId, long heroId, HeroMaxChange change);
 }
 
 /// <summary>Asks the table actors alone, so the state's repository can use it without a cycle.</summary>
 public sealed partial class FightHeroMax(
     IRequiredActor<TablesActor> tables, ILogger<FightHeroMax> logger, FightTimings? timings = null) : IFightHeroMax
 {
-    public async Task FollowAsync(long campaignId, long heroId, int maxHp)
+    public async Task FollowAsync(long campaignId, long heroId, HeroMaxChange change)
     {
         try
         {
             var actor = await tables.GetAsync();
             await actor.Ask<FightReply>(
-                new FollowHeroMaxHp(campaignId, heroId, maxHp),
+                new FollowHeroMaxHp(campaignId, heroId, change),
                 timings?.RequestTimeout ?? FightService.DefaultTimeout);
         }
         catch (Exception)

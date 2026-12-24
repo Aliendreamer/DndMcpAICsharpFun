@@ -16,8 +16,11 @@ public static class ExhaustionRules
     public static int MaxHp(DndVersion edition, int level, int sheetMax)
     {
         var max = Math.Max(0, sheetMax);
-        return HalvesMaxHp(edition, level) ? max / 2 : max;
+        return HalvesMaxHp(edition, level) ? Half(max) : max;
     }
+
+    /// <summary>Rounded down.</summary>
+    public static int Half(int max) => max / 2;
 
     public static bool HalvesMaxHp(DndVersion edition, int level) =>
         edition == DndVersion.Edition2014 && level >= 4;

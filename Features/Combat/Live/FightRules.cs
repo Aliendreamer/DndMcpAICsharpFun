@@ -166,12 +166,15 @@ public static class FightRules
         return Changed(f, f with { TempHp = Math.Max(f.TempHp, c.Amount) });
     }
 
-    /// <summary>The hero's fighter takes the hero's new maximum, its HP at most that; null when nothing changes.
-    /// </summary>
-    public static FightChanged? FollowMaxHp(FightState state, long heroId, int maxHp) =>
-        state.Fighters.FirstOrDefault(f => f.HeroId == heroId) is { } f
-            ? Changed(f, f with { MaxHp = maxHp, CurrentHp = Math.Min(f.CurrentHp, maxHp) }).Item2
-            : null;
+    /// <summary>Exhaustion halves the maximum of the hero's fighter, or stops doing so; its HP is at most that. Null when
+    /// nothing changes. Worked out from the maximum the hero joined with, never from the sheet: only the DM sets another one,
+    /// and a player who edits the sheet during the fight must not get it into the fight this way.</summary>
+    public static FightChanged? FollowMaxHp(FightState state, long heroId, bool halved)
+    {
+        if (state.Fighters.FirstOrDefault(f => f.HeroId == heroId) is not { HeroMaxHp: { } own } f) return null;
+        var max = halved ? ExhaustionRules.Half(own) : own;
+        return Changed(f, f with { MaxHp = max, CurrentHp = Math.Min(f.CurrentHp, max) }).Item2;
+    }
 
     /// <summary>What a hit or heal changed, from the fight before it and its change.</summary>
     public static HpStep StepOf(FightState before, AdjustHp command, FightChanged change)
@@ -208,7 +211,8 @@ public static class FightRules
         var max = Math.Max(0, c.MaxHp);
         // A freshly drafted fighter (max 0) starts at full; otherwise the current HP never stays above the new maximum.
         var current = f.MaxHp == 0 ? max : Math.Min(f.CurrentHp, max);
-        return Changed(f, f with { MaxHp = max, CurrentHp = current });
+        // From here the maximum is the DM's: exhaustion no longer changes it.
+        return Changed(f, f with { MaxHp = max, CurrentHp = current, HeroMaxHp = null });
     }
 
     // The change says whether the touched condition is now on the fighter; one that ends concentration then ends it.

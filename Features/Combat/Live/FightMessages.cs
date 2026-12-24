@@ -58,7 +58,7 @@ public sealed record EndFight(
 /// <summary>A hero's hit point maximum changed outside the fight. Not a <see cref="FightCommand"/>: no page sends it,
 /// whoever saved the change does. It never expires: the change is saved already. Answers <see cref="FightReply"/>.
 /// </summary>
-public sealed record FollowHeroMaxHp(long CampaignId, long HeroId, int MaxHp) : ITableMessage;
+public sealed record FollowHeroMaxHp(long CampaignId, long HeroId, HeroMaxChange Change) : ITableMessage;
 
 /// <summary>Something outside the fight changed its rows (a hero left, the campaign went). No reply.</summary>
 public sealed record CampaignRowsChanged(long CampaignId) : ITableMessage;

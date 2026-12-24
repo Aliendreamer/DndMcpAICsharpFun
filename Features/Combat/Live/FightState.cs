@@ -6,7 +6,8 @@ namespace DndMcpAICsharpFun.Features.Combat.Live;
 public sealed record Fighter(
     long Id, long? HeroId, long? HeroOwnerId, string Name, string? PlayerName, bool Hidden, bool IsPlayer,
     int? InitiativeRoll, int InitiativeModifier, int MaxHp, int CurrentHp, int? Ac,
-    IReadOnlyList<ConditionTimer> Conditions, int AddedOrder, string? Concentration = null, int TempHp = 0);
+    IReadOnlyList<ConditionTimer> Conditions, int AddedOrder, string? Concentration = null, int TempHp = 0,
+    int? HeroMaxHp = null);
 
 /// <summary>
 /// The whole running fight. The collections do not compare by content under record equality, so compare their contents.

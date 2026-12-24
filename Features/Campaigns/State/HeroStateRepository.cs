@@ -69,7 +69,7 @@ public sealed class HeroStateRepository(
         }
 
         var result = new HeroStepResult(null, StepRefusal.NotAllowed);
-        (long CampaignId, int MaxHp)? follow = null; // the running fight's part of the step
+        (long CampaignId, HeroMaxChange Change)? follow = null; // the running fight's part of the step
         var written = await _write.RunInTransactionAsync(
             async db =>
             {
@@ -95,14 +95,15 @@ public sealed class HeroStateRepository(
                 if (refusal != StepRefusal.None) return Change.Nothing<long?>();
 
                 // Read before the save, which changes the row.
-                var oldMax = HeroStateRules.Read(hero.Sheet, row, books).MaxHp;
+                var wasHalved = ExhaustionRules.HalvesMaxHp(hero.Edition, row.Exhaustion);
                 if (!await HeroStateAccess.SaveAsync(db, row, next, time, ct)) return Change.Nothing<long?>();
 
-                var newMax = result.Now!.MaxHp;
-                if (newMax != oldMax && hero.CampaignId is { } campaign
+                var halved = ExhaustionRules.HalvesMaxHp(hero.Edition, next.Exhaustion);
+                if (halved != wasHalved && hero.CampaignId is { } campaign
                     && await HeroStateAccess.InFightAsync(db, heroId, ct))
                 {
-                    follow = (campaign, newMax);
+                    // The time was set under the row's lock, so it gives the order of two steps.
+                    follow = (campaign, new HeroMaxChange(halved, row.UpdatedAt));
                 }
 
                 return Change.Done(hero.CampaignId);
@@ -113,7 +114,7 @@ public sealed class HeroStateRepository(
             ct);
 
         if (written is Refused or Conflict) return new HeroStepResult(null, StepRefusal.NotAllowed);
-        if (follow is { } f && _fights is not null) await _fights.FollowAsync(f.CampaignId, heroId, f.MaxHp);
+        if (follow is { } f && _fights is not null) await _fights.FollowAsync(f.CampaignId, heroId, f.Change);
         return result;
     }
 

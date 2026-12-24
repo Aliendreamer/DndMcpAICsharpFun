@@ -25,6 +25,9 @@ public sealed class Combatant
     public int CurrentHp { get; set; }
     /// <summary>Temporary hit points of a hero's fighter; other fighters have none.</summary>
     public int TempHp { get; set; }
+    /// <summary>The hero's own maximum when it joined, before exhaustion halved it; null once the DM typed another maximum,
+    /// and for fighters that are no hero.</summary>
+    public int? HeroMaxHp { get; set; }
     public int? Ac { get; set; }
     public string ConditionsJson { get; set; } = "[]";
     public int AddedOrder { get; set; }

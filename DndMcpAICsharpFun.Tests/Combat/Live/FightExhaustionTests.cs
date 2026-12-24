@@ -64,11 +64,11 @@ public sealed class FightExhaustionTests(PostgresFixture pg) : IAsyncLifetime
 
     private sealed class Follows : IFightHeroMax
     {
-        public List<(long Hero, int Max)> Items { get; } = [];
+        public List<(long Hero, bool Halved)> Items { get; } = [];
 
-        public Task FollowAsync(long campaignId, long heroId, int maxHp)
+        public Task FollowAsync(long campaignId, long heroId, HeroMaxChange change)
         {
-            Items.Add((heroId, maxHp));
+            Items.Add((heroId, change.Halved));
             return Task.CompletedTask;
         }
     }
@@ -149,7 +149,7 @@ public sealed class FightExhaustionTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_maximum_the_DM_typed_stays_while_the_heros_own_does_not_change()
+    public async Task A_maximum_the_DM_typed_stays()
     {
         var campaign = await CampaignAsync();
         await using var fight = await StartAsync(campaign);
@@ -159,6 +159,7 @@ public sealed class FightExhaustionTests(PostgresFixture pg) : IAsyncLifetime
         await fight.DoAsync(FightHarness.Dm, new SetMaxHp(mira.Id, 60));
 
         await StepAsync(fight, hero, new HeroStep.RaiseExhaustion());
+        await StepAsync(fight, hero, new HeroStep.SetExhaustion(4));
 
         (await FighterAsync(fight, hero)).MaxHp.Should().Be(60);
     }
@@ -185,7 +186,7 @@ public sealed class FightExhaustionTests(PostgresFixture pg) : IAsyncLifetime
         follows.Items.Should().BeEmpty();
 
         await StepAsync(fight, hero, new HeroStep.SetExhaustion(4), follows);
-        follows.Items.Should().Equal((hero, 22));
+        follows.Items.Should().Equal((hero, true));
     }
 
     [Fact]
@@ -205,6 +206,50 @@ public sealed class FightExhaustionTests(PostgresFixture pg) : IAsyncLifetime
         (await FighterAsync(fight, hero)).MaxHp.Should().Be(44);
     }
 
+    // Two people change one hero's exhaustion at once: the fight is told after each commit, in whatever order that arrives.
+    [Fact]
+    public async Task A_maximum_saved_earlier_does_not_replace_a_later_one()
+    {
+        var campaign = await CampaignAsync();
+        await using var fight = await StartAsync(campaign);
+        var hero = await HeroAsync(fight);
+        await JoinAsync(fight);
+        var saved = DateTime.UtcNow;
+
+        // Saved: halved, then no longer. The second arrives first.
+        await fight.HeroMax.FollowAsync(campaign, hero, new HeroMaxChange(false, saved));
+        await fight.HeroMax.FollowAsync(campaign, hero, new HeroMaxChange(true, saved.AddMilliseconds(-1)));
+        (await FighterAsync(fight, hero)).MaxHp.Should().Be(44);
+
+        await fight.HeroMax.FollowAsync(campaign, hero, new HeroMaxChange(true, saved.AddMilliseconds(1)));
+        (await FighterAsync(fight, hero)).MaxHp.Should().Be(22);
+    }
+
+    // Only the DM sets a fighter's maximum: a sheet the player edits during the fight stays out of it.
+    // Twice the maximum is the hard case: half of it is what the fighter has.
+    [Theory]
+    [InlineData(88)]
+    [InlineData(9000)]
+    public async Task A_maximum_typed_on_the_sheet_during_the_fight_does_not_come_in_with_exhaustion(int typed)
+    {
+        var campaign = await CampaignAsync();
+        await using var fight = await StartAsync(campaign);
+        var hero = await HeroAsync(fight);
+        await JoinAsync(fight);
+        await using (var db = pg.NewContext())
+        {
+            db.HeroSnapshots.Add(new HeroSnapshot(0, hero, 0, "Edited", 1, DateTime.UtcNow.AddMinutes(1),
+                new CharacterSheet { MaxHitPoints = typed, CurrentHitPoints = typed }));
+            await db.SaveChangesAsync(Ct);
+        }
+
+        (await StepAsync(fight, hero, new HeroStep.SetExhaustion(4))).Now!.MaxHp.Should().Be(typed / 2);
+        (await FighterAsync(fight, hero)).MaxHp.Should().Be(22);
+        await StepAsync(fight, hero, new HeroStep.SetExhaustion(0));
+
+        (await FighterAsync(fight, hero)).MaxHp.Should().Be(44);
+    }
+
     [Fact]
     public async Task Following_does_nothing_without_a_fight_or_for_a_hero_outside_it()
     {
@@ -212,13 +257,13 @@ public sealed class FightExhaustionTests(PostgresFixture pg) : IAsyncLifetime
         await using var fight = await StartAsync(campaign);
         var hero = await HeroAsync(fight);
 
-        await fight.HeroMax.FollowAsync(campaign, hero, 22);
+        await fight.HeroMax.FollowAsync(campaign, hero, new HeroMaxChange(true, DateTime.UtcNow));
         (await fight.GetAsync()).Refusal.Should().Be(FightRefusal.NoFight);
 
         await fight.StartFightAsync();
         await fight.AddFighterAsync("Goblin", 7);
         fight.Announcer.Clear();
-        await fight.HeroMax.FollowAsync(campaign, hero, 22);
+        await fight.HeroMax.FollowAsync(campaign, hero, new HeroMaxChange(true, DateTime.UtcNow));
 
         (await fight.FightAsync()).Fighters.Should().ContainSingle().Which.MaxHp.Should().Be(7);
         fight.Announcer.Items.Should().BeEmpty();

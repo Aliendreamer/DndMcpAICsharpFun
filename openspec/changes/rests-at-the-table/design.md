@@ -27,7 +27,9 @@
 
 10. **Gaining temporary HP in a fight** (found while planning: the hero page refuses it during one). The DM gives it to a hero's fighter under "More", a
     player to their own fighter. The larger number counts, they never add up. Monsters have none.
-11. **A 2014 maximum follows into the running fight.** When exhaustion reaches or leaves level 4 while the hero fights, the fighter's maximum changes with it.
+11. **A 2014 maximum follows into the running fight.** When exhaustion reaches or leaves level 4 while the hero fights, the fighter's maximum changes with it. It is worked
+    out from the maximum the hero joined with (`HeroMaxHp` on the fighter), never from the sheet, so a sheet edited during the fight stays out of it
+    (only the DM sets a fighter's maximum); once the DM typed one, exhaustion no longer changes it.
     The stored current hit points are only read at most at the maximum, as for every lower maximum today; a long rest fills to the maximum it leaves behind.
 12. **Only a roll with exactly one d20 is a check, attack or save.** Other pools and free rolls are left alone, and the picker says before the roll what
     exhaustion will do.

@@ -68,6 +68,7 @@ public sealed class CombatRepository(
                         .SetProperty(x => x.MaxHp, fighter.MaxHp)
                         .SetProperty(x => x.CurrentHp, fighter.CurrentHp)
                         .SetProperty(x => x.TempHp, fighter.TempHp)
+                        .SetProperty(x => x.HeroMaxHp, fighter.HeroMaxHp)
                         .SetProperty(x => x.ConditionsJson, conditions)
                         .SetProperty(x => x.AddedOrder, fighter.AddedOrder)
                         .SetProperty(x => x.PlayerName, fighter.PlayerName)
@@ -115,7 +116,7 @@ public sealed class CombatRepository(
                 r.Row.Id, r.Row.HeroId, r.OwnerId, r.Row.Name,
                 string.IsNullOrWhiteSpace(r.Row.PlayerName) ? null : r.Row.PlayerName, r.Row.Hidden, r.Row.IsPlayer,
                 r.Row.InitiativeRoll, r.Row.InitiativeModifier, r.Row.MaxHp, r.Row.CurrentHp, r.Row.Ac,
-                r.Row.Conditions, r.Row.AddedOrder, r.Row.Concentration, r.Row.TempHp))
+                r.Row.Conditions, r.Row.AddedOrder, r.Row.Concentration, r.Row.TempHp, r.Row.HeroMaxHp))
             .ToList();
         return new FightState(
             combat.Id, combat.CampaignId, combat.Name, combat.Edition, combat.Round, combat.CurrentTurnCombatantId,
@@ -263,10 +264,9 @@ public sealed class CombatRepository(
         {
             // Exhaustion may halve the maximum: from the locked level and the hero's own sheet, so a second try of the
             // transaction does not halve it again.
-            if (state.Exhaustion > 0
-                && await HeroStateAccess.HeroAsync(db, heroId, CancellationToken.None) is { } hero
-                && ExhaustionRules.HalvesMaxHp(hero.Edition, state.Exhaustion))
+            if (await HeroStateAccess.HeroAsync(db, heroId, CancellationToken.None) is { } hero)
             {
+                combatant.HeroMaxHp = Math.Max(0, hero.Sheet.MaxHitPoints);
                 combatant.MaxHp = ExhaustionRules.MaxHp(hero.Edition, state.Exhaustion, hero.Sheet.MaxHitPoints);
             }
 
