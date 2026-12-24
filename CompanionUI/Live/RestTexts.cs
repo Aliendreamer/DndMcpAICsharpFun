@@ -45,14 +45,22 @@ public static class RestTexts
         _ => FailedText,
     };
 
+    // A sentence names this many feature uses at most (four still stand whole); the dialog's lists name all.
+    private const int UsesNamed = 3;
+
     /// <summary>What a rest gives, one line each; empty when it gives nothing.
-    /// <paramref name="withHitDice"/> is false when the player is choosing the dice.</summary>
-    public static IReadOnlyList<string> Gains(RestGains gains, bool withHitDice = true)
+    /// <paramref name="withHitDice"/> is false when the player is choosing the dice; <paramref name="inSentence"/> counts
+    /// many feature uses instead of naming them.</summary>
+    public static IReadOnlyList<string> Gains(RestGains gains, bool withHitDice = true, bool inSentence = false)
     {
         var lines = new List<string>();
         if (gains.Hp > 0) lines.Add($"+{gains.Hp} HP");
+        if (gains.ExtraHp > 0) lines.Add($"+{gains.ExtraHp} HP (extra die)");
         lines.AddRange(gains.Slots.Select(s => Count(s.Left, $"level {s.SlotLevel} slot")));
         if (gains.PactSlots > 0) lines.Add(Count(gains.PactSlots, "warlock slot"));
+        var named = inSentence && gains.Uses.Count > UsesNamed + 1 ? UsesNamed : gains.Uses.Count;
+        lines.AddRange(gains.Uses.Take(named).Select(u => $"{u.Name} +{u.Back}"));
+        if (named < gains.Uses.Count) lines.Add($"{gains.Uses.Count - named} more");
         if (withHitDice)
             lines.AddRange(gains.HitDice.Where(d => d.Value > 0).OrderByDescending(d => d.Key)
                 .Select(d => $"{d.Value} {(d.Value == 1 ? "Hit Die" : "Hit Dice")} (d{d.Key})"));
@@ -65,7 +73,7 @@ public static class RestTexts
     public static string Done(RestKind kind, RestGains gains)
     {
         var start = kind == RestKind.Long ? "Long rest taken" : "Short rest finished";
-        var lines = Gains(gains);
+        var lines = Gains(gains, inSentence: true);
         return lines.Count == 0 ? $"{start}." : $"{start}: {string.Join(", ", lines)}.";
     }
 
@@ -87,14 +95,14 @@ public static class RestTexts
     public static string PartyPreview(string name, HeroRestRead rest)
     {
         if (rest.LongRefusal != RestRefusal.None) return $"{name}: {Reason(rest.LongRefusal)}, no rest";
-        var lines = Gains(rest.LongPreview);
+        var lines = Gains(rest.LongPreview, inSentence: true);
         return $"{name}: {(lines.Count == 0 ? "nothing to give back" : string.Join(", ", lines))}";
     }
 
     /// <summary>One hero with an open short rest, and what finishing gives; the hit points came with the rolls.</summary>
     public static string PartyOpen(string name, HeroRestRead? rest)
     {
-        var lines = rest is null ? [] : Gains(rest.ShortPreview with { Hp = 0 });
+        var lines = rest is null ? [] : Gains(rest.ShortPreview with { Hp = 0 }, inSentence: true);
         return lines.Count == 0 ? name : $"{name}: {string.Join(", ", lines)} when finished";
     }
 
@@ -103,6 +111,16 @@ public static class RestTexts
 
     public static string LastLongRest(DateTime at) =>
         $"Last long rest: {at.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
+
+    public const string RollFirstText = "Roll a Hit Die first.";
+
+    public static string LevelsLeft(string name, int levels) => $"{name}: levels left: {levels}";
+
+    public static string SlotPick(int level, int picked, int used) => $"Level {level} slot: {picked} of {used}";
+
+    public static string PointsBack(PointChoice choice) => $"{choice.Name}: {choice.Back} {choice.Of} back";
+
+    public static string ExtraDie(ExtraDieChoice die) => $"{die.Name}: add a d{die.Size}";
 
     public static string PartyLongQuestion(int heroes) =>
         $"Take a long rest with {(heroes == 1 ? "1 hero" : $"{heroes} heroes")}?";

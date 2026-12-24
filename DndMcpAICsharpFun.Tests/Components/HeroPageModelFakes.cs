@@ -216,7 +216,12 @@ internal sealed class FakeHeroPageSource : IHeroPageSource
 
     public Task<RestResult> StartShortRestAsync(long heroId, CancellationToken ct) => Call($"start {heroId}");
     public Task<RestResult> RollHitDieAsync(long heroId, int size, CancellationToken ct) => Call($"roll {heroId} d{size}");
-    public Task<RestResult> FinishShortRestAsync(long heroId, CancellationToken ct) => Call($"finish {heroId}");
+    public List<ShortRestOptions> Finishes { get; } = [];
+    public Task<RestResult> FinishShortRestAsync(long heroId, ShortRestOptions options, CancellationToken ct)
+    {
+        Finishes.Add(options);
+        return Call($"finish {heroId}");
+    }
     public Task<RestResult> CancelShortRestAsync(long heroId, CancellationToken ct) => Call($"cancel {heroId}");
 
     public Task<RestResult> LongRestAsync(long heroId, LongRestOptions options, DateTime seenStamp, CancellationToken ct)

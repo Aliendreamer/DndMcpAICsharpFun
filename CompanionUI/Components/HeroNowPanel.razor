@@ -105,6 +105,7 @@
                 <span class="error">@HeroNowPanelRules.DeathText</span>
             }
         </div>
+        <HeroCounters Model="Model" Changed="StateHasChanged" />
     }
     @* A locked panel shows the fight's line already. *@
     @if (!(Model.Now?.InFight == true && Model.NowAction.Message == HeroNowPanelRules.InFightText))

@@ -2612,6 +2612,34 @@ polyline.quality-line { fill: none; }
 .rest-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) 16px; }
 .rest-row .btn { min-height: 36px; justify-content: center; }
 .rest-check { display: inline-flex; align-items: center; gap: var(--s2); min-height: 32px; align-self: flex-start; }
+/* the lists and choices of the short and long rest; .sheet-section ul makes them columns */
+.rest-gains { max-height: 11em; overflow-y: auto; }
+.rest-gains > li { flex: 0 0 auto; }
+.rest-choice { display: flex; flex-direction: column; gap: var(--s1); }
+/* the counters of the panel (HeroCounters.razor): about eight fit, more scroll inside the list */
+.now-counters-row { align-items: flex-start; }
+.now-counters-row > .now-label { padding-top: var(--s2); }
+.counter-box { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s2); flex: 1 1 0; min-width: 0; }
+.sheet-section ul.counter-list { width: 100%; max-height: 22rem; overflow-y: auto; gap: var(--s2); }
+.counter-line { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); min-height: 32px; }
+.counter-name { flex: 1 1 8rem; min-width: 0; overflow-wrap: anywhere; }
+.counter-name > .muted { font-size: var(--fs-xs); margin-left: var(--s1); }
+.counter-controls { flex-wrap: nowrap; margin-left: auto; }
+.counter-controls > .data { margin-right: var(--s1); white-space: nowrap; }
+.counter-controls .now-amount { width: 4.5rem; height: 32px; padding: 0 var(--s2); -moz-appearance: textfield; appearance: textfield; }
+.counter-rule { font-size: var(--fs-xs); }
+.counter-line .btn:not(.now-step) { min-height: 32px; padding-top: 4px; padding-bottom: 4px; }
+.counter-form { display: flex; flex-direction: column; gap: var(--s2); width: 100%; padding: var(--s3); border: 1px solid var(--border); border-radius: var(--r-md); }
+.counter-form label { display: flex; flex-direction: column; gap: var(--s1); flex: 1 1 9rem; min-width: 0; font-size: var(--fs-sm); color: var(--muted); }
+.counter-form input, .counter-form select { width: 100%; min-width: 0; min-height: 36px; }
+.counter-form .num-field { display: flex; max-width: 9rem; }
+.counter-form-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s2); }
+.counter-form .btn { min-height: 36px; }
+@media (max-width: 480px) {
+    .now-counters-row { padding-left: 0; }
+    .now-counters-row > .now-label { flex-basis: 100%; margin-left: 0; padding-top: 0; }
+    .counter-box { flex-basis: 100%; }
+}
 /* the party rest card of the campaign page (PartyRestCard.razor): long lists scroll inside it */
 .party-rest, .party-rest:hover { align-items: stretch; cursor: default; transform: none; gap: var(--s2); font-size: var(--fs-sm); }
 .party-rest .entity-card-name { color: var(--text); }

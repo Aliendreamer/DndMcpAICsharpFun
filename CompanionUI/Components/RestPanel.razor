@@ -113,6 +113,10 @@
                                 }
                             </ul>
                         }
+                        @if (!refused)
+                        {
+                            @Choices(rest, busy)
+                        }
                     }
                     @if (comes.Count > 0)
                     {
@@ -169,6 +173,50 @@
         await call();
         await Changed.InvokeAsync();
     }
+
+    // What the player decides before finishing: slots to get back, points for another counter, the extra die.
+    private RenderFragment Choices(HeroRestRead rest, bool busy) => @<text>
+        @foreach (var choice in rest.SlotChoices)
+        {
+            <div class="rest-choice" @key="choice.Key">
+                <span>@RestTexts.LevelsLeft(choice.Name, Model.LevelsLeft(choice))</span>
+                <div class="rest-row">
+                    @foreach (var level in Enumerable.Range(1, choice.UpTo).Where(l => Model.SlotsUsed(l) > 0))
+                    {
+                        var picked = Model.SlotPick(choice, level);
+                        <span class="now-group" @key="level">
+                            <span class="data">@RestTexts.SlotPick(level, picked, Model.SlotsUsed(level))</span>
+                            <button type="button" class="btn now-step" aria-label="@($"One level {level} slot less for {choice.Name}")"
+                                    disabled="@(busy || picked <= 0)" @onclick="() => Model.PickSlot(choice, level, -1)">−</button>
+                            <button type="button" class="btn now-step" aria-label="@($"One level {level} slot more for {choice.Name}")"
+                                    disabled="@(busy || !Model.CanPickSlot(choice, level))"
+                                    @onclick="() => Model.PickSlot(choice, level, 1)">+</button>
+                        </span>
+                    }
+                </div>
+            </div>
+        }
+        @foreach (var choice in rest.PointChoices)
+        {
+            <label class="rest-check" @key="choice.Key">
+                <input type="checkbox" checked="@Model.PicksPoints(choice.Key)" disabled="@busy"
+                       @onchange="e => Model.SetPoints(choice.Key, e.Value is true)" />
+                @RestTexts.PointsBack(choice)
+            </label>
+        }
+        @if (rest.ExtraDie is { } die)
+        {
+            <label class="rest-check">
+                <input type="checkbox" checked="@Model.UsesExtraDie" disabled="@(busy || !Model.CanUseExtraDie)"
+                       @onchange="e => Model.SetExtraDie(e.Value is true)" />
+                @RestTexts.ExtraDie(die)
+            </label>
+            @if (!Model.CanUseExtraDie)
+            {
+                <span class="muted">@RestTexts.RollFirstText</span>
+            }
+        }
+    </text>;
 
     private static RenderFragment List(IReadOnlyList<string> lines) => @<ul class="rest-gains">
         @foreach (var line in lines)

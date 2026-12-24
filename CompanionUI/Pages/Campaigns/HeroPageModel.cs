@@ -39,7 +39,7 @@ public interface IHeroPagePanels
 /// The hero shown, what is shown beside it and what the reader may do with it. Its methods run only from component
 /// callbacks: the database user exists only there.
 /// </summary>
-public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels, long userId, ILogger log)
+public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels, long userId, ILogger log)
 {
     public const string SheetTab = "Sheet";
     public const string SummaryTab = "Summary";
@@ -130,12 +130,13 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
 
     public Task StepAsync(HeroStep step) => TakeAsync(step, null);
 
-    private async Task TakeAsync(HeroStep step, Action? saved)
+    private async Task TakeAsync(HeroStep step, Action? saved, Func<StepRefusal, string?>? words = null)
     {
         var heroId = _heroId;
         var options = NowOptions();
         if (await _now.RunAsync(async () =>
-                HeroNowPanelRules.RefusalText((await source.StepAsync(heroId, step, CancellationToken.None)).Refusal), options))
+                (words ?? HeroNowPanelRules.RefusalText)((await source.StepAsync(heroId, step, CancellationToken.None)).Refusal),
+                options))
         {
             saved?.Invoke();
         }
@@ -185,6 +186,7 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
         Now = read;
         _unfed = unfed;
         NowFailed = failed;
+        if (read is not null) ChoicesBelongTo(read.Rest?.Open?.StartedAt);
         // A fight ends what was about a rest: the form and its choices are not current afterwards.
         if (read?.InFight == true)
         {
@@ -273,8 +275,11 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
 
     public Task RollHitDieAsync(int size) => RunRestAsync(id => source.RollHitDieAsync(id, size, CancellationToken.None));
 
-    public Task FinishShortRestAsync() =>
-        RunRestAsync(id => source.FinishShortRestAsync(id, CancellationToken.None), RestKind.Short);
+    public Task FinishShortRestAsync()
+    {
+        var options = ShortOptions();
+        return RunRestAsync(id => source.FinishShortRestAsync(id, options, CancellationToken.None), RestKind.Short);
+    }
 
     public Task CancelShortRestAsync() => RunRestAsync(id => source.CancelShortRestAsync(id, CancellationToken.None));
 
@@ -771,6 +776,7 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
         AteAndDrank = true;
         _diceChoice = null;
         _unfed = null;
+        ForgetCounters();
         _rights = null;
         LeaveEditor();
         Editor.Forget();

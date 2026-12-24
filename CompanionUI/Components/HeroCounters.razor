@@ -1,0 +1,178 @@
+@* The counters of limited features in the "Now" panel, and the form for own counters. It only draws; the rules are in
+   HeroPageModel. *@
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns
+@using DndMcpAICsharpFun.Features.Campaigns.State
+
+@if (Model.Now is { Now.Features: var features })
+{
+    var can = Model.CanChangeNow;
+    var busy = Model.NowAction.Busy;
+
+    @if (can || features.Counters.Count > 0 || features.WithoutCount.Count > 0)
+    {
+        <div class="now-row now-counters-row">
+            <b class="now-label">@HeroCounterTexts.Title</b>
+            <div class="counter-box">
+                @if (features.Counters.Count > 0 || features.WithoutCount.Count > 0)
+                {
+                    <ul class="counter-list">
+                        @foreach (var counter in features.Counters)
+                        {
+                            <li class="counter-line" @key="counter.Key">
+                                <span class="counter-name">
+                                    @counter.Name
+                                    @if (counter.Own)
+                                    {
+                                        <span class="muted">@($" {HeroCounterTexts.OwnMark}")</span>
+                                    }
+                                    else if (!counter.Name.Contains(counter.Source, StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        <span class="muted">@($" {counter.Source}")</span>
+                                    }
+                                </span>
+                                @Uses(counter, can, busy)
+                                @if (HeroCounterTexts.Wait(counter) is { } wait)
+                                {
+                                    <span class="counter-rule">@wait</span>
+                                }
+                                <span class="muted counter-rule">@HeroCounterTexts.Rules(counter)</span>
+                                @if (can && counter.CanWait)
+                                {
+                                    <button type="button" class="btn" disabled="@busy"
+                                            aria-label="@($"{counter.Name}: used its strongest form")"
+                                            @onclick="() => RunAsync(() => Model.StepAsync(new HeroStep.StartWait(counter.Key)))">@HeroCounterTexts.StrongestText</button>
+                                }
+                                @if (can && counter.Own)
+                                {
+                                    @Own(counter, busy)
+                                }
+                            </li>
+                        }
+                        @foreach (var name in features.WithoutCount)
+                        {
+                            <li class="counter-line" @key="@($"without:{name}")">
+                                <span class="muted counter-name">@HeroCounterTexts.WithoutCount(name)</span>
+                                @if (can)
+                                {
+                                    <button type="button" class="btn" aria-label="@($"{HeroCounterTexts.AddForText} for {name}")"
+                                            @onclick="() => Model.OpenCounterForm(name)">@HeroCounterTexts.AddForText</button>
+                                }
+                            </li>
+                        }
+                    </ul>
+                }
+                @if (can)
+                {
+                    @if (Model.CounterForm is { } form)
+                    {
+                        @Form(form)
+                    }
+                    else
+                    {
+                        <button type="button" class="btn" @onclick="() => Model.OpenCounterForm()">@HeroCounterTexts.AddText</button>
+                    }
+                }
+            </div>
+        </div>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public HeroPageModel Model { get; set; } = default!;
+
+    /// <summary>A call changed the hero: the panel around this one draws again.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private async Task RunAsync(Func<Task> call)
+    {
+        await call();
+        await Changed.InvokeAsync();
+    }
+
+    private RenderFragment Uses(HeroCounter counter, bool can, bool busy) => @<span class="now-group counter-controls">
+        @if (counter.Max is not { } max)
+        {
+            <span class="data">@HeroCounterTexts.UnlimitedText</span>
+        }
+        else
+        {
+            var large = HeroCounterTexts.TakesAmount(counter);
+            var one = large ? "" : "one ";
+            <span class="data">@counter.Left of @max</span>
+            @if (can)
+            {
+                @if (large)
+                {
+                    <input type="number" inputmode="numeric" min="1" max="9999" step="1" class="now-amount" placeholder="1"
+                           aria-label="@($"Amount for {counter.Name}")" @bind:get="Model.UseAmount(counter.Key)"
+                           @bind:set="(string? text) => Model.TypeUseAmount(counter.Key, text ?? string.Empty)" />
+                }
+                <button type="button" class="btn now-step" aria-label="@($"Use {one}{counter.Name}")"
+                        disabled="@(busy || counter.Left <= 0)" @onclick="() => RunAsync(() => Model.SpendUseAsync(counter))">−</button>
+                <button type="button" class="btn now-step" aria-label="@($"Give back {one}{counter.Name}")"
+                        disabled="@(busy || counter.Left >= max)" @onclick="() => RunAsync(() => Model.RestoreUseAsync(counter))">+</button>
+            }
+        }
+    </span>;
+
+    private RenderFragment Own(HeroCounter counter, bool busy) => @<text>
+        @if (Model.RemoveAsked == counter.Key)
+        {
+            <span>@HeroCounterTexts.RemoveQuestion(counter.Name)</span>
+            <button type="button" class="btn btn--danger" disabled="@busy"
+                    @onclick="() => RunAsync(() => Model.RemoveCounterAsync(counter.Key))">@HeroCounterTexts.RemoveText</button>
+            <button type="button" class="btn" disabled="@busy" @onclick="Model.CancelRemoveCounter">@HeroCounterTexts.KeepText</button>
+        }
+        else
+        {
+            <button type="button" class="btn" aria-label="@($"{HeroCounterTexts.EditText} {counter.Name}")"
+                    @onclick="() => Model.EditCounter(counter)">@HeroCounterTexts.EditText</button>
+            <button type="button" class="btn" disabled="@busy" aria-label="@($"{HeroCounterTexts.RemoveText} {counter.Name}")"
+                    @onclick="() => Model.AskRemoveCounter(counter.Key)">@HeroCounterTexts.RemoveText</button>
+        }
+    </text>;
+
+    private RenderFragment Form(OwnCounterForm form) => @<div class="counter-form">
+        @{ var saving = Model.CounterAction.Busy; }
+        <b class="rest-title">@(form.Id is null || Model.EditedCounterGone ? HeroCounterTexts.NewTitle : HeroCounterTexts.EditTitle)</b>
+        @if (Model.EditedCounterGone)
+        {
+            <p class="muted" role="status">@HeroCounterTexts.RemovedFormText</p>
+        }
+        <div class="counter-form-row">
+            <label>Name <input type="text" maxlength="@FeatureUseRules.MaxOwnName" aria-label="Counter name" disabled="@saving" @bind="form.Name" /></label>
+            <label>Uses <span class="num-field"><input type="number" inputmode="numeric" min="1" max="@FeatureUseRules.MaxOwnUses" aria-label="Counter uses" disabled="@saving" @bind="form.Uses" /><NumberArrows /></span></label>
+        </div>
+        <div class="counter-form-row">
+            <label>Short rest gives back
+                <select aria-label="Short rest gives back" disabled="@saving" @bind="form.ShortRest">@Choices()</select>
+            </label>
+            @if (form.ShortRest == BackChoice.Number)
+            {
+                <label>Number <span class="num-field"><input type="number" inputmode="numeric" min="1" max="@FeatureUseRules.MaxOwnUses" aria-label="Uses back on a short rest" disabled="@saving" @bind="form.ShortNumber" /><NumberArrows /></span></label>
+            }
+        </div>
+        <div class="counter-form-row">
+            <label>Long rest gives back
+                <select aria-label="Long rest gives back" disabled="@saving" @bind="form.LongRest">@Choices()</select>
+            </label>
+            @if (form.LongRest == BackChoice.Number)
+            {
+                <label>Number <span class="num-field"><input type="number" inputmode="numeric" min="1" max="@FeatureUseRules.MaxOwnUses" aria-label="Uses back on a long rest" disabled="@saving" @bind="form.LongNumber" /><NumberArrows /></span></label>
+            }
+        </div>
+        <ActionMessage Of="Model.CounterAction" />
+        <div class="counter-form-row">
+            <button type="button" class="btn" disabled="@saving" @onclick="Model.CloseCounterForm">@HeroCounterTexts.CancelText</button>
+            <button type="button" class="btn btn--primary" disabled="@saving"
+                    @onclick="() => RunAsync(Model.SaveCounterAsync)">@HeroCounterTexts.SaveText</button>
+        </div>
+    </div>;
+
+    private static RenderFragment Choices() => @<text>
+        <option value="@BackChoice.Nothing">nothing</option>
+        <option value="@BackChoice.All">all</option>
+        <option value="@BackChoice.Number">a number</option>
+    </text>;
+}

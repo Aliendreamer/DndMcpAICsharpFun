@@ -70,7 +70,7 @@ public interface IHeroPageSource
     Task<HeroRestRead?> RestAsync(long heroId, LongRestOptions options, CancellationToken ct);
     Task<RestResult> StartShortRestAsync(long heroId, CancellationToken ct);
     Task<RestResult> RollHitDieAsync(long heroId, int size, CancellationToken ct);
-    Task<RestResult> FinishShortRestAsync(long heroId, CancellationToken ct);
+    Task<RestResult> FinishShortRestAsync(long heroId, ShortRestOptions options, CancellationToken ct);
     Task<RestResult> CancelShortRestAsync(long heroId, CancellationToken ct);
     Task<RestResult> LongRestAsync(long heroId, LongRestOptions options, DateTime seenStamp, CancellationToken ct);
 }
@@ -90,7 +90,8 @@ public sealed class HeroPageSource(
     public Task<RestResult> RollHitDieAsync(long heroId, int size, CancellationToken ct) =>
         rests.RollAsync(heroId, size, ct);
 
-    public Task<RestResult> FinishShortRestAsync(long heroId, CancellationToken ct) => rests.FinishShortAsync(heroId, new ShortRestOptions(), ct);
+    public Task<RestResult> FinishShortRestAsync(long heroId, ShortRestOptions options, CancellationToken ct) =>
+        rests.FinishShortAsync(heroId, options, ct);
 
     public Task<RestResult> CancelShortRestAsync(long heroId, CancellationToken ct) => rests.CancelShortAsync(heroId, ct);
 
