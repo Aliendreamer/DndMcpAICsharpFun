@@ -53,7 +53,7 @@ Joining a session SHALL end the person's place in open sessions of other campaig
 
 ### Requirement: The DM joins by running the session
 
-The Owner or Co-DM who presses "Run session" SHALL be in the session together with their own heroes of that campaign.
+The Owner or Co-DM who presses "Start session" SHALL be in the session together with their own heroes of that campaign.
 
 #### Scenario: A DM with a hero
 
@@ -64,6 +64,7 @@ The Owner or Co-DM who presses "Run session" SHALL be in the session together wi
 
 The Owner and Co-DMs SHALL be able to take a player or one hero out of the session and to put them in. Nobody else SHALL be able to do so for another
 person. A player taken out SHALL NOT be able to join again until the DM puts them in.
+The Owner or a Co-DM who was taken out SHALL be offered "Join", because they may put anybody in.
 
 #### Scenario: A player without a device
 
@@ -79,6 +80,11 @@ person. A player taken out SHALL NOT be able to join again until the DM puts the
 
 - **WHEN** a Player asks the server to take someone else out
 - **THEN** it is refused and nothing changes
+
+#### Scenario: The DM was taken out
+
+- **WHEN** the Owner took themselves out of the session and opens the campaign
+- **THEN** the page offers "Join", and pressing it puts them in the session
 
 ### Requirement: The Game table shows who is there
 

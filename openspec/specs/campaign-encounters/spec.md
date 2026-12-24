@@ -112,3 +112,12 @@ table SHALL say so and link to the Encounters tab.
 
 - **WHEN** a fight runs and the DM adds "Angry guard" by hand with "+ Someone else"
 - **THEN** the guard is in the running fight
+
+### Requirement: Removing an encounter asks first
+
+Removing an encounter from a campaign SHALL ask to confirm, naming it.
+
+#### Scenario: Cancel
+
+- **WHEN** the DM presses Remove and then Cancel
+- **THEN** the encounter stays in the campaign

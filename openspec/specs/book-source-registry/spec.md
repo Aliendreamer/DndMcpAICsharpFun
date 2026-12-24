@@ -2,7 +2,9 @@
 
 ## Purpose
 TBD - created by archiving change fivetools-source-binding. Update Purpose after archive.
+
 ## Requirements
+
 ### Requirement: Registry loads books.json at startup
 The system SHALL load `5etools/books.json` once at application startup into a singleton `BookSourceRegistry`. Each entry SHALL be indexed by its `id` field (the source key).
 
@@ -80,3 +82,11 @@ The system SHALL compute `DisplayAbbr` as: strip a leading `X` from the source k
 - **WHEN** source key is `TCE`, published year is 2020
 - **THEN** `DisplayAbbr` is `"TCE'20"`
 
+### Requirement: The same file is registered once
+
+Registering a PDF whose content is that of a registered book SHALL be refused, naming that book, also under another file name.
+
+#### Scenario: Uploaded again
+
+- **WHEN** an admin uploads a registered book's PDF under another name
+- **THEN** nothing is registered and the message names the book on file

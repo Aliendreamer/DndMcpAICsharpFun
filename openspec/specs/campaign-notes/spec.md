@@ -64,3 +64,12 @@ The system SHALL allow the signed-in writer of a note to edit its title and cont
 #### Scenario: Edit is scoped to the campaign
 - **WHEN** a note is edited
 - **THEN** the update only affects the note belonging to the current campaign
+
+### Requirement: A note is announced only to its writer
+
+Saving or deleting a note SHALL be announced only to its writer's own open pages.
+
+#### Scenario: Another member has the campaign open
+
+- **WHEN** a player saves a note while the Owner has the campaign open
+- **THEN** the player's other pages show it and the Owner's page gets no message
