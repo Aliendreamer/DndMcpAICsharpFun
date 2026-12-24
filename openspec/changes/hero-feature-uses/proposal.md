@@ -24,7 +24,7 @@ hero, using a feature's effect.
 
 ## Impact
 
-- New: the field `uses` on Class, Subclass, Race, Subrace and Feat entries and its schema; a collecting tool; table `HeroFeatureUses`; the counters.
+- New: the list `featureUses` in the book files, the Postgres table `FeatureUses` made from it, two columns on `HeroStates`, the counters.
 - Changed: `phb14.json` and `phb24.json` (additions only), `RestRules`, the rest dialog, the "Now" panel, export and import.
-- The books are embedded again only if the new field changes an entry's search text; it is planned not to, so no GPU run.
+- The list never reaches the search or the chat, so no GPU run.
 - README: credit for the Foundry data.

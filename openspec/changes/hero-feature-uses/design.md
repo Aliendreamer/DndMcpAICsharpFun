@@ -44,13 +44,13 @@ check corrected one: Phantasmal Creatures counts per spell.
 
 ## Decisions
 
-1. **The field `uses`**, one entry per counter: feature name, from which level, how many, what a short rest gives back, what a long rest gives back, the
+1. **The list `featureUses`** in the book file, beside `tables` (not a field on each entry: `get_entity` hands those to the chat). One entry per counter: feature name, from which level, how many, what a short rest gives back, what a long rest gives back, the
    sentence it rests on. "How many" is one of: a number, a number by level, a column of the class table, the proficiency bonus, an ability modifier (at
    least one), or a multiple of the class level (Lay on Hands).
 2. **"Changes a counter"** is its own kind of entry, so Font of Inspiration changes Bardic Inspiration and nothing in the code names a feature.
 3. **A shared pool is one counter.** Channel Divinity options share theirs. A hero who is both Cleric and Paladin gets the uses the multiclass rule of
    their edition gives, checked in the book when it is built.
-4. **`HeroFeatureUses`** stores only how many are used, per hero and stable key (like `ChoiceKeys`). The maximum is worked out from the sheet each time.
+4. **Two columns on `HeroStates`** (no table of its own) store only how many are used, per stable key (like `ChoiceKeys`), and the own counters. The maximum is worked out from the sheet each time.
 5. **Choosing on a rest**: Arcane Recovery and Natural Recovery let the player pick slots up to the limit in the rule. They are a step in the rest dialog.
    The 2014 rule says "once per day"; the app has no game clock, so it comes back on a long rest, as in 2024.
 6. **Own counters**: a name, a maximum and what each rest gives back, at most 20 per hero. They are marked as own.
