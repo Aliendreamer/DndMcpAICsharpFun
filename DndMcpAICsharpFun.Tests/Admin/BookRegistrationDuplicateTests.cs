@@ -1,0 +1,75 @@
+using AwesomeAssertions;
+
+using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Admin;
+using DndMcpAICsharpFun.Features.Ingestion.FivetoolsIngestion;
+using DndMcpAICsharpFun.Features.Ingestion.Tracking;
+using DndMcpAICsharpFun.Infrastructure.Ingestion;
+using DndMcpAICsharpFun.Tests.Persistence;
+
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace DndMcpAICsharpFun.Tests.Admin;
+
+[Collection("postgres")]
+public sealed class BookRegistrationDuplicateTests(PostgresFixture pg) : IAsyncLifetime
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private readonly string _dir = Directory.CreateTempSubdirectory("register-twice-").FullName;
+    private IngestionTracker _tracker = null!;
+    private BookRegistrationService _registration = null!;
+
+    public async ValueTask InitializeAsync()
+    {
+        await pg.ResetAsync();
+        _tracker = new IngestionTracker(new TestDb(pg), TimeProvider.System);
+        _registration = new BookRegistrationService(_tracker, new BookSourceRegistry(Path.Combine(_dir, "none.json")),
+            Options.Create(new IngestionOptions { BooksPath = _dir }), NullLogger<BookRegistrationService>.Instance);
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        Directory.Delete(_dir, recursive: true);
+        return ValueTask.CompletedTask;
+    }
+
+    private Task<BookRegistrationResult> RegisterAsync(string content, string name) =>
+        _registration.RegisterFileAsync(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(content)), name + ".pdf",
+            name, "Edition2014", null, null, Ct);
+
+    // A row from before hashes were kept.
+    private Task OldRowAsync(string name, string path) =>
+        _tracker.CreateAsync(new IngestionRecord
+        {
+            DisplayName = name,
+            FileName = name + ".pdf",
+            FilePath = path,
+            Version = "Edition2014",
+        }, Ct);
+
+    [Fact]
+    public async Task The_same_bytes_under_another_name_are_refused_and_leave_no_file()
+    {
+        (await RegisterAsync("book one", "First")).Should().BeOfType<BookRegistrationResult.Success>();
+
+        var again = await RegisterAsync("book one", "Second");
+
+        again.Should().BeOfType<BookRegistrationResult.Duplicate>().Which.Message.Should().Contain("First");
+        (await _tracker.GetAllAsync(ct: Ct)).Should().ContainSingle();
+        Directory.GetFiles(_dir, "*.pdf").Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task A_row_without_a_hash_is_compared_by_its_file_and_a_missing_file_stops_nothing()
+    {
+        var path = Path.Combine(_dir, "old.pdf");
+        await File.WriteAllTextAsync(path, "book one", Ct);
+        await OldRowAsync("Gone", Path.Combine(_dir, "gone.pdf"));
+        await OldRowAsync("Old", path);
+
+        (await RegisterAsync("book one", "Copy")).Should().BeOfType<BookRegistrationResult.Duplicate>()
+            .Which.Message.Should().Contain("Old");
+        (await RegisterAsync("book two", "New")).Should().BeOfType<BookRegistrationResult.Success>();
+    }
+}

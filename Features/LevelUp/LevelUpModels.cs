@@ -7,9 +7,10 @@ namespace DndMcpAICsharpFun.Features.LevelUp;
 /// chosen names joined by commas. FreeText means the UI also takes a typed pick.</summary>
 /// <param name="Taken">Names the hero already has: the engine refuses them, and those among the options are shown
 /// disabled.</param>
+/// <param name="Boons">Which options are Epic Boons (their increase can pass 20); null where there are none.</param>
 public sealed record StepChoice(
     string Key, OpenChoiceKind Kind, string Label, int Count, IReadOnlyList<CitedOption> Options, bool FreeText,
-    IReadOnlyList<string>? Taken = null);
+    IReadOnlyList<string>? Taken = null, IReadOnlyList<string>? Boons = null);
 
 /// <summary>What the next level of a class gives and asks for.</summary>
 public sealed record StepPlan(

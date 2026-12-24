@@ -5,7 +5,8 @@ namespace DndMcpAICsharpFun.Features.Live;
 /// <summary>One queued announcement. Ids and the kind of change only.</summary>
 public abstract record LiveMessage;
 
-public sealed record CampaignChangedMessage(long CampaignId, CampaignPart Part, long? ItemId) : LiveMessage;
+/// <summary>With <paramref name="ForUserId"/> it goes to that user's pages of the campaign only, else to everyone there.</summary>
+public sealed record CampaignChangedMessage(long CampaignId, CampaignPart Part, long? ItemId, long? ForUserId = null) : LiveMessage;
 
 public sealed record InvitesChangedMessage(long UserId) : LiveMessage;
 
@@ -22,6 +23,9 @@ public sealed partial class LiveAnnouncer(ILogger<LiveAnnouncer>? log = null) : 
 
     public void CampaignChanged(long campaignId, CampaignPart part, long? itemId = null) =>
         Write(new CampaignChangedMessage(campaignId, part, itemId));
+
+    public void CampaignChangedFor(long userId, long campaignId, CampaignPart part) =>
+        Write(new CampaignChangedMessage(campaignId, part, null, userId));
 
     public void InvitesChanged(long userId) => Write(new InvitesChangedMessage(userId));
 

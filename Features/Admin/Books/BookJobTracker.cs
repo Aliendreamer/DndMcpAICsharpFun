@@ -123,6 +123,58 @@ public sealed partial class BookJobTracker(
         }
     }
 
+    // Work sitting in a queue. Several works can wait for one book (text and extraction have their own queues), and
+    // the book's column names one of those still waiting. Saves run one after another, each writing what waits then.
+    private readonly Dictionary<int, List<BookAction>> _waiting = [];
+    private Task _waitingSaved = Task.CompletedTask;
+
+    /// <summary>Ends when every change of the waiting work made so far is written.</summary>
+    internal Task WaitingSaved { get { lock (_gate) return _waitingSaved; } }
+
+    /// <summary>Work was put in a queue: call before the worker can take it.</summary>
+    public void Queued(int bookId, BookAction action)
+    {
+        lock (_gate)
+        {
+            if (!_waiting.TryGetValue(bookId, out var waiting)) _waiting[bookId] = waiting = [];
+            waiting.Add(action);
+            _waitingSaved = SaveWaitingAsync(_waitingSaved, bookId);
+        }
+    }
+
+    /// <summary>A queue took the work (or refused it): it no longer waits.</summary>
+    public Task StartedAsync(int bookId, BookAction action)
+    {
+        lock (_gate)
+        {
+            if (_waiting.TryGetValue(bookId, out var waiting) && waiting.Remove(action) && waiting.Count == 0)
+                _waiting.Remove(bookId);
+            return _waitingSaved = SaveWaitingAsync(_waitingSaved, bookId);
+        }
+    }
+
+    private async Task SaveWaitingAsync(Task previous, int bookId)
+    {
+        // Yield first: the caller holds the lock. The chain never faults, so awaiting the previous save is safe.
+        await Task.Yield();
+        await previous;
+        BookAction? first;
+        lock (_gate) first = _waiting.TryGetValue(bookId, out var waiting) ? waiting[0] : null;
+        try
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var tracker = scope.ServiceProvider.GetRequiredService<IIngestionTracker>();
+            await tracker.SetWaitingActionAsync(bookId, first, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            LogWaitingFailed(logger, ex, bookId);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not record the waiting work of book {BookId}")]
+    private static partial void LogWaitingFailed(ILogger logger, Exception ex, int bookId);
+
     private Task EndHeldAsync(int bookId, bool ok, string message, CancellationToken ct)
     {
         BookAction action;

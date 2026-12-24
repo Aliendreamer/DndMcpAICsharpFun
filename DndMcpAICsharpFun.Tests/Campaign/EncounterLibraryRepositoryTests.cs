@@ -329,6 +329,23 @@ public sealed class EncounterLibraryRepositoryTests(PostgresFixture pg) : IAsync
     }
 
     [Fact]
+    public async Task A_2024_encounter_is_listed_with_todays_rating_and_its_row_is_left_alone()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var _ = pg.Session.RunAsUser(OwnerId);
+        // 700 XP for four level 3 heroes (Low 600, Moderate 900) was saved as Easy when budgets were read as minima.
+        var old = Draft("Old", Goblins()) with { Edition = DndVersion.Edition2024, Rated = Difficulty.Easy, TotalXp = 700 };
+        var id = (await Repo().SaveAsync(OwnerId, old, Ct)).Id!.Value;
+        (await Repo().UseInCampaignAsync(OwnerId, id, c, Ct)).Error.Should().BeNull();
+
+        (await Repo().ListPageAsync(OwnerId, null, 1, 100, Ct)).Items.Single().Rated.Should().Be(Difficulty.Medium);
+        (await Repo().ListForCampaignAsync(c, Ct)).Single().Rated.Should().Be(Difficulty.Medium);
+        await using var db = pg.NewContext();
+        (await db.SavedEncounters.SingleAsync(Ct)).Rated.Should().Be(Difficulty.Easy);
+        (await db.CampaignEncounters.SingleAsync(Ct)).Rated.Should().Be(Difficulty.Easy);
+    }
+
+    [Fact]
     public async Task The_encounter_lists_the_campaigns_that_use_it_and_the_copy_names_its_source()
     {
         var c1 = await pg.CampaignAsync(OwnerId, "Zeta");

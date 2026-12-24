@@ -392,6 +392,8 @@ public sealed class CampaignWriterTests(PostgresFixture pg) : IAsyncLifetime
 
         public void CampaignChanged(long campaignId, CampaignPart part, long? itemId = null) => Seen.Add(read());
 
+        public void CampaignChangedFor(long userId, long campaignId, CampaignPart part) => Seen.Add(read());
+
         public void InvitesChanged(long userId) => Seen.Add(read());
     }
 }

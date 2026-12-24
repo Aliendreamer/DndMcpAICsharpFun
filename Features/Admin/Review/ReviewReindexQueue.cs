@@ -1,11 +1,13 @@
 using System.Threading.Channels;
 
+using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Admin.Books;
 using DndMcpAICsharpFun.Features.Ingestion.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
 
 namespace DndMcpAICsharpFun.Features.Admin.Review;
 
-public sealed record ReviewReindexJob(string BookSlug, int BookId, string EntityId);
+public sealed record ReviewReindexJob(string BookSlug, int BookId, string EntityId, string EntityName);
 
 /// <summary>
 /// Review saves and approvals write the canonical file and return at once; re-indexing the entity into
@@ -24,6 +26,7 @@ public sealed class ReviewReindexWorker(
     ReviewReindexQueue queue,
     IServiceScopeFactory scopes,
     CanonicalBookLocks locks,
+    BookJobTracker jobs,
     ILogger<ReviewReindexWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -47,6 +50,9 @@ public sealed class ReviewReindexWorker(
             catch (Exception ex)
             {
                 logger.LogError(ex, "Background re-index of reviewed entity {EntityId} failed", job.EntityId);
+                await jobs.FailAsync(job.BookId, BookAction.UpdateSearch,
+                    $"\"{job.EntityName}\" is not updated in the search: {ex.Message} Run \"Re-embed entities\".",
+                    CancellationToken.None);
             }
         }
     }

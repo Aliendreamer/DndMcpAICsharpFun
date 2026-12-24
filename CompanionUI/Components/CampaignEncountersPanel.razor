@@ -55,14 +55,24 @@ else if (CanSee)
                         <span class="camp-enc-badge @(e.Defeated ? "defeated" : "")">@(e.Defeated ? EncounterLibraryRules.DefeatedBadge : EncounterLibraryRules.NotUsedBadge)</span>
                         <span class="muted camp-enc-summary">@EncounterLibraryRules.Summary(e.Rated, e.Monsters)</span>
                         <span class="muted camp-enc-source">@EncounterLibraryRules.FromSource(e.SourceEncounterId is null ? null : e.SourceName)@(e.AddedBy is null ? "" : $" · added by {e.AddedBy}")</span>
-                        @if (CanWrite)
+                        @if (CanWrite && _confirmRemoveId == e.Id)
+                        {
+                            <div class="clear-confirm" role="alert">
+                                <span>Remove @e.Name from this campaign?</span>
+                                <div class="clear-confirm-actions">
+                                    <button type="button" class="btn-danger" disabled="@_save.Busy" @onclick="() => RemoveAsync(e.Id)">@EncounterLibraryRules.RemoveText</button>
+                                    <button type="button" class="btn-cancel" @onclick="() => _confirmRemoveId = null">Cancel</button>
+                                </div>
+                            </div>
+                        }
+                        else if (CanWrite)
                         {
                             <span class="camp-enc-actions">
                                 @if (e.Defeated)
                                 {
                                     <button type="button" class="btn" disabled="@_save.Busy" aria-label="@EncounterLibraryRules.SetNotUsedText @e.Name" @onclick="() => SetNotUsedAsync(e.Id)">@EncounterLibraryRules.SetNotUsedText</button>
                                 }
-                                <button type="button" class="btn btn--ghost" disabled="@_save.Busy" aria-label="@EncounterLibraryRules.RemoveText @e.Name" @onclick="() => RemoveAsync(e.Id)">@EncounterLibraryRules.RemoveText</button>
+                                <button type="button" class="btn btn--ghost camp-enc-remove" disabled="@_save.Busy" aria-label="@EncounterLibraryRules.RemoveText @e.Name" @onclick="() => _confirmRemoveId = e.Id">@EncounterLibraryRules.RemoveText</button>
                             </span>
                         }
                     </li>
@@ -77,6 +87,7 @@ else if (CanSee)
     private bool _accessRead;
     private IReadOnlyList<CampaignEncounterView> _items = [];
     private bool _picking;
+    private long? _confirmRemoveId;
     private readonly UiAction _save = new();
     private UiActionOptions _saveOptions = default!;
     private readonly LatestRead _accessReads = new();
@@ -150,7 +161,11 @@ else if (CanSee)
 
     private IReadOnlySet<long> AddedIds => _items.Select(e => e.SourceEncounterId).OfType<long>().ToHashSet();
 
-    private Task RemoveAsync(long id) => RunAsync(() => Repo.RemoveFromCampaignAsync(id, CancellationToken.None));
+    private Task RemoveAsync(long id)
+    {
+        _confirmRemoveId = null;
+        return RunAsync(() => Repo.RemoveFromCampaignAsync(id, CancellationToken.None));
+    }
 
     private Task SetNotUsedAsync(long id) => RunAsync(() => Repo.SetNotUsedAsync(id, CancellationToken.None));
 

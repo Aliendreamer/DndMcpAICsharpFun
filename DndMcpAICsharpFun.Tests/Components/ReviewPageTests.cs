@@ -55,10 +55,10 @@ public sealed class ReviewPageTests : IDisposable
         NeedsReview: true, Disposition: EntityDisposition.NeedsReview, Checks: [],
         Provenance: new EntityProvenance([new ProvenancePage(7, [new PageBox(10, 20, 110, 220)])]));
 
-    private async Task<IRenderedComponent<Review>> RenderAsync()
+    private async Task<IRenderedComponent<Review>> RenderAsync(IReadOnlyList<EntityEnvelope>? entries = null)
     {
         var file = new CanonicalJsonFile("2", new CanonicalBookMetadata("T14", "Edition2014", "h", Slug),
-            [Monster("goblin", "Goblin"), Monster("orc", "Orc")]);
+            entries ?? [Monster("goblin", "Goblin"), Monster("orc", "Orc")]);
         await new CanonicalJsonWriter().WriteAsync(Path.Combine(_dir, Slug + ".json"), file, CancellationToken.None);
 
         var tracker = Substitute.For<IIngestionTracker>();
@@ -131,6 +131,27 @@ public sealed class ReviewPageTests : IDisposable
         toast.TextContent.Should().Be("Nothing changed.");
         toast.GetAttribute("role").Should().Be("alert");
         _logs.Items.Should().NotContain(l => l.Level >= LogLevel.Warning);
+    }
+
+    [Fact]
+    public async Task A_long_list_is_drawn_50_at_a_time_and_the_next_entry_opens_past_them()
+    {
+        var wait = TimeSpan.FromSeconds(10);
+        var cut = await RenderAsync([.. Enumerable.Range(0, 120).Select(i => Monster($"m{i:000}", $"M{i:000}"))]);
+        cut.FindAll("button.review-item").Should().HaveCount(50);
+        // Without "Flagged only" a declined entry stays in the list, so the next one is the 51st.
+        cut.Do(() => cut.Find(".review-toggle input").Change(false));
+        cut.Do(() => Item(cut, "M049").Click());
+        cut.WaitForAssertion(() => cut.Find(".review-entity-head h2").TextContent.Should().Be("M049"), wait);
+
+        cut.Do(() => cut.Find(".review-actions input").Change("junk"));
+        cut.Do(() => cut.FindAll(".review-actions button").Single(b => b.TextContent == "Decline").Click());
+
+        cut.WaitForAssertion(() => cut.Find("button.review-item.selected .review-item-name").TextContent.Should().Be("M050"), wait);
+        cut.FindAll("button.review-item").Should().HaveCount(100);
+        cut.Do(() => cut.Find("button.review-more").Click());
+        cut.WaitForAssertion(() => cut.FindAll("button.review-item").Should().HaveCount(120), wait);
+        cut.FindAll("button.review-more").Should().BeEmpty();
     }
 
     [Fact]

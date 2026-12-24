@@ -12,4 +12,6 @@ public enum BookAction
     RebuildRuleTables,
     RenderPages,
     Delete,
+    /// <summary>The background search update after a review; only ever an outcome, never offered as a button.</summary>
+    UpdateSearch,
 }

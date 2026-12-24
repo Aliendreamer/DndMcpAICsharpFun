@@ -30,6 +30,7 @@ public sealed class BooksAdminEndpointsTests : IDisposable
         IBookDeletionService DeletionService)> BuildClientAsync(Action<IServiceCollection>? configure = null)
     {
         var tracker = Substitute.For<IIngestionTracker>();
+        tracker.GetAllAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(new List<IngestionRecord>());
         var queue = Substitute.For<IIngestionQueue>();
         var deletionService = Substitute.For<IBookDeletionService>();
 

@@ -1,6 +1,7 @@
 using System.Security.Claims;
 
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Auth.Admin;
 using DndMcpAICsharpFun.Features.Auth.ViewAs;
 
 using Microsoft.AspNetCore.Authentication;
@@ -25,7 +26,18 @@ public static class KeycloakSignIn
         await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
     }
 
-    /// <summary>Cookie validation: the legacy-marker check first, then rejects (and signs out) a user who is no longer Active.</summary>
+    /// <summary>
+    /// False only for a principal that carries the admin role while Keycloak says its subject no longer has it. Others
+    /// never cause a Keycloak call.
+    /// </summary>
+    public static async Task<bool> KeepsItsRolesAsync(ClaimsPrincipal principal, AdminRoleMembers admins, CancellationToken ct) =>
+        !principal.IsInRole(AdminRole) ||
+        (principal.FindFirstValue(SubjectMarkerClaim) is { } subject && await admins.MayStillBeAdminAsync(subject, ct));
+
+    /// <summary>
+    /// Cookie validation: the legacy-marker check first, then rejects (and signs out) a user who is no longer Active or who
+    /// lost the admin role the cookie carries.
+    /// </summary>
     public static async Task ValidateCookieAsync(CookieValidatePrincipalContext context)
     {
         await RejectLegacyCookieAsync(context);
@@ -38,9 +50,11 @@ public static class KeycloakSignIn
             // that do not parse fail closed; there is no record to end.
             valid = ViewingPrincipal.Read(context.Principal) is { } view && await ViewingPrincipal.ValidateAsync(
                 view, id, services.GetRequiredService<UserRepository>(), services.GetRequiredService<UserStatusCache>(),
-                services.GetRequiredService<ViewAsRepository>(), services.GetRequiredService<TimeProvider>().GetUtcNow(), ct);
+                services.GetRequiredService<AdminRoleMembers>(), services.GetRequiredService<ViewAsRepository>(),
+                services.GetRequiredService<TimeProvider>().GetUtcNow(), ct);
         else if (valid)
-            valid = await services.GetRequiredService<UserStatusCache>().IsActiveAsync(id, ct);
+            valid = await services.GetRequiredService<UserStatusCache>().IsActiveAsync(id, ct) &&
+                    await KeepsItsRolesAsync(context.Principal, services.GetRequiredService<AdminRoleMembers>(), ct);
 
         if (!valid)
         {

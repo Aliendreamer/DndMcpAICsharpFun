@@ -23,6 +23,7 @@ public sealed record BuiltEncounter(
 /// the very same monster list. Re-assessing after each addition also folds the 2014 monster-count
 /// multiplier (which can jump the assessed band the moment a new monster is added) into the
 /// stopping condition itself, instead of requiring the caller to reason about it separately.
+/// A 2024 budget is a maximum: there the build goes on while the total stays within the target's budget.
 /// </summary>
 public sealed class EncounterGenerator(
     IEncounterMonsterSource source, EncounterAssessor assessor, Features.Dice.IRandomSource? random = null)
@@ -111,6 +112,9 @@ public sealed class EncounterGenerator(
         var effectiveCrLte = crLte ?? EncounterMath.HighestCrAtOrBelowXp(budget[bandIndex]);
         var effectiveCrGte = crGte ?? 0.125;
 
+        // A 2024 budget is a maximum the total must not pass; 2014 bands have no upper end of their own.
+        int? maxXp = ed == DndVersion.Edition2024 ? budget[bandIndex] : null;
+
         // Each bound above falls back to its OWN independent default, so a caller who pins down
         // only one of crLte/crGte can end up with an inverted range once the other bound
         // defaults: e.g. a low-level party at a low difficulty derives a low default crLte, and
@@ -172,7 +176,7 @@ public sealed class EncounterGenerator(
         }
         else if (variety && candidates.Count > 0)
         {
-            usedEnvironment = PickEnvironment(candidates, partyLevels, effectiveTarget, ed);
+            usedEnvironment = PickEnvironment(candidates, partyLevels, effectiveTarget, maxXp, ed);
             if (usedEnvironment is not null)
                 candidates = [.. candidates.Where(c => Lists(c, usedEnvironment))];
         }
@@ -189,30 +193,76 @@ public sealed class EncounterGenerator(
                 partyLevels);
         }
 
+        var build = Greedy(candidates, partyLevels, effectiveTarget, maxXp, ed, int.MaxValue);
+
+        // A 2024 budget is a maximum, so the strongest first pick can leave no room to get into the target band
+        // although smaller monsters would fill it. Then the weaker first picks are tried too.
+        if (maxXp is not null && build.Assessment.Difficulty != effectiveTarget)
+        {
+            foreach (var anchorCap in candidates.Select(c => c.Xp).Distinct().OrderDescending())
+            {
+                var retry = Greedy(candidates, partyLevels, effectiveTarget, maxXp, ed, anchorCap);
+                if (retry.Assessment.Difficulty == effectiveTarget)
+                {
+                    build = retry;
+                    break;
+                }
+
+                if (retry.Assessment.TotalMonsterXp > build.Assessment.TotalMonsterXp)
+                    build = retry;
+            }
+        }
+
+        var (current, overshootBlocked, overshootBand) = build;
+        var count = current.Monsters.Count;
+        var fullyMatched = current.Difficulty == effectiveTarget;
+        var note = fullyMatched
+            ? null
+            : overshootBlocked
+                ? (maxXp is not null && overshootBand <= effectiveTarget
+                      ? $"Couldn't reach {effectiveTarget} without going over the budget of {maxXp} XP; "
+                      : $"Couldn't reach {effectiveTarget} without overshooting to {overshootBand}; ") +
+                  $"best achievable is {current.Difficulty} with {count} monster(s)."
+                : $"Only {candidates.Count} candidate(s) in CR [{effectiveCrGte:0.###}, {effectiveCrLte:0.###}]; " +
+                  $"best achievable is {current.Difficulty} with {count} monster(s).";
+
+        return new BuiltEncounter(current, fullyMatched, note, partyLevels, usedEnvironment);
+    }
+
+    /// <summary>One greedy build. <paramref name="overshootBlocked"/> and <paramref name="OvershootBand"/> say why it
+    /// stopped: every eligible candidate would overshoot (with the lowest band one would reach), or not (the pool was
+    /// empty or the cap was hit).</summary>
+    private sealed record Build(EncounterAssessment Assessment, bool OvershootBlocked, Difficulty? OvershootBand);
+
+    /// <summary>A rating past the target band or, in 2024, XP over the target's budget (<paramref name="maxXp"/>).</summary>
+    private static bool Overshoots(EncounterAssessment a, Difficulty target, int? maxXp) =>
+        a.Difficulty > target || a.TotalMonsterXp > maxXp;
+
+    /// <summary>
+    /// Bounded greedy with re-selection (no candidate is removed, so the same monster can be picked multiple times →
+    /// quantity). The loop runs at most <see cref="MaxMonsters"/> times because each iteration either adds exactly one
+    /// monster or breaks. 2014 stops on reaching the target band; 2024 (<paramref name="maxXp"/> set) keeps spending
+    /// the budget while anything fits. Anchor-then-fill shape: the first pick is the single highest-XP candidate that
+    /// does not overshoot (the boss), at most <paramref name="anchorCap"/> XP; after that the eligible pool narrows to
+    /// candidates strictly cheaper than the anchor (the minions), falling back to the full pool when nothing is cheaper
+    /// so a same-CR pool still stacks into a uniform swarm.
+    /// </summary>
+    private Build Greedy(
+        IReadOnlyList<MonsterRef> candidates, IReadOnlyList<int> partyLevels, Difficulty target, int? maxXp,
+        DndVersion ed, int anchorCap)
+    {
         var selected = new List<MonsterRef>();
         var current = assessor.Assess(partyLevels, selected, ed);
 
-        // The XP of the first successful pick — the anchor (boss). Until it is set, the anchor is
-        // still being chosen; after it is set, the fill phase prefers strictly-cheaper minions.
+        // The XP of the first successful pick. Until it is set, the anchor is still being chosen.
         int? anchorXp = null;
-
-        // Tracks *why* the greedy loop stopped short of the target, so the fallback Note can explain
-        // the real reason: either every eligible candidate would overshoot the target band, or the
-        // pool was empty / the cap was hit without overshooting.
         var overshootBlocked = false;
         Difficulty? overshootBand = null;
 
-        // Bounded greedy with re-selection (no candidate is removed, so the same monster can be
-        // picked multiple times → quantity). The loop still runs at most MaxMonsters times because
-        // each iteration either adds exactly one monster or breaks. Anchor-then-fill shape: the
-        // first pick is the single highest-XP candidate that does not overshoot (the boss); after
-        // that the eligible pool narrows to candidates strictly cheaper than the anchor (the
-        // minions), falling back to the full pool when nothing is cheaper so a same-CR pool still
-        // stacks into a uniform swarm.
-        while (current.Difficulty != effectiveTarget && selected.Count < MaxMonsters)
+        while ((maxXp is not null || current.Difficulty != target) && selected.Count < MaxMonsters)
         {
             IEnumerable<MonsterRef> eligible = anchorXp is null
-                ? candidates
+                ? candidates.Where(c => c.Xp <= anchorCap)
                 : candidates.Any(c => c.Xp < anchorXp.Value)
                     ? candidates.Where(c => c.Xp < anchorXp.Value)
                     : candidates;
@@ -226,14 +276,14 @@ public sealed class EncounterGenerator(
                 var trial = new List<MonsterRef>(selected) { candidate };
                 var trialAssessment = assessor.Assess(partyLevels, trial, ed);
 
-                if (trialAssessment.Difficulty > effectiveTarget)
+                if (Overshoots(trialAssessment, target, maxXp))
                 {
                     if (roundOvershootBand is null || trialAssessment.Difficulty < roundOvershootBand)
                     {
                         roundOvershootBand = trialAssessment.Difficulty;
                     }
 
-                    continue; // this candidate would overshoot past the target band
+                    continue;
                 }
 
                 if (bestAssessment is null || trialAssessment.AdjustedXp > bestAssessment.AdjustedXp)
@@ -246,7 +296,7 @@ public sealed class EncounterGenerator(
             if (bestCandidate is null || bestAssessment is null)
             {
                 // No monster could be added this round. If there were candidates at all, every one
-                // would have overshot the target band; if the pool was empty, this is scarcity.
+                // would have overshot the target; if the pool was empty, this is scarcity.
                 overshootBlocked = candidates.Count > 0;
                 overshootBand = roundOvershootBand;
                 break;
@@ -257,25 +307,16 @@ public sealed class EncounterGenerator(
             current = bestAssessment;
         }
 
-        var fullyMatched = current.Difficulty == effectiveTarget;
-        var note = fullyMatched
-            ? null
-            : overshootBlocked
-                ? $"Couldn't reach {effectiveTarget} without overshooting to {overshootBand}; " +
-                  $"best achievable is {current.Difficulty} with {selected.Count} monster(s)."
-                : $"Only {candidates.Count} candidate(s) in CR [{effectiveCrGte:0.###}, {effectiveCrLte:0.###}]; " +
-                  $"best achievable is {current.Difficulty} with {selected.Count} monster(s).";
-
-        return new BuiltEncounter(current, fullyMatched, note, partyLevels, usedEnvironment);
+        return new Build(current, overshootBlocked, overshootBand);
     }
 
     /// <summary>Picks, at random, an environment (never underwater or planar) that at least three candidates
     /// list and that fit the budget on their own; null when none qualifies.</summary>
     private string? PickEnvironment(
-        IReadOnlyList<MonsterRef> candidates, IReadOnlyList<int> partyLevels, Difficulty target, DndVersion ed)
+        IReadOnlyList<MonsterRef> candidates, IReadOnlyList<int> partyLevels, Difficulty target, int? maxXp, DndVersion ed)
     {
         var fitting = candidates
-            .Where(c => assessor.Assess(partyLevels, [c], ed).Difficulty <= target)
+            .Where(c => !Overshoots(assessor.Assess(partyLevels, [c], ed), target, maxXp))
             .ToList();
 
         var qualifying = fitting

@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;              // DndVersion
 using DndMcpAICsharpFun.Features.Encounters;
@@ -86,6 +87,58 @@ public sealed class EncounterGeneratorTests
         // with what the generator itself reported — build and rate can never disagree.
         var rated = assessor.Assess(Party4L5, result.Assessment.Monsters, DndVersion.Edition2014);
         rated.Difficulty.Should().Be(Difficulty.Hard);
+    }
+
+    [Fact]
+    public async Task A_2024_build_spends_the_target_budget_and_never_goes_over_it()
+    {
+        // "Total" is what the monsters come to; Matched false means the target band could not be reached.
+        // 4×L3: Low 600, Moderate 900, High 1,600. 4×L5: 2,000 / 3,000 / 4,400.
+        int[] third = [3, 3, 3, 3];
+        (string Case, int[] Party, Difficulty Target, double[] Crs, int Total, bool Matched)[] rows =
+        [
+            ("Low, under it", third, Difficulty.Easy, [2], 450, true),
+            ("Moderate, exactly at it", third, Difficulty.Medium, [2], 900, true),
+            ("High, a third would be over", third, Difficulty.Hard, [2], 1350, true),
+            ("High, goes on after getting in the band", third, Difficulty.Hard, [1], 1600, true),
+            ("High, the cheapest is over", third, Difficulty.Hard, [5], 0, false),
+            ("Low, one is over", third, Difficulty.Easy, [3], 0, false),
+            ("High, the strongest first leaves no room", [5, 5, 5, 5], Difficulty.Hard, [7, 5], 3600, true),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var (name, party, target, crs, total, matched) in rows)
+        {
+            var pool = crs.Select(cr => new MonsterRef($"mm.monster.cr{cr}", $"CR {cr}", cr, EncounterMath.CrToXp(cr))).ToList();
+            var generator = new EncounterGenerator(new FakeMonsterSource(pool), new EncounterAssessor());
+
+            var result = await generator.BuildAsync(
+                party, target, DndVersion.Edition2024, theme: null, crLte: null, crGte: null, CancellationToken.None);
+
+            result.Assessment.TotalMonsterXp.Should().Be(total, name);
+            result.FullyMatched.Should().Be(matched, name);
+            (result.Note is null).Should().Be(matched, name);
+            result.Assessment.XpOverBudget.Should().BeNull(name);
+        }
+    }
+
+    [Fact]
+    public async Task A_2024_automatic_environment_does_not_count_monsters_over_the_budget()
+    {
+        // 4×L3 High is 1,600: three CR 5 (1,800) monsters share a terrain, none of them can be used.
+        IReadOnlyList<MonsterRef> pool =
+        [
+            .. Enumerable.Range(0, 3).Select(i => new MonsterRef($"big{i}", $"Big {i}", 5, 1800, Environments: ["arctic"])),
+            new MonsterRef("small", "Small", 2, 450),
+        ];
+        var generator = new EncounterGenerator(new FakeMonsterSource(pool), new EncounterAssessor());
+
+        var result = await generator.BuildAsync(
+            [3, 3, 3, 3], Difficulty.Hard, DndVersion.Edition2024, theme: null, crLte: 5, crGte: null,
+            CancellationToken.None, variety: true);
+
+        result.Environment.Should().BeNull();
+        result.Assessment.TotalMonsterXp.Should().Be(1350);
     }
 
     [Fact]

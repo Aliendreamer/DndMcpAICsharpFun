@@ -20,6 +20,9 @@ Numbers are those of the list the owner answered (audit ids in brackets).
 - **13 (F14, B10)** The campaign log and the review list show 50 at a time.
 - **14 (D8, D10)** Admin ▸ Books shows a failed search update and work lost while waiting at a restart.
 - **15 (D11)** The settings nothing reads (`Qdrant:ApiKey`, `Reranker:TopN`) are deleted.
+- **New (owner, 2026-12-24)** The app rolls the hit die of a new level; the number is no longer typed.
+- **New (owner, 2026-12-24)** The "Members" tab is named "Players", and a hero card shows its player's username.
+- **New (owner, 2026-12-25)** "Start session" is on the Sessions tab, and the party rest is on the Game table only, with a new look.
 
 Unchanged by decision: **1 (A3)** an admin's "View as" shows the viewed user's notes; the documents say so now. **4 (E3)** players do not open old sheets of
 other heroes. **11 (F8)** "Hit" and "Heal" may be pressed twice; there is an Undo.
@@ -32,7 +35,7 @@ None.
 
 ### Modified Capabilities
 
-- `user-administration`, `admin-security`, `admin-view-as-user`, `campaign-notes`, `campaign-history`, `campaign-log-history`, `campaign-encounters`,
+- `live-fight-view`, `campaign-sessions`, `campaign-hero-pages`, `campaign-members`, `session-attendance`, `user-administration`, `admin-security`, `admin-view-as-user`, `campaign-notes`, `campaign-history`, `campaign-log-history`, `campaign-encounters`,
   `encounter-design`, `level-up-choices`, `practice-heroes`, `book-source-registry`, `book-administration`, `entity-verification-review`.
 
 ## Impact

@@ -348,11 +348,12 @@ public sealed class SessionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         var histories = new HistoryRepository(new TestDb(pg), _w.Clock, _w.Live);
         var notes = new NoteRepository(new TestDb(pg), _w.Clock, _w.Live);
         _w.Live.Campaigns.Clear();
+        var opened = (await _w.AsAsync(OwnerId, () => histories.GetAsync(history, c)))!.UpdatedAt;
 
-        (await _w.AsAsync(OwnerId, () => histories.UpdateAsync(history, c, "New", date, "n", new SessionPick(theirs))))
-            .Should().BeFalse("another campaign's session");
-        (await _w.AsAsync(OwnerId, () => histories.UpdateAsync(history, c, "New", date, "n", new SessionPick(past))))
-            .Should().BeTrue();
+        (await _w.AsAsync(OwnerId, () => histories.UpdateAsync(history, c, opened, "New", date, "n", new SessionPick(theirs))))
+            .Should().Be(HistorySave.Refused, "another campaign's session");
+        (await _w.AsAsync(OwnerId, () => histories.UpdateAsync(history, c, opened, "New", date, "n", new SessionPick(past))))
+            .Should().Be(HistorySave.Saved);
         (await _w.AsAsync(PlayerId, () => notes.UpdateAsync(note, c, PlayerId, "New", "n", new SessionPick(past))))
             .Should().BeTrue();
         (await _w.AsAsync(PlayerId, () => notes.UpdateAsync(note, c, PlayerId, "Newer", "n", new SessionPick(past))))

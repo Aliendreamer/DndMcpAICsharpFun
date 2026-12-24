@@ -169,4 +169,23 @@ public sealed class SessionJournalTests(PostgresFixture pg) : IAsyncLifetime
 
         items.Should().Equal(new JournalItem(JournalKind.Rest, id, _w.Now, "Long rest", "Alda"));
     }
+
+    [Fact]
+    public async Task A_2024_encounter_in_the_journal_shows_todays_rating()
+    {
+        var c = await _w.CampaignAsync();
+        var session = (await _w.RunAsync(c)).Id;
+        var encounter = await _w.EncounterAsync(c);
+        // 150 XP for four level 3 heroes is within the Low budget (600), whatever the row says.
+        await using (var db = pg.NewContext())
+            await db.CampaignEncounters.Where(e => e.Id == encounter).ExecuteUpdateAsync(
+                s => s.SetProperty(e => e.Edition, DndVersion.Edition2024)
+                    .SetProperty(e => e.PartyLevels, new List<int> { 3, 3, 3, 3 })
+                    .SetProperty(e => e.TotalXp, 150), Ct);
+        await _w.AsAsync(OwnerId, () => _w.Sessions.LinkEncounterAsync(c, encounter, session, Ct));
+
+        var item = (await ReadAsync(OwnerId, c, session))!.Single(i => i.Kind == JournalKind.Encounter);
+
+        item.Detail.Should().StartWith("Easy");
+    }
 }

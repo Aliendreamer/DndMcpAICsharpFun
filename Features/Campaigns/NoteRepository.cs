@@ -71,7 +71,7 @@ public sealed class NoteRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
             return Change.Done(note.Id);
         }
 
-        IReadOnlyList<LiveSignal> Announce(long _) => Changed(campaignId, session?.SessionId is not null);
+        IReadOnlyList<LiveSignal> Announce(long _) => Changed(userId, campaignId, session?.SessionId is not null);
 
         var result = session is null
             ? await _write.RunAsync(Insert, Announce, CancellationToken.None)
@@ -103,7 +103,7 @@ public sealed class NoteRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
             return Change.Rows(changed, moves);
         }
 
-        IReadOnlyList<LiveSignal> Announce(bool moved) => Changed(campaignId, moved);
+        IReadOnlyList<LiveSignal> Announce(bool moved) => Changed(userId, campaignId, moved);
 
         var result = session is null
             ? await _write.RunAsync(Save, Announce, CancellationToken.None)
@@ -119,11 +119,13 @@ public sealed class NoteRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
                     .Where(n => n.Id == id && n.CampaignId == campaignId && n.UserId == userId)
                     .ExecuteDeleteAsync(),
                 true),
-            _ => Changed(campaignId),
+            _ => Changed(userId, campaignId),
             CancellationToken.None) is Saved<bool>;
 
-    private static IReadOnlyList<LiveSignal> Changed(long campaignId, bool session = false) =>
+    // A note is private, so only its writer's pages are told.
+    private static IReadOnlyList<LiveSignal> Changed(long userId, long campaignId, bool session = false) =>
         session
-            ? [LiveSignal.Campaign(campaignId, CampaignPart.Notes), LiveSignal.Campaign(campaignId, CampaignPart.Sessions)]
-            : [LiveSignal.Campaign(campaignId, CampaignPart.Notes)];
+            ? [LiveSignal.CampaignFor(userId, campaignId, CampaignPart.Notes),
+               LiveSignal.CampaignFor(userId, campaignId, CampaignPart.Sessions)]
+            : [LiveSignal.CampaignFor(userId, campaignId, CampaignPart.Notes)];
 }

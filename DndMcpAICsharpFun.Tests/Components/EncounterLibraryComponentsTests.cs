@@ -323,7 +323,16 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
         cut.Do(() => cut.Find(".map-picker-head button:not([disabled])").Click());
         cut.WaitForAssertion(() => cut.FindAll("li.camp-enc-row").Should().ContainSingle(), Wait);
 
+        // Removing asks first: Cancel keeps it.
         cut.Do(() => cut.Find("button[aria-label='Remove Mine']").Click());
+        cut.WaitForAssertion(() => cut.Find(".clear-confirm").TextContent.Should().Contain("Mine"), Wait);
+        cut.Do(() => cut.Find(".clear-confirm .btn-cancel").Click());
+        cut.WaitForAssertion(() => cut.Find("button[aria-label='Remove Mine']"), Wait);
+        await using (var db = pg.NewContext())
+            (await db.CampaignEncounters.CountAsync(e => e.CampaignId == c, Ct)).Should().Be(1);
+
+        cut.Do(() => cut.Find("button[aria-label='Remove Mine']").Click());
+        cut.Do(() => cut.Find(".clear-confirm .btn-danger").Click());
         cut.WaitForAssertion(() => cut.FindAll("li.camp-enc-row").Should().BeEmpty(), Wait);
         (await Repo().ListPageAsync(CoDmId, null, 1, 100, Ct)).Items.Should().ContainSingle("the saved encounter stays");
     }

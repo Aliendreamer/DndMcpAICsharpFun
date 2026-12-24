@@ -21,6 +21,20 @@ public sealed record EncounterMonster(
             g.Monster.AverageHp, g.Monster.HpFormula, g.Monster.Ac)).ToList();
 }
 
+/// <summary>The rating a list shows for a kept encounter.</summary>
+public static class ListedRating
+{
+    /// <summary>
+    /// 2024 rows are rated anew from their stored party and XP, so a row saved under the older reading of the budgets
+    /// agrees with the builder. A row without a party, and every 2014 row, shows what was stored. Nothing is rewritten.
+    /// </summary>
+    public static Difficulty Of(
+        DndVersion edition, Difficulty stored, IReadOnlyList<int> party, int totalXp, IReadOnlyList<EncounterMonster> monsters) =>
+        edition == DndVersion.Edition2024 && party.Count > 0
+            ? EncounterMath.Classify(totalXp, party, monsters.Sum(m => m.Count), edition)
+            : stored;
+}
+
 /// <summary>A user's named encounter. Row-level security: only its owner reads or writes it.</summary>
 public sealed class SavedEncounter
 {

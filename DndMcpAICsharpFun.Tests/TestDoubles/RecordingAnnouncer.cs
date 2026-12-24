@@ -12,6 +12,15 @@ public sealed class RecordingAnnouncer : ILiveAnnouncer
     public void CampaignChanged(long campaignId, CampaignPart part, long? itemId = null) =>
         Campaigns.Add((campaignId, part, itemId));
 
+    /// <summary>Those of <see cref="Campaigns"/> that were for one user only.</summary>
+    public List<(long UserId, long CampaignId, CampaignPart Part)> Own { get; } = [];
+
+    public void CampaignChangedFor(long userId, long campaignId, CampaignPart part)
+    {
+        Own.Add((userId, campaignId, part));
+        Campaigns.Add((campaignId, part, null));
+    }
+
     public void InvitesChanged(long userId) => Invites.Add(userId);
 
     /// <summary>The extra-id lookups that failed (what was being read).</summary>

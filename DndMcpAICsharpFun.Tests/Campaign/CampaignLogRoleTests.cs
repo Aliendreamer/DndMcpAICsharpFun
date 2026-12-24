@@ -59,6 +59,20 @@ public sealed class CampaignLogRoleTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_page_is_counted_in_entries_the_reader_may_see()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using (pg.Session.RunAsUser(OwnerId))
+        {
+            foreach (var (label, hidden) in new[] { ("old", false), ("middle", false), ("secret", true), ("new", false), ("newest secret", true) })
+                await _repo.AddEncounterAsync(OwnerId, c, Encounter, label, hidden);
+        }
+
+        using var _ = pg.Session.RunAsUser(PlayerId);
+        (await _repo.GetByCampaignAsync(c, PlayerId, take: 3)).Select(e => e.Label).Should().Equal("new", "middle", "old");
+    }
+
+    [Fact]
     public async Task An_entry_the_database_refuses_after_the_role_check_adds_nothing_and_tells_nobody()
     {
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);

@@ -2,14 +2,18 @@ using System.Text.Json;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.Dice;
 
 namespace DndMcpAICsharpFun.Features.LevelUp;
 
 /// <summary>Runs the level-up wizard against a saved hero: plans the next step and commits one level at a time,
 /// each as its own snapshot. Every call is scoped by the owner; another user's hero id behaves as unauthorized.
 /// Nothing is saved unless the engine accepts the step.</summary>
-public sealed class HeroLevelUpService(LevelUpEngine engine, IClassDataSource classes, HeroRepository heroes)
+public sealed class HeroLevelUpService(
+    LevelUpEngine engine, IClassDataSource classes, HeroRepository heroes, IRandomSource? random = null)
 {
+    private readonly IRandomSource _random = random ?? new CryptoRandomSource();
+
     /// <summary>The plan for the hero's next level in <paramref name="className"/> (default: the class last taken);
     /// null when the hero is already level 20.</summary>
     public async Task<StepPlan?> NextAsync(
@@ -75,14 +79,19 @@ public sealed class HeroLevelUpService(LevelUpEngine engine, IClassDataSource cl
         return result;
     }
 
-    /// <summary>Sets the hit die roll of the step at <paramref name="level"/> (null = the fixed value), replays, and saves one
-    /// snapshot labelled "Edited HP roll". A roll the engine refuses throws <see cref="ArgumentException"/> and saves nothing.</summary>
+    /// <summary>One roll of a hit die, for a level that is being planned.</summary>
+    public int RollHitDie(int faces) => _random.Next(1, faces + 1);
+
+    /// <summary>Uses the app's hit die roll for the step at <paramref name="level"/> (rolled once and kept) or the fixed value,
+    /// replays, and saves one snapshot labelled "Edited HP roll". A level the engine refuses throws
+    /// <see cref="ArgumentException"/> and saves nothing.</summary>
     public async Task<ReplayResult> SetHpRollAsync(
-        long heroId, long userId, int level, int? roll, int expectedLevel, CancellationToken ct)
+        long heroId, long userId, int level, bool rolled, int expectedLevel, CancellationToken ct)
     {
         var (sheet, edition) = await LoadAsync(heroId, userId);
         EnsureCurrent(sheet, expectedLevel);
-        var result = await engine.SetHpRollAsync(await PrepareAsync(sheet, edition, ct), level, roll, edition, ct);
+        var result = await engine.SetHpRollAsync(
+            await PrepareAsync(sheet, edition, ct), level, rolled ? RollHitDie : null, edition, ct);
         await SaveEditedAsync(heroId, userId, result, "Edited HP roll");
         return result;
     }
@@ -208,6 +217,7 @@ public sealed class HeroLevelUpService(LevelUpEngine engine, IClassDataSource cl
         adjusted.HandEdits = HandEditSync.Capture(saved, was);
         // A typed spell save DC, attack bonus or slot count moves into stored adjustments the replay adds back.
         HandEditSync.CaptureSpellStats(adjusted, saved, was);
+        HandEditSync.CaptureBasics(adjusted, saved, was);
         if (d.All(x => x == 0))
         {
             adjusted.MaxHpAdjustment += handHp;

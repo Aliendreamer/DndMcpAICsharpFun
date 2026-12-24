@@ -90,7 +90,7 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
     public const string MapsTab = "Maps";
     public const string EncountersTab = "Encounters";
     public const string BastionsTab = "Bastions";
-    public const string MembersTab = "Members";
+    public const string MembersTab = "Players";
     public const string SettingsTab = "Settings & books";
 
     private CampaignAccessInfo _access = access;
@@ -209,9 +209,6 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
 
     public bool CanAddHero => _access.CanEdit(TableKind.Heroes, RowOwner.Self);
 
-    /// <summary>A rest for the party: the Owner and Co-DMs of a live campaign.</summary>
-    public bool CanRestParty => _access.Role is CampaignRole.Owner or CampaignRole.CoDm && !_access.IsArchived;
-
     public bool CanAddBastion =>
         CampaignPermissions.Allows(_access.Viewer, TableKind.Bastions, CampaignAction.Create, RowOwner.Self, _access.IsArchived);
 
@@ -236,7 +233,7 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
 
     public bool CanReadSessions => CampaignPermissions.CanReadSessions(_access.Viewer);
 
-    /// <summary>The Owner and Co-DMs of a live campaign: "Run session" starts or continues a session for them.</summary>
+    /// <summary>The Owner and Co-DMs of a live campaign: "Start session" starts or continues a session for them.</summary>
     public bool CanWriteSessions => CampaignPermissions.CanWriteSessions(_access.Viewer, _access.IsArchived);
 
     public string CreateHeroHref => $"/heroes/new?campaign={_access.CampaignId}";

@@ -39,6 +39,10 @@ public sealed class LevelStep
     /// always the full die and ignores it.</summary>
     public int? HpRoll { get; set; }
 
+    /// <summary>What the app rolled for this level. It stays while the fixed value is used, so going back to the roll never
+    /// rolls again.</summary>
+    public int? HpRolled { get; set; }
+
     /// <summary>The hit die part this level gave (fixed value or roll, before Constitution); written by every replay.</summary>
     public int HpGain { get; set; }
 }

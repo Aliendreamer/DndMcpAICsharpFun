@@ -42,18 +42,9 @@ else
         <div class="page-head">
             <h1>@_campaign.Name</h1>
             <p class="run-session">
-                @if (_model.CanWriteSessions && !Session.IsReadOnly)
+                @if (!CanStartSession && _model.CanOpenTable)
                 {
-                    <button type="button" class="button" disabled="@(_runAct.Busy || _life.Leaving)" @onclick="RunSessionAsync">@SessionText.Run</button>
-                    @if (_runAct.Failed)
-                    {
-                        <span class="error" role="alert">@_runAct.Message</span>
-                        <a class="btn btn--ghost" href="/campaigns/@Id/table">@SessionText.OpenTable</a>
-                    }
-                }
-                else if (_model.CanOpenTable)
-                {
-                    <a class="button" href="/campaigns/@Id/table">@SessionText.Run</a>
+                    <a class="button" href="/campaigns/@Id/table">@SessionText.OpenTable</a>
                 }
                 @if (_model.CanLeave && !_model.LeaveConfirming)
                 {
@@ -123,6 +114,10 @@ else
                     var sheet = hero.LatestSnapshot?.Sheet;
                     <a class="entity-card" @key="hero.Id" href="/campaigns/@Id/heroes/@hero.Id">
                         <span class="entity-card-name">@hero.Name</span>
+                        @if (hero.UserId is var player && _players.TryGetValue(player, out var playerName))
+                        {
+                            <span class="entity-card-player" title="Played by @playerName">@playerName</span>
+                        }
                         <span class="entity-card-line">@HeroSummary.ClassLine(sheet)</span>
                         @if (sheet is { MaxHitPoints: > 0 })
                         {
@@ -163,10 +158,6 @@ else
                     {
                         <button class="entity-card add-card" disabled="@_memberAct.Busy" @onclick="ShowAddHeroAsync">+ Add hero</button>
                     }
-                }
-                @if (_model.CanRestParty && _heroes.Count > 0)
-                {
-                    <PartyRestCard @key="nameof(PartyRestCard)" CampaignId="Id" Heroes="_heroes" Changed="LoadHeroesAsync" />
                 }
             </div>
         }
@@ -247,7 +238,19 @@ else
         else if (ActiveTab == CampaignDetailModel.SessionsTab)
         {
             <SessionsTab @ref="_sessionsTab" CampaignId="Id" UserId="_userId" CanWrite="_model.CanWriteSessions" State="_sessionsKept"
-                         OnOpenTab="Open" />
+                         OnOpenTab="Open">
+                <Start Context="goesOn">
+                    @if (CanStartSession)
+                    {
+                        <button type="button" class="btn btn--primary" disabled="@(_runAct.Busy || _life.Leaving)" @onclick="RunSessionAsync">@(goesOn ? SessionText.Continue : SessionText.Start)</button>
+                        @if (_runAct.Failed)
+                        {
+                            <span class="error" role="alert">@_runAct.Message</span>
+                            <a class="btn btn--ghost" href="/campaigns/@Id/table">@SessionText.OpenTable</a>
+                        }
+                    }
+                </Start>
+            </SessionsTab>
         }
         else if (ActiveTab == CampaignDetailModel.HistoryTab)
         {
@@ -455,7 +458,11 @@ else
 
     private string _tab = CampaignDetailModel.PartyTab;
 
-    private void Open(string tab) => _tab = tab;
+    private void Open(string tab)
+    {
+        _tab = tab;
+        _model?.ClearNotice(); // the line was about the tab that is left
+    }
 
     private SessionsTab? _sessionsTab;
     private JoinSession? _joinSession;
@@ -574,8 +581,13 @@ else
         var ticket = _heroReads.Begin();
         var heroes = await HeroRepo.GetByCampaignAsync(Id, _userId);
         var fightHp = heroes.Count == 0 ? FightHeroHp.None : await FightHp.ReadAsync(Id, _userId);
-        if (_heroReads.Accept(ticket)) (_heroes, _fightHp) = (heroes, fightHp);
+        var players = heroes.Count == 0 ? NoPlayers : await MemberSvc.PlayerNamesAsync(Id, CancellationToken.None);
+        if (_heroReads.Accept(ticket)) (_heroes, _fightHp, _players) = (heroes, fightHp, players);
     }
+
+    // Who plays which hero; empty for a watcher of a public campaign.
+    private static readonly IReadOnlyDictionary<long, string> NoPlayers = new Dictionary<long, string>();
+    private IReadOnlyDictionary<long, string> _players = NoPlayers;
 
     // The note being edited stays in the list even when it was deleted in another tab: the form stays and saving says so.
     private async Task LoadNotesAsync()
@@ -682,6 +694,9 @@ else
             await _sessionsTab.ReloadFromLiveAsync(plan.Sessions, plan.Journal);
         }
     }
+
+    // They start it on the Sessions tab; everyone else has a link to the table at the top.
+    private bool CanStartSession => _model!.CanWriteSessions && !Session.IsReadOnly;
 
     // Starts the session, or continues the open one, and goes to the table. A failure leaves a link to the table.
     private Task RunSessionAsync() => _runAct.RunAsync(

@@ -42,6 +42,7 @@ public sealed class BookAdminServiceTests : IDisposable
 
     public BookAdminServiceTests()
     {
+        _tracker.GetAllAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(new List<IngestionRecord>());
         var services = new ServiceCollection();
         services.AddSingleton(_tracker);
         _sp = services.BuildServiceProvider();

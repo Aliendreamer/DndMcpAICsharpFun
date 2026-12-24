@@ -46,6 +46,10 @@
                 <button type="button" class="btn btn--primary join-yes" disabled="@busy" @onclick="JoinAsync">@JoinLabel(me)</button>
                 <button type="button" class="btn btn--ghost join-no" disabled="@busy" @onclick="NotTodayAsync">@AttendanceText.NotToday</button>
             }
+            else if (offer == JoinOffer.PutSelfIn)
+            {
+                <button type="button" class="btn btn--ghost join-yes" disabled="@busy" @onclick="PutSelfInAsync">@AttendanceText.Join</button>
+            }
             else if (offer == JoinOffer.JoinAgain)
             {
                 @if (several && !_open)
@@ -172,6 +176,13 @@
         if (_attendance is not { } attendance || Me is not { } me) return Task.CompletedTask;
         var heroes = me.Heroes.Select(h => h.HeroId).Where(id => !_unticked.Contains(id)).ToList();
         return SaveAsync(() => Repo.JoinAsync(CampaignId, attendance.Session.Id, heroes, CancellationToken.None));
+    }
+
+    // The database refuses an own "Join" after being taken out; a DM may put anybody in, themselves too.
+    private Task PutSelfInAsync()
+    {
+        if (_attendance is not { } attendance) return Task.CompletedTask;
+        return SaveAsync(() => Repo.SetPlayerAsync(CampaignId, attendance.Session.Id, UserId, true, CancellationToken.None));
     }
 
     private Task NotTodayAsync()

@@ -554,6 +554,9 @@
                 case BookRegistrationResult.BadRequest b:
                     _regError = b.Message;
                     break;
+                case BookRegistrationResult.Duplicate d:
+                    _regError = d.Message;
+                    break;
             }
         }
         catch (Exception ex)

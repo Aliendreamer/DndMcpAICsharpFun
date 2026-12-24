@@ -149,6 +149,31 @@ public sealed class LevelWizardSaveTests(PostgresFixture pg) : IAsyncLifetime
         cut.Find($"select[aria-label='HP of level {level}']");
 
     [Fact]
+    public async Task A_planned_level_is_not_saved_before_its_die_is_rolled_and_keeps_that_one_roll()
+    {
+        using var _ = pg.Session.RunAsUser(Owner);
+        var (cut, hero) = await RenderAsync(await FighterAsync(2));
+        await PlanLevelThreeAsync(cut);
+        Task ModeAsync(string mode) => cut.Find("select[aria-label='HP this level']").ChangeAsync(new() { Value = mode });
+        string? Face() => cut.FindComponent<LevelStepPanel>().Instance.Answers.GetValueOrDefault(ChoiceKeys.HpRoll);
+
+        await ModeAsync("rolled");
+        await Button(cut, "Next").ClickAsync(new());
+        (await SnapshotsAsync(hero)).Should().Be(1, "the die was not rolled yet, and the fixed value is not taken instead");
+
+        await Button(cut, "Roll d10").ClickAsync(new());
+        var face = int.Parse(Face()!);
+        face.Should().BeInRange(1, 10);
+        await ModeAsync("fixed");
+        await ModeAsync("rolled");
+        Face().Should().Be(face.ToString());
+        cut.FindAll("button").Should().NotContain(b => b.TextContent.Trim() == "Roll d10");
+
+        await Button(cut, "Next").ClickAsync(new());
+        (await SavedAsync(hero)).LevelHistory.Single(s => s.Level == 3).HpRoll.Should().Be(face);
+    }
+
+    [Fact]
     public async Task A_second_hp_change_while_the_first_is_saving_waits_and_is_saved_too()
     {
         using var _ = pg.Session.RunAsUser(Owner);

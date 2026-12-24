@@ -164,6 +164,8 @@ public sealed class RecordingAnnouncer : ILiveAnnouncer
         OnAnnounce?.Invoke(part);
     }
 
+    public void CampaignChangedFor(long userId, long campaignId, CampaignPart part) => CampaignChanged(campaignId, part);
+
     public void InvitesChanged(long userId)
     {
     }

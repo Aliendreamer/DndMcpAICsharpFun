@@ -1,3 +1,4 @@
+using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Auth.ViewAs;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
@@ -24,7 +25,8 @@ public sealed partial class LiveHub(
             return;
         }
 
-        connections.Add(new LiveConnection(Context.ConnectionId, userId.Value, isAdmin, Context.Abort, view));
+        var subject = user.FindFirst(KeycloakSignIn.SubjectMarkerClaim)?.Value;
+        connections.Add(new LiveConnection(Context.ConnectionId, userId.Value, isAdmin, Context.Abort, view, subject));
         await Groups.AddToGroupAsync(Context.ConnectionId, LiveConnections.UserGroup(userId.Value));
         await base.OnConnectedAsync();
     }

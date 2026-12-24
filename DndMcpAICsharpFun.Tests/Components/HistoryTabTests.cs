@@ -265,6 +265,52 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
         cut.WaitForAssertion(() => cut.Markup.Should().Contain(CampaignDetailModel.HistoryGoneText), TimeSpan.FromSeconds(10));
     }
 
+    [Fact]
+    public async Task An_entry_saved_elsewhere_is_not_overwritten_until_the_writer_chooses()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        var id = await SeedAsync(c, "Shared", new DateOnly(2024, 5, 1));
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render(c, OwnerId, canWrite: true);
+        cut.Do(() => cut.Find("button.note-edit").Click());
+        cut.Do(() => cut.Find(".history-card textarea").Input("mine"));
+
+        async Task SaveElsewhereAsync(string body)
+        {
+            var opened = (await Repo().GetAsync(id, c))!.UpdatedAt;
+            (await Repo().UpdateAsync(id, c, opened, "Shared", new DateOnly(2024, 5, 1), body)).Should().Be(HistorySave.Saved);
+        }
+
+        async Task<string> StoredAsync() => (await Repo().GetAsync(id, c))!.Body;
+
+        string Typed() => cut.Find(".history-card textarea").GetAttribute("value") ?? "";
+
+        void SaveIntoNotice()
+        {
+            Click(cut, ".history-card button", "Save");
+            cut.WaitForElement(".edit-notice", TimeSpan.FromSeconds(10));
+        }
+
+        await SaveElsewhereAsync("theirs");
+        SaveIntoNotice();
+        Typed().Should().Be("mine");
+        (await StoredAsync()).Should().Be("theirs");
+
+        Click(cut, ".edit-notice button", EditNotice.LoadLabel);
+        cut.WaitForAssertion(() => Typed().Should().Be("theirs"), TimeSpan.FromSeconds(10));
+        cut.FindAll(".edit-notice").Should().BeEmpty();
+
+        cut.Do(() => cut.Find(".history-card textarea").Input("mine again"));
+        await SaveElsewhereAsync("theirs again");
+        SaveIntoNotice();
+        Click(cut, ".edit-notice button", EditNotice.KeepLabel);
+        Typed().Should().Be("mine again");
+        Click(cut, ".history-card button", "Save");
+
+        cut.WaitForAssertion(() => cut.FindAll(".history-card textarea").Should().BeEmpty(), TimeSpan.FromSeconds(10));
+        (await StoredAsync()).Should().Be("mine again");
+    }
+
     private async Task<int> RowsAsync()
     {
         await using var db = pg.NewContext();

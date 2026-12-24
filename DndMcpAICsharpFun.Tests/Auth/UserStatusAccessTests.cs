@@ -6,6 +6,8 @@ using DndMcpAICsharpFun.CompanionUI.Auth;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Extensions;
 using DndMcpAICsharpFun.Features.Auth;
+using DndMcpAICsharpFun.Features.Auth.Admin;
+using DndMcpAICsharpFun.Tests.TestDoubles;
 using DndMcpAICsharpFun.Features.Auth.ViewAs;
 using DndMcpAICsharpFun.Tests.Persistence;
 
@@ -50,6 +52,7 @@ public sealed class UserStatusAccessTests(PostgresFixture pg) : IAsyncLifetime
             () => Revalidation_FollowsStatus(UserStatus.Disabled, false),
             () => Revalidation_FollowsStatus(UserStatus.Deleted, false),
             Revalidation_AnonymousStaysValid_AndBadIdIsInvalid,
+            Revalidation_signs_out_an_admin_who_lost_the_role,
             Revalidation_rejects_a_view_with_a_malformed_claim,
             // advances the clock, so it runs last
             Revalidation_signs_out_an_expired_view,
@@ -110,10 +113,22 @@ public sealed class UserStatusAccessTests(PostgresFixture pg) : IAsyncLifetime
             [new Claim(ClaimTypes.NameIdentifier, "not-a-number")], "Cookies"))), Ct)).Should().BeFalse();
     }
 
+    private async Task Revalidation_signs_out_an_admin_who_lost_the_role()
+    {
+        var id = await _repo.CreateLinkedAsync("s1", "a", null, Ct);
+        var state = new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity(
+            [new Claim(ClaimTypes.NameIdentifier, id.ToString()), new Claim(KeycloakSignIn.SubjectMarkerClaim, "s1"),
+             new Claim(ClaimTypes.Role, KeycloakSignIn.AdminRole)], "Cookies")));
+
+        (await Provider("s1").Validate(state, Ct)).Should().BeTrue();
+        (await Provider().Validate(state, Ct)).Should().BeFalse();
+    }
+
     private void AddDndBlazor_RegistersRevalidatingProvider_WithOneMinuteInterval()
     {
         var services = new ServiceCollection();
         services.AddLogging();
+        services.AddSingleton(TestAdminRole.Members(TestAdminRole.Keycloak()));
         services.AddSingleton(_cache);
         services.AddSingleton(_repo);
         services.AddSingleton(_views);
@@ -127,7 +142,8 @@ public sealed class UserStatusAccessTests(PostgresFixture pg) : IAsyncLifetime
         UserStatusRevalidatingStateProvider.Interval.Should().Be(TimeSpan.FromMinutes(1));
     }
 
-    private ExposedProvider Provider() => new(_cache, _repo, _views, _clock);
+    private ExposedProvider Provider(params string[] admins) =>
+        new(_cache, TestAdminRole.Members(TestAdminRole.Keycloak(admins)), _repo, _views, _clock);
 
     private async Task Revalidation_signs_out_an_expired_view()
     {
@@ -139,7 +155,7 @@ public sealed class UserStatusAccessTests(PostgresFixture pg) : IAsyncLifetime
         await db.SaveChangesAsync(Ct);
         var state = new AuthenticationState(ViewingPrincipal.Create(
             new User(target, "bob") { KeycloakSubject = "s-bob" }, admin, row.Id, _clock.GetUtcNow() + ViewAsLimits.Limit));
-        var provider = Provider();
+        var provider = Provider("s-admin");
 
         (await provider.Validate(state, Ct)).Should().BeTrue();
 
@@ -162,8 +178,9 @@ public sealed class UserStatusAccessTests(PostgresFixture pg) : IAsyncLifetime
         (await Provider().Validate(new AuthenticationState(cookie), Ct)).Should().BeFalse();
     }
 
-    private sealed class ExposedProvider(UserStatusCache status, UserRepository users, ViewAsRepository views, TimeProvider clock)
-        : UserStatusRevalidatingStateProvider(NullLoggerFactory.Instance, status, users, views, clock)
+    private sealed class ExposedProvider(
+        UserStatusCache status, AdminRoleMembers admins, UserRepository users, ViewAsRepository views, TimeProvider clock)
+        : UserStatusRevalidatingStateProvider(NullLoggerFactory.Instance, status, admins, users, views, clock)
     {
         public Task<bool> Validate(AuthenticationState state, CancellationToken ct) => ValidateAuthenticationStateAsync(state, ct);
     }

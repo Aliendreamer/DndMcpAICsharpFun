@@ -7,20 +7,22 @@
 <div class="level-step">
     <h3>Level @Plan.Level · @Plan.Class @Plan.ClassLevel</h3>
     <p class="muted">+@Plan.HpGain hit points</p>
-    @if (AskHpRoll && Plan.Level > 1 && Plan.HitDie > 0)
+    @if (RollHitDie is not null && Plan.Level > 1 && Plan.HitDie > 0)
     {
-        var rolled = Answers.TryGetValue(ChoiceKeys.HpRoll, out var rollText) && rollText.Length > 0;
+        var rolled = Answers.TryGetValue(ChoiceKeys.HpRoll, out var face);
         <div class="level-choice" @key="ChoiceKeys.HpRoll">
             <span class="level-choice-label">HP this level</span>
             <select aria-label="HP this level" value="@(rolled ? "rolled" : "fixed")" disabled="@Disabled" @onchange="e => SetHpMode(e.Value?.ToString())">
                 <option value="fixed">Fixed (@(Plan.HitDie / 2 + 1))</option>
                 <option value="rolled">Rolled</option>
             </select>
-            @if (rolled)
+            @if (rolled && string.IsNullOrEmpty(face))
             {
-                <span class="num-field"><input type="number" min="1" max="@Plan.HitDie" aria-label="@($"Hit die roll, 1 to {Plan.HitDie}")" value="@rollText" disabled="@Disabled"
-                       @onchange="e => SetHpRoll(e.Value?.ToString())" /><NumberArrows /></span>
-                <span class="muted level-prereq">d@(Plan.HitDie): 1 to @Plan.HitDie</span>
+                <button type="button" class="btn" disabled="@Disabled" @onclick="RollHp">Roll d@(Plan.HitDie)</button>
+            }
+            else if (rolled)
+            {
+                <span role="status">You rolled <b class="data">@face</b> on a d@(Plan.HitDie).</span>
             }
         </div>
     }
@@ -41,15 +43,12 @@
             @if (choice.Key is ChoiceKeys.Asi or ChoiceKeys.EpicBoon)
             {
                 var asi = AsiFor(choice);
-                @if (choice.Key == ChoiceKeys.Asi)
-                {
-                    <select aria-label="@($"{choice.Label}: how")" value="@asi.Mode" disabled="@Disabled" @onchange="e => SetAsi(choice, nameof(AsiState.Mode), e.Value?.ToString())">
-                        <option value="@AsiValue.ModeAbilities2">+2 to one ability</option>
-                        <option value="@AsiValue.ModeAbilities11">+1 to two abilities</option>
-                        <option value="@AsiValue.ModeFeat">A feat</option>
-                    </select>
-                }
-                @if (choice.Key == ChoiceKeys.Asi && asi.Mode != AsiValue.ModeFeat)
+                <select aria-label="@($"{choice.Label}: how")" value="@asi.Mode" disabled="@Disabled" @onchange="e => SetAsi(choice, nameof(AsiState.Mode), e.Value?.ToString())">
+                    <option value="@AsiValue.ModeAbilities2">+2 to one ability</option>
+                    <option value="@AsiValue.ModeAbilities11">+1 to two abilities</option>
+                    <option value="@AsiValue.ModeFeat">@(choice.Key == ChoiceKeys.EpicBoon ? "A boon or a feat" : "A feat")</option>
+                </select>
+                @if (asi.Mode != AsiValue.ModeFeat)
                 {
                     <select aria-label="@($"{choice.Label}: first ability")" value="@asi.First" disabled="@Disabled" @onchange="e => SetAsi(choice, nameof(AsiState.First), e.Value?.ToString())">
                         <option value="">Ability…</option>
@@ -83,7 +82,9 @@
                         <input type="text" aria-label="@($"{choice.Label}: feat")" value="@asi.Feat" disabled="@Disabled" @onchange="e => SetAsi(choice, nameof(AsiState.Feat), e.Value?.ToString())" />
                     }
                     var picked = choice.Options.FirstOrDefault(o => string.Equals(o.Name, asi.Feat, StringComparison.OrdinalIgnoreCase));
-                    var cap = choice.Key == ChoiceKeys.EpicBoon ? 30 : 20;
+                    // Only a boon's increase passes 20; a name typed with no list on file is taken for a boon.
+                    var cap = choice.Key == ChoiceKeys.EpicBoon
+                        && (choice.Options.Count == 0 || choice.Boons?.Contains(asi.Feat, StringComparer.OrdinalIgnoreCase) == true) ? 30 : 20;
                     @if (picked is null)
                     {
                         <select aria-label="@($"{choice.Label}: ability increase")" value="@asi.FeatAbility" disabled="@Disabled" @onchange="e => SetAsi(choice, nameof(AsiState.FeatAbility), e.Value?.ToString())">
@@ -171,20 +172,24 @@
     [Parameter] public EventCallback<string> OnChanged { get; set; }
     [Parameter] public bool Disabled { get; set; }
 
-    /// <summary>Offers the hit die roll of this level (the answer is kept under <see cref="ChoiceKeys.HpRoll"/>); off where the
-    /// answers only fill choices a saved level still owes.</summary>
-    [Parameter] public bool AskHpRoll { get; set; }
+    /// <summary>Rolls this level's hit die; the face is the answer under <see cref="ChoiceKeys.HpRoll"/> (empty: not rolled
+    /// yet). Null where the answers only fill choices a saved level still owes.</summary>
+    [Parameter] public Func<int>? RollHitDie { get; set; }
+
+    /// <summary>The face already rolled for this level, shown again instead of a new roll.</summary>
+    [Parameter] public int? RolledFace { get; set; }
 
     private async Task SetHpMode(string? mode)
     {
-        if (mode == "rolled") Answers[ChoiceKeys.HpRoll] = (Plan.HitDie / 2 + 1).ToString();
+        if (mode == "rolled") Answers[ChoiceKeys.HpRoll] = RolledFace?.ToString() ?? "";
         else Answers.Remove(ChoiceKeys.HpRoll);
         await OnChanged.InvokeAsync(ChoiceKeys.HpRoll);
     }
 
-    private async Task SetHpRoll(string? text)
+    private async Task RollHp()
     {
-        Answers[ChoiceKeys.HpRoll] = text?.Trim() ?? "";
+        if (RollHitDie is null || RolledFace is not null) return;
+        Answers[ChoiceKeys.HpRoll] = RollHitDie().ToString();
         await OnChanged.InvokeAsync(ChoiceKeys.HpRoll);
     }
 
@@ -244,6 +249,7 @@
     {
         if (_asi.TryGetValue(c.Key, out var a)) return a;
         a = new AsiState();
+        if (c.Key == ChoiceKeys.EpicBoon) a.Mode = AsiValue.ModeFeat;
         if (c.Key == ChoiceKeys.Asi && Answers.TryGetValue(c.Key, out var kept) && kept.Length > 0)
         {
             var pick = AsiValue.ToState(kept);
@@ -304,11 +310,11 @@
                 break;
         }
         string? value = null;
-        if (c.Key == ChoiceKeys.Asi && a.Mode == AsiValue.ModeAbilities2 && a.First.Length > 0)
+        if (a.Mode == AsiValue.ModeAbilities2 && a.First.Length > 0)
             value = $"{a.First}+2";
-        else if (c.Key == ChoiceKeys.Asi && a.Mode == AsiValue.ModeAbilities11 && a.First.Length > 0 && a.Second.Length > 0 && a.First != a.Second)
+        else if (a.Mode == AsiValue.ModeAbilities11 && a.First.Length > 0 && a.Second.Length > 0 && a.First != a.Second)
             value = $"{a.First}+1,{a.Second}+1";
-        else if ((c.Key == ChoiceKeys.EpicBoon || a.Mode == AsiValue.ModeFeat) && a.Feat.Trim().Length > 0)
+        else if (a.Mode == AsiValue.ModeFeat && a.Feat.Trim().Length > 0)
         {
             var known = c.Options.FirstOrDefault(o => string.Equals(o.Name, a.Feat.Trim(), StringComparison.OrdinalIgnoreCase));
             var name = a.Feat.Trim();

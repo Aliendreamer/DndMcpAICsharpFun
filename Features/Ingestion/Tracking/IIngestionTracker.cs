@@ -19,4 +19,8 @@ public interface IIngestionTracker
     Task<int> FailInterruptedAsync(CancellationToken ct = default);
     Task<bool> DeleteAsync(int id, CancellationToken ct = default);
     Task RecordLastActionAsync(int id, BookAction action, bool ok, string message, CancellationToken ct = default);
+    /// <summary>Writes the work waiting for a book, or null when none waits.</summary>
+    Task SetWaitingActionAsync(int id, BookAction? action, CancellationToken ct = default);
+    /// <summary>For startup: records every book's waiting work as failed, its queue being gone. Returns how many.</summary>
+    Task<int> FailWaitingAsync(CancellationToken ct = default);
 }

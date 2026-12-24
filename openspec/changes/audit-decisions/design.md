@@ -36,6 +36,12 @@ change until they are saved or levelled.
 The `epicBoon` step offers boons and the other feats of the edition, boons first; the key stays. A boon's increase may pass 20 (cap 30); any other feat keeps the cap of
 20. The Ability Score Improvement (+2, or +1 and +1) is a feat in 2024 and can be taken too. A feat already on the hero is refused unless repeatable.
 
+## Hit die of a new level
+
+Asked for by the owner while this change was built: "we should make this our roll". "Rolled" gets a button and the server rolls; a face can no longer be typed. `LevelStep.HpRolled`
+keeps the face also while the fixed value is used, so a level is rolled once. Only a level that is not saved yet can be rolled again, by loading the page anew. For a level already taken,
+"Rolled" rolls and saves at once. Rolls typed before this change stay.
+
 ## 8. 2024 budgets
 
 The book: "Spend as much of your XP budget as you can without going over." The rating is the smallest budget that covers the monsters: up to Low = Easy, up to Moderate =

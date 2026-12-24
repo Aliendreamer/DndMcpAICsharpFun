@@ -732,11 +732,15 @@ public sealed class CharacterResolutionService(
         if (unarmored)
         {
             var plain = 10 + dex;
+            // Only one base formula counts, the best one.
             var ud = UnarmoredDefense(sheet, armor.Shield);
+            var udName = "unarmored defense";
+            if (SheetNumberRules.DraconicArmorClass(sheet) is { } draconic && (ud is null || draconic > ud))
+                (ud, udName) = (draconic, "draconic resilience");
             if (ud is not null && ud > plain)
             {
                 baseAc = ud.Value;
-                components.Add(new ResolvedComponent("unarmored defense", ud.Value.ToString(), null));
+                components.Add(new ResolvedComponent(udName, ud.Value.ToString(), null));
             }
             else
             {
@@ -765,6 +769,8 @@ public sealed class CharacterResolutionService(
 
         var total = baseAc;
         if (armor.Shield) { total += 2; components.Add(new ResolvedComponent("shield", "+2", null)); }
+        var defense = SheetNumberRules.DefenseBonus(sheet);
+        if (defense != 0) { total += defense; components.Add(new ResolvedComponent("defense", Signed(defense), null)); }
         // Magic: the +N of the worn armour's name, the +N of a ticked shield found in the equipment, and the typed bonus
         // of a hand-typed hero (an engine-managed hero keeps that field at 0: its bonus comes from the items).
         var magic = ArmorCatalog.MagicBonusOf(armor.ArmorName ?? "")

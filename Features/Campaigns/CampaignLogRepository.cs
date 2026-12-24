@@ -126,16 +126,19 @@ public sealed class CampaignLogRepository(
 
     /// <summary>The campaign's log, newest first, whoever wrote it: what the caller's role may read (row-level security hides
     /// the hidden entries from Players, Viewers and watchers); empty when the caller has no role in the campaign.</summary>
-    public async Task<List<CampaignLogEntry>> GetByCampaignAsync(long campaignId, long userId)
+    public async Task<List<CampaignLogEntry>> GetByCampaignAsync(long campaignId, long userId, int? take = null)
     {
         if (await access.ForAsync(campaignId, userId) is not { CanSee: true } info) return [];
+        if (!CampaignPermissions.CanReadLogEntry(info.Viewer, hidden: false)) return [];
+        // Hidden rows are left out by the query, so a page of N is N entries the caller may see.
+        var canSeeHidden = CampaignPermissions.CanReadLogEntry(info.Viewer, hidden: true);
         await using var db = await dbf.CreateDbContextAsync();
-        var entries = await db.CampaignLogEntries.AsNoTracking()
-            .Where(x => x.CampaignId == campaignId)
+        IQueryable<CampaignLogEntry> entries = db.CampaignLogEntries.AsNoTracking()
+            .Where(x => x.CampaignId == campaignId && (canSeeHidden || !x.Hidden))
             .OrderByDescending(x => x.CreatedAt)
-            .ThenByDescending(x => x.Id)
-            .ToListAsync();
-        return entries.Where(e => CampaignPermissions.CanReadLogEntry(info.Viewer, e.Hidden)).ToList();
+            .ThenByDescending(x => x.Id);
+        if (take is { } count) entries = entries.Take(count);
+        return await entries.ToListAsync();
     }
 
     /// <summary>Reveals a hidden entry; Owner and Co-DM of a live campaign only (others change nothing).</summary>

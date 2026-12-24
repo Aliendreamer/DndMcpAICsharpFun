@@ -4,7 +4,8 @@ using DndMcpAICsharpFun.Domain;
 
 namespace DndMcpAICsharpFun.Features.Encounters;
 
-/// <summary>One band of the party's budget: where it starts in XP and the strongest CR that reaches it as 1, 2 or 4 equal monsters.</summary>
+/// <summary>One band of the party's budget: its XP (2014: where it starts; 2024: the most it takes) and the strongest CR
+/// that fits that as 1, 2 or 4 equal monsters.</summary>
 public sealed record BudgetBand(Difficulty Band, int Xp, IReadOnlyList<BudgetExample> Examples);
 
 /// <summary>"2 × CR 1/4": <paramref name="Count"/> monsters of this CR fit the band (after the 2014 group multiplier).</summary>

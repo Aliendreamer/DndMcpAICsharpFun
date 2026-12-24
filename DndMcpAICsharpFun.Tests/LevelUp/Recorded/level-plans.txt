@@ -3806,8 +3806,8 @@ note Unwritten Path is not in the 2024 books on file
 -- level 19: Barbarian 19 | hp 9 | d12
 gains Epic Boon | XPHB
 note Unwritten Path is not in the 2024 books on file
-choice epicBoon | AbilityScoreOrFeat | Choose an Epic Boon | count 1 | list only
-  options: EpicBoon 01..40
+choice epicBoon | AbilityScoreOrFeat | Choose an Epic Boon or a feat | count 1 | list only
+  options: EpicBoon 01..40; Feat 01..40
   from: Test book
   taken: (none)
   answer: EpicBoon 01|STR+1
@@ -4042,8 +4042,8 @@ choice spells | Spells | New spells (1) | count 1 | list only
   answer: Bard spell 1-20
 -- level 19: Bard 19 | hp 7 | d8
 gains Epic Boon | XPHB
-choice epicBoon | AbilityScoreOrFeat | Choose an Epic Boon | count 1 | list only
-  options: EpicBoon 01..40
+choice epicBoon | AbilityScoreOrFeat | Choose an Epic Boon or a feat | count 1 | list only
+  options: EpicBoon 01..40; Feat 01..40
   from: Test book
   taken: (none)
   answer: EpicBoon 01|STR+1
@@ -4178,8 +4178,8 @@ gains Subclass Feature | XPHB
 -- level 18: Cleric 18 | hp 7 | d8
 -- level 19: Cleric 19 | hp 7 | d8
 gains Epic Boon | XPHB
-choice epicBoon | AbilityScoreOrFeat | Choose an Epic Boon | count 1 | list only
-  options: EpicBoon 01..40
+choice epicBoon | AbilityScoreOrFeat | Choose an Epic Boon or a feat | count 1 | list only
+  options: EpicBoon 01..40; Feat 01..40
   from: Test book
   taken: (none)
   answer: EpicBoon 01|STR+1
@@ -4301,8 +4301,8 @@ choice asi | AbilityScoreOrFeat | Ability Score Improvement or a feat | count 1 
 gains Beast Spells | XPHB
 -- level 19: Druid 19 | hp 7 | d8
 gains Epic Boon | XPHB
-choice epicBoon | AbilityScoreOrFeat | Choose an Epic Boon | count 1 | list only
-  options: EpicBoon 01..40
+choice epicBoon | AbilityScoreOrFeat | Choose an Epic Boon or a feat | count 1 | list only
+  options: EpicBoon 01..40; Feat 01..40
   from: Test book
   taken: (none)
   answer: EpicBoon 01|STR+1
@@ -4455,8 +4455,8 @@ gains Indomitable (three uses) | XPHB
 gains Subclass Feature | XPHB
 -- level 19: Fighter 19 | hp 8 | d10
 gains Epic Boon | XPHB
-choice epicBoon | AbilityScoreOrFeat | Choose an Epic Boon | count 1 | list only
-  options: EpicBoon 01..40
+choice epicBoon | AbilityScoreOrFeat | Choose an Epic Boon or a feat | count 1 | list only
+  options: EpicBoon 01..40; Feat 01..40
   from: Test book
   taken: (none)
   answer: EpicBoon 01|STR+1
@@ -4590,8 +4590,8 @@ gains Subclass Feature | XPHB
 gains Superior Defense | XPHB
 -- level 19: Monk 19 | hp 7 | d8
 gains Epic Boon | XPHB
-choice epicBoon | AbilityScoreOrFeat | Choose an Epic Boon | count 1 | list only
-  options: EpicBoon 01..40
+choice epicBoon | AbilityScoreOrFeat | Choose an Epic Boon or a feat | count 1 | list only
+  options: EpicBoon 01..40; Feat 01..40
   from: Test book
   taken: (none)
   answer: EpicBoon 01|STR+1
@@ -4724,8 +4724,8 @@ choice asi | AbilityScoreOrFeat | Ability Score Improvement or a feat | count 1 
 gains Aura Expansion | XPHB
 -- level 19: Paladin 19 | hp 8 | d10
 gains Epic Boon | XPHB
-choice epicBoon | AbilityScoreOrFeat | Choose an Epic Boon | count 1 | list only
-  options: EpicBoon 01..40
+choice epicBoon | AbilityScoreOrFeat | Choose an Epic Boon or a feat | count 1 | list only
+  options: EpicBoon 01..40; Feat 01..40
   from: Test book
   taken: (none)
   answer: EpicBoon 01|STR+1
@@ -4916,8 +4916,8 @@ choice spells | Spells | New spells (2) | count 2 | list only
 gains Feral Senses | XPHB
 -- level 19: Ranger 19 | hp 8 | d10
 gains Epic Boon | XPHB
-choice epicBoon | AbilityScoreOrFeat | Choose an Epic Boon | count 1 | list only
-  options: EpicBoon 01..40
+choice epicBoon | AbilityScoreOrFeat | Choose an Epic Boon or a feat | count 1 | list only
+  options: EpicBoon 01..40; Feat 01..40
   from: Test book
   taken: (none)
   answer: EpicBoon 01|STR+1
@@ -5068,8 +5068,8 @@ gains Subclass Feature | XPHB
 gains Elusive | XPHB
 -- level 19: Rogue 19 | hp 7 | d8
 gains Epic Boon | XPHB
-choice epicBoon | AbilityScoreOrFeat | Choose an Epic Boon | count 1 | list only
-  options: EpicBoon 01..40
+choice epicBoon | AbilityScoreOrFeat | Choose an Epic Boon or a feat | count 1 | list only
+  options: EpicBoon 01..40; Feat 01..40
   from: Test book
   taken: (none)
   answer: EpicBoon 01|STR+1
@@ -5296,8 +5296,8 @@ choice spells | Spells | New spells (1) | count 1 | list only
   answer: Sorcerer spell 1-20
 -- level 19: Sorcerer 19 | hp 6 | d6
 gains Epic Boon | XPHB
-choice epicBoon | AbilityScoreOrFeat | Choose an Epic Boon | count 1 | list only
-  options: EpicBoon 01..40
+choice epicBoon | AbilityScoreOrFeat | Choose an Epic Boon or a feat | count 1 | list only
+  options: EpicBoon 01..40; Feat 01..40
   from: Test book
   taken: (none)
   answer: EpicBoon 01|STR+1
@@ -5564,8 +5564,8 @@ choice invocations | ClassSpecific | Eldritch Invocation | count 1 | typed allow
   answer: Invocation 10
 -- level 19: Warlock 19 | hp 7 | d8
 gains Epic Boon | XPHB
-choice epicBoon | AbilityScoreOrFeat | Choose an Epic Boon | count 1 | list only
-  options: EpicBoon 01..40
+choice epicBoon | AbilityScoreOrFeat | Choose an Epic Boon or a feat | count 1 | list only
+  options: EpicBoon 01..40; Feat 01..40
   from: Test book
   taken: (none)
   answer: EpicBoon 01|STR+1
@@ -5792,8 +5792,8 @@ choice spells | Spells | New spells (2) | count 2 | list only
   answer: Wizard spell 1-39,Wizard spell 1-40
 -- level 19: Wizard 19 | hp 6 | d6
 gains Epic Boon | XPHB
-choice epicBoon | AbilityScoreOrFeat | Choose an Epic Boon | count 1 | list only
-  options: EpicBoon 01..40
+choice epicBoon | AbilityScoreOrFeat | Choose an Epic Boon or a feat | count 1 | list only
+  options: EpicBoon 01..40; Feat 01..40
   from: Test book
   taken: (none)
   answer: EpicBoon 01|STR+1
@@ -5977,8 +5977,8 @@ gains Subclass Feature | XPHB
 hp roll 9
 -- level 19: Fighter 19 | hp 8 | d10
 gains Epic Boon | XPHB
-choice epicBoon | AbilityScoreOrFeat | Choose an Epic Boon | count 1 | list only
-  options: EpicBoon 01..40
+choice epicBoon | AbilityScoreOrFeat | Choose an Epic Boon or a feat | count 1 | list only
+  options: EpicBoon 01..40; Feat 01..40
   from: Test book
   taken: (none)
   answer: EpicBoon 01|STR+1
@@ -6333,8 +6333,8 @@ note Counts from the XPHB Eldritch Knight table
 -- level 19: Fighter 19 | hp 8 | d10
 gains Epic Boon | XPHB
 note Counts from the XPHB Eldritch Knight table
-choice epicBoon | AbilityScoreOrFeat | Choose an Epic Boon | count 1 | list only
-  options: EpicBoon 01..40
+choice epicBoon | AbilityScoreOrFeat | Choose an Epic Boon or a feat | count 1 | list only
+  options: EpicBoon 01..40; Feat 01..40
   from: Test book
   taken: (none)
   answer: EpicBoon 01|STR+1
@@ -6567,8 +6567,8 @@ note Counts from the XPHB Arcane Trickster table
 -- level 19: Rogue 19 | hp 7 | d8
 gains Epic Boon | XPHB
 note Counts from the XPHB Arcane Trickster table
-choice epicBoon | AbilityScoreOrFeat | Choose an Epic Boon | count 1 | list only
-  options: EpicBoon 01..40
+choice epicBoon | AbilityScoreOrFeat | Choose an Epic Boon or a feat | count 1 | list only
+  options: EpicBoon 01..40; Feat 01..40
   from: Test book
   taken: (none)
   answer: EpicBoon 01|STR+1
@@ -6804,8 +6804,8 @@ choice spells | Spells | New spells (1) | count 1 | list only
   answer: Bard spell 1-20
 -- level 19: Bard 19 | hp 7 | d8
 gains Epic Boon | XPHB
-choice epicBoon | AbilityScoreOrFeat | Choose an Epic Boon | count 1 | list only
-  options: EpicBoon 01..40
+choice epicBoon | AbilityScoreOrFeat | Choose an Epic Boon or a feat | count 1 | list only
+  options: EpicBoon 01..40; Feat 01..40
   from: Test book
   taken: (none)
   answer: EpicBoon 01|STR+1
@@ -6974,8 +6974,8 @@ gains Indomitable (three uses) | XPHB
 gains Subclass Feature | XPHB
 -- level 19: Fighter 19 | hp 8 | d10
 gains Epic Boon | XPHB
-choice epicBoon | AbilityScoreOrFeat | Choose an Epic Boon | count 1 | list only
-  options: EpicBoon 01..40
+choice epicBoon | AbilityScoreOrFeat | Choose an Epic Boon or a feat | count 1 | list only
+  options: EpicBoon 01..40; Feat 01..40
   from: Test book
   taken: (none)
   answer: EpicBoon 01|STR+1
@@ -7301,10 +7301,10 @@ gains Indomitable (three uses) | XPHB
 gains Subclass Feature | XPHB
 -- level 19: Fighter 19 | hp 8 | d10
 gains Epic Boon | XPHB
-choice epicBoon | AbilityScoreOrFeat | Choose an Epic Boon | count 1 | list only
-  options: EpicBoon 01..40
+choice epicBoon | AbilityScoreOrFeat | Choose an Epic Boon or a feat | count 1 | list only
+  options: EpicBoon 01..40; Feat 01..40
   from: Test book
-  taken: (none)
+  taken: Feat 01..06
   answer: EpicBoon 01|STR+1
 -- level 20: Fighter 20 | hp 8 | d10
 gains Three Extra Attacks | XPHB
@@ -7754,8 +7754,8 @@ gains Subclass Feature | XPHB
 gains Elusive | XPHB
 -- level 19: Rogue 19 | hp 7 | d8
 gains Epic Boon | XPHB
-choice epicBoon | AbilityScoreOrFeat | Choose an Epic Boon | count 1 | list only
-  options: EpicBoon 01..40
+choice epicBoon | AbilityScoreOrFeat | Choose an Epic Boon or a feat | count 1 | list only
+  options: EpicBoon 01..40; Feat 01..40
   from: Test book
   taken: (none)
   answer: EpicBoon 01|STR+1

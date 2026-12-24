@@ -61,7 +61,7 @@
             else
             {
                 <ul class="review-items">
-                    @foreach (var i in _items)
+                    @foreach (var i in _items.Take(_shown))
                     {
                         <li>
                             <button type="button" class="review-item @(i.Id == _selectedId ? "selected" : "")"
@@ -77,6 +77,10 @@
                                 </span>
                             </button>
                         </li>
+                    }
+                    @if (_items.Count > _shown)
+                    {
+                        <li><button type="button" class="btn btn--ghost review-more" @onclick="() => _shown += ListStep">Show more</button></li>
                     }
                 </ul>
             }
@@ -222,6 +226,9 @@
     private string _type = AllButLore;
     private Dictionary<string, int> _typeCounts = new();
     private IReadOnlyList<ReviewListItem>? _items;
+    // Only this many are drawn; the rest is reached with "Show more" or by moving on to it.
+    private const int ListStep = 50;
+    private int _shown = ListStep;
 
     private string? _selectedId;
     private EntityEnvelope? _entity;
@@ -281,6 +288,14 @@
         _typeCounts = all.GroupBy(i => i.Type.ToString()).ToDictionary(g => g.Key, g => g.Count());
         if (_type is not ("" or AllButLore) && !_typeCounts.ContainsKey(_type)) _type = "";
         _items = FilterByType(all, _type);
+        _shown = ListStep;
+    }
+
+    // The open entry is always among the drawn ones.
+    private void ShowEntry(string id)
+    {
+        var at = _items?.ToList().FindIndex(i => i.Id == id) ?? -1;
+        if (at >= _shown) _shown = (at / ListStep + 1) * ListStep;
     }
 
     private Dictionary<EntityType, JsonElement>? _schemas;
@@ -351,6 +366,7 @@
         _act.Clear();
         _reason = "";
         _selectedId = id;
+        ShowEntry(id);
         var selection = ++_selection;
         // A page image still on its way belongs to the entry being left.
         _pageRequest++;

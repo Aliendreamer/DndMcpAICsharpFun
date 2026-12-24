@@ -1,4 +1,5 @@
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Ingestion;
 using DndMcpAICsharpFun.Features.Ingestion.FivetoolsIngestion;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
 using DndMcpAICsharpFun.Features.Library;
@@ -17,6 +18,9 @@ public closed record BookRegistrationResult
     public sealed record BadRequest(string Message) : BookRegistrationResult;
 
     public sealed record Unprocessable(string Message) : BookRegistrationResult;
+
+    /// <summary>The same file content is already registered; the message names that book.</summary>
+    public sealed record Duplicate(string Message) : BookRegistrationResult;
 }
 
 public sealed partial class BookRegistrationService(
@@ -149,11 +153,16 @@ public sealed partial class BookRegistrationService(
             return new BookRegistrationResult.Unprocessable(
                 $"Unknown fivetoolsSourceKey '{fivetoolsSourceKey}'. Call GET /admin/5etools/sources for valid values.");
 
+        var hash = await BookFileHash.OfAsync(filePath, ct);
+        if (await FindSameFileAsync(hash, ct) is { } same)
+            return new BookRegistrationResult.Duplicate(
+                $"This file is already registered as \"{same.DisplayName}\". Nothing was added.");
+
         var record = new IngestionRecord
         {
             FilePath = filePath,
             FileName = originalFileName,
-            FileHash = string.Empty,
+            FileHash = hash,
             Version = parsedVersion.ToString(),
             DisplayName = displayName,
             Status = IngestionStatus.Pending,
@@ -168,6 +177,33 @@ public sealed partial class BookRegistrationService(
             : (IReadOnlyList<string>)Array.Empty<string>();
         return new BookRegistrationResult.Success(created, suggestions);
     }
+
+    // A row registered before hashes were kept is hashed from its file now; one whose file is gone or unreadable
+    // cannot be compared and never stops a registration.
+    private async Task<IngestionRecord?> FindSameFileAsync(string hash, CancellationToken ct)
+    {
+        foreach (var book in await tracker.GetAllAsync(int.MaxValue, 0, ct))
+        {
+            var known = book.FileHash;
+            if (string.IsNullOrEmpty(known))
+            {
+                if (!File.Exists(book.FilePath)) continue;
+                try { known = await BookFileHash.OfAsync(book.FilePath, ct); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    LogUnreadableFile(logger, ex, book.Id);
+                    continue;
+                }
+            }
+
+            if (string.Equals(known, hash, StringComparison.OrdinalIgnoreCase)) return book;
+        }
+
+        return null;
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The file of book {Id} could not be read to compare it with an upload")]
+    private static partial void LogUnreadableFile(ILogger logger, Exception ex, int id);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Registered book {DisplayName} (id={Id}, file={File})")]
     private static partial void LogBookRegistered(ILogger logger, string displayName, int id, string file);

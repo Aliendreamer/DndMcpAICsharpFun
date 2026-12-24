@@ -159,6 +159,20 @@ public sealed class CampaignMemberService(
             .ToList();
     }
 
+    /// <summary>
+    /// The usernames of who plays in the campaign (Owner, Co-DMs, Players) by user id, for the hero cards. The database
+    /// function gives them to members and admins only: a watcher of a public campaign gets none.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<long, string>> PlayerNamesAsync(long campaignId, CancellationToken ct)
+    {
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        return (await db.Database.SqlQuery<PlayerRow>(
+                $"SELECT user_id AS \"UserId\", name AS \"Name\" FROM app_session_people({campaignId})").ToListAsync(ct))
+            .ToDictionary(p => p.UserId, p => p.Name);
+    }
+
+    private sealed record PlayerRow(long UserId, string Name);
+
     private async Task<bool> ReleaseAsync(long campaignId, long memberId, CancellationToken ct)
     {
         await using var db = await dbf.CreateDbContextAsync(ct);

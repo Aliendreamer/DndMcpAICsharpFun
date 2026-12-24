@@ -31,6 +31,10 @@ internal static class WebApplicationExtensions
         await scope.ServiceProvider
             .GetRequiredService<DndMcpAICsharpFun.Features.Ingestion.Tracking.IIngestionTracker>()
             .FailInterruptedAsync(CancellationToken.None);
+        // The queues live in memory, so work still marked as waiting is lost. Nothing starts by itself (GPU).
+        await scope.ServiceProvider
+            .GetRequiredService<DndMcpAICsharpFun.Features.Ingestion.Tracking.IIngestionTracker>()
+            .FailWaitingAsync(CancellationToken.None);
 
         var seeder = scope.ServiceProvider
             .GetRequiredService<DndMcpAICsharpFun.Features.Resolution.MulticlassSlotTableSeeder>();

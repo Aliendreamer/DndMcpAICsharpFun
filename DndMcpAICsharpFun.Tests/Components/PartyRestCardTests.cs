@@ -34,7 +34,6 @@ public sealed class PartyRestCardTests(PostgresFixture pg) : IAsyncLifetime
     private readonly Combat.Live.RecordingAnnouncer _live = new();
     private GatedDbFactory _db = null!;
     private long _campaign;
-    private int _changed;
 
     public async ValueTask InitializeAsync()
     {
@@ -46,6 +45,7 @@ public sealed class PartyRestCardTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(new RestRepository(
             _db, Classes(), new FixedFeatureUses(), new CryptoRandomSource(), TimeProvider.System, _live));
         _ctx.Services.AddSingleton(new AttendanceRepository(new TestDb(pg), _live));
+        _ctx.Services.AddSingleton(new HeroRepository(new TestDb(pg), TimeProvider.System, pg.Gate, _live));
     }
 
     public ValueTask DisposeAsync()
@@ -72,30 +72,18 @@ public sealed class PartyRestCardTests(PostgresFixture pg) : IAsyncLifetime
         return await ComponentWorld.HeroAsync(pg, _campaign, PlayerId, name, sheet);
     }
 
-    private async Task<List<Hero>> HeroesAsync()
+    private async Task<IRenderedComponent<PartyRestCard>> RenderAsync(long user = OwnerId)
     {
-        await using var db = pg.NewContext();
-        var heroes = await db.Heroes.AsNoTracking().Where(h => h.CampaignId == _campaign).OrderBy(h => h.Id).ToListAsync(Ct);
-        foreach (var hero in heroes)
-            hero.State = await db.HeroStates.AsNoTracking().SingleAsync(s => s.HeroId == hero.Id, Ct);
-        return heroes;
-    }
-
-    private async Task<IRenderedComponent<PartyRestCard>> RenderAsync()
-    {
-        var heroes = await HeroesAsync();
-        return _ctx.Render<PartyRestCard>(p => p
+        var cut = _ctx.Render<PartyRestCard>(p => p
             .Add(c => c.CampaignId, _campaign)
-            .Add(c => c.Heroes, heroes)
-            .Add(c => c.Changed, () => { _changed++; }));
+            .Add(c => c.UserId, user));
+        await ReloadAsync(cut);
+        return cut;
     }
 
-    /// <summary>What the page does on a live change: it reads the heroes and hands them to the card.</summary>
-    private async Task ReloadAsync(IRenderedComponent<PartyRestCard> cut)
-    {
-        var heroes = await HeroesAsync();
-        cut.Render(p => p.Add(c => c.Heroes, heroes));
-    }
+    /// <summary>What the page does on a live change.</summary>
+    private static Task ReloadAsync(IRenderedComponent<PartyRestCard> cut) =>
+        cut.InvokeAsync(() => cut.Instance.ReloadFromLiveAsync());
 
     // The form opens once the session has been asked for, so what is pressed or ticked is waited for.
     private static void Press(IRenderedComponent<PartyRestCard> cut, string text)
@@ -154,13 +142,11 @@ public sealed class PartyRestCardTests(PostgresFixture pg) : IAsyncLifetime
         await HeroAsync("Cole", hp: 0);
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = await RenderAsync();
-        Press(cut, "Party rest");
-
         Press(cut, "Long rest");
 
+        cut.WaitForAssertion(() => Preview(cut).Should().HaveCount(3), Wait);
         cut.Markup.Should().Contain("Take a long rest with 3 heroes?");
         (await HpAsync(alda)).Should().Be(10);
-        cut.WaitForAssertion(() => Preview(cut).Should().HaveCount(3), Wait);
 
         Press(cut, "Take the long rest");
 
@@ -168,7 +154,6 @@ public sealed class PartyRestCardTests(PostgresFixture pg) : IAsyncLifetime
             () => Lines(cut).Should().Equal("Rested: Alda, Bren. Not rested: Cole (0 HP)."), Wait);
         cut.FindAll("label.rest-check").Should().BeEmpty("the form closes");
         (await HpAsync(alda)).Should().Be(30);
-        _changed.Should().Be(1);
     }
 
     [Fact]
@@ -191,7 +176,7 @@ public sealed class PartyRestCardTests(PostgresFixture pg) : IAsyncLifetime
             .Should().Be(AttendanceResult.Saved);
 
         var cut = await RenderAsync();
-        Press(cut, "Party rest");
+        Press(cut, "Long rest");
 
         cut.WaitForAssertion(() => Ticks(cut).Should().Equal(("Alda", true), ("Bren", false)), Wait);
         Tick(cut, "Bren", true);
@@ -214,23 +199,18 @@ public sealed class PartyRestCardTests(PostgresFixture pg) : IAsyncLifetime
 
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = await RenderAsync();
-        Press(cut, "Party rest");
-
         Press(cut, "Short rest");
-        cut.WaitForAssertion(() => _changed.Should().Be(1), Wait);
-        await ReloadAsync(cut);
+        Press(cut, "Start the short rest");
 
         cut.WaitForAssertion(() => OpenLines(cut).Should().Equal("Alda", "Bren"), Wait);
-        Lines(cut).Should().Equal("Short rest open:", "Not rested: Cole (exhaustion 6).");
+        Lines(cut).Should().Equal("Not rested: Cole (exhaustion 6).", "Short rest open:");
         Gold(cut).Should().Equal("Finish for everyone");
 
         Press(cut, "Finish for everyone");
-        cut.WaitForAssertion(() => _changed.Should().Be(2), Wait);
-        await ReloadAsync(cut);
 
         cut.WaitForAssertion(() => Lines(cut).Should().Equal("Rested: Alda, Bren."), Wait);
         OpenLines(cut).Should().BeEmpty();
-        cut.FindAll("button").Select(b => b.TextContent.Trim()).Should().Equal("Party rest");
+        Gold(cut).Should().BeEmpty();
     }
 
     [Fact]
@@ -240,7 +220,6 @@ public sealed class PartyRestCardTests(PostgresFixture pg) : IAsyncLifetime
         var bren = await HeroAsync("Bren");
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = await RenderAsync();
-        Press(cut, "Party rest");
         Press(cut, "Long rest");
         cut.WaitForAssertion(() => Preview(cut).Should().HaveCount(2), Wait);
         await SetStateAsync(bren, s => (s.CurrentHp, s.UpdatedAt) = (5, s.UpdatedAt.AddSeconds(1)));
@@ -263,7 +242,6 @@ public sealed class PartyRestCardTests(PostgresFixture pg) : IAsyncLifetime
         await SetStateAsync(alda, s => s.SpentHitDice = new() { [8] = 1 });
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = await RenderAsync();
-        Press(cut, "Party rest");
         Press(cut, "Long rest");
         cut.WaitForAssertion(() => Preview(cut).Should().HaveCount(1), Wait);
 
@@ -303,9 +281,9 @@ public sealed class PartyRestCardTests(PostgresFixture pg) : IAsyncLifetime
     {
         await HeroAsync("Alda");
         using var user = pg.Session.RunAsUser(PlayerId);
-        var cut = await RenderAsync();
-        Press(cut, "Party rest");
+        var cut = await RenderAsync(PlayerId);
         Press(cut, "Short rest");
+        Press(cut, "Start the short rest");
 
         cut.WaitForAssertion(() => Lines(cut).Should().Equal("Not rested: Alda (not allowed)."), Wait);
     }
@@ -329,14 +307,15 @@ public sealed class PartyRestCardTests(PostgresFixture pg) : IAsyncLifetime
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = await RenderAsync();
 
-        Press(cut, "Party rest");
+        Press(cut, "Long rest");
 
         cut.WaitForAssertion(() =>
         {
             Lines(cut).Should().Equal("No rest during a fight.");
-            Locked(cut, "Short rest").Should().BeTrue();
-            Locked(cut, "Long rest").Should().BeTrue();
+            Locked(cut, "Take the long rest").Should().BeTrue();
         }, Wait);
+        Press(cut, "Short rest");
+        cut.WaitForAssertion(() => Locked(cut, "Start the short rest").Should().BeTrue(), Wait);
     }
 
     [Fact]
@@ -345,7 +324,6 @@ public sealed class PartyRestCardTests(PostgresFixture pg) : IAsyncLifetime
         await HeroAsync("Alda");
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = await RenderAsync();
-        Press(cut, "Party rest");
         Press(cut, "Long rest");
         cut.WaitForAssertion(() => Preview(cut).Should().HaveCount(1), Wait);
         var gate = _db.Hold();
@@ -359,7 +337,6 @@ public sealed class PartyRestCardTests(PostgresFixture pg) : IAsyncLifetime
         gate.SetResult();
         cut.WaitForAssertion(() => Lines(cut).Should().Equal("Rested: Alda."), Wait);
         (await EntriesAsync()).Should().Be(1);
-        _changed.Should().Be(1);
     }
 
     [Fact]
@@ -368,14 +345,17 @@ public sealed class PartyRestCardTests(PostgresFixture pg) : IAsyncLifetime
         await HeroAsync("Alda");
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = await RenderAsync();
-        Press(cut, "Party rest");
+        Press(cut, "Long rest");
+        cut.WaitForAssertion(() => Preview(cut).Should().HaveCount(1), Wait);
+        Press(cut, "Short rest");
+        cut.WaitForAssertion(() => cut.FindAll("button").Should().Contain(b => b.TextContent.Trim() == "Start the short rest"), Wait);
         _db.Fail();
 
-        Press(cut, "Short rest");
+        Press(cut, "Start the short rest");
 
-        cut.WaitForAssertion(() => Lines(cut).Should().Equal("That couldn't be saved. Try again."), Wait);
+        cut.WaitForAssertion(() => cut.Find(".error").TextContent.Trim().Should().Be("That couldn't be saved. Try again."), Wait);
         Ticks(cut).Should().Equal(("Alda", true));
-        Locked(cut, "Short rest").Should().BeFalse();
+        cut.WaitForAssertion(() => Locked(cut, "Start the short rest").Should().BeFalse(), Wait);
     }
 
     [Fact]
@@ -386,7 +366,7 @@ public sealed class PartyRestCardTests(PostgresFixture pg) : IAsyncLifetime
         var cole = await HeroAsync("Cole");
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = await RenderAsync();
-        Press(cut, "Party rest");
+        Press(cut, "Short rest");
         Tick(cut, "Bren", false);
         Press(cut, "Long rest");
 

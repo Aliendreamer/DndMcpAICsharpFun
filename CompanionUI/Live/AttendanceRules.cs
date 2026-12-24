@@ -15,6 +15,8 @@ public enum JoinOffer
     JoinAgain,
     /// <summary>A sentence, no button.</summary>
     TakenOut,
+    /// <summary>A DM who was taken out: one small "Join", which puts them in as they could anybody.</summary>
+    PutSelfIn,
     /// <summary>A joined player on the Game table: "Not today" and other heroes.</summary>
     Change,
 }
@@ -34,7 +36,7 @@ public static class AttendanceRules
         {
             null => JoinOffer.Ask,
             AttendanceState.NotToday or AttendanceState.Left => JoinOffer.JoinAgain,
-            AttendanceState.TakenOut => JoinOffer.TakenOut,
+            AttendanceState.TakenOut => role == CampaignRole.Player ? JoinOffer.TakenOut : JoinOffer.PutSelfIn,
             AttendanceState.Joined when role == CampaignRole.Player => JoinOffer.Change,
             _ => JoinOffer.None,
         };

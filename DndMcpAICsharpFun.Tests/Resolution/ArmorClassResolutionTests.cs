@@ -18,6 +18,41 @@ public sealed class ArmorClassResolutionTests
     }
 
     [Fact]
+    public void The_best_single_base_counts_and_Defense_needs_body_armour()
+    {
+        static CharacterSheet Sorcerer(string subclass, string armor = "", bool shield = false, int con = 10)
+        {
+            var s = Sheet("Sorcerer", 3, dex: 14, con: con, armor: armor, shield: shield);
+            s.Charisma = 18;
+            s.Classes[0].Subclass = subclass;
+            return s;
+        }
+        static CharacterSheet Defender(string armor = "", bool shield = false)
+        {
+            var s = Sheet("Fighter", 1, armor: armor, shield: shield);
+            s.Features.Add(new CharacterFeature { Name = "Defense" });
+            return s;
+        }
+        var barbarianSorcerer = Sorcerer("Draconic Bloodline", con: 16);
+        barbarianSorcerer.Classes.Add(new ClassLevel { Class = "Barbarian", Level = 1 });
+        var rows = new (string Name, CharacterSheet Sheet, string Ac)[]
+        {
+            ("2014 Draconic Resilience is 13 + Dex", Sorcerer("Draconic Bloodline"), "15"),
+            ("2024 Draconic Resilience is 10 + Dex + Cha", Sorcerer("Draconic Sorcery"), "16"),
+            ("Draconic Resilience keeps a shield", Sorcerer("Draconic Bloodline", shield: true), "17"),
+            ("worn armour replaces Draconic Resilience", Sorcerer("Draconic Bloodline", armor: "Leather"), "13"),
+            ("two base formulas never add up", barbarianSorcerer, "15"),
+            ("Defense in armour", Defender("Chain Mail"), "17"),
+            ("Defense without armour", Defender(), "10"),
+            ("Defense with only a shield", Defender(shield: true), "12"),
+        };
+
+        using var _ = new AssertionScope();
+        foreach (var (name, sheet, ac) in rows)
+            CharacterResolutionService.ResolveArmorClass(sheet).Value.Should().Be(ac, name);
+    }
+
+    [Fact]
     public void Armor_class_comes_from_the_worn_armor_the_abilities_and_the_class()
     {
         // Barbarian/Monk, no shield: max(10+Dex+Con, 10+Dex+Wis). Con 16(+3) > Wis 12(+1) → Barbarian.

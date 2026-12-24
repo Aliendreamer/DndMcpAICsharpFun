@@ -28,11 +28,12 @@ public sealed class EncounterAssessor
             ]
             :
             [
-                new BandBoundary(Difficulty.Easy, budget[0]),
-                new BandBoundary(Difficulty.Medium, budget[1]),
-                new BandBoundary(Difficulty.Hard, budget[2])
+                new BandBoundary(Difficulty.Easy, null, budget[0]),
+                new BandBoundary(Difficulty.Medium, null, budget[1]),
+                new BandBoundary(Difficulty.Hard, null, budget[2])
             ];
 
-        return new EncounterAssessment(difficulty, total, adjusted, boundaries, monsters);
+        var over = EncounterMath.XpOverBudget(total, partyLevels, ed);
+        return new EncounterAssessment(difficulty, total, adjusted, boundaries, monsters, over > 0 ? over : null);
     }
 }

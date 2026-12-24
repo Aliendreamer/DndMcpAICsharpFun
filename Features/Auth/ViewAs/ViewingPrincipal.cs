@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Claims;
 
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Auth.Admin;
 
 using Microsoft.AspNetCore.Authentication.Cookies;
 
@@ -58,15 +59,20 @@ public static class ViewingPrincipal
     }
 
     /// <summary>
-    /// Whether a view may go on. A Disabled target stays viewable; the time limit, an admin who is no longer Active and a
-    /// Deleted (or missing) target end it, and so does a record that was ended or does not match the cookie.
+    /// Whether a view may go on. A Disabled target stays viewable; the time limit, an admin who is no longer Active or has
+    /// lost the admin role, and a Deleted (or missing) target end it, and so does a record that was ended or does not match
+    /// the cookie.
     /// </summary>
     public static async Task<ViewCheck> CheckAsync(
-        ViewInfo view, long targetId, UserRepository users, UserStatusCache status, ViewAsRepository views, DateTimeOffset now,
-        CancellationToken ct)
+        ViewInfo view, long targetId, UserRepository users, UserStatusCache status, AdminRoleMembers admins,
+        ViewAsRepository views, DateTimeOffset now, CancellationToken ct)
     {
         if (now >= view.Until) return ViewCheck.TimeLimit;
         if (!await status.IsActiveAsync(view.AdminId, ct)) return ViewCheck.AdminInactive;
+        // The cookie holds the target's subject; the admin's comes from the admin's own row.
+        if ((await users.GetAsync(view.AdminId, ct))?.KeycloakSubject is not { } subject ||
+            !await admins.MayStillBeAdminAsync(subject, ct))
+            return ViewCheck.AdminInactive;
         if (!await views.IsOpenAsync(view.ViewId, view.AdminId, targetId, ct)) return ViewCheck.Ended;
         var targetStatus = await users.GetStatusAsync(targetId, ct);
         return targetStatus is null or UserStatus.Deleted ? ViewCheck.TargetDeleted : ViewCheck.Ok;
@@ -85,10 +91,10 @@ public static class ViewingPrincipal
     /// view may go on.
     /// </summary>
     public static async Task<bool> ValidateAsync(
-        ViewInfo view, long targetId, UserRepository users, UserStatusCache status, ViewAsRepository views,
-        DateTimeOffset now, CancellationToken ct)
+        ViewInfo view, long targetId, UserRepository users, UserStatusCache status, AdminRoleMembers admins,
+        ViewAsRepository views, DateTimeOffset now, CancellationToken ct)
     {
-        var check = await CheckAsync(view, targetId, users, status, views, now, ct);
+        var check = await CheckAsync(view, targetId, users, status, admins, views, now, ct);
         if (check == ViewCheck.Ok) return true;
         await views.EndAsync(view.ViewId, ToEndReason(check), ct);
         return false;

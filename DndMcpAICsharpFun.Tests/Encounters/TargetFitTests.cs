@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Encounters;
@@ -112,5 +113,41 @@ public sealed class TargetFitTests
         var text = EncounterAdvisor.Candidates([.. weak, .. fit], ctx);
 
         text.Should().Contain("Fit 0").And.NotContain("Weak 0");
+    }
+
+    [Fact]
+    public void A_2024_fit_stays_within_the_target_budget()
+    {
+        // 4×L3: Moderate 900, High 1,600.
+        int[] party = [3, 3, 3, 3];
+        (int Xp, int Count, int Fitted)[] rows =
+        [
+            (450, 4, 3),  // 1,800 is over High: one less
+            (450, 2, 3),  // 900 is Medium: raised to 1,350
+            (900, 1, 1),  // a second would be 1,800: left as it is
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var (xp, count, fitted) in rows)
+        {
+            var line = new EncounterMonster("beast", "Beast", count, 2, xp);
+            var p = new EncounterProposal("Option", "", [], [line],
+                LiveRating.Compute(party, EncounterMonster.Flatten([line]), DndVersion.Edition2024, Difficulty.Hard), 0);
+
+            var result = TargetFit.Fit(p, party, DndVersion.Edition2024, Difficulty.Hard);
+
+            result.Monsters.Single().Count.Should().Be(fitted, $"{count} × {xp} XP");
+            result.Rating.XpOverTarget.Should().Be(0, $"{count} × {xp} XP");
+        }
+    }
+
+    [Fact]
+    public void The_advisor_is_told_the_2024_range_up_to_the_budget()
+    {
+        int[] party = [3, 3, 3, 3];
+        var ctx = new AdvisorContext(party, DndVersion.Edition2024, null, null, Difficulty.Hard, [],
+            LiveRating.Compute(party, [], DndVersion.Edition2024, Difficulty.Hard));
+
+        EncounterAdvisor.Aim(ctx).Should().Contain("901 to 1600");
     }
 }

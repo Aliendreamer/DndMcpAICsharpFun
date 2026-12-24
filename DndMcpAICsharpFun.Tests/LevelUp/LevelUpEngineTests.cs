@@ -35,7 +35,7 @@ public sealed class LevelUpEngineTests
         {
             foreach (var (name, fields) in CanonicalBooks.ClassesOf(book))
             {
-                if (name is not ("Fighter" or "Wizard" or "Sorcerer" or "Rogue" or "Cleric" or "Warlock")) continue;
+                if (name is not ("Fighter" or "Wizard" or "Sorcerer" or "Rogue" or "Cleric" or "Warlock" or "Monk")) continue;
                 _classes[(name, edition)] = new ClassData(name, edition, fields, Table(name, edition));
             }
         }
@@ -51,8 +51,14 @@ public sealed class LevelUpEngineTests
             _ => [],
         };
 
-        public Task<ClassData?> GetClassAsync(string className, DndVersion edition, CancellationToken ct) =>
-            Task.FromResult(_classes.GetValueOrDefault((className, edition)));
+        public bool NoClassTables { get; init; }
+
+        public Task<ClassData?> GetClassAsync(string className, DndVersion edition, CancellationToken ct)
+        {
+            var found = _classes.GetValueOrDefault((className, edition));
+            return Task.FromResult(found is null || !NoClassTables
+                ? found : found with { Fields = found.Fields with { ClassTableGroups = null } });
+        }
 
         public static readonly Dictionary<(string, DndVersion), SubclassFields> Subclasses = LoadSubclasses();
 
@@ -191,21 +197,34 @@ public sealed class LevelUpEngineTests
     }
 
     [Fact]
-    public async Task SetHpRoll_ReplaysAndKeepsTheBreakdownAddingUp()
+    public async Task SetHpRoll_RollsALevelOnce_AndKeepsTheBreakdownAddingUp()
     {
         var engine = Engine();
         var sheet = await Fighter2Async(engine, Practice());
+        var dice = new List<int>();
+        Func<int, int> Roll(int face) => die => { dice.Add(die); return face; };
+        async Task<CharacterSheet> SetAsync(CharacterSheet s, Func<int, int>? roll) =>
+            (await engine.SetHpRollAsync(s, 2, roll, DndVersion.Edition2014, Ct)).Sheet;
 
-        var rolled = (await engine.SetHpRollAsync(sheet, 2, 3, DndVersion.Edition2014, Ct)).Sheet;
-
+        var rolled = await SetAsync(sheet, Roll(3));
         rolled.MaxHitPoints.Should().Be(12 + 3 + 2);
         rolled.Derived!.Breakdowns["maxHp"].Should().StartWith("Max HP 17 = Fighter d10: 10 (level 1) + 3");
 
-        var cleared = (await engine.SetHpRollAsync(rolled, 2, null, DndVersion.Edition2014, Ct)).Sheet;
+        var cleared = await SetAsync(rolled, null);
         cleared.MaxHitPoints.Should().Be(20);
 
-        await engine.Invoking(e => e.SetHpRollAsync(sheet, 2, 11, DndVersion.Edition2014, Ct)).Should().ThrowAsync<ArgumentException>();
-        await engine.Invoking(e => e.SetHpRollAsync(sheet, 1, 5, DndVersion.Edition2014, Ct)).Should().ThrowAsync<ArgumentException>();
+        (await SetAsync(cleared, Roll(10))).MaxHitPoints.Should().Be(17, "a level is rolled once");
+        dice.Should().Equal(10);
+
+        // A hero saved before rolls were kept: its roll is the kept one.
+        rolled.LevelHistory[1].HpRolled = null;
+        (await SetAsync(await SetAsync(rolled, null), Roll(10))).MaxHitPoints.Should().Be(17);
+
+        // A kept roll that no longer fits the die (the level's class was changed) is rolled again.
+        cleared.LevelHistory[1].HpRolled = 12;
+        (await SetAsync(cleared, Roll(4))).MaxHitPoints.Should().Be(12 + 4 + 2);
+
+        await engine.Invoking(e => e.SetHpRollAsync(sheet, 1, Roll(5), DndVersion.Edition2014, Ct)).Should().ThrowAsync<ArgumentException>();
     }
 
     [Fact]
@@ -222,7 +241,7 @@ public sealed class LevelUpEngineTests
 
         replay.Sheet.CurrentHitPoints.Should().Be(5);
         replay.Sheet.Equipment.Should().Equal("Rope");
-        replay.Sheet.ArmorClass.Should().Be(16, "armour class is worked out from the worn armour");
+        replay.Sheet.ArmorClass.Should().Be(17, "armour class is worked out from the worn armour and the Defense style");
         JsonSerializer.Serialize(sheet).Should().Be(before, "replay never mutates its input");
     }
 
@@ -296,8 +315,50 @@ public sealed class LevelUpEngineTests
         first.WornArmor = new WornArmor { ArmorName = "Plate" };
         var second = (await engine.ApplyStepAsync(first, Step("Fighter"), DndVersion.Edition2014, Ct)).Sheet;
 
-        second.ArmorClass.Should().Be(18);
+        second.ArmorClass.Should().Be(19); // Plate and the Defense style
         second.Speed.Should().Be(35);
+    }
+
+    [Fact]
+    public async Task Replay_CountsTheFeaturesAndFeats_ThatChangeArmorClassSpeedAndInitiative()
+    {
+        static CharacterSheet Hero(string cls, int levels, string armor = "", bool shield = false, string? feat = null,
+            params (string Key, string Value)[] first)
+        {
+            var s = Practice();
+            s.Origin!.OriginFeat = feat;
+            s.WornArmor = new WornArmor { ArmorName = armor, Shield = shield };
+            for (var i = 0; i < levels; i++) s.LevelHistory.Add(Step(cls, i == 0 ? first : []));
+            return s;
+        }
+        const DndVersion E14 = DndVersion.Edition2014, E24 = DndVersion.Edition2024;
+        var defense = ("fightingStyle", "Defense");
+        // Dexterity 10, Human speed 30.
+        var rows = new (string Name, CharacterSheet Sheet, DndVersion Edition, bool Tables, int Ac, int Speed, int Initiative, string? Named)[]
+        {
+            ("monk", Hero("Monk", 6), E14, true, 10, 45, 0, "Unarmored Movement"),
+            ("2024 monk", Hero("Monk", 2), E24, true, 10, 40, 0, "Unarmored Movement"),
+            ("monk in armour", Hero("Monk", 6, armor: "Leather"), E14, true, 11, 30, 0, null),
+            ("monk with only a shield", Hero("Monk", 6, shield: true), E14, true, 12, 30, 0, null),
+            ("monk without the class table", Hero("Monk", 6), E14, false, 10, 30, 0, null),
+            ("Defense in armour", Hero("Fighter", 1, armor: "Chain Mail", first: defense), E14, true, 17, 30, 0, "Defense"),
+            ("Defense with only a shield", Hero("Fighter", 1, shield: true, first: defense), E14, true, 12, 30, 0, null),
+            ("2014 Alert", Hero("Fighter", 5, feat: "Alert"), E14, true, 10, 30, 5, "Alert"),
+            ("2024 Alert adds the proficiency bonus", Hero("Fighter", 5, feat: "Alert"), E24, true, 10, 30, 3, "Alert"),
+            ("draconic resilience", Hero("Sorcerer", 1, first: ("subclass", "Draconic Bloodline")), E14, true, 13, 30, 0, "Draconic Resilience"),
+        };
+
+        using var _ = new AssertionScope();
+        foreach (var (name, hero, edition, tables, ac, speed, initiative, named) in rows)
+        {
+            var engine = new LevelUpEngine(new FakeClassData { NoClassTables = !tables }, new LevelUpPlanner());
+            var sheet = (await engine.ReplayAsync(hero, edition, Ct)).Sheet;
+
+            (sheet.ArmorClass, sheet.Speed, sheet.Initiative).Should().Be((ac, speed, initiative), name);
+            if (named is not null)
+                string.Join(' ', ValueBreakdown.ArmorClassText(sheet), ValueBreakdown.SpeedText(sheet), ValueBreakdown.InitiativeText(sheet))
+                    .Should().Contain(named, name);
+        }
     }
 
     [Fact]
@@ -444,6 +505,44 @@ public sealed class LevelUpEngineTests
         var boon = await engine.ApplyStepAsync(epic, Step("Fighter", ("epicBoon", "Boon of Fate|STR+1")), DndVersion.Edition2024, Ct);
         boon.Sheet.Strength.Should().Be(21);
         boon.Sheet.Features.Select(f => f.Name).Should().Contain("Boon of Fate");
+    }
+
+    [Fact]
+    public async Task EpicBoonLevel_OffersBoonsThenFeats_AndOnlyABoonPassesTwenty()
+    {
+        var engine = Engine();
+        static CharacterSheet Fighter18(params string[] held)
+        {
+            var s = Sheet("Fighter", "Champion", 18);
+            s.Strength = 20;
+            foreach (var name in held) s.Features.Add(new CharacterFeature { Name = name });
+            s.Baseline = Sheet("Fighter", "Champion", 18);
+            s.Baseline.Strength = 20;
+            s.Baseline.Features.AddRange(s.Features);
+            return s;
+        }
+
+        var choice = (await engine.PlanStepAsync(Fighter18(), "Fighter", DndVersion.Edition2024, Ct))
+            .Choices.Should().ContainSingle(c => c.Key == "epicBoon").Subject;
+        choice.Options.Select(o => o.Name).Should().Equal("Boon of Fate", "Alert", "Lucky");
+
+        using var _ = new AssertionScope();
+        foreach (var (answer, strength, dexterity, feature) in new (string, int, int, string?)[]
+        {
+            ("Boon of Fate|STR+1", 21, 10, "Boon of Fate"),
+            ("Alert|STR+1", 20, 10, "Alert"),
+            ("STR+2", 20, 10, null),
+            ("STR+1,DEX+1", 20, 11, null),
+        })
+        {
+            var sheet = (await engine.ApplyStepAsync(Fighter18(), Step("Fighter", ("epicBoon", answer)), DndVersion.Edition2024, Ct)).Sheet;
+
+            (sheet.Strength, sheet.Dexterity).Should().Be((strength, dexterity), answer);
+            if (feature is not null) sheet.Features.Select(f => f.Name).Should().Contain(feature, answer);
+        }
+
+        var again = () => engine.ApplyStepAsync(Fighter18("Alert"), Step("Fighter", ("epicBoon", "Alert")), DndVersion.Edition2024, Ct);
+        await again.Should().ThrowAsync<ArgumentException>().WithMessage("*already on the hero*");
     }
 
     [Fact]

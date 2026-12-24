@@ -24,8 +24,17 @@ public sealed partial class IngestionQueueWorker(
     {
         if (!_inFlight.TryAdd(item.BookId, 0)) return false;
 
+        // Recorded before the write, so the worker's "started" always comes after it.
+        BookAction? waiting = item.Type switch
+        {
+            IngestionWorkType.IngestBlocks or IngestionWorkType.IngestEntities => BookActionMap.From(item.Type),
+            _ => null,
+        };
+        if (waiting is { } queued) jobs.Queued(item.BookId, queued);
+
         if (_channel.Writer.TryWrite(item)) return true;
 
+        if (waiting is { } refused) _ = jobs.StartedAsync(item.BookId, refused);
         _inFlight.TryRemove(item.BookId, out _);
         return false;
     }
@@ -46,6 +55,7 @@ public sealed partial class IngestionQueueWorker(
 
             try
             {
+                if (action is { } starting) await jobs.StartedAsync(item.BookId, starting);
                 await using var scope = scopeFactory.CreateAsyncScope();
 
                 LogWorkItemStarted(logger, item.Type, item.BookId);

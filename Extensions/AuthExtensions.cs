@@ -164,6 +164,12 @@ internal static class AuthExtensions
             .AddDndResilience(TimeSpan.FromSeconds(15));
         services.AddSingleton<IKeycloakAdminClient, KeycloakAdminClient>();
 
+        // Who is an admin, over a one-minute cache: the Users tab and the sign-in checks share it.
+        services.AddFusionCache(AdminRoleMembers.CacheName)
+            .WithDefaultEntryOptions(o => o.Duration = TimeSpan.FromMinutes(1));
+        services.AddSingleton(sp => ActivatorUtilities.CreateInstance<AdminRoleMembers>(
+            sp, sp.GetRequiredService<IFusionCacheProvider>().GetCache(AdminRoleMembers.CacheName)));
+
         // Per-request "is this user still Active?" answers (cookie, circuits, MCP) over a one-minute cache.
         services.AddFusionCache(UserStatusCache.CacheName)
             .WithDefaultEntryOptions(o => o.Duration = TimeSpan.FromMinutes(1));

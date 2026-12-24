@@ -50,6 +50,7 @@ public static class BooksTabModel
         BookAction.RebuildRuleTables => "Rebuild rule tables",
         BookAction.RenderPages => "Render pages",
         BookAction.Delete => "Delete",
+        BookAction.UpdateSearch => "Search update",
         _ => action.ToString(),
     };
 

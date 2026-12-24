@@ -83,7 +83,7 @@ public sealed class EvalAdminEndpointsTests
         await Turn_passes_prior_messages_to_the_runner();
         await Turn_with_unknown_message_role_returns400();
         await NoUserId_ResolvesTestUser();
-        await ExplicitUserId_IsUsed();
+        await A_user_id_in_the_body_has_no_effect();
         await NoUserId_TestUserMissing_Returns400();
         await RunnerTimesOut_Returns502();
     }
@@ -154,12 +154,15 @@ public sealed class EvalAdminEndpointsTests
         runner.SeenUserId.Should().Be(42);
     }
 
-    private async Task ExplicitUserId_IsUsed()
+    private async Task A_user_id_in_the_body_has_no_effect()
     {
         var runner = new FakeRunner(_ => Sample());
         var client = await BuildAsync(runner, 42);
         await client.PostAsJsonAsync("/admin/eval/turn", new { prompt = "hi", userId = 7 }, TestContext.Current.CancellationToken);
-        runner.SeenUserId.Should().Be(7);
+        runner.SeenUserId.Should().Be(42);
+        runner.SeenUserId = null;
+        await client.PostAsJsonAsync("/admin/eval/tool", new { name = "lookup", userId = 7 }, TestContext.Current.CancellationToken);
+        runner.SeenUserId.Should().Be(42);
     }
 
     private async Task NoUserId_TestUserMissing_Returns400()

@@ -125,6 +125,7 @@ public static class RestTexts
     public static string PartyLongQuestion(int heroes) =>
         $"Take a long rest with {(heroes == 1 ? "1 hero" : $"{heroes} heroes")}?";
 
+    public const string NobodyTickedText = "Tick the heroes who rest.";
     public const string ShortOpenTitle = "Short rest open:";
     public const string FedText = "They count as having eaten and drunk.";
     public const string ShortClosedByLongText = "A short rest is open. A long rest closes it.";

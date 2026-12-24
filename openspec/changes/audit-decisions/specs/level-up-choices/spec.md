@@ -13,3 +13,18 @@ At level 19 a 2024 hero SHALL choose one Epic Boon or any other feat, the abilit
 
 - **WHEN** a hero with Strength 20 picks an ability score increase in Strength at level 19
 - **THEN** Strength stays 20
+
+### Requirement: The app rolls the hit die of a level
+
+For a level above the first the player SHALL choose the fixed hit points or a roll of the hit die made by the app. A face SHALL NOT be typed. A level SHALL be rolled once: choosing the fixed
+value and the roll again SHALL give the same face, also after the level was saved. A level with the roll chosen but not made SHALL NOT be saved.
+
+#### Scenario: No second roll
+
+- **WHEN** a Barbarian rolls 2 on the d12, takes the fixed value, and chooses the roll again
+- **THEN** the roll is still 2
+
+#### Scenario: Not rolled yet
+
+- **WHEN** the player chooses "Rolled" and presses Next without rolling
+- **THEN** nothing is saved and the page asks for the roll

@@ -6,8 +6,9 @@ using DndMcpAICsharpFun.Features.Resolution;
 
 namespace DndMcpAICsharpFun.Features.LevelUp.Choices;
 
-/// <summary>A feat, or an ability increase: "STR+2", "STR+1,CON+1" or "feat:Name|CON+1" (Epic Boon: "Name|CON+1").</summary>
-/// <param name="epic">An Epic Boon: always a feat, and its increase can go past 20.</param>
+/// <summary>A feat, or an ability increase: "STR+2", "STR+1,CON+1" or "feat:Name|CON+1" (at the Epic Boon level a boon or
+/// feat is just "Name|CON+1").</summary>
+/// <param name="epic">The Epic Boon level: a boon or any other feat; only a boon's increase can go past 20.</param>
 internal abstract partial class FeatPickChoice(string key, ChoiceListKind list, bool epic) : ILevelChoice
 {
     private const int ScoreCap = 20;
@@ -22,8 +23,16 @@ internal abstract partial class FeatPickChoice(string key, ChoiceListKind list, 
     {
         if (Label(ctx) is not { } label) return ChoiceOffer.None;
         var options = await ctx.OptionsAsync(list, ct);
+        IReadOnlyList<string>? boons = null;
+        if (epic)
+        {
+            // The boons first, then every other feat.
+            boons = [.. options.Select(o => o.Name)];
+            options = [.. options, .. (await ctx.OptionsAsync(ChoiceListKind.Feat, ct))
+                .Where(f => !boons.Contains(f.Name, StringComparer.OrdinalIgnoreCase))];
+        }
         return new ChoiceOffer(
-            new StepChoice(key, OpenChoiceKind.AbilityScoreOrFeat, label, 1, options, options.Count == 0, ctx.Owned(options)), []);
+            new StepChoice(key, OpenChoiceKind.AbilityScoreOrFeat, label, 1, options, options.Count == 0, ctx.Owned(options), boons), []);
     }
 
     /// <summary>The label of this level's pick; null: this level does not ask.</summary>
@@ -52,6 +61,9 @@ internal abstract partial class FeatPickChoice(string key, ChoiceListKind list, 
             Drop(error);
             return;
         }
+        // With no list on file a typed name at the Epic Boon level is taken for a boon.
+        var boon = epic && feat is not null
+            && (choice.Options.Count == 0 || choice.Boons?.Contains(feat, StringComparer.OrdinalIgnoreCase) == true);
         if (feat is not null)
         {
             // A feat from the books brings its own ability increases (the canonical ability field).
@@ -68,12 +80,12 @@ internal abstract partial class FeatPickChoice(string key, ChoiceListKind list, 
                 Drop(error);
                 return;
             }
-            SheetEdits.AddFeature(ctx.Sheet, feat, $"{(epic ? "Epic Boon" : "Feat")}, {ctx.Source}");
+            SheetEdits.AddFeature(ctx.Sheet, feat, $"{(boon ? "Epic Boon" : "Feat")}, {ctx.Source}");
             ctx.FeatsTaken.Add(feat);
         }
         foreach (var (ability, amount) in incs)
             ctx.Increases.Add((ctx.Level,
-                new AbilityIncrease(ability, amount, epic ? EpicBoonCap : ScoreCap, feat is null ? "ASI" : $"{feat} feat")));
+                new AbilityIncrease(ability, amount, boon ? EpicBoonCap : ScoreCap, feat is null ? "ASI" : $"{feat} feat")));
     }
 
     /// <summary>Reads an answer. Error text when invalid.</summary>
@@ -83,7 +95,9 @@ internal abstract partial class FeatPickChoice(string key, ChoiceListKind list, 
         feat = null; incs = []; alt = null; error = "";
         var text = value.Trim();
         string? incText = text;
-        if (epic || text.StartsWith(AsiValue.FeatPrefix, StringComparison.OrdinalIgnoreCase))
+        // At the Epic Boon level anything that is not a list of increases names a boon or a feat.
+        var increasesOnly = SheetEdits.Split(text).Any() && SheetEdits.Split(text).All(t => IncreaseRegex().IsMatch(t));
+        if (text.StartsWith(AsiValue.FeatPrefix, StringComparison.OrdinalIgnoreCase) || (epic && !increasesOnly))
         {
             if (text.StartsWith(AsiValue.FeatPrefix, StringComparison.OrdinalIgnoreCase)) text = text[AsiValue.FeatPrefix.Length..];
             var parts = text.Split('|', 2);
@@ -157,12 +171,12 @@ internal abstract partial class FeatPickChoice(string key, ChoiceListKind list, 
 
 internal sealed class AsiChoice() : FeatPickChoice(ChoiceKeys.Asi, ChoiceListKind.Feat, epic: false)
 {
-    // An Epic Boon is taken in place of the ability increase.
+    // The Epic Boon level asks its own pick, which offers the ability increase too.
     protected override string? Label(LevelChoiceContext ctx) =>
         ctx.EpicBoonDue ? null : ctx.Delta.OpenChoices.FirstOrDefault(o => o.Kind == OpenChoiceKind.AbilityScoreOrFeat)?.Label;
 }
 
 internal sealed class EpicBoonChoice() : FeatPickChoice(ChoiceKeys.EpicBoon, ChoiceListKind.EpicBoon, epic: true)
 {
-    protected override string? Label(LevelChoiceContext ctx) => ctx.EpicBoonDue ? "Choose an Epic Boon" : null;
+    protected override string? Label(LevelChoiceContext ctx) => ctx.EpicBoonDue ? "Choose an Epic Boon or a feat" : null;
 }

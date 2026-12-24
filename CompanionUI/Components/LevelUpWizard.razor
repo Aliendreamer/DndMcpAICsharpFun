@@ -124,7 +124,7 @@
             </fieldset>
             @if (_plan is not null)
             {
-                <LevelStepPanel Plan="_plan" Answers="_choices" AskHpRoll="true" Scores="Scores()" Disabled="@Locked" OnChanged="OnChoiceChangedAsync" @key="_planVersion" />
+                <LevelStepPanel Plan="_plan" Answers="_choices" RollHitDie="RollHitDie" RolledFace="RolledFace" Scores="Scores()" Disabled="@Locked" OnChanged="OnChoiceChangedAsync" @key="_planVersion" />
                 @if (_action == FlowAction.ClassMissing)
                 {
                     <p class="error" role="alert">This class isn't in the books on file.</p>
@@ -190,11 +190,6 @@
                                 <option value="fixed">Fixed</option>
                                 <option value="rolled">Rolled</option>
                             </select>
-                            @if (step.HpRoll is not null)
-                            {
-                                <span class="num-field"><input type="number" min="1" aria-label="@($"Hit die roll of level {step.Level}")" value="@step.HpRoll" disabled="@Locked"
-                                       @onchange="e => ChangeHpRollAsync(step, e.Value?.ToString())" /><NumberArrows /></span>
-                            }
                         }
                         else
                         {
@@ -457,6 +452,15 @@
         await RunAsync();
     }
 
+    // The hit dice rolled on this page, by hero, level and die: a level is rolled once, whatever is changed around it.
+    private readonly Dictionary<(long Hero, int Level, int Die), int> _rolled = [];
+
+    private int? RolledFace =>
+        _plan is { } p && _rolled.TryGetValue((HeroId, p.Level, p.HitDie), out var face) ? face : null;
+
+    private int RollHitDie() =>
+        RolledFace ?? (_rolled[(HeroId, _plan!.Level, _plan.HitDie)] = LevelUp.RollHitDie(_plan.HitDie));
+
     private async Task OnChoiceChangedAsync(string key)
     {
         if (key == ChoiceKeys.Subclass) await ReplanAsync();
@@ -520,7 +524,7 @@
         if (_plan is null) return;
         _action = LevelUpFlow.Decide(_plan, _target);
         var due = _plan.Choices.Select(c => c.Key).ToHashSet();
-        var stale = _choices.Keys.Where(k => !due.Contains(k)).ToList();
+        var stale = _choices.Keys.Where(k => k != ChoiceKeys.HpRoll && !due.Contains(k)).ToList();
         foreach (var key in stale) _choices.Remove(key);
         if (stale.Count > 0) _planVersion++;
     }
@@ -589,11 +593,12 @@
         return await SaveAsync(async () =>
         {
             var step = new LevelStep { Class = plan.Class, Choices = new Dictionary<string, string>(_choices) };
-            if (step.Choices.Remove(ChoiceKeys.HpRoll, out var rollText) && rollText.Length > 0)
+            if (step.Choices.Remove(ChoiceKeys.HpRoll, out var face))
             {
-                if (!int.TryParse(rollText, out var roll)) return "The hit die roll must be a whole number.";
+                if (!int.TryParse(face, out var roll)) return "Roll the hit die first, or take the fixed hit points.";
                 step.HpRoll = roll;
             }
+            step.HpRolled = RolledFace; // kept also when the fixed value is taken
             ReplayResult result;
             try
             {
@@ -664,31 +669,19 @@
 
     private static string HpMode(LevelStep step) => step.HpRoll is null ? "fixed" : "rolled";
 
-    // Fixed -> rolled starts from the fixed value so the input has a legal number; rolled -> fixed clears the roll.
+    // "Rolled" rolls at once, or takes the roll this level already had.
     private async Task ChangeHpModeAsync(LevelStep step, string? mode)
     {
         if (ReadingOnly) return;
-        var roll = mode == "rolled" ? Math.Max(1, step.HpGain) : (int?)null;
-        await SetHpRollAsync(step.Level, roll);
-    }
-
-    private async Task ChangeHpRollAsync(LevelStep step, string? text)
-    {
-        if (ReadingOnly) return;
-        if (!int.TryParse(text, out var roll))
-        {
-            _error = "The hit die roll must be a whole number.";
-            return;
-        }
-        await SetHpRollAsync(step.Level, roll);
+        await SetHpRollAsync(step.Level, mode == "rolled");
     }
 
     // An HP value saves on its own: behind a running save it waits its turn. Only a plan being read alone turns it away.
     private bool ReadingOnly => Locked && !_save.Busy;
 
     // The hero's level is read when the edit's turn comes, after whatever it waited for.
-    private Task SetHpRollAsync(int level, int? roll) =>
-        EditAsync(() => LevelUp.SetHpRollAsync(HeroId, UserId, level, roll, _sheet.Level, default),
+    private Task SetHpRollAsync(int level, bool rolled) =>
+        EditAsync(() => LevelUp.SetHpRollAsync(HeroId, UserId, level, rolled, _sheet.Level, default),
             $"Changing the HP roll of level {level} for hero {HeroId} failed");
 
     private async Task StartRemove(string className)

@@ -53,6 +53,7 @@ else
                     <section class="table-fight">
                         <InitiativeTracker @ref="_tracker" CampaignId="Id" UserId="_userId" Edition="_campaign.Edition" OnLogChanged="RefreshLog">
                             <StartArea>
+                                <PartyRestCard @ref="_partyRest" CampaignId="Id" UserId="_userId" />
                                 <EncounterStartList @ref="_startList" CampaignId="Id" UserId="_userId" Start="StartEncounterAsync" />
                             </StartArea>
                         </InitiativeTracker>
@@ -119,6 +120,7 @@ else
     private TableHeroPanel? _heroPanel;
     private AuraPanel? _auraPanel;
     private EncounterStartList? _startList;
+    private PartyRestCard? _partyRest;
     private CampaignLogEntry? _newestRoll;
     private long? _seenRollId;
     private TableMapPanel? _mapPanel;
@@ -228,6 +230,7 @@ else
         {
             _tracker = null;
             _startList = null;
+            _partyRest = null;
         }
         if (!_model.ShowPlayerFight) _playerFight = null;
         if (!_model.ShowHero) _heroPanel = null;
@@ -267,6 +270,7 @@ else
         }
         // The start list follows other DMs' saves and who joins; its tick boxes stay.
         if ((plan.Encounters || plan.Attendance) && _model.ShowFight && _startList is not null) await _startList.ReloadFromLiveAsync();
+        if (plan.Hero && _model.ShowFight && _partyRest is not null) await _partyRest.ReloadFromLiveAsync();
         if (plan.Map && _model.ShowMap && _mapPanel is not null)
         {
             StateHasChanged(); // the panel reads with the role the page has just read

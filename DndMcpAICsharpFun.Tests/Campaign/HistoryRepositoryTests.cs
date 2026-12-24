@@ -65,7 +65,7 @@ public sealed class HistoryRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         var id = await AddAsAsync(OwnerId, c);
 
         using (pg.Session.RunAsUser(CoDmId))
-            (await _repo.UpdateAsync(id, c, "New", Day.AddDays(1), "text")).Should().BeTrue();
+            (await SaveAsync(id, c, "New", Day.AddDays(1), "text")).Should().Be(HistorySave.Saved);
         var e = (await PageAsAsync(OwnerId, c)).Entries.Single();
         e.Title.Should().Be("New");
         e.SessionDate.Should().Be(Day.AddDays(1));
@@ -114,7 +114,7 @@ public sealed class HistoryRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         {
             using var _ = pg.Session.RunAsUser(who);
             (await _repo.AddAsync(who, c, "x", Day, "x")).Should().BeNull();
-            (await _repo.UpdateAsync(id, c, "x", Day, "x")).Should().BeFalse();
+            (await SaveAsync(id, c, "x", Day, "x")).Should().Be(HistorySave.Refused);
             (await _repo.DeleteAsync(id, c)).Should().BeFalse();
         }
 
@@ -152,7 +152,7 @@ public sealed class HistoryRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         using (pg.Session.RunAsUser(OwnerId))
         {
             (await _repo.AddAsync(OwnerId, c, "x", Day, "x")).Should().BeNull();
-            (await _repo.UpdateAsync(id, c, "x", Day, "x")).Should().BeFalse();
+            (await SaveAsync(id, c, "x", Day, "x")).Should().Be(HistorySave.Refused);
             (await _repo.DeleteAsync(id, c)).Should().BeFalse();
         }
 
@@ -167,8 +167,28 @@ public sealed class HistoryRepositoryTests(PostgresFixture pg) : IAsyncLifetime
 
         (await _repo.AddAsync(OwnerId, c, "", Day, "b")).Should().BeNull();
         var id = await AddAsAsync(OwnerId, c);
-        (await _repo.UpdateAsync(id, c, new string('x', 121), Day, "b")).Should().BeFalse();
+        (await SaveAsync(id, c, new string('x', 121), Day, "b")).Should().Be(HistorySave.Refused);
     }
+
+    [Fact]
+    public async Task A_save_over_a_newer_version_writes_nothing()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        var id = await AddAsAsync(OwnerId, c);
+        var opened = (await PageAsAsync(OwnerId, c)).Entries.Single().UpdatedAt;
+        using (pg.Session.RunAsUser(CoDmId))
+            (await _repo.UpdateAsync(id, c, opened, "Theirs", Day, "theirs")).Should().Be(HistorySave.Saved);
+
+        using var owner = pg.Session.RunAsUser(OwnerId);
+        (await _repo.UpdateAsync(id, c, opened, "Mine", Day, "mine")).Should().Be(HistorySave.Stale);
+        (await _repo.GetAsync(id, c))!.Body.Should().Be("theirs");
+        (await SaveAsync(id, c, "Mine", Day, "mine")).Should().Be(HistorySave.Saved, "over the version read now");
+    }
+
+    /// <summary>A save by whoever opens the entry right now (an entry they cannot see has no version to open).</summary>
+    private async Task<HistorySave> SaveAsync(long id, long campaign, string title, DateOnly day, string body) =>
+        await _repo.UpdateAsync(
+            id, campaign, (await _repo.GetAsync(id, campaign))?.UpdatedAt ?? default, title, day, body);
 
     [Fact]
     public async Task Deleting_the_campaign_removes_its_entries_and_refuses_new_ones()

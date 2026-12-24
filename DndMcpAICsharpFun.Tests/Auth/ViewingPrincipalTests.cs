@@ -4,6 +4,8 @@ using AwesomeAssertions;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Auth;
+using DndMcpAICsharpFun.Features.Auth.Admin;
+using DndMcpAICsharpFun.Tests.TestDoubles;
 using DndMcpAICsharpFun.Features.Auth.ViewAs;
 using DndMcpAICsharpFun.Tests.Admin;
 using DndMcpAICsharpFun.Tests.Persistence;
@@ -45,6 +47,7 @@ public sealed class ViewingPrincipalTests(PostgresFixture pg) : IAsyncLifetime
         {
             Check_ok_for_a_disabled_target,
             Check_admin_inactive,
+            Check_admin_who_lost_the_role,
             Check_target_deleted,
             Check_ended_when_the_record_was_ended,
             IsOpen_false_for_a_mismatched_admin_or_target,
@@ -108,7 +111,18 @@ public sealed class ViewingPrincipalTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     private Task<ViewCheck> CheckAsync(ViewInfo view, long target) =>
-        ViewingPrincipal.CheckAsync(view, target, _users, _status, _views, _clock.GetUtcNow(), Ct);
+        ViewingPrincipal.CheckAsync(view, target, _users, _status, _admins, _views, _clock.GetUtcNow(), Ct);
+
+    private readonly AdminRoleMembers _admins = TestAdminRole.Members(TestAdminRole.Keycloak("s-admin"));
+
+    private async Task Check_admin_who_lost_the_role()
+    {
+        var (view, _, id) = await OpenViewAsync();
+
+        (await ViewingPrincipal.CheckAsync(
+                view, id, _users, _status, TestAdminRole.Members(TestAdminRole.Keycloak()), _views, _clock.GetUtcNow(), Ct))
+            .Should().Be(ViewCheck.AdminInactive);
+    }
 
     private async Task Check_ok_for_a_disabled_target()
     {

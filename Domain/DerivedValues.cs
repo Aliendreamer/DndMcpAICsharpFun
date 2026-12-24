@@ -17,6 +17,15 @@ public sealed class DerivedValues
     public int? SpellSaveDC { get; set; }
     public int? SpellAttackBonus { get; set; }
     public int[]? SpellSlots { get; set; }
+    /// <summary>Armour class, speed and initiative as written (hand adjustment included). Null for a hero the app does not
+    /// work them out for, and on older saves: no hand edit is assumed then.</summary>
+    public int? ArmorClass { get; set; }
+    public int? Speed { get; set; }
+    public int? Initiative { get; set; }
+
+    /// <summary>What Unarmored Movement adds to the speed without armour and shield (magic items counted), so the editor can
+    /// follow a change of armour without the class table.</summary>
+    public int UnarmoredMovement { get; set; }
     public List<string> Features { get; set; } = [];
     public List<string> Spells { get; set; } = [];
     public List<string> Armor { get; set; } = [];

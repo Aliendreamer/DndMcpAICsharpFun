@@ -26,7 +26,9 @@ public sealed partial class ProgrammaticExtractionQueue(
     public bool TryEnqueue(int bookId)
     {
         if (!_inFlight.TryAdd(bookId, 0)) return false;
+        jobs.Queued(bookId, BookAction.ExtractEntities);
         if (_channel.Writer.TryWrite(bookId)) return true;
+        _ = jobs.StartedAsync(bookId, BookAction.ExtractEntities);
         _inFlight.TryRemove(bookId, out _);
         return false;
     }
@@ -37,6 +39,7 @@ public sealed partial class ProgrammaticExtractionQueue(
         {
             try
             {
+                await jobs.StartedAsync(bookId, BookAction.ExtractEntities);
                 await using var scope = scopeFactory.CreateAsyncScope();
                 LogStarted(logger, bookId);
                 var sw = Stopwatch.StartNew();

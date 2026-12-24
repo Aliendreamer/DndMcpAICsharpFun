@@ -153,6 +153,7 @@ public sealed partial class LevelUpEngine(
             ClassLevel = plan.ClassLevel,
             Choices = new Dictionary<string, string>(step.Choices),
             HpRoll = step.HpRoll,
+            HpRolled = step.HpRolled ?? step.HpRoll,
         });
         var result = await ReplayAsync(next, edition, ct);
         var bad = result.Dropped.Where(d => d.Level == plan.Level).ToList();
@@ -396,10 +397,10 @@ public sealed partial class LevelUpEngine(
         ApplyItemSpellStats(w, items);
         HandEditSync.ApplySpellAdjustments(w);
         RecordItemTexts(w, items, breakdowns);
-        var itemAc = !isBaseline && w.Origin is not null ? ApplyBasics(w, items, breakdowns) : 0;
         w.Derived = HandEditSync.Snapshot(w);
         w.Derived.Breakdowns = breakdowns;
-        w.Derived.ItemArmorClass = itemAc;
+        if (!isBaseline && w.Origin is not null)
+            ApplyBasics(w, w.Derived, edition, await MonkMovementAsync(w, edition, ct), items, breakdowns);
         return new ReplayResult(w, dropped, pending, warnings) { MissingClasses = missingClasses };
     }
 
@@ -443,23 +444,25 @@ public sealed partial class LevelUpEngine(
         return Forget(Relabel(result, new HashSet<int> { level }, old));
     }
 
-    /// <summary>Sets (or clears, with null) the hit die roll of the step at <paramref name="level"/> and replays. A roll
-    /// outside 1 to the die size, or a roll for the hero's first level, is refused. Pure: returns a new sheet.</summary>
+    /// <summary>Uses a hit die roll for the step at <paramref name="level"/>, or the fixed value when <paramref name="roll"/>
+    /// (die size to face) is null, and replays. A level is rolled once: its earlier roll is used again while it fits the die.
+    /// A roll for the hero's first level is refused. Returns a new sheet.</summary>
     public async Task<ReplayResult> SetHpRollAsync(
-        CharacterSheet sheet, int level, int? roll, DndVersion edition, CancellationToken ct)
+        CharacterSheet sheet, int level, Func<int, int>? roll, DndVersion edition, CancellationToken ct)
     {
         var w = Clone(sheet);
         var step = w.LevelHistory.FirstOrDefault(s => s.Level == level)
             ?? throw new ArgumentException($"Level {level} can't be edited: it is not a level taken in this app.", nameof(level));
-        if (roll is not null)
+        step.HpRolled ??= step.HpRoll; // a hero saved before rolls were kept
+        if (roll is null) step.HpRoll = null;
+        else
         {
             if (level == 1 && w.Baseline is null)
                 throw new ArgumentException("The first level always takes the full hit die.", nameof(roll));
             var faces = (await data.GetClassAsync(step.Class, edition, ct))?.Fields.Hd?.Faces ?? 8;
-            if (roll < 1 || roll > faces)
-                throw new ArgumentException($"A d{faces} roll is 1 to {faces}.", nameof(roll));
+            if (step.HpRolled is not { } kept || kept < 1 || kept > faces) step.HpRolled = roll(faces);
+            step.HpRoll = step.HpRolled;
         }
-        step.HpRoll = roll;
         return await ReplayAsync(w, edition, ct);
     }
 
@@ -634,22 +637,45 @@ public sealed partial class LevelUpEngine(
         static string Cap(string s) => char.ToUpperInvariant(s[0]) + s[1..];
     }
 
-    // Speed, initiative and armour class of a practice hero, always worked out; a campaign hero's baseline sheet is
-    // never touched (this is not called for it).
-    private static int ApplyBasics(CharacterSheet w, IReadOnlyList<MagicItemBonuses> items, Dictionary<string, string> breakdowns)
+    // The Monk's speed bonus at the hero's Monk level, from the class table on file; 0 without the table.
+    private async Task<int> MonkMovementAsync(CharacterSheet w, DndVersion edition, CancellationToken ct)
+    {
+        var monk = w.Classes.FirstOrDefault(c => string.Equals(c.Class, SheetNumberRules.MonkClass, StringComparison.OrdinalIgnoreCase));
+        return monk is null ? 0
+            : SheetNumberRules.MonkMovement((await data.GetClassAsync(monk.Class, edition, ct))?.Fields.ClassTableGroups, monk.Level);
+    }
+
+    // Speed, initiative and armour class of a practice hero, always worked out, plus what the player typed over them; a
+    // campaign hero's baseline sheet is never touched (this is not called for it).
+    private static void ApplyBasics(
+        CharacterSheet w, DerivedValues derived, DndVersion edition, int monkMovement,
+        IReadOnlyList<MagicItemBonuses> items, Dictionary<string, string> breakdowns)
     {
         var baseSpeed = ValueBreakdown.SpeedFor(w);
-        w.Speed = ApplyItemSpeed(baseSpeed, items);
-        if (w.Speed != baseSpeed && ValueBreakdown.SpeedTextWithItems(baseSpeed, w.Speed, items) is { } speedText)
+        var movement = SheetNumberRules.UnarmoredMovement(w, monkMovement);
+        w.Speed = ApplyItemSpeed(baseSpeed + movement, items) + w.SpeedAdjustment;
+        if (w.Speed != baseSpeed
+            && ValueBreakdown.SpeedTextWithItems(baseSpeed, w.Speed, items, movement, w.SpeedAdjustment) is { } speedText)
             breakdowns["speed"] = speedText;
-        w.Initiative = CharacterSheet.Modifier(w.Dexterity);
+        derived.Speed = w.Speed;
+        derived.UnarmoredMovement = ApplyItemSpeed(baseSpeed + monkMovement, items) - ApplyItemSpeed(baseSpeed, items);
+
+        var dex = CharacterSheet.Modifier(w.Dexterity);
+        var alert = SheetNumberRules.AlertInitiative(w, edition);
+        w.Initiative = dex + alert + w.InitiativeAdjustment;
+        if (alert != 0 || w.InitiativeAdjustment != 0)
+            breakdowns["initiative"] = ValueBreakdown.InitiativeText(dex, alert, w.InitiativeAdjustment);
+        derived.Initiative = w.Initiative;
+
         // Always worked out from the worn armour; armour the catalog lacks keeps the value it had. Armour and shields that
         // are magic items are the worn armour's business (its magic bonus), so they add nothing here.
-        if (ValueBreakdown.ArmorClassFor(w) is not { } ac) return 0;
+        if (ValueBreakdown.ArmorClassFor(w) is not { } ac) return;
         var acItems = Contributions(items.Where(i => !i.WornGear), i => i.Ac);
-        w.ArmorClass = ac + acItems.Sum(i => i.Amount);
-        if (acItems.Count > 0 && ValueBreakdown.ArmorClassTextWithItems(w, acItems) is { } acText) breakdowns["ac"] = acText;
-        return acItems.Sum(i => i.Amount);
+        w.ArmorClass = ac + acItems.Sum(i => i.Amount) + w.ArmorClassAdjustment;
+        if ((acItems.Count > 0 || w.ArmorClassAdjustment != 0)
+            && ValueBreakdown.ArmorClassTextWithItems(w, acItems) is { } acText) breakdowns["ac"] = acText;
+        derived.ArmorClass = w.ArmorClass;
+        derived.ItemArmorClass = acItems.Sum(i => i.Amount);
     }
 
     // ---------------------------------------------------------------- derived

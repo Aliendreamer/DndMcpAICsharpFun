@@ -9,6 +9,7 @@ using DndMcpAICsharpFun.Features.Admin;
 using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Auth.ViewAs;
 using DndMcpAICsharpFun.Tests.Persistence;
+using DndMcpAICsharpFun.Tests.TestDoubles;
 
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -74,6 +75,7 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
         Cookie_WithoutKeycloakMarker_IsRejected,
         Cookie_WithKeycloakMarker_ActiveUser_IsKept,
         Cookie_OfUnknownUser_IsRejected,
+        Cookie_OfAnAdminWhoLostTheRole_IsRejected,
         () => Cookie_OfInactiveUser_IsRejected(UserStatus.Disabled),
         () => Cookie_OfInactiveUser_IsRejected(UserStatus.Deleted));
 
@@ -200,6 +202,8 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
         services.AddSingleton<TimeProvider>(_clock);
         services.AddSingleton(_views);
         services.AddDndAuthentication(config);
+        // never the realm on this machine: "s-admin" is the only admin Keycloak knows
+        services.AddSingleton(TestAdminRole.Keycloak("s-admin"));
         return services.BuildServiceProvider();
     }
 
@@ -293,6 +297,17 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
         var context = await ValidateAsync(CookieFor(id));
 
         context.Principal.Should().NotBeNull();
+    }
+
+    private async Task Cookie_OfAnAdminWhoLostTheRole_IsRejected()
+    {
+        var id = await _repo.CreateLinkedAsync("s1", "alice", null, TestContext.Current.CancellationToken);
+        var cookie = CookieFor(id);
+        ((ClaimsIdentity)cookie.Identity!).AddClaim(new Claim(ClaimTypes.Role, KeycloakSignIn.AdminRole));
+
+        var context = await ValidateAsync(cookie);
+
+        context.Principal.Should().BeNull();
     }
 
     private async Task Cookie_OfInactiveUser_IsRejected(UserStatus status)

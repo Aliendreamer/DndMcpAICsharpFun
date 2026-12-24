@@ -20,7 +20,7 @@ public sealed class AttendanceRulesTests
             (CampaignRole.Player, AttendanceState.Joined, JoinOffer.Change, true),
             (CampaignRole.CoDm, null, JoinOffer.Ask, false),
             (CampaignRole.CoDm, AttendanceState.Joined, JoinOffer.None, true),
-            (CampaignRole.Owner, AttendanceState.TakenOut, JoinOffer.TakenOut, true),
+            (CampaignRole.Owner, AttendanceState.TakenOut, JoinOffer.PutSelfIn, true),
             (CampaignRole.Owner, AttendanceState.Left, JoinOffer.JoinAgain, false),
             (CampaignRole.Viewer, null, JoinOffer.None, false),
         ];

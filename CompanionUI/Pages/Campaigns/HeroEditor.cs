@@ -51,9 +51,28 @@ public sealed class HeroEditor(IHeroPageSource source, ILogger log)
     // A practice hero the engine built (it has an origin): speed, initiative and armour class are worked out too.
     public bool BasicsManaged => IsBasicsManaged(Sheet);
 
-    // The armour class the worn armour gives now; armour the catalog lacks keeps the stored value.
-    // Magic items the last replay found add their armour class bonus on top; their names are written again on Save.
-    public int CurrentAc => ArmorClassOf(Sheet);
+    // What the app works out for the armour worn in the copy: the armour class (null while the catalog lacks the armour)
+    // and Unarmored Movement. The fields hold that plus what was typed.
+    private int? _wornArmorClass;
+    private int _wornMovement;
+
+    /// <summary>The armour or the shield changed: the armour class and speed fields move with what the app works out, so
+    /// what was typed over them stays a difference, and a change of armour alone is no hand edit.</summary>
+    public void FollowArmor()
+    {
+        if (!BasicsManaged) return;
+        if (WornArmorClass(Sheet) is { } ac)
+        {
+            var shift = ac - _wornArmorClass;
+            Sheet.ArmorClass = shift is { } by ? Sheet.ArmorClass + by : ac + Sheet.ArmorClassAdjustment;
+            if (Sheet.Derived is { ArmorClass: { } recorded } d) d.ArmorClass = shift is { } s ? recorded + s : Sheet.ArmorClass;
+            _wornArmorClass = ac;
+        }
+        var movement = WornMovement(Sheet);
+        Sheet.Speed += movement - _wornMovement;
+        if (Sheet.Derived is { Speed: { } speed } derived) derived.Speed = speed + movement - _wornMovement;
+        _wornMovement = movement;
+    }
 
     public IReadOnlyList<string> ArmorNames => BasicsManaged
         ? ValueBreakdown.ArmorOptions(Sheet.Equipment, Sheet.WornArmor.ArmorName)
@@ -113,6 +132,7 @@ public sealed class HeroEditor(IHeroPageSource source, ILogger log)
         sheet.WornArmor ??= new();
         if (IsBasicsManaged(sheet)) sheet.WornArmor.MagicBonus = 0; // read from the +N items instead
         await FillBreakdownsAsync(sheet, edition, heroId);
+        await FillBasicsAsync(sheet, edition, heroId);
         IReadOnlyList<SpellOptionGroup> groups = [];
         try
         {
@@ -139,6 +159,8 @@ public sealed class HeroEditor(IHeroPageSource source, ILogger log)
     {
         _copies++;
         Sheet = copy.Sheet;
+        _wornArmorClass = WornArmorClass(Sheet);
+        _wornMovement = WornMovement(Sheet);
         Rules = copy.Rules;
         SpellGroups = copy.SpellGroups;
         Catalog = copy.Catalog;
@@ -177,7 +199,7 @@ public sealed class HeroEditor(IHeroPageSource source, ILogger log)
         if (!IsBasicsManaged(sheet)) return sheet;
         // An engine-managed hero's magic bonus comes from the +N items, never from the typed field.
         sheet.WornArmor.MagicBonus = 0;
-        sheet.ArmorClass = ArmorClassOf(sheet);
+        FollowArmor();
         var recomputed = await source.RecomputeAsync(sheet, edition, CancellationToken.None);
         if (copy == _copies) Sheet = recomputed;
         return recomputed;
@@ -186,9 +208,39 @@ public sealed class HeroEditor(IHeroPageSource source, ILogger log)
     private static bool IsBasicsManaged(CharacterSheet sheet) =>
         HandEditSync.IsEngineManaged(sheet) && sheet.Origin is not null;
 
-    private static int ArmorClassOf(CharacterSheet sheet) => ValueBreakdown.ArmorClassFor(sheet) is { } worn
+    // Magic items the last replay found add their armour class bonus on top; their names are written again on Save.
+    private static int? WornArmorClass(CharacterSheet sheet) => ValueBreakdown.ArmorClassFor(sheet) is { } worn
         ? worn + (sheet.Derived?.ItemArmorClass ?? 0)
-        : sheet.ArmorClass;
+        : null;
+
+    private static int WornMovement(CharacterSheet sheet) =>
+        SheetNumberRules.UnarmoredMovement(sheet, sheet.Derived?.UnarmoredMovement ?? 0);
+
+    // A hero saved before the app recorded these numbers: show what it works out now (nothing is saved) and measure what
+    // is typed against that, so an older number is never taken for a hand edit.
+    private async Task FillBasicsAsync(CharacterSheet sheet, DndVersion edition, long heroId)
+    {
+        if (!IsBasicsManaged(sheet) || sheet.Derived is not { Initiative: null } derived) return;
+        try
+        {
+            var worked = await source.RecomputeAsync(sheet, edition, CancellationToken.None);
+            if (worked.Derived is { Initiative: not null } now)
+            {
+                (sheet.ArmorClass, sheet.Speed, sheet.Initiative) = (worked.ArmorClass, worked.Speed, worked.Initiative);
+                (derived.ArmorClass, derived.Speed, derived.Initiative) = (now.ArmorClass, now.Speed, now.Initiative);
+                derived.UnarmoredMovement = now.UnarmoredMovement;
+                derived.ItemArmorClass = now.ItemArmorClass;
+                derived.Breakdowns = now.Breakdowns;
+                return;
+            }
+        }
+        catch (Exception ex)
+        {
+            log.LogWarning(ex, "Hero page: working out the numbers of hero {HeroId} failed", heroId);
+        }
+        sheet.ArmorClass = WornArmorClass(sheet) ?? sheet.ArmorClass;
+        (derived.ArmorClass, derived.Speed, derived.Initiative) = (sheet.ArmorClass, sheet.Speed, sheet.Initiative);
+    }
 
     // A hero saved before the engine wrote its breakdown texts: replay a copy (nothing is saved) and take the texts only
     // when the replay gives the very same numbers.

@@ -36,7 +36,15 @@ errors, no sideways scrolling and none of the false "nothing here" flashes.
 
 ## Decisions
 
-Each needs an answer, nothing is broken while they wait. The suggestion is what I would do.
+**Answered by the owner on 2026-12-24** and built in the openspec change `audit-decisions`. The suggestions below were taken, except:
+
+- **A3:** the notes stay visible in "View as".
+- **E3** and **F8:** nothing changes, as suggested.
+- **B8:** over the High budget the rating stays "High" and says by how much XP it is over.
+- **D11:** the settings deleted are `Qdrant:ApiKey` and `Reranker:TopN`; Qdrant has no key.
+- **G2** was fixed before, in `25cb8edd`: such a book is found by the key made from its name.
+
+The questions as they were asked:
 
 ### Rules and access
 

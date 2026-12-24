@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Encounters;
@@ -101,10 +102,36 @@ public sealed class EncounterWorkbenchTests
 
         r.Multiplier.Should().Be(1.0);
         r.AdjustedXp.Should().Be(2250);
-        r.Boundaries.Select(b => b.MinXp).Should().Equal(2000, 3000, 4400);
-        r.Band.Should().Be(Difficulty.Easy);
+        r.Boundaries.Select(b => (b.MinXp, b.MaxXp)).Should().Equal((null, 2000), (null, 3000), (null, 4400));
+        r.Band.Should().Be(Difficulty.Medium);
         r.Target.Should().Be(Difficulty.Hard);
-        r.RoomText.Should().Be("+2150 XP to Hard");
+        r.RoomText.Should().Be("+751 XP to Hard");
+    }
+
+    [Fact]
+    public void The_live_numbers_are_true_around_each_2024_limit()
+    {
+        // party 4×L3: Low 600, Moderate 900, High 1,600. "Said" is the XP number the text has to give (null: none).
+        int[] party = [3, 3, 3, 3];
+        (Difficulty Target, int Xp, int Needed, int OverTarget, int? Said)[] rows =
+        [
+            (Difficulty.Easy, 599, 0, 0, 1), (Difficulty.Easy, 600, 0, 0, null), (Difficulty.Easy, 601, 0, 1, null),
+            (Difficulty.Medium, 600, 1, 0, 1), (Difficulty.Medium, 601, 0, 0, 299), (Difficulty.Medium, 900, 0, 0, null),
+            (Difficulty.Medium, 901, 0, 1, null), (Difficulty.Medium, 1700, 0, 800, 100),
+            (Difficulty.Hard, 900, 1, 0, 1), (Difficulty.Hard, 901, 0, 0, 699), (Difficulty.Hard, 1600, 0, 0, null),
+            (Difficulty.Hard, 1601, 0, 1, 1),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var (target, xp, needed, overTarget, said) in rows)
+        {
+            var r = LiveRating.Compute(party, [Mon("Beast", 1, xp)], DndVersion.Edition2024, target);
+            var because = $"{xp} XP aiming at {target}";
+            r.XpToTarget.Should().Be(needed, because);
+            r.XpOverTarget.Should().Be(overTarget, because);
+            if (said is { } n) r.RoomText.Should().MatchRegex($@"(^|\D){n} XP", because);
+            else r.RoomText.Should().NotContain("XP", because);
+        }
     }
 
     [Fact]

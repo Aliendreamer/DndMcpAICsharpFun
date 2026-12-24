@@ -117,8 +117,8 @@ public sealed class PartyTests(PostgresFixture pg) : IAsyncLifetime
 
         levels.Should().Equal(5, 3);
         var rating = LiveRating.Compute(levels, [], DndVersion.Edition2014, Difficulty.Medium);
-        rating.Boundaries.Select(b => b.MinXp).Should().Equal(EncounterMath.PartyBudget([5, 3], DndVersion.Edition2014));
-        LiveRating.Compute(levels, [], DndVersion.Edition2024, Difficulty.Medium).Boundaries.Select(b => b.MinXp)
+        rating.Boundaries.Select(b => b.Xp).Should().Equal(EncounterMath.PartyBudget([5, 3], DndVersion.Edition2014));
+        LiveRating.Compute(levels, [], DndVersion.Edition2024, Difficulty.Medium).Boundaries.Select(b => b.Xp)
             .Should().Equal(EncounterMath.PartyBudget([5, 3], DndVersion.Edition2024));
     }
 

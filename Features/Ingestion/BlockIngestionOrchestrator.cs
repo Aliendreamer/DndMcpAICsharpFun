@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Embedding;
@@ -43,7 +42,7 @@ public sealed partial class BlockIngestionOrchestrator(
         try
         {
             var hash = string.IsNullOrEmpty(record.FileHash)
-                ? await ComputeHashAsync(record.FilePath, cancellationToken)
+                ? await BookFileHash.OfAsync(record.FilePath, cancellationToken)
                 : record.FileHash;
             await tracker.MarkHashAsync(recordId, hash, cancellationToken);
 
@@ -247,13 +246,6 @@ public sealed partial class BlockIngestionOrchestrator(
         }
         var total = letters + digitsOrPunct;
         return total > 0 && letters * 100 / total < 40;
-    }
-
-    private static async Task<string> ComputeHashAsync(string filePath, CancellationToken ct)
-    {
-        await using var stream = File.OpenRead(filePath);
-        var hash = await SHA256.HashDataAsync(stream, ct);
-        return Convert.ToHexString(hash).ToLowerInvariant();
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Block ingestion record {Id} not found")]

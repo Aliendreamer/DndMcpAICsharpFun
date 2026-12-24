@@ -25,7 +25,7 @@ public static class TargetFit
         var rating = p.Rating;
         var goal = rating.Target;
         var changed = false;
-        for (var step = 0; step < MaxSteps && rating.Band != goal; step++)
+        for (var step = 0; step < MaxSteps && !rating.OnTarget; step++)
         {
             var next = rating.Band < goal ? Raise(lines, party, ed, target, goal, size) : Lower(lines, party, ed, target, goal);
             if (next is null) break;
@@ -33,9 +33,11 @@ public static class TargetFit
             changed = true;
         }
         if (!changed) return p;
-        var note = rating.Band == goal
+        var note = rating.OnTarget
             ? $"counts set by the app to reach {goal}"
-            : $"counts set by the app; still {rating.Band}";
+            : rating.Band == goal
+                ? $"counts set by the app; still {rating.XpOverTarget} XP over the {goal} budget"
+                : $"counts set by the app; still {rating.Band}";
         return p with { Monsters = lines, Rating = rating, ChangeTexts = [.. p.ChangeTexts, note] };
     }
 
@@ -52,7 +54,7 @@ public static class TargetFit
             var tried = lines.ToList();
             tried[i] = tried[i] with { Count = tried[i].Count + 1 };
             var r = LiveRating.Compute(party, EncounterMonster.Flatten(tried), ed, target);
-            if (r.Band <= goal) return (tried, r);
+            if (r.Band <= goal && r.XpOverTarget == 0) return (tried, r);
         }
         return null;
     }

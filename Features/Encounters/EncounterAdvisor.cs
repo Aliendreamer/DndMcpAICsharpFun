@@ -138,12 +138,14 @@ public sealed partial class EncounterAdvisor(IChatClient chat, ILogger<Encounter
         var r = c.Rating;
         if (c.Monsters.Count == 0)
         {
-            sb.Append("Band starts for this party (computed by the app, adjusted XP): ").Append(r.BoundaryText).Append('\n');
+            sb.Append(BandsLabel(c.Edition)).Append(" for this party (computed by the app, adjusted XP): ").Append(r.BoundaryText).Append('\n');
             return sb.ToString();
         }
         sb.Append("Rating (computed by the app): ").Append(r.Band).Append("; total ").Append(r.TotalXp).Append(" XP, multiplier ")
             .Append(r.Multiplier.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)).Append(", adjusted ")
-            .Append(r.AdjustedXp).Append(" XP; band starts for this party: ").Append(r.BoundaryText).Append('\n');
+            .Append(r.AdjustedXp).Append(" XP; ").Append(BandsLabel(c.Edition).ToLowerInvariant()).Append(" for this party: ")
+            .Append(r.BoundaryText).Append('\n');
+        if (r.Assessment.XpOverBudget is { } over) sb.Append("Over the highest budget by ").Append(over).Append(" XP\n");
         if (c.Estimate is { } e) sb.Append(e.AdvisorText).Append('\n');
         return sb.ToString();
     }
@@ -154,10 +156,15 @@ public sealed partial class EncounterAdvisor(IChatClient chat, ILogger<Encounter
         var bands = PartyBudgetGuide.For(c.Party, c.Edition);
         var i = bands.ToList().FindIndex(b => b.Band == c.Rating.Target);
         if (i < 0) return null;
-        var upTo = i + 1 < bands.Count ? $" to {bands[i + 1].Xp - 1}" : " or more";
+        // 2014: from the band's start to the next one's. 2024: above the budget below, up to the band's own.
+        var range = c.Edition == DndVersion.Edition2024
+            ? i == 0 ? $"up to {bands[i].Xp}" : $"{bands[i - 1].Xp + 1} to {bands[i].Xp}"
+            : $"{bands[i].Xp}" + (i + 1 < bands.Count ? $" to {bands[i + 1].Xp - 1}" : " or more");
         var sizes = bands[i].Examples.Count > 0 ? ". Sizes that fit: " + string.Join(" · ", bands[i].Examples.Select(e => e.Text)) : "";
-        return $"Aim for adjusted XP {bands[i].Xp}{upTo} ({c.Rating.Target}){sizes}. Pick monsters strong enough for that; the app sets the final counts.";
+        return $"Aim for adjusted XP {range} ({c.Rating.Target}){sizes}. Pick monsters strong enough for that; the app sets the final counts.";
     }
+
+    private static string BandsLabel(DndVersion ed) => ed == DndVersion.Edition2024 ? "Band budgets" : "Band starts";
 
     internal static string? SizeText(GroupSize size) => size switch
     {
@@ -176,7 +183,7 @@ public sealed partial class EncounterAdvisor(IChatClient chat, ILogger<Encounter
     /// </summary>
     internal static string Candidates(IReadOnlyList<MonsterRef> pool, AdvisorContext ctx)
     {
-        var top = ctx.Rating.Boundaries.Count > 0 ? ctx.Rating.Boundaries[^1].MinXp : int.MaxValue;
+        var top = ctx.Rating.Boundaries.Count > 0 ? ctx.Rating.Boundaries[^1].Xp : int.MaxValue;
         var cap = EncounterMath.HighestCrAtOrBelowXp(top);
         var usable = pool.Where(m => m.Cr <= cap).ToList();
         var band = PartyBudgetGuide.For(ctx.Party, ctx.Edition).FirstOrDefault(b => b.Band == ctx.Rating.Target);

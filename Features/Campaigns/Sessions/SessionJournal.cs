@@ -1,6 +1,7 @@
 using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.Encounters;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 
 using Microsoft.EntityFrameworkCore;
@@ -41,7 +42,8 @@ public sealed class SessionJournal(IDbContextFactory<AppDbContext> dbf, Campaign
             from link in db.CampaignSessionEncounters.AsNoTracking()
             join copy in db.CampaignEncounters.AsNoTracking() on link.CampaignEncounterId equals copy.Id
             where link.CampaignId == campaignId && link.SessionId == sessionId
-            select new { copy.Id, link.AddedAt, copy.Name, copy.Rated, copy.Monsters }).ToListAsync(ct);
+            select new { copy.Id, link.AddedAt, copy.Name, copy.Edition, copy.Rated, copy.PartyLevels, copy.TotalXp, copy.Monsters })
+            .ToListAsync(ct);
         var seesHidden = CampaignPermissions.CanReadLogEntry(info.Viewer, hidden: true);
         var log = await db.CampaignLogEntries.AsNoTracking()
             .Where(e => e.CampaignId == campaignId && e.SessionId == sessionId && (seesHidden || !e.Hidden))
@@ -50,7 +52,9 @@ public sealed class SessionJournal(IDbContextFactory<AppDbContext> dbf, Campaign
         return history
             .Concat(notes)
             .Concat(encounters.Select(e => new JournalItem(
-                JournalKind.Encounter, e.Id, e.AddedAt, e.Name, EncounterLibraryRules.Summary(e.Rated, e.Monsters))))
+                JournalKind.Encounter, e.Id, e.AddedAt, e.Name,
+                EncounterLibraryRules.Summary(
+                    ListedRating.Of(e.Edition, e.Rated, e.PartyLevels, e.TotalXp, e.Monsters), e.Monsters))))
             .Concat(log.Select(FromLog).OfType<JournalItem>())
             .OrderBy(i => i.At).ThenBy(i => i.Kind).ThenBy(i => i.Id)
             .ToList();

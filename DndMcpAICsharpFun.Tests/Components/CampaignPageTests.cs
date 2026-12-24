@@ -191,67 +191,6 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         Tabs(cut).Should().NotContain(CampaignDetailModel.EncountersTab);
     }
 
-    // ---- party rest ----
-
-    private static string[] PartyRestButtons(IRenderedComponent<CampaignDetail> cut) =>
-        [.. cut.FindAll(".party-grid button").Select(b => b.TextContent.Trim()).Where(t => t == RestTexts.PartyTitle)];
-
-    private async Task<long> RestingHeroAsync(long campaign, string name, bool open = false)
-    {
-        var sheet = ComponentWorld.PlainSheet();
-        (sheet.MaxHitPoints, sheet.CurrentHitPoints) = (30, 10);
-        var hero = await ComponentWorld.HeroAsync(pg, campaign, PlayerId, name, sheet);
-        if (open) await SetShortRestAsync(hero, new OpenShortRest(DateTime.UtcNow, [], null));
-        return hero;
-    }
-
-    private async Task SetShortRestAsync(long hero, OpenShortRest? rest)
-    {
-        await using var db = pg.NewContext();
-        var row = await db.HeroStates.AsTracking().SingleAsync(s => s.HeroId == hero, Ct);
-        row.ShortRest = rest;
-        await db.SaveChangesAsync(Ct);
-    }
-
-    private static Task LiveAsync(IRenderedComponent<CampaignDetail> cut, CampaignPart part)
-    {
-        var live = cut.FindComponent<DndMcpAICsharpFun.CompanionUI.Components.LiveUpdates>().Instance;
-        return cut.InvokeAsync(() => live.OnChanged.InvokeAsync(new LiveChange(part, null)));
-    }
-
-    [Theory]
-    [InlineData(PlayerId, false, false)]
-    [InlineData(OwnerId, true, false)]
-    public async Task The_party_rest_card_is_for_who_runs_a_live_campaign(long who, bool archived, bool shown)
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: archived);
-        await RestingHeroAsync(c, "Alda");
-        using var user = pg.Session.RunAsUser(who);
-
-        var cut = RenderDetail(c, who);
-
-        cut.WaitForAssertion(() => cut.Find(".entity-card-name"), Wait);
-        PartyRestButtons(cut).Should().HaveCount(shown ? 1 : 0);
-    }
-
-    [Fact]
-    public async Task A_live_change_keeps_the_open_party_rest_card_and_its_question()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        await RestingHeroAsync(c, "Alda");
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = RenderDetail(c, OwnerId);
-        cut.WaitForAssertion(() => PartyRestButtons(cut).Should().HaveCount(1), Wait);
-        Press(cut, RestTexts.PartyTitle);
-        cut.WaitForAssertion(() => cut.Find(".party-rest-heroes"), Wait);
-        Press(cut, RestTexts.LongTitle);
-
-        await RestingHeroAsync(c, "Bren");
-        await LiveAsync(cut, CampaignPart.Party);
-
-        cut.WaitForAssertion(() => cut.Find(".party-rest").TextContent.Should().Contain("Take a long rest with 2 heroes?"), Wait);
-    }
-
     private static void OpenMembers(IRenderedComponent<CampaignDetail> cut)
     {
         cut.Do(() => cut.FindAll("button.page-tab").Single(t => t.TextContent.Trim() == CampaignDetailModel.MembersTab).Click());
@@ -418,7 +357,16 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         [.. ((BunitNavigationManager)_ctx.Services.GetRequiredService<NavigationManager>()).History.Select(h => h.Uri)];
 
     private static AngleSharp.Dom.IElement? RunButton(IRenderedComponent<CampaignDetail> cut) =>
-        cut.FindAll(".run-session button").SingleOrDefault(b => b.TextContent.Trim() == SessionText.Run);
+        cut.FindAll(".session-actions button")
+            .SingleOrDefault(b => b.TextContent.Trim() is SessionText.Start or SessionText.Continue);
+
+    // The button is on the Sessions tab, beside "+ Add a past session".
+    private IRenderedComponent<CampaignDetail> RenderSessions(long campaign, long user, string button = SessionText.Start)
+    {
+        var cut = RenderDetail(campaign, user, CampaignDetailModel.TabHref(campaign, CampaignDetailModel.SessionsTab));
+        cut.WaitForAssertion(() => RunButton(cut)!.TextContent.Trim().Should().Be(button), Wait);
+        return cut;
+    }
 
     private static Task ChangedAsync(IRenderedComponent<CampaignDetail> cut, DndMcpAICsharpFun.Features.Live.CampaignPart part)
     {
@@ -450,7 +398,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
         await SeedUserAsync(CoDmId);
         using var user = pg.Session.RunAsUser(CoDmId);
-        var cut = RenderDetail(c, CoDmId);
+        var cut = RenderSessions(c, CoDmId);
         var before = Navigations().Count;
 
         var gate = _sessionDb.Hold();
@@ -466,6 +414,17 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         Navigations().Should().HaveCount(before + 1);
     }
 
+    [Fact]
+    public async Task While_a_session_is_open_the_button_says_that_it_goes_on()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await SeedOwnerAccountAsync();
+        await RunSessionAsync(c);
+        using var user = pg.Session.RunAsUser(OwnerId);
+
+        RenderSessions(c, OwnerId, SessionText.Continue);
+    }
+
     [Theory]
     [InlineData(PlayerId, false, false)]
     [InlineData(OwnerId, true, false)]
@@ -476,8 +435,9 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         var c = await SeedCampaignAsync(pg, isPublic: false, archived);
         using var user = pg.Session.RunAsUser(who, readOnly: lookOnly);
 
-        var cut = RenderDetail(c, who);
+        var cut = RenderDetail(c, who, CampaignDetailModel.TabHref(c, CampaignDetailModel.SessionsTab));
 
+        cut.WaitForAssertion(() => cut.Find(".sessions-tab").TextContent.Should().Contain(SessionText.Empty), Wait);
         RunButton(cut).Should().BeNull();
         cut.Find(".run-session a.button").GetAttribute("href").Should().Be($"/campaigns/{c}/table");
     }
@@ -488,14 +448,14 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
         await SeedOwnerAccountAsync();
         using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = RenderDetail(c, OwnerId);
+        var cut = RenderSessions(c, OwnerId);
         var before = Navigations().Count;
 
         _sessionDb.Fail();
         await cut.InvokeAsync(() => RunButton(cut)!.Click());
 
-        cut.WaitForAssertion(() => cut.Find(".run-session .error").TextContent.Should().Be(SessionText.RunFailed), Wait);
-        cut.Find(".run-session a").GetAttribute("href").Should().Be($"/campaigns/{c}/table");
+        cut.WaitForAssertion(() => cut.Find(".session-actions .error").TextContent.Should().Be(SessionText.RunFailed), Wait);
+        cut.Find(".session-actions a").GetAttribute("href").Should().Be($"/campaigns/{c}/table");
         Navigations().Should().HaveCount(before);
         (await SessionsAsync()).Should().Be(0);
     }

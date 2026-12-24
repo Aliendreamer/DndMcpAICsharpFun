@@ -33,6 +33,12 @@ public sealed class CharacterSheet : IJsonOnDeserialized
     public int ArmorClass { get; set; }
     public int Speed { get; set; }
     public int Initiative { get; set; }
+
+    /// <summary>Armour class, speed and initiative a player typed on a hero the app works them out for, as the difference
+    /// from the worked-out number (like <see cref="MaxHpAdjustment"/>); the replay adds it back.</summary>
+    public int ArmorClassAdjustment { get; set; }
+    public int SpeedAdjustment { get; set; }
+    public int InitiativeAdjustment { get; set; }
     public static int ProficiencyBonusForLevel(int level) => 2 + (Math.Max(1, level) - 1) / 4;
 
     /// <summary>What attuned magic items add to the proficiency bonus (the level-up engine writes it on every replay).</summary>

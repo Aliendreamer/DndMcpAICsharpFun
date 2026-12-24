@@ -5,7 +5,8 @@ using DndMcpAICsharpFun.Features.Auth.ViewAs;
 namespace DndMcpAICsharpFun.Features.Live;
 
 /// <summary>One open hub connection: who it is, which campaigns it joined, and how to close it.</summary>
-public sealed class LiveConnection(string connectionId, long userId, bool isAdmin, Action abort, ViewInfo? view = null)
+public sealed class LiveConnection(
+    string connectionId, long userId, bool isAdmin, Action abort, ViewInfo? view = null, string? subject = null)
 {
     private readonly HashSet<long> _campaigns = [];
 
@@ -14,6 +15,9 @@ public sealed class LiveConnection(string connectionId, long userId, bool isAdmi
     public long UserId { get; } = userId;
 
     public bool IsAdmin { get; } = isAdmin;
+
+    /// <summary>The user's Keycloak subject, for checking that an admin still is one.</summary>
+    public string? Subject { get; } = subject;
 
     /// <summary>The look-only view this connection belongs to (<see cref="UserId"/> is then the viewed user), or null.</summary>
     public ViewInfo? View { get; } = view;

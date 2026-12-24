@@ -57,6 +57,31 @@ public sealed class CampaignMemberServiceTests(PostgresFixture pg) : IAsyncLifet
     }
 
     [Fact]
+    public async Task Members_read_who_plays_and_a_watcher_of_a_public_campaign_does_not()
+    {
+        var c = await pg.CampaignAsync(OwnerId);
+        await using (var db = pg.NewContext())
+        {
+            foreach (var (user, role) in new[] { (PlayerId, CampaignRole.Player), (ViewerId, CampaignRole.Viewer) })
+                db.CampaignMembers.Add(new CampaignMember
+                {
+                    CampaignId = c, UserId = user, Role = role, Status = MembershipStatus.Accepted, InvitedAt = DateTime.UtcNow,
+                });
+            await db.Campaigns.Where(x => x.Id == c).ExecuteUpdateAsync(s => s.SetProperty(x => x.IsPublic, true), Ct);
+            await db.SaveChangesAsync(Ct);
+        }
+
+        foreach (var reader in new[] { OwnerId, PlayerId, ViewerId })
+            using (pg.Session.RunAsUser(reader))
+                (await Service().PlayerNamesAsync(c, Ct)).Should().BeEquivalentTo(new Dictionary<long, string>
+                {
+                    [OwnerId] = $"user{OwnerId}", [PlayerId] = $"user{PlayerId}",
+                });
+        using (pg.Session.RunAsUser(StrangerId))
+            (await Service().PlayerNamesAsync(c, Ct)).Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Invite_by_exact_email_case_insensitive()
     {
         var c = await pg.CampaignAsync(OwnerId);

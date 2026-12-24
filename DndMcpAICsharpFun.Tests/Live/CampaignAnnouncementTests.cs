@@ -374,7 +374,9 @@ public sealed class CampaignAnnouncementTests(PostgresFixture pg) : IAsyncLifeti
             (await Notes().DeleteAsync(note, c, PlayerId)).Should().BeTrue();
         }
 
-        _live.Campaigns.Should().Equal(Msg(c, CampaignPart.Notes), Msg(c, CampaignPart.Notes), Msg(c, CampaignPart.Notes));
+        _live.Own.Should().Equal(
+            (PlayerId, c, CampaignPart.Notes), (PlayerId, c, CampaignPart.Notes), (PlayerId, c, CampaignPart.Notes));
+        _live.Campaigns.Should().HaveCount(3, "nobody else is told");
     }
 
     // ---- History ----
@@ -387,7 +389,8 @@ public sealed class CampaignAnnouncementTests(PostgresFixture pg) : IAsyncLifeti
         using (pg.Session.RunAsUser(OwnerId))
         {
             var id = (await History().AddAsync(OwnerId, c, "t", day, "b"))!.Value;
-            (await History().UpdateAsync(id, c, "t2", day, "b")).Should().BeTrue();
+            var opened = (await History().GetAsync(id, c))!.UpdatedAt;
+            (await History().UpdateAsync(id, c, opened, "t2", day, "b")).Should().Be(HistorySave.Saved);
             (await History().DeleteAsync(id, c)).Should().BeTrue();
         }
 

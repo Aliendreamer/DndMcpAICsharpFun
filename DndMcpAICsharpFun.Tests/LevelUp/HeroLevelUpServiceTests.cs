@@ -239,7 +239,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
         var acts = new Func<Task>[]
         {
             () => Service().CommitStepAsync(id, 1, 2, Fighter(), Ct),
-            () => Service().SetHpRollAsync(id, 1, 2, 3, 2, Ct),
+            () => Service().SetHpRollAsync(id, 1, 2, true, 2, Ct),
             () => Service().RecomputeAsync(sheet, DndVersion.Edition2014, Ct),
         };
 
@@ -320,6 +320,43 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
         saved.Features.Should().Contain(f => f.Name == "Lucky Charm" && f.Description == "Gift from the DM");
         saved.SpellsKnown.Should().Contain("Shield");
         saved.Languages.Should().Contain("Thieves' Cant");
+    }
+
+    [Fact]
+    public async Task Typed_armor_class_speed_and_initiative_are_added_again_after_a_level()
+    {
+        using var _ = pg.Session.RunAsUser(1);
+        var id = await PracticeHeroAsync();
+        var service = Service();
+        var before = await LatestAsync(id);
+        await EditByHandAsync(id, s => { s.ArmorClass += 1; s.Speed += 5; s.Initiative += 2; });
+
+        await service.CommitStepAsync(id, 1, 1, Fighter(), Ct); // level 2
+        await service.CommitStepAsync(id, 1, 2, new LevelStep { Class = "Fighter", Choices = new() { ["subclass"] = "Champion" } }, Ct);
+
+        var saved = await LatestAsync(id);
+        (saved.ArmorClass, saved.Speed, saved.Initiative)
+            .Should().Be((before.ArmorClass + 1, before.Speed + 5, before.Initiative + 2), "the difference is added once, not once a level");
+        (saved.ArmorClassAdjustment, saved.SpeedAdjustment, saved.InitiativeAdjustment).Should().Be((1, 5, 2));
+    }
+
+    [Fact]
+    public async Task A_save_from_before_the_numbers_were_recorded_gets_no_hand_edit()
+    {
+        using var _ = pg.Session.RunAsUser(1);
+        var id = await PracticeHeroAsync();
+        var before = await LatestAsync(id);
+        await EditByHandAsync(id, s =>
+        {
+            (s.Derived!.ArmorClass, s.Derived.Speed, s.Derived.Initiative) = (null, null, null);
+            (s.ArmorClass, s.Speed, s.Initiative) = (3, 3, 9); // whatever an older app stored
+        });
+
+        await Service().CommitStepAsync(id, 1, 1, Fighter(), Ct);
+
+        var saved = await LatestAsync(id);
+        (saved.ArmorClass, saved.Speed, saved.Initiative).Should().Be((before.ArmorClass, before.Speed, before.Initiative));
+        (saved.ArmorClassAdjustment, saved.SpeedAdjustment, saved.InitiativeAdjustment).Should().Be((0, 0, 0));
     }
 
     [Fact]

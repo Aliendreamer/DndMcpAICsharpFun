@@ -9,6 +9,7 @@ public sealed class IngestionTracker(
     IDbContextFactory<AppDbContext> dbf, TimeProvider time, IEnumerable<IBookListInvalidator>? listInvalidators = null) : IIngestionTracker
 {
     public const string InterruptedError = "Ingestion was interrupted. Run it again.";
+    public const string LostWhileWaiting = "The app restarted while it was waiting; start it again.";
 
     private void InvalidateLists()
     {
@@ -71,6 +72,28 @@ public sealed class IngestionTracker(
                 .SetProperty(r => r.LastActionAt, now)
                 .SetProperty(r => r.LastActionOk, ok)
                 .SetProperty(r => r.LastActionMessage, message), ct);
+    }
+
+    public async Task SetWaitingActionAsync(int id, BookAction? action, CancellationToken ct = default)
+    {
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        await db.IngestionRecords
+            .Where(r => r.Id == id)
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.WaitingAction, action), ct);
+    }
+
+    public async Task<int> FailWaitingAsync(CancellationToken ct = default)
+    {
+        var now = time.GetUtcNow().UtcDateTime;
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        return await db.IngestionRecords
+            .Where(r => r.WaitingAction != null)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(r => r.LastAction, r => r.WaitingAction)
+                .SetProperty(r => r.LastActionAt, now)
+                .SetProperty(r => r.LastActionOk, false)
+                .SetProperty(r => r.LastActionMessage, LostWhileWaiting)
+                .SetProperty(r => r.WaitingAction, (BookAction?)null), ct);
     }
 
     public async Task<IList<IngestionRecord>> GetPendingAndFailedAsync(CancellationToken ct = default)

@@ -1,8 +1,12 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Admin.Books;
+using DndMcpAICsharpFun.Features.Admin.Review;
 using DndMcpAICsharpFun.Features.Ingestion;
+using DndMcpAICsharpFun.Features.Ingestion.Entities;
+using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
 using DndMcpAICsharpFun.Tests.Persistence;
 
@@ -75,6 +79,71 @@ public sealed class BookJobTrackerTests(PostgresFixture pg) : IAsyncLifetime
         await Worker_failure_reports_fail();
         await Worker_swallowed_failure_recorded_by_orchestrator_reports_fail();
         await Worker_shutdown_cancellation_records_cancelled_outcome();
+    }
+
+    [Fact]
+    public async Task Work_still_waiting_at_a_restart_is_shown_as_lost()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var waiting = await NewBookAsync();
+        var both = await NewBookAsync();
+        var started = await NewBookAsync();
+        var scopes = _sp.GetRequiredService<IServiceScopeFactory>();
+        // Never started, as with work behind a long job.
+        var text = new IngestionQueueWorker(scopes, _jobs, NullLogger<IngestionQueueWorker>.Instance);
+        var extraction = new ProgrammaticExtractionQueue(scopes, _jobs, NullLogger<ProgrammaticExtractionQueue>.Instance);
+        text.TryEnqueue(new IngestionWorkItem(IngestionWorkType.IngestBlocks, waiting));
+        text.TryEnqueue(new IngestionWorkItem(IngestionWorkType.IngestBlocks, both));
+        extraction.TryEnqueue(both);
+        extraction.TryEnqueue(started);
+        // Taking one of two waiting works leaves the other on the book.
+        await _jobs.StartedAsync(both, BookAction.IngestText);
+        await _jobs.StartedAsync(started, BookAction.ExtractEntities);
+        await _jobs.WaitingSaved.WaitAsync(ct);
+
+        await using var scope = scopes.CreateAsyncScope();
+        var failed = await scope.ServiceProvider.GetRequiredService<IIngestionTracker>().FailWaitingAsync(ct);
+
+        using var all = new AssertionScope();
+        failed.Should().Be(2);
+        var first = await LoadAsync(waiting);
+        first.LastAction.Should().Be(BookAction.IngestText);
+        first.LastActionOk.Should().BeFalse();
+        first.LastActionMessage.Should().Be(IngestionTracker.LostWhileWaiting);
+        first.WaitingAction.Should().BeNull();
+        (await LoadAsync(both)).LastAction.Should().Be(BookAction.ExtractEntities);
+        (await LoadAsync(started)).LastAction.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_failed_search_update_is_shown_on_the_book_with_the_entrys_name()
+    {
+        var id = await NewBookAsync();
+        var ingestion = Substitute.For<IEntityIngestionOrchestrator>();
+        ingestion.ReindexEntityAsync(id, "x.monster.goblin", Arg.Any<CancellationToken>())
+            .ReturnsForAnyArgs(_ => Task.FromException(new HttpRequestException("Ollama is down.")));
+        var services = new ServiceCollection();
+        services.AddSingleton<IDbContextFactory<DndMcpAICsharpFun.Infrastructure.Persistence.AppDbContext>>(new TestDb(pg));
+        services.AddSingleton<TimeProvider>(_clock);
+        services.AddScoped<IIngestionTracker, IngestionTracker>();
+        services.AddScoped(_ => ingestion);
+        await using var sp = services.BuildServiceProvider();
+        var jobs = NewTracker(sp);
+        var ended = new TaskCompletionSource();
+        jobs.Ended += () => ended.TrySetResult();
+        var queue = new ReviewReindexQueue();
+        using var worker = new ReviewReindexWorker(queue, sp.GetRequiredService<IServiceScopeFactory>(),
+            new CanonicalBookLocks(), jobs, NullLogger<ReviewReindexWorker>.Instance);
+
+        queue.Enqueue(new ReviewReindexJob("x", id, "x.monster.goblin", "Goblin"));
+        await worker.StartAsync(TestContext.Current.CancellationToken);
+        await ended.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await worker.StopAsync(CancellationToken.None);
+
+        var row = await LoadAsync(id);
+        row.LastAction.Should().Be(BookAction.UpdateSearch);
+        row.LastActionOk.Should().BeFalse();
+        row.LastActionMessage.Should().Contain("Goblin").And.Contain("Ollama is down.");
     }
 
     private async Task Outcome_of_another_action_does_not_release_the_held_job()

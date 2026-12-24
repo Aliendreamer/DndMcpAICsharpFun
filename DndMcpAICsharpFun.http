@@ -24,7 +24,7 @@ GET {{baseUrl}}/health/ready
 # budget of its own): past it every request from that address gets 429 for the rest of the minute.
 # Lifecycle: register (multipart upload) → ingest-blocks (no-LLM end-to-end) → optional delete.
 
-### Admin Books — Register a PDF (stays Pending; call /ingest-blocks to process)
+### Admin Books — Register a PDF (stays Pending; call /ingest-blocks to process). 409 when the same file content is already registered (under any name); the message names that book and nothing is added.
 POST {{baseUrl}}/admin/books/register
 X-Admin-Api-Key: {{adminKey}}
 Content-Type: multipart/form-data; boundary=----Boundary
@@ -178,12 +178,12 @@ Content-Type: application/json
 {}
 
 ### Admin — Eval — Run one isolated production chat turn (text + tool trace; no persistence)
-# userId optional (defaults to the seeded 'test' user); allowWebSearch optional (default false).
+# Always runs as the seeded eval user (a userId in the body is ignored); allowWebSearch optional (default false).
 # messages optional: prior turns ({role: "user"|"assistant", text}) placed before the prompt.
 # The response carries askedBooks (key, title, entityId) when the app asked which book's version to use.
 # session, caseId and set optional: they group the turn in Langfuse (tags eval, case:<id>, set:<set lower-case>);
 # without a session the turn is traced under "eval-adhoc". The response carries traceId (32 hex; null when tracing is off).
-# 400 = empty prompt / bad message role / no test user; 502 = model failure.
+# 400 = empty prompt / bad message role / no eval user; 502 = model failure.
 POST {{baseUrl}}/admin/eval/turn
 X-Admin-Api-Key: {{adminKey}}
 Content-Type: application/json
@@ -198,8 +198,8 @@ Content-Type: application/json
 { "prompt": "Mordenkainen's Tome of Foes", "messages": [ { "role": "user", "text": "What traits do shadar-kai have?" }, { "role": "assistant", "text": "Shadar-kai is in Mordenkainen's Tome of Foes and Mordenkainen Presents: Monsters of the Multiverse, and the versions differ. Which one do you want?" } ] }
 
 ### Admin — Eval — Run one chat tool (MCP or in-process, e.g. ask_rules) and return its full result
-# Replays a saved eval turn's tool calls with uncut results. userId optional (defaults to the seeded 'test' user).
-# 400 = no name / no test user; 404 = the chat offers no such tool; 502 = the tool failed.
+# Replays a saved eval turn's tool calls with uncut results, as the seeded eval user.
+# 400 = no name / no eval user; 404 = the chat offers no such tool; 502 = the tool failed.
 POST {{baseUrl}}/admin/eval/tool
 X-Admin-Api-Key: {{adminKey}}
 Content-Type: application/json

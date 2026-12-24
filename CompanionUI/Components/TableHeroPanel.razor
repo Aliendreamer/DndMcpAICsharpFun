@@ -1,5 +1,5 @@
-@* The Game table's "Hero" tab: what a hero spends, and the DM's "Party rest" while no fight runs. Hit points are not
-   changed here. A live reload reads the heroes and the state again; the picked hero and typed text stay. *@
+@* The Game table's "Hero" tab: what a hero spends. Hit points are not changed here. A live reload reads the
+   heroes and the state again; the picked hero and typed text stay. *@
 @using DndMcpAICsharpFun.CompanionUI.Live
 @using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns
 @using DndMcpAICsharpFun.Domain
@@ -10,7 +10,6 @@
 @inject HeroRepository HeroRepo
 @inject HeroStateRepository States
 @inject IFightHeroHp FightHp
-@inject FightService Fights
 @inject ILogger<TableHeroPanel> Log
 
 <section class="now-panel table-hero" aria-label="@HeroNowPanelRules.PickerLabel">
@@ -70,13 +69,6 @@
     }
 </section>
 
-@if (_loaded && !_unread && Access.CanRunSessionPrep && !Access.IsArchived && !_fightRuns && _heroes.Count > 0)
-{
-    <div class="table-hero-party">
-        <PartyRestCard CampaignId="CampaignId" Heroes="_heroes" Changed="LoadAsync" />
-    </div>
-}
-
 @code {
     [Parameter, EditorRequired] public long CampaignId { get; set; }
     [Parameter, EditorRequired] public long UserId { get; set; }
@@ -84,8 +76,6 @@
     [Parameter, EditorRequired] public DndVersion Edition { get; set; }
 
     private TableHeroModel _model = default!;
-    private IReadOnlyList<Hero> _heroes = [];
-    private bool _fightRuns;
     private bool _loaded;
     private bool _unread;
     private readonly LatestRead _reads = new();
@@ -125,25 +115,9 @@
             return;
         }
 
-        var fightRuns = Access.CanRunSessionPrep && await FightRunsAsync();
         if (!_reads.Accept(ticket)) return;
-        (_heroes, _fightRuns, _unread) = (heroes, fightRuns, false);
+        _unread = false;
         await _model.TakeAsync(heroes, Access);
         _loaded = true;
-    }
-
-    // A fight that can't be asked about hides "Party rest": nobody rests in a fight.
-    private async Task<bool> FightRunsAsync()
-    {
-        try
-        {
-            return await Fights.GetForDmAsync(CampaignId, UserId) is not null;
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            // Only the id: the exception behind it can name what the fight holds.
-            Log.LogWarning("Game table: the fight of campaign {CampaignId} could not be read", CampaignId);
-            return true;
-        }
     }
 }

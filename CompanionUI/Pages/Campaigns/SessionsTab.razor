@@ -21,6 +21,16 @@
 
     @if (CanWrite)
     {
+        <div class="session-actions">
+            @if ((_loaded || _readError is not null) && Start is not null)
+            {
+                @Start(_goesOn)
+            }
+            @if (!State.Adding)
+            {
+                <button type="button" class="btn" @onclick="BeginAdd">@SessionText.AddPast</button>
+            }
+        </div>
         @if (State.Adding)
         {
             <div class="add-history-form add-session-form">
@@ -33,10 +43,6 @@
                     <button type="button" class="btn btn--ghost" @onclick="CancelAdd">Cancel</button>
                 </div>
             </div>
-        }
-        else
-        {
-            <button type="button" @onclick="BeginAdd">@SessionText.AddPast</button>
         }
     }
 
@@ -117,6 +123,9 @@
     [Parameter] public EventCallback<string> OnOpenTab { get; set; }
     [Parameter] public Kept State { get; set; } = new();
 
+    /// <summary>The page's button that starts a session, beside "+ Add a past session"; true when pressing it continues the open one.</summary>
+    [Parameter] public RenderFragment<bool>? Start { get; set; }
+
     private readonly UiAction _act = new();
     private readonly LatestRead _reads = new();
     private List<Row> _sessions = [];
@@ -124,6 +133,7 @@
     private string? _readError;
     private bool _loaded;
     private bool _hasOlder;
+    private bool _goesOn; // a session is open and not forgotten
     private int _want = SessionRepository.PageSize;
     private long? _deleteId;
     private long? _renameId;
@@ -160,8 +170,10 @@
         var list = new List<SessionView>();
         var rows = new List<Row>();
         bool more;
+        bool goesOn;
         try
         {
+            goesOn = CanWrite && await Repo.TakingAsync(CampaignId, CancellationToken.None) is not null;
             SessionCursor? cursor = null;
             do
             {
@@ -194,6 +206,7 @@
         if (State.OpenId is { } open && wanted.Contains(open) && list.All(s => s.Id != open)) Close();
         _sessions = rows;
         _hasOlder = more;
+        _goesOn = goesOn;
         _loaded = true;
     }
 

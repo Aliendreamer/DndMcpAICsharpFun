@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace DndMcpAICsharpFun.Domain;
 
 public sealed class IngestionRecord
@@ -38,4 +40,8 @@ public sealed class IngestionRecord
     public bool? LastActionOk { get; set; }
 
     public string? LastActionMessage { get; set; }
+
+    /// <summary>Work queued for this book and not yet started. A value found at startup was lost with the queue.</summary>
+    [JsonIgnore]
+    public BookAction? WaitingAction { get; set; }
 }

@@ -139,11 +139,8 @@ public sealed class HeroPageModelSaveTests
     [Fact]
     public async Task A_managed_heros_classes_stay_and_its_magic_bonus_comes_from_its_items()
     {
-        var model = await EditingAsync(Managed(new HeroOrigin()));
+        var model = await EditingAsync(Recorded(armorClass: 10, speed: 30, movement: 0));
         model.Editor.Sheet.Classes[0].Level = 12;
-        model.Editor.Sheet.ArmorClass = 30;
-        model.Editor.Sheet.Derived = new() { ItemArmorClass = 2 };
-        var armorClass = model.Editor.CurrentAc; // without the typed magic bonus
         model.Editor.Sheet.WornArmor.MagicBonus = 4;
         var recomputed = Sheet(s => s.MaxHitPoints = 77);
         CharacterSheet? given = null;
@@ -157,8 +154,56 @@ public sealed class HeroPageModelSaveTests
 
         given!.Classes[0].Level.Should().Be(1, "the level history decides the classes");
         given.WornArmor.MagicBonus.Should().Be(0);
-        given.ArmorClass.Should().Be(armorClass, "the worn armour and the items give it, not the typed value");
+        given.ArmorClass.Should().Be(10, "the typed magic bonus is not the worn armour of this hero");
         _source.Saves.Should().ContainSingle().Which.Sheet.Should().BeSameAs(recomputed);
+    }
+
+    // A practice hero whose numbers the engine recorded: Dexterity 10, no armour.
+    private static CharacterSheet Recorded(int armorClass, int speed, int movement)
+    {
+        var sheet = Managed(new HeroOrigin());
+        (sheet.Dexterity, sheet.ArmorClass, sheet.Speed) = (10, armorClass, speed);
+        sheet.Derived = new() { ArmorClass = armorClass, Speed = speed, Initiative = 0, UnarmoredMovement = movement };
+        return sheet;
+    }
+
+    [Fact]
+    public async Task A_change_of_armour_moves_the_numbers_and_keeps_only_what_was_typed_as_the_difference()
+    {
+        var model = await EditingAsync(Recorded(armorClass: 10, speed: 40, movement: 10));
+        var sheet = model.Editor.Sheet;
+
+        sheet.ArmorClass = 11; // typed, then the armour is changed in the same edit
+        sheet.WornArmor.ArmorName = "Chain Mail";
+        model.Editor.FollowArmor();
+
+        (sheet.ArmorClass, sheet.Speed).Should().Be((17, 30));
+        (sheet.ArmorClass - sheet.Derived!.ArmorClass, sheet.Speed - sheet.Derived.Speed)
+            .Should().Be((1, 0), "the difference the replay keeps is the typed one only");
+
+        sheet.WornArmor.ArmorName = ""; // and a save without the page having followed the change
+        await model.SaveAsync();
+
+        var saved = _source.Saves.Should().ContainSingle().Which.Sheet;
+        (saved.ArmorClass, saved.Speed, saved.Derived!.ArmorClass, saved.Derived.Speed).Should().Be((11, 40, 10, 40));
+    }
+
+    [Fact]
+    public async Task A_hero_saved_before_the_numbers_were_recorded_opens_with_the_ones_worked_out_now()
+    {
+        var old = Managed(new HeroOrigin());
+        old.Speed = 30;
+        old.Derived = new();
+        _source.Recompute = s => Sheet(w =>
+        {
+            (w.ArmorClass, w.Speed, w.Initiative) = (13, 40, 5);
+            w.Derived = new() { ArmorClass = 13, Speed = 40, Initiative = 5 };
+        });
+
+        var sheet = (await EditingAsync(old)).Editor.Sheet;
+
+        (sheet.ArmorClass, sheet.Speed, sheet.Initiative).Should().Be((13, 40, 5));
+        (sheet.Derived!.ArmorClass, sheet.Derived.Speed, sheet.Derived.Initiative).Should().Be((13, 40, 5), "nothing typed yet");
     }
 
     [Fact]

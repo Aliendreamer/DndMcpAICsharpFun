@@ -31,7 +31,7 @@ public sealed class UserAdminServiceTests(PostgresFixture pg) : IAsyncLifetime
         await pg.ResetAsync();
         _repo = new UserRepository(new TestDb(pg), _clock);
         _status = new FakeActorStatus(_repo);
-        _svc = new UserAdminService(_repo, _kc, _status, new FusionCache(new FusionCacheOptions()), _clock, NullLogger<UserAdminService>.Instance);
+        _svc = new UserAdminService(_repo, _kc, _status, TestAdminRole.Members(_kc), _clock, NullLogger<UserAdminService>.Instance);
     }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
@@ -380,7 +380,7 @@ public sealed class UserAdminServiceTests(PostgresFixture pg) : IAsyncLifetime
     {
         var live = new RecordingAnnouncer();
         var service = new UserAdminService(
-            _repo, _kc, _status, new FusionCache(new FusionCacheOptions()), _clock, NullLogger<UserAdminService>.Instance,
+            _repo, _kc, _status, TestAdminRole.Members(_kc), _clock, NullLogger<UserAdminService>.Instance,
             new UserCampaignLookup(new TestDb(pg), pg.Session), live);
         return (service, live);
     }
@@ -441,7 +441,7 @@ public sealed class UserAdminServiceTests(PostgresFixture pg) : IAsyncLifetime
         // The campaign lookup opens the only context of the lookup factory, right after the local status change.
         var factory = new HookedDbFactory(new TestDb(pg), _ => cts.Cancel());
         var service = new UserAdminService(
-            _repo, _kc, _status, new FusionCache(new FusionCacheOptions()), _clock, NullLogger<UserAdminService>.Instance,
+            _repo, _kc, _status, TestAdminRole.Members(_kc), _clock, NullLogger<UserAdminService>.Instance,
             new UserCampaignLookup(factory, pg.Session), live);
         var (alice, campaigns) = await UserInCampaignsAsync();
 
@@ -463,7 +463,7 @@ public sealed class UserAdminServiceTests(PostgresFixture pg) : IAsyncLifetime
         var live = new RecordingAnnouncer();
         var factory = new HookedDbFactory(new TestDb(pg), _ => throw new InvalidOperationException("boom"));
         var service = new UserAdminService(
-            _repo, _kc, _status, new FusionCache(new FusionCacheOptions()), _clock, NullLogger<UserAdminService>.Instance,
+            _repo, _kc, _status, TestAdminRole.Members(_kc), _clock, NullLogger<UserAdminService>.Instance,
             new UserCampaignLookup(factory, pg.Session), live);
         var (alice, _) = await UserInCampaignsAsync();
 

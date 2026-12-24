@@ -71,18 +71,27 @@ public sealed class EncounterMathTests
     }
 
     [Fact]
-    public void Classify_2024_no_multiplier()
+    public void A_2024_budget_is_a_maximum_at_just_under_and_just_over_each_limit()
     {
-        // party 4×L5 (budgets 2000/3000/4400). 1400 raw XP -> below Low(2000) -> Trivial.
-        EncounterMath.Classify(1400, new[] { 5, 5, 5, 5 }, monsterCount: 2, DndVersion.Edition2024)
-            .Should().Be(Difficulty.Trivial);
-    }
+        // party 4×L3: Low 600, Moderate 900, High 1,600 (2024 DMG). Several monsters: 2024 has no multiplier.
+        int[] party = [3, 3, 3, 3];
+        (int Xp, int Monsters, Difficulty Band, int Over)[] rows =
+        [
+            (0, 0, Difficulty.Trivial, 0), (10, 1, Difficulty.Easy, 0),
+            (599, 3, Difficulty.Easy, 0), (600, 3, Difficulty.Easy, 0), (601, 3, Difficulty.Medium, 0),
+            (899, 3, Difficulty.Medium, 0), (900, 3, Difficulty.Medium, 0), (901, 3, Difficulty.Hard, 0),
+            (1599, 3, Difficulty.Hard, 0), (1600, 3, Difficulty.Hard, 0), (1601, 3, Difficulty.Hard, 1),
+            (1700, 3, Difficulty.Hard, 100),
+        ];
 
-    [Fact]
-    public void Classify_boundary_just_below_is_lower_band()
-    {
-        // 2024, party 4×L5: exactly Moderate(3000) => Medium; one below => Easy.
-        EncounterMath.Classify(3000, new[] { 5, 5, 5, 5 }, 1, DndVersion.Edition2024).Should().Be(Difficulty.Medium);
-        EncounterMath.Classify(2999, new[] { 5, 5, 5, 5 }, 1, DndVersion.Edition2024).Should().Be(Difficulty.Easy);
+        using var _ = new AssertionScope();
+        foreach (var (xp, monsters, band, over) in rows)
+        {
+            EncounterMath.Classify(xp, party, monsters, DndVersion.Edition2024).Should().Be(band, $"{xp} XP");
+            EncounterMath.XpOverBudget(xp, party, DndVersion.Edition2024).Should().Be(over, $"{xp} XP");
+        }
+
+        // 2014 bands have no upper end, so nothing is ever "over" there.
+        EncounterMath.XpOverBudget(100_000, party, DndVersion.Edition2014).Should().Be(0);
     }
 }

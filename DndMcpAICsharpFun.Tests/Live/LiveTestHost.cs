@@ -8,6 +8,7 @@ using DndMcpAICsharpFun.Features.Campaigns.Access;
 using DndMcpAICsharpFun.Features.Combat.Live;
 using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Tests.Persistence;
+using DndMcpAICsharpFun.Tests.TestDoubles;
 
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
@@ -40,7 +41,10 @@ public sealed class HeaderAuthHandler(
         var identity = new ClaimsIdentity(SchemeName);
         identity.AddClaim(new Claim(ClaimTypes.NameIdentifier, id.ToString()));
         if (Request.Headers.ContainsKey("X-Test-Admin"))
+        {
             identity.AddClaim(new Claim(ClaimTypes.Role, KeycloakSignIn.AdminRole));
+            identity.AddClaim(new Claim(KeycloakSignIn.SubjectMarkerClaim, $"sub-{id}"));
+        }
         // A look-only view: the user above is the viewed one, this header names the admin.
         if (Request.Headers.TryGetValue("X-Test-View-By", out var admin))
         {
@@ -79,6 +83,9 @@ public sealed class Inbox
 public sealed class LiveTestHost : IAsyncDisposable
 {
     private readonly IHost _host;
+
+    /// <summary>The only subject this host's Keycloak has in the admin role.</summary>
+    public const string AdminSubject = "sub-view-admin";
 
     public WorkerClock Time { get; } = new();
 
@@ -138,6 +145,8 @@ public sealed class LiveTestHost : IAsyncDisposable
                     s.AddSingleton<UserStatusCache>(Status);
                     s.AddSingleton(new UserRepository(new TestDb(pg), TimeProvider.System));
                     s.AddSingleton(new ViewAsRepository(new TestDb(pg), pg.Session, time, new FusionCache(new FusionCacheOptions())));
+                    // A signed-in admin connection ("sub-{id}") has lost the role here and is closed at the first sweep.
+                    s.AddSingleton(TestAdminRole.Members(TestAdminRole.Keycloak(AdminSubject)));
                     s.AddSingleton<ITableNotifier, NoTableNotifier>();
                     s.AddLiveUpdates();
                 })

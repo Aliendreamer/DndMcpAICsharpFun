@@ -136,6 +136,39 @@ public sealed class LiveHubTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task APrivateChange_ReachesItsWriterAndNobodyElse()
+    {
+        var campaign = await CampaignWithMemberAsync();
+        var (ownerConn, ownerInbox) = await ConnectAsync(_owner);
+        await JoinAsync(ownerConn, campaign);
+        var (conn, inbox) = await ConnectAsync(_member);
+        await JoinAsync(conn, campaign);
+
+        _host.Announcer.CampaignChangedFor(_member, campaign, CampaignPart.Notes);
+        (await NextChangeAsync(inbox)).Should().Be((campaign, "Notes", (long?)null));
+        _host.Announcer.CampaignChanged(campaign, CampaignPart.Combat, Marker);
+
+        // the queue is in order, so the note's message would have reached the owner before the marker
+        (await NextChangeAsync(ownerInbox)).ItemId.Should().Be(Marker);
+    }
+
+    [Fact]
+    public async Task Sweep_ClosesAnAdminWhoLostTheRole()
+    {
+        var (conn, _) = await ConnectAsync(_member, admin: true);
+        var closed = new TaskCompletionSource();
+        conn.Closed += _ =>
+        {
+            closed.TrySetResult();
+            return Task.CompletedTask;
+        };
+
+        _host.Time.Advance(LiveWorker.SweepInterval);
+
+        await closed.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+    }
+
+    [Fact]
     public async Task JoiningAgainAfterLosingAccess_LeavesTheGroupToo()
     {
         var campaign = await CampaignWithMemberAsync();
@@ -324,6 +357,9 @@ public sealed class LiveHubTests(PostgresFixture pg) : IAsyncLifetime
         {
             db.ViewAsSessions.Add(row);
             await db.SaveChangesAsync(Ct);
+            // the viewing admin is one Keycloak still knows as an admin
+            await db.Users.Where(u => u.Id == _owner)
+                .ExecuteUpdateAsync(s => s.SetProperty(u => u.KeycloakSubject, LiveTestHost.AdminSubject), Ct);
         }
 
         // The sweep advances the clock by a minute: only the time-limit case runs out before that.

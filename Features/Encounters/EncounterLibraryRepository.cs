@@ -145,7 +145,8 @@ public sealed class EncounterLibraryRepository(IDbContextFactory<AppDbContext> d
                      where ce.SourceEncounterId != null && ids.Contains(ce.SourceEncounterId.Value)
                      select new { Source = ce.SourceEncounterId!.Value, CampaignId = c.Id, c.Name }).ToListAsync(ct);
         var items = rows.Select(r => new SavedEncounterView(
-            r.Id, r.Name, r.Edition, r.Monsters, r.Target, r.Rated, r.TotalXp, r.AdjustedXp, r.Environment, r.Theme,
+            r.Id, r.Name, r.Edition, r.Monsters, r.Target,
+            ListedRating.Of(r.Edition, r.Rated, r.PartyLevels, r.TotalXp, r.Monsters), r.TotalXp, r.AdjustedXp, r.Environment, r.Theme,
             r.PartyLevels, r.CreatedAt, r.UpdatedAt,
             uses.Where(u => u.Source == r.Id).GroupBy(u => u.CampaignId)
                 .Select(g => new EncounterUse(g.Key, g.First().Name)).OrderBy(u => u.CampaignName, StringComparer.OrdinalIgnoreCase).ToList(),
@@ -301,7 +302,9 @@ public sealed class EncounterLibraryRepository(IDbContextFactory<AppDbContext> d
         return rows.Select(r => new CampaignEncounterView(
             r.Id, r.CampaignId, r.SourceEncounterId,
             r.SourceEncounterId is { } s ? sourceNames.GetValueOrDefault(s) ?? r.Name : null,
-            r.Name, r.Edition, r.Monsters, r.Target, r.Rated, r.TotalXp, r.AdjustedXp, r.Environment, r.Theme, r.PartyLevels,
+            r.Name, r.Edition, r.Monsters, r.Target,
+            ListedRating.Of(r.Edition, r.Rated, r.PartyLevels, r.TotalXp, r.Monsters), r.TotalXp, r.AdjustedXp, r.Environment,
+            r.Theme, r.PartyLevels,
             r.AddedByUserId is { } a ? adders.GetValueOrDefault(a) : null, r.AddedAt, defeated.Contains(r.Id))).ToList();
     }
 

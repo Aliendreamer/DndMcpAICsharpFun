@@ -1,5 +1,9 @@
+@using DndMcpAICsharpFun.CompanionUI.Live
 @using DndMcpAICsharpFun.Features.Campaigns
+@using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession
 @inject DndMcpAICsharpFun.Features.Campaigns.CampaignLogRepository LogRepo
+@inject DbSessionContext Session
+@inject ILogger<CampaignLog> Log
 @* Reveal and Delete are this component's own handlers: a look-only refusal shows here, not as a dead circuit. *@
 @inherits ViewAwareComponent
 
@@ -15,6 +19,7 @@
     }
     else
     {
+        <ActionMessage Of="_save" />
         <ul class="log-entries">
             @foreach (var e in _entries)
             {
@@ -31,15 +36,29 @@
                                 <button type="button" class="btn log-reveal" @onclick="() => RevealAsync(e.Id)">Reveal</button>
                             }
                         }
-                        @if (CanChange)
+                        @if (CanChange && _confirmDeleteId == e.Id)
+                        {
+                            <div class="clear-confirm" role="alert">
+                                <span>Delete this entry?</span>
+                                <div class="clear-confirm-actions">
+                                    <button type="button" class="btn-danger" disabled="@_save.Busy" @onclick="() => DeleteAsync(e.Id)">Delete</button>
+                                    <button type="button" class="btn-cancel" @onclick="() => _confirmDeleteId = null">Cancel</button>
+                                </div>
+                            </div>
+                        }
+                        else if (CanChange)
                         {
                             <button type="button" class="log-delete" aria-label="Delete entry" title="Delete entry"
-                                    @onclick="() => DeleteAsync(e.Id)">✕</button>
+                                    @onclick="() => _confirmDeleteId = e.Id">✕</button>
                         }
                     </li>
                 }
             }
         </ul>
+        @if (_hasOlder)
+        {
+            <button type="button" class="btn btn--ghost log-older" @onclick="ShowOlderAsync">Show older</button>
+        }
     }
 </div>
 
@@ -49,21 +68,38 @@
     /// <summary>Reveal and delete are for Owner and Co-DM of a live campaign; the table page passes the role's answer.</summary>
     [Parameter] public bool CanChange { get; set; } = true;
 
+    /// <summary>Entries shown at first, and added by each "Show older".</summary>
+    internal const int PageSize = 50;
+
     private List<CampaignLogEntry> _entries = new();
     private bool _loaded;
+    private bool _hasOlder;
+    private int _show = PageSize;
+    private long? _confirmDeleteId;
+    private readonly UiAction _save = new();
     private readonly DndMcpAICsharpFun.CompanionUI.Live.LatestRead _reads = new();
 
     protected override async Task OnInitializedAsync() => await RefreshAsync();
 
-    /// <summary>Reads the log again. A read that started earlier never replaces the result of a later one.</summary>
+    /// <summary>Reads the log again, as many entries as are shown. A read that started earlier never replaces the result of
+    /// a later one.</summary>
     public async Task RefreshAsync()
     {
         var ticket = _reads.Begin();
-        var entries = await LogRepo.GetByCampaignAsync(CampaignId, UserId);
+        var show = _show;
+        // One more than shown says whether there are older ones.
+        var entries = await LogRepo.GetByCampaignAsync(CampaignId, UserId, show + 1);
         if (!_reads.Accept(ticket)) return;
-        _entries = entries;
+        _hasOlder = entries.Count > show;
+        _entries = entries.Take(show).ToList();
         _loaded = true;
         StateHasChanged();
+    }
+
+    private Task ShowOlderAsync()
+    {
+        _show += PageSize;
+        return RefreshAsync();
     }
 
     private async Task RevealAsync(long id)
@@ -72,10 +108,26 @@
         await RefreshAsync();
     }
 
-    private async Task DeleteAsync(long id)
+    private Task DeleteAsync(long id)
     {
-        await LogRepo.DeleteAsync(id, CampaignId, UserId);
-        await RefreshAsync();
+        _confirmDeleteId = null;
+        return _save.RunAsync(
+            async () =>
+            {
+                await LogRepo.DeleteAsync(id, CampaignId, UserId);
+                return null;
+            },
+            new UiActionOptions("The entry could not be deleted.",
+                ex => Log.LogWarning(ex, "Deleting a log entry of campaign {CampaignId} failed", CampaignId))
+            {
+                After = RefreshAsync,
+                OnLookOnly = () =>
+                {
+                    LookOnlyMessage = LookOnlyException.Text;
+                    return Task.CompletedTask;
+                },
+                IsReadOnly = () => Session.IsReadOnly,
+            });
     }
 
     /// <summary>"1 round", "2 rounds".</summary>

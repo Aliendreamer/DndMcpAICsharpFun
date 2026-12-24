@@ -349,7 +349,7 @@ public sealed class EntityReviewService(
             var entities = loc.File.Entities.Select(x => x.Id == entityId ? entity : x).ToList();
             await writer.WriteAsync(loc.Path, loc.File with { Entities = entities }, ct);
             // Re-index in the background: the review click returns as soon as the file is written.
-            reindexQueue.Enqueue(new ReviewReindexJob(loc.Slug, record.Id, entityId));
+            reindexQueue.Enqueue(new ReviewReindexJob(loc.Slug, record.Id, entityId, entity.Name));
             return entity;
         }
     }

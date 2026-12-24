@@ -11,6 +11,7 @@ using DndMcpAICsharpFun.Features.Auth.Admin;
 using DndMcpAICsharpFun.Features.Auth.ViewAs;
 using DndMcpAICsharpFun.Tests.Admin;
 using DndMcpAICsharpFun.Tests.Persistence;
+using DndMcpAICsharpFun.Tests.TestDoubles;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -56,7 +57,7 @@ public sealed class AdminUsersPageTests(PostgresFixture pg) : IAsyncLifetime
         var db = new TestDb(pg);
         _ctx.Services.AddLogging();
         _ctx.Services.AddSingleton(new UserAdminService(new UserRepository(db, TimeProvider.System), _kc, new FakeUserStatus(),
-            new FusionCache(new FusionCacheOptions()), TimeProvider.System, NullLogger<UserAdminService>.Instance));
+            TestAdminRole.Members(_kc), TimeProvider.System, NullLogger<UserAdminService>.Instance));
         _ctx.Services.AddSingleton(new ViewAsRepository(db, pg.Session, TimeProvider.System, new FusionCache(new FusionCacheOptions())));
         var cut = _ctx.Render<AdminUsers>();
         cut.WaitForAssertion(() => cut.Find(".admin-table").TextContent.Should().Contain("alice"), Wait);
@@ -121,5 +122,26 @@ public sealed class AdminUsersPageTests(PostgresFixture pg) : IAsyncLifetime
         cut.WaitForAssertion(() => Toast(cut).Should().Be("down"), Wait);
         cut.FindAll(".admin-form input")[0].GetAttribute("value").Should().Be("bob");
         cut.Find(".admin-form .btn--primary").HasAttribute("disabled").Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Changing_an_admin_role_asks_first()
+    {
+        var cut = Render();
+        static AngleSharp.Dom.IElement MakeAdmin(IRenderedComponent<AdminUsers> page) =>
+            page.FindAll("tr").Single(r => r.TextContent.Contains("alice"))
+                .QuerySelectorAll("button").Single(b => b.TextContent.Trim() == "Make admin");
+
+        cut.Do(() => MakeAdmin(cut).Click());
+        cut.WaitForAssertion(() => cut.Find(".clear-confirm").TextContent.Should().Contain("alice"), Wait);
+        cut.Do(() => cut.Find(".clear-confirm .btn-cancel").Click());
+        cut.WaitForAssertion(() => cut.FindAll(".clear-confirm").Should().BeEmpty(), Wait);
+        await _kc.DidNotReceiveWithAnyArgs().AddRealmRoleAsync(default!, default!, Arg.Any<CancellationToken>());
+
+        cut.Do(() => MakeAdmin(cut).Click());
+        cut.Do(() => cut.Find(".clear-confirm .btn-danger").Click());
+
+        cut.WaitForAssertion(() => Toast(cut).Should().Be("alice is now an admin."), Wait);
+        await _kc.Received(1).AddRealmRoleAsync("kc-alice", KeycloakSignIn.AdminRole, Arg.Any<CancellationToken>());
     }
 }

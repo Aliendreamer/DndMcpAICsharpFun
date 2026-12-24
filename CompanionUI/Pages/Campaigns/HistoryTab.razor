@@ -3,6 +3,7 @@
    as plain text with its line breaks, never as markup. The page's live callback calls ReloadFromLiveAsync: the list is read
    again, and an open add form or an entry being edited keeps its text. *@
 @implements IDisposable
+@using DndMcpAICsharpFun.CompanionUI.Components
 @using DndMcpAICsharpFun.CompanionUI.Live
 @using DndMcpAICsharpFun.Domain
 @using DndMcpAICsharpFun.Features.Campaigns
@@ -48,6 +49,8 @@
             <div class="history-card" @key="entry.Id">
                 @if (_editingId == entry.Id)
                 {
+                    <EditNoticeBar Visible="_newer is not null" Text="@EditNotice.HistoryText" Busy="_act.Busy"
+                                   OnLoad="LoadNewVersionAsync" OnKeep="KeepEditing" />
                     <div class="history-fields">
                         <input @bind="_editTitle" @bind:event="oninput" placeholder="Title" aria-label="Title" maxlength="@HistoryRepository.TitleMax" />
                         <input type="date" @bind="_editDate" aria-label="Session date" />
@@ -134,6 +137,8 @@
     private string _editTitle = "";
     private string _editBody = "";
     private DateOnly _editDate;
+    private DateTime _openedAt; // the version of the entry the edit form is based on
+    private CampaignHistoryEntry? _newer; // saved by someone else: a save found it and the notice shows
 
     private long? _deleteId;
 
@@ -291,16 +296,48 @@
 
     private async Task BeginEdit(CampaignHistoryEntry entry)
     {
-        _editSession.Reset();
         _act.Clear();
         _deleteId = null;
+        Fill(entry);
+        // the entry's session may be older than the ones read
+        if (!_choices.Has(entry.SessionId)) await ReadChoicesAsync();
+    }
+
+    private void Fill(CampaignHistoryEntry entry)
+    {
+        _editSession.Reset();
+        _newer = null;
         _editing = entry;
         _editingId = entry.Id;
         _editTitle = entry.Title;
         _editDate = entry.SessionDate;
         _editBody = entry.Body;
-        // the entry's session may be older than the ones read
-        if (!_choices.Has(entry.SessionId)) await ReadChoicesAsync();
+        _openedAt = entry.UpdatedAt;
+    }
+
+    // "Load the new version": the form starts again from what is saved now.
+    private Task LoadNewVersionAsync() => RunAsync("loading the new version", async () =>
+    {
+        if (_editingId is not { } id) return null;
+        var entry = await Repo.GetAsync(id, CampaignId);
+        if (entry is null)
+        {
+            CancelEdit();
+            await LoadAsync();
+            return CampaignDetailModel.HistoryGoneText;
+        }
+
+        Fill(entry);
+        await LoadAsync();
+        return null;
+    });
+
+    // What was typed stays, and the next save replaces the version the notice was about.
+    private void KeepEditing()
+    {
+        if (_newer is null) return;
+        _openedAt = _newer.UpdatedAt;
+        _newer = null;
     }
 
     private void CancelEdit()
@@ -316,6 +353,7 @@
         _keptId = null;
         _editing = null;
         _editingId = null;
+        _newer = null;
     }
 
     private async Task SaveEditAsync(long id)
@@ -326,9 +364,12 @@
             if (HistoryRepository.Validate(_editTitle, _editBody) is { } problem) return problem;
             // an untouched select leaves the session as it is now
             var pick = _editSession.Picked ? new SessionPick(_editSession.Id) : null;
-            var saved = await Repo.UpdateAsync(id, CampaignId, _editTitle.Trim(), _editDate, _editBody, pick);
-            if (saved) CancelEdit();
-            var refusal = saved ? null : await RefusedAsync(pick, CampaignDetailModel.HistoryGoneText);
+            var saved = await Repo.UpdateAsync(id, CampaignId, _openedAt, _editTitle.Trim(), _editDate, _editBody, pick);
+            string? refusal = null;
+            if (saved == HistorySave.Saved) CancelEdit();
+            // the notice says it; nothing typed is replaced
+            else if (saved == HistorySave.Stale && await Repo.GetAsync(id, CampaignId) is { } newer) _newer = newer;
+            else refusal = await RefusedAsync(pick, CampaignDetailModel.HistoryGoneText);
             await LoadAsync(); // a refused edit reads the list again too
             return refusal;
         });

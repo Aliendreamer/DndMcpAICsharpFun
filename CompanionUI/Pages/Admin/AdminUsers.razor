@@ -88,7 +88,17 @@
                             <td>@UsersTabModel.StatusText(u)</td>
                             <td>@UsersTabModel.LastSignInText(u.LastSignInAt)</td>
                             <td>
-                                @if (_confirmDeleteId == u.Id)
+                                @if (_confirmAdmin is { } ask && ask.Id == u.Id)
+                                {
+                                    <div class="clear-confirm" role="alert">
+                                        <span>@(ask.Make ? $"Make {u.Username} an admin?" : $"Remove the admin role of {u.Username}?")</span>
+                                        <div class="clear-confirm-actions">
+                                            <button type="button" class="btn-danger" disabled="@_act.Busy" @onclick="() => SetAdminAsync(u, ask.Make)">@Label(ask.Make ? UserRowAction.MakeAdmin : UserRowAction.RemoveAdmin)</button>
+                                            <button type="button" class="btn-cancel" @onclick="() => _confirmAdmin = null">Cancel</button>
+                                        </div>
+                                    </div>
+                                }
+                                else if (_confirmDeleteId == u.Id)
                                 {
                                     <div class="clear-confirm" role="alert">
                                         <span>Delete @u.Username? They are blocked now and purged after six months.</span>
@@ -240,6 +250,7 @@
     private string? _loadError;
 
     private long? _confirmDeleteId;
+    private (long Id, bool Make)? _confirmAdmin;
     private long? _retryId;
     private UserRowAction? _retryAction;
 
@@ -392,7 +403,12 @@
         switch (a)
         {
             case UserRowAction.Delete:
+                _confirmAdmin = null;
                 _confirmDeleteId = u.Id;
+                return;
+            case UserRowAction.MakeAdmin or UserRowAction.RemoveAdmin:
+                _confirmDeleteId = null;
+                _confirmAdmin = (u.Id, a is UserRowAction.MakeAdmin);
                 return;
             case UserRowAction.SetPassword:
                 _passwordFor = u;
@@ -406,12 +422,19 @@
             UserRowAction.Enable => (await Guard(() => Users.EnableAsync(u.Id, _actingUserId, default)), $"{u.Username} enabled."),
             UserRowAction.Restore => (await Guard(() => Users.RestoreAsync(u.Id, _actingUserId, default)), $"{u.Username} restored."),
             UserRowAction.SendReset => (await Guard(() => Users.SendPasswordResetAsync(u.Id, _actingUserId, default)), $"Reset email sent to {u.Username}."),
-            UserRowAction.MakeAdmin => (await Guard(() => Users.SetAdminAsync(u.Id, true, _actingUserId, default)), $"{u.Username} is now an admin."),
-            UserRowAction.RemoveAdmin => (await Guard(() => Users.SetAdminAsync(u.Id, false, _actingUserId, default)), $"{u.Username} is no longer an admin."),
             _ => (UserAdminResult.Failed("Unknown action."), ""),
         };
         if (result is null) return;
         await FinishAsync(u.Id, a, result, ok);
+    }
+
+    private async Task SetAdminAsync(UserAccountView u, bool make)
+    {
+        _confirmAdmin = null;
+        var result = await Guard(() => Users.SetAdminAsync(u.Id, make, _actingUserId, default));
+        if (result is null) return;
+        await FinishAsync(u.Id, make ? UserRowAction.MakeAdmin : UserRowAction.RemoveAdmin, result,
+            make ? $"{u.Username} is now an admin." : $"{u.Username} is no longer an admin.");
     }
 
     private async Task DeleteAsync(UserAccountView u)

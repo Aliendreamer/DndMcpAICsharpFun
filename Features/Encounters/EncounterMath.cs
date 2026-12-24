@@ -200,8 +200,9 @@ public static class EncounterMath
     /// <summary>
     /// Classifies an encounter's total monster XP against the party's budget.
     /// 2014: classifies <c>round(totalMonsterXp × Multiplier(...))</c> against [Easy, Medium, Hard, Deadly].
-    /// 2024: classifies raw <paramref name="totalMonsterXp"/> against [Low, Moderate, High]
-    /// (mapped to Easy/Medium/Hard bands — 2024 has no separate Deadly band).
+    /// 2024: the budgets [Low, Moderate, High] (mapped to Easy/Medium/Hard — there is no 2024 Deadly band) are maxima,
+    /// so raw <paramref name="totalMonsterXp"/> is rated by the smallest budget that covers it. Above High it stays Hard
+    /// (<see cref="XpOverBudget"/> says by how much); no monsters is Trivial.
     /// </summary>
     public static Difficulty Classify(int totalMonsterXp, IReadOnlyList<int> levels, int monsterCount, DndVersion ed)
     {
@@ -219,9 +220,15 @@ public static class EncounterMath
             return Difficulty.Trivial;
         }
 
-        if (totalMonsterXp >= budget[2]) return Difficulty.Hard;
-        if (totalMonsterXp >= budget[1]) return Difficulty.Medium;
-        if (totalMonsterXp >= budget[0]) return Difficulty.Easy;
-        return Difficulty.Trivial;
+        // A 2024 budget is a maximum: the rating is the smallest budget that covers the monsters.
+        if (monsterCount == 0) return Difficulty.Trivial;
+        if (totalMonsterXp <= budget[0]) return Difficulty.Easy;
+        if (totalMonsterXp <= budget[1]) return Difficulty.Medium;
+        return Difficulty.Hard;
     }
+
+    /// <summary>How much XP a 2024 encounter is over the party's High budget; 0 within it, and always 0 for 2014,
+    /// whose bands have no upper end.</summary>
+    public static int XpOverBudget(int totalMonsterXp, IReadOnlyList<int> levels, DndVersion ed) =>
+        ed == DndVersion.Edition2024 ? Math.Max(0, totalMonsterXp - PartyBudget(levels, ed)[^1]) : 0;
 }

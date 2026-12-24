@@ -82,6 +82,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(r => r.DisplayName).IsRequired().HasMaxLength(200);
             e.Property(r => r.FivetoolsSourceKey).HasMaxLength(20);
             e.Property(r => r.LastAction).HasConversion<string>().HasMaxLength(32);
+            e.Property(r => r.WaitingAction).HasConversion<string>().HasMaxLength(32);
         });
 
         modelBuilder.Entity<User>(e =>

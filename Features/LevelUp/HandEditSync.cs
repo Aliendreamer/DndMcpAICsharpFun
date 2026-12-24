@@ -81,6 +81,14 @@ internal static class HandEditSync
         adjusted.SpellSlotAdjustment = adjust;
     }
 
+    /// <summary>The same for a typed armour class, speed and initiative; the engine adds them back where it works them out.</summary>
+    public static void CaptureBasics(CharacterSheet adjusted, CharacterSheet saved, DerivedValues was)
+    {
+        if (was.ArmorClass is { } ac) adjusted.ArmorClassAdjustment += saved.ArmorClass - ac;
+        if (was.Speed is { } speed) adjusted.SpeedAdjustment += saved.Speed - speed;
+        if (was.Initiative is { } initiative) adjusted.InitiativeAdjustment += saved.Initiative - initiative;
+    }
+
     /// <summary>The edit record after taking the saved sheet's differences from <paramref name="derived"/> (what the engine
     /// last wrote) into account; null when no edits remain.</summary>
     public static HandEditedLists? Capture(CharacterSheet saved, DerivedValues derived)

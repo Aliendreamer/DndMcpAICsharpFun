@@ -37,6 +37,7 @@ public sealed class BookRenderPagesEndpointsTests : IDisposable
     private async Task<(HttpClient Client, IIngestionTracker Tracker, IBookExtractorClient Extractor)> BuildAsync()
     {
         var tracker = Substitute.For<IIngestionTracker>();
+        tracker.GetAllAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(new List<IngestionRecord>());
         var extractor = Substitute.For<IBookExtractorClient>();
         extractor.StartRenderPagesAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
             .Returns(Status());

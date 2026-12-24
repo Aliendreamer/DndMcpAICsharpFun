@@ -20,7 +20,8 @@ public static class SessionText
     public const string Gone = "That session was removed or changed, so it couldn't be saved.";
     public const string NothingOpen = "Nothing yet. What you write, roll and fight while the session is open appears here.";
     public const string NothingEnded = "Nothing was recorded in this session.";
-    public const string Run = "▶ Run session";
+    public const string Start = "▶ Start session";
+    public const string Continue = "▶ Continue session";
     public const string RunFailed = "Could not start a session.";
     public const string OpenTable = "Open the Game table";
     public const string End = "End session";

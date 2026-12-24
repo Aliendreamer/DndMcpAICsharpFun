@@ -8,6 +8,9 @@ public interface ILiveAnnouncer
 {
     void CampaignChanged(long campaignId, CampaignPart part, long? itemId = null);
 
+    /// <summary>Something private to one user changed: only that user's pages of the campaign are told.</summary>
+    void CampaignChangedFor(long userId, long campaignId, CampaignPart part);
+
     void InvitesChanged(long userId);
 
     /// <summary>

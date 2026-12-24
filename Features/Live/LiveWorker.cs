@@ -1,4 +1,5 @@
 using DndMcpAICsharpFun.Features.Auth;
+using DndMcpAICsharpFun.Features.Auth.Admin;
 using DndMcpAICsharpFun.Features.Auth.ViewAs;
 using DndMcpAICsharpFun.Features.Combat.Live;
 
@@ -17,6 +18,7 @@ public sealed partial class LiveWorker(
     IHubContext<LiveHub> hub,
     ILiveAccessCheck access,
     UserStatusCache status,
+    AdminRoleMembers admins,
     UserRepository users,
     ViewAsRepository views,
     ITableNotifier tables,
@@ -78,6 +80,13 @@ public sealed partial class LiveWorker(
         {
             case InvitesChangedMessage invites:
                 await hub.Clients.Group(LiveConnections.UserGroup(invites.UserId)).SendAsync("invitesChanged", ct);
+                break;
+            case CampaignChangedMessage { ForUserId: { } userId } own:
+                // Only the writer's own connections that are in the campaign; nobody else learns that anything changed.
+                var theirs = connections.In(own.CampaignId).Where(c => c.UserId == userId).Select(c => c.ConnectionId).ToList();
+                if (theirs.Count > 0)
+                    await hub.Clients.Clients(theirs)
+                        .SendAsync("campaignChanged", own.CampaignId, own.Part.ToString(), own.ItemId, ct);
                 break;
             case CampaignChangedMessage changed:
                 // The fight actor learns first, then the pages; it never stops the delivery.
@@ -190,9 +199,12 @@ public sealed partial class LiveWorker(
     {
         try
         {
-            if (connection.View is not { } view) return await status.IsActiveAsync(connection.UserId, ct);
-            return await ViewingPrincipal.CheckAsync(view, connection.UserId, users, status, views, time.GetUtcNow(), ct)
-                == ViewCheck.Ok;
+            if (connection.View is not { } view)
+                return await status.IsActiveAsync(connection.UserId, ct) &&
+                       (!connection.IsAdmin || connection.Subject is not { } subject ||
+                        await admins.MayStillBeAdminAsync(subject, ct));
+            return await ViewingPrincipal.CheckAsync(
+                view, connection.UserId, users, status, admins, views, time.GetUtcNow(), ct) == ViewCheck.Ok;
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {

@@ -18,7 +18,7 @@ namespace DndMcpAICsharpFun.Features.Admin;
 public sealed record EvalMessage(string Role, string Text);
 
 public sealed record EvalTurnRequest(
-    string Prompt, long? UserId = null, bool AllowWebSearch = false, IReadOnlyList<EvalMessage>? Messages = null,
+    string Prompt, bool AllowWebSearch = false, IReadOnlyList<EvalMessage>? Messages = null,
     string? Session = null, string? CaseId = null, string? Set = null);
 
 /// <summary>How an eval turn is grouped in Langfuse.</summary>
@@ -34,7 +34,7 @@ public sealed record EvalTurnResponse(
     string? TraceId = null);
 
 /// <summary>One chat tool call: the tool's name and its arguments, as the model would send them.</summary>
-public sealed record EvalToolRequest(string Name, Dictionary<string, JsonElement>? Arguments = null, long? UserId = null);
+public sealed record EvalToolRequest(string Name, Dictionary<string, JsonElement>? Arguments = null);
 
 /// <summary>Seam over <see cref="DndChatService.RunTurnAsync"/> so the endpoint is testable without the chat stack.</summary>
 public interface IEvalTurnRunner
@@ -181,14 +181,10 @@ public static class EvalAdminEndpoints
                 return Results.Problem("messages[].role must be 'user' or 'assistant' and text is required.",
                     statusCode: StatusCodes.Status400BadRequest);
 
-            var userId = body.UserId;
+            // Always the seeded eval user: the admin key never lets a caller act as somebody.
+            var userId = await users.ResolveTestUserAsync(ct);
             if (userId is null)
-            {
-                userId = await users.ResolveTestUserAsync(ct);
-                if (userId is null)
-                    return Results.Problem("No userId supplied and the seeded 'test' user was not found.",
-                        statusCode: StatusCodes.Status400BadRequest);
-            }
+                return Results.Problem("The seeded eval user was not found.", statusCode: StatusCodes.Status400BadRequest);
 
             ChatTurnResult turn;
             try
@@ -224,10 +220,9 @@ public static class EvalAdminEndpoints
             if (body is null || string.IsNullOrWhiteSpace(body.Name))
                 return Results.Problem("name is required.", statusCode: StatusCodes.Status400BadRequest);
 
-            var userId = body.UserId ?? await users.ResolveTestUserAsync(ct);
+            var userId = await users.ResolveTestUserAsync(ct);
             if (userId is null)
-                return Results.Problem("No userId supplied and the seeded 'test' user was not found.",
-                    statusCode: StatusCodes.Status400BadRequest);
+                return Results.Problem("The seeded eval user was not found.", statusCode: StatusCodes.Status400BadRequest);
 
             var arguments = (body.Arguments ?? []).ToDictionary(kv => kv.Key, kv => (object?)kv.Value);
             ToolCallTrace? trace;

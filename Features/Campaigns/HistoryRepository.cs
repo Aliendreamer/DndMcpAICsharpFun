@@ -10,6 +10,9 @@ namespace DndMcpAICsharpFun.Features.Campaigns;
 /// <summary>One page of history entries, newest session first; <paramref name="HasOlder"/> says another page follows.</summary>
 public sealed record HistoryPage(IReadOnlyList<CampaignHistoryEntry> Entries, bool HasOlder);
 
+/// <summary>How a save of an edited entry ended; <c>Refused</c> also covers an entry that is gone.</summary>
+public enum HistorySave { Saved, Stale, Refused }
+
 /// <summary>Where the next page starts: after this session date and id in the newest-first order.</summary>
 public sealed record HistoryCursor(DateOnly SessionDate, long Id);
 
@@ -96,11 +99,24 @@ public sealed class HistoryRepository(IDbContextFactory<AppDbContext> dbf, TimeP
         return result is Saved<long> saved ? saved.Value : null;
     }
 
-    /// <summary>False when the text is invalid, the entry is not visible, or the user may not change it.</summary>
-    public async Task<bool> UpdateAsync(
-        long id, long campaignId, string title, DateOnly sessionDate, string body, SessionPick? session = null)
+    /// <summary>The entry as it is now, or null when it is gone or not visible.</summary>
+    public async Task<CampaignHistoryEntry?> GetAsync(long id, long campaignId)
     {
-        if (Validate(title, body) is not null) return false;
+        await using var db = await dbf.CreateDbContextAsync();
+        return await db.CampaignHistoryEntries.AsNoTracking()
+            .SingleOrDefaultAsync(e => e.Id == id && e.CampaignId == campaignId);
+    }
+
+    /// <summary>
+    /// Saves over the version the form was opened with (<paramref name="openedAt"/>, its <c>UpdatedAt</c> as read). An
+    /// entry saved by someone else since is <see cref="HistorySave.Stale"/> and nothing is written.
+    /// </summary>
+    public async Task<HistorySave> UpdateAsync(
+        long id, long campaignId, DateTime openedAt, string title, DateOnly sessionDate, string body,
+        SessionPick? session = null)
+    {
+        if (Validate(title, body) is not null) return HistorySave.Refused;
+        var stale = false;
         var now = time.GetUtcNow().UtcDateTime;
         var trimmed = title.Trim();
 
@@ -110,11 +126,13 @@ public sealed class HistoryRepository(IDbContextFactory<AppDbContext> dbf, TimeP
             var row = db.CampaignHistoryEntries.Where(e => e.Id == id && e.CampaignId == campaignId);
             var moves = session is not null
                 && await row.AnyAsync(e => e.SessionId != session.SessionId);
-            var changed = await row.ExecuteUpdateAsync(s => s
+            // The version is part of the write, so of two savers only one wins.
+            var changed = await row.Where(e => e.UpdatedAt == openedAt).ExecuteUpdateAsync(s => s
                 .SetProperty(e => e.Title, trimmed)
                 .SetProperty(e => e.SessionDate, sessionDate)
                 .SetProperty(e => e.Body, body)
                 .SetProperty(e => e.UpdatedAt, now));
+            stale = changed == 0 && await row.AnyAsync(e => e.UpdatedAt != openedAt);
             if (changed > 0 && session is not null)
                 await row.ExecuteUpdateAsync(s => s.SetProperty(e => e.SessionId, session.SessionId));
             return Change.Rows(changed, moves);
@@ -125,7 +143,8 @@ public sealed class HistoryRepository(IDbContextFactory<AppDbContext> dbf, TimeP
         var result = session is null
             ? await _write.RunAsync(Save, Announce, CancellationToken.None)
             : await _write.RunInTransactionAsync(Save, Announce, CancellationToken.None);
-        return result is Saved<bool>;
+        if (result is Saved<bool>) return HistorySave.Saved;
+        return stale ? HistorySave.Stale : HistorySave.Refused;
     }
 
     /// <summary>False when nothing was deleted (not visible, or the user may not delete it).</summary>

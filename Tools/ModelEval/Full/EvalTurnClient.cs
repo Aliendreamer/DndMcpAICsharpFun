@@ -25,7 +25,7 @@ internal sealed class EvalTurnClient : IEvalTurnClient
         var messages = history?.Select(m => new { role = m.Role, text = m.Text }).ToList();
         using var req = new HttpRequestMessage(HttpMethod.Post, "/admin/eval/turn")
         {
-            Content = JsonContent.Create(new { prompt, messages, userId = (long?)null, allowWebSearch = false, session = tag?.Session, caseId = tag?.CaseId, set = tag?.Set }, options: Json),
+            Content = JsonContent.Create(new { prompt, messages, allowWebSearch = false, session = tag?.Session, caseId = tag?.CaseId, set = tag?.Set }, options: Json),
         };
         req.Headers.Add("X-Admin-Api-Key", _adminKey);
 

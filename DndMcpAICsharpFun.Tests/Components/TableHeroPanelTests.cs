@@ -119,7 +119,6 @@ public sealed class TableHeroPanelTests(PostgresFixture pg) : IAsyncLifetime
         Name(cut).Should().Be("Alda");
         cut.Find(".table-hero-head a").GetAttribute("href").Should().Be($"/campaigns/{_campaign}/heroes/{alda}");
         cut.Find(".now-hp").TextContent.Should().Contain("20 / 30");
-        HasButton(cut, "Party rest").Should().BeFalse();
         HasButton(cut, "Damage").Should().BeFalse("hit points are not changed here");
         HasButton(cut, "Add counter").Should().BeFalse("own counters are edited on the hero page");
         cut.Markup.Should().NotContain("Zed");
@@ -226,7 +225,6 @@ public sealed class TableHeroPanelTests(PostgresFixture pg) : IAsyncLifetime
         cut.WaitForAssertion(
             () => cut.Markup.Should().Contain(HeroNowPanelRules.NoHeroText), Wait);
         cut.FindAll(".now-hp").Should().BeEmpty();
-        HasButton(cut, "Party rest").Should().BeFalse();
     }
 
     // A removal or a new owner, as the server's own work does it.
@@ -239,19 +237,4 @@ public sealed class TableHeroPanelTests(PostgresFixture pg) : IAsyncLifetime
 
     private Task LeaveAsync(long hero) =>
         ChangeAsync(db => db.Heroes.Where(h => h.Id == hero).ExecuteDeleteAsync(Ct));
-
-    [Fact]
-    public async Task A_database_error_while_asking_for_the_fight_hides_the_party_rest_and_keeps_the_tab()
-    {
-        await HeroAsync("Alda");
-        using var user = pg.Session.RunAsUser(OwnerId);
-        _fight.Probe.RefusedWith = new Npgsql.NpgsqlException("gone");
-        _fight.Probe.RefuseWhen = _ => true;
-
-        var cut = Render(OwnerId, CampaignRole.Owner);
-
-        _fight.Probe.Refused.Should().BeGreaterThan(0);
-        Name(cut).Should().Be("Alda");
-        HasButton(cut, RestTexts.PartyTitle).Should().BeFalse();
-    }
 }

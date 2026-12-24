@@ -80,12 +80,15 @@ internal static class ValueBreakdown
         return $"{name} {after} = {rest}{string.Concat(adds.Select(a => $" + {a.Item} {Signed(a.Amount)}"))}";
     }
 
-    /// <summary>"Speed 60 ft = 30 × 2 Boots of Speed"; null when nothing changed or the parts do not add up.</summary>
-    public static string? SpeedTextWithItems(int baseSpeed, int total, IReadOnlyList<MagicItemBonuses> items)
+    /// <summary>"Speed 90 ft = 30 + Unarmored Movement 15 × 2 Boots of Speed", plus any hand edit; null when nothing changed
+    /// or the parts do not add up.</summary>
+    public static string? SpeedTextWithItems(
+        int baseSpeed, int total, IReadOnlyList<MagicItemBonuses> items, int movement = 0, int adjustment = 0)
     {
         var text = baseSpeed.ToString(CultureInfo.InvariantCulture);
-        var running = baseSpeed;
-        var changed = false;
+        var running = baseSpeed + movement;
+        var changed = movement != 0 || adjustment != 0;
+        if (movement != 0) text += $" + Unarmored Movement {movement}";
         foreach (var i in items.Where(i => i.WalkSet is not null))
         {
             if (i.WalkSet!.Value <= running) continue;
@@ -105,8 +108,18 @@ internal static class ValueBreakdown
             text += $" × {i.WalkMultiply} {i.Name}";
             changed = true;
         }
+        if (adjustment != 0)
+        {
+            running += adjustment;
+            text += $", {Signed(adjustment)} hand edit";
+        }
         return changed && running == total ? $"Speed {total} ft = {text}" : null;
     }
+
+    // What was typed over the number the last replay wrote (the value shown against what the app works out); null when
+    // nothing was, or the replay recorded no number (a hand-typed hero, or a save from before it did).
+    private static (int Worked, int Edit)? HandEdit(int shown, int? derived, int adjustment) =>
+        derived - adjustment is { } worked && shown != worked ? (worked, shown - worked) : null;
 
     /// <summary>The Max HP split into the Constitution part and the rest (hit dice, features such as Tough).</summary>
     public static string MaxHp(CharacterSheet s)
@@ -203,13 +216,33 @@ internal static class ValueBreakdown
     public static string SpeedText(CharacterSheet s)
     {
         if (Recorded(s, "speed") is { } recorded && recorded.StartsWith($"Speed {s.Speed} ft =", StringComparison.Ordinal)) return recorded;
+        if (HandEdit(s.Speed, s.Derived?.Speed, s.SpeedAdjustment) is { } h)
+            return $"Speed {s.Speed} ft = {h.Worked} worked out by the app, {Signed(h.Edit)} hand edit";
+        var movement = Resolution.SheetNumberRules.UnarmoredMovement(s, s.Derived?.UnarmoredMovement ?? 0);
+        if (movement != 0 && s.Speed == SpeedFor(s) + movement)
+            return $"Speed {s.Speed} ft = the walking speed {SpeedFor(s)} + Unarmored Movement {movement}";
         return s.Origin is { Speed: > 0 } o
             ? $"Speed {o.Speed} ft = the walking speed of {(string.IsNullOrWhiteSpace(o.Species) ? "the species" : o.Species)}"
             : "Speed 30 ft = the standard walking speed (the species has none recorded)";
     }
 
-    public static string InitiativeText(CharacterSheet s) =>
-        $"Initiative {Signed(CharacterSheet.Modifier(s.Dexterity))} = Dexterity {Signed(CharacterSheet.Modifier(s.Dexterity))}";
+    public static string InitiativeText(CharacterSheet s)
+    {
+        if (Recorded(s, "initiative") is { } recorded
+            && recorded.StartsWith($"Initiative {Signed(s.Initiative)} =", StringComparison.Ordinal)) return recorded;
+        if (HandEdit(s.Initiative, s.Derived?.Initiative, s.InitiativeAdjustment) is { } h)
+            return $"Initiative {Signed(s.Initiative)} = {Signed(h.Worked)} worked out by the app, {Signed(h.Edit)} hand edit";
+        var dex = CharacterSheet.Modifier(s.Dexterity);
+        return InitiativeText(dex, 0, 0);
+    }
+
+    /// <summary>"Initiative +8 = Dexterity +2 + Alert +5, +1 hand edit".</summary>
+    public static string InitiativeText(int dex, int alert, int adjustment)
+    {
+        var text = $"Initiative {Signed(dex + alert + adjustment)} = Dexterity {Signed(dex)}";
+        if (alert != 0) text += $" + Alert {Signed(alert)}";
+        return adjustment == 0 ? text : $"{text}, {Signed(adjustment)} hand edit";
+    }
 
     /// <summary>The armour class of the worn armour, or null when the armour is not in the catalog.</summary>
     public static int? ArmorClassFor(CharacterSheet s)
@@ -226,15 +259,20 @@ internal static class ValueBreakdown
         if (value is not { } ac) return parts;
         // Items the last replay found add to what is worn now; their names are written again on the next save.
         var item = s.Derived?.ItemArmorClass ?? 0;
-        return item == 0 ? $"AC {ac} = {parts}" : $"AC {ac + item} = {parts} + magic items {Signed(item)}";
+        var edit = s.Derived?.ArmorClass is null ? 0 : s.ArmorClass - (ac + item);
+        var text = $"AC {ac + item + edit} = {parts}";
+        if (item != 0) text += $" + magic items {Signed(item)}";
+        return edit == 0 ? text : $"{text}, {Signed(edit)} hand edit";
     }
 
     /// <summary>"AC 16 = Breastplate 14 + DEX +1 (max 2) + Cloak of Protection +1"; null when the worn armour is not in the catalog.</summary>
     public static string? ArmorClassTextWithItems(CharacterSheet s, IReadOnlyList<(string Item, int Amount)> items)
     {
         var (value, parts) = ArmorClassParts(s);
-        return value is not { } ac ? null
-            : $"AC {ac + items.Sum(i => i.Amount)} = {parts}{string.Concat(items.Select(i => $" + {i.Item} {Signed(i.Amount)}"))}";
+        if (value is not { } ac) return null;
+        var text = $"AC {ac + items.Sum(i => i.Amount) + s.ArmorClassAdjustment} = {parts}"
+            + string.Concat(items.Select(i => $" + {i.Item} {Signed(i.Amount)}"));
+        return s.ArmorClassAdjustment == 0 ? text : $"{text}, {Signed(s.ArmorClassAdjustment)} hand edit";
     }
 
     // The armour class of the worn armour alone and the parts it adds up from (or, with no value, why there is none).
@@ -251,6 +289,8 @@ internal static class ValueBreakdown
                 "dex" => $"DEX {c.Value}{(medium ? " (max 2)" : "")}",
                 "shield" => $"Shield {c.Value.TrimStart('+')}",
                 "unarmored defense" => $"Unarmored Defense {c.Value}",
+                "draconic resilience" => $"Draconic Resilience {c.Value}",
+                "defense" => $"Defense {c.Value}",
                 "magic" => $"magic {c.Value}",
                 "armor" => c.Value,
                 _ => c.Value,
