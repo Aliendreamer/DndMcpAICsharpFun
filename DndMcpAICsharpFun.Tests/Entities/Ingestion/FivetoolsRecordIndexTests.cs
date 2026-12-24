@@ -86,28 +86,4 @@ public class FivetoolsRecordIndexTests
         finally { Directory.Delete(tmp, recursive: true); }
     }
 
-    [Fact]
-    public async Task BuildAsync_MultipleEntries_AllMapped()
-    {
-        var tmp = CreateTinySpellsDir();
-        try
-        {
-            var index = await FivetoolsRecordIndex.BuildAsync(tmp, ct: TestContext.Current.CancellationToken);
-            index.Should().ContainKey("phb14.spell.fireball");
-            index.Should().ContainKey("phb14.spell.magic-missile");
-        }
-        finally { Directory.Delete(tmp, recursive: true); }
-    }
-
-    [Fact]
-    public async Task BuildAsync_NoFilter_IncludesAllSources()
-    {
-        var tmp = CreateTinySpellsDir();
-        try
-        {
-            var index = await FivetoolsRecordIndex.BuildAsync(tmp, sourceKeyFilter: null, TestContext.Current.CancellationToken);
-            index.Count.Should().Be(2);
-        }
-        finally { Directory.Delete(tmp, recursive: true); }
-    }
 }

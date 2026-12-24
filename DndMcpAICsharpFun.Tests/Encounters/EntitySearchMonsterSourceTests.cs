@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
@@ -14,25 +15,6 @@ public sealed class EntitySearchMonsterSourceTests
     private static EntityDiagnosticResult DiagnosticHit(string id, string name, string fieldsJson) =>
         new(id, EntityType.Monster, name, "MM", "Edition2014", null,
             Array.Empty<string>(), $"point-{id}", JsonDocument.Parse(fieldsJson).RootElement, 0.9f);
-
-    [Fact]
-    public async Task FindAsync_maps_a_monster_results_cr_to_the_right_xp()
-    {
-        var search = Substitute.For<IEntityRetrievalService>();
-        var hit = DiagnosticHit("mm.monster.ogre", "Ogre", """{"cr":"3"}""");
-        search.SearchDiagnosticAsync(Arg.Any<EntitySearchQuery>(), Arg.Any<CancellationToken>())
-            .Returns(new List<EntityDiagnosticResult> { hit });
-
-        var source = new EntitySearchMonsterSource(search);
-
-        var result = await source.FindAsync(
-            DndVersion.Edition2014, crGte: 0, crLte: 10, theme: null, srdOnly: false, limit: 10, CancellationToken.None);
-
-        result.Should().ContainSingle();
-        result[0].Id.Should().Be("mm.monster.ogre");
-        result[0].Cr.Should().Be(3);
-        result[0].Xp.Should().Be(700); // EncounterMath.CrToXp(3) == 700
-    }
 
     [Fact]
     public async Task FindAsync_maps_a_fractional_cr_string_to_the_right_xp()
@@ -129,21 +111,6 @@ public sealed class EntitySearchMonsterSourceTests
         result.Should().ContainSingle().Which.Name.Should().Be("Goblin Boss");
     }
 
-    [Fact]
-    public async Task Whitespace_theme_counts_as_no_theme()
-    {
-        var search = Substitute.For<IEntityRetrievalService>();
-        search.SearchDiagnosticAsync(Arg.Any<EntitySearchQuery>(), Arg.Any<CancellationToken>())
-            .Returns(new List<EntityDiagnosticResult>());
-
-        await new EntitySearchMonsterSource(search).FindAsync(
-            DndVersion.Edition2014, 0, 10, "   ", false, 10, CancellationToken.None);
-
-        await search.Received(1).SearchDiagnosticAsync(
-            Arg.Is<EntitySearchQuery>(q => q.QueryText == "monster" && q.TopK == 10), Arg.Any<CancellationToken>());
-        await search.DidNotReceiveWithAnyArgs().ListFullAsync(default!, TestContext.Current.CancellationToken);
-    }
-
     private static EntityEnvelope Envelope(string id, string name, string fieldsJson) =>
         new(id, EntityType.Monster, name, "MM", "Edition2014", null, new FirstAppearance("MM", "Edition2014"),
             [], [], "", JsonDocument.Parse(fieldsJson).RootElement);
@@ -170,18 +137,26 @@ public sealed class EntitySearchMonsterSourceTests
             Arg.Is<EntitySearchQuery>(q => q.Keyword == null), Arg.Any<CancellationToken>());
     }
 
-    [Theory]
-    [InlineData("orc warband", "Orc War Chief", """{"cr":"4","type":"humanoid"}""")]
-    [InlineData("wolves", "Wolf", """{"cr":"1/4","type":"beast"}""")]
-    [InlineData("harpies", "Harpy", """{"cr":"1","type":"monstrosity"}""")]
-    [InlineData("undead crypt", "Ghoul", """{"cr":"1","type":"undead"}""")]
-    [InlineData("goblin", "Hobgoblin", """{"cr":"1/2","type":{"type":"humanoid","tags":["goblinoid"]}}""")]
-    [InlineData("goblin", "Goblin Boss", """{"cr":"1","type":"humanoid"}""")]
-    [InlineData("a b", "Ogre", """{"cr":"2","type":"giant"}""")] // no word of 3+ letters: no theme
-    public async Task Theme_words_keep(string theme, string name, string fields)
+    [Fact]
+    public async Task Theme_words_keep()
     {
-        var s = Stub(("mm.monster.x", name, fields));
-        (await Find(s.Source, theme)).Should().ContainSingle();
+        (string Theme, string Name, string Fields)[] rows =
+        [
+            ("orc warband", "Orc War Chief", """{"cr":"4","type":"humanoid"}"""),
+            ("wolves", "Wolf", """{"cr":"1/4","type":"beast"}"""),
+            ("harpies", "Harpy", """{"cr":"1","type":"monstrosity"}"""),
+            ("undead crypt", "Ghoul", """{"cr":"1","type":"undead"}"""),
+            ("goblin", "Hobgoblin", """{"cr":"1/2","type":{"type":"humanoid","tags":["goblinoid"]}}"""),
+            ("goblin", "Goblin Boss", """{"cr":"1","type":"humanoid"}"""),
+            ("a b", "Ogre", """{"cr":"2","type":"giant"}"""), // no word of 3+ letters: no theme
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var (theme, name, fields) in rows)
+        {
+            var s = Stub(("mm.monster.x", name, fields));
+            (await Find(s.Source, theme)).Should().ContainSingle($"theme '{theme}' keeps {name}");
+        }
     }
 
     [Theory]

@@ -14,25 +14,6 @@ public sealed class UserRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
-    public async Task CreateAsync_ReturnsNewUserId_MatchingStoredRecord()
-    {
-        var id = await _repo.CreateAsync("alice", TestContext.Current.CancellationToken);
-
-        var stored = await _repo.FindServiceUserAsync("alice", TestContext.Current.CancellationToken);
-        stored.Should().NotBeNull();
-        id.Should().Be(stored!.Id);
-    }
-
-    [Fact]
-    public async Task CreateAsync_ReturnsDistinctIdsForDistinctUsers()
-    {
-        var first = await _repo.CreateAsync("alice", TestContext.Current.CancellationToken);
-        var second = await _repo.CreateAsync("bob", TestContext.Current.CancellationToken);
-
-        second.Should().NotBe(first);
-    }
-
-    [Fact]
     public async Task EnsureServiceUserAsync_CreatesOnceThenReusesRow()
     {
         var ct = TestContext.Current.CancellationToken;

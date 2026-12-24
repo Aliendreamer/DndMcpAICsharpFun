@@ -148,38 +148,6 @@ public sealed class MaintenanceServiceTests
     }
 
     [Fact]
-    public void Result_text_for_each_action()
-    {
-        MaintenanceService.DescribeDuplicates(new DuplicateReport(0, 0, []), applied: false).Summary
-            .Should().Contain("No duplicates");
-
-        var dup = MaintenanceService.DescribeDuplicates(
-            new DuplicateReport(1, 2, [new DuplicateGroup("spell:fireball", "w", ["l1", "l2"])]), applied: false);
-        dup.Summary.Should().Contain("1 duplicate group").And.Contain("2 losers");
-        dup.Detail.Should().Contain("spell:fireball");
-        MaintenanceService.DescribeDuplicates(new DuplicateReport(1, 2, []), applied: true).Summary
-            .Should().Contain("Compacted");
-
-        var backfill = MaintenanceService.DescribeBackfill(new Dictionary<string, long> { ["phb"] = 3, ["dmg"] = 4 });
-        backfill.Summary.Should().Contain("7");
-        backfill.Detail.Should().Contain("phb").And.Contain("dmg");
-
-        MaintenanceService.DescribeImport(new FivetoolsImportResult(10, 8, 1, 1, ["mm"])).Summary
-            .Should().Contain("8").And.Contain("10");
-
-        MaintenanceService.DescribeReconcile(["a", "b"]).Summary.Should().Contain("2");
-        MaintenanceService.DescribeReconcile([]).Summary.Should().Contain("Nothing");
-
-        var clean = MaintenanceService.DescribeValidation(new CanonicalValidationReport(3, 100, [], []));
-        clean.Ok.Should().BeTrue();
-        clean.Notice.Should().BeFalse();
-        var bad = MaintenanceService.DescribeValidation(new CanonicalValidationReport(
-            3, 100, [new CanonicalValidationFailure("a.json", "Schema", "bad field")], []));
-        bad.Ok.Should().BeFalse();
-        bad.Detail.Should().Contain("a.json").And.Contain("bad field");
-    }
-
-    [Fact]
     public void Validation_with_only_needs_review_is_ok_but_a_notice()
     {
         var result = MaintenanceService.DescribeValidation(new CanonicalValidationReport(

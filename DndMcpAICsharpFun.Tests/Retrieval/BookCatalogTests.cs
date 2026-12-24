@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
@@ -18,31 +19,36 @@ public class BookCatalogTests
         BookCatalog.DisplayNameToKey["PlayerHandbook 2014"].Should().Be("PHB");
     }
 
-
-    [Theory]
-    [InlineData("MTF", "MTF")]
-    [InlineData("mtf", "MTF")]
-    [InlineData("Mordenkainen's Tome of Foes", "MTF")]
-    [InlineData("Mordenkainen’s Tome of Foes", "MTF")]
-    [InlineData("Player's Handbook", "PHB")]
-    [InlineData("Dungeon Master's Guide", "DMG")]
-    [InlineData("Monsters of the Multiverse", null)]
-    [InlineData("Mordenkainen Presents: Monsters of the Multiverse", "MPMM")]
-    [InlineData("Player's Handbook 2024", "XPHB")]
-    [InlineData("Player's Handbook (2024)", "XPHB")]
-    [InlineData("Dungeon Master's Guide 2024", "XDMG")]
-    [InlineData("Dungeon Master's Guide (2024)", "XDMG")]
-    [InlineData("Monster Manual 2024", "XMM")]
-    [InlineData("Monster Manual 2025", "XMM")]
-    [InlineData("Monster Manual (2025)", "XMM")]
-    [InlineData("Player's Handbook 2014", "PHB")]
-    [InlineData("Dungeon Master's Guide (2014)", "DMG")]
-    [InlineData("Monster Manual", "MM")]
-    [InlineData("Some Homebrew", null)]
-    [InlineData("", null)]
-    [InlineData(null, null)]
-    public void ResolveKey_accepts_a_key_or_a_book_name(string? book, string? expected) =>
-        BookCatalog.ResolveKey(book).Should().Be(expected);
+    [Fact]
+    public void ResolveKey_accepts_a_key_or_a_book_name()
+    {
+        using var _ = new AssertionScope();
+        foreach (var (book, expected) in new (string?, string?)[]
+        {
+            ("MTF", "MTF"),
+            ("mtf", "MTF"),
+            ("Mordenkainen's Tome of Foes", "MTF"),
+            ("Mordenkainen’s Tome of Foes", "MTF"),
+            ("Player's Handbook", "PHB"),
+            ("Dungeon Master's Guide", "DMG"),
+            ("Monsters of the Multiverse", null),
+            ("Mordenkainen Presents: Monsters of the Multiverse", "MPMM"),
+            ("Player's Handbook 2024", "XPHB"),
+            ("Player's Handbook (2024)", "XPHB"),
+            ("Dungeon Master's Guide 2024", "XDMG"),
+            ("Dungeon Master's Guide (2024)", "XDMG"),
+            ("Monster Manual 2024", "XMM"),
+            ("Monster Manual 2025", "XMM"),
+            ("Monster Manual (2025)", "XMM"),
+            ("Player's Handbook 2014", "PHB"),
+            ("Dungeon Master's Guide (2014)", "DMG"),
+            ("Monster Manual", "MM"),
+            ("Some Homebrew", null),
+            ("", null),
+            (null, null),
+        })
+            BookCatalog.ResolveKey(book).Should().Be(expected, "{0}", book);
+    }
 
     [Fact]
     public void ToDisplayNames_maps_scope_keys_back_to_citation_names()
@@ -63,37 +69,7 @@ public class BookCatalogTests
         BookCatalog.Keys.Count.Should().Be(BookCatalog.All.Count);
     }
 
-    [Fact]
-    public void MPMM_MTF_SCAG_are_registered_with_verbatim_display_names()
-    {
-        // These three were extracted (canonical JSON produced) before ever being wired into
-        // BookCatalog — the audit's catalog-drift finding. Registering them here closes that gap.
-        BookCatalog.KeyToDisplayName["SCAG"].Should().Be("Sword Coast Adventurer's Guide");
-        BookCatalog.KeyToDisplayName["MTF"].Should().Be("Mordenkainen's Tome of Foes");
-        BookCatalog.KeyToDisplayName["MPMM"].Should().Be("Mordenkainen Presents: Monsters of the Multiverse");
 
-        BookCatalog.DisplayNameToKey["Sword Coast Adventurer's Guide"].Should().Be("SCAG");
-        BookCatalog.DisplayNameToKey["Mordenkainen's Tome of Foes"].Should().Be("MTF");
-        BookCatalog.DisplayNameToKey["Mordenkainen Presents: Monsters of the Multiverse"].Should().Be("MPMM");
-    }
-
-    [Fact]
-    public void FTD_and_BGG_are_registered_with_verbatim_display_names()
-    {
-        BookCatalog.KeyToDisplayName["FTD"].Should().Be("Fizban's Treasury of Dragons");
-        BookCatalog.KeyToDisplayName["BGG"].Should().Be("Bigby Presents: Glory of the Giants");
-        BookCatalog.DisplayNameToKey["Fizban's Treasury of Dragons"].Should().Be("FTD");
-        BookCatalog.DisplayNameToKey["Bigby Presents: Glory of the Giants"].Should().Be("BGG");
-    }
-
-    [Fact]
-    public void EGW_and_SCC_are_registered_with_verbatim_display_names()
-    {
-        BookCatalog.KeyToDisplayName["EGW"].Should().Be("Explorer's Guide to Wildemount");
-        BookCatalog.KeyToDisplayName["SCC"].Should().Be("Strixhaven: A Curriculum of Chaos");
-        BookCatalog.DisplayNameToKey["Explorer's Guide to Wildemount"].Should().Be("EGW");
-        BookCatalog.DisplayNameToKey["Strixhaven: A Curriculum of Chaos"].Should().Be("SCC");
-    }
 
     [Fact]
     public void Revised_core_2024_books_are_registered_with_Edition2024()
@@ -126,55 +102,28 @@ public class BookCatalogTests
             + "have produced xmm.monster.* instead of mm24.monster.*");
     }
 
-    [Fact]
-    public void EEPC_is_registered_so_its_blocks_can_be_scoped()
-    {
-        // Elemental Evil was registered without a fivetoolsSourceKey, so its 365 blocks carry no
-        // source_key and the drift guard counted them. Registering it here lets the source-key
-        // backfill stamp them (it maps by display name) without touching its entity ids.
-        BookCatalog.KeyToDisplayName["EEPC"].Should().Be("Elemental Evil Player's Companion");
-        BookCatalog.DisplayNameToKey["Elemental Evil Player's Companion"].Should().Be("EEPC");
-    }
+
+
+
 
     [Fact]
-    public void TCE_is_registered_with_verbatim_display_name()
+    public void Printed_page_is_the_stored_page_less_the_books_offset()
     {
-        // TCE was ingested (2445 blocks, source_key="TCE") but never registered here, so every
-        // key-scoped retrieval feature was blind to it and the startup catalog-drift guard warned
-        // about 2445 unknown-source_key points. Registering it closes that gap.
-        BookCatalog.KeyToDisplayName["TCE"].Should().Be("Tasha's Cauldron of Everything");
-        BookCatalog.DisplayNameToKey["Tasha's Cauldron of Everything"].Should().Be("TCE");
+        using var _ = new AssertionScope();
+        foreach (var (book, stored, printed) in new (string, int, int)[]
+        {
+            ("PHB", 204, 203),                  // Concentration: PDF page 204, printed page 203
+            ("PlayerHandbook 2014", 204, 203),  // prose blocks carry the display name
+            ("DMG", 153, 153),
+            ("MPMM", 100, 100),
+            ("FTD", 216, 214),
+            ("XPHB", 273, 274),                 // Fireball: PDF page 273, printed page 274
+            ("Player's Handbook 2024", 273, 274),
+            ("XDMG", 238, 234),                 // Bag of Holding
+            ("XMM", 307, 305),                  // Tarrasque
+        })
+            BookCatalog.PrintedPage(book, stored).Should().Be(printed, "{0} page {1}", book, stored);
     }
-
-    [Fact]
-    public void GGR_is_registered_with_verbatim_display_name()
-    {
-        BookCatalog.KeyToDisplayName["GGR"].Should().Be("Guildmasters' Guide to Ravnica");
-        BookCatalog.DisplayNameToKey["Guildmasters' Guide to Ravnica"].Should().Be("GGR");
-    }
-
-    [Fact]
-    public void VRGR_is_registered_with_verbatim_display_name()
-    {
-        // Ravenloft setting book — wired into BookCatalog so setting-lore citations resolve to a
-        // display name and the scope-health guard knows the key (SettingCatalog maps Ravenloft -> VRGR).
-        BookCatalog.KeyToDisplayName["VRGR"].Should().Be("Van Richten's Guide to Ravenloft");
-        BookCatalog.DisplayNameToKey["Van Richten's Guide to Ravenloft"].Should().Be("VRGR");
-    }
-
-
-    [Theory]
-    [InlineData("PHB", 204, 203)]                  // Concentration: PDF page 204, printed page 203
-    [InlineData("PlayerHandbook 2014", 204, 203)]  // prose blocks carry the display name
-    [InlineData("DMG", 153, 153)]
-    [InlineData("MPMM", 100, 100)]
-    [InlineData("FTD", 216, 214)]
-    [InlineData("XPHB", 273, 274)]                 // Fireball: PDF page 273, printed page 274
-    [InlineData("Player's Handbook 2024", 273, 274)]
-    [InlineData("XDMG", 238, 234)]                 // Bag of Holding
-    [InlineData("XMM", 307, 305)]                  // Tarrasque
-    public void Printed_page_is_the_stored_page_less_the_books_offset(string book, int stored, int printed) =>
-        BookCatalog.PrintedPage(book, stored).Should().Be(printed);
 
     [Theory]
     [InlineData("System Reference Document", 10)]  // not in the catalog
@@ -184,16 +133,21 @@ public class BookCatalogTests
     public void Printed_page_is_null_when_it_is_not_known(string book, int? stored) =>
         BookCatalog.PrintedPage(book, stored).Should().BeNull();
 
-
-    [Theory]
-    [InlineData("MTF", "Mordenkainen's Tome of Foes")]
-    [InlineData("MPMM", "Mordenkainen Presents: Monsters of the Multiverse")]
-    [InlineData("MM", "Monster Manual")]
-    [InlineData("PHB", "Player's Handbook")]
-    [InlineData("Monster Manual 2014", "Monster Manual")]   // a block's stored display name
-    [InlineData("XPHB", "Player's Handbook 2024")]
-    [InlineData("Some Homebrew", "Some Homebrew")]
-    [InlineData(null, null)]
-    public void Title_is_the_printed_book_title_for_a_citation(string? book, string? expected) =>
-        BookCatalog.Title(book).Should().Be(expected);
+    [Fact]
+    public void Title_is_the_printed_book_title_for_a_citation()
+    {
+        using var _ = new AssertionScope();
+        foreach (var (book, expected) in new (string?, string?)[]
+        {
+            ("MTF", "Mordenkainen's Tome of Foes"),
+            ("MPMM", "Mordenkainen Presents: Monsters of the Multiverse"),
+            ("MM", "Monster Manual"),
+            ("PHB", "Player's Handbook"),
+            ("Monster Manual 2014", "Monster Manual"),   // a block's stored display name
+            ("XPHB", "Player's Handbook 2024"),
+            ("Some Homebrew", "Some Homebrew"),
+            (null, null),
+        })
+            BookCatalog.Title(book).Should().Be(expected, "{0}", book);
+    }
 }

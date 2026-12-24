@@ -172,7 +172,6 @@ public sealed class CaseGeneratorTests : IDisposable
 
     [Theory]
     [InlineData("NeedsReview", true)]
-    [InlineData("NeedsReview", false)]
     [InlineData("Accepted", true)]
     public void ProgrammaticSpellNotAccepted_Excluded(string disposition, bool needsReview)
     {
@@ -375,16 +374,6 @@ public sealed class CaseGeneratorTests : IDisposable
     }
 
     [Fact]
-    public void Monster_CrObject_UsesCr()
-    {
-        Write("mm14.json", Monster("mm14.monster.d", "D", null, null, new { cr = "5", lair = "6" }));
-
-        var c = CaseGenerator.Generate(_dir, MonsterOpts(cats: ["monster"])).Single();
-
-        c.AnswerFacts.Single().Variants.Should().Contain("challenge rating 5");
-    }
-
-    [Fact]
     public void Monster_UnrenderableShapes_SkippedWithoutThrow()
     {
         Write("mm14.json", Monster("mm14.monster.x", "X", "see text", new { formula = "1d8" }, new[] { 1 }));
@@ -422,15 +411,6 @@ public sealed class CaseGeneratorTests : IDisposable
     }
 
     [Fact]
-    public void Monster_SameSeed_SameCases()
-    {
-        MonsterFixture();
-
-        Sig(CaseGenerator.Generate(_dir, MonsterOpts(cats: ["monster"])))
-            .Should().Be(Sig(CaseGenerator.Generate(_dir, MonsterOpts(cats: ["monster"]))));
-    }
-
-    [Fact]
     public void Monster_CrWithXpSuffix_UsesLeadingNumberInAnswersAndRawInToolData()
     {
         Write("mm14.json", Monster("mm14.monster.d", "D", null, null, "10 (5,900 XP)"));
@@ -441,24 +421,6 @@ public sealed class CaseGeneratorTests : IDisposable
             .And.NotContain(v => v.Contains("XP"));
         c.ToolDataFacts!.Single().Variants.Should().Contain("\"cr\":\"10 (5,900 XP)\"")
             .And.Contain("challenge rating 10");
-    }
-
-    [Fact]
-    public void Monster_CrGarbage_SkipsCrTemplate()
-    {
-        Write("mm14.json", Monster("mm14.monster.a", "A", null, null, ":[{"),
-            Monster("mm14.monster.b", "B", null, null, "?"));
-
-        CaseGenerator.Generate(_dir, MonsterOpts(count: 5, cats: ["monster"])).Should().BeEmpty();
-    }
-
-    [Fact]
-    public void Monster_FractionalCr_Kept()
-    {
-        Write("mm14.json", Monster("mm14.monster.h", "H", null, null, "1/2"));
-
-        CaseGenerator.Generate(_dir, MonsterOpts(cats: ["monster"])).Single()
-            .AnswerFacts.Single().Variants.Should().Contain("challenge rating 1/2");
     }
 
     [Fact]

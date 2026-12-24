@@ -55,38 +55,6 @@ public sealed class RagRetrievalServiceRerankingServiceTests
 
     // ── Task 4.1 regression: disabled reranker → first topK in vector order ──
 
-    [Fact]
-    public async Task Regression_DisabledReranker_ReturnsFirstTopKInVectorOrder()
-    {
-        SetupEmbed();
-        var points = Enumerable.Range(1, 5)
-            .Select(i => MakePoint($"text-{i}", 0.9f - i * 0.1f, $"uuid-{i}"))
-            .ToList();
-
-        _qdrant.SearchAsync(
-                Arg.Any<string>(), Arg.Any<ReadOnlyMemory<float>>(),
-                Arg.Any<Filter?>(), Arg.Any<ulong>(),
-                Arg.Any<float?>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<IReadOnlyList<ScoredPoint>>(points));
-
-        // Disabled reranker: IReranker.Enabled = false
-        var disabledReranker = Substitute.For<IReranker>();
-        disabledReranker.Enabled.Returns(false);
-
-        var sut = BuildSut(disabledReranker);
-
-        var results = await sut.SearchAsync(new RetrievalQuery("fireball", TopK: 3), TestContext.Current.CancellationToken);
-
-        results.Should().HaveCount(3);
-        results[0].Text.Should().Be("text-1");
-        results[1].Text.Should().Be("text-2");
-        results[2].Text.Should().Be("text-3");
-
-        // Reranker model must not be called
-        await disabledReranker.DidNotReceive()
-            .RerankAsync(Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>());
-    }
-
     // ── Task 4.1 regression: enabled reranker → selection driven by scores ───
 
     [Fact]

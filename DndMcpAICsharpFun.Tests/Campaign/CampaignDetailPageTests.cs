@@ -231,14 +231,6 @@ public sealed class CampaignDetailPageTests
     }
 
     [Fact]
-    public void Join_failed_notice_reads_from_its_query_flag()
-    {
-        HeroNotices.TextFor(HeroNotices.JoinFailedKey)
-            .Should().Be("Your hero was saved as a practice hero; it couldn't join the campaign.");
-        HeroNotices.TextFor(null).Should().BeNull();
-    }
-
-    [Fact]
     public async Task Cancelling_the_public_confirm_redraws_the_switch_and_a_success_notice_is_not_an_error()
     {
         var model = Model(CampaignRole.Owner);
@@ -263,17 +255,6 @@ public sealed class CampaignDetailPageTests
         await model.GuardAsync("save note", () => throw new InvalidOperationException("boom"));
         model.Notice.Should().Be(CampaignDetailModel.FailureNotice);
         model.NoticeIsInfo.Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task The_next_page_action_clears_the_old_error()
-    {
-        var model = Model(CampaignRole.Owner);
-        await model.GuardAsync("save note", () => throw new InvalidOperationException("boom"));
-
-        await model.GuardAsync("save note", () => Task.CompletedTask);
-
-        model.Notice.Should().BeNull();
     }
 
     [Fact]

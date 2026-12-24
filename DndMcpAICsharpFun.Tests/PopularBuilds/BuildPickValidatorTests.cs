@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities.Fields;
@@ -157,18 +158,19 @@ public sealed class BuildPickValidatorTests
         errors.Should().BeEmpty();
     }
 
-    [Theory]
-    [InlineData("CHA+3")]
-    [InlineData("XYZ+2")]
-    [InlineData("CHA+1,CON+1,DEX+1")]
-    [InlineData("CHA+0")]
-    [InlineData("CHA+1")]
-    public async Task Validate_BadAbilityEntries_Refused(string entry)
+    [Fact]
+    public async Task Validate_BadAbilityEntries_Refused()
     {
-        var errors = await Validator().ValidateAsync(
-            Build(new ProgressionStep(4, "Fighter", 4, "x", null, [entry])), TestContext.Current.CancellationToken);
+        string[] rows = ["CHA+3", "XYZ+2", "CHA+1,CON+1,DEX+1", "CHA+0", "CHA+1"];
 
-        errors.Should().ContainSingle().Which.Should().Contain($"\"{entry}\"");
+        using var _ = new AssertionScope();
+        foreach (var entry in rows)
+        {
+            var errors = await Validator().ValidateAsync(
+                Build(new ProgressionStep(4, "Fighter", 4, "x", null, [entry])), TestContext.Current.CancellationToken);
+
+            errors.Should().ContainSingle($"{entry} is refused").Which.Should().Contain($"\"{entry}\"");
+        }
     }
 
     [Fact]

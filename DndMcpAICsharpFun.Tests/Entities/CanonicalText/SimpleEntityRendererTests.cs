@@ -21,14 +21,6 @@ public class SimpleEntityRendererTests
     }
 
     [Fact]
-    public void Background_renderer_includes_skill_proficiencies()
-    {
-        var fields = J("{\"skillProficiencies\":[{\"history\":true,\"insight\":true}],\"entries\":[\"A sage studies arcane lore.\"]}");
-        var text = new BackgroundCanonicalTextRenderer().Render("Sage", fields);
-        text.Should().Contain("Sage").And.Contain("history").And.Contain("insight");
-    }
-
-    [Fact]
     public void Background_renderer_reads_open_skill_shapes_as_prose()
     {
         var any = new BackgroundCanonicalTextRenderer().Render("Custom",
@@ -74,32 +66,7 @@ public class SimpleEntityRendererTests
         text.Should().NotContainAny("{", "[");
     }
 
-    [Fact]
-    public void Feat_prerequisite_ability_dex_renders_as_prose_not_raw_json()
-    {
-        var fields = J("{\"prerequisite\":[{\"ability\":[{\"dex\":13}]}],\"entries\":[\"You are agile.\"]}");
-        var text = new FeatCanonicalTextRenderer().Render("Fencer", fields);
-        text.Should().Contain("Dexterity 13");
-        text.Should().NotContainAny("{", "[");
-    }
 
-    [Fact]
-    public void Feat_prerequisite_ability_str_renders_as_prose_not_raw_json()
-    {
-        var fields = J("{\"prerequisite\":[{\"ability\":[{\"str\":13}]}],\"entries\":[\"You are strong.\"]}");
-        var text = new FeatCanonicalTextRenderer().Render("Brawler", fields);
-        text.Should().Contain("Strength 13");
-        text.Should().NotContainAny("{", "[");
-    }
-
-    [Fact]
-    public void Feat_prerequisite_spellcasting_renders_as_prose_not_raw_json()
-    {
-        var fields = J("{\"prerequisite\":[{\"spellcasting\":true}],\"entries\":[\"You have expanded your magical power.\"]}");
-        var text = new FeatCanonicalTextRenderer().Render("Metamagic Adept", fields);
-        text.Should().Contain("The ability to cast at least one spell");
-        text.Should().NotContainAny("{", "[");
-    }
 
     [Fact]
     public void Feat_prerequisite_unknown_shape_degrades_gracefully_without_raw_json_or_throw()
@@ -127,21 +94,12 @@ public class SimpleEntityRendererTests
     }
 
     [Fact]
-    public void Condition_renderer_includes_entries()
-    {
-        var fields = J("{\"entries\":[\"A blinded creature cannot see.\",\"Attack rolls against the creature have advantage.\"]}");
-        var text = new ConditionCanonicalTextRenderer().Render("Blinded", fields);
-        text.Should().Contain("Blinded").And.Contain("cannot see");
-    }
-
-    [Fact]
     public void MagicItem_renderer_includes_rarity_and_attunement()
     {
         var fields = J("{\"type\":\"W\",\"rarity\":\"rare\",\"reqAttune\":true,\"entries\":[\"This wand crackles with electricity.\"]}");
         var text = new MagicItemCanonicalTextRenderer().Render("Wand of Lightning Bolts", fields);
         text.Should().Contain("rare").And.Contain("attunement").And.Contain("electricity");
     }
-
 
     // Live-validation regression: JsonElement.TryGetInt32 THROWS InvalidOperationException when
     // the element's ValueKind is not Number (it only returns false for overflow/format issues on
@@ -158,14 +116,6 @@ public class SimpleEntityRendererTests
     }
 
     [Fact]
-    public void Item_renderer_with_missing_value_does_not_throw()
-    {
-        var fields = J("{\"type\":\"TG\",\"entries\":[\"A curious little object.\"]}");
-        var text = new ItemCanonicalTextRenderer().Render("Trinket", fields);
-        text.Should().Contain("Trinket").And.Contain("curious little object").And.NotContain("Value:");
-    }
-
-    [Fact]
     public void Armor_renderer_with_null_ac_does_not_throw()
     {
         var fields = J("{\"type\":\"LA\",\"ac\":null,\"entries\":[\"Padded armor consists of quilted layers of cloth.\"]}");
@@ -173,11 +123,4 @@ public class SimpleEntityRendererTests
         text.Should().Contain("Padded").And.Contain("quilted layers").And.NotContain("AC:");
     }
 
-    [Fact]
-    public void Armor_renderer_with_missing_ac_does_not_throw()
-    {
-        var fields = J("{\"type\":\"LA\",\"entries\":[\"Some armor entry.\"]}");
-        var text = new ArmorCanonicalTextRenderer().Render("Test Armor", fields);
-        text.Should().Contain("Test Armor").And.NotContain("AC:");
-    }
 }

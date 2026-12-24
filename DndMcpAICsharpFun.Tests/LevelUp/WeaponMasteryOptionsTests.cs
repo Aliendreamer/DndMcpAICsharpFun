@@ -75,10 +75,6 @@ public sealed class WeaponMasteryOptionsTests
     public void KnownMasteries_AreLeftOut() =>
         WeaponMasteryOptions.For(Items, Starting("""["simple","martial"]"""), null, ["longsword"]).Should().NotContain("Longsword");
 
-    [Fact]
-    public void NoProficiencyData_GivesNothing() =>
-        WeaponMasteryOptions.For(Items, null, null, []).Should().BeEmpty();
-
     [Theory]
     [InlineData("Your training with weapons allows you to use the mastery properties of two kinds of weapons of your choice", 2)]
     [InlineData("to use the mastery properties of three kinds of Simple or Martial weapons", 3)]

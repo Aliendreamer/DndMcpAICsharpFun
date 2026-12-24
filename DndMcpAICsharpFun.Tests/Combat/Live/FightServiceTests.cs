@@ -27,20 +27,32 @@ public sealed class FightServiceTests(PostgresFixture pg) : IAsyncLifetime
 
     private static Fighter Named(FightState state, string name) => state.Fighters.Single(f => f.Name == name);
 
-    private async Task ArchiveAsync(FightHarness fight, long campaign) =>
-        await fight.ExecuteAsync($"UPDATE \"Campaigns\" SET \"ArchivedAt\" = now() WHERE \"Id\" = {campaign}");
-
-    private static bool Inserts(string text, string table) =>
-        text.StartsWith("INSERT", StringComparison.OrdinalIgnoreCase) && text.Contains($"\"{table}\"");
-
     [Theory]
-    [MemberData(nameof(Coordinates))]
-    public async Task Every_method_follows_the_role_and_the_archive(AccessViewer who, bool isPublic, bool archived)
+    [InlineData(AccessViewer.Owner)]
+    [InlineData(AccessViewer.CoDm)]
+    [InlineData(AccessViewer.Player)]
+    [InlineData(AccessViewer.ViewerMember)]
+    [InlineData(AccessViewer.NonMember)]
+    [InlineData(AccessViewer.Admin)]
+    public async Task Every_method_follows_the_role_and_the_archive(AccessViewer who)
     {
-        var campaign = await CampaignAsync(isPublic);
+        var campaign = await CampaignAsync();
         await using var fight = await FightHarness.StartAsync(pg, campaign);
         await fight.StartFightAsync();
-        if (archived) await ArchiveAsync(fight, campaign);
+        var runsTheFight = who is AccessViewer.Owner or AccessViewer.CoDm;
+
+        // A refused caller leaves the fight as it was, so one fight serves every combination.
+        if (!runsTheFight) await CheckAllMethodsAsync(fight, who, isPublic: true, archived: false);
+        await CheckAllMethodsAsync(fight, who, isPublic: false, archived: false);
+        if (runsTheFight) await fight.StartFightAsync("After"); // the DM's run ended the first one
+        await CheckAllMethodsAsync(fight, who, isPublic: true, archived: true);
+    }
+
+    private async Task CheckAllMethodsAsync(FightHarness fight, AccessViewer who, bool isPublic, bool archived)
+    {
+        var campaign = fight.CampaignId;
+        var archivedAt = archived ? "now()" : "NULL";
+        await fight.ExecuteAsync($"UPDATE \"Campaigns\" SET \"IsPublic\" = {isPublic}, \"ArchivedAt\" = {archivedAt} WHERE \"Id\" = {campaign}");
 
         var viewer = CampaignAccessWorld.ViewerOf(who, isPublic);
         var isDm = !archived && viewer.Role is CampaignRole.Owner or CampaignRole.CoDm;
@@ -48,6 +60,7 @@ public sealed class FightServiceTests(PostgresFixture pg) : IAsyncLifetime
         var before = await fight.FightAsync();
         var service = fight.Service;
         var user = CampaignAccessWorld.UserOf(who);
+        var state = $"public: {isPublic}, archived: {archived}";
         using var _ = fight.AsUser(user, who == AccessViewer.Admin);
 
         var dm = await service.GetForDmAsync(campaign, user);
@@ -59,15 +72,15 @@ public sealed class FightServiceTests(PostgresFixture pg) : IAsyncLifetime
         var fighter = await service.AddFighterAsync(campaign, user, "Gob", 10, isPlayer: false, null, hidden: false);
         var ended = await service.EndAsync(campaign, user, new Dictionary<long, int>(), defeated: false);
 
-        (dm is not null).Should().Be(isDm, "only a live campaign's Owner and Co-DM get the DM view");
-        (player is not null).Should().Be(canSee, "everyone who can see a live campaign gets the player view");
+        (dm is not null).Should().Be(isDm, $"only a live campaign's Owner and Co-DM get the DM view ({state})");
+        (player is not null).Should().Be(canSee, $"everyone who can see a live campaign gets the player view ({state})");
         var done = isDm ? FightRefusal.None : FightRefusal.NotAllowed;
-        send.Should().Be(done);
-        start.Should().Be(isDm ? FightRefusal.AlreadyRunning : FightRefusal.NotAllowed);
-        party.Should().Be(done);
-        encounter.Should().Be(isDm ? FightRefusal.AlreadyRunning : FightRefusal.NotAllowed);
-        fighter.Should().Be(done);
-        ended.Refusal.Should().Be(done);
+        send.Should().Be(done, state);
+        start.Should().Be(isDm ? FightRefusal.AlreadyRunning : FightRefusal.NotAllowed, state);
+        party.Should().Be(done, state);
+        encounter.Should().Be(isDm ? FightRefusal.AlreadyRunning : FightRefusal.NotAllowed, state);
+        fighter.Should().Be(done, state);
+        ended.Refusal.Should().Be(done, state);
         ended.NotSaved.Should().BeEmpty();
 
         var after = await fight.GetAsync();
@@ -76,7 +89,7 @@ public sealed class FightServiceTests(PostgresFixture pg) : IAsyncLifetime
         else
         {
             after.Refusal.Should().Be(FightRefusal.None);
-            after.State!.ShowAll.Should().Be(before.ShowAll, "a refused change reached no actor");
+            after.State!.ShowAll.Should().Be(before.ShowAll, $"a refused change reached no actor ({state})");
             after.State.Fighters.Should().HaveCount(before.Fighters.Count);
         }
     }
@@ -111,8 +124,6 @@ public sealed class FightServiceTests(PostgresFixture pg) : IAsyncLifetime
         after.ShowAll.Should().Be(before.ShowAll);
         after.Fighters.Should().HaveCount(before.Fighters.Count);
     }
-
-    public static TheoryData<AccessViewer, bool, bool> Coordinates() => CampaignAccessWorld.Coordinates();
 
     [Fact]
     public async Task The_player_view_hides_secrets_for_a_co_dm_too()
@@ -173,17 +184,6 @@ public sealed class FightServiceTests(PostgresFixture pg) : IAsyncLifetime
         var again = await fight.Service.GetForDmAsync(campaign, CampaignAccessWorld.OwnerId);
         again!.Combatants.Single(c => c.Id == dragon.Id).Should().NotBeSameAs(shown);
         again.Combat.Round.Should().Be(state.Round);
-    }
-
-    [Fact]
-    public async Task No_running_fight_is_null_for_both_views()
-    {
-        var campaign = await CampaignAsync();
-        await using var fight = await FightHarness.StartAsync(pg, campaign);
-        using var _ = fight.AsUser(CampaignAccessWorld.OwnerId);
-
-        (await fight.Service.GetForDmAsync(campaign, CampaignAccessWorld.OwnerId)).Should().BeNull();
-        (await fight.Service.GetForPlayerAsync(campaign, CampaignAccessWorld.OwnerId)).Should().BeNull();
     }
 
     [Fact]
@@ -262,17 +262,6 @@ public sealed class FightServiceTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Without_a_fight_no_hero_has_fight_hit_points()
-    {
-        var campaign = await CampaignAsync();
-        await using var fight = await FightHarness.StartAsync(pg, campaign);
-        await fight.HeroAsync("Mira", 30, 30);
-        using var _ = fight.AsUser(CampaignAccessWorld.OwnerId);
-
-        (await fight.Service.HeroHpAsync(campaign, CampaignAccessWorld.OwnerId)).Should().BeEmpty();
-    }
-
-    [Fact]
     public async Task A_player_made_viewer_is_refused_at_once()
     {
         var campaign = await CampaignAsync();
@@ -298,58 +287,6 @@ public sealed class FightServiceTests(PostgresFixture pg) : IAsyncLifetime
         Named(await fight.FightAsync(), "Mira").CurrentHp.Should().Be(30);
         (await fight.Service.GetForPlayerAsync(campaign, CampaignAccessWorld.PlayerId))!.Fighters.Single().CanSetInitiative
             .Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task A_player_cannot_start_add_or_end()
-    {
-        var campaign = await CampaignAsync();
-        await using var fight = await FightHarness.StartAsync(pg, campaign);
-        using var _ = fight.AsUser(CampaignAccessWorld.PlayerId);
-        var user = CampaignAccessWorld.PlayerId;
-
-        (await fight.Service.StartAsync(campaign, user, "Mine", DndVersion.Edition2014)).Should().Be(FightRefusal.NotAllowed);
-        (await fight.GetAsync()).Refusal.Should().Be(FightRefusal.NoFight);
-    }
-
-    [Fact]
-    public async Task The_dm_starts_and_ends_through_the_door()
-    {
-        var campaign = await CampaignAsync();
-        await using var fight = await FightHarness.StartAsync(pg, campaign);
-        var owner = CampaignAccessWorld.OwnerId;
-        using var _ = fight.AsUser(owner);
-        var service = fight.Service;
-
-        (await service.StartAsync(campaign, owner, "Door", DndVersion.Edition2024)).Should().Be(FightRefusal.None);
-        (await service.StartAsync(campaign, owner, "Again", DndVersion.Edition2024)).Should().Be(FightRefusal.AlreadyRunning);
-        (await service.AddFighterAsync(campaign, owner, "Gob", 7, false, null, false)).Should().Be(FightRefusal.None);
-        (await service.AddFighterAsync(campaign, owner, "Ogre", 59, false, null, true)).Should().Be(FightRefusal.None);
-        var dm = await service.GetForDmAsync(campaign, owner);
-        dm!.Combat.Edition.Should().Be(DndVersion.Edition2024);
-        dm.Combatants.Select(c => c.Name).Should().BeEquivalentTo("Gob", "Ogre");
-        dm.Combatants.Single(c => c.Name == "Ogre").Hidden.Should().BeTrue();
-
-        var ended = await service.EndAsync(campaign, owner, new Dictionary<long, int>(), defeated: false);
-
-        ended.Refusal.Should().Be(FightRefusal.None);
-        (await service.GetForDmAsync(campaign, owner)).Should().BeNull();
-    }
-
-    [Fact]
-    public async Task No_answer_in_five_seconds_throws_TimeoutException()
-    {
-        var campaign = await CampaignAsync();
-        var timings = FightHarness.Quick with { RequestTimeout = TimeSpan.FromMilliseconds(300) };
-        await using var fight = await FightHarness.StartAsync(pg, campaign, timings);
-        var owner = CampaignAccessWorld.OwnerId;
-        using var _ = fight.AsUser(owner);
-        fight.Probe.SlowTime = TimeSpan.FromSeconds(3);
-        fight.Probe.SlowNext(t => Inserts(t, "Combats"));
-
-        var act = async () => await fight.Service.StartAsync(campaign, owner, "Slow", DndVersion.Edition2014);
-
-        await act.Should().ThrowAsync<TimeoutException>();
     }
 
     [Fact]

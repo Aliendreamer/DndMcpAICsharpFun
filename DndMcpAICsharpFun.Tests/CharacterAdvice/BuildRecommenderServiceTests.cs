@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
@@ -276,36 +277,39 @@ public sealed class BuildRecommenderServiceTests
     }
 
     // The corpus's class entities carry no spellcastingAbility, so the rules decide who casts and how far.
-    [Theory]
-    [InlineData("Bard", null, "Charisma", new[] { 1 })]
-    [InlineData("Bard", 5, "Charisma", new[] { 1, 2, 3 })]
-    [InlineData("Paladin", 5, "Charisma", new[] { 1, 2 })]
-    [InlineData("Paladin", 1, "Charisma", new int[0])]
-    [InlineData("Warlock", 11, "Charisma", new[] { 1, 2, 3, 4, 5 })]
-    [InlineData("Fighter", 5, null, new int[0])]
-    public async Task ClassWithoutAbilityField_SpellLevelsFollowTheClass(
-        string className, int? targetLevel, string? ability, int[] expectedLevels)
+    [Fact]
+    public async Task ClassWithoutAbilityField_SpellLevelsFollowTheClass()
     {
-        var levels = new HashSet<int>();
-        var fake = new FakeEntityRetrievalService
+        (string Class, int? Target, string? Ability, int[] Levels)[] rows =
+        [
+            ("Bard", null, "Charisma", [1]), ("Bard", 5, "Charisma", [1, 2, 3]), ("Paladin", 5, "Charisma", [1, 2]),
+            ("Paladin", 1, "Charisma", []), ("Warlock", 11, "Charisma", [1, 2, 3, 4, 5]), ("Fighter", 5, null, []),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var (className, targetLevel, ability, expectedLevels) in rows)
         {
-            DiagnosticResponder = query => query.Type == EntityType.Class
-                ? [MakeClassResult(className, "Edition2014", """{"hd":{"number":1,"faces":8}}""")]
-                : [],
-            SearchResponder = query =>
+            var levels = new HashSet<int>();
+            var fake = new FakeEntityRetrievalService
             {
-                if (query.Type != EntityType.Spell) return [];
-                levels.Add(query.SpellLevel!.Value);
-                return [MakeSearchResult(EntityType.Spell, $"Spell{query.SpellLevel}", "Edition2014")];
-            }
-        };
-        var sut = new BuildRecommenderService(fake, new EntityOptionProvider(fake));
+                DiagnosticResponder = query => query.Type == EntityType.Class
+                    ? [MakeClassResult(className, "Edition2014", """{"hd":{"number":1,"faces":8}}""")]
+                    : [],
+                SearchResponder = query =>
+                {
+                    if (query.Type != EntityType.Spell) return [];
+                    levels.Add(query.SpellLevel!.Value);
+                    return [MakeSearchResult(EntityType.Spell, $"Spell{query.SpellLevel}", "Edition2014")];
+                }
+            };
+            var sut = new BuildRecommenderService(fake, new EntityOptionProvider(fake));
 
-        var rec = await sut.RecommendBuildOptionsAsync(
-            className, "a trickster", targetLevel, DndVersion.Edition2014, TestContext.Current.CancellationToken);
+            var rec = await sut.RecommendBuildOptionsAsync(
+                className, "a trickster", targetLevel, DndVersion.Edition2014, TestContext.Current.CancellationToken);
 
-        rec.SpellcastingAbility.Should().Be(ability);
-        levels.Should().BeEquivalentTo(expectedLevels);
+            rec.SpellcastingAbility.Should().Be(ability, $"{className} {targetLevel}");
+            levels.Should().BeEquivalentTo(expectedLevels, $"{className} {targetLevel}");
+        }
     }
 
     [Fact]

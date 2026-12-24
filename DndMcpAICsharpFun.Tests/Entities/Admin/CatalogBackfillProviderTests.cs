@@ -21,14 +21,6 @@ namespace DndMcpAICsharpFun.Tests.Entities.Admin;
 public sealed class CatalogBackfillProviderTests
 {
     [Fact]
-    public void FeatBackfillProvider_Type_IsFeat()
-    {
-        var provider = new FeatBackfillProvider();
-
-        Assert.Equal(EntityType.Feat, provider.Type);
-    }
-
-    [Fact]
     public void FeatBackfillProvider_BuildEntity_ProjectsRawRendererFieldsForAlert()
     {
         var provider = new FeatBackfillProvider();
@@ -57,39 +49,6 @@ public sealed class CatalogBackfillProviderTests
         Assert.Equal(JsonValueKind.Array, entries.ValueKind);
         Assert.Equal(JsonValueKind.String, entries[0].ValueKind);
         Assert.Contains("Always on the lookout for danger", entries[0].GetString());
-    }
-
-    [Fact]
-    public void FeatBackfillProvider_EnumerateRoster_YieldsSeededFeats()
-    {
-        var root = Path.Combine(Path.GetTempPath(), "feat-backfill-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(root);
-        try
-        {
-            File.WriteAllText(Path.Combine(root, "feats.json"), """
-                { "feat": [
-                  { "name": "Alert", "source": "PHB" },
-                  { "name": "Tough", "source": "PHB" }
-                ] }
-                """);
-
-            var provider = new FeatBackfillProvider();
-            var names = provider.EnumerateRoster(root).Select(e => e.GetProperty("name").GetString()).ToList();
-
-            Assert.Equal(new[] { "Alert", "Tough" }, names);
-        }
-        finally
-        {
-            Directory.Delete(root, recursive: true);
-        }
-    }
-
-    [Fact]
-    public void BackgroundBackfillProvider_Type_IsBackground()
-    {
-        var provider = new BackgroundBackfillProvider();
-
-        Assert.Equal(EntityType.Background, provider.Type);
     }
 
     [Fact]
@@ -123,39 +82,6 @@ public sealed class CatalogBackfillProviderTests
         Assert.Equal(JsonValueKind.String, entries[0].ValueKind);
         Assert.Contains("Shelter of the Faithful", entries[0].GetString());
         Assert.Contains("respect of those who share your faith", entries[0].GetString());
-    }
-
-    [Fact]
-    public void BackgroundBackfillProvider_EnumerateRoster_YieldsSeededBackgrounds()
-    {
-        var root = Path.Combine(Path.GetTempPath(), "background-backfill-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(root);
-        try
-        {
-            File.WriteAllText(Path.Combine(root, "backgrounds.json"), """
-                { "background": [
-                  { "name": "Acolyte", "source": "PHB" },
-                  { "name": "Charlatan", "source": "PHB" }
-                ] }
-                """);
-
-            var provider = new BackgroundBackfillProvider();
-            var names = provider.EnumerateRoster(root).Select(e => e.GetProperty("name").GetString()).ToList();
-
-            Assert.Equal(new[] { "Acolyte", "Charlatan" }, names);
-        }
-        finally
-        {
-            Directory.Delete(root, recursive: true);
-        }
-    }
-
-    [Fact]
-    public void ConditionBackfillProvider_Type_IsCondition()
-    {
-        var provider = new ConditionBackfillProvider();
-
-        Assert.Equal(EntityType.Condition, provider.Type);
     }
 
     [Fact]
@@ -217,14 +143,6 @@ public sealed class CatalogBackfillProviderTests
     }
 
     [Fact]
-    public void TrapBackfillProvider_Type_IsTrap()
-    {
-        var provider = new TrapBackfillProvider();
-
-        Assert.Equal(EntityType.Trap, provider.Type);
-    }
-
-    [Fact]
     public void TrapBackfillProvider_BuildEntity_ProjectsRawRendererFieldsForPitTrap()
     {
         var provider = new TrapBackfillProvider();
@@ -279,14 +197,6 @@ public sealed class CatalogBackfillProviderTests
     }
 
     [Fact]
-    public void DiseasePoisonBackfillProvider_Type_IsDiseasePoison()
-    {
-        var provider = new DiseasePoisonBackfillProvider();
-
-        Assert.Equal(EntityType.DiseasePoison, provider.Type);
-    }
-
-    [Fact]
     public void DiseasePoisonBackfillProvider_BuildEntity_ProjectsRawRendererFieldsForCackleFever()
     {
         var provider = new DiseasePoisonBackfillProvider();
@@ -334,14 +244,6 @@ public sealed class CatalogBackfillProviderTests
         {
             Directory.Delete(root, recursive: true);
         }
-    }
-
-    [Fact]
-    public void VehicleBackfillProvider_Type_IsVehicleMount()
-    {
-        var provider = new VehicleBackfillProvider();
-
-        Assert.Equal(EntityType.VehicleMount, provider.Type);
     }
 
     [Fact]

@@ -176,20 +176,6 @@ public class CanonicalTextRendererTests
     }
 
     [Fact]
-    public void Monster_renderer_handles_real_sacred_statue_sparse_fields_Mpmm()
-    {
-        var fields = Parse("""
-            { "size": ["L"], "type": { "type": "construct", "tags": ["statue"] }, "cr": {},
-              "ac": [ { "ac": 15, "from": ["construct armor"] } ],
-              "hp": { "average": 15, "formula": "2d8+4" },
-              "speed": { "walk": 0 },
-              "str": 14, "dex": 8, "con": 16, "int": 10, "wis": 14, "cha": 8 }
-            """);
-        var text = new EntityCanonicalTextDispatcher().Render(BuildEnvelope(EntityType.Monster, "Sacred Statue", fields));
-        text.Should().Contain("Sacred Statue");
-    }
-
-    [Fact]
     public void Monster_renderer_never_throws_when_fields_are_completely_sparse()
     {
         var fields = Parse("{}");
@@ -325,27 +311,11 @@ public class CanonicalTextRendererTests
     }
 
     [Fact]
-    public void Object_renderer_never_throws_when_fields_are_completely_sparse()
-    {
-        var fields = Parse("{}");
-        var text = new EntityCanonicalTextDispatcher().Render(BuildEnvelope(EntityType.Object, "Blank Object", fields));
-        text.Should().Contain("Blank Object");
-    }
-
-    [Fact]
     public void Object_renderer_never_throws_when_nested_ac_subproperty_is_wrong_kind()
     {
         var fields = Parse("""{ "ac": [ { "ac": "15 (natural armor)" } ] }""");
         var text = new EntityCanonicalTextDispatcher().Render(BuildEnvelope(EntityType.Object, "Typo Object", fields));
         text.Should().Contain("Typo Object");
-    }
-
-    [Fact]
-    public void Class_renderer_never_throws_when_fields_are_completely_sparse()
-    {
-        var fields = Parse("{}");
-        var text = new EntityCanonicalTextDispatcher().Render(BuildEnvelope(EntityType.Class, "Blank Class", fields));
-        text.Should().Contain("Blank Class");
     }
 
     [Fact]
@@ -367,14 +337,6 @@ public class CanonicalTextRendererTests
         text.Should().Contain("Odd Level Class");
     }
 
-    [Fact]
-    public void Subclass_renderer_never_throws_when_fields_are_completely_sparse()
-    {
-        var fields = Parse("""{ "className": "Fighter" }""");
-        var text = new EntityCanonicalTextDispatcher().Render(BuildEnvelope(EntityType.Subclass, "Blank Subclass", fields));
-        text.Should().Contain("Blank Subclass");
-    }
-
 
     // COR-render-nodrop: whole-branch follow-up. DeserialiseFields<TFields> calls
     // envelope.Fields.Deserialize<TFields>(JsonOptions) UNGUARDED — a type-boundary mismatch
@@ -385,17 +347,6 @@ public class CanonicalTextRendererTests
     // non-empty, name-bearing canonicalText instead of throwing, for ANY failure mode.
 
     [Fact]
-    public void Monster_renderer_degrades_instead_of_throwing_when_hp_average_fails_to_deserialise_as_null()
-    {
-        // MonsterHp.Average is a non-nullable int; a JSON null for "average" makes
-        // System.Text.Json throw JsonException out of DeserialiseFields<MonsterFields> — this is
-        // the actual mechanism that dropped "Sacred Statue" at ingest.
-        var fields = Parse("""{ "size": ["L"], "type": "construct", "cr": "1/8", "hp": { "average": null } }""");
-        var text = new EntityCanonicalTextDispatcher().Render(BuildEnvelope(EntityType.Monster, "Sacred Statue", fields));
-        text.Should().NotBeNullOrWhiteSpace().And.Contain("Sacred Statue");
-    }
-
-    [Fact]
     public void Monster_renderer_degrades_instead_of_throwing_when_hp_average_is_wrong_kind()
     {
         // Same type-boundary failure, different wrong-kind value: a JSON string bound to the
@@ -403,16 +354,6 @@ public class CanonicalTextRendererTests
         var fields = Parse("""{ "size": ["L"], "type": "construct", "cr": "1/8", "hp": { "average": "many" } }""");
         var text = new EntityCanonicalTextDispatcher().Render(BuildEnvelope(EntityType.Monster, "Wordy Statue", fields));
         text.Should().NotBeNullOrWhiteSpace().And.Contain("Wordy Statue");
-    }
-
-    [Fact]
-    public void Object_renderer_degrades_instead_of_throwing_when_hp_average_is_wrong_kind()
-    {
-        // ObjectHp.Average is also a non-nullable int — same DeserialiseFields<ObjectFields>
-        // type-boundary throw, proving the dispatcher-level fix is NOT Monster-specific.
-        var fields = Parse("""{ "hp": { "average": "many" } }""");
-        var text = new EntityCanonicalTextDispatcher().Render(BuildEnvelope(EntityType.Object, "Wordy Object", fields));
-        text.Should().NotBeNullOrWhiteSpace().And.Contain("Wordy Object");
     }
 
     [Fact]

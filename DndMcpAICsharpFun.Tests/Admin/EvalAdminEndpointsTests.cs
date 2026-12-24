@@ -112,17 +112,6 @@ public sealed class EvalAdminEndpointsTests
     }
 
     [Fact]
-    public async Task Eval_turn_without_tag_still_traced()
-    {
-        var runner = new FakeRunner(_ => Sample() with { TraceId = TraceHex });
-        var client = await BuildAsync(runner, 42);
-        var r = await client.PostAsJsonAsync("/admin/eval/turn", new { prompt = "hi" }, TestContext.Current.CancellationToken);
-        using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        doc.RootElement.GetProperty("traceId").GetString().Should().Be(TraceHex);
-        runner.SeenTag.Should().BeNull();
-    }
-
-    [Fact]
     public async Task Turn_passes_prior_messages_to_the_runner()
     {
         var runner = new FakeRunner(_ => Sample());

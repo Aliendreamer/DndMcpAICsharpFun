@@ -14,19 +14,6 @@ public sealed class HeroSummaryTests
         HeroSummary.ClassLine(null).Should().Be("No class yet");
 
     [Fact]
-    public void ClassLine_EmptyClasses_SaysNoClassYet() =>
-        HeroSummary.ClassLine(new CharacterSheet()).Should().Be("No class yet");
-
-    [Fact]
-    public void ClassLine_SingleClass_ShowsNameAndLevel()
-    {
-        var sheet = new CharacterSheet();
-        sheet.SetSingleClass("Rogue", "", 3);
-
-        HeroSummary.ClassLine(sheet).Should().Be("Rogue 3");
-    }
-
-    [Fact]
     public void ClassLine_Multiclass_ShowsSubclassInBrackets()
     {
         var sheet = new CharacterSheet

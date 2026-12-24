@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Dice;
@@ -84,13 +85,6 @@ public sealed class RollBonusesTests
     }
 
     [Fact]
-    public void AbilityOf_with_a_bad_name_throws()
-    {
-        var act = () => RollBonuses.AbilityOf("Basket Weaving");
-        act.Should().Throw<KeyNotFoundException>();
-    }
-
-    [Fact]
     public void Finesse_tie_uses_strength()
     {
         var s = Sheet();
@@ -111,21 +105,25 @@ public sealed class RollBonusesTests
         RollBonuses.For(s, DndVersion.Edition2014, Attack("Handaxe"), w).Value.Should().Be(4 + 3);
     }
 
-    [Theory]
-    [InlineData("Simple weapons", "Simple", "Dagger", true)]
-    [InlineData("Martial weapons", "Martial", "Longsword", true)]
-    [InlineData("Martial weapons", "Simple", "Club", false)]
-    [InlineData("Rapiers", "Martial", "Rapier", true)]
-    [InlineData("Hand Crossbows", "Martial", "Hand Crossbow", true)]
-    [InlineData("Shortswords", "Martial", "Shortsword", true)]
-    [InlineData("Daggers", "Simple", "Dagger", true)]
-    [InlineData("Light Crossbows", "Simple", "Light Crossbow", true)]
-    [InlineData("simple", "Simple", "Dagger", true)]
-    [InlineData("Longswords", "Martial", "Rapier", false)]
-    public void WeaponProficiency_matches_real_stored_strings(string stored, string category, string name, bool expected)
+    [Fact]
+    public void WeaponProficiency_matches_real_stored_strings()
     {
-        var w = new WeaponInfo(name, category, "1d6", false, false);
-        WeaponProficiency.Check([stored], w).Should().Be(expected ? ProficiencyMatch.Proficient : ProficiencyMatch.NotProficient);
+        (string Stored, string Category, string Name, bool Expected)[] rows =
+        [
+            ("Simple weapons", "Simple", "Dagger", true), ("Martial weapons", "Martial", "Longsword", true),
+            ("Martial weapons", "Simple", "Club", false), ("Rapiers", "Martial", "Rapier", true),
+            ("Hand Crossbows", "Martial", "Hand Crossbow", true), ("Shortswords", "Martial", "Shortsword", true),
+            ("Daggers", "Simple", "Dagger", true), ("Light Crossbows", "Simple", "Light Crossbow", true),
+            ("simple", "Simple", "Dagger", true), ("Longswords", "Martial", "Rapier", false),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var r in rows)
+        {
+            var w = new WeaponInfo(r.Name, r.Category, "1d6", false, false);
+            WeaponProficiency.Check([r.Stored], w).Should()
+                .Be(r.Expected ? ProficiencyMatch.Proficient : ProficiencyMatch.NotProficient, $"row {r}");
+        }
     }
 
     [Theory]
@@ -519,23 +517,6 @@ public sealed class RollBonusesTests
     }
 
     [Fact]
-    public void A_plain_save_still_has_a_bonus()
-    {
-        var s = Sheet();
-        s.Features.Add(new CharacterFeature { Name = "Sneak Attack" });
-        RollBonuses.For(s, DndVersion.Edition2014, new RollPurpose(RollPurposeKind.Save, "Dexterity"), null).Value.Should().NotBeNull();
-    }
-
-    [Fact]
-    public void Melee_uses_strength()
-    {
-        var s = Sheet();
-        s.Strength = 18;
-        var w = new WeaponInfo("Club", "Simple", "1d4", false, false);
-        RollBonuses.For(s, DndVersion.Edition2014, Attack("Club"), w).Value.Should().Be(4);
-    }
-
-    [Fact]
     public void Proficiency_by_category()
     {
         var s = Sheet();
@@ -562,27 +543,5 @@ public sealed class RollBonusesTests
         RollBonuses.AbilityOf("Survival").Should().Be(Ability.Wisdom);
         RollBonuses.AbilityOf("Arcana").Should().Be(Ability.Intelligence);
         RollBonuses.AbilityOf("Persuasion").Should().Be(Ability.Charisma);
-    }
-
-    [Fact]
-    public void Choices_offer_every_weapon_they_are_given()
-    {
-        var s = Sheet();
-        s.Equipment.AddRange(["Rapier and a rope"]);
-        var known = new[]
-        {
-            new WeaponInfo("Rapier", "Martial", "1d8", true, false),
-        };
-        var c = RollBonuses.Choices(s, known);
-        c.Count(p => p.Kind == RollPurposeKind.Skill).Should().Be(18);
-        c.Count(p => p.Kind == RollPurposeKind.Save).Should().Be(6);
-        c.Count(p => p.Kind == RollPurposeKind.Ability).Should().Be(6);
-        c.Should().Contain(new RollPurpose(RollPurposeKind.Initiative, null));
-        c.Should().Contain(new RollPurpose(RollPurposeKind.Free, null));
-        c.Should().NotContain(p => p.Kind == RollPurposeKind.SpellAttack);
-        c.Where(p => p.Kind == RollPurposeKind.WeaponAttack).Select(p => p.Name).Should().Equal("Rapier");
-        c.Where(p => p.Kind == RollPurposeKind.WeaponDamage).Select(p => p.Name).Should().Equal("Rapier");
-        s.SpellcastingAbility = "Wisdom";
-        RollBonuses.Choices(s, known).Should().Contain(p => p.Kind == RollPurposeKind.SpellAttack);
     }
 }

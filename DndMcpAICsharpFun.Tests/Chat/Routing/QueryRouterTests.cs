@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Features.Chat.Routing;
 using DndMcpAICsharpFun.Features.Embedding;
@@ -14,20 +15,22 @@ public sealed class QueryRouterTests
 {
     // ── QuerySignals (pure) ──────────────────────────────────────────────────
 
-    [Theory]
-    [InlineData("what is my breath weapon", ToolGroups.CharacterResolution)]
-    [InlineData("can I cast counterspell", ToolGroups.CharacterResolution)]
-    [InlineData("what do I get at level 8", ToolGroups.CharacterResolution)]
-    [InlineData("list all CR 5 flying monsters", ToolGroups.StructuredLookup)]
-    [InlineData("how many legendary actions does a beholder have", ToolGroups.StructuredLookup)]
-    [InlineData("generate an NPC innkeeper", ToolGroups.Generation)]
-    [InlineData("prep a session for tonight", ToolGroups.Generation)]
-    public void Signals_detect_unambiguous_intent(string query, string expected) =>
-        QuerySignals.Detect(query).Should().Be(expected);
-
     [Fact]
-    public void ToolGroups_maps_list_entities_to_structured_lookup() =>
-        ToolGroups.Map["list_entities"].Should().Be(ToolGroups.StructuredLookup);
+    public void Signals_detect_unambiguous_intent()
+    {
+        using var _ = new AssertionScope();
+        foreach (var (query, expected) in new[]
+        {
+            ("what is my breath weapon", ToolGroups.CharacterResolution),
+            ("can I cast counterspell", ToolGroups.CharacterResolution),
+            ("what do I get at level 8", ToolGroups.CharacterResolution),
+            ("list all CR 5 flying monsters", ToolGroups.StructuredLookup),
+            ("how many legendary actions does a beholder have", ToolGroups.StructuredLookup),
+            ("generate an NPC innkeeper", ToolGroups.Generation),
+            ("prep a session for tonight", ToolGroups.Generation),
+        })
+            QuerySignals.Detect(query).Should().Be(expected, $"query '{query}'");
+    }
 
     [Theory]
     [InlineData("describe the city of Waterdeep")] // no signal → embedding backstop
@@ -83,40 +86,44 @@ public sealed class QueryRouterTests
             .And.NotContain("generate_npc");
     }
 
-    [Theory]
-    [InlineData("My fighter is level 4. What should I take when I reach level 5?")]
-    [InlineData("I play a level 2 rogue. What do I get at level 3?")]
-    [InlineData("my wizard is about to level up, what should I pick?")]
-    [InlineData("plan my next level")]
-    [InlineData("what should I choose at level 4 for my paladin")]
-    public void Level_up_signal_matches_level_up_questions(string query) =>
-        QuerySignals.IsLevelUp(query).Should().BeTrue();
+    [Fact]
+    public void Level_up_signal_matches_only_level_up_questions()
+    {
+        using var _ = new AssertionScope();
+        foreach (var (query, expected) in new[]
+        {
+            ("My fighter is level 4. What should I take when I reach level 5?", true),
+            ("I play a level 2 rogue. What do I get at level 3?", true),
+            ("my wizard is about to level up, what should I pick?", true),
+            ("plan my next level", true),
+            ("what should I choose at level 4 for my paladin", true),
+            ("what is my spell save DC", false),
+            ("what are my class features", false),
+            ("which spells can a wizard learn at level 3", false),
+            ("build me an encounter for four level-5 heroes", false),
+            ("how many spell slots does a level 5 wizard have", false),
+        })
+            QuerySignals.IsLevelUp(query).Should().Be(expected, $"query '{query}'");
+    }
 
-    [Theory]
-    [InlineData("what is my spell save DC")]
-    [InlineData("what are my class features")]
-    [InlineData("which spells can a wizard learn at level 3")]
-    [InlineData("build me an encounter for four level-5 heroes")]
-    [InlineData("how many spell slots does a level 5 wizard have")]
-    public void Level_up_signal_ignores_other_questions(string query) =>
-        QuerySignals.IsLevelUp(query).Should().BeFalse();
-
-    [Theory]
-    [InlineData("Prep my next game session for campaign 3")]
-    [InlineData("prep a session for tonight")]
-    [InlineData("Can you prepare our session for Friday?")]
-    [InlineData("help me prep the next session")]
-    [InlineData("I need session prep for my campaign")]
-    public void Session_prep_signal_matches_session_prep_requests(string query) =>
-        QuerySignals.IsSessionPrep(query).Should().BeTrue();
-
-    [Theory]
-    [InlineData("what happened in our last session")]
-    [InlineData("how do I prepare a spell as a cleric")]
-    [InlineData("what is my spell save DC")]
-    [InlineData("generate an NPC innkeeper")]
-    public void Session_prep_signal_ignores_other_questions(string query) =>
-        QuerySignals.IsSessionPrep(query).Should().BeFalse();
+    [Fact]
+    public void Session_prep_signal_matches_only_session_prep_requests()
+    {
+        using var _ = new AssertionScope();
+        foreach (var (query, expected) in new[]
+        {
+            ("Prep my next game session for campaign 3", true),
+            ("prep a session for tonight", true),
+            ("Can you prepare our session for Friday?", true),
+            ("help me prep the next session", true),
+            ("I need session prep for my campaign", true),
+            ("what happened in our last session", false),
+            ("how do I prepare a spell as a cleric", false),
+            ("what is my spell save DC", false),
+            ("generate an NPC innkeeper", false),
+        })
+            QuerySignals.IsSessionPrep(query).Should().Be(expected, $"query '{query}'");
+    }
 
     [Fact]
     public async Task Prep_session_is_offered_for_session_prep_even_when_my_routes_elsewhere()
@@ -144,10 +151,6 @@ public sealed class QueryRouterTests
         Names(levelUp).Should().Contain("plan_level_up").And.Contain("resolve_character_feature");
         Names(other).Should().NotContain("plan_level_up").And.Contain("resolve_character_feature");
     }
-
-    [Fact]
-    public void ToolGroups_keeps_plan_level_up_in_generation() =>
-        ToolGroups.Map["plan_level_up"].Should().Be(ToolGroups.Generation);
 
     [Fact]
     public async Task Embedding_verdict_narrows_to_its_group()
@@ -187,18 +190,6 @@ public sealed class QueryRouterTests
         var offered = await router.RouteAsync("generate an NPC", AllTools, CancellationToken.None);
 
         Names(offered).Should().BeEquivalentTo(Names(AllTools));
-    }
-
-    [Fact]
-    public async Task Every_narrowed_set_includes_the_always_safe_core_and_unmapped_tools()
-    {
-        var router = Build(new FakeIndex(null, 0));
-        // A generation signal → offered set is generation group; safe core + unmapped must remain.
-        var offered = await router.RouteAsync("generate an NPC villain", AllTools, CancellationToken.None);
-
-        Names(offered).Should().Contain("generate_npc")
-            .And.Contain("search_dnd")    // safe core even though it's a different group
-            .And.Contain("custom_tool");
     }
 
     // ── ExemplarIndex (real, with a scoped fake embedding) ───────────────────

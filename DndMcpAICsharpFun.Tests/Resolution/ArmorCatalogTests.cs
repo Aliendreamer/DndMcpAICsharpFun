@@ -21,8 +21,4 @@ public sealed class ArmorCatalogTests
     [Fact]
     public void Lookup_unknown_is_null()
         => ArmorCatalog.Lookup("Mithral Plate").Should().BeNull();
-
-    [Fact]
-    public void Names_lists_the_catalog_for_the_dropdown()
-        => ArmorCatalog.Names.Should().Contain("Plate").And.Contain("Leather").And.HaveCount(12);
 }

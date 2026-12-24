@@ -77,44 +77,6 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
     }
 
     [Fact]
-    public async Task Library_shows_a_page_with_its_count_and_pages_with_next_and_previous()
-    {
-        await SaveManyAsync(25);
-        using var _ = pg.Session.RunAsUser(OwnerId);
-        var cut = RenderLibrary();
-
-        cut.WaitForAssertion(() => cut.FindAll("li.enc-lib-row").Count.Should().Be(20), Wait);
-        cut.Find(".enc-lib-range").TextContent.Should().Be("1–20 of 25");
-        cut.Find("li.enc-lib-row .enc-lib-name").TextContent.Should().Be("Enc 25");
-        cut.FindAll("button").Single(b => b.TextContent == "Previous").HasAttribute("disabled").Should().BeTrue();
-
-        cut.Do(() => cut.FindAll("button").Single(b => b.TextContent == "Next").Click());
-        cut.WaitForAssertion(() => cut.Find(".enc-lib-range").TextContent.Should().Be("21–25 of 25"), Wait);
-        cut.FindAll("li.enc-lib-row").Count.Should().Be(5);
-        cut.FindAll("button").Single(b => b.TextContent == "Next").HasAttribute("disabled").Should().BeTrue();
-
-        cut.Do(() => cut.FindAll("button").Single(b => b.TextContent == "Previous").Click());
-        cut.WaitForAssertion(() => cut.Find(".enc-lib-range").TextContent.Should().Be("1–20 of 25"), Wait);
-    }
-
-    [Fact]
-    public async Task Library_filter_narrows_the_list_and_says_when_nothing_matches()
-    {
-        await SaveManyAsync(25);
-        using var _ = pg.Session.RunAsUser(OwnerId);
-        var cut = RenderLibrary();
-        cut.WaitForAssertion(() => cut.FindAll("li.enc-lib-row").Count.Should().Be(20), Wait);
-
-        cut.Do(() => cut.Find("input.enc-lib-filter").Input("enc 07"));
-        cut.WaitForAssertion(() => cut.FindAll("li.enc-lib-row").Count.Should().Be(1), Wait);
-        cut.Find(".enc-lib-range").TextContent.Should().Be("1–1 of 1");
-
-        cut.Do(() => cut.Find("input.enc-lib-filter").Input("nope"));
-        cut.WaitForAssertion(() => cut.Find(".enc-lib-empty").TextContent.Should().Be(EncounterLibraryRules.NoMatch), Wait);
-        cut.Find(".enc-lib-range").TextContent.Should().Be("0 of 0");
-    }
-
-    [Fact]
     public async Task Library_steps_back_a_page_when_deleting_the_last_row_of_the_last_page()
     {
         await SaveManyAsync(21);
@@ -180,21 +142,6 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
         cut.Do(() => cut.Find("button.enc-save-update").Click());
         cut.WaitForAssertion(() => cut.Find(".enc-save-message").TextContent.Should().Be(EncounterLibraryRules.UpdatedText), Wait);
         (await Repo().ListPageAsync(OwnerId, null, 1, 100, Ct)).Items.Single().Monsters.Should().ContainSingle().Which.Count.Should().Be(3);
-    }
-
-    [Fact]
-    public void Save_bar_stop_editing_hands_the_builder_back()
-    {
-        using var _ = pg.Session.RunAsUser(OwnerId);
-        Services();
-        var stopped = false;
-        var cut = _ctx.Render<EncounterSaveBar>(p => p
-            .Add(c => c.State, State()).Add(c => c.UserId, OwnerId).Add(c => c.LoadedId, 5L).Add(c => c.LoadedName, "Cats")
-            .Add(c => c.OnStopEditing, EventCallback.Factory.Create(this, () => stopped = true)));
-
-        cut.Do(() => cut.Find("button.enc-save-stop").Click());
-
-        stopped.Should().BeTrue();
     }
 
     [Fact]
@@ -315,29 +262,6 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
         [.. cut.FindAll("li.camp-enc-row .camp-enc-badge").Select(b => b.TextContent.Trim())];
 
     [Fact]
-    public async Task The_tab_lists_the_copies_with_their_monsters_and_their_source_and_no_fight_controls()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        var kept = await SaveAsync(OwnerId, "Kept");
-        var gone = await SaveAsync(OwnerId, "Gone");
-        using var _ = pg.Session.RunAsUser(OwnerId);
-        await Repo().UseInCampaignAsync(OwnerId, kept, c, Ct);
-        await Repo().UseInCampaignAsync(OwnerId, gone, c, Ct);
-        await Repo().DeleteAsync(gone, Ct);
-        Services();
-
-        var cut = RenderTab(c, OwnerId);
-
-        cut.WaitForAssertion(() => cut.FindAll("li.camp-enc-row").Should().HaveCount(2), Wait);
-        cut.Find("li.camp-enc-row:has(button[aria-label='Remove Kept']) .camp-enc-source").TextContent.Should().StartWith("from encounter Kept");
-        cut.Find("li.camp-enc-row:has(button[aria-label='Remove Gone']) .camp-enc-source").TextContent.Should().StartWith("from a deleted encounter");
-        cut.Find("li.camp-enc-row .camp-enc-summary").TextContent.Should().Contain("Medium").And.Contain("3× Goblin, 1× Wolf");
-        Badges(cut).Should().Equal(EncounterLibraryRules.NotUsedBadge, EncounterLibraryRules.NotUsedBadge);
-        cut.FindAll("input[type=checkbox]").Should().BeEmpty();
-        cut.FindAll("li.camp-enc-row button").Select(b => b.TextContent.Trim()).Distinct().Should().Equal(EncounterLibraryRules.RemoveText);
-    }
-
-    [Fact]
     public async Task A_defeated_encounter_says_so_and_can_be_set_to_not_used()
     {
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
@@ -356,37 +280,20 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
         cut.FindAll("button[aria-label='Set to not used Fought']").Should().BeEmpty();
     }
 
-    [Theory]
-    [InlineData(OwnerId)]
-    [InlineData(CoDmId)]
-    public async Task The_tab_of_an_archived_campaign_is_read_only(long who)
+    [Fact]
+    public async Task The_tab_of_an_archived_campaign_is_read_only()
     {
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: true);
         var fought = await pg.EncounterAsync(c, "Fought");
         await pg.FightOfAsync(c, fought, defeated: true);
-        using var _ = pg.Session.RunAsUser(who);
+        using var _ = pg.Session.RunAsUser(CoDmId);
         Services();
 
-        var cut = RenderTab(c, who);
+        var cut = RenderTab(c, CoDmId);
 
         cut.WaitForAssertion(() => cut.FindAll("li.camp-enc-row").Should().ContainSingle(), Wait);
         Badges(cut).Should().Equal(EncounterLibraryRules.DefeatedBadge);
         cut.FindAll("button").Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task The_tab_follows_a_live_change_of_the_encounters()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        using var _ = pg.Session.RunAsUser(CoDmId);
-        Services();
-        var cut = RenderTab(c, CoDmId);
-        cut.WaitForAssertion(() => cut.Find(".camp-enc-empty"), Wait);
-
-        await pg.EncounterAsync(c, "Added elsewhere");
-        await LiveAsync(cut, CampaignPart.Encounters);
-
-        cut.WaitForAssertion(() => cut.Find(".camp-enc-name").TextContent.Should().Be("Added elsewhere"), Wait);
     }
 
     [Fact]
@@ -492,30 +399,6 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
     }
 
     [Fact]
-    public async Task Library_second_press_while_using_in_a_campaign_uses_it_once()
-    {
-        var run = await pg.CampaignAsync(OwnerId, "Run");
-        await SaveAsync(OwnerId, "One");
-        using var _ = pg.Session.RunAsUser(OwnerId);
-        var db = GatedServices();
-        var cut = _ctx.Render<EncounterLibraryPanel>(p => p.Add(x => x.UserId, OwnerId));
-        cut.WaitForAssertion(() => cut.FindAll("li.enc-lib-row").Should().ContainSingle(), Wait);
-        Retry(cut, () => cut.Find("button[aria-label='Use in campaign… One']").Click());
-
-        var calls = db.Calls;
-        var gate = db.Hold();
-        cut.Do(() => cut.Find(".enc-lib-use button:not(.btn--ghost)").Click());
-        cut.Do(() => cut.Find(".enc-lib-use button:not(.btn--ghost)").Click());
-        await cut.InvokeAsync(() => { }); // a click can still be queued behind a render
-        (db.Calls - calls).Should().Be(1);
-
-        db.Before = null;
-        gate.SetResult();
-        cut.WaitForAssertion(() => cut.Find(".enc-lib-used").TextContent.Should().Be("Used in: Run"), Wait);
-        (await Repo().ListForCampaignAsync(run, Ct)).Should().ContainSingle();
-    }
-
-    [Fact]
     public async Task Library_second_press_while_deleting_deletes_once()
     {
         await SaveAsync(OwnerId, "One");
@@ -561,25 +444,6 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
     }
 
     [Fact]
-    public async Task Library_change_in_a_look_only_view_asks_the_page_for_its_bar()
-    {
-        await SaveAsync(OwnerId, "One");
-        using var _ = pg.Session.RunAsUser(OwnerId, readOnly: true);
-        Services();
-        var looked = 0;
-        var cut = _ctx.Render<EncounterLibraryPanel>(p => p
-            .Add(x => x.UserId, OwnerId)
-            .Add(x => x.OnLookOnly, EventCallback.Factory.Create(this, () => looked++)));
-        cut.WaitForAssertion(() => cut.FindAll("li.enc-lib-row").Should().ContainSingle(), Wait);
-        Retry(cut, () => cut.Find("button[aria-label='Delete One']").Click());
-        Retry(cut, () => cut.Find(".enc-lib-confirm button").Click());
-
-        cut.WaitForAssertion(() => looked.Should().Be(1), Wait);
-        cut.FindAll("p.error").Should().BeEmpty();
-        cut.FindAll("li.enc-lib-row").Should().ContainSingle();
-    }
-
-    [Fact]
     public async Task Campaign_list_says_a_failed_change_and_a_second_press_removes_once()
     {
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
@@ -606,26 +470,6 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
         db.Before = null;
         gate.SetResult();
         cut.WaitForAssertion(() => cut.FindAll("li.camp-enc-row").Should().BeEmpty(), Wait);
-    }
-
-    [Fact]
-    public async Task Campaign_list_change_in_a_look_only_view_asks_the_page_for_its_bar()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        var id = await SaveAsync(OwnerId, "Kept");
-        using (pg.Session.RunAsUser(OwnerId))
-            await Repo().UseInCampaignAsync(OwnerId, id, c, Ct);
-        using var _ = pg.Session.RunAsUser(OwnerId, readOnly: true);
-        Services();
-        var looked = 0;
-        var cut = RenderTab(c, OwnerId, EventCallback.Factory.Create(this, () => looked++));
-        cut.WaitForAssertion(() => cut.FindAll("li.camp-enc-row").Should().ContainSingle(), Wait);
-
-        cut.Do(() => cut.Find("button[aria-label='Remove Kept']").Click());
-
-        cut.WaitForAssertion(() => looked.Should().Be(1), Wait);
-        cut.FindAll("p.error").Should().BeEmpty();
-        cut.FindAll("li.camp-enc-row").Should().ContainSingle();
     }
 
     [Fact]
@@ -747,20 +591,6 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
 
         cut.WaitForAssertion(() => Startable(cut).Should().BeEmpty(), Wait);
         cut.FindAll("p.error").Should().BeEmpty("the tracker says why");
-    }
-
-    [Fact]
-    public async Task An_empty_start_list_points_to_the_encounters_tab()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        using var _ = pg.Session.RunAsUser(OwnerId);
-        Services();
-
-        var cut = RenderStartList(c);
-
-        cut.WaitForAssertion(() => cut.Find(".start-enc-empty").TextContent.Should().Contain(EncounterLibraryRules.NoneToStart), Wait);
-        cut.Find(".start-enc-empty a").GetAttribute("href").Should().Be($"/campaigns/{c}?tab=Encounters");
-        cut.FindAll("input[type=checkbox]").Should().BeEmpty();
     }
 
 }

@@ -40,14 +40,6 @@ public sealed class ValueBreakdownTests
     }
 
     [Fact]
-    public void SaveDc_without_a_casting_ability_is_the_generic_line()
-    {
-        var s = Wizard();
-        s.SpellcastingAbility = "";
-        ValueBreakdown.SaveDc(s).Should().Be(ValueBreakdown.Generic);
-    }
-
-    [Fact]
     public void MaxHp_splits_the_constitution_part()
     {
         ValueBreakdown.MaxHp(Wizard()).Should().Be("Max HP 112 = hit dice and features 60, + Constitution +4 x 13 levels");
@@ -104,22 +96,5 @@ public sealed class ValueBreakdownTests
         ValueBreakdown.ArmorOptions(["Plate Armor", "Shield", "Rope"], "Leather").Should().Equal("Leather", "Plate");
         ValueBreakdown.HasShield(["Plate Armor"]).Should().BeFalse();
         ValueBreakdown.HasShield(["Shield"]).Should().BeTrue();
-    }
-
-    [Fact]
-    public void Speed_and_initiative_texts()
-    {
-        var s = new CharacterSheet { Dexterity = 14, Origin = new HeroOrigin { Species = "Elf", Speed = 35 } };
-        ValueBreakdown.SpeedFor(s).Should().Be(35);
-        ValueBreakdown.SpeedText(s).Should().Be("Speed 35 ft = the walking speed of Elf");
-        ValueBreakdown.InitiativeText(s).Should().Be("Initiative +2 = Dexterity +2");
-    }
-
-    [Fact]
-    public void AbilityScore_without_base_scores_is_generic()
-    {
-        var s = Wizard();
-        s.BaseScores = null;
-        ValueBreakdown.AbilityScore(s, "STR").Should().Be(ValueBreakdown.Generic);
     }
 }

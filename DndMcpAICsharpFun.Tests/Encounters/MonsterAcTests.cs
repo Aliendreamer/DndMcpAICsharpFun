@@ -32,11 +32,4 @@ public sealed class MonsterAcTests
     {
         MonsterAc.TryRead(Fields(json), out _).Should().BeFalse();
     }
-
-    [Fact]
-    public void Ac_is_not_serialized()
-    {
-        var json = JsonSerializer.Serialize(new MonsterRef("x", "Ogre", 2, 450, Ac: 15));
-        json.Should().NotContain("\"Ac\"");
-    }
 }

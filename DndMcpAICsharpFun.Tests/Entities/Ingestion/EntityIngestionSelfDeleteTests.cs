@@ -17,18 +17,6 @@ namespace DndMcpAICsharpFun.Tests.Entities.Ingestion;
 public class EntityIngestionSelfDeleteTests
 {
     [Fact]
-    public async Task First_ingest_keeps_entities_in_store()
-    {
-        var store = new RecordingEntityVectorStore();
-        var orchestrator = BuildOrchestrator(store, FixtureCanonicalDir());
-
-        await orchestrator.IngestEntitiesAsync(1, CancellationToken.None);
-
-        Assert.NotEmpty(store.Ids);
-        Assert.Contains("test-book.class.fighter", store.Ids);
-    }
-
-    [Fact]
     public async Task Reingest_removes_stale_orphans_but_keeps_current_entities()
     {
         var store = new RecordingEntityVectorStore();

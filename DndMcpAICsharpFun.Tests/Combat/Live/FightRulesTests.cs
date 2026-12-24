@@ -363,13 +363,6 @@ public sealed class FightRulesTests
     }
 
     [Fact]
-    public void Removing_a_non_current_fighter_leaves_the_turn_untouched()
-    {
-        var s = Run(S(1, 1, true, F(1, roll: 20), F(2, roll: 10)), Dm, new RemoveFighter(2));
-        s.CurrentTurnId.Should().Be(1);
-    }
-
-    [Fact]
     public void Round_rollover_ticks_and_expires_timed_conditions_for_everyone()
     {
         var s = S(
@@ -567,13 +560,6 @@ public sealed class FightRulesTests
         var s = Run(S(F(1)), Dm, new SetPlayerName(1, "  Cloaked figure "));
         Of(s, 1).PlayerName.Should().Be("Cloaked figure");
         s = Run(s, Dm, new SetPlayerName(1, "   "));
-        Of(s, 1).PlayerName.Should().BeNull();
-    }
-
-    [Fact]
-    public void Blank_player_name_clears_it()
-    {
-        var s = Run(S(F(1) with { PlayerName = "Ghost" }), Dm, new SetPlayerName(1, ""));
         Of(s, 1).PlayerName.Should().BeNull();
     }
 

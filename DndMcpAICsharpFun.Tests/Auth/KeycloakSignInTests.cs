@@ -1,6 +1,7 @@
 using System.Security.Claims;
 
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Extensions;
@@ -141,20 +142,18 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
         (await db.Users.SingleAsync(u => u.Id == serviceId, ct)).KeycloakSubject.Should().BeNull();
     }
 
-    [Theory]
-    [InlineData(null, "/")]
-    [InlineData("", "/")]
-    [InlineData("/campaigns", "/campaigns")]
-    [InlineData("/campaigns/3", "/campaigns/3")]
-    [InlineData("/heroes?x=1", "/heroes?x=1")]
-    [InlineData("//evil.com", "/")]
-    [InlineData("/\\evil.com", "/")]
-    [InlineData("https://evil.com", "/")]
-    [InlineData("campaigns", "/")]
-    [InlineData("/\t/evil.com", "/")]
-    [InlineData("/\r\n/evil.com", "/")]
-    public void SafeReturnUrl_AcceptsOnlyLocalPaths(string? input, string expected) =>
-        AppExtensions.SafeReturnUrl(input).Should().Be(expected);
+    [Fact]
+    public void SafeReturnUrl_AcceptsOnlyLocalPaths()
+    {
+        using var _ = new AssertionScope();
+        foreach (var (input, expected) in new (string?, string)[]
+        {
+            (null, "/"), ("", "/"), ("/campaigns", "/campaigns"), ("/campaigns/3", "/campaigns/3"),
+            ("/heroes?x=1", "/heroes?x=1"), ("//evil.com", "/"), ("/\\evil.com", "/"), ("https://evil.com", "/"),
+            ("campaigns", "/"), ("/\t/evil.com", "/"), ("/\r\n/evil.com", "/"),
+        })
+            AppExtensions.SafeReturnUrl(input).Should().Be(expected, $"input '{input}'");
+    }
 
     private ServiceProvider AuthContainer(string? secret, string? backchannelUrl = null)
     {

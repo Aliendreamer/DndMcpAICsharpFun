@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 
 using DndMcpAICsharpFun.Infrastructure.Persistence;
+using DndMcpAICsharpFun.Tests.Infrastructure;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -15,19 +16,27 @@ using Xunit;
 namespace DndMcpAICsharpFun.Tests.Persistence;
 
 /// <summary>
-/// The one PostgreSQL container of a test run, started when the first test needs it. The migrations run once, on a template;
-/// each <see cref="PostgresFixture"/> borrows a copy of it, so test classes run side by side without seeing each other's rows.
+/// The one PostgreSQL server of the tests, started when the first test needs it and kept running for the next run
+/// (<see cref="KeptContainers"/>). The migrations run once, on a template that is made again when a migration changes; each
+/// <see cref="PostgresFixture"/> borrows a copy of it, so test classes run side by side without seeing each other's rows.
 /// Logins belong to the whole server: a test that changes what <c>dnd_app</c> may do goes in the collection "postgres-roles".
 /// </summary>
 public sealed class PostgresServer : IAsyncDisposable
 {
-    private const string Template = "dnd_template";
+    private const string Image = "postgres:18-alpine", TemplatePrefix = "dnd_template_";
+
+    private static readonly string Template = TemplatePrefix + KeptContainers.Fingerprint(
+        "", Directory.GetFiles(Path.Combine(Path.GetDirectoryName(TestPaths.RepoFile("DndMcpAICsharpFun.csproj"))!, "Migrations"), "*.cs"));
 
     private readonly Lazy<PostgreSqlContainer> _container = new(() =>
         // Every borrowed database has its own connection pools; the default of 100 connections is too few for them all.
-        new PostgreSqlBuilder("postgres:18-alpine").WithCommand("-c", "max_connections=500").Build());
+        new PostgreSqlBuilder(Image).WithCommand("-c", "max_connections=500")
+            .WithLabel(KeptContainers.Label, "postgres")
+            .WithReuse(_ => KeptContainers.Fingerprint(Image + " 500", []))
+            .Build());
     private readonly Lazy<Task> _started;
     private readonly ConcurrentBag<string> _free = [];
+    private readonly string _run = Guid.NewGuid().ToString("N")[..8];
     private int _made;
 
     public PostgresServer() => _started = new(StartAsync);
@@ -40,7 +49,7 @@ public sealed class PostgresServer : IAsyncDisposable
         await _started.Value;
         if (_free.TryTake(out var returned)) return returned;
 
-        var database = $"test_{Interlocked.Increment(ref _made)}";
+        var database = $"test_{_run}_{Interlocked.Increment(ref _made)}";
         // Rights on the database itself are not copied from a template, so what the migrations took away is repeated.
         await ExecuteAsync(
             $"CREATE DATABASE {database} TEMPLATE {Template}",
@@ -58,16 +67,52 @@ public sealed class PostgresServer : IAsyncDisposable
     private async Task StartAsync()
     {
         await Container.StartAsync();
+        await RemoveLeftoversAsync();
         // The roles live outside the migrations (created by a script in production); password = role name.
-        await ExecuteAsync(
-            $"CREATE ROLE {PostgresFixture.AppRole} LOGIN PASSWORD '{PostgresFixture.AppRole}' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE",
-            $"CREATE ROLE {PostgresFixture.BadAppRole} LOGIN PASSWORD '{PostgresFixture.BadAppRole}' NOSUPERUSER BYPASSRLS NOCREATEDB NOCREATEROLE",
-            $"CREATE ROLE {PostgresFixture.SuperAppRole} LOGIN PASSWORD '{PostgresFixture.SuperAppRole}' SUPERUSER",
-            $"CREATE DATABASE {Template}");
-        // Not pooled: a database can only be copied while nobody is connected to it.
-        var connection = new NpgsqlConnectionStringBuilder(OwnerConnectionString(Template)) { Pooling = false }.ConnectionString;
-        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connection).Options);
-        await db.Database.MigrateAsync();
+        await RoleAsync(PostgresFixture.AppRole, "NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE");
+        await RoleAsync(PostgresFixture.BadAppRole, "NOSUPERUSER BYPASSRLS NOCREATEDB NOCREATEROLE");
+        await RoleAsync(PostgresFixture.SuperAppRole, "SUPERUSER");
+        if ((await NamesAsync($"SELECT datname FROM pg_database WHERE datname = '{Template}'")).Count == 0) await MakeTemplateAsync();
+    }
+
+    /// <summary>Under another name until it is complete, so that a run that was stopped half way leaves no half template.</summary>
+    private async Task MakeTemplateAsync()
+    {
+        var unfinished = $"test_{_run}_template";
+        await ExecuteAsync($"CREATE DATABASE {unfinished}");
+        // Not pooled: a database can only be renamed or copied while nobody is connected to it.
+        var connection = new NpgsqlConnectionStringBuilder(OwnerConnectionString(unfinished)) { Pooling = false }.ConnectionString;
+        await using (var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connection).Options))
+            await db.Database.MigrateAsync();
+        await ExecuteAsync($"ALTER DATABASE {unfinished} RENAME TO {Template}");
+    }
+
+    /// <summary>What a stopped run or an older migration left behind. Another run that is going on now is left alone.</summary>
+    private async Task RemoveLeftoversAsync()
+    {
+        const string left = @"(datname LIKE 'test\_%' OR datname LIKE 'rls\_owner\_test\_%')";
+        if ((await NamesAsync($"SELECT datname FROM pg_stat_activity WHERE {left}")).Count > 0) return;
+        foreach (var name in await NamesAsync(
+                     $@"SELECT datname FROM pg_database WHERE {left} OR (datname LIKE 'dnd\_template\_%' AND datname <> '{Template}')"))
+            await ExecuteAsync($"DROP DATABASE IF EXISTS \"{name}\" WITH (FORCE)");
+        foreach (var name in await NamesAsync(
+                     $"SELECT rolname FROM pg_roles WHERE oid >= 16384 AND rolname NOT IN (current_user, '{PostgresFixture.AppRole}', '{PostgresFixture.BadAppRole}', '{PostgresFixture.SuperAppRole}')"))
+            await ExecuteAsync($"DROP ROLE IF EXISTS \"{name}\"");
+    }
+
+    private async Task RoleAsync(string role, string rights) => await ExecuteAsync(
+        $"DO $$ BEGIN CREATE ROLE {role}; EXCEPTION WHEN duplicate_object THEN NULL; END $$",
+        $"ALTER ROLE {role} LOGIN PASSWORD '{role}' {rights}");
+
+    private async Task<List<string>> NamesAsync(string sql)
+    {
+        await using var conn = new NpgsqlConnection(Container.GetConnectionString());
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        await using var reader = await cmd.ExecuteReaderAsync();
+        var names = new List<string>();
+        while (await reader.ReadAsync()) names.Add(reader.GetString(0));
+        return names;
     }
 
     private async Task ExecuteAsync(params string[] statements)
@@ -81,8 +126,10 @@ public sealed class PostgresServer : IAsyncDisposable
         }
     }
 
+    /// <summary>Drops this run's databases; the server keeps running.</summary>
     public async ValueTask DisposeAsync()
     {
-        if (_container.IsValueCreated) await Container.DisposeAsync();
+        if (!_started.IsValueCreated || !_started.Value.IsCompletedSuccessfully) return;
+        await Task.WhenAll(Enumerable.Range(1, _made).Select(i => ExecuteAsync($"DROP DATABASE IF EXISTS test_{_run}_{i} WITH (FORCE)")));
     }
 }

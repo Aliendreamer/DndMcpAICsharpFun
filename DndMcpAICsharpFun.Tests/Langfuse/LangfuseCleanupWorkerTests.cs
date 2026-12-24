@@ -155,17 +155,4 @@ public class LangfuseCleanupWorkerTests
         services.Any(d => d.ServiceType == typeof(IHostedService)).Should().BeFalse();
     }
 
-    [Fact]
-    public void Registered_when_enabled_with_keys_and_url()
-    {
-        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["Langfuse:Enabled"] = "true", ["Langfuse:PublicKey"] = "pk", ["Langfuse:SecretKey"] = "sk", ["Langfuse:ApiUrl"] = "http://x",
-        }).Build();
-        var services = new ServiceCollection();
-        services.AddLogging();
-        services.AddLangfuseApi(config);
-
-        services.Any(d => d.ServiceType == typeof(IHostedService)).Should().BeTrue();
-    }
 }

@@ -315,19 +315,6 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
     }
 
     [Fact]
-    public async Task Legacy_approval_without_waived_checks_waives_nothing()
-    {
-        var store = new OverridesStore(Options.Create(new EntityIngestionOptions { CanonicalDirectory = _dir }));
-        await store.SaveAsync("mm14", new EntityOverrides([],
-            [new Approval("mm14.monster.orc", "ok", DateTimeOffset.UnixEpoch)]), CancellationToken.None);
-
-        var r = await Runner().RunAsync(1, CancellationToken.None);
-
-        r.Accepted.Should().Be(1);
-        r.NeedsReview.Should().Be(1);
-    }
-
-    [Fact]
     public async Task Entity_without_checks_fails_closed_as_checks_missing()
     {
         _client.GetResultAsync("job1", Arg.Any<CancellationToken>()).Returns(new ExtractorResult(

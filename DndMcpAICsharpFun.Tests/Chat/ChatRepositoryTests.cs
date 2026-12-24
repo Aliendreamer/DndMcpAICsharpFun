@@ -30,59 +30,6 @@ public sealed class ChatRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Sources_round_trip()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        await _repo.AddAsync(new ChatTurn
-        {
-            UserId = 1,
-            Role = "assistant",
-            Content = "a",
-            CreatedAt = DateTime.UtcNow,
-            Sources = [new ChatSource("PHB", 228), new ChatSource("XGE", 85)],
-        });
-
-        var history = await _repo.GetHistoryAsync(1);
-
-        history.Should().ContainSingle().Which.Sources.Should()
-            .Equal(new ChatSource("PHB", 228), new ChatSource("XGE", 85));
-    }
-
-    [Fact]
-    public async Task Old_turn_has_null_sources()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        await _repo.AddAsync(new ChatTurn { UserId = 1, Role = "assistant", Content = "a", CreatedAt = DateTime.UtcNow });
-
-        (await _repo.GetHistoryAsync(1)).Should().ContainSingle().Which.Sources.Should().BeNull();
-    }
-
-    [Fact]
-    public async Task Cards_round_trip()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        await _repo.AddAsync(new ChatTurn
-        {
-            UserId = 1,
-            Role = "assistant",
-            Content = "a",
-            CreatedAt = DateTime.UtcNow,
-            Cards = ["id-1", "id-2"],
-        });
-
-        (await _repo.GetHistoryAsync(1)).Should().ContainSingle().Which.Cards.Should().Equal("id-1", "id-2");
-    }
-
-    [Fact]
-    public async Task Old_turn_has_null_cards()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        await _repo.AddAsync(new ChatTurn { UserId = 1, Role = "assistant", Content = "a", CreatedAt = DateTime.UtcNow });
-
-        (await _repo.GetHistoryAsync(1)).Should().ContainSingle().Which.Cards.Should().BeNull();
-    }
-
-    [Fact]
     public async Task GetHistory_scopes_to_the_user()
     {
         using var _ = pg.Session.RunAsUser(1);

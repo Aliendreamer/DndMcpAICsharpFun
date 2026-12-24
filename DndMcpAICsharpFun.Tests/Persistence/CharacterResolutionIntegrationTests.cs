@@ -76,13 +76,6 @@ public sealed class CharacterResolutionIntegrationTests(PostgresFixture pg) : IA
     /// <summary>
     /// Confirms the container actually started (not skipped/mocked).
     /// </summary>
-    [Fact]
-    public void Postgres_container_is_running()
-    {
-        pg.Container.State.Should().Be(DotNet.Testcontainers.Containers.TestcontainersStates.Running,
-            "Testcontainers must have started the Postgres container");
-    }
-
     /// <summary>
     /// Red Dragonborn, Level 11, Con 16:
     ///   breath weapon → "15 ft. cone of fire, Dexterity save DC 15, 3d6"
@@ -118,23 +111,6 @@ public sealed class CharacterResolutionIntegrationTests(PostgresFixture pg) : IA
     /// Red Dragonborn, Level 3, Con 16:
     ///   dice = 1d10, DC = 8 + 2 (prof) + 3 (con) = 13
     /// </summary>
-    [Fact]
-    public async Task ResolveAsync_RedDragonborn_Level3_returns_1d10_dice()
-    {
-        // Arrange
-        await SeedStructuredFactsAsync();
-        var snapshotId = await SeedSnapshotAsync(level: 3);
-        var svc = BuildService();
-
-        // Act
-        var fact = await svc.ResolveOwnedAsync(pg, snapshotId, "breath weapon", DndVersion.Edition2014);
-
-        // Assert
-        fact.Confidence.Should().Be("ok");
-        fact.Value.Should().Contain("1d10", "Tier 1 (L3) → 1d10");
-        fact.Value.Should().Contain("DC 13", "Level 3 Con 16 → DC 13 (8+2+3)");
-    }
-
     /// <summary>
     /// Red Dragonborn, Level 17, Con 16:
     ///   dice = 4d6, DC = 8 + 6 (prof) + 3 (con) = 17

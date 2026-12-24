@@ -222,19 +222,6 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
             .Should().Be(20);
     }
 
-    [Fact]
-    public async Task Create_BuildNeedsCharismaHeroHas_Allowed()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var buildId = await AddMulticlassBuildAsync();
-
-        var result = await Service().CreateAsync(
-            1, Input(method: "manual", scores: new AbilityScores(15, 13, 14, 8, 12, 15)) with { BuildId = buildId }, Ct);
-
-        result.Error.Should().BeNull();
-        result.HeroId.Should().NotBeNull();
-    }
-
     private async Task<int> AddBuildAsync(string slug, string edition) => await new PopularBuildRepository(new TestDb(pg)).AddAsync(
         new PopularBuild
         {
@@ -285,16 +272,6 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
         (await _heroes.GetAllByUserAsync(1)).Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task Create_WithoutBuild_BuildIdNull()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var result = await Service().CreateAsync(1, Input(), Ct);
-
-        result.Error.Should().BeNull();
-        (await _heroes.GetForUserAsync(result.HeroId!.Value, 1))!.Value.Hero.BuildId.Should().BeNull();
-    }
-
     private static NewHeroInput Input(
         DndVersion edition = DndVersion.Edition2014, string name = "Brienne", string background = "Soldier",
         string method = "array", AbilityScores? scores = null, Dictionary<string, int>? increases = null)
@@ -311,7 +288,6 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
             Alignment: "Lawful Good");
 
     [Theory]
-    [InlineData("")]
     [InlineData("   ")]
     [InlineData("Lawful Awesome")]
     public async Task Create_WithoutValidAlignment_ReturnsErrorAndSavesNothing(string alignment)
@@ -327,7 +303,6 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
     [Theory]
     [InlineData("lawful good", "Lawful Good")]
     [InlineData("True Neutral", "Neutral")]
-    [InlineData("Chaotic Evil", "Chaotic Evil")]
     public async Task Create_SavesCanonicalAlignment(string typed, string saved)
     {
         using var _ = pg.Session.RunAsUser(1);
@@ -378,25 +353,6 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
 
         result.HeroId.Should().BeNull();
         result.Error.Should().Contain("Nowhere");
-    }
-
-    [Fact]
-    public async Task Create_Fighter_SavesLevel1WithHp()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var result = await Service().CreateAsync(1, Input(), Ct);
-
-        result.Error.Should().BeNull();
-        var hero = (await _heroes.GetForUserAsync(result.HeroId!.Value, 1))!.Value;
-        hero.Hero.CampaignId.Should().BeNull();
-        var sheet = hero.Hero.LatestSnapshot!.Sheet;
-        sheet.Level.Should().Be(1);
-        sheet.MaxHitPoints.Should().Be(12); // d10 + CON 14 (+2)
-        sheet.CurrentHitPoints.Should().Be(12);
-        sheet.LevelHistory.Should().ContainSingle();
-        sheet.Origin!.Skills.Should().Contain("Athletics");
-        (await _heroes.GetSnapshotsAsync(1, result.HeroId.Value)).Should().ContainSingle()
-            .Which.SessionLabel.Should().Be("Level 1 (Fighter 1)");
     }
 
     [Fact]

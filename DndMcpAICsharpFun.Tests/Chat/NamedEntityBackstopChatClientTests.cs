@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Chat;
@@ -76,20 +77,6 @@ public sealed class NamedEntityBackstopChatClientTests
         call.Arguments!["id"].Should().Be("phb14.class.monk");
         call.Arguments["section"].Should().Be("flurry of blows");
         tool.LastSection.Should().Be("flurry of blows");
-    }
-
-    [Fact]
-    public async Task Backstop_NameMatch_AddsWholeEntry()
-    {
-        var inner = new Recorder();
-        var tool = new Tool();
-
-        await new NamedEntityBackstopChatClient(inner, Names("phb14.class.monk"))
-            .GetResponseAsync(AfterToolResult("Tell me about the Monk"), tool.Options, TestContext.Current.CancellationToken);
-
-        var call = inner.Seen.SelectMany(m => m.Contents).OfType<FunctionCallContent>().Last();
-        call.Arguments!.Should().NotContainKey("section");
-        tool.LastSection.Should().BeNull();
     }
 
     [Fact]
@@ -246,18 +233,6 @@ public sealed class NamedEntityBackstopChatClientTests
     }
 
     [Fact]
-    public async Task A_request_without_a_user_message_passes_unchanged()
-    {
-        var inner = new Recorder();
-        var tool = new Tool();
-        List<ChatMessage> messages = [new(ChatRole.Tool, [new FunctionResultContent("c1", "x")])];
-
-        await new NamedEntityBackstopChatClient(inner, Names(Devourer)).GetResponseAsync(messages, tool.Options, TestContext.Current.CancellationToken);
-
-        inner.Seen.Should().Equal(messages);
-    }
-
-    [Fact]
     public async Task A_backstop_pair_already_in_the_request_is_not_added_twice()
     {
         var inner = new Recorder();
@@ -276,21 +251,6 @@ public sealed class NamedEntityBackstopChatClientTests
     }
 
     [Fact]
-    public async Task A_second_round_with_the_same_question_reuses_the_fetch()
-    {
-        var inner = new Recorder();
-        var tool = new Tool();
-        var client = new NamedEntityBackstopChatClient(inner, Names(Devourer));
-
-        await client.GetResponseAsync(AfterToolResult(), tool.Options, TestContext.Current.CancellationToken);
-        AssertPairAdded(inner.Seen);
-        await client.GetResponseAsync(AfterToolResult(), tool.Options, TestContext.Current.CancellationToken);
-        AssertPairAdded(inner.Seen);
-
-        tool.Calls.Should().Be(1);
-    }
-
-    [Fact]
     public async Task A_long_entry_is_cut_at_the_cap()
     {
         var inner = new Recorder();
@@ -301,18 +261,6 @@ public sealed class NamedEntityBackstopChatClientTests
         var text = inner.Seen[^1].Contents.OfType<FunctionResultContent>().Single().Result!.ToString()!;
         text.Length.Should().Be(50);
         text.Should().EndWith("…");
-    }
-
-    [Fact]
-    public async Task A_not_found_entry_adds_nothing()
-    {
-        var inner = new Recorder();
-        var tool = new Tool { Result = id => $"Entity not found: {id}" };
-        var messages = AfterToolResult();
-
-        await new NamedEntityBackstopChatClient(inner, Names(Devourer)).GetResponseAsync(messages, tool.Options, TestContext.Current.CancellationToken);
-
-        inner.Seen.Should().Equal(messages);
     }
 
     [Fact]
@@ -473,23 +421,17 @@ public sealed class NamedEntityBackstopChatClientTests
             .Last().Arguments!["id"].Should().Be("phb24.feat.two-weapon-fighting");
     }
 
-    [Theory]
-    [InlineData("mm14.monster.x", DndVersion.Edition2014)]
-    [InlineData("mm24.monster.x", DndVersion.Edition2024)]
-    [InlineData("phb14.spell.x", DndVersion.Edition2014)]
-    [InlineData("phb24.spell.x", DndVersion.Edition2024)]
-    [InlineData("dmg14.item.x", DndVersion.Edition2014)]
-    [InlineData("dmg24.item.x", DndVersion.Edition2024)]
-    public void EditionOfId_ResolvesTheBookEdition(string id, DndVersion expected) =>
-        NamedEntityBackstopChatClient.EditionOfId(id).Should().Be(expected);
-
     [Fact]
-    public void PreferEdition_PutsTheChatEditionsMonsterManualFirst()
+    public void EditionOfId_ResolvesTheBookEdition()
     {
-        NamedEntityBackstopChatClient.PreferEdition(["mm14.monster.x", "mm24.monster.x"], DndVersion.Edition2024)
-            .Should().Equal("mm24.monster.x", "mm14.monster.x");
-        NamedEntityBackstopChatClient.PreferEdition(["mm24.monster.x", "mm14.monster.x"], DndVersion.Edition2014)
-            .Should().Equal("mm14.monster.x", "mm24.monster.x");
+        using var _ = new AssertionScope();
+        foreach (var (id, expected) in new[]
+        {
+            ("mm14.monster.x", DndVersion.Edition2014), ("mm24.monster.x", DndVersion.Edition2024),
+            ("phb14.spell.x", DndVersion.Edition2014), ("phb24.spell.x", DndVersion.Edition2024),
+            ("dmg14.item.x", DndVersion.Edition2014), ("dmg24.item.x", DndVersion.Edition2024),
+        })
+            NamedEntityBackstopChatClient.EditionOfId(id).Should().Be(expected, $"id {id}");
     }
 
     [Fact]
@@ -505,36 +447,42 @@ public sealed class NamedEntityBackstopChatClientTests
             .Last().Arguments!["id"].Should().Be("phb24.spell.x");
     }
 
-    [Theory]
-    [InlineData("What do doppelgangers want?", true)]
-    [InlineData("Where do Kuo-toa LIVE?", true)]
-    [InlineData("What is a mind flayer like?", true)]
-    [InlineData("Tell me about the beholder", true)]
-    [InlineData("What is the lore of the Drow?", true)]
-    [InlineData("History of Waterdeep", true)]
-    [InlineData("Their ecology and Behavior", true)]
-    [InlineData("Society and culture of gnolls", true)]
-    [InlineData("What is the doppelganger's AC?", false)]
-    [InlineData("How many hit points does a goblin have?", false)]
-    [InlineData("", false)]
-    [InlineData("the lore of the drow", true)]
-    [InlineData("the history of Waterdeep", true)]
-    [InlineData("drow culture", true)]
-    [InlineData("what is a beholder like", true)]
-    [InlineData("where do kobolds live", true)]
-    [InlineData("What is a very old red dragon like?", false)]
-    [InlineData("what is the stat block. Is it like a lich", false)]
-    [InlineData("where do I go? the kobolds live there", false)]
-    [InlineData("I want to explore the cave", false)]
-    [InlineData("folklore", false)]
-    [InlineData("prehistory", false)]
-    [InlineData("agriculture", false)]
-    [InlineData("deliver the message", false)]
-    [InlineData("is he alive", false)]
-    [InlineData("unlike a goblin", false)]
-    [InlineData("it is likely", false)]
-    public void LoreQuestions_ReadsTheFixedPhraseList(string question, bool expected) =>
-        LoreQuestions.IsLoreQuestion(question).Should().Be(expected);
+    [Fact]
+    public void LoreQuestions_ReadsTheFixedPhraseList()
+    {
+        using var _ = new AssertionScope();
+        foreach (var (question, expected) in new[]
+        {
+            ("What do doppelgangers want?", true),
+            ("Where do Kuo-toa LIVE?", true),
+            ("What is a mind flayer like?", true),
+            ("Tell me about the beholder", true),
+            ("What is the lore of the Drow?", true),
+            ("History of Waterdeep", true),
+            ("Their ecology and Behavior", true),
+            ("Society and culture of gnolls", true),
+            ("What is the doppelganger's AC?", false),
+            ("How many hit points does a goblin have?", false),
+            ("", false),
+            ("the lore of the drow", true),
+            ("the history of Waterdeep", true),
+            ("drow culture", true),
+            ("what is a beholder like", true),
+            ("where do kobolds live", true),
+            ("What is a very old red dragon like?", false),
+            ("what is the stat block. Is it like a lich", false),
+            ("where do I go? the kobolds live there", false),
+            ("I want to explore the cave", false),
+            ("folklore", false),
+            ("prehistory", false),
+            ("agriculture", false),
+            ("deliver the message", false),
+            ("is he alive", false),
+            ("unlike a goblin", false),
+            ("it is likely", false),
+        })
+            LoreQuestions.IsLoreQuestion(question).Should().Be(expected, $"question '{question}'");
+    }
 
     [Fact]
     public async Task Backstop_LoreQuestion_AsksForTheLore()

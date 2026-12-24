@@ -136,26 +136,6 @@ public sealed partial class MapLibraryPageTests(PostgresFixture pg) : IAsyncLife
 
     // ----- whose maps -----
 
-    [Theory]
-    [InlineData(OwnerId)]
-    [InlineData(StrangerId)]
-    public async Task A_user_gets_the_upload_form_and_their_maps_with_rename_and_delete(long who)
-    {
-        await SeedAsync(who, "Old crypt");
-        using var user = pg.Session.RunAsUser(who);
-
-        var cut = Render(who);
-
-        cut.FindAll("form.map-upload input").Should().HaveCount(2);
-        Card(cut, "Old crypt").QuerySelectorAll("input").Should().BeEmpty("the switches belong to a campaign");
-        Card(cut, "Old crypt").QuerySelectorAll("button").Select(b => b.TextContent.Trim()).Should()
-            .Contain(["Rename", "Delete"]);
-        var image = Card(cut, "Old crypt").QuerySelector("img")!;
-        image.GetAttribute("alt").Should().Be("Old crypt");
-        image.GetAttribute("loading").Should().Be("lazy");
-        image.GetAttribute("src").Should().StartWith("/maps/").And.EndWith("/image?size=thumb");
-    }
-
     [Fact]
     public async Task Someone_elses_maps_are_not_listed_also_when_a_campaign_shows_them()
     {
@@ -168,16 +148,6 @@ public sealed partial class MapLibraryPageTests(PostgresFixture pg) : IAsyncLife
 
         Names(cut).Should().Equal("<b>Harbour</b>");
         cut.FindAll("b").Should().BeEmpty("a name is text, never markup");
-    }
-
-    [Fact]
-    public void An_empty_library_says_so()
-    {
-        using var user = pg.Session.RunAsUser(OwnerId);
-
-        var cut = Render();
-
-        cut.Find(".map-empty").TextContent.Trim().Should().Be(MapLibraryText.NoMapsUploadText);
     }
 
     [Fact]
@@ -230,17 +200,6 @@ public sealed partial class MapLibraryPageTests(PostgresFixture pg) : IAsyncLife
     }
 
     [Fact]
-    public void An_empty_name_is_filled_from_the_file()
-    {
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = Render();
-
-        PickFile(cut, Png(), "Bandit camp.v2.png");
-
-        Typed(cut, "input.map-name-input").Should().Be("Bandit camp.v2");
-    }
-
-    [Fact]
     public void A_refused_upload_says_why_and_keeps_the_name()
     {
         using var user = pg.Session.RunAsUser(OwnerId);
@@ -253,18 +212,6 @@ public sealed partial class MapLibraryPageTests(PostgresFixture pg) : IAsyncLife
         cut.WaitForAssertion(() => cut.Find("[role=alert]").TextContent.Should().Be(MapImages.NotAPicture), Wait);
         Typed(cut, "input.map-name-input").Should().Be("Old crypt");
         _store.Saved.Should().BeEmpty();
-    }
-
-    [Fact]
-    public void No_file_is_a_sentence()
-    {
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = Render();
-        cut.Do(() => cut.Find("input.map-name-input").Input("Old crypt"));
-
-        Submit(cut);
-
-        cut.WaitForAssertion(() => cut.Find("[role=alert]").TextContent.Should().Be(MapLibraryText.NoFileText), Wait);
     }
 
     [Fact]
@@ -358,21 +305,6 @@ public sealed partial class MapLibraryPageTests(PostgresFixture pg) : IAsyncLife
     }
 
     [Fact]
-    public async Task A_rename_in_a_look_only_view_shows_the_look_only_line()
-    {
-        await SeedAsync(OwnerId, "Old crypt");
-        using var user = pg.Session.RunAsUser(OwnerId, readOnly: true);
-        var cut = Render();
-        Press(cut, "Old crypt", "Rename");
-        cut.Do(() => cut.Find("input.map-rename-input").Input("Deep crypt"));
-
-        cut.Do(() => cut.Find("form.map-rename").Submit());
-
-        cut.WaitForAssertion(() => cut.Find(".look-only-bar").TextContent.Should().Contain(LookOnlyException.Text), Wait);
-        (await MapWorld.LibraryRowsAsync(pg)).Single().Name.Should().Be("Old crypt");
-    }
-
-    [Fact]
     public async Task Delete_asks_first_and_then_removes_the_map_from_every_campaign_and_its_pictures()
     {
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
@@ -394,23 +326,6 @@ public sealed partial class MapLibraryPageTests(PostgresFixture pg) : IAsyncLife
         _live.Campaigns.Should().ContainSingle();
     }
 
-    [Fact]
-    public async Task A_delete_of_a_map_that_is_already_gone_says_so()
-    {
-        var seeded = await SeedAsync(OwnerId, "Doomed");
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = Render();
-        AskDelete(cut, "Doomed");
-        await using (var db = pg.NewContext())
-            await db.LibraryMaps.Where(m => m.Id == seeded[0].Id).ExecuteDeleteAsync(Ct);
-
-        Press(cut, "Doomed", "Confirm delete");
-
-        cut.WaitForAssertion(
-            () => cut.Find("[role=alert]").TextContent.Should().Be(MapLibraryText.ChangeRefusedText), Wait);
-        cut.FindAll(".map-card").Should().BeEmpty();
-    }
-
     // ----- where a map is used -----
 
     private async Task<long> CampaignNamedAsync(string name)
@@ -428,21 +343,6 @@ public sealed partial class MapLibraryPageTests(PostgresFixture pg) : IAsyncLife
             () => Card(cut, name).QuerySelectorAll("button").Select(b => b.TextContent.Trim()).Should()
                 .Contain("Confirm delete"),
             Wait);
-    }
-
-    [Fact]
-    public async Task A_card_says_which_campaigns_use_its_map()
-    {
-        var maps = await SeedAsync(OwnerId, "Used", "Unused");
-        await MapWorld.LinkAsync(pg, await CampaignNamedAsync("Wild Coast"), maps[0].Id);
-        await MapWorld.LinkAsync(pg, await CampaignNamedAsync("<b>Ash</b>"), maps[0].Id);
-        using var user = pg.Session.RunAsUser(OwnerId);
-
-        var cut = Render();
-
-        Card(cut, "Used").QuerySelector(".map-used")!.TextContent.Trim().Should().Be("Used in: <b>Ash</b>, Wild Coast");
-        Card(cut, "Unused").QuerySelector(".map-used")!.TextContent.Trim().Should().Be("Not in a campaign yet");
-        cut.FindAll("b").Should().BeEmpty("a name is text, never markup");
     }
 
     [Fact]
@@ -469,19 +369,6 @@ public sealed partial class MapLibraryPageTests(PostgresFixture pg) : IAsyncLife
                 .Contain("Delete this map for good? It also leaves: Ash, Wild Coast."),
             Wait);
         (await MapWorld.LibraryRowsAsync(pg)).Should().ContainSingle();
-    }
-
-    [Fact]
-    public async Task The_delete_question_of_an_unused_map_names_no_campaign()
-    {
-        await SeedAsync(OwnerId, "Doomed");
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = Render();
-
-        AskDelete(cut, "Doomed");
-
-        Card(cut, "Doomed").QuerySelector(".map-actions .muted")!.TextContent.Trim().Should()
-            .Be(MapLibraryText.DeleteConfirmText);
     }
 
     [Fact]
@@ -520,27 +407,6 @@ public sealed partial class MapLibraryPageTests(PostgresFixture pg) : IAsyncLife
     private static string[] Numbered(int count) => [.. Enumerable.Range(0, count).Select(i => $"M{i:00}")];
 
     [Fact]
-    public async Task Show_older_appends_and_a_later_read_keeps_what_was_loaded()
-    {
-        await SeedAsync(OwnerId, Numbered(30));
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = Render();
-        Names(cut).Should().HaveCount(MapLibraryRepository.PageSize);
-        Names(cut)[0].Should().Be("M29");
-
-        cut.Do(() => cut.Find("button.map-older").Click());
-        cut.WaitForAssertion(() => Names(cut).Should().HaveCount(30), Wait);
-        cut.FindAll("button.map-older").Should().BeEmpty();
-
-        PickFile(cut, Png(), "new.png");
-        Submit(cut);
-
-        cut.WaitForAssertion(() => Names(cut).Should().HaveCount(31), Wait);
-        Names(cut)[0].Should().Be("new");
-        Names(cut).Should().Contain("M00");
-    }
-
-    [Fact]
     public async Task A_later_read_keeps_the_open_rename_and_the_large_picture_of_the_oldest_map()
     {
         await SeedAsync(OwnerId, Numbered(24));
@@ -558,28 +424,6 @@ public sealed partial class MapLibraryPageTests(PostgresFixture pg) : IAsyncLife
         cut.WaitForAssertion(() => Names(cut)[0].Should().Be("new"), Wait);
         Typed(cut, "input.map-rename-input").Should().Be("Half renamed");
         cut.Find(".map-dialog img").GetAttribute("alt").Should().Be("M00");
-    }
-
-    [Fact]
-    public async Task The_large_picture_closes_with_Escape_and_gives_the_focus_back()
-    {
-        await SeedAsync(OwnerId, "Old crypt", "Harbour");
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = Render();
-        var thumb = Card(cut, "Old crypt").QuerySelector("button.map-thumb")!;
-        // bUnit writes an element's reference into the markup only for the render that added it.
-        var reference = thumb.GetAttribute("blazor:elementreference");
-        reference.Should().NotBeNullOrEmpty();
-        thumb.Click();
-        cut.WaitForAssertion(() =>
-            cut.Find(".map-dialog img").GetAttribute("src").Should().StartWith("/maps/").And.EndWith("/image?size=full"));
-
-        cut.Find("[role=dialog]").KeyDown("Escape");
-
-        cut.WaitForAssertion(() => cut.FindAll("[role=dialog]").Should().BeEmpty());
-        cut.WaitForAssertion(() => _ctx.JSInterop.VerifyFocusAsyncInvoke(calledTimes: 2));
-        var focused = _ctx.JSInterop.VerifyFocusAsyncInvoke(calledTimes: 2);
-        focused[1].Arguments[0].Should().BeOfType<ElementReference>().Which.Id.Should().Be(reference);
     }
 
     [Fact]

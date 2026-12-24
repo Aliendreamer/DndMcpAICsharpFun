@@ -17,20 +17,6 @@ public sealed class EntityNameIndexTests
         Index.Entries[EntityNameIndex.Normalize("FIREBALL")]
             .Should().Be(("Fireball", EntityType.Spell));
 
-    [Fact]
-    public void Loads_aboleth_as_monster() =>
-        Index.Entries[EntityNameIndex.Normalize("ABOLETH")]
-            .Should().Be(("Aboleth", EntityType.Monster));
-
-    [Fact]
-    public void Loads_bard_as_class() =>
-        Index.Entries[EntityNameIndex.Normalize("BARD")]
-            .Should().Be(("Bard", EntityType.Class));
-
-    [Fact]
-    public void Loads_bag_of_holding_as_magic_item() =>
-        Index.Entries[EntityNameIndex.Normalize("BAG OF HOLDING")]
-            .Should().Be(("Bag of Holding", EntityType.MagicItem));
 
     // ── Source on entries + subrace roster (extraction-roster-recovery-generalization) ───────
 
@@ -67,10 +53,6 @@ public sealed class EntityNameIndexTests
     public void Does_not_contain_spellcasting() =>
         Index.Entries.Should().NotContainKey(EntityNameIndex.Normalize("Spellcasting"));
 
-    [Fact]
-    public void Does_not_contain_archery() =>
-        Index.Entries.Should().NotContainKey(EntityNameIndex.Normalize("Archery"));
-
     // ── Subclass roster (extraction-authority-ladder Tier 1) ─────────────────────────
 
     // "Path of the Battlerager" is a subclass[] entry in class-barbarian.json (source SCAG).
@@ -87,10 +69,6 @@ public sealed class EntityNameIndexTests
             .Should().Be(("Path of the Battlerager", EntityType.Subclass));
 
     // "Mastermind" (class-rogue.json) is a subclass whose shortName equals its full name.
-    [Fact]
-    public void Loads_mastermind_shortname_as_subclass() =>
-        Index.Entries[EntityNameIndex.Normalize("Mastermind")]
-            .Should().Be(("Mastermind", EntityType.Subclass));
 
     // Base classes are loaded before subclasses, so a name collision (none expected today, but
     // this locks the ordering guarantee) resolves to Class.

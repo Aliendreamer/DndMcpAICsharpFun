@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
@@ -16,19 +17,25 @@ public class LeadInLoreTests
         DataSource: DataSources.Programmatic,
         Checks: [new EntityCheck("table-cut", false, "lead-in")]);
 
-    [Theory]
-    [InlineData("This section presents one new subclass option: the Path of the Giant for the barbarian.")]
-    [InlineData("Here are sample adventure hooks to bring characters to the Ashen Grotto or to give them missions to pursue there.")]
-    [InlineData("The spells are presented in alphabetical order.")]
-    [InlineData("Use the First-Year Encounters table for random encounters on campus during this adventure.")]
-    [InlineData("Here's what you need to know to run the adventure in this chapter.")]
-    [InlineData("A menagerie of deadly monsters for the world's greatest roleplaying game")]
-    public void Introduction_or_blurb_is_declined(string text)
+    [Fact]
+    public void Introduction_or_blurb_is_declined()
     {
-        LeadInLore.Is(Lore(EntityType.Lore, text)).Should().BeTrue();
-        var e = OverrideMerger.SetDisposition(Lore(EntityType.Lore, text), null);
-        e.Disposition.Should().Be(EntityDisposition.Declined);
-        e.NeedsReview.Should().BeFalse();
+        using var _ = new AssertionScope();
+        foreach (var text in new[]
+        {
+            "This section presents one new subclass option: the Path of the Giant for the barbarian.",
+            "Here are sample adventure hooks to bring characters to the Ashen Grotto or to give them missions to pursue there.",
+            "The spells are presented in alphabetical order.",
+            "Use the First-Year Encounters table for random encounters on campus during this adventure.",
+            "Here's what you need to know to run the adventure in this chapter.",
+            "A menagerie of deadly monsters for the world's greatest roleplaying game",
+        })
+        {
+            LeadInLore.Is(Lore(EntityType.Lore, text)).Should().BeTrue("{0}", text);
+            var e = OverrideMerger.SetDisposition(Lore(EntityType.Lore, text), null);
+            e.Disposition.Should().Be(EntityDisposition.Declined, "{0}", text);
+            e.NeedsReview.Should().BeFalse("{0}", text);
+        }
     }
 
     [Fact]

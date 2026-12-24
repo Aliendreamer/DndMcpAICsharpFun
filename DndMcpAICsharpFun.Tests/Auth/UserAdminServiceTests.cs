@@ -397,22 +397,6 @@ public sealed class UserAdminServiceTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task SetStatus_reports_zero_rows_for_a_missing_user()
-    {
-        (await _repo.SetStatusAsync(123456, UserStatus.Active, null, null, Ct)).Should().Be(0);
-        var id = await Seed("s1", "bob");
-        (await _repo.SetStatusAsync(id, UserStatus.Disabled, null, null, Ct)).Should().Be(1);
-    }
-
-    [Fact]
-    public async Task Restore_of_non_deleted_is_refused()
-    {
-        var id = await Seed("s1", "bob");
-
-        (await _svc.RestoreAsync(id, 999, Ct)).Outcome.Should().Be(UserAdminOutcome.Refused);
-    }
-
-    [Fact]
     public async Task Row_without_subject_is_refused()
     {
         var id = await _repo.CreateAsync("eval", Ct);

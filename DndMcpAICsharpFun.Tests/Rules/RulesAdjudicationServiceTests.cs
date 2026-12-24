@@ -62,7 +62,6 @@ public sealed class RulesAdjudicationServiceTests
         result.Passages[0].SourceBook.Should().Be("PlayerHandbook 2014");
     }
 
-
     [Fact]
     public async Task Passages_carry_the_printed_page()
     {
@@ -76,7 +75,6 @@ public sealed class RulesAdjudicationServiceTests
 
         result.Passages[0].Page.Should().Be(195);
     }
-
 
     private static IEntityRetrievalService Entities(params (string Name, string Book, string Text)[] rows)
     {
@@ -238,7 +236,6 @@ public sealed class RulesAdjudicationServiceTests
         result.Passages.Should().NotContain(p => p.Text.Contains("2014 levels"));
     }
 
-
     private static NamedEntityLookup Holders(params (string Id, string Book, string Text)[] rows)
     {
         var store = Substitute.For<IEntityVectorStore>();
@@ -341,7 +338,6 @@ public sealed class RulesAdjudicationServiceTests
             Arg.Is<RetrievalQuery>(q => q.QueryText == "grappling" && q.TopK == RuleSources.TopK),
             Arg.Any<CancellationToken>());
     }
-
 
     [Fact]
     public async Task Multihop_includes_whole_question_retrieval_as_deterministic_safety_net()

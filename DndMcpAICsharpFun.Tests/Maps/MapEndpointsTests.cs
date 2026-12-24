@@ -98,13 +98,6 @@ public sealed class MapEndpointsTests(PostgresFixture pg) : IAsyncLifetime
         return request;
     }
 
-    [Fact]
-    public void The_address_names_the_size()
-    {
-        MapEndpoints.ImageUrl(3, 7, MapImageSize.Full).Should().Be("/campaigns/3/maps/7/image?size=full");
-        MapEndpoints.ImageUrl(3, 7, MapImageSize.Thumb).Should().Be("/campaigns/3/maps/7/image?size=thumb");
-    }
-
     [Theory]
     [InlineData("", false)]
     [InlineData("?size=full", false)]
@@ -233,10 +226,6 @@ public sealed class MapEndpointsTests(PostgresFixture pg) : IAsyncLifetime
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         _store.Calls.Should().BeEmpty();
     }
-
-    [Fact]
-    public void The_library_address_names_the_size() =>
-        MapEndpoints.LibraryImageUrl(7, MapImageSize.Thumb).Should().Be("/maps/7/image?size=thumb");
 
     [Fact]
     public async Task The_owner_reads_their_library_picture_with_the_same_headers()

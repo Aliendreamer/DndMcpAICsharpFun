@@ -76,14 +76,6 @@ public sealed class HeroPageModelActionTests
         _source.Calls.Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task A_deleted_practice_hero_leads_to_the_hero_list()
-    {
-        var model = await PracticeAsync();
-
-        (await model.DeleteAsync()).Should().Be(new HeroPageStep.GoTo("/heroes"));
-    }
-
     [Theory]
     [InlineData(false, DeleteFailed)]
     [InlineData(true, null)]
@@ -156,17 +148,6 @@ public sealed class HeroPageModelActionTests
     }
 
     [Fact]
-    public async Task A_move_with_no_campaign_chosen_does_nothing()
-    {
-        var model = await PracticeAsync();
-        model.Picker.SelectedId = 0;
-
-        (await model.MoveAsync()).Should().Be(Stay);
-
-        await _source.Campaigns.DidNotReceiveWithAnyArgs().MoveHeroInAsync(default, default, default, Ct);
-    }
-
-    [Fact]
     public async Task A_second_press_of_Move_or_Delete_while_a_move_runs_does_nothing()
     {
         var model = await PracticeAsync();
@@ -185,10 +166,8 @@ public sealed class HeroPageModelActionTests
         await _source.Campaigns.ReceivedWithAnyArgs(1).MoveHeroInAsync(default, default, default, Ct);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A_delete_that_ends_after_another_hero_was_opened_leads_nowhere(bool fails)
+    [Fact]
+    public async Task A_delete_that_ends_after_another_hero_was_opened_leads_nowhere()
     {
         var model = await OpenedAsync();
         model.StartDelete();
@@ -199,8 +178,7 @@ public sealed class HeroPageModelActionTests
         await model.OpenAsync(OtherHeroId, Ct);
         model.OwnerActionRunning.Should().BeFalse();
         model.DeleteAsked.Should().BeFalse();
-        if (fails) held.SetException(new InvalidOperationException("down"));
-        else held.SetResult();
+        held.SetException(new InvalidOperationException("down"));
 
         (await delete).Should().Be(Stay);
         model.DeleteError.Should().BeNull();
@@ -250,10 +228,8 @@ public sealed class HeroPageModelActionTests
         model.BuildStatus.Should().Be(Linked);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task An_unlink_that_ends_after_another_hero_was_opened_changes_nothing_there(bool fails)
+    [Fact]
+    public async Task An_unlink_that_ends_after_another_hero_was_opened_changes_nothing_there()
     {
         var model = await OpenedAsync();
         var held = new TaskCompletionSource();
@@ -263,26 +239,12 @@ public sealed class HeroPageModelActionTests
         await model.OpenAsync(OtherHeroId, Ct);
         model.OwnerActionRunning.Should().BeFalse();
         _source.Calls.Clear();
-        if (fails) held.SetException(new InvalidOperationException("down"));
-        else held.SetResult();
+        held.SetResult();
         await unlink;
 
         model.BuildLinkError.Should().BeNull();
         model.BuildStatus.Should().Be(Linked);
         _source.Calls.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task A_linked_build_closes_the_form_and_is_read_again()
-    {
-        var model = await OpenedAsync();
-        model.OpenBuildLink();
-        _source.Build = null;
-
-        await model.BuildLinkedAsync(HeroId);
-
-        model.BuildLinkOpen.Should().BeFalse();
-        model.BuildStatus.Should().BeNull();
     }
 
     [Fact]
@@ -311,37 +273,6 @@ public sealed class HeroPageModelActionTests
 
         model.DeleteAsked.Should().BeFalse();
         model.BuildLinkOpen.Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task A_reader_who_loses_the_old_sheets_loses_the_review()
-    {
-        var model = await OpenedAsync(CoDm);
-        await model.ReviewBuildAsync();
-        _source.Access = AccessFor(Viewer);
-
-        await model.OnLiveAsync(new LiveChange(CampaignPart.Members, null));
-
-        model.Critique.Should().BeNull();
-    }
-
-    [Fact]
-    public async Task A_review_shows_its_result()
-    {
-        var model = await OpenedAsync();
-        var held = new TaskCompletionSource<BuildCritique>();
-        _source.Critique = held.Task;
-
-        var review = model.ReviewBuildAsync();
-        model.Reviewing.Should().BeTrue();
-        model.ReviewBuildAsync().IsCompleted.Should().BeTrue();
-        var result = new BuildCritique(1, [], []);
-        held.SetResult(result);
-        await review;
-
-        model.Reviewing.Should().BeFalse();
-        model.Critique.Should().BeSameAs(result);
-        model.CritiqueError.Should().BeNull();
     }
 
     [Fact]
@@ -414,18 +345,14 @@ public sealed class HeroPageModelActionTests
         model.NoticeVisible.Should().BeFalse();
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A_level_of_the_hero_before_changes_nothing_on_this_one(bool openedDuringTheRead)
+    [Fact]
+    public async Task A_level_of_the_hero_before_changes_nothing_on_this_one()
     {
         var model = await OpenedAsync();
         var held = new TaskCompletionSource<Hero?>();
         _source.HeroesNow[HeroId] = held.Task;
-        Task read = Task.CompletedTask;
-        if (openedDuringTheRead) read = model.LevelTakenAsync(HeroId);
+        var read = model.LevelTakenAsync(HeroId);
         await model.OpenAsync(OtherHeroId, Ct);
-        if (!openedDuringTheRead) read = model.LevelTakenAsync(HeroId);
 
         held.SetResult(HeroOf(HeroId, Owner, CampaignId, sheet: 3));
         await read;

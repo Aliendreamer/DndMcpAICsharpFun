@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
@@ -6,13 +7,19 @@ namespace DndMcpAICsharpFun.Tests.Ingestion.EntityExtraction;
 
 public sealed class FivetoolsEntityTypeMapTests
 {
-    [Theory]
-    [InlineData("uncommon", EntityType.MagicItem)]
-    [InlineData("legendary", EntityType.MagicItem)]
-    [InlineData("rare", EntityType.MagicItem)]
-    [InlineData("none", EntityType.Item)]
-    [InlineData(null, EntityType.Item)]
-    [InlineData("unknown", EntityType.Item)]
-    public void ForItem_maps_rarity(string? rarity, EntityType expected) =>
-        FivetoolsEntityTypeMap.ForItem(rarity).Should().Be(expected);
+    [Fact]
+    public void ForItem_maps_rarity()
+    {
+        using var _ = new AssertionScope();
+        foreach (var (rarity, expected) in new (string?, EntityType)[]
+        {
+            ("uncommon", EntityType.MagicItem),
+            ("legendary", EntityType.MagicItem),
+            ("rare", EntityType.MagicItem),
+            ("none", EntityType.Item),
+            (null, EntityType.Item),
+            ("unknown", EntityType.Item),
+        })
+            FivetoolsEntityTypeMap.ForItem(rarity).Should().Be(expected, "{0}", rarity);
+    }
 }

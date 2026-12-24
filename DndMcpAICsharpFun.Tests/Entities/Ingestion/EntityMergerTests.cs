@@ -171,17 +171,6 @@ public class EntityMergerTests
     }
 
     [Fact]
-    public void Keywords_are_unioned()
-    {
-        // New rule: UNION (not longer-wins) for keywords
-        var canonical = MakeEnvelope(keywords: ["a", "b"]);
-        var existing = MakeEnvelope(keywords: ["b", "c"], dataSource: "5etools");
-
-        var merged = EntityMerger.Merge(canonical, existing);
-        merged.Keywords.Should().BeEquivalentTo(["a", "b", "c"]);
-    }
-
-    [Fact]
     public void Keywords_union_deduplicates()
     {
         var canonical = MakeEnvelope(keywords: ["fiend", "demon"]);

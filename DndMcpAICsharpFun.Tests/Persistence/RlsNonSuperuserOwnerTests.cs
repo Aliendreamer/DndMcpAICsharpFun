@@ -13,32 +13,51 @@ using Xunit;
 namespace DndMcpAICsharpFun.Tests.Persistence;
 
 /// <summary>
-/// Production owns the tables with a plain (non-superuser) login, and FORCE ROW LEVEL SECURITY binds that owner too, so
-/// the SECURITY DEFINER helpers must still be able to read the tables. The shared fixture's owner is a superuser, which
-/// bypasses every policy, so this replays the migrations in a throwaway database owned by a plain role.
+/// A database owned by a plain role, migrated once for <see cref="RlsNonSuperuserOwnerTests"/>; each test empties it.
 /// </summary>
-[Collection("postgres")]
-public sealed class RlsNonSuperuserOwnerTests(PostgresFixture pg) : IAsyncLifetime
+public sealed class PlainOwnerDatabase(PostgresFixture pg) : IAsyncLifetime
 {
-    private static readonly CancellationToken Ct = TestContext.Current.CancellationToken;
-    private const string OwnerRole = "rls_plain_owner";
+    public const string OwnerRole = "rls_plain_owner";
 
-    private string _database = null!;
+    public string Database { get; } = $"rls_owner_test_{Guid.NewGuid():N}";
 
     public async ValueTask InitializeAsync()
     {
-        _database = $"rls_owner_test_{Guid.NewGuid():N}";
         await using var admin = new NpgsqlConnection(pg.OwnerConnectionString);
-        await admin.OpenAsync(Ct);
+        await admin.OpenAsync();
         await using var role = admin.CreateCommand();
         role.CommandText = $"CREATE ROLE {OwnerRole} LOGIN PASSWORD '{OwnerRole}' NOSUPERUSER NOBYPASSRLS";
-        await role.ExecuteNonQueryAsync(Ct);
+        await role.ExecuteNonQueryAsync();
         await using var create = admin.CreateCommand();
-        create.CommandText = $"CREATE DATABASE \"{_database}\" OWNER {OwnerRole}";
-        await create.ExecuteNonQueryAsync(Ct);
+        create.CommandText = $"CREATE DATABASE \"{Database}\" OWNER {OwnerRole}";
+        await create.ExecuteNonQueryAsync();
 
-        await using var db = OwnerContext();
-        await db.Database.MigrateAsync(Ct);
+        var owner = new NpgsqlConnectionStringBuilder(pg.OwnerConnectionString)
+        {
+            Database = Database, Username = OwnerRole, Password = OwnerRole,
+        }.ConnectionString;
+        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(owner).Options);
+        await db.Database.MigrateAsync();
+    }
+
+    /// <summary>Deletes every row, as the superuser with triggers and foreign keys off.</summary>
+    public async Task ResetAsync()
+    {
+        var superuser = new NpgsqlConnectionStringBuilder(pg.OwnerConnectionString) { Database = Database }.ConnectionString;
+        await using var conn = new NpgsqlConnection(superuser);
+        await conn.OpenAsync();
+        await using var reset = new NpgsqlCommand("""
+            DO $$
+            DECLARE t record;
+            BEGIN
+                SET LOCAL session_replication_role = replica;
+                FOR t IN SELECT tablename FROM pg_tables
+                         WHERE schemaname = 'public' AND tablename <> '__EFMigrationsHistory' LOOP
+                    EXECUTE format('DELETE FROM public.%I', t.tablename);
+                END LOOP;
+            END $$;
+            """, conn);
+        await reset.ExecuteNonQueryAsync();
     }
 
     public async ValueTask DisposeAsync()
@@ -46,23 +65,39 @@ public sealed class RlsNonSuperuserOwnerTests(PostgresFixture pg) : IAsyncLifeti
         await using var admin = new NpgsqlConnection(pg.OwnerConnectionString);
         await admin.OpenAsync();
         await using var drop = admin.CreateCommand();
-        drop.CommandText = $"DROP DATABASE IF EXISTS \"{_database}\" WITH (FORCE)";
+        drop.CommandText = $"DROP DATABASE IF EXISTS \"{Database}\" WITH (FORCE)";
         await drop.ExecuteNonQueryAsync();
         await using var role = admin.CreateCommand();
         role.CommandText = $"DROP ROLE IF EXISTS {OwnerRole}";
         await role.ExecuteNonQueryAsync();
     }
+}
+
+/// <summary>
+/// Production owns the tables with a plain (non-superuser) login, and FORCE ROW LEVEL SECURITY binds that owner too, so
+/// the SECURITY DEFINER helpers must still be able to read the tables. The shared fixture's owner is a superuser, which
+/// bypasses every policy, so this replays the migrations in a throwaway database owned by a plain role.
+/// </summary>
+[Collection("postgres")]
+public sealed class RlsNonSuperuserOwnerTests(PostgresFixture pg, PlainOwnerDatabase owned)
+    : IClassFixture<PlainOwnerDatabase>, IAsyncLifetime
+{
+    private static readonly CancellationToken Ct = TestContext.Current.CancellationToken;
+
+    public async ValueTask InitializeAsync() => await owned.ResetAsync();
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private string ConnectionFor(string role) =>
         new NpgsqlConnectionStringBuilder(pg.OwnerConnectionString)
         {
-            Database = _database,
+            Database = owned.Database,
             Username = role,
             Password = role,
         }.ConnectionString;
 
     private AppDbContext OwnerContext() =>
-        new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(ConnectionFor(OwnerRole)).Options);
+        new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(ConnectionFor(PlainOwnerDatabase.OwnerRole)).Options);
 
     private AppDbContext AppContext(DbSessionContext session) =>
         new(new DbContextOptionsBuilder<AppDbContext>()

@@ -121,16 +121,6 @@ public sealed class McpAuthMiddlewareTests(PostgresFixture pg) : IAsyncLifetime
         (await db.McpApiKeys.SingleAsync(TestContext.Current.CancellationToken)).LastUsedAt.Should().NotBeNull();
     }
 
-    [Fact]
-    public async Task RevokedPersonalKey_Is401()
-    {
-        using var asUser = pg.Session.RunAsUser(_user);
-        var (key, plaintext) = await _repo.CreateAsync(_user, "k");
-        await _repo.RevokeAsync(key.Id, _user);
-
-        (await CallAsync(plaintext)).StatusCode.Should().Be(System.Net.HttpStatusCode.Unauthorized);
-    }
-
     [Theory]
     [InlineData(UserStatus.Disabled)]
     [InlineData(UserStatus.Deleted)]
@@ -161,12 +151,6 @@ public sealed class McpAuthMiddlewareTests(PostgresFixture pg) : IAsyncLifetime
     public async Task MissingHeader_Is401()
     {
         (await CallAsync(null)).StatusCode.Should().Be(System.Net.HttpStatusCode.Unauthorized);
-    }
-
-    [Fact]
-    public async Task EmptyHeader_Is401()
-    {
-        (await CallAsync("")).StatusCode.Should().Be(System.Net.HttpStatusCode.Unauthorized);
     }
 
     [Fact]

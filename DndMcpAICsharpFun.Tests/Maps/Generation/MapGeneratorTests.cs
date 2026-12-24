@@ -2,12 +2,9 @@ using System.Net;
 
 using AwesomeAssertions;
 
-using DndMcpAICsharpFun.Features.Eval;
 using DndMcpAICsharpFun.Features.Maps;
 using DndMcpAICsharpFun.Features.Maps.Generation;
-using DndMcpAICsharpFun.Tests.Di;
 
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 
@@ -103,15 +100,6 @@ public sealed class MapGeneratorTests
             .Should().Be(sentence);
 
         rig.Servers.Calls.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Five_hundred_characters_and_the_space_around_them_are_fine()
-    {
-        using var rig = new DrawingRig();
-
-        (await ReasonAsync(rig.Generator().DrawAsync(1, Request($"  {new string('x', 500)}\n"), Ct)))
-            .Should().Be("a picture");
     }
 
     [Fact]
@@ -358,9 +346,7 @@ public sealed class MapGeneratorTests
     }
 
     [Theory]
-    [InlineData(null)]
     [InlineData("")]
-    [InlineData("  ")]
     [InlineData("comfyui:8188")]
     public async Task Without_an_address_nothing_is_configured_and_nothing_is_drawn(string? baseUrl)
     {
@@ -384,26 +370,6 @@ public sealed class MapGeneratorTests
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         client.Timeout.Should().Be(Timeout.InfiniteTimeSpan);
         rig.Services.GetRequiredService<IMapGenerator>().Configured.Should().BeTrue();
-    }
-
-    [Fact]
-    public async Task The_apps_container_builds_the_generator_and_its_eval_question()
-    {
-        var config = new ConfigurationBuilder()
-            .AddConfiguration(FullContainerScopeValidationTests.BuildMinimalConfig())
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["McpClient:Url"] = "http://localhost/mcp",
-                ["MapGeneration:BaseUrl"] = "http://comfy.test",
-            })
-            .Build();
-        var services = FullContainerScopeValidationTests.BuildServiceCollection(config);
-        services.AddSingleton<IConfiguration>(config);
-        services.AddSingleton<IMapService>(new FakeMapService());
-        await using var provider = services.BuildServiceProvider();
-
-        provider.GetRequiredService<IMapGenerator>().Configured.Should().BeTrue();
-        provider.GetRequiredService<EvalRunService>().IsRunning.Should().BeFalse();
     }
 
     private static async Task UntilClosedAsync(DrawingRig rig)

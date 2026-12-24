@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Features.Dice;
 
@@ -20,38 +21,24 @@ public sealed class RollBuffsTests
         return pool;
     }
 
-    [Theory]
-    [InlineData(RollBuff.Bless, RollPurposeKind.WeaponAttack, true)]
-    [InlineData(RollBuff.Bless, RollPurposeKind.SpellAttack, true)]
-    [InlineData(RollBuff.Bless, RollPurposeKind.Save, true)]
-    [InlineData(RollBuff.Bane, RollPurposeKind.WeaponAttack, true)]
-    [InlineData(RollBuff.Bane, RollPurposeKind.SpellAttack, true)]
-    [InlineData(RollBuff.Bane, RollPurposeKind.Save, true)]
-    [InlineData(RollBuff.Hex, RollPurposeKind.WeaponDamage, true)]
-    [InlineData(RollBuff.HuntersMark, RollPurposeKind.WeaponDamage, true)]
-    [InlineData(RollBuff.Bless, RollPurposeKind.WeaponDamage, false)]
-    [InlineData(RollBuff.Hex, RollPurposeKind.Save, false)]
-    [InlineData(RollBuff.HuntersMark, RollPurposeKind.WeaponAttack, false)]
-    [InlineData(RollBuff.Bless, RollPurposeKind.Skill, false)]
-    [InlineData(RollBuff.Bane, RollPurposeKind.Ability, false)]
-    [InlineData(RollBuff.Bless, RollPurposeKind.Initiative, false)]
-    [InlineData(RollBuff.Hex, RollPurposeKind.Free, false)]
-    [InlineData(RollBuff.Bless, RollPurposeKind.Dm, false)]
-    public void Applies_to_the_right_purposes(RollBuff buff, RollPurposeKind kind, bool applies) =>
-        RollBuffs.AppliesTo(buff, kind).Should().Be(applies);
-
     [Fact]
-    public void Dice_and_labels_are_fixed()
+    public void Applies_to_the_right_purposes()
     {
-        RollBuffs.Die(RollBuff.Bless).Should().Be((4, 1));
-        RollBuffs.Die(RollBuff.Bane).Should().Be((4, -1));
-        RollBuffs.Die(RollBuff.Hex).Should().Be((6, 1));
-        RollBuffs.Die(RollBuff.HuntersMark).Should().Be((6, 1));
-        RollBuffs.Label(RollBuff.HuntersMark).Should().Be("Hunter's Mark");
-        RollBuffs.Text(RollBuff.Bless, 3).Should().Be("Bless 1d4: 3");
-        RollBuffs.Text(RollBuff.Bane, 2).Should().Be("Bane 1d4: \u22122");
-        RollBuffs.Text(RollBuff.Hex, 5).Should().Be("Hex 1d6: 5");
-        RollBuffs.Text(RollBuff.HuntersMark, 6).Should().Be("Hunter's Mark 1d6: 6");
+        (RollBuff Buff, RollPurposeKind Kind, bool Applies)[] rows =
+        [
+            (RollBuff.Bless, RollPurposeKind.WeaponAttack, true), (RollBuff.Bless, RollPurposeKind.SpellAttack, true),
+            (RollBuff.Bless, RollPurposeKind.Save, true), (RollBuff.Bane, RollPurposeKind.WeaponAttack, true),
+            (RollBuff.Bane, RollPurposeKind.SpellAttack, true), (RollBuff.Bane, RollPurposeKind.Save, true),
+            (RollBuff.Hex, RollPurposeKind.WeaponDamage, true), (RollBuff.HuntersMark, RollPurposeKind.WeaponDamage, true),
+            (RollBuff.Bless, RollPurposeKind.WeaponDamage, false), (RollBuff.Hex, RollPurposeKind.Save, false),
+            (RollBuff.HuntersMark, RollPurposeKind.WeaponAttack, false), (RollBuff.Bless, RollPurposeKind.Skill, false),
+            (RollBuff.Bane, RollPurposeKind.Ability, false), (RollBuff.Bless, RollPurposeKind.Initiative, false),
+            (RollBuff.Hex, RollPurposeKind.Free, false), (RollBuff.Bless, RollPurposeKind.Dm, false),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var (buff, kind, applies) in rows)
+            RollBuffs.AppliesTo(buff, kind).Should().Be(applies, $"{buff} on {kind}");
     }
 
     [Fact]

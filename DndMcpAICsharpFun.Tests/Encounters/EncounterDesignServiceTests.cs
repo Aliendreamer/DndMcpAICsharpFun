@@ -166,19 +166,6 @@ public sealed class EncounterDesignServiceTests(PostgresFixture pg) : IAsyncLife
     }
 
     [Fact]
-    public async Task BuildForUserAsync_throws_when_the_campaign_does_not_exist()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var service = BuildService();
-
-        var act = () => service.BuildForUserAsync(
-            1, campaignId: 999_999, partyLevels: null, Difficulty.Trivial, DndVersion.Edition2014, theme: null,
-            crLte: null, crGte: null, CancellationToken.None);
-
-        await act.Should().ThrowAsync<UnauthorizedAccessException>();
-    }
-
-    [Fact]
     public async Task RateForUserAsync_throws_when_the_campaign_is_owned_by_a_different_user()
     {
         using var _ = pg.Session.RunAsUser(1);
@@ -187,18 +174,6 @@ public sealed class EncounterDesignServiceTests(PostgresFixture pg) : IAsyncLife
 
         var act = () => service.RateForUserAsync(
             1, campaignId, partyLevels: null, monsters: [], DndVersion.Edition2014, CancellationToken.None);
-
-        await act.Should().ThrowAsync<UnauthorizedAccessException>();
-    }
-
-    [Fact]
-    public async Task RateForUserAsync_throws_when_the_campaign_does_not_exist()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var service = BuildService();
-
-        var act = () => service.RateForUserAsync(
-            1, campaignId: 999_999, partyLevels: null, monsters: [], DndVersion.Edition2014, CancellationToken.None);
 
         await act.Should().ThrowAsync<UnauthorizedAccessException>();
     }

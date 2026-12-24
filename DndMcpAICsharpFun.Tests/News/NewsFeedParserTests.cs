@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Features.News;
 
@@ -180,12 +181,18 @@ public sealed class NewsFeedParserTests
     public void Malformed_xml_gives_an_empty_list(string xml) =>
         NewsFeedParser.Parse(xml, Beyond).Should().BeEmpty();
 
-    [Theory]
-    [InlineData("Designer Insights from Unearthed Arcana: Underdark Options 3", "", NewsTag.Playtest)]
-    [InlineData("Subclass PLAYTEST begins", "", NewsTag.Playtest)]
-    [InlineData("Treasures of Baldur's Gate", "New book out now!", NewsTag.NewBook)]
-    [InlineData("Pre-order the new Player's Handbook", "", NewsTag.NewBook)]
-    [InlineData("Hero Forge Is Joining the Wizards of the Coast", "Today we share news.", NewsTag.News)]
-    public void Tags_follow_the_title_and_summary(string title, string summary, NewsTag expected) =>
-        NewsFeedParser.TagFor(title, summary).Should().Be(expected);
+    [Fact]
+    public void Tags_follow_the_title_and_summary()
+    {
+        using var _ = new AssertionScope();
+        foreach (var (title, summary, expected) in new[]
+        {
+            ("Designer Insights from Unearthed Arcana: Underdark Options 3", "", NewsTag.Playtest),
+            ("Subclass PLAYTEST begins", "", NewsTag.Playtest),
+            ("Treasures of Baldur's Gate", "New book out now!", NewsTag.NewBook),
+            ("Pre-order the new Player's Handbook", "", NewsTag.NewBook),
+            ("Hero Forge Is Joining the Wizards of the Coast", "Today we share news.", NewsTag.News),
+        })
+            NewsFeedParser.TagFor(title, summary).Should().Be(expected, $"title '{title}'");
+    }
 }

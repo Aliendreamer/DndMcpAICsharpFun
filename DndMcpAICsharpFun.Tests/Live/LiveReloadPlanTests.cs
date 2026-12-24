@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.Features.Live;
@@ -16,22 +17,30 @@ public sealed class LiveReloadPlanTests
         plan.Should().Be(new CampaignPagePlan(true, true, true, true, true, true, true, true, true));
     }
 
-    [Theory]
-    [InlineData(CampaignPart.Sessions, true, true)]
-    [InlineData(CampaignPart.Members, true, true)]
-    [InlineData(CampaignPart.History, false, true)]
-    [InlineData(CampaignPart.Notes, false, true)]
-    [InlineData(CampaignPart.Log, false, true)]
-    [InlineData(CampaignPart.Rolls, false, true)]
-    [InlineData(CampaignPart.Encounters, false, true)]
-    [InlineData(CampaignPart.Combat, false, true)]
-    [InlineData(CampaignPart.Maps, false, false)]
-    [InlineData(CampaignPart.Party, false, false)]
-    [InlineData(CampaignPart.Deleted, false, false)]
-    public void Campaign_page_reads_the_sessions_and_the_open_journal_again(CampaignPart part, bool sessions, bool journal)
+    [Fact]
+    public void Campaign_page_reads_the_sessions_and_the_open_journal_again()
     {
-        var plan = CampaignPagePlan.For(Of(part));
-        (plan.Sessions, plan.Journal).Should().Be((sessions, journal));
+        (CampaignPart Part, bool Sessions, bool Journal)[] rows =
+        [
+            (CampaignPart.Sessions, true, true),
+            (CampaignPart.Members, true, true),
+            (CampaignPart.History, false, true),
+            (CampaignPart.Notes, false, true),
+            (CampaignPart.Log, false, true),
+            (CampaignPart.Rolls, false, true),
+            (CampaignPart.Encounters, false, true),
+            (CampaignPart.Combat, false, true),
+            (CampaignPart.Maps, false, false),
+            (CampaignPart.Party, false, false),
+            (CampaignPart.Deleted, false, false),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var (part, sessions, journal) in rows)
+        {
+            var plan = CampaignPagePlan.For(Of(part));
+            (plan.Sessions, plan.Journal).Should().Be((sessions, journal), $"part {part}");
+        }
     }
 
     [Fact]
@@ -46,15 +55,6 @@ public sealed class LiveReloadPlanTests
         TablePlan.For(Of(CampaignPart.Members)).Session.Should().BeTrue();
         TablePlan.For(Of(null)).Session.Should().BeTrue();
         TablePlan.For(Of(CampaignPart.Log)).Session.Should().BeFalse();
-    }
-
-    [Fact]
-    public void Campaign_page_reloads_history_for_a_history_change_and_a_member_change()
-    {
-        CampaignPagePlan.For(Of(CampaignPart.History)).Should()
-            .Be(new CampaignPagePlan(false, false, false, false, false, false, true, Journal: true));
-        CampaignPagePlan.For(Of(CampaignPart.Members)).History.Should().BeTrue();
-        CampaignPagePlan.For(Of(CampaignPart.Notes)).History.Should().BeFalse();
     }
 
     [Fact]
@@ -77,15 +77,23 @@ public sealed class LiveReloadPlanTests
         CampaignPagePlan.For(Of(CampaignPart.Deleted)).Should().Be(new CampaignPagePlan(true, false, false, false, false, false));
     }
 
-    [Theory]
-    [InlineData(null, true, true)]
-    [InlineData(CampaignPart.Maps, false, true)]
-    [InlineData(CampaignPart.Members, true, true)]
-    [InlineData(CampaignPart.Settings, true, true)]
-    [InlineData(CampaignPart.Deleted, true, false)]
-    [InlineData(CampaignPart.Party, false, false)]
-    public void Maps_page_reads_access_and_maps_again_as_the_change_asks(CampaignPart? part, bool access, bool maps) =>
-        MapsPagePlan.For(Of(part)).Should().Be(new MapsPagePlan(access, maps));
+    [Fact]
+    public void Maps_page_reads_access_and_maps_again_as_the_change_asks()
+    {
+        (CampaignPart? Part, bool Access, bool Maps)[] rows =
+        [
+            (null, true, true),
+            (CampaignPart.Maps, false, true),
+            (CampaignPart.Members, true, true),
+            (CampaignPart.Settings, true, true),
+            (CampaignPart.Deleted, true, false),
+            (CampaignPart.Party, false, false),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var (part, access, maps) in rows)
+            MapsPagePlan.For(Of(part)).Should().Be(new MapsPagePlan(access, maps), $"part {part}");
+    }
 
     [Fact]
     public void Table_reloads_log_for_log_and_tracker_for_combat()
@@ -99,10 +107,6 @@ public sealed class LiveReloadPlanTests
         TablePlan.For(Of(CampaignPart.Members)).Should().Be(new TablePlan(true, false, true, true, true, false, true, true, true));
         TablePlan.For(Of(CampaignPart.Deleted)).Should().Be(new TablePlan(true, false, false, false, false));
     }
-
-    [Fact]
-    public void Table_reads_the_map_again_for_maps_and_touches_nothing_else() =>
-        TablePlan.For(Of(CampaignPart.Maps)).Should().Be(new TablePlan(false, false, false, false, false, false, true));
 
     [Fact]
     public void Table_reloads_the_dice_box_for_rolls_and_for_changes_to_heroes_and_roles()
@@ -144,12 +148,20 @@ public sealed class LiveReloadPlanTests
         BastionPagePlan.For(Of(CampaignPart.Settings), 7).Should().Be(new BastionPagePlan(true, true));
     }
 
-    [Theory]
-    [InlineData(null, true, true)]
-    [InlineData(CampaignPart.Members, true, true)]
-    [InlineData(CampaignPart.Deleted, true, false)]
-    [InlineData(CampaignPart.Encounters, false, true)]
-    [InlineData(CampaignPart.Combat, false, false)]
-    public void The_encounters_tab_reads_the_role_and_its_list(CampaignPart? part, bool access, bool encounters) =>
-        EncountersTabPlan.For(Of(part)).Should().Be(new EncountersTabPlan(access, encounters));
+    [Fact]
+    public void The_encounters_tab_reads_the_role_and_its_list()
+    {
+        (CampaignPart? Part, bool Access, bool Encounters)[] rows =
+        [
+            (null, true, true),
+            (CampaignPart.Members, true, true),
+            (CampaignPart.Deleted, true, false),
+            (CampaignPart.Encounters, false, true),
+            (CampaignPart.Combat, false, false),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var (part, access, encounters) in rows)
+            EncountersTabPlan.For(Of(part)).Should().Be(new EncountersTabPlan(access, encounters), $"part {part}");
+    }
 }

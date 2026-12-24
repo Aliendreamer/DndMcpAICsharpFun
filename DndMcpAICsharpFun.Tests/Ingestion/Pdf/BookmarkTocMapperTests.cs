@@ -1,3 +1,6 @@
+using AwesomeAssertions;
+using AwesomeAssertions.Execution;
+
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Ingestion.Pdf;
 
@@ -30,38 +33,41 @@ public sealed class BookmarkTocMapperTests
         Assert.Equal("Equipment", result[2].Title);
     }
 
-    [Theory]
-    [InlineData("Spell Descriptions", ContentCategory.Spell)]
-    [InlineData("SPELLS", ContentCategory.Spell)]
-    [InlineData("Monsters", ContentCategory.Monster)]
-    [InlineData("Bestiary", ContentCategory.Monster)]
-    [InlineData("Creature Statistics", ContentCategory.Monster)]
-    [InlineData("Adventuring Gear", ContentCategory.Item)]
-    [InlineData("Weapons", ContentCategory.Item)]
-    [InlineData("Magic Items", ContentCategory.Item)]
-    [InlineData("Backgrounds", ContentCategory.Background)]
-    [InlineData("Races", ContentCategory.Race)]
-    [InlineData("Species", ContentCategory.Race)]
-    [InlineData("Classes", ContentCategory.Class)]
-    [InlineData("Wizard", ContentCategory.Class)]
-    [InlineData("Conditions", ContentCategory.Condition)]
-    [InlineData("Gods of the Multiverse", ContentCategory.God)]
-    [InlineData("Pantheon", ContentCategory.God)]
-    [InlineData("Planes of Existence", ContentCategory.Plane)]
-    [InlineData("Cosmology", ContentCategory.Plane)]
-    [InlineData("Treasure", ContentCategory.Treasure)]
-    [InlineData("Encounters", ContentCategory.Encounter)]
-    [InlineData("Traps", ContentCategory.Trap)]
-    [InlineData("Feats", ContentCategory.Trait)]
-    [InlineData("Personality and Background", ContentCategory.Trait)]
-    [InlineData("World History", ContentCategory.Lore)]
-    [InlineData("Combat", ContentCategory.Combat)]
-    [InlineData("Adventuring", ContentCategory.Adventuring)]
-    [InlineData("Resting", ContentCategory.Adventuring)]
-    public void Map_KeywordTitles_AssignExpectedCategory(string title, ContentCategory expected)
+    [Fact]
+    public void Map_KeywordTitles_AssignExpectedCategory()
     {
-        var result = BookmarkTocMapper.Map([new PdfBookmark(title, 1)]);
-        Assert.Equal(expected, result[0].Category);
+        using var _ = new AssertionScope();
+        foreach (var (title, expected) in new (string, ContentCategory)[]
+        {
+            ("Spell Descriptions", ContentCategory.Spell),
+            ("SPELLS", ContentCategory.Spell),
+            ("Monsters", ContentCategory.Monster),
+            ("Bestiary", ContentCategory.Monster),
+            ("Creature Statistics", ContentCategory.Monster),
+            ("Adventuring Gear", ContentCategory.Item),
+            ("Weapons", ContentCategory.Item),
+            ("Magic Items", ContentCategory.Item),
+            ("Backgrounds", ContentCategory.Background),
+            ("Races", ContentCategory.Race),
+            ("Species", ContentCategory.Race),
+            ("Classes", ContentCategory.Class),
+            ("Wizard", ContentCategory.Class),
+            ("Conditions", ContentCategory.Condition),
+            ("Gods of the Multiverse", ContentCategory.God),
+            ("Pantheon", ContentCategory.God),
+            ("Planes of Existence", ContentCategory.Plane),
+            ("Cosmology", ContentCategory.Plane),
+            ("Treasure", ContentCategory.Treasure),
+            ("Encounters", ContentCategory.Encounter),
+            ("Traps", ContentCategory.Trap),
+            ("Feats", ContentCategory.Trait),
+            ("Personality and Background", ContentCategory.Trait),
+            ("World History", ContentCategory.Lore),
+            ("Combat", ContentCategory.Combat),
+            ("Adventuring", ContentCategory.Adventuring),
+            ("Resting", ContentCategory.Adventuring),
+        })
+            BookmarkTocMapper.Map([new PdfBookmark(title, 1)])[0].Category.Should().Be(expected, "{0}", title);
     }
 
     [Theory]
@@ -112,24 +118,27 @@ public sealed class BookmarkTocMapperTests
         Assert.Equal(ContentCategory.Rule, result[0].Category);
     }
 
-    [Theory]
-    [InlineData("Aberrations")]
-    [InlineData("Beasts")]
-    [InlineData("Celestials")]
-    [InlineData("Dragons")]
-    [InlineData("Elementals")]
-    [InlineData("Fey")]
-    [InlineData("Fiends")]
-    [InlineData("Giants")]
-    [InlineData("Humanoids")]
-    [InlineData("Monstrosities")]
-    [InlineData("Oozes")]
-    [InlineData("Plants")]
-    [InlineData("Undead")]
-    [InlineData("Nonplayer Characters")]
-    public void Map_CreatureTypeKeyword_AssignsMonster(string title)
+    [Fact]
+    public void Map_CreatureTypeKeyword_AssignsMonster()
     {
-        var result = BookmarkTocMapper.Map([new PdfBookmark(title, 1)]);
-        Assert.Equal(ContentCategory.Monster, result[0].Category);
+        using var _ = new AssertionScope();
+        foreach (var title in new[]
+        {
+            "Aberrations",
+            "Beasts",
+            "Celestials",
+            "Dragons",
+            "Elementals",
+            "Fey",
+            "Fiends",
+            "Giants",
+            "Humanoids",
+            "Monstrosities",
+            "Oozes",
+            "Plants",
+            "Undead",
+            "Nonplayer Characters",
+        })
+            BookmarkTocMapper.Map([new PdfBookmark(title, 1)])[0].Category.Should().Be(ContentCategory.Monster, "{0}", title);
     }
 }

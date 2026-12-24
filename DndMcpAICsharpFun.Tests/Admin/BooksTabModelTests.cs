@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.CompanionUI.Pages.Admin;
 using DndMcpAICsharpFun.Domain;
@@ -51,14 +52,20 @@ public sealed class BooksTabModelTests
         BooksTabModel.ActionsFor(Row(canExtract: true)).Should().NotContain(BookAction.Delete);
     }
 
-    [Theory]
-    [InlineData("Player's Handbook", true)]
-    [InlineData("  Player's Handbook  ", true)]
-    [InlineData("player's handbook", false)]
-    [InlineData("Player's", false)]
-    [InlineData("", false)]
-    public void Delete_confirm_needs_the_exact_name(string typed, bool expected) =>
-        BooksTabModel.DeleteConfirmMatches(typed, "Player's Handbook").Should().Be(expected);
+    [Fact]
+    public void Delete_confirm_needs_the_exact_name()
+    {
+        using var _ = new AssertionScope();
+        foreach (var (typed, expected) in new (string, bool)[]
+        {
+            ("Player's Handbook", true),
+            ("  Player's Handbook  ", true),
+            ("player's handbook", false),
+            ("Player's", false),
+            ("", false),
+        })
+            BooksTabModel.DeleteConfirmMatches(typed, "Player's Handbook").Should().Be(expected, "'{0}'", typed);
+    }
 
     [Fact]
     public void State_shows_progress_for_a_running_job()
@@ -71,17 +78,5 @@ public sealed class BooksTabModelTests
 
         var withTotal = new BookJobState(BookAction.IngestText, DateTimeOffset.UnixEpoch, 5, 20, null);
         BooksTabModel.StateText(Row(running: withTotal)).Should().Be("Running: Ingest text (5/20)");
-    }
-
-    [Fact]
-    public void State_shows_the_last_outcome_or_a_dash()
-    {
-        BooksTabModel.StateText(Row()).Should().Be("-");
-
-        var at = new DateTime(2026, 12, 14, 9, 30, 0, DateTimeKind.Utc);
-        BooksTabModel.StateText(Row(last: BookAction.ApplyOverrides, ok: true, message: "Applied 3", at: at))
-            .Should().Be("Apply overrides ok 2026-12-14 09:30 - Applied 3");
-        BooksTabModel.StateText(Row(last: BookAction.FillFields, ok: false, message: "boom", at: at))
-            .Should().Be("Fill fields failed 2026-12-14 09:30 - boom");
     }
 }

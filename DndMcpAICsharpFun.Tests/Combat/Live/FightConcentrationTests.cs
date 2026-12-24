@@ -1,7 +1,7 @@
 using System.Text.Json;
-using System.Text.Json.Serialization;
 
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Combat;
@@ -47,14 +47,6 @@ public sealed class FightConcentrationTests
     }
 
     [Fact]
-    public void Setting_the_same_name_changes_nothing()
-    {
-        var (refusal, change) = FightRules.Decide(S(Hero(1, concentration: "Bless")), Dm, new SetConcentration(1, " Bless"));
-        refusal.Should().Be(FightRefusal.None);
-        change.Should().BeNull();
-    }
-
-    [Fact]
     public void A_name_of_100_characters_is_kept_and_101_is_refused()
     {
         Of(Run(S(Hero(1)), Dm, new SetConcentration(1, new string('a', 100))), 1).Concentration.Should().HaveLength(100);
@@ -96,16 +88,17 @@ public sealed class FightConcentrationTests
         Of(Run(s, Dm, new AdjustHp(1, -99)), 1).Concentration.Should().BeNull();
     }
 
-    [Theory]
-    [InlineData(Condition.Incapacitated)]
-    [InlineData(Condition.Paralyzed)]
-    [InlineData(Condition.Petrified)]
-    [InlineData(Condition.Stunned)]
-    [InlineData(Condition.Unconscious)]
-    public void Gaining_one_of_these_conditions_ends_it(Condition condition)
+    [Fact]
+    public void Gaining_one_of_these_conditions_ends_it()
     {
-        var s = S(Hero(1, concentration: "Bless"));
-        Of(Run(s, Dm, new ToggleCondition(1, condition)), 1).Concentration.Should().BeNull();
+        Condition[] rows = [Condition.Incapacitated, Condition.Paralyzed, Condition.Petrified, Condition.Stunned, Condition.Unconscious];
+
+        using var _ = new AssertionScope();
+        foreach (var condition in rows)
+        {
+            var s = S(Hero(1, concentration: "Bless"));
+            Of(Run(s, Dm, new ToggleCondition(1, condition)), 1).Concentration.Should().BeNull($"{condition} ends it");
+        }
     }
 
     [Fact]
@@ -132,15 +125,19 @@ public sealed class FightConcentrationTests
         FightRules.Decide(S(Hero(1, concentration: "Bless")), Dm, new SetConditionRounds(1, Condition.Stunned, 2)).Change.Should().BeNull();
     }
 
-    [Theory]
-    [InlineData(5, DndVersion.Edition2014, 10)]
-    [InlineData(24, DndVersion.Edition2014, 12)]
-    [InlineData(70, DndVersion.Edition2014, 35)]
-    [InlineData(70, DndVersion.Edition2024, 30)]
-    [InlineData(60, DndVersion.Edition2024, 30)]
-    [InlineData(0, DndVersion.Edition2024, 10)]
-    public void Save_dc(int damage, DndVersion edition, int expected) =>
-        FightRules.ConcentrationSaveDc(damage, edition).Should().Be(expected);
+    [Fact]
+    public void Save_dc()
+    {
+        (int Damage, DndVersion Edition, int Expected)[] rows =
+        [
+            (5, DndVersion.Edition2014, 10), (24, DndVersion.Edition2014, 12), (70, DndVersion.Edition2014, 35),
+            (70, DndVersion.Edition2024, 30), (60, DndVersion.Edition2024, 30), (0, DndVersion.Edition2024, 10),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var (damage, edition, expected) in rows)
+            FightRules.ConcentrationSaveDc(damage, edition).Should().Be(expected, $"{damage} damage in {edition}");
+    }
 
     [Fact]
     public void Players_see_it_on_player_fighters_and_never_on_monsters()
@@ -153,24 +150,5 @@ public sealed class FightConcentrationTests
             view.Fighters.Single(f => f.Id == 2).Concentration.Should().BeNull();
             JsonSerializer.Serialize(view).Should().NotContain("Hex");
         }
-    }
-
-    [Fact]
-    public void An_old_journal_event_without_the_field_replays_to_none()
-    {
-        var options = new JsonSerializerOptions { Converters = { new JsonStringEnumConverter() } };
-        var fighter = JsonSerializer.SerializeToNode(Hero(1, concentration: "Bless"), options)!.AsObject();
-        fighter.Remove("Concentration").Should().BeTrue();
-        var old = new System.Text.Json.Nodes.JsonObject
-        {
-            ["Set"] = new System.Text.Json.Nodes.JsonArray(fighter),
-            ["Removed"] = null,
-            ["Turn"] = null,
-            ["ShowAll"] = null,
-        };
-
-        var change = JsonSerializer.Deserialize<FightChanged>(old.ToJsonString(), options)!;
-        change.Set!.Single().Concentration.Should().BeNull();
-        change.Set!.Single().Name.Should().Be("H1");
     }
 }

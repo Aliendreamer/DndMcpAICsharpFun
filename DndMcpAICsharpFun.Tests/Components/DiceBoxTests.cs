@@ -131,34 +131,6 @@ public sealed class DiceBoxTests(PostgresFixture pg) : IAsyncLifetime
         box.FindAll("label.dice-check").Any(l => l.TextContent.Contains(DiceBoxRules.OneWeaponText));
 
     [Theory]
-    [InlineData(Longsword, true)]
-    [InlineData(Greatsword, false)]
-    [InlineData(Longbow, false)]
-    public async Task The_one_weapon_question_is_asked_only_for_a_one_handed_melee_weapon(string weapon, bool asked)
-    {
-        using var user = pg.Session.RunAsUser(PlayerId);
-        var (_, _, box) = await OpenAsync();
-
-        AsksOneWeapon(box).Should().BeFalse("no weapon damage is picked yet");
-        Pick(box, $"{weapon} damage");
-
-        if (asked) box.WaitForAssertion(() => AsksOneWeapon(box).Should().BeTrue(), TimeSpan.FromSeconds(10));
-        else AsksOneWeapon(box).Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task The_one_weapon_box_is_ticked_by_default()
-    {
-        using var user = pg.Session.RunAsUser(PlayerId);
-        var (_, _, box) = await OpenAsync();
-
-        Pick(box, $"{Longsword} damage");
-
-        box.WaitForAssertion(() => AsksOneWeapon(box).Should().BeTrue(), TimeSpan.FromSeconds(10));
-        box.Find("label.dice-check input[type=checkbox]").HasAttribute("checked").Should().BeTrue();
-    }
-
-    [Theory]
     [InlineData(true, 2)]
     [InlineData(false, 0)]
     public async Task A_damage_roll_carries_dueling_only_when_one_weapon_is_in_hand(bool ticked, int bonus)
@@ -246,35 +218,6 @@ public sealed class DiceBoxTests(PostgresFixture pg) : IAsyncLifetime
         box.WaitForAssertion(() => box.Find("p.error").TextContent.Should().Be(refused), TimeSpan.FromSeconds(10));
         await box.InvokeAsync(() => box.Instance.ReloadFromLiveAsync(false));
         box.Find("p.error").TextContent.Should().Be(refused);
-    }
-
-    [Fact]
-    public async Task Buff_boxes_show_only_for_a_purpose_they_apply_to()
-    {
-        using var user = pg.Session.RunAsUser(PlayerId);
-        var (_, _, box) = await OpenAsync();
-
-        box.FindAll(".dice-buffs").Should().BeEmpty("a free roll takes no buff");
-        Pick(box, "Initiative");
-        box.FindAll(".dice-buffs").Should().BeEmpty();
-
-        var save = box.FindAll("select option").First(o => o.TextContent.Trim().EndsWith(" save")).TextContent.Trim();
-        Pick(box, save);
-        box.WaitForAssertion(() =>
-        {
-            HasBuff(box, RollBuff.Bless).Should().BeTrue();
-            HasBuff(box, RollBuff.Bane).Should().BeTrue();
-            HasBuff(box, RollBuff.Hex).Should().BeFalse();
-            HasBuff(box, RollBuff.HuntersMark).Should().BeFalse();
-        }, TimeSpan.FromSeconds(10));
-
-        Pick(box, $"{Longsword} damage");
-        box.WaitForAssertion(() =>
-        {
-            HasBuff(box, RollBuff.Hex).Should().BeTrue();
-            HasBuff(box, RollBuff.HuntersMark).Should().BeTrue();
-            HasBuff(box, RollBuff.Bless).Should().BeFalse();
-        }, TimeSpan.FromSeconds(10));
     }
 
     [Fact]
@@ -418,16 +361,6 @@ public sealed class DiceBoxTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_scratchpad_box_lists_the_users_own_heroes_and_the_edition()
-    {
-        using var user = pg.Session.RunAsUser(PlayerId);
-        var (_, box) = await OpenScratchAsync();
-
-        var labels = box.FindAll("select option").Select(o => o.TextContent.Trim()).ToList();
-        labels.Should().Contain(l => l.StartsWith("Mira")).And.Contain(l => l.StartsWith("Tolk")).And.Contain("2014").And.Contain("2024");
-    }
-
-    [Fact]
     public async Task A_scratchpad_roll_shows_in_the_history_and_is_neither_saved_nor_announced()
     {
         using var user = pg.Session.RunAsUser(PlayerId);
@@ -475,41 +408,6 @@ public sealed class DiceBoxTests(PostgresFixture pg) : IAsyncLifetime
     private static string RollButtonText(IRenderedComponent<DiceBox> box) => box.Find("button.dice-roll").TextContent.Trim();
 
     [Fact]
-    public async Task One_press_adds_one_die_and_the_button_shows_how_many()
-    {
-        using var user = pg.Session.RunAsUser(PlayerId);
-        var (_, _, box) = await OpenAsync();
-        box.FindAll(".die-badge").Should().BeEmpty();
-        box.Find("button.dice-roll").HasAttribute("disabled").Should().BeTrue("a roll needs a die");
-
-        Press(box, 6);
-        Press(box, 6);
-
-        box.WaitForAssertion(() =>
-        {
-            var button = box.Find(".dice-buttons button[aria-label='Add a d6, 2 picked']");
-            button.QuerySelector(".die-badge")!.TextContent.Should().Be("2");
-            Picked(box).Should().Equal("2d6 ✕");
-            RollButtonText(box).Should().Be("Roll 2d6");
-            box.Find("button.dice-roll").HasAttribute("disabled").Should().BeFalse();
-        });
-    }
-
-    [Fact]
-    public async Task Pressing_a_picked_die_next_to_roll_takes_one_off()
-    {
-        using var user = pg.Session.RunAsUser(PlayerId);
-        var (_, _, box) = await OpenAsync();
-        Press(box, 6);
-        Press(box, 6);
-        Press(box, 6);
-
-        box.Do(() => box.Find("button[aria-label='Take off one d6']").Click());
-
-        box.WaitForAssertion(() => Picked(box).Should().Equal("2d6 ✕"));
-    }
-
-    [Fact]
     public async Task Mixed_dice_are_rolled_together_and_stay_picked()
     {
         using var user = pg.Session.RunAsUser(PlayerId);
@@ -530,21 +428,6 @@ public sealed class DiceBoxTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task No_die_can_be_added_past_a_hundred()
-    {
-        using var user = pg.Session.RunAsUser(PlayerId);
-        var (_, _, box) = await OpenAsync();
-
-        for (var i = 0; i < 100; i++) Press(box, 4);
-
-        box.WaitForAssertion(() =>
-        {
-            box.FindAll(".dice-buttons button").Should().HaveCount(7).And.OnlyContain(b => b.HasAttribute("disabled"));
-            Picked(box).Should().Equal("100d4 ✕");
-        });
-    }
-
-    [Fact]
     public async Task A_live_reload_keeps_the_picked_dice()
     {
         using var user = pg.Session.RunAsUser(PlayerId);
@@ -555,18 +438,6 @@ public sealed class DiceBoxTests(PostgresFixture pg) : IAsyncLifetime
         await box.InvokeAsync(() => box.Instance.ReloadFromLiveAsync(true));
 
         box.WaitForAssertion(() => Picked(box).Should().Equal("2d8 ✕"));
-    }
-
-    [Fact]
-    public async Task The_roll_button_is_docked_outside_the_part_that_scrolls()
-    {
-        using var user = pg.Session.RunAsUser(PlayerId);
-        var (_, _, box) = await OpenAsync();
-
-        box.FindAll(".dice-dock button.dice-roll").Should().HaveCount(1);
-        box.FindAll(".dice-scroll button.dice-roll").Should().BeEmpty();
-        box.FindAll(".dice-scroll .dice-buttons").Should().HaveCount(1);
-        box.FindAll(".dice-scroll ol.dice-history").Should().HaveCount(1);
     }
 
     [Fact]

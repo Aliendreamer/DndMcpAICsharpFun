@@ -1,6 +1,7 @@
 using System.Text;
 
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Infrastructure;
@@ -55,25 +56,28 @@ public class EntityIdSlugTests
     }
 
     // Source key alias tests — both pipelines must produce the same slug
-    [Theory]
-    [InlineData("TCE", "tce")]
-    [InlineData("PHB", "phb14")]
-    [InlineData("DMG", "dmg14")]
-    [InlineData("XPHB", "phb24")]
-    [InlineData("XDMG", "dmg24")]
-    [InlineData("MM", "mm14")]
+    [Fact]
+    public void Source_key_produces_expected_book_prefix()
+    {
+        using var _ = new AssertionScope();
+        foreach (var (sourceKey, expectedPrefix) in new (string, string)[]
+        {
+            ("TCE", "tce"),
+            ("PHB", "phb14"),
+            ("DMG", "dmg14"),
+            ("XPHB", "phb24"),
+            ("XDMG", "dmg24"),
+            ("MM", "mm14"),
     // XMM, not MM25: the revised Monster Manual's real 5etools source key is XMM (published 2025).
     // "MM25" appears nowhere in the 5etools data, so the old override matched nothing and a
     // registration would have slugged the book "xmm" instead of joining the phb24/dmg24 family.
-    [InlineData("XMM", "mm24")]
-    [InlineData("XGTE", "xgte")]
-    [InlineData("MPMM", "mpmm")]
-    [InlineData("VGM", "vgm")]
-    [InlineData("ERLW", "erlw")]
-    public void Source_key_produces_expected_book_prefix(string sourceKey, string expectedPrefix)
-    {
-        var id = EntityIdSlug.For(sourceKey, EntityType.Class, "Fighter");
-        id.Should().StartWith(expectedPrefix + ".");
+            ("XMM", "mm24"),
+            ("XGTE", "xgte"),
+            ("MPMM", "mpmm"),
+            ("VGM", "vgm"),
+            ("ERLW", "erlw"),
+        })
+            EntityIdSlug.For(sourceKey, EntityType.Class, "Fighter").Should().StartWith(expectedPrefix + ".", "{0}", sourceKey);
     }
 
     [Fact]

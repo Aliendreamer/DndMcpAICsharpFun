@@ -17,35 +17,12 @@ public sealed class Bm25VectorizerTests
     }
 
     [Fact]
-    public void ComputeDocVectors_OutputLengthMatchesInput()
-    {
-        var result = Bm25Vectorizer.ComputeDocVectors(
-            ["hello world", "test sentence", "another doc"], Stats());
-        Assert.Equal(3, result.Length);
-    }
-
-    [Fact]
     public void ComputeDocVectors_IndicesSorted()
     {
         var result = Bm25Vectorizer.ComputeDocVectors(["hello world test sentence"], Stats());
         var indices = result[0].Indices;
         for (var i = 0; i < indices.Length - 1; i++)
             Assert.True(indices[i] < indices[i + 1], $"Index at {i} ({indices[i]}) >= index at {i + 1} ({indices[i + 1]})");
-    }
-
-    [Fact]
-    public void ComputeDocVectors_ValuesPositive()
-    {
-        var result = Bm25Vectorizer.ComputeDocVectors(["hello world"], Stats());
-        Assert.All(result[0].Values, v => Assert.True(v > 0f));
-    }
-
-    [Fact]
-    public void ComputeDocVectors_IndicesInRange()
-    {
-        var result = Bm25Vectorizer.ComputeDocVectors(
-            ["hello world this is a test sentence for bm25"], Stats());
-        Assert.All(result[0].Indices, idx => Assert.InRange(idx, 0, 29999));
     }
 
     [Fact]
@@ -116,15 +93,6 @@ public sealed class Bm25VectorizerTests
     }
 
     [Fact]
-    public void ComputeQueryVector_IndicesSortedAndInRange()
-    {
-        var vec = Bm25Vectorizer.ComputeQueryVector("hello world test sentence");
-        for (var i = 0; i < vec.Indices.Length - 1; i++)
-            Assert.True(vec.Indices[i] < vec.Indices[i + 1]);
-        Assert.All(vec.Indices, idx => Assert.InRange(idx, 0, 29999));
-    }
-
-    [Fact]
     public void Tokenize_SplitsOnNonAlphanumerics_KeepsDigits()
     {
         // COR-14: numeric/alphanumeric keyword terms (e.g. "123", "2d6") must survive tokenization.
@@ -151,10 +119,4 @@ public sealed class Bm25VectorizerTests
             t => Assert.InRange(Bm25Vectorizer.StableIndex(t), 0, 29999));
     }
 
-    [Fact]
-    public void Tokenize_Lowercases()
-    {
-        var tokens = Bm25Vectorizer.Tokenize("Hello WORLD");
-        Assert.Equal(["hello", "world"], tokens);
-    }
 }

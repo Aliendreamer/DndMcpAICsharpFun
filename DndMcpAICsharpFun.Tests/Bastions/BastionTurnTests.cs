@@ -48,21 +48,6 @@ public sealed class BastionTurnTests
     private static SpecialPick WorkshopPick(int? busy = null) => new SpecialPick("Workshop", null, FacilitySpace.Roomy) { BusyUntilDay = busy };
 
     [Fact]
-    public void Day_AdvancesByTurnDays()
-    {
-        var b = Keep(5, 14, WorkshopPick());
-        b.TurnDays = 10;
-
-        var r = Take(b, Orders(), number: 3);
-
-        r.Error.Should().BeNull();
-        r.Updated!.Day.Should().Be(24);
-        r.Record!.Day.Should().Be(24);
-        r.Record.Number.Should().Be(3);
-        b.Day.Should().Be(14, "Resolve does not change its input");
-    }
-
-    [Fact]
     public void Order_OnBusyFacility_IsRefused()
     {
         var b = Keep(5, 7, WorkshopPick(busy: 14));

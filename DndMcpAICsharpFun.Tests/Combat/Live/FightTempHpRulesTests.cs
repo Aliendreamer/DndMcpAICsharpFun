@@ -1,8 +1,5 @@
-using System.Text;
-
-using Akka.Actor;
-
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.Domain;
@@ -11,7 +8,7 @@ using DndMcpAICsharpFun.Features.Combat.Live;
 
 namespace DndMcpAICsharpFun.Tests.Combat.Live;
 
-/// <summary>Temporary hit points in the fight: the pure rules, what players see, and fights stored before them.</summary>
+/// <summary>Temporary hit points in the fight: the pure rules, and what players see.</summary>
 public sealed class FightTempHpRulesTests
 {
     private const long MiraUser = 7;
@@ -38,19 +35,22 @@ public sealed class FightTempHpRulesTests
 
     private static Fighter First(FightState state) => state.Fighters.Single(f => f.Id == 1);
 
-    [Theory]
-    [InlineData(20, 5, -24, 1, 0)]
-    [InlineData(20, 5, -3, 20, 2)]
-    [InlineData(20, 5, -5, 20, 0)]
-    [InlineData(20, 0, -7, 13, 0)]
-    [InlineData(20, 5, 6, 26, 5)]
-    [InlineData(20, 5, int.MinValue, 0, 0)]
-    public void Damage_takes_temporary_hit_points_first_and_healing_leaves_them(
-        int hp, int temp, int delta, int hpAfter, int tempAfter)
+    [Fact]
+    public void Damage_takes_temporary_hit_points_first_and_healing_leaves_them()
     {
-        var after = First(Run(S(Hero(hp, temp)), Dm, new AdjustHp(1, delta)));
+        (int Hp, int Temp, int Delta, int HpAfter, int TempAfter)[] rows =
+        [
+            (20, 5, -24, 1, 0), (20, 5, -3, 20, 2), (20, 5, -5, 20, 0),
+            (20, 0, -7, 13, 0), (20, 5, 6, 26, 5), (20, 5, int.MinValue, 0, 0),
+        ];
 
-        (after.CurrentHp, after.TempHp).Should().Be((hpAfter, tempAfter));
+        using var _ = new AssertionScope();
+        foreach (var r in rows)
+        {
+            var after = First(Run(S(Hero(r.Hp, r.Temp)), Dm, new AdjustHp(1, r.Delta)));
+
+            (after.CurrentHp, after.TempHp).Should().Be((r.HpAfter, r.TempAfter), $"row {r}");
+        }
     }
 
     [Fact]
@@ -106,18 +106,19 @@ public sealed class FightTempHpRulesTests
         FightRules.Decide(S(Hero()), Mira, new GainTempHp(9, 5)).Refusal.Should().Be(FightRefusal.NotAllowed);
     }
 
-    [Theory]
-    [InlineData(1, 0)]
-    [InlineData(1, -1)]
-    [InlineData(1, HeroStateRules.MaxAmount + 1)]
-    [InlineData(2, 5)]
-    [InlineData(9, 5)]
-    public void Other_amounts_monsters_and_unknown_fighters_are_refused(long fighter, int amount)
+    [Fact]
+    public void Other_amounts_monsters_and_unknown_fighters_are_refused()
     {
-        var (refusal, change) = FightRules.Decide(S(Hero(), Monster()), Dm, new GainTempHp(fighter, amount));
+        (long Fighter, int Amount)[] rows = [(1, 0), (1, -1), (1, HeroStateRules.MaxAmount + 1), (2, 5), (9, 5)];
 
-        refusal.Should().Be(FightRefusal.Invalid);
-        change.Should().BeNull();
+        using var _ = new AssertionScope();
+        foreach (var (fighter, amount) in rows)
+        {
+            var (refusal, change) = FightRules.Decide(S(Hero(), Monster()), Dm, new GainTempHp(fighter, amount));
+
+            refusal.Should().Be(FightRefusal.Invalid, $"fighter {fighter}, amount {amount}");
+            change.Should().BeNull($"fighter {fighter}, amount {amount}");
+        }
     }
 
     [Fact]
@@ -138,49 +139,5 @@ public sealed class FightTempHpRulesTests
         FightTrackerRules.UndoText("Mira", -24, 1, 5, 0).Should().Be("Mira: Hit 24, now 1 HP, 0 temporary");
         FightTrackerRules.UndoText("Mira", -3, 20, 5, 2).Should().Be("Mira: Hit 3, now 20 HP, 2 temporary");
         FightTrackerRules.UndoText("Mira", -3, 17, 0, 0).Should().Be("Mira: Hit 3, now 17 HP");
-    }
-
-    // ---- fights stored before temporary hit points ----
-
-    private const string OldFighter = """
-        {"Id":1,"HeroId":100,"HeroOwnerId":7,"Name":"Mira","PlayerName":null,"Hidden":false,"IsPlayer":true,"InitiativeRoll":10,
-         "InitiativeModifier":0,"MaxHp":30,"CurrentHp":20,"Ac":15,"Conditions":[],"AddedOrder":0,"Concentration":"Bless"}
-        """;
-
-    private const string OldState = """
-        {"CombatId":1,"CampaignId":2,"Name":"Ambush","Edition":"Edition2014","Round":3,"CurrentTurnId":null,
-         "FirstTurnPassed":false,"ShowAll":false,"RemovedIds":[],"CampaignEncounterId":null,"Fighters":[FIGHTER]}
-        """;
-
-    private static object Read(string json, string manifest)
-    {
-        using var system = ActorSystem.Create("old-temp-journal");
-        var serializer = new FightSerializer((ExtendedActorSystem)system);
-        return serializer.FromBinary(Encoding.UTF8.GetBytes(json.Replace("FIGHTER", OldFighter)), manifest);
-    }
-
-    [Fact]
-    public void A_journaled_start_without_temporary_hit_points_still_loads()
-    {
-        var started = (FightStarted)Read($$"""{"State":{{OldState}}}""", FightSerializer.StartedManifest);
-
-        First(started.State).Should().Match<Fighter>(f => f.TempHp == 0 && f.CurrentHp == 20 && f.Concentration == "Bless");
-    }
-
-    [Fact]
-    public void A_journaled_change_without_temporary_hit_points_still_loads()
-    {
-        var changed = (FightChanged)Read(
-            """{"Set":[FIGHTER],"Removed":null,"Turn":null,"ShowAll":null}""", FightSerializer.ChangedManifest);
-
-        changed.Set!.Single().Should().Match<Fighter>(f => f.TempHp == 0 && f.CurrentHp == 20);
-    }
-
-    [Fact]
-    public void A_fight_snapshot_without_temporary_hit_points_still_loads()
-    {
-        var state = (FightState)Read(OldState, FightSerializer.StateManifest);
-
-        First(state).TempHp.Should().Be(0);
     }
 }

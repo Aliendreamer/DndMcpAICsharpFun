@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.Domain;
@@ -32,15 +33,19 @@ public sealed class AuraSwitchRulesTests
 
     private static RollPurpose Damage(string name) => new(RollPurposeKind.WeaponDamage, name);
 
-    [Theory]
-    [InlineData(CampaignRole.Owner, 2L, true)]
-    [InlineData(CampaignRole.CoDm, 2L, true)]
-    [InlineData(CampaignRole.Player, 1L, true)]
-    [InlineData(CampaignRole.Player, 2L, false)]
-    [InlineData(CampaignRole.Viewer, 1L, false)]
-    [InlineData(null, 1L, false)]
-    public void Who_sees_a_switch(CampaignRole? role, long heroOwner, bool expected) =>
-        AuraPanelRules.CanSwitch(role, heroOwner, userId: 1).Should().Be(expected);
+    [Fact]
+    public void Who_sees_a_switch()
+    {
+        (CampaignRole? Role, long HeroOwner, bool Expected)[] rows =
+        [
+            (CampaignRole.Owner, 2L, true), (CampaignRole.CoDm, 2L, true), (CampaignRole.Player, 1L, true),
+            (CampaignRole.Player, 2L, false), (CampaignRole.Viewer, 1L, false), (null, 1L, false),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var (role, heroOwner, expected) in rows)
+            AuraPanelRules.CanSwitch(role, heroOwner, userId: 1).Should().Be(expected, $"role {role}, hero of {heroOwner}");
+    }
 
     [Fact]
     public void Paladin_row_shows_the_aura_with_its_range()

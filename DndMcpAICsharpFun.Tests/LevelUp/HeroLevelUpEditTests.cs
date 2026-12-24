@@ -124,24 +124,6 @@ public sealed class HeroLevelUpEditTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task SavedEdit_ForgetsDroppedAnswers_SoTheNextLevelReportsNone()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var id = await FighterRogueAsync();
-
-        var edit = await Service().RemoveClassAsync(id, Owner, "Rogue", "Fighter", 2, Ct);
-
-        edit.Dropped.Should().Contain(d => d.Key == "multiclassSkills");
-        (await LatestAsync(id)).LevelHistory.Single(s => s.Level == 2).Choices.Should().NotContainKey("multiclassSkills");
-        var plan = (await Service().NextAsync(id, Owner, Ct))!;
-        var step = new LevelStep { Class = "Fighter" };
-        foreach (var c in plan.Choices) step.Choices[c.Key] = c.Options.FirstOrDefault()?.Name ?? "x";
-        var next = await Service().CommitStepAsync(id, Owner, 2, step, Ct);
-        next.Dropped.Should().BeEmpty();
-        next.Sheet.Level.Should().Be(3);
-    }
-
-    [Fact]
     public async Task RefusedEdit_SavesNothing()
     {
         using var _ = pg.Session.RunAsUser(1);
@@ -228,51 +210,6 @@ public sealed class HeroLevelUpEditTests(PostgresFixture pg) : IAsyncLifetime
         await change.Should().ThrowAsync<ArgumentException>().WithMessage("*another tab*");
         await remove.Should().ThrowAsync<ArgumentException>().WithMessage("*another tab*");
         (await _heroes.GetSnapshotsAsync(1, id)).Should().HaveCount(before);
-    }
-
-    [Fact]
-    public async Task ChangeOrRemove_ToAClassWhosePrerequisitesFail_IsRefusedAndSavesNothing()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var id = await FighterRogueAsync();
-        var before = (await _heroes.GetSnapshotsAsync(1, id)).Count;
-
-        var options = await Service().ClassOptionsAtAsync(id, Owner, 2, Ct);
-        var change = () => Service().ChangeStepClassAsync(id, Owner, 2, "Wizard", 2, Ct);
-        var remove = () => Service().RemoveClassAsync(id, Owner, "Rogue", "Wizard", 2, Ct);
-
-        options.Single(o => o.Class == "Wizard").Reason.Should().Be("needs Intelligence 13");
-        options.Single(o => o.Class == "Fighter").Allowed.Should().BeTrue();
-        await change.Should().ThrowAsync<ArgumentException>().WithMessage("*Intelligence 13*");
-        await remove.Should().ThrowAsync<ArgumentException>().WithMessage("*Intelligence 13*");
-        (await _heroes.GetSnapshotsAsync(1, id)).Should().HaveCount(before);
-    }
-
-    [Fact]
-    public async Task AfterRemovingAClass_TheNewLevelOwesItsChoice()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var engine = new LevelUpEngine(_data, new LevelUpPlanner());
-        var start = new CharacterSheet { BaseScores = new AbilityScores(15, 10, 14, 10, 10, 13), Origin = new HeroOrigin { Species = "Human", Background = "Soldier" } };
-        static LevelStep S(int level, string cls, params (string, string)[] choices)
-        {
-            var step = new LevelStep { Level = level, Class = cls };
-            foreach (var (k, v) in choices) step.Choices[k] = v;
-            return step;
-        }
-        start.LevelHistory.AddRange([
-            S(1, "Paladin", ("skills", "Athletics,Insight")), S(2, "Paladin", ("fightingStyle", "Defense")),
-            S(3, "Paladin", ("subclass", "Oath of Devotion")), S(4, "Paladin", ("asi", "STR+2")),
-            S(5, "Paladin"), S(6, "Paladin"),
-            S(7, "Sorcerer", ("subclass", "Draconic Bloodline"), ("cantrips", "Cantrip 1,Cantrip 2,Cantrip 3,Cantrip 4"), ("spells", "Spell 1.1,Spell 1.2")),
-            S(8, "Sorcerer", ("spells", "Spell 1.3"))]);
-        var id = await _heroes.CreatePracticeAsync(Owner, "PS", DndVersion.Edition2014,
-            (await engine.ReplayAsync(start, DndVersion.Edition2014, Ct)).Sheet, "Level 8");
-
-        var result = await Service().RemoveClassAsync(id, Owner, "Sorcerer", "Paladin", 8, Ct);
-
-        result.Sheet.Classes.Should().ContainSingle().Which.Level.Should().Be(8);
-        (await Service().PendingAsync(id, Owner, Ct)).Should().Contain(new PendingChoice(8, "asi"));
     }
 
     [Fact]

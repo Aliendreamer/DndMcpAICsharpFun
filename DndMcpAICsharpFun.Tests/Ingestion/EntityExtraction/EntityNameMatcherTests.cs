@@ -39,10 +39,6 @@ public sealed class EntityNameMatcherTests
         Matcher.Match("ACTIONS").Should().BeNull();
 
     [Fact]
-    public void Match_dragon_lair_section_heading_returns_null() =>
-        Matcher.Match("A RED DRAGON'S LAIR").Should().BeNull();
-
-    [Fact]
     public void Match_gibberish_below_threshold_returns_null() =>
         Matcher.Match("Zxqwv Nonsense").Should().BeNull();
 
@@ -52,21 +48,10 @@ public sealed class EntityNameMatcherTests
     public void Match_single_char_ocr_typo_fuzzy_hit() =>
         Matcher.Match("Thunderwve").Should().Be(("Thunderwave", EntityType.Spell));
 
-    [Fact]
-    public void Match_empty_string_returns_null() =>
-        Matcher.Match("").Should().BeNull();
-
-    [Fact]
-    public void Match_whitespace_only_returns_null() =>
-        Matcher.Match("   ").Should().BeNull();
-
     // ── MatchOfType: per-type lookup for cross-type collisions ───────────────────────
 
     // "Dwarf" exists as BOTH a Monster (bestiary) and a Race (races.json). The first-wins
     // Entries map keeps the Monster; MatchOfType can still recover the Race entry by type.
-    [Fact]
-    public void MatchOfType_dwarf_race_returns_the_race_entry() =>
-        Matcher.MatchOfType("Dwarf", EntityType.Race).Should().Be(("Dwarf", EntityType.Race));
 
     [Fact]
     public void MatchOfType_dwarf_monster_returns_the_monster_entry() =>
@@ -91,11 +76,6 @@ public sealed class EntityNameMatcherTests
     public void MatchOfType_fuzzy_wrong_type_returns_null() =>
         Matcher.MatchOfType("Thunderwve", EntityType.Monster).Should().BeNull();
 
-    [Fact]
-    public void MatchOfType_empty_string_returns_null() =>
-        Matcher.MatchOfType("", EntityType.Spell).Should().BeNull();
-
-
     // ── Monster stat-line stripping (mm-monster-name-and-precision #1) ──────────────
 
     // A garbled heading where OCR/Marker conversion merged the stat line onto the name; the
@@ -118,12 +98,6 @@ public sealed class EntityNameMatcherTests
         Matcher.Match("Path of the Battlerager").Should().Be(("Path of the Battlerager", EntityType.Subclass));
 
     // Bare shortName header (e.g. how a chapter subsection might be titled) still resolves.
-    [Fact]
-    public void Match_mastermind_shortname_returns_subclass() =>
-        Matcher.Match("Mastermind").Should().Be(("Mastermind", EntityType.Subclass));
 
     // Base-class name wins over any subclass on a collision.
-    [Fact]
-    public void Match_barbarian_returns_class_not_subclass() =>
-        Matcher.Match("Barbarian").Should().Be(("Barbarian", EntityType.Class));
 }

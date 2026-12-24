@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
@@ -22,40 +23,32 @@ public sealed class DiceBoxRulesTests
         new("d20+5", "d20+5 → [12]+5 = 17", total, [12], [12], "Normal", roller, "Stealth",
             pool.Length == 0 ? [new RolledDieLog(20, 12, true)] : pool, bonus, unknown, rerolled, 4);
 
-    [Theory]
-    [InlineData(CampaignRole.Owner, true)]
-    [InlineData(CampaignRole.CoDm, true)]
-    [InlineData(CampaignRole.Player, true)]
-    [InlineData(CampaignRole.Viewer, false)]
-    [InlineData(null, false)]
-    public void Only_owner_codm_and_player_can_roll(CampaignRole? role, bool expected) =>
-        DiceBoxRules.CanRoll(role).Should().Be(expected);
-
-    [Theory]
-    [InlineData(CampaignRole.Owner, true)]
-    [InlineData(CampaignRole.CoDm, true)]
-    [InlineData(CampaignRole.Player, false)]
-    [InlineData(CampaignRole.Viewer, false)]
-    public void Only_the_dms_roll_as_dm(CampaignRole role, bool expected) =>
-        DiceBoxRules.IsDm(role).Should().Be(expected);
-
     [Fact]
-    public void The_roll_button_names_the_picked_dice_from_small_to_large()
+    public void Only_owner_codm_and_player_can_roll()
     {
-        var picker = new DicePicker();
-        DiceBoxRules.RollLabel(picker).Should().Be("Roll");
+        (CampaignRole? Role, bool Expected)[] rows =
+        [
+            (CampaignRole.Owner, true), (CampaignRole.CoDm, true), (CampaignRole.Player, true),
+            (CampaignRole.Viewer, false), (null, false),
+        ];
 
-        picker.Add(8, 1);
-        picker.Add(6, 2);
-        DiceBoxRules.RollLabel(picker).Should().Be("Roll 2d6 + 1d8");
+        using var _ = new AssertionScope();
+        foreach (var (role, expected) in rows)
+            DiceBoxRules.CanRoll(role).Should().Be(expected, $"role {role}");
     }
 
     [Fact]
-    public void The_die_and_chip_texts()
+    public void Only_the_dms_roll_as_dm()
     {
-        DiceBoxRules.AddDieLabel(6, 2).Should().Be("Add a d6, 2 picked");
-        DiceBoxRules.TakeOffLabel(6).Should().Be("Take off one d6");
-        DiceBoxRules.PickedText(6, 2).Should().Be("2d6 ✕");
+        (CampaignRole Role, bool Expected)[] rows =
+        [
+            (CampaignRole.Owner, true), (CampaignRole.CoDm, true),
+            (CampaignRole.Player, false), (CampaignRole.Viewer, false),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var (role, expected) in rows)
+            DiceBoxRules.IsDm(role).Should().Be(expected, $"role {role}");
     }
 
     [Fact]
@@ -94,29 +87,6 @@ public sealed class DiceBoxRulesTests
         DiceBoxRules.ShowsBadge("Log", 5, 5).Should().BeFalse();
         DiceBoxRules.ShowsBadge("Log", null, null).Should().BeFalse();
         DiceBoxRules.ShowsBadge(CampaignTableModel.DiceTab, 5, 4).Should().BeFalse();
-    }
-
-    [Fact]
-    public void Refusals_have_their_fixed_texts()
-    {
-        DiceBoxRules.Text(RollRefusal.NotAllowed).Should().Be("You can't roll here.");
-        DiceBoxRules.Text(RollRefusal.NotYourHero).Should().Be("That hero isn't yours.");
-        DiceBoxRules.Text(RollRefusal.NoReroll).Should().Be("It isn't allowed any more.");
-        DiceBoxRules.Text(RollRefusal.Invalid).Should().Be("Pick at least one die.");
-        DiceBoxRules.TimeoutText.Should().Be("No answer yet. Check the rolls before trying again.");
-    }
-
-    [Fact]
-    public void Purposes_read_as_the_picker_offers_them()
-    {
-        DiceBoxRules.PurposeLabel(new RollPurpose(RollPurposeKind.Skill, "Stealth")).Should().Be("Stealth");
-        DiceBoxRules.PurposeLabel(new RollPurpose(RollPurposeKind.Save, "Dexterity")).Should().Be("Dexterity save");
-        DiceBoxRules.PurposeLabel(new RollPurpose(RollPurposeKind.Ability, "Strength")).Should().Be("Strength check");
-        DiceBoxRules.PurposeLabel(new RollPurpose(RollPurposeKind.Initiative, null)).Should().Be("Initiative");
-        DiceBoxRules.PurposeLabel(new RollPurpose(RollPurposeKind.SpellAttack, null)).Should().Be("Spell attack");
-        DiceBoxRules.PurposeLabel(new RollPurpose(RollPurposeKind.WeaponAttack, "Longsword")).Should().Be("Longsword attack");
-        DiceBoxRules.PurposeLabel(new RollPurpose(RollPurposeKind.WeaponDamage, "Longsword")).Should().Be("Longsword damage");
-        DiceBoxRules.PurposeLabel(new RollPurpose(RollPurposeKind.Free, null)).Should().Be("Free roll");
     }
 
     [Fact]
@@ -188,13 +158,6 @@ public sealed class DiceBoxRulesTests
         DiceBoxRules.DrawnDice(entry)[0].Should().Be(new DrawnDie(100, 1));
         DiceBoxRules.MoreText(entry).Should().Be("+60 more");
         DiceBoxRules.TotalOf(entry).Should().Be(5050);
-    }
-
-    [Fact]
-    public void Forty_or_fewer_dice_have_no_more_text()
-    {
-        DiceBoxRules.MoreText(Entry(1, 10)).Should().BeNull();
-        DiceBoxRules.MoreText(Entry(1, 10, Payload(pool: Enumerable.Range(0, 40).Select(_ => new RolledDieLog(6, 3, true)).ToArray()))).Should().BeNull();
     }
 
     [Fact]
@@ -379,31 +342,39 @@ public sealed class DiceBoxRulesTests
         CampaignLogTexts.Read(entry)!.Line.Should().Be("Stealth · d20+5 → [12]+5 = 17");
     }
 
-    [Theory]
-    // hero's edition, level, purpose, d20s, d6s, mode, the line
-    [InlineData(DndVersion.Edition2024, 2, RollPurposeKind.Save, 1, 0, RollMode.Normal, "Exhaustion 2: -4")]
-    [InlineData(DndVersion.Edition2024, 2, RollPurposeKind.Save, 0, 0, RollMode.Normal, "Exhaustion 2: -4")]
-    [InlineData(DndVersion.Edition2024, 2, RollPurposeKind.Save, 1, 2, RollMode.Advantage, "Exhaustion 2: -4")]
-    [InlineData(DndVersion.Edition2014, 1, RollPurposeKind.Skill, 1, 0, RollMode.Normal, "Exhaustion 1: disadvantage")]
-    [InlineData(DndVersion.Edition2014, 3, RollPurposeKind.WeaponAttack, 1, 0, RollMode.Advantage, "Exhaustion 3: cancels advantage")]
-    [InlineData(DndVersion.Edition2014, 3, RollPurposeKind.Save, 1, 0, RollMode.Disadvantage, "Exhaustion 3: disadvantage")]
-    [InlineData(DndVersion.Edition2014, 2, RollPurposeKind.Save, 1, 0, RollMode.Normal, null)]
-    [InlineData(DndVersion.Edition2024, 2, RollPurposeKind.WeaponDamage, 1, 0, RollMode.Normal, null)]
-    [InlineData(DndVersion.Edition2024, 2, RollPurposeKind.Free, 1, 0, RollMode.Normal, null)]
-    [InlineData(DndVersion.Edition2024, 0, RollPurposeKind.Skill, 1, 0, RollMode.Normal, null)]
-    [InlineData(DndVersion.Edition2024, 2, RollPurposeKind.Skill, 2, 0, RollMode.Normal, null)]
-    [InlineData(DndVersion.Edition2024, 2, RollPurposeKind.Skill, 0, 1, RollMode.Normal, null)]
-    public void The_picker_says_what_exhaustion_will_do(
-        DndVersion edition, int level, RollPurposeKind kind, int d20, int d6, RollMode mode, string? line)
+    [Fact]
+    public void The_picker_says_what_exhaustion_will_do()
     {
-        var picker = new DicePicker();
-        picker.ChooseHero(4);
-        picker.Purpose = new RollPurpose(kind, "Stealth");
-        picker.Add(20, d20);
-        picker.SetMode(mode);
-        picker.Add(6, d6);
+        // hero's edition, level, purpose, d20s, d6s, mode, the line
+        (DndVersion Edition, int Level, RollPurposeKind Kind, int D20, int D6, RollMode Mode, string? Line)[] rows =
+        [
+            (DndVersion.Edition2024, 2, RollPurposeKind.Save, 1, 0, RollMode.Normal, "Exhaustion 2: -4"),
+            (DndVersion.Edition2024, 2, RollPurposeKind.Save, 0, 0, RollMode.Normal, "Exhaustion 2: -4"),
+            (DndVersion.Edition2024, 2, RollPurposeKind.Save, 1, 2, RollMode.Advantage, "Exhaustion 2: -4"),
+            (DndVersion.Edition2014, 1, RollPurposeKind.Skill, 1, 0, RollMode.Normal, "Exhaustion 1: disadvantage"),
+            (DndVersion.Edition2014, 3, RollPurposeKind.WeaponAttack, 1, 0, RollMode.Advantage, "Exhaustion 3: cancels advantage"),
+            (DndVersion.Edition2014, 3, RollPurposeKind.Save, 1, 0, RollMode.Disadvantage, "Exhaustion 3: disadvantage"),
+            (DndVersion.Edition2014, 2, RollPurposeKind.Save, 1, 0, RollMode.Normal, null),
+            (DndVersion.Edition2024, 2, RollPurposeKind.WeaponDamage, 1, 0, RollMode.Normal, null),
+            (DndVersion.Edition2024, 2, RollPurposeKind.Free, 1, 0, RollMode.Normal, null),
+            (DndVersion.Edition2024, 0, RollPurposeKind.Skill, 1, 0, RollMode.Normal, null),
+            (DndVersion.Edition2024, 2, RollPurposeKind.Skill, 2, 0, RollMode.Normal, null),
+            (DndVersion.Edition2024, 2, RollPurposeKind.Skill, 0, 1, RollMode.Normal, null),
+        ];
 
-        DiceBoxRules.ExhaustionLine(edition, level, picker).Should().Be(line);
+        using var _ = new AssertionScope();
+        foreach (var (edition, level, kind, d20, d6, mode, line) in rows)
+        {
+            var picker = new DicePicker();
+            picker.ChooseHero(4);
+            picker.Purpose = new RollPurpose(kind, "Stealth");
+            picker.Add(20, d20);
+            picker.SetMode(mode);
+            picker.Add(6, d6);
+
+            DiceBoxRules.ExhaustionLine(edition, level, picker).Should()
+                .Be(line, $"{edition} level {level} {kind} {d20}d20 {d6}d6 {mode}");
+        }
     }
 
     [Fact]

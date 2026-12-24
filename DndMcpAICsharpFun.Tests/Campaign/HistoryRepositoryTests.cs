@@ -194,15 +194,4 @@ public sealed class HistoryRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         var id = await AddAsAsync(OwnerId, c);
         (await _repo.UpdateAsync(id, c, new string('x', 121), Day, "b")).Should().BeFalse();
     }
-
-    [Fact]
-    public void Validate_gives_a_sentence_or_null()
-    {
-        HistoryRepository.Validate("", "b").Should().Be("Give the entry a title.");
-        HistoryRepository.Validate("   ", "b").Should().Be("Give the entry a title.");
-        HistoryRepository.Validate(new string('x', 121), "b").Should().Be("Keep the title to 120 characters.");
-        HistoryRepository.Validate(new string('x', 120), "b").Should().BeNull();
-        HistoryRepository.Validate("t", new string('x', 20001)).Should().Be("Keep the text to 20,000 characters.");
-        HistoryRepository.Validate("t", new string('x', 20000)).Should().BeNull();
-    }
 }

@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
@@ -234,14 +235,19 @@ public class LoreLinkerTests
         Get(OverrideMerger.Reapply(r.Entities, o).Entities, "mm14.monster.doppelganger").RelatedLore.Should().BeEmpty();
     }
 
-    [Theory]
-    [InlineData("phb14.feat.alert", false, null)]          // computed []: absent baseline
-    [InlineData("phb14.feat.alert", true, null)]           // computed []: baseline recorded as JSON null
-    [InlineData("phb14.feat.alert", false, "[]")]          // computed []: baseline recorded as []
-    [InlineData("phb14.lore.dwarf", false, null)]          // Lore entity: computed null
-    [InlineData("phb14.lore.dwarf", true, null)]
-    public void Override_on_entity_without_computed_lore_applies_clean(string id, bool jsonNullBaseline, string? emptyBaseline)
+    [Fact]
+    public void Override_on_entity_without_computed_lore_applies_clean()
     {
+        using var _ = new AssertionScope();
+        foreach (var (id, jsonNullBaseline, emptyBaseline) in new (string, bool, string?)[]
+        {
+            ("phb14.feat.alert", false, null),          // computed []: absent baseline
+            ("phb14.feat.alert", true, null),           // computed []: baseline recorded as JSON null
+            ("phb14.feat.alert", false, "[]"),          // computed []: baseline recorded as []
+            ("phb14.lore.dwarf", false, null),          // Lore entity: computed null
+            ("phb14.lore.dwarf", true, null),
+        })
+        {
         var field = new FieldOverride(id, "relatedLore", J("[\"phb14.lore.dwarf\"]"),
             jsonNullBaseline ? J("null") : emptyBaseline is null ? null : J(emptyBaseline), "link", At,
             ExtractedAbsent: !jsonNullBaseline && emptyBaseline is null);
@@ -254,6 +260,7 @@ public class LoreLinkerTests
             e.Checks.Should().NotContain(c => c.Name == OverrideMerger.DriftCheck || c.Name == OverrideMerger.UnappliedCheck);
             e.Disposition.Should().Be(EntityDisposition.Accepted);
             r.Retired.Should().BeEmpty();
+        }
         }
     }
 

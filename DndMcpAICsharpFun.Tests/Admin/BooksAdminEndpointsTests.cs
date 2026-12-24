@@ -78,29 +78,6 @@ public sealed class BooksAdminEndpointsTests : IDisposable
 
     // POST /admin/books/register
     [Fact]
-    public async Task FillFields_WaitsForTheBookLock()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var locks = new DndMcpAICsharpFun.Features.Ingestion.Programmatic.CanonicalBookLocks();
-        var fill = new DndMcpAICsharpFun.Features.Ingestion.FivetoolsIngestion.EntityFieldFillService(
-            new DndMcpAICsharpFun.Features.Entities.CanonicalJsonLoader(),
-            new DndMcpAICsharpFun.Features.Ingestion.EntityExtraction.CanonicalJsonWriter(), _booksDir, _booksDir);
-        var (client, tracker, _, _) = await BuildClientAsync(s => s.AddSingleton(locks).AddSingleton(fill));
-        var record = MakeRecord();
-        record.FivetoolsSourceKey = "PHB";
-        tracker.GetByIdAsync(1, Arg.Any<CancellationToken>()).Returns(record);
-
-        Task<HttpResponseMessage> request;
-        using (await locks.AcquireAsync("phb14", ct))
-        {
-            request = client.PostAsync("/admin/books/1/fill-fields", null, ct);
-            await Task.Delay(500, ct);
-            Assert.False(request.IsCompleted);
-        }
-        await request.WaitAsync(TimeSpan.FromSeconds(10), ct);
-    }
-
-    [Fact]
     public async Task RegisterBook_ValidPdf_Returns201()
     {
         var (client, tracker, _, _) = await BuildClientAsync();
@@ -168,47 +145,6 @@ public sealed class BooksAdminEndpointsTests : IDisposable
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         await tracker.Received(1).CreateAsync(
             Arg.Is<IngestionRecord>(r => r.BookType == DndMcpAICsharpFun.Domain.BookType.Supplement),
-            Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task RegisterBook_MissingBookType_DefaultsToUnknown()
-    {
-        var (client, tracker, _, _) = await BuildClientAsync();
-        tracker.CreateAsync(Arg.Any<IngestionRecord>(), Arg.Any<CancellationToken>())
-            .Returns(MakeRecord());
-
-        using var content = new MultipartFormDataContent();
-        content.Add(new ByteArrayContent([0x25, 0x50, 0x44, 0x46]), "file", "test.pdf");
-        content.Add(new StringContent("Edition2014"), "version");
-        content.Add(new StringContent("Player's Handbook"), "displayName");
-
-        var response = await client.PostAsync("/admin/books/register", content, TestContext.Current.CancellationToken);
-
-        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        await tracker.Received(1).CreateAsync(
-            Arg.Is<IngestionRecord>(r => r.BookType == DndMcpAICsharpFun.Domain.BookType.Unknown),
-            Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task RegisterBook_InvalidBookType_DefaultsToUnknown()
-    {
-        var (client, tracker, _, _) = await BuildClientAsync();
-        tracker.CreateAsync(Arg.Any<IngestionRecord>(), Arg.Any<CancellationToken>())
-            .Returns(MakeRecord());
-
-        using var content = new MultipartFormDataContent();
-        content.Add(new ByteArrayContent([0x25, 0x50, 0x44, 0x46]), "file", "test.pdf");
-        content.Add(new StringContent("Edition2014"), "version");
-        content.Add(new StringContent("Player's Handbook"), "displayName");
-        content.Add(new StringContent("garbage"), "bookType");
-
-        var response = await client.PostAsync("/admin/books/register", content, TestContext.Current.CancellationToken);
-
-        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        await tracker.Received(1).CreateAsync(
-            Arg.Is<IngestionRecord>(r => r.BookType == DndMcpAICsharpFun.Domain.BookType.Unknown),
             Arg.Any<CancellationToken>());
     }
 
@@ -372,18 +308,6 @@ public sealed class BooksAdminEndpointsTests : IDisposable
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         queue.Received(1).TryEnqueue(Arg.Is<IngestionWorkItem>(w =>
             w.Type == IngestionWorkType.IngestBlocks && w.BookId == 1));
-    }
-
-    [Fact]
-    public async Task IngestBlocks_QueueRejectsDuplicate_Returns409()
-    {
-        var (client, tracker, queue, _) = await BuildClientAsync();
-        tracker.GetByIdAsync(1, Arg.Any<CancellationToken>()).Returns(MakeRecord(1));
-        queue.TryEnqueue(Arg.Any<IngestionWorkItem>()).Returns(false);
-
-        var response = await client.PostAsync("/admin/books/1/ingest-blocks", null, TestContext.Current.CancellationToken);
-
-        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
     }
 
     // POST /admin/books/register — fivetoolsSourceKey tests

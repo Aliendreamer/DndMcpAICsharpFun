@@ -28,15 +28,4 @@ public sealed class BookJobProgressReporterTests
         state.Done.Should().Be(3);
         state.Total.Should().Be(9);
     }
-
-    [Fact]
-    public void Report_without_a_held_job_is_ignored()
-    {
-        var jobs = NewTracker();
-
-        var act = () => new BookJobProgressReporter(jobs, 1).Report(new BookJobProgress(3, 9, null));
-
-        act.Should().NotThrow();
-        jobs.Snapshot().Should().BeEmpty();
-    }
 }

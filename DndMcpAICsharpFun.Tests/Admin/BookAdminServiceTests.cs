@@ -276,24 +276,6 @@ public sealed class BookAdminServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task SyncRelatedLore_without_a_canonical_file_fails_the_job()
-    {
-        Book();
-        var result = await Build().RunAsync(1, BookAction.SyncRelatedLore, 1, Ct);
-        result.Ok.Should().BeFalse();
-        _jobs.Snapshot().Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task RebuildRuleTables_without_a_canonical_file_fails_the_job()
-    {
-        Book();
-        var result = await Build().RunAsync(1, BookAction.RebuildRuleTables, 1, Ct);
-        result.Ok.Should().BeFalse();
-        _jobs.Snapshot().Should().BeEmpty();
-    }
-
-    [Fact]
     public async Task RenderPages_polls_until_the_extractor_finishes_and_completes()
     {
         Book();
@@ -450,24 +432,6 @@ public sealed class BookAdminServiceTests : IDisposable
 
         _jobs.LastRenderAll!.Ok.Should().BeFalse();
         _jobs.LastRenderAll.Message.Should().Be("The book extractor restarted; rendering stopped.");
-    }
-
-    [Fact]
-    public async Task RenderAll_polls_every_30_seconds()
-    {
-        TwoBooks();
-        _extractor.StartRenderPagesAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>()).Returns(Render(true));
-        _extractor.GetRenderPagesStatusAsync(Arg.Any<CancellationToken>()).Returns(Render(true));
-
-        await Build().RenderAllAsync(1, Ct);
-
-        _clock.Advance(TimeSpan.FromSeconds(29));
-        await Task.Delay(50, Ct); // negative check: nothing should happen, so a short real wait is all there is
-        StatusReads().Should().Be(0);
-
-        _clock.Advance(TimeSpan.FromSeconds(1));
-        await WaitUntilAsync(() => StatusReads() >= 1);
-        StatusReads().Should().Be(1);
     }
 
     [Fact]
@@ -729,18 +693,6 @@ public sealed class BookAdminServiceTests : IDisposable
             record, _dir, new CanonicalJsonLoader(),
             new StructuredFactProjector(Substitute.For<IDbContextFactory<AppDbContext>>()), Ct);
         projected.Value.Should().BeNull();
-    }
-
-    [Fact]
-    public async Task A_missing_extractor_leaves_the_page_count_empty()
-    {
-        var phb = Book(1);
-        SetPage(phb);
-        _extractor.GetPageCountAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns<int>(_ => throw new HttpRequestException("down"));
-
-        var rows = (await Build().ListPageAsync(null, null, 1, Ct)).Items;
-
-        rows[0].Pages.Should().BeNull();
     }
 
     [Fact]

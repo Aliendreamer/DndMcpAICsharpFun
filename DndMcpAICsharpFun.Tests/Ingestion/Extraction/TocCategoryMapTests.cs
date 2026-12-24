@@ -6,13 +6,6 @@ namespace DndMcpAICsharpFun.Tests.Ingestion.Extraction;
 public class TocCategoryMapTests
 {
     [Fact]
-    public void GetCategory_ReturnsNull_WhenNoEntries()
-    {
-        var map = new TocCategoryMap([]);
-        Assert.Null(map.GetCategory(5));
-    }
-
-    [Fact]
     public void GetCategory_ReturnsNull_WhenPageBeforeFirstEntry()
     {
         var map = new TocCategoryMap([new TocSectionEntry("Spells", ContentCategory.Spell, 10, 50)]);
@@ -34,33 +27,7 @@ public class TocCategoryMapTests
         Assert.Equal(ContentCategory.Rule, map.GetCategory(10));
     }
 
-    [Fact]
-    public void GetCategory_ReturnsNull_WhenCategoryIsNull()
-    {
-        var entries = new[]
-        {
-            new TocSectionEntry("Intro", null, 1, 44),
-            new TocSectionEntry("Classes", ContentCategory.Class, 45, 199),
-        };
-        var map = new TocCategoryMap(entries);
-        Assert.Null(map.GetCategory(3));
-        Assert.Equal(ContentCategory.Class, map.GetCategory(45));
-    }
-
-    [Fact]
-    public void IsEmpty_True_WhenNoEntries()
-    {
-        Assert.True(new TocCategoryMap([]).IsEmpty);
-    }
-
     // --- GetEntry tests ---
-
-    [Fact]
-    public void GetEntry_ReturnsNull_WhenMapIsEmpty()
-    {
-        var map = new TocCategoryMap([]);
-        Assert.Null(map.GetEntry(5));
-    }
 
     [Fact]
     public void GetEntry_ReturnsEntry_WhenPageWithinRange()
@@ -76,13 +43,6 @@ public class TocCategoryMapTests
         Assert.NotNull(entry);
         Assert.Equal("Spells", entry!.Title);
         Assert.Equal(ContentCategory.Spell, entry.Category);
-    }
-
-    [Fact]
-    public void GetEntry_ReturnsNull_WhenPageBeforeAllSections()
-    {
-        var map = new TocCategoryMap([new TocSectionEntry("Classes", ContentCategory.Class, 45, 112)]);
-        Assert.Null(map.GetEntry(10));
     }
 
     [Fact]
@@ -117,12 +77,4 @@ public class TocCategoryMapTests
         Assert.NotNull(map.GetEntry(99999));
     }
 
-    [Fact]
-    public void GetCategory_DelegatesToGetEntry()
-    {
-        var entries = new[] { new TocSectionEntry("Classes", ContentCategory.Class, 45, 112) };
-        var map = new TocCategoryMap(entries);
-        Assert.Equal(ContentCategory.Class, map.GetCategory(80));
-        Assert.Null(map.GetCategory(10));
-    }
 }

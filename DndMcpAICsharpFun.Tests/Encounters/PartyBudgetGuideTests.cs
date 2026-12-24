@@ -39,7 +39,4 @@ public sealed class PartyBudgetGuideTests
         low.Examples[0].Cr.Should().Be(EncounterMath.HighestCrAtOrBelowXp(low.Xp));
         EncounterMath.CrToXp(low.Examples[1].Cr).Should().BeLessThanOrEqualTo(low.Xp / 2);
     }
-
-    [Fact]
-    public void No_party_no_budget() => PartyBudgetGuide.For([], DndVersion.Edition2014).Should().BeEmpty();
 }

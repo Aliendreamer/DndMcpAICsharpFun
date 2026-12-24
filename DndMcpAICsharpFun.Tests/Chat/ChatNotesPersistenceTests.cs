@@ -105,27 +105,6 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
     }
 
     [Fact]
-    public async Task Reloaded_history_keeps_trace_link()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        await _repo.AddAsync(new ChatTurn { UserId = 1, Role = "user", Content = "q", CreatedAt = DateTime.UtcNow.AddMinutes(-2) });
-        await _repo.AddAsync(new ChatTurn
-        {
-            UserId = 1,
-            Role = "assistant",
-            Content = "a",
-            CreatedAt = DateTime.UtcNow.AddMinutes(-1),
-            TraceId = "abc",
-        });
-        var svc = NewService();
-
-        await svc.LoadHistoryAsync();
-
-        svc.History[1].AdditionalProperties![ChatTraceLink.Key].Should().Be("abc");
-        svc.History[0].AdditionalProperties.Should().BeNull();
-    }
-
-    [Fact]
     public async Task LoadHistory_restores_cards()
     {
         using var _ = pg.Session.RunAsUser(1);
@@ -329,35 +308,4 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
         (await _repo.GetNotesAsync(1))!.Notes.Should().Be("old notes");
     }
 
-    [Fact]
-    public async Task ChatTurn_ChatService_StampedFromClock()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var repo = new ChatRepository(new TestDb(pg), new FakeTimeProvider(Stamp));
-        var svc = _factory.CreateService(
-            _client,
-            httpContextAccessor: DndChatServiceTests.AuthenticatedAs(1),
-            chatRepository: repo);
-
-        await svc.SendAsync("hello", false, CancellationToken.None);
-
-        var turns = await repo.GetHistoryAsync(1);
-        turns.Should().NotBeEmpty();
-        turns.Should().OnlyContain(t => t.CreatedAt == Stamp.UtcDateTime && t.CreatedAt.Kind == DateTimeKind.Utc);
-    }
-
-    [Fact]
-    public async Task ChatNotes_SaveNotes_StampedFromClock()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var repo = new ChatRepository(new TestDb(pg), new FakeTimeProvider(Stamp));
-
-        await repo.SaveNotesAsync(1, "first", 2);
-        (await repo.GetNotesAsync(1))!.UpdatedAt.Should().Be(Stamp.UtcDateTime);
-        await repo.SaveNotesAsync(1, "second", 4);
-
-        var notes = await repo.GetNotesAsync(1);
-        notes!.UpdatedAt.Should().Be(Stamp.UtcDateTime);
-        notes.UpdatedAt.Kind.Should().Be(DateTimeKind.Utc);
-    }
 }

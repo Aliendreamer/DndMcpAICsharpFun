@@ -59,7 +59,22 @@ One `AppDbContext` on PostgreSQL (Npgsql), connection from the `Postgres` sectio
 
 **Chat tools.** Each of the 14 companion tools is one class in `Features/Chat/Tools` (`ICompanionTool`), offered to the chat and the MCP server alike. **Rule:** a new tool is a new class there, registered in `AddCompanionTools()`, whose order is the order the model sees. The user comes from `CompanionToolContext`, never from a parameter. `CompanionToolRecordingTests` compares names, texts, parameters and order with a recorded file; change it only on purpose, because that changes the chat's behaviour and needs an eval run the owner agreed to.
 
-Persistence tests use a **real Postgres** Testcontainer (`postgres:18-alpine`, Respawn per test) and the auth tests a **Keycloak** Testcontainer (realm `Dnd`), so **Docker must be running**. There is no SQLite anywhere. Blazor components are tested with bUnit under `DndMcpAICsharpFun.Tests/Components/`.
+### Tests
+
+Tests use a **real Postgres** Testcontainer and the auth tests a **Keycloak** one (realm `Dnd`), so **Docker must be running**. There is no SQLite anywhere. Blazor components are tested with bUnit under `DndMcpAICsharpFun.Tests/Components/`. The whole suite is one run (`dotnet test --project DndMcpAICsharpFun.Tests`); never split it into several programs.
+
+**Containers that stay.** Postgres and Keycloak keep running after a run (`KeptContainers`, label `dnd-tests`, about 1 GB of memory), so only the first run after a restart waits for them; other settings, realm files or migrations are noticed by a fingerprint. Start over with `docker rm -f $(docker ps -aq --filter label=dnd-tests)`.
+
+**One database server.** `PostgresServer` migrates one template (again only when a migration changed), and each class with `[Collection("postgres")]` and `PostgresFixture` borrows a copy of it, emptied before every test, so classes run side by side. A test that changes a database login goes in the collection `postgres-roles`; a query on the server's own tables filters on its own database.
+
+**Rules for a new test.** A test must be able to fail for a reason a user would notice.
+
+- Test a rule once, at the lowest place that has it: a pure function before a repository, a repository before a page. A page test covers only what a page can break (who sees it, a second press, a refused save, unsaved text).
+- A table of values is one test that checks every row inside an `AssertionScope`, not one test per row.
+- No tests for exact wording, CSS, markup order, getters, defaults or registrations.
+- No tests for a one-off migration once it is live: a changed migration already runs them all from the start.
+- Start a database, an actor system or a page only when the rule needs it, and never wait for a fixed time.
+- Always keep a test for who may read or change what, lost data, rules and numbers from the books, the fight's restart, and every bug fixed.
 
 > The chat model's provider is chosen by `ChatModel:Provider` (`Ollama` by default; `OpenAI` = any OpenAI-compatible server such as Strata, with `ChatModel:BaseUrl`, `Model`, `ApiKey`; unset keys fall back to `Ollama:*`); embeddings and ingestion always stay on Ollama.
 >

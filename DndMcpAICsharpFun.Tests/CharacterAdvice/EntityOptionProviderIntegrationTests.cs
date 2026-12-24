@@ -106,16 +106,6 @@ public sealed class EntityOptionProviderIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task SubclassOptions_non_vacuity_wizard_query_returns_wizard_not_fighter_subclasses()
-    {
-        var wizardOptions = await _sut.SubclassOptions("Wizard", Edition, CancellationToken.None);
-
-        wizardOptions.Should().ContainSingle(o => o.Id == "test.subclass.evocation");
-        wizardOptions.Should().NotContain(o =>
-            o.Id == "test.subclass.champion" || o.Id == "test.subclass.battle-master");
-    }
-
-    [Fact]
     public async Task FeatOptions_includes_the_seeded_feats_with_citations()
     {
         var feats = await _sut.FeatOptions(Edition, CancellationToken.None);

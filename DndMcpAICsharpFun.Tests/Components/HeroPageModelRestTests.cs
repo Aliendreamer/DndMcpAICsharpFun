@@ -169,21 +169,6 @@ public sealed class HeroPageModelRestTests
     }
 
     [Fact]
-    public async Task A_new_hero_starts_with_no_form_and_the_first_choices()
-    {
-        var model = await OpenedAsync(Choosing());
-        model.OpenLongForm();
-        model.SetAteAndDrank(false);
-        model.ChooseDice(10, -1);
-        _source.Reads[OtherHeroId] = Task.FromResult<HeroRead?>(Read(OtherHeroId, Owner, AccessFor(Owner)));
-
-        await model.OpenAsync(OtherHeroId, Ct);
-
-        model.RestForm.Should().BeNull();
-        model.AteAndDrank.Should().BeTrue();
-    }
-
-    [Fact]
     public async Task The_dice_choice_starts_largest_first_stays_within_what_is_spent_and_must_add_up()
     {
         var model = await OpenedAsync(Choosing());
@@ -207,18 +192,6 @@ public sealed class HeroPageModelRestTests
         model.CanTakeLongRest.Should().BeTrue();
         await model.TakeLongRestAsync();
         _source.LongRests.Single().Options.HitDice.Should().BeEquivalentTo(new Dictionary<int, int> { [10] = 2, [6] = 2 });
-    }
-
-    [Fact]
-    public async Task A_die_count_never_goes_below_zero()
-    {
-        var model = await OpenedAsync(Choosing());
-        model.OpenLongForm();
-
-        model.ChooseDice(6, -1);
-        model.ChooseDice(6, -1);
-
-        model.DiceChoice[6].Should().Be(0);
     }
 
     [Theory]

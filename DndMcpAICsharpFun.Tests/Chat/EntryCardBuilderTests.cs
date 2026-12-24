@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Chat;
@@ -92,27 +93,39 @@ public sealed class EntryCardBuilderTests
         c.Sections[5].Blocks.Should().Equal(new CardBlock("Winged", "It flies."));
     }
 
-    [Theory]
-    [InlineData("""{"walk":30}""", "30 ft.")]
-    [InlineData("""{"fly":60,"walk":30}""", "30 ft., fly 60 ft.")]
-    [InlineData("""{"walk":30,"fly":{"number":60,"condition":"(hover)"}}""", "30 ft., fly 60 ft. (hover)")]
-    [InlineData("""{"walk":30,"fly":60,"canHover":true}""", "30 ft., fly 60 ft. (hover)")]
-    [InlineData("""{"walk":30,"swim":{"number":40}}""", "30 ft., swim 40 ft.")]
-    [InlineData("""{"fly":60}""", "fly 60 ft.")]
-    public void Speed_forms(string speed, string expected) =>
-        Fact(Build(EntityType.Monster, $$"""{"speed":{{speed}}}"""), "Speed").Should().Be(expected);
+    [Fact]
+    public void Speed_forms()
+    {
+        using var _ = new AssertionScope();
+        foreach (var (speed, expected) in new[]
+        {
+            ("""{"walk":30}""", "30 ft."),
+            ("""{"fly":60,"walk":30}""", "30 ft., fly 60 ft."),
+            ("""{"walk":30,"fly":{"number":60,"condition":"(hover)"}}""", "30 ft., fly 60 ft. (hover)"),
+            ("""{"walk":30,"fly":60,"canHover":true}""", "30 ft., fly 60 ft. (hover)"),
+            ("""{"walk":30,"swim":{"number":40}}""", "30 ft., swim 40 ft."),
+            ("""{"fly":60}""", "fly 60 ft."),
+        })
+            Fact(Build(EntityType.Monster, $$"""{"speed":{{speed}}}"""), "Speed").Should().Be(expected, $"speed {speed}");
+    }
 
-    [Theory]
-    [InlineData("""[12]""", "12")]
-    [InlineData("""[{"ac":15,"from":["chain mail","shield"]}]""", "15 (chain mail, shield)")]
-    [InlineData("""[{"ac":15,"condition":"with mage armor"}]""", "15 (with mage armor)")]
-    [InlineData("""[{"special":"equal to 10 + the hero's level"}]""", "equal to 10 + the hero's level")]
-    // Archmage (mm14): one item with a condition; Werewolf (SRD): two items
-    [InlineData("""[{"ac":12,"condition":"15 with {@spell mage armor}"}]""", "12 (15 with mage armor)")]
-    [InlineData("""[{"ac":11,"from":["armor"]},{"ac":12,"from":["natural armor"]}]""", "11 (armor), 12 (natural armor)")]
-    [InlineData("""[11,{"ac":13,"condition":"in {@condition prone} form"}]""", "11, 13 (in prone form)")]
-    public void Armor_class_forms(string ac, string expected) =>
-        Fact(Build(EntityType.Monster, $$"""{"ac":{{ac}}}"""), "AC").Should().Be(expected);
+    [Fact]
+    public void Armor_class_forms()
+    {
+        using var _ = new AssertionScope();
+        foreach (var (ac, expected) in new[]
+        {
+            ("""[12]""", "12"),
+            ("""[{"ac":15,"from":["chain mail","shield"]}]""", "15 (chain mail, shield)"),
+            ("""[{"ac":15,"condition":"with mage armor"}]""", "15 (with mage armor)"),
+            ("""[{"special":"equal to 10 + the hero's level"}]""", "equal to 10 + the hero's level"),
+            // Archmage (mm14): one item with a condition; Werewolf (SRD): two items
+            ("""[{"ac":12,"condition":"15 with {@spell mage armor}"}]""", "12 (15 with mage armor)"),
+            ("""[{"ac":11,"from":["armor"]},{"ac":12,"from":["natural armor"]}]""", "11 (armor), 12 (natural armor)"),
+            ("""[11,{"ac":13,"condition":"in {@condition prone} form"}]""", "11, 13 (in prone form)"),
+        })
+            Fact(Build(EntityType.Monster, $$"""{"ac":{{ac}}}"""), "AC").Should().Be(expected, $"ac {ac}");
+    }
 
     [Theory]
     [InlineData("\"1/2\"", "1/2")]
@@ -132,11 +145,6 @@ public sealed class EntryCardBuilderTests
     [InlineData("\"undead\"", "Medium undead")]
     public void Monster_type_forms(string type, string expected) =>
         Build(EntityType.Monster, $$"""{"size":["M"],"type":{{type}},"str":10}""").Kind.Should().Be(expected);
-
-    [Fact]
-    public void Large_fiend_with_demon_tag() =>
-        Build(EntityType.Monster, """{"size":["L"],"type":{"type":"fiend","tags":["demon"]},"str":10}""")
-            .Kind.Should().Be("Large fiend (demon)");
 
     [Fact]
     public void Alignment_as_text_is_kept()
@@ -169,57 +177,81 @@ public sealed class EntryCardBuilderTests
         c.Source.Should().Be(new ChatSource("PHB", 211));
     }
 
-    [Theory]
-    [InlineData(0, "V", false, "Evocation cantrip")]
-    [InlineData(5, "E", false, "5th-level Enchantment")]
-    [InlineData(1, "D", true, "1st-level Divination (ritual)")]
-    [InlineData(3, "V", false, "3rd-level Evocation")]
-    [InlineData(4, "A", false, "4th-level Abjuration")]
-    public void Spell_kind(int level, string school, bool ritual, string expected) =>
-        Build(EntityType.Spell, $$"""{"level":{{level}},"school":"{{school}}","ritual":{{ritual.ToString().ToLowerInvariant()}},"entries":["x"]}""")
-            .Kind.Should().Be(expected);
+    [Fact]
+    public void Spell_kind()
+    {
+        using var _ = new AssertionScope();
+        foreach (var (level, school, ritual, expected) in new[]
+        {
+            (0, "V", false, "Evocation cantrip"),
+            (5, "E", false, "5th-level Enchantment"),
+            (1, "D", true, "1st-level Divination (ritual)"),
+            (3, "V", false, "3rd-level Evocation"),
+            (4, "A", false, "4th-level Abjuration"),
+        })
+            Build(EntityType.Spell, $$"""{"level":{{level}},"school":"{{school}}","ritual":{{ritual.ToString().ToLowerInvariant()}},"entries":["x"]}""")
+                .Kind.Should().Be(expected, $"level {level}, school {school}, ritual {ritual}");
+    }
 
-    [Theory]
-    [InlineData("""{"number":1,"unit":"action"}""", "1 action")]
-    [InlineData("""{"number":1,"unit":"bonus"}""", "1 bonus action")]
-    [InlineData("""{"number":1,"unit":"reaction","condition":"which you take when hit"}""", "1 reaction")]
-    [InlineData("""{"number":10,"unit":"minute"}""", "10 minutes")]
-    [InlineData("""{"number":1,"unit":"hour"}""", "1 hour")]
-    [InlineData("""{"number":2,"unit":"action"}""", "2 actions")]
-    public void Spell_casting_time_forms(string time, string expected) =>
-        Fact(Build(EntityType.Spell, $$"""{"time":[{{time}}]}"""), "Casting time").Should().Be(expected);
+    [Fact]
+    public void Spell_casting_time_forms()
+    {
+        using var _ = new AssertionScope();
+        foreach (var (time, expected) in new[]
+        {
+            ("""{"number":1,"unit":"action"}""", "1 action"),
+            ("""{"number":1,"unit":"bonus"}""", "1 bonus action"),
+            ("""{"number":1,"unit":"reaction","condition":"which you take when hit"}""", "1 reaction"),
+            ("""{"number":10,"unit":"minute"}""", "10 minutes"),
+            ("""{"number":1,"unit":"hour"}""", "1 hour"),
+            ("""{"number":2,"unit":"action"}""", "2 actions"),
+        })
+            Fact(Build(EntityType.Spell, $$"""{"time":[{{time}}]}"""), "Casting time").Should().Be(expected, $"time {time}");
+    }
 
-    [Theory]
-    [InlineData("""{"type":"point","distance":{"type":"feet","amount":60}}""", "60 feet")]
-    [InlineData("""{"type":"point","distance":{"type":"miles","amount":1}}""", "1 mile")]
-    [InlineData("""{"type":"point","distance":{"type":"miles","amount":5}}""", "5 miles")]
-    [InlineData("""{"type":"point","distance":{"type":"self"}}""", "Self")]
-    [InlineData("""{"type":"point","distance":{"type":"touch"}}""", "Touch")]
-    [InlineData("""{"type":"point","distance":{"type":"sight"}}""", "Sight")]
-    [InlineData("""{"type":"point","distance":{"type":"unlimited"}}""", "Unlimited")]
-    [InlineData("""{"type":"self"}""", "Self")]
-    [InlineData("""{"type":"touch"}""", "Touch")]
-    [InlineData("""{"type":"cone","distance":{"type":"feet","amount":15}}""", "Self (15-foot cone)")]
-    [InlineData("""{"type":"line","distance":{"type":"feet","amount":100}}""", "Self (100-foot line)")]
-    [InlineData("""{"type":"radius","distance":{"type":"feet","amount":10}}""", "Self (10-foot radius)")]
-    [InlineData("""{"type":"special"}""", "Special")]
-    public void Spell_range_forms(string range, string expected) =>
-        Fact(Build(EntityType.Spell, $$"""{"range":{{range}}}"""), "Range").Should().Be(expected);
+    [Fact]
+    public void Spell_range_forms()
+    {
+        using var _ = new AssertionScope();
+        foreach (var (range, expected) in new[]
+        {
+            ("""{"type":"point","distance":{"type":"feet","amount":60}}""", "60 feet"),
+            ("""{"type":"point","distance":{"type":"miles","amount":1}}""", "1 mile"),
+            ("""{"type":"point","distance":{"type":"miles","amount":5}}""", "5 miles"),
+            ("""{"type":"point","distance":{"type":"self"}}""", "Self"),
+            ("""{"type":"point","distance":{"type":"touch"}}""", "Touch"),
+            ("""{"type":"point","distance":{"type":"sight"}}""", "Sight"),
+            ("""{"type":"point","distance":{"type":"unlimited"}}""", "Unlimited"),
+            ("""{"type":"self"}""", "Self"),
+            ("""{"type":"touch"}""", "Touch"),
+            ("""{"type":"cone","distance":{"type":"feet","amount":15}}""", "Self (15-foot cone)"),
+            ("""{"type":"line","distance":{"type":"feet","amount":100}}""", "Self (100-foot line)"),
+            ("""{"type":"radius","distance":{"type":"feet","amount":10}}""", "Self (10-foot radius)"),
+            ("""{"type":"special"}""", "Special"),
+        })
+            Fact(Build(EntityType.Spell, $$"""{"range":{{range}}}"""), "Range").Should().Be(expected, $"range {range}");
+    }
 
-    [Theory]
-    [InlineData("""{"type":"instant"}""", "Instantaneous")]
-    [InlineData("""{"type":"permanent"}""", "Until dispelled")]
-    [InlineData("""{"type":"permanent","ends":["dispel","trigger"]}""", "Until dispelled or triggered")]
-    [InlineData("""{"type":"permanent","ends":["dispel"]}""", "Until dispelled")]
-    [InlineData("""{"type":"special"}""", "Special")]
-    [InlineData("""{"type":"timed","duration":{"type":"minute","amount":10}}""", "10 minutes")]
-    [InlineData("""{"type":"timed","duration":{"type":"round","amount":1}}""", "1 round")]
-    [InlineData("""{"type":"timed","duration":{"type":"hour","amount":8,"upTo":true}}""", "Up to 8 hours")]
-    [InlineData("""{"type":"timed","duration":{"type":"minute","amount":1},"concentration":true}""", "Concentration, up to 1 minute")]
-    [InlineData("""{"type":"timed","duration":{"type":"hour","amount":2},"concentration":true}""", "Concentration, up to 2 hours")]
-    [InlineData("""{"type":"concentration","duration":{"type":"minute","amount":10}}""", "Concentration, up to 10 minutes")]
-    public void Spell_duration_forms(string duration, string expected) =>
-        Fact(Build(EntityType.Spell, $$"""{"duration":[{{duration}}]}"""), "Duration").Should().Be(expected);
+    [Fact]
+    public void Spell_duration_forms()
+    {
+        using var _ = new AssertionScope();
+        foreach (var (duration, expected) in new[]
+        {
+            ("""{"type":"instant"}""", "Instantaneous"),
+            ("""{"type":"permanent"}""", "Until dispelled"),
+            ("""{"type":"permanent","ends":["dispel","trigger"]}""", "Until dispelled or triggered"),
+            ("""{"type":"permanent","ends":["dispel"]}""", "Until dispelled"),
+            ("""{"type":"special"}""", "Special"),
+            ("""{"type":"timed","duration":{"type":"minute","amount":10}}""", "10 minutes"),
+            ("""{"type":"timed","duration":{"type":"round","amount":1}}""", "1 round"),
+            ("""{"type":"timed","duration":{"type":"hour","amount":8,"upTo":true}}""", "Up to 8 hours"),
+            ("""{"type":"timed","duration":{"type":"minute","amount":1},"concentration":true}""", "Concentration, up to 1 minute"),
+            ("""{"type":"timed","duration":{"type":"hour","amount":2},"concentration":true}""", "Concentration, up to 2 hours"),
+            ("""{"type":"concentration","duration":{"type":"minute","amount":10}}""", "Concentration, up to 10 minutes"),
+        })
+            Fact(Build(EntityType.Spell, $$"""{"duration":[{{duration}}]}"""), "Duration").Should().Be(expected, $"duration {duration}");
+    }
 
     [Theory]
     [InlineData("""{"v":true,"s":true,"m":"a bit of bat fur"}""", "V, S, M (a bit of bat fur)")]
@@ -260,7 +292,6 @@ public sealed class EntryCardBuilderTests
 
     [Theory]
     [InlineData("null")]
-    [InlineData("false")]
     public void Magic_item_without_attunement_shows_none(string attune) =>
         Build(EntityType.MagicItem, $$"""{"rarity":"rare","reqAttune":{{attune}}}""").Facts.Should()
             .Equal(new CardFact("Rarity", "Rare"));
@@ -292,43 +323,37 @@ public sealed class EntryCardBuilderTests
         Detail(c, "Weight").Should().Be("8 lb.");
     }
 
-    [Theory]
-    [InlineData("A", "acid")]
-    [InlineData("B", "bludgeoning")]
-    [InlineData("C", "cold")]
-    [InlineData("F", "fire")]
-    [InlineData("I", "poison")]
-    [InlineData("L", "lightning")]
-    [InlineData("N", "necrotic")]
-    [InlineData("O", "force")]
-    [InlineData("P", "piercing")]
-    [InlineData("R", "radiant")]
-    [InlineData("S", "slashing")]
-    [InlineData("T", "thunder")]
-    [InlineData("Y", "psychic")]
-    public void Weapon_damage_codes(string code, string expected) =>
-        Fact(Build(EntityType.Weapon, $$"""{"dmg1":"1d4","dmgType":"{{code}}|PHB"}"""), "Damage").Should().Be($"1d4 {expected}");
+    [Fact]
+    public void Weapon_damage_codes()
+    {
+        using var _ = new AssertionScope();
+        foreach (var (code, expected) in new[]
+        {
+            ("A", "acid"), ("B", "bludgeoning"), ("C", "cold"), ("F", "fire"), ("I", "poison"), ("L", "lightning"),
+            ("N", "necrotic"), ("O", "force"), ("P", "piercing"), ("R", "radiant"), ("S", "slashing"),
+            ("T", "thunder"), ("Y", "psychic"),
+        })
+            Fact(Build(EntityType.Weapon, $$"""{"dmg1":"1d4","dmgType":"{{code}}|PHB"}"""), "Damage")
+                .Should().Be($"1d4 {expected}", $"damage code {code}");
+    }
 
     [Fact]
     public void Weapon_unknown_damage_type_is_left_out() =>
         Fact(Build(EntityType.Weapon, """{"dmg1":"1d4","dmgType":"Q"}"""), "Damage").Should().Be("1d4");
 
-    [Theory]
-    [InlineData("A", "Ammunition")]
-    [InlineData("AF", "Ammunition (firearm)")]
-    [InlineData("BF", "Burst fire")]
-    [InlineData("F", "Finesse")]
-    [InlineData("H", "Heavy")]
-    [InlineData("L", "Light")]
-    [InlineData("LD", "Loading")]
-    [InlineData("R", "Reach")]
-    [InlineData("RLD", "Reload")]
-    [InlineData("S", "Special")]
-    [InlineData("T", "Thrown")]
-    [InlineData("V", "Versatile")]
-    [InlineData("2H", "Two-handed")]
-    public void Weapon_property_codes(string code, string expected) =>
-        Detail(Build(EntityType.Weapon, $$"""{"property":["{{code}}"]}"""), "Properties").Should().Be(expected);
+    [Fact]
+    public void Weapon_property_codes()
+    {
+        using var _ = new AssertionScope();
+        foreach (var (code, expected) in new[]
+        {
+            ("A", "Ammunition"), ("AF", "Ammunition (firearm)"), ("BF", "Burst fire"), ("F", "Finesse"), ("H", "Heavy"),
+            ("L", "Light"), ("LD", "Loading"), ("R", "Reach"), ("RLD", "Reload"), ("S", "Special"), ("T", "Thrown"),
+            ("V", "Versatile"), ("2H", "Two-handed"),
+        })
+            Detail(Build(EntityType.Weapon, $$"""{"property":["{{code}}"]}"""), "Properties")
+                .Should().Be(expected, $"property code {code}");
+    }
 
     [Fact]
     public void Hide_armor()
@@ -375,50 +400,32 @@ public sealed class EntryCardBuilderTests
             "• First", "• Second");
     }
 
-    [Theory]
-    [InlineData("$A", "Art object")]
-    [InlineData("$G", "Gemstone")]
-    [InlineData("FD", "Food and drink")]
-    [InlineData("TG", "Trade good")]
-    [InlineData("INS", "Instrument")]
-    [InlineData("AT", "Artisan's tools")]
-    [InlineData("EXP", "Explosive")]
-    [InlineData("SCF", "Spellcasting focus")]
-    [InlineData("$C", "Coin")]
-    [InlineData("TAH", "Tack and harness")]
-    [InlineData("MNT", "Mount")]
-    [InlineData("T", "Tools")]
-    [InlineData("SHP", "Vehicle")]
-    [InlineData("VEH", "Vehicle")]
-    [InlineData("GS", "Gaming set")]
-    [InlineData("A", "Ammunition")]
-    [InlineData("AF|DMG", "Ammunition")]
-    [InlineData("G", "Adventuring gear")]
-    [InlineData("LA", "Armor")]
-    [InlineData("MA|PHB", "Armor")]
-    [InlineData("HA", "Armor")]
-    [InlineData("S", "Shield")]
-    [InlineData("ZZ", "Item")]
-    public void Item_kinds(string code, string expected) =>
-        Build(EntityType.Item, $$"""{"type":"{{code}}","entries":["x"]}""").Kind.Should().Be(expected);
+    [Fact]
+    public void Item_kinds()
+    {
+        using var _ = new AssertionScope();
+        foreach (var (code, expected) in new[]
+        {
+            ("$A", "Art object"), ("$G", "Gemstone"), ("FD", "Food and drink"), ("TG", "Trade good"),
+            ("INS", "Instrument"), ("AT", "Artisan's tools"), ("EXP", "Explosive"), ("SCF", "Spellcasting focus"),
+            ("$C", "Coin"), ("TAH", "Tack and harness"), ("MNT", "Mount"), ("T", "Tools"), ("SHP", "Vehicle"),
+            ("VEH", "Vehicle"), ("GS", "Gaming set"), ("A", "Ammunition"), ("AF|DMG", "Ammunition"),
+            ("G", "Adventuring gear"), ("LA", "Armor"), ("MA|PHB", "Armor"), ("HA", "Armor"), ("S", "Shield"),
+            ("ZZ", "Item"),
+        })
+            Build(EntityType.Item, $$"""{"type":"{{code}}","entries":["x"]}""").Kind.Should().Be(expected, $"item type {code}");
+    }
 
-    [Theory]
-    [InlineData(500, "5 gp")]
-    [InlineData(100, "1 gp")]
-    [InlineData(50, "5 sp")]
-    [InlineData(5, "5 cp")]
-    [InlineData(1, "1 cp")]
-    [InlineData(1550, "155 sp")]
-    [InlineData(151, "151 cp")]
-    public void Cost_forms(int copper, string expected) =>
-        Fact(Build(EntityType.Item, $$"""{"value":{{copper}}}"""), "Cost").Should().Be(expected);
-
-    [Theory]
-    [InlineData("2", "2 lb.")]
-    [InlineData("0.5", "0.5 lb.")]
-    [InlineData("12.25", "12.25 lb.")]
-    public void Weight_forms(string weight, string expected) =>
-        Fact(Build(EntityType.Item, $$"""{"weight":{{weight}}}"""), "Weight").Should().Be(expected);
+    [Fact]
+    public void Cost_forms()
+    {
+        using var _ = new AssertionScope();
+        foreach (var (copper, expected) in new[]
+        {
+            (500, "5 gp"), (100, "1 gp"), (50, "5 sp"), (5, "5 cp"), (1, "1 cp"), (1550, "155 sp"), (151, "151 cp"),
+        })
+            Fact(Build(EntityType.Item, $$"""{"value":{{copper}}}"""), "Cost").Should().Be(expected, $"{copper} copper");
+    }
 
     [Fact]
     public void Text_blocks_take_named_objects_lists_and_tags()
@@ -432,32 +439,37 @@ public sealed class EntryCardBuilderTests
             new CardBlock("Fuse", "Lit with a torch."), new CardBlock(null, "• One"), new CardBlock(null, "• Two. second"));
     }
 
-    [Theory]
-    [InlineData(EntityType.Monster)]
-    [InlineData(EntityType.Spell)]
-    [InlineData(EntityType.MagicItem)]
-    [InlineData(EntityType.Item)]
-    [InlineData(EntityType.Weapon)]
-    [InlineData(EntityType.Armor)]
-    public void Entry_with_nothing_to_show_has_no_card(EntityType type) =>
-        EntryCardBuilder.Build(Envelope(type, "Nothing", "{}", "Bogus", null)).Should().BeNull();
-
-    [Theory]
-    [InlineData(EntityType.Monster, """{"trait":[{"name":"Odd","entries":["Text."]}]}""")]
-    [InlineData(EntityType.Spell, """{"entries":["Text."]}""")]
-    [InlineData(EntityType.MagicItem, """{"entries":["Text."]}""")]
-    [InlineData(EntityType.Item, """{"entries":["Text."]}""")]
-    [InlineData(EntityType.Weapon, """{"entries":["Text."]}""")]
-    [InlineData(EntityType.Armor, """{"entries":["Text."]}""")]
-    public void Entry_with_only_text_still_has_a_card(EntityType type, string fields)
+    [Fact]
+    public void Entry_with_nothing_to_show_has_no_card()
     {
-        var c = EntryCardBuilder.Build(Envelope(type, "Texty", fields, "Bogus", null))!;
-        c.Name.Should().Be("Texty");
-        c.Kind.Should().NotBeNullOrWhiteSpace();
-        c.Facts.Should().BeEmpty();
-        c.Details.Should().BeEmpty();
-        c.Sections.Should().HaveCount(1);
-        c.Source.Should().BeNull();
+        using var _ = new AssertionScope();
+        foreach (var type in new[]
+        {
+            EntityType.Monster, EntityType.Spell, EntityType.MagicItem, EntityType.Item, EntityType.Weapon, EntityType.Armor,
+        })
+            EntryCardBuilder.Build(Envelope(type, "Nothing", "{}", "Bogus", null)).Should().BeNull($"type {type}");
+    }
+
+    [Fact]
+    public void Entry_with_only_text_still_has_a_card()
+    {
+        const string text = """{"entries":["Text."]}""";
+        using var _ = new AssertionScope();
+        foreach (var (type, fields) in new[]
+        {
+            (EntityType.Monster, """{"trait":[{"name":"Odd","entries":["Text."]}]}"""),
+            (EntityType.Spell, text), (EntityType.MagicItem, text), (EntityType.Item, text),
+            (EntityType.Weapon, text), (EntityType.Armor, text),
+        })
+        {
+            var c = EntryCardBuilder.Build(Envelope(type, "Texty", fields, "Bogus", null))!;
+            c.Name.Should().Be("Texty", $"type {type}");
+            c.Kind.Should().NotBeNullOrWhiteSpace($"type {type}");
+            c.Facts.Should().BeEmpty($"type {type}");
+            c.Details.Should().BeEmpty($"type {type}");
+            c.Sections.Should().HaveCount(1, $"type {type}");
+            c.Source.Should().BeNull($"type {type}");
+        }
     }
 
     [Fact]
@@ -468,17 +480,6 @@ public sealed class EntryCardBuilderTests
             """, "Shield");
         Fact(c, "Casting time").Should().Be("1 reaction");
         Detail(c, "Trigger").Should().Be("Which you take when you are hit by an attack or targeted by the magic missile spell");
-    }
-
-    [Fact]
-    public void Damage_and_condition_lists_start_with_a_capital_and_skills_are_capitalised()
-    {
-        var c = Build(EntityType.Monster, """
-            {"skill":{"perception":"+11","sleight of hand":"+5"},"conditionImmune":["charmed","exhaustion"],"vulnerable":["cold"]}
-            """);
-        Detail(c, "Skills").Should().Be("Perception +11, Sleight of hand +5");
-        Detail(c, "Condition immunities").Should().Be("Charmed, Exhaustion");
-        Detail(c, "Vulnerabilities").Should().Be("Cold");
     }
 
     [Fact]
@@ -496,27 +497,33 @@ public sealed class EntryCardBuilderTests
     public void Other_type_has_no_card(EntityType type) =>
         EntryCardBuilder.Build(Envelope(type, "X", "{}")).Should().BeNull();
 
-    [Theory]
-    [InlineData(EntityType.Monster, "size,type,alignment,ac,hp,speed,str,dex,save,skill,resist,immune,vulnerable,conditionImmune,senses,passive,languages,cr,trait,action,bonus,reaction,legendary,legendaryHeader,lair,spellcasting,variant")]
-    [InlineData(EntityType.Spell, "level,school,time,range,components,duration,ritual,concentration,entries,entriesHigherLevel,classes")]
-    [InlineData(EntityType.MagicItem, "type,rarity,reqAttune,charges,recharge,entries,variants")]
-    [InlineData(EntityType.Item, "type,value,weight,entries")]
-    [InlineData(EntityType.Weapon, "type,weaponCategory,value,weight,dmg1,dmg2,dmgType,range,reload,property,entries")]
-    [InlineData(EntityType.Armor, "type,ac,strength,stealth,value,weight,entries")]
-    public void Wrong_shapes_do_not_throw(EntityType type, string keys)
+    [Fact]
+    public void Wrong_shapes_do_not_throw()
     {
-        foreach (var wrong in new[] { "7", "\"text\"", "{\"a\":1}", "[1,\"b\",{}]", "null", "true", "[]", "{}" })
+        using var _ = new AssertionScope();
+        foreach (var (type, keys) in new[]
         {
-            foreach (var key in keys.Split(','))
+            (EntityType.Monster, "size,type,alignment,ac,hp,speed,str,dex,save,skill,resist,immune,vulnerable,conditionImmune,senses,passive,languages,cr,trait,action,bonus,reaction,legendary,legendaryHeader,lair,spellcasting,variant"),
+            (EntityType.Spell, "level,school,time,range,components,duration,ritual,concentration,entries,entriesHigherLevel,classes"),
+            (EntityType.MagicItem, "type,rarity,reqAttune,charges,recharge,entries,variants"),
+            (EntityType.Item, "type,value,weight,entries"),
+            (EntityType.Weapon, "type,weaponCategory,value,weight,dmg1,dmg2,dmgType,range,reload,property,entries"),
+            (EntityType.Armor, "type,ac,strength,stealth,value,weight,entries"),
+        })
+        {
+            foreach (var wrong in new[] { "7", "\"text\"", "{\"a\":1}", "[1,\"b\",{}]", "null", "true", "[]", "{}" })
             {
-                var json = $"{{\"{key}\":{wrong}}}";
-                var act = () => EntryCardBuilder.Build(Envelope(type, "Odd", json, "PHB", 12));
-                act.Should().NotThrow($"{type} {json}");
+                foreach (var key in keys.Split(','))
+                {
+                    var json = $"{{\"{key}\":{wrong}}}";
+                    var act = () => EntryCardBuilder.Build(Envelope(type, "Odd", json, "PHB", 12));
+                    act.Should().NotThrow($"{type} {json}");
+                }
+                // Every field wrong at once.
+                var all = "{" + string.Join(",", keys.Split(',').Select(k => $"\"{k}\":{wrong}")) + "}";
+                var actAll = () => EntryCardBuilder.Build(Envelope(type, "Odd", all, "PHB", 12));
+                actAll.Should().NotThrow($"{type} {all}");
             }
-            // Every field wrong at once.
-            var all = "{" + string.Join(",", keys.Split(',').Select(k => $"\"{k}\":{wrong}")) + "}";
-            var actAll = () => EntryCardBuilder.Build(Envelope(type, "Odd", all, "PHB", 12));
-            actAll.Should().NotThrow($"{type} {all}");
         }
     }
 

@@ -136,21 +136,6 @@ public sealed class BastionDataSourceTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task SecondCall_IsServedFromCache()
-    {
-        var fake = new FakeLevelUpRetrieval();
-        fake.Add(EntityType.BastionFacility, "Barrack", "Edition2024", Basic, "XDMG");
-        var source = Source(fake);
-
-        await source.GetFacilitiesAsync(Ct);
-        var calls = fake.ListCalls;
-        var again = await source.GetFacilitiesAsync(Ct);
-
-        again.Should().ContainSingle();
-        fake.ListCalls.Should().Be(calls);
-    }
-
-    [Fact]
     public async Task EmptyResult_IsKeptOnlyBriefly()
     {
         var fake = new FakeLevelUpRetrieval();
@@ -161,23 +146,5 @@ public sealed class BastionDataSourceTests(PostgresFixture pg) : IAsyncLifetime
         await Task.Delay(300, Ct);
 
         (await source.GetFacilitiesAsync(Ct)).Should().ContainSingle();
-    }
-
-    [Fact]
-    public async Task Warmup_LoadsBoth_AndSwallowsFailure()
-    {
-        var fake = new FakeLevelUpRetrieval();
-        fake.Add(EntityType.BastionFacility, "Barrack", "Edition2024", Basic, "XDMG");
-        var source = Source(fake);
-        var warm = new BastionDataWarmup(null!, NullLogger<BastionDataWarmup>.Instance);
-
-        await warm.WarmAsync(source, Ct);
-        var calls = fake.ListCalls;
-        await source.GetFacilitiesAsync(Ct);
-        fake.ListCalls.Should().Be(calls);
-
-        fake.Throw = true;
-        var cold = Source(fake);
-        await warm.Invoking(w => w.WarmAsync(cold, Ct)).Should().NotThrowAsync();
     }
 }

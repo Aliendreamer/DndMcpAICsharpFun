@@ -106,15 +106,6 @@ public sealed class MagicItemBonusTests
     }
 
     [Fact]
-    public async Task RobeOfTheArchmagi_AWizardCanAttuneIt()
-    {
-        var engine = Engine();
-        var sheet = await ReplayAsync(Wizard(10, "Robe of the Archmagi"), engine);
-
-        (await engine.AttuneErrorAsync(sheet, "Robe of the Archmagi", Ed, Ct)).Should().BeNull();
-    }
-
-    [Fact]
     public async Task SpellcasterOnlyItem_RefusesAHeroWithoutSpellcasting()
     {
         var engine = Engine();
@@ -136,16 +127,6 @@ public sealed class MagicItemBonusTests
         w.SpellAttackBonus.Should().Be(2 + 3 + 2);
         ValueBreakdown.SaveDc(w).Should().Be("Save DC 15 = 8 + proficiency 2 + Intelligence +3 + Robe of the Archmagi +2");
         ValueBreakdown.SpellAttack(w).Should().Be("Attack bonus +7 = proficiency 2 + Intelligence +3 + Robe of the Archmagi +2");
-    }
-
-    [Fact]
-    public async Task RobeOfTheArchmagi_NotAttuned_AddsNothing()
-    {
-        var w = await ReplayAsync(Wizard(10, "Robe of the Archmagi"));
-
-        w.SpellSaveDC.Should().Be(13);
-        w.SpellAttackBonus.Should().Be(5);
-        ValueBreakdown.SaveDc(w).Should().Be("Save DC 13 = 8 + proficiency 2 + Intelligence +3");
     }
 
     [Fact]

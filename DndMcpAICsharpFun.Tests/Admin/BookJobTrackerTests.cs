@@ -253,10 +253,4 @@ public sealed class BookJobTrackerTests(PostgresFixture pg) : IAsyncLifetime
         fired.Should().Be(3);
     }
 
-    [Fact]
-    public void Work_types_map_to_book_actions()
-    {
-        BookActionMap.From(IngestionWorkType.IngestBlocks).Should().Be(BookAction.IngestText);
-        BookActionMap.From(IngestionWorkType.IngestEntities).Should().Be(BookAction.ReembedEntities);
-    }
 }

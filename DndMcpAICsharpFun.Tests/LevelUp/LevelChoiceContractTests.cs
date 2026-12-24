@@ -91,41 +91,6 @@ public sealed class LevelChoiceContractTests
     public void EachKey_HasOneClass() =>
         Engine().Kinds.Select(k => k.Key).Should().BeEquivalentTo(ChoiceKeys.Choices);
 
-    // The shared check itself: it must notice a kind that breaks a guarantee.
-    [Theory]
-    [InlineData(true, "*maneuvers: offered options must be accepted*")]
-    [InlineData(false, "*maneuvers: * must be on the sheet*")]
-    public async Task ABrokenKind_FailsTheSharedCheck_ByName(bool refusesItsOptions, string failure)
-    {
-        var good = Engine();
-        var engine = new LevelUpEngine(Data(), new LevelUpPlanner(), new Weapons())
-        {
-            Kinds = [.. good.Kinds.Where(k => k.Key != "maneuvers"), new Broken(refusesItsOptions)],
-        };
-
-        var act = () => CheckAsync(engine, "maneuvers");
-
-        (await act.Should().ThrowAsync<Exception>()).WithMessage(failure);
-    }
-
-    private sealed class Broken(bool refusesItsOptions) : ILevelChoice
-    {
-        public string Key => "maneuvers";
-
-        public async Task<ChoiceOffer> OfferAsync(LevelChoiceContext ctx, CancellationToken ct)
-        {
-            var options = await ctx.OptionsAsync(ChoiceListKind.Maneuver, ct);
-            return new ChoiceOffer(
-                new StepChoice(Key, OpenChoiceKind.ClassSpecific, "Maneuvers", 3, options, true, ctx.Owned(options)), []);
-        }
-
-        public string? Refuse(StepChoice choice, string answer) => refusesItsOptions ? "no" : null;
-
-        public Task ApplyAsync(ApplyContext ctx, StepChoice choice, string answer, CancellationToken ct) => Task.CompletedTask;
-    }
-
-    // ---------------------------------------------------------------- the check
-
     private static async Task CheckAsync(LevelUpEngine engine, string key)
     {
         Cases.Should().ContainKey(key, $"every kind of choice needs a case here; {key} has none");

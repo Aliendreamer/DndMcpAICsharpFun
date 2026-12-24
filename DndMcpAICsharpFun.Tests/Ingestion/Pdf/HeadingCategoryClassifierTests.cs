@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Ingestion.Pdf;
@@ -7,19 +8,23 @@ namespace DndMcpAICsharpFun.Tests.Ingestion.Pdf;
 
 public sealed class HeadingCategoryClassifierTests
 {
-    [Theory]
-    [InlineData("Spells", ContentCategory.Spell)]
-    [InlineData("Barbarian", ContentCategory.Class)]
-    [InlineData("Class Features", ContentCategory.Class)]
-    [InlineData("Races", ContentCategory.Race)]
-    [InlineData("Monsters", ContentCategory.Monster)]
-    [InlineData("Magic Items", ContentCategory.Item)]
-    [InlineData("Conditions", ContentCategory.Condition)]
-    [InlineData("Rage", ContentCategory.Rule)]
-    [InlineData("Hill Dwarf", ContentCategory.Rule)]
-    [InlineData("", ContentCategory.Rule)]
-    public void Guess_ReturnsExpectedCategory(string title, ContentCategory expected)
+    [Fact]
+    public void Guess_ReturnsExpectedCategory()
     {
-        HeadingCategoryClassifier.Guess(title).Should().Be(expected);
+        using var _ = new AssertionScope();
+        foreach (var (title, expected) in new (string, ContentCategory)[]
+        {
+            ("Spells", ContentCategory.Spell),
+            ("Barbarian", ContentCategory.Class),
+            ("Class Features", ContentCategory.Class),
+            ("Races", ContentCategory.Race),
+            ("Monsters", ContentCategory.Monster),
+            ("Magic Items", ContentCategory.Item),
+            ("Conditions", ContentCategory.Condition),
+            ("Rage", ContentCategory.Rule),
+            ("Hill Dwarf", ContentCategory.Rule),
+            ("", ContentCategory.Rule),
+        })
+            HeadingCategoryClassifier.Guess(title).Should().Be(expected, "'{0}'", title);
     }
 }

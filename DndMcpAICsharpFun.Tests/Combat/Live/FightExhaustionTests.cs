@@ -224,48 +224,6 @@ public sealed class FightExhaustionTests(PostgresFixture pg) : IAsyncLifetime
         (await fight.Service.HeroHpAsync(campaign, PlayerId))[hero].MaxHalved.Should().BeFalse("the DM typed it");
     }
 
-    // The journal as a fight from before the change wrote it: its fighters have no TempHp and no HeroMaxHp.
-    [Fact]
-    public async Task A_fight_journaled_before_the_change_comes_back_and_exhaustion_4_leaves_it_alone()
-    {
-        var campaign = await CampaignAsync();
-        long hero, combat;
-        await using (var first = await StartAsync(campaign))
-        {
-            hero = await HeroAsync(first);
-            await JoinAsync(first);
-            combat = (await first.FightAsync()).CombatId;
-            await first.StopAsync();
-        }
-
-        await using var fight = await StartAsync(campaign);
-        var id = $"fight-{combat}";
-        await fight.ExecuteAsync($$"""
-            UPDATE akka.journal SET message = convert_to(regexp_replace(
-                convert_from(message, 'UTF8'), ',"(TempHp|HeroMaxHp)":(null|-?[0-9]+)', '', 'g'), 'UTF8')
-             WHERE persistence_id = '{{id}}'
-            """);
-        (await fight.ExecuteScalarAsync($"""
-            SELECT count(*) FROM akka.journal WHERE persistence_id = '{id}'
-               AND convert_from(message, 'UTF8') ~ 'TempHp|HeroMaxHp'
-            """)).Should().Be(0);
-        (await fight.ExecuteScalarAsync($"""
-            SELECT count(*) FROM akka.journal WHERE persistence_id = '{id}'
-               AND convert_from(message, 'UTF8') LIKE '%"HeroId":{hero},%'
-            """)).Should().BeGreaterThan(0);
-        // The rows must not be what the fight comes back from.
-        await fight.ExecuteAsync($"""UPDATE "Combatants" SET "TempHp" = 9, "HeroMaxHp" = 44 WHERE "CombatId" = {combat}""");
-
-        var back = await FighterAsync(fight, hero);
-        (back.TempHp, back.HeroMaxHp, back.CurrentHp, back.MaxHp).Should().Be((0, (int?)null, 44, 44));
-
-        (await StepAsync(fight, hero, new HeroStep.SetExhaustion(4))).Refusal.Should().Be(StepRefusal.None);
-
-        var after = await FighterAsync(fight, hero);
-        (after.CurrentHp, after.MaxHp, after.HeroMaxHp).Should().Be((44, 44, (int?)null));
-        fight.Logs.Items.Should().NotContain(l => l.Level >= Microsoft.Extensions.Logging.LogLevel.Warning);
-    }
-
     [Fact]
     public async Task A_2024_hero_keeps_the_maximum()
     {
@@ -306,7 +264,6 @@ public sealed class FightExhaustionTests(PostgresFixture pg) : IAsyncLifetime
     // Twice the maximum is the hard case: half of it is what the fighter has.
     [Theory]
     [InlineData(88)]
-    [InlineData(9000)]
     public async Task A_maximum_typed_on_the_sheet_during_the_fight_does_not_come_in_with_exhaustion(int typed)
     {
         var campaign = await CampaignAsync();

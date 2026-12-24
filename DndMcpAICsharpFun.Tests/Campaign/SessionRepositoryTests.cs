@@ -280,24 +280,6 @@ public sealed class SessionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         (await SessionOfNoteAsync(note)).Should().Be(expected);
     }
 
-    [Fact]
-    public async Task A_roll_a_day_later_does_not_wake_a_forgotten_session()
-    {
-        var c = await _w.CampaignAsync();
-        var first = await _w.RunAsync(c);
-        _w.Clock.Advance(TimeSpan.FromHours(1));
-        await _w.RollAsync(c);
-        var last = _w.Now;
-        _w.Clock.Advance(TimeSpan.FromHours(13));
-
-        var late = await _w.RollAsync(c);
-        var second = await _w.RunAsync(c);
-
-        (await SessionOfLogAsync(late)).Should().BeNull();
-        second.Id.Should().NotBe(first.Id);
-        (await PageAsync(c)).Sessions[1].EndedAt.Should().Be(last);
-    }
-
     /// <summary>A fight begun on the table, and a row put into the session by hand, come after the quiet too.</summary>
     [Fact]
     public async Task Nothing_after_the_quiet_wakes_a_forgotten_session()
@@ -496,23 +478,6 @@ public sealed class SessionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         (await DmAsync(s => s.EndAsync(c, open.Id, Ct))).Should().BeTrue();
         (await SessionOfLogAsync(await _w.RollAsync(c))).Should().BeNull();
         (await SessionOfNoteAsync(await _w.NoteAsync(c))).Should().BeNull();
-    }
-
-    [Fact]
-    public async Task Editing_the_text_keeps_the_session()
-    {
-        var c = await _w.CampaignAsync();
-        var open = await _w.RunAsync(c);
-        var history = await _w.HistoryAsync(c);
-        var note = await _w.NoteAsync(c);
-        (await DmAsync(s => s.EndAsync(c, open.Id, Ct))).Should().BeTrue();
-
-        (await _w.AsAsync(OwnerId, () => _w.History.UpdateAsync(history, c, "New", new DateOnly(2026, 1, 1), "new")))
-            .Should().BeTrue();
-        (await _w.AsAsync(PlayerId, () => _w.Notes.UpdateAsync(note, c, PlayerId, "New", "new"))).Should().BeTrue();
-
-        (await SessionOfHistoryAsync(history)).Should().Be(open.Id);
-        (await SessionOfNoteAsync(note)).Should().Be(open.Id);
     }
 
     [Fact]

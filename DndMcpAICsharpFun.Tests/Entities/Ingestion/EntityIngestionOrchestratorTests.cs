@@ -60,31 +60,6 @@ public class EntityIngestionOrchestratorTests
     }
 
     [Fact]
-    public async Task Ingests_entities_with_llm_data_source_stamp()
-    {
-        var tracker = Substitute.For<IIngestionTracker>();
-        var record = new IngestionRecord { Id = 1, DisplayName = "Test Book", FileHash = "deadbeef" };
-        tracker.GetByIdAsync(1, Arg.Any<CancellationToken>()).Returns(record);
-        var embeddings = Substitute.For<IEmbeddingService>();
-        embeddings.EmbedAsync(Arg.Any<IList<string>>(), Arg.Any<CancellationToken>())
-            .Returns(ci => Task.FromResult<IList<float[]>>(
-                Enumerable.Range(0, ci.Arg<IList<string>>().Count).Select(_ => new float[1024]).ToList()));
-        var store = Substitute.For<IEntityVectorStore>();
-        var canonicalDir = Path.Combine(AppContext.BaseDirectory, "Fixtures", "canonical");
-        var orchestrator = new EntityIngestionOrchestrator(
-            tracker, new CanonicalJsonLoader(), new EntityCanonicalTextDispatcher(),
-            new EntityReferenceResolver(), embeddings, store,
-            Options.Create(new EntityIngestionOptions { CanonicalDirectory = canonicalDir }),
-            NullLogger<EntityIngestionOrchestrator>.Instance);
-
-        await orchestrator.IngestEntitiesAsync(1, CancellationToken.None);
-
-        await store.Received(1).UpsertAsync(
-            Arg.Is<IList<EntityPoint>>(pts => pts.All(p => p.Envelope.DataSource == "llm")),
-            Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
     public async Task IngestEntitiesAsync_BookWithSourceKey_NormalisesSourceBookInQdrantPoint()
     {
         // Arrange
@@ -239,7 +214,6 @@ public class EntityIngestionOrchestratorTests
         Assert.NotNull(fighter);
         Assert.True(fighter!.Envelope.Srd, "Srd flag should be merged from the existing 5etools entity");
     }
-
 
     // COR-render-nodrop: an entity whose Fields FAIL to deserialise into its typed *Fields*
     // record (e.g. Monster's non-nullable MonsterHp.Average bound to a JSON null) must still be

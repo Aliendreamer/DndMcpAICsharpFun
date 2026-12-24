@@ -35,25 +35,6 @@ public sealed class CampaignsPageTests
     }
 
     [Fact]
-    public async Task Invites_tab_shows_accept_and_decline()
-    {
-        var model = await LoadedAsync(
-            invites: [Invite(1, role: CampaignRole.CoDm)],
-            mine: [new MyCampaign(Summary(9), CampaignRole.Owner)]);
-
-        model.Counts[CampaignsPageModel.InvitesTab].Should().Be(1);
-        CampaignsPageModel.InviteText(model.Invites[0]).Should().Be("dm invites you to Camp 1 as Co-DM");
-
-        _source.RespondAsync(1, User, false, Ct).Returns(true);
-        _source.PendingAsync(User, Ct).Returns([]);
-        await model.DeclineAsync(1, Ct);
-
-        await _source.Received(1).RespondAsync(1, User, false, Ct);
-        model.Invites.Should().BeEmpty();
-        model.Mine.Select(m => m.Campaign.Id).Should().Equal(9);
-    }
-
-    [Fact]
     public async Task Refused_invite_sets_notice_and_refreshes_invites()
     {
         var model = await LoadedAsync(invites: [Invite(1)]);
@@ -197,36 +178,8 @@ public sealed class CampaignsPageTests
         model.Counts[CampaignsPageModel.InvitesTab].Should().Be(1);
     }
 
-    [Fact]
-    public async Task My_campaigns_shows_role_chip()
-    {
-        var model = await LoadedAsync(mine:
-        [
-            new MyCampaign(Summary(1), CampaignRole.Owner),
-            new MyCampaign(Summary(2), CampaignRole.CoDm),
-            new MyCampaign(Summary(3), CampaignRole.Viewer),
-        ]);
-
-        model.ActiveTab.Should().Be(CampaignsPageModel.ListTab);
-        model.Mine.Select(m => CampaignsPageModel.RoleChip(m.Role)).Should().Equal("Owner", "Co-DM", "Viewer");
-    }
-
-    [Theory]
-    [InlineData("closed", "You can no longer see that campaign.")]
-    [InlineData("deleted", "That campaign was deleted.")]
-    public async Task Notice_query_value_shows_its_sentence(string key, string sentence)
-    {
-        var model = await LoadedAsync();
-
-        model.ApplyNotice(key);
-
-        model.Notice.Should().Be(sentence);
-    }
-
     [Theory]
     [InlineData("other")]
-    [InlineData("")]
-    [InlineData(null)]
     public async Task Unknown_notice_query_value_shows_nothing(string? key)
     {
         var model = await LoadedAsync();

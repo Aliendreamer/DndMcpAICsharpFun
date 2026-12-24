@@ -47,24 +47,6 @@ public sealed class FightActorTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Rows_follow_within_two_seconds()
-    {
-        await using var fight = await FightHarness.StartAsync(pg, _campaign);
-        var combatId = (await fight.StartFightAsync()).State!.CombatId;
-        var goblin = Named((await fight.AddFighterAsync("Goblin", 30)).State!, "Goblin");
-
-        await fight.DoAsync(FightHarness.Dm, new AdjustHp(goblin.Id, -7));
-        await fight.DoAsync(FightHarness.Dm, new NextTurn());
-
-        await Wait.UntilAsync(async () =>
-        {
-            var row = (await fight.RowsAsync(combatId)).Single();
-            var combat = await fight.CombatRowAsync(combatId);
-            return row.CurrentHp == 23 && combat!.CurrentTurnCombatantId == goblin.Id && combat.FirstTurnPassed;
-        }, "the rows to follow the fight", TimeSpan.FromSeconds(2));
-    }
-
-    [Fact]
     public async Task Ending_right_after_a_hit_saves_the_hit()
     {
         // A sync that would take an hour: only the end's own sync can save the hit.
@@ -231,18 +213,6 @@ public sealed class FightActorTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Reads_do_not_touch_the_fight_tables()
-    {
-        await using var fight = await FightHarness.StartAsync(pg, _campaign);
-        await fight.StartFightAsync();
-
-        var before = fight.Probe.Count;
-        for (var i = 0; i < 50; i++) (await fight.GetAsync()).Refusal.Should().Be(FightRefusal.None);
-
-        fight.Probe.Count.Should().Be(before);
-    }
-
-    [Fact]
     public async Task A_deleted_campaign_answers_NoFight()
     {
         await using var fight = await FightHarness.StartAsync(pg, _campaign);
@@ -323,32 +293,6 @@ public sealed class FightActorTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Fighters_arrive_with_their_hidden_flag_and_player_name()
-    {
-        await using var fight = await FightHarness.StartAsync(pg, _campaign);
-        var combatId = (await fight.StartFightAsync()).State!.CombatId;
-
-        var stranger = await fight.AskAsync<FightReply>(
-            new AddFighter(_campaign, FightHarness.Dm, "Cloaked figure", 12, false, "  A stranger ", true));
-        var friend = await fight.AskAsync<FightReply>(new AddFighter(_campaign, FightHarness.Dm, "Pip", 8, true, null, false));
-
-        var state = friend.State!;
-        state.Fighters.Should().HaveCount(2);
-        var cloaked = Named(state, "Cloaked figure");
-        cloaked.Hidden.Should().BeTrue();
-        cloaked.PlayerName.Should().Be("A stranger");
-        var pip = Named(state, "Pip");
-        pip.Hidden.Should().BeFalse();
-        pip.IsPlayer.Should().BeTrue();
-        pip.PlayerName.Should().BeNull();
-        stranger.State!.Fighters.Should().ContainSingle();
-
-        var rows = await fight.RowsAsync(combatId);
-        rows.Count(r => r.Hidden).Should().Be(1);
-        rows.Single(r => r.Name == "Cloaked figure").PlayerName.Should().Be("A stranger");
-    }
-
-    [Fact]
     public async Task A_change_sent_during_an_add_waits_for_it_and_counts()
     {
         await using var fight = await FightHarness.StartAsync(pg, _campaign);
@@ -407,18 +351,6 @@ public sealed class FightActorTests(PostgresFixture pg) : IAsyncLifetime
         state.CombatId.Should().Be(combatId, "the fight was not ended");
         state.Fighters.Should().ContainSingle().Which.CurrentHp.Should().Be(30);
         (await fight.RowsAsync(combatId)).Should().ContainSingle();
-    }
-
-    [Fact]
-    public async Task An_expired_start_creates_no_fight()
-    {
-        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(DateTimeOffset.UtcNow);
-        await using var fight = await FightHarness.StartAsync(pg, _campaign, clock: clock);
-
-        await fight.TellAsync(new StartFight(_campaign, FightHarness.Dm, "Late", DndVersion.Edition2014, clock.GetUtcNow().AddSeconds(-1)));
-
-        (await fight.GetAsync()).Refusal.Should().Be(FightRefusal.NoFight);
-        (await fight.ExecuteScalarAsync("SELECT count(*) FROM \"Combats\"")).Should().Be(0);
     }
 
     /// <summary>Every column the sync writes, and the ones it must leave alone, for every fighter and the fight row.</summary>

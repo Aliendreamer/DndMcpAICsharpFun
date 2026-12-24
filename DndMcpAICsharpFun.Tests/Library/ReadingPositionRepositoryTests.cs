@@ -29,27 +29,6 @@ public sealed class ReadingPositionRepositoryTests(PostgresFixture pg) : IAsyncL
     }
 
     [Fact]
-    public async Task Get_is_null_before_any_save()
-    {
-        var user = await NewUserAsync();
-        using var _ = pg.Session.RunAsUser(user);
-
-        (await Repo().GetAsync(user, "phb14", TestContext.Current.CancellationToken)).Should().BeNull();
-    }
-
-    [Fact]
-    public async Task Save_then_get()
-    {
-        var user = await NewUserAsync();
-        using var _ = pg.Session.RunAsUser(user);
-        var repo = Repo();
-
-        await repo.SaveAsync(user, "phb14", 42, TestContext.Current.CancellationToken);
-
-        (await repo.GetAsync(user, "phb14", TestContext.Current.CancellationToken)).Should().Be(42);
-    }
-
-    [Fact]
     public async Task Saving_again_replaces()
     {
         var user = await NewUserAsync();

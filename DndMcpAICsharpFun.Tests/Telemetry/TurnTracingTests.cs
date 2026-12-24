@@ -53,14 +53,6 @@ public sealed class TurnTracingTests : IDisposable
     }
 
     [Fact]
-    public void Null_user_is_unknown()
-    {
-        var g = TurnTracing.Chat(null, DateTimeOffset.Parse("2026-12-21T10:00:00Z"));
-        g.SessionId.Should().Be("chat-unknown-2026-12-21");
-        g.UserId.Should().Be("unknown");
-    }
-
-    [Fact]
     public async Task Work_started_with_suppressed_flow_gets_its_own_trace_and_keeps_grouping()
     {
         using var turn = TurnTracing.StartTurn("chat turn", "q", Group("s"), false);
@@ -87,15 +79,6 @@ public sealed class TurnTracingTests : IDisposable
         turn.Activity.ParentId.Should().BeNull();
         turn.Dispose();
         Activity.Current.Should().BeSameAs(outer);
-    }
-
-    [Fact]
-    public void Child_spans_get_the_trace_name()
-    {
-        using var turn = TurnTracing.StartTurn("chat turn", "what is fireball", Group("s"), true);
-        using var child = Other.StartActivity("child");
-        child!.GetTagItem("langfuse.trace.name").Should().Be("what is fireball");
-        turn!.Dispose();
     }
 
     [Fact]

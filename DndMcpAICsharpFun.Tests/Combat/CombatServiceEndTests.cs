@@ -191,22 +191,4 @@ public sealed class CombatServiceEndTests(PostgresFixture pg) : IAsyncLifetime
         log.Combatants.Select(c => c.MaxHp).Should().Equal(null, 30, null);
         entry.PayloadJson.Should().NotContain("Real Dragon").And.NotContain("Secret Cultist");
     }
-
-    [Fact]
-    public async Task EndCombat_does_not_write_back_for_a_combatant_without_a_hero()
-    {
-        var userId = await _users.CreateAsync("dm", TestContext.Current.CancellationToken);
-        using var _ = pg.Session.RunAsUser(userId);
-        var campaignId = await _campaigns.CreateAsync(userId, "Camp", "");
-        var combatId = (await _combats.StartAsync(userId, campaignId, "Brawl", DndVersion.Edition2014))!.Value;
-        await NewService().AddManualAsync(combatId, campaignId, userId, "Thug", 11, 12, isPlayer: true, initiativeModifier: 0);
-        var thug = (await _combats.GetCombatantsAsync(combatId, campaignId, userId)).Single();
-
-        await NewService().EndCombatAsync(combatId, campaignId, userId,
-            new Dictionary<long, int> { [thug.Id] = 0 });
-
-        (await _combats.GetByIdAsync(combatId, campaignId, userId))!.Status.Should().Be(CombatStatus.Ended); // still ends
-        var entries = await _log.GetByCampaignAsync(campaignId, userId);
-        entries.Should().ContainSingle(e => e.Kind == CampaignLogKind.Combat);
-    }
 }

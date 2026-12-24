@@ -312,18 +312,6 @@ public sealed class CampaignWriterTests(PostgresFixture pg) : IAsyncLifetime
         _live.LookupFailures.Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task WithoutAnAnnouncer_TheSaveSucceeds_AndNoSignalIsBuilt()
-    {
-        using var _ = pg.Session.RunAsUser(OwnerId);
-
-        var result = await Writer(null).RunAsync(db => InsertAsync(db, Entry()),
-            _ => throw new InvalidOperationException("not asked"), Ct);
-
-        (result is Saved<long>).Should().BeTrue();
-        (await TitlesAsync()).Should().ContainSingle();
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

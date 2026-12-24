@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Features.Dice;
 
@@ -40,18 +41,26 @@ public sealed class DiceExpressionTests
         e.Mode.Should().Be(RollMode.Advantage);
     }
 
-    [Theory]
-    [InlineData("1d7")]           // unsupported die
-    [InlineData("2d20 adv")]      // adv on multiple
-    [InlineData("1d6 adv")]       // adv on non-d20
-    [InlineData("999d100")]       // over MaxCount
-    [InlineData("0d6")]           // count < 1
-    [InlineData("hello")]         // garbage
-    [InlineData("")]              // empty
-    public void Invalid_inputs_are_rejected_without_throwing(string s)
+    [Fact]
+    public void Invalid_inputs_are_rejected_without_throwing()
     {
-        DiceExpression.TryParse(s, out _, out var err).Should().BeFalse();
-        err.Should().NotBeNullOrEmpty();
+        string[] rows =
+        [
+            "1d7",       // unsupported die
+            "2d20 adv",  // adv on multiple
+            "1d6 adv",   // adv on non-d20
+            "999d100",   // over MaxCount
+            "0d6",       // count < 1
+            "hello",     // garbage
+            "",          // empty
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var s in rows)
+        {
+            DiceExpression.TryParse(s, out var expression, out var err).Should().BeFalse($"'{s}' is not valid");
+            err.Should().NotBeNullOrEmpty($"'{s}' is refused with a reason");
+        }
     }
 
 

@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Infrastructure.Logging;
 
@@ -72,17 +73,16 @@ public sealed class LogMaskingTests
         Scalar(e, "C").Should().Be("Host=db;Password=***MASKED***");
     }
 
-    [Theory]
-    [InlineData("ApiKey")]
-    [InlineData("AdminApiKey")]
-    [InlineData("McpApiKey")]
-    [InlineData("Password")]
-    [InlineData("Token")]
-    public void SensitivePropertyNames_AreMasked(string name)
+    [Fact]
+    public void SensitivePropertyNames_AreMasked()
     {
-        var (logger, sink) = Build(true);
-        logger.ForContext(name, "free-form-value").Information("hello");
-        Scalar(sink.Events.Single(), name).Should().Be("***MASKED***");
+        using var _ = new AssertionScope();
+        foreach (var name in new[] { "ApiKey", "AdminApiKey", "McpApiKey", "Password", "Token" })
+        {
+            var (logger, sink) = Build(true);
+            logger.ForContext(name, "free-form-value").Information("hello");
+            Scalar(sink.Events.Single(), name).Should().Be("***MASKED***", $"property {name}");
+        }
     }
 
     [Fact]

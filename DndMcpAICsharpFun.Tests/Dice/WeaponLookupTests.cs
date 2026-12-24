@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
@@ -154,19 +155,20 @@ public sealed class WeaponLookupTests
         (await Names(Lookup(Store()), "dagger (2)", "Frying pan")).Should().Equal("Dagger");
     }
 
-    [Theory]
-    [InlineData("Crossbow, light", "Light Crossbow")]
-    [InlineData("Light Crossbow", "Light Crossbow")]
-    [InlineData("Light Crossbows", "Light Crossbow")]
-    [InlineData("Crossbow, light (20 bolts)", "Light Crossbow")]
-    [InlineData("Crossbow, hand", "Hand Crossbow")]
-    [InlineData("Hand Crossbow", "Hand Crossbow")]
-    [InlineData("Crossbow, heavy", "Heavy Crossbow")]
-    [InlineData("Rifle, hunting", "Hunting Rifle")]
-    [InlineData("Hunting Rifle", "Hunting Rifle")]
-    public async Task A_renamed_weapon_matches_in_either_order(string equipment, string expected)
+    [Fact]
+    public async Task A_renamed_weapon_matches_in_either_order()
     {
-        (await Names(Lookup(Store()), equipment)).Should().Equal(expected);
+        (string Equipment, string Expected)[] rows =
+        [
+            ("Crossbow, light", "Light Crossbow"), ("Light Crossbow", "Light Crossbow"), ("Light Crossbows", "Light Crossbow"),
+            ("Crossbow, light (20 bolts)", "Light Crossbow"), ("Crossbow, hand", "Hand Crossbow"),
+            ("Hand Crossbow", "Hand Crossbow"), ("Crossbow, heavy", "Heavy Crossbow"), ("Rifle, hunting", "Hunting Rifle"),
+            ("Hunting Rifle", "Hunting Rifle"),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var r in rows)
+            (await Names(Lookup(Store()), r.Equipment)).Should().Equal([r.Expected], $"equipment {r.Equipment}");
     }
 
     [Fact]
@@ -175,34 +177,43 @@ public sealed class WeaponLookupTests
         (await Names(Lookup(Store()), "Net")).Should().BeEmpty();
     }
 
-    [Theory]
-    [InlineData("Longsword +1", "Longsword +1", 1)]
-    [InlineData("Longsword (+2)", "Longsword +2", 2)]
-    [InlineData("+3 Longsword", "Longsword +3", 3)]
-    [InlineData("Longsword +4", "Longsword", 0)]
-    [InlineData("Longsword", "Longsword", 0)]
-    public async Task A_magic_variant_matches_its_base_weapon(string equipment, string name, int bonus)
+    [Fact]
+    public async Task A_magic_variant_matches_its_base_weapon()
     {
-        var w = (await Find(Lookup(Store()), equipment)).Single();
-        w.Name.Should().Be(name);
-        w.MagicBonus.Should().Be(bonus);
-        w.Category.Should().Be("Martial");
-        w.DamageDice.Should().Be("1d8");
+        (string Equipment, string Name, int Bonus)[] rows =
+        [
+            ("Longsword +1", "Longsword +1", 1), ("Longsword (+2)", "Longsword +2", 2), ("+3 Longsword", "Longsword +3", 3),
+            ("Longsword +4", "Longsword", 0), ("Longsword", "Longsword", 0),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var r in rows)
+        {
+            var w = (await Find(Lookup(Store()), r.Equipment)).Single();
+            w.Name.Should().Be(r.Name, $"equipment {r.Equipment}");
+            w.MagicBonus.Should().Be(r.Bonus, $"equipment {r.Equipment}");
+            w.Category.Should().Be("Martial");
+            w.DamageDice.Should().Be("1d8");
+        }
     }
 
-    [Theory]
-    [InlineData("Two handaxes", "Handaxe")]
-    [InlineData("Shortbow and quiver of 20 arrows", "Shortbow")]
-    [InlineData("Light crossbow and 20 bolts", "Light Crossbow")]
-    [InlineData("Longsword and shield", "Longsword")]
-    [InlineData("a martial weapon and a shield", null)]
-    [InlineData("Daggers (2)", "Dagger")]
-    [InlineData("Longsword +1 and shield", "Longsword +1")]
-    public async Task Free_text_matches_every_weapon_it_names_as_whole_words(string equipment, string? expected)
+    [Fact]
+    public async Task Free_text_matches_every_weapon_it_names_as_whole_words()
     {
-        var names = await Names(Lookup(Store()), equipment);
-        if (expected is null) names.Should().BeEmpty();
-        else names.Should().Equal(expected);
+        (string Equipment, string? Expected)[] rows =
+        [
+            ("Two handaxes", "Handaxe"), ("Shortbow and quiver of 20 arrows", "Shortbow"),
+            ("Light crossbow and 20 bolts", "Light Crossbow"), ("Longsword and shield", "Longsword"),
+            ("a martial weapon and a shield", null), ("Daggers (2)", "Dagger"), ("Longsword +1 and shield", "Longsword +1"),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var r in rows)
+        {
+            var names = await Names(Lookup(Store()), r.Equipment);
+            if (r.Expected is null) names.Should().BeEmpty($"equipment {r.Equipment}");
+            else names.Should().Equal([r.Expected], $"equipment {r.Equipment}");
+        }
     }
 
     [Fact]

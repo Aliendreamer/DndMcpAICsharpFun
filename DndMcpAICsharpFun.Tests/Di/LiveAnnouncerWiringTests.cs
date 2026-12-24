@@ -1,6 +1,7 @@
 using System.Reflection;
 
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Features.Auth.Admin;
 using DndMcpAICsharpFun.Features.Bastions;
@@ -22,8 +23,8 @@ namespace DndMcpAICsharpFun.Tests.Di;
 /// </summary>
 public sealed class LiveAnnouncerWiringTests
 {
-    public static TheoryData<Type> Writers() => new()
-    {
+    private static readonly Type[] Writers =
+    [
         typeof(CampaignRepository),
         typeof(CampaignMemberService),
         typeof(HeroRepository),
@@ -39,7 +40,7 @@ public sealed class LiveAnnouncerWiringTests
         typeof(UserPurgeService),
         typeof(MapRepository),
         typeof(MapLibraryRepository),
-    };
+    ];
 
     private static ServiceProvider Build()
     {
@@ -58,20 +59,23 @@ public sealed class LiveAnnouncerWiringTests
         return fields.Count == 1 ? (T?)fields[0].GetValue(owner) : default;
     }
 
-    [Theory]
-    [MemberData(nameof(Writers))]
-    public void TheApp_GivesEveryWriterTheRealAnnouncer(Type writer)
+    [Fact]
+    public void TheApp_GivesEveryWriterTheRealAnnouncer()
     {
         using var root = Build();
         using var scope = root.CreateScope();
-        var instance = scope.ServiceProvider.GetRequiredService(writer);
+        using var _ = new AssertionScope();
+        foreach (var writer in Writers)
+        {
+            var instance = scope.ServiceProvider.GetRequiredService(writer);
 
-        // A repository that saves through the shared steps holds the announcer inside its CampaignWriter.
-        var held = HeldOf<ILiveAnnouncer>(HeldOf<CampaignWriter>(instance) ?? instance);
+            // A repository that saves through the shared steps holds the announcer inside its CampaignWriter.
+            var held = HeldOf<ILiveAnnouncer>(HeldOf<CampaignWriter>(instance) ?? instance);
 
-        held.Should().NotBeNull($"{writer.Name} must hold an announcer, or its saves announce to nobody");
-        held.Should().BeSameAs(root.GetRequiredService<ILiveAnnouncer>());
-        held.Should().BeOfType<LiveAnnouncer>();
+            held.Should().NotBeNull($"{writer.Name} must hold an announcer, or its saves announce to nobody");
+            held.Should().BeSameAs(root.GetRequiredService<ILiveAnnouncer>(), $"writer {writer.Name}");
+            held.Should().BeOfType<LiveAnnouncer>($"writer {writer.Name}");
+        }
     }
 
     [Fact]

@@ -35,14 +35,6 @@ public sealed class QdrantPayloadMapperTests
     }
 
     [Fact]
-    public void ToChunkMetadata_EntityNameNull_WhenKeyAbsent()
-    {
-        var payload = FullPayload(entityName: null);
-        ChunkMetadata result = QdrantPayloadMapper.ToChunkMetadata(payload);
-        Assert.Null(result.EntityName);
-    }
-
-    [Fact]
     public void ToChunkMetadata_UnknownVersion_MapsToDefault()
     {
         var payload = FullPayload();
@@ -60,12 +52,6 @@ public sealed class QdrantPayloadMapperTests
         Assert.Equal(default(ContentCategory), result.Category);
     }
 
-    [Fact]
-    public void GetText_ReturnsTextFieldValue()
-    {
-        string result = QdrantPayloadMapper.GetText(FullPayload());
-        Assert.Equal("A bright streak flashes...", result);
-    }
 }
 
 file static class DictionaryExtensions

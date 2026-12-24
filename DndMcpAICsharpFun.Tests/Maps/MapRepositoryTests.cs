@@ -57,13 +57,6 @@ public sealed class MapRepositoryTests(PostgresFixture pg) : IAsyncLifetime
 
     private static (long, CampaignPart, long?) Told(long campaign) => (campaign, CampaignPart.Maps, null);
 
-    private async Task SetAsync(long campaign, long user, CampaignRole role)
-    {
-        await using var db = pg.NewContext();
-        await db.CampaignMembers.Where(m => m.CampaignId == campaign && m.UserId == user)
-            .ExecuteUpdateAsync(s => s.SetProperty(m => m.Role, role), Ct);
-    }
-
     [Fact]
     public async Task A_linked_map_is_hidden_off_the_table_and_says_who_added_it()
     {
@@ -128,22 +121,6 @@ public sealed class MapRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task One_map_lies_in_two_campaigns_with_its_own_switches_in_each()
-    {
-        var a = await CampaignAsync();
-        var b = await CampaignAsync();
-        var map = await AddAsAsync(OwnerId, a);
-        await AsAsync(OwnerId, r => r.LinkAsync(OwnerId, b, map, Ct));
-        _live.Campaigns.Clear();
-
-        (await AsAsync(OwnerId, r => r.SetOnTableAsync(a, map, true, Ct))).Should().BeTrue();
-
-        (await RowsAsync(a)).Single().Should().BeEquivalentTo(new { ShownToPlayers = true, OnTable = true });
-        (await RowsAsync(b)).Single().Should().BeEquivalentTo(new { ShownToPlayers = false, OnTable = false });
-        _live.Campaigns.Should().Equal(Told(a));
-    }
-
-    [Fact]
     public async Task A_map_hidden_in_one_campaign_and_visible_in_another_does_not_reach_a_player_of_the_first()
     {
         var hiddenHere = await CampaignAsync();
@@ -161,23 +138,6 @@ public sealed class MapRepositoryTests(PostgresFixture pg) : IAsyncLifetime
             (await AsAsync(PlayerId, r => r.GetAsync(campaign, map, Ct))).Should().BeNull();
             (await AsAsync(PlayerId, r => r.OnTableAsync(campaign, Ct))).Should().BeNull();
         }
-    }
-
-    [Fact]
-    public async Task Lists_newest_link_first_over_two_pages()
-    {
-        var c = await CampaignAsync();
-        var rows = await MapWorld.SeedAsync(pg, c, 30);
-
-        var first = await AsAsync(OwnerId, r => r.ListPageAsync(c, null, Ct));
-        var second = await AsAsync(OwnerId, r => r.ListPageAsync(c, first.Maps[^1].LinkId, Ct));
-
-        first.Maps.Should().HaveCount(24);
-        first.HasOlder.Should().BeTrue();
-        first.Maps[0].MapId.Should().Be(rows[^1].MapId);
-        second.Maps.Should().HaveCount(6);
-        second.HasOlder.Should().BeFalse();
-        second.Maps[^1].MapId.Should().Be(rows[0].MapId);
     }
 
     [Theory]

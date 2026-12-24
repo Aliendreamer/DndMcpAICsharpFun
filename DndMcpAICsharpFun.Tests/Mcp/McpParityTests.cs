@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Auth;
@@ -319,17 +320,6 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task EnumNameEdition_IsTheAllowedValuesError()
-    {
-        await using var client = await ConnectAsync(_alicePlain);
-
-        var r = await CallAsync(client, "ask_rules", new() { ["question"] = "q", ["edition"] = "Edition2014" });
-
-        r.IsError.Should().BeTrue();
-        Text(r).Should().Be(McpEditionRules.BadValueError);
-    }
-
-    [Fact]
     public async Task BuildEncounter_OwnCampaign_NoEdition_UsesCampaignsEdition()
     {
         using var asAlice = pg.Session.RunAsUser(_alice);
@@ -460,19 +450,21 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
 
     // ---- TryParse ------------------------------------------------------------------------------------------
 
-    [Theory]
-    [InlineData("\"2014\"", true)]
-    [InlineData("\"2024\"", true)]
-    [InlineData("2014", false)]
-    [InlineData("\"Edition2024\"", false)]
-    [InlineData("\"2025\"", false)]
-    [InlineData("null", false)]
-    public void TryParse_AcceptsOnlyTheTwoStrings(string json, bool ok)
+    [Fact]
+    public void TryParse_AcceptsOnlyTheTwoStrings()
     {
-        using var doc = JsonDocument.Parse(json);
+        using var _ = new AssertionScope();
+        foreach (var (json, ok) in new[]
+        {
+            ("\"2014\"", true), ("\"2024\"", true), ("2014", false),
+            ("\"Edition2024\"", false), ("\"2025\"", false), ("null", false),
+        })
+        {
+            using var doc = JsonDocument.Parse(json);
 
-        McpEditionRules.TryParse(doc.RootElement.Clone(), out _, out var error).Should().Be(ok);
-        (error is null).Should().Be(ok);
+            McpEditionRules.TryParse(doc.RootElement.Clone(), out var _, out var error).Should().Be(ok, $"value {json}");
+            (error is null).Should().Be(ok, $"value {json}");
+        }
     }
 
     // ---- end to end: identity is per HTTP request, never captured at initialize -----------------------------

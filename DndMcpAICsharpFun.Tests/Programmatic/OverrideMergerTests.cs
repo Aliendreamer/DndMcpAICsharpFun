@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
@@ -461,17 +462,6 @@ public class OverrideMergerTests
     }
 
     [Fact]
-    public void Envelope_without_relatedLore_roundtrips_null()
-    {
-        var web = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-        var json = JsonSerializer.Serialize(Grell(), web);
-        json.Should().NotContain("relatedLore");
-        var back = JsonSerializer.Deserialize<EntityEnvelope>(json, web)!;
-        back.RelatedLore.Should().BeNull();
-        JsonSerializer.Serialize(back, web).Should().NotContain("relatedLore");
-    }
-
-    [Fact]
     public void Object_key_order_does_not_drift()
     {
         var e = WithFields("""{"speed":{"walk":30,"fly":60},"list":[1,2]}""");
@@ -532,19 +522,26 @@ public class OverrideMergerTests
         r.Disposition.Should().Be(EntityDisposition.Accepted);
     }
 
-    [Theory]
-    [InlineData(new[] { "entry-level" }, EntityDisposition.Accepted)]
-    [InlineData(new[] { "entry-level", "name-words-known" }, EntityDisposition.Accepted)]
-    [InlineData(new[] { "name-words-known" }, EntityDisposition.NeedsReview)]
-    [InlineData(new[] { "entry-level", "text-complete" }, EntityDisposition.NeedsReview)]
-    [InlineData(new[] { "entry-level", OverrideMerger.DriftCheck }, EntityDisposition.NeedsReview)]
-    public void Entry_level_is_advisory_alone_or_with_name_words_known(string[] failed, EntityDisposition expected)
+    [Fact]
+    public void Entry_level_is_advisory_alone_or_with_name_words_known()
     {
-        var e = Grell(checks: failed.Select(n => new EntityCheck(n, false, "why")).ToList());
-        var r = OverrideMerger.SetDisposition(e, null);
-        r.Disposition.Should().Be(expected);
-        r.NeedsReview.Should().Be(expected == EntityDisposition.NeedsReview);
-        r.Checks.Should().HaveCount(failed.Length);
+        using var _ = new AssertionScope();
+        foreach (var (failed, expected) in new (string[], EntityDisposition)[]
+        {
+            (new[] { "entry-level" }, EntityDisposition.Accepted),
+            (new[] { "entry-level", "name-words-known" }, EntityDisposition.Accepted),
+            (new[] { "name-words-known" }, EntityDisposition.NeedsReview),
+            (new[] { "entry-level", "text-complete" }, EntityDisposition.NeedsReview),
+            (new[] { "entry-level", OverrideMerger.DriftCheck }, EntityDisposition.NeedsReview),
+        })
+        {
+            var row = string.Join(", ", failed);
+            var e = Grell(checks: failed.Select(n => new EntityCheck(n, false, "why")).ToList());
+            var r = OverrideMerger.SetDisposition(e, null);
+            r.Disposition.Should().Be(expected, "{0}", row);
+            r.NeedsReview.Should().Be(expected == EntityDisposition.NeedsReview, "{0}", row);
+            r.Checks.Should().HaveCount(failed.Length, "{0}", row);
+        }
     }
 
     private static FieldOverride OvText(string value, string extracted) =>

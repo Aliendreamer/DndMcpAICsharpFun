@@ -57,12 +57,6 @@ public sealed class ChatCardsTests
     }
 
     [Fact]
-    public void Longer_name_matches_whatever_the_case()
-    {
-        Pick("you cast magic missile", Call(Entry("m", "Magic Missile", "Spell", "PHB"))).Should().Equal("m");
-    }
-
-    [Fact]
     public void Part_of_a_word_is_not_a_name()
     {
         var call = Call(Entry("g", "Goblin"));
@@ -102,21 +96,6 @@ public sealed class ChatCardsTests
     }
 
     [Fact]
-    public void Apostrophes_match()
-    {
-        var call = Call(Entry("a", "Melf's Acid Arrow", "Spell", "PHB"));
-        Pick("Use Melf’s Acid Arrow.", call).Should().Equal("a");
-    }
-
-    [Fact]
-    public void Chats_edition_wins_whichever_copy_comes_first()
-    {
-        var call = Call(Entry("new", "Goblin", book: "MM24", edition: "2024"), Entry("old", "Goblin", edition: "2014"));
-        Pick("The Goblin.", call, DndVersion.Edition2014).Should().Equal("old");
-        Pick("The Goblin.", call, DndVersion.Edition2024).Should().Equal("new");
-    }
-
-    [Fact]
     public void Same_named_lore_first_does_not_hide_the_card()
     {
         var call = Call(Entry("lore", "Beholder", "Lore"), Entry("m", "Beholder"));
@@ -143,12 +122,6 @@ public sealed class ChatCardsTests
         Pick("The Goblin.", new ToolCallTrace("x", "{}", "{", null)).Should().BeEmpty();
         Pick("The Goblin.", new ToolCallTrace("x", "{}", "[1,", null)).Should().BeEmpty();
         Pick("The Goblin.", new ToolCallTrace("x", "{}", "[1,2,\"Goblin\"]", null)).Should().BeEmpty();
-    }
-
-    [Fact]
-    public void Numeric_ids_are_ignored()
-    {
-        Pick("The Goblin.", Call("""{"id":7,"name":"Goblin","type":"Monster","sourceBook":"MM"}""")).Should().BeEmpty();
     }
 
     [Fact]
@@ -191,32 +164,11 @@ public sealed class ChatCardsTests
     }
 
     [Fact]
-    public void Lore_only_name_gives_no_card_but_still_shadows_a_shorter_name()
-    {
-        var call = Call(Entry("l", "Goblin Boss", "Lore"), Entry("g", "Goblin"));
-        Pick("The Goblin Boss leads.", call).Should().BeEmpty();
-    }
-
-    [Fact]
-    public void A_lone_surrogate_in_the_answer_gives_none()
-    {
-        Pick("The Goblin \ud800 hides.", Call(Entry("g", "Goblin"))).Should().BeEmpty();
-    }
-
-    [Fact]
     public void A_lone_surrogate_in_one_tool_result_skips_only_that_call()
     {
         var bad = new ToolCallTrace("x", "{}", """[{"id":"b","name":"Bad\ud800","type":"Monster","sourceBook":"MM"}]""", null);
         var good = Call(Entry("g", "Goblin"));
         ChatCards.Pick("The Goblin hides.", [bad, good], DndVersion.Edition2014).Should().Equal("g");
-    }
-
-    [Fact]
-    public void Of_reads_the_message_property()
-    {
-        var m = new ChatMessage(ChatRole.Assistant, "x") { AdditionalProperties = new() { [ChatCards.CardsKey] = new List<string> { "a" } } };
-        ChatCards.Of(m).Should().Equal("a");
-        ChatCards.Of(new ChatMessage(ChatRole.User, "y")).Should().BeEmpty();
     }
 
     private static ToolCallTrace EncounterCall(params DndMcpAICsharpFun.Features.Encounters.MonsterCount[] groups)

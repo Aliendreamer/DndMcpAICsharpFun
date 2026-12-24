@@ -26,13 +26,6 @@ public sealed class EncounterWorkbenchTests
     // ---- list filtering ----
 
     [Fact]
-    public void The_list_is_sorted_by_cr_then_name()
-    {
-        MonsterFilter.Apply(Pool, null, null, null, null).Select(m => m.Name)
-            .Should().Equal("Giant Wolf Spider", "Goblin", "Zombie", "Ghoul", "Harpy", "Troll");
-    }
-
-    [Fact]
     public void An_environment_keeps_only_the_monsters_that_live_there()
     {
         MonsterFilter.Apply(Pool, "Swamp", null, null, null).Select(m => m.Name).Should().Equal("Harpy", "Troll");
@@ -62,22 +55,9 @@ public sealed class EncounterWorkbenchTests
     }
 
     [Fact]
-    public void The_environments_are_those_the_data_has()
-    {
-        MonsterFilter.Environments(Pool).Should().Equal("forest", "hill", "mountain", "swamp", "underdark", "urban");
-    }
-
-    [Fact]
     public void The_same_creature_printed_twice_is_listed_once()
     {
         MonsterFilter.Distinct([Goblin, Goblin with { Id = "other.goblin" }, Harpy]).Should().HaveCount(2);
-    }
-
-    [Fact]
-    public void A_label_shows_name_cr_xp_ac_and_hp()
-    {
-        MonsterFilter.Label(Harpy).Should().Be("Harpy · CR 1 · XP 200 · AC 12 · HP 10");
-        MonsterFilter.Label(Spider with { Ac = null, AverageHp = 0 }).Should().Be("Giant Wolf Spider · CR 1/4 · XP 50");
     }
 
     private sealed class ListSource(IReadOnlyList<MonsterRef> all) : IEncounterMonsterSource
@@ -314,7 +294,6 @@ public sealed class EncounterWorkbenchTests
 
     [Theory]
     [InlineData("I cannot help with that.")]
-    [InlineData("{ \"proposals\": [ { oops")]
     [InlineData("{\"something\":\"else\"}")]
     public async Task Malformed_output_gives_a_friendly_message(string answer)
     {

@@ -157,24 +157,6 @@ public sealed class KeycloakAdminClientTests(KeycloakFixture keycloak)
     }
 
     [Fact]
-    public async Task Disable_then_enable_user()
-    {
-        var client = NewClient();
-        var name = NewName();
-        var id = await client.CreateUserAsync(name, $"{name}@example.test", TestContext.Current.CancellationToken);
-        try
-        {
-            await client.SetEnabledAsync(id, false, TestContext.Current.CancellationToken);
-            await client.LogoutAsync(id, TestContext.Current.CancellationToken);
-            await client.SetEnabledAsync(id, true, TestContext.Current.CancellationToken);
-        }
-        finally
-        {
-            await client.DeleteUserAsync(id, TestContext.Current.CancellationToken);
-        }
-    }
-
-    [Fact]
     public async Task Add_and_remove_realm_role_changes_membership()
     {
         var client = NewClient();
@@ -260,5 +242,24 @@ public sealed class KeycloakAdminClientTests(KeycloakFixture keycloak)
         sent.Should().NotBeNull();
         sent!.AbsolutePath.Should().EndWith("/users/u1/execute-actions-email");
         sent.Query.Should().Be("?client_id=dnd-web&redirect_uri=http%3A%2F%2Fdnd.pcc.localhost%2F");
+    }
+
+    [Fact]
+    public async Task Disable_sign_out_and_enable_a_user()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var client = NewClient();
+        var name = NewName();
+        var id = await client.CreateUserAsync(name, $"{name}@example.test", ct);
+        try
+        {
+            await client.SetEnabledAsync(id, false, ct);
+            await client.LogoutAsync(id, ct);
+            await client.SetEnabledAsync(id, true, ct);
+        }
+        finally
+        {
+            await client.DeleteUserAsync(id, ct);
+        }
     }
 }

@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.LevelUp;
@@ -30,15 +31,19 @@ public sealed class BuildDriftTests
     public void AsiMatches_FeatEntry_ComparesFeatNameOnly(string entry, string chosen, bool expected)
         => BuildDrift.AsiMatches(entry, chosen).Should().Be(expected);
 
-    [Theory]
-    [InlineData("CHA+2", "CHA+2", true)]
-    [InlineData("CHA+2", "CHA+1,CON+1", true)]
-    [InlineData("CHA+2", "CHA+1|CON+1", true)]
-    [InlineData("CHA+2", "STR+2", false)]
-    [InlineData("CHA+2", "CON+1,DEX+1", false)]
-    [InlineData("CHA+2", "feat:Alert|CHA+1", false)]
-    public void AsiMatches_PlainEntryCha2_AcceptsEverySplitRaisingCha(string entry, string chosen, bool expected)
-        => BuildDrift.AsiMatches(entry, chosen).Should().Be(expected);
+    [Fact]
+    public void AsiMatches_PlainEntryCha2_AcceptsEverySplitRaisingCha()
+    {
+        (string Chosen, bool Expected)[] rows =
+        [
+            ("CHA+2", true), ("CHA+1,CON+1", true), ("CHA+1|CON+1", true),
+            ("STR+2", false), ("CON+1,DEX+1", false), ("feat:Alert|CHA+1", false),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var (chosen, expected) in rows)
+            BuildDrift.AsiMatches("CHA+2", chosen).Should().Be(expected, $"chosen {chosen}");
+    }
 
     [Fact]
     public void Differences_ClassMismatch_ListsBuildClassAndChosen()
@@ -82,14 +87,6 @@ public sealed class BuildDriftTests
     }
 
     [Fact]
-    public void RowFor_ReturnsRowOrNull()
-    {
-        var build = Build(Row(1, "Warlock"), Row(3, "Warlock"));
-        BuildDrift.RowFor(build, 3)!.Level.Should().Be(3);
-        BuildDrift.RowFor(build, 2).Should().BeNull();
-    }
-
-    [Fact]
     public void OffBuildSince_ReturnsLowestOffLevel()
     {
         var build = Build(Row(1, "Warlock"), Row(2, "Warlock"), Row(3, "Warlock"), Row(4, "Warlock"));
@@ -125,10 +122,6 @@ public sealed class BuildDriftTests
     [Fact]
     public void OffBuildSince_AllOnBuild_ReturnsNull()
         => BuildDrift.OffBuildSince(Build(Row(1, "Warlock")), [Lvl(1, "Warlock")]).Should().BeNull();
-
-    [Fact]
-    public void OffBuildSince_EmptyHistory_ReturnsNull()
-        => BuildDrift.OffBuildSince(Build(Row(1, "Warlock")), []).Should().BeNull();
 
     [Fact]
     public void AsiValue_AbilityIncreases_SplitsAndUppercases_NullForFeat()

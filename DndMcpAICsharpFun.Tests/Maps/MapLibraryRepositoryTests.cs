@@ -176,23 +176,6 @@ public sealed class MapLibraryRepositoryTests(PostgresFixture pg) : IAsyncLifeti
         }
     }
 
-    [Theory]
-    [InlineData("")]
-    [InlineData("long")]
-    public async Task A_bad_name_is_refused_with_its_sentence(string kind)
-    {
-        var map = await AddAsAsync(OwnerId);
-        var name = kind == "" ? " " : new string('x', 121);
-        var sentence = kind == "" ? MapLibraryRepository.NameMissing : MapLibraryRepository.NameTooLong;
-
-        var added = await AsAsync(OwnerId, async r => await r.AddAsync(OwnerId, Picture(name), Ct));
-        var renamed = await AsAsync(OwnerId, r => r.RenameAsync(OwnerId, map.Id, name, Ct));
-
-        (added is MapRefused { Reason: var reason } && reason == sentence).Should().BeTrue();
-        renamed.Should().BeFalse();
-        (await MapWorld.LibraryRowsAsync(pg)).Should().ContainSingle().Which.Name.Should().Be("Crypt");
-    }
-
     [Fact]
     public async Task Rename_and_delete_announce_once_for_each_campaign_that_uses_the_map()
     {

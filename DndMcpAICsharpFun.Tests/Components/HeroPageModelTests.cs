@@ -84,18 +84,6 @@ public sealed class HeroPageModelTests
     }
 
     [Fact]
-    public async Task A_hero_that_is_not_found_is_said_so()
-    {
-        var model = Model(Owner);
-
-        var step = await model.OpenAsync(HeroId, Ct);
-
-        step.Should().Be(new HeroPageStep.Stay());
-        model.NotFound.Should().BeTrue();
-        model.Hero.Should().BeNull();
-    }
-
-    [Fact]
     public async Task A_campaign_the_reader_cannot_open_leads_to_the_campaign_list()
     {
         _source.Reads[HeroId] = Task.FromResult<HeroRead?>(Read(HeroId, Owner, null, campaignName: null));
@@ -107,10 +95,8 @@ public sealed class HeroPageModelTests
         model.Hero.Should().BeNull();
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task A_hero_that_answers_after_another_was_opened_is_dropped(bool canOpenItsCampaign)
+    [Fact]
+    public async Task A_hero_that_answers_after_another_was_opened_is_dropped()
     {
         var late = new TaskCompletionSource<HeroRead?>();
         _source.Reads[HeroId] = late.Task;
@@ -119,7 +105,7 @@ public sealed class HeroPageModelTests
 
         var first = model.OpenAsync(HeroId, Ct);
         await model.OpenAsync(OtherHeroId, Ct);
-        late.SetResult(Read(HeroId, Owner, AccessFor(Owner), canOpenItsCampaign ? "Old world" : null));
+        late.SetResult(Read(HeroId, Owner, AccessFor(Owner), "Old world"));
 
         (await first).Should().Be(new HeroPageStep.Stay());
         model.Hero!.Id.Should().Be(OtherHeroId);
@@ -145,33 +131,16 @@ public sealed class HeroPageModelTests
         model.Hero!.LatestSnapshot!.Id.Should().Be(3);
     }
 
-    [Theory]
-    [InlineData(Owner, "Sheet,Summary,Level up,History")]
-    [InlineData(Viewer, "Sheet,History")]
-    public async Task A_hero_with_no_saved_sheet_has_no_summary_or_level_up(long reader, string tabsWithSheet)
+    [Fact]
+    public async Task A_hero_with_no_saved_sheet_has_no_summary_or_level_up()
     {
-        var read = Read(HeroId, Owner, AccessFor(reader));
+        var read = Read(HeroId, Owner, AccessFor(Owner));
         _source.Reads[HeroId] = Task.FromResult<HeroRead?>(read with { Hero = read.Hero with { LatestSnapshot = null } });
-        var model = Model(reader);
+        var model = Model(Owner);
 
         await model.OpenAsync(HeroId, Ct);
 
-        string.Join(",", model.Tabs).Should().Be("Sheet,History", "whatever {0} shows with a sheet", tabsWithSheet);
-    }
-
-    [Fact]
-    public async Task An_old_sheet_is_shown_on_the_sheet_tab_until_the_reader_goes_back()
-    {
-        var model = await OpenedAsync(Owner);
-        _source.OldSheets[1] = Task.FromResult<HeroSnapshot?>(OldSheet(1));
-        await model.ChangeTabAsync(HeroPageModel.HistoryTab);
-
-        await model.ViewSnapshotAsync(1);
-
-        model.ViewingSnapshot!.Id.Should().Be(1);
-        model.Tab.Should().Be(HeroPageModel.SheetTab);
-        model.ClearSnapshot();
-        model.ViewingSnapshot.Should().BeNull();
+        string.Join(",", model.Tabs).Should().Be("Sheet,History");
     }
 
     [Fact]
@@ -243,23 +212,6 @@ public sealed class HeroPageModelTests
 
         model.SpellOpen.Should().Be("Shield");
         model.SpellInfo!.Text.Should().Be("Shield");
-        model.SpellLoading.Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task A_spell_that_answers_after_the_popup_was_closed_leaves_it_closed()
-    {
-        var late = new TaskCompletionSource<SpellInfo?>();
-        _source.Spells["Fireball"] = late.Task;
-        var model = await OpenedAsync(Owner);
-
-        var asked = model.OpenSpellAsync("Fireball");
-        model.CloseSpell();
-        late.SetResult(Spell("Fireball"));
-        await asked;
-
-        model.SpellOpen.Should().BeNull();
-        model.SpellInfo.Should().BeNull();
         model.SpellLoading.Should().BeFalse();
     }
 

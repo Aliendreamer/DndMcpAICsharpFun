@@ -55,27 +55,6 @@ public class BookSourceRegistryTests : IDisposable
         info!.DisplayAbbr.Should().Be("TCE'20");
     }
 
-    [Fact]
-    public void TryGetBook_UnknownKey_ReturnsNull()
-    {
-        var sut = new BookSourceRegistry(_tmpPath);
-        sut.TryGetBook("HOMEBREW").Should().BeNull();
-    }
-
-    [Fact]
-    public void GetByGroup_Core_ReturnsCoreKeys()
-    {
-        var sut = new BookSourceRegistry(_tmpPath);
-        var keys = sut.GetByGroup("core");
-        keys.Should().BeEquivalentTo(["PHB", "XPHB"]);
-    }
-
-    [Fact]
-    public void GetByGroup_Unknown_ReturnsEmpty()
-    {
-        var sut = new BookSourceRegistry(_tmpPath);
-        sut.GetByGroup("does-not-exist").Should().BeEmpty();
-    }
 
     [Fact]
     public void ResolveIntent_CoreBooks_ReturnsCoreKeys()
@@ -105,13 +84,6 @@ public class BookSourceRegistryTests : IDisposable
         var sut = new BookSourceRegistry(_tmpPath);
         sut.ResolveIntent("srd").Should().BeEquivalentTo(["srd52"]);
         sut.ResolveIntent("free rules").Should().BeEquivalentTo(["srd52"]);
-    }
-
-    [Fact]
-    public void ResolveIntent_Unknown_ReturnsEmpty()
-    {
-        var sut = new BookSourceRegistry(_tmpPath);
-        sut.ResolveIntent("gibberish").Should().BeEmpty();
     }
 
     [Fact]

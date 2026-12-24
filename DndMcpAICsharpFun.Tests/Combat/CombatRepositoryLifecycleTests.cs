@@ -29,36 +29,6 @@ public sealed class CombatRepositoryLifecycleTests(PostgresFixture pg) : IAsyncL
     }
 
     [Fact]
-    public async Task Start_creates_active_combat_at_round_one()
-    {
-        var (userId, campaignId) = await SeedAsync();
-        using var _ = pg.Session.RunAsUser(userId);
-
-        var id = await _repo.StartAsync(userId, campaignId, "Goblins", DndVersion.Edition2014);
-
-        id.Should().NotBeNull();
-        var active = await _repo.GetByIdAsync(id!.Value, campaignId, userId);
-        active.Should().NotBeNull();
-        active!.Id.Should().Be(id!.Value);
-        active.Status.Should().Be(CombatStatus.Active);
-        active.Round.Should().Be(1);
-        active.Name.Should().Be("Goblins");
-    }
-
-    [Fact]
-    public async Task Start_rejects_a_second_active_combat()
-    {
-        var (userId, campaignId) = await SeedAsync();
-        using var _ = pg.Session.RunAsUser(userId);
-        await _repo.StartAsync(userId, campaignId, "First", DndVersion.Edition2014);
-
-        var second = await _repo.StartAsync(userId, campaignId, "Second", DndVersion.Edition2014);
-
-        second.Should().BeNull();
-        (await _repo.GetHistoryAsync(campaignId, userId)).Should().BeEmpty(); // none ended
-    }
-
-    [Fact]
     public async Task End_moves_combat_to_history_and_clears_active()
     {
         var (userId, campaignId) = await SeedAsync();

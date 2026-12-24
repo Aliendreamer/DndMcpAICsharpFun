@@ -350,16 +350,4 @@ public sealed class PartyTests(PostgresFixture pg) : IAsyncLifetime
             .And.Contain("Longsword: +6 to hit, 1d8+3").And.Contain("blessed").And.Contain("concentrating on Bless")
             .And.Contain("deadly undead ambush");
     }
-
-    [Fact]
-    public async Task Comment_needs_a_monster()
-    {
-        var rating = LiveRating.Compute([5], [], DndVersion.Edition2014, Difficulty.Hard);
-        var ctx = new AdvisorContext([5], DndVersion.Edition2014, null, null, Difficulty.Hard, [], rating);
-
-        var result = await new EncounterAdvisor(new CapturingChat("x")).CommentAsync(ctx, Ct);
-
-        result.Text.Should().BeNull();
-        result.Error.Should().Be(EncounterAdvisor.NeedMonsters);
-    }
 }

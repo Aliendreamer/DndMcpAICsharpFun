@@ -55,19 +55,6 @@ public sealed class CampaignLivePageModelTests
     }
 
     [Fact]
-    public void A_role_change_swaps_the_panels()
-    {
-        var table = new CampaignTableModel(Access(CampaignRole.Player));
-        table.Update(Access(CampaignRole.CoDm));
-        (table.ShowFight, table.ShowPlayerFight).Should().Be((true, false));
-
-        table.Update(Access(CampaignRole.Viewer));
-        (table.ShowFight, table.ShowPlayerFight).Should().Be((false, true));
-        table.Tabs.Should().Equal(
-            CampaignTableModel.FightTab, CampaignTableModel.MapTab, CampaignTableModel.DiceTab, CampaignTableModel.LogTab);
-    }
-
-    [Fact]
     public void An_archived_campaign_has_no_fight_panel_for_anyone()
     {
         var table = new CampaignTableModel(Access(CampaignRole.Player, archived: true));
@@ -224,11 +211,5 @@ public sealed class CampaignLivePageModelTests
 
         CampaignDetailModel.KeepEditedNote(fresh, editing).Select(n => n.Id).Should().Equal(5, 6);
         CampaignDetailModel.KeepEditedNote(fresh, null).Select(n => n.Id).Should().Equal(5, 6);
-    }
-
-    [Fact]
-    public void A_note_that_could_not_be_saved_has_one_sentence_for_it()
-    {
-        CampaignDetailModel.NoteGoneText.Should().Be("That note was removed or changed, so it couldn't be saved.");
     }
 }

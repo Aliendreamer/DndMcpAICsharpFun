@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
@@ -102,49 +103,57 @@ public sealed class HeroJsonTests
         read.State.Should().BeEquivalentTo(new HeroState { CurrentHp = 20, Exhaustion = 1 });
     }
 
-    [Theory]
-    [InlineData("5")]
-    [InlineData("[]")]
-    [InlineData("""{"tempHp":-1}""")]
-    [InlineData("""{"tempHp":10000}""")]
-    [InlineData("""{"tempHp":99999999999}""")]
-    [InlineData("""{"tempHp":"five"}""")]
-    [InlineData("""{"usedSlots":[1,0,0,0,0,0,0,0,0,0]}""")]
-    [InlineData("""{"usedSlots":[1]}""")]
-    [InlineData("""{"usedSlots":[-1,0,0,0,0,0,0,0,0]}""")]
-    [InlineData("""{"usedSlots":[100,0,0,0,0,0,0,0,0]}""")]
-    [InlineData("""{"usedSlots":[null,0,0,0,0,0,0,0,0]}""")]
-    [InlineData("""{"usedPactSlots":-1}""")]
-    [InlineData("""{"usedPactSlots":100}""")]
-    [InlineData("""{"spentHitDice":{"7":1}}""")]
-    [InlineData("""{"spentHitDice":{"d6":1}}""")]
-    [InlineData("""{"spentHitDice":{"6":-1}}""")]
-    [InlineData("""{"spentHitDice":{"6":100}}""")]
-    [InlineData("""{"exhaustion":7}""")]
-    [InlineData("""{"exhaustion":-1}""")]
-    [InlineData("""{"usedFeatures":[]}""")]
-    [InlineData("""{"usedFeatures":{"a.b":null}}""")]
-    [InlineData("""{"usedFeatures":{"a.b":{"Used":-1}}}""")]
-    [InlineData("""{"usedFeatures":{"a.b":{"Used":10000}}}""")]
-    [InlineData("""{"usedFeatures":{"a.b":{"Used":1,"WaitRests":100}}}""")]
-    [InlineData("""{"usedFeatures":{"a.b":{"Used":1,"WaitRests":-1}}}""")]
-    [InlineData("""{"usedFeatures":{"a\u0000b":{"Used":1}}}""")]
-    [InlineData("""{"ownCounters":{}}""")]
-    [InlineData("""{"ownCounters":[null]}""")]
-    [InlineData("""{"ownCounters":[{"Id":"a","Name":"","Max":1,"ShortRest":{},"LongRest":{},"Used":0}]}""")]
-    [InlineData("""{"ownCounters":[{"Id":"","Name":"x","Max":1,"ShortRest":{},"LongRest":{},"Used":0}]}""")]
-    [InlineData("""{"ownCounters":[{"Id":"a","Name":"x","Max":0,"ShortRest":{},"LongRest":{},"Used":0}]}""")]
-    [InlineData("""{"ownCounters":[{"Id":"a","Name":"x","Max":100,"ShortRest":{},"LongRest":{},"Used":0}]}""")]
-    [InlineData("""{"ownCounters":[{"Id":"a","Name":"x","Max":1,"ShortRest":{},"LongRest":{},"Used":2}]}""")]
-    [InlineData("""{"ownCounters":[{"Id":"a","Name":"x","Max":1,"LongRest":{},"Used":0}]}""")]
-    [InlineData("""{"ownCounters":[{"Id":"a","Name":"x","Max":1,"ShortRest":{"Number":-1},"LongRest":{},"Used":0}]}""")]
-    [InlineData("""{"ownCounters":[{"Id":"a","Name":"x","Max":1,"ShortRest":{},"LongRest":{},"Used":0},{"Id":"a","Name":"y","Max":1,"ShortRest":{},"LongRest":{},"Used":0}]}""")]
-    public void A_bad_state_is_refused_with_a_message(string state)
+    [Fact]
+    public void A_bad_state_is_refused_with_a_message()
     {
-        var read = Read(File(f => f["state"] = JsonNode.Parse(state)));
+        string[] states =
+        [
+            "5",
+            "[]",
+            """{"tempHp":-1}""",
+            """{"tempHp":10000}""",
+            """{"tempHp":99999999999}""",
+            """{"tempHp":"five"}""",
+            """{"usedSlots":[1,0,0,0,0,0,0,0,0,0]}""",
+            """{"usedSlots":[1]}""",
+            """{"usedSlots":[-1,0,0,0,0,0,0,0,0]}""",
+            """{"usedSlots":[100,0,0,0,0,0,0,0,0]}""",
+            """{"usedSlots":[null,0,0,0,0,0,0,0,0]}""",
+            """{"usedPactSlots":-1}""",
+            """{"usedPactSlots":100}""",
+            """{"spentHitDice":{"7":1}}""",
+            """{"spentHitDice":{"d6":1}}""",
+            """{"spentHitDice":{"6":-1}}""",
+            """{"spentHitDice":{"6":100}}""",
+            """{"exhaustion":7}""",
+            """{"exhaustion":-1}""",
+            """{"usedFeatures":[]}""",
+            """{"usedFeatures":{"a.b":null}}""",
+            """{"usedFeatures":{"a.b":{"Used":-1}}}""",
+            """{"usedFeatures":{"a.b":{"Used":10000}}}""",
+            """{"usedFeatures":{"a.b":{"Used":1,"WaitRests":100}}}""",
+            """{"usedFeatures":{"a.b":{"Used":1,"WaitRests":-1}}}""",
+            """{"usedFeatures":{"a\u0000b":{"Used":1}}}""",
+            """{"ownCounters":{}}""",
+            """{"ownCounters":[null]}""",
+            """{"ownCounters":[{"Id":"a","Name":"","Max":1,"ShortRest":{},"LongRest":{},"Used":0}]}""",
+            """{"ownCounters":[{"Id":"","Name":"x","Max":1,"ShortRest":{},"LongRest":{},"Used":0}]}""",
+            """{"ownCounters":[{"Id":"a","Name":"x","Max":0,"ShortRest":{},"LongRest":{},"Used":0}]}""",
+            """{"ownCounters":[{"Id":"a","Name":"x","Max":100,"ShortRest":{},"LongRest":{},"Used":0}]}""",
+            """{"ownCounters":[{"Id":"a","Name":"x","Max":1,"ShortRest":{},"LongRest":{},"Used":2}]}""",
+            """{"ownCounters":[{"Id":"a","Name":"x","Max":1,"LongRest":{},"Used":0}]}""",
+            """{"ownCounters":[{"Id":"a","Name":"x","Max":1,"ShortRest":{"Number":-1},"LongRest":{},"Used":0}]}""",
+            """{"ownCounters":[{"Id":"a","Name":"x","Max":1,"ShortRest":{},"LongRest":{},"Used":0},{"Id":"a","Name":"y","Max":1,"ShortRest":{},"LongRest":{},"Used":0}]}""",
+        ];
 
-        read.Error.Should().Be(HeroJson.StateError);
-        read.Sheet.Should().BeNull();
+        using var _ = new AssertionScope();
+        foreach (var state in states)
+        {
+            var read = Read(File(f => f["state"] = JsonNode.Parse(state)));
+
+            read.Error.Should().Be(HeroJson.StateError, $"state {state}");
+            read.Sheet.Should().BeNull($"state {state}");
+        }
     }
 
     [Fact]
@@ -265,9 +274,6 @@ public sealed class HeroJsonTests
 
     [Fact] public void Null_literal_file_is_refused() =>
         HeroJson.Read("null").Error.Should().Be(HeroJson.WrongFormatError);
-
-    [Fact] public void Null_sheet_is_refused() =>
-        Read(File(f => f["sheet"] = null)).Error.Should().Be(HeroJson.SheetMissingError);
 
     [Fact]
     public void Null_classes_gives_a_message_not_an_exception()

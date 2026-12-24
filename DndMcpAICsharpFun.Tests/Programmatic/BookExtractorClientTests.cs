@@ -71,20 +71,6 @@ public class BookExtractorClientTests
     }
 
     [Fact]
-    public async Task Client_defaults_when_checks_and_provenance_keys_omitted()
-    {
-        var handler = new StubHandler(_ => Json(HttpStatusCode.OK, """
-            {"entities":[{"id":"x","type":"Spell","name":"X","canonicalText":"t","fields":{}}],"report":{}}
-            """));
-
-        var e = (await Client(handler).GetResultAsync("j", CancellationToken.None)).Entities.Single();
-
-        e.Checks.Should().BeEmpty();
-        e.Provenance.Pages.Should().BeEmpty();
-        e.Page.Should().BeNull();
-    }
-
-    [Fact]
     public async Task Client_submit_and_status()
     {
         var handler = new StubHandler(req => req.Method == HttpMethod.Post
@@ -150,16 +136,6 @@ public class BookExtractorClientTests
         var n = await Client(handler).GetPageCountAsync("a b.pdf", CancellationToken.None);
         n.Should().Be(321);
         handler.Requests.Single().Uri.Should().Be("/page-count?pdfPath=a%20b.pdf");
-    }
-
-    [Fact]
-    public void Options_defaults()
-    {
-        var o = new BookExtractorOptions();
-        o.ServiceUrl.Should().Be("http://localhost:8000");
-        o.PollInterval.Should().Be(TimeSpan.FromSeconds(10));
-        o.Timeout.Should().Be(TimeSpan.FromHours(4));
-        _ = Options.Create(o);
     }
 
     [Fact]

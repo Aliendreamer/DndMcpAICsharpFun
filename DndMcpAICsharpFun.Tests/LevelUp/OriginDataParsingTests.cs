@@ -35,21 +35,6 @@ public sealed class OriginDataParsingTests
     }
 
     [Fact]
-    public void Human2024_AnySkillAndOriginFeat_AreOpenGrants()
-    {
-        var info = RetrievalOriginData.ParseSpecies("Human", Json("""
-            {"speed":30,"skillProficiencies":[{"any":1}],"feats":[{"anyFromCategory":{"category":["O"],"count":1}}],
-             "entries":[{"type":"entries","name":"Skillful","entries":["x"]},{"type":"entries","name":"Versatile","entries":["x"]}]}
-            """));
-
-        info.Speed.Should().Be(30);
-        var skill = info.OpenGrants.Single(g => g.Kind == "Skill");
-        skill.Count.Should().Be(1);
-        skill.From.Should().BeEquivalentTo(RetrievalOriginData.AllSkills).And.HaveCount(18);
-        info.OpenGrants.Single(g => g.Kind == "Feat").Should().Match<OpenGrant>(g => g.Count == 1 && g.Category == "O");
-    }
-
-    [Fact]
     public void VariantHuman2014_AnyFeatAndSkill_AreOpenGrants()
     {
         var info = RetrievalOriginData.ParseSpecies("Variant Human", Json("""

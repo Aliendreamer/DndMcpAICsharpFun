@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Features.Equipment;
 using DndMcpAICsharpFun.Features.LevelUp;
@@ -13,22 +14,30 @@ public sealed class OpenGrantPoolTests
 {
     private static JsonElement Json(string text) => JsonDocument.Parse(text).RootElement.Clone();
 
-    [Theory]
-    [InlineData("toolProficiencies", "Tool", "anyTool", OpenGrantPool.AnyTool)]
-    [InlineData("toolProficiencies", "Tool", "anyArtisansTool", OpenGrantPool.ArtisansTool)]
-    [InlineData("toolProficiencies", "Tool", "anyGamingSet", OpenGrantPool.GamingSet)]
-    [InlineData("toolProficiencies", "Tool", "anyMusicalInstrument", OpenGrantPool.MusicalInstrument)]
-    [InlineData("languageProficiencies", "Language", "anyStandard", OpenGrantPool.StandardLanguage)]
-    [InlineData("languageProficiencies", "Language", "anyLanguage", OpenGrantPool.AnyLanguage)]
-    [InlineData("languageProficiencies", "Language", "any", OpenGrantPool.AnyLanguage)]
-    public void OpenGrants_ReadsThePoolFromTheAnyKey(string property, string kind, string key, OpenGrantPool expected)
+    [Fact]
+    public void OpenGrants_ReadsThePoolFromTheAnyKey()
     {
-        var fields = Json($$"""{"{{property}}":[{"{{key}}":2}]}""");
+        (string Property, string Kind, string Key, OpenGrantPool Expected)[] rows =
+        [
+            ("toolProficiencies", "Tool", "anyTool", OpenGrantPool.AnyTool),
+            ("toolProficiencies", "Tool", "anyArtisansTool", OpenGrantPool.ArtisansTool),
+            ("toolProficiencies", "Tool", "anyGamingSet", OpenGrantPool.GamingSet),
+            ("toolProficiencies", "Tool", "anyMusicalInstrument", OpenGrantPool.MusicalInstrument),
+            ("languageProficiencies", "Language", "anyStandard", OpenGrantPool.StandardLanguage),
+            ("languageProficiencies", "Language", "anyLanguage", OpenGrantPool.AnyLanguage),
+            ("languageProficiencies", "Language", "any", OpenGrantPool.AnyLanguage),
+        ];
 
-        var grant = RetrievalOriginData.OpenGrants(fields, property, kind).Should().ContainSingle().Which;
+        using var _ = new AssertionScope();
+        foreach (var (property, kind, key, expected) in rows)
+        {
+            var fields = Json($$"""{"{{property}}":[{"{{key}}":2}]}""");
 
-        grant.Pool.Should().Be(expected);
-        grant.Count.Should().Be(2);
+            var grant = RetrievalOriginData.OpenGrants(fields, property, kind).Should().ContainSingle($"key {key}").Which;
+
+            grant.Pool.Should().Be(expected, $"key {key}");
+            grant.Count.Should().Be(2, $"key {key}");
+        }
     }
 
     [Fact]

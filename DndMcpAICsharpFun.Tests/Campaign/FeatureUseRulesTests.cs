@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
@@ -199,20 +200,29 @@ public sealed class FeatureUseRulesTests
             .Counters.Should().BeEmpty();
     }
 
-    [Theory]
-    [InlineData("Gnome", true)]
-    [InlineData("Forest Gnome", true)]
-    [InlineData("Gnome (Forest Gnome)", true)]
-    [InlineData("Gnome (Forest)", true)]
-    [InlineData("Rock Gnome", false)]
-    [InlineData("Gnome (Rock Gnome)", false)]
-    public void A_feature_of_one_lineage_is_hidden_when_the_sheet_names_another(string species, bool shown)
+    [Fact]
+    public void A_feature_of_one_lineage_is_hidden_when_the_sheet_names_another()
     {
-        var sheet = Sheet(("Wizard", 1, ""));
-        sheet.Race = species;
-        var use = Use("gnome.speak", "Gnome", Number(2), type: EntityType.Race, name: "Speak with Animals (Forest Gnome)");
+        (string Species, bool Shown)[] rows =
+        [
+            ("Gnome", true),
+            ("Forest Gnome", true),
+            ("Gnome (Forest Gnome)", true),
+            ("Gnome (Forest)", true),
+            ("Rock Gnome", false),
+            ("Gnome (Rock Gnome)", false),
+        ];
 
-        FeatureUseRules.Read(sheet, State(), [use]).Counters.Should().HaveCount(shown ? 1 : 0);
+        using var _ = new AssertionScope();
+        foreach (var (species, shown) in rows)
+        {
+            var sheet = Sheet(("Wizard", 1, ""));
+            sheet.Race = species;
+            var use = Use("gnome.speak", "Gnome", Number(2), type: EntityType.Race, name: "Speak with Animals (Forest Gnome)");
+
+            FeatureUseRules.Read(sheet, State(), [use]).Counters.Should()
+                .HaveCount(shown ? 1 : 0, $"that is what the species {species} gets");
+        }
     }
 
     [Theory]
@@ -489,18 +499,25 @@ public sealed class FeatureUseRulesTests
         Apply(sheet, removed, new HeroStep.ChangeOwnCounter(id, "Sun", 1, All, All)).Refusal.Should().Be(StepRefusal.NothingLeft);
     }
 
-    [Theory]
-    [InlineData("", 1, StepRefusal.BadName)]
-    [InlineData("   ", 1, StepRefusal.BadName)]
-    [InlineData("a\u0000b", 1, StepRefusal.BadName)]
-    [InlineData("1234567890123456789012345678901234567890123456789012345678901", 1, StepRefusal.BadName)]
-    [InlineData("123456789012345678901234567890123456789012345678901234567890", 1, StepRefusal.None)]
-    [InlineData("x", 0, StepRefusal.InvalidAmount)]
-    [InlineData("x", 100, StepRefusal.InvalidAmount)]
-    [InlineData("x", 99, StepRefusal.None)]
-    public void An_own_counter_needs_a_name_and_one_to_99_uses(string name, int max, StepRefusal refusal)
+    [Fact]
+    public void An_own_counter_needs_a_name_and_one_to_99_uses()
     {
-        Apply(Sheet(), State(), new HeroStep.AddOwnCounter(name, max, None, All)).Refusal.Should().Be(refusal);
+        (string Name, int Max, StepRefusal Refusal)[] rows =
+        [
+            ("", 1, StepRefusal.BadName),
+            ("   ", 1, StepRefusal.BadName),
+            ("a\u0000b", 1, StepRefusal.BadName),
+            ("1234567890123456789012345678901234567890123456789012345678901", 1, StepRefusal.BadName),
+            ("123456789012345678901234567890123456789012345678901234567890", 1, StepRefusal.None),
+            ("x", 0, StepRefusal.InvalidAmount),
+            ("x", 100, StepRefusal.InvalidAmount),
+            ("x", 99, StepRefusal.None),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var (name, max, refusal) in rows)
+            Apply(Sheet(), State(), new HeroStep.AddOwnCounter(name, max, None, All)).Refusal.Should()
+                .Be(refusal, $"that is the answer for '{name}' with {max} uses");
     }
 
     [Fact]

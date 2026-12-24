@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
@@ -84,36 +85,41 @@ public sealed class LevelUpNumberRulesTests
     }
 
     // tce Artificer: four at level 10, five at 14, six at 18. phb24 Thief (Use Magic Device, level 13): four.
-    [Theory]
-    [InlineData("Artificer", "", 9, DndVersion.Edition2014, 3)]
-    [InlineData("Artificer", "", 10, DndVersion.Edition2014, 4)]
-    [InlineData("Artificer", "", 14, DndVersion.Edition2014, 5)]
-    [InlineData("Artificer", "", 18, DndVersion.Edition2014, 6)]
-    [InlineData("Rogue", "Thief", 13, DndVersion.Edition2024, 4)]
-    [InlineData("Rogue", "Thief", 12, DndVersion.Edition2024, 3)]
-    [InlineData("Rogue", "Thief", 13, DndVersion.Edition2014, 3)]
-    public async Task AttunementLimit_FollowsTheClass(string cls, string subclass, int level, DndVersion edition, int limit)
+    [Fact]
+    public async Task AttunementLimit_FollowsTheClass()
     {
-        var data = new MulticlassEngineTests.FakeClassData();
-        var sheet = new CharacterSheet();
-        sheet.SetSingleClass(cls, subclass, level);
-        for (var i = 1; i <= 7; i++)
-        {
-            var name = $"Ring {i}";
-            data.MagicItems[(edition, name)] = MagicItemBonuses.From(name,
-                System.Text.Json.JsonDocument.Parse("""{"reqAttune":true}""").RootElement)!;
-            sheet.Equipment.Add(name);
-        }
-        var engine = new LevelUpEngine(data, new LevelUpPlanner());
+        (string Class, string Subclass, int Level, DndVersion Edition, int Limit)[] rows =
+        [
+            ("Artificer", "", 9, DndVersion.Edition2014, 3), ("Artificer", "", 10, DndVersion.Edition2014, 4),
+            ("Artificer", "", 14, DndVersion.Edition2014, 5), ("Artificer", "", 18, DndVersion.Edition2014, 6),
+            ("Rogue", "Thief", 13, DndVersion.Edition2024, 4), ("Rogue", "Thief", 12, DndVersion.Edition2024, 3),
+            ("Rogue", "Thief", 13, DndVersion.Edition2014, 3),
+        ];
 
-        var attuned = 0;
-        foreach (var item in sheet.Equipment)
+        using var _ = new AssertionScope();
+        foreach (var (cls, subclass, level, edition, limit) in rows)
         {
-            if (await engine.AttuneErrorAsync(sheet, item, edition, Ct) is not null) break;
-            sheet.AttunedItems.Add(item);
-            attuned++;
-        }
+            var data = new MulticlassEngineTests.FakeClassData();
+            var sheet = new CharacterSheet();
+            sheet.SetSingleClass(cls, subclass, level);
+            for (var i = 1; i <= 7; i++)
+            {
+                var name = $"Ring {i}";
+                data.MagicItems[(edition, name)] = MagicItemBonuses.From(name,
+                    System.Text.Json.JsonDocument.Parse("""{"reqAttune":true}""").RootElement)!;
+                sheet.Equipment.Add(name);
+            }
+            var engine = new LevelUpEngine(data, new LevelUpPlanner());
 
-        attuned.Should().Be(limit);
+            var attuned = 0;
+            foreach (var item in sheet.Equipment)
+            {
+                if (await engine.AttuneErrorAsync(sheet, item, edition, Ct) is not null) break;
+                sheet.AttunedItems.Add(item);
+                attuned++;
+            }
+
+            attuned.Should().Be(limit, $"{cls} {subclass} {level} in {edition}");
+        }
     }
 }

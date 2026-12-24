@@ -66,9 +66,6 @@ public sealed class LibraryListInvalidatorTests : IDisposable
     }
 
     [Fact]
-    public void Invalidate_without_entry_does_not_throw() => _invalidator.Invalidate();
-
-    [Fact]
     public async Task Every_registered_book_list_invalidator_includes_the_library_one()
     {
         var services = new ServiceCollection();

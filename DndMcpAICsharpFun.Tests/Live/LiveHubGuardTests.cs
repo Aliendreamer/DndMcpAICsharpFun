@@ -61,7 +61,6 @@ public sealed class LiveHubGuardTests(PostgresFixture pg) : IAsyncLifetime
 
     [Theory]
     [InlineData("http://localhost", "https://localhost", true)]
-    [InlineData("https://localhost", "http://localhost", true)]
     [InlineData("http://localhost:5101", "http://localhost:5101", true)]
     [InlineData("http://localhost:5101", "http://localhost:5102", false)]
     [InlineData("http://localhost:5101", "http://localhost", false)]

@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
@@ -272,17 +273,6 @@ public sealed class ClassDataSourceTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task SubclassLookup_IgnoresCase()
-    {
-        var fake = new FakeLevelUpRetrieval();
-        fake.Add(EntityType.Subclass, "Way of the Open Hand", "Edition2014", """{"className":"Monk"}""");
-        var source = Source(fake);
-        var ct = TestContext.Current.CancellationToken;
-
-        (await source.GetSubclassAsync("way of the open hand", DndVersion.Edition2014, ct)).Should().NotBeNull();
-    }
-
-    [Fact]
     public async Task ClassSubclassAndNamedOptionLookups_UseThePayloadFilter_NotAnEmbeddingSearch()
     {
         var fake = new FakeLevelUpRetrieval();
@@ -362,12 +352,13 @@ public sealed class ClassDataSourceTests(PostgresFixture pg) : IAsyncLifetime
         (await source.OptionsAsync(ChoiceListKind.FightingStyle, "Bard", 0, DndVersion.Edition2014, ct)).Should().BeEmpty();
     }
 
-    [Theory]
-    [InlineData("1st", 1)]
-    [InlineData("12", 12)]
-    [InlineData("—", null)]
-    [InlineData("-", null)]
-    [InlineData("", null)]
-    public void LeadingInt_ParsesCells(string cell, int? expected) =>
-        ClassDataSource.LeadingInt(cell).Should().Be(expected);
+    [Fact]
+    public void LeadingInt_ParsesCells()
+    {
+        (string Cell, int? Expected)[] rows = [("1st", 1), ("12", 12), ("—", null), ("-", null), ("", null)];
+
+        using var _ = new AssertionScope();
+        foreach (var (cell, expected) in rows)
+            ClassDataSource.LeadingInt(cell).Should().Be(expected, $"cell '{cell}'");
+    }
 }

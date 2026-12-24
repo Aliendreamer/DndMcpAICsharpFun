@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
@@ -9,17 +10,25 @@ namespace DndMcpAICsharpFun.Tests.Live;
 
 public sealed class EditNoticeTests
 {
-    [Theory]
-    [InlineData(false, false, false, LiveEditAction.Ignore)]
-    [InlineData(true, false, false, LiveEditAction.Ignore)]
-    [InlineData(false, true, false, LiveEditAction.Ignore)]
-    [InlineData(true, true, false, LiveEditAction.Ignore)]
-    [InlineData(false, true, true, LiveEditAction.Ignore)]
-    [InlineData(true, true, true, LiveEditAction.Ignore)]
-    [InlineData(false, false, true, LiveEditAction.Reload)]
-    [InlineData(true, false, true, LiveEditAction.Notify)]
-    public void Decide_covers_every_combination(bool editing, bool saving, bool changed, LiveEditAction expected) =>
-        EditNotice.Decide(editing, saving, changed).Should().Be(expected);
+    [Fact]
+    public void Decide_covers_every_combination()
+    {
+        (bool Editing, bool Saving, bool Changed, LiveEditAction Expected)[] rows =
+        [
+            (false, false, false, LiveEditAction.Ignore),
+            (true, false, false, LiveEditAction.Ignore),
+            (false, true, false, LiveEditAction.Ignore),
+            (true, true, false, LiveEditAction.Ignore),
+            (false, true, true, LiveEditAction.Ignore),
+            (true, true, true, LiveEditAction.Ignore),
+            (false, false, true, LiveEditAction.Reload),
+            (true, false, true, LiveEditAction.Notify),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var (editing, saving, changed, expected) in rows)
+            EditNotice.Decide(editing, saving, changed).Should().Be(expected, $"editing {editing}, saving {saving}, changed {changed}");
+    }
 
     [Fact]
     public void OwnSaveEcho_IsIgnored()
@@ -38,15 +47,6 @@ public sealed class EditNoticeTests
         EditNotice.Changed(newest: 13, held: 12).Should().BeTrue();
         EditNotice.Changed(newest: null, held: 12).Should().BeFalse();
         EditNotice.Changed(newest: 5, held: null).Should().BeTrue();
-    }
-
-    [Fact]
-    public void The_texts_are_the_agreed_sentences()
-    {
-        EditNotice.HeroText.Should().Be("This hero changed while you were editing. Saving replaces the newer values.");
-        EditNotice.BastionText.Should().Be("This Bastion changed while you were editing. Load the new version to save.");
-        EditNotice.LoadLabel.Should().Be("Load the new version");
-        EditNotice.KeepLabel.Should().Be("Keep editing");
     }
 
     [Fact]

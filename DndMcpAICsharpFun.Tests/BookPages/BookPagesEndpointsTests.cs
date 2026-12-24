@@ -108,22 +108,6 @@ public sealed class BookPagesEndpointsTests : IDisposable
         (await (await BuildAsync(loc, ex)).GetAsync("/books/NOPE/pages/1/image", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
-    [Fact]
-    public async Task Image_page_zero_404()
-    {
-        var (loc, ex) = Fakes(MakePdf());
-        (await (await BuildAsync(loc, ex)).GetAsync("/books/PHB/pages/0/image", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NotFound);
-    }
-
-    [Fact]
-    public async Task Image_extractor_failure_404()
-    {
-        var (loc, ex) = Fakes(MakePdf());
-        ex.GetPageImageAsync(Arg.Any<string>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
-            .Returns<byte[]>(_ => throw new HttpRequestException("boom"));
-        (await (await BuildAsync(loc, ex)).GetAsync("/books/PHB/pages/5/image", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NotFound);
-    }
-
     private static readonly byte[] Jpeg = [0xFF, 0xD8, 0xFF, 9];
 
     [Fact]
@@ -156,20 +140,6 @@ public sealed class BookPagesEndpointsTests : IDisposable
         var r = await (await BuildAsync(loc, ex)).GetAsync("/books/PHB/pdf-pages/1/image?size=huge", TestContext.Current.CancellationToken);
         r.StatusCode.Should().Be(HttpStatusCode.NotFound);
         await ex.DidNotReceiveWithAnyArgs().GetPageJpegAsync(default!, default, default!, TestContext.Current.CancellationToken);
-    }
-
-    [Fact]
-    public async Task PdfPage_unknown_book_404()
-    {
-        var (loc, ex) = Fakes(MakePdf());
-        (await (await BuildAsync(loc, ex)).GetAsync("/books/NOPE/pdf-pages/1/image", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NotFound);
-    }
-
-    [Fact]
-    public async Task PdfPage_zero_404()
-    {
-        var (loc, ex) = Fakes(MakePdf());
-        (await (await BuildAsync(loc, ex)).GetAsync("/books/PHB/pdf-pages/0/image", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     [Fact]

@@ -53,21 +53,6 @@ public sealed class BastionRepositoryRoleTests(PostgresFixture pg) : IAsyncLifet
     }
 
     [Fact]
-    public async Task CoDm_takes_turn_for_player_bastion_at_repository_level()
-    {
-        var (_, b) = await SeedAsync();
-        using var _ = pg.Session.RunAsUser(CoDmId);
-
-        var row = (await _repo.GetAsync(b, CoDmId))!;
-        row.Day = 7;
-        (await _repo.SaveTurnAsync(row, Turn(1), CoDmId, expectedDay: 0)).Should().BeNull();
-
-        (await _repo.LastTurnNumberAsync(b, CoDmId)).Should().Be(1);
-        (await _repo.AddTurnAsync(b, Turn(2), CoDmId)).Should().NotBeNull();
-        (await _repo.ListTurnsAsync(b, CoDmId)).Should().HaveCount(2);
-    }
-
-    [Fact]
     public async Task CoDm_cannot_edit_player_bastion_plan()
     {
         var (c, b) = await SeedAsync();

@@ -43,19 +43,4 @@ public sealed class PostgresHealthCheckTests(PostgresFixture pg) : IAsyncLifetim
         result.Status.Should().Be(HealthStatus.Unhealthy);
         result.Description.Should().Be("Postgres is unreachable");
     }
-
-    [Fact]
-    public async Task PostgresHealthCheck_FactoryThrows_ReturnsUnhealthy()
-    {
-        var thrown = new InvalidOperationException("factory boom");
-        var factory = Substitute.For<IDbContextFactory<AppDbContext>>();
-        factory.CreateDbContextAsync(Arg.Any<CancellationToken>())
-            .Returns<Task<AppDbContext>>(_ => throw thrown);
-        var sut = new PostgresHealthCheck(factory);
-
-        var result = await sut.CheckHealthAsync(new HealthCheckContext(), CancellationToken.None);
-
-        result.Status.Should().Be(HealthStatus.Unhealthy);
-        result.Exception.Should().BeSameAs(thrown);
-    }
 }

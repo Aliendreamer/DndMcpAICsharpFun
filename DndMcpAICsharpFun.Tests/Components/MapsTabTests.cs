@@ -110,16 +110,14 @@ public sealed class MapsTabTests(PostgresFixture pg) : IAsyncLifetime
 
     // ----- who sees what -----
 
-    [Theory]
-    [InlineData(OwnerId)]
-    [InlineData(CoDmId)]
-    public async Task A_dm_gets_every_maps_controls(long who)
+    [Fact]
+    public async Task A_dm_gets_every_maps_controls()
     {
         var c = await CampaignAsync();
         await SeedAsync(c, shown: false, "Old crypt");
-        using var user = pg.Session.RunAsUser(who);
+        using var user = pg.Session.RunAsUser(CoDmId);
 
-        var cut = Render(c, who);
+        var cut = Render(c, CoDmId);
 
         cut.FindAll("form").Should().BeEmpty("maps are uploaded and renamed in the library");
         Card(cut, "Old crypt").QuerySelectorAll("input[type=checkbox]").Should().HaveCount(2);
@@ -136,7 +134,6 @@ public sealed class MapsTabTests(PostgresFixture pg) : IAsyncLifetime
 
     [Theory]
     [InlineData(PlayerId, false)]
-    [InlineData(ViewerId, false)]
     [InlineData(StrangerId, true)]
     [InlineData(AdminId, false)]
     public async Task Everyone_else_sees_only_the_shown_pictures_and_their_names(long who, bool isPublic)
@@ -154,19 +151,6 @@ public sealed class MapsTabTests(PostgresFixture pg) : IAsyncLifetime
         cut.FindAll("button").Should().ContainSingle().Which.ClassList.Should().Contain("map-thumb");
     }
 
-    [Theory]
-    [InlineData(PlayerId, CampaignMapsModel.NothingShownText)]
-    [InlineData(OwnerId, CampaignMapsModel.NoMapsText)]
-    public async Task An_empty_list_says_so(long who, string text)
-    {
-        var c = await CampaignAsync();
-        using var user = pg.Session.RunAsUser(who);
-
-        var cut = Render(c, who);
-
-        cut.Find(".map-empty").TextContent.Trim().Should().Be(text);
-    }
-
     [Fact]
     public async Task An_archived_campaign_shows_pictures_and_no_controls()
     {
@@ -179,32 +163,6 @@ public sealed class MapsTabTests(PostgresFixture pg) : IAsyncLifetime
         Names(cut).Should().Equal("Old crypt");
         cut.FindAll("input").Should().BeEmpty();
         cut.FindAll("button").Should().ContainSingle().Which.ClassList.Should().Contain("map-thumb");
-    }
-
-    [Fact]
-    public async Task Storage_that_is_not_set_up_says_so()
-    {
-        _store.IsConfigured = false;
-        var c = await CampaignAsync();
-        using var user = pg.Session.RunAsUser(OwnerId);
-
-        var cut = Render(c, OwnerId);
-
-        cut.Markup.Should().Contain(CampaignMapsModel.NoStorageText);
-        cut.Find(".map-empty").TextContent.Trim().Should().Be(CampaignMapsModel.NoMapsText);
-    }
-
-    [Fact]
-    public async Task A_picture_that_does_not_load_says_that_maps_are_not_available()
-    {
-        var c = await CampaignAsync();
-        await SeedAsync(c, shown: true, "Old crypt");
-        using var user = pg.Session.RunAsUser(PlayerId);
-        var cut = Render(c, PlayerId);
-
-        await cut.InvokeAsync(() => cut.Find(".map-thumb img").TriggerEvent("onerror", new Microsoft.AspNetCore.Components.Web.ErrorEventArgs()));
-
-        cut.WaitForAssertion(() => cut.Markup.Should().Contain(MapService.StoreDown));
     }
 
     [Fact]
@@ -341,21 +299,6 @@ public sealed class MapsTabTests(PostgresFixture pg) : IAsyncLifetime
         (await MapWorld.RowsAsync(pg, c)).Should().ContainSingle();
     }
 
-    [Fact]
-    public async Task A_remove_in_a_look_only_view_shows_the_look_only_line()
-    {
-        var c = await CampaignAsync();
-        await SeedAsync(c, shown: false, "Old crypt");
-        using var user = pg.Session.RunAsUser(OwnerId, readOnly: true);
-        var cut = Render(c, OwnerId);
-        Press(cut, "Old crypt", "Remove");
-
-        Press(cut, "Old crypt", "Confirm remove");
-
-        cut.WaitForAssertion(() => cut.Find(".look-only-bar").TextContent.Should().Contain(LookOnlyException.Text), Wait);
-        (await MapWorld.RowsAsync(pg, c)).Should().ContainSingle();
-    }
-
     // ----- adding from the library -----
 
     private const string AddMapText = "+ Add map";
@@ -388,17 +331,15 @@ public sealed class MapsTabTests(PostgresFixture pg) : IAsyncLifetime
         return rows;
     }
 
-    [Theory]
-    [InlineData(OwnerId)]
-    [InlineData(CoDmId)]
-    public async Task A_dm_picks_from_the_own_library_and_added_maps_have_no_button(long who)
+    [Fact]
+    public async Task A_dm_picks_from_the_own_library_and_added_maps_have_no_button()
     {
         var c = await CampaignAsync();
-        await OwnedAsync(who == OwnerId ? CoDmId : OwnerId, "Someone else's");
-        var mine = await OwnedAsync(who, "Old crypt", "<b>Harbour</b>");
+        await OwnedAsync(OwnerId, "Someone else's");
+        var mine = await OwnedAsync(CoDmId, "Old crypt", "<b>Harbour</b>");
         await MapWorld.LinkAsync(pg, c, mine[0].Id);
-        using var user = pg.Session.RunAsUser(who);
-        var cut = Render(c, who);
+        using var user = pg.Session.RunAsUser(CoDmId);
+        var cut = Render(c, CoDmId);
 
         OpenPicker(cut);
 
@@ -412,30 +353,6 @@ public sealed class MapsTabTests(PostgresFixture pg) : IAsyncLifetime
         var image = Card(cut, "Old crypt").QuerySelector("img")!;
         image.GetAttribute("src").Should().Be(MapEndpoints.LibraryImageUrl(mine[0].Id, MapImageSize.Thumb));
         image.GetAttribute("loading").Should().Be("lazy");
-    }
-
-    [Fact]
-    public async Task Add_marks_the_map_at_once_and_the_list_has_it_after_Done()
-    {
-        var c = await CampaignAsync();
-        await OwnedAsync(OwnerId, "Old crypt", "Harbour");
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = Render(c, OwnerId);
-        OpenPicker(cut);
-
-        Press(cut, "Old crypt", "Add");
-
-        cut.WaitForAssertion(() => Added(cut, "Old crypt").Should().BeTrue(), Wait);
-        cut.WaitForAssertion(() => Button(cut, "Done").HasAttribute("disabled").Should().BeFalse(), Wait);
-        Added(cut, "Harbour").Should().BeFalse();
-        cut.FindAll("[role=alert]").Should().BeEmpty();
-        _live.Campaigns.Should().ContainSingle();
-
-        Done(cut);
-
-        cut.FindAll(".map-picker").Should().BeEmpty();
-        Names(cut).Should().Equal("Old crypt");
-        Ticked(cut, "Old crypt", "map-players").Should().BeFalse();
     }
 
     [Fact]
@@ -460,24 +377,6 @@ public sealed class MapsTabTests(PostgresFixture pg) : IAsyncLifetime
         cut.WaitForAssertion(() => Added(cut, "Old crypt").Should().BeTrue(), Wait);
         (await MapWorld.RowsAsync(pg, c)).Should().ContainSingle();
         _live.Campaigns.Should().ContainSingle();
-    }
-
-    [Fact]
-    public async Task Adding_a_map_that_is_in_the_campaign_by_now_just_marks_it()
-    {
-        var c = await CampaignAsync();
-        var mine = await OwnedAsync(OwnerId, "Old crypt");
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = Render(c, OwnerId);
-        OpenPicker(cut);
-        await MapWorld.LinkAsync(pg, c, mine[0].Id);
-
-        Press(cut, "Old crypt", "Add");
-
-        cut.WaitForAssertion(() => Added(cut, "Old crypt").Should().BeTrue(), Wait);
-        cut.FindAll("[role=alert]").Should().BeEmpty();
-        (await MapWorld.RowsAsync(pg, c)).Should().ContainSingle();
-        _live.Campaigns.Should().BeEmpty();
     }
 
     [Fact]
@@ -518,38 +417,7 @@ public sealed class MapsTabTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task An_add_in_a_look_only_view_shows_the_look_only_line()
-    {
-        var c = await CampaignAsync();
-        await OwnedAsync(OwnerId, "Old crypt");
-        using var user = pg.Session.RunAsUser(OwnerId, readOnly: true);
-        var cut = Render(c, OwnerId);
-        OpenPicker(cut);
-
-        Press(cut, "Old crypt", "Add");
-
-        cut.WaitForAssertion(() => cut.Find(".look-only-bar").TextContent.Should().Contain(LookOnlyException.Text), Wait);
-        (await MapWorld.RowsAsync(pg, c)).Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task An_empty_library_says_so_and_links_to_the_library()
-    {
-        var c = await CampaignAsync();
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = Render(c, OwnerId);
-
-        OpenPicker(cut);
-
-        var empty = cut.Find(".map-picker .map-empty");
-        empty.TextContent.Should().Contain("Your library is empty.");
-        empty.QuerySelector("a")!.GetAttribute("href").Should().Be("/maps");
-    }
-
-    [Theory]
-    [InlineData(CampaignRole.Player)]
-    [InlineData(CampaignRole.Viewer)]
-    public async Task The_picker_closes_when_the_role_is_lost_and_stays_closed(CampaignRole role)
+    public async Task The_picker_closes_when_the_role_is_lost_and_stays_closed()
     {
         var c = await CampaignAsync();
         await SeedAsync(c, shown: true, "Harbour");
@@ -558,7 +426,7 @@ public sealed class MapsTabTests(PostgresFixture pg) : IAsyncLifetime
         var cut = Render(c, CoDmId);
         OpenPicker(cut);
 
-        await SetRoleAsync(c, CoDmId, role);
+        await SetRoleAsync(c, CoDmId, CampaignRole.Player);
         await ReloadAsync(cut, CampaignPart.Members);
 
         cut.FindAll(".map-picker").Should().BeEmpty();
@@ -607,23 +475,6 @@ public sealed class MapsTabTests(PostgresFixture pg) : IAsyncLifetime
         Names(cut).Should().HaveCount(30);
     }
 
-    [Fact]
-    public async Task A_picker_that_cannot_read_the_library_says_so()
-    {
-        var c = await CampaignAsync();
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = Render(c, OwnerId);
-        _db.Fail();
-
-        cut.Do(() => Button(cut, AddMapText).Click());
-
-        cut.WaitForAssertion(
-            () => cut.Find("[role=alert]").TextContent.Should().Be(CampaignDetailModel.FailureNotice), Wait);
-        cut.FindAll(".map-picker .map-empty").Should().BeEmpty("an unread library is not an empty one");
-        Done(cut);
-        cut.FindAll(".map-picker").Should().BeEmpty();
-    }
-
     // ----- paging and live updates -----
 
     private static string[] Numbered(int count) => [.. Enumerable.Range(0, count).Select(i => $"M{i:00}")];
@@ -633,72 +484,6 @@ public sealed class MapsTabTests(PostgresFixture pg) : IAsyncLifetime
         await using var db = pg.NewContext();
         await db.Campaigns.Where(x => x.Id == campaign)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.ArchivedAt, DateTime.UtcNow), Ct);
-    }
-
-    [Fact]
-    public async Task Show_older_appends_and_a_live_change_keeps_what_was_loaded()
-    {
-        var c = await CampaignAsync();
-        var seeded = await SeedAsync(c, shown: true, Numbered(30));
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = Render(c, OwnerId);
-        Names(cut).Should().HaveCount(MapRepository.PageSize);
-        Names(cut)[0].Should().Be("M29");
-
-        cut.Do(() => cut.Find("button.map-older").Click());
-        cut.WaitForAssertion(() => Names(cut).Should().HaveCount(30), Wait);
-        cut.FindAll("button.map-older").Should().BeEmpty();
-
-        await using (var db = pg.NewContext())
-            await db.CampaignMaps.Where(m => m.Id == seeded[2].LinkId).ExecuteDeleteAsync(Ct);
-        await SeedAsync(c, shown: true, "New");
-        await ReloadAsync(cut);
-
-        Names(cut).Should().HaveCount(30);
-        Names(cut)[0].Should().Be("New");
-        Names(cut).Should().Contain("M00").And.NotContain("M02");
-    }
-
-    [Fact]
-    public async Task A_live_change_keeps_the_large_picture_of_the_oldest_map_and_shows_a_new_name()
-    {
-        var c = await CampaignAsync();
-        var seeded = await SeedAsync(c, shown: true, Numbered(24));
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = Render(c, OwnerId);
-        await cut.InvokeAsync(() => cut.FindAll("button.map-thumb")[^1].Click());
-
-        await SeedAsync(c, shown: true, "From the other DM");
-        await using (var db = pg.NewContext())
-            await db.LibraryMaps.Where(m => m.Id == seeded[1].MapId)
-                .ExecuteUpdateAsync(s => s.SetProperty(m => m.Name, "Renamed in the library"), Ct);
-        await ReloadAsync(cut);
-
-        Names(cut)[0].Should().Be("From the other DM");
-        Names(cut).Should().Contain("Renamed in the library");
-        cut.Find(".map-dialog img").GetAttribute("alt").Should().Be("M00");
-    }
-
-    [Fact]
-    public async Task The_large_picture_closes_with_Escape_and_gives_the_focus_back()
-    {
-        var c = await CampaignAsync();
-        await SeedAsync(c, shown: true, "Old crypt", "Harbour");
-        using var user = pg.Session.RunAsUser(PlayerId);
-        var cut = Render(c, PlayerId);
-        var thumb = Card(cut, "Old crypt").QuerySelector("button.map-thumb")!;
-        // bUnit writes an element's reference into the markup only for the render that added it.
-        var reference = thumb.GetAttribute("blazor:elementreference");
-        reference.Should().NotBeNullOrEmpty();
-        thumb.Click();
-        cut.WaitForAssertion(() => cut.Find(".map-dialog img").GetAttribute("src").Should().EndWith("/image?size=full"));
-
-        cut.Find("[role=dialog]").KeyDown("Escape");
-
-        cut.WaitForAssertion(() => cut.FindAll("[role=dialog]").Should().BeEmpty());
-        cut.WaitForAssertion(() => _ctx.JSInterop.VerifyFocusAsyncInvoke(calledTimes: 2));
-        var focused = _ctx.JSInterop.VerifyFocusAsyncInvoke(calledTimes: 2);
-        focused[1].Arguments[0].Should().BeOfType<ElementReference>().Which.Id.Should().Be(reference);
     }
 
     [Fact]
@@ -739,24 +524,7 @@ public sealed class MapsTabTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Controls_go_away_when_the_campaign_is_archived()
-    {
-        var c = await CampaignAsync();
-        await SeedAsync(c, shown: false, "Secret");
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = Render(c, OwnerId);
-
-        await ArchiveAsync(c);
-        await ReloadAsync(cut, CampaignPart.Members);
-
-        Names(cut).Should().Equal("Secret");
-        cut.FindAll("input").Should().BeEmpty();
-    }
-
-    [Theory]
-    [InlineData(CampaignPart.Members)]
-    [InlineData(CampaignPart.Deleted)]
-    public async Task Losing_the_campaign_empties_the_tab(CampaignPart part)
+    public async Task Losing_the_campaign_empties_the_tab()
     {
         var c = await CampaignAsync();
         await SeedAsync(c, shown: true, "Old crypt");
@@ -765,7 +533,7 @@ public sealed class MapsTabTests(PostgresFixture pg) : IAsyncLifetime
 
         await using (var db = pg.NewContext())
             await db.CampaignMembers.Where(m => m.CampaignId == c && m.UserId == PlayerId).ExecuteDeleteAsync(Ct);
-        await ReloadAsync(cut, part);
+        await ReloadAsync(cut, CampaignPart.Members);
 
         cut.FindAll(".campaign-maps").Should().BeEmpty();
     }

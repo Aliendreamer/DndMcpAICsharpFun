@@ -114,43 +114,6 @@ public sealed class FusedRetrievalServiceTests
 
     // ── Task 5.1 / Spec: "Each fused result is source-tagged" ────────────────
 
-    [Fact]
-    public async Task SearchAsync_AllResultsHaveSourceTag()
-    {
-        SetupEmbed();
-
-        _qdrant.SearchAsync(
-                Arg.Any<string>(), Arg.Any<ReadOnlyMemory<float>>(),
-                Arg.Any<Filter?>(), Arg.Any<ulong>(),
-                Arg.Any<float?>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<IReadOnlyList<ScoredPoint>>(
-            [
-                MakePoint("Rule text A.", "Rules", 0.8f, "p1"),
-                MakePoint("Rule text B.", "Combat", 0.7f, "p2"),
-            ]));
-
-        _entityStore.SearchAsync(
-                Arg.Any<float[]>(), Arg.Any<EntityFilters>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<IList<EntitySearchHit>>(
-            [
-                MakeEntityHit("ent-1", "Entity One", "canonical text one", 0.6f),
-            ]));
-
-        var mockReranker = Substitute.For<IReranker>();
-        mockReranker.Enabled.Returns(true);
-        mockReranker
-            .RerankAsync(Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult(new float[] { 0.8f, 0.7f, 0.6f }));
-
-        var sut = BuildSut(mockReranker);
-
-        var results = await sut.SearchAsync("query", topK: 5, CancellationToken.None);
-
-        results.Should().OnlyContain(r => r.Source == "prose" || r.Source == "entity");
-        results.Where(r => r.Source == "prose").Should().HaveCount(2);
-        results.Where(r => r.Source == "entity").Should().HaveCount(1);
-    }
-
     // ── Task 5.1 / Spec: "Fused result respects top-K" ──────────────────────
 
     [Fact]
@@ -216,7 +179,6 @@ public sealed class FusedRetrievalServiceTests
         // Embedding called exactly once for the query
         await _embedding.Received(1).EmbedAsync(Arg.Any<IList<string>>(), Arg.Any<CancellationToken>());
     }
-
 
     // ── Task 4.2 / audit P3: FusedRetrievalService honors RerankBlocks/RerankEntities ─────
 

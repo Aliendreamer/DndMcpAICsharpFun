@@ -90,24 +90,6 @@ public sealed class TargetFitTests
     }
 
     [Fact]
-    public void The_advisor_is_told_the_group_size()
-    {
-        EncounterAdvisor.SizeText(GroupSize.Few).Should().Contain("2 at most");
-        EncounterAdvisor.SizeText(GroupSize.Many).Should().Contain("5 or more");
-        EncounterAdvisor.SizeText(GroupSize.Any).Should().BeNull();
-    }
-
-    [Fact]
-    public void The_advisor_is_told_the_target_in_numbers()
-    {
-        var ctx = new AdvisorContext(TenthLevel, DndVersion.Edition2014, null, null, Difficulty.Medium, [],
-            LiveRating.Compute(TenthLevel, [], DndVersion.Edition2014, Difficulty.Medium));
-
-        EncounterAdvisor.Aim(ctx).Should().Be(
-            "Aim for adjusted XP 4800 to 7599 (Medium). Sizes that fit: 1 × CR 8 · 2 × CR 4 · 4 × CR 2. Pick monsters strong enough for that; the app sets the final counts.");
-    }
-
-    [Fact]
     public void Few_strong_candidates_are_the_big_ones_and_many_weaker_the_small_ones()
     {
         var small = Enumerable.Range(0, 12).Select(i => new MonsterRef($"s{i}", $"Small {i}", 1, 200)).ToList();

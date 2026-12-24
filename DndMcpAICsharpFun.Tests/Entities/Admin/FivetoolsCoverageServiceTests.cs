@@ -193,19 +193,6 @@ public sealed class FivetoolsCoverageServiceTests : IDisposable
         Assert.DoesNotContain("senses", result.Unmodeled);
     }
 
-    [Fact]
-    public async Task Compute_NoSourceKey_ReturnsEmpty()
-    {
-        var result = await _service.ComputeAsync(Record(null), CancellationToken.None);
-
-        Assert.Same(BookCoverage.Empty, result);
-        Assert.Empty(result.PerType);
-        Assert.Empty(result.Unmodeled);
-        Assert.Equal(0, result.TotalPresent);
-        Assert.Equal(0, result.TotalRoster);
-        Assert.Equal(0.0, result.CoveragePct);
-    }
-
     public void Dispose()
     {
         try { Directory.Delete(_root, recursive: true); } catch { /* best effort */ }

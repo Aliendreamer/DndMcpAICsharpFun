@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
@@ -105,6 +106,17 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
 
     // ---- the execution harness ----
 
+    public static TheoryData<MatrixViewer> Viewers() => [.. Enum.GetValues<MatrixViewer>()];
+
+    /// <summary>One test per viewer goes through all of that viewer's cells and names every wrong one, not only the first.</summary>
+    private static async Task EachCellAsync<T>(IEnumerable<T> cells, Func<T, Task> check)
+    {
+        var all = cells.ToList();
+        all.Should().NotBeEmpty();
+        using var scope = new AssertionScope();
+        foreach (var cell in all) await check(cell);
+    }
+
     private async Task<bool> RunAsync(MatrixViewer who, Func<AppDbContext, Task<int>> action)
     {
         using var _ = pg.Session.RunAsUser(UserOf(who), isAdmin: who == MatrixViewer.Admin);
@@ -136,9 +148,9 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
 
     // ---- the six tables ----
 
-    public static TheoryData<MatrixViewer, CampaignTable, CampaignAction, RowOwner, bool> Cases()
+    private static List<(MatrixViewer who, CampaignTable, CampaignAction, RowOwner, bool)> Cases()
     {
-        var data = new TheoryData<MatrixViewer, CampaignTable, CampaignAction, RowOwner, bool>();
+        var data = new List<(MatrixViewer who, CampaignTable, CampaignAction, RowOwner, bool)>();
         foreach (var who in Enum.GetValues<MatrixViewer>())
             foreach (var table in Enum.GetValues<CampaignTable>())
                 foreach (var action in Enum.GetValues<CampaignAction>())
@@ -148,16 +160,19 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
                         if (table == CampaignTable.Campaign && action == CampaignAction.Create) continue;
                         foreach (var row in RowsFor(table, action))
                             if (table == CampaignTable.Campaign || Possible(who, row))
-                                data.Add(who, table, action, row, archived);
+                                data.Add((who, table, action, row, archived));
                     }
 
         return data;
     }
 
     [Theory]
-    [MemberData(nameof(Cases))]
-    public async Task Policy_matches_oracle(MatrixViewer who, CampaignTable table, CampaignAction action, RowOwner row, bool archived)
+    [MemberData(nameof(Viewers))]
+    public Task Policy_matches_oracle(MatrixViewer who) => EachCellAsync(Cases().Where(x => x.who == who), Policy_cell);
+
+    private async Task Policy_cell((MatrixViewer, CampaignTable, CampaignAction, RowOwner, bool) cell)
     {
+        var (who, table, action, row, archived) = cell;
         var w = _world!;
         var c = CampaignOf(who, archived);
         var t = Target(who, row);
@@ -252,23 +267,26 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
 
     // ---- notes ----
 
-    public static TheoryData<MatrixViewer, RowOwner, CampaignAction, bool> NoteCases()
+    private static List<(MatrixViewer who, RowOwner, CampaignAction, bool)> NoteCases()
     {
-        var data = new TheoryData<MatrixViewer, RowOwner, CampaignAction, bool>();
+        var data = new List<(MatrixViewer who, RowOwner, CampaignAction, bool)>();
         foreach (var who in Enum.GetValues<MatrixViewer>())
             foreach (var author in AllRows)
                 foreach (var action in Enum.GetValues<CampaignAction>())
                     foreach (var archived in new[] { false, true })
                         if (Possible(who, author))
-                            data.Add(who, author, action, archived);
+                            data.Add((who, author, action, archived));
 
         return data;
     }
 
     [Theory]
-    [MemberData(nameof(NoteCases))]
-    public async Task Note_policy_matches_oracle(MatrixViewer who, RowOwner author, CampaignAction action, bool archived)
+    [MemberData(nameof(Viewers))]
+    public Task Note_policy_matches_oracle(MatrixViewer who) => EachCellAsync(NoteCases().Where(x => x.who == who), Note_policy_cell);
+
+    private async Task Note_policy_cell((MatrixViewer, RowOwner, CampaignAction, bool) cell)
     {
+        var (who, author, action, archived) = cell;
         var w = _world!;
         var c = CampaignOf(who, archived);
         var t = Target(who, author);
@@ -299,9 +317,9 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
 
     // ---- campaign log ----
 
-    public static TheoryData<MatrixViewer, CampaignAction, CampaignLogKind, bool, RowOwner, bool> LogCases()
+    private static List<(MatrixViewer who, CampaignAction, CampaignLogKind, bool, RowOwner, bool)> LogCases()
     {
-        var data = new TheoryData<MatrixViewer, CampaignAction, CampaignLogKind, bool, RowOwner, bool>();
+        var data = new List<(MatrixViewer who, CampaignAction, CampaignLogKind, bool, RowOwner, bool)>();
         foreach (var who in Enum.GetValues<MatrixViewer>())
             foreach (var action in Enum.GetValues<CampaignAction>())
                 foreach (var hidden in new[] { false, true })
@@ -310,24 +328,26 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
                         if (action != CampaignAction.Create)
                         {
                             // Existing entries are the Owner's Roll entries; only the hidden flag varies.
-                            data.Add(who, action, CampaignLogKind.Roll, hidden, RowOwner.CampaignOwner, archived);
+                            data.Add((who, action, CampaignLogKind.Roll, hidden, RowOwner.CampaignOwner, archived));
                             continue;
                         }
 
                         foreach (var kind in new[] { CampaignLogKind.Roll, CampaignLogKind.Encounter, CampaignLogKind.Rest })
                             foreach (var author in new[] { RowOwner.Self, RowOwner.OtherMember })
                                 if (Possible(who, author))
-                                    data.Add(who, action, kind, hidden, author, archived);
+                                    data.Add((who, action, kind, hidden, author, archived));
                     }
 
         return data;
     }
 
     [Theory]
-    [MemberData(nameof(LogCases))]
-    public async Task Log_policy_matches_oracle(
-        MatrixViewer who, CampaignAction action, CampaignLogKind kind, bool hidden, RowOwner author, bool archived)
+    [MemberData(nameof(Viewers))]
+    public Task Log_policy_matches_oracle(MatrixViewer who) => EachCellAsync(LogCases().Where(x => x.who == who), Log_policy_cell);
+
+    private async Task Log_policy_cell((MatrixViewer, CampaignAction, CampaignLogKind, bool, RowOwner, bool) cell)
     {
+        var (who, action, kind, hidden, author, archived) = cell;
         var w = _world!;
         var c = CampaignOf(who, archived);
         var t = Target(who, author);
@@ -369,22 +389,25 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
 
     // ---- campaign maps: the links ----
 
-    public static TheoryData<MatrixViewer, CampaignAction, bool, bool> MapCases()
+    private static List<(MatrixViewer who, CampaignAction, bool, bool)> MapCases()
     {
-        var data = new TheoryData<MatrixViewer, CampaignAction, bool, bool>();
+        var data = new List<(MatrixViewer who, CampaignAction, bool, bool)>();
         foreach (var who in Enum.GetValues<MatrixViewer>())
             foreach (var action in Enum.GetValues<CampaignAction>())
                 foreach (var shown in new[] { false, true })
                     foreach (var archived in new[] { false, true })
-                        data.Add(who, action, shown, archived);
+                        data.Add((who, action, shown, archived));
 
         return data;
     }
 
     [Theory]
-    [MemberData(nameof(MapCases))]
-    public async Task Map_policy_matches_oracle(MatrixViewer who, CampaignAction action, bool shown, bool archived)
+    [MemberData(nameof(Viewers))]
+    public Task Map_policy_matches_oracle(MatrixViewer who) => EachCellAsync(MapCases().Where(x => x.who == who), Map_policy_cell);
+
+    private async Task Map_policy_cell((MatrixViewer, CampaignAction, bool, bool) cell)
     {
+        var (who, action, shown, archived) = cell;
         var w = _world!;
         var c = CampaignOf(who, archived);
         var now = Now;
@@ -443,13 +466,14 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
 
     // ---- library maps ----
 
-    public static TheoryData<MatrixViewer, CampaignAction, bool, bool> LibraryCases() => MapCases();
-
     /// <summary>The map is the Owner's and linked to one campaign; others read it through that link only.</summary>
     [Theory]
-    [MemberData(nameof(LibraryCases))]
-    public async Task Library_map_policy_matches_oracle(MatrixViewer who, CampaignAction action, bool shown, bool archived)
+    [MemberData(nameof(Viewers))]
+    public Task Library_map_policy_matches_oracle(MatrixViewer who) => EachCellAsync(MapCases().Where(x => x.who == who), Library_map_policy_cell);
+
+    private async Task Library_map_policy_cell((MatrixViewer, CampaignAction, bool, bool) cell)
     {
+        var (who, action, shown, archived) = cell;
         var c = CampaignOf(who, archived);
         var now = Now;
         var mapId = _world!.Maps[(c, shown)];
@@ -489,21 +513,24 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
 
     // ---- campaign sessions and their encounter links ----
 
-    public static TheoryData<MatrixViewer, CampaignAction, bool> SessionCases()
+    private static List<(MatrixViewer who, CampaignAction, bool)> SessionCases()
     {
-        var data = new TheoryData<MatrixViewer, CampaignAction, bool>();
+        var data = new List<(MatrixViewer who, CampaignAction, bool)>();
         foreach (var who in Enum.GetValues<MatrixViewer>())
             foreach (var action in Enum.GetValues<CampaignAction>())
                 foreach (var archived in new[] { false, true })
-                    data.Add(who, action, archived);
+                    data.Add((who, action, archived));
 
         return data;
     }
 
     [Theory]
-    [MemberData(nameof(SessionCases))]
-    public async Task Session_policy_matches_oracle(MatrixViewer who, CampaignAction action, bool archived)
+    [MemberData(nameof(Viewers))]
+    public Task Session_policy_matches_oracle(MatrixViewer who) => EachCellAsync(SessionCases().Where(x => x.who == who), Session_policy_cell);
+
+    private async Task Session_policy_cell((MatrixViewer, CampaignAction, bool) cell)
     {
+        var (who, action, archived) = cell;
         var c = CampaignOf(who, archived);
         var now = Now;
         var me = UserOf(who);
@@ -533,21 +560,24 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
         (await RunAsync(who, run)).Should().Be(expected, $"{who} {action} session, archived={archived}");
     }
 
-    public static TheoryData<MatrixViewer, CampaignAction, bool> SessionLinkCases()
+    private static List<(MatrixViewer who, CampaignAction, bool)> SessionLinkCases()
     {
-        var data = new TheoryData<MatrixViewer, CampaignAction, bool>();
+        var data = new List<(MatrixViewer who, CampaignAction, bool)>();
         foreach (var who in Enum.GetValues<MatrixViewer>())
             foreach (var action in new[] { CampaignAction.Read, CampaignAction.Create, CampaignAction.Remove })
                 foreach (var archived in new[] { false, true })
-                    data.Add(who, action, archived);
+                    data.Add((who, action, archived));
 
         return data;
     }
 
     [Theory]
-    [MemberData(nameof(SessionLinkCases))]
-    public async Task Session_encounter_policy_matches_oracle(MatrixViewer who, CampaignAction action, bool archived)
+    [MemberData(nameof(Viewers))]
+    public Task Session_encounter_policy_matches_oracle(MatrixViewer who) => EachCellAsync(SessionLinkCases().Where(x => x.who == who), Session_encounter_policy_cell);
+
+    private async Task Session_encounter_policy_cell((MatrixViewer, CampaignAction, bool) cell)
     {
+        var (who, action, archived) = cell;
         var c = CampaignOf(who, archived);
         var now = Now;
         var session = _world!.Sessions[c];

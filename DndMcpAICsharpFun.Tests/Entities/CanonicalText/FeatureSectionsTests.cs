@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Features.Entities.CanonicalText;
 
@@ -138,7 +139,6 @@ public sealed class FeatureSectionsTests
         FeatureSections.Heads("It lists Flurry of Healing and Harm (11), Hand of Ultimate Mercy (17).", "Flurry of Healing").Should().BeFalse();
     }
 
-
     // The stored 2014 druid: the feature names the table it prints, whose title and header row look like headings.
     private const string DruidWildShape2014 =
         "Wild Shape\nStarting at 2nd level, you can use your action to magically assume the shape of a beast. "
@@ -165,7 +165,6 @@ public sealed class FeatureSectionsTests
         FeatureSections.Section(text, "Wild Shape").Should().Be("Wild Shape\nYou can assume the shape of a beast.");
     }
 
-
     // As get_entity serves the 2014 druid: the table's lines joined by spaces into the paragraph.
     private const string DruidWildShapeServed =
         "Wild Shape. Starting at 2nd level, you can use your action to magically assume the shape of a beast. "
@@ -182,7 +181,6 @@ public sealed class FeatureSectionsTests
         s.Should().Contain("4th 1/2 No flying speed Crocodile").And.Contain("You can stay in a beast shape")
             .And.NotContain("Timeless Body");
     }
-
 
     // As get_entity serves the 2014 bard (shortened).
     private const string BardServed =
@@ -220,13 +218,19 @@ public sealed class FeatureSectionsTests
         FeatureSections.Section(text, "Sneak Attack").Should().Be("Sneak Attack. Once per turn, you deal an extra 1d6 damage.");
     }
 
-    [Theory]
-    [InlineData("flurry of", false)]
-    [InlineData("of protection", false)]
-    [InlineData("the fiend", false)]
-    [InlineData("aura of", false)]
-    [InlineData("flurry of blows", true)]
-    [InlineData("divine smite", true)]
-    public void IsFeaturePhrase_RejectsFragmentsThatStartOrEndOnASmallWord(string phrase, bool expected) =>
-        FeatureSections.IsFeaturePhrase(phrase).Should().Be(expected);
+    [Fact]
+    public void IsFeaturePhrase_RejectsFragmentsThatStartOrEndOnASmallWord()
+    {
+        using var _ = new AssertionScope();
+        foreach (var (phrase, expected) in new (string, bool)[]
+        {
+            ("flurry of", false),
+            ("of protection", false),
+            ("the fiend", false),
+            ("aura of", false),
+            ("flurry of blows", true),
+            ("divine smite", true),
+        })
+            FeatureSections.IsFeaturePhrase(phrase).Should().Be(expected, "{0}", phrase);
+    }
 }

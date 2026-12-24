@@ -140,18 +140,6 @@ public sealed class NeedsReviewEndpointsTests
     }
 
     [Fact]
-    public async Task NeedsReview_WithExplicitPaging_Returns200()
-    {
-        var client = await BuildClientAsync();
-        client.DefaultRequestHeaders.Add("X-Admin-Api-Key", ValidKey);
-
-        var response = await client.GetAsync("/admin/entities/needs-review?offset=0&limit=10", TestContext.Current.CancellationToken);
-
-        response.StatusCode.Should().Be(HttpStatusCode.OK,
-            "explicitly supplying valid offset/limit must also return 200");
-    }
-
-    [Fact]
     public async Task NeedsReview_EmptyCanonicalDir_ReturnsEmptyList()
     {
         var client = await BuildClientAsync();

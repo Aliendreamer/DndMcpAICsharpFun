@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
 
@@ -10,15 +11,19 @@ public class TextMatchTests
 {
     private static JsonNode? N(string json) => JsonNode.Parse(json);
 
-    [Theory]
-    [InlineData("well-known", "well-known")]
-    [InlineData("a- \n b", "ab")] // Python normalize_text gives "ab" (verified); the brief's "a b" was wrong
-    [InlineData("ob-\r\nject", "ob- ject")] // \r is not in [ \t], so \r\n is not joined (same as Python)
-    [InlineData("ob-\nject", "object")]
-    [InlineData("  a \t b\n\nc  ", "a b c")]
-    public void Normalize_matches_python(string input, string expected)
+    [Fact]
+    public void Normalize_matches_python()
     {
-        TextMatch.Normalize(input).Should().Be(expected);
+        using var _ = new AssertionScope();
+        foreach (var (input, expected) in new (string, string)[]
+        {
+            ("well-known", "well-known"),
+            ("a- \n b", "ab"), // Python normalize_text gives "ab" (verified); the brief's "a b" was wrong
+            ("ob-\r\nject", "ob- ject"), // \r is not in [ \t], so \r\n is not joined (same as Python)
+            ("ob-\nject", "object"),
+            ("  a \t b\n\nc  ", "a b c"),
+        })
+            TextMatch.Normalize(input).Should().Be(expected, "{0}", input);
     }
 
     [Fact]

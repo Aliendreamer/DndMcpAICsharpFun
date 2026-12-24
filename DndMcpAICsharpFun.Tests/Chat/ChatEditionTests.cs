@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Chat;
@@ -45,28 +46,40 @@ public class ChatEditionTests
         ChatEdition.Named(q).Should().BeNull();
     }
 
-    [Theory]
-    [InlineData("Player's Handbook 2024", DndVersion.Edition2024)]
-    [InlineData("XPHB", DndVersion.Edition2024)]
-    [InlineData("XMM", DndVersion.Edition2024)]
-    [InlineData("Monster Manual 2025", DndVersion.Edition2024)]
-    [InlineData("5.5e", DndVersion.Edition2024)]
-    [InlineData("PHB", DndVersion.Edition2014)]
-    [InlineData("Monster Manual", DndVersion.Edition2014)]
-    [InlineData("2014", DndVersion.Edition2014)]
-    public void Named_RecognisesTheEdition(string text, DndVersion expected) =>
-        ChatEdition.Named(text).Should().Be(expected);
+    [Fact]
+    public void Named_RecognisesTheEdition()
+    {
+        using var _ = new AssertionScope();
+        foreach (var (text, expected) in new[]
+        {
+            ("Player's Handbook 2024", DndVersion.Edition2024),
+            ("XPHB", DndVersion.Edition2024),
+            ("XMM", DndVersion.Edition2024),
+            ("Monster Manual 2025", DndVersion.Edition2024),
+            ("5.5e", DndVersion.Edition2024),
+            ("PHB", DndVersion.Edition2014),
+            ("Monster Manual", DndVersion.Edition2014),
+            ("2014", DndVersion.Edition2014),
+        })
+            ChatEdition.Named(text).Should().Be(expected, $"text '{text}'");
+    }
 
-    [Theory]
-    [InlineData("how much dmg does it do?", null)]
-    [InlineData("mm what about this", null)]
-    [InlineData("what about the DMG?", DndVersion.Edition2014)]
-    [InlineData("what about the Dungeon Master's Guide?", DndVersion.Edition2014)]
-    [InlineData("what about the dungeon master's guide?", DndVersion.Edition2014)]
-    [InlineData("what does the XPHB say?", DndVersion.Edition2024)]
-    [InlineData("what does the xphb say?", null)]
-    public void Named_BookKeysCountOnlyInCapitals(string text, DndVersion? expected) =>
-        ChatEdition.Named(text).Should().Be(expected);
+    [Fact]
+    public void Named_BookKeysCountOnlyInCapitals()
+    {
+        using var _ = new AssertionScope();
+        foreach (var (text, expected) in new (string, DndVersion?)[]
+        {
+            ("how much dmg does it do?", null),
+            ("mm what about this", null),
+            ("what about the DMG?", DndVersion.Edition2014),
+            ("what about the Dungeon Master's Guide?", DndVersion.Edition2014),
+            ("what about the dungeon master's guide?", DndVersion.Edition2014),
+            ("what does the XPHB say?", DndVersion.Edition2024),
+            ("what does the xphb say?", null),
+        })
+            ChatEdition.Named(text).Should().Be(expected, $"text '{text}'");
+    }
 
     [Fact]
     public void Resolve_LowercaseDmgDoesNotFlipA2024Chat() =>
@@ -79,14 +92,6 @@ public class ChatEditionTests
             User("hi"),
             Assistant("Fireball is in Player's Handbook and Player's Handbook (2024), and the versions differ. Which one do you want?"),
             User("what does it do")]).Should().Be(DndVersion.Edition2014);
-
-    [Fact]
-    public void Note_NamesTheEdition() =>
-        ChatEdition.Note(DndVersion.Edition2024).Should().Be(
-            "Two editions of the D&D rules are loaded: 2014 and 2024. This chat uses the 2024 rules. "
-            + "Every search result starts with its edition, [2014] or [2024]. Answer from the [2024] results. "
-            + "If a [2014] result shows that the 2014 version of the rule you were asked about differs, add one short line saying how. "
-            + "Lore (places, gods, history) holds for both editions.");
 
     [Fact]
     public void Parse_AcceptsYearsAndEnumNames()

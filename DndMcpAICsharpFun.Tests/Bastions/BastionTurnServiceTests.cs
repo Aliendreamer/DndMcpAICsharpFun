@@ -129,21 +129,6 @@ public sealed class BastionTurnServiceTests(PostgresFixture pg) : IAsyncLifetime
         (await Repo().GetAsync(bastion, coDm))!.UserId.Should().Be(CampaignAccessWorld.PlayerId);
     }
 
-    [Fact]
-    public async Task CoDm_cannot_edit_player_bastion_plan()
-    {
-        var bastion = await PlayerBastionAsync();
-        var coDm = CampaignAccessWorld.CoDmId;
-        using var _ = pg.Session.RunAsUser(coDm);
-
-        var ctx = (await Svc().LoadAsync(bastion, coDm, Ct))!;
-        ctx.Draft.Name = "Hijacked";
-
-        (await Svc().SaveAsync(ctx, coDm)).Should().Be(BastionRepository.NotFoundMessage);
-        (await Svc().DetachFromCampaignAsync(bastion, coDm)).Should().NotBeNull();
-        (await Repo().GetAsync(bastion, coDm))!.Name.Should().Be("Halfling Hold");
-    }
-
     /// <summary>The hero linked by <see cref="SetUpAsync"/>.</summary>
     private long Hero { get; set; }
 

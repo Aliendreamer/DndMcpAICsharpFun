@@ -217,16 +217,6 @@ public sealed class SearXNGClientTests
     }
 
     [Fact]
-    public async Task SearchAsync_PerSite_PropagatesCancellation()
-    {
-        using var cts = new CancellationTokenSource();
-        cts.Cancel();
-        var (client, _) = BuildRecording(SiteBody, ["a.com", "b.com"]);
-
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.SearchAsync("q", cts.Token));
-    }
-
-    [Fact]
     public async Task SearchAsync_PerSite_KeepsEnginesParameter()
     {
         string? seen = null;

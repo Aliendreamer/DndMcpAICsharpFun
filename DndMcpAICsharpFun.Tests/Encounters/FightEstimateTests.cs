@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities.Fields;
@@ -115,14 +116,19 @@ public sealed class FightEstimateTests
         CrStatistics.For(30).DamagePerRoundMid.Should().Be(311.5);
     }
 
-    [Theory]
-    [InlineData(3, 10, FightVerdict.PartyWins)]
-    [InlineData(7, 10, FightVerdict.PartyWins)]
-    [InlineData(10, 10, FightVerdict.Close)]
-    [InlineData(13, 10, FightVerdict.PartyLikelyLoses)]
-    [InlineData(20, 5, FightVerdict.PartyLikelyLoses)]
-    public void The_verdict_follows_the_ratio_of_the_rounds(double party, double monsters, FightVerdict expected) =>
-        FightEstimate.VerdictFor(party, monsters).Should().Be(expected);
+    [Fact]
+    public void The_verdict_follows_the_ratio_of_the_rounds()
+    {
+        (double Party, double Monsters, FightVerdict Expected)[] rows =
+        [
+            (3, 10, FightVerdict.PartyWins), (7, 10, FightVerdict.PartyWins), (10, 10, FightVerdict.Close),
+            (13, 10, FightVerdict.PartyLikelyLoses), (20, 5, FightVerdict.PartyLikelyLoses),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var (party, monsters, expected) in rows)
+            FightEstimate.VerdictFor(party, monsters).Should().Be(expected, $"{party} rounds against {monsters}");
+    }
 
     [Fact]
     public void A_tough_fight_reads_as_a_likely_loss_and_a_close_one_as_close()

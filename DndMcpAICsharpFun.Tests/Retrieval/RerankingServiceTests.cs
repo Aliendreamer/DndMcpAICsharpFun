@@ -49,24 +49,6 @@ public sealed class RerankingServiceTests
         result[2].Should().Be("d");
     }
 
-    [Fact]
-    public async Task RerankAsync_RespectsTopN_LargerThanCandidates()
-    {
-        var mockReranker = Substitute.For<IReranker>();
-        mockReranker.Enabled.Returns(true);
-        var candidates = new[] { "x", "y" };
-        mockReranker
-            .RerankAsync(Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult(new float[] { 0.9f, 0.1f }));
-
-        var sut = BuildSut(mockReranker);
-
-        var result = await sut.RerankAsync("query", candidates, Identity, finalTopN: 10, CancellationToken.None);
-
-        result.Should().HaveCount(2); // fewer candidates than topN
-        result[0].Should().Be("x");
-    }
-
     // ── Task 1.1 / Spec: "Disabled reranking is a stable passthrough" ────────
 
     [Fact]

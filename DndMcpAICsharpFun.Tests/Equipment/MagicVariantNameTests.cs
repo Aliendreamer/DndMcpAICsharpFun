@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
@@ -24,16 +25,20 @@ public sealed class MagicVariantNameTests
             "Edition2014", 1, new FirstAppearance("DMG", "Edition2014", 1), [], [], "", doc.RootElement.Clone());
     }
 
-    [Theory]
-    [InlineData("Plate Armor +2", "Plate Armor", 2)]
-    [InlineData("Shield +1", "Shield", 1)]
-    [InlineData("Longsword +3", "Longsword", 3)]
-    [InlineData("Plate Armor", "Plate Armor", 0)]
-    [InlineData("Plate Armor +4", "Plate Armor +4", 0)]
-    [InlineData("Plate Armor +0", "Plate Armor +0", 0)]
-    [InlineData("+1", "+1", 0)]
-    public void Split_reads_a_known_bonus_and_leaves_anything_else_whole(string name, string baseName, int bonus) =>
-        MagicVariantName.Split(name).Should().Be((baseName, bonus));
+    [Fact]
+    public void Split_reads_a_known_bonus_and_leaves_anything_else_whole()
+    {
+        (string Name, string Base, int Bonus)[] rows =
+        [
+            ("Plate Armor +2", "Plate Armor", 2), ("Shield +1", "Shield", 1), ("Longsword +3", "Longsword", 3),
+            ("Plate Armor", "Plate Armor", 0), ("Plate Armor +4", "Plate Armor +4", 0), ("Plate Armor +0", "Plate Armor +0", 0),
+            ("+1", "+1", 0),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var (name, baseName, bonus) in rows)
+            MagicVariantName.Split(name).Should().Be((baseName, bonus), $"name '{name}'");
+    }
 
     [Fact]
     public void Compose_builds_the_name_and_a_zero_bonus_is_the_plain_name()

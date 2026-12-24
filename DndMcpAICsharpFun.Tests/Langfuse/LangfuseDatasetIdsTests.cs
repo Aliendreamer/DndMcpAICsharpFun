@@ -32,28 +32,10 @@ public class LangfuseDatasetIdsTests
     }
 
     [Fact]
-    public async Task Resolve_returns_the_name_when_the_dataset_is_not_found()
-    {
-        var api = Substitute.For<ILangfuseApi>();
-        api.GetDatasetIdAsync("ds", Arg.Any<CancellationToken>()).Returns((string?)null);
-
-        (await Build(api).ResolveAsync("ds", CancellationToken.None)).Should().Be("ds");
-    }
-
-    [Fact]
     public async Task Resolve_returns_the_name_when_the_api_throws()
     {
         var api = Substitute.For<ILangfuseApi>();
         api.GetDatasetIdAsync("ds", Arg.Any<CancellationToken>()).Returns<string?>(_ => throw new HttpRequestException("down"));
-
-        (await Build(api).ResolveAsync("ds", CancellationToken.None)).Should().Be("ds");
-    }
-
-    [Fact]
-    public async Task Resolve_returns_the_name_when_the_lookup_times_out_without_the_caller_cancelling()
-    {
-        var api = Substitute.For<ILangfuseApi>();
-        api.GetDatasetIdAsync("ds", Arg.Any<CancellationToken>()).Returns<string?>(_ => throw new TaskCanceledException("http timeout"));
 
         (await Build(api).ResolveAsync("ds", CancellationToken.None)).Should().Be("ds");
     }

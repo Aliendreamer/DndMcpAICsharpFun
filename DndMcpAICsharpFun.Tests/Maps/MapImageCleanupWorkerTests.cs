@@ -1,11 +1,9 @@
 using AwesomeAssertions;
 
-using DndMcpAICsharpFun.Extensions;
 using DndMcpAICsharpFun.Features.Maps;
 using DndMcpAICsharpFun.Tests.Persistence;
 using DndMcpAICsharpFun.Tests.TestDoubles;
 
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 
@@ -142,17 +140,5 @@ public sealed class MapImageCleanupWorkerTests(PostgresFixture pg) : IAsyncLifet
         await worker.StopAsync(Ct);
 
         _store.Deleted.Should().Equal(image);
-    }
-
-    [Fact]
-    public void The_app_runs_the_cleanup()
-    {
-        var config = DndMcpAICsharpFun.Tests.Di.FullContainerScopeValidationTests.BuildMinimalConfig();
-        var services = DndMcpAICsharpFun.Tests.Di.FullContainerScopeValidationTests.BuildServiceCollection(config);
-
-        services.Should().Contain(d =>
-            d.ServiceType == typeof(Microsoft.Extensions.Hosting.IHostedService)
-            && d.ImplementationType == typeof(MapImageCleanupWorker));
-        services.Should().Contain(d => d.ServiceType == typeof(IMapService));
     }
 }

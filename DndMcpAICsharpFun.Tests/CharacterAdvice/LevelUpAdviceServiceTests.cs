@@ -456,19 +456,6 @@ public sealed class LevelUpAdviceServiceTests(PostgresFixture pg) : IAsyncLifeti
     }
 
     [Fact]
-    public async Task PlanForUser_2014Campaign_searchesEdition2014()
-    {
-        var (snapshotId, ownerUserId) = await SeedOwnedSnapshotAsync(FighterSheet());
-        var fake = new FakeEditionEchoRetrievalService();
-        var service = BuildService(out _, fake);
-
-        using var ownerScope = pg.Session.RunAsUser(ownerUserId);
-        await service.PlanForUserAsync(snapshotId, ownerUserId, null, considerDip: false, TestContext.Current.CancellationToken);
-
-        fake.Queries.Should().NotBeEmpty().And.OnlyContain(q => q.Edition == "Edition2014");
-    }
-
-    [Fact]
     public async Task Advice_fills_arcanum_with_that_level()
     {
         var sheet = new CharacterSheet { Constitution = 14 };

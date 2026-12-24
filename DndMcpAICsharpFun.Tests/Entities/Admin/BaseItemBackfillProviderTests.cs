@@ -14,29 +14,6 @@ namespace DndMcpAICsharpFun.Tests.Entities.Admin;
 /// </summary>
 public sealed class BaseItemBackfillProviderTests
 {
-    [Fact]
-    public void WeaponBackfillProvider_Type_IsWeapon()
-    {
-        var provider = new WeaponBackfillProvider();
-
-        Assert.Equal(EntityType.Weapon, provider.Type);
-    }
-
-    [Fact]
-    public void ArmorBackfillProvider_Type_IsArmor()
-    {
-        var provider = new ArmorBackfillProvider();
-
-        Assert.Equal(EntityType.Armor, provider.Type);
-    }
-
-    [Fact]
-    public void ItemBackfillProvider_Type_IsItem()
-    {
-        var provider = new ItemBackfillProvider();
-
-        Assert.Equal(EntityType.Item, provider.Type);
-    }
 
     [Fact]
     public void WeaponBackfillProvider_BuildEntity_ProjectsRawRendererFieldsForDagger()

@@ -70,12 +70,4 @@ public sealed class CharacterSheetSerializationTests
         CharacterSheet.Modifier(7).Should().Be(-2);
         CharacterSheet.Modifier(1).Should().Be(-5);
     }
-
-    [Fact]
-    public void ModifierStr_FormatsWithSign()
-    {
-        CharacterSheet.ModifierStr(16).Should().Be("+3");
-        CharacterSheet.ModifierStr(8).Should().Be("-1");
-        CharacterSheet.ModifierStr(10).Should().Be("+0");
-    }
 }

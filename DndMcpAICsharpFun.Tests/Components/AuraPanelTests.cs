@@ -183,9 +183,10 @@ public sealed class AuraPanelTests(PostgresFixture pg) : IAsyncLifetime
         var cut = Render(c, OwnerId, CampaignRole.Owner);
         var gate = _gated.Hold();
 
-        var first = SwitchOf(cut, "Mira").ChangeAsync(Ticked);
-        var second = SwitchOf(cut, "Brom").ChangeAsync(Ticked);
-        await cut.InvokeAsync(() => { });
+        // Found and ticked in one step each: the page may draw itself again in between.
+        Task first = Task.CompletedTask, second = Task.CompletedTask;
+        await cut.InvokeAsync(() => { first = SwitchOf(cut, "Mira").ChangeAsync(Ticked); });
+        await cut.InvokeAsync(() => { second = SwitchOf(cut, "Brom").ChangeAsync(Ticked); });
         gate.SetResult();
         await Task.WhenAll(first, second);
 

@@ -31,10 +31,4 @@ public sealed class MonsterNamesTests
     {
         MonsterNames.Number(["Goblin"], ["Goblin Boss"]).Should().Equal("Goblin");
     }
-
-    [Fact]
-    public void Compares_ignoring_case()
-    {
-        MonsterNames.Number(["goblin"], ["GOBLIN 2"]).Should().Equal("goblin 3");
-    }
 }

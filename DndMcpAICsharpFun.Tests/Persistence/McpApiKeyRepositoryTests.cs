@@ -89,40 +89,6 @@ public sealed class McpApiKeyRepositoryTests(PostgresFixture pg) : IAsyncLifetim
     }
 
     [Fact]
-    public async Task TouchAsync_TwiceWithinAMinute_WritesOnce()
-    {
-        using var asA = pg.Session.RunAsUser(_userA);
-        var (key, _) = await _repo.CreateAsync(_userA, "k");
-
-        await _repo.TouchAsync(key.Id);
-        var first = (await _repo.ListAsync(_userA)).Single().LastUsedAt;
-        first.Should().NotBeNull();
-
-        await Task.Delay(20, TestContext.Current.CancellationToken);
-        await _repo.TouchAsync(key.Id);
-        var second = (await _repo.ListAsync(_userA)).Single().LastUsedAt;
-
-        second.Should().Be(first);
-    }
-
-    [Fact]
-    public async Task TouchAsync_WhenOlderThanAMinute_Updates()
-    {
-        using var asA = pg.Session.RunAsUser(_userA);
-        var (key, _) = await _repo.CreateAsync(_userA, "k");
-        await using (var db = pg.NewContext())
-        {
-            var stale = _clock.GetUtcNow().AddMinutes(-5);
-            await db.McpApiKeys.Where(k => k.Id == key.Id)
-                .ExecuteUpdateAsync(s => s.SetProperty(k => k.LastUsedAt, stale), TestContext.Current.CancellationToken);
-        }
-
-        await _repo.TouchAsync(key.Id);
-
-        (await _repo.ListAsync(_userA)).Single().LastUsedAt!.Value.Should().Be(_clock.GetUtcNow());
-    }
-
-    [Fact]
     public async Task Touch_WithinInterval_DoesNotRewrite()
     {
         using var asA = pg.Session.RunAsUser(_userA);
@@ -147,27 +113,5 @@ public sealed class McpApiKeyRepositoryTests(PostgresFixture pg) : IAsyncLifetim
         await _repo.TouchAsync(key.Id);
 
         (await _repo.ListAsync(_userA)).Single().LastUsedAt.Should().Be(_clock.GetUtcNow());
-    }
-
-    [Fact]
-    public async Task CreateKey_CreatedAtIsClockNow()
-    {
-        using var asA = pg.Session.RunAsUser(_userA);
-        var (key, _) = await _repo.CreateAsync(_userA, "k");
-
-        key.CreatedAt.Should().Be(_clock.GetUtcNow());
-        (await _repo.ListAsync(_userA)).Single().CreatedAt.Should().Be(_clock.GetUtcNow());
-    }
-
-    [Fact]
-    public async Task RevokeKey_RevokedAtIsClockNow()
-    {
-        using var asA = pg.Session.RunAsUser(_userA);
-        var (key, _) = await _repo.CreateAsync(_userA, "k");
-        _clock.Advance(TimeSpan.FromHours(2));
-
-        await _repo.RevokeAsync(key.Id, _userA);
-
-        (await _repo.ListAsync(_userA)).Single().RevokedAt.Should().Be(_clock.GetUtcNow());
     }
 }

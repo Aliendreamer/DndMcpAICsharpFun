@@ -51,17 +51,6 @@ public sealed class EntityNameMatcherSourcePreferenceTests
     }
 
     [Fact]
-    public void Existing_lookups_are_unchanged()
-    {
-        // Pins the documented behaviour of the untyped and type-restricted paths so the new method
-        // cannot have altered them.
-        Matcher.Match("FIREBALL")!.Value.Should().Be(("Fireball", EntityType.Spell));
-        Matcher.Match("BARD")!.Value.Should().Be(("Bard", EntityType.Class));
-        Matcher.MatchOfType("Orc", EntityType.Monster)!.Value.Type.Should().Be(EntityType.Monster);
-        Matcher.MatchOfType("Fireball", EntityType.Monster).Should().BeNull();
-    }
-
-    [Fact]
     public void A_null_or_unknown_source_key_behaves_as_a_global_lookup()
     {
         Matcher.MatchPreferSource("Aboleth", null)!.Value.Type.Should().Be(EntityType.Monster);

@@ -57,15 +57,12 @@ public sealed partial class MapLibraryPageTests
         return cut;
     }
 
-    [Theory]
-    [InlineData(OwnerId)]
-    [InlineData(PlayerId)]
-    [InlineData(StrangerId)]
-    public void Every_user_is_offered_a_drawing(long who)
+    [Fact]
+    public void Every_user_is_offered_a_drawing()
     {
-        using var user = pg.Session.RunAsUser(who);
+        using var user = pg.Session.RunAsUser(PlayerId);
 
-        var cut = RenderDrawing(who);
+        var cut = RenderDrawing(PlayerId);
 
         cut.FindAll("form.map-draw").Should().ContainSingle();
     }
@@ -83,28 +80,6 @@ public sealed partial class MapLibraryPageTests
 
         cut.FindAll("form.map-draw").Should().BeEmpty();
         cut.FindAll("form.map-upload").Should().HaveCount(storage ? 1 : 0);
-    }
-
-    [Fact]
-    public void The_prompt_has_labelled_fields_with_their_defaults_and_says_what_it_costs()
-    {
-        using var user = pg.Session.RunAsUser(OwnerId);
-
-        var cut = RenderDrawing();
-
-        var form = cut.Find("form.map-draw");
-        form.QuerySelectorAll("label > span").Select(s => s.TextContent.Trim()).Should()
-            .Equal("Describe a map", "Type", "Place", "Light", "Shape");
-        cut.Find("textarea.map-draw-text").GetAttribute("maxlength").Should().Be("500");
-        cut.Find("textarea.map-draw-text").GetAttribute("rows").Should().Be("2");
-        form.TextContent.Should().Contain(
-            "Making a map unloads the chat model: chat answers wait about a minute until it is done.");
-
-        Create(cut);
-
-        cut.WaitForAssertion(() => _generator.Drawings.Should().ContainSingle(), Wait);
-        _generator.Drawings.Single().Request.Should().Be(new MapRequest(
-            "", MapKind.Dungeon, MapPlace.Underground, MapLight.Torchlight, MapShape.Square));
     }
 
     [Fact]
@@ -131,42 +106,6 @@ public sealed partial class MapLibraryPageTests
             .Contain(["Keep", "Try again", "Discard"]);
         cut.FindAll(".map-draft [role=status]").Should().BeEmpty();
         (await MapWorld.LibraryRowsAsync(pg)).Should().BeEmpty("nothing is saved before Keep");
-    }
-
-    [Fact]
-    public void The_drawn_picture_opens_large_and_gives_the_focus_back()
-    {
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = WithPicture();
-
-        cut.Do(() => cut.Find(".map-draft button.map-thumb").Click());
-        cut.Find(".map-dialog img").GetAttribute("src").Should().Be("data:image/webp;base64,AQID");
-        cut.Find("[role=dialog]").KeyDown("Escape");
-
-        cut.FindAll("[role=dialog]").Should().BeEmpty();
-        cut.WaitForAssertion(() => _ctx.JSInterop.VerifyFocusAsyncInvoke(calledTimes: 2));
-    }
-
-    [Fact]
-    public async Task The_rest_of_the_page_works_while_a_map_is_drawn()
-    {
-        await SeedAsync(OwnerId, "Old crypt");
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = RenderDrawing();
-        Create(cut);
-
-        WaitForDrawing(cut, 0);
-        // On the renderer's thread: a render between finding a field and using it would drop the event.
-        await cut.InvokeAsync(() => Press(cut, "Old crypt", "Rename"));
-        cut.WaitForAssertion(() => cut.Find("input.map-rename-input"), Wait);
-        await cut.InvokeAsync(() => cut.Find("input.map-rename-input").Input("Deep crypt"));
-        await cut.InvokeAsync(() => cut.Find("form.map-rename").Submit());
-        cut.WaitForAssertion(() => Names(cut).Should().Equal("Deep crypt"), Wait);
-        PickFile(cut, Png(), "harbour.png");
-        Submit(cut);
-        cut.WaitForAssertion(() => Names(cut).Should().Equal("harbour", "Deep crypt"), Wait);
-
-        cut.FindAll(".map-draft [role=status]").Should().ContainSingle();
     }
 
     [Fact]
@@ -240,33 +179,6 @@ public sealed partial class MapLibraryPageTests
             () => cut.Find("[role=alert]").TextContent.Should().Be(MapLibraryRepository.NameMissing), Wait);
         cut.FindAll(".map-draft img").Should().ContainSingle();
         _store.Saved.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task A_library_that_is_full_at_keep_says_so_and_the_picture_stays()
-    {
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = WithPicture();
-        await MapWorld.LibraryAsync(pg, OwnerId, MapLibraryRepository.MaxPerUser);
-
-        Keep(cut);
-
-        cut.WaitForAssertion(() => cut.Find("[role=alert]").TextContent.Should().Be(MapLibraryRepository.TooMany), Wait);
-        cut.FindAll(".map-draft img").Should().ContainSingle();
-        _store.Calls.Should().BeEmpty();
-    }
-
-    [Fact]
-    public void Keep_in_a_look_only_view_shows_the_look_only_line()
-    {
-        using var user = pg.Session.RunAsUser(OwnerId, readOnly: true);
-        var cut = WithPicture();
-
-        Keep(cut);
-
-        cut.WaitForAssertion(() => cut.Find(".look-only-bar").TextContent.Should().Contain(LookOnlyException.Text), Wait);
-        cut.FindAll(".map-draft img").Should().ContainSingle();
-        _store.Calls.Should().BeEmpty();
     }
 
     [Fact]

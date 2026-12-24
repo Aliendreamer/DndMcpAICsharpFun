@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Extensions;
 using DndMcpAICsharpFun.Features.Dice;
@@ -46,11 +47,15 @@ public sealed class DiceFairnessTests
         return ChiSquare.Statistic(counts) <= ChiSquare.Critical001(die - 1);
     }
 
-    [Theory, InlineData(4), InlineData(6), InlineData(8), InlineData(10), InlineData(12), InlineData(20), InlineData(100)]
-    public void Every_face_is_equally_likely(int die)
+    [Fact]
+    public void Every_face_is_equally_likely()
     {
-        // a die fails only when two independent runs both exceed the p = 0.001 critical value
-        (FairOnce(new CryptoRandomSource(), die) || FairOnce(new CryptoRandomSource(), die)).Should().BeTrue();
+        using var _ = new AssertionScope();
+        foreach (var die in new[] { 4, 6, 8, 10, 12, 20, 100 })
+        {
+            // a die fails only when two independent runs both exceed the p = 0.001 critical value
+            (FairOnce(new CryptoRandomSource(), die) || FairOnce(new CryptoRandomSource(), die)).Should().BeTrue($"d{die} is fair");
+        }
     }
 
     [Fact]

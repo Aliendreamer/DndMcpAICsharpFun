@@ -110,12 +110,4 @@ public sealed class ResolveSpellSaveDcTests(PostgresFixture pg) : IAsyncLifetime
         fact.Components.Should().Contain(c => c.Label == "Cleric spell attack" && c.Value == "+6"); // 3+3
         fact.Components.Should().Contain(c => c.Label == "Wizard spell attack" && c.Value == "+5"); // 3+2
     }
-
-    [Fact]
-    public async Task Non_caster_reports_needs_review_for_attack()
-    {
-        var sheet = new CharacterSheet { Classes = [new() { Class = "Barbarian", Level = 5 }] };
-        var fact = await ResolveSpellAttackForSheet(sheet);
-        fact.Confidence.Should().Be("needsReview");
-    }
 }

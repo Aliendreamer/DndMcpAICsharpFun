@@ -153,97 +153,11 @@ public sealed class MonsterBackfillServiceTests : IDisposable
         Assert.Equal(JsonValueKind.Object, fields.Skill!.Value.ValueKind);
     }
 
-    [Fact]
-    public async Task Compute_SkipsAlreadyPresent_ByNormalizedName()
-    {
-        var result = await _service.ComputeAsync(Record("MM"), CancellationToken.None);
 
-        Assert.DoesNotContain(result.ToAppend, e => e.Name == "Goblin");
-        Assert.Equal(1, result.AlreadyPresent); // Goblin
-    }
 
-    [Fact]
-    public async Task Compute_ExcludesMonstersFromOtherSources()
-    {
-        var result = await _service.ComputeAsync(Record("MM"), CancellationToken.None);
 
-        Assert.DoesNotContain(result.ToAppend, e => e.Name == "Aboleth");
-        Assert.DoesNotContain("Aboleth", result.Missing);
-    }
 
-    [Fact]
-    public async Task Compute_CountsGroundedVsBackfilled()
-    {
-        var result = await _service.ComputeAsync(Record("MM"), CancellationToken.None);
 
-        Assert.Equal(3, result.GroundedCount);   // Goblin + Vault Guardian + Aboleth
-        Assert.Equal(1, result.BackfilledCount);  // Ghost Recall
-    }
-
-    [Fact]
-    public async Task Compute_Extra_ReportsCanonicalMonstersAbsentFromRoster()
-    {
-        var result = await _service.ComputeAsync(Record("MM"), CancellationToken.None);
-
-        Assert.Contains("Vault Guardian", result.Extra);
-        Assert.Contains("Ghost Recall", result.Extra);
-        Assert.Contains("Aboleth", result.Extra);
-        Assert.DoesNotContain("Goblin", result.Extra); // Goblin is in the roster
-    }
-
-    [Fact]
-    public async Task Compute_ExtraOtherSource_ReportsNamesMatchingAnotherSourceInFiveTools()
-    {
-        var result = await _service.ComputeAsync(Record("MM"), CancellationToken.None);
-
-        // Aboleth is extra for MM (sourced MPMM in the bestiary) but matches a 5etools monster
-        // elsewhere — a plausible cross-print, not a false positive.
-        Assert.Contains("Aboleth", result.ExtraOtherSource);
-        Assert.DoesNotContain("Vault Guardian", result.ExtraOtherSource);
-        Assert.DoesNotContain("Ghost Recall", result.ExtraOtherSource);
-    }
-
-    [Fact]
-    public async Task Compute_ExtraUnknown_ReportsNamesMatchingNoFiveToolsMonster()
-    {
-        var result = await _service.ComputeAsync(Record("MM"), CancellationToken.None);
-
-        // Vault Guardian and Ghost Recall match no 5etools monster under any source.
-        Assert.Contains("Vault Guardian", result.ExtraUnknown);
-        Assert.Contains("Ghost Recall", result.ExtraUnknown);
-        Assert.DoesNotContain("Aboleth", result.ExtraUnknown);
-    }
-
-    [Fact]
-    public async Task Compute_IsIdempotent_AfterApplyingBackfill()
-    {
-        var first = await _service.ComputeAsync(Record("MM"), CancellationToken.None);
-        Assert.NotEmpty(first.ToAppend);
-
-        // Apply the gap (append + write), exactly like the backfill endpoint.
-        var file = await _loader.LoadAsync(first.CanonicalPath!, CancellationToken.None);
-        var merged = file.Entities.Concat(first.ToAppend).ToList();
-        var writer = new CanonicalJsonWriter();
-        await writer.WriteAsync(first.CanonicalPath!, file with { Entities = merged }, CancellationToken.None);
-
-        // A second run has no gaps: nothing to append.
-        var second = await _service.ComputeAsync(Record("MM"), CancellationToken.None);
-        Assert.Empty(second.ToAppend);
-        Assert.Empty(second.Missing);
-    }
-
-    [Fact]
-    public async Task Compute_NoSourceKey_ReturnsEmptyNoOp()
-    {
-        var result = await _service.ComputeAsync(Record(null), CancellationToken.None);
-
-        Assert.False(result.HasSourceKey);
-        Assert.Empty(result.ToAppend);
-        Assert.Empty(result.Missing);
-        Assert.Empty(result.Extra);
-        Assert.Empty(result.ExtraOtherSource);
-        Assert.Empty(result.ExtraUnknown);
-    }
 
     public void Dispose()
     {

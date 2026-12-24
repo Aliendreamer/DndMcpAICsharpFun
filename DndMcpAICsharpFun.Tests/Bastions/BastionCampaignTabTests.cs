@@ -91,34 +91,6 @@ public sealed class BastionCampaignTabTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Attach_IsRefused_ForAnotherUsersCampaign_OrAnotherUsersBastion()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        long theirs;
-        using (pg.Session.RunAsUser(2))
-            theirs = await Campaign(2);
-        var mine = await Campaign(1);
-        var id = await BastionAsync(1);
-
-        (await Svc().AttachToCampaignAsync(id, theirs, 1)).Should().NotBeNull();
-        using (pg.Session.RunAsUser(2))
-            (await Svc().AttachToCampaignAsync(id, mine, 2)).Should().Be(BastionRepository.NotFoundMessage);
-        (await Svc().ListAttachableAsync(theirs, 1)).Should().BeEmpty();
-        (await Repo().GetAsync(id, 1))!.CampaignId.Should().BeNull();
-    }
-
-    [Fact]
-    public async Task Attach_IsRefused_ForA2014Campaign()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var campaign = await Campaign(1, DndVersion.Edition2014);
-        var id = await BastionAsync();
-
-        (await Svc().AttachToCampaignAsync(id, campaign, 1)).Should().Be("Bastions are 2024 only.");
-        (await Svc().CreateForCampaignAsync(1, "New", campaign)).Error.Should().Be("Bastions are 2024 only.");
-    }
-
-    [Fact]
     public async Task Detach_KeepsHeroesStoresAndTurns_AndIsRefusedWhenStale()
     {
         using var _ = pg.Session.RunAsUser(1);

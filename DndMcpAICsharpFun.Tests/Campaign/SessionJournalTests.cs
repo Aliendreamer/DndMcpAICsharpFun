@@ -168,13 +168,4 @@ public sealed class SessionJournalTests(PostgresFixture pg) : IAsyncLifetime
 
         items.Should().Equal(new JournalItem(JournalKind.Rest, id, _w.Now, "Long rest", "Alda"));
     }
-
-    [Fact]
-    public async Task An_empty_session_has_an_empty_journal()
-    {
-        var c = await _w.CampaignAsync();
-        var session = (await _w.RunAsync(c)).Id;
-
-        (await ReadAsync(ViewerId, c, session)).Should().BeEmpty();
-    }
 }

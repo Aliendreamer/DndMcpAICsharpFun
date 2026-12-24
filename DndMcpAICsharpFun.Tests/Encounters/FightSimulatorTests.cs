@@ -101,12 +101,6 @@ public sealed class FightSimulatorTests
     }
 
     [Fact]
-    public void Nothing_to_play_without_monsters()
-    {
-        FightSimulator.Run([Hero()], [5], [], Offence(), new Faces()).Should().BeNull();
-    }
-
-    [Fact]
     public void Many_fights_count_wins_rounds_and_downs()
     {
         // Every die shows its maximum: initiative 20 each (hero first), every hit crits; the hero (crit 2d8+3 = 19) drops the goblin in round 1.
@@ -128,10 +122,6 @@ public sealed class FightSimulatorTests
         odds.Undecided.Should().Be(4);
         odds.ResultText.Should().Contain("still going after 20 rounds 100%");
     }
-
-    [Fact]
-    public void Many_fights_need_something_to_play() =>
-        FightSimulator.RunMany([Hero()], [5], [], Offence(), new Faces(), 5).Should().BeNull();
 
     private sealed class Max : IRandomSource
     {

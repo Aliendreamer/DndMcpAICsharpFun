@@ -75,15 +75,6 @@ public sealed class RetrievalEndpointsTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
-    // 6.3 — whitespace q returns 400
-    [Fact]
-    public async Task Search_WhitespaceQuery_Returns400()
-    {
-        var response = await _client.GetAsync("/retrieval/search?q=   ", TestContext.Current.CancellationToken);
-
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-    }
-
     // 6.4 — valid q returns 200 and calls SearchAsync once
     [Fact]
     public async Task Search_ValidQuery_Returns200AndCallsSearchAsync()

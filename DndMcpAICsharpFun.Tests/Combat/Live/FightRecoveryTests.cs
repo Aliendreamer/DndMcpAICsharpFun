@@ -328,4 +328,21 @@ public sealed class FightRecoveryTests(PostgresFixture pg) : IAsyncLifetime
         (await second.StartFightAsync()).Refusal.Should().NotBe(FightRefusal.NotAllowed, "the host still answers");
         second.Logs.Items.Count(l => l.Level == LogLevel.Warning && l.Message.Contains("journals of fights that are over")).Should().Be(1);
     }
+
+    // Every 100th change saves the whole fight; this is how such a save is read, also when it lacks a newer field.
+    [Fact]
+    public void A_saved_fight_state_without_a_newer_field_still_loads()
+    {
+        using var system = Akka.Actor.ActorSystem.Create("saved-state");
+        var serializer = new FightSerializer((Akka.Actor.ExtendedActorSystem)system);
+        var saved = """
+            {"CombatId":1,"CampaignId":2,"Name":"Ambush","Edition":"Edition2014","Round":3,"CurrentTurnId":null,
+             "FirstTurnPassed":false,"ShowAll":false,"Fighters":[],"RemovedIds":[]}
+            """u8.ToArray();
+
+        var state = (FightState)serializer.FromBinary(saved, FightSerializer.StateManifest);
+
+        state.Round.Should().Be(3);
+        state.CampaignEncounterId.Should().BeNull();
+    }
 }

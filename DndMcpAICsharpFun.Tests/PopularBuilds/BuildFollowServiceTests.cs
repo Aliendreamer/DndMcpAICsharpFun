@@ -162,18 +162,6 @@ public sealed class BuildFollowServiceTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Compare_MatchingHero_OffSinceNull()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var b = await AddBuildAsync(Build("a"));
-        var h = await HeroAsync(Sheet((1, "Fighter"), (2, "Fighter")));
-
-        var result = await Service().CompareAsync(h, Owner, b, Ct);
-
-        result!.OffSince.Should().BeNull();
-    }
-
-    [Fact]
     public async Task Status_BuildEditedAfterLevelSaved_ReportsOffSinceFive_LevelsUnchanged()
     {
         using var _ = pg.Session.RunAsUser(1);
@@ -225,14 +213,6 @@ public sealed class BuildFollowServiceTests(PostgresFixture pg) : IAsyncLifetime
         g!.Build.Id.Should().Be(b);
         g.Row.Should().BeNull();
         (await Service().GuidanceAsync(h, Owner, 2, Ct))!.Row!.Level.Should().Be(2);
-    }
-
-    [Fact]
-    public async Task Guidance_NotLinked_ReturnsNull()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var h = await HeroAsync(Sheet((1, "Fighter")));
-        (await Service().GuidanceAsync(h, Owner, 1, Ct)).Should().BeNull();
     }
 
     [Fact]

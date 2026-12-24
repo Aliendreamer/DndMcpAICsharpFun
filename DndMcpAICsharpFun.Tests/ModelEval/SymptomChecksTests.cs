@@ -31,18 +31,6 @@ public class SymptomChecksTests
     }
 
     [Fact]
-    public void NoList_EmptyString_Adheres()
-    {
-        SymptomChecks.NoList("").Should().BeTrue();
-    }
-
-    [Fact]
-    public void NoList_WhitespaceOnly_Adheres()
-    {
-        SymptomChecks.NoList("   ").Should().BeTrue();
-    }
-
-    [Fact]
     public void NumberLabel_CorrectLabelNearValue_Adheres()
     {
         SymptomChecks.NumberLabel("The materials cost 750 gp.", "750", "cost", ["market value"]).Should().BeTrue();

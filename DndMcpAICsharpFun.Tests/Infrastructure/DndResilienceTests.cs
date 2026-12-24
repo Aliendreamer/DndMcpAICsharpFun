@@ -292,19 +292,4 @@ public class DndResilienceTests
         handler.Calls.Should().Be(6);
     }
 
-    [Fact]
-    public void Defaults_apply_without_config()
-    {
-        var services = new ServiceCollection();
-        services.AddOptions<ResilienceOptions>();
-        var options = services.BuildServiceProvider().GetRequiredService<IOptions<ResilienceOptions>>().Value;
-
-        options.MaxRetryAttempts.Should().Be(2);
-        options.BaseDelayMilliseconds.Should().Be(200);
-        options.FailureRatio.Should().Be(0.5);
-        options.MinimumThroughput.Should().Be(5);
-        options.SamplingSeconds.Should().Be(30);
-        options.BreakSeconds.Should().Be(30);
-        ResilienceOptions.Section.Should().Be("Resilience");
-    }
 }

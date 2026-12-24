@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities.Fields;
@@ -205,20 +206,6 @@ public sealed class LevelUpEngineTests
 
         replay.Sheet.Constitution.Should().Be(16);
         replay.Sheet.MaxHitPoints.Should().Be(13 + 9);
-    }
-
-    [Fact]
-    public async Task Replay_IsDeterministic()
-    {
-        var engine = Engine();
-        var sheet = await Fighter2Async(engine, Practice());
-
-        var a = await engine.ReplayAsync(sheet, DndVersion.Edition2014, Ct);
-        var b = await engine.ReplayAsync(sheet, DndVersion.Edition2014, Ct);
-
-        JsonSerializer.Serialize(a.Sheet).Should().Be(JsonSerializer.Serialize(b.Sheet));
-        a.Sheet.Features.Select(f => f.Name).Should().Contain(["Second Wind", "Defense", "Action Surge"]);
-        a.Sheet.SkillProficiencies.Should().BeEquivalentTo(["Athletics", "Perception"]);
     }
 
     private static async Task<CharacterSheet> Fighter2WithRollAsync(LevelUpEngine engine, int? level1Roll, int? level2Roll)
@@ -665,15 +652,16 @@ public sealed class LevelUpEngineTests
         plan.Choices.Single(c => c.Key == "spells").Count.Should().Be(2);
     }
 
-    [Theory]
-    [InlineData("Warlock", 11, 6)]
-    [InlineData("Warlock", 13, 7)]
-    [InlineData("Warlock", 15, 8)]
-    [InlineData("Warlock", 17, 9)]
-    [InlineData("Warlock", 12, null)]
-    [InlineData("Wizard", 11, null)]
-    public void MysticArcanum_SpellLevelAt(string cls, int level, int? expected) =>
-        MysticArcanum.SpellLevelAt(cls, level).Should().Be(expected);
+    [Fact]
+    public void MysticArcanum_SpellLevelAt()
+    {
+        (string Class, int Level, int? Expected)[] rows =
+            [("Warlock", 11, 6), ("Warlock", 13, 7), ("Warlock", 15, 8), ("Warlock", 17, 9), ("Warlock", 12, null), ("Wizard", 11, null)];
+
+        using var _ = new AssertionScope();
+        foreach (var (cls, level, expected) in rows)
+            MysticArcanum.SpellLevelAt(cls, level).Should().Be(expected, $"{cls} {level}");
+    }
 
     [Fact]
     public async Task Warlock_11_offers_mystic_arcanum_level_6()

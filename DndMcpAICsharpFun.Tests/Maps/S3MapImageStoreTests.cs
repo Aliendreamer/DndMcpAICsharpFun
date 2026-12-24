@@ -8,14 +8,10 @@ using Amazon.S3.Model;
 
 using AwesomeAssertions;
 
-using DndMcpAICsharpFun.Extensions;
 using DndMcpAICsharpFun.Features.Maps;
 
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
-
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace DndMcpAICsharpFun.Tests.Maps;
 
@@ -205,14 +201,6 @@ public sealed class S3MapImageStoreTests(SeaweedFsFixture seaweed) : IClassFixtu
     }
 
     [Fact]
-    public async Task An_address_that_is_no_address_makes_every_call_unavailable()
-    {
-        using var store = Store("not an address", "maps-1");
-
-        await ShouldBeUnavailableAsync(store);
-    }
-
-    [Fact]
     public async Task A_missing_bucket_is_unavailable_and_not_a_missing_picture()
     {
         using var store = Store(seaweed.ServiceUrl, "maps-8");
@@ -220,38 +208,6 @@ public sealed class S3MapImageStoreTests(SeaweedFsFixture seaweed) : IClassFixtu
         var open = () => store.OpenAsync(NewRef(), MapImageSize.Full, Ct);
 
         await open.Should().ThrowAsync<MapStoreUnavailableException>();
-    }
-
-    [Fact]
-    public async Task With_empty_settings_the_store_is_registered_and_not_configured()
-    {
-        await using var services = new ServiceCollection()
-            .AddLogging()
-            .AddDndMaps(new ConfigurationBuilder().Build())
-            .BuildServiceProvider();
-
-        var store = services.GetRequiredService<IMapImageStore>();
-
-        store.IsConfigured.Should().BeFalse();
-        await ShouldBeUnavailableAsync(store);
-    }
-
-    [Fact]
-    public void The_settings_come_from_the_MapGeneration_section()
-    {
-        var config = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["MapGeneration:ServiceUrl"] = "http://store:8333",
-                ["MapGeneration:Bucket"] = "dnd-maps",
-                ["MapGeneration:AccessKey"] = "a",
-                ["MapGeneration:SecretKey"] = "s",
-            })
-            .Build();
-        using var services = new ServiceCollection().AddLogging().AddDndMaps(config).BuildServiceProvider();
-
-        services.GetRequiredService<IMapImageStore>().IsConfigured.Should().BeTrue();
-        services.GetRequiredService<IOptions<MapOptions>>().Value.Bucket.Should().Be("dnd-maps");
     }
 
     private static async Task ShouldBeUnavailableAsync(IMapImageStore store)

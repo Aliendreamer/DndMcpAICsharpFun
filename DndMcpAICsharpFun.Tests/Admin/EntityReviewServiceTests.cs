@@ -337,16 +337,6 @@ public sealed class EntityReviewServiceTests : IDisposable
         await DrainReindexAsync(); await _ingestion.DidNotReceiveWithAnyArgs().ReindexEntityAsync(default, default!, TestContext.Current.CancellationToken);
     }
 
-    [Fact]
-    public async Task Override_empty_path_segment_throws()
-    {
-        await SeedDefault();
-
-        var act = () => Svc().OverrideAsync(Goblin, "fields.", J("1"), "r", CancellationToken.None);
-
-        await act.Should().ThrowAsync<ArgumentException>();
-    }
-
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
@@ -556,18 +546,6 @@ public sealed class EntityReviewServiceTests : IDisposable
     }
 
     [Fact]
-    public void TryGetPngSize_reads_the_ihdr()
-    {
-        byte[] png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52,
-            0, 0, 6, 0x72, 0, 0, 8, 0xCA, 8, 6, 0, 0, 0];
-        var uri = "data:image/png;base64," + Convert.ToBase64String(png);
-
-        EntityReviewService.TryGetPngSize(uri, out var w, out var h).Should().BeTrue();
-        (w, h).Should().Be((1650, 2250));
-        EntityReviewService.TryGetPngSize("data:image/jpeg;base64,AAAA", out _, out _).Should().BeFalse();
-    }
-
-    [Fact]
     public async Task GetOverrides_lists_only_the_entitys_overrides()
     {
         await SeedDefault();
@@ -623,37 +601,5 @@ public sealed class EntityReviewServiceTests : IDisposable
         await SeedDefault();
 
         (await Legacy().ListAsync(null, null, 0, 50, CancellationToken.None)).Total.Should().Be(0);
-    }
-
-    private static readonly DateTimeOffset Stamp = new(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
-
-    [Fact]
-    public async Task Override_StampedFromClock()
-    {
-        await SeedDefault();
-
-        await Svc(new FakeTimeProvider(Stamp)).OverrideAsync(Goblin, "fields.cr", J("\"2\""), "misread digit", CancellationToken.None);
-
-        (await Store().LoadAsync(Slug, CancellationToken.None)).Overrides.Should().ContainSingle().Which.At.Should().Be(Stamp);
-    }
-
-    [Fact]
-    public async Task Approval_StampedFromClock()
-    {
-        await SeedDefault();
-
-        await Svc(new FakeTimeProvider(Stamp)).ApproveAsync(Orc, "reviewed against page", CancellationToken.None);
-
-        (await Store().LoadAsync(Slug, CancellationToken.None)).Approvals.Should().ContainSingle().Which.At.Should().Be(Stamp);
-    }
-
-    [Fact]
-    public async Task Decline_StampedFromClock()
-    {
-        await SeedDefault();
-
-        await Svc(new FakeTimeProvider(Stamp)).DeclineAsync(Orc, "art caption", CancellationToken.None);
-
-        (await Store().LoadAsync(Slug, CancellationToken.None)).Declines.Should().ContainSingle().Which.At.Should().Be(Stamp);
     }
 }

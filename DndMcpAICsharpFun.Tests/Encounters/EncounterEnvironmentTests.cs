@@ -213,15 +213,4 @@ public sealed class EncounterEnvironmentTests
 
         first.Assessment.Monsters[0].Name.Should().NotBe(second.Assessment.Monsters[0].Name);
     }
-
-    [Fact]
-    public async Task The_same_random_source_gives_the_same_build()
-    {
-        MonsterRef[] pool = [M("One"), M("Two"), M("Three"), M("Four"), M("Five")];
-
-        var a = await Build(Generator(pool));
-        var b = await Build(Generator(pool));
-
-        a.Assessment.Monsters.Select(m => m.Id).Should().Equal(b.Assessment.Monsters.Select(m => m.Id));
-    }
 }

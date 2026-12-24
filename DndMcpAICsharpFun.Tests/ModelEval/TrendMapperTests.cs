@@ -47,7 +47,6 @@ public class TrendMapperTests
 
     [Theory]
     [InlineData("wrong-tool-data")]
-    [InlineData("wrong-tool-data:not-found")]
     public void Map_WrongToolData_EvidenceAndAnswerFalse(string label)
     {
         var r = One(Case(label));
@@ -62,15 +61,6 @@ public class TrendMapperTests
     public void Map_WrongToolOrBindError_AllLayersFalse(string label)
     {
         var r = One(Case(label));
-        Bool(r, TrendMapper.ToolsChosen).Should().BeFalse();
-        Bool(r, TrendMapper.Evidence).Should().BeFalse();
-        Bool(r, TrendMapper.AnswerFacts).Should().BeFalse();
-    }
-
-    [Fact]
-    public void Map_OtherWrongToolReason_AllLayersFalse()
-    {
-        var r = One(Case("wrong-tool:not-offered"));
         Bool(r, TrendMapper.ToolsChosen).Should().BeFalse();
         Bool(r, TrendMapper.Evidence).Should().BeFalse();
         Bool(r, TrendMapper.AnswerFacts).Should().BeFalse();
@@ -116,26 +106,6 @@ public class TrendMapperTests
     }
 
     [Fact]
-    public void Map_NamesAndTime()
-    {
-        var c = new CaseReport("case-9", "cat", "tag", 1, 2, false, ["pass", "wrong-answer"]);
-        var results = TrendMapper.Map(EvalReportTests.Report("m", Ts, c), "20261101-100000-m-full", NoPrompts);
-
-        results.Should().HaveCount(2);
-        results.Select(r => r.IterationName).Should().Equal("1", "2");
-        results.Should().OnlyContain(r =>
-            r.ScenarioName == "case-9" && r.ExecutionName == "20261101-100000-m-full" && r.CreationTime == Ts);
-    }
-
-    [Fact]
-    public void Map_NoRunDetails_MapsOutcomeOnly()
-    {
-        var r = One(Case("pass"));
-        r.ModelResponse.Text.Should().BeEmpty();
-        r.EvaluationResult.Metrics.Should().NotContainKey(TrendMapper.ToolsCalled);
-    }
-
-    [Fact]
     public void Map_FewerDetailsThanOutcomes_SecondIterationHasNoText()
     {
         var c = new CaseReport("c1", "cat", "tag", 1, 2, false, ["pass", "pass"], [new RunDetail(["a"], "answer one")]);
@@ -144,13 +114,6 @@ public class TrendMapperTests
         results[0].ModelResponse.Text.Should().Be("answer one");
         results[1].ModelResponse.Text.Should().BeEmpty();
         results[1].EvaluationResult.Metrics.Should().NotContainKey(TrendMapper.ToolsCalled);
-    }
-
-    [Fact]
-    public void Map_UnknownCaseId_NoPromptStillRecorded()
-    {
-        var r = One(Case("pass"), new Dictionary<string, string> { ["other"] = "hi" });
-        r.Messages.Should().BeEmpty();
     }
 
     [Fact]

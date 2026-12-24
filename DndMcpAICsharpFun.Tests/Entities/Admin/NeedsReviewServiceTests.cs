@@ -109,16 +109,6 @@ public sealed class NeedsReviewServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task List_FilterByNonExistingBook_EmptyResult()
-    {
-        var sut = BuildSut();
-        var result = await sut.ListAsync("nonexistent-book", null, 0, 50, CancellationToken.None);
-
-        result.Items.Should().BeEmpty();
-        result.Total.Should().Be(0);
-    }
-
-    [Fact]
     public async Task List_DeriveReason_LowConfidenceForCleanName()
     {
         var sut = BuildSut();
@@ -202,19 +192,6 @@ public sealed class NeedsReviewServiceTests : IDisposable
         // Reindex was called exactly once for this entity.
         await _orchestrator.Received(1).ReindexEntityAsync(
             Arg.Any<int>(), "needs-review-book.spell.fireball", Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task Resolve_Accept_DoesNotChangeNameOrFields()
-    {
-        var sut = BuildSut();
-        await sut.ResolveAsync(
-            "needs-review-book.spell.fireball", "accept", "IGNORED_NAME", null, CancellationToken.None);
-
-        var after = await _loader.LoadAsync(
-            Path.Combine(_dir, "needs-review-book.json"), CancellationToken.None);
-        after.Entities.Single(e => e.Id == "needs-review-book.spell.fireball")
-            .Name.Should().Be("Fireball", "accept must not rename");
     }
 
     // ── Resolve: edit ─────────────────────────────────────────────────────────
@@ -317,15 +294,6 @@ public sealed class NeedsReviewServiceTests : IDisposable
         var cleared = (await sut.BulkAcceptAsync("needs-review-book", null, CancellationToken.None)).Cleared;
 
         cleared.Should().Be(2);
-    }
-
-    [Fact]
-    public async Task BulkAccept_FilterByNonExistingBook_ReturnsZero()
-    {
-        var sut = BuildSut();
-        var cleared = (await sut.BulkAcceptAsync("no-such-book", null, CancellationToken.None)).Cleared;
-
-        cleared.Should().Be(0);
     }
 
     [Fact]

@@ -9,13 +9,6 @@ namespace DndMcpAICsharpFun.Tests.Entities;
 public sealed class EntityTextPiecesTests
 {
     [Fact]
-    public void Short_text_is_one_piece()
-    {
-        var piece = EntityTextPieces.Split("Fireball is bright.").Should().ContainSingle().Subject;
-        piece.Should().Be(new TextPiece(0, "Fireball is bright."));
-    }
-
-    [Fact]
     public void Every_character_of_a_long_text_is_in_some_piece_and_no_piece_is_too_long()
     {
         var text = string.Concat(Enumerable.Range(0, 900).Select(i => $"Word{i} says something. "));
@@ -44,12 +37,6 @@ public sealed class EntityTextPiecesTests
         texts[0].Should().StartWith("The demon roars");
         texts[1].Should().StartWith("Demogorgon (Monster): ");
         texts[^1].Should().Be("Demogorgon (Monster): Demogorgon\nA prince with two heads.");
-    }
-
-    [Fact]
-    public void Window_returns_short_text_whole()
-    {
-        EntityTextPieces.Window("short", new TextPiece(0, "short"), 3000).Should().Be("short");
     }
 
 

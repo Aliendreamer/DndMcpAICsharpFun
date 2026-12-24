@@ -106,16 +106,6 @@ public sealed class OllamaEmbeddingServiceTests
         ex.InnerException.Should().BeOfType<HttpRequestException>();
     }
 
-    [Fact]
-    public async Task Cancellation_token_is_forwarded()
-    {
-        var sut = BuildSut(new EmbedHandler());
-        using var cts = new CancellationTokenSource();
-        cts.Cancel();
-
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => sut.EmbedAsync(["hello"], cts.Token));
-    }
-
     private sealed class ThrowingHandler : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>

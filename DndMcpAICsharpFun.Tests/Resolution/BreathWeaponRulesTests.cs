@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Features.Resolution;
 
@@ -6,28 +7,26 @@ namespace DndMcpAICsharpFun.Tests.Resolution;
 
 public sealed class BreathWeaponRulesTests
 {
-    [Theory]
-    [InlineData(1, "1d10")]
-    [InlineData(5, "1d10")]
-    [InlineData(6, "2d6")]
-    [InlineData(10, "2d6")]
-    [InlineData(11, "3d6")]
-    [InlineData(15, "3d6")]
-    [InlineData(16, "4d6")]
-    [InlineData(20, "4d6")]
-    public void DiceForLevel_maps_tier(int level, string dice) =>
-        BreathWeaponRules.DiceForLevel(level).Should().Be(dice);
+    [Fact]
+    public void DiceForLevel_maps_tier()
+    {
+        (int Level, string Dice)[] rows =
+            [(1, "1d10"), (5, "1d10"), (6, "2d6"), (10, "2d6"), (11, "3d6"), (15, "3d6"), (16, "4d6"), (20, "4d6")];
 
-    [Theory]
-    [InlineData(1, 2)]
-    [InlineData(4, 2)]
-    [InlineData(5, 3)]
-    [InlineData(9, 4)]
-    [InlineData(13, 5)]
-    [InlineData(17, 6)]
-    [InlineData(20, 6)]
-    public void ProficiencyBonus_by_level(int level, int prof) =>
-        BreathWeaponRules.ProficiencyBonus(level).Should().Be(prof);
+        using var _ = new AssertionScope();
+        foreach (var (level, dice) in rows)
+            BreathWeaponRules.DiceForLevel(level).Should().Be(dice, $"level {level}");
+    }
+
+    [Fact]
+    public void ProficiencyBonus_by_level()
+    {
+        (int Level, int Bonus)[] rows = [(1, 2), (4, 2), (5, 3), (9, 4), (13, 5), (17, 6), (20, 6)];
+
+        using var _ = new AssertionScope();
+        foreach (var (level, prof) in rows)
+            BreathWeaponRules.ProficiencyBonus(level).Should().Be(prof, $"level {level}");
+    }
 
     [Theory]
     [InlineData(11, 3, 15)]  // 8 + 4 + 3

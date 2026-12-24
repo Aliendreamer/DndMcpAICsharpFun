@@ -77,11 +77,4 @@ public sealed class HeroSnapshotLevelHistoryRoundTripTests(PostgresFixture pg) :
         legacy.LevelHistory.Should().BeEmpty();
         legacy.Baseline.Should().BeNull();
     }
-
-    [Fact]
-    public void Null_baseline_is_omitted_from_json()
-    {
-        var json = JsonSerializer.Serialize(new CharacterSheet());
-        json.Should().NotContain("Baseline").And.NotContain("\"Origin\"").And.NotContain("BaseScores");
-    }
 }

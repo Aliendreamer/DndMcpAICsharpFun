@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Features.CharacterAdvice;
 using DndMcpAICsharpFun.Features.LevelUp;
@@ -47,14 +48,15 @@ public sealed class LevelUpFlowTests
         stops.Should().Equal(6, 8);
     }
 
-    [Theory]
-    [InlineData(5, 6, true)]
-    [InlineData(5, 20, true)]
-    [InlineData(5, 5, false)]
-    [InlineData(5, 4, false)]
-    [InlineData(5, 21, false)]
-    public void TargetMustLieAfterTheCurrentLevelAndNotPast20(int current, int target, bool valid) =>
-        LevelUpFlow.TargetValid(current, target).Should().Be(valid);
+    [Fact]
+    public void TargetMustLieAfterTheCurrentLevelAndNotPast20()
+    {
+        (int Current, int Target, bool Valid)[] rows = [(5, 6, true), (5, 20, true), (5, 5, false), (5, 4, false), (5, 21, false)];
+
+        using var _ = new AssertionScope();
+        foreach (var (current, target, valid) in rows)
+            LevelUpFlow.TargetValid(current, target).Should().Be(valid, $"from {current} to {target}");
+    }
 
     [Fact]
     public void WarningsForLevel_KeepsOnlyThatLevel()
@@ -65,12 +67,20 @@ public sealed class LevelUpFlowTests
     }
 
 
-    [Theory]
-    [InlineData(3, 3, 4)]   // target reached: move on to the next level
-    [InlineData(4, 3, 5)]   // target behind the hero: move on
-    [InlineData(4, 6, 6)]   // a higher target the player set is kept
-    [InlineData(19, 19, 20)]
-    [InlineData(20, 20, 20)] // capped at the maximum level
-    public void NextTarget_MovesAReachedTargetToTheNextLevel(int level, int target, int expected) =>
-        LevelUpFlow.NextTarget(level, target).Should().Be(expected);
+    [Fact]
+    public void NextTarget_MovesAReachedTargetToTheNextLevel()
+    {
+        (int Level, int Target, int Expected)[] rows =
+        [
+            (3, 3, 4),   // target reached: move on to the next level
+            (4, 3, 5),   // target behind the hero: move on
+            (4, 6, 6),   // a higher target the player set is kept
+            (19, 19, 20),
+            (20, 20, 20), // capped at the maximum level
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var (level, target, expected) in rows)
+            LevelUpFlow.NextTarget(level, target).Should().Be(expected, $"level {level}, target {target}");
+    }
 }

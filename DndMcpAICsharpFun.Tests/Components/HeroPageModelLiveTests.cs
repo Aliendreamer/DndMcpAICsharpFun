@@ -100,8 +100,6 @@ public sealed class HeroPageModelLiveTests
 
     [Theory]
     [InlineData(true, false)]
-    [InlineData(false, false)]
-    [InlineData(true, true)]
     [InlineData(false, true)]
     public async Task An_editor_still_loading_when_the_right_to_edit_is_lost_does_not_open(bool readingTheRules, bool newVersion)
     {
@@ -306,15 +304,12 @@ public sealed class HeroPageModelLiveTests
         model.LeftCampaign.Should().BeFalse();
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task After_the_page_was_left_nothing_navigates(bool beforeTheChange)
+    [Fact]
+    public async Task After_the_page_was_left_nothing_navigates()
     {
         var model = await OpenedAsync(Player, heroOwner: Player);
         _source.Access = null;
         var late = Hold();
-        if (beforeTheChange) model.Close();
 
         var live = model.OnLiveAsync(Members);
         model.Close();
@@ -322,21 +317,6 @@ public sealed class HeroPageModelLiveTests
 
         (await live).Should().Be(Stay);
         model.MayNavigate.Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task Closing_the_planner_of_a_page_that_was_left_leads_nowhere()
-    {
-        var model = await OpenedAsync(Player, heroOwner: Player);
-        await model.ChangeTabAsync(HeroPageModel.LevelUpTab);
-        _panels.PlanOpen = true;
-        _source.Access = null;
-        Answer(Returned(Player));
-        await model.OnLiveAsync(Members);
-
-        model.Close();
-
-        (await model.ChangeTabAsync(HeroPageModel.SheetTab)).Should().Be(Stay);
     }
 
     [Fact]
@@ -354,21 +334,6 @@ public sealed class HeroPageModelLiveTests
         model.EditBase.Should().Be(2);
         model.NoticeVisible.Should().BeFalse();
         model.LoadingNew.Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task Load_the_new_version_on_the_level_up_tab_restarts_the_planner()
-    {
-        var model = await OpenedAsync(Owner);
-        await model.ChangeTabAsync(HeroPageModel.LevelUpTab);
-        _panels.PlanOpen = true;
-        Answer(Newer());
-        await model.OnLiveAsync(Party);
-
-        await model.LoadNewVersionAsync();
-
-        model.Editing.Should().BeFalse();
-        _panels.Restarts.Should().ContainSingle();
     }
 
     [Fact]

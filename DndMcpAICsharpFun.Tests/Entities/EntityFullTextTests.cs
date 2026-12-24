@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Entities.CanonicalText;
@@ -17,33 +18,39 @@ public sealed class EntityFullTextTests
             FirstAppearedIn: new FirstAppearance("TEST", "Edition2014", null), RevisedIn: [], SettingTags: [],
             CanonicalText: "", Fields: JsonDocument.Parse(json).RootElement));
 
-    [Theory]
-    [InlineData(EntityType.Race)]
-    [InlineData(EntityType.Subrace)]
-    [InlineData(EntityType.Background)]
-    [InlineData(EntityType.Feat)]
-    [InlineData(EntityType.Condition)]
-    [InlineData(EntityType.Lore)]
-    [InlineData(EntityType.Rule)]
-    [InlineData(EntityType.MagicItem)]
-    [InlineData(EntityType.Subclass)]
-    [InlineData(EntityType.Class)]
-    [InlineData(EntityType.God)]
-    [InlineData(EntityType.Plane)]
-    [InlineData(EntityType.Location)]
-    [InlineData(EntityType.Faction)]
-    [InlineData(EntityType.Trap)]
-    public void Every_paragraph_and_named_block_is_in_the_text(EntityType type)
+    [Fact]
+    public void Every_paragraph_and_named_block_is_in_the_text()
     {
+        using var _ = new AssertionScope();
+        foreach (var type in new[]
+        {
+            EntityType.Race,
+            EntityType.Subrace,
+            EntityType.Background,
+            EntityType.Feat,
+            EntityType.Condition,
+            EntityType.Lore,
+            EntityType.Rule,
+            EntityType.MagicItem,
+            EntityType.Subclass,
+            EntityType.Class,
+            EntityType.God,
+            EntityType.Plane,
+            EntityType.Location,
+            EntityType.Faction,
+            EntityType.Trap,
+        })
+        {
         var text = Render(type, """
             { "className": "Fighter", "entries": [ "First paragraph.", "Second paragraph with {@condition prone}.",
                 { "type": "entries", "name": "Darkvision", "entries": [ "You see in the dark.",
                   { "type": "list", "items": [ "Item one.", { "name": "Two", "entries": ["Item two."] } ] } ] },
                 { "type": "table", "caption": "Madness", "colLabels": ["d8", "Effect"], "rows": [ ["1", "Screams"], ["2", "Laughs"] ] } ] }
             """);
-        text.Should().Contain("First paragraph.").And.Contain("Second paragraph with prone.")
+        text.Should().Contain("First paragraph.", "{0}", type).And.Contain("Second paragraph with prone.")
             .And.Contain("Darkvision. You see in the dark.").And.Contain("Item one.").And.Contain("Two. Item two.")
             .And.Contain("Madness").And.Contain("d8 | Effect").And.Contain("1 | Screams").And.Contain("2 | Laughs");
+        }
     }
 
     [Fact]

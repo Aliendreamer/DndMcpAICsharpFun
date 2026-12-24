@@ -24,12 +24,6 @@ public sealed class QdrantQuantizationTests
     }
 
     [Fact]
-    public void ConfigFor_disabled_is_null_preserving_current_behaviour()
-    {
-        QdrantQuantization.ConfigFor(new QdrantQuantizationOptions { Enabled = false }).Should().BeNull();
-    }
-
-    [Fact]
     public void DiffFor_enabled_builds_scalar_int8_update_diff()
     {
         var diff = QdrantQuantization.DiffFor(new QdrantQuantizationOptions { Enabled = true, AlwaysRam = false, Quantile = 0.95f });

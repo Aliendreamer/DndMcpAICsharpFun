@@ -128,21 +128,4 @@ public sealed class HealthEndpointsTests
         (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().Be("Healthy");
     }
 
-    [Fact]
-    public void AddDndHealthChecks_RegistersReadyChecks()
-    {
-        using var provider = new ServiceCollection().AddDndHealthChecks().Services.BuildServiceProvider();
-        var regs = provider.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations
-            .ToDictionary(r => r.Name);
-
-        regs.Keys.Should().BeEquivalentTo(["postgres", "qdrant", "ollama"]);
-        foreach (var reg in regs.Values)
-        {
-            reg.Tags.Should().Contain(HealthEndpoints.ReadyTag);
-            reg.Timeout.Should().Be(HealthEndpoints.CheckTimeout);
-        }
-        regs["postgres"].FailureStatus.Should().Be(HealthStatus.Unhealthy);
-        regs["qdrant"].FailureStatus.Should().Be(HealthStatus.Unhealthy);
-        regs["ollama"].FailureStatus.Should().Be(HealthStatus.Degraded);
-    }
 }

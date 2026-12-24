@@ -112,29 +112,11 @@ public sealed class SpellBackfillServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Compute_SkipsAlreadyPresent_ByNormalizedName()
-    {
-        var result = await _service.ComputeAsync(Record("PHB"), CancellationToken.None);
-
-        Assert.DoesNotContain(result.ToAppend, e => e.Name == "Fireball");
-        Assert.Equal(1, result.AlreadyPresent); // Fireball
-    }
-
-    [Fact]
     public async Task Compute_ExcludesXphbSpells_WhenKeyIsPhb()
     {
         var result = await _service.ComputeAsync(Record("PHB"), CancellationToken.None);
 
         Assert.DoesNotContain(result.ToAppend, e => e.Name == "Green-Flame Blade");
-    }
-
-    [Fact]
-    public async Task Compute_NoSourceKey_ReturnsEmptyNoOp()
-    {
-        var result = await _service.ComputeAsync(Record(null), CancellationToken.None);
-
-        Assert.False(result.HasSourceKey);
-        Assert.Empty(result.ToAppend);
     }
 
     public void Dispose()

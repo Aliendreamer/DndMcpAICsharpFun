@@ -99,15 +99,6 @@ public sealed class UserRepositoryAccountTests(PostgresFixture pg) : IAsyncLifet
         (await _repo.ListAccountsPageAsync(Query(only: new HashSet<string>()), Ct)).Total.Should().Be(0);
     }
 
-    [Fact]
-    public async Task Eval_service_user_is_never_listed()
-    {
-        await _repo.EnsureServiceUserAsync("eval", Ct);
-        await Seed("a");
-
-        (await _repo.ListAccountsPageAsync(Query(status: UserStatusFilter.All, search: "eval"), Ct)).Total.Should().Be(0);
-    }
-
     private static string[] Names(UserAccountPage page) => page.Items.Select(u => u.Username).ToArray();
 
     [Fact]

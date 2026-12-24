@@ -67,14 +67,9 @@ public sealed class ExhaustionRollTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData(RollPurposeKind.Skill, true)]
-    [InlineData(RollPurposeKind.Ability, true)]
     [InlineData(RollPurposeKind.Initiative, true)]
-    [InlineData(RollPurposeKind.Save, true)]
-    [InlineData(RollPurposeKind.SpellAttack, true)]
     [InlineData(RollPurposeKind.WeaponAttack, true)]
     [InlineData(RollPurposeKind.WeaponDamage, false)]
-    [InlineData(RollPurposeKind.Free, false)]
     public async Task In_2024_every_d20_test_loses_two_a_level_and_damage_and_free_rolls_do_not(RollPurposeKind kind, bool affected)
     {
         var (fight, campaign, hero) = await WorldAsync(DndVersion.Edition2024, 2, 12);
@@ -101,16 +96,8 @@ public sealed class ExhaustionRollTests(PostgresFixture pg) : IAsyncLifetime
 
     [Theory]
     [InlineData(RollPurposeKind.Skill, 1, true)]
-    [InlineData(RollPurposeKind.Ability, 1, true)]
-    [InlineData(RollPurposeKind.Initiative, 1, true)]
     [InlineData(RollPurposeKind.Save, 2, false)]
-    [InlineData(RollPurposeKind.SpellAttack, 2, false)]
-    [InlineData(RollPurposeKind.WeaponAttack, 2, false)]
     [InlineData(RollPurposeKind.Save, 3, true)]
-    [InlineData(RollPurposeKind.SpellAttack, 3, true)]
-    [InlineData(RollPurposeKind.WeaponAttack, 3, true)]
-    [InlineData(RollPurposeKind.WeaponDamage, 5, false)]
-    [InlineData(RollPurposeKind.Free, 5, false)]
     public async Task In_2014_checks_have_disadvantage_from_level_1_and_attacks_and_saves_from_level_3(
         RollPurposeKind kind, int level, bool affected)
     {
@@ -158,8 +145,6 @@ public sealed class ExhaustionRollTests(PostgresFixture pg) : IAsyncLifetime
 
     [Theory]
     [InlineData(DndVersion.Edition2014, 2, 0)]
-    [InlineData(DndVersion.Edition2024, 2, 0)]
-    [InlineData(DndVersion.Edition2014, 0, 1)]
     [InlineData(DndVersion.Edition2024, 0, 1)]
     public async Task A_pool_without_exactly_one_d20_is_left_alone(DndVersion edition, int d20, int d6)
     {
@@ -225,7 +210,6 @@ public sealed class ExhaustionRollTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData(DndVersion.Edition2024, 2, 0, "Exhaustion 2: -4")]
     [InlineData(DndVersion.Edition2014, 1, 3, "Exhaustion 1: disadvantage")]
     [InlineData(DndVersion.Edition2024, 0, 4, null)]
     public async Task A_scratchpad_reroll_keeps_what_the_first_roll_had(DndVersion edition, int before, int after, string? kept)

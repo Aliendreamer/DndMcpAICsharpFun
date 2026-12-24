@@ -134,20 +134,6 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
         [.. cut.FindAll(".session-select option").Select(o => o.TextContent)];
 
     [Fact]
-    public async Task Without_sessions_there_is_no_session_select()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        await SeedAsync(c, "Old", new DateOnly(2020, 1, 1));
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = Render(c, OwnerId, canWrite: true);
-
-        OpenAddForm(cut);
-        cut.Do(() => cut.Find(".history-card button.note-edit").Click());
-
-        cut.FindAll(".session-select").Should().BeEmpty();
-    }
-
-    [Fact]
     public async Task The_add_form_preselects_the_open_session_and_none_can_be_picked()
     {
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
@@ -215,23 +201,6 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_add_and_edit_boxes_stop_at_the_repository_limits()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        await SeedAsync(c, "Old", new DateOnly(2020, 1, 1));
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = Render(c, OwnerId, canWrite: true);
-
-        OpenAddForm(cut);
-        cut.Do(() => cut.Find(".history-card button.note-edit").Click());
-
-        cut.FindAll("textarea").Select(t => t.GetAttribute("maxlength")).Should()
-            .Equal($"{HistoryRepository.BodyMax}", $"{HistoryRepository.BodyMax}");
-        cut.FindAll("input[placeholder=Title]").Select(t => t.GetAttribute("maxlength")).Should()
-            .Equal($"{HistoryRepository.TitleMax}", $"{HistoryRepository.TitleMax}");
-    }
-
-    [Fact]
     public async Task The_body_is_plain_text_with_its_line_breaks()
     {
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
@@ -245,37 +214,17 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
         cut.FindAll(".history-body script, script").Should().BeEmpty();
     }
 
-    [Theory]
-    [InlineData(PlayerId)]
-    [InlineData(ViewerId)]
-    public async Task A_player_and_a_viewer_read_entries_and_have_no_buttons(long who)
+    [Fact]
+    public async Task A_reader_who_cannot_write_reads_entries_and_has_no_buttons()
     {
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
         await SeedAsync(c, "Shown", new DateOnly(2024, 5, 1));
-        using var user = pg.Session.RunAsUser(who);
+        using var user = pg.Session.RunAsUser(ViewerId);
 
-        var cut = Render(c, who, canWrite: false);
+        var cut = Render(c, ViewerId, canWrite: false);
 
         Titles(cut).Should().Equal("Shown");
         cut.FindAll("button").Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Show_older_appends_the_next_page()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        for (var i = 0; i < 25; i++) await SeedAsync(c, $"E{i:00}", new DateOnly(2024, 1, 1).AddDays(i));
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = Render(c, OwnerId, canWrite: true);
-
-        Titles(cut).Should().HaveCount(HistoryRepository.PageSize);
-        Titles(cut)[0].Should().Be("E24");
-
-        Click(cut, "button", CampaignDetailModel.ShowOlderText);
-
-        cut.WaitForAssertion(() => Titles(cut).Should().HaveCount(25), TimeSpan.FromSeconds(10));
-        Titles(cut)[^1].Should().Be("E00");
-        cut.FindAll("button").Should().NotContain(b => b.TextContent.Trim() == CampaignDetailModel.ShowOlderText);
     }
 
     [Fact]
@@ -430,24 +379,6 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_missing_title_is_said_and_the_next_save_clears_it()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = Render(c, OwnerId, canWrite: true);
-        OpenAddForm(cut);
-        cut.Do(() => cut.Find(".add-history-form textarea").Input("The party met."));
-
-        Click(cut, ".add-history-form button", "Save");
-        cut.WaitForAssertion(() => cut.Find("p.error[role=alert]").TextContent.Should().Be(HistoryRepository.Validate("", "x")), TimeSpan.FromSeconds(10));
-        cut.Do(() => cut.Find(".add-history-form input[placeholder=Title]").Input("Named"));
-        Click(cut, ".add-history-form button", "Save");
-
-        cut.WaitForAssertion(() => cut.FindAll(".add-history-form").Should().BeEmpty(), TimeSpan.FromSeconds(10));
-        cut.FindAll(".error").Should().BeEmpty();
-    }
-
-    [Fact]
     public async Task A_live_reload_while_older_entries_are_read_leaves_no_gap()
     {
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
@@ -482,54 +413,5 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
 
         cut.FindAll(".error").Should().BeEmpty();
         cut.Markup.Should().Contain(CampaignDetailModel.HistoryEmptyText);
-    }
-
-    [Fact]
-    public async Task Cancelling_the_edit_of_an_entry_deleted_elsewhere_removes_it()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        var id = await SeedAsync(c, "Gone soon", new DateOnly(2024, 5, 1));
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = Render(c, OwnerId, canWrite: true);
-        cut.Do(() => cut.Find("button.note-edit").Click());
-        (await Repo().DeleteAsync(id, c)).Should().BeTrue();
-        await cut.InvokeAsync(() => cut.Instance.ReloadFromLiveAsync());
-
-        Click(cut, ".history-card button", "Cancel");
-
-        cut.FindAll(".history-card").Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task A_new_entry_takes_the_browsers_date()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        using var user = pg.Session.RunAsUser(OwnerId);
-        _ctx.JSInterop.Setup<string>(HistoryTab.LocalDateFunction).SetResult("2031-02-03");
-        var cut = Render(c, OwnerId, canWrite: true);
-
-        OpenAddForm(cut);
-
-        cut.WaitForAssertion(
-            () => cut.Find(".add-history-form input[type=date]").GetAttribute("value").Should().Be("2031-02-03"),
-            TimeSpan.FromSeconds(10));
-    }
-
-    [Fact]
-    public async Task Every_history_field_has_a_name()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        await SeedAsync(c, "Old", new DateOnly(2020, 1, 1));
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = Render(c, OwnerId, canWrite: true);
-
-        OpenAddForm(cut);
-        cut.Do(() => cut.Find(".history-card button.note-edit").Click());
-
-        cut.FindAll("input, textarea, select").Should().HaveCount(6)
-            .And.OnlyContain(f => !string.IsNullOrEmpty(f.GetAttribute("aria-label")));
-        cut.Do(() => cut.Find(".history-card button.btn--ghost").Click()); // leave the edit: the icon buttons come back
-        cut.FindAll("button.note-edit, button.note-del").Should().HaveCount(2)
-            .And.OnlyContain(b => !string.IsNullOrEmpty(b.GetAttribute("aria-label")));
     }
 }

@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.CompanionUI.Pages.Admin;
 using DndMcpAICsharpFun.Domain;
@@ -84,33 +85,20 @@ public sealed class UsersTabModelTests
     }
 
     [Fact]
-    public void StatusText_ShowsPurgeDateForDeleted()
+    public void ToastKindFor_MapsOutcomes()
     {
-        var purge = new DateTimeOffset(2027, 6, 14, 23, 30, 0, TimeSpan.Zero);
-
-        UsersTabModel.StatusText(User(Other, UserStatus.Deleted, purge: purge)).Should().Be("Deleted (purge 2027-06-14)");
-        UsersTabModel.StatusText(User(Other, UserStatus.Active)).Should().Be("Active");
-        UsersTabModel.StatusText(User(Other, UserStatus.Disabled)).Should().Be("Disabled");
-    }
-
-    [Fact]
-    public void LastSignInText_IsDateOrDash()
-    {
-        UsersTabModel.LastSignInText(null).Should().Be("never");
-        UsersTabModel.LastSignInText(new DateTimeOffset(2026, 12, 1, 8, 0, 0, TimeSpan.Zero)).Should().Be("2026-12-01");
-    }
-
-    [Theory]
-    [InlineData(UserAdminOutcome.Ok, ToastKind.Success)]
-    [InlineData(UserAdminOutcome.Created, ToastKind.Success)]
-    [InlineData(UserAdminOutcome.CreatedEmailFailed, ToastKind.Warning)]
-    [InlineData(UserAdminOutcome.Conflict, ToastKind.Error)]
-    [InlineData(UserAdminOutcome.Refused, ToastKind.Error)]
-    [InlineData(UserAdminOutcome.Failed, ToastKind.Error)]
-    [InlineData(UserAdminOutcome.BlockedKeycloakNotUpdated, ToastKind.Error)]
-    public void ToastKindFor_MapsOutcomes(UserAdminOutcome outcome, ToastKind expected)
-    {
-        UsersTabModel.ToastKindFor(outcome).Should().Be(expected);
+        using var _ = new AssertionScope();
+        foreach (var (outcome, expected) in new (UserAdminOutcome, ToastKind)[]
+        {
+            (UserAdminOutcome.Ok, ToastKind.Success),
+            (UserAdminOutcome.Created, ToastKind.Success),
+            (UserAdminOutcome.CreatedEmailFailed, ToastKind.Warning),
+            (UserAdminOutcome.Conflict, ToastKind.Error),
+            (UserAdminOutcome.Refused, ToastKind.Error),
+            (UserAdminOutcome.Failed, ToastKind.Error),
+            (UserAdminOutcome.BlockedKeycloakNotUpdated, ToastKind.Error),
+        })
+            UsersTabModel.ToastKindFor(outcome).Should().Be(expected, "{0}", outcome);
     }
 
     [Fact]
@@ -134,30 +122,37 @@ public sealed class UsersTabModelTests
         a.Should().NotBe(b);
     }
 
-    [Theory]
-    [InlineData("/admin/users", "text/html,application/xhtml+xml", "GET", true)]
-    [InlineData("/admin", "text/html", "GET", true)]
-    [InlineData("/admin/review", "text/html", "GET", true)]
-    [InlineData("/admin/library", "text/html", "GET", true)]
-    [InlineData("/admin/maintenance", "text/html", "GET", true)]
-    [InlineData("/admin/library", "application/json", "GET", false)]
-    [InlineData("/admin/books", "text/html", "GET", false)]
-    [InlineData("/admin/users", "application/json", "GET", false)]
-    [InlineData("/admin/users", null, "GET", false)]
-    [InlineData("/admin/users", "text/html", "POST", false)]
-    [InlineData("/admin/books/abc/ingest", "text/html", "GET", false)]
-    [InlineData("/admin/users", "text/html", "HEAD", false)]
-    [InlineData("/admin/users/", "text/html", "GET", true)]
-    [InlineData("/Admin/USERS", "text/html", "GET", true)]
-    [InlineData("/admin/users/x", "text/html", "GET", false)]
-    [InlineData("/admin/users", "*/*", "GET", false)]
-    public void IsAdminUiPage_OnlyBrowserNavigationsToThePages(string path, string? accept, string method, bool expected)
+    [Fact]
+    public void IsAdminUiPage_OnlyBrowserNavigationsToThePages()
     {
-        var ctx = new DefaultHttpContext();
-        ctx.Request.Path = path;
-        ctx.Request.Method = method;
-        if (accept is not null) ctx.Request.Headers.Accept = accept;
+        using var _ = new AssertionScope();
+        foreach (var (path, accept, method, expected) in new (string, string?, string, bool)[]
+        {
+            ("/admin/users", "text/html,application/xhtml+xml", "GET", true),
+            ("/admin", "text/html", "GET", true),
+            ("/admin/review", "text/html", "GET", true),
+            ("/admin/library", "text/html", "GET", true),
+            ("/admin/maintenance", "text/html", "GET", true),
+            ("/admin/library", "application/json", "GET", false),
+            ("/admin/books", "text/html", "GET", false),
+            ("/admin/users", "application/json", "GET", false),
+            ("/admin/users", null, "GET", false),
+            ("/admin/users", "text/html", "POST", false),
+            ("/admin/books/abc/ingest", "text/html", "GET", false),
+            ("/admin/users", "text/html", "HEAD", false),
+            ("/admin/users/", "text/html", "GET", true),
+            ("/Admin/USERS", "text/html", "GET", true),
+            ("/admin/users/x", "text/html", "GET", false),
+            ("/admin/users", "*/*", "GET", false),
+        })
+        {
+            var ctx = new DefaultHttpContext();
+            ctx.Request.Path = path;
+            ctx.Request.Method = method;
+            if (accept is not null) ctx.Request.Headers.Accept = accept;
 
-        DndMcpAICsharpFun.Extensions.WebApplicationExtensions.IsAdminUiPage(ctx.Request).Should().Be(expected);
+            DndMcpAICsharpFun.Extensions.WebApplicationExtensions.IsAdminUiPage(ctx.Request)
+                .Should().Be(expected, "{0} {1} {2}", method, path, accept);
+        }
     }
 }

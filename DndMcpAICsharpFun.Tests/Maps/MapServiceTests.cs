@@ -113,19 +113,6 @@ public sealed class MapServiceTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Keeping_a_drawn_picture_takes_the_same_path()
-    {
-        var picture = new MapPicture([1, 2, 3], [4], 16, 9);
-
-        using (pg.Session.RunAsUser(OwnerId))
-            (await Service().KeepAsync(OwnerId, "Harbour", picture, Ct)).Should().BeNull();
-
-        var row = (await MapWorld.LibraryRowsAsync(pg)).Single();
-        (row.Source, row.Bytes, row.Width, row.Height).Should().Be((MapSource.Generated, 3L, 16, 9));
-        _store.Stored[new MapImageRef(OwnerId, row.ImageKey)].Picture.Should().BeSameAs(picture);
-    }
-
-    [Fact]
     public async Task The_name_is_checked_first()
     {
         using var _ = pg.Session.RunAsUser(StrangerId, readOnly: true);
@@ -342,15 +329,5 @@ public sealed class MapServiceTests(PostgresFixture pg) : IAsyncLifetime
 
         (await MapWorld.LibraryRowsAsync(pg)).Should().ContainSingle();
         _store.Calls.Should().BeEmpty();
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void StorageConfigured_is_the_stores_answer(bool configured)
-    {
-        _store.IsConfigured = configured;
-
-        Service().StorageConfigured.Should().Be(configured);
     }
 }

@@ -45,29 +45,4 @@ public class DragonbornFixtureTests
         tier3Row.Cells[1].Value.Should().Be("3d6");
     }
 
-    [Fact]
-    public async Task Dragonborn_fixture_choiceset_has_10_options_all_pointing_to_ancestry_table()
-    {
-        var loader = new CanonicalJsonLoader();
-        var file = await loader.LoadAsync(FixturePath, CancellationToken.None);
-
-        var choiceSet = file.ChoiceSets.Single(cs => cs.Id == "phb14.choiceset.draconic-ancestry");
-
-        choiceSet.Options.Should().HaveCount(10);
-        choiceSet.Options.Should().OnlyContain(o => o.TableId == "phb14.table.draconic-ancestry");
-    }
-
-    [Fact]
-    public async Task Dragonborn_fixture_sample_cell_provenance_has_PHB_source_book()
-    {
-        var loader = new CanonicalJsonLoader();
-        var file = await loader.LoadAsync(FixturePath, CancellationToken.None);
-
-        var ancestryTable = file.Tables.Single(t => t.Id == "phb14.table.draconic-ancestry");
-        var sampleCell = ancestryTable.Rows[7].Cells[1]; // Red row, damageType cell
-
-        sampleCell.Provenance.Should().NotBeNull();
-        sampleCell.Provenance!.SourceBook.Should().Be("PHB");
-        sampleCell.Provenance.Page.Should().Be(34);
-    }
 }

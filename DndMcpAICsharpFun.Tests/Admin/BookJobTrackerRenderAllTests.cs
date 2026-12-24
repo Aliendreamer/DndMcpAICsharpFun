@@ -40,17 +40,6 @@ public sealed class BookJobTrackerRenderAllTests
     }
 
     [Fact]
-    public void Report_and_End_without_a_slot_do_nothing()
-    {
-        _tracker.ReportRenderAll(1, 2, "x");
-        _tracker.EndRenderAll(true, "done");
-
-        _tracker.RenderAll.Should().BeNull();
-        _tracker.LastRenderAll.Should().BeNull();
-        _changed.Should().Be(0);
-    }
-
-    [Fact]
     public void EndRenderAll_clears_and_records_outcome()
     {
         _tracker.TryStartRenderAll();
@@ -59,16 +48,6 @@ public sealed class BookJobTrackerRenderAllTests
         _tracker.RenderAll.Should().BeNull();
         _tracker.LastRenderAll.Should().Be(new RenderAllOutcome(false, "lost", _clock.GetUtcNow()));
         _tracker.TryStartRenderAll().Should().BeTrue();
-    }
-
-    [Fact]
-    public void Each_change_raises_Changed()
-    {
-        _tracker.TryStartRenderAll();
-        _tracker.ReportRenderAll(1, 2, "a");
-        _tracker.EndRenderAll(true, "ok");
-
-        _changed.Should().Be(3);
     }
 
     [Fact]

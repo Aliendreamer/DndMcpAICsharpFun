@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.State;
@@ -269,14 +270,21 @@ public sealed class HeroStateRulesTests
         new HeroStep.RaiseExhaustion().ChangesHp.Should().BeFalse();
     }
 
-    [Theory]
-    [InlineData(0, 0, 20, false, 20)]
-    [InlineData(12, 12, 20, true, 20)]
-    [InlineData(12, 12, 20, false, 12)]
-    [InlineData(9, 12, 20, true, 9)]
-    [InlineData(20, 20, 12, false, 12)]
-    public void Hit_points_after_a_new_maximum(int current, int oldMax, int newMax, bool practice, int after)
+    [Fact]
+    public void Hit_points_after_a_new_maximum()
     {
-        HeroStateRules.HpAfterNewMaximum(current, oldMax, newMax, practice).Should().Be(after);
+        (int Current, int OldMax, int NewMax, bool Practice, int After)[] rows =
+        [
+            (0, 0, 20, false, 20),
+            (12, 12, 20, true, 20),
+            (12, 12, 20, false, 12),
+            (9, 12, 20, true, 9),
+            (20, 20, 12, false, 12),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var (current, oldMax, newMax, practice, after) in rows)
+            HeroStateRules.HpAfterNewMaximum(current, oldMax, newMax, practice).Should()
+                .Be(after, $"that is {current} of {oldMax} with a new maximum of {newMax}, practice {practice}");
     }
 }

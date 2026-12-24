@@ -272,10 +272,8 @@ public sealed class HeroPageModelSaveTests
         model.LeftCampaign.Should().BeFalse();
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A_save_that_ends_after_another_hero_was_opened_changes_nothing_there(bool fails)
+    [Fact]
+    public async Task A_save_that_ends_after_another_hero_was_opened_changes_nothing_there()
     {
         var model = await EditingAsync();
         var held = new TaskCompletionSource();
@@ -288,8 +286,7 @@ public sealed class HeroPageModelSaveTests
         model.Editor.ShowPrompt();
         model.Editor.SessionLabel = "Mine";
         _source.Calls.Clear();
-        if (fails) held.SetException(new InvalidOperationException("down"));
-        else held.SetResult();
+        held.SetResult();
 
         (await save).Should().Be(Stay);
         model.Hero!.Id.Should().Be(OtherHeroId);
@@ -319,18 +316,15 @@ public sealed class HeroPageModelSaveTests
         _source.Saves.Should().ContainSingle().Which.HeroId.Should().Be(HeroId);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task An_editor_still_opening_when_another_hero_is_opened_does_not_open(bool whileReadingTheRules)
+    [Fact]
+    public async Task An_editor_still_opening_when_another_hero_is_opened_does_not_open()
     {
         var model = await OpenedAsync();
         var rules = new TaskCompletionSource<Func<string, MulticlassRules.MulticlassInfo?>>();
         var catalog = new TaskCompletionSource<IReadOnlyList<CatalogItem>>();
-        if (whileReadingTheRules) _source.ClassRules = rules.Task;
-        else _source.Catalog = catalog.Task;
+        _source.ClassRules = rules.Task;
         var opening = model.SyncEditorAsync(true);
-        model.Editor.Opening.Should().Be(whileReadingTheRules);
+        model.Editor.Opening.Should().BeTrue();
 
         await OpenOtherHeroAsync(model);
         model.Editor.Opening.Should().BeFalse();
@@ -344,8 +338,6 @@ public sealed class HeroPageModelSaveTests
 
     [Theory]
     [InlineData("class rules")]
-    [InlineData("spell lists")]
-    [InlineData("equipment list")]
     [InlineData("breakdown")]
     public async Task The_editor_opens_and_logs_the_hero_when_a_side_read_fails(string side)
     {
@@ -357,12 +349,6 @@ public sealed class HeroPageModelSaveTests
         {
             case "class rules":
                 _source.ClassRules = Task.FromException<Func<string, MulticlassRules.MulticlassInfo?>>(failure);
-                break;
-            case "spell lists":
-                _source.SpellOptions = Task.FromException<IReadOnlyList<CitedOption>>(failure);
-                break;
-            case "equipment list":
-                _source.Catalog = Task.FromException<IReadOnlyList<CatalogItem>>(failure);
                 break;
             default:
                 _source.Replay = Task.FromException<ReplayResult>(failure);

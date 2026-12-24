@@ -1,6 +1,7 @@
 using System.Net;
 
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Infrastructure.Ollama;
 
@@ -29,34 +30,40 @@ public sealed class GpuTurnHandlerTests
     private static Task<HttpResponseMessage> Send(HttpMessageInvoker invoker, string url) =>
         invoker.SendAsync(new HttpRequestMessage(HttpMethod.Post, url), Ct);
 
-    [Theory]
-    [InlineData("http://ollama:11434/api/chat", true)]
-    [InlineData("http://ollama:11434/api/generate", true)]
-    [InlineData("http://ollama:11434/api/embed", true)]
-    [InlineData("http://ollama:11434/api/embeddings", true)]
-    [InlineData("http://ollama:11434/v1/chat/completions", true)]
-    [InlineData("http://host/ollama/api/chat", true)]
-    [InlineData("http://host/ollama/v1/embeddings", true)]
-    [InlineData("http://ollama:11434/api/tags", false)]
-    [InlineData("http://ollama:11434/api/ps", false)]
-    [InlineData("http://ollama:11434/api/version", false)]
-    [InlineData("http://ollama:11434/api/chatter", false)]
-    [InlineData("http://ollama:11434/xapi/chat", false)]
-    [InlineData("http://ollama:11434/api/tags?next=/api/chat", false)]
-    public async Task Only_paths_that_load_a_model_wait(string url, bool waits)
+    [Fact]
+    public async Task Only_paths_that_load_a_model_wait()
     {
-        var turn = new GpuTurn();
-        var drawing = await turn.CloseAsync(Ct);
-        var fake = new Fake();
-        using var invoker = Invoker(turn, fake);
+        using var _ = new AssertionScope();
+        foreach (var (url, waits) in new[]
+        {
+            ("http://ollama:11434/api/chat", true),
+            ("http://ollama:11434/api/generate", true),
+            ("http://ollama:11434/api/embed", true),
+            ("http://ollama:11434/api/embeddings", true),
+            ("http://ollama:11434/v1/chat/completions", true),
+            ("http://host/ollama/api/chat", true),
+            ("http://host/ollama/v1/embeddings", true),
+            ("http://ollama:11434/api/tags", false),
+            ("http://ollama:11434/api/ps", false),
+            ("http://ollama:11434/api/version", false),
+            ("http://ollama:11434/api/chatter", false),
+            ("http://ollama:11434/xapi/chat", false),
+            ("http://ollama:11434/api/tags?next=/api/chat", false),
+        })
+        {
+            var turn = new GpuTurn();
+            var drawing = await turn.CloseAsync(Ct);
+            var fake = new Fake();
+            using var invoker = Invoker(turn, fake);
 
-        var sending = Send(invoker, url);
+            var sending = Send(invoker, url);
 
-        sending.IsCompleted.Should().Be(!waits);
-        fake.Calls.Should().Be(waits ? 0 : 1);
-        drawing.Dispose();
-        (await sending.WaitAsync(Soon, Ct)).Dispose();
-        fake.Calls.Should().Be(1);
+            sending.IsCompleted.Should().Be(!waits, $"url {url}");
+            fake.Calls.Should().Be(waits ? 0 : 1, $"url {url}");
+            drawing.Dispose();
+            (await sending.WaitAsync(Soon, Ct)).Dispose();
+            fake.Calls.Should().Be(1, $"url {url}");
+        }
     }
 
     [Fact]

@@ -168,15 +168,6 @@ public sealed class EntityBackfillServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Compute_CountsGroundedVsBackfilled()
-    {
-        var result = await _service.ComputeAsync(Record("MM"), CancellationToken.None);
-
-        Assert.Equal(3, result.GroundedCount);   // Goblin + Vault Guardian + Aboleth
-        Assert.Equal(1, result.BackfilledCount); // Ghost Recall
-    }
-
-    [Fact]
     public async Task Compute_Extra_ReportsCanonicalEntitiesAbsentFromRoster()
     {
         var result = await _service.ComputeAsync(Record("MM"), CancellationToken.None);

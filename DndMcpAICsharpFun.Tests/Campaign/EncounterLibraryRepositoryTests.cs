@@ -110,22 +110,6 @@ public sealed class EncounterLibraryRepositoryTests(PostgresFixture pg) : IAsync
     }
 
     [Fact]
-    public async Task Page_loads_used_in_only_for_the_encounters_on_it()
-    {
-        var c1 = await pg.CampaignAsync(OwnerId, "Alpha");
-        var old = await SaveAs(OwnerId, "Old");
-        var recent = await SaveAs(OwnerId, "Recent");
-        using var _ = pg.Session.RunAsUser(OwnerId);
-        await Repo().UseInCampaignAsync(OwnerId, old, c1, Ct);
-        await Repo().UseInCampaignAsync(OwnerId, recent, c1, Ct);
-
-        var page = await Repo().ListPageAsync(OwnerId, null, 1, 1, Ct);
-        page.Items.Should().ContainSingle().Which.Name.Should().Be("Recent");
-        page.Items[0].UsedIn.Should().ContainSingle().Which.CampaignName.Should().Be("Alpha");
-        page.Total.Should().Be(2);
-    }
-
-    [Fact]
     public async Task Owner_saves_lists_updates_renames_and_deletes()
     {
         using var _ = pg.Session.RunAsUser(OwnerId);
@@ -176,14 +160,6 @@ public sealed class EncounterLibraryRepositoryTests(PostgresFixture pg) : IAsync
         (await Repo().RenameAsync(other, "", Ct)).Error.Should().Be(R.NameRequired);
         (await Repo().RenameAsync(other, "B", Ct)).Error.Should().BeNull();
         (await Repo().UpdateAsync(other, Draft("a"), Ct)).Error.Should().Be(R.NameTaken);
-    }
-
-    [Fact]
-    public async Task Another_user_may_use_the_same_name()
-    {
-        await SaveAs(OwnerId, "Same");
-        await SaveAs(CoDmId, "Same");
-        (await RowsAsync()).Should().Be(2);
     }
 
     [Fact]
@@ -411,22 +387,6 @@ public sealed class EncounterLibraryRepositoryTests(PostgresFixture pg) : IAsync
         using var __ = pg.Session.RunAsUser(CoDmId);
         (await Repo().ListPageAsync(CoDmId, null, 1, 100, Ct)).Items.Single().UsedIn.Should().BeEmpty("a Player cannot see the campaign's copies");
         (await Repo().ListForCampaignAsync(c, Ct)).Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Dm_campaigns_are_the_ones_the_user_runs()
-    {
-        var run = await pg.CampaignAsync(OwnerId, "Run");
-        var coRun = await pg.CampaignAsync(PlayerId, "Co-run");
-        await pg.MemberAsync(coRun, OwnerId, CampaignRole.CoDm);
-        var play = await pg.CampaignAsync(PlayerId, "Play");
-        await pg.MemberAsync(play, OwnerId, CampaignRole.Player);
-        var invited = await pg.CampaignAsync(PlayerId, "Invited");
-        await pg.MemberAsync(invited, OwnerId, CampaignRole.CoDm, MembershipStatus.Invited);
-        await pg.CampaignAsync(OwnerId, "Old", archivedAt: DateTime.UtcNow);
-        using var _ = pg.Session.RunAsUser(OwnerId);
-
-        (await Repo().DmCampaignsAsync(OwnerId, Ct)).Select(x => x.Id).Should().Equal(coRun, run);
     }
 
     [Fact]

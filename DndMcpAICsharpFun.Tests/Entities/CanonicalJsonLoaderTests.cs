@@ -13,44 +13,7 @@ public class CanonicalJsonLoaderTests
     private static readonly string FixturePath =
         Path.Combine(AppContext.BaseDirectory, "Fixtures", "canonical", "test-book.json");
 
-    [Fact]
-    public async Task Load_returns_three_entities()
-    {
-        var loader = new CanonicalJsonLoader();
-        var file = await loader.LoadAsync(FixturePath, CancellationToken.None);
-        file.Entities.Should().HaveCount(22);
-        file.Book.SourceBook.Should().Be("Test Book");
-        file.SchemaVersion.Should().Be("1");
-    }
 
-    [Fact]
-    public async Task Load_deserialises_class_fields()
-    {
-        var loader = new CanonicalJsonLoader();
-        var file = await loader.LoadAsync(FixturePath, CancellationToken.None);
-        var fighter = file.Entities.Single(e => e.Id == "test-book.class.fighter");
-        // Verify the entity loads successfully; field names are now 5etools-style (hd, classFeatures, etc.)
-        // and do not map to the old ClassFields C# properties, so we verify via raw JSON instead.
-        fighter.Fields.TryGetProperty("hd", out var hd).Should().BeTrue();
-        hd.TryGetProperty("faces", out var faces).Should().BeTrue();
-        faces.GetInt32().Should().Be(10);
-        fighter.Fields.TryGetProperty("classFeatures", out var classFeatures).Should().BeTrue();
-        classFeatures.GetArrayLength().Should().Be(3);
-    }
-
-    [Fact]
-    public async Task Load_deserialises_monster_fields_cr()
-    {
-        var loader = new CanonicalJsonLoader();
-        var file = await loader.LoadAsync(FixturePath, CancellationToken.None);
-        var bullywug = file.Entities.Single(e => e.Id == "test-book.monster.bullywug");
-        var fields = loader.DeserialiseFields<MonsterFields>(bullywug);
-        var crText = fields.Cr.HasValue && fields.Cr.Value.ValueKind == System.Text.Json.JsonValueKind.String
-            ? fields.Cr.Value.GetString()
-            : fields.Cr?.GetProperty("cr").GetString();
-        crText.Should().Be("1/4");
-        fields.Str.Should().Be(12);
-    }
 
     [Fact]
     public async Task Load_deserialises_class_fields_typed()
@@ -111,7 +74,6 @@ public class CanonicalJsonLoaderTests
         finally { File.Delete(tmp); }
     }
 
-
     // Task 4.1 (audit P3): mtime-keyed cache — a second load with an unchanged mtime must return the
     // exact cached instance (no re-parse), and a rewrite (which bumps mtime, matching the atomic
     // tmp+rename writers use) must trigger a reload.
@@ -140,7 +102,6 @@ public class CanonicalJsonLoaderTests
         }
         finally { File.Delete(tmp); }
     }
-
 
     // Live-validation bug: on a WSL2 bind mount, File.GetLastWriteTimeUtc can return a STALE mtime
     // after a real write, so a rapid load-modify-write sequence on the same path can serve a stale

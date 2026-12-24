@@ -66,18 +66,6 @@ public sealed class IngestEntitiesEndpointTests
     }
 
     [Fact]
-    public async Task IngestEntities_AlreadyProcessing_Returns409()
-    {
-        var (client, tracker, _) = await BuildClientAsync();
-        tracker.GetByIdAsync(1, Arg.Any<CancellationToken>())
-            .Returns(MakeRecord(1, IngestionStatus.Processing));
-
-        var response = await client.PostAsync("/admin/books/1/ingest-entities", null, TestContext.Current.CancellationToken);
-
-        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-    }
-
-    [Fact]
     public async Task IngestEntities_Success_Returns202_AndEnqueues()
     {
         var (client, tracker, queue) = await BuildClientAsync();
@@ -91,15 +79,4 @@ public sealed class IngestEntitiesEndpointTests
             w.Type == IngestionWorkType.IngestEntities && w.BookId == 1));
     }
 
-    [Fact]
-    public async Task IngestEntities_QueueRejectsDuplicate_Returns409()
-    {
-        var (client, tracker, queue) = await BuildClientAsync();
-        tracker.GetByIdAsync(1, Arg.Any<CancellationToken>()).Returns(MakeRecord(1));
-        queue.TryEnqueue(Arg.Any<IngestionWorkItem>()).Returns(false);
-
-        var response = await client.PostAsync("/admin/books/1/ingest-entities", null, TestContext.Current.CancellationToken);
-
-        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-    }
 }

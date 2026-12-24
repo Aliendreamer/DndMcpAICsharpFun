@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.LevelUp;
@@ -57,22 +58,26 @@ public sealed class HeroSummaryServiceTests(PostgresFixture pg) : IAsyncLifetime
         summary.Strengths.Should().NotContain(s => s.StartsWith("Big single hits"));
     }
 
-    [Theory]
-    [InlineData(2014, 5, "Extra Attack", 2)]
-    [InlineData(2014, 11, "Extra Attack (2)", 3)]
-    [InlineData(2014, 20, "Extra Attack (3)", 4)]
-    [InlineData(2024, 5, "Extra Attack", 2)]
-    [InlineData(2024, 11, "Two Extra Attacks", 3)]
-    [InlineData(2024, 20, "Three Extra Attacks", 4)]
-    public async Task Fighter_AttacksPerTurn_ByEditionAndLevel(int edition, int level, string feature, int expected)
+    [Fact]
+    public async Task Fighter_AttacksPerTurn_ByEditionAndLevel()
     {
-        var sheet = Sheet(14, ("Fighter", "Champion", level));
-        sheet.Features = [new() { Name = feature }];
+        (int Edition, int Level, string Feature, int Expected)[] rows =
+        [
+            (2014, 5, "Extra Attack", 2), (2014, 11, "Extra Attack (2)", 3), (2014, 20, "Extra Attack (3)", 4),
+            (2024, 5, "Extra Attack", 2), (2024, 11, "Two Extra Attacks", 3), (2024, 20, "Three Extra Attacks", 4),
+        ];
 
-        var summary = await _svc.BuildAsync(sheet, edition == 2024 ? DndVersion.Edition2024 : DndVersion.Edition2014,
-            TestContext.Current.CancellationToken);
+        using var _ = new AssertionScope();
+        foreach (var (edition, level, feature, expected) in rows)
+        {
+            var sheet = Sheet(14, ("Fighter", "Champion", level));
+            sheet.Features = [new() { Name = feature }];
 
-        summary.Facts.Should().Contain($"Attacks per turn: {expected}");
+            var summary = await _svc.BuildAsync(sheet, edition == 2024 ? DndVersion.Edition2024 : DndVersion.Edition2014,
+                TestContext.Current.CancellationToken);
+
+            summary.Facts.Should().Contain($"Attacks per turn: {expected}", $"{edition} fighter {level}");
+        }
     }
 
     [Fact]
@@ -148,19 +153,6 @@ public sealed class HeroSummaryServiceTests(PostgresFixture pg) : IAsyncLifetime
         SourceTitle = "t", SourceUrl = "https://example.com/x",
         CreatedAt = DateTimeOffset.UnixEpoch, UpdatedAt = DateTimeOffset.UnixEpoch,
     };
-
-    [Fact]
-    public async Task Fighter11_ThreeAttacks()
-    {
-        var sheet = Sheet(14, ("Fighter", "Champion", 11));
-        sheet.Features = [new() { Name = "Extra Attack" }, new() { Name = "Extra Attack (2)" }];
-        sheet.ArmorProficiencies = ["Light armor", "Medium armor", "Heavy armor", "Shields"];
-
-        var summary = await _svc.BuildAsync(sheet, DndVersion.Edition2014, TestContext.Current.CancellationToken);
-
-        summary.Facts.Should().Contain("Attacks per turn: 3");
-        summary.Strengths.Should().Contain(s => s.StartsWith("Front-line fighter"));
-    }
 
     [Fact]
     public async Task Paladin18_AuraBonus_PlusChaMod_NoRangeConstant()

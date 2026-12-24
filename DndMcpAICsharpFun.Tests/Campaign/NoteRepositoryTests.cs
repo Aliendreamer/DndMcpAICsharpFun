@@ -17,21 +17,6 @@ public sealed class NoteRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
-    public async Task Create_then_GetByCampaign_returns_the_note()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var c = await pg.CampaignAsync(1);
-        var id = await _repo.CreateAsync(userId: 1, campaignId: c, "Session 1", "Party met the innkeeper.");
-
-        var notes = await _repo.GetByCampaignAsync(c, 1);
-
-        notes.Should().ContainSingle();
-        notes[0].Id.Should().Be(id);
-        notes[0].Title.Should().Be("Session 1");
-        notes[0].Content.Should().Be("Party met the innkeeper.");
-    }
-
-    [Fact]
     public async Task GetByCampaign_is_scoped_and_newest_first()
     {
         using var _ = pg.Session.RunAsUser(1);

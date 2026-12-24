@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
@@ -141,57 +142,60 @@ public sealed class EditionCharacterFactsTests(PostgresFixture pg) : IAsyncLifet
         fact.Value.Should().NotContain("Cantrips").And.NotContain("Prepared Spells");
     }
 
-    [Theory]
     // phb24.race.dragonborn (p.186): 1d10, +1d10 at character levels 5, 11 and 17; DC 8 + Con mod + Proficiency Bonus.
-    [InlineData(4, "1d10")]
-    [InlineData(5, "2d10")]
-    [InlineData(10, "2d10")]
-    [InlineData(11, "3d10")]
-    [InlineData(16, "3d10")]
-    [InlineData(17, "4d10")]
-    public async Task BreathWeapon_2024_dice_by_level_and_dc(int level, string dice)
+    [Fact]
+    public async Task BreathWeapon_2024_dice_by_level_and_dc()
     {
-        using var _ = pg.Session.RunAsUser(1);
-        var sheet = new CharacterSheet
+        (int Level, string Dice)[] rows = [(4, "1d10"), (5, "2d10"), (10, "2d10"), (11, "3d10"), (16, "3d10"), (17, "4d10")];
+
+        using var user = pg.Session.RunAsUser(1);
+        using var _ = new AssertionScope();
+        foreach (var (level, dice) in rows)
         {
-            Classes = [new ClassLevel { Class = "Fighter", Level = level }],
-            Constitution = 16, // +3
-            ResolvedChoices = new Dictionary<string, string> { ["ancestry"] = "Red" },
-        };
-        var (id, svc) = await HeroAsync(DndVersion.Edition2024, sheet);
+            var sheet = new CharacterSheet
+            {
+                Classes = [new ClassLevel { Class = "Fighter", Level = level }],
+                Constitution = 16, // +3
+                ResolvedChoices = new Dictionary<string, string> { ["ancestry"] = "Red" },
+            };
+            var (id, svc) = await HeroAsync(DndVersion.Edition2024, sheet);
 
-        var fact = await svc.ResolveForUserAsync(id, 1, "breath weapon", TestContext.Current.CancellationToken);
+            var fact = await svc.ResolveForUserAsync(id, 1, "breath weapon", TestContext.Current.CancellationToken);
 
-        var pb = 2 + (level - 1) / 4;
-        fact.Confidence.Should().Be("ok");
-        fact.Components.Single(c => c.Label == "dice").Value.Should().Be(dice);
-        fact.Components.Single(c => c.Label == "saveDC").Value.Should().Be((8 + 3 + pb).ToString());
-        fact.Components.Single(c => c.Label == "damageType").Value.Should().Be("Fire");
-        fact.Components.Single(c => c.Label == "saveAbility").Value.Should().Be("Dexterity");
-        fact.Components.Single(c => c.Label == "breathArea").Value.Should().Contain("15-foot Cone").And.Contain("30-foot Line");
-        fact.Components.Single(c => c.Label == "damageType").Provenance!.BlockId.Should().Be("phb24.race.dragonborn");
-        fact.Value.Should().Contain(dice);
+            var pb = 2 + (level - 1) / 4;
+            var row = $"level {level}";
+            fact.Confidence.Should().Be("ok", row);
+            fact.Components.Single(c => c.Label == "dice").Value.Should().Be(dice, row);
+            fact.Components.Single(c => c.Label == "saveDC").Value.Should().Be((8 + 3 + pb).ToString(), row);
+            fact.Components.Single(c => c.Label == "damageType").Value.Should().Be("Fire", row);
+            fact.Components.Single(c => c.Label == "saveAbility").Value.Should().Be("Dexterity", row);
+            fact.Components.Single(c => c.Label == "breathArea").Value.Should().Contain("15-foot Cone").And.Contain("30-foot Line");
+            fact.Components.Single(c => c.Label == "damageType").Provenance!.BlockId.Should().Be("phb24.race.dragonborn", row);
+            fact.Value.Should().Contain(dice, row);
+        }
     }
 
-    [Theory]
-    [InlineData("Black", "Acid")]
-    [InlineData("Blue", "Lightning")]
-    [InlineData("Green", "Poison")]
-    [InlineData("Silver", "Cold")]
-    [InlineData("Brass", "Fire")]
-    public async Task BreathWeapon_2024_damage_type_from_ancestry(string ancestry, string type)
+    [Fact]
+    public async Task BreathWeapon_2024_damage_type_from_ancestry()
     {
-        using var _ = pg.Session.RunAsUser(1);
-        var sheet = new CharacterSheet
+        (string Ancestry, string Type)[] rows =
+            [("Black", "Acid"), ("Blue", "Lightning"), ("Green", "Poison"), ("Silver", "Cold"), ("Brass", "Fire")];
+
+        using var user = pg.Session.RunAsUser(1);
+        using var _ = new AssertionScope();
+        foreach (var (ancestry, type) in rows)
         {
-            Classes = [new ClassLevel { Class = "Fighter", Level = 3 }],
-            ResolvedChoices = new Dictionary<string, string> { ["ancestry"] = ancestry },
-        };
-        var (id, svc) = await HeroAsync(DndVersion.Edition2024, sheet);
+            var sheet = new CharacterSheet
+            {
+                Classes = [new ClassLevel { Class = "Fighter", Level = 3 }],
+                ResolvedChoices = new Dictionary<string, string> { ["ancestry"] = ancestry },
+            };
+            var (id, svc) = await HeroAsync(DndVersion.Edition2024, sheet);
 
-        var fact = await svc.ResolveForUserAsync(id, 1, "breath weapon", TestContext.Current.CancellationToken);
+            var fact = await svc.ResolveForUserAsync(id, 1, "breath weapon", TestContext.Current.CancellationToken);
 
-        fact.Components.Single(c => c.Label == "damageType").Value.Should().Be(type);
+            fact.Components.Single(c => c.Label == "damageType").Value.Should().Be(type, $"ancestry {ancestry}");
+        }
     }
 
     [Theory]

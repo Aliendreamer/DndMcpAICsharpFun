@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
 
@@ -30,14 +31,20 @@ public sealed class MonsterStatLineNameTests
         MonsterStatLineName.Strip("SWARM OF BATS Medium swarm of Tiny beasts, unaligned")
             .Should().Be("SWARM OF BATS");
 
-    [Theory]
-    [InlineData("Dragon Turtle")]
-    [InlineData("Giant Ape")]
-    [InlineData("Beholder")]
-    [InlineData("Aboleth")]
-    [InlineData("Swarm of Bats")]
-    public void Strip_clean_name_without_trailing_statline_returns_unchanged(string name) =>
-        MonsterStatLineName.Strip(name).Should().Be(name);
+    [Fact]
+    public void Strip_clean_name_without_trailing_statline_returns_unchanged()
+    {
+        using var _ = new AssertionScope();
+        foreach (var name in new[]
+        {
+            "Dragon Turtle",
+            "Giant Ape",
+            "Beholder",
+            "Aboleth",
+            "Swarm of Bats",
+        })
+            MonsterStatLineName.Strip(name).Should().Be(name);
+    }
 
     // Whole-string-is-statline guard: stripping would leave nothing, so return unchanged.
     [Fact]

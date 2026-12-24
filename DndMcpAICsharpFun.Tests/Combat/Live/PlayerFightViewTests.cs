@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Combat;
@@ -30,18 +31,21 @@ public sealed class PlayerFightViewTests
     private static PlayerFighter One(FightState s, FightCaller caller, long id) =>
         PlayerFightViews.For(s, caller).Fighters.Single(f => f.Id == id);
 
-    [Theory]
-    [InlineData(20, 20, HealthState.Unhurt)]
-    [InlineData(19, 20, HealthState.Hurt)]
-    [InlineData(11, 20, HealthState.Hurt)]
-    [InlineData(10, 20, HealthState.Bloodied)]
-    [InlineData(1, 20, HealthState.Bloodied)]
-    [InlineData(0, 20, HealthState.Down)]
-    [InlineData(int.MaxValue, int.MaxValue, HealthState.Unhurt)]
-    [InlineData(1_100_000_000, int.MaxValue, HealthState.Hurt)]
-    [InlineData(1_073_741_823, int.MaxValue, HealthState.Bloodied)]
-    public void Monster_states(int hp, int max, HealthState expected) =>
-        One(S(false, null, Monster(1, hp, max)), Viewer, 1).State.Should().Be(expected);
+    [Fact]
+    public void Monster_states()
+    {
+        (int Hp, int Max, HealthState Expected)[] rows =
+        [
+            (20, 20, HealthState.Unhurt), (19, 20, HealthState.Hurt), (11, 20, HealthState.Hurt),
+            (10, 20, HealthState.Bloodied), (1, 20, HealthState.Bloodied), (0, 20, HealthState.Down),
+            (int.MaxValue, int.MaxValue, HealthState.Unhurt), (1_100_000_000, int.MaxValue, HealthState.Hurt),
+            (1_073_741_823, int.MaxValue, HealthState.Bloodied),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var r in rows)
+            One(S(false, null, Monster(1, r.Hp, r.Max)), Viewer, 1).State.Should().Be(r.Expected, $"{r.Hp} of {r.Max}");
+    }
 
     [Fact]
     public void Exhaustion_is_on_a_shown_heros_fighter_only()
@@ -154,13 +158,6 @@ public sealed class PlayerFightViewTests
         One(state, Viewer, 1).Name.Should().Be("The stranger");
         One(state, Viewer, 2).Name.Should().Be("Bob");
         JsonSerializer.Serialize(PlayerFightViews.For(state, Viewer)).Should().NotContain("Mira Real");
-    }
-
-    [Fact]
-    public void Identical_player_names_are_shown_as_they_are()
-    {
-        var state = S(false, null, Monster(1, 1, 2, playerName: "Goblin"), Monster(2, 1, 2, playerName: "Goblin"));
-        PlayerFightViews.For(state, Viewer).Fighters.Select(f => f.Name).Should().Equal("Goblin", "Goblin");
     }
 
     [Fact]

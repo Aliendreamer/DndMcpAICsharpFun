@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Features.Crafting;
 
@@ -53,35 +54,48 @@ public sealed class CraftingMathTests
         r.Days.Should().Be(150);
     }
 
-    [Theory]
-    [InlineData(Rarity.Common, 1, 50)]
-    [InlineData(Rarity.Uncommon, 2, 200)]
-    [InlineData(Rarity.Rare, 10, 2000)]
-    [InlineData(Rarity.VeryRare, 25, 20000)]
-    [InlineData(Rarity.Legendary, 50, 100000)]
-    public void CraftMagicItem_RarityTable(Rarity rarity, int workweeks, int gold)
+    [Fact]
+    public void CraftMagicItem_RarityTable()
     {
-        var r = CraftingMath.CraftMagicItem(rarity);
-        r.Rarity.Should().Be(rarity);
-        r.Workweeks.Should().Be(workweeks);
-        r.GoldCostGp.Should().Be(gold);
+        (Rarity Rarity, int Workweeks, int Gold)[] rows =
+        [
+            (Rarity.Common, 1, 50), (Rarity.Uncommon, 2, 200), (Rarity.Rare, 10, 2000),
+            (Rarity.VeryRare, 25, 20000), (Rarity.Legendary, 50, 100000),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var (rarity, workweeks, gold) in rows)
+        {
+            var r = CraftingMath.CraftMagicItem(rarity);
+            r.Rarity.Should().Be(rarity);
+            r.Workweeks.Should().Be(workweeks, $"{rarity} workweeks");
+            r.GoldCostGp.Should().Be(gold, $"{rarity} gold");
+        }
     }
 
     // 2024 values: 5etools XPHB "Crafting Equipment" (PHB 2024 p.232) and XDMG "Crafting Magic Items"
     // (DMG 2024 p.221, Magic Item Crafting Time and Cost table); canonical phb24.rule.raw-materials / phb24.rule.time.
 
-    [Theory]
-    [InlineData(50, 25, 5)]    // Heavy Crossbow example: 5 days
-    [InlineData(55, 27, 6)]    // 5.5 days rounds up; materials round down
-    [InlineData(1500, 750, 150)] // Plate Armor example: 750 GP materials
-    [InlineData(1, 0, 1)]
-    [InlineData(int.MaxValue, 1073741823, 214748365)]
-    public void CraftNonmagical2024_SoloCrafter(int cost, int materials, int days)
+    [Fact]
+    public void CraftNonmagical2024_SoloCrafter()
     {
-        var r = CraftingMath.CraftNonmagical2024(cost);
-        r.MaterialsGp.Should().Be(materials);
-        r.Days.Should().Be(days);
-        r.Crafters.Should().Be(1);
+        (int Cost, int Materials, int Days)[] rows =
+        [
+            (50, 25, 5),       // Heavy Crossbow example: 5 days
+            (55, 27, 6),       // 5.5 days rounds up; materials round down
+            (1500, 750, 150),  // Plate Armor example: 750 GP materials
+            (1, 0, 1),
+            (int.MaxValue, 1073741823, 214748365),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var (cost, materials, days) in rows)
+        {
+            var r = CraftingMath.CraftNonmagical2024(cost);
+            r.MaterialsGp.Should().Be(materials, $"cost {cost}");
+            r.Days.Should().Be(days, $"cost {cost}");
+            r.Crafters.Should().Be(1);
+        }
     }
 
     [Fact]
@@ -116,17 +130,22 @@ public sealed class CraftingMathTests
         act.Should().Throw<ArgumentOutOfRangeException>();
     }
 
-    [Theory]
-    [InlineData(Rarity.Common, 5, 50)]
-    [InlineData(Rarity.Uncommon, 10, 200)]
-    [InlineData(Rarity.Rare, 50, 2000)]
-    [InlineData(Rarity.VeryRare, 125, 20000)]
-    [InlineData(Rarity.Legendary, 250, 100000)]
-    public void CraftMagicItem2024_RarityTable(Rarity rarity, int days, int gold)
+    [Fact]
+    public void CraftMagicItem2024_RarityTable()
     {
-        var r = CraftingMath.CraftMagicItem2024(rarity);
-        r.Rarity.Should().Be(rarity);
-        r.Days.Should().Be(days);
-        r.GoldCostGp.Should().Be(gold);
+        (Rarity Rarity, int Days, int Gold)[] rows =
+        [
+            (Rarity.Common, 5, 50), (Rarity.Uncommon, 10, 200), (Rarity.Rare, 50, 2000),
+            (Rarity.VeryRare, 125, 20000), (Rarity.Legendary, 250, 100000),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var (rarity, days, gold) in rows)
+        {
+            var r = CraftingMath.CraftMagicItem2024(rarity);
+            r.Rarity.Should().Be(rarity);
+            r.Days.Should().Be(days, $"{rarity} days");
+            r.GoldCostGp.Should().Be(gold, $"{rarity} gold");
+        }
     }
 }

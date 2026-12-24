@@ -168,15 +168,6 @@ public sealed class HeroAuraRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Missing_row_reads_as_absent()
-    {
-        var (c, own, _) = await WorldAsync();
-        using var _ = pg.Session.RunAsUser(OwnerId);
-
-        (await Repo().ForCampaignAsync(c, Ct)).Should().NotContainKey(own);
-    }
-
-    [Fact]
     public async Task A_new_row_takes_the_defaults_for_the_value_left_null()
     {
         var (c, own, _) = await WorldAsync();

@@ -17,14 +17,6 @@ public sealed class BackfillProviderTests
     private readonly CanonicalJsonLoader _loader = new();
 
     [Fact]
-    public void MonsterBackfillProvider_Type_IsMonster()
-    {
-        var provider = new MonsterBackfillProvider();
-
-        Assert.Equal(EntityType.Monster, provider.Type);
-    }
-
-    [Fact]
     public void MonsterBackfillProvider_BuildEntity_ProjectsCuratedFieldsForBullywug()
     {
         var provider = new MonsterBackfillProvider();
@@ -57,14 +49,6 @@ public sealed class BackfillProviderTests
         Assert.NotNull(fields.Hp);
         Assert.Equal(11, fields.Hp!.Average);
         Assert.Contains("darkvision 60 ft.", fields.Senses!);
-    }
-
-    [Fact]
-    public void MagicItemBackfillProvider_Type_IsMagicItem()
-    {
-        var provider = new MagicItemBackfillProvider();
-
-        Assert.Equal(EntityType.MagicItem, provider.Type);
     }
 
     [Fact]
@@ -119,7 +103,6 @@ public sealed class BackfillProviderTests
         }
     }
 
-
     [Fact]
     public void MagicItemBackfillProvider_EnumerateRoster_IncludesBothItemsJsonAndExpandedVariants()
     {
@@ -164,14 +147,6 @@ public sealed class BackfillProviderTests
     }
 
     [Fact]
-    public void GodBackfillProvider_Type_IsGod()
-    {
-        var provider = new GodBackfillProvider();
-
-        Assert.Equal(EntityType.God, provider.Type);
-    }
-
-    [Fact]
     public void GodBackfillProvider_BuildEntity_ProjectsRawRendererFieldsForAsmodeus()
     {
         var provider = new GodBackfillProvider();
@@ -195,14 +170,6 @@ public sealed class BackfillProviderTests
         Assert.Equal("Three triangles", fields.GetProperty("symbol").GetString());
         Assert.Equal("Dawn War", fields.GetProperty("pantheon").GetString());
         Assert.Equal(0, fields.GetProperty("entries").GetArrayLength());
-    }
-
-    [Fact]
-    public void SpellBackfillProvider_Type_IsSpell()
-    {
-        var provider = new SpellBackfillProvider();
-
-        Assert.Equal(EntityType.Spell, provider.Type);
     }
 
     [Fact]

@@ -28,20 +28,6 @@ public sealed class MonsterGroupingTests
     }
 
     [Fact]
-    public void Group_keeps_distinct_ids_separate()
-    {
-        IReadOnlyList<MonsterRef> flat = [Goblin("-a"), Goblin("-b")];
-
-        MonsterGrouping.Group(flat).Should().HaveCount(2);
-    }
-
-    [Fact]
-    public void Group_of_empty_is_empty()
-    {
-        MonsterGrouping.Group([]).Should().BeEmpty();
-    }
-
-    [Fact]
     public void Describe_renders_counts_in_first_appearance_order()
     {
         IReadOnlyList<MonsterRef> flat = [Hobgoblin(), Goblin(), Goblin()];

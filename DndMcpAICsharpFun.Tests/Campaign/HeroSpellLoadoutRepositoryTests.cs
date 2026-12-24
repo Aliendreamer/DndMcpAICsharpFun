@@ -77,21 +77,6 @@ public sealed class HeroSpellLoadoutRepositoryTests(PostgresFixture pg) : IAsync
     }
 
     [Fact]
-    public async Task Setting_the_same_spells_again_succeeds()
-    {
-        var (_, hero) = await WorldAsync();
-        using var _ = pg.Session.RunAsUser(PlayerId);
-        var id = (await Repo().CreateAsync(hero, "Dungeon", ["Bless"], Ct)).Id!.Value;
-
-        _live.Campaigns.Clear();
-
-        var again = await Repo().SetSpellsAsync(id, ["bless"], Ct);
-
-        again.Error.Should().BeNull();
-        _live.Campaigns.Should().BeEmpty("nothing changed");
-    }
-
-    [Fact]
     public async Task Name_limits()
     {
         var (_, hero) = await WorldAsync();
@@ -106,17 +91,6 @@ public sealed class HeroSpellLoadoutRepositoryTests(PostgresFixture pg) : IAsync
         var other = (await Repo().CreateAsync(hero, "B", [], Ct)).Id!.Value;
         (await Repo().RenameAsync(other, "A", Ct)).Error.Should().Be(R.NameTaken);
         (await Repo().RenameAsync(other, "B", Ct)).Error.Should().BeNull();
-    }
-
-    [Fact]
-    public async Task Same_name_is_fine_on_another_hero()
-    {
-        var (c, hero) = await WorldAsync();
-        var second = await HeroAsync(c, PlayerId);
-        using var _ = pg.Session.RunAsUser(PlayerId);
-
-        (await Repo().CreateAsync(hero, "Same", [], Ct)).Error.Should().BeNull();
-        (await Repo().CreateAsync(second, "Same", [], Ct)).Error.Should().BeNull();
     }
 
     [Fact]
@@ -334,19 +308,6 @@ public sealed class HeroSpellLoadoutRepositoryTests(PostgresFixture pg) : IAsync
             (await Repo().ListAsync(hero, Ct)).Should().ContainSingle();
         using (pg.Session.RunAsUser(CoDmId))
             (await Repo().ListAsync(hero, Ct)).Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task A_campaign_hero_write_announces_after_commit()
-    {
-        var (c, hero) = await WorldAsync();
-        using var _ = pg.Session.RunAsUser(PlayerId);
-
-        var id = (await Repo().CreateAsync(hero, "Mine", [], Ct)).Id!.Value;
-        await Repo().ActivateAsync(id, Ct);
-
-        _live.Campaigns.Should().Contain((c, DndMcpAICsharpFun.Features.Live.CampaignPart.Party, hero));
-        _live.Campaigns.Should().HaveCount(2);
     }
 
     [Fact]

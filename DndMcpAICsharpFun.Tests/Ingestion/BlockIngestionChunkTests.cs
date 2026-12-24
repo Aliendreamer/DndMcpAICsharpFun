@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Ingestion;
@@ -51,15 +52,21 @@ public sealed class BlockIngestionChunkTests
         chunks.Should().OnlyContain(c => c.Metadata.SourceKey == "TST");
     }
 
-    [Theory]
+    [Fact]
+    public void Heading_toc_is_preferred_when_bookmarks_place_under_half_the_chunks()
+    {
+        using var _ = new AssertionScope();
+        foreach (var (bookmarkChunks, headingChunks, expected) in new (int, int, bool)[]
+        {
     // VRGR (2026-12-21): the bookmark TOC placed 6 chunks, the book's own headings 1,400+ — use the headings.
-    [InlineData(6, 1400, true)]
-    [InlineData(0, 10, true)]      // the old "no chunks at all" fallback is the same rule
-    [InlineData(400, 1000, true)]  // under half
-    [InlineData(600, 1000, false)] // bookmarks place most of the book: keep their better section titles
-    [InlineData(1000, 1000, false)]
-    [InlineData(5, 0, false)]      // no headings to fall back to
-    public void Heading_toc_is_preferred_when_bookmarks_place_under_half_the_chunks(
-        int bookmarkChunks, int headingChunks, bool expected) =>
-        BlockIngestionOrchestrator.PreferHeadingToc(bookmarkChunks, headingChunks).Should().Be(expected);
+            (6, 1400, true),
+            (0, 10, true),      // the old "no chunks at all" fallback is the same rule
+            (400, 1000, true),  // under half
+            (600, 1000, false), // bookmarks place most of the book: keep their better section titles
+            (1000, 1000, false),
+            (5, 0, false),      // no headings to fall back to
+        })
+            BlockIngestionOrchestrator.PreferHeadingToc(bookmarkChunks, headingChunks)
+                .Should().Be(expected, "{0} against {1}", bookmarkChunks, headingChunks);
+    }
 }

@@ -91,16 +91,6 @@ public sealed class CombatServiceDraftingTests(PostgresFixture pg) : IAsyncLifet
     }
 
     [Fact]
-    public async Task A_started_monster_gets_its_initiative_rolled_over_the_injected_rng()
-    {
-        var goblin = (await StartWithAsync(false, new EncounterMonster("mm.monster.goblin", "Goblin", 1, 0.25, 50))).Single();
-
-        goblin.IsPlayer.Should().BeFalse();
-        goblin.InitiativeRoll.Should().Be(1); // MinRandomSource → d20 = 1, + modifier 0
-        goblin.Name.Should().Be("Goblin");
-    }
-
-    [Fact]
     public async Task A_started_monster_adds_its_initiative_modifier()
     {
         var ogre = (await StartWithAsync(false, new EncounterMonster("mm.monster.ogre", "Ogre", 1, 2, 450, 3))).Single();

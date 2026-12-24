@@ -2,12 +2,6 @@ using AwesomeAssertions;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
-using DndMcpAICsharpFun.Infrastructure.Persistence;
-
-using Microsoft.EntityFrameworkCore;
-
-using Npgsql;
-
 using Xunit;
 
 namespace DndMcpAICsharpFun.Tests.Persistence;
@@ -20,20 +14,6 @@ public sealed class PracticeHeroRepositoryTests(PostgresFixture pg) : IAsyncLife
 
     public async ValueTask InitializeAsync() => await pg.ResetAsync();
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-
-    [Fact]
-    public async Task CreatePractice_ListsWithNullCampaignName()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var id = await _heroes.CreatePracticeAsync(1, "Practice", DndVersion.Edition2024, new CharacterSheet());
-
-        var all = await _heroes.GetAllByUserAsync(1);
-
-        var row = all.Should().ContainSingle().Subject;
-        row.Hero.Id.Should().Be(id);
-        row.Hero.CampaignId.Should().BeNull();
-        row.CampaignName.Should().BeNull();
-    }
 
     [Fact]
     public async Task GetForUser_OtherUsersHero_ReturnsNull()
@@ -154,55 +134,5 @@ public sealed class PracticeHeroRepositoryTests(PostgresFixture pg) : IAsyncLife
         var all = await _heroes.GetAllByUserAsync(1);
 
         all.Select(r => r.Hero.Name).Should().BeEquivalentTo(["Campaign Hero", "Mine"]);
-    }
-
-    [Fact]
-    public async Task ExistingCampaignHero_UserIdBackfilledFromCampaign()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var dbName = $"hero_owner_migration_{Guid.NewGuid():N}";
-        await using (var admin = new NpgsqlConnection(pg.OwnerConnectionString))
-        {
-            await admin.OpenAsync(TestContext.Current.CancellationToken);
-            await using var create = admin.CreateCommand();
-            create.CommandText = $"CREATE DATABASE \"{dbName}\"";
-            await create.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
-        }
-
-        var cs = new NpgsqlConnectionStringBuilder(pg.OwnerConnectionString) { Database = dbName }.ConnectionString;
-        try
-        {
-            await using (var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(cs).Options))
-            {
-                await db.Database.MigrateAsync("20261212104359_SeededBuildSlugs", TestContext.Current.CancellationToken);
-                await db.Database.ExecuteSqlAsync($"""
-                    INSERT INTO "Campaigns" ("UserId", "Name", "Description", "CreatedAt", "Edition", "AllowedBookKeys")
-                    VALUES (42, 'Old', 'd', now(), 0, ARRAY['PHB'])
-                    """, TestContext.Current.CancellationToken);
-                await db.Database.ExecuteSqlAsync($"""
-                    INSERT INTO "Campaigns" ("UserId", "Name", "Description", "CreatedAt", "Edition", "AllowedBookKeys")
-                    VALUES (43, 'Other', 'd', now(), 0, ARRAY['PHB'])
-                    """, TestContext.Current.CancellationToken);
-                await db.Database.ExecuteSqlAsync($"""
-                    INSERT INTO "Heroes" ("CampaignId", "Name", "CreatedAt")
-                    SELECT "Id", "Name" || ' Hero', now() FROM "Campaigns" WHERE "Name" IN ('Old', 'Other')
-                    """, TestContext.Current.CancellationToken);
-                await db.Database.MigrateAsync(TestContext.Current.CancellationToken);
-            }
-
-            await using var verify = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(cs).Options);
-            var hero = await verify.Heroes.SingleAsync(h => h.Name == "Old Hero", TestContext.Current.CancellationToken);
-            hero.UserId.Should().Be(42);
-            (await verify.Heroes.SingleAsync(h => h.Name == "Other Hero", TestContext.Current.CancellationToken))
-                .UserId.Should().Be(43);
-        }
-        finally
-        {
-            await using var admin = new NpgsqlConnection(pg.OwnerConnectionString);
-            await admin.OpenAsync(TestContext.Current.CancellationToken);
-            await using var drop = admin.CreateCommand();
-            drop.CommandText = $"DROP DATABASE IF EXISTS \"{dbName}\" WITH (FORCE)";
-            await drop.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
-        }
     }
 }

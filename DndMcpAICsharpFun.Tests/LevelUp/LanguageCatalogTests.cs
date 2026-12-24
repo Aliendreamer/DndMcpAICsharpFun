@@ -72,7 +72,6 @@ public sealed class LanguageCatalogTests : IDisposable
 
     [Theory]
     [InlineData("{ not json")]
-    [InlineData("[1,2]")]
     [InlineData("""{"language":[]}""")]
     public void MalformedOrEmptyFile_GivesEmptyLists_NeverThrows_NotEvenTheSecondTime(string json)
     {
@@ -115,11 +114,5 @@ public sealed class LanguageCatalogTests : IDisposable
         LanguageEdits.FirstRefused(c, ed, ["Common"], ["Common", "Klingon"]).Should().Be("Klingon");
         LanguageEdits.FirstRefused(c, ed, null, ["Elvish"]).Should().Be("Elvish");
         LanguageEdits.FirstRefused(c, ed, ["Common"], []).Should().BeNull();
-    }
-
-    [Fact]
-    public void MissingFile_GivesAnEmptyList()
-    {
-        new LanguageCatalog(Path.Combine(_dir, "none")).Names(DndVersion.Edition2014).Should().BeEmpty();
     }
 }

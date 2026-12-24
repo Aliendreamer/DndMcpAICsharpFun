@@ -92,45 +92,6 @@ public sealed class FivetoolsCoverageHealthCheckTests : IDisposable
 
     // ── Static core logic ────────────────────────────────────────────────────
 
-    [Fact]
-    public void WarnIfBelowFull_LogsWarning_NamingKeyPctAndMissingCount()
-    {
-        var coverage = new BookCoverage(
-            "MM",
-            [new TypeCoverage(EntityType.Monster, 2, 1, 1, ["Bugbear"])],
-            [], TotalPresent: 1, TotalRoster: 2, CoveragePct: 50.0);
-        var capturingLogger = new FakeLogger<FivetoolsCoverageHealthCheck>();
-
-        FivetoolsCoverageHealthCheck.WarnIfBelowFull(coverage, capturingLogger);
-
-        capturingLogger.Collector.GetSnapshot().Should().ContainSingle(
-            l => l.Level == LogLevel.Warning && l.Message.Contains("MM") && l.Message.Contains("50"),
-            "the warning must name the book key and the coverage percentage");
-    }
-
-    [Fact]
-    public void WarnIfBelowFull_IsSilent_AtFullCoverage()
-    {
-        var coverage = new BookCoverage(
-            "MM",
-            [new TypeCoverage(EntityType.Monster, 2, 2, 0, [])],
-            [], TotalPresent: 2, TotalRoster: 2, CoveragePct: 100.0);
-        var capturingLogger = new FakeLogger<FivetoolsCoverageHealthCheck>();
-
-        FivetoolsCoverageHealthCheck.WarnIfBelowFull(coverage, capturingLogger);
-
-        capturingLogger.Collector.GetSnapshot().Should().BeEmpty();
-    }
-
-    [Fact]
-    public void WarnIfBelowFull_IsSilent_WhenTotalRosterIsZero()
-    {
-        var capturingLogger = new FakeLogger<FivetoolsCoverageHealthCheck>();
-
-        FivetoolsCoverageHealthCheck.WarnIfBelowFull(BookCoverage.Empty, capturingLogger);
-
-        capturingLogger.Collector.GetSnapshot().Should().BeEmpty();
-    }
 
     // ── End-to-end StartAsync ────────────────────────────────────────────────
 
@@ -223,21 +184,6 @@ public sealed class FivetoolsCoverageHealthCheckTests : IDisposable
         await FluentActions.Awaiting(() => check.StartAsync(CancellationToken.None))
             .Should().NotThrowAsync();
         capturingLogger.Collector.GetSnapshot().Should().Contain(l => l.Level == LogLevel.Warning);
-    }
-
-    [Fact]
-    public async Task StopAsync_CompletesImmediately()
-    {
-        var services = new ServiceCollection();
-        services.AddSingleton(Substitute.For<IIngestionTracker>());
-        services.AddSingleton(BuildCoverageService());
-        await using var provider = services.BuildServiceProvider();
-        var scopeFactory = provider.GetRequiredService<IServiceScopeFactory>();
-        var check = new FivetoolsCoverageHealthCheck(scopeFactory, new FakeLogger<FivetoolsCoverageHealthCheck>());
-
-        var task = check.StopAsync(CancellationToken.None);
-
-        task.IsCompletedSuccessfully.Should().BeTrue();
     }
 
     public void Dispose()

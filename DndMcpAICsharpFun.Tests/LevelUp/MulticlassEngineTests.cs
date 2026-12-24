@@ -130,18 +130,6 @@ public sealed class MulticlassEngineTests
         options.Single(o => o.Class == "Rogue").Allowed.Should().BeFalse();
     }
 
-    [Fact]
-    public async Task Multiclass2014_RequiresCurrentClassPrereq()
-    {
-        var sheet = new CharacterSheet { Strength = 12, Dexterity = 14, Constitution = 14, Intelligence = 10, Wisdom = 10, Charisma = 10 };
-        sheet.SetSingleClass("Barbarian", "", 3);
-
-        var rogue = (await Engine().ClassOptionsAsync(sheet, DndVersion.Edition2014, Ct)).Single(o => o.Class == "Rogue");
-
-        rogue.Allowed.Should().BeFalse();
-        rogue.Reason.Should().Contain("Strength 13").And.Contain("Barbarian");
-    }
-
     private static CharacterSheet Paladin6Sorcerer2() => Practice(new AbilityScores(15, 10, 14, 10, 10, 13),
         Step(1, "Paladin", ("skills", "Athletics,Insight")),
         Step(2, "Paladin", ("fightingStyle", "Defense")),

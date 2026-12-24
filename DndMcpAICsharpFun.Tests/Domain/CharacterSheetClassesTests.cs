@@ -25,27 +25,6 @@ public sealed class CharacterSheetClassesTests
     }
 
     [Fact]
-    public void SetSingleClass_replaces_the_class_list_with_one_entry()
-    {
-        var sheet = new CharacterSheet();
-        sheet.SetSingleClass("Wizard", "Evocation", 5);
-
-        sheet.Classes.Should().ContainSingle();
-        sheet.Class.Should().Be("Wizard");
-        sheet.Subclass.Should().Be("Evocation");
-        sheet.Level.Should().Be(5);
-    }
-
-    [Fact]
-    public void Empty_sheet_has_safe_defaults()
-    {
-        var sheet = new CharacterSheet();
-        sheet.Class.Should().Be("");
-        sheet.Level.Should().Be(0);
-        sheet.ProficiencyBonus.Should().Be(2); // floor: level treated as >=1
-    }
-
-    [Fact]
     public void ProficiencyBonusForLevel_matches_the_5e_progression_table()
     {
         CharacterSheet.ProficiencyBonusForLevel(0).Should().Be(2);

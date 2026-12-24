@@ -74,12 +74,4 @@ public sealed class ClassSpecificOptionsTests
 
         options.Should().HaveCount(150);
     }
-
-    [Fact]
-    public void Names_HaveHandListsOnlyForTheFixedSets()
-    {
-        ClassSpecificOptions.Names(ChoiceListKind.Maneuver, DndVersion.Edition2014).Should().Contain("Parry");
-        ClassSpecificOptions.Names(ChoiceListKind.Invocation, DndVersion.Edition2014).Should().BeEmpty();
-        ClassSpecificOptions.Names(ChoiceListKind.EpicBoon, DndVersion.Edition2024).Should().BeEmpty();
-    }
 }

@@ -13,20 +13,6 @@ public sealed class QualityChartModelTests
     private static EvalSeriesPoint P(EvalSet set, int days, double percent) => new(set, T0.AddDays(days), percent);
 
     [Fact]
-    public void Goal_line_sits_at_y_35_point_6_for_the_default_size()
-    {
-        QualityChartModel.Build([]).GoalY.Should().BeApproximately(35.6, 1e-9);
-    }
-
-    [Fact]
-    public void Y_maps_0_and_100_to_the_plot_bottom_and_top()
-    {
-        var m = QualityChartModel.Build([]);
-        m.YFor(0).Should().BeApproximately(212, 1e-9);
-        m.YFor(100).Should().BeApproximately(16, 1e-9);
-    }
-
-    [Fact]
     public void X_is_spaced_by_run_order_not_by_time()
     {
         var m = QualityChartModel.Build([
@@ -125,48 +111,4 @@ public sealed class QualityChartModelTests
         }
     }
 
-    [Fact]
-    public void Ticks_cover_0_to_100_and_first_last_dates()
-    {
-        var m = QualityChartModel.Build([P(EvalSet.Reference, 0, 50), P(EvalSet.Reference, 10, 60)]);
-        m.YTicks.Select(t => t.Label).Should().Equal("0%", "25%", "50%", "75%", "100%");
-        m.YTicks[0].Y.Should().BeApproximately(212, 1e-9);
-        m.XTicks.Select(t => t.Label).Should().Equal("2026-01-01", "2026-01-11");
-        m.XTicks[1].X.Should().BeApproximately(584, 1e-9);
-    }
-
-    [Fact]
-    public void First_tick_anchors_start_and_last_anchors_end()
-    {
-        var m = QualityChartModel.Build([P(EvalSet.Reference, 0, 50), P(EvalSet.Reference, 10, 60)]);
-        m.XTicks.Select(t => t.Anchor).Should().Equal("start", "end");
-    }
-
-    [Fact]
-    public void Same_day_points_give_a_single_x_tick()
-    {
-        var m = QualityChartModel.Build([
-            new EvalSeriesPoint(EvalSet.Reference, T0, 50), new EvalSeriesPoint(EvalSet.Reference, T0.AddHours(3), 60)]);
-        m.XTicks.Should().ContainSingle().Which.Label.Should().Be("2026-01-01");
-    }
-
-    [Fact]
-    public void Each_set_has_a_distinct_marker()
-    {
-        Enum.GetValues<EvalSet>().Select(QualityChartModel.MarkerFor).Distinct().Should().HaveCount(3);
-    }
-
-    [Fact]
-    public void Description_names_latest_percent_per_set()
-    {
-        var m = QualityChartModel.Build([
-            P(EvalSet.Reference, 0, 50), P(EvalSet.Reference, 5, 86.2), P(EvalSet.Crosscheck, 1, 94)]);
-        m.Description.Should().Be("Pass rate per set; latest Reference 86%, Cross-check 94%; goal 90%.");
-    }
-
-    [Fact]
-    public void Empty_series_has_description_without_sets()
-    {
-        QualityChartModel.Build([]).Description.Should().Be("No completed runs yet; goal 90%.");
-    }
 }

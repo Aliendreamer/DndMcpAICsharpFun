@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Resolution;
@@ -133,15 +134,23 @@ public sealed class MulticlassSpellcastingTests
         s.Kind.Should().Be(MulticlassSpellcasting.SlotKind.None); s.Level.Should().Be(0);
     }
 
-    [Theory]
-    [InlineData(MulticlassSpellcasting.SlotKind.Half, DndVersion.Edition2014, MulticlassSlotTableSeeder.HalfCasterTableId)]
-    [InlineData(MulticlassSpellcasting.SlotKind.Third, DndVersion.Edition2014, MulticlassSlotTableSeeder.ThirdCasterTableId)]
-    [InlineData(MulticlassSpellcasting.SlotKind.Multiclass, DndVersion.Edition2014, MulticlassSlotTableSeeder.TableId)]
-    [InlineData(MulticlassSpellcasting.SlotKind.Half, DndVersion.Edition2024, MulticlassSlotTableSeeder.HalfCasterTableId2024)]
-    [InlineData(MulticlassSpellcasting.SlotKind.Third, DndVersion.Edition2024, MulticlassSlotTableSeeder.ThirdCasterTableId2024)]
-    [InlineData(MulticlassSpellcasting.SlotKind.Multiclass, DndVersion.Edition2024, MulticlassSlotTableSeeder.TableId2024)]
-    public void TableIdFor_maps_each_kind_and_edition(MulticlassSpellcasting.SlotKind kind, DndVersion edition, string expected)
-        => MulticlassSlotTableSeeder.TableIdFor(kind, edition).Should().Be(expected);
+    [Fact]
+    public void TableIdFor_maps_each_kind_and_edition()
+    {
+        (MulticlassSpellcasting.SlotKind Kind, DndVersion Edition, string Expected)[] rows =
+        [
+            (MulticlassSpellcasting.SlotKind.Half, DndVersion.Edition2014, MulticlassSlotTableSeeder.HalfCasterTableId),
+            (MulticlassSpellcasting.SlotKind.Third, DndVersion.Edition2014, MulticlassSlotTableSeeder.ThirdCasterTableId),
+            (MulticlassSpellcasting.SlotKind.Multiclass, DndVersion.Edition2014, MulticlassSlotTableSeeder.TableId),
+            (MulticlassSpellcasting.SlotKind.Half, DndVersion.Edition2024, MulticlassSlotTableSeeder.HalfCasterTableId2024),
+            (MulticlassSpellcasting.SlotKind.Third, DndVersion.Edition2024, MulticlassSlotTableSeeder.ThirdCasterTableId2024),
+            (MulticlassSpellcasting.SlotKind.Multiclass, DndVersion.Edition2024, MulticlassSlotTableSeeder.TableId2024),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var (kind, edition, expected) in rows)
+            MulticlassSlotTableSeeder.TableIdFor(kind, edition).Should().Be(expected, $"{kind} in {edition}");
+    }
 
     [Fact]
     public void SlotsForCasterLevel_none_is_all_zero_and_multiclass_reads_the_table()

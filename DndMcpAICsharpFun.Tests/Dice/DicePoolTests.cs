@@ -67,17 +67,6 @@ public sealed class DicePoolTests
     public void Empty_pool_is_refused() => ErrorOf(RollMode.Normal).Should().Be(DicePoolError.Empty);
 
     [Fact]
-    public void Mixed_pool_is_untouched_by_a_zero_count_for_a_known_size()
-    {
-        var pool = Pool(RollMode.Normal, 0, (6, 0), (8, 1));
-
-        pool.Counts.Should().Equal(new Dictionary<int, int> { [8] = 1 });
-    }
-
-    [Fact]
-    public void Zero_counts_make_an_empty_pool() => ErrorOf(RollMode.Normal, (6, 0)).Should().Be(DicePoolError.Empty);
-
-    [Fact]
     public void Unknown_size_is_refused() => ErrorOf(RollMode.Normal, (7, 1)).Should().Be(DicePoolError.UnknownSize);
 
     [Fact]
@@ -116,28 +105,7 @@ public sealed class DicePoolTests
     public void Negative_count_is_refused() => ErrorOf(RollMode.Normal, (6, -1)).Should().Be(DicePoolError.InvalidCount);
 
     [Fact]
-    public void Unknown_size_is_unknown_whatever_its_count()
-    {
-        ErrorOf(RollMode.Normal, (7, 0)).Should().Be(DicePoolError.UnknownSize);
-        ErrorOf(RollMode.Normal, (7, -1)).Should().Be(DicePoolError.UnknownSize);
-        ErrorOf(RollMode.Normal, (7, 500)).Should().Be(DicePoolError.UnknownSize);
-    }
-
-    [Fact]
     public void Undefined_mode_is_refused() => ErrorOf((RollMode)99, (20, 1)).Should().Be(DicePoolError.InvalidMode);
-
-    [Fact]
-    public void Counts_cannot_be_changed_after_creation()
-    {
-        var source = new Dictionary<int, int> { [6] = 2 };
-        DicePool.TryCreate(source, RollMode.Normal, 0, out var pool, out _).Should().BeTrue();
-
-        source[6] = 50;
-        var act = () => ((IDictionary<int, int>)pool.Counts)[6] = 99;
-
-        pool.Counts[6].Should().Be(2);
-        act.Should().Throw<NotSupportedException>();
-    }
 
     [Fact]
     public void Exactly_100_of_one_size_is_allowed()

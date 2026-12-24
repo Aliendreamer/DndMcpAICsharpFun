@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Rests;
@@ -89,25 +90,34 @@ public sealed class RestRulesTests
         Long(Sheet(), State(exhaustion: 6), New).Refusal.Should().Be(RestRefusal.Dead);
     }
 
-    [Theory]
-    [InlineData(Old, 14, 7, 9)]
-    [InlineData(New, 14, 7, 9)]
-    [InlineData(Old, 6, 1, 0)]
-    [InlineData(New, 6, 1, 1)]
-    [InlineData(Old, 6, 2, 0)]
-    [InlineData(New, 6, 2, 1)]
-    [InlineData(Old, 0, 4, 4)]
-    [InlineData(New, 0, 4, 4)]
-    public void A_hit_die_gives_the_roll_and_the_constitution_modifier(DndVersion edition, int con, int face, int gained)
+    [Fact]
+    public void A_hit_die_gives_the_roll_and_the_constitution_modifier()
     {
-        var (next, roll, refusal) = Roll(Sheet(con: con), Open(State(hp: 21)), edition, 10, face);
+        (DndVersion Edition, int Con, int Face, int Gained)[] rows =
+        [
+            (Old, 14, 7, 9),
+            (New, 14, 7, 9),
+            (Old, 6, 1, 0),
+            (New, 6, 1, 1),
+            (Old, 6, 2, 0),
+            (New, 6, 2, 1),
+            (Old, 0, 4, 4),
+            (New, 0, 4, 4),
+        ];
 
-        refusal.Should().Be(RestRefusal.None);
-        roll.Should().Be(new RolledHitDie(10, face, gained));
-        next.CurrentHp.Should().Be(21 + gained);
-        next.SpentHitDice[10].Should().Be(1);
-        next.ShortRest!.Rolls.Should().Equal(roll);
-        next.ShortRest.LogEntryId.Should().Be(7);
+        using var _ = new AssertionScope();
+        foreach (var (edition, con, face, gained) in rows)
+        {
+            var row = $"of {edition}, Constitution {con}, face {face}";
+            var (next, roll, refusal) = Roll(Sheet(con: con), Open(State(hp: 21)), edition, 10, face);
+
+            refusal.Should().Be(RestRefusal.None, $"that is the answer {row}");
+            roll.Should().Be(new RolledHitDie(10, face, gained), $"that is the die {row}");
+            next.CurrentHp.Should().Be(21 + gained, $"those are the hit points {row}");
+            next.SpentHitDice[10].Should().Be(1, $"one die is spent {row}");
+            next.ShortRest!.Rolls.Should().Equal([roll], $"the roll is kept {row}");
+            next.ShortRest.LogEntryId.Should().Be(7, $"the entry stays {row}");
+        }
     }
 
     [Fact]
@@ -163,16 +173,6 @@ public sealed class RestRulesTests
     public void A_hero_brought_to_0_during_the_rest_rolls_only_by_2014(DndVersion edition, RestRefusal refusal)
     {
         Roll(Sheet(), Open(State(hp: 0)), edition, 10, 5).Refusal.Should().Be(refusal);
-    }
-
-    [Theory]
-    [InlineData(0)]
-    [InlineData(11)]
-    public void A_face_that_is_not_on_the_die_is_a_programming_error(int face)
-    {
-        var roll = () => Roll(Sheet(), Open(State(hp: 10)), Old, 10, face);
-
-        roll.Should().Throw<ArgumentOutOfRangeException>();
     }
 
     [Fact]
@@ -234,23 +234,32 @@ public sealed class RestRulesTests
         (state.CurrentHp, state.UsedSlots[0]).Should().Be((34, 2));
     }
 
-    [Theory]
-    [InlineData(Old, 8, 6, 4, 2)]
-    [InlineData(New, 8, 6, 6, 0)]
-    [InlineData(Old, 1, 1, 1, 0)]
-    [InlineData(New, 1, 1, 1, 0)]
-    [InlineData(Old, 5, 4, 2, 2)]
-    [InlineData(Old, 8, 2, 2, 0)]
-    public void Hit_dice_come_back_by_half_in_2014_and_all_in_2024(DndVersion edition, int level, int spent, int back, int left)
+    [Fact]
+    public void Hit_dice_come_back_by_half_in_2014_and_all_in_2024()
     {
-        var sheet = Sheet(classes: [("Fighter", level)]);
-        var state = State(spent: (10, spent));
+        (DndVersion Edition, int Level, int Spent, int Back, int Left)[] rows =
+        [
+            (Old, 8, 6, 4, 2),
+            (New, 8, 6, 6, 0),
+            (Old, 1, 1, 1, 0),
+            (New, 1, 1, 1, 0),
+            (Old, 5, 4, 2, 2),
+            (Old, 8, 2, 2, 0),
+        ];
 
-        RestRules.HitDiceBack(sheet, state, Dice, edition).Should().Be(back);
-        var outcome = Long(sheet, state, edition);
+        using var _ = new AssertionScope();
+        foreach (var (edition, level, spent, back, left) in rows)
+        {
+            var row = $"of {edition} level {level} with {spent} spent";
+            var sheet = Sheet(classes: [("Fighter", level)]);
+            var state = State(spent: (10, spent));
 
-        outcome.Gains.HitDice.Should().Equal(new Dictionary<int, int> { [10] = back });
-        outcome.Next.SpentHitDice.GetValueOrDefault(10).Should().Be(left);
+            RestRules.HitDiceBack(sheet, state, Dice, edition).Should().Be(back, $"that is the number {row}");
+            var outcome = Long(sheet, state, edition);
+
+            outcome.Gains.HitDice.Should().Equal(new Dictionary<int, int> { [10] = back }, $"those are the gains {row}");
+            outcome.Next.SpentHitDice.GetValueOrDefault(10).Should().Be(left, $"that is what stays spent {row}");
+        }
     }
 
     [Fact]

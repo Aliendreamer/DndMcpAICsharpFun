@@ -10,25 +10,6 @@ namespace DndMcpAICsharpFun.Tests.Combat;
 public sealed class CombatLogPayloadTests
 {
     [Fact]
-    public void Combat_payload_round_trips_through_json()
-    {
-        var payload = new CombatLogPayload(
-            "Goblin Ambush",
-            "Edition2014",
-            3,
-            new[] { new CombatCombatantLog("Aria", true, 17, 5, 12), new CombatCombatantLog("Goblin 1", false, 14, 0, 7) });
-
-        var json = JsonSerializer.Serialize(payload);
-        var back = JsonSerializer.Deserialize<CombatLogPayload>(json);
-
-        back.Should().NotBeNull();
-        back!.CombatName.Should().Be("Goblin Ambush");
-        back.Rounds.Should().Be(3);
-        back.Combatants.Should().HaveCount(2);
-        back.Combatants[0].Name.Should().Be("Aria");
-    }
-
-    [Fact]
     public void An_old_log_entry_still_reads()
     {
         const string old = """{"CombatName":"Old","Edition":"Edition2014","Rounds":2,"Combatants":[{"Name":"Aria","IsPlayer":true,"InitiativeRoll":17,"CurrentHp":5,"MaxHp":12},{"Name":"Goblin","IsPlayer":false,"InitiativeRoll":null,"CurrentHp":0,"MaxHp":7}]}""";

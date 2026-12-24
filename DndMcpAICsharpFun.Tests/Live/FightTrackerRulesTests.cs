@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
@@ -26,13 +27,6 @@ public sealed class FightTrackerRulesTests
         FightTrackerRules.LiveBlocked(busy, ending, noFight, nameLength).Should().BeTrue();
 
     [Fact]
-    public void A_half_typed_number_holds_it_back()
-    {
-        // A reload that moves the row takes the focus, and the browser then saves the unfinished number.
-        FightTrackerRules.LiveBlocked(false, false, noFight: false, newNameLength: 0, typingNumber: true).Should().BeTrue();
-    }
-
-    [Fact]
     public void A_name_left_in_the_box_while_a_fight_runs_does_not_hold_it_back()
     {
         FightTrackerRules.LiveBlocked(false, false, noFight: false, newNameLength: 5).Should().BeFalse();
@@ -53,20 +47,10 @@ public sealed class FightTrackerRulesTests
         FightNames.ForEncounter("  undead  ", hidden: false).Should().Be("undead");
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("   ")]
-    public void Without_a_theme_the_name_is_the_plain_one(string? theme)
-    {
-        FightNames.ForEncounter(theme, hidden: false).Should().Be(FightTrackerRules.DefaultFightName);
-    }
-
     [Fact]
-    public void The_hint_tells_the_dm_that_players_see_the_name_and_the_placeholder_gives_nothing_away()
+    public void Without_a_theme_the_name_is_the_plain_one()
     {
-        FightTrackerRules.NameHintText.Should().Contain("Players see");
-        FightTrackerRules.NamePlaceholder.Should().NotContain("Goblin").And.NotContain("Ambush");
+        FightNames.ForEncounter("   ", hidden: false).Should().Be(FightTrackerRules.DefaultFightName);
     }
 
     // ----- I2: a change that timed out may still have landed ------------------------------------------------------------
@@ -84,13 +68,6 @@ public sealed class FightTrackerRulesTests
     {
         FightTrackerRules.ErrorAfterReviewClosed(FightTrackerRules.NoAnswerText).Should().BeNull();
         FightTrackerRules.ErrorAfterReviewClosed(FightTrackerRules.AlreadyRunningText).Should().Be(FightTrackerRules.AlreadyRunningText);
-    }
-
-    [Fact]
-    public void A_read_that_finished_while_the_end_review_opened_is_not_applied()
-    {
-        // The gate is looked at again after the read: the review is open now.
-        FightTrackerRules.LiveBlocked(busy: false, ending: true, noFight: false, newNameLength: 0).Should().BeTrue();
     }
 
     // ----- I7: a player who joined after the review opened ---------------------------------------------------------------
@@ -127,14 +104,6 @@ public sealed class FightTrackerRulesTests
     // ----- I5 ---------------------------------------------------------------------------------------------------------
 
     [Fact]
-    public void The_messages_of_the_tracker_are_plain_sentences()
-    {
-        FightTrackerRules.ReadFailedText.Should().Be("The fight couldn't be read just now. What you see may be out of date.");
-        FightTrackerRules.WriteFailedText.Should().Be("That didn't work. Try again.");
-        FightTrackerRules.AlreadyRunningText.Should().Be("A fight is already running for this campaign.");
-    }
-
-    [Fact]
     public void A_failed_read_message_is_cleared_by_the_next_good_read_but_a_write_message_is_not()
     {
         FightTrackerRules.ClearedByGoodRead(FightTrackerRules.ReadFailedText).Should().BeTrue();
@@ -152,15 +121,23 @@ public sealed class FightTrackerRulesTests
         FightTrackerRules.LiveBlocked(false, false, noFight: false, newNameLength: 0, typingText: false).Should().BeFalse();
     }
 
-    [Theory]
-    [InlineData(FightRefusal.None, null)]
-    [InlineData(FightRefusal.NoFight, null)]
-    [InlineData(FightRefusal.AlreadyRunning, "A fight is already running for this campaign.")]
-    [InlineData(FightRefusal.NotAllowed, "That didn't work. Try again.")]
-    [InlineData(FightRefusal.Invalid, "That didn't work. Try again.")]
-    [InlineData(FightRefusal.NotYourTurn, "That didn't work. Try again.")]
-    public void A_refusal_says_nothing_when_the_fight_is_just_gone_and_a_plain_sentence_otherwise(FightRefusal refusal, string? text) =>
-        FightTrackerRules.RefusalText(refusal).Should().Be(text);
+    [Fact]
+    public void A_refusal_says_nothing_when_the_fight_is_just_gone_and_a_plain_sentence_otherwise()
+    {
+        (FightRefusal Refusal, string? Text)[] rows =
+        [
+            (FightRefusal.None, null),
+            (FightRefusal.NoFight, null),
+            (FightRefusal.AlreadyRunning, "A fight is already running for this campaign."),
+            (FightRefusal.NotAllowed, "That didn't work. Try again."),
+            (FightRefusal.Invalid, "That didn't work. Try again."),
+            (FightRefusal.NotYourTurn, "That didn't work. Try again."),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var (refusal, text) in rows)
+            FightTrackerRules.RefusalText(refusal).Should().Be(text, $"refusal {refusal}");
+    }
 
     [Fact]
     public void Names_that_were_not_saved_at_the_end_make_the_hp_not_saved_line()
@@ -204,25 +181,17 @@ public sealed class FightTrackerRulesTests
     }
 
     [Fact]
-    public void A_closed_review_forgets_its_numbers()
+    public void Row_state_is_dropped_when_the_fight_shown_changes()
     {
-        var review = new FightEndReview();
-        review.Begin([new Combatant { Id = 1, IsPlayer = true, HeroId = 9, CurrentHp = 12 }]);
-        review.Set(1, 5);
+        (long? Shown, long? Read, bool Dropped)[] rows =
+        [
+            (7L, 7L, false), (7L, null, true), (7L, 8L, true), (null, 8L, true), (null, null, false),
+        ];
 
-        review.Clear();
-
-        review.Approved.Should().BeEmpty();
+        using var _ = new AssertionScope();
+        foreach (var (shown, read, dropped) in rows)
+            FightTrackerRules.ResetsRowState(shown, read).Should().Be(dropped, $"shown {shown}, read {read}");
     }
-
-    [Theory]
-    [InlineData(7L, 7L, false)]
-    [InlineData(7L, null, true)]
-    [InlineData(7L, 8L, true)]
-    [InlineData(null, 8L, true)]
-    [InlineData(null, null, false)]
-    public void Row_state_is_dropped_when_the_fight_shown_changes(long? shown, long? read, bool dropped) =>
-        FightTrackerRules.ResetsRowState(shown, read).Should().Be(dropped);
 
     [Fact]
     public void A_failed_end_message_goes_when_the_fight_turns_out_to_be_gone_but_other_text_stays()

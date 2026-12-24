@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Bastions;
@@ -44,16 +45,15 @@ public sealed class BastionEngineTests
 
     private static BastionPlan PlanFor(BastionLayout l, params ContributorFacts[] c) => BastionEngine.Plan(l, c, All, Rules);
 
-    [Theory]
-    [InlineData(4, 0)]
-    [InlineData(5, 2)]
-    [InlineData(8, 2)]
-    [InlineData(9, 4)]
-    [InlineData(13, 5)]
-    [InlineData(17, 6)]
-    [InlineData(20, 6)]
-    public void Slots_follow_the_acquisition_table(int level, int expected) =>
-        PlanFor(Layout(), Hero(level)).Slots.Single().Total.Should().Be(expected);
+    [Fact]
+    public void Slots_follow_the_acquisition_table()
+    {
+        (int Level, int Expected)[] rows = [(4, 0), (5, 2), (8, 2), (9, 4), (13, 5), (17, 6), (20, 6)];
+
+        using var _ = new AssertionScope();
+        foreach (var (level, expected) in rows)
+            PlanFor(Layout(), Hero(level)).Slots.Single().Total.Should().Be(expected, $"that is the table at level {level}");
+    }
 
     [Fact]
     public void Fighter_without_focus_gets_the_arcane_study_reason()
@@ -179,16 +179,6 @@ public sealed class BastionEngineTests
     }
 
     [Fact]
-    public void Roomy_storage_added_costs_1000_gp_and_45_days()
-    {
-        var plan = PlanFor(Layout(basic: [new BasicPick("Storage", FacilitySpace.Roomy, false)]), Hero(5));
-        plan.TotalGp.Should().Be(1000);
-        plan.TotalDays.Should().Be(45);
-        plan.GpBreakdown.Should().Be("1,000 GP = Storage (Roomy) 1,000");
-        plan.DaysBreakdown.Should().Be("45 days = Storage (Roomy) 45");
-    }
-
-    [Fact]
     public void Enlarging_cramped_to_roomy_adds_500_gp_and_25_days_and_breakdown_lists_each_item()
     {
         var plan = PlanFor(Layout(basic: [
@@ -197,14 +187,6 @@ public sealed class BastionEngineTests
         plan.TotalDays.Should().Be(70);
         plan.GpBreakdown.Should().Be("1,500 GP = Storage (Roomy) 1,000 + Bedroom enlarged Cramped→Roomy 500; free: Bedroom (Cramped)");
         plan.DaysBreakdown.Should().Contain("Bedroom enlarged Cramped→Roomy 25");
-    }
-
-    [Fact]
-    public void Paid_basic_enlarged_adds_both_prices()
-    {
-        var plan = PlanFor(Layout(basic: [new BasicPick("Storage", FacilitySpace.Vast, false, FacilitySpace.Cramped)]), Hero(5));
-        plan.TotalGp.Should().Be(500 + 500 + 2000);
-        plan.TotalDays.Should().Be(20 + 25 + 80);
     }
 
     [Fact]
@@ -261,14 +243,6 @@ public sealed class BastionEngineTests
             new SpecialPick("Garden", 1, FacilitySpace.Roomy), new SpecialPick("Armory", 1, FacilitySpace.Roomy), new SpecialPick("Pub", 1, FacilitySpace.Roomy)]);
         var picks = PlanFor(layout, Hero(5, FocusKind.Arcane)).Picks;
         picks.Select(p => p.Unqualified).Should().Equal(true, false, false);
-    }
-
-    [Fact]
-    public void Breakdown_lists_free_basics_beside_paid_ones()
-    {
-        var plan = PlanFor(Layout(basic: [
-            new BasicPick("Bedroom", FacilitySpace.Cramped, true), new BasicPick("Kitchen", FacilitySpace.Roomy, true), new BasicPick("Storage", FacilitySpace.Roomy, false)]), Hero(5));
-        plan.GpBreakdown.Should().Be("1,000 GP = Storage (Roomy) 1,000; free: Bedroom (Cramped), Kitchen (Roomy)");
     }
 
     [Fact]

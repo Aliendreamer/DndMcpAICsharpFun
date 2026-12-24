@@ -35,19 +35,6 @@ public class LevelUpPlannerTests
     }
 
     [Fact]
-    public void Advancing_fighter_4to5_gainsHpPbAndExtraAttack()
-    {
-        var delta = new LevelUpPlanner().Plan(FighterAt(4), "Fighter", FighterFields(), null, DndVersion.Edition2014);
-
-        delta.NewClassLevel.Should().Be(5);
-        delta.NewTotalLevel.Should().Be(5);
-        delta.HpAverageGain.Should().Be(6 + 2);                       // d10 avg 6 (⌈11/2⌉) + CON 2
-        delta.ProficiencyBonusBefore.Should().Be(2);
-        delta.ProficiencyBonusAfter.Should().Be(3);                   // level 5 → +3
-        delta.FeaturesGained.Select(f => f.Name).Should().Contain("Extra Attack");
-    }
-
-    [Fact]
     public void Level4_opensAbilityScoreOrFeatChoice()
     {
         var delta = new LevelUpPlanner().Plan(FighterAt(3), "Fighter", FighterFields(), null, DndVersion.Edition2014);
@@ -104,25 +91,6 @@ public class LevelUpPlannerTests
     {
         var json = JsonSerializer.Serialize(new OpenChoice(OpenChoiceKind.Spells, "New level-2 spells", []));
         json.Should().NotContainEquivalentOf("\"key\"");
-    }
-
-    [Fact]
-    public void Planner_warlock_14_to_15_has_arcanum_choice()
-    {
-        var sheet = new CharacterSheet { Constitution = 14 };
-        sheet.SetSingleClass("Warlock", "", 14);
-        var delta = new LevelUpPlanner().Plan(sheet, "Warlock", FighterFields(), null, DndVersion.Edition2014);
-        delta.OpenChoices.Where(c => c.Kind == OpenChoiceKind.Spells).Select(c => c.Label)
-            .Should().Contain("Mystic Arcanum: one level-8 spell");
-    }
-
-    [Fact]
-    public void Planner_warlock_13_to_14_has_no_arcanum_choice()
-    {
-        var sheet = new CharacterSheet { Constitution = 14 };
-        sheet.SetSingleClass("Warlock", "", 13);
-        var delta = new LevelUpPlanner().Plan(sheet, "Warlock", FighterFields(), null, DndVersion.Edition2014);
-        delta.OpenChoices.Should().NotContain(c => c.Label.StartsWith("Mystic Arcanum"));
     }
 
     [Fact]

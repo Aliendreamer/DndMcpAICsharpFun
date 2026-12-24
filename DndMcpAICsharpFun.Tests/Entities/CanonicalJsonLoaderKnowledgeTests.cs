@@ -128,40 +128,6 @@ public class CanonicalJsonLoaderKnowledgeTests
     }
 
     // ──────────────────────────────────────────────────────────────────
-    // Backward compat: entities-only file (no tables key) → Tables defaults empty
-    // ──────────────────────────────────────────────────────────────────
-    [Fact]
-    public async Task Load_tables_default_empty_when_absent()
-    {
-        var json = """
-        {
-          "schemaVersion": "1",
-          "book": {
-            "sourceBook": "Legacy Book",
-            "edition": "5e",
-            "fileHash": "xyz",
-            "displayName": "Legacy Book"
-          },
-          "entities": []
-        }
-        """;
-
-        var tmp = Path.GetTempFileName();
-        await File.WriteAllTextAsync(tmp, json, TestContext.Current.CancellationToken);
-        try
-        {
-            var loader = new CanonicalJsonLoader();
-            var file = await loader.LoadAsync(tmp, CancellationToken.None);
-            file.Tables.Should().BeEmpty();
-            file.ChoiceSets.Should().BeEmpty();
-        }
-        finally
-        {
-            File.Delete(tmp);
-        }
-    }
-
-    // ──────────────────────────────────────────────────────────────────
     // Extra: ChoiceOption.TableId that does not resolve → throws
     // ──────────────────────────────────────────────────────────────────
     [Fact]

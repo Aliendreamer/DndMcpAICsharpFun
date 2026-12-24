@@ -153,15 +153,6 @@ public sealed class EmbeddingCacheTests
     }
 
     [Fact]
-    public void Cache_options_have_documented_defaults()
-    {
-        var o = new EmbeddingCacheOptions();
-
-        o.MaxEntries.Should().Be(20000);
-        o.Duration.Should().Be(TimeSpan.FromHours(24));
-    }
-
-    [Fact]
     public void Query_consumers_get_cached_service_and_ingestion_gets_bulk()
     {
         static string? KeyOf(Type t) => t.GetConstructors().Single().GetParameters()

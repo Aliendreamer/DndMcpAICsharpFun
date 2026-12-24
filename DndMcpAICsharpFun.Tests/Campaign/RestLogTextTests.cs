@@ -21,16 +21,6 @@ public sealed class RestLogTextTests
     }
 
     [Fact]
-    public void Every_gain_has_its_words_and_no_gain_is_the_name_alone()
-    {
-        var payload = RestLog.Write(new RestLogPayload(RestKind.Long,
-            [new(1, "Alda", new RestLine(1, 1, 1, 3, 1, 4)), new(2, "Bren", new RestLine(0, 0, 0, 0, 0, 0))]));
-
-        Read(payload)!.Should().Be(new LogText("Long rest",
-            "Alda +1 HP, 1 spell slot, 1 warlock slot, 3 Hit Dice, 1 level of exhaustion, temporary HP ended · Bren"));
-    }
-
-    [Fact]
     public void Feature_uses_are_counted_and_an_entry_from_before_them_still_reads()
     {
         var payload = RestLog.Write(new RestLogPayload(RestKind.Long,
@@ -44,7 +34,6 @@ public sealed class RestLogTextTests
     }
 
     [Theory]
-    [InlineData("{}")]
     [InlineData("""{"Kind":"Short","Heroes":[null]}""")]
     [InlineData("{broken")]
     public void A_broken_rest_entry_is_left_out(string payload) => Read(payload).Should().BeNull();

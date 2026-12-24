@@ -46,18 +46,6 @@ public sealed class SpellInfoTests
     }
 
     [Fact]
-    public async Task Get_returns_null_for_a_spell_not_in_the_books()
-    {
-        var retrieval = new FakeLevelUpRetrieval();
-        retrieval.Add(EntityType.Spell, "Animal Messenger", "Edition2024", Fields);
-        using var cache = new FusionCache(new FusionCacheOptions());
-        var service = new SpellInfoService(retrieval, cache);
-
-        (await service.GetAsync("Animal Messenger", DndVersion.Edition2014, TestContext.Current.CancellationToken)).Should().BeNull();
-        (await service.GetAsync("Nonexistent", DndVersion.Edition2024, TestContext.Current.CancellationToken)).Should().BeNull();
-    }
-
-    [Fact]
     public void Build_reads_concentration_self_ranges_and_falls_back_to_the_canonical_text()
     {
         using var doc = System.Text.Json.JsonDocument.Parse("""

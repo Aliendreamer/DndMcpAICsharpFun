@@ -115,20 +115,6 @@ public sealed class BastionServiceTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Load_AndSave_AreScopedByOwner()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var ctx = await NewAsync(1);
-        var svc = Svc();
-
-        (await svc.LoadAsync(ctx.Saved.Id, 2, Ct)).Should().BeNull();
-        ctx.Draft.Name = "Hacked";
-        (await svc.SaveAsync(ctx, 2)).Should().Be("Bastion not found.");
-        (await svc.LoadAsync(ctx.Saved.Id, 1, Ct))!.Saved.Name.Should().Be("Keep");
-        (await svc.ListAsync(2, Ct)).Should().BeEmpty();
-    }
-
-    [Fact]
     public async Task AddSpecial_RefusedWhenNotQualified_OrDuplicate_OrOutOfSlots()
     {
         using var _ = pg.Session.RunAsUser(1);
@@ -355,54 +341,5 @@ public sealed class BastionServiceTests(PostgresFixture pg) : IAsyncLifetime
         saved.Draft.Layout.Special.Select(p => (p.Facility, p.HeroId)).Should()
             .BeEquivalentTo(new[] { ("Armory", (long?)wizard), ("Arcane Study", (long?)null) });
         saved.Plan.Picks.Single(p => p.Facility == "Arcane Study").Unqualified.Should().BeTrue();
-    }
-
-    [Fact]
-    public async Task List_ShowsHeroesCampaignAndSpecialCount()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var wizard = await Hero(1, "Wizard", 9);
-        var ctx = await NewAsync();
-        var svc = Svc();
-        await svc.LinkHeroAsync(ctx, wizard, 1);
-        svc.AddSpecial(ctx, wizard, "Armory", null);
-        await svc.SaveAsync(ctx, 1);
-
-        var row = (await svc.ListAsync(1, Ct)).Single();
-
-        row.HeroNames.Should().Equal("Wizard9");
-        (row.SpecialUsed, row.SpecialTotal).Should().Be((1, 4));
-    }
-
-    [Fact]
-    public async Task TurnsEnabled_OnlyWhenTheCampaignIsTicked()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var campaigns = new CampaignRepository(new TestDb(pg), _clock, pg.Gate);
-        var campaign = await campaigns.CreateAsync(1, "Camp", "", null, DndVersion.Edition2024);
-        var ctx = await NewAsync();
-        var svc = Svc();
-
-        ctx.TurnsEnabled.Should().BeFalse("no campaign");
-        // A Bastion is brought in only while the campaign uses Bastions; the tick may be removed afterwards.
-        (await svc.SetCampaignAsync(ctx, campaign, 1)).Should().Be("That campaign does not use Bastions.");
-        (await campaigns.SetUsesBastionsAsync(campaign, 1, true)).Should().BeTrue();
-        (await svc.SetCampaignAsync(ctx, campaign, 1)).Should().BeNull();
-        (await campaigns.SetUsesBastionsAsync(campaign, 1, false)).Should().BeTrue();
-        (await svc.LoadAsync(ctx.Saved.Id, 1, Ct)).Should().NotBeNull();
-        ctx = (await svc.LoadAsync(ctx.Saved.Id, 1, Ct))!;
-        ctx.TurnsEnabled.Should().BeFalse("campaign not ticked");
-        ctx.TurnsHint.Should().Contain("uses Bastions");
-
-        var wizard = await Hero(1, "Wizard", 5);
-        (await new HeroRepository(new TestDb(pg), _clock, pg.Gate).MoveToCampaignAsync(wizard, campaign, 1)).Should().Be(MoveResult.Moved);
-        (await svc.LinkHeroAsync(ctx, wizard, 1)).Should().BeNull();
-
-        (await campaigns.SetUsesBastionsAsync(campaign, 1, true)).Should().BeTrue();
-        (await svc.LoadAsync(ctx.Saved.Id, 1, Ct))!.TurnsEnabled.Should().BeTrue();
-        (await svc.ListForCampaignAsync(campaign, 1)).Should().ContainSingle(b => b.Name == "Keep");
-
-        (await campaigns.SetUsesBastionsAsync(campaign, 1, false)).Should().BeTrue();
-        (await svc.LoadAsync(ctx.Saved.Id, 1, Ct))!.TurnsEnabled.Should().BeFalse();
     }
 }

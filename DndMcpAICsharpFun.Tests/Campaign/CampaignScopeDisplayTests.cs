@@ -51,24 +51,4 @@ public sealed class CampaignScopeDisplayTests
     }
 
     // Honest-empty is a real state, not a missing value — the caller pairs this with a warning.
-    [Fact]
-    public void Mechanics_renders_an_empty_scope_as_none()
-    {
-        CampaignScopeDisplay.Mechanics(Scope(DndVersion.Edition2024, "PHB", "MM")).Should().Be("none");
-    }
-
-    [Theory]
-    [InlineData(new[] { "PHB" }, "1 book")]
-    [InlineData(new[] { "PHB", "ERLW" }, "2 books")]
-    public void Lore_counts_every_allowed_book_regardless_of_edition(string[] allowed, string expected)
-    {
-        // Edition2024 with 2014 books allowed: lore is edition-portable, so all of them count.
-        CampaignScopeDisplay.Lore(Scope(DndVersion.Edition2024, allowed)).Should().Be(expected);
-    }
-
-    [Fact]
-    public void Lore_renders_an_empty_scope_as_zero_books()
-    {
-        CampaignScopeDisplay.Lore(Scope(DndVersion.Edition2014)).Should().Be("0 books");
-    }
 }

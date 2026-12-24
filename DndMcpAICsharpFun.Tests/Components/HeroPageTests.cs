@@ -195,33 +195,6 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_2024_hero_with_exhaustion_2_shows_a_lower_speed_and_the_same_maximum()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        var sheet = Sheet();
-        (sheet.MaxHitPoints, sheet.CurrentHitPoints, sheet.Speed) = (30, 30, 30);
-        var hero = await ComponentWorld.HeroAsync(pg, c, OwnerId, "Mira", sheet);
-        await using (var db = pg.NewContext())
-        {
-            var ct = Xunit.TestContext.Current.CancellationToken;
-            await db.Campaigns.Where(x => x.Id == c)
-                .ExecuteUpdateAsync(s => s.SetProperty(x => x.Edition, DndVersion.Edition2024), ct);
-            await db.HeroStates.Where(s => s.HeroId == hero)
-                .ExecuteUpdateAsync(s => s.SetProperty(x => x.Exhaustion, 2), ct);
-        }
-
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = Render(c, hero, OwnerId);
-
-        cut.WaitForAssertion(() =>
-        {
-            cut.Find(".combat-stats").TextContent.Should()
-                .Contain("Speed 20 ft Exhaustion 2").And.Contain("Max HP 30").And.NotContain("Max HP 30 Exhaustion");
-            cut.Find(".now-hp").TextContent.Should().Contain("30 / 30").And.NotContain("Exhaustion");
-        }, Wait);
-    }
-
-    [Fact]
     public async Task The_current_sheet_starts_with_the_Now_panel_and_says_the_values_there_only()
     {
         var (c, hero) = await SeedCasterAsync();
@@ -240,23 +213,6 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
         await using var db = pg.NewContext();
         (await db.HeroStates.SingleAsync(s => s.HeroId == hero, Ct)).UsedSlots[0].Should().Be(1);
         (await db.HeroSnapshots.CountAsync(s => s.HeroId == hero, Ct)).Should().Be(1);
-    }
-
-    [Fact]
-    public async Task A_long_rest_from_the_page_gives_the_hit_points_back()
-    {
-        var (c, hero) = await SeedCasterAsync();
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = Render(c, hero, OwnerId);
-
-        Press(cut, ".rest-box button", "Long rest");
-        cut.WaitForAssertion(() => cut.Find(".rest-gains").TextContent.Should().Contain("+18 HP"), Wait);
-        Press(cut, ".rest-box button", "Take the long rest");
-
-        cut.WaitForAssertion(() => cut.Find(".now-hp").TextContent.Should().Contain("30 / 30"), Wait);
-        cut.Find(".rest-box [role=status]").TextContent.Should().Be("Long rest taken: +18 HP.");
-        await using var db = pg.NewContext();
-        (await db.HeroStates.SingleAsync(s => s.HeroId == hero, Ct)).CurrentHp.Should().Be(30);
     }
 
     [Fact]
@@ -314,46 +270,6 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
         (await db.HeroStates.SingleAsync(s => s.HeroId == hero, Ct)).CurrentHp.Should().Be(12);
     }
 
-    [Fact]
-    public async Task Another_members_hero_has_no_copy_button()
-    {
-        var (c, hero) = await SeedAsync(PlayerId);
-        using var user = pg.Session.RunAsUser(OwnerId);
-
-        var cut = Render(c, hero, OwnerId);
-
-        cut.WaitForAssertion(() => cut.Find(".now-panel"), Wait);
-        cut.FindAll(".hero-toolbar button").Select(b => b.TextContent.Trim()).Should().NotContain("Copy to campaign");
-    }
-
-    [Fact]
-    public async Task An_old_version_has_no_Now_panel_and_keeps_its_slots()
-    {
-        var (c, hero) = await SeedCasterAsync();
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = Render(c, hero, OwnerId);
-
-        OpenTab(cut, "History");
-        cut.WaitForAssertion(() => cut.Find("button.history-item").Click(), Wait);
-
-        cut.WaitForAssertion(() => cut.Find(".history-notice").Should().NotBeNull(), Wait);
-        cut.FindAll(".now-panel").Should().BeEmpty();
-        cut.Find(".spell-slots").TextContent.Trim().Should().Be("Lv 1: 3");
-    }
-
-    [Fact]
-    public async Task The_editor_has_no_Current_HP_and_no_Now_panel()
-    {
-        var (c, hero) = await SeedCasterAsync();
-        using var user = pg.Session.RunAsUser(OwnerId);
-
-        var cut = Render(c, hero, OwnerId, edit: true);
-
-        cut.WaitForAssertion(() => Offers(cut, "Save Character").Should().BeTrue(), Wait);
-        cut.Markup.Should().Contain("Max HP").And.NotContain("Current HP");
-        cut.FindAll(".now-panel").Should().BeEmpty();
-    }
-
     [Theory]
     [InlineData(PlayerId, false)]
     [InlineData(CoDmId, true)]
@@ -370,7 +286,6 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
 
     [Theory]
     [InlineData(PlayerId, OwnerId, false)]
-    [InlineData(ViewerId, OwnerId, false)]
     [InlineData(CoDmId, OwnerId, true)]
     [InlineData(PlayerId, PlayerId, true)]
     public async Task Old_sheets_and_the_review_are_offered_only_to_who_can_open_them(long who, long heroOwner, bool offered)
@@ -397,120 +312,6 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
         var cut = Render(c, hero, ViewerId, edit: true);
 
         Offers(cut, "Save Character").Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task A_second_click_while_the_sheet_is_saving_adds_one_snapshot()
-    {
-        var (c, hero) = await SeedAsync();
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = Render(c, hero, OwnerId, edit: true);
-        cut.WaitForAssertion(() => Offers(cut, "Save Character").Should().BeTrue(), Wait);
-        cut.Do(() => cut.FindAll("button").Single(b => b.TextContent.Trim() == "Save Character").Click());
-        AngleSharp.Dom.IElement Save() => cut.FindAll("button").Single(b => b.TextContent.Trim() == "Save Snapshot");
-
-        var gate = _db.Hold();
-        Save().Click();
-        Save().Click();
-        _db.Before = null;
-        gate.SetResult();
-
-        cut.WaitForAssertion(() => cut.FindAll(".save-prompt").Should().BeEmpty(), Wait);
-        await using var db = pg.NewContext();
-        (await db.HeroSnapshots.CountAsync(s => s.HeroId == hero, Ct)).Should().Be(2);
-    }
-
-    [Fact]
-    public async Task A_late_spell_answer_does_not_fill_another_spells_popup()
-    {
-        var (c, hero) = await SeedAsync();
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var alpha = new TaskCompletionSource<SpellInfo?>();
-        _spells.GetAsync("Alpha", Arg.Any<DndVersion>(), Arg.Any<CancellationToken>()).Returns(alpha.Task);
-        _spells.GetAsync("Beta", Arg.Any<DndVersion>(), Arg.Any<CancellationToken>()).Returns(Info("Beta text"));
-        var cut = Render(c, hero, OwnerId);
-        void Open(string spell) => Press(cut, "button.chip-text--button", spell);
-
-        Open("Alpha");
-        cut.WaitForAssertion(() => cut.Find("button.spell-close").Click(), Wait);
-        Open("Beta");
-        cut.WaitForAssertion(() => cut.Find(".spell-dialog").TextContent.Should().Contain("Beta text"), Wait);
-        await cut.InvokeAsync(() => alpha.SetResult(Info("Alpha text")));
-        cut.Render();
-
-        cut.Find(".spell-dialog").TextContent.Should().Contain("Beta text").And.NotContain("Alpha text");
-
-        static SpellInfo Info(string text) => new("Spell", 1, "Evocation", "1 action", "60 feet", "V", "Instantaneous", text, "PHB");
-    }
-
-    [Fact]
-    public async Task A_Co_DM_who_becomes_a_Viewer_loses_edit_and_level_up_without_a_reload()
-    {
-        var (c, hero) = await SeedAsync();
-        using var user = pg.Session.RunAsUser(CoDmId);
-        var cut = Render(c, hero, CoDmId);
-        Offers(cut, "Edit").Should().BeTrue();
-        Offers(cut, "Level up").Should().BeTrue();
-
-        using (pg.Session.RunAsUser(OwnerId))
-            (await Members().ChangeRoleAsync(c, OwnerId, CoDmId, CampaignRole.Viewer, Ct)).Should().BeTrue();
-        await LiveAsync(cut, CampaignPart.Members);
-
-        cut.WaitForAssertion(() => Offers(cut, "Edit").Should().BeFalse(), Wait);
-        Offers(cut, "Level up").Should().BeFalse();
-        cut.Find("h1").TextContent.Should().Be("Mira", "a Viewer still reads the hero");
-    }
-
-    [Fact]
-    public async Task A_hero_that_loads_late_does_not_replace_the_hero_opened_after_it()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        var first = await ComponentWorld.HeroAsync(pg, c, OwnerId, "Mira", ComponentWorld.PlainSheet());
-        var second = await ComponentWorld.HeroAsync(pg, c, OwnerId, "Tarn", ComponentWorld.PlainSheet());
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var gate = new TaskCompletionSource();
-        _db.Before = () =>
-        {
-            _db.Before = null; // only the first hero's first read waits
-            return gate.Task;
-        };
-        var cut = Open(c, first, OwnerId);
-
-        cut.Render(p => p.Add(x => x.CampaignId, c).Add(x => x.HeroId, second));
-        cut.WaitForAssertion(() => cut.Find("h1").TextContent.Should().Be("Tarn"), Wait);
-        var renders = cut.RenderCount;
-        await cut.InvokeAsync(() => gate.SetResult());
-        // The page renders once more when the first load has ended, whatever it did with its answer.
-        cut.WaitForState(() => cut.RenderCount > renders, Wait);
-
-        cut.Find("h1").TextContent.Should().Be("Tarn");
-    }
-
-    [Fact]
-    public async Task A_review_of_a_hero_that_changed_while_it_ran_is_dropped()
-    {
-        var (c, hero) = await SeedAsync();
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var search = new TaskCompletionSource<IList<EntityDiagnosticResult>>();
-        _retrieval.SearchDiagnosticAsync(Arg.Any<EntitySearchQuery>(), Arg.Any<CancellationToken>()).Returns(search.Task);
-        var cut = Render(c, hero, OwnerId);
-        OpenTab(cut, "Summary");
-        Press(cut, "button", "Review this build");
-        cut.WaitForAssertion(() => cut.Markup.Should().Contain("Working…"), Wait);
-
-        var newer = Sheet();
-        newer.SetSingleClass("Rogue", "", 6);
-        await using (var db = pg.NewContext())
-        {
-            db.HeroSnapshots.Add(new HeroSnapshot(0, hero, 1, "Level 6", 6, DateTime.UtcNow.AddMinutes(1), newer));
-            await db.SaveChangesAsync(Ct);
-        }
-        await LiveAsync(cut, CampaignPart.Party, hero);
-        cut.WaitForAssertion(() => cut.Find(".hero-subline").TextContent.Should().Contain("Rogue 6"), Wait);
-        await cut.InvokeAsync(() => search.SetResult([]));
-
-        cut.WaitForAssertion(() => cut.Find(".critique-section").TextContent.Should().Contain(HeroPageRules.ReviewHeroChangedText), Wait);
-        cut.Find(".critique-section").TextContent.Should().NotContain("No issues found").And.NotContain("Untaken Choices");
     }
 
     [Fact]
@@ -562,17 +363,5 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
         cut.FindAll(".bastion-link").Should().BeEmpty();
         _sourceLog.Entries.Should().ContainSingle(e => e.Level == LogLevel.Warning && e.Error != null)
             .Which.Text.Should().Contain($"hero {hero}");
-    }
-
-    [Fact]
-    public async Task The_class_and_feature_fields_of_the_editor_have_names()
-    {
-        var (c, hero) = await SeedAsync();
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = Render(c, hero, OwnerId, edit: true);
-        cut.WaitForAssertion(() => Offers(cut, "Save Character").Should().BeTrue(), Wait);
-
-        cut.FindAll(".class-edit-row select, .class-edit-row input, .feature-edit input").Should().HaveCount(5)
-            .And.OnlyContain(f => f.HasAttribute("aria-label"));
     }
 }

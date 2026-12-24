@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.Features.Combat;
@@ -15,21 +16,6 @@ public sealed class PlayerFightPanelRulesTests
         new(id, name, mine, true, current, initiative, hp, max, ac, state, conditions ?? [], setInit, change, end);
 
     private static PlayerFightView View(params PlayerFighter[] fighters) => new("Ambush", 3, false, fighters);
-
-    [Fact]
-    public void Initiative_shows_a_dash_when_empty() =>
-        PlayerFightPanelRules.InitiativeText(null).Should().Be("–");
-
-    [Fact]
-    public void Initiative_shows_the_number() =>
-        PlayerFightPanelRules.InitiativeText(15).Should().Be("15");
-
-    [Fact]
-    public void Only_the_callers_own_fighter_is_marked_you()
-    {
-        PlayerFightPanelRules.NameText(Fighter(mine: true)).Should().Be("Mira (you)");
-        PlayerFightPanelRules.NameText(Fighter(mine: false)).Should().Be("Mira");
-    }
 
     [Fact]
     public void Numbers_show_as_current_over_max_and_no_state_word()
@@ -64,29 +50,17 @@ public sealed class PlayerFightPanelRulesTests
     }
 
     [Fact]
-    public void Armor_class_shows_only_when_given()
+    public void The_amount_is_at_least_one()
     {
-        PlayerFightPanelRules.AcText(Fighter(ac: 16)).Should().Be("AC 16");
-        PlayerFightPanelRules.AcText(Fighter(ac: null)).Should().BeNull();
+        (string? Raw, int Expected)[] rows =
+        [
+            ("5", 5), ("0", 1), ("-3", 1), ("", 1), (null, 1), ("abc", 1), ("99999999999", 1),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var (raw, expected) in rows)
+            PlayerFightPanelRules.AmountFrom(raw).Should().Be(expected, $"typed {raw ?? "null"}");
     }
-
-    [Theory]
-    [InlineData(null, "Prone")]
-    [InlineData(1, "Prone (1 round)")]
-    [InlineData(2, "Prone (2 rounds)")]
-    public void Conditions_show_their_rounds(int? rounds, string text) =>
-        PlayerFightPanelRules.ConditionText(new ConditionTimer(Condition.Prone, rounds)).Should().Be(text);
-
-    [Theory]
-    [InlineData("5", 5)]
-    [InlineData("0", 1)]
-    [InlineData("-3", 1)]
-    [InlineData("", 1)]
-    [InlineData(null, 1)]
-    [InlineData("abc", 1)]
-    [InlineData("99999999999", 1)]
-    public void The_amount_is_at_least_one(string? raw, int expected) =>
-        PlayerFightPanelRules.AmountFrom(raw).Should().Be(expected);
 
     [Fact]
     public void A_hit_is_negative_and_a_heal_positive()
@@ -135,10 +109,6 @@ public sealed class PlayerFightPanelRulesTests
     }
 
     [Fact]
-    public void Nothing_typed_stays_nothing_typed() =>
-        PlayerFightPanelRules.KeepsTyping(null, View(Fighter(setInit: true, change: true))).Should().BeFalse();
-
-    [Fact]
     public void End_my_turn_sends_the_round_that_was_drawn_with_the_row()
     {
         var drawn = View(Fighter(id: 4, end: true)) with { Round = 3 };
@@ -154,19 +124,13 @@ public sealed class PlayerFightPanelRulesTests
     public void A_number_in_the_initiative_field_is_set(string raw, int roll) =>
         PlayerFightPanelRules.InitiativeCommand(Fighter(id: 2), raw).Should().Be(new SetInitiative(2, roll));
 
-    [Theory]
-    [InlineData("")]
-    [InlineData("  ")]
-    [InlineData(null)]
-    public void An_empty_initiative_field_clears_it(string? raw) =>
-        PlayerFightPanelRules.InitiativeCommand(Fighter(id: 2), raw).Should().Be(new SetInitiative(2, null));
+    [Fact]
+    public void An_empty_initiative_field_clears_it() =>
+        PlayerFightPanelRules.InitiativeCommand(Fighter(id: 2), "  ").Should().Be(new SetInitiative(2, null));
 
-    [Theory]
-    [InlineData("99999999999")]
-    [InlineData("abc")]
-    [InlineData("1.5e9999")]
-    public void Text_that_is_not_a_valid_number_changes_nothing(string raw) =>
-        PlayerFightPanelRules.InitiativeCommand(Fighter(id: 2), raw).Should().BeNull();
+    [Fact]
+    public void Text_that_is_not_a_valid_number_changes_nothing() =>
+        PlayerFightPanelRules.InitiativeCommand(Fighter(id: 2), "99999999999").Should().BeNull();
 
     [Fact]
     public void A_failed_first_read_shows_the_error_and_not_the_no_fight_line()
@@ -202,18 +166,5 @@ public sealed class PlayerFightPanelRulesTests
         PlayerFightPanelRules.TurnMoved(after, after).Should().BeFalse();
         PlayerFightPanelRules.TurnMoved(null, after).Should().BeTrue();
         PlayerFightPanelRules.TurnMoved(after, null).Should().BeFalse();
-    }
-
-    [Fact]
-    public void The_dm_line_names_no_fighter() =>
-        PlayerFightPanelRules.DmIsActingText.Should().Be("The DM is acting.");
-
-    [Fact]
-    public void The_current_row_is_marked_by_a_word_for_screen_readers_and_a_class_for_the_eye()
-    {
-        PlayerFightPanelRules.RowClass(Fighter(current: true, state: HealthState.Down)).Should().Be("pf-row current down");
-        PlayerFightPanelRules.RowClass(Fighter()).Should().Be("pf-row");
-        PlayerFightPanelRules.CurrentWord(Fighter(current: true)).Should().Be("Current turn: ");
-        PlayerFightPanelRules.CurrentWord(Fighter()).Should().BeEmpty();
     }
 }

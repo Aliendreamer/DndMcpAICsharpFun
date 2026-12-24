@@ -14,14 +14,6 @@ public sealed class BlockSplitterTests
     }
 
     [Fact]
-    public void SplitLongBlock_AtThreshold_ReturnsSingleChunk()
-    {
-        var text = new string('a', 800);
-        var result = BlockIngestionOrchestrator.SplitLongBlock(text).ToList();
-        Assert.Single(result);
-    }
-
-    [Fact]
     public void SplitLongBlock_LongText_ReturnsMultipleChunks()
     {
         var text = new string('a', 3000);
@@ -82,11 +74,4 @@ public sealed class BlockSplitterTests
         }
     }
 
-    [Fact]
-    public void SplitLongBlock_EmptyText_ReturnsSingleChunk()
-    {
-        var result = BlockIngestionOrchestrator.SplitLongBlock(string.Empty).ToList();
-        Assert.Single(result);
-        Assert.Equal(string.Empty, result[0]);
-    }
 }

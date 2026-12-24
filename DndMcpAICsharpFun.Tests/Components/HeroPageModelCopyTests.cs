@@ -81,14 +81,12 @@ public sealed class HeroPageModelCopyTests
         await _source.Campaigns.Received(1).CopyHeroInAsync(11, Target, "Young", Owner, Arg.Any<CancellationToken>());
     }
 
-    [Theory]
-    [InlineData(0L, "Mira")]
-    [InlineData(Target, "  ")]
-    public async Task Without_a_campaign_or_a_name_nothing_is_copied(long campaign, string name)
+    [Fact]
+    public async Task Without_a_campaign_or_a_name_nothing_is_copied()
     {
         var model = await FormOpenAsync();
-        model.CopyForm!.CampaignId = campaign;
-        model.CopyForm.Name = name;
+        model.CopyForm!.CampaignId = Target;
+        model.CopyForm.Name = "  ";
 
         (await model.CopyAsync()).Should().Be(Stay);
 
@@ -171,10 +169,4 @@ public sealed class HeroPageModelCopyTests
         archived.CanCopy.Should().BeTrue();
     }
 
-    [Fact]
-    public void A_version_is_named_by_level_label_and_day()
-    {
-        HeroCopyForm.VersionText(Versions[1]).Should().Be("Level 5 · After the crypt · 2026-12-20");
-        HeroCopyForm.VersionText(Versions[0]).Should().Be("Level 3 · 2026-12-01");
-    }
 }

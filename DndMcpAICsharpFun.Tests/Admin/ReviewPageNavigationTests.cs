@@ -36,7 +36,6 @@ public sealed class ReviewPageNavigationTests
         ReviewPage.NextAfterApprove([], "a", 0).Should().BeNull();
     }
 
-
     [Fact]
     public void TypeFilter_KeepsOnlyThatType_AndEmptyKeepsAll()
     {
@@ -59,7 +58,6 @@ public sealed class ReviewPageNavigationTests
         ReviewPage.TypeLabel("Monster").Should().Be("Monster");
     }
 
-
     [Fact]
     public void WhenAFilteredTypeIsDone_TheTypeWithMostLeftIsNext_OrAllWhenNoneLeft()
     {
@@ -68,7 +66,6 @@ public sealed class ReviewPageNavigationTests
         ReviewPage.NextType(counts, "Monster").Should().Be("Lore");
         ReviewPage.NextType(new Dictionary<string, int> { ["Monster"] = 0 }, "Monster").Should().Be("");
     }
-
 
     [Fact]
     public void MissingSchemaFields_ListsAllowedFieldsTheEntityLacks()
@@ -83,15 +80,4 @@ public sealed class ReviewPageNavigationTests
     }
 
 
-    [Fact]
-    public void FieldHint_DescribesTheShape_FromTheSchemaProperty()
-    {
-        static System.Text.Json.JsonElement P(string json) => System.Text.Json.JsonDocument.Parse(json).RootElement;
-
-        FieldHints.Describe(P("""{"type":["integer","null"],"format":"int32"}""")).Should().Be("integer");
-        FieldHints.Describe(P("""{"type":["array","null"],"items":{"type":["string","object"]}}"""))
-            .Should().Be("array of string | object");
-        FieldHints.Describe(P("""{"type":"string","enum":["low","high"]}""")).Should().Be("string, one of: low, high");
-        FieldHints.Describe(P("{}")).Should().Be("any JSON");
-    }
 }

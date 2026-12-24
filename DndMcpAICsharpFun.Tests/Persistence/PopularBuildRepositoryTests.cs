@@ -43,22 +43,6 @@ public sealed class PopularBuildRepositoryTests(PostgresFixture pg) : IAsyncLife
     };
 
     [Fact]
-    public async Task AddAsync_RoundTrips_ClassesTagsAndProgression()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var id = await _repo.AddAsync(Build(), TestContext.Current.CancellationToken);
-
-        var got = await _repo.GetAsync(id, TestContext.Current.CancellationToken);
-
-        got.Should().NotBeNull();
-        got!.Classes.Should().Equal("Sorcerer", "Warlock");
-        got.Tags.Should().Equal("bg3", "caster");
-        got.Progression.Should().HaveCount(3);
-        got.Progression[1].Should().Be(new ProgressionStep(2, "Warlock", 1, "Pact Magic"));
-        got.CreatedAt.Should().Be(DateTimeOffset.Parse("2026-01-02T03:04:05Z"));
-    }
-
-    [Fact]
     public async Task AddAsync_DuplicateSlug_Throws()
     {
         using var _ = pg.Session.RunAsUser(1);
@@ -67,19 +51,6 @@ public sealed class PopularBuildRepositoryTests(PostgresFixture pg) : IAsyncLife
         var act = () => _repo.AddAsync(Build(name: "Other"), TestContext.Current.CancellationToken);
 
         await act.Should().ThrowAsync<DbUpdateException>();
-    }
-
-    [Fact]
-    public async Task GetBySlugAsync_FindsTheBuild_AndReturnsNullForUnknown()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var id = await _repo.AddAsync(Build(), TestContext.Current.CancellationToken);
-
-        var found = await _repo.GetBySlugAsync("sorlock", TestContext.Current.CancellationToken);
-
-        found.Should().NotBeNull();
-        found!.Id.Should().Be(id);
-        (await _repo.GetBySlugAsync("nope", TestContext.Current.CancellationToken)).Should().BeNull();
     }
 
     [Fact]

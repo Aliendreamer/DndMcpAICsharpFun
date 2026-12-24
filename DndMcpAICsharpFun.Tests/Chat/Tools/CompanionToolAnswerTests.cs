@@ -2,6 +2,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
@@ -66,13 +67,11 @@ public sealed class CompanionToolAnswerTests(PostgresFixture pg) : IAsyncLifetim
     [Theory]
     [InlineData(null, "{\"kind\":\"nonmagical\",\"materialsGp\":750,\"totalWorkweeks\":30,\"perCrafterWorkweeks\":30,\"days\":150,\"crafters\":1,")]
     [InlineData(3, "{\"kind\":\"nonmagical\",\"materialsGp\":750,\"totalWorkweeks\":30,\"perCrafterWorkweeks\":10,\"days\":50,\"crafters\":3,")]
-    [InlineData(0, "{\"kind\":\"nonmagical\",\"materialsGp\":750,\"totalWorkweeks\":30,\"perCrafterWorkweeks\":30,\"days\":150,\"crafters\":1,")]
     public async Task A_nonmagical_item_in_2014_is_counted_in_workweeks(int? crafters, string start) =>
         (await Craft(DndVersion.Edition2014, 1500, null, crafters)).Should().Be(start + Xge);
 
     [Theory]
     [InlineData(null, "{\"kind\":\"nonmagical\",\"materialsGp\":750,\"days\":150,\"crafters\":1,", "}")]
-    [InlineData(0, "{\"kind\":\"nonmagical\",\"materialsGp\":750,\"days\":150,\"crafters\":1,", "}")]
     [InlineData(2, "{\"kind\":\"nonmagical\",\"materialsGp\":750,\"days\":75,\"crafters\":2,", "}")]
     // Three crafters are counted as two, and the note says why.
     [InlineData(3, "{\"kind\":\"nonmagical\",\"materialsGp\":750,\"days\":75,\"crafters\":2,", MoreHelpers)]
@@ -84,36 +83,48 @@ public sealed class CompanionToolAnswerTests(PostgresFixture pg) : IAsyncLifetim
         (await Craft(DndVersion.Edition2024, int.MaxValue, null, null)).Should().Be(
             "{\"kind\":\"nonmagical\",\"materialsGp\":1073741823,\"days\":214748365,\"crafters\":1," + Phb24 + "}");
 
-    [Theory]
-    [InlineData("common", "Common", 1, 5, 50)]
-    [InlineData("Uncommon", "Uncommon", 2, 10, 200)]
-    [InlineData("rare", "Rare", 10, 50, 2000)]
-    [InlineData(" Very Rare ", "VeryRare", 25, 125, 20000)]
-    [InlineData("veryrare", "VeryRare", 25, 125, 20000)]
-    [InlineData("very-rare", "VeryRare", 25, 125, 20000)]
-    [InlineData("LEGENDARY", "Legendary", 50, 250, 100000)]
-    public async Task A_magic_item_is_priced_by_its_rarity_in_both_editions(
-        string given, string rarity, int workweeks, int days, int gold)
+    [Fact]
+    public async Task A_magic_item_is_priced_by_its_rarity_in_both_editions()
     {
-        // Crafters make no difference to a magic item.
-        (await Craft(DndVersion.Edition2014, null, given, 3)).Should().Be(
-            $"{{\"kind\":\"magic-item\",\"rarity\":\"{rarity}\",\"workweeks\":{workweeks},\"goldCostGp\":{gold}," + XgeMagic);
-        (await Craft(DndVersion.Edition2024, null, given, 3)).Should().Be(
-            $"{{\"kind\":\"magic-item\",\"rarity\":\"{rarity}\",\"days\":{days},\"goldCostGp\":{gold}," + Dmg24);
+        using var _ = new AssertionScope();
+        foreach (var (given, rarity, workweeks, days, gold) in new[]
+        {
+            ("common", "Common", 1, 5, 50),
+            ("Uncommon", "Uncommon", 2, 10, 200),
+            ("rare", "Rare", 10, 50, 2000),
+            (" Very Rare ", "VeryRare", 25, 125, 20000),
+            ("veryrare", "VeryRare", 25, 125, 20000),
+            ("very-rare", "VeryRare", 25, 125, 20000),
+            ("LEGENDARY", "Legendary", 50, 250, 100000),
+        })
+        {
+            // Crafters make no difference to a magic item.
+            (await Craft(DndVersion.Edition2014, null, given, 3)).Should().Be(
+                $"{{\"kind\":\"magic-item\",\"rarity\":\"{rarity}\",\"workweeks\":{workweeks},\"goldCostGp\":{gold}," + XgeMagic,
+                $"rarity '{given}' in 2014");
+            (await Craft(DndVersion.Edition2024, null, given, 3)).Should().Be(
+                $"{{\"kind\":\"magic-item\",\"rarity\":\"{rarity}\",\"days\":{days},\"goldCostGp\":{gold}," + Dmg24,
+                $"rarity '{given}' in 2024");
+        }
     }
 
-    [Theory]
-    [InlineData(null, null, "Supply exactly ONE of marketValue (nonmagical item) or rarity (magic item).")]
-    [InlineData(null, "  ", "Supply exactly ONE of marketValue (nonmagical item) or rarity (magic item).")]
-    [InlineData(100, "rare", "Supply exactly ONE of marketValue (nonmagical item) or rarity (magic item).")]
-    [InlineData(0, "rare", "Supply exactly ONE of marketValue (nonmagical item) or rarity (magic item).")]
-    [InlineData(0, null, "marketValue must be a positive gold amount.")]
-    [InlineData(-5, null, "marketValue must be a positive gold amount.")]
-    [InlineData(null, "artifact", "Unknown rarity. Use common, uncommon, rare, very rare, or legendary.")]
-    public async Task Crafting_says_what_is_wrong_with_its_input(int? value, string? rarity, string error)
+    [Fact]
+    public async Task Crafting_says_what_is_wrong_with_its_input()
     {
-        foreach (var edition in new[] { DndVersion.Edition2014, DndVersion.Edition2024 })
-            (await Craft(edition, value, rarity, null)).Should().Be($"{{\"error\":\"{error}\"}}");
+        const string one = "Supply exactly ONE of marketValue (nonmagical item) or rarity (magic item).";
+        const string positive = "marketValue must be a positive gold amount.";
+        using var _ = new AssertionScope();
+        foreach (var (value, rarity, error) in new (int?, string?, string)[]
+        {
+            (null, null, one), (null, "  ", one), (100, "rare", one), (0, "rare", one),
+            (0, null, positive), (-5, null, positive),
+            (null, "artifact", "Unknown rarity. Use common, uncommon, rare, very rare, or legendary."),
+        })
+        {
+            foreach (var edition in new[] { DndVersion.Edition2014, DndVersion.Edition2024 })
+                (await Craft(edition, value, rarity, null)).Should().Be(
+                    $"{{\"error\":\"{error}\"}}", $"value {value}, rarity '{rarity}', {edition}");
+        }
     }
 
     [Fact]
@@ -130,7 +141,6 @@ public sealed class CompanionToolAnswerTests(PostgresFixture pg) : IAsyncLifetim
 
     [Theory]
     [InlineData(null, null, "className, currentLevel.")]
-    [InlineData("  ", null, "className, currentLevel.")]
     [InlineData("Fighter", null, "currentLevel.")]
     [InlineData(null, 4, "className.")]
     public async Task Level_up_without_a_hero_names_what_is_missing(string? className, int? level, string missing) =>

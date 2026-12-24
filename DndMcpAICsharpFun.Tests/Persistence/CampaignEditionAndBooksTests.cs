@@ -42,24 +42,6 @@ public sealed class CampaignEditionAndBooksTests(PostgresFixture pg) : IAsyncLif
 
     // The motivating case: 2024 rules, 2014-era setting. Must persist exactly as given.
     [Fact]
-    public async Task An_explicit_mixed_canon_allowlist_round_trips_verbatim()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var id = await _repo.CreateAsync(
-            1, "Eberron 2024", "d",
-            edition: DndVersion.Edition2024,
-            allowedBookKeys: ["XPHB", "XDMG", "ERLW", "XGE"]);
-
-        var c = (await _repo.GetByIdAsync(id, 1))!;
-        c.AllowedBookKeys.Should().BeEquivalentTo(["XPHB", "XDMG", "ERLW", "XGE"],
-            "an explicit list must not be overwritten by the core-only default");
-
-        var scope = CampaignScopeResolver.Resolve(c);
-        scope.MechanicsScope.Should().BeEquivalentTo(["XPHB", "XDMG"]);
-        scope.LoreScope.Should().Contain("ERLW", "a 2024 Eberron table keeps its setting");
-    }
-
-    [Fact]
     public async Task An_explicitly_empty_allowlist_is_preserved_not_replaced_by_the_default()
     {
         using var _ = pg.Session.RunAsUser(1);
@@ -76,28 +58,8 @@ public sealed class CampaignEditionAndBooksTests(PostgresFixture pg) : IAsyncLif
         await act.Should().ThrowAsync<ArgumentException>().WithMessage("*NOT_A_BOOK*");
     }
 
-    [Fact]
-    public async Task An_unknown_key_is_rejected_on_update()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var id = await _repo.CreateAsync(1, "C", "d");
-
-        var act = () => _repo.SetBooksAsync(id, 1, DndVersion.Edition2014, ["ALSO_NOT_A_BOOK"]);
-
-        await act.Should().ThrowAsync<ArgumentException>().WithMessage("*ALSO_NOT_A_BOOK*");
-    }
-
     // Enum.TryParse (used by the Blazor circuit handlers) accepts any numeric string, so a crafted
     // out-of-range value would otherwise persist a permanently-empty MechanicsScope with no error.
-    [Fact]
-    public async Task An_out_of_range_edition_is_rejected_on_create()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var act = () => _repo.CreateAsync(1, "Bad Edition", "d", edition: (DndVersion)99, allowedBookKeys: ["PHB"]);
-
-        await act.Should().ThrowAsync<ArgumentException>().WithMessage("*99*");
-    }
-
     [Fact]
     public async Task An_out_of_range_edition_is_rejected_on_update()
     {

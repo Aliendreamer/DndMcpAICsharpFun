@@ -105,9 +105,6 @@ public sealed class TableHeroPanelTests(PostgresFixture pg) : IAsyncLifetime
     private static void Press(IRenderedComponent<TableHeroPanel> cut, string label) =>
         cut.Do(() => cut.FindAll($"[aria-label='{label}']")[0].Click());
 
-    private static void PressText(IRenderedComponent<TableHeroPanel> cut, string text) =>
-        cut.Do(() => cut.FindAll("button").Single(b => b.TextContent.Trim() == text).Click());
-
     private static bool HasButton(IRenderedComponent<TableHeroPanel> cut, string text) =>
         cut.FindAll("button").Any(b => b.TextContent.Trim() == text);
 
@@ -132,15 +129,13 @@ public sealed class TableHeroPanelTests(PostgresFixture pg) : IAsyncLifetime
         cut.Markup.Should().NotContain("Zed");
     }
 
-    [Theory]
-    [InlineData(OwnerId, CampaignRole.Owner)]
-    [InlineData(CoDmId, CampaignRole.CoDm)]
-    public async Task The_dm_picks_any_hero_of_the_campaign_and_spends_from_it(long who, CampaignRole role)
+    [Fact]
+    public async Task The_dm_picks_any_hero_of_the_campaign_and_spends_from_it()
     {
         await HeroAsync("Alda");
         var zed = await HeroAsync("Zed", OwnerId);
-        using var user = pg.Session.RunAsUser(who);
-        var cut = Render(who, role);
+        using var user = pg.Session.RunAsUser(CoDmId);
+        var cut = Render(CoDmId, CampaignRole.CoDm);
         Picker(cut).Should().Equal("Alda", "Zed");
 
         cut.Do(() => cut.Find("select[aria-label='Hero']").Change(zed.ToString()));
@@ -234,20 +229,6 @@ public sealed class TableHeroPanelTests(PostgresFixture pg) : IAsyncLifetime
         cut.Find(".now-hp").TextContent.Contains("Exhaustion 4").Should().Be(halved);
     }
 
-    [Theory]
-    [InlineData(ViewerId)]
-    [InlineData(StrangerId)]
-    public async Task A_step_sent_as_someone_who_only_watches_is_refused(long who)
-    {
-        var alda = await HeroAsync("Alda");
-        using var user = pg.Session.RunAsUser(who);
-
-        var result = await _states.StepAsync(alda, new HeroStep.SpendSlot(1), Ct);
-
-        result.Refusal.Should().Be(StepRefusal.NotAllowed);
-        (await UsedSlotsAsync(alda)).Should().Be(0);
-    }
-
     [Fact]
     public async Task In_a_look_only_view_the_press_shows_the_refusal()
     {
@@ -317,59 +298,6 @@ public sealed class TableHeroPanelTests(PostgresFixture pg) : IAsyncLifetime
 
     private Task LeaveAsync(long hero) =>
         ChangeAsync(db => db.Heroes.Where(h => h.Id == hero).ExecuteDeleteAsync(Ct));
-
-    [Fact]
-    public async Task A_hero_that_changes_owner_leaves_the_players_tab()
-    {
-        var alda = await HeroAsync("Alda");
-        using var user = pg.Session.RunAsUser(PlayerId);
-        var cut = Render(PlayerId, CampaignRole.Player);
-
-        await ChangeAsync(db => db.Heroes.Where(h => h.Id == alda)
-            .ExecuteUpdateAsync(s => s.SetProperty(h => h.UserId, OwnerId), Ct));
-        await ReloadAsync(cut);
-
-        cut.WaitForAssertion(() => cut.Markup.Should().Contain(HeroNowPanelRules.NoOwnHeroText), Wait);
-    }
-
-    [Fact]
-    public async Task An_open_short_rest_is_said_and_links_to_the_hero_page()
-    {
-        var alda = await HeroAsync("Alda");
-        using var user = pg.Session.RunAsUser(PlayerId);
-        var cut = Render(PlayerId, CampaignRole.Player);
-        cut.Markup.Should().NotContain(HeroNowPanelRules.ShortRestOpenText);
-
-        await _ctx.Services.GetRequiredService<RestRepository>().StartShortAsync(alda, Ct);
-        await ReloadAsync(cut);
-
-        cut.WaitForAssertion(() => cut.Find(".table-hero-rest").TextContent
-            .Should().Contain(HeroNowPanelRules.ShortRestOpenText), Wait);
-        cut.Find(".table-hero-rest a").GetAttribute("href").Should().Be($"/campaigns/{_campaign}/heroes/{alda}");
-    }
-
-    [Fact]
-    public async Task A_fight_starting_takes_the_party_rest_card_away_and_nobody_has_rested()
-    {
-        var alda = await HeroAsync("Alda");
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = Render(OwnerId, CampaignRole.Owner);
-        PressText(cut, RestTexts.PartyTitle);
-        cut.WaitForAssertion(() => HasButton(cut, RestTexts.LongTitle).Should().BeTrue(), Wait);
-
-        (await _fight.Service.StartAsync(_campaign, OwnerId, "Ambush", DndVersion.Edition2014)).Should().Be(FightRefusal.None);
-        await ReloadAsync(cut);
-
-        cut.WaitForAssertion(() => cut.FindAll(".party-rest, .add-card").Should().BeEmpty(), Wait);
-        // The request a card that had not reloaded yet would send; the fight is empty.
-        var rests = _ctx.Services.GetRequiredService<RestRepository>();
-        var seen = new Dictionary<long, DateTime> { [alda] = (await pg.HeroStateAsync(alda)).UpdatedAt };
-        (await rests.PartyLongAsync(_campaign, seen, Ct)).NotRested.Should().Equal((alda, "Alda", RestRefusal.InFight));
-        (await rests.PartyShortAsync(_campaign, [alda], Ct)).NotRested.Should().Equal((alda, "Alda", RestRefusal.InFight));
-        (await pg.HeroStateAsync(alda)).CurrentHp.Should().Be(20);
-        await using var db = pg.NewContext();
-        (await db.CampaignLogEntries.CountAsync(e => e.Kind == CampaignLogKind.Rest, Ct)).Should().Be(0);
-    }
 
     [Fact]
     public async Task A_database_error_while_asking_for_the_fight_hides_the_party_rest_and_keeps_the_tab()

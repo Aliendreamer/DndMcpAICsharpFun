@@ -11,7 +11,8 @@ namespace DndMcpAICsharpFun.Tests.Infrastructure;
 
 /// <summary>
 /// Starts one Keycloak container shared across the "keycloak" test collection, importing the
-/// <c>Dnd</c> realm (the prod realm plus test clients/users) and an unrelated <c>Other</c> realm.
+/// <c>Dnd</c> realm (the prod realm plus test clients/users) and an unrelated <c>Other</c> realm. The container outlives the
+/// run (<see cref="KeptContainers"/>), so a test uses names of its own and puts back what it changes.
 /// </summary>
 public sealed class KeycloakFixture : IAsyncLifetime
 {
@@ -21,16 +22,20 @@ public sealed class KeycloakFixture : IAsyncLifetime
     public const string WebClientId = "dnd-web";
     public const string WebClientSecret = "test-secret";
 
+    private const string Image = "quay.io/keycloak/keycloak:26.0";
+
     private static readonly string FixtureDir = Path.Combine(AppContext.BaseDirectory, "Fixtures", "keycloak");
 
     private readonly HttpClient _http = new();
 
     public KeycloakContainer Container { get; } =
-        new KeycloakBuilder("quay.io/keycloak/keycloak:26.0")
+        new KeycloakBuilder(Image)
             .WithResourceMapping(FilePath.Of(Path.Combine(FixtureDir, "Dnd-test-realm.json")), DirectoryPath.Of("/opt/keycloak/data/import/"))
             .WithResourceMapping(FilePath.Of(Path.Combine(FixtureDir, "Other-test-realm.json")), DirectoryPath.Of("/opt/keycloak/data/import/"))
             .WithResourceMapping(FilePath.Of(Path.Combine(FixtureDir, "DndFront-test-realm.json")), DirectoryPath.Of("/opt/keycloak/data/import/"))
             .WithCommand("--import-realm")
+            .WithLabel(KeptContainers.Label, "keycloak")
+            .WithReuse(_ => KeptContainers.Fingerprint(Image, Directory.GetFiles(FixtureDir, "*.json")))
             .Build();
 
     /// <summary>Base address of the container as seen from the test process.</summary>
@@ -145,10 +150,11 @@ public sealed class KeycloakFixture : IAsyncLifetime
         return json.GetProperty("access_token").GetString()!;
     }
 
-    public async ValueTask DisposeAsync()
+    /// <summary>The container keeps running for the next run (<see cref="KeptContainers"/>).</summary>
+    public ValueTask DisposeAsync()
     {
         _http.Dispose();
-        await Container.DisposeAsync();
+        return ValueTask.CompletedTask;
     }
 }
 

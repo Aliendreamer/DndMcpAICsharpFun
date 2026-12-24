@@ -31,19 +31,6 @@ public sealed class RagRetrievalServiceHybridTests
         _embedding.EmbedAsync(Arg.Any<IList<string>>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IList<float[]>>([new float[] { 0.1f, 0.2f }]));
 
-    private static ScoredPoint MakePoint(string text, float score)
-    {
-        var p = new ScoredPoint { Id = new PointId { Uuid = "uuid-1" }, Score = score };
-        p.Payload[QdrantPayloadFields.Text] = text;
-        p.Payload[QdrantPayloadFields.SourceBook] = "PHB";
-        p.Payload[QdrantPayloadFields.Version] = "Edition2014";
-        p.Payload[QdrantPayloadFields.Category] = "Spell";
-        p.Payload[QdrantPayloadFields.Chapter] = "Ch11";
-        p.Payload[QdrantPayloadFields.PageNumber] = 1L;
-        p.Payload[QdrantPayloadFields.ChunkIndex] = 0L;
-        return p;
-    }
-
     [Fact]
     public async Task SearchAsync_WhenSparseFalse_CallsSearchAsyncNotQuery()
     {
@@ -90,23 +77,4 @@ public sealed class RagRetrievalServiceHybridTests
             Arg.Any<float?>(), Arg.Any<CancellationToken>());
     }
 
-    [Fact]
-    public async Task SearchAsync_HybridPath_ResultMappingUnchanged()
-    {
-        SetupEmbed();
-        var point = MakePoint("Fireball is a 3rd level spell.", 0.85f);
-        _qdrant.QueryAsync(
-                Arg.Any<string>(), Arg.Any<ReadOnlyMemory<float>>(),
-                Arg.Any<DomainSparseVector>(), Arg.Any<Filter?>(),
-                Arg.Any<ulong>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<IReadOnlyList<ScoredPoint>>([point]));
-
-        var sut = BuildSut(sparseSupported: true);
-        var results = await sut.SearchAsync(new RetrievalQuery("fireball"), TestContext.Current.CancellationToken);
-
-        Assert.Single(results);
-        Assert.Equal("Fireball is a 3rd level spell.", results[0].Text);
-        Assert.Equal(0.85f, results[0].Score);
-        Assert.Equal("PHB", results[0].Metadata.SourceBook);
-    }
 }

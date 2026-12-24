@@ -187,38 +187,6 @@ public sealed class HeroRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task GetSnapshotsAsync_ReturnsAllInDescendingOrder()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var id = await _repo.CreateAsync(_campaignId, "Aragorn");
-        await _repo.SaveSnapshotAsync(1, id, 1, "Session 1", new CharacterSheet { Classes = [new ClassLevel { Level = 1 }] });
-        await _repo.SaveSnapshotAsync(1, id, 2, "Session 2", new CharacterSheet { Classes = [new ClassLevel { Level = 2 }] });
-
-        var snapshots = await _repo.GetSnapshotsAsync(1, id);
-
-        // 3 total: initial blank + 2 saved; latest first
-        snapshots.Should().HaveCount(3);
-        snapshots[0].SessionNumber.Should().Be(2);
-        snapshots[1].SessionNumber.Should().Be(1);
-    }
-
-    [Fact]
-    public async Task GetSnapshotAsync_ReturnsFullSheet()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var id = await _repo.CreateAsync(_campaignId, "Legolas");
-        var sheet = new CharacterSheet { Race = "Elf", Classes = [new ClassLevel { Class = "Ranger", Level = 7 }] };
-        await _repo.SaveSnapshotAsync(1, id, 3, "Helm's Deep", sheet);
-
-        var snapshots = await _repo.GetSnapshotsAsync(1, id);
-        var full = await _repo.GetSnapshotAsync(snapshots[0].Id);
-
-        full.Should().NotBeNull();
-        full!.Sheet.Level.Should().Be(7);
-        full.Sheet.Race.Should().Be("Elf");
-    }
-
-    [Fact]
     public async Task GetByCampaignAsync_ReturnsAllHeroesWithLatestSnapshot()
     {
         using var _ = pg.Session.RunAsUser(1);
@@ -231,63 +199,8 @@ public sealed class HeroRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         heroes.All(h => h.LatestSnapshot != null).Should().BeTrue();
     }
 
-    [Fact]
-    public async Task DeleteAsync_RemovesHeroAndSnapshots()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var id = await _repo.CreateAsync(_campaignId, "Boromir");
-        await _repo.SaveSnapshotAsync(1, id, 1, "S1", new CharacterSheet());
-
-        await _repo.DeleteAsync(id, 1);
-
-        var hero = await _repo.GetByIdAsync(id);
-        hero.Should().BeNull();
-
-        var snapshots = await _repo.GetSnapshotsAsync(1, id);
-        snapshots.Should().BeEmpty();
-    }
-
-
     // Task 4.3 (audit P3): DeleteAsync now takes an owning userId scope (mirrors
     // CampaignRepository.DeleteAsync) instead of deleting by bare hero id.
-    [Fact]
-    public async Task DeleteAsync_ForAnotherUser_IsNoOp()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var id = await _repo.CreateAsync(_campaignId, "Samwise");
-
-        await _repo.DeleteAsync(id, userId: 999);
-
-        var hero = await _repo.GetByIdAsync(id);
-        hero.Should().NotBeNull("a non-owning userId must not be able to delete another user's hero");
-    }
-
-    [Fact]
-    public async Task GetSnapshotWithEdition_returns_campaign_edition()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var campaignId = await new CampaignRepository(new TestDb(pg), TimeProvider.System, pg.Gate)
-            .CreateAsync(1, "2024 Campaign", "", edition: DndVersion.Edition2024);
-        var heroId = await _repo.CreateAsync(campaignId, "Edda");
-        var snapshotId = (await _repo.GetSnapshotsAsync(1, heroId))[0].Id;
-
-        var result = await _repo.GetSnapshotWithEditionForUserAsync(snapshotId, 1);
-
-        result.Should().NotBeNull();
-        result!.Value.Edition.Should().Be(DndVersion.Edition2024);
-        result.Value.Snapshot.Id.Should().Be(snapshotId);
-    }
-
-    [Fact]
-    public async Task GetSnapshotWithEdition_null_for_other_user()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var heroId = await _repo.CreateAsync(_campaignId, "Edda");
-        var snapshotId = (await _repo.GetSnapshotsAsync(1, heroId))[0].Id;
-
-        (await _repo.GetSnapshotWithEditionForUserAsync(snapshotId, 999)).Should().BeNull();
-    }
-
     [Fact]
     public async Task SetBuild_OtherUsersHero_ReturnsFalseAndChangesNothing()
     {

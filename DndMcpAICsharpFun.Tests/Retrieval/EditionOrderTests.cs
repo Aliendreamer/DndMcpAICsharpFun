@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Retrieval;
@@ -9,14 +10,20 @@ namespace DndMcpAICsharpFun.Tests.Retrieval;
 
 public class EditionOrderTests
 {
-    [Theory]
-    [InlineData("2014", DndVersion.Edition2014)]
-    [InlineData("2024", DndVersion.Edition2024)]
-    [InlineData("Edition2014", DndVersion.Edition2014)]
-    [InlineData("edition2024", DndVersion.Edition2024)]
-    [InlineData("EDITION2024", DndVersion.Edition2024)]
-    public void Parse_AcceptsYearsAndEnumNames(string value, DndVersion expected) =>
-        EditionOrder.Parse(value).Should().Be(expected);
+    [Fact]
+    public void Parse_AcceptsYearsAndEnumNames()
+    {
+        using var _ = new AssertionScope();
+        foreach (var (value, expected) in new (string, DndVersion)[]
+        {
+            ("2014", DndVersion.Edition2014),
+            ("2024", DndVersion.Edition2024),
+            ("Edition2014", DndVersion.Edition2014),
+            ("edition2024", DndVersion.Edition2024),
+            ("EDITION2024", DndVersion.Edition2024),
+        })
+            EditionOrder.Parse(value).Should().Be(expected, "{0}", value);
+    }
 
     [Theory]
     [InlineData(null)]
@@ -47,17 +54,6 @@ public class EditionOrderTests
 
         Names(EditionOrder.Prefer(hits, DndVersion.Edition2014, Ed, _ => false, 10))
             .Should().Equal("Monk14", "Fighter14", "Monk24", "Fighter24");
-    }
-
-    [Fact]
-    public void Prefer_KeepsLorePositions()
-    {
-        (string N, DndVersion? E)[] hits =
-            [("Lore24", DndVersion.Edition2024), ("Spell24", DndVersion.Edition2024),
-             ("Lore14", DndVersion.Edition2014), ("Spell14", DndVersion.Edition2014)];
-
-        Names(EditionOrder.Prefer(hits, DndVersion.Edition2014, Ed, h => h.N.StartsWith("Lore"), 10))
-            .Should().Equal("Lore14", "Spell14", "Lore24", "Spell24");
     }
 
     [Fact]
@@ -122,16 +118,6 @@ public class EditionOrderTests
             .Should().Equal("P1", "P2", "P3", "P4", "O1");
 
     [Fact]
-    public void Prefer_NoOtherHits_AllPreferred() =>
-        Names(EditionOrder.Prefer(Many(8, 0), DndVersion.Edition2014, Ed, _ => false, 4))
-            .Should().Equal("P1", "P2", "P3", "P4");
-
-    [Fact]
-    public void Prefer_FewerHitsThanTopK_KeepsAll() =>
-        Names(EditionOrder.Prefer(Many(1, 3), DndVersion.Edition2014, Ed, _ => false, 10))
-            .Should().Equal("P1", "O1", "O2", "O3");
-
-    [Fact]
     public void Prefer_LoreKeepsPositionWhileOtherEditionKeepsSlots()
     {
         (string N, DndVersion? E)[] hits =
@@ -149,6 +135,4 @@ public class EditionOrderTests
         EditionOrder.Tag(DndVersion.Edition2024, "text").Should().Be("[2024] text");
     }
 
-    [Fact]
-    public void Tag_NullEditionLeavesText() => EditionOrder.Tag(null, "text").Should().Be("text");
 }

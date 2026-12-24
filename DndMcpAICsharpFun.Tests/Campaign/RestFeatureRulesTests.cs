@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
@@ -204,25 +205,34 @@ public sealed class RestFeatureRulesTests
         outcome.Gains.Uses.Should().BeEmpty();
     }
 
-    [Theory]
-    [InlineData(2, 2)]  // four levels together
-    [InlineData(6, 1)]  // level 6
-    [InlineData(1, 2)]  // more than used
-    [InlineData(4, 1)]  // none used
-    [InlineData(1, -1)]
-    [InlineData(0, 1)]
-    [InlineData(10, 1)]
-    public void A_wrong_slot_choice_is_refused_and_changes_nothing(int level, int number)
+    [Fact]
+    public void A_wrong_slot_choice_is_refused_and_changes_nothing()
     {
-        var sheet = level == 6 ? Caster([4, 3, 3, 1, 1, 1], ("Wizard", 11, "")) : Wizard();
+        (int Level, int Number)[] rows =
+        [
+            (2, 2),  // four levels together
+            (6, 1),  // level 6
+            (1, 2),  // more than used
+            (4, 1),  // none used
+            (1, -1),
+            (0, 1),
+            (10, 1),
+        ];
 
-        var outcome = Short(sheet, Used(), Slots("wizard.arcane-recovery", (level, number)), uses: Arcane);
+        using var _ = new AssertionScope();
+        foreach (var (level, number) in rows)
+        {
+            var row = $"for {number} of level {level}";
+            var sheet = level == 6 ? Caster([4, 3, 3, 1, 1, 1], ("Wizard", 11, "")) : Wizard();
 
-        outcome.Refusal.Should().Be(RestRefusal.WrongSlots);
-        outcome.Next.UsedSlots.Should().Equal(1, 2, 3, 0, 0, 1, 0, 0, 0);
-        outcome.Next.UsedFeatures.Should().BeEmpty();
-        outcome.Next.ShortRest.Should().NotBeNull();
-        outcome.Gains.Nothing.Should().BeTrue();
+            var outcome = Short(sheet, Used(), Slots("wizard.arcane-recovery", (level, number)), uses: Arcane);
+
+            outcome.Refusal.Should().Be(RestRefusal.WrongSlots, $"that is the answer {row}");
+            outcome.Next.UsedSlots.Should().Equal([1, 2, 3, 0, 0, 1, 0, 0, 0], $"no slot comes back {row}");
+            outcome.Next.UsedFeatures.Should().BeEmpty($"the recovery stays unused {row}");
+            outcome.Next.ShortRest.Should().NotBeNull($"the rest stays open {row}");
+            outcome.Gains.Nothing.Should().BeTrue($"nothing is gained {row}");
+        }
     }
 
     [Fact]

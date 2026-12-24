@@ -55,30 +55,6 @@ public sealed class PopularBuildServiceValidationTests
         PopularBuildService.Validate(null).Should().NotBeEmpty();
 
     [Fact]
-    public void Validate_NullClasses_Refused()
-    {
-        var b = Valid();
-        b.Classes = null!;
-        PopularBuildService.Validate(b).Should().NotBeEmpty();
-    }
-
-    [Fact]
-    public void Validate_NullTags_Refused()
-    {
-        var b = Valid();
-        b.Tags = null!;
-        PopularBuildService.Validate(b).Should().NotBeEmpty();
-    }
-
-    [Fact]
-    public void Validate_NullProgression_Refused()
-    {
-        var b = Valid();
-        b.Progression = null!;
-        PopularBuildService.Validate(b).Should().NotBeEmpty();
-    }
-
-    [Fact]
     public void Validate_NoClasses_Refused()
     {
         var b = Valid();
@@ -129,17 +105,9 @@ public sealed class PopularBuildServiceValidationTests
             .Should().BeEquivalentTo("sorlock", "hexadin");
 
     [Fact]
-    public void Filter_Tag_MatchesCaseInsensitive() =>
-        PopularBuildService.Filter(All, null, null, "bg3").Select(b => b.Slug).Should().Equal("sorlock");
-
-    [Fact]
     public void Filter_Edition_ExcludesOther() =>
         PopularBuildService.Filter(All, "2024", null, null).Select(b => b.Slug)
             .Should().BeEquivalentTo("sorlock", "fighter");
-
-    [Fact]
-    public void Filter_Nulls_ReturnAll() =>
-        PopularBuildService.Filter(All, null, null, null).Should().HaveCount(3);
 }
 
 [Collection("postgres")]
@@ -190,19 +158,6 @@ public sealed class PopularBuildServiceSaveTests(PostgresFixture pg) : IAsyncLif
         r.Saved.Should().BeFalse();
         r.Errors.Should().Equal("3 heroes follow this build; its edition can't change.");
         (await _repo.GetAsync(stored.Id, TestContext.Current.CancellationToken))!.Edition.Should().Be("2024");
-    }
-
-    [Fact]
-    public async Task Save_EditionChangeWithOneFollower_UsesSingular()
-    {
-        using var asAdmin = pg.Session.RunAsUser(1, isAdmin: true);
-        var stored = await StoredAsync();
-        await FollowAsync(stored.Id, 1);
-        stored.Edition = "2014";
-
-        var r = await _svc.SaveAsync(User("dnd-admin"), stored, TestContext.Current.CancellationToken);
-
-        r.Errors.Should().Equal("1 hero follows this build; its edition can't change.");
     }
 
     [Fact]

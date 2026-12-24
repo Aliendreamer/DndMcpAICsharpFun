@@ -151,25 +151,4 @@ public sealed class RagRetrievalServiceTests
             Arg.Any<float?>(), Arg.Any<CancellationToken>());
     }
 
-    [Fact]
-    public async Task SearchAsync_WhenRerankerDisabled_ReturnsFirstTopKResults()
-    {
-        SetupEmbed();
-        var points = Enumerable.Range(1, 5)
-            .Select(i => MakePoint($"text-{i}", 0.9f - i * 0.1f, $"uuid-{i}"))
-            .ToList();
-        _qdrant.SearchAsync(
-                Arg.Any<string>(), Arg.Any<ReadOnlyMemory<float>>(),
-                Arg.Any<Filter?>(), Arg.Any<ulong>(),
-                Arg.Any<float?>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<IReadOnlyList<ScoredPoint>>(points));
-        var sut = BuildSut();
-
-        var results = await sut.SearchAsync(new RetrievalQuery("fireball", TopK: 3), TestContext.Current.CancellationToken);
-
-        Assert.Equal(3, results.Count);
-        Assert.Equal("text-1", results[0].Text);
-        Assert.Equal("text-2", results[1].Text);
-        Assert.Equal("text-3", results[2].Text);
-    }
 }

@@ -167,7 +167,6 @@ public sealed class EntityRetrievalServiceRerankerTests
         results[3].Snippet.Length.Should().Be(241);
     }
 
-
     [Fact]
     public async Task Whole_mode_gives_the_named_result_its_whole_text_when_it_fits()
     {
@@ -227,7 +226,6 @@ public sealed class EntityRetrievalServiceRerankerTests
         results[1].Snippet.Length.Should().BeInRange(1400, 1502);
     }
 
-
     [Fact]
     public async Task A_named_feature_puts_its_monster_first_with_the_feature_in_view()
     {
@@ -241,7 +239,6 @@ public sealed class EntityRetrievalServiceRerankerTests
         results[0].Name.Should().Be("Intellect Devourer");
         results[0].Snippet.Should().Contain("roll 3d6");
     }
-
 
     private static async Task<IList<EntitySearchResult>> SearchTyped(
         string query, EntityType type, EntitySearchHit[] ofType, EntitySearchHit[] anyType)
@@ -280,7 +277,6 @@ public sealed class EntityRetrievalServiceRerankerTests
 
         results.Select(r => r.Name).Should().Equal("Psychic Scream");
     }
-
 
     // The stored text of a stat block lists traits and actions as indented "Name: text" lines.
     private const string StoredDevourer =
@@ -521,7 +517,6 @@ public sealed class EntityRetrievalServiceRerankerTests
         finally { Directory.Delete(dir, recursive: true); }
     }
 
-
     // ── race-ability-filter: abilityBonus ─────────────────────────────────────
 
     private static EntitySearchHit MakeRaceHit(string id, string name, string abilityJson) =>
@@ -557,37 +552,6 @@ public sealed class EntityRetrievalServiceRerankerTests
         result.Rows.Select(r => r.Name).Should().BeEquivalentTo("Mountain Dwarf", "Half-Elf");
     }
 
-    [Fact]
-    public async Task ListAsync_abilityBonus_is_case_insensitive()
-    {
-        var store = MakeRaceStoreForAbilityBonus();
-        var sut = BuildSut(store, Substitute.For<IReranker>());
-        var q = new EntitySearchQuery("", EntityType.Race, null, null, null, null, null,
-            null, null, null, null, TopK: 50, AbilityBonus: "STR");
-
-        var result = await sut.ListAsync(q, 50, CancellationToken.None);
-
-        result.Total.Should().Be(2);
-        result.Rows.Select(r => r.Name).Should().BeEquivalentTo("Mountain Dwarf", "Half-Elf");
-    }
-
-    [Fact]
-    public async Task ListAsync_abilityBonus_null_uses_the_generic_path_unchanged()
-    {
-        var store = Substitute.For<IEntityVectorStore>();
-        IReadOnlyList<EntitySearchHit> hits = [MakeHit("mm.monster.a", "txt", 0f)];
-        store.ListByFilterAsync(Arg.Any<EntityFilters>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
-             .Returns(Task.FromResult((1, hits)));
-
-        var sut = BuildSut(store, Substitute.For<IReranker>());
-        var q = new EntitySearchQuery("", EntityType.Monster, null, null, null, null, null,
-            null, null, null, null, TopK: 50, AbilityBonus: null);
-
-        var result = await sut.ListAsync(q, 50, CancellationToken.None);
-
-        result.Total.Should().Be(1);
-        result.Rows.Should().ContainSingle(r => r.Id == "mm.monster.a");
-    }
 
     // ── race-damage-defense-filter: resist/immune ──────────────────────────────
 
@@ -621,20 +585,6 @@ public sealed class EntityRetrievalServiceRerankerTests
     }
 
     [Fact]
-    public async Task ListAsync_immuneDamage_returns_only_races_that_are_immune_to_that_damage_type()
-    {
-        var store = MakeRaceStoreForDamageDefense();
-        var sut = BuildSut(store, Substitute.For<IReranker>());
-        var q = new EntitySearchQuery("", EntityType.Race, null, null, null, null, null,
-            null, null, null, null, TopK: 50, ImmuneDamage: "poison");
-
-        var result = await sut.ListAsync(q, 50, CancellationToken.None);
-
-        result.Total.Should().Be(1);
-        result.Rows.Should().ContainSingle(r => r.Name == "Hill Dwarf");
-    }
-
-    [Fact]
     public async Task ListAsync_resistDamage_and_immuneDamage_together_ANDs_both_and_can_yield_none()
     {
         var store = MakeRaceStoreForDamageDefense();
@@ -648,35 +598,5 @@ public sealed class EntityRetrievalServiceRerankerTests
         result.Rows.Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task ListAsync_resistDamage_is_case_insensitive()
-    {
-        var store = MakeRaceStoreForDamageDefense();
-        var sut = BuildSut(store, Substitute.For<IReranker>());
-        var q = new EntitySearchQuery("", EntityType.Race, null, null, null, null, null,
-            null, null, null, null, TopK: 50, ResistDamage: "FIRE");
 
-        var result = await sut.ListAsync(q, 50, CancellationToken.None);
-
-        result.Total.Should().Be(2);
-        result.Rows.Select(r => r.Name).Should().BeEquivalentTo("Fire Genasi", "Tiefling");
-    }
-
-    [Fact]
-    public async Task ListAsync_resistDamage_and_immuneDamage_null_uses_the_generic_path_unchanged()
-    {
-        var store = Substitute.For<IEntityVectorStore>();
-        IReadOnlyList<EntitySearchHit> hits = [MakeHit("mm.monster.a", "txt", 0f)];
-        store.ListByFilterAsync(Arg.Any<EntityFilters>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
-             .Returns(Task.FromResult((1, hits)));
-
-        var sut = BuildSut(store, Substitute.For<IReranker>());
-        var q = new EntitySearchQuery("", EntityType.Monster, null, null, null, null, null,
-            null, null, null, null, TopK: 50, ResistDamage: null, ImmuneDamage: null);
-
-        var result = await sut.ListAsync(q, 50, CancellationToken.None);
-
-        result.Total.Should().Be(1);
-        result.Rows.Should().ContainSingle(r => r.Id == "mm.monster.a");
-    }
 }

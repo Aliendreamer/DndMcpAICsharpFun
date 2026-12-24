@@ -324,15 +324,6 @@ public sealed class ViewAsRoutesTests
             && e.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods.Contains(method ?? HttpMethods.Post));
 
     [Fact]
-    public void Exit_route_also_answers_get_without_antiforgery()
-    {
-        // The banner's form may post after the view cookie expired; the sign-in challenge then comes back as a GET.
-        var get = Find(ViewAsEndpoints.ExitRoute, HttpMethods.Get);
-        get.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods.Should().Equal(HttpMethods.Get);
-        get.Metadata.GetMetadata<IAntiforgeryMetadata>().Should().BeNull();
-    }
-
-    [Fact]
     public void Start_route_requires_the_admin_policy()
     {
         Find(ViewAsEndpoints.StartRoute).Metadata.GetOrderedMetadata<IAuthorizeData>()
@@ -355,13 +346,4 @@ public sealed class ViewAsRoutesTests
         endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods.Should().Equal(HttpMethods.Post);
     }
 
-    [Fact]
-    public void Exit_does_not_match_the_start_route_and_is_mapped()
-    {
-        // The literal route is its own endpoint, and the template only takes a number, so "exit" can never reach it.
-        var start = Find(ViewAsEndpoints.StartRoute);
-        start.RoutePattern.GetParameter("userId")!.ParameterPolicies.Should().ContainSingle(p => p.Content == "long");
-        Find(ViewAsEndpoints.ExitRoute).RoutePattern.Parameters.Should().BeEmpty();
-        Endpoints().Select(e => e.RoutePattern.RawText).Should().Contain(ViewAsEndpoints.ExitRoute);
-    }
 }

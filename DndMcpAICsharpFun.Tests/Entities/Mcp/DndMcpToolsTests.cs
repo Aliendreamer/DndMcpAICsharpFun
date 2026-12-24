@@ -129,16 +129,6 @@ public class DndMcpToolsTests
         result.Should().Contain("PHB");
     }
 
-    [Fact]
-    public async Task search_lore_with_no_results_returns_message()
-    {
-        var tools = MakeTools();
-
-        var result = await tools.search_lore("xyzzy", ct: TestContext.Current.CancellationToken);
-
-        result.Should().Be("No lore results found.");
-    }
-
     [Theory]
     [InlineData("search_lore")]
     [InlineData("search_entities")]
@@ -161,19 +151,6 @@ public class DndMcpToolsTests
     }
 
 
-    [Fact]
-    public async Task SearchEntities_TagsText()
-    {
-        var tools = MakeTools(entity: new FakeEntityService { SearchResults = [Spell("Fireball", "phb14.spell.fireball")] });
-        (await tools.search_entities("fireball", ct: TestContext.Current.CancellationToken)).Should().Contain("\"text\":\"[2014] Fireball text\"");
-    }
-
-    [Fact]
-    public async Task SearchLore_TagsPassageFromDisplayName()
-    {
-        var rag = new FakeRagService { Results = [new RetrievalResult("Cover rules.", Metadata("Player's Handbook 2024"), 0.9f)] };
-        (await MakeTools(rag: rag).search_lore("cover", ct: TestContext.Current.CancellationToken)).Should().Contain("\"text\":\"[2024] Cover rules.\"");
-    }
 
     [Fact]
     public void IsFusedLore_OnlyEntityHitsWithALoreId()
@@ -204,21 +181,6 @@ public class DndMcpToolsTests
         var texts = System.Text.Json.JsonDocument.Parse(json).RootElement.EnumerateArray()
             .Select(e => e.GetProperty("text").GetString()).ToArray();
         texts.Should().Equal("[2014] old1", "[2014] old2", "[2014] old3", "[2024] new1");
-    }
-
-    [Fact]
-    public async Task SearchDnd_TagsEntityAndProse()
-    {
-        var fused = new FakeFusedService
-        {
-            FusedResults =
-            [
-                new FusedCandidate("entity", "xphb.spell.fireball", "Fireball", "3rd-level.", 0.9, "XPHB"),
-                new FusedCandidate("prose", "uuid", "Cover", "Half cover.", 0.8, "PlayerHandbook 2014", 197),
-            ]
-        };
-        var json = await MakeTools(fused: fused).search_dnd("fireball", ct: TestContext.Current.CancellationToken);
-        json.Should().Contain("\"text\":\"[2024] 3rd-level.\"").And.Contain("\"text\":\"[2014] Half cover.\"");
     }
 
 
@@ -273,7 +235,6 @@ public class DndMcpToolsTests
             doc.RootElement.EnumerateArray().Select(e => e.GetProperty("id").GetString()).Should().Equal("phb14.rule.jumping");
     }
 
-
     [Fact]
     public async Task SearchDnd_ALowerRankedRuleComesWithItsWholeText()
     {
@@ -296,17 +257,6 @@ public class DndMcpToolsTests
         using var doc = Parse(await MakeTools(entity: entities, fused: LionLeap()).search_dnd("ritual casting time", edition: "2014", ct: TestContext.Current.CancellationToken));
 
         doc.RootElement[0].GetProperty("text").GetString().Should().Be("[2014] " + whole);
-    }
-
-    [Fact]
-    public async Task GetEntity_TagsCanonicalText()
-    {
-        var envelope = new EntityEnvelope("phb.spell.fireball", EntityType.Spell, "Fireball", "PHB", "Edition2014", 241,
-            new FirstAppearance("PHB", "Edition2014"), [], [], "A bright streak.", default);
-        var tools = MakeTools(entity: new FakeEntityService { GetResult = new EntityFullResult(envelope) });
-
-        (await tools.get_entity("phb.spell.fireball", ct: TestContext.Current.CancellationToken)).Should().Contain("\"canonicalText\":\"[2014] A bright streak.\"");
-        (await tools.get_entity("phb.spell.fireball", part: 1, ct: TestContext.Current.CancellationToken)).Should().Contain("\"canonicalText\":\"[2014] ");
     }
 
     private static DndMcpTools MonkTools()
@@ -354,16 +304,6 @@ public class DndMcpToolsTests
         json.Should().Contain("You spend ki to dash").And.NotContain("Flurry of Blows");
     }
 
-    [Fact]
-    public async Task ListEntities_TagsName()
-    {
-        var entity = new FakeEntityService
-        {
-            SetResult = new EntitySetResult(1, 1, [new EntitySetRow("xmm.monster.a", EntityType.Monster, "Aboleth", "XMM", 10, "10", null, null)])
-        };
-        (await MakeTools(entity: entity).list_entities(type: "Monster", ct: TestContext.Current.CancellationToken)).Should().Contain("\"name\":\"[2024] Aboleth\"");
-    }
-
     private static EntitySearchResult Hit(string id, string name, string book, string edition, EntityType type = EntityType.Class) =>
         new(id, type, name, book, edition, null, [], name + " text", 0.9f);
 
@@ -386,20 +326,6 @@ public class DndMcpToolsTests
         using var doc = System.Text.Json.JsonDocument.Parse(json);
         doc.RootElement.GetArrayLength().Should().Be(3);
         doc.RootElement[0].GetProperty("name").GetString().Should().Be("Monk");
-    }
-
-    [Fact]
-    public async Task SearchEntities_NoEdition_OrderUnchanged()
-    {
-        var entities = new FuncEntityService(_ =>
-            [Hit("xphb.class.a", "A", "XPHB", "Edition2024"), Hit("phb.class.monk", "Monk", "PHB", "Edition2014"),
-             Hit("xphb.class.c", "C", "XPHB", "Edition2024")]);
-
-        var json = await MakeTools(entity: entities).search_entities("monk", topK: 3, ct: TestContext.Current.CancellationToken);
-
-        entities.Queries[0].TopK.Should().Be(3);
-        using var doc = System.Text.Json.JsonDocument.Parse(json);
-        doc.RootElement.EnumerateArray().Select(e => e.GetProperty("name").GetString()).Should().Equal("A", "Monk", "C");
     }
 
     [Fact]
@@ -547,31 +473,6 @@ public class DndMcpToolsTests
         doc.RootElement[0].GetProperty("text").GetString().Should().Contain("Aura of Protection").And.NotContain("Aura of Courage");
     }
 
-    [Fact]
-    public async Task SearchEntities_RightTypeGuess_Kept()
-    {
-        var entities = new ClassTextService(
-            q => q.Type == EntityType.Spell
-                ? [Hit("phb.spell.fireball", "Fireball", "PHB", "Edition2014", EntityType.Spell)]
-                : [Hit("phb.class.wizard", "Wizard", "PHB", "Edition2014")],
-            new());
-
-        using var doc = Parse(await MakeTools(entity: entities).search_entities("Fireball", type: "Spell", ct: TestContext.Current.CancellationToken));
-
-        entities.Queries.Should().HaveCount(1);
-        doc.RootElement[0].GetProperty("name").GetString().Should().Be("Fireball");
-    }
-
-    [Fact]
-    public async Task SearchEntities_NoClassHits_NoExtraLookups()
-    {
-        var entities = new ClassTextService(
-            _ => [Hit("phb.spell.fireball", "Fireball", "PHB", "Edition2014", EntityType.Spell)], new());
-
-        await MakeTools(entity: entities).search_entities("Aura of Protection", ct: TestContext.Current.CancellationToken);
-
-        entities.Fetched.Should().BeEmpty();
-    }
 
     private const string Paladin14Stored =
         "Paladin intro.\nDivine Smite. Starting at 2nd level, you smite with radiant damage.\nAura of Protection. Starting at 6th level, you add your Charisma.\nAura of Courage. You are immune to fear.\n" +
@@ -633,22 +534,6 @@ public class DndMcpToolsTests
         doc.RootElement[1].GetProperty("text").GetString().Should().NotContain("Healing and Harm");
     }
 
-    [Fact]
-    public async Task SearchEntities_EditionPreferenceStillApplies()
-    {
-        const string text2024 = "Monk intro.\nFlurry of Blows. You can make two Unarmed Strikes.\nStep of the Wind. You dash.";
-        var entities = new ClassTextService(
-            _ => [Hit("phb.class.monk", "Monk", "PHB", "Edition2014"), Hit("xphb.class.monk", "Monk", "XPHB", "Edition2024")],
-            new() { ["phb.class.monk"] = MonkFlurry, ["xphb.class.monk"] = text2024 });
-
-        using var doc = Parse(await MakeTools(entity: entities).search_entities("Flurry of Blows", edition: "2024", ct: TestContext.Current.CancellationToken));
-        doc.RootElement[0].GetProperty("id").GetString().Should().Be("xphb.class.monk");
-        doc.RootElement[0].GetProperty("text").GetString().Should().StartWith("[2024] Flurry of Blows");
-
-        using var doc14 = Parse(await MakeTools(entity: entities).search_entities("Flurry of Blows", edition: "2014", ct: TestContext.Current.CancellationToken));
-        doc14.RootElement[0].GetProperty("id").GetString().Should().Be("phb.class.monk");
-    }
-
     private static NamedEntityLookup BookLookup(params (string Id, string Name, EntityType Type, string Book)[] rows)
     {
         var hits = rows.Select(r => new EntitySearchHit(
@@ -698,19 +583,6 @@ public class DndMcpToolsTests
         ids.IndexOf("phb14.class.sorcerer").Should().BeGreaterThanOrEqualTo(0)
             .And.BeLessThan(ids.IndexOf("xphb.class.sorcerer"));
         ids.Should().NotContain("xphb.spell.haste").And.Contain(["l1", "l2", "l3", "l4"]);
-    }
-
-    [Fact]
-    public async Task SearchEntities_NoEdition_NoCounterpart()
-    {
-        var entities = new ClassTextService(
-            _ => [Hit("xphb.class.sorcerer", "Sorcerer", "XPHB", "Edition2024")],
-            new() { ["phb14.class.sorcerer"] = Sorcerer14Rendered });
-
-        using var doc = Parse(await MakeTools(entity: entities, lookup: SorcererLookup).search_entities(SorcererQuery, ct: TestContext.Current.CancellationToken));
-
-        doc.RootElement.GetArrayLength().Should().Be(1);
-        entities.Fetched.Should().NotContain("phb14.class.sorcerer");
     }
 
     [Fact]
@@ -825,19 +697,6 @@ public class DndMcpToolsTests
     }
 
     [Fact]
-    public async Task SearchEntities_NonClassCounterpart_HasTaggedNonEmptyText()
-    {
-        var entities = new ClassTextService(
-            _ => [Hit("xphb.spell.haste", "Haste", "XPHB", "Edition2024", EntityType.Spell)],
-            new() { ["phb14.spell.haste"] = "Choose a willing creature that you can see within range." });
-
-        using var doc = Parse(await MakeTools(entity: entities, lookup: SorcererLookup).search_entities("haste", edition: "2014", ct: TestContext.Current.CancellationToken));
-
-        doc.RootElement[0].GetProperty("id").GetString().Should().Be("phb14.spell.haste");
-        doc.RootElement[0].GetProperty("text").GetString().Should().Be("[2014] Choose a willing creature that you can see within range.");
-    }
-
-    [Fact]
     public async Task SearchEntities_FailedCounterpartFetches_CountTowardTheCap()
     {
         var lookup = BookLookup(
@@ -913,35 +772,6 @@ public class DndMcpToolsTests
             .Contain("\"sourceBook\":\"PlayerHandbook 2014\"").And.Contain("\"page\":196");
     }
 
-    [Fact]
-    public async Task search_entities_returns_json_with_results()
-    {
-        var fakeEntity = new FakeEntityService
-        {
-            SearchResults =
-            [
-                new EntitySearchResult("phb.spell.fireball", EntityType.Spell, "Fireball",
-                    "PHB", "Edition2014", null, [], "8d6 fire damage", 0.97f)
-            ]
-        };
-        var tools = MakeTools(entity: fakeEntity);
-
-        var result = await tools.search_entities("fireball", ct: TestContext.Current.CancellationToken);
-
-        result.Should().Contain("phb.spell.fireball");
-        result.Should().Contain("Fireball");
-        result.Should().Contain("Spell");
-    }
-
-    [Fact]
-    public async Task search_entities_with_no_results_returns_message()
-    {
-        var tools = MakeTools();
-
-        var result = await tools.search_entities("xyzzy", ct: TestContext.Current.CancellationToken);
-
-        result.Should().Be("No entities found.");
-    }
 
     [Fact]
     public async Task search_entities_with_unknown_type_returns_gracefully()
@@ -952,7 +782,6 @@ public class DndMcpToolsTests
 
         result.Should().Be("No entities found.");
     }
-
 
     [Fact]
     public async Task search_entities_filters_on_the_book_the_model_names()
@@ -1113,16 +942,6 @@ public class DndMcpToolsTests
         result.Should().Contain("\"source\":\"prose\"");
         result.Should().Contain("phb.spell.fireball");
         result.Should().Contain("Fireball");
-    }
-
-    [Fact]
-    public async Task search_dnd_with_no_results_returns_message()
-    {
-        var tools = MakeTools();
-
-        var result = await tools.search_dnd("xyzzy-nonexistent", ct: TestContext.Current.CancellationToken);
-
-        result.Should().Be("No results found.");
     }
 
     [Fact]

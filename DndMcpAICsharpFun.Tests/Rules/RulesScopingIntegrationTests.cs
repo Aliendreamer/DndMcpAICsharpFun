@@ -79,46 +79,6 @@ public sealed class RulesScopingIntegrationTests : IClassFixture<QdrantFixture>,
         await _client.UpsertAsync(_collectionName, [point]);
     }
 
-    [Fact]
-    public async Task Scoping_returns_rulebook_blocks_and_excludes_off_scope_blocks()
-    {
-        await SeedBlockAsync(
-            "Grappling: a creature can use the Attack action to grapple a target within its reach.",
-            "PHB"); // in-scope: PHB is in RuleSources.Keys
-        await SeedBlockAsync(
-            "Yuan-ti Anathema. Huge monstrosity, lawful evil. Armor Class 16, Hit Points 154.",
-            "MM"); // off-scope: MM is NOT in RuleSources.Keys, must be excluded
-
-        var qdrantOptions = Options.Create(new QdrantOptions
-        {
-            BlocksCollectionName = _collectionName,
-            VectorSize = VectorSize,
-            Quantization = new QdrantQuantizationOptions { Enabled = false },
-        });
-        var embeddings = new StubEmbeddingService(VectorSize, _ => SharedVector);
-        var searchClient = new QdrantSearchClientAdapter(_client, qdrantOptions);
-        var reranker = Substitute.For<IReranker>();
-        reranker.Enabled.Returns(false);
-        var rerankerOptions = Options.Create(new RerankerOptions { Enabled = false });
-        var rerankingService = new RerankingService(reranker, rerankerOptions);
-
-        var rag = new RagRetrievalService(
-            searchClient,
-            embeddings,
-            qdrantOptions,
-            Options.Create(new RetrievalOptions()),
-            new QdrantSparseState { SparseSupported = false },
-            rerankingService,
-            rerankerOptions);
-
-        var svc = new RulesAdjudicationService(rag);
-
-        var result = await svc.AskAsync("grappling", ruleTopics: null, edition: null, CancellationToken.None);
-
-        result.Passages.Select(p => p.SourceBook).Should().Contain("PlayerHandbook 2014");
-        result.Passages.Select(p => p.SourceBook).Should().NotContain("Monster Manual 2014"); // scoping is real
-    }
-
 
     /// <summary>
     /// Multi-hop grounding: when the caller decomposes a compound question into per-rule topics

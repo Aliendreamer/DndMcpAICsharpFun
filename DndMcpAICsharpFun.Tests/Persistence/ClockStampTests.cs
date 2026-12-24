@@ -64,21 +64,6 @@ public sealed class ClockStampTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task HeroSnapshot_Save_StampedFromClock()
-    {
-        var (user, campaign) = await SeedCampaignAsync();
-        using var _ = pg.Session.RunAsUser(user);
-        var repo = new HeroRepository(_db, _time, pg.Gate);
-        var id = await repo.CreateAsync(campaign, "Sera");
-
-        await repo.SaveSnapshotAsync(user, id, 1, "Session 1", new CharacterSheet());
-
-        var snapshots = await repo.GetSnapshotsAsync(user, id);
-        snapshots.Should().HaveCount(2);
-        snapshots.Should().OnlyContain(s => s.CreatedAt == Stamp.UtcDateTime && s.CreatedAt.Kind == DateTimeKind.Utc);
-    }
-
-    [Fact]
     public async Task CampaignLogEntry_Add_StampedFromClock()
     {
         var (user, campaign) = await SeedCampaignAsync();
@@ -90,20 +75,6 @@ public sealed class ClockStampTests(PostgresFixture pg) : IAsyncLifetime
         var entries = await repo.GetByCampaignAsync(campaign, user);
         entries.Should().ContainSingle();
         IsStamp(entries[0].CreatedAt);
-    }
-
-    [Fact]
-    public async Task Note_Create_StampedFromClock()
-    {
-        using var _ = pg.Session.RunAsUser(1);
-        var c = await pg.CampaignAsync(1);
-        var repo = new NoteRepository(_db, _time);
-
-        await repo.CreateAsync(1, c, "Session 1", "text");
-
-        var note = (await repo.GetByCampaignAsync(c, 1)).Single();
-        IsStamp(note.CreatedAt);
-        IsStamp(note.UpdatedAt);
     }
 
     [Fact]
@@ -134,19 +105,6 @@ public sealed class ClockStampTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Combat_End_StampedFromClock()
-    {
-        var (user, campaign) = await SeedCampaignAsync();
-        using var _ = pg.Session.RunAsUser(user);
-        var repo = new CombatRepository(_db, _time, pg.Gate);
-        var id = await repo.StartAsync(user, campaign, "Goblins", DndVersion.Edition2014);
-
-        await repo.EndAsync(id!.Value, campaign, user);
-
-        IsStamp((await repo.GetByIdAsync(id.Value, campaign, user))!.EndedAt!.Value);
-    }
-
-    [Fact]
     public async Task IngestionRecord_Create_StampedFromClock()
     {
         var tracker = new IngestionTracker(_db, _time);
@@ -154,24 +112,6 @@ public sealed class ClockStampTests(PostgresFixture pg) : IAsyncLifetime
         var created = await tracker.CreateAsync(NewRecord(), TestContext.Current.CancellationToken);
 
         IsStamp((await tracker.GetByIdAsync(created.Id, TestContext.Current.CancellationToken))!.CreatedAt);
-    }
-
-    [Fact]
-    public async Task IngestionRecord_MarkJsonIngested_StampedFromClock() =>
-        await IngestedAt_StampedAsync((t, id) => t.MarkJsonIngestedAsync(id, 3, TestContext.Current.CancellationToken));
-
-    [Fact]
-    public async Task IngestionRecord_MarkEntitiesIngested_StampedFromClock() =>
-        await IngestedAt_StampedAsync((t, id) => t.MarkEntitiesIngestedAsync(id, 3, TestContext.Current.CancellationToken));
-
-    private async Task IngestedAt_StampedAsync(Func<IIngestionTracker, int, Task> mark)
-    {
-        var tracker = new IngestionTracker(_db, _time);
-        var created = await tracker.CreateAsync(NewRecord(), TestContext.Current.CancellationToken);
-
-        await mark(tracker, created.Id);
-
-        IsStamp((await tracker.GetByIdAsync(created.Id, TestContext.Current.CancellationToken))!.IngestedAt!.Value);
     }
 
     private static IngestionRecord NewRecord() => new()

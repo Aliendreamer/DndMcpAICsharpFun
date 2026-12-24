@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;              // DndVersion
 using DndMcpAICsharpFun.Features.Encounters;
@@ -9,16 +10,15 @@ namespace DndMcpAICsharpFun.Tests.Encounters;
 
 public sealed class EncounterMathTests
 {
-    [Theory]
-    [InlineData(0, 10)]
-    [InlineData(0.25, 50)]
-    [InlineData(1, 200)]
-    [InlineData(5, 1800)]
-    [InlineData(10, 5900)]
-    [InlineData(20, 25000)]
-    [InlineData(30, 155000)]
-    public void CrToXp_matches_standard_table(double cr, int xp) =>
-        EncounterMath.CrToXp(cr).Should().Be(xp);
+    [Fact]
+    public void CrToXp_matches_standard_table()
+    {
+        (double Cr, int Xp)[] rows = [(0, 10), (0.25, 50), (1, 200), (5, 1800), (10, 5900), (20, 25000), (30, 155000)];
+
+        using var _ = new AssertionScope();
+        foreach (var (cr, xp) in rows)
+            EncounterMath.CrToXp(cr).Should().Be(xp, $"CR {cr}");
+    }
 
     [Fact]
     public void Party_thresholds_2014_sum_over_party()
@@ -36,15 +36,15 @@ public sealed class EncounterMathTests
         b.Should().Equal(2000, 3000, 4400);
     }
 
-    [Theory]
-    [InlineData(1, 4, 1.0)]
-    [InlineData(2, 4, 1.5)]
-    [InlineData(4, 4, 2.0)]
-    [InlineData(8, 4, 2.5)]
-    [InlineData(12, 4, 3.0)]
-    [InlineData(15, 4, 4.0)]
-    public void Multiplier_2014_by_count(int count, int party, double mult) =>
-        EncounterMath.Multiplier(count, party, DndVersion.Edition2014).Should().Be(mult);
+    [Fact]
+    public void Multiplier_2014_by_count()
+    {
+        (int Count, int Party, double Multiplier)[] rows = [(1, 4, 1.0), (2, 4, 1.5), (4, 4, 2.0), (8, 4, 2.5), (12, 4, 3.0), (15, 4, 4.0)];
+
+        using var _ = new AssertionScope();
+        foreach (var (count, party, mult) in rows)
+            EncounterMath.Multiplier(count, party, DndVersion.Edition2014).Should().Be(mult, $"{count} monsters");
+    }
 
     [Fact]
     public void Multiplier_shifts_up_for_small_party_and_down_for_large()

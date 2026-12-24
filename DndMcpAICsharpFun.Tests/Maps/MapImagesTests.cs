@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Text;
 
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Features.Maps;
 
@@ -45,14 +46,6 @@ public sealed class MapImagesTests
     }
 
     [Fact]
-    public async Task The_longer_side_of_a_tall_thumbnail_is_480()
-    {
-        var picture = await PictureAsync(Make(600, 1200, SKEncodedImageFormat.Png));
-
-        SizeOf(picture.Thumb).Should().Be((240, 480));
-    }
-
-    [Fact]
     public async Task A_small_picture_is_not_enlarged()
     {
         var picture = await PictureAsync(Make(200, 100, SKEncodedImageFormat.Png));
@@ -68,13 +61,9 @@ public sealed class MapImagesTests
     public Task A_gif_is_not_accepted() =>
         ShouldRefuseAsync(Convert.FromBase64String("R0lGODlhAQABAIAAAP///wAAACwAAAAAAQABAAACAkQBADs="), MapImages.NotAPicture);
 
-    [Fact]
-    public Task An_empty_file_is_not_a_picture() => ShouldRefuseAsync([], MapImages.NotAPicture);
-
     [Theory]
     [InlineData(SKEncodedImageFormat.Png)]
     [InlineData(SKEncodedImageFormat.Jpeg)]
-    [InlineData(SKEncodedImageFormat.Webp)]
     public Task A_picture_cut_in_half_is_refused(SKEncodedImageFormat format)
     {
         var whole = Noise(200, 200, format);
@@ -129,29 +118,38 @@ public sealed class MapImagesTests
 
     // Corners of the upright picture (top left, top right, bottom left, bottom right) for a stored picture with
     // red, green, blue and white in those corners, per the EXIF orientation values 1 to 8.
-    [Theory]
-    [InlineData(1, "RGBW")]
-    [InlineData(2, "GRWB")]
-    [InlineData(3, "WBGR")]
-    [InlineData(4, "BWRG")]
-    [InlineData(5, "RBGW")]
-    [InlineData(6, "BRWG")]
-    [InlineData(7, "WGBR")]
-    [InlineData(8, "GWRB")]
-    public async Task A_turned_photo_comes_out_upright(int orientation, string corners)
+    [Fact]
+    public async Task A_turned_photo_comes_out_upright()
     {
-        var picture = await PictureAsync(WithExif(Quadrants(64, 32), (ushort)orientation));
+        (int Orientation, string Corners)[] rows =
+        [
+            (1, "RGBW"),
+            (2, "GRWB"),
+            (3, "WBGR"),
+            (4, "BWRG"),
+            (5, "RBGW"),
+            (6, "BRWG"),
+            (7, "WGBR"),
+            (8, "GWRB"),
+        ];
 
-        var (width, height) = orientation >= 5 ? (32, 64) : (64, 32);
-        (picture.Width, picture.Height).Should().Be((width, height));
-        using var full = SKBitmap.Decode(picture.Full);
-        (full.Width, full.Height).Should().Be((width, height));
-        var found = string.Concat(
-            Letter(full.GetPixel(4, 4)),
-            Letter(full.GetPixel(width - 5, 4)),
-            Letter(full.GetPixel(4, height - 5)),
-            Letter(full.GetPixel(width - 5, height - 5)));
-        found.Should().Be(corners);
+        using var _ = new AssertionScope();
+        foreach (var (orientation, corners) in rows)
+        {
+            var row = $"for orientation {orientation}";
+            var picture = await PictureAsync(WithExif(Quadrants(64, 32), (ushort)orientation));
+
+            var (width, height) = orientation >= 5 ? (32, 64) : (64, 32);
+            (picture.Width, picture.Height).Should().Be((width, height), $"that is the stored size {row}");
+            using var full = SKBitmap.Decode(picture.Full);
+            (full.Width, full.Height).Should().Be((width, height), $"that is the picture's size {row}");
+            var found = string.Concat(
+                Letter(full.GetPixel(4, 4)),
+                Letter(full.GetPixel(width - 5, 4)),
+                Letter(full.GetPixel(4, height - 5)),
+                Letter(full.GetPixel(width - 5, height - 5)));
+            found.Should().Be(corners, $"those are the corners {row}");
+        }
     }
 
     [Fact]

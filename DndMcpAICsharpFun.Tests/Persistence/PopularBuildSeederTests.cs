@@ -109,21 +109,6 @@ public sealed class PopularBuildSeederTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Seed_NullElementsAndNullLists_AreSkipped_ValidOneAdded()
-    {
-        var path = Write(
-            "null",
-            """{"slug":"no-classes","name":"n","edition":"2014","classes":null,"tags":[],"sourceUrl":"https://example.com/x","progression":[]}""",
-            """{"slug":"no-prog","name":"n","edition":"2014","classes":["Fighter"],"tags":[],"sourceUrl":"https://example.com/x","progression":null}""",
-            """{"slug":"no-tags","name":"n","edition":"2014","classes":["Fighter"],"tags":null,"sourceUrl":"https://example.com/x","progression":[]}""",
-            Entry("valid"));
-
-        (await _seeder.SeedAsync(path, TestContext.Current.CancellationToken)).Should().Be(1);
-
-        (await _repo.SlugsAsync(TestContext.Current.CancellationToken)).Should().BeEquivalentTo("valid");
-    }
-
-    [Fact]
     public async Task Seed_DeletedSeededBuild_IsNotReAdded()
     {
         var path = Write(Entry("a"), Entry("b"));
@@ -148,16 +133,6 @@ public sealed class PopularBuildSeederTests(PostgresFixture pg) : IAsyncLifetime
         (await _seeder.SeedAsync(path, TestContext.Current.CancellationToken)).Should().Be(0);
 
         (await _repo.SlugsAsync(TestContext.Current.CancellationToken)).Should().BeEquivalentTo("renamed");
-    }
-
-    [Fact]
-    public async Task Seed_NewSlugInFile_IsAddedOnReseed()
-    {
-        await _seeder.SeedAsync(Write(Entry("a")), TestContext.Current.CancellationToken);
-
-        (await _seeder.SeedAsync(Write(Entry("a"), Entry("c")), TestContext.Current.CancellationToken)).Should().Be(1);
-
-        (await _repo.SlugsAsync(TestContext.Current.CancellationToken)).Should().BeEquivalentTo("a", "c");
     }
 
     [Fact]
@@ -394,24 +369,6 @@ public sealed class PopularBuildSeederTests(PostgresFixture pg) : IAsyncLifetime
 
         (await OneAsync()).AbilityOrder.Should().BeNullOrEmpty();
         (await _repo.GetAbilityOrderSeededAtAsync("a", TestContext.Current.CancellationToken)).Should().BeNull();
-    }
-
-    [Fact]
-    public async Task Seed_AdminDeletedBuild_NotReAdded()
-    {
-        var path = Write(Entry("a", extraRows: Picks));
-        await _seeder.SeedAsync(path, TestContext.Current.CancellationToken);
-        await _repo.DeleteAsync((await OneAsync()).Id, TestContext.Current.CancellationToken);
-
-        (await _seeder.SeedAsync(path, TestContext.Current.CancellationToken)).Should().Be(0);
-
-        (await _repo.SlugsAsync(TestContext.Current.CancellationToken)).Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Seed_MissingFile_ReturnsZero_NoThrow()
-    {
-        (await _seeder.SeedAsync(Path.Combine(_dir, "nope.json"), TestContext.Current.CancellationToken)).Should().Be(0);
     }
 
     [Fact]

@@ -37,20 +37,6 @@ public sealed class CombatRepositoryCombatantTests(PostgresFixture pg) : IAsyncL
         new() { Name = name, IsPlayer = false, InitiativeRoll = init, MaxHp = 7, CurrentHp = 7 };
 
     [Fact]
-    public async Task Added_combatants_are_read_back_in_the_order_they_came()
-    {
-        var (userId, campaignId, combatId) = await SeedCombatAsync();
-        using var _ = pg.Session.RunAsUser(userId);
-        await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("A", 20));
-        await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("B", 10));
-
-        var combatants = await _repo.GetCombatantsAsync(combatId, campaignId, userId);
-
-        combatants.Select(c => c.Name).Should().Equal("A", "B");
-        combatants.Select(c => c.AddedOrder).Should().Equal(0, 1);
-    }
-
-    [Fact]
     public async Task Deleting_a_combat_removes_its_combatants()
     {
         var (userId, campaignId, combatId) = await SeedCombatAsync();

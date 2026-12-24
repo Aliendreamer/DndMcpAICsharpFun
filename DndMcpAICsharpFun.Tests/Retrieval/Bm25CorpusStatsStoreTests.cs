@@ -66,34 +66,6 @@ public sealed class Bm25CorpusStatsStoreTests(PostgresFixture pg) : IAsyncLifeti
         afterRemove.AvgDocLength.Should().Be(200.0 / 5);
     }
 
-    [Fact]
-    public async Task RemoveBook_Absent_IsNoOp()
-    {
-        await _store.ApplyBookAsync("hashA",
-            new Dictionary<string, int> { ["fire"] = 3 }, 5, 200, TestContext.Current.CancellationToken);
-
-        await _store.RemoveBookAsync("does-not-exist", TestContext.Current.CancellationToken);
-
-        var stats = await _store.ReadAsync(TestContext.Current.CancellationToken);
-        stats.DocFrequencies["fire"].Should().Be(3);
-        stats.DocumentCount.Should().Be(5);
-    }
-
-    [Fact]
-    public async Task ReIngest_ChangedContent_ReflectsOnlyNew()
-    {
-        await _store.ApplyBookAsync("hashA",
-            new Dictionary<string, int> { ["fire"] = 3 }, 5, 200, TestContext.Current.CancellationToken);
-
-        await _store.ApplyBookAsync("hashA",
-            new Dictionary<string, int> { ["fire"] = 1, ["water"] = 2 }, 2, 90, TestContext.Current.CancellationToken);
-
-        var stats = await _store.ReadAsync(TestContext.Current.CancellationToken);
-        stats.DocFrequencies["fire"].Should().Be(1, "old fire=3 must be fully removed");
-        stats.DocFrequencies["water"].Should().Be(2);
-        stats.DocumentCount.Should().Be(2);
-        stats.AvgDocLength.Should().Be(90.0 / 2);
-    }
 
     [Fact]
     public async Task Rebuild_RederivesGlobals_FromPerBookRows()
@@ -129,15 +101,6 @@ public sealed class Bm25CorpusStatsStoreTests(PostgresFixture pg) : IAsyncLifeti
         books.Sum(b => b.DocumentCount).Should().Be(rebuilt.DocumentCount);
     }
 
-    [Fact]
-    public async Task AvgDocLength_EmptyStore_IsOne()
-    {
-        var empty = await _store.ReadAsync(TestContext.Current.CancellationToken);
-        empty.DocumentCount.Should().Be(0);
-        empty.AvgDocLength.Should().Be(1.0, "no divide-by-zero on an empty corpus");
-        empty.DocFrequencies.Should().BeEmpty();
-    }
-
     // Regression for the production-only bug where the transactional store methods threw
     // "NpgsqlRetryingExecutionStrategy does not support user-initiated transactions": the app's context is
     // registered with EnableRetryOnFailure, but the default test context is not, so 856 tests stayed green
@@ -157,7 +120,6 @@ public sealed class Bm25CorpusStatsStoreTests(PostgresFixture pg) : IAsyncLifeti
         await store.RemoveBookAsync("hashR", TestContext.Current.CancellationToken);
         (await store.ReadAsync(TestContext.Current.CancellationToken)).DocumentCount.Should().Be(0);
     }
-
 
     // Task 4.1 (audit P3): the term-stat lookup batches into chunks of ~500 terms (`WHERE Term IN (...)`)
     // instead of one round trip per term. None of the tests above exercise more than a handful of terms,

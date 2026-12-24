@@ -177,14 +177,6 @@ public sealed class NamedEntityLookupTests
     }
 
     [Fact]
-    public async Task FindMatches_a_name_match_has_no_heading()
-    {
-        var found = await Index(Corpus).FindMatchesAsync("Gloom Stalker", null, CancellationToken.None);
-        found[0].Id.Should().Be("xge.subclass.gloom-stalker");
-        found[0].Heading.Should().BeNull();
-    }
-
-    [Fact]
     public async Task An_entity_name_match_comes_before_a_feature_match()
     {
         var found = await Index(Corpus).FindAsync(
@@ -349,7 +341,6 @@ public sealed class NamedEntityLookupTests
         results.Select(r => r.Id).Should().Equal("mm14.monster.banshee");
     }
 
-
     private const string OozeOld = "Juiblex — Huge fiend. Armor Class 18. Hit Points 350. Corrupt Water. The ooze lord taints the water around it.";
     private const string OozeNew = "Juiblex — Large demon. Armor Class 15. Hit Points 200. Slime Spray. The faceless lord spits acid at a creature within 30 feet.";
 
@@ -365,16 +356,6 @@ public sealed class NamedEntityLookupTests
         versions.Select(v => v.SourceBook).Should().Equal("MTF", "MPMM");
         versions.Select(v => v.Name).Distinct().Should().Equal("Juiblex");
         versions.Select(v => v.Id).Should().Equal("mtf.monster.juiblex", "mpmm.monster.juiblex");
-    }
-
-    [Fact]
-    public async Task Reprint_with_the_same_text_has_no_versions()
-    {
-        var index = Index(
-            Hit("mtf.monster.juiblex", "Juiblex", EntityType.Monster, OozeOld, "MTF"),
-            Hit("mpmm.monster.juiblex", "Juiblex", EntityType.Monster, OozeOld, "MPMM"));
-
-        (await index.VersionsAsync("Tell me about Juiblex", CancellationToken.None)).Should().BeEmpty();
     }
 
     [Fact]
@@ -426,14 +407,6 @@ public sealed class NamedEntityLookupTests
         var index = Index(
             Hit("mtf.monster.juiblex", "Juiblex", EntityType.Monster, OozeOld, "MTF"),
             Hit("srd.monster.juiblex", "Juiblex", EntityType.Monster, OozeNew, "System Reference Document"));
-
-        (await index.VersionsAsync("Tell me about Juiblex", CancellationToken.None)).Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task A_name_in_one_book_has_no_versions()
-    {
-        var index = Index(Hit("mtf.monster.juiblex", "Juiblex", EntityType.Monster, OozeOld, "MTF"));
 
         (await index.VersionsAsync("Tell me about Juiblex", CancellationToken.None)).Should().BeEmpty();
     }

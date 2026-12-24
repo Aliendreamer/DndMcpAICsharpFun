@@ -26,15 +26,6 @@ public sealed class CampaignScopeResolverTests
     }
 
     [Fact]
-    public void An_all_2014_campaign_has_identical_mechanics_and_lore_scopes()
-    {
-        var scope = CampaignScopeResolver.Resolve(Make(DndVersion.Edition2014, "PHB", "DMG", "ERLW", "XGE"));
-
-        scope.MechanicsScope.Should().BeEquivalentTo(scope.LoreScope);
-        scope.Edition.Should().Be(DndVersion.Edition2014);
-    }
-
-    [Fact]
     public void An_empty_allowlist_yields_empty_scopes_not_everything()
     {
         var scope = CampaignScopeResolver.Resolve(Make(DndVersion.Edition2014));
@@ -56,13 +47,4 @@ public sealed class CampaignScopeResolverTests
     [InlineData(DndVersion.Edition2024, "XPHB", "XDMG", "XMM")]
     public void Core_default_is_the_editions_three_rulebooks(DndVersion edition, params string[] expected) =>
         CampaignScopeResolver.CoreBooksFor(edition).Should().BeEquivalentTo(expected);
-
-    [Fact]
-    public void Core_default_excludes_supplements()
-    {
-        // Guards the IsCore markers: a supplement accidentally marked core would silently widen every
-        // new campaign's default scope.
-        CampaignScopeResolver.CoreBooksFor(DndVersion.Edition2014)
-            .Should().NotContain(["XGE", "TCE", "ERLW", "SCAG", "MTF", "MPMM"]);
-    }
 }

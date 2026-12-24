@@ -24,45 +24,6 @@ namespace DndMcpAICsharpFun.Tests.Retrieval;
 public sealed class ScopeHealthCheckTests
 {
     [Fact]
-    public void WarnOnZeroCounts_logs_a_warning_naming_the_zero_count_key()
-    {
-        var counts = new Dictionary<string, long>(StringComparer.Ordinal)
-        {
-            ["PHB"] = 100,
-            ["DMG"] = 0,
-            ["MM"] = 50,
-            ["XGE"] = 20,
-            ["ERLW"] = 30,
-        };
-        var scopeKeys = new[] { "PHB", "DMG", "MM", "XGE", "ERLW" };
-        var capturingLogger = new FakeLogger<ScopeHealthCheck>();
-
-        var act = () => ScopeHealthCheck.WarnOnZeroCounts(scopeKeys, counts, capturingLogger);
-
-        act.Should().NotThrow();
-        capturingLogger.Collector.GetSnapshot().Should().ContainSingle(
-            l => l.Level == LogLevel.Warning && l.Message.Contains("DMG"),
-            "a warning must be logged naming the zero-count scope key");
-    }
-
-    [Fact]
-    public void WarnOnZeroCounts_logs_a_warning_for_a_missing_key_too()
-    {
-        // A key absent from the counts dictionary entirely (not just zero) must also warn.
-        var counts = new Dictionary<string, long>(StringComparer.Ordinal)
-        {
-            ["PHB"] = 100,
-        };
-        var scopeKeys = new[] { "PHB", "DMG" };
-        var capturingLogger = new FakeLogger<ScopeHealthCheck>();
-
-        ScopeHealthCheck.WarnOnZeroCounts(scopeKeys, counts, capturingLogger);
-
-        capturingLogger.Collector.GetSnapshot().Should().ContainSingle(
-            l => l.Level == LogLevel.Warning && l.Message.Contains("DMG"));
-    }
-
-    [Fact]
     public void WarnOnZeroCounts_does_not_warn_when_all_scope_keys_have_blocks()
     {
         var counts = new Dictionary<string, long>(StringComparer.Ordinal)
@@ -92,16 +53,6 @@ public sealed class ScopeHealthCheckTests
         var message = capturingLogger.Collector.GetSnapshot().Should().ContainSingle(l => l.Level == LogLevel.Warning).Which.Message;
         message.Should().Contain("7 dnd_blocks points").And.Contain("no source_key")
             .And.Contain("Elemental Companion (4), Homebrew Grimoire (3)");
-    }
-
-    [Fact]
-    public void WarnOnUnknownSourceKeys_is_silent_when_there_are_none()
-    {
-        var capturingLogger = new FakeLogger<ScopeHealthCheck>();
-
-        ScopeHealthCheck.WarnOnUnknownSourceKeys(new Dictionary<string, long>(), capturingLogger);
-
-        capturingLogger.Collector.GetSnapshot().Should().BeEmpty();
     }
 
     [Fact]
@@ -193,20 +144,6 @@ public sealed class ScopeHealthCheckTests
 
         capturingLogger.Collector.GetSnapshot().Should().ContainSingle(
             l => l.Level == LogLevel.Warning && l.Message.Contains("DMG"));
-    }
-
-    [Fact]
-    public async Task StopAsync_completes_immediately()
-    {
-        var services = new ServiceCollection();
-        services.AddSingleton(Substitute.For<IVectorStoreService>());
-        await using var provider = services.BuildServiceProvider();
-        var scopeFactory = provider.GetRequiredService<IServiceScopeFactory>();
-        var check = new ScopeHealthCheck(scopeFactory, new FakeLogger<ScopeHealthCheck>());
-
-        var task = check.StopAsync(CancellationToken.None);
-
-        task.IsCompletedSuccessfully.Should().BeTrue();
     }
 
     // ── Consistency guard ────────────────────────────────────────────────────

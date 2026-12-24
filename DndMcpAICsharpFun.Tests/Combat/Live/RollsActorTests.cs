@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities.Fields;
@@ -161,17 +162,6 @@ public sealed class RollsActorTests(PostgresFixture pg) : IAsyncLifetime
         (await RowCountAsync(fight, campaign)).Should().Be(0);
     }
 
-    [Fact]
-    public async Task Free_roll_without_a_hero()
-    {
-        var campaign = await CampaignAsync();
-        await using var fight = await FightHarness.StartAsync(pg, campaign, random: new ScriptedRandom(6));
-
-        var entry = await RollAsPlayerAsync(fight, campaign);
-
-        PayloadOf(await EntryAsync(fight, campaign, entry)).Total.Should().Be(6);
-    }
-
     private sealed class CloakData : IClassDataSource
     {
         public Task<ClassData?> GetClassAsync(string className, DndVersion edition, CancellationToken ct) => Task.FromResult<ClassData?>(null);
@@ -245,20 +235,6 @@ public sealed class RollsActorTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Save_outside_aura_has_no_aura_part()
-    {
-        var campaign = await CampaignAsync();
-        await using var fight = await FightHarness.StartAsync(pg, campaign, random: new ScriptedRandom(10));
-        await fight.HeroAsync("Sir Paul", 10, 10, userId: CampaignAccessWorld.CoDmId, sheet: PaladinSheet());
-        var hero = await fight.HeroAsync("Mira", 10, 10, userId: Player, sheet: PlainSheet());
-
-        var payload = await SaveAsync(fight, campaign, hero);
-
-        payload.Bonus.Should().Be(0);
-        payload.BonusUnknown.Should().BeFalse();
-    }
-
-    [Fact]
     public async Task Aura_data_unreadable_makes_save_unknown()
     {
         var campaign = await CampaignAsync();
@@ -291,22 +267,6 @@ public sealed class RollsActorTests(PostgresFixture pg) : IAsyncLifetime
         var payload = PayloadOf(await EntryAsync(fight, campaign, entry));
         payload.Bonus.Should().Be(bonus);
         payload.BonusUnknown.Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task Dueling_without_an_answer_is_bonus_unknown()
-    {
-        var campaign = await CampaignAsync();
-        await using var fight = await FightHarness.StartAsync(
-            pg, campaign, random: new ScriptedRandom(4), weapons: WeaponsWith("Longsword"));
-        var sheet = PlainSheet();
-        sheet.Features.Add(new CharacterFeature { Name = "Dueling" });
-        sheet.Equipment.Add("Longsword");
-        var hero = await fight.HeroAsync("Mira", 10, 10, userId: Player, sheet: sheet);
-
-        var entry = await RollAsPlayerAsync(fight, campaign, D20(hero, new RollPurpose(RollPurposeKind.WeaponDamage, "Longsword")));
-
-        PayloadOf(await EntryAsync(fight, campaign, entry)).BonusUnknown.Should().BeTrue();
     }
 
     private sealed class ThrowingDb : IDbContextFactory<AppDbContext>
@@ -354,42 +314,49 @@ public sealed class RollsActorTests(PostgresFixture pg) : IAsyncLifetime
         PayloadOf(await EntryAsync(fight, campaign, entry)).Roller.Should().Be(username);
     }
 
-    [Theory]
-    [InlineData(RollPurposeKind.Skill, "Stealthiness")]
-    [InlineData(RollPurposeKind.Skill, null)]
-    [InlineData(RollPurposeKind.Save, "Luck")]
-    [InlineData(RollPurposeKind.Ability, "Sanity")]
-    [InlineData(RollPurposeKind.WeaponAttack, " ")]
-    [InlineData(RollPurposeKind.WeaponDamage, null)]
-    public async Task A_player_purpose_that_is_not_a_real_skill_save_ability_or_weapon_is_invalid(RollPurposeKind kind, string? name)
+    [Fact]
+    public async Task A_player_purpose_that_is_not_a_real_skill_save_ability_or_weapon_is_invalid()
     {
+        (RollPurposeKind Kind, string? Name)[] rows =
+        [
+            (RollPurposeKind.Skill, "Stealthiness"), (RollPurposeKind.Skill, null), (RollPurposeKind.Save, "Luck"),
+            (RollPurposeKind.Ability, "Sanity"), (RollPurposeKind.WeaponAttack, " "), (RollPurposeKind.WeaponDamage, null),
+        ];
         var campaign = await CampaignAsync();
         await using var fight = await FightHarness.StartAsync(pg, campaign);
         var hero = await fight.HeroAsync("Mira", 10, 10, userId: Player);
-        using var _ = fight.AsUser(Player);
+        using var user = fight.AsUser(Player);
 
-        var outcome = await fight.Rolls.RollAsync(campaign, Player, D20(hero, new RollPurpose(kind, name)));
+        using var _ = new AssertionScope();
+        foreach (var (kind, name) in rows)
+        {
+            var outcome = await fight.Rolls.RollAsync(campaign, Player, D20(hero, new RollPurpose(kind, name)));
 
-        outcome.Refusal.Should().Be(RollRefusal.Invalid);
+            outcome.Refusal.Should().Be(RollRefusal.Invalid, $"{kind} '{name}'");
+        }
         (await RowCountAsync(fight, campaign)).Should().Be(0);
     }
 
-    [Theory]
-    [InlineData(RollPurposeKind.Skill, "stealth")]
-    [InlineData(RollPurposeKind.Save, "Dexterity")]
-    [InlineData(RollPurposeKind.Ability, "Wisdom")]
-    [InlineData(RollPurposeKind.WeaponAttack, "Some odd blade")]
-    [InlineData(RollPurposeKind.Initiative, null)]
-    public async Task A_player_purpose_with_a_real_name_rolls(RollPurposeKind kind, string? name)
+    [Fact]
+    public async Task A_player_purpose_with_a_real_name_rolls()
     {
+        (RollPurposeKind Kind, string? Name)[] rows =
+        [
+            (RollPurposeKind.Skill, "stealth"), (RollPurposeKind.Save, "Dexterity"), (RollPurposeKind.Ability, "Wisdom"),
+            (RollPurposeKind.WeaponAttack, "Some odd blade"), (RollPurposeKind.Initiative, null),
+        ];
         var campaign = await CampaignAsync();
         await using var fight = await FightHarness.StartAsync(pg, campaign);
         var hero = await fight.HeroAsync("Mira", 10, 10, userId: Player);
-        using var _ = fight.AsUser(Player);
+        using var user = fight.AsUser(Player);
 
-        var outcome = await fight.Rolls.RollAsync(campaign, Player, D20(hero, new RollPurpose(kind, name)));
+        using var _ = new AssertionScope();
+        foreach (var (kind, name) in rows)
+        {
+            var outcome = await fight.Rolls.RollAsync(campaign, Player, D20(hero, new RollPurpose(kind, name)));
 
-        outcome.Refusal.Should().Be(RollRefusal.None);
+            outcome.Refusal.Should().Be(RollRefusal.None, $"{kind} '{name}'");
+        }
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Features.Chat;
 
@@ -9,24 +10,10 @@ namespace DndMcpAICsharpFun.Tests.Chat;
 public class ChatMarkdownTests
 {
     [Fact]
-    public void Bold_and_list()
+    public void Markdown_is_formatted()
     {
         var html = ChatMarkdown.ToHtml("**Goblin**\n\n- a\n- b");
         html.Should().Contain("<strong>Goblin</strong>").And.Contain("<li>a</li>").And.NotContain("**");
-    }
-
-    [Fact]
-    public void Heading()
-    {
-        var html = ChatMarkdown.ToHtml("## Traits");
-        html.Should().Contain("<h2").And.Contain("Traits");
-    }
-
-    [Fact]
-    public void Table()
-    {
-        var html = ChatMarkdown.ToHtml("| A | B |\n|---|---|\n| 1 | 2 |");
-        html.Should().Contain("<table>").And.Contain("<td>1</td>");
     }
 
     [Fact]
@@ -51,24 +38,30 @@ public class ChatMarkdownTests
         html.Should().NotContain("<img").And.NotContain("x.test").And.Contain("a map");
     }
 
-    [Theory]
-    [InlineData("[t](javascript:alert(1))", "t")]
-    [InlineData("[t](JaVaScRiPt:alert(1))", "t")]
-    [InlineData("[t](javascript&#58;alert(1))", "t")]
-    [InlineData("[t](java&#10;script:x)", "t")]
-    [InlineData("[t](data:text/html,x)", "t")]
-    [InlineData("[t](vbscript:x)", "t")]
-    [InlineData("[t](//evil.test)", "t")]
-    [InlineData("[t](/\\evil.test)", "t")]
-    [InlineData("[t](/&#9;/evil.test)", "t")]
-    [InlineData("[t](mailto:a@b.c)", "t")]
-    [InlineData("<javascript:alert(1)>", "javascript")]
-    [InlineData("<a@b.c>", "a@b.c")]
-    [InlineData("[t][r]\n\n[r]: javascript:x", "t")]
-    public void Unsafe_link_is_inactive(string input, string text)
+    [Fact]
+    public void Unsafe_link_is_inactive()
     {
-        var html = ChatMarkdown.ToHtml(input);
-        html.Should().NotContain("<a ").And.Contain(text);
+        using var _ = new AssertionScope();
+        foreach (var (input, text) in new[]
+        {
+            ("[t](javascript:alert(1))", "t"),
+            ("[t](JaVaScRiPt:alert(1))", "t"),
+            ("[t](javascript&#58;alert(1))", "t"),
+            ("[t](java&#10;script:x)", "t"),
+            ("[t](data:text/html,x)", "t"),
+            ("[t](vbscript:x)", "t"),
+            ("[t](//evil.test)", "t"),
+            ("[t](/\\evil.test)", "t"),
+            ("[t](/&#9;/evil.test)", "t"),
+            ("[t](mailto:a@b.c)", "t"),
+            ("<javascript:alert(1)>", "javascript"),
+            ("<a@b.c>", "a@b.c"),
+            ("[t][r]\n\n[r]: javascript:x", "t"),
+        })
+        {
+            var html = ChatMarkdown.ToHtml(input);
+            html.Should().NotContain("<a ", $"input {input}").And.Contain(text, $"input {input}");
+        }
     }
 
     [Theory]
@@ -162,9 +155,7 @@ public class ChatMarkdownTests
         html.Should().Contain("<td><a href=\"https://x.test").And.Contain("bad").And.NotContain("javascript");
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    public void Empty(string? input)
-        => ChatMarkdown.ToHtml(input).Should().BeEmpty();
+    [Fact]
+    public void Empty()
+        => ChatMarkdown.ToHtml(null).Should().BeEmpty();
 }

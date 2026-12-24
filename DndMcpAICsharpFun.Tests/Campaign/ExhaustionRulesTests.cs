@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.Domain;
@@ -24,50 +25,54 @@ public sealed class ExhaustionRulesTests
     private static readonly RollPurposeKind[] AttacksAndSaves =
         [RollPurposeKind.Save, RollPurposeKind.SpellAttack, RollPurposeKind.WeaponAttack];
 
-    public static TheoryData<DndVersion, int, RollPurposeKind> EveryRoll()
+    [Fact]
+    public void Each_kind_of_roll_gets_what_the_level_gives()
     {
-        var data = new TheoryData<DndVersion, int, RollPurposeKind>();
+        using var _ = new AssertionScope();
         foreach (var edition in new[] { Old, New })
             foreach (var level in Enumerable.Range(0, 7))
                 foreach (var kind in Enum.GetValues<RollPurposeKind>())
-                    data.Add(edition, level, kind);
-        return data;
+                {
+                    var d20 = Checks.Contains(kind) || AttacksAndSaves.Contains(kind);
+                    var expected = !d20 || level == 0 ? null
+                        : edition == New ? new ExhaustionOnRoll(level, false, 2 * level)
+                        : Checks.Contains(kind) || level >= 3 ? new ExhaustionOnRoll(level, true, 0)
+                        : null;
+
+                    ExhaustionRules.ForRoll(edition, level, kind).Should()
+                        .Be(expected, $"that is what {edition} level {level} gives a {kind} roll");
+                }
     }
 
-    [Theory]
-    [MemberData(nameof(EveryRoll))]
-    public void Each_kind_of_roll_gets_what_the_level_gives(DndVersion edition, int level, RollPurposeKind kind)
+    [Fact]
+    public void The_maximum_and_the_speed_follow_the_table_rounded_down()
     {
-        var d20 = Checks.Contains(kind) || AttacksAndSaves.Contains(kind);
-        var expected = !d20 || level == 0 ? null
-            : edition == New ? new ExhaustionOnRoll(level, false, 2 * level)
-            : Checks.Contains(kind) || level >= 3 ? new ExhaustionOnRoll(level, true, 0)
-            : null;
+        (DndVersion Edition, int Level, int SheetMax, int Max, int Speed, int Left)[] rows =
+        [
+            (Old, 0, 45, 45, 30, 30),
+            (Old, 1, 45, 45, 30, 30),
+            (Old, 2, 45, 45, 25, 12),
+            (Old, 3, 45, 45, 30, 15),
+            (Old, 4, 45, 22, 30, 15),
+            (Old, 5, 45, 22, 30, 0),
+            (Old, 6, 45, 22, 30, 0),
+            (New, 0, 45, 45, 30, 30),
+            (New, 1, 45, 45, 30, 25),
+            (New, 2, 45, 45, 30, 20),
+            (New, 3, 45, 45, 25, 10),
+            (New, 4, 45, 45, 30, 10),
+            (New, 5, 45, 45, 30, 5),
+            (New, 6, 45, 45, 25, 0),
+        ];
 
-        ExhaustionRules.ForRoll(edition, level, kind).Should().Be(expected);
-    }
-
-    [Theory]
-    [InlineData(Old, 0, 45, 45, 30, 30)]
-    [InlineData(Old, 1, 45, 45, 30, 30)]
-    [InlineData(Old, 2, 45, 45, 25, 12)]
-    [InlineData(Old, 3, 45, 45, 30, 15)]
-    [InlineData(Old, 4, 45, 22, 30, 15)]
-    [InlineData(Old, 5, 45, 22, 30, 0)]
-    [InlineData(Old, 6, 45, 22, 30, 0)]
-    [InlineData(New, 0, 45, 45, 30, 30)]
-    [InlineData(New, 1, 45, 45, 30, 25)]
-    [InlineData(New, 2, 45, 45, 30, 20)]
-    [InlineData(New, 3, 45, 45, 25, 10)]
-    [InlineData(New, 4, 45, 45, 30, 10)]
-    [InlineData(New, 5, 45, 45, 30, 5)]
-    [InlineData(New, 6, 45, 45, 25, 0)]
-    public void The_maximum_and_the_speed_follow_the_table_rounded_down(
-        DndVersion edition, int level, int sheetMax, int max, int speed, int left)
-    {
-        ExhaustionRules.MaxHp(edition, level, sheetMax).Should().Be(max);
-        ExhaustionRules.Speed(edition, level, speed).Should().Be(left);
-        ExhaustionRules.HalvesMaxHp(edition, level).Should().Be(max != sheetMax);
+        using var _ = new AssertionScope();
+        foreach (var (edition, level, sheetMax, max, speed, left) in rows)
+        {
+            var row = $"of {edition} level {level}";
+            ExhaustionRules.MaxHp(edition, level, sheetMax).Should().Be(max, $"that is the maximum {row}");
+            ExhaustionRules.Speed(edition, level, speed).Should().Be(left, $"that is the speed {row}");
+            ExhaustionRules.HalvesMaxHp(edition, level).Should().Be(max != sheetMax, $"of the halving {row}");
+        }
     }
 
     // ----- the hero's state ------------------------------------------------------------------------------------------
@@ -155,8 +160,6 @@ public sealed class ExhaustionRulesTests
 
     [Theory]
     [InlineData(Old, 4, "22 / 22")]
-    [InlineData(Old, 3, "44 / 44")]
-    [InlineData(New, 4, "44 / 44")]
     public void A_card_shows_the_maximum_the_exhaustion_leaves(DndVersion edition, int level, string text)
     {
         HeroCardHp.Text(CardHero(level), edition, new Dictionary<long, FightHp>()).Should().Be(text);

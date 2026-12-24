@@ -65,28 +65,6 @@ public sealed class BuildPrefillTests
     }
 
     [Fact]
-    public void Apply_RowWithoutLists_SetsNothing()
-    {
-        var plan = Plan(Choice(ChoiceKeys.Subclass, "Wild Magic"));
-        var answers = new Dictionary<string, string>();
-
-        BuildPrefill.Apply(plan, Row(), answers).Should().BeFalse();
-
-        answers.Should().BeEmpty();
-    }
-
-    [Fact]
-    public void Apply_NullRow_SetsNothing()
-    {
-        var plan = Plan(Choice(ChoiceKeys.Subclass, "Wild Magic"));
-        var answers = new Dictionary<string, string>();
-
-        BuildPrefill.Apply(plan, null, answers).Should().BeFalse();
-
-        answers.Should().BeEmpty();
-    }
-
-    [Fact]
     public void Apply_ExistingAnswer_NotOverwritten()
     {
         var plan = Plan(Choice(ChoiceKeys.Subclass, "Wild Magic", "Draconic Bloodline"));

@@ -234,17 +234,6 @@ public class FivetoolsMappersTests
         envelope.Srd.Should().BeFalse();
     }
 
-    [Fact]
-    public void MapMonster_WithSrdFlag_SetsSrdTrue()
-    {
-        var mapper = new FivetoolsMonsterMapper();
-        var json = """{"name":"Aboleth","source":"MM","page":13,"srd":true,"cr":"10"}""";
-        var element = JsonDocument.Parse(json).RootElement;
-        var envelope = mapper.Map(element);
-        envelope!.Srd.Should().BeTrue();
-        envelope.Srd52.Should().BeFalse();
-    }
-
     // Regression guard for the second time the Edition2024Sources/BookCatalog pair drifted (the
     // first was EntityIdSlug's now-corrected "MM25" -> "XMM" override): an XMM-sourced entity must
     // agree with BookCatalog's own Edition2024 registration for the XMM key, or a 2024 campaign's

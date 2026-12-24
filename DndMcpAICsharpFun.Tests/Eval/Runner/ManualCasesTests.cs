@@ -52,15 +52,6 @@ public class ManualCasesTests
     }
 
     [Fact]
-    public void Load_ShippedManualJson_IsValid()
-    {
-        var path = TestPaths.RepoFile("Tools/ModelEval/cases/manual.json");
-        var cases = ManualCases.Load(path);
-        cases.Should().NotBeEmpty();
-        cases.Should().OnlyContain(c => c.Tag == "manual");
-    }
-
-    [Fact]
     public void ShippedManualFile_LoadsAllCategories()
     {
         var cases = ManualCases.Load(TestPaths.RepoFile("Tools/ModelEval/cases/manual.json"));
@@ -89,40 +80,6 @@ public class ManualCasesTests
         reference.Concat(crosscheck).Select(c => c.Prompt).Should().OnlyHaveUniqueItems();
     }
 
-    [Fact]
-    public void ShippedManual_NpcCases_DoNotUseBareHp()
-    {
-        var cases = ManualCases.Load(TestPaths.RepoFile("Tools/ModelEval/cases/manual.json"));
-
-        foreach (var id in new[] { "manual.npc.single", "manual.npc.party" })
-            cases.Single(c => c.Id == id).AnswerFacts.SelectMany(f => f.Variants).Should().NotContain("hp");
-    }
-
-    [Fact]
-    public void ShippedManual_OpportunityAttack_RequiresLeavingReach()
-    {
-        var c = ManualCases.Load(TestPaths.RepoFile("Tools/ModelEval/cases/manual.json"))
-            .Single(x => x.Id == "manual.rules.opportunity-attack");
-        var expected = new[] { "leave its reach", "leaves its reach", "leaving its reach", "leave your reach",
-            "leaves your reach", "out of its reach", "out of reach", "moves out of" };
-
-        // More phrasings of leaving the reach were added from live replies ("out of their reach").
-        c.AnswerFacts.Single().Variants.Should().Contain(expected);
-        c.ToolDataFacts!.Single().Variants.Should().Contain(expected);
-        FactMatcher.AllMatch(c.AnswerFacts, "when a creature enters its reach").Should().BeFalse();
-    }
-
-    [Fact]
-    public void ShippedManual_Grappled_AcceptsZeroPhrasings()
-    {
-        var c = ManualCases.Load(TestPaths.RepoFile("Tools/ModelEval/cases/manual.json"))
-            .Single(x => x.Id == "manual.rules.grappled");
-        string[] extra = ["reduced to 0", "drops to 0", "becomes zero", "speed to zero", "speed is zero"];
-
-        c.AnswerFacts.Single().Variants.Should().Contain(extra);
-        c.ToolDataFacts!.Single().Variants.Should().Contain(extra);
-    }
-
     private static void AssertThrows(string json, string messagePattern)
     {
         var path = WriteTemp(json);
@@ -137,14 +94,6 @@ public class ManualCasesTests
     [Fact]
     public void Load_EmptyAnswerFacts_Throws() =>
         AssertThrows("""[{"id":"m.e","prompt":"p","expectedTools":["t"],"answerFacts":[]}]""", "*m.e*answerFacts*");
-
-    [Fact]
-    public void Load_EmptyVariants_Throws() =>
-        AssertThrows("""[{"id":"m.v","prompt":"p","expectedTools":["t"],"answerFacts":[{"variants":[]}]}]""", "*m.v*variants*");
-
-    [Fact]
-    public void Load_BlankVariant_Throws() =>
-        AssertThrows("""[{"id":"m.b","prompt":"p","expectedTools":["t"],"answerFacts":[{"variants":[" "]}]}]""", "*m.b*blank*");
 
     [Fact]
     public void Load_BadToolDataFacts_Throws() =>

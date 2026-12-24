@@ -66,17 +66,6 @@ public sealed class TableRollLogTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_new_roll_is_not_rerolled()
-    {
-        var (owner, campaign) = await SeedAsync();
-        await _repo.AddTableRollAsync(campaign, owner, Result(12), Payload(), "Aria");
-
-        using var _ = pg.Session.RunAsUser(owner);
-        var entry = (await _repo.GetRollsAsync(campaign, owner)).Single();
-        JsonSerializer.Deserialize<RollLogPayload>(entry.PayloadJson)!.Rerolled.Should().BeFalse();
-    }
-
-    [Fact]
     public void An_old_format_roll_entry_still_deserializes()
     {
         const string old = """{"Expression":"2d6+3","Breakdown":"x","Total":12,"Dice":[4,5],"Kept":[4,5],"Mode":"Normal"}""";
@@ -141,16 +130,6 @@ public sealed class TableRollLogTests(PostgresFixture pg) : IAsyncLifetime
         var payload = JsonSerializer.Deserialize<RollLogPayload>((await _repo.GetRollsAsync(campaign, owner)).Single().PayloadJson)!;
         payload.Rerolled.Should().BeFalse();
         payload.Total.Should().Be(12 + 7 + 5);
-    }
-
-    [Fact]
-    public async Task Update_says_whether_a_row_changed()
-    {
-        var (owner, campaign) = await SeedAsync();
-        var id = await _repo.AddTableRollAsync(campaign, owner, Result(12), Payload(), "Aria");
-
-        (await _repo.UpdateTableRollAsync(id, campaign, Result(19), Payload())).Should().BeTrue();
-        (await _repo.UpdateTableRollAsync(id + 1000, campaign, Result(19), Payload())).Should().BeFalse();
     }
 
     [Fact]

@@ -1,6 +1,7 @@
 using System.Net;
 
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Infrastructure.Http;
 
@@ -64,26 +65,26 @@ public sealed class ResilientClientsTests
         return services.BuildServiceProvider();
     }
 
-    [Theory]
-    [InlineData("ollama")]
-    [InlineData("ollama-ingest")]
-    [InlineData("ollama-chat")]
-    [InlineData("mcp-loopback")]
-    [InlineData("gpu-turn")]
-    [InlineData("reranker")]
-    [InlineData("IBookExtractorClient")]
-    [InlineData("SearXNGClient")]
-    public async Task Every_outgoing_client_has_the_resilience_pipeline(string clientName)
+    [Fact]
+    public async Task Every_outgoing_client_has_the_resilience_pipeline()
     {
-        var fake = new Fake(n => new HttpResponseMessage(n == 1 ? HttpStatusCode.InternalServerError : HttpStatusCode.OK));
-        using var sp = Build(_ => fake);
-        using var client = sp.GetRequiredService<IHttpClientFactory>().CreateClient(clientName);
+        using var scope = new AssertionScope();
+        foreach (var clientName in new[]
+        {
+            "ollama", "ollama-ingest", "ollama-chat", "mcp-loopback", "gpu-turn", "reranker", "IBookExtractorClient",
+            "SearXNGClient",
+        })
+        {
+            var fake = new Fake(n => new HttpResponseMessage(n == 1 ? HttpStatusCode.InternalServerError : HttpStatusCode.OK));
+            using var sp = Build(_ => fake);
+            using var client = sp.GetRequiredService<IHttpClientFactory>().CreateClient(clientName);
 
-        var response = await client.GetAsync("http://localhost/x", TestContext.Current.CancellationToken);
+            var response = await client.GetAsync("http://localhost/x", TestContext.Current.CancellationToken);
 
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
-        fake.Calls.Should().Be(2, "a 500 is retried once and then succeeds");
-        client.Timeout.Should().Be(Timeout.InfiniteTimeSpan);
+            response.StatusCode.Should().Be(HttpStatusCode.OK, $"client {clientName}");
+            fake.Calls.Should().Be(2, $"{clientName}: a 500 is retried once and then succeeds");
+            client.Timeout.Should().Be(Timeout.InfiniteTimeSpan, $"client {clientName}");
+        }
     }
 
     [Fact]

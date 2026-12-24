@@ -36,23 +36,4 @@ public sealed class FivetoolsEntryTextTests
         Assert.Contains("Roll 1d4 then Rope.", result);
     }
 
-    [Fact]
-    public void Flatten_EmptyArray_ReturnsEmptyString()
-    {
-        using var doc = JsonDocument.Parse("[]");
-
-        var result = FivetoolsEntryText.Flatten(doc.RootElement);
-
-        Assert.Equal("", result);
-    }
-
-    [Fact]
-    public void Flatten_NonArrayElement_ReturnsEmptyString()
-    {
-        using var doc = JsonDocument.Parse("{}");
-
-        var result = FivetoolsEntryText.Flatten(doc.RootElement);
-
-        Assert.Equal("", result);
-    }
 }

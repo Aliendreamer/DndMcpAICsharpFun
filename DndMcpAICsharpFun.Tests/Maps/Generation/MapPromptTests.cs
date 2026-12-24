@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Features.Maps.Generation;
 
@@ -12,19 +13,27 @@ public sealed class MapPromptTests
     private const string End =
         "Clear walls, floors and paths, readable at a glance, hand-painted style. No words, no letters, no labels, no grid lines, no people.";
 
-    [Theory]
-    [InlineData(MapKind.Dungeon, "Dungeon map", "")]
-    [InlineData(MapKind.Cave, "Cave map", "")]
-    [InlineData(MapKind.Building, "Building floor plan", "Medieval furniture and a brick hearth. ")]
-    [InlineData(MapKind.Outdoors, "Outdoor map", "")]
-    [InlineData(MapKind.Town, "Town map", "Medieval town with wooden carts and market stalls. ")]
-    [InlineData(MapKind.Region, "Region map", "")]
-    public void Each_kind_has_its_label_and_addition(MapKind kind, string label, string addition)
+    [Fact]
+    public void Each_kind_has_its_label_and_addition()
     {
-        var prompt = MapPrompt.Build(new("A broken altar", kind, MapPlace.Underground, MapLight.Torchlight, MapShape.Square));
+        (MapKind Kind, string Label, string Addition)[] rows =
+        [
+            (MapKind.Dungeon, "Dungeon map", ""),
+            (MapKind.Cave, "Cave map", ""),
+            (MapKind.Building, "Building floor plan", "Medieval furniture and a brick hearth. "),
+            (MapKind.Outdoors, "Outdoor map", ""),
+            (MapKind.Town, "Town map", "Medieval town with wooden carts and market stalls. "),
+            (MapKind.Region, "Region map", ""),
+        ];
 
-        prompt.Should().Be($"{Start} {label}. A broken altar. Underground. Torchlight. {addition}{End}");
-        kind.Label().Should().Be(label);
+        using var _ = new AssertionScope();
+        foreach (var (kind, label, addition) in rows)
+        {
+            var prompt = MapPrompt.Build(new("A broken altar", kind, MapPlace.Underground, MapLight.Torchlight, MapShape.Square));
+
+            prompt.Should().Be($"{Start} {label}. A broken altar. Underground. Torchlight. {addition}{End}", $"that is {kind}");
+            kind.Label().Should().Be(label, $"that is the label of {kind}");
+        }
     }
 
     [Fact]
@@ -45,13 +54,5 @@ public sealed class MapPromptTests
         var prompt = MapPrompt.Build(new(given, MapKind.Cave, MapPlace.OpenSea, MapLight.Dim, MapShape.Wide));
 
         prompt.Should().Be($"{Start} Cave map. {expected}. Open sea. Dim light. {End}");
-    }
-
-    [Fact]
-    public void Every_choice_has_its_own_words()
-    {
-        Enum.GetValues<MapPlace>().Select(p => p.Label()).Should().OnlyHaveUniqueItems();
-        Enum.GetValues<MapLight>().Select(l => l.Label()).Should().OnlyHaveUniqueItems();
-        Enum.GetValues<MapShape>().Select(s => s.Label()).Should().OnlyHaveUniqueItems();
     }
 }

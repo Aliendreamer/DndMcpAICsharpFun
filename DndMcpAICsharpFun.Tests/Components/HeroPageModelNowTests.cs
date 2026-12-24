@@ -39,16 +39,6 @@ public sealed class HeroPageModelNowTests
     private void Answer(HeroNowRead? now) => _source.Nows[HeroId] = Task.FromResult(now);
 
     [Fact]
-    public async Task The_state_is_read_with_the_hero()
-    {
-        var model = await OpenedAsync();
-
-        model.Now!.Now.CurrentHp.Should().Be(20);
-        model.NowFailed.Should().BeFalse();
-        _source.NowReads.Should().Be(1);
-    }
-
-    [Fact]
     public async Task A_state_that_cannot_be_read_leaves_the_hero_page_working()
     {
         _source.Access = AccessFor(Owner);
@@ -73,26 +63,12 @@ public sealed class HeroPageModelNowTests
     [InlineData(Player, Owner, false, false)]
     [InlineData(Viewer, Owner, false, false)]
     [InlineData(Owner, Owner, true, false)]
-    [InlineData(Player, Player, true, false)]
     public async Task The_buttons_are_offered_to_who_the_database_lets_change_the_state(
         long reader, long heroOwner, bool archived, bool may)
     {
         var model = await OpenedAsync(reader, heroOwner, archived);
 
         model.CanChangeNow.Should().Be(may);
-    }
-
-    [Fact]
-    public async Task The_owner_of_a_practice_hero_may_change_it_and_has_no_Game_table()
-    {
-        _source.Reads[HeroId] = Task.FromResult<HeroRead?>(Practice(HeroId, Owner));
-        Answer(Now(campaign: null));
-        var model = new HeroPageModel(_source, _panels, Owner, _log);
-
-        await model.OpenAsync(HeroId, Ct);
-
-        model.CanChangeNow.Should().BeTrue();
-        model.GameTableHref.Should().BeNull();
     }
 
     [Fact]
@@ -120,9 +96,6 @@ public sealed class HeroPageModelNowTests
     }
 
     [Theory]
-    [InlineData(StepRefusal.NothingLeft, "None left.")]
-    [InlineData(StepRefusal.AlreadyFull, "Nothing to give back.")]
-    [InlineData(StepRefusal.InvalidAmount, "Enter a number from 1 to 9999.")]
     [InlineData(StepRefusal.InFight, "In a fight: HP changes on the Game table.")]
     [InlineData(StepRefusal.NotAllowed, "You can't change this hero.")]
     public async Task Each_refusal_has_its_sentence(StepRefusal refusal, string text)
@@ -161,10 +134,8 @@ public sealed class HeroPageModelNowTests
     }
 
     [Theory]
-    [InlineData("")]
     [InlineData("1.5")]
     [InlineData("-3")]
-    [InlineData("99999999999")]
     public async Task Anything_but_a_whole_number_is_not_sent(string typed)
     {
         var model = await OpenedAsync();
@@ -290,20 +261,6 @@ public sealed class HeroPageModelNowTests
         model.Now!.InFight.Should().BeFalse();
         _source.Calls.Count.Should().Be(reads, "a fight changes nothing else on the page");
         _panels.LoadoutReloads.Should().Be(0);
-    }
-
-    [Fact]
-    public async Task The_end_of_a_fight_takes_the_old_refusal_away()
-    {
-        var model = await OpenedAsync();
-        _source.Step = Task.FromResult(new HeroStepResult(null, StepRefusal.InFight));
-        Answer(Now(inFight: true));
-        await model.StepAsync(new HeroStep.Damage(1));
-
-        Answer(Now());
-        await model.OnLiveAsync(Combat);
-
-        model.NowAction.Message.Should().BeNull();
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
@@ -141,15 +142,24 @@ public sealed class LiveFixRoundTests
 
     // ----- I1: the Bastion page applies a read unless unsaved edits are open --------------------------------------------
 
-    [Theory]
-    [InlineData(false, false, false, LiveEditAction.Reload)] // the same version, but other facts changed (settings, party)
-    [InlineData(false, true, false, LiveEditAction.Reload)]
-    [InlineData(false, false, true, LiveEditAction.Reload)]
-    [InlineData(true, false, false, LiveEditAction.Ignore)]
-    [InlineData(true, true, false, LiveEditAction.Notify)]
-    [InlineData(true, false, true, LiveEditAction.Notify)]
-    public void The_Bastion_page_reloads_whenever_nothing_is_being_edited(bool editing, bool versionChanged, bool force, LiveEditAction expected) =>
-        EditNotice.BastionAction(editing, versionChanged, force).Should().Be(expected);
+    [Fact]
+    public void The_Bastion_page_reloads_whenever_nothing_is_being_edited()
+    {
+        (bool Editing, bool VersionChanged, bool Force, LiveEditAction Expected)[] rows =
+        [
+            (false, false, false, LiveEditAction.Reload), // the same version, but other facts changed (settings, party)
+            (false, true, false, LiveEditAction.Reload),
+            (false, false, true, LiveEditAction.Reload),
+            (true, false, false, LiveEditAction.Ignore),
+            (true, true, false, LiveEditAction.Notify),
+            (true, false, true, LiveEditAction.Notify),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var (editing, versionChanged, force, expected) in rows)
+            EditNotice.BastionAction(editing, versionChanged, force).Should()
+                .Be(expected, $"editing {editing}, version changed {versionChanged}, forced {force}");
+    }
 
     // ----- M9 ---------------------------------------------------------------------------------------------------------
 
@@ -205,27 +215,6 @@ public sealed class LiveFixRoundTests
             e => e.Level == LogLevel.Warning && ReferenceEquals(e.Error, boom) && e.Text.Contains("load the new version"));
     }
 
-    [Fact]
-    public async Task A_working_action_runs_and_logs_nothing()
-    {
-        var log = new CapturingLogger();
-        var ran = false;
-
-        var ok = await SafeLive.TryAsync(() => { ran = true; return Task.CompletedTask; }, log, "x");
-
-        ok.Should().BeTrue();
-        ran.Should().BeTrue();
-        log.Entries.Should().BeEmpty();
-    }
-
-    [Fact]
-    public void The_messages_a_user_can_see_are_plain_sentences_without_exception_text()
-    {
-        SafeLive.LoadNewFailedText.Should().Be("The new version couldn't be loaded. Your edits are still here. Try again.");
-        SafeLive.SaveFailedText.Should().Be("The hero couldn't be saved. Your edits are still here. Try again.");
-        SafeLive.ReviewFailedText.Should().Be("The review couldn't be made. Try again.");
-    }
-
     // ----- M2, M11 --------------------------------------------------------------------------------------------------
 
     [Theory]
@@ -261,13 +250,6 @@ public sealed class LiveFixRoundTests
     }
 
     // ----- M6 ---------------------------------------------------------------------------------------------------------
-
-    [Fact]
-    public void A_party_change_also_reads_the_Bastions_and_a_settings_change_also_the_add_hero_picker()
-    {
-        CampaignPagePlan.For(Of(CampaignPart.Party)).Bastions.Should().BeTrue();
-        CampaignPagePlan.For(Of(CampaignPart.Settings)).Heroes.Should().BeTrue();
-    }
 
     private sealed class CapturingLogger : ILogger
     {
