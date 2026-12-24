@@ -6,7 +6,7 @@ TBD - created by archiving change stable-book-key-retrieval. Update Purpose afte
 ### Requirement: Blocks carry a stable source key
 
 Every block ingested into `dnd_blocks` SHALL carry a `source_key` payload field derived from its
-`IngestionRecord.FivetoolsSourceKey`, in addition to the `source_book` display name. The `dnd_blocks`
+`IngestionRecord.FivetoolsSourceKey` or, when the book was registered without one, from its `BookCatalog` entry, in addition to the `source_book` display name. The `dnd_blocks`
 collection SHALL have a keyword payload index on `source_key`.
 
 #### Scenario: Ingested block gets the record's key
@@ -14,9 +14,15 @@ collection SHALL have a keyword payload index on `source_key`.
 - **WHEN** a book with `FivetoolsSourceKey="DMG"` is ingested via `ingest-blocks`
 - **THEN** each resulting block's payload has `source_key="DMG"` and `source_book="Dungeon Master's Guide 2014"`
 
+#### Scenario: Catalog book registered without a key
+
+- **WHEN** "Elemental Evil Player's Companion", registered without a `FivetoolsSourceKey`, is ingested again
+- **THEN** its blocks have `source_key="EEPC"`
+- **AND** an entity search for "EEPC" finds its entries, which carry the book's title
+
 #### Scenario: Homebrew book without a key
 
-- **WHEN** a book with no `FivetoolsSourceKey` is ingested
+- **WHEN** a book with no `FivetoolsSourceKey` that is not in `BookCatalog` is ingested
 - **THEN** its blocks have `source_key=null` and are not matched by key-scoped retrieval
 
 ### Requirement: BookCatalog is the single key/display-name source of truth

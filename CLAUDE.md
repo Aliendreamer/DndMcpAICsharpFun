@@ -63,6 +63,8 @@ One `AppDbContext` on PostgreSQL (Npgsql), connection from the `Postgres` sectio
 
 Tests use a **real Postgres** Testcontainer and the auth tests a **Keycloak** one (realm `Dnd`), so **Docker must be running**. There is no SQLite anywhere. Blazor components are tested with bUnit under `DndMcpAICsharpFun.Tests/Components/`. The whole suite is one run (`dotnet test --project DndMcpAICsharpFun.Tests`); never split it into several programs.
 
+**When to run what.** While working, run only the tests of what changed (`--filter-class "*Name*"`). The whole suite runs once, right before a commit of code; a commit of only docs or specs needs none.
+
 **Containers that stay.** Postgres and Keycloak keep running after a run (`KeptContainers`, label `dnd-tests`, about 1 GB of memory), so only the first run after a restart waits for them; other settings, realm files or migrations are noticed by a fingerprint. Start over with `docker rm -f $(docker ps -aq --filter label=dnd-tests)`.
 
 **One database server.** `PostgresServer` migrates one template (again only when a migration changed), and each class with `[Collection("postgres")]` and `PostgresFixture` borrows a copy of it, emptied before every test, so classes run side by side. A test that changes a database login goes in the collection `postgres-roles`; a query on the server's own tables filters on its own database.
