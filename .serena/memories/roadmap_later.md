@@ -360,4 +360,11 @@ stars, last push 2026-12-23). What fits us and was not compared with the officia
 and an Akka specialist agent; the running fight and the table rolls are Akka actors), EF Core and database performance, Testcontainers,
 Playwright with Blazor, C# concurrency, OpenTelemetry, and "slopwatch" (finds shortcuts in generated code). Not for us: Aspire, MJML mails,
 R3, AOT. To decide: the whole plugin or only the few that fit (each skill's description costs context in every session, and two
-skills on one subject can contradict each other); read the chosen files before installing, and CLAUDE.md wins where they differ.
+skills on one subject can contradict each other); read the chosen files before installing, and CLAUDE.md wins where they differ. DONE 2026-12-24: the whole plugin
+is installed for this project (`dotnet-skills@aaron-dotnet-skills`).
+57. PLAYWRIGHT FOR BLAZOR (owner, 2026-12-24: "playwright blazor is interesting for us", "put playwright blazor in the roadmap"). Not
+started, discuss before a spec. Tests that drive the real app in a real browser. Today pages are tested with bUnit, which has no
+browser: it can't see the layout, our scripts (`wwwroot/live.js`), the real live connection or the Keycloak sign-in; those are only
+checked by hand after a change. The skill `playwright-blazor-testing` is installed (56). Fits with 52 (mobile friendly: the same pages at phone
+width). To settle: which few paths (for example sign in, open a campaign, run a fight with two users, roll dice); their own program and
+database, never the owner's data; browser tests are slow, so not part of the normal test run (the owner wants that one fast).
