@@ -1,6 +1,7 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
 using DndMcpAICsharpFun.Features.Campaigns.Writes;
+using DndMcpAICsharpFun.Features.Combat.Live;
 using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 
@@ -23,9 +24,11 @@ public sealed record SessionCursor(DateTime StartedAt, long Id);
 /// returns null/false and announces nothing.
 /// </summary>
 public sealed class SessionRepository(
-    IDbContextFactory<AppDbContext> dbf, TimeProvider time, CampaignAccess access, ILiveAnnouncer? live = null)
+    IDbContextFactory<AppDbContext> dbf, TimeProvider time, CampaignAccess access, ILiveAnnouncer? live = null,
+    IFightLateHeroes? late = null)
 {
     private readonly CampaignWriter _write = new(dbf, live);
+    private readonly LateHeroes _late = new(dbf, late);
 
     public const int PageSize = 20;
     public const int TitleMax = 120;
@@ -92,7 +95,8 @@ public sealed class SessionRepository(
 
     /// <summary>
     /// Continues the open session, or starts one; a session quiet for <see cref="QuietTime"/> is first ended at its last
-    /// activity. Null when the caller is not the Owner or a Co-DM of a live campaign.
+    /// activity. The caller and their heroes are then in it (<see cref="AttendanceRepository"/>). Null when the caller is
+    /// not the Owner or a Co-DM of a live campaign.
     /// </summary>
     public async Task<SessionView?> RunAsync(long userId, long campaignId, CancellationToken ct)
     {
@@ -100,7 +104,8 @@ public sealed class SessionRepository(
             || !CampaignPermissions.CanWriteSessions(info.Viewer, info.IsArchived))
             return null;
 
-        var result = await _write.RunInTransactionAsync(
+        // A running fight takes the heroes the runner brought in.
+        var result = await _late.TellAsync(campaignId, () => _write.RunInTransactionAsync(
             async db =>
             {
                 // One runner per campaign at a time, so two at once get the same session.
@@ -111,7 +116,8 @@ public sealed class SessionRepository(
                 if (open is not null)
                 {
                     var last = await LastActivityAsync(db, campaignId, open.Id, ct) ?? open.StartedAt;
-                    if (now - last < QuietTime) return Change.Done(new Ran(open.Id, Started: false));
+                    if (now - last < QuietTime)
+                        return Change.Done(new Ran(open.Id, Started: false, await HostAsync(db, campaignId, open.Id, ct)));
 
                     await db.CampaignSessions.Where(s => s.Id == open.Id && s.EndedAt == null)
                         .ExecuteUpdateAsync(s => s
@@ -125,10 +131,15 @@ public sealed class SessionRepository(
                 };
                 db.CampaignSessions.Add(session);
                 await db.SaveChangesAsync(ct);
-                return Change.Done(new Ran(session.Id, Started: true));
+                return Change.Done(new Ran(session.Id, Started: true, await HostAsync(db, campaignId, session.Id, ct)));
             },
-            ran => ran.Started ? Changed(campaignId) : LiveSignal.None("the open session goes on"),
-            ct);
+            // A continued session is no news by itself; the runner joining it is.
+            ran =>
+            [
+                .. ran.Started ? Changed(campaignId) : LiveSignal.None("the open session goes on"),
+                .. ran.Attendance.Select(id => LiveSignal.Campaign(id, CampaignPart.Attendance)),
+            ],
+            ct), ct);
         if (result is not Saved<Ran> saved) return null;
 
         await using var read = await dbf.CreateDbContextAsync(ct);
@@ -248,8 +259,14 @@ public sealed class SessionRepository(
         await _write.RunAsync(
             async db => Change.Rows(await statement(db), true), _ => Changed(campaignId), ct) is Saved<bool>;
 
+    /// <summary>The caller joins the session they run; the campaigns whose attendance changed.</summary>
+    private static Task<long[]> HostAsync(AppDbContext db, long campaignId, long sessionId, CancellationToken ct) =>
+        db.Database
+            .SqlQuery<long[]>($"SELECT app_session_host({campaignId}, {sessionId}) AS \"Value\"")
+            .SingleAsync(ct);
+
     /// <summary>The number is counted in the database, so a page does not read all sessions.</summary>
-    private static IQueryable<SessionView> Views(AppDbContext db, IQueryable<CampaignSession> rows) =>
+    internal static IQueryable<SessionView> Views(AppDbContext db, IQueryable<CampaignSession> rows) =>
         rows.Select(s => new SessionView(
             s.Id,
             db.CampaignSessions.Count(o => o.CampaignId == s.CampaignId
@@ -259,5 +276,5 @@ public sealed class SessionRepository(
     private static IReadOnlyList<LiveSignal> Changed(long campaignId) =>
         [LiveSignal.Campaign(campaignId, CampaignPart.Sessions)];
 
-    private sealed record Ran(long SessionId, bool Started);
+    private sealed record Ran(long SessionId, bool Started, long[] Attendance);
 }

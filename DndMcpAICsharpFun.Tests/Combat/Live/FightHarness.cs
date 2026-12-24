@@ -11,6 +11,7 @@ using DndMcpAICsharpFun.Extensions;
 using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.Campaigns.Sessions;
 using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Combat.Live;
 using DndMcpAICsharpFun.Features.Dice;
@@ -275,6 +276,11 @@ public sealed class FightHarness : IAsyncDisposable
         if (weapons is not null) services.AddSingleton(weapons);
         services.AddSingleton(auras ?? new HeroAuraRepository(new ProbeDb(pg, Probe), Announcer));
         services.AddScoped<DiceRoller>();
+        services.AddSingleton(sp => new AttendanceRepository(
+            sp.GetRequiredService<IDbContextFactory<AppDbContext>>(), Announcer, sp.GetRequiredService<IFightLateHeroes>()));
+        services.AddSingleton(sp => new SessionRepository(
+            sp.GetRequiredService<IDbContextFactory<AppDbContext>>(), TimeProvider.System,
+            sp.GetRequiredService<CampaignAccess>(), Announcer, sp.GetRequiredService<IFightLateHeroes>()));
         services.AddScoped<CombatService>();
         services.AddDndAkka();
         _host = builder.Build();
@@ -285,6 +291,10 @@ public sealed class FightHarness : IAsyncDisposable
     public RollService Rolls => _host.Services.GetRequiredService<RollService>();
 
     public IFightHeroMax HeroMax => _host.Services.GetRequiredService<IFightHeroMax>();
+
+    public AttendanceRepository Attendance => _host.Services.GetRequiredService<AttendanceRepository>();
+
+    public SessionRepository Sessions => _host.Services.GetRequiredService<SessionRepository>();
 
     /// <summary>Runs the code as the given signed-in user, the way a page call does.</summary>
     public IDisposable AsUser(long userId, bool isAdmin = false) => _pg.Session.RunAsUser(userId, isAdmin);

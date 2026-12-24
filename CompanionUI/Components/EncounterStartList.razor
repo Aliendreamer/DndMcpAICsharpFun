@@ -1,15 +1,30 @@
 @* The Game table's Fight area while no fight runs (Owner and Co-DM only): the campaign's encounters that are not
-   defeated, each with "Start fight". The list is read again from the page's live callback (ReloadFromLiveAsync) and
-   never touches the tick boxes. *@
+   defeated, each with "Start fight", and the names of the heroes who will join. The list is read again from the page's
+   live callback (ReloadFromLiveAsync) and never touches the tick boxes. *@
 @implements IDisposable
 @using DndMcpAICsharpFun.CompanionUI.Live
 @using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns
+@using DndMcpAICsharpFun.Features.Campaigns
+@using DndMcpAICsharpFun.Features.Campaigns.Sessions
 @using DndMcpAICsharpFun.Features.Encounters
 @inject EncounterLibraryRepository Repo
+@inject AttendanceRepository Attendance
+@inject HeroRepository Heroes
 @inject ILogger<EncounterStartList> Log
 
 <section class="start-enc" aria-label="@CampaignDetailModel.EncountersTab">
     <ActionMessage Of="_start" />
+    @if (_party is { } party)
+    {
+        @if (party.Names.Count > 0)
+        {
+            <p class="muted start-enc-party">@AttendanceText.Joining(party.Names)</p>
+        }
+        else if (party.InSession)
+        {
+            <p class="start-enc-party start-enc-nobody" role="status">@AttendanceText.NobodyJoined</p>
+        }
+    }
     @if (!_loaded)
     {
         <p class="muted">@PanelText.Loading</p>
@@ -59,7 +74,12 @@
     private readonly UiAction _start = new();
     private UiActionOptions _startOptions = default!;
 
+    // Who a fight started now would take: with a session the heroes in it, else all heroes. Null when unread.
+    private (bool InSession, IReadOnlyList<string> Names)? _party;
+    private readonly LatestRead _partyReads = new();
+
     [Parameter, EditorRequired] public long CampaignId { get; set; }
+    [Parameter, EditorRequired] public long UserId { get; set; }
 
     /// <summary>Starts a fight from the encounter (second: roll HP; third: hidden from players); the tracker shows a refusal.</summary>
     [Parameter, EditorRequired] public Func<CampaignEncounterView, bool, bool, Task<bool>> Start { get; set; } = default!;
@@ -72,6 +92,7 @@
             After = LoadAsync, // a refusal can mean the list is old
         };
         await LoadAsync();
+        await LoadPartyAsync();
     }
 
     /// <summary>A live change: read the list again as this page's user. Called only from the page's callback.</summary>
@@ -79,7 +100,28 @@
     {
         if (_disposed) return;
         await LoadAsync();
+        await LoadPartyAsync();
         StateHasChanged();
+    }
+
+    private async Task LoadPartyAsync()
+    {
+        if (_disposed) return;
+        var ticket = _partyReads.Begin();
+        try
+        {
+            var inSession = await Attendance.HeroIdsAsync(CampaignId, CancellationToken.None);
+            var heroes = await Heroes.GetByCampaignAsync(CampaignId, UserId);
+            if (!_partyReads.Accept(ticket)) return;
+            _party = (inSession is not null,
+                [.. heroes.Where(h => inSession?.Contains(h.Id) != false).Select(h => h.Name)]);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The fight asks the server itself; only the line is missing.
+            Log.LogWarning(ex, "Reading who would join a fight of campaign {CampaignId} failed", CampaignId);
+            if (_partyReads.Accept(ticket)) _party = null;
+        }
     }
 
     private async Task LoadAsync()

@@ -95,6 +95,11 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(new DndMcpAICsharpFun.Features.Encounters.EncounterLibraryRepository(db, TimeProvider.System, _live));
         _ctx.Services.AddSingleton(new SessionRepository(_sessionDb, TimeProvider.System, pg.Gate, _live));
         _ctx.Services.AddSingleton(new SessionJournal(db, pg.Gate));
+        // Its own factory: the gated one counts the calls of what is under test.
+        _ctx.Services.AddSingleton(new AttendanceRepository(new TestDb(pg), _live));
+        _ctx.Services.AddSingleton(new CampaignPresence(
+            new LiveConnections(), _live, TimeProvider.System,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<CampaignPresence>.Instance));
         _ctx.Services.AddSingleton(pg.Gate);
         _ctx.Services.AddSingleton(new CampaignMemberService(db, pg.Gate, _live));
         _ctx.Services.AddSingleton(TimeProvider.System);
@@ -238,6 +243,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         var cut = RenderDetail(c, OwnerId);
         cut.WaitForAssertion(() => PartyRestButtons(cut).Should().HaveCount(1), Wait);
         Press(cut, RestTexts.PartyTitle);
+        cut.WaitForAssertion(() => cut.Find(".party-rest-heroes"), Wait);
         Press(cut, RestTexts.LongTitle);
 
         await RestingHeroAsync(c, "Bren");

@@ -62,6 +62,7 @@ internal static class AkkaExtensions
         services.AddSingleton<FightService>();
         services.AddSingleton<IFightHeroHp, FightHeroHp>();
         services.AddSingleton<IFightHeroMax, FightHeroMax>();
+        services.AddSingleton<IFightLateHeroes, FightLateHeroes>();
         services.AddSingleton<RollService>();
         // After the actor system's own hosted service, so its tables exist; it does not hold the start.
         services.AddHostedService<FightJournalCleanup>();

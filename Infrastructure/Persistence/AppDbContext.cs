@@ -49,6 +49,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<CampaignHistoryEntry> CampaignHistoryEntries => Set<CampaignHistoryEntry>();
     public DbSet<CampaignSession> CampaignSessions => Set<CampaignSession>();
     public DbSet<CampaignSessionEncounter> CampaignSessionEncounters => Set<CampaignSessionEncounter>();
+    public DbSet<CampaignSessionPlayer> CampaignSessionPlayers => Set<CampaignSessionPlayer>();
+    public DbSet<CampaignSessionHero> CampaignSessionHeroes => Set<CampaignSessionHero>();
     public DbSet<LibraryMap> LibraryMaps => Set<LibraryMap>();
     public DbSet<CampaignMap> CampaignMaps => Set<CampaignMap>();
     public DbSet<BastionTurn> BastionTurns => Set<BastionTurn>();
@@ -378,6 +380,24 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.HasKey(x => new { x.SessionId, x.CampaignEncounterId });
             e.HasIndex(x => new { x.CampaignId, x.SessionId });
             e.HasIndex(x => new { x.CampaignId, x.CampaignEncounterId });
+        });
+
+        // Their foreign keys (CampaignId, SessionId) are written by hand in the migration, as for the encounter links.
+        modelBuilder.Entity<CampaignSessionPlayer>(e =>
+        {
+            e.HasKey(x => new { x.SessionId, x.UserId });
+            e.Property(x => x.State).HasConversion<string>().HasMaxLength(16);
+            e.HasIndex(x => new { x.CampaignId, x.SessionId });
+            e.HasIndex(x => x.UserId);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<CampaignSessionHero>(e =>
+        {
+            e.HasKey(x => new { x.SessionId, x.HeroId });
+            e.HasIndex(x => new { x.CampaignId, x.SessionId });
+            e.HasIndex(x => x.HeroId);
+            e.HasOne<Hero>().WithMany().HasForeignKey(x => x.HeroId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<CampaignHistoryEntry>(e =>

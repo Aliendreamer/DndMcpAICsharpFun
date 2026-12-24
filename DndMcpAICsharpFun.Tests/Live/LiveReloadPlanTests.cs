@@ -14,7 +14,7 @@ public sealed class LiveReloadPlanTests
     public void Campaign_page_catch_up_reloads_everything()
     {
         var plan = CampaignPagePlan.For(Of(null));
-        plan.Should().Be(new CampaignPagePlan(true, true, true, true, true, true, true, true, true));
+        plan.Should().Be(new CampaignPagePlan(true, true, true, true, true, true, true, true, true, true));
     }
 
     [Fact]
@@ -46,12 +46,12 @@ public sealed class LiveReloadPlanTests
     [Fact]
     public void A_changed_session_reads_history_and_notes_again_too() =>
         CampaignPagePlan.For(Of(CampaignPart.Sessions)).Should()
-            .Be(new CampaignPagePlan(false, false, false, false, true, false, true, true, true));
+            .Be(new CampaignPagePlan(false, false, false, false, true, false, true, true, true, true));
 
     [Fact]
     public void Table_reads_its_session_line_for_sessions_members_and_a_catch_up()
     {
-        TablePlan.For(Of(CampaignPart.Sessions)).Should().Be(new TablePlan(false, false, false, false, Session: true));
+        TablePlan.For(Of(CampaignPart.Sessions)).Should().Be(new TablePlan(false, false, false, false, Session: true, Attendance: true));
         TablePlan.For(Of(CampaignPart.Members)).Session.Should().BeTrue();
         TablePlan.For(Of(null)).Session.Should().BeTrue();
         TablePlan.For(Of(CampaignPart.Log)).Session.Should().BeFalse();
@@ -60,7 +60,7 @@ public sealed class LiveReloadPlanTests
     [Fact]
     public void Campaign_page_reloads_only_the_part_that_changed()
     {
-        CampaignPagePlan.For(Of(CampaignPart.Party)).Should().Be(new CampaignPagePlan(false, false, false, true, false, true));
+        CampaignPagePlan.For(Of(CampaignPart.Party)).Should().Be(new CampaignPagePlan(false, false, false, true, false, true, Attendance: true));
         CampaignPagePlan.For(Of(CampaignPart.Notes)).Should()
             .Be(new CampaignPagePlan(false, false, false, false, true, false, Journal: true));
         CampaignPagePlan.For(Of(CampaignPart.Bastions)).Should().Be(new CampaignPagePlan(false, false, false, false, false, true));
@@ -97,15 +97,15 @@ public sealed class LiveReloadPlanTests
         TablePlan.For(Of(CampaignPart.Log)).Should().Be(new TablePlan(false, false, true, false, true));
         TablePlan.For(Of(CampaignPart.Combat)).Should().Be(new TablePlan(false, false, false, true, Hero: true));
         TablePlan.For(Of(CampaignPart.Notes)).Should().Be(default(TablePlan));
-        TablePlan.For(Of(null)).Should().Be(new TablePlan(true, true, true, true, true, true, true, true, true));
+        TablePlan.For(Of(null)).Should().Be(new TablePlan(true, true, true, true, true, true, true, true, true, true));
         TablePlan.For(Of(CampaignPart.Encounters, 4)).Should().Be(new TablePlan(false, false, false, false, false, true));
         TablePlan.For(Of(CampaignPart.Settings)).Should().Be(new TablePlan(true, true, false, false, true, false, true));
-        TablePlan.For(Of(CampaignPart.Members)).Should().Be(new TablePlan(true, false, true, true, true, false, true, true, true));
+        TablePlan.For(Of(CampaignPart.Members)).Should().Be(new TablePlan(true, false, true, true, true, false, true, true, true, true));
         TablePlan.For(Of(CampaignPart.Deleted)).Should().Be(new TablePlan(true, false, false, false, false));
 
         TablePlan.For(Of(CampaignPart.Rolls, 9)).Should().Be(new TablePlan(false, false, true, false, true));
         // The Hero tab, and the fight panels that show what a hero's state says.
-        TablePlan.For(Of(CampaignPart.Party)).Should().Be(new TablePlan(false, false, false, true, true, Hero: true));
+        TablePlan.For(Of(CampaignPart.Party)).Should().Be(new TablePlan(false, false, false, true, true, Hero: true, Attendance: true));
         TablePlan.For(Of(CampaignPart.Rolls)).Rolls.Should().BeTrue();
         TablePlan.For(Of(CampaignPart.Log)).Rolls.Should().BeTrue();
         TablePlan.For(Of(CampaignPart.Combat)).Rolls.Should().BeFalse();

@@ -4,6 +4,7 @@ using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Auth.ViewAs;
 using DndMcpAICsharpFun.Features.Live;
+using DndMcpAICsharpFun.Tests.Combat.Live;
 using DndMcpAICsharpFun.Tests.Persistence;
 
 using Microsoft.AspNetCore.SignalR.Client;
@@ -56,11 +57,20 @@ public sealed class LiveHubTests(PostgresFixture pg) : IAsyncLifetime
         await Task.Delay(300, Ct); // let the other long-poll clients receive theirs
     }
 
+    // Every join announces who came (Attendance); the tests of what else is delivered leave that out.
     private static List<(long CampaignId, string Part, long? ItemId)> Drain(Inbox inbox)
     {
         var all = new List<(long, string, long?)>();
-        while (inbox.TryNext(out var m)) if (m.ItemId != Marker) all.Add(m);
+        while (inbox.TryNext(out var m))
+            if (m.ItemId != Marker && m.Part != nameof(CampaignPart.Attendance)) all.Add(m);
         return all;
+    }
+
+    private static async Task<(long CampaignId, string Part, long? ItemId)> NextChangeAsync(Inbox inbox)
+    {
+        var next = await inbox.NextAsync(Ct);
+        while (next.Part == nameof(CampaignPart.Attendance)) next = await inbox.NextAsync(Ct);
+        return next;
     }
 
     private async Task<long> CampaignWithMemberAsync(bool isPublic = false)
@@ -68,6 +78,28 @@ public sealed class LiveHubTests(PostgresFixture pg) : IAsyncLifetime
         var campaign = await pg.CampaignAsync(_owner, "Table", isPublic: isPublic);
         await pg.MemberAsync(campaign, _member, CampaignRole.Player);
         return campaign;
+    }
+
+    [Fact]
+    public async Task The_pages_hear_when_someone_comes_and_when_their_last_connection_is_gone()
+    {
+        var campaign = await CampaignWithMemberAsync();
+        var (ownerConn, ownerInbox) = await ConnectAsync(_owner);
+        await JoinAsync(ownerConn, campaign);
+        await ownerInbox.NextAsync(Ct); // the owner's own arrival
+
+        var (conn, _) = await ConnectAsync(_member);
+        await JoinAsync(conn, campaign);
+        (await ownerInbox.NextAsync(Ct)).Part.Should().Be(nameof(CampaignPart.Attendance));
+
+        await conn.StopAsync(Ct);
+
+        // The hub notices a closed connection in its own time; the wait starts only then.
+        await Wait.UntilAsync(() =>
+        {
+            _host.Time.Advance(CampaignPresence.Grace);
+            return Task.FromResult(ownerInbox.TryNext(out var told) && told.Part == nameof(CampaignPart.Attendance));
+        }, "the owner is told that the member went");
     }
 
     [Fact]
@@ -179,8 +211,8 @@ public sealed class LiveHubTests(PostgresFixture pg) : IAsyncLifetime
 
         _host.Access.FailFor(_member);
         _host.Announcer.CampaignChanged(campaign, CampaignPart.Settings);
-        (await inbox.NextAsync(Ct)).Part.Should().Be("Settings");
-        (await inbox.NextAsync(Ct)).Should().Be((campaign, "Members", (long?)null));
+        (await NextChangeAsync(inbox)).Part.Should().Be("Settings");
+        (await NextChangeAsync(inbox)).Should().Be((campaign, "Members", (long?)null));
 
         _host.Access.StopFailing();
         _host.Announcer.CampaignChanged(campaign, CampaignPart.Notes);

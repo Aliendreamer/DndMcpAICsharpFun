@@ -63,6 +63,10 @@ public sealed record EndFight(
 /// </summary>
 public sealed record FollowHeroMaxHp(long CampaignId, long HeroId, HeroMaxChange Change) : ITableMessage;
 
+/// <summary>These heroes came into the session: those still in it and not in the running fight join it. No page sends it,
+/// whoever saved the change does, so it checks no caller. It never expires. Answers <see cref="FightReply"/>.</summary>
+public sealed record AddSessionHeroes(long CampaignId, IReadOnlyList<long> HeroIds) : ITableMessage;
+
 /// <summary>Something outside the fight changed its rows (a hero left, the campaign went). No reply.</summary>
 public sealed record CampaignRowsChanged(long CampaignId) : ITableMessage;
 

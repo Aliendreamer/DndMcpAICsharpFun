@@ -15,6 +15,7 @@ public static class LiveServiceCollectionExtensions
         services.TryAddSingleton<ILiveAccessCheck, CampaignAccessCheck>();
         services.AddSingleton<LiveAnnouncer>();
         services.AddSingleton<ILiveAnnouncer>(sp => sp.GetRequiredService<LiveAnnouncer>());
+        services.AddSingleton<CampaignPresence>();
         services.AddSingleton<LiveWorker>();
         services.AddHostedService(sp => sp.GetRequiredService<LiveWorker>());
         return services;

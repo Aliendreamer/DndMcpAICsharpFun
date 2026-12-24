@@ -1,0 +1,200 @@
+@* The question about the open session ("Join" / "Not today"), on the campaign page and the Game table. A live reload
+   keeps the ticks being chosen. The page's live callback calls ReloadFromLiveAsync. *@
+@implements IDisposable
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Features.Campaigns.Sessions
+@using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession
+@inject AttendanceRepository Repo
+@inject DbSessionContext Session
+@inject ILogger<JoinSession> Log
+
+@{
+    var me = Me;
+    var offer = Offer;
+}
+@if (offer != JoinOffer.None || _act.Message is not null)
+{
+    <div class="join-session">
+        @if (offer != JoinOffer.None && me is not null && _attendance is { } attendance)
+        {
+            var busy = _act.Busy;
+            var several = me.Heroes.Count > 1;
+            <span class="join-text">
+                @(offer switch
+                {
+                    JoinOffer.TakenOut => AttendanceText.YouAreTakenOut,
+                    JoinOffer.Change => AttendanceText.YouAreIn,
+                    _ => AttendanceText.Running(attendance.Session),
+                })
+            </span>
+            @if (several && (offer == JoinOffer.Ask || (_open && offer is JoinOffer.JoinAgain or JoinOffer.Change)))
+            {
+                <fieldset class="join-heroes">
+                    <legend class="sr-only">@AttendanceText.HeroesLabel</legend>
+                    @foreach (var hero in me.Heroes)
+                    {
+                        <label class="rest-check" @key="hero.HeroId">
+                            <input type="checkbox" checked="@(!_unticked.Contains(hero.HeroId))" disabled="@busy"
+                                   @onchange="e => Tick(hero.HeroId, e.Value is true)" />
+                            @hero.Name
+                        </label>
+                    }
+                </fieldset>
+            }
+            @if (offer == JoinOffer.Ask)
+            {
+                <button type="button" class="btn btn--primary join-yes" disabled="@busy" @onclick="JoinAsync">@JoinLabel(me)</button>
+                <button type="button" class="btn btn--ghost join-no" disabled="@busy" @onclick="NotTodayAsync">@AttendanceText.NotToday</button>
+            }
+            else if (offer == JoinOffer.JoinAgain)
+            {
+                @if (several && !_open)
+                {
+                    <button type="button" class="btn btn--ghost join-open" disabled="@busy" @onclick="() => Open(me)">@AttendanceText.Join</button>
+                }
+                else
+                {
+                    <button type="button" class="btn btn--ghost join-yes" disabled="@busy" @onclick="JoinAsync">@JoinLabel(me)</button>
+                    @if (_open)
+                    {
+                        <button type="button" class="btn btn--ghost" disabled="@busy" @onclick="Close">@AttendanceText.Cancel</button>
+                    }
+                }
+            }
+            else if (offer == JoinOffer.Change)
+            {
+                @if (several && _open)
+                {
+                    <button type="button" class="btn btn--primary join-yes" disabled="@busy" @onclick="JoinAsync">@AttendanceText.Save</button>
+                    <button type="button" class="btn btn--ghost" disabled="@busy" @onclick="Close">@AttendanceText.Cancel</button>
+                }
+                else
+                {
+                    @if (several)
+                    {
+                        <button type="button" class="btn btn--ghost join-open" disabled="@busy" @onclick="() => Open(me)">@AttendanceText.ChangeHeroes</button>
+                    }
+                    <button type="button" class="btn btn--ghost join-no" disabled="@busy" @onclick="NotTodayAsync">@AttendanceText.NotToday</button>
+                }
+            }
+        }
+        <ActionMessage Of="_act" />
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public long CampaignId { get; set; }
+    [Parameter, EditorRequired] public long UserId { get; set; }
+
+    /// <summary>A joined player can also leave again and change heroes here (the Game table).</summary>
+    [Parameter] public bool CanChange { get; set; }
+
+    /// <summary>A change was refused while an admin is only looking: the page shows its Look only bar.</summary>
+    [Parameter] public EventCallback OnLookOnly { get; set; }
+
+    private Attendance? _attendance;
+    // Who is left out, not who is in: a hero that appears while the question is open is ticked.
+    private readonly HashSet<long> _unticked = [];
+    private bool _open; // the ticks behind "Join" or "Change heroes"
+    private (long? Session, Domain.AttendanceState? State) _about; // what the ticks and the message were about
+    private readonly UiAction _act = new();
+    private readonly LatestRead _reads = new();
+    private bool _disposed;
+
+    private AttendingPerson? Me => _attendance?.People.FirstOrDefault(p => p.UserId == UserId);
+
+    private JoinOffer Offer
+    {
+        get
+        {
+            if (Session.IsReadOnly || Me is not { } me) return JoinOffer.None;
+            var offer = AttendanceRules.Offer(me.Role, me.State);
+            return offer == JoinOffer.Change && !CanChange ? JoinOffer.None : offer;
+        }
+    }
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    /// <summary>A live change: read again as this page's user. Called only from the page's callback.</summary>
+    public async Task ReloadFromLiveAsync()
+    {
+        if (_disposed) return;
+        await LoadAsync();
+        StateHasChanged();
+    }
+
+    private async Task LoadAsync()
+    {
+        var ticket = _reads.Begin();
+        try
+        {
+            var read = await Repo.ReadAsync(CampaignId, CancellationToken.None);
+            if (!_reads.Accept(ticket)) return;
+            _attendance = read;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The page works without the question; the next change reads again.
+            Log.LogWarning(ex, "Reading who joined campaign {CampaignId} failed", CampaignId);
+            return;
+        }
+
+        var about = (_attendance?.Session.Id, Me?.State);
+        if (about == _about) return;
+        // Another session: the old sentence is over. Another answer: the old ticks are.
+        if (about.Id is not null && about.Id != _about.Session) _act.Clear();
+        _about = about;
+        _open = false;
+        _unticked.Clear();
+    }
+
+    private string JoinLabel(AttendingPerson me) =>
+        me.Heroes.Count == 1 ? AttendanceText.JoinWith(me.Heroes[0].Name) : AttendanceText.Join;
+
+    private void Open(AttendingPerson me)
+    {
+        _unticked.Clear();
+        if (me.State == Domain.AttendanceState.Joined)
+            _unticked.UnionWith(me.Heroes.Where(h => !h.InSession).Select(h => h.HeroId));
+        _open = true;
+    }
+
+    private void Close() => _open = false;
+
+    private void Tick(long heroId, bool on)
+    {
+        if (on) _unticked.Remove(heroId);
+        else _unticked.Add(heroId);
+    }
+
+    private Task JoinAsync()
+    {
+        if (_attendance is not { } attendance || Me is not { } me) return Task.CompletedTask;
+        var heroes = me.Heroes.Select(h => h.HeroId).Where(id => !_unticked.Contains(id)).ToList();
+        return SaveAsync(() => Repo.JoinAsync(CampaignId, attendance.Session.Id, heroes, CancellationToken.None));
+    }
+
+    private Task NotTodayAsync()
+    {
+        if (_attendance is not { } attendance) return Task.CompletedTask;
+        return SaveAsync(() => Repo.NotTodayAsync(CampaignId, attendance.Session.Id, CancellationToken.None));
+    }
+
+    private Task SaveAsync(Func<Task<AttendanceResult>> call) => _act.RunAsync(
+        async () =>
+        {
+            var refusal = AttendanceText.Refusal(await call());
+            if (refusal is null) _open = false;
+            return refusal;
+        },
+        new UiActionOptions(
+            AttendanceText.Failed,
+            ex => Log.LogWarning(ex, "Saving who joins campaign {CampaignId} failed", CampaignId))
+        {
+            After = LoadAsync,
+            OnLookOnly = () => OnLookOnly.InvokeAsync(),
+            IsReadOnly = () => Session.IsReadOnly,
+        });
+
+    public void Dispose() => _disposed = true;
+}

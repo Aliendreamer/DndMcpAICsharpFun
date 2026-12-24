@@ -1,0 +1,181 @@
+@* Who is in the open session, on the Game table: a row of avatars, and for the Owner and Co-DMs the controls of the
+   person they press. Only members and admins read the list, so nothing is drawn for anyone else. The page's live
+   callback calls ReloadFromLiveAsync. *@
+@implements IDisposable
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Features.Campaigns.Sessions
+@using DndMcpAICsharpFun.Features.Live
+@using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession
+@inject AttendanceRepository Repo
+@inject CampaignPresence Presence
+@inject DbSessionContext Session
+@inject ILogger<AttendanceBar> Log
+
+@{
+    var controls = CanControl && !Session.IsReadOnly;
+}
+@if (_attendance is not null || _act.Message is not null)
+{
+    <div class="attendance">
+        @if (_attendance is { } attendance)
+        {
+            <ul class="attendance-line" aria-label="@AttendanceText.LineLabel">
+                @foreach (var person in attendance.People.Where(p => AttendanceRules.InLine(p.Role, p.State)))
+                {
+                    <li @key="person.UserId" data-user="@person.UserId">
+                        @if (controls)
+                        {
+                            <button type="button" class="person @(Away(person))" aria-expanded="@(_picked == person.UserId ? "true" : "false")"
+                                    @onclick="() => Pick(person.UserId)">
+                                @Face(person)
+                            </button>
+                        }
+                        else
+                        {
+                            <div class="person @(Away(person))">@Face(person)</div>
+                        }
+                    </li>
+                }
+            </ul>
+            @if (controls && attendance.People.FirstOrDefault(p => p.UserId == _picked) is { } picked)
+            {
+                var inSession = picked.State == Domain.AttendanceState.Joined;
+                <div class="person-controls" role="group" aria-label="@picked.Name">
+                    <b class="person-controls-name">@picked.Name</b>
+                    <button type="button" class="btn btn--ghost person-toggle" disabled="@_act.Busy"
+                            @onclick="() => SetPlayerAsync(picked.UserId, !inSession)">
+                        @(inSession ? AttendanceText.TakeOut : AttendanceText.PutIn)
+                    </button>
+                    @foreach (var hero in picked.Heroes)
+                    {
+                        <label class="rest-check" @key="hero.HeroId">
+                            @* A switch is never ignored: it waits its turn. A refused one is drawn again as saved. *@
+                            <input type="checkbox" role="switch" @key="(hero.HeroId, _redraw)" checked="@hero.InSession"
+                                   @onchange="e => SetHeroAsync(hero.HeroId, e.Value is true)" />
+                            @hero.Name
+                        </label>
+                    }
+                    <button type="button" class="btn btn--ghost" @onclick="() => _picked = null">@AttendanceText.Close</button>
+                </div>
+            }
+        }
+        <ActionMessage Of="_act" />
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public long CampaignId { get; set; }
+
+    /// <summary>The Owner or a Co-DM of a live campaign.</summary>
+    [Parameter] public bool CanControl { get; set; }
+
+    [Parameter] public EventCallback OnLookOnly { get; set; }
+
+    private Attendance? _attendance;
+    private IReadOnlySet<long> _online = new HashSet<long>();
+    private long? _picked;
+    private int _redraw;
+    private readonly UiAction _act = new();
+    // One save after another, so that none of the switches is ignored. Not disposed: a waiting save is finished.
+    private readonly SemaphoreSlim _turn = new(1, 1);
+    private readonly LatestRead _reads = new();
+    private bool _disposed;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    /// <summary>A live change: read again as this page's user. Called only from the page's callback.</summary>
+    public async Task ReloadFromLiveAsync()
+    {
+        if (_disposed) return;
+        await LoadAsync();
+        StateHasChanged();
+    }
+
+    private async Task LoadAsync()
+    {
+        var ticket = _reads.Begin();
+        try
+        {
+            var read = await Repo.ReadAsync(CampaignId, CancellationToken.None);
+            if (!_reads.Accept(ticket)) return;
+            if (read is not null && read.Session.Id != _attendance?.Session.Id) _act.Clear();
+            _attendance = read;
+            _online = Presence.Online(CampaignId);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The table works without the line; the next change reads again.
+            Log.LogWarning(ex, "Reading who joined campaign {CampaignId} failed", CampaignId);
+        }
+    }
+
+    private void Pick(long userId) => _picked = _picked == userId ? null : userId;
+
+    private static string? Away(AttendingPerson person) =>
+        person.State == Domain.AttendanceState.Joined ? null : "person--away";
+
+    private RenderFragment Face(AttendingPerson person)
+    {
+        var online = _online.Contains(person.UserId);
+        var dot = AttendanceRules.Dot(person.State, online);
+        var heroes = person.Heroes.Where(h => h.InSession).Select(h => h.Name).ToList();
+        var line = AttendanceText.Away(person.State) ?? string.Join(", ", heroes);
+        return
+            @<text>
+                <span class="avatar avatar--@AttendanceRules.Colour(person.UserId)" aria-hidden="true">
+                    @AttendanceRules.Letter(person.Name)
+                    @if (dot != AttendanceDot.None)
+                    {
+                        <span class="avatar-dot @(dot == AttendanceDot.Online ? "avatar-dot--on" : "avatar-dot--off")"></span>
+                    }
+                </span>
+                <span class="person-text">
+                    <span class="person-name">@person.Name</span>
+                    @if (line.Length > 0)
+                    {
+                        <span class="person-line">@line</span>
+                    }
+                    <span class="sr-only person-status">@AttendanceText.Status(person.State, online)</span>
+                </span>
+            </text>;
+    }
+
+    private Task SetPlayerAsync(long userId, bool inSession)
+    {
+        if (_act.Busy || _attendance is not { } attendance) return Task.CompletedTask;
+        return SaveAsync(() => Repo.SetPlayerAsync(
+            CampaignId, attendance.Session.Id, userId, inSession, CancellationToken.None));
+    }
+
+    private Task SetHeroAsync(long heroId, bool inSession)
+    {
+        if (_attendance is not { } attendance) return Task.CompletedTask;
+        return SaveAsync(() => Repo.SetHeroAsync(
+            CampaignId, attendance.Session.Id, heroId, inSession, CancellationToken.None));
+    }
+
+    private async Task SaveAsync(Func<Task<AttendanceResult>> call)
+    {
+        await _turn.WaitAsync();
+        try
+        {
+            var saved = await _act.RunAsync(
+                async () => AttendanceText.Refusal(await call()),
+                new UiActionOptions(
+                    AttendanceText.Failed,
+                    ex => Log.LogWarning(ex, "Changing who joins campaign {CampaignId} failed", CampaignId))
+                {
+                    After = LoadAsync,
+                    OnLookOnly = () => OnLookOnly.InvokeAsync(),
+                    IsReadOnly = () => Session.IsReadOnly,
+                });
+            if (!saved) _redraw++;
+        }
+        finally
+        {
+            _turn.Release();
+        }
+    }
+
+    public void Dispose() => _disposed = true;
+}

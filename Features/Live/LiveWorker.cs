@@ -20,6 +20,7 @@ public sealed partial class LiveWorker(
     UserRepository users,
     ViewAsRepository views,
     ITableNotifier tables,
+    CampaignPresence presence,
     TimeProvider time,
     ILogger<LiveWorker> log) : BackgroundService
 {
@@ -135,7 +136,7 @@ public sealed partial class LiveWorker(
         {
             // Group first, registry after: a failed group removal must not leave an unregistered member.
             await hub.Groups.RemoveFromGroupAsync(connection.ConnectionId, LiveConnections.CampaignGroup(campaignId), ct);
-            connection.RemoveCampaign(campaignId);
+            if (connection.RemoveCampaign(campaignId)) presence.Gone(campaignId, connection.UserId);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {

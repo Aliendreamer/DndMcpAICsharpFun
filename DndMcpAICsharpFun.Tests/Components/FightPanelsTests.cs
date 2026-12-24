@@ -280,8 +280,8 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         var (fight, campaign) = await FightAsync();
         using var user = fight.AsUser(PlayerId);
         var cut = RenderTracker(fight, campaign, PlayerId);
-        // The empty panel is also what shows while the first read runs; the read is done once the page has rendered again.
-        cut.WaitForAssertion(() => cut.RenderCount.Should().BeGreaterThanOrEqualTo(2), TimeSpan.FromSeconds(10));
+        // The empty panel is also what shows while the first read runs, so this waits for a whole read.
+        await cut.InvokeAsync(cut.Instance.ReloadFromLiveAsync);
         (await fight.Service.GetForDmAsync(campaign, PlayerId)).Should().BeNull("a player has no DM view of the fight");
         cut.Find(".fight-empty").TextContent.Should().Contain("No fight running");
         cut.FindAll("li.combatant").Should().BeEmpty();
@@ -358,8 +358,8 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         Register(fight);
         var cut = _ctx.Render<PlayerFightPanel>(p => p.Add(c => c.CampaignId, campaign).Add(c => c.UserId, PlayerId));
 
-        // The empty panel is also what shows while the first read runs; the read is done once the page has rendered again.
-        cut.WaitForAssertion(() => cut.RenderCount.Should().BeGreaterThanOrEqualTo(2), TimeSpan.FromSeconds(10));
+        // The empty panel is also what shows while the first read runs, so this waits for a whole read.
+        await cut.InvokeAsync(cut.Instance.ReloadFromLiveAsync);
         cut.Find(".fight-empty").TextContent.Should().Contain(PlayerFightPanelRules.NoFightText);
         cut.FindAll("li.pf-row").Should().BeEmpty();
     }

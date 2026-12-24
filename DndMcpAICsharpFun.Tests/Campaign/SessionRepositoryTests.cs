@@ -79,7 +79,8 @@ public sealed class SessionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         first.StartedAt.Should().Be(_w.Now);
         first.EndedAt.Should().BeNull();
         again.Should().Be(first);
-        Announced.Should().Equal(CampaignPart.Sessions);
+        // Each runner joins; the continued session itself is no news.
+        Announced.Should().Equal(CampaignPart.Sessions, CampaignPart.Attendance, CampaignPart.Attendance);
         (await _w.AsAsync(ViewerId, () => _w.Sessions.OpenAsync(c, Ct))).Should().Be(first);
     }
 
@@ -115,7 +116,8 @@ public sealed class SessionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         both[0].Should().NotBeNull();
         both[1].Should().Be(both[0]);
         (await PageAsync(c)).Sessions.Should().ContainSingle();
-        Announced.Should().Equal(CampaignPart.Sessions);
+        Announced.Should().BeEquivalentTo(
+            [CampaignPart.Sessions, CampaignPart.Attendance, CampaignPart.Attendance]);
     }
 
     [Fact]

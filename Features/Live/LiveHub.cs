@@ -9,7 +9,8 @@ namespace DndMcpAICsharpFun.Features.Live;
 /// Tells open pages that a campaign changed. It offers no way to change data: only join and leave. Calls run as the
 /// connection's user through <see cref="LiveHubFilter"/>.
 /// </summary>
-public sealed partial class LiveHub(LiveConnections connections, ILiveAccessCheck access, ILogger<LiveHub> log) : Hub
+public sealed partial class LiveHub(
+    LiveConnections connections, ILiveAccessCheck access, CampaignPresence presence, ILogger<LiveHub> log) : Hub
 {
     public override async Task OnConnectedAsync()
     {
@@ -30,7 +31,11 @@ public sealed partial class LiveHub(LiveConnections connections, ILiveAccessChec
 
     public override Task OnDisconnectedAsync(Exception? exception)
     {
+        // Its campaigns are read before the connection goes, and it goes before the presence looks who is left.
+        var me = connections.Get(Context.ConnectionId);
+        var campaigns = me?.Campaigns() ?? [];
         connections.Remove(Context.ConnectionId);
+        foreach (var campaignId in campaigns) presence.Gone(campaignId, me!.UserId);
         return base.OnDisconnectedAsync(exception);
     }
 
@@ -54,7 +59,11 @@ public sealed partial class LiveHub(LiveConnections connections, ILiveAccessChec
             await Groups.AddToGroupAsync(Context.ConnectionId, LiveConnections.CampaignGroup(campaignId));
 
             // A removal between the first check and the group add would have missed the group: look again.
-            if (await access.CanSeeAsync(me.UserId, me.IsAdmin, campaignId, Context.ConnectionAborted)) return true;
+            if (await access.CanSeeAsync(me.UserId, me.IsAdmin, campaignId, Context.ConnectionAborted))
+            {
+                presence.Arrived(campaignId, me.UserId);
+                return true;
+            }
         }
         catch (Exception ex) when (!Context.ConnectionAborted.IsCancellationRequested)
         {
@@ -69,7 +78,7 @@ public sealed partial class LiveHub(LiveConnections connections, ILiveAccessChec
     {
         var me = connections.Get(Context.ConnectionId);
         await Groups.RemoveFromGroupAsync(Context.ConnectionId, LiveConnections.CampaignGroup(campaignId));
-        me?.RemoveCampaign(campaignId);
+        if (me?.RemoveCampaign(campaignId) == true) presence.Gone(campaignId, me.UserId);
     }
 
     private async Task LeaveQuietlyAsync(LiveConnection me, long campaignId)
@@ -77,7 +86,7 @@ public sealed partial class LiveHub(LiveConnections connections, ILiveAccessChec
         try
         {
             await Groups.RemoveFromGroupAsync(Context.ConnectionId, LiveConnections.CampaignGroup(campaignId));
-            me.RemoveCampaign(campaignId);
+            if (me.RemoveCampaign(campaignId)) presence.Gone(campaignId, me.UserId);
         }
         catch (Exception ex)
         {

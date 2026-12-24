@@ -84,6 +84,7 @@ public sealed partial class FightActor : ReceivePersistentActor
         Command<FollowHeroMaxHp>(Follow);
         CommandAsync<AddParty>(m => Expired(m) ? Task.CompletedTask : AddAsync(m, m.Caller, service => service.DraftPartyAsync(_combatId, _campaignId, m.Caller.UserId)));
         CommandAsync<AddFighter>(AddFighterAsync);
+        CommandAsync<AddSessionHeroes>(AddSessionHeroesAsync);
         CommandAsync<EndFight>(EndAsync);
 
         Command<DeleteMessagesSuccess>(_ => OneDeleted());
@@ -427,8 +428,34 @@ public sealed partial class FightActor : ReceivePersistentActor
                 playerName, m.Hidden));
     }
 
+    // Nobody asks for this one: it runs as the campaign's owner, so the repositories' own checks hold.
+    private async Task AddSessionHeroesAsync(AddSessionHeroes m)
+    {
+        var sender = Sender;
+        long? owner;
+        try
+        {
+            var ct = _cts.Token;
+            owner = await ActorWork.RunAsync(() => _svc.Combats.FindCampaignOwnerAsync(_campaignId, ct));
+        }
+        catch (Exception ex) when (!_cts.IsCancellationRequested)
+        {
+            LogAddFailed(_log, _combatId, ex);
+            sender.Tell(new Status.Failure(ex));
+            return;
+        }
+        if (owner is not { } userId)
+        {
+            sender.Tell(new FightReply(FightRefusal.None, _state));
+            return;
+        }
+
+        await AddAsync(m, new FightCaller(userId, CampaignRole.Owner), service =>
+            service.AddSessionHeroesAsync(_combatId, _campaignId, userId, m.HeroIds));
+    }
+
     // Runs the add as the DM in its own scope, then brings the new rows into the fight before answering.
-    private async Task AddAsync(IExpiring request, FightCaller caller, Func<CombatService, Task> add)
+    private async Task AddAsync(ITableMessage request, FightCaller caller, Func<CombatService, Task> add)
     {
         var sender = Sender;
         if (_ended || _state is null)

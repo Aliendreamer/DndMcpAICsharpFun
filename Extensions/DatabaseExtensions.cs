@@ -51,6 +51,7 @@ internal static class DatabaseExtensions
         services.AddSingleton<HistoryRepository>();
         services.AddSingleton<DndMcpAICsharpFun.Features.Campaigns.Sessions.SessionRepository>();
         services.AddSingleton<DndMcpAICsharpFun.Features.Campaigns.Sessions.SessionJournal>();
+        services.AddSingleton<DndMcpAICsharpFun.Features.Campaigns.Sessions.AttendanceRepository>();
         services.AddSingleton<CampaignLogRepository>();
         services.AddSingleton<DndMcpAICsharpFun.Features.Combat.CombatRepository>();
         services.AddSingleton<ChatRepository>();

@@ -46,6 +46,7 @@ public sealed class UserPurgeService(
         typeof(McpApiKey),
         typeof(BookReadingPosition),
         typeof(ViewAsSession), // admin or target; both foreign keys cascade
+        typeof(CampaignSessionPlayer), // cascades with the user row; the app may not delete these rows itself
         // No UserId of their own: removed through their owner (combat, bastion or hero).
         typeof(Combatant),
         typeof(BastionTurn),
@@ -76,6 +77,7 @@ public sealed class UserPurgeService(
         typeof(CampaignMap), // no user id (the adder is a nulled pointer); removed with its library map or campaign (cascade)
         typeof(CampaignSession), // the starter is a nulled pointer (CreatedByUserId); sessions stay and go with their campaign (cascade)
         typeof(CampaignSessionEncounter), // no user id; removed with its session or campaign encounter (cascade)
+        typeof(CampaignSessionHero), // no user id; removed with its hero or session (cascade)
     };
 
     /// <summary>

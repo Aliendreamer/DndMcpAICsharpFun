@@ -1,5 +1,6 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.Campaigns.Sessions;
 using DndMcpAICsharpFun.Features.Combat.Live;
 using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.Encounters;
@@ -17,6 +18,7 @@ public sealed partial class CombatService(
     HeroRepository heroes,
     CampaignLogRepository log,
     DiceRoller roller,
+    AttendanceRepository attendance,
     ILogger<CombatService>? logger = null)
 {
     private readonly CampaignLogRepository _log = log;
@@ -24,9 +26,29 @@ public sealed partial class CombatService(
     public int RollInitiative(int modifier) =>
         roller.Roll(new DiceExpression(1, 20, modifier, RollMode.Normal)).Total;
 
-    public async Task DraftPartyAsync(long combatId, long campaignId, long userId)
+    /// <summary>Adds the heroes in the session, or all of the campaign's without one, that are not in the fight yet.</summary>
+    public async Task DraftPartyAsync(long combatId, long campaignId, long userId) =>
+        await DraftAsync(combatId, campaignId, userId, await PartyAsync(campaignId, userId));
+
+    /// <summary>Of <paramref name="heroIds"/>, adds those in the session now and not in the fight yet.</summary>
+    public async Task AddSessionHeroesAsync(long combatId, long campaignId, long userId, IReadOnlyList<long> heroIds)
     {
+        if (await attendance.HeroIdsAsync(campaignId, CancellationToken.None) is not { } inSession) return;
         var party = await heroes.GetByCampaignAsync(campaignId, userId);
+        await DraftAsync(combatId, campaignId, userId,
+            party.Where(h => inSession.Contains(h.Id) && heroIds.Contains(h.Id)));
+    }
+
+    /// <summary>The heroes who play: those in the open session, or all of the campaign's without one.</summary>
+    private async Task<IEnumerable<Hero>> PartyAsync(long campaignId, long userId)
+    {
+        var inSession = await attendance.HeroIdsAsync(campaignId, CancellationToken.None);
+        var party = await heroes.GetByCampaignAsync(campaignId, userId);
+        return inSession is null ? party : party.Where(h => inSession.Contains(h.Id));
+    }
+
+    private async Task DraftAsync(long combatId, long campaignId, long userId, IEnumerable<Hero> party)
+    {
         var already = (await combats.GetCombatantsAsync(combatId, campaignId, userId))
             .Where(c => c.HeroId is not null).Select(c => c.HeroId!.Value).ToHashSet();
         foreach (var hero in party)
@@ -37,8 +59,8 @@ public sealed partial class CombatService(
     }
 
     /// <summary>
-    /// Starts a fight from a campaign encounter: its monsters and the campaign's party, all of it or nothing. The encounter
-    /// and the heroes are read as the user.
+    /// Starts a fight from a campaign encounter: its monsters and the party (<see cref="PartyAsync"/>), all of it or
+    /// nothing. The encounter and the heroes are read as the user.
     /// </summary>
     public async Task<(FightRefusal Refusal, long CombatId)> StartEncounterAsync(
         long campaignId, long userId, long encounterId, DndVersion edition, bool rollHp, bool hidden)
@@ -46,7 +68,7 @@ public sealed partial class CombatService(
         if (await combats.GetEncounterAsync(encounterId, campaignId, userId) is not { } encounter)
             return (FightRefusal.EncounterGone, 0);
 
-        var party = (await heroes.GetByCampaignAsync(campaignId, userId)).Select(PartyFighter).ToList();
+        var party = (await PartyAsync(campaignId, userId)).Select(PartyFighter).ToList();
         var monsters = MonsterFighters(
             EncounterMonster.Flatten(encounter.Monsters), [.. party.Select(p => p.Name)], rollHp, hidden);
         return await combats.StartWithFightersAsync(

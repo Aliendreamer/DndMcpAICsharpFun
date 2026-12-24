@@ -742,6 +742,8 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
         (await db.LibraryMaps.CountAsync(Ct)).Should().Be(0);
         (await db.CampaignSessions.CountAsync(Ct)).Should().Be(0);
         (await db.CampaignSessionEncounters.CountAsync(Ct)).Should().Be(0);
+        (await db.CampaignSessionPlayers.CountAsync(Ct)).Should().Be(0);
+        (await db.CampaignSessionHeroes.CountAsync(Ct)).Should().Be(0);
         (await db.Heroes.ExecuteUpdateAsync(s => s.SetProperty(x => x.Name, "x"), Ct)).Should().Be(0);
         (await db.Heroes.Where(x => x.Id == hero).ExecuteDeleteAsync(Ct)).Should().Be(0);
         db.Heroes.Add(new Hero(0, p, "Ghost", Now) { UserId = OwnerId });

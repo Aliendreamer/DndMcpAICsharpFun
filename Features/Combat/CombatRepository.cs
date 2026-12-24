@@ -123,6 +123,17 @@ public sealed class CombatRepository(
             combat.FirstTurnPassed, combat.ShowAllToPlayers, fighters, new HashSet<long>(), combat.CampaignEncounterId);
     }
 
+    /// <summary>Who owns the campaign; the fight acts as them when nobody asked for a change.</summary>
+    public async Task<long?> FindCampaignOwnerAsync(long campaignId, CancellationToken ct)
+    {
+        using var _ = SystemMode("fight-owner");
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        return await db.Campaigns.AsNoTracking()
+            .Where(c => c.Id == campaignId)
+            .Select(c => (long?)c.UserId)
+            .FirstOrDefaultAsync(ct);
+    }
+
     /// <summary>The id of the campaign's running fight, if any.</summary>
     public async Task<long?> FindActiveIdAsync(long campaignId, CancellationToken ct)
     {

@@ -40,6 +40,7 @@ public sealed class LiveAnnouncerWiringTests
         typeof(UserPurgeService),
         typeof(MapRepository),
         typeof(MapLibraryRepository),
+        typeof(DndMcpAICsharpFun.Features.Campaigns.Sessions.AttendanceRepository),
     ];
 
     private static ServiceProvider Build()

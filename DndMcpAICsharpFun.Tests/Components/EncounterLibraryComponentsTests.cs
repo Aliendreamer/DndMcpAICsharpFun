@@ -44,6 +44,8 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
         _ctx.Services.AddLogging();
         _ctx.Services.AddSingleton(Repo());
         _ctx.Services.AddSingleton(pg.Session);
+        _ctx.Services.AddSingleton(new DndMcpAICsharpFun.Features.Campaigns.Sessions.AttendanceRepository(new TestDb(pg)));
+        _ctx.Services.AddSingleton(new DndMcpAICsharpFun.Features.Campaigns.HeroRepository(new TestDb(pg), TimeProvider.System, pg.Gate));
         _ctx.Services.AddSingleton(new MonsterCatalog(new CampaignPageTests.NoMonsters(), new ZiggyCreatures.Caching.Fusion.FusionCache(new ZiggyCreatures.Caching.Fusion.FusionCacheOptions())));
     }
 

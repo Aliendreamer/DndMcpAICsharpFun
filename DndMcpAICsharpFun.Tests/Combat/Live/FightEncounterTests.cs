@@ -120,6 +120,7 @@ public sealed class FightEncounterTests(PostgresFixture pg) : IAsyncLifetime
         var session = await OpenSessionAsync(campaign, TimeSpan.FromHours(1));
         await using var fight = await FightHarness.StartAsync(pg, campaign);
         await HeroesAsync(fight, 3);
+        await AllJoinAsync(campaign, session);
 
         (await StartAsync(fight, encounter, user)).Should().Be(FightRefusal.None);
 
@@ -190,6 +191,30 @@ public sealed class FightEncounterTests(PostgresFixture pg) : IAsyncLifetime
         db.CampaignSessions.Add(session);
         await db.SaveChangesAsync(Ct);
         return session.Id;
+    }
+
+    private async Task AllJoinAsync(long campaign, long session)
+    {
+        await using var db = pg.NewContext();
+        var heroes = await db.Heroes.AsNoTracking().Where(h => h.CampaignId == campaign).ToListAsync(Ct);
+        foreach (var user in heroes.Select(h => h.UserId).Distinct())
+        {
+            // Who joins has to exist.
+            db.Users.Add(new User(user, $"user{user}")
+            {
+                KeycloakSubject = $"sub-{user}", Email = $"user{user}@example.com", CreatedAt = DateTimeOffset.UtcNow,
+            });
+            db.CampaignSessionPlayers.Add(new CampaignSessionPlayer
+            {
+                CampaignId = campaign, SessionId = session, UserId = user, State = AttendanceState.Joined,
+                UpdatedAt = DateTime.UtcNow,
+            });
+        }
+        db.CampaignSessionHeroes.AddRange(heroes.Select(h => new CampaignSessionHero
+        {
+            CampaignId = campaign, SessionId = session, HeroId = h.Id, AddedAt = DateTime.UtcNow,
+        }));
+        await db.SaveChangesAsync(Ct);
     }
 
     private async Task<List<(long Session, long Encounter)>> SessionLinksAsync()

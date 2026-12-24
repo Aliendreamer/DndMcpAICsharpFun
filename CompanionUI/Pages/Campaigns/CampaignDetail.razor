@@ -76,6 +76,8 @@ else
                 }
             </p>
         </div>
+        <JoinSession @ref="_joinSession" CampaignId="Id" UserId="_userId"
+                     OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
         @if (_model.ShowArchivedBanner)
         {
             <p class="error archived-banner" role="status">@CampaignDetailModel.ArchivedBanner</p>
@@ -454,6 +456,7 @@ else
     private void Open(string tab) => _tab = tab;
 
     private SessionsTab? _sessionsTab;
+    private JoinSession? _joinSession;
     private readonly SessionsTab.Kept _sessionsKept = new();
     private readonly UiAction _runAct = new();
     private HistoryTab? _historyTab;
@@ -654,6 +657,7 @@ else
         }
         if (plan.Campaign) await ApplyLiveCampaignAsync();
         if (plan.Members) await _model.LoadMembersAsync(CancellationToken.None, quiet: true);
+        if (plan.Attendance && _joinSession is not null) await _joinSession.ReloadFromLiveAsync();
         if (plan.Heroes)
         {
             await LoadHeroesAsync();

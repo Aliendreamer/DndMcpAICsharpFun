@@ -7,6 +7,7 @@ using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities.Fields;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Rests;
+using DndMcpAICsharpFun.Features.Campaigns.Sessions;
 using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.LevelUp;
 using DndMcpAICsharpFun.Tests.Persistence;
@@ -44,6 +45,7 @@ public sealed class PartyRestCardTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(pg.Session);
         _ctx.Services.AddSingleton(new RestRepository(
             _db, Classes(), new FixedFeatureUses(), new CryptoRandomSource(), TimeProvider.System, _live));
+        _ctx.Services.AddSingleton(new AttendanceRepository(new TestDb(pg), _live));
     }
 
     public ValueTask DisposeAsync()
@@ -95,12 +97,19 @@ public sealed class PartyRestCardTests(PostgresFixture pg) : IAsyncLifetime
         cut.Render(p => p.Add(c => c.Heroes, heroes));
     }
 
-    private static void Press(IRenderedComponent<PartyRestCard> cut, string text) =>
+    // The form opens once the session has been asked for, so what is pressed or ticked is waited for.
+    private static void Press(IRenderedComponent<PartyRestCard> cut, string text)
+    {
+        cut.WaitForAssertion(() => cut.FindAll("button").Should().Contain(b => b.TextContent.Trim() == text), Wait);
         cut.Do(() => cut.FindAll("button").Single(b => b.TextContent.Trim() == text).Click());
+    }
 
-    private static void Tick(IRenderedComponent<PartyRestCard> cut, string name, bool on) =>
+    private static void Tick(IRenderedComponent<PartyRestCard> cut, string name, bool on)
+    {
+        cut.WaitForAssertion(() => cut.FindAll("label.rest-check").Should().Contain(l => l.TextContent.Trim() == name), Wait);
         cut.Do(() => cut.FindAll("label.rest-check").Single(l => l.TextContent.Trim() == name)
             .QuerySelector("input")!.Change(on));
+    }
 
     private static (string Name, bool Ticked)[] Ticks(IRenderedComponent<PartyRestCard> cut) =>
         [.. cut.FindAll("label.rest-check")
@@ -160,6 +169,34 @@ public sealed class PartyRestCardTests(PostgresFixture pg) : IAsyncLifetime
         cut.FindAll("label.rest-check").Should().BeEmpty("the form closes");
         (await HpAsync(alda)).Should().Be(30);
         _changed.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task With_a_session_open_only_the_heroes_in_it_are_ticked_at_first()
+    {
+        var alda = await HeroAsync("Alda");
+        await HeroAsync("Bren");
+        await using (var db = pg.NewContext())
+        {
+            // A person in a session is a user row.
+            foreach (var id in new[] { OwnerId, PlayerId })
+                if (!await db.Users.AnyAsync(u => u.Id == id, Ct)) db.Users.Add(new User(id, $"user{id}"));
+            await db.SaveChangesAsync(Ct);
+        }
+
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var session = await new SessionRepository(new TestDb(pg), TimeProvider.System, pg.Gate, _live)
+            .RunAsync(OwnerId, _campaign, Ct);
+        (await new AttendanceRepository(new TestDb(pg), _live).SetHeroAsync(_campaign, session!.Id, alda, true, Ct))
+            .Should().Be(AttendanceResult.Saved);
+
+        var cut = await RenderAsync();
+        Press(cut, "Party rest");
+
+        cut.WaitForAssertion(() => Ticks(cut).Should().Equal(("Alda", true), ("Bren", false)), Wait);
+        Tick(cut, "Bren", true);
+        await ReloadAsync(cut);
+        Ticks(cut).Should().Equal(("Alda", true), ("Bren", true));
     }
 
     [Fact]

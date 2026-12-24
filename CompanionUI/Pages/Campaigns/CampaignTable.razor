@@ -32,6 +32,10 @@ else
             <h1>Game table</h1>
             <TableSession @ref="_tableSession" CampaignId="Id" CanEnd="_model.CanWriteSessions"
                           OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
+            <JoinSession @ref="_joinSession" CampaignId="Id" UserId="_userId" CanChange="true"
+                         OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
+            <AttendanceBar @ref="_attendanceBar" CampaignId="Id" CanControl="_model.CanWriteSessions"
+                           OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
         </div>
 
         @if (_model.ArchivedNotice)
@@ -49,7 +53,7 @@ else
                     <section class="table-fight">
                         <InitiativeTracker @ref="_tracker" CampaignId="Id" UserId="_userId" Edition="_campaign.Edition" OnLogChanged="RefreshLog">
                             <StartArea>
-                                <EncounterStartList @ref="_startList" CampaignId="Id" Start="StartEncounterAsync" />
+                                <EncounterStartList @ref="_startList" CampaignId="Id" UserId="_userId" Start="StartEncounterAsync" />
                             </StartArea>
                         </InitiativeTracker>
                     </section>
@@ -107,6 +111,8 @@ else
     private long _userId;
     private CampaignLog? _log;
     private TableSession? _tableSession;
+    private JoinSession? _joinSession;
+    private AttendanceBar? _attendanceBar;
     private InitiativeTracker? _tracker;
     private PlayerFightPanel? _playerFight;
     private DiceBox? _diceBox;
@@ -253,8 +259,14 @@ else
             StateHasChanged(); // the panel reads with the rights the page has just read
             await _heroPanel.ReloadFromLiveAsync();
         }
-        // The start list follows other DMs' saves; its tick boxes stay.
-        if (plan.Encounters && _model.ShowFight && _startList is not null) await _startList.ReloadFromLiveAsync();
+        if (plan.Attendance)
+        {
+            StateHasChanged(); // the controls follow the role just read
+            if (_joinSession is not null) await _joinSession.ReloadFromLiveAsync();
+            if (_attendanceBar is not null) await _attendanceBar.ReloadFromLiveAsync();
+        }
+        // The start list follows other DMs' saves and who joins; its tick boxes stay.
+        if ((plan.Encounters || plan.Attendance) && _model.ShowFight && _startList is not null) await _startList.ReloadFromLiveAsync();
         if (plan.Map && _model.ShowMap && _mapPanel is not null)
         {
             StateHasChanged(); // the panel reads with the role the page has just read

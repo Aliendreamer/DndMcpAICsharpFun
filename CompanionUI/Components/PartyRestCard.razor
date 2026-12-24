@@ -3,7 +3,9 @@
 @using DndMcpAICsharpFun.CompanionUI.Live
 @using DndMcpAICsharpFun.Domain
 @using DndMcpAICsharpFun.Features.Campaigns.Rests
+@using DndMcpAICsharpFun.Features.Campaigns.Sessions
 @inject RestRepository Rests
+@inject AttendanceRepository Attendance
 @inject ILogger<PartyRestCard> Log
 
 @{
@@ -155,15 +157,35 @@ else
         return ReadAsync();
     }
 
-    // Read as it opens, so a running fight is said before anything is offered.
-    private Task OpenForm()
+    private readonly LatestRead _opens = new();
+
+    // Read as it opens, so a running fight is said before anything is offered. The first ticks are the heroes in the
+    // session (all without one); after that only the user changes them.
+    private async Task OpenForm()
     {
+        var ticket = _opens.Begin();
+        var inSession = await InSessionAsync();
+        if (!_opens.Accept(ticket) || _form) return;
         _unticked.Clear();
+        if (inSession is not null) _unticked.UnionWith(Heroes.Select(h => h.Id).Where(id => !inSession.Contains(id)));
         _lines = [];
         _act.Clear();
         (_form, _asking) = (true, false);
         _reads = [];
-        return ReadAsync();
+        await ReadAsync();
+    }
+
+    private async Task<IReadOnlySet<long>?> InSessionAsync()
+    {
+        try
+        {
+            return await Attendance.HeroIdsAsync(CampaignId, CancellationToken.None);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Reading who is in the session of campaign {CampaignId} failed", CampaignId);
+            return null;
+        }
     }
 
     private void CloseForm() => (_form, _asking) = (false, false);

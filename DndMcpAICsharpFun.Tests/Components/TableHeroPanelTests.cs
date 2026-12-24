@@ -62,6 +62,7 @@ public sealed class TableHeroPanelTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(_states);
         _ctx.Services.AddSingleton<IFightHeroHp>(_fightHp);
         _ctx.Services.AddSingleton(_fight.Service);
+        _ctx.Services.AddSingleton(new DndMcpAICsharpFun.Features.Campaigns.Sessions.AttendanceRepository(db, _live));
         _ctx.Services.AddSingleton(new RestRepository(
             db, classes, new FixedFeatureUses(), new CryptoRandomSource(), TimeProvider.System, _live));
     }
