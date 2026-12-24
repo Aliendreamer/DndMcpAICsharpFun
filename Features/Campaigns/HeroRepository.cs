@@ -442,6 +442,15 @@ public sealed class HeroRepository(
         if (rows.SingleOrDefault() is not { } state) return sheet;
 
         var oldMax = (await LatestSnapshotAsync(db, heroId))?.Sheet.MaxHitPoints ?? 0;
+        // "All hit points" under exhaustion is the maximum it leaves. A practice hero's edition is its own; a campaign
+        // hero's current HP do not depend on it.
+        if (practice)
+        {
+            var edition = await db.Heroes.Where(h => h.Id == heroId).Select(h => h.PracticeEdition).SingleAsync()
+                          ?? DndVersion.Edition2014;
+            oldMax = ExhaustionRules.MaxHp(edition, state.Exhaustion, oldMax);
+        }
+
         var hp = HeroStateRules.HpAfterNewMaximum(state.CurrentHp, oldMax, sheet.MaxHitPoints, practice);
         state.CurrentHp = hp;
         // Every new version counts as a change of the hero, also with the same hit points: a long rest previewed from

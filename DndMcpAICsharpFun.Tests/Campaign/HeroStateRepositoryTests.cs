@@ -2,6 +2,7 @@ using AwesomeAssertions;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities.Fields;
+using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.LevelUp;
@@ -378,6 +379,31 @@ public sealed class HeroStateRepositoryTests(PostgresFixture pg) : IAsyncLifetim
 
         (await StoredAsync(hero)).SpentHitDice.Should().Equal(new Dictionary<int, int> { [6] = 1 });
         _live.Campaigns.Should().BeEmpty();
+    }
+
+    // Level 4 and higher halves a 2014 maximum: 44 becomes 22. The stored hit points may still be the higher number.
+    [Theory]
+    [InlineData(22, 50, 50)]  // full by the halved maximum, as after a long rest
+    [InlineData(44, 50, 50)]  // full before the exhaustion came: comes back when it goes
+    [InlineData(44, 44, 44)]
+    [InlineData(10, 50, 10)]  // not full
+    public async Task A_practice_hero_that_is_full_under_exhaustion_stays_full_after_a_sheet_save(
+        int stored, int newMax, int after)
+    {
+        var hero = await HeroAsync(null, PlayerId, Sheet(current: 44, max: 44));
+        await using (var db = pg.NewContext())
+        {
+            await db.Heroes.Where(h => h.Id == hero)
+                .ExecuteUpdateAsync(s => s.SetProperty(h => h.PracticeEdition, DndVersion.Edition2014), Ct);
+            await db.HeroStates.Where(s => s.HeroId == hero).ExecuteUpdateAsync(
+                s => s.SetProperty(x => x.Exhaustion, 4).SetProperty(x => x.CurrentHp, stored), Ct);
+        }
+
+        var heroes = new HeroRepository(new TestDb(pg), TimeProvider.System, pg.Gate);
+        using (pg.Session.RunAsUser(PlayerId))
+            await heroes.SaveSnapshotAsync(PlayerId, hero, 2, "Up", Sheet(current: 44, max: newMax));
+
+        (await StoredAsync(hero)).CurrentHp.Should().Be(after);
     }
 
     [Fact]
