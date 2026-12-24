@@ -68,7 +68,8 @@ Before a rest is finished the page SHALL list what will come back. The rest SHAL
 
 ### Requirement: The DM can call a rest for the party
 
-The Owner and Co-DMs SHALL be able to call a rest for the heroes they tick. A long rest SHALL be done at once. A short rest SHALL open for each hero, so that
+The Owner and Co-DMs SHALL be able to call a rest for the heroes they tick. While a session is open, the heroes in it SHALL be ticked
+at first and the others not; without one, all SHALL be ticked. A long rest SHALL be done at once. A short rest SHALL open for each hero, so that
 each player rolls their own Hit Dice; the DM SHALL be able to finish it for everyone.
 
 #### Scenario: Long rest with a hero at 0 hit points
@@ -85,6 +86,11 @@ each player rolls their own Hit Dice; the DM SHALL be able to finish it for ever
 
 - **WHEN** a Player tries to call a party rest
 - **THEN** it is refused
+
+#### Scenario: A player is away
+
+- **WHEN** the DM opens "Party rest" and one of four heroes is not in the session
+- **THEN** three are ticked, and the DM can tick the fourth
 
 ### Requirement: No rest during a fight
 

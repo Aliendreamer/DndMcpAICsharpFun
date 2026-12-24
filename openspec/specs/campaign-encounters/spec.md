@@ -53,12 +53,13 @@ to not used.
 ### Requirement: A fight starts from one encounter
 
 With no fight running, the Fight area SHALL show the Owner and Co-DMs the campaign's encounters that are not defeated, each with "Start fight", and the
-choices to roll the monsters' HP and to hide them from players. Starting SHALL put the encounter's monsters and the campaign's party into a new fight with
-the encounter's name, all of it or nothing.
+choices to roll the monsters' HP and to hide them from players. Starting SHALL put the encounter's monsters and the party into a new fight with the
+encounter's name, all of it or nothing. The party SHALL be the heroes in the open session; without an open session it SHALL be all heroes of the campaign.
+The Fight area SHALL name the heroes who will join.
 
 #### Scenario: Start fight
 
-- **WHEN** the DM presses "Start fight" on an encounter with 4 goblins and 1 ogre in a campaign with 3 heroes
+- **WHEN** the DM presses "Start fight" on an encounter with 4 goblins and 1 ogre with 3 heroes in the session
 - **THEN** one fight with 8 fighters is running
 
 #### Scenario: Hidden monsters
@@ -75,6 +76,21 @@ the encounter's name, all of it or nothing.
 
 - **WHEN** the DM starts an encounter with 30 goblins
 - **THEN** all 30 and the party are in the fight within the time limit
+
+#### Scenario: A player is away
+
+- **WHEN** 3 of the campaign's 4 heroes are in the session and the DM starts an encounter
+- **THEN** those 3 are in the fight and the fourth is not
+
+#### Scenario: Nobody joined yet
+
+- **WHEN** a session is open and no hero is in it
+- **THEN** the Fight area says that no hero has joined yet, and the DM can still start the fight
+
+#### Scenario: No session
+
+- **WHEN** no session is open and the DM starts an encounter
+- **THEN** all heroes of the campaign are in the fight
 
 ### Requirement: One fight is one encounter
 
