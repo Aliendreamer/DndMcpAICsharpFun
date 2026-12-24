@@ -2,6 +2,7 @@ using AwesomeAssertions;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
+using DndMcpAICsharpFun.Features.Campaigns.Rests;
 using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.Resolution;
 
@@ -225,15 +226,75 @@ public sealed class FeatureUseRulesTests
         One(sheet, feat).Source.Should().Be("Magic Initiate");
     }
 
+    private static FeatureUse Repeatable()
+    {
+        var feat = Use("magic-initiate.spell", "Magic Initiate", Number(1), type: EntityType.Feat);
+        return feat with
+        {
+            Use = feat.Use with { Feature = "Magic Initiate: level 1 spell", LongRest = new UsesBack(All: true), Repeats = true },
+        };
+    }
+
     [Fact]
-    public void A_feat_is_found_as_the_origin_feat_and_twice_on_one_sheet_is_one_counter()
+    public void A_feat_that_can_be_taken_once_is_one_counter_however_often_it_is_written()
     {
         var sheet = Sheet(("Wizard", 1, ""));
-        var feat = Use("magic-initiate.spell", "Magic Initiate", Number(1), type: EntityType.Feat);
         sheet.Origin = new HeroOrigin { Species = "Human", OriginFeat = "Magic Initiate (Cleric)" };
         sheet.Features = [new CharacterFeature { Name = "Magic Initiate (Wizard)" }];
 
-        One(sheet, feat).Max.Should().Be(1);
+        One(sheet, Use("magic-initiate.spell", "Magic Initiate", Number(1), type: EntityType.Feat)).Max.Should().Be(1);
+    }
+
+    // The engine writes the origin feat among the features too: that is one taking, not two.
+    [Fact]
+    public void A_repeatable_feat_has_a_counter_for_each_taking_named_by_its_choice()
+    {
+        var sheet = Sheet(("Wizard", 4, ""));
+        sheet.Origin = new HeroOrigin { Species = "Human", OriginFeat = "Magic Initiate (Cleric)" };
+        sheet.Features =
+        [
+            new CharacterFeature { Name = "Magic Initiate (Cleric)", Description = "Origin feat" },
+            new CharacterFeature { Name = "Magic Initiate (Wizard)", Description = "Feat, Wizard 4" },
+        ];
+
+        var counters = FeatureUseRules.Read(sheet, State(), [Repeatable()]).Counters;
+
+        counters.Select(c => (c.Key, c.Name, c.Left)).Should().Equal(
+            ("magic-initiate.spell", "Magic Initiate (Cleric): level 1 spell", 1),
+            ("magic-initiate.spell#2", "Magic Initiate (Wizard): level 1 spell", 1));
+    }
+
+    [Fact]
+    public void Takings_without_a_choice_on_the_sheet_are_numbered()
+    {
+        var sheet = Sheet(("Fighter", 6, ""));
+        sheet.Features = [new CharacterFeature { Name = "Magic Initiate", Description = "Origin feat" }];
+        One(sheet, Repeatable()).Name.Should().Be("Magic Initiate: level 1 spell");
+
+        sheet.Features.Add(new CharacterFeature { Name = "Magic Initiate", Description = "Feat, Fighter 4" });
+
+        FeatureUseRules.Read(sheet, State(), [Repeatable()]).Counters.Select(c => c.Name).Should().Equal(
+            "Magic Initiate 1: level 1 spell", "Magic Initiate 2: level 1 spell");
+    }
+
+    [Fact]
+    public void Each_taking_is_spent_and_rested_on_its_own()
+    {
+        var sheet = Sheet(("Wizard", 4, ""));
+        sheet.Features = [new CharacterFeature { Name = "Magic Initiate (Cleric)" }, new CharacterFeature { Name = "Magic Initiate (Druid)" }];
+        IReadOnlyList<FeatureUse> uses = [Repeatable()];
+        var books = new HeroBooks(new Dictionary<string, int?>(), uses);
+
+        var (next, refusal) = HeroStateRules.Apply(sheet, State(), new HeroStep.SpendUse("magic-initiate.spell#2"), books);
+
+        refusal.Should().Be(StepRefusal.None);
+        FeatureUseRules.Read(sheet, next, uses).Counters.Select(c => c.Left).Should().Equal(1, 0);
+
+        next.CurrentHp = 1;
+        var rested = RestRules.Long(sheet, next, books, DndVersion.Edition2024, new LongRestOptions());
+        rested.Refusal.Should().Be(RestRefusal.None);
+        rested.Gains.Uses.Should().ContainSingle().Which.Name.Should().Be("Magic Initiate (Druid): level 1 spell");
+        FeatureUseRules.Read(sheet, rested.Next, uses).Counters.Select(c => c.Left).Should().Equal(1, 1);
     }
 
     [Fact]

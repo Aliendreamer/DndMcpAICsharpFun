@@ -70,7 +70,14 @@ public static class FeatureUseRules
 
     /// <summary>An entry that holds for the sheet, with the level it counts: the class's, or the hero's for a species or
     /// a feat.</summary>
-    internal sealed record AppliedUse(FeatureUse Use, int Level);
+    internal sealed record AppliedUse(FeatureUse Use, int Level)
+    {
+        /// <summary>Which taking of a feat that can be taken more than once.</summary>
+        public int Taking { get; init; } = 1;
+
+        /// <summary>The feature as the page names it; a repeated feat says which taking it is.</summary>
+        public string Name { get; init; } = Use.Use.Feature;
+    }
 
     /// <summary>In the order of the page: classes and subclasses as the sheet lists them, then species and feats.</summary>
     internal static IReadOnlyList<AppliedUse> Applicable(CharacterSheet sheet, IReadOnlyList<FeatureUse> uses)
@@ -80,6 +87,13 @@ public static class FeatureUseRules
         var found = new List<(int Order, AppliedUse Use)>();
         foreach (var use in uses)
         {
+            if (use.EntityType == EntityType.Feat)
+            {
+                if (sheet.Level >= use.Use.Level)
+                    found.AddRange(Takings(use, feats, sheet.Level).Select(taking => (sheet.Classes.Count + 1, taking)));
+                continue;
+            }
+
             var (order, level) = use.EntityType switch
             {
                 EntityType.Class => InClasses(sheet, c => Same(c.Class, use.EntityName)),
@@ -91,7 +105,6 @@ public static class FeatureUseRules
                 EntityType.Subrace => Same(subrace, use.EntityName) || Same(text, use.EntityName)
                     ? (sheet.Classes.Count, sheet.Level)
                     : (0, 0),
-                EntityType.Feat => feats.Contains(use.EntityName) ? (sheet.Classes.Count + 1, sheet.Level) : (0, 0),
                 _ => (0, 0),
             };
             if (level > 0 && level >= use.Use.Level) found.Add((order, new AppliedUse(use, level)));
@@ -136,16 +149,44 @@ public static class FeatureUseRules
                && !named.Contains(wanted, StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>The names the hero's feats may have: the origin feat and the features that are no species trait or
-    /// background feature, each without the choice in brackets ("Magic Initiate (Cleric)").</summary>
-    private static HashSet<string> FeatsOf(CharacterSheet sheet) =>
-        sheet.Features
+    /// <summary>What may be the hero's feats: the origin feat and the features that are no species trait or background
+    /// feature, each with the choice in brackets apart ("Magic Initiate", "Cleric"). The origin feat usually stands among
+    /// the features too and then counts once.</summary>
+    private static List<(string Name, string? Choice)> FeatsOf(CharacterSheet sheet)
+    {
+        var names = sheet.Features
             .Where(f => !f.Description.StartsWith(HeroCreationService.SpeciesTraitMark, StringComparison.Ordinal)
                         && !f.Description.StartsWith(HeroCreationService.BackgroundFeatureMark, StringComparison.Ordinal))
-            .Select(f => f.Name)
-            .Append(sheet.Origin?.OriginFeat ?? "")
-            .Select(name => SpeciesText.Split(name.Trim()).Species)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            .Select(f => f.Name.Trim())
+            .ToList();
+        if (sheet.Origin?.OriginFeat?.Trim() is { Length: > 0 } origin && !names.Any(n => Same(n, origin)))
+            names.Insert(0, origin);
+        return [.. names.Select(SpeciesText.Split)];
+    }
+
+    /// <summary>One entry for a feat, or one for each time it was taken when the book lets it repeat. The first keeps the
+    /// plain key, so a later taking never moves what is spent.</summary>
+    private static IEnumerable<AppliedUse> Takings(
+        FeatureUse use, IReadOnlyList<(string Name, string? Choice)> feats, int level)
+    {
+        var takings = feats.Where(f => Same(f.Name, use.EntityName)).ToList();
+        if (takings.Count == 0) yield break;
+        if (!use.Use.Repeats)
+        {
+            yield return new AppliedUse(use, level);
+            yield break;
+        }
+
+        for (var i = 0; i < takings.Count; i++)
+        {
+            var which = takings[i].Choice is { } choice ? $" ({choice})" : takings.Count > 1 ? $" {i + 1}" : "";
+            yield return new AppliedUse(use, level)
+            {
+                Taking = i + 1,
+                Name = use.Use.Feature.Replace(use.EntityName, use.EntityName + which, StringComparison.Ordinal),
+            };
+        }
+    }
 
     // ---- counters of the books ----
 
@@ -159,9 +200,12 @@ public static class FeatureUseRules
         var applied = Applicable(sheet, uses);
         var changes = applied.Where(a => a.Use.Use.Kind == FeatureUseKind.Change).Select(a => a.Use.Use).ToList();
         var rules = new List<CounterRule>();
-        foreach (var (use, level) in applied.Where(a => a.Use.Use.Kind == FeatureUseKind.Counter))
+        foreach (var one in applied.Where(a => a.Use.Use.Kind == FeatureUseKind.Counter))
         {
+            var (use, level) = one;
             var entry = use.Use;
+            var key = entry.Pool ?? entry.Key;
+            if (one.Taking > 1) key = $"{key}#{one.Taking}";
             if (entry.Count is not { } count || !TryMax(sheet, count, level, out var max)) continue;
 
             var shortRest = entry.ShortRest ?? new UsesBack();
@@ -176,7 +220,7 @@ public static class FeatureUseRules
             }
 
             var rule = new CounterRule(
-                entry.Pool ?? entry.Key, entry.Feature, use.EntityName, max, shortRest, longRest, waitDice, waitDays);
+                key, one.Name, use.EntityName, max, shortRest, longRest, waitDice, waitDays);
             var at = rules.FindIndex(r => r.Key == rule.Key);
             if (at < 0) rules.Add(rule);
             else rules[at] = Join(rules[at], rule);
@@ -185,7 +229,7 @@ public static class FeatureUseRules
         return rules;
     }
 
-    /// <summary>Two entries of one counter (a pool, or the same feat twice): the higher maximum counts.</summary>
+    /// <summary>Two entries of one pool are one counter: the higher maximum counts.</summary>
     private static CounterRule Join(CounterRule first, CounterRule second)
     {
         var higher = (second.Max ?? int.MaxValue) > (first.Max ?? int.MaxValue) ? second : first;
