@@ -207,14 +207,15 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
         Retry(cut, () => cut.Find(".enc-lib-edit button").Click());
         cut.WaitForAssertion(() => cut.Find("p.error").TextContent.Should().Be(EncounterLibraryRepository.NameTaken), Wait);
 
+        // The buttons are locked until the list has been read again, and a press on a locked button is ignored.
         Retry(cut, () => cut.Find(".enc-lib-edit input").Input("Three"));
-        Retry(cut, () => cut.Find(".enc-lib-edit button").Click());
+        Retry(cut, () => cut.Find(".enc-lib-edit button:not([disabled])").Click());
         cut.WaitForAssertion(() => renamed.Should().NotBeNull(), Wait);
         cut.WaitForAssertion(() => cut.FindAll("li.enc-lib-row b.enc-lib-name").Select(n => n.TextContent).Should().Equal("Three", "Two"), Wait);
 
-        Retry(cut, () => cut.Find("button[aria-label='Delete Two']").Click());
+        Retry(cut, () => cut.Find("button[aria-label='Delete Two']:not([disabled])").Click());
         cut.FindAll("li.enc-lib-row").Should().HaveCount(2, "nothing is deleted before the confirm");
-        Retry(cut, () => cut.Find(".enc-lib-confirm button").Click());
+        Retry(cut, () => cut.Find(".enc-lib-confirm button:not([disabled])").Click());
         cut.WaitForAssertion(() => cut.FindAll("li.enc-lib-row").Should().ContainSingle(), Wait);
         deleted.Should().NotBeNull();
     }

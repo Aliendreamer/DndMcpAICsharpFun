@@ -40,11 +40,13 @@ public sealed class AiTelemetryTests
     private static async Task<List<Activity>> RunTurnAsync(bool sensitive)
     {
         var started = new List<Activity>();
+        // The listener hears every test that runs at the same moment; only this turn's own trace counts.
+        using var turn = new Activity("turn").SetIdFormat(ActivityIdFormat.W3C).Start();
         using var listener = new ActivityListener
         {
             ShouldListenTo = s => s.Name == AiTelemetry.SourceName,
             Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
-            ActivityStopped = a => { lock (started) started.Add(a); },
+            ActivityStopped = a => { if (a.TraceId == turn.TraceId) lock (started) started.Add(a); },
         };
         ActivitySource.AddActivityListener(listener);
 

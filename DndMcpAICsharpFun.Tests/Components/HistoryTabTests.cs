@@ -143,7 +143,7 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
         var cut = Render(c, OwnerId, canWrite: true);
 
         OpenAddForm(cut);
-        Options(cut).Should().Equal(SessionText.None, "Session 2", "1 · Before");
+        cut.WaitForAssertion(() => Options(cut).Should().Equal(SessionText.None, "Session 2", "1 · Before"), TimeSpan.FromSeconds(10));
         Picked(cut).Should().Be($"{open}");
         cut.Do(() => cut.Find(".add-history-form input[placeholder=Title]").Input("Linked"));
         Click(cut, ".add-history-form button", "Save");
