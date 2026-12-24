@@ -1,4 +1,6 @@
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Domain.Entities;
+using DndMcpAICsharpFun.Features.Campaigns.Rests;
 using DndMcpAICsharpFun.Features.LevelUp;
 using DndMcpAICsharpFun.Features.Resolution;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
@@ -28,6 +30,28 @@ internal static partial class HeroStateAccess
             .Select(s => s.Sheet).FirstOrDefaultAsync(ct);
         return new HeroInfo(
             hero.Id, hero.CampaignId, edition ?? DndVersion.Edition2014, hero.Name, sheet ?? new CharacterSheet());
+    }
+
+    /// <summary>The extra die of a short rest: the largest among the campaign's heroes and the hero itself. Whoever
+    /// reads one hero of a campaign reads them all.</summary>
+    public static async Task<ExtraDieChoice?> ExtraDieAsync(
+        AppDbContext db, HeroInfo hero, IReadOnlyList<FeatureUse> uses, CancellationToken ct)
+    {
+        if (uses.All(u => u.Use.Kind != FeatureUseKind.ShortRestDie)) return null;
+
+        List<CharacterSheet> sheets = [hero.Sheet];
+        if (hero.CampaignId is { } campaignId)
+        {
+            var newest = await db.HeroSnapshots
+                .FromSql($"""
+                    SELECT DISTINCT ON (s."HeroId") s.* FROM "HeroSnapshots" s JOIN "Heroes" h ON h."Id" = s."HeroId"
+                     WHERE h."CampaignId" = {campaignId} ORDER BY s."HeroId", s."CreatedAt" DESC, s."Id" DESC
+                    """)
+                .AsNoTracking().ToListAsync(ct);
+            sheets.AddRange(newest.Select(s => s.Sheet));
+        }
+
+        return RestRules.ExtraDie(sheets, uses);
     }
 
     /// <summary>The hero's state as stored, without a lock.</summary>

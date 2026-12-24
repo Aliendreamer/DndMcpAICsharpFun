@@ -1,5 +1,7 @@
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Campaigns.State;
+using DndMcpAICsharpFun.Features.Resolution;
 
 namespace DndMcpAICsharpFun.Features.Campaigns.Rests;
 
@@ -8,18 +10,39 @@ public enum RestKind { Short, Long }
 public enum RestRefusal
 {
     None, NoHitPoints, Dead, InFight, NotOpen, AlreadyOpen, NoDiceLeft, FullHp, WrongDice, Changed, NotAllowed,
+    WrongSlots,
 }
 
+/// <summary>Uses a rest gives back to one counter.</summary>
+public sealed record CounterBack(string Key, string Name, int Back);
+
 /// <summary>What a rest gives. <see cref="Slots"/> holds, per level, the slots given back (as
-/// <see cref="SlotsLeft.Left"/>) of the total; <see cref="HitDice"/> the dice given back per size.</summary>
+/// <see cref="SlotsLeft.Left"/>) of the total; <see cref="HitDice"/> the dice given back per size;
+/// <see cref="ExtraHp"/> the hit points of the extra die, not part of <see cref="Hp"/>.</summary>
 public sealed record RestGains(
     int Hp, int TempHpLost, IReadOnlyList<SlotsLeft> Slots, int PactSlots, IReadOnlyDictionary<int, int> HitDice,
-    int Exhaustion)
+    int Exhaustion, IReadOnlyList<CounterBack> Uses, int ExtraHp)
 {
     public bool Nothing =>
         Hp == 0 && TempHpLost == 0 && Slots.Count == 0 && PactSlots == 0 && HitDice.Values.All(n => n == 0)
-        && Exhaustion == 0;
+        && Exhaustion == 0 && Uses.Count == 0 && ExtraHp == 0;
 }
+
+/// <summary>What the player decides at the end of a short rest. <see cref="Slots"/> is, per key of a recovery counter,
+/// slot level to number; <see cref="Points"/> the keys of the counters that give points to another.</summary>
+public sealed record ShortRestOptions(
+    IReadOnlyDictionary<string, IReadOnlyDictionary<int, int>>? Slots = null, IReadOnlyList<string>? Points = null,
+    bool ExtraDie = false);
+
+/// <summary>Slots that can be chosen: together at most <see cref="Levels"/> levels, none above <see cref="UpTo"/>.
+/// </summary>
+public sealed record SlotChoice(string Key, string Name, int Levels, int UpTo);
+
+/// <summary><see cref="Back"/> uses of the counter <see cref="Of"/> that can be taken.</summary>
+public sealed record PointChoice(string Key, string Name, string Of, int Back);
+
+/// <summary>A die another feature of the party adds to a short rest.</summary>
+public sealed record ExtraDieChoice(string Name, int Size);
 
 /// <summary>What the player decides about a long rest. <see cref="HitDice"/> (size to number) replaces the largest
 /// first; <see cref="AteAndDrank"/> counts in 2014 only.</summary>
@@ -31,7 +54,73 @@ public sealed record RestOutcome(HeroState Next, RestGains Gains, RestRefusal Re
 /// <summary>The rules of short and long rests, pure. The page's preview and the rest itself are the same call.</summary>
 public static class RestRules
 {
-    private static readonly RestGains NoGains = new(0, 0, [], 0, new Dictionary<int, int>(), 0);
+    private static readonly RestGains NoGains = new(0, 0, [], 0, new Dictionary<int, int>(), 0, [], 0);
+
+    /// <summary>The recoveries of slots that still have their use, for a hero with a used slot they reach.</summary>
+    public static IReadOnlyList<SlotChoice> SlotChoices(CharacterSheet sheet, HeroState state, HeroBooks books)
+    {
+        var now = HeroStateRules.Read(sheet, state, books);
+        var choices = new List<SlotChoice>();
+        foreach (var (use, level) in FeatureUseRules.Applicable(sheet, books.Uses))
+        {
+            if (Recovery(use) is not { RecoversSlotsUpTo: { } upTo } entry || Ready(now, entry) is not { } counter)
+                continue;
+
+            // Half the class level, rounded up.
+            var levels = (level + 1) / 2;
+            if (now.Slots.Any(s => s.SlotLevel <= Math.Min(upTo, levels) && s.Left < s.Total))
+                choices.Add(new SlotChoice(counter.Key, counter.Name, levels, upTo));
+        }
+
+        return choices;
+    }
+
+    /// <summary>The counters that still have their use and whose target has something to get back, counted after what the
+    /// short rest itself gives it.</summary>
+    public static IReadOnlyList<PointChoice> PointChoices(CharacterSheet sheet, HeroState state, HeroBooks books)
+    {
+        var now = HeroStateRules.Read(sheet, state, books);
+        var choices = new List<PointChoice>();
+        foreach (var (use, level) in FeatureUseRules.Applicable(sheet, books.Uses))
+        {
+            if (Recovery(use) is not { RecoversHalfLevelOf: { } of } entry || Ready(now, entry) is not { } counter)
+                continue;
+
+            if (now.Features.Counters.FirstOrDefault(c => c.Key == of) is not { } target) continue;
+
+            var back = Math.Min(level / 2, Used(target) - ShortBack(target));
+            if (back > 0) choices.Add(new PointChoice(counter.Key, counter.Name, target.Name, back));
+        }
+
+        return choices;
+    }
+
+    /// <summary>The largest die a feature of one of <paramref name="sheets"/> adds to a short rest; null without one.
+    /// </summary>
+    public static ExtraDieChoice? ExtraDie(IEnumerable<CharacterSheet> sheets, IReadOnlyList<FeatureUse> uses)
+    {
+        ExtraDieChoice? largest = null;
+        foreach (var sheet in sheets)
+        {
+            foreach (var (use, level) in FeatureUseRules.Applicable(sheet, uses))
+            {
+                if (use.Use is not { Kind: FeatureUseKind.ShortRestDie, Die: { } die }) continue;
+
+                var reached = die.Keys.Where(l => l <= level).ToList();
+                if (reached.Count > 0 && die[reached.Max()] > (largest?.Size ?? 0))
+                    largest = new ExtraDieChoice(use.Use.Feature, die[reached.Max()]);
+            }
+        }
+
+        return largest;
+    }
+
+    private static CanonicalFeatureUse? Recovery(FeatureUse use) =>
+        use.Use.Kind == FeatureUseKind.Counter ? use.Use : null;
+
+    /// <summary>The counter of a recovery while it has a use left.</summary>
+    private static HeroCounter? Ready(HeroNow now, CanonicalFeatureUse entry) =>
+        now.Features.Counters.FirstOrDefault(c => c.Key == (entry.Pool ?? entry.Key) && c.Left > 0);
 
     /// <summary>A 2014 short rest is the only one a hero at 0 hit points may start.</summary>
     public static RestRefusal CanStart(RestKind kind, HeroNow now, DndVersion edition)
@@ -79,6 +168,8 @@ public static class RestRules
         foreach (var (size, number) in given) next.SpentHitDice[size] = spent[size] - number;
         next.Exhaustion = now.Exhaustion - exhaustion;
         next.ShortRest = null;
+        var uses = new List<CounterBack>();
+        LongRestCounters(next, now.Features.Counters, uses);
 
         var gains = new RestGains(
             now.MaxHp - now.CurrentHp,
@@ -86,7 +177,9 @@ public static class RestRules
             now.Slots.Where(s => s.Left < s.Total).Select(s => s with { Left = s.Total - s.Left }).ToList(),
             PactUsed(now),
             given,
-            exhaustion);
+            exhaustion,
+            uses,
+            0);
         return new RestOutcome(next, gains, RestRefusal.None);
     }
 
@@ -120,9 +213,12 @@ public static class RestRules
         return (next, roll, RestRefusal.None);
     }
 
-    /// <summary>Closes an open short rest. The hit points came with the rolls; Pact Magic slots come now.</summary>
+    /// <summary>Closes an open short rest. The hit points came with the rolls; Pact Magic slots, counters and what the
+    /// player chose come now. A choice that does not hold refuses the whole rest. <paramref name="extraFace"/> is what the
+    /// server rolled on the extra die.</summary>
     public static RestOutcome FinishShort(
-        CharacterSheet sheet, HeroState state, HeroBooks books)
+        CharacterSheet sheet, HeroState state, HeroBooks books, DndVersion edition, ShortRestOptions options,
+        int extraDieSize, int extraFace)
     {
         if (state.ShortRest is not { } rest) return Refused(state, RestRefusal.NotOpen);
         var now = HeroStateRules.Read(sheet, state, books);
@@ -131,8 +227,148 @@ public static class RestRules
         var next = HeroStateRules.Copy(state);
         next.UsedPactSlots = 0;
         next.ShortRest = null;
-        var gains = NoGains with { Hp = rest.Rolls.Sum(r => r.Gained), PactSlots = PactUsed(now) };
+
+        // What the choices cost is spent first, so a counter comes back in this rest only by its own rule.
+        var slots = new SortedDictionary<int, int>();
+        if (!TakeSlots(sheet, state, books, options, now, next, slots)) return Refused(state, RestRefusal.WrongSlots);
+
+        var points = (options.Points ?? []).Distinct().ToList();
+        var offered = points.Count == 0 ? [] : PointChoices(sheet, state, books);
+        if (points.Any(key => offered.All(c => c.Key != key))) return Refused(state, RestRefusal.WrongSlots);
+        foreach (var key in points) Spend(next, now.Features.Counters.First(c => c.Key == key));
+
+        var uses = new List<CounterBack>();
+        foreach (var counter in FeatureUseRules.Read(sheet, next, books.Uses).Counters)
+            Give(next, counter, ShortBack(counter), uses);
+        if (!TakePoints(sheet, books, points, next, uses)) return Refused(state, RestRefusal.WrongSlots);
+
+        var exhaustion = now.Exhaustion > 0 && FeatureUseRules.Applicable(sheet, books.Uses)
+            .Any(a => a.Use.Use.Kind == FeatureUseKind.ShortRestExhaustion)
+            ? 1
+            : 0;
+        next.Exhaustion -= exhaustion;
+
+        var extra = 0;
+        if (options.ExtraDie && extraDieSize > 0 && rest.Rolls.Count > 0)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(extraFace, 1);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(extraFace, extraDieSize);
+            extra = Math.Min(extraFace, now.MaxHp - now.CurrentHp);
+            if (extra > 0) next.CurrentHp = now.CurrentHp + extra;
+        }
+
+        var gains = NoGains with
+        {
+            Hp = rest.Rolls.Sum(r => r.Gained),
+            Slots = slots.Select(s => new SlotsLeft(s.Key, s.Value, now.Slots.First(n => n.SlotLevel == s.Key).Total))
+                .ToList(),
+            PactSlots = PactUsed(now),
+            Exhaustion = exhaustion,
+            Uses = uses,
+            ExtraHp = extra,
+        };
         return new RestOutcome(next, gains, RestRefusal.None);
+    }
+
+    /// <summary>Gives the chosen slots back and spends each recovery used; false when a choice does not hold.</summary>
+    private static bool TakeSlots(
+        CharacterSheet sheet, HeroState state, HeroBooks books, ShortRestOptions options, HeroNow now, HeroState next,
+        SortedDictionary<int, int> given)
+    {
+        if (options.Slots is not { Count: > 0 } chosen) return true;
+
+        var offered = SlotChoices(sheet, state, books);
+        foreach (var (key, levels) in chosen)
+        {
+            if (levels.Values.All(n => n == 0)) continue;
+            if (offered.FirstOrDefault(c => c.Key == key) is not { } choice) return false;
+
+            var total = 0L;
+            foreach (var (level, number) in levels.Where(l => l.Value != 0))
+            {
+                if (number < 0 || level < 1 || level > choice.UpTo) return false;
+                if (now.Slots.FirstOrDefault(s => s.SlotLevel == level) is not { } slot) return false;
+
+                // What an earlier recovery took is no longer used.
+                var used = slot.Total - slot.Left - given.GetValueOrDefault(level);
+                if (number > used) return false;
+
+                total += (long)level * number;
+                given[level] = given.GetValueOrDefault(level) + number;
+                next.UsedSlots[level - 1] = used - number;
+            }
+
+            if (total > choice.Levels) return false;
+            Spend(next, now.Features.Counters.First(c => c.Key == key));
+        }
+
+        return true;
+    }
+
+    /// <summary>Half the class level, rounded down, to each target; false when nothing is left to give.</summary>
+    private static bool TakePoints(
+        CharacterSheet sheet, HeroBooks books, IReadOnlyList<string> points, HeroState next, List<CounterBack> uses)
+    {
+        foreach (var (use, level) in FeatureUseRules.Applicable(sheet, books.Uses))
+        {
+            if (Recovery(use) is not { RecoversHalfLevelOf: { } of } entry) continue;
+            if (!points.Contains(entry.Pool ?? entry.Key)) continue;
+
+            var target = FeatureUseRules.Read(sheet, next, books.Uses).Counters.First(c => c.Key == of);
+            var back = Math.Min(level / 2, Used(target));
+            if (back <= 0) return false;
+            Give(next, target, back, uses);
+        }
+
+        return true;
+    }
+
+    /// <summary>A wait counts one long rest down and ends full; one in days is ended only by hand.</summary>
+    private static void LongRestCounters(HeroState next, IReadOnlyList<HeroCounter> counters, List<CounterBack> uses)
+    {
+        foreach (var counter in counters)
+        {
+            if (counter.Max is not { } max || counter.WaitDays is not null) continue;
+
+            if (counter.WaitRests == 0)
+                Give(next, counter, Back(counter, counter.LongRest), uses);
+            else if (counter.WaitRests == 1)
+                Give(next, counter, max, uses);
+            else
+                next.UsedFeatures[counter.Key] = new FeatureSpent(max, counter.WaitRests - 1);
+        }
+    }
+
+    private static int Used(HeroCounter counter) => counter.Max is { } max ? max - counter.Left : 0;
+
+    private static int Back(HeroCounter counter, UsesBack rule) =>
+        rule.All ? Used(counter) : Math.Min(rule.Number, Used(counter));
+
+    private static int ShortBack(HeroCounter counter) =>
+        counter.WaitRests > 0 || counter.WaitDays is not null ? 0 : Back(counter, counter.ShortRest);
+
+    /// <summary>One use of a counter of the books that has one left.</summary>
+    private static void Spend(HeroState next, HeroCounter counter) =>
+        next.UsedFeatures[counter.Key] = new FeatureSpent(Used(counter) + 1);
+
+    private static void Give(HeroState next, HeroCounter counter, int back, List<CounterBack> uses)
+    {
+        if (back <= 0) return;
+
+        var used = Used(counter) - back;
+        if (counter.Own)
+        {
+            var at = next.OwnCounters.FindIndex(c => c.Id == counter.Key);
+            next.OwnCounters[at] = next.OwnCounters[at] with { Used = used };
+        }
+        else if (used <= 0)
+            next.UsedFeatures.Remove(counter.Key);
+        else
+            next.UsedFeatures[counter.Key] = new FeatureSpent(used);
+
+        var same = uses.FindIndex(u => u.Key == counter.Key);
+        if (same < 0) uses.Add(new CounterBack(counter.Key, counter.Name, back));
+        else uses[same] = uses[same] with { Back = uses[same].Back + back };
     }
 
     private static RestOutcome Refused(HeroState state, RestRefusal refusal) =>

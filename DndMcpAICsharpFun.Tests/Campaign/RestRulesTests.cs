@@ -49,6 +49,9 @@ public sealed class RestRulesTests
         CharacterSheet sheet, HeroState state, DndVersion edition, int size, int face) =>
         RestRules.RollHitDie(sheet, state, Dice, edition, size, face);
 
+    private static RestOutcome Finish(CharacterSheet sheet, HeroState state) =>
+        RestRules.FinishShort(sheet, state, Dice, Old, new ShortRestOptions(), 0, 0);
+
     private static RestRefusal CanStart(RestKind kind, HeroState state, DndVersion edition) =>
         RestRules.CanStart(kind, HeroStateRules.Read(Sheet(), state, Dice), edition);
 
@@ -180,10 +183,10 @@ public sealed class RestRulesTests
         state.UsedPactSlots = 2;
         state.UsedSlots[0] = 3;
 
-        var outcome = RestRules.FinishShort(sheet, state, Dice);
+        var outcome = Finish(sheet, state);
 
         outcome.Refusal.Should().Be(RestRefusal.None);
-        outcome.Gains.Should().BeEquivalentTo(new RestGains(9, 0, [], 2, new Dictionary<int, int>(), 0));
+        outcome.Gains.Should().BeEquivalentTo(new RestGains(9, 0, [], 2, new Dictionary<int, int>(), 0, [], 0));
         outcome.Next.UsedPactSlots.Should().Be(0);
         outcome.Next.ShortRest.Should().BeNull();
         (outcome.Next.CurrentHp, outcome.Next.TempHp, outcome.Next.Exhaustion).Should().Be((30, 4, 2));
@@ -194,8 +197,8 @@ public sealed class RestRulesTests
     [Fact]
     public void Finishing_needs_an_open_rest_and_a_living_hero()
     {
-        RestRules.FinishShort(Sheet(), State(), Dice).Refusal.Should().Be(RestRefusal.NotOpen);
-        RestRules.FinishShort(Sheet(), Open(State(exhaustion: 6)), Dice).Refusal.Should().Be(RestRefusal.Dead);
+        Finish(Sheet(), State()).Refusal.Should().Be(RestRefusal.NotOpen);
+        Finish(Sheet(), Open(State(exhaustion: 6))).Refusal.Should().Be(RestRefusal.Dead);
     }
 
     [Theory]
@@ -212,7 +215,7 @@ public sealed class RestRulesTests
 
         outcome.Refusal.Should().Be(RestRefusal.None);
         outcome.Gains.Should().BeEquivalentTo(
-            new RestGains(24, 6, [new SlotsLeft(1, 3, 4)], 1, new Dictionary<int, int>(), 1));
+            new RestGains(24, 6, [new SlotsLeft(1, 3, 4)], 1, new Dictionary<int, int>(), 1, [], 0));
         (outcome.Next.CurrentHp, outcome.Next.TempHp, outcome.Next.Exhaustion).Should().Be((44, 0, 2));
         outcome.Next.UsedSlots.Should().OnlyContain(u => u == 0);
         outcome.Next.UsedPactSlots.Should().Be(0);
@@ -355,7 +358,7 @@ public sealed class RestRulesTests
         outcome.Gains.HitDice.Should().Equal(new Dictionary<int, int> { [10] = 1 });
         outcome.Next.SpentHitDice[10].Should().Be(1);
         outcome.Next.CurrentHp.Should().Be(20);
-        RestRules.FinishShort(sheet, state, Dice).Gains.PactSlots.Should().Be(0);
+        Finish(sheet, state).Gains.PactSlots.Should().Be(0);
     }
 
     [Fact]
@@ -374,7 +377,7 @@ public sealed class RestRulesTests
 
         Long(sheet, state, Old).Refusal.Should().Be(RestRefusal.None);
         Roll(sheet, state, Old, 10, 5).Refusal.Should().Be(RestRefusal.None);
-        RestRules.FinishShort(sheet, state, Dice).Refusal.Should().Be(RestRefusal.None);
+        Finish(sheet, state).Refusal.Should().Be(RestRefusal.None);
 
         state.Should().BeEquivalentTo(Before());
     }

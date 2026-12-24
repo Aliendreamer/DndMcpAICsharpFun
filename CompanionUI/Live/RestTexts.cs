@@ -40,6 +40,7 @@ public static class RestTexts
         // The page only sends a choice that adds up, so the dice are no longer what it showed.
         RestRefusal.WrongDice => "The Hit Dice changed meanwhile. Look again.",
         RestRefusal.Changed => "This hero changed meanwhile. Look again.",
+        RestRefusal.WrongSlots => "That choice no longer fits. Look again.",
         RestRefusal.NotAllowed => "You can't rest this hero.",
         _ => FailedText,
     };

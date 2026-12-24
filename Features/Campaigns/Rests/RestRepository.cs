@@ -58,7 +58,10 @@ public sealed class RestRepository(
         }
 
         var books = await HeroStateAccess.BooksAsync(classes, uses, logger, hero, ct);
-        return RestReads.Of(hero, state, books, inFight, options);
+        ExtraDieChoice? extraDie;
+        await using (var db = await dbf.CreateDbContextAsync(ct))
+            extraDie = await HeroStateAccess.ExtraDieAsync(db, hero, books.Uses, ct);
+        return RestReads.Of(hero, state, books, inFight, options, extraDie);
     }
 
     // ---- one hero ----
@@ -83,12 +86,28 @@ public sealed class RestRepository(
             return new Step(next, refusal, roll);
         }, ct);
 
-    public Task<RestResult> FinishShortAsync(long heroId, CancellationToken ct) => ChangeAsync(heroId, RestKind.Short,
-        (hero, row, books) =>
+    public async Task<RestResult> FinishShortAsync(long heroId, ShortRestOptions options, CancellationToken ct)
+    {
+        // The party's sheets are read before the row is locked, as the books are.
+        var die = 0;
+        if (options.ExtraDie)
         {
-            var outcome = RestRules.FinishShort(hero.Sheet, row, books);
-            return new Step(outcome.Next, outcome.Refusal, Gains: outcome.Refusal == RestRefusal.None ? outcome.Gains : null);
+            await using var db = await dbf.CreateDbContextAsync(ct);
+            if (await HeroStateAccess.HeroAsync(db, heroId, ct) is { } found)
+            {
+                var list = await uses.ListAsync(found.Edition, ct);
+                die = (await HeroStateAccess.ExtraDieAsync(db, found, list, ct))?.Size ?? 0;
+            }
+        }
+
+        return await ChangeAsync(heroId, RestKind.Short, (hero, row, books) =>
+        {
+            var face = die > 0 ? random.Next(1, die + 1) : 0;
+            var outcome = RestRules.FinishShort(hero.Sheet, row, books, hero.Edition, options, die, face);
+            return new Step(
+                outcome.Next, outcome.Refusal, Gains: outcome.Refusal == RestRefusal.None ? outcome.Gains : null);
         }, ct);
+    }
 
     /// <summary>Closes the open rest: what was rolled stays, nothing else is given.</summary>
     public Task<RestResult> CancelShortAsync(long heroId, CancellationToken ct) => ChangeAsync(heroId, null,
@@ -149,11 +168,15 @@ public sealed class RestRepository(
         }
 
         var party = new List<PartyRestRead>();
+        var sheetsOfParty = heroes.Select(h => h.Hero.Sheet).ToList();
+        ExtraDieChoice? extraDie = null;
         foreach (var (hero, state, inFight) in heroes)
         {
             var books = await HeroStateAccess.BooksAsync(classes, uses, logger, hero, ct);
+            // One campaign, one edition: the same die for everyone.
+            if (party.Count == 0) extraDie = RestRules.ExtraDie(sheetsOfParty, books.Uses);
             party.Add(new PartyRestRead(
-                hero.Id, hero.Name, RestReads.Of(hero, state, books, inFight, new LongRestOptions())));
+                hero.Id, hero.Name, RestReads.Of(hero, state, books, inFight, new LongRestOptions(), extraDie)));
         }
 
         return party;
@@ -248,9 +271,18 @@ public sealed class RestRepository(
             return new PartyStep(result, [.. joining.Select(j => j.Hero.Id)], true);
         }, ct);
 
-    /// <summary>Finishes every open short rest of the campaign's heroes.</summary>
-    public Task<PartyRestResult> FinishPartyShortAsync(long campaignId, CancellationToken ct) =>
-        PartyAsync(campaignId, [], async db =>
+    /// <summary>Finishes every open short rest of the campaign's heroes; what a player may choose stays unused.</summary>
+    public async Task<PartyRestResult> FinishPartyShortAsync(long campaignId, CancellationToken ct)
+    {
+        List<long> open;
+        await using (var db = await dbf.CreateDbContextAsync(ct))
+        {
+            open = await db.Heroes.AsNoTracking().Where(h => h.CampaignId == campaignId).Select(h => h.Id)
+                .ToListAsync(ct);
+        }
+
+        var books = await PartyBooksAsync(open, ct);
+        return await PartyAsync(campaignId, [], async db =>
         {
             // A rest finished or cancelled while this waits for its row is no longer open, and left out.
             var rows = await db.HeroStates
@@ -273,8 +305,15 @@ public sealed class RestRepository(
                     continue;
                 }
 
-                // No Hit Dice come back on a short rest, so the books are not asked.
-                var outcome = RestRules.FinishShort(hero.Sheet, row, NoBooks);
+                // A hero made after the books were read would lose its counters; it is left for another press.
+                if (!books.TryGetValue(hero.Id, out var found))
+                {
+                    notRested.Add((hero.Id, hero.Name, RestRefusal.Changed));
+                    continue;
+                }
+
+                var outcome = RestRules.FinishShort(
+                    hero.Sheet, row, found, hero.Edition, new ShortRestOptions(), 0, 0);
                 if (outcome.Refusal != RestRefusal.None)
                 {
                     notRested.Add((hero.Id, hero.Name, outcome.Refusal));
@@ -290,6 +329,7 @@ public sealed class RestRepository(
             if (log.Count > 0) wrote = await JournalAsync(db, campaignId, RestKind.Short, log, ct);
             return new PartyStep(new PartyRestResult(rested, notRested), rested, wrote);
         }, ct);
+    }
 
     // ---- shared ----
 

@@ -19,14 +19,14 @@ internal static class RestData
     public static RestGains Gains(
         int hp = 0, int tempLost = 0, IReadOnlyList<SlotsLeft>? slots = null, int pact = 0,
         Dictionary<int, int>? dice = null, int exhaustion = 0) =>
-        new(hp, tempLost, slots ?? [], pact, dice ?? [], exhaustion);
+        new(hp, tempLost, slots ?? [], pact, dice ?? [], exhaustion, [], 0);
 
     public static HeroRestRead Rest(
         RestGains? longPreview = null, RestGains? shortPreview = null, OpenShortRest? open = null, int diceBack = 0,
         DndVersion edition = DndVersion.Edition2014, RestRefusal longRefusal = RestRefusal.None,
         RestRefusal shortRefusal = RestRefusal.None, DateTime? stamp = null, DateTime? lastLong = null) =>
         new(open, lastLong, stamp ?? Stamp, diceBack, edition, longPreview ?? Gains(), shortPreview ?? Gains(),
-            longRefusal, shortRefusal);
+            longRefusal, shortRefusal, [], [], null);
 
     public static HeroNow Hero(
         int hp = 21, int exhaustion = 0, IReadOnlyList<HitDiceLeft>? dice = null,

@@ -46,8 +46,11 @@ public sealed class HeroStateRepository(
         }
 
         var books = await HeroStateAccess.BooksAsync(classes, uses, logger, hero, ct);
+        ExtraDieChoice? extraDie;
+        await using (var db = await dbf.CreateDbContextAsync(ct))
+            extraDie = await HeroStateAccess.ExtraDieAsync(db, hero, books.Uses, ct);
         return new HeroNowRead(HeroStateRules.Read(hero.Sheet, state, books), inFight, hero.CampaignId,
-            Rest: RestReads.Of(hero, state, books, inFight, new LongRestOptions()));
+            Rest: RestReads.Of(hero, state, books, inFight, new LongRestOptions(), extraDie));
     }
 
     /// <summary>Takes one step. A look-only session throws <c>LookOnlyException</c>.</summary>

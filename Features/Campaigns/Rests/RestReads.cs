@@ -6,18 +6,20 @@ namespace DndMcpAICsharpFun.Features.Campaigns.Rests;
 /// <summary>What a hero's rest buttons and dialogs show. <see cref="StateStamp"/> is handed back to a long rest.</summary>
 public sealed record HeroRestRead(
     OpenShortRest? Open, DateTime? LastLongRestAt, DateTime StateStamp, int HitDiceBack, DndVersion Edition,
-    RestGains LongPreview, RestGains ShortPreview, RestRefusal LongRefusal, RestRefusal ShortRefusal);
+    RestGains LongPreview, RestGains ShortPreview, RestRefusal LongRefusal, RestRefusal ShortRefusal,
+    IReadOnlyList<SlotChoice> SlotChoices, IReadOnlyList<PointChoice> PointChoices, ExtraDieChoice? ExtraDie);
 
 internal static class RestReads
 {
     public static HeroRestRead Of(
-        HeroInfo hero, HeroState state, HeroBooks books, bool inFight, LongRestOptions options)
+        HeroInfo hero, HeroState state, HeroBooks books, bool inFight, LongRestOptions options,
+        ExtraDieChoice? extraDie)
     {
         var longRest = RestRules.Long(hero.Sheet, state, books, hero.Edition, options);
         // What finishing would give, also before a rest is started.
         var open = HeroStateRules.Copy(state);
         open.ShortRest ??= new OpenShortRest(default, [], null);
-        var shortRest = RestRules.FinishShort(hero.Sheet, open, books);
+        var shortRest = RestRules.FinishShort(hero.Sheet, open, books, hero.Edition, new ShortRestOptions(), 0, 0);
         var shortRefusal = state.ShortRest is null
             ? RestRules.CanStart(RestKind.Short, HeroStateRules.Read(hero.Sheet, state, books), hero.Edition)
             : shortRest.Refusal;
@@ -27,6 +29,7 @@ internal static class RestReads
             RestRules.HitDiceBack(hero.Sheet, state, books, hero.Edition), hero.Edition,
             longRest.Gains, shortRest.Gains,
             inFight ? RestRefusal.InFight : longRest.Refusal,
-            inFight ? RestRefusal.InFight : shortRefusal);
+            inFight ? RestRefusal.InFight : shortRefusal,
+            RestRules.SlotChoices(hero.Sheet, state, books), RestRules.PointChoices(hero.Sheet, state, books), extraDie);
     }
 }

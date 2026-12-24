@@ -1,7 +1,9 @@
 using AwesomeAssertions;
 
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Domain.Entities.Fields;
+using DndMcpAICsharpFun.Features.Resolution;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Rests;
 using DndMcpAICsharpFun.Features.Campaigns.State;
@@ -57,7 +59,8 @@ public sealed class RestRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         return source;
     }
 
-    private RestRepository Rests() => new(new TestDb(pg), Classes(), new FixedFeatureUses(), _faces, _w.Clock, Live);
+    private RestRepository Rests(params FeatureUse[] uses) =>
+        new(new TestDb(pg), Classes(), new FixedFeatureUses(uses), _faces, _w.Clock, Live);
 
     private HeroStateRepository States() => new(new TestDb(pg), Classes(), new FixedFeatureUses(), _faces, _w.Clock, Live);
 
@@ -201,7 +204,7 @@ public sealed class RestRepositoryTests(PostgresFixture pg) : IAsyncLifetime
 
         (await Rests().StartShortAsync(hero, Ct)).Refusal.Should().Be(RestRefusal.None);
         var roll = await Rests().RollAsync(hero, 10, Ct);
-        var finished = await Rests().FinishShortAsync(hero, Ct);
+        var finished = await Rests().FinishShortAsync(hero, new ShortRestOptions(), Ct);
         var read = await Rests().ReadAsync(hero, new LongRestOptions(), Ct);
         var rested = await Rests().LongAsync(hero, new LongRestOptions(), read!.StateStamp, Ct);
 
@@ -230,7 +233,7 @@ public sealed class RestRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         RestResult[] results =
         [
             await Rests().StartShortAsync(hero, Ct), await Rests().RollAsync(hero, 10, Ct),
-            await Rests().FinishShortAsync(hero, Ct), await Rests().CancelShortAsync(hero, Ct),
+            await Rests().FinishShortAsync(hero, new ShortRestOptions(), Ct), await Rests().CancelShortAsync(hero, Ct),
             await Rests().LongAsync(hero, new LongRestOptions(), before.UpdatedAt, Ct),
         ];
         var party = await Rests().PartyLongAsync(c, new Dictionary<long, DateTime> { [hero] = before.UpdatedAt }, Ct);
@@ -314,7 +317,7 @@ public sealed class RestRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         using var _ = As(PlayerId);
 
         (await Rests().RollAsync(hero, 10, Ct)).Refusal.Should().Be(RestRefusal.NotOpen);
-        (await Rests().FinishShortAsync(hero, Ct)).Refusal.Should().Be(RestRefusal.NotOpen);
+        (await Rests().FinishShortAsync(hero, new ShortRestOptions(), Ct)).Refusal.Should().Be(RestRefusal.NotOpen);
         (await Rests().CancelShortAsync(hero, Ct)).Refusal.Should().Be(RestRefusal.NotOpen);
         await Rests().StartShortAsync(hero, Ct);
         var again = await Rests().StartShortAsync(hero, Ct);
@@ -365,7 +368,7 @@ public sealed class RestRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         await Rests().RollAsync(hero, 10, Ct);
         (await StoredAsync(hero)).UsedPactSlots.Should().Be(1);
 
-        var finished = await Rests().FinishShortAsync(hero, Ct);
+        var finished = await Rests().FinishShortAsync(hero, new ShortRestOptions(), Ct);
 
         finished.Gains!.PactSlots.Should().Be(1);
         (await StoredAsync(hero)).UsedPactSlots.Should().Be(0);
@@ -489,7 +492,7 @@ public sealed class RestRepositoryTests(PostgresFixture pg) : IAsyncLifetime
 
         await Rests().StartShortAsync(hero, Ct);
         await Rests().RollAsync(hero, 10, Ct);
-        (await Rests().FinishShortAsync(hero, Ct)).Refusal.Should().Be(RestRefusal.None);
+        (await Rests().FinishShortAsync(hero, new ShortRestOptions(), Ct)).Refusal.Should().Be(RestRefusal.None);
         var read = (await Rests().ReadAsync(hero, new LongRestOptions(), Ct))!;
         (await Rests().LongAsync(hero, new LongRestOptions(), read.StateStamp, Ct)).Refusal.Should().Be(RestRefusal.None);
 
@@ -528,7 +531,7 @@ public sealed class RestRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         RestResult[] results =
         [
             await Rests().StartShortAsync(hero, Ct), await Rests().RollAsync(hero, 10, Ct),
-            await Rests().FinishShortAsync(hero, Ct), await Rests().CancelShortAsync(hero, Ct),
+            await Rests().FinishShortAsync(hero, new ShortRestOptions(), Ct), await Rests().CancelShortAsync(hero, Ct),
             await Rests().LongAsync(hero, new LongRestOptions(), stamp, Ct),
         ];
         var shortParty = await Rests().PartyShortAsync(c, [hero], Ct);
@@ -822,7 +825,7 @@ public sealed class RestRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         using (As(PlayerId))
         {
             await Rests().RollAsync(alda, 10, Ct);
-            await Rests().FinishShortAsync(alda, Ct);
+            await Rests().FinishShortAsync(alda, new ShortRestOptions(), Ct);
         }
 
         Live.Campaigns.Should().Equal(
@@ -895,13 +898,145 @@ public sealed class RestRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         PartyRestResult? party = null;
 
         await WhileRowHeldAsync(hero,
-            async () => own = await AsAsync(PlayerId, () => Rests().FinishShortAsync(hero, Ct)),
+            async () => own = await AsAsync(PlayerId, () => Rests().FinishShortAsync(hero, new ShortRestOptions(), Ct)),
             async () => party = await AsAsync(OwnerId, () => Rests().FinishPartyShortAsync(c, Ct)));
 
         own!.Refusal.Should().Be(RestRefusal.None);
         party!.Rested.Should().BeEmpty();
         (await EntriesAsync()).Single().Payload.Heroes.Should().ContainSingle(h => h.Gains != null);
         Live.Campaigns.Should().Equal((c, CampaignPart.Party, hero), (c, CampaignPart.Log, null));
+    }
+
+    // ---- counters ----
+
+    private static readonly FeatureUse Wind = UseBuilders.Use(
+        "fighter.second-wind", "Fighter", UseBuilders.Number(3), name: "Second Wind", shortRest: new(Number: 1),
+        longRest: UseBuilders.All);
+
+    private static readonly FeatureUse Arcane = Recovering(UseBuilders.Use(
+        "wizard.arcane-recovery", "Wizard", UseBuilders.Number(1), name: "Arcane Recovery", longRest: UseBuilders.All));
+
+    private static readonly FeatureUse Song = Singing(UseBuilders.Use(
+        "bard.song-of-rest", "Bard", level: 2, name: "Song of Rest", kind: FeatureUseKind.ShortRestDie));
+
+    private static FeatureUse Recovering(FeatureUse use) => use with { Use = use.Use with { RecoversSlotsUpTo = 5 } };
+
+    private static FeatureUse Singing(FeatureUse use) =>
+        use with { Use = use.Use with { Die = new Dictionary<int, int> { [2] = 6, [9] = 8 } } };
+
+    private static CharacterSheet Classed(string name, int level) => new()
+    {
+        CurrentHitPoints = 21,
+        MaxHitPoints = 44,
+        Constitution = 14,
+        SpellSlots = [4, 2, 0, 0, 0, 0, 0, 0, 0],
+        Classes = [new ClassLevel { Class = name, Level = level }],
+    };
+
+    private async Task SpendAsync(long heroId, string key, int used)
+    {
+        await using var db = pg.NewContext();
+        var row = await db.HeroStates.SingleAsync(s => s.HeroId == heroId, Ct);
+        row.UsedFeatures = new() { [key] = new FeatureSpent(used) };
+        await db.SaveChangesAsync(Ct);
+    }
+
+    private static ShortRestOptions Recover(int level, int number) => new(
+        new Dictionary<string, IReadOnlyDictionary<int, int>>
+        {
+            ["wizard.arcane-recovery"] = new Dictionary<int, int> { [level] = number },
+        });
+
+    [Fact]
+    public async Task A_party_rest_gives_each_heros_counters_back_and_leaves_the_choices_unused()
+    {
+        var c = await _w.CampaignAsync();
+        var alda = await HeroAsync(c);
+        var wiz = await HeroAsync(c, OwnerId, "Wiz", Classed("Wizard", 4));
+        await SpendAsync(alda, Wind.Use.Key, 3);
+        await using (var db = pg.NewContext())
+            await db.HeroStates.Where(s => s.HeroId == wiz)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.UsedSlots, new[] { 2, 0, 0, 0, 0, 0, 0, 0, 0 }), Ct);
+        using var _ = As(OwnerId);
+        await Rests(Wind, Arcane).PartyShortAsync(c, [alda, wiz], Ct);
+
+        (await Rests(Wind, Arcane).FinishPartyShortAsync(c, Ct)).Rested.Should().Equal(alda, wiz);
+
+        (await StoredAsync(alda)).UsedFeatures[Wind.Use.Key].Used.Should().Be(2);
+        (await StoredAsync(wiz)).UsedSlots[0].Should().Be(2);
+        (await StoredAsync(wiz)).UsedFeatures.Should().BeEmpty();
+        (await OnlyLineAsync()).Should().Be("Short rest · Alda 1 feature use · Wiz");
+
+        var longRest = await Rests(Wind, Arcane).PartyLongAsync(c, await SeenAsync(alda), Ct);
+
+        longRest.Rested.Should().Equal(alda);
+        (await StoredAsync(alda)).UsedFeatures.Should().BeEmpty();
+        (await EntriesAsync()).Last().Payload.Heroes.Single().Gains!.Uses.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task A_player_rests_with_the_song_of_another_players_bard_and_the_server_rolls_it()
+    {
+        var (c, hero) = await WorldAsync();
+        await HeroAsync(c, OwnerId, "Lyra", Classed("Bard", 9));
+        using var _ = As(PlayerId);
+
+        (await Rests(Song).ReadAsync(hero, new LongRestOptions(), Ct))!.ExtraDie
+            .Should().Be(new ExtraDieChoice("Song of Rest", 8));
+        (await Rests(Song).PartyReadAsync(c, Ct))[0].Rest.ExtraDie!.Size.Should().Be(8);
+
+        _faces.Next_.Enqueue(5);
+        _faces.Next_.Enqueue(6);
+        await Rests(Song).StartShortAsync(hero, Ct);
+        await Rests(Song).RollAsync(hero, 10, Ct);
+        var finished = await Rests(Song).FinishShortAsync(hero, new ShortRestOptions(ExtraDie: true), Ct);
+
+        finished.Gains!.ExtraHp.Should().Be(6);
+        (await StoredAsync(hero)).CurrentHp.Should().Be(21 + 7 + 6);
+        (await OnlyLineAsync()).Should().Be("Short rest · Alda +13 HP");
+    }
+
+    [Fact]
+    public async Task A_wrong_slot_choice_changes_nothing()
+    {
+        var (_, hero) = await WorldAsync(sheet: Classed("Wizard", 4));
+        using var _ = As(PlayerId);
+        await Rests(Arcane).StartShortAsync(hero, Ct);
+        var before = await StoredAsync(hero);
+        Live.Campaigns.Clear();
+
+        var result = await Rests(Arcane).FinishShortAsync(hero, Recover(1, 1), Ct);
+
+        result.Refusal.Should().Be(RestRefusal.WrongSlots);
+        var after = await StoredAsync(hero);
+        after.UpdatedAt.Should().Be(before.UpdatedAt);
+        after.ShortRest.Should().NotBeNull();
+        after.UsedFeatures.Should().BeEmpty();
+        Live.Campaigns.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Two_finishes_at_once_take_a_recovery_once()
+    {
+        var (_, hero) = await WorldAsync(sheet: Classed("Wizard", 4));
+        await using (var db = pg.NewContext())
+            await db.HeroStates.ExecuteUpdateAsync(
+                s => s.SetProperty(x => x.UsedSlots, new[] { 3, 0, 0, 0, 0, 0, 0, 0, 0 }), Ct);
+        using (As(PlayerId))
+            await Rests(Arcane).StartShortAsync(hero, Ct);
+        var results = new List<RestResult>();
+
+        Func<Task> finish = async () =>
+        {
+            var result = await AsAsync(PlayerId, () => Rests(Arcane).FinishShortAsync(hero, Recover(1, 1), Ct));
+            lock (results) results.Add(result);
+        };
+        await WhileRowHeldAsync(hero, finish, finish);
+
+        results.Select(r => r.Refusal).Should().BeEquivalentTo([RestRefusal.None, RestRefusal.NotOpen]);
+        var state = await StoredAsync(hero);
+        state.UsedSlots[0].Should().Be(2);
+        state.UsedFeatures[Arcane.Use.Key].Used.Should().Be(1);
     }
 
     // ---- app_rest_log_add ----

@@ -90,7 +90,7 @@ public sealed class HeroPageSource(
     public Task<RestResult> RollHitDieAsync(long heroId, int size, CancellationToken ct) =>
         rests.RollAsync(heroId, size, ct);
 
-    public Task<RestResult> FinishShortRestAsync(long heroId, CancellationToken ct) => rests.FinishShortAsync(heroId, ct);
+    public Task<RestResult> FinishShortRestAsync(long heroId, CancellationToken ct) => rests.FinishShortAsync(heroId, new ShortRestOptions(), ct);
 
     public Task<RestResult> CancelShortRestAsync(long heroId, CancellationToken ct) => rests.CancelShortAsync(heroId, ct);
 

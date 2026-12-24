@@ -4,11 +4,12 @@ using System.Text.Json.Serialization;
 namespace DndMcpAICsharpFun.Features.Campaigns.Rests;
 
 /// <summary>What one hero got back, as counts.</summary>
-public sealed record RestLine(int Hp, int Slots, int PactSlots, int HitDice, int Exhaustion, int TempHpLost)
+public sealed record RestLine(
+    int Hp, int Slots, int PactSlots, int HitDice, int Exhaustion, int TempHpLost, int Uses = 0)
 {
     public static RestLine From(RestGains gains) => new(
-        gains.Hp, gains.Slots.Sum(s => s.Left), gains.PactSlots, gains.HitDice.Values.Sum(), gains.Exhaustion,
-        gains.TempHpLost);
+        gains.Hp + gains.ExtraHp, gains.Slots.Sum(s => s.Left), gains.PactSlots, gains.HitDice.Values.Sum(),
+        gains.Exhaustion, gains.TempHpLost, gains.Uses.Sum(u => u.Back));
 }
 
 /// <summary>A hero of a rest's log entry; <see cref="Gains"/> is null until it finishes, and stays so when cancelled.</summary>
@@ -44,6 +45,7 @@ public static class RestLog
         if (g.HitDice > 0) parts.Add(g.HitDice == 1 ? "1 Hit Die" : $"{g.HitDice} Hit Dice");
         if (g.Exhaustion > 0) parts.Add($"{CampaignLogTexts.Counted(g.Exhaustion, "level")} of exhaustion");
         if (g.TempHpLost > 0) parts.Add("temporary HP ended");
+        if (g.Uses > 0) parts.Add(CampaignLogTexts.Counted(g.Uses, "feature use"));
         return parts.Count == 0 ? hero.Name : $"{hero.Name} {string.Join(", ", parts)}";
     }
 }
