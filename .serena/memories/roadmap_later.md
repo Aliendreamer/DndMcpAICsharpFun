@@ -338,3 +338,9 @@ session. Found: the live hub knows when a page connects and disconnects, but the
 no list of who took part. The app gives out no experience or treasure yet, so (b) works together with 50 (treasure and experience from a
 session) and should also be asked by 47 (a party rest) and the fight's "+ Party". Open: who sets the status (the player, the DM or both),
 whether it is per session, and whether being offline sets it by itself.
+54. SHOW THE STATE OF A HERO (owner, 2026-12-24: "show state of hero dead poisoned ect"). Not started, discuss before a spec. Found
+2026-12-24: the conditions (Poisoned, Prone, Unconscious ...) exist only on a fighter in a running fight and are gone when the fight
+ends; the hero keeps only hit points and exhaustion. "Dead" exists only as exhaustion 6: there are no death saves, and a hero at 0 HP is
+just at 0. So conditions and dead would be new data on the hero's current state, shown on the hero page, the hero cards and the Party
+tab, and carried into and out of a fight. Open: who sets and clears them (the player, the DM or both), whether a rest or the end of a
+fight ends some, whether death saves are counted, and how a dead hero comes back.
