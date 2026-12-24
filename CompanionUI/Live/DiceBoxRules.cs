@@ -146,7 +146,9 @@ public static class DiceBoxRules
     {
         var payload = PayloadOf(entry);
         var what = string.IsNullOrWhiteSpace(entry.Label) ? RollService.FreeRollLabel : entry.Label;
-        var line = string.Join(Separator, Who(entry), what, Summary(entry));
+        var who = Who(entry);
+        // A DM's roll without a text is labelled "DM" as well: said once.
+        var line = what == who ? string.Join(Separator, who, Summary(entry)) : string.Join(Separator, who, what, Summary(entry));
         return payload is { Rerolled: true } ? $"{line}, {RerolledText}" : line;
     }
 

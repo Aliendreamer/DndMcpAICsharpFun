@@ -1779,7 +1779,8 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 .c-detail .btn { min-height: 40px; justify-content: center; background: var(--surface); border: 1px solid var(--border); }
 .c-detail .c-hit { border-color: var(--hp); }
 .c-detail .c-heal { border-color: var(--heal); }
-.c-detail .c-concentration { min-height: 40px; }
+.c-detail .c-conc { flex: 1 1 6rem; } /* gives way, so "+ Condition" and "More" stay beside it */
+.c-detail .c-concentration { flex: 1 1 6rem; width: 6rem; min-width: 6rem; min-height: 40px; }
 
 .c-more {
     flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2);
@@ -2410,8 +2411,8 @@ polyline.quality-line { fill: none; }
     position: absolute; top: 2px; right: 2px; min-width: 20px; padding: 0 5px; border-radius: var(--r-pill);
     background: var(--ember); color: #221803; font: 600 var(--fs-xs)/20px var(--font-data);
 }
-.dice-picked .dice-clear { margin-left: auto; }
-.dice-dock .dice-roll { flex: 1 1 auto; min-height: 48px; }
+.dice-section .dice-go { flex-wrap: nowrap; }
+.dice-dock .dice-roll { flex: 1 1 0; min-width: 0; min-height: 48px; overflow-wrap: anywhere; }
 .die-count { position: relative; flex: 1 1 0; min-width: 84px; display: flex; }
 .die-count input { flex: 1 1 auto; width: 0; min-height: 48px; padding-right: 30px; text-align: center; font-family: var(--font-data); font-size: 1.15em; font-weight: 700; -moz-appearance: textfield; appearance: textfield; }
 .die-count input::-webkit-outer-spin-button, .die-count input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }

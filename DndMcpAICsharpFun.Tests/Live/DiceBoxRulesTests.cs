@@ -153,6 +153,8 @@ public sealed class DiceBoxRulesTests
     {
         var dm = Entry(1, 1, Payload(roller: RollService.DmName, bonus: 0, total: 12) with { HeroId = null, Purpose = "Wandering monster" }, "Wandering monster");
         DiceBoxRules.HistoryLine(dm).Should().Be("DM · Wandering monster · d20 12 = 12");
+        dm.Label = RollService.DmName; // a DM's roll without a text is labelled "DM" too: said once
+        DiceBoxRules.HistoryLine(dm).Should().Be("DM · d20 12 = 12");
 
         var free = Entry(2, 10, Payload(roller: null, bonus: 0, total: 12) with { HeroId = null, Purpose = null }, RollService.FreeRollLabel);
         DiceBoxRules.HistoryLine(free).Should().Be("A player · Free roll · d20 12 = 12");

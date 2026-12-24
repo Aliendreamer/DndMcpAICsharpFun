@@ -172,19 +172,22 @@
     @if (CanRoll)
     {
         <div class="dice-dock">
-            <div class="dice-picker dice-picked" role="group" aria-label="Picked dice">
-                @foreach (var size in DiceExpression.Dice.Where(d => _state.Picker.Count(d) > 0))
-                {
-                    var s = size;
-                    <button @key="s" type="button" aria-label="@DiceBoxRules.TakeOffLabel(s)"
-                            @onclick="() => _state.Picker.Add(s, -1)">@DiceBoxRules.PickedText(s, _state.Picker.Count(s))</button>
-                }
-                <button @key="DiceBoxRules.ClearText" type="button" class="dice-clear" disabled="@(_state.Picker.TotalDice == 0)"
-                        @onclick="_state.Picker.Clear">@DiceBoxRules.ClearText</button>
-            </div>
-            <div class="dice-picker" role="group" aria-label="Roll">
+            @if (_state.Picker.TotalDice > 0)
+            {
+                <div class="dice-picker dice-picked" role="group" aria-label="Picked dice">
+                    @foreach (var size in DiceExpression.Dice.Where(d => _state.Picker.Count(d) > 0))
+                    {
+                        var s = size;
+                        <button @key="s" type="button" aria-label="@DiceBoxRules.TakeOffLabel(s)"
+                                @onclick="() => _state.Picker.Add(s, -1)">@DiceBoxRules.PickedText(s, _state.Picker.Count(s))</button>
+                    }
+                </div>
+            }
+            <div class="dice-picker dice-go" role="group" aria-label="Roll">
                 <button type="button" class="dice-roll" disabled="@(!_state.Picker.CanSubmit(_roll.Busy))"
                         @onclick="RollAsync">@DiceBoxRules.RollLabel(_state.Picker)</button>
+                <button type="button" disabled="@(_state.Picker.TotalDice == 0)"
+                        @onclick="_state.Picker.Clear">@DiceBoxRules.ClearText</button>
             </div>
         </div>
     }
