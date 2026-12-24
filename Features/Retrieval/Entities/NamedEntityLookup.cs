@@ -161,7 +161,8 @@ public sealed partial class NamedEntityLookup : IBookVersions
         var words = CapitalisedWords(query);
         if (phrases.Count == 0 && words.Count == 0) return [];
         var snap = await GetAsync(ct);
-        bool InBook(Entry e) => sourceBook is null || string.Equals(e.SourceBook, sourceBook, StringComparison.OrdinalIgnoreCase);
+        var bookNames = sourceBook is null ? null : BookCatalog.StoredNames(sourceBook);
+        bool InBook(Entry e) => bookNames is null || bookNames.Contains(e.SourceBook, StringComparer.OrdinalIgnoreCase);
         // The book is the model's guess: a name or feature it does not hold ("Samurai" or "Devour Intellect" with
         // PHB) is found in the book that does.
         IEnumerable<Entry> Named(IEnumerable<Entry> all) { var inBook = all.Where(InBook).ToList(); return inBook.Count > 0 ? inBook : all; }

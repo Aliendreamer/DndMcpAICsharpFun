@@ -204,6 +204,8 @@ public sealed partial class BlockIngestionOrchestrator(
         IngestionRecord record,
         DndVersion version)
     {
+        // A book registered without a 5etools key still has its catalog key; without one no search by book finds it.
+        var sourceKey = record.FivetoolsSourceKey ?? BookCatalog.DisplayNameToKey.GetValueOrDefault(record.DisplayName);
         var chunks = new List<BlockChunk>();
         var globalIndex = 0;
         foreach (var block in blocks)
@@ -227,7 +229,7 @@ public sealed partial class BlockIngestionOrchestrator(
                     BlockOrder: block.Order,
                     GlobalIndex: globalIndex++,
                     BookType: record.BookType,
-                    SourceKey: record.FivetoolsSourceKey);
+                    SourceKey: sourceKey);
                 chunks.Add(new BlockChunk(splitText, meta));
             }
         }

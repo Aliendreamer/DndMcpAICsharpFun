@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Retrieval;
@@ -51,6 +52,7 @@ public sealed class ItemTypeFilterIntegrationTests : IAsyncLifetime
             Make("test.weapon.quarterstaff", EntityType.Weapon, "Quarterstaff"),
             Make("test.armor.leather", EntityType.Armor, "Leather"),
             Make("test.spell.shillelagh", EntityType.Spell, "Shillelagh"),
+            Make("test.spell.earth-tremor", EntityType.Spell, "Earth Tremor", "Elemental Evil Player's Companion"),
         ]);
 
         var rerankerOptions = Options.Create(new RerankerOptions { Enabled = false, RerankEntities = false });
@@ -85,12 +87,30 @@ public sealed class ItemTypeFilterIntegrationTests : IAsyncLifetime
         hits.Select(h => h.Id).Should().Equal("test.item.staff", "test.magicitem.staff-of-power");
     }
 
-    private static EntityPoint Make(string id, EntityType type, string name)
+    // Elemental Evil was registered without a 5etools key, so its entries carry its title: "EEPC" found none of them.
+    [Fact]
+    public async Task A_book_is_found_by_its_key_and_by_its_title_however_its_entries_name_it()
+    {
+        using var _ = new AssertionScope();
+        foreach (var (book, expected) in new (string, string)[]
+        {
+            ("EEPC", "test.spell.earth-tremor"),
+            ("Elemental Evil Player's Companion", "test.spell.earth-tremor"),
+            ("DMG", "test.spell.shillelagh"),
+            ("Dungeon Master's Guide 2014", "test.spell.shillelagh"),
+        })
+        {
+            var hits = await _sut.SearchAsync(Query(EntityType.Spell) with { QueryText = "spell", SourceBook = book }, CancellationToken.None);
+            hits.Select(h => h.Id).Should().Equal([expected], "{0}", book);
+        }
+    }
+
+    private static EntityPoint Make(string id, EntityType type, string name, string book = "DMG")
     {
         using var doc = JsonDocument.Parse("{}");
         var envelope = new EntityEnvelope(
-            Id: id, Type: type, Name: name, SourceBook: "DMG", Edition: "2014",
-            Page: null, FirstAppearedIn: new FirstAppearance("DMG", "2014"),
+            Id: id, Type: type, Name: name, SourceBook: book, Edition: "2014",
+            Page: null, FirstAppearedIn: new FirstAppearance(book, "2014"),
             RevisedIn: [], SettingTags: [], CanonicalText: name, Fields: doc.RootElement.Clone(),
             DataSource: "", NeedsReview: false);
         return new EntityPoint(envelope, FixedVector, $"hash-{id}");

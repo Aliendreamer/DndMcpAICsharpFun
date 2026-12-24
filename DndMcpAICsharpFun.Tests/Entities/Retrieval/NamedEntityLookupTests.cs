@@ -69,6 +69,18 @@ public sealed class NamedEntityLookupTests
     }
 
     [Fact]
+    public async Task FindAsync_KeepsToTheBook_WhenItsEntriesCarryItsTitle()
+    {
+        var index = Index(
+            Hit("xge.spell.earth-tremor", "Earth Tremor", EntityType.Spell, "a", "XGE"),
+            Hit("elemental-evil-player-s-companion.spell.earth-tremor", "Earth Tremor", EntityType.Spell, "b",
+                "Elemental Evil Player's Companion"));
+
+        (await index.FindAsync("Earth Tremor", "EEPC", CancellationToken.None)).Select(f => f.Id)
+            .Should().Equal("elemental-evil-player-s-companion.spell.earth-tremor");
+    }
+
+    [Fact]
     public async Task ByNameAsync_FindsTheSameNameInEveryBook_InNormalForm()
     {
         var lookup = Index(

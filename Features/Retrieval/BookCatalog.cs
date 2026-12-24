@@ -14,7 +14,7 @@ public sealed record BookInfo(
     string Key,
     string DisplayName,
     DndVersion Version,
-    string FivetoolsSourceKey,
+    string? FivetoolsSourceKey,
     bool IsCore = false,
     int? PageOffset = null,
     bool IsWorld = false);
@@ -52,6 +52,8 @@ public static class BookCatalog
         // can see it; IngestionRecord.FivetoolsSourceKey is deliberately NOT set, because that would
         // re-slug its entity ids from elemental-evil-player-s-companion.* to eepc.*.
         new("EEPC", "Elemental Evil Player's Companion", DndVersion.Edition2014, "EEPC", PageOffset: 0),
+        // Not a 5etools book: the key is ours, and it has text only (three pages of item names), no entries.
+        new("MIBR", "Magic Items by Rarity", DndVersion.Edition2014, FivetoolsSourceKey: null, PageOffset: 0),
     ];
 
     public static IReadOnlySet<string> Keys { get; } = All.Select(b => b.Key).ToHashSet(StringComparer.Ordinal);
@@ -81,6 +83,12 @@ public static class BookCatalog
         return All.FirstOrDefault(b => NameForm(b.DisplayName) == name)?.Key;
     }
 
+    /// <summary>
+    /// The names a book's entries may be stored under: its key, or its display name when it was registered without
+    /// a 5etools key (Elemental Evil). An unknown book is only itself.
+    /// </summary>
+    public static IReadOnlyList<string> StoredNames(string book) =>
+        ResolveKey(book) is { } key ? [key, KeyToDisplayName[key]] : [book];
 
     /// <summary>The edition of a book named by key or display name; null when the book is unknown.</summary>
     public static DndVersion? EditionOf(string? sourceBook) =>

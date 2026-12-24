@@ -54,6 +54,26 @@ public sealed class BlockIngestionChunkTests
         }
     }
 
+    // Re-ingesting Elemental Evil's text (2026-12-21) left 163 chunks without a key, so no search by book found them.
+    [Fact]
+    public void A_book_registered_without_a_5etools_key_gets_its_catalog_key()
+    {
+        var toc = new TocCategoryMap([new TocSectionEntry("Welcome", ContentCategory.Rule, 1)]);
+
+        using var _ = new AssertionScope();
+        foreach (var (name, key) in new (string, string?)[]
+        {
+            ("Elemental Evil Player's Companion", "EEPC"),
+            ("Magic Items by Rarity", "MIBR"),
+            ("My own homebrew", null),
+        })
+        {
+            var record = new IngestionRecord { DisplayName = name, Version = "Edition2014" };
+            BlockIngestionOrchestrator.BuildChunks(Blocks, toc, record, DndVersion.Edition2014)
+                .Should().HaveCount(3).And.OnlyContain(c => c.Metadata.SourceKey == key, "{0}", name);
+        }
+    }
+
     [Fact]
     public void Heading_toc_is_preferred_when_bookmarks_place_under_half_the_chunks()
     {

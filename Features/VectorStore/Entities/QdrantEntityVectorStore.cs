@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 
 using DndMcpAICsharpFun.Domain.Entities;
+using DndMcpAICsharpFun.Features.Retrieval;
 using DndMcpAICsharpFun.Infrastructure;
 using DndMcpAICsharpFun.Infrastructure.Qdrant;
 
@@ -448,7 +449,12 @@ public sealed class QdrantEntityVectorStore(
         else if (f.Type is { } t)
             must.Add(KW(EntityPayloadFields.Type, t.ToString()));
         if (!string.IsNullOrEmpty(f.Name)) must.Add(KW(EntityPayloadFields.Name, f.Name));
-        if (!string.IsNullOrEmpty(f.SourceBook)) must.Add(KW(EntityPayloadFields.SourceBook, f.SourceBook));
+        if (!string.IsNullOrEmpty(f.SourceBook))
+        {
+            var names = new RepeatedStrings();
+            names.Strings.AddRange(BookCatalog.StoredNames(f.SourceBook));
+            must.Add(new Condition { Field = new FieldCondition { Key = EntityPayloadFields.SourceBook, Match = new Match { Keywords = names } } });
+        }
         if (!string.IsNullOrEmpty(f.Edition)) must.Add(KW(EntityPayloadFields.Edition, f.Edition));
         if (!string.IsNullOrEmpty(f.BookType)) must.Add(KW(EntityPayloadFields.BookType, f.BookType));
         if (!string.IsNullOrEmpty(f.SettingTag)) must.Add(KW(EntityPayloadFields.SettingTags, f.SettingTag));

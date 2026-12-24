@@ -122,8 +122,9 @@ public sealed class BookLibrary(
 
     private async Task<IReadOnlyList<BookChapter>?> ReadChaptersAsync(BookInfo info, CancellationToken ct)
     {
+        if (info.FivetoolsSourceKey is not { } sourceKey) return [];
         var path = Path.Combine(entityIngestion.Value.FivetoolsDirectory, "book",
-            "book-" + info.FivetoolsSourceKey.ToLowerInvariant() + ".json");
+            "book-" + sourceKey.ToLowerInvariant() + ".json");
         if (!File.Exists(path)) return null;
         try
         {
