@@ -38,6 +38,8 @@ public sealed class EncounterWorkbenchTests
         MonsterFilter.Apply(Pool, null, null, null, "wolf harpy").Should().BeEmpty();
         MonsterFilter.Apply(Pool, "underdark", 1, null, "g").Select(m => m.Name).Should().Equal("Ghoul");
         MonsterFilter.Distinct([Goblin, Goblin with { Id = "other.goblin" }, Harpy]).Should().HaveCount(2);
+        // A 2024 creature found everywhere says "any": the dropdown has its own Any.
+        MonsterFilter.Environments([Goblin, Zombie with { Environments = ["any"] }]).Should().Equal("forest", "hill");
     }
 
     private sealed class ListSource(IReadOnlyList<MonsterRef> all) : IEncounterMonsterSource

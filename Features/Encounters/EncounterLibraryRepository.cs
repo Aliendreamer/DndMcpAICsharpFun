@@ -109,11 +109,12 @@ public sealed class EncounterLibraryRepository(IDbContextFactory<AppDbContext> d
     public const int PageSize = 20;
 
     /// <summary>
-    /// One page of the user's encounters, newest change first, optionally those whose name, environment or theme contains
-    /// the search text (case ignored; % and _ are plain characters). Only this page's encounters get their "used in" campaigns, in one query.
+    /// One page of the user's encounters, newest change first, optionally those whose name or theme contains the search
+    /// text (case ignored; % and _ are plain characters) and those made for one environment. Only this page's encounters get their "used in" campaigns, in one query.
     /// A page past the end is empty; <see cref="EncounterPage.Total"/> counts every match.
     /// </summary>
-    public async Task<EncounterPage> ListPageAsync(long userId, string? search, int page, int pageSize, CancellationToken ct)
+    public async Task<EncounterPage> ListPageAsync(
+        long userId, string? search, int page, int pageSize, CancellationToken ct, string? environment = null)
     {
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
@@ -124,8 +125,13 @@ public sealed class EncounterLibraryRepository(IDbContextFactory<AppDbContext> d
         {
             var pattern = "%" + filter.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
             query = query.Where(e => EF.Functions.ILike(e.Name, pattern, "\\")
-                || (e.Environment != null && EF.Functions.ILike(e.Environment, pattern, "\\"))
                 || (e.Theme != null && EF.Functions.ILike(e.Theme, pattern, "\\")));
+        }
+
+        if (!string.IsNullOrWhiteSpace(environment))
+        {
+            var place = environment.Trim().ToLowerInvariant();
+            query = query.Where(e => e.Environment != null && e.Environment.ToLower() == place);
         }
 
         var total = await query.CountAsync(ct);

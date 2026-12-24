@@ -2500,7 +2500,8 @@ polyline.quality-line { fill: none; }
 #panel-library .scratch-library { flex: 0 1 auto; max-height: 100%; width: 100%; max-width: 72rem; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
 /* In the tab the list sizes to its rows (a 0 basis drew it 0 px tall) and scrolls once the tab is full. */
 #panel-library .enc-lib-list { flex: 0 1 auto; }
-.enc-lib-filter { min-height: 40px; }
+.enc-lib-filter, .enc-lib-bar select, .enc-lib-pager .btn { min-height: 40px; }
+.enc-lib-bar select { width: auto; max-width: 100%; }
 .enc-lib-empty { margin: var(--s4) 0; padding: var(--s5); text-align: center; border: 1px dashed var(--border); border-radius: var(--r-md); }
 .encounter-panel { display: flex; flex-direction: column; gap: var(--s3); }
 .monster-picker { display: flex; flex-direction: column; gap: var(--s2); container: monsters / inline-size; }

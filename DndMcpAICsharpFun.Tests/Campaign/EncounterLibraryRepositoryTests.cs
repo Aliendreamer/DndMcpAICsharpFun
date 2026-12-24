@@ -97,15 +97,19 @@ public sealed class EncounterLibraryRepositoryTests(PostgresFixture pg) : IAsync
     }
 
     [Fact]
-    public async Task Search_finds_an_encounter_by_its_environment_and_its_theme_too()
+    public async Task Search_finds_a_theme_too_and_an_environment_narrows_it()
     {
         using var _ = pg.Session.RunAsUser(OwnerId);
-        await Repo().SaveAsync(OwnerId, Draft("Wood") with { Environment = "forest", Theme = null }, Ct);
+        await Repo().SaveAsync(OwnerId, Draft("Wood") with { Environment = "forest", Theme = "undead" }, Ct);
         await Repo().SaveAsync(OwnerId, Draft("Tomb") with { Environment = null, Theme = "undead" }, Ct);
-        await Repo().SaveAsync(OwnerId, Draft("Plain") with { Environment = null, Theme = null }, Ct);
+        await Repo().SaveAsync(OwnerId, Draft("Grove") with { Environment = "Forest", Theme = null }, Ct);
 
-        (await Repo().ListPageAsync(OwnerId, "Forest", 1, 20, Ct)).Items.Select(e => e.Name).Should().Equal("Wood");
-        (await Repo().ListPageAsync(OwnerId, "undead", 1, 20, Ct)).Items.Select(e => e.Name).Should().Equal("Tomb");
+        async Task<string[]> NamesAsync(string? search, string? environment) =>
+            [.. (await Repo().ListPageAsync(OwnerId, search, 1, 20, Ct, environment)).Items.Select(e => e.Name)];
+        (await NamesAsync("UNDEAD", "")).Should().Equal("Tomb", "Wood");
+        (await NamesAsync(null, "forest")).Should().Equal("Grove", "Wood");
+        (await NamesAsync("undead", "forest")).Should().Equal("Wood");
+        (await NamesAsync(null, "urban")).Should().BeEmpty();
     }
 
     [Fact]

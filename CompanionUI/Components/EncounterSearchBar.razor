@@ -1,12 +1,18 @@
-@* The search box and the page buttons above a list of the user's saved encounters (EncounterPages). *@
+@* The search box, the environment dropdown and the page buttons above a list of the user's saved encounters
+   (EncounterPages). *@
 @using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Domain
 @using DndMcpAICsharpFun.Features.Encounters
+@inject MonsterCatalog Catalog
+@inject ILogger<EncounterSearchBar> Log
 
 @if (Pages.ShowBar)
 {
     <div class="enc-lib-bar">
         <input type="search" class="enc-lib-filter" aria-label="@EncounterLibraryRules.SearchLabel" placeholder="@EncounterLibraryRules.SearchLabel"
                maxlength="@EncounterLibraryRepository.MaxNameLength" value="@Pages.Search" @oninput="e => RunAsync(Pages.SearchAsync(e.Value?.ToString()))" />
+        <EnvironmentSelect Monsters="_monsters" Label="@EncounterLibraryRules.EnvironmentLabel" AnyText="@EncounterLibraryRules.AnyEnvironmentText"
+                           Value="@Pages.Environment" ValueChanged="e => RunAsync(Pages.PickEnvironmentAsync(e))" />
         <span class="enc-lib-pager">
             <button type="button" class="btn btn--ghost" disabled="@(Busy || !Pages.CanPrevious)" @onclick="() => RunAsync(Pages.PreviousAsync())">@EncounterLibraryRules.PreviousText</button>
             <span class="muted enc-lib-range" aria-live="polite">@Pages.Range</span>
@@ -17,10 +23,27 @@
 
 @code {
     [Parameter, EditorRequired] public EncounterPages Pages { get; set; } = default!;
-    /// <summary>A save runs: the page buttons wait, the search box never does.</summary>
+    /// <summary>A save runs: the page buttons wait, the search never does.</summary>
     [Parameter] public bool Busy { get; set; }
     /// <summary>The list was read again: the owner of the list draws it.</summary>
     [Parameter] public EventCallback OnRead { get; set; }
+
+    // The library holds encounters of both editions, so the dropdown offers the environments of both.
+    private IReadOnlyList<MonsterRef> _monsters = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var older = await Catalog.GetAsync(DndVersion.Edition2014, CancellationToken.None);
+            var newer = await Catalog.GetAsync(DndVersion.Edition2024, CancellationToken.None);
+            _monsters = [.. older, .. newer];
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Reading the monsters for the environment choices failed"); // the usual names stay
+        }
+    }
 
     private async Task RunAsync(Task read)
     {

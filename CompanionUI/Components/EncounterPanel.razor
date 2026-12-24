@@ -45,13 +45,7 @@
 
         <label class="enc-field">
             Environment
-            <select @bind="_environment" class="encounter-environment">
-                <option value="">Any</option>
-                @foreach (var env in EnvironmentChoices)
-                {
-                    <option value="@env">@Title(env)</option>
-                }
-            </select>
+            <EnvironmentSelect Monsters="_all" @bind-Value="_environment" />
         </label>
 
         <label class="enc-field">
@@ -390,10 +384,6 @@
     private int _listVersion;
     private const string PickAHeroText = "Pick at least one hero.";
 
-    // 5etools' lowercase environment names; used until the data names its own.
-    private static readonly string[] FallbackEnvironments =
-        ["arctic", "coastal", "desert", "forest", "grassland", "hill", "mountain", "swamp", "underdark", "underwater", "urban"];
-
     // Monster cards load only when a row is opened, once per id (the stat blocks do not change).
     private readonly HashSet<string> _open = [];
     private readonly HashSet<string> _missing = [];
@@ -407,16 +397,6 @@
     private DndVersion EffectiveEdition => Edition ?? _edition;
 
     private IReadOnlyList<int> EffectiveParty => PartyLevels ?? [];
-
-    private IEnumerable<string> EnvironmentChoices
-    {
-        get
-        {
-            var fromData = MonsterFilter.Environments(_all);
-            var names = fromData.Count > 0 ? fromData : FallbackEnvironments;
-            return _environment.Length > 0 && !names.Contains(_environment) ? [.. names, _environment] : names;
-        }
-    }
 
     private IReadOnlyList<PartyEntry> ShownEntries => PartyEntries ?? [];
 

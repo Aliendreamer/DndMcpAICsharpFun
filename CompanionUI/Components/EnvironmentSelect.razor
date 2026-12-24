@@ -1,0 +1,22 @@
+@* The one environment dropdown: the encounter builder, "My encounters" and the campaign's picker show the same choices. *@
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Features.Encounters
+
+<select class="encounter-environment" aria-label="@Label" value="@Value" @onchange="e => ValueChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty)">
+    <option value="">@AnyText</option>
+    @foreach (var env in EncounterLibraryRules.EnvironmentChoices(Monsters, Value))
+    {
+        <option value="@env">@EncounterLibraryRules.EnvironmentTitle(env)</option>
+    }
+</select>
+
+@code {
+    /// <summary>The monsters whose environments are offered; the usual names while there are none.</summary>
+    [Parameter] public IReadOnlyList<MonsterRef> Monsters { get; set; } = [];
+    /// <summary>The chosen environment as the books name it (lowercase); empty is any.</summary>
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter] public string AnyText { get; set; } = "Any";
+    /// <summary>Read aloud where no visible label stands next to the dropdown.</summary>
+    [Parameter] public string? Label { get; set; }
+}

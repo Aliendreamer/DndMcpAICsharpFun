@@ -632,7 +632,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
 
     // ---- the Game table ----
 
-    private sealed class NoMonsters : IEncounterMonsterSource
+    internal sealed class NoMonsters : IEncounterMonsterSource
     {
         public Task<IReadOnlyList<MonsterRef>> FindAsync(
             DndVersion ed, double crGte, double crLte, string? theme, bool srdOnly, int limit, CancellationToken ct, string? environment = null) =>

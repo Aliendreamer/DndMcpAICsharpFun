@@ -111,7 +111,7 @@
     protected override async Task OnInitializedAsync()
     {
         _pages = new EncounterPages(
-            (search, page) => Repo.ListPageAsync(UserId, search, page, EncounterLibraryRepository.PageSize, CancellationToken.None),
+            (search, environment, page) => Repo.ListPageAsync(UserId, search, page, EncounterLibraryRepository.PageSize, CancellationToken.None, environment),
             LogReadFailed);
         _saveOptions = new(EncounterLibraryRules.FailedText,
             ex => Log.LogWarning(ex, "Changing the encounter library failed"))

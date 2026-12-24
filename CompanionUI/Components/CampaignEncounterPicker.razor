@@ -67,7 +67,7 @@ else if (_pages.Items.Count == 0)
     protected override async Task OnInitializedAsync()
     {
         _pages = new EncounterPages(
-            (search, page) => Repo.ListPageAsync(UserId, search, page, EncounterLibraryRepository.PageSize, CancellationToken.None),
+            (search, environment, page) => Repo.ListPageAsync(UserId, search, page, EncounterLibraryRepository.PageSize, CancellationToken.None, environment),
             ex => Log.LogWarning(ex, "Reading the encounter library failed"));
         _addOptions = new(EncounterLibraryRules.FailedText,
             ex => Log.LogWarning(ex, "Adding an encounter to campaign {CampaignId} failed", CampaignId))

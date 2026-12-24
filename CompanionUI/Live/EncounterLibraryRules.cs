@@ -22,7 +22,9 @@ public static class EncounterLibraryRules
 
     public const string LibraryTitle = "My encounters";
     public const string LibraryEmpty = "Nothing saved yet. Build an encounter, then use Save.";
-    public const string SearchLabel = "Search by name, environment or theme";
+    public const string SearchLabel = "Search by name or theme";
+    public const string EnvironmentLabel = "Environment";
+    public const string AnyEnvironmentText = "Any environment";
     public const string NoMatch = "No encounter matches that.";
     public const string PickerTitle = "Add from my encounters";
     public const string DoneText = "Done";
@@ -82,9 +84,24 @@ public static class EncounterLibraryRules
         Summary(e.Rated, e.Monsters),
         PartyText(e.PartyLevels),
         e.Edition == DndVersion.Edition2024 ? "2024" : "2014",
-        string.IsNullOrEmpty(e.Environment) ? null : char.ToUpperInvariant(e.Environment[0]) + e.Environment[1..],
+        EnvironmentTitle(e.Environment ?? ""),
         e.Theme,
     }.Where(t => !string.IsNullOrEmpty(t)));
+
+    // 5etools' lowercase environment names; used until the monsters name their own.
+    private static readonly string[] UsualEnvironments =
+        ["arctic", "coastal", "desert", "forest", "grassland", "hill", "mountain", "swamp", "underdark", "underwater", "urban"];
+
+    /// <summary>The environments to choose from: those the monsters live in, and always the one chosen now.</summary>
+    public static IReadOnlyList<string> EnvironmentChoices(IReadOnlyList<MonsterRef> monsters, string chosen)
+    {
+        var fromData = MonsterFilter.Environments(monsters);
+        var names = fromData.Count > 0 ? fromData : UsualEnvironments;
+        return chosen.Length > 0 && !names.Contains(chosen) ? [.. names, chosen] : names;
+    }
+
+    public static string EnvironmentTitle(string environment) =>
+        environment.Length == 0 ? "" : char.ToUpperInvariant(environment[0]) + environment[1..];
 
     public static string PartyText(IReadOnlyList<int> levels) =>
         levels.Count == 0 ? "" : levels.Distinct().Count() == 1

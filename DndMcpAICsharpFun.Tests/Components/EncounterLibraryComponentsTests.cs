@@ -44,6 +44,7 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
         _ctx.Services.AddLogging();
         _ctx.Services.AddSingleton(Repo());
         _ctx.Services.AddSingleton(pg.Session);
+        _ctx.Services.AddSingleton(new MonsterCatalog(new CampaignPageTests.NoMonsters(), new ZiggyCreatures.Caching.Fusion.FusionCache(new ZiggyCreatures.Caching.Fusion.FusionCacheOptions())));
     }
 
     private static EncounterMonster Goblins => new("goblin", "Goblin", 3, 0.25, 50, 2, 7, "2d6", 15);
@@ -309,6 +310,11 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
 
         cut.Do(() => cut.Find("button.camp-enc-add").Click());
         cut.WaitForAssertion(() => cut.FindAll("li.enc-pick-row b").Select(o => o.TextContent).Should().Equal("Mine"), Wait);
+        // The environment dropdown narrows the list ("Mine" is a forest encounter).
+        cut.Do(() => cut.Find("select.encounter-environment").Change("urban"));
+        cut.WaitForAssertion(() => cut.FindAll("li.enc-pick-row").Should().BeEmpty(), Wait);
+        cut.Do(() => cut.Find("select.encounter-environment").Change("forest"));
+        cut.WaitForAssertion(() => cut.FindAll("li.enc-pick-row").Should().ContainSingle(), Wait);
         cut.Do(() => cut.Find("button[aria-label='Add Mine']").Click());
         // The picker stays open for the next one and marks what the campaign has.
         cut.WaitForAssertion(() => cut.Find("li.enc-pick-row .enc-pick-added"), Wait);

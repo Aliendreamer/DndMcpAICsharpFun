@@ -40,10 +40,13 @@ public static class MonsterFilter
             .Select(g => g.First())
             .OrderBy(m => m.Cr).ThenBy(m => m.Name, StringComparer.OrdinalIgnoreCase)];
 
+    // The 2024 books write "Any" for a creature found everywhere: no place to choose.
+    private const string AnyHabitat = "any";
+
     /// <summary>The environments any of the monsters lives in, sorted.</summary>
     public static IReadOnlyList<string> Environments(IEnumerable<MonsterRef> monsters) =>
         [.. monsters.SelectMany(m => m.Environments ?? [])
-            .Select(e => e.Trim().ToLowerInvariant()).Where(e => e.Length > 0).Distinct().Order(StringComparer.Ordinal)];
+            .Select(e => e.Trim().ToLowerInvariant()).Where(e => e.Length > 0 && e != AnyHabitat).Distinct().Order(StringComparer.Ordinal)];
 
     /// <summary>The creature types present in the monsters (lowercase, sorted): the theme choices.</summary>
     public static IReadOnlyList<string> Types(IEnumerable<MonsterRef> monsters) =>

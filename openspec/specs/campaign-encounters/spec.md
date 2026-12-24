@@ -12,11 +12,11 @@ rating, monsters and state. In a live campaign they SHALL be able to add one of 
 list SHALL be read only. Players, viewers and public visitors SHALL NOT see the tab or any of its content.
 
 "Add from my encounters" SHALL show the user's own encounters as a list under a search box, a page at a time, each with its own "Add". The search SHALL
-match the name, the environment and the theme. The list SHALL stay open after an add and mark the encounters the campaign already has.
+match the name and the theme, and an environment dropdown with the encounter builder's choices SHALL narrow the list to one environment. The list SHALL stay open after an add and mark the encounters the campaign already has.
 
 #### Scenario: Searching by environment
 
-- **WHEN** the DM types "forest" in the picker
+- **WHEN** the DM picks "Forest" in the picker's environment dropdown
 - **THEN** the list shows the encounters made for the forest, also when their name does not say so
 
 #### Scenario: Adding an encounter

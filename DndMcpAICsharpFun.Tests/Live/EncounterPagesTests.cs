@@ -14,7 +14,7 @@ public sealed class EncounterPagesTests
     [Fact]
     public async Task Clearing_a_search_that_found_nothing_keeps_the_box_while_the_list_is_read()
     {
-        using var pages = new EncounterPages((search, _) => Task.FromResult(search == "zzz" ? Page(0) : Page(1, "Cats")), _ => { });
+        using var pages = new EncounterPages((search, _, _) => Task.FromResult(search == "zzz" ? Page(0) : Page(1, "Cats")), _ => { });
         await pages.LoadAsync();
         await pages.SearchAsync("zzz");
         pages.Items.Should().BeEmpty();
@@ -30,7 +30,7 @@ public sealed class EncounterPagesTests
     public async Task A_slow_older_read_does_not_replace_a_newer_one()
     {
         var slow = new TaskCompletionSource<EncounterPage>();
-        using var pages = new EncounterPages((search, _) => search == "" ? slow.Task : Task.FromResult(Page(1, "Found")), _ => { });
+        using var pages = new EncounterPages((search, _, _) => search == "" ? slow.Task : Task.FromResult(Page(1, "Found")), _ => { });
         var first = pages.LoadAsync();
         await pages.SearchAsync("fo");
 

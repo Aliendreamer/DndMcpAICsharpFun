@@ -41,6 +41,7 @@ public sealed class LoadingStateTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddLogging();
         _ctx.Services.AddSingleton(new EncounterLibraryRepository(gated, TimeProvider.System, new TestDoubles.RecordingAnnouncer()));
         _ctx.Services.AddSingleton(pg.Session);
+        _ctx.Services.AddSingleton(new MonsterCatalog(new CampaignPageTests.NoMonsters(), new ZiggyCreatures.Caching.Fusion.FusionCache(new ZiggyCreatures.Caching.Fusion.FusionCacheOptions())));
         return gated;
     }
 

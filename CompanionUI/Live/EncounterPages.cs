@@ -3,10 +3,10 @@ using DndMcpAICsharpFun.Features.Encounters;
 namespace DndMcpAICsharpFun.CompanionUI.Live;
 
 /// <summary>
-/// The user's saved encounters one page at a time, narrowed by a search box: what "My encounters" and the campaign's
-/// picker share. A read that started later wins, however the two finish.
+/// The user's saved encounters one page at a time, narrowed by a search text and an environment: what "My encounters" and
+/// the campaign's picker share. A read that started later wins, however the two finish.
 /// </summary>
-public sealed class EncounterPages(Func<string, int, Task<EncounterPage>> read, Action<Exception> failed) : IDisposable
+public sealed class EncounterPages(Func<string, string, int, Task<EncounterPage>> read, Action<Exception> failed) : IDisposable
 {
     private const int DebounceMs = 300;
 
@@ -21,11 +21,14 @@ public sealed class EncounterPages(Func<string, int, Task<EncounterPage>> read, 
 
     public string Search { get; private set; } = "";
 
+    /// <summary>The chosen environment; empty is any.</summary>
+    public string Environment { get; private set; } = "";
+
     public bool Loaded { get; private set; }
 
     public bool ReadFailed { get; private set; }
 
-    public bool HasSearch => !string.IsNullOrWhiteSpace(Search);
+    public bool HasSearch => !string.IsNullOrWhiteSpace(Search) || Environment.Length > 0;
 
     /// <summary>
     /// False only for a user who has saved nothing yet. Changed by a finished read, never by typing: clearing a search that
@@ -46,12 +49,12 @@ public sealed class EncounterPages(Func<string, int, Task<EncounterPage>> read, 
         var wanted = _page;
         try
         {
-            var page = await read(Search, wanted);
+            var page = await read(Search, Environment, wanted);
             if (page.Items.Count == 0 && wanted > 1 && page.Total > 0)
             {
                 // The last row of this page went away: step back to the last page that exists.
                 wanted = (page.Total + EncounterLibraryRepository.PageSize - 1) / EncounterLibraryRepository.PageSize;
-                page = await read(Search, wanted);
+                page = await read(Search, Environment, wanted);
             }
 
             if (!_reads.Accept(ticket)) return;
@@ -91,6 +94,13 @@ public sealed class EncounterPages(Func<string, int, Task<EncounterPage>> read, 
 
         _page = 1;
         await LoadAsync();
+    }
+
+    public Task PickEnvironmentAsync(string environment)
+    {
+        Environment = environment;
+        _page = 1;
+        return LoadAsync();
     }
 
     public Task PreviousAsync()
