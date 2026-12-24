@@ -2689,6 +2689,8 @@ polyline.quality-line { fill: none; }
 .table-hero .btn.now-dot, .table-hero .btn.now-step { width: 40px; height: 40px; }
 .table-hero .now-row { padding-left: 0; }
 .table-hero .now-label { flex-basis: 100%; margin-left: 0; }
+/* a column: there a basis of 100% is the whole height, which pushed the list out under the party rest button */
+.table-hero .now-counters > .now-label { flex-basis: auto; }
 .table-hero .counter-line .btn:not(.now-step), .table-hero .counter-controls .now-amount { min-height: 40px; }
 .table-hero-party .add-card { width: 100%; min-height: 48px; border-radius: var(--r-md); }
 
