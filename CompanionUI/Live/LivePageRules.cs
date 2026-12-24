@@ -155,8 +155,6 @@ public static class FightTrackerRules
     public static int? ConcentrationSaveDc(string? before, string? after, int hpChange, DndVersion edition) =>
         hpChange < 0 && before is not null && after is not null ? FightRules.ConcentrationSaveDc(-hpChange, edition) : null;
 
-    /// <summary>The name of a fight started by adding a built encounter (<see cref="FightNames.ForEncounter"/>).</summary>
-
     /// <summary>
     /// A live reload waits only while a write runs, the end-of-fight review is open, a new fight's name is being typed, or
     /// a number in a row is half typed (moving the row would take the focus, and the browser would save it unfinished), or a
