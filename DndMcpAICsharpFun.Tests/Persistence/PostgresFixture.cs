@@ -7,9 +7,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 using Npgsql;
 
-using Respawn;
-using Respawn.Graph;
-
 using Testcontainers.PostgreSql;
 
 using Xunit;
@@ -18,14 +15,12 @@ namespace DndMcpAICsharpFun.Tests.Persistence;
 
 /// <summary>
 /// Starts one PostgreSQL container shared across the "postgres" test collection,
-/// applies migrations, and exposes a Respawn-based reset so each test starts clean.
+/// applies migrations, and exposes a reset so each test starts clean.
 /// </summary>
 public sealed class PostgresFixture : IAsyncLifetime
 {
     public PostgreSqlContainer Container { get; } =
         new PostgreSqlBuilder("postgres:18-alpine").Build();
-
-    private Respawner _respawner = null!;
 
     /// <summary>Test-only passwords for the runtime login and the deliberately unsafe login.</summary>
     public const string AppRole = "dnd_app", BadAppRole = "bad_app", SuperAppRole = "super_app";
@@ -63,15 +58,6 @@ public sealed class PostgresFixture : IAsyncLifetime
         await CreateRolesAsync();
         await using var db = NewContext();
         await db.Database.MigrateAsync();
-
-        await using var conn = new NpgsqlConnection(Container.GetConnectionString());
-        await conn.OpenAsync();
-        _respawner = await Respawner.CreateAsync(conn, new RespawnerOptions
-        {
-            DbAdapter = DbAdapter.Postgres,
-            SchemasToInclude = ["public"],
-            TablesToIgnore = [new Table("__EFMigrationsHistory")],
-        });
     }
 
     // The roles live outside the migrations (created by a script in production); password = role name.
@@ -96,7 +82,10 @@ public sealed class PostgresFixture : IAsyncLifetime
         new(new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql(Container.GetConnectionString()).Options);
 
-    /// <summary>Reset all tables (keeps the schema/migrations). Call before each test.</summary>
+    /// <summary>
+    /// Empties all tables (keeps the schema/migrations). Call before each test. Plain deletes, not TRUNCATE: on tables this
+    /// small a TRUNCATE costs about 150 ms (new files for every table and index), the deletes about 3 ms.
+    /// </summary>
     public async Task ResetAsync()
     {
         await using var conn = new NpgsqlConnection(Container.GetConnectionString());
@@ -106,26 +95,47 @@ public sealed class PostgresFixture : IAsyncLifetime
         {
             try
             {
-                await _respawner.ResetAsync(conn);
-                break;
+                await using var reset = new NpgsqlCommand(ResetSql, conn);
+                await reset.ExecuteNonQueryAsync();
+                return;
             }
             catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.DeadlockDetected && attempt < 5)
             {
                 await Task.Delay(100 * attempt);
             }
+            catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.LockNotAvailable)
+            {
+                throw new InvalidOperationException(
+                    $"A test before this one left a transaction open, so the tables can't be emptied: {await OpenTransactionsAsync()}", e);
+            }
         }
+    }
 
-        // Akka's journal and snapshot tables (schema akka) are made by the first actor system that runs; clear what exists.
-        await using var akka = new NpgsqlCommand("""
-            DO $$
-            DECLARE t text;
-            BEGIN
-                FOR t IN SELECT tablename FROM pg_tables WHERE schemaname = 'akka' LOOP
-                    EXECUTE format('TRUNCATE TABLE akka.%I', t);
-                END LOOP;
-            END $$;
+    // The replica role switches triggers and foreign keys off for this transaction, so the order does not matter and nothing
+    // reacts to the deletes. Akka's journal and snapshot tables (schema akka) are made by the first actor system that runs.
+    private const string ResetSql = """
+        DO $$
+        DECLARE t record;
+        BEGIN
+            SET LOCAL session_replication_role = replica;
+            SET LOCAL lock_timeout = '5s';
+            FOR t IN SELECT schemaname, tablename FROM pg_tables
+                     WHERE schemaname IN ('public', 'akka') AND tablename <> '__EFMigrationsHistory' LOOP
+                EXECUTE format('DELETE FROM %I.%I', t.schemaname, t.tablename);
+            END LOOP;
+        END $$;
+        """;
+
+    private async Task<string> OpenTransactionsAsync()
+    {
+        await using var conn = new NpgsqlConnection(Container.GetConnectionString());
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand("""
+            SELECT coalesce(string_agg(format('%s, open for %s: %s', usename, date_trunc('second', now() - xact_start), left(query, 200)), '; '), 'none found')
+            FROM pg_stat_activity
+            WHERE datname = current_database() AND state LIKE 'idle in transaction%'
             """, conn);
-        await akka.ExecuteNonQueryAsync();
+        return (string)(await cmd.ExecuteScalarAsync())!;
     }
 
     public async ValueTask DisposeAsync() => await Container.DisposeAsync();
