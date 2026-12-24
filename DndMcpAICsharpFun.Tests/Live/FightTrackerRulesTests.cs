@@ -258,4 +258,46 @@ public sealed class FightTrackerRulesTests
 
         state.Notes.Select(n => n.Id).Should().Equal(5, 6);
     }
+
+    // ----- the lines: which one is open, and what they say ----------------------------------------------------------
+
+    [Theory]
+    [InlineData(null, 2L, null, 2L)]
+    [InlineData(5L, 2L, null, 5L)]
+    [InlineData(5L, 2L, 7L, 7L)]
+    [InlineData(null, 2L, 7L, 7L)]
+    public void The_open_row_is_the_one_typed_in_else_the_pressed_one_else_the_current_one(
+        long? pressed, long? current, long? typingIn, long? open) =>
+        FightTrackerRules.OpenRow(pressed, current, typingIn).Should().Be(open);
+
+    [Fact]
+    public void Monsters_look_defeated_when_each_one_is_at_zero_of_a_known_maximum()
+    {
+        var hero = new Combatant { IsPlayer = true, MaxHp = 20, CurrentHp = 20 };
+        var down = new Combatant { MaxHp = 7, CurrentHp = 0 };
+
+        FightTrackerRules.LooksDefeated([hero, down]).Should().BeTrue();
+        FightTrackerRules.LooksDefeated([hero]).Should().BeTrue("every monster is gone");
+        FightTrackerRules.LooksDefeated([hero, down, new Combatant { MaxHp = 7, CurrentHp = 1 }]).Should().BeFalse();
+        FightTrackerRules.LooksDefeated([down, new Combatant { MaxHp = 0, CurrentHp = 0 }]).Should().BeFalse("its HP was never set");
+    }
+
+    [Theory]
+    [InlineData(-7, "Ogre: Hit 7, now 34 HP")]
+    [InlineData(7, "Ogre: Heal 7, now 34 HP")]
+    public void The_undo_line_says_what_changed(int delta, string text) =>
+        FightTrackerRules.UndoText("Ogre", delta, 34).Should().Be(text);
+
+    [Fact]
+    public void A_line_is_read_out_with_its_name_first_and_then_what_it_shows()
+    {
+        var fighter = new Combatant
+        {
+            Name = "Goblin 2", MaxHp = 7, CurrentHp = 3, Hidden = true, Concentration = "Bless",
+            Conditions = [new ConditionTimer(Condition.Prone, 2)],
+        };
+
+        FightTrackerRules.LineLabel(fighter).Should().Be("Goblin 2, hidden, Prone (2 rounds), concentrating, 3 of 7 HP");
+        FightTrackerRules.LineLabel(new Combatant { Name = "Guard", CurrentHp = 4 }).Should().Be("Guard, 4 HP");
+    }
 }

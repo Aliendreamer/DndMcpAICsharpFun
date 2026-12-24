@@ -82,4 +82,42 @@ public sealed class FightEndReviewChangeTests
 
         review.Approved.Should().NotContainKey(2);
     }
+
+    private static Combatant Monster(int hp) => new() { Id = 9, Name = "Ogre", MaxHp = 59, CurrentHp = hp };
+
+    [Fact]
+    public void The_defeated_box_starts_ticked_only_when_the_monsters_are_down()
+    {
+        var review = new FightEndReview();
+        review.Begin([Player(1, 20), Monster(0)]);
+        review.Defeated.Should().BeTrue();
+
+        review.Begin([Player(1, 20), Monster(5)]);
+        review.Defeated.Should().BeFalse();
+    }
+
+    [Fact]
+    public void An_untouched_box_that_no_longer_fits_the_monsters_is_stale_and_follows_them()
+    {
+        var review = new FightEndReview();
+        review.Begin([Player(1, 20), Monster(0)]);
+
+        review.DefeatedIsStale([Player(1, 20), Monster(9)]).Should().BeTrue();
+        review.Refresh([Player(1, 20), Monster(9)]);
+
+        review.Defeated.Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_box_the_dm_touched_keeps_their_choice()
+    {
+        var review = new FightEndReview();
+        review.Begin([Player(1, 20), Monster(5)]);
+        review.SetDefeated(true);
+
+        review.Refresh([Player(1, 3), Monster(5)]);
+
+        review.Defeated.Should().BeTrue();
+        review.DefeatedIsStale([Player(1, 3), Monster(0)]).Should().BeFalse();
+    }
 }

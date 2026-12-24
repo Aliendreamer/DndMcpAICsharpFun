@@ -126,6 +126,11 @@ public static class FightTrackerRules
     /// <summary>Asked instead of the review when no hero is in the fight: there is no HP to approve.</summary>
     public const string EndQuestionText = "End this fight?";
     public const string EndText = "End fight";
+    public const string HitText = "Hit";
+    public const string HealText = "Heal";
+    public const string UndoButtonText = "Undo";
+    public const string DefeatedText = "Encounter defeated";
+    public const string StartEmptyText = "Start an empty fight";
     public const string ConfirmYes = "Yes";
     public const string ConfirmNo = "No";
 
@@ -185,6 +190,30 @@ public static class FightTrackerRules
     public static bool ClosesReview(bool ending, long? reviewedFightId, long? readFightId) =>
         ending && readFightId != reviewedFightId;
 
+    /// <summary>The one fighter shown open: the one being typed in, else the one pressed, else the one whose turn it is.</summary>
+    public static long? OpenRow(long? pressed, long? current, long? typingIn) => typingIn ?? pressed ?? current;
+
+    /// <summary>At 0 of a maximum that is known; a fighter whose HP was never set is not down.</summary>
+    public static bool IsDown(Combatant fighter) => fighter.MaxHp > 0 && fighter.CurrentHp == 0;
+
+    /// <summary>Every fighter that is no player is down (or gone): how "Encounter defeated" starts.</summary>
+    public static bool LooksDefeated(IEnumerable<Combatant> fighters) => fighters.Where(f => !f.IsPlayer).All(IsDown);
+
+    /// <summary>The line above Undo.</summary>
+    public static string UndoText(string name, int delta, int after) =>
+        $"{name}: {(delta < 0 ? HitText : HealText)} {Math.Abs((long)delta)}, now {after} HP";
+
+    /// <summary>What a screen reader says for a fighter's line: the name first, then what the line shows.</summary>
+    public static string LineLabel(Combatant fighter)
+    {
+        List<string> parts = [fighter.Name];
+        if (fighter.Hidden) parts.Add("hidden");
+        parts.AddRange(fighter.Conditions.Select(PlayerFightPanelRules.ConditionText));
+        if (fighter.Concentration is not null) parts.Add("concentrating");
+        parts.Add(fighter.MaxHp > 0 ? $"{fighter.CurrentHp} of {fighter.MaxHp} HP" : $"{fighter.CurrentHp} HP");
+        return string.Join(", ", parts);
+    }
+
     /// <summary>Open rows, the condition picker and typed amounts belong to the fight they were made on.</summary>
     public static bool ResetsRowState(long? shownFightId, long? readFightId) => shownFightId != readFightId;
 
@@ -211,25 +240,42 @@ public sealed class FightEndReview
 
     public IReadOnlyDictionary<long, int> Approved => _approved;
 
+    // Follows the monsters until the DM ticks or unticks it themselves.
+    private bool _defeatedTouched;
+
+    public bool Defeated { get; private set; }
+
+    public void SetDefeated(bool defeated)
+    {
+        Defeated = defeated;
+        _defeatedTouched = true;
+    }
+
     /// <summary>Forgets every value: the fight the review belonged to is gone.</summary>
     public void Clear()
     {
         _approved.Clear();
         _opened.Clear();
         _typed.Clear();
+        Defeated = false;
+        _defeatedTouched = false;
     }
 
     public void Begin(IEnumerable<Combatant> combatants)
     {
-        _approved.Clear();
-        _opened.Clear();
-        _typed.Clear();
-        foreach (var c in combatants.Where(c => c is { IsPlayer: true, HeroId: not null }))
+        var fighters = combatants.ToList();
+        Clear();
+        Defeated = FightTrackerRules.LooksDefeated(fighters);
+        foreach (var c in fighters.Where(c => c is { IsPlayer: true, HeroId: not null }))
         {
             _approved[c.Id] = c.CurrentHp;
             _opened[c.Id] = c.CurrentHp;
         }
     }
+
+    /// <summary>True when the monsters no longer fit a "defeated" box the DM has not touched.</summary>
+    public bool DefeatedIsStale(IEnumerable<Combatant> now) =>
+        !_defeatedTouched && Defeated != FightTrackerRules.LooksDefeated(now);
 
     /// <summary>True when a player's HP differs from what the review opened with, or a player joined or left the fight.</summary>
     public bool ChangedSinceOpened(IEnumerable<Combatant> now)
@@ -245,7 +291,9 @@ public sealed class FightEndReview
     /// </summary>
     public void Refresh(IEnumerable<Combatant> now)
     {
-        var players = now.Where(c => c is { IsPlayer: true, HeroId: not null }).ToList();
+        var fighters = now.ToList();
+        if (!_defeatedTouched) Defeated = FightTrackerRules.LooksDefeated(fighters);
+        var players = fighters.Where(c => c is { IsPlayer: true, HeroId: not null }).ToList();
         var ids = players.Select(c => c.Id).ToHashSet();
         foreach (var gone in _approved.Keys.Where(id => !ids.Contains(id)).ToList()) _approved.Remove(gone);
         _typed.IntersectWith(ids);
