@@ -20,6 +20,19 @@ public static class DiceBoxRules
     public const string AllowRerollText = "Allow reroll";
     public const string RerollText = "Reroll";
     public const string RollText = "Roll";
+    public const string ClearText = "Clear";
+
+    public static string AddDieLabel(int size, int picked) => $"Add a d{size}, {picked} picked";
+
+    public static string PickedText(int size, int count) => $"{count}d{size} ✕";
+
+    public static string TakeOffLabel(int size) => $"Take off one d{size}";
+
+    /// <summary>"Roll 2d6 + 1d8", small dice first; just "Roll" with nothing picked.</summary>
+    public static string RollLabel(DicePicker picker) =>
+        picker.TotalDice == 0
+            ? RollText
+            : $"{RollText} {string.Join(" + ", DiceExpression.Dice.Where(s => picker.Count(s) > 0).Select(s => $"{picker.Count(s)}d{s}"))}";
     public const string BonusUnknownText = "bonus unknown";
     public const string RerolledText = "rerolled";
     public const string RollsTitle = "Rolls";
@@ -190,14 +203,6 @@ public sealed class DicePicker
             next = Math.Max(Count(size), DicePool.MaxDice - (TotalDice - Count(size)));
         _counts[size] = next;
         if (!CanUseMode) Mode = RollMode.Normal;
-    }
-
-    /// <summary>Sets one size to a typed count, clamped like <see cref="Add"/>, and returns the count that stands, which the
-    /// page must show whatever was typed.</summary>
-    public int SetCount(int size, int wanted)
-    {
-        Add(size, Math.Clamp(wanted, 0, DicePool.MaxPerSize) - Count(size));
-        return Count(size);
     }
 
     public void SetMode(RollMode mode) => Mode = CanUseMode ? mode : RollMode.Normal;

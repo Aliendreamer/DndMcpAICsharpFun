@@ -40,14 +40,22 @@ public sealed class DiceBoxRulesTests
         DiceBoxRules.IsDm(role).Should().Be(expected);
 
     [Fact]
-    public void Typing_a_count_gives_the_clamped_count_back()
+    public void The_roll_button_names_the_picked_dice_from_small_to_large()
     {
         var picker = new DicePicker();
-        picker.SetCount(6, 150).Should().Be(100);
-        picker.Count(6).Should().Be(100);
-        picker.SetCount(6, 150).Should().Be(100, "unchanged state, still answers the shown count");
-        picker.SetCount(6, -3).Should().Be(0);
-        picker.SetCount(7, 4).Should().Be(0, "not a die size");
+        DiceBoxRules.RollLabel(picker).Should().Be("Roll");
+
+        picker.Add(8, 1);
+        picker.Add(6, 2);
+        DiceBoxRules.RollLabel(picker).Should().Be("Roll 2d6 + 1d8");
+    }
+
+    [Fact]
+    public void The_die_and_chip_texts()
+    {
+        DiceBoxRules.AddDieLabel(6, 2).Should().Be("Add a d6, 2 picked");
+        DiceBoxRules.TakeOffLabel(6).Should().Be("Take off one d6");
+        DiceBoxRules.PickedText(6, 2).Should().Be("2d6 ✕");
     }
 
     [Fact]

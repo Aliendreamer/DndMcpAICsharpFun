@@ -14,6 +14,8 @@
 @inject ILogger<DiceBox> Log
 
 <section class="dice-section" aria-label="Dice box">
+    @* Everything above the dock scrolls; the picked dice and Roll stay in view. *@
+    <div class="dice-scroll">
     <div class="dice-box">
         <div class="dice-felt" @ref="_felt" aria-hidden="true"></div>
         <div class="dice-result" role="status" aria-live="polite">
@@ -55,23 +57,19 @@
             </label>
         }
 
-        <div class="dice-picker" role="group" aria-label="Pick dice">
+        <div class="dice-picker dice-buttons" role="group" aria-label="Pick dice">
             @foreach (var size in DiceExpression.Dice)
             {
                 var s = size;
-                <div class="die-pick @(_state.Picker.Count(s) > 0 ? "die-pick--on" : "")">
-                    <span class="die-name" aria-hidden="true">d@(s)</span>
-                    <div class="die-count">
-                        <input @key="(s, _countEpoch)" type="number" min="0" max="@DicePool.MaxPerSize" inputmode="numeric" aria-label="Number of d@(s)"
-                               value="@_state.Picker.Count(s)" @onchange="e => SetCount(s, e)" />
-                        <div class="die-arrows">
-                            <button type="button" aria-label="Add one d@(s), now @_state.Picker.Count(s)" aria-pressed="@(_state.Picker.Count(s) > 0 ? "true" : "false")"
-                                    @onclick="() => _state.Picker.Add(s, 1)">▲</button>
-                            <button type="button" aria-label="Remove one d@(s)" disabled="@(_state.Picker.Count(s) == 0)"
-                                    @onclick="() => _state.Picker.Add(s, -1)">▼</button>
-                        </div>
-                    </div>
-                </div>
+                var picked = _state.Picker.Count(s);
+                <button type="button" class="@(picked > 0 ? "die-on" : null)" aria-label="@DiceBoxRules.AddDieLabel(s, picked)"
+                        disabled="@(_state.Picker.TotalDice >= DicePool.MaxDice)" @onclick="() => _state.Picker.Add(s, 1)">
+                    d@(s)
+                    @if (picked > 0)
+                    {
+                        <span class="die-badge" aria-hidden="true">@picked</span>
+                    }
+                </button>
             }
         </div>
 
@@ -142,11 +140,6 @@
                 }
             </div>
         }
-
-        <div class="dice-picker" role="group" aria-label="Roll">
-            <button type="button" class="dice-roll" disabled="@(!_state.Picker.CanSubmit(_roll.Busy))" @onclick="RollAsync">@DiceBoxRules.RollText</button>
-            <button type="button" disabled="@(_state.Picker.TotalDice == 0)" @onclick="_state.Picker.Clear">Clear dice</button>
-        </div>
     }
 
     <h3 class="dice-history-title">@DiceBoxRules.RollsTitle</h3>
@@ -174,6 +167,27 @@
             </li>
         }
     </ol>
+    </div>
+
+    @if (CanRoll)
+    {
+        <div class="dice-dock">
+            <div class="dice-picker dice-picked" role="group" aria-label="Picked dice">
+                @foreach (var size in DiceExpression.Dice.Where(d => _state.Picker.Count(d) > 0))
+                {
+                    var s = size;
+                    <button @key="s" type="button" aria-label="@DiceBoxRules.TakeOffLabel(s)"
+                            @onclick="() => _state.Picker.Add(s, -1)">@DiceBoxRules.PickedText(s, _state.Picker.Count(s))</button>
+                }
+                <button @key="DiceBoxRules.ClearText" type="button" class="dice-clear" disabled="@(_state.Picker.TotalDice == 0)"
+                        @onclick="_state.Picker.Clear">@DiceBoxRules.ClearText</button>
+            </div>
+            <div class="dice-picker" role="group" aria-label="Roll">
+                <button type="button" class="dice-roll" disabled="@(!_state.Picker.CanSubmit(_roll.Busy))"
+                        @onclick="RollAsync">@DiceBoxRules.RollLabel(_state.Picker)</button>
+            </div>
+        </div>
+    }
 </section>
 
 @code {
@@ -200,8 +214,6 @@
     private string? _heroesError;
     private string? ErrorText => _roll.Message ?? _rollsError ?? _heroesError;
     private bool _disposed;
-    // A new key makes the count inputs new elements, so a typed value the clamp changed is shown as the count that stands.
-    private int _countEpoch;
 
     private const int ScratchHistoryCap = 20;
     private readonly List<CampaignLogEntry> _local = [];
@@ -402,13 +414,6 @@
         var picker = _state.Picker;
         picker.KeepOnlyHeroes([.. _heroes.Select(h => h.Id)]);
         if (!CurrentChoices.Contains(picker.Purpose)) picker.Purpose = FreeOnly[0];
-    }
-
-    private void SetCount(int size, ChangeEventArgs e)
-    {
-        var parsed = int.TryParse(e.Value?.ToString(), out var wanted);
-        var stands = _state.Picker.SetCount(size, parsed ? wanted : _state.Picker.Count(size));
-        if (!parsed || stands != wanted) _countEpoch++;
     }
 
     private void OnHero(ChangeEventArgs e)
