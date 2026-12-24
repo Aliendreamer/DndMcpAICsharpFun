@@ -16,7 +16,7 @@ public static class HeroNowPanelRules
     public const string DeathText = "dies at exhaustion 6";
 
     /// <summary>Named beside a number that exhaustion changed.</summary>
-    public static string ExhaustionNote(int level) => $"Exhaustion {level}";
+    public static string ExhaustionNote(int level) => ExhaustionRules.Note(level);
     public const string AmountLabel = "Amount";
     public const string DamageText = "Damage";
     public const string HealText = "Heal";

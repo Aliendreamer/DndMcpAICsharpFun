@@ -365,6 +365,48 @@ public sealed class DiceBoxRulesTests
     }
 
     [Fact]
+    public void A_roll_stored_before_exhaustion_reads_as_before()
+    {
+        const string old = """
+            {"Expression":"d20+5","Breakdown":"d20+5 → [12]+5 = 17","Total":17,"Dice":[12],"Kept":[12],"Mode":"Normal",
+             "Roller":"Mira","Purpose":"Stealth","Pool":[{"Size":20,"Face":12,"Kept":true}],"Bonus":5,"BonusUnknown":false,
+             "Rerolled":false,"HeroId":4}
+            """;
+        var entry = new CampaignLogEntry { Id = 1, UserId = 10, Kind = CampaignLogKind.Roll, Label = "Stealth", PayloadJson = old };
+
+        DiceBoxRules.PayloadOf(entry)!.Exhaustion.Should().BeNull();
+        DiceBoxRules.HistoryLine(entry).Should().Be("Mira · Stealth · d20 12 + 5 = 17");
+        CampaignLogTexts.Read(entry)!.Line.Should().Be("Stealth · d20+5 → [12]+5 = 17");
+    }
+
+    [Theory]
+    // hero's edition, level, purpose, d20s, d6s, mode, the line
+    [InlineData(DndVersion.Edition2024, 2, RollPurposeKind.Save, 1, 0, RollMode.Normal, "Exhaustion 2: -4")]
+    [InlineData(DndVersion.Edition2024, 2, RollPurposeKind.Save, 0, 0, RollMode.Normal, "Exhaustion 2: -4")]
+    [InlineData(DndVersion.Edition2024, 2, RollPurposeKind.Save, 1, 2, RollMode.Advantage, "Exhaustion 2: -4")]
+    [InlineData(DndVersion.Edition2014, 1, RollPurposeKind.Skill, 1, 0, RollMode.Normal, "Exhaustion 1: disadvantage")]
+    [InlineData(DndVersion.Edition2014, 3, RollPurposeKind.WeaponAttack, 1, 0, RollMode.Advantage, "Exhaustion 3: cancels advantage")]
+    [InlineData(DndVersion.Edition2014, 3, RollPurposeKind.Save, 1, 0, RollMode.Disadvantage, "Exhaustion 3: disadvantage")]
+    [InlineData(DndVersion.Edition2014, 2, RollPurposeKind.Save, 1, 0, RollMode.Normal, null)]
+    [InlineData(DndVersion.Edition2024, 2, RollPurposeKind.WeaponDamage, 1, 0, RollMode.Normal, null)]
+    [InlineData(DndVersion.Edition2024, 2, RollPurposeKind.Free, 1, 0, RollMode.Normal, null)]
+    [InlineData(DndVersion.Edition2024, 0, RollPurposeKind.Skill, 1, 0, RollMode.Normal, null)]
+    [InlineData(DndVersion.Edition2024, 2, RollPurposeKind.Skill, 2, 0, RollMode.Normal, null)]
+    [InlineData(DndVersion.Edition2024, 2, RollPurposeKind.Skill, 0, 1, RollMode.Normal, null)]
+    public void The_picker_says_what_exhaustion_will_do(
+        DndVersion edition, int level, RollPurposeKind kind, int d20, int d6, RollMode mode, string? line)
+    {
+        var picker = new DicePicker();
+        picker.ChooseHero(4);
+        picker.Purpose = new RollPurpose(kind, "Stealth");
+        picker.Add(20, d20);
+        picker.SetMode(mode);
+        picker.Add(6, d6);
+
+        DiceBoxRules.ExhaustionLine(edition, level, picker).Should().Be(line);
+    }
+
+    [Fact]
     public void No_access_clears_the_box()
     {
         var state = new DiceBoxState();

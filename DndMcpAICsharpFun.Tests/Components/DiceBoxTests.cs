@@ -1,5 +1,7 @@
 using System.Text.Json;
 
+using AngleSharp.Dom;
+
 using AwesomeAssertions;
 
 using Bunit;
@@ -17,6 +19,7 @@ using DndMcpAICsharpFun.Tests.Campaign;
 using DndMcpAICsharpFun.Tests.Combat.Live;
 using DndMcpAICsharpFun.Tests.Persistence;
 
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 using ZiggyCreatures.Caching.Fusion;
@@ -309,6 +312,84 @@ public sealed class DiceBoxTests(PostgresFixture pg) : IAsyncLifetime
         await box.InvokeAsync(() => box.Instance.ReloadFromLiveAsync(true));
 
         box.WaitForAssertion(() => IsTicked(box, RollBuff.Hex).Should().BeTrue(), TimeSpan.FromSeconds(10));
+    }
+
+    private async Task ExhaustAsync(int level)
+    {
+        await using var db = pg.NewContext();
+        await db.HeroStates.ExecuteUpdateAsync(
+            s => s.SetProperty(x => x.Exhaustion, level), Xunit.TestContext.Current.CancellationToken);
+    }
+
+    private static string? ExhaustionLine(IRenderedComponent<DiceBox> box) =>
+        box.FindAll(".dice-dock .dice-exhaustion").SingleOrDefault()?.TextContent.Trim();
+
+    [Fact]
+    public async Task The_picker_shows_what_exhaustion_will_do_and_follows_a_live_change()
+    {
+        using var user = pg.Session.RunAsUser(PlayerId);
+        var (_, _, box) = await OpenAsync();
+        Pick(box, "Initiative");
+        ExhaustionLine(box).Should().BeNull();
+        Press(box, 20);
+
+        await ExhaustAsync(1);
+        await box.InvokeAsync(() => box.Instance.ReloadFromLiveAsync(true));
+
+        box.WaitForAssertion(() => ExhaustionLine(box).Should().Be("Exhaustion 1: disadvantage"), TimeSpan.FromSeconds(10));
+        Picked(box).Should().Equal("1d20 ✕");
+        box.Do(() => box.FindAll("button").Single(b => b.TextContent.Trim() == "Advantage").Click());
+        box.WaitForAssertion(() => ExhaustionLine(box).Should().Be("Exhaustion 1: cancels advantage"));
+
+        await ExhaustAsync(0);
+        await box.InvokeAsync(() => box.Instance.ReloadFromLiveAsync(true));
+        box.WaitForAssertion(() => ExhaustionLine(box).Should().BeNull(), TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task A_roll_takes_the_level_the_server_reads_not_the_one_the_page_showed()
+    {
+        using var user = pg.Session.RunAsUser(PlayerId);
+        var (_, _, box) = await OpenAsync();
+        Pick(box, "Initiative");
+        Press(box, 20);
+        ExhaustionLine(box).Should().BeNull();
+        await ExhaustAsync(1); // the page has not heard of it
+
+        await box.Find("button.dice-roll").ClickAsync(new());
+
+        box.WaitForAssertion(
+            () => box.Find("[role=status] .dice-breakdown").TextContent.Should().EndWith("Exhaustion 1: disadvantage"),
+            TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task A_scratchpad_reroll_keeps_the_first_rolls_exhaustion()
+    {
+        using var user = pg.Session.RunAsUser(PlayerId);
+        var (_, box) = await OpenScratchAsync();
+        await ExhaustAsync(1);
+        Pick2(box, "Initiative");
+        Press(box, 20);
+        await box.Find("button.dice-roll").ClickAsync(new());
+        box.WaitForAssertion(
+            () => box.Find(".dice-history-text").TextContent.Should().EndWith("Exhaustion 1: disadvantage"), TimeSpan.FromSeconds(10));
+        await ExhaustAsync(0);
+
+        box.Do(() => box.Find("button.dice-history-btn").Click());
+
+        box.WaitForAssertion(
+            () => box.Find(".dice-history-text").TextContent.Should().EndWith("Exhaustion 1: disadvantage, rerolled"),
+            TimeSpan.FromSeconds(10));
+    }
+
+    // The scratchpad has a hero picker in front of "For".
+    private static void Pick2(IRenderedComponent<DiceBox> box, string label)
+    {
+        IElement For() => box.FindAll("label.dice-field").Single(l => l.TextContent.Trim().StartsWith("For")).QuerySelector("select")!;
+        box.WaitForAssertion(
+            () => For().QuerySelectorAll("option").Should().Contain(o => o.TextContent.Trim() == label), TimeSpan.FromSeconds(10));
+        box.Do(() => For().Change(For().QuerySelectorAll("option").Single(o => o.TextContent.Trim() == label).GetAttribute("value")));
     }
 
     private async Task<(FightHarness Fight, IRenderedComponent<DiceBox> Box)> OpenScratchAsync()

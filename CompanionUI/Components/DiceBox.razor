@@ -183,6 +183,10 @@
                     }
                 </div>
             }
+            @if (ExhaustionLine is { } exhaustion)
+            {
+                <p class="dice-hero dice-exhaustion">@exhaustion</p>
+            }
             <div class="dice-picker dice-go" role="group" aria-label="Roll">
                 <button type="button" class="dice-roll" disabled="@(!_state.Picker.CanSubmit(_roll.Busy))"
                         @onclick="RollAsync">@DiceBoxRules.RollLabel(_state.Picker)</button>
@@ -247,6 +251,11 @@
     private bool AsksDueling =>
         _state.Picker.HeroId is { } id && _sheets.TryGetValue(id, out var h)
         && DiceBoxRules.AsksDueling(h.Sheet, h.Weapons, _state.Picker.Purpose);
+
+    // Shown from the heroes as last read; the roll itself takes the level the server reads then.
+    private string? ExhaustionLine =>
+        DiceBoxRules.ExhaustionLine(
+            Edition, _heroes.FirstOrDefault(h => h.Id == _state.Picker.HeroId)?.State?.Exhaustion ?? 0, _state.Picker);
 
     private IReadOnlyList<RollPurpose> CurrentChoices =>
         _state.Picker.HeroId is { } id && _choices.TryGetValue(id, out var list) ? list : FreeOnly;
@@ -447,7 +456,7 @@
 
     private async Task<RollRefusal> RollLocalAsync(RollRequest request, bool reroll)
     {
-        var outcome = await Rolls.RollUnsavedAsync(UserId, request, Edition, reroll);
+        var outcome = await Rolls.RollUnsavedAsync(UserId, request, Edition, reroll && _local.Count > 0 ? _local[0] : null);
         if (outcome.Entry is not { } entry) return outcome.Refusal;
         // Unsaved rolls have no database id; each gets its own negative one so the history's @key stays unique
         // (a reroll keeps the id of the roll it replaces).

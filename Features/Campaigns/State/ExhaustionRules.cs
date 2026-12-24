@@ -44,4 +44,13 @@ public static class ExhaustionRules
         if (edition == DndVersion.Edition2024) return new ExhaustionOnRoll(level, false, 2 * level);
         return check || level >= 3 ? new ExhaustionOnRoll(level, true, 0) : null;
     }
+
+    public static string Note(int level) => $"Exhaustion {level}";
+
+    /// <summary>How a roll names what exhaustion did: "Exhaustion 2: -4", or disadvantage when nothing was taken off.</summary>
+    public static string RollText(int level, int penalty, bool cancelsAdvantage)
+    {
+        var what = penalty > 0 ? $"-{penalty}" : cancelsAdvantage ? "cancels advantage" : "disadvantage";
+        return $"{Note(level)}: {what}";
+    }
 }

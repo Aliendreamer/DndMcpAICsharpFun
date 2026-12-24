@@ -3,6 +3,7 @@ using System.Text.Json;
 using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
@@ -53,6 +54,16 @@ public static class DiceBoxRules
     public static bool AsksDueling(CharacterSheet? sheet, IReadOnlyList<WeaponInfo> weapons, RollPurpose purpose) =>
         sheet is not null && purpose is { Kind: RollPurposeKind.WeaponDamage, Name: { } name }
         && RollBonuses.AsksDueling(sheet, weapons.FirstOrDefault(w => string.Equals(w.Name, name, StringComparison.OrdinalIgnoreCase)));
+
+    /// <summary>What the picker says before the roll: what the chosen hero's exhaustion will do to it; null when nothing,
+    /// also once the picked dice hold other than one d20.</summary>
+    public static string? ExhaustionLine(DndVersion edition, int level, DicePicker picker)
+    {
+        if (picker.HeroId is null || picker.TotalDice > 0 && !picker.CanUseMode) return null;
+        return ExhaustionRules.ForRoll(edition, level, picker.Purpose.Kind) is { } effect
+            ? ExhaustionRules.RollText(effect.Level, effect.Penalty, picker.Mode == RollMode.Advantage)
+            : null;
+    }
 
     public static bool CanRoll(CampaignRole? role) => role is CampaignRole.Owner or CampaignRole.CoDm or CampaignRole.Player;
 
@@ -129,6 +140,8 @@ public static class DiceBoxRules
         if (payload.Buffs is { Count: > 0 } buffs)
             text += string.Concat(buffs.Select(b => $" + {RollBuffs.Text(b.Buff, b.Face)}"));
         text += $" = {payload.Total}";
+        if (payload.Exhaustion is { } level)
+            text += $", {ExhaustionRules.RollText(level, payload.ExhaustionPenalty, payload.AdvantageCancelled)}";
         return payload.BonusUnknown ? $"{text}, {BonusUnknownText}" : text;
     }
 

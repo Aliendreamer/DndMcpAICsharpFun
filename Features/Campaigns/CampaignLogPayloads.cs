@@ -18,7 +18,12 @@ public sealed record RollLogPayload(
     bool BonusUnknown = false,
     bool Rerolled = false,
     long? HeroId = null,
-    IReadOnlyList<BuffDieLog>? Buffs = null);
+    IReadOnlyList<BuffDieLog>? Buffs = null,
+    // The hero's exhaustion when it changed this roll: the level, what 2024 took off the total (not part of Bonus), and
+    // whether 2014's disadvantage cancelled the player's advantage.
+    int? Exhaustion = null,
+    int ExhaustionPenalty = 0,
+    bool AdvantageCancelled = false);
 
 /// <summary>One die of a table roll in the log; <c>Kept</c> is false for the d20 that advantage or disadvantage dropped.</summary>
 public sealed record RolledDieLog(int Size, int Face, bool Kept);

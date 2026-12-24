@@ -2,6 +2,7 @@ using System.Text.Json;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.Campaigns.Writes;
 using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.Live;
@@ -84,22 +85,27 @@ public sealed class CampaignLogRepository(
     /// readers that know only those keep working.</summary>
     public static RollLogPayload PayloadWithResult(RollLogPayload payload, PoolResult result, bool rerolled)
     {
-        var bonus = result.Bonus switch { 0 => string.Empty, > 0 => $"+{result.Bonus}", _ => result.Bonus.ToString() };
+        // The pool's bonus holds exhaustion's penalty; the roll shows the hero's own bonus and names the penalty.
+        var own = result.Bonus + payload.ExhaustionPenalty;
+        var bonus = own switch { 0 => string.Empty, > 0 => $"+{own}", _ => own.ToString() };
         var parts = result.Pool.Counts
             .OrderBy(c => c.Key != DicePool.D20).ThenBy(c => c.Key)
             .Select(c => c.Value == 1 ? $"d{c.Key}" : $"{c.Value}d{c.Key}");
         var expression = string.Join("+", parts) + bonus;
         var faces = string.Join(",", result.Dice.Select(d => d.Kept ? d.Face.ToString() : $"({d.Face})"));
+        var exhaustion = payload.Exhaustion is { } level
+            ? $", {ExhaustionRules.RollText(level, payload.ExhaustionPenalty, payload.AdvantageCancelled)}"
+            : string.Empty;
         return payload with
         {
             Expression = expression,
-            Breakdown = $"{expression} → [{faces}]{bonus}{BuffText(result)} = {result.Total}",
+            Breakdown = $"{expression} → [{faces}]{bonus}{BuffText(result)} = {result.Total}{exhaustion}",
             Total = result.Total,
             Dice = result.Dice.Select(d => d.Face).ToList(),
             Kept = result.Dice.Where(d => d.Kept).Select(d => d.Face).ToList(),
             Mode = result.Pool.Mode.ToString(),
             Pool = result.Dice.Select(d => new RolledDieLog(d.Size, d.Face, d.Kept)).ToList(),
-            Bonus = result.Bonus,
+            Bonus = own,
             Rerolled = rerolled,
             Buffs = result.Buffs?.Select(b => new BuffDieLog(b.Buff, b.Face)).ToList(),
         };
