@@ -2,33 +2,16 @@
 @inject DndMcpAICsharpFun.Features.Encounters.EncounterDesignService EncounterSvc
 @inject DndMcpAICsharpFun.Features.Encounters.MonsterCatalog Catalog
 @inject DndMcpAICsharpFun.Features.Encounters.EncounterAdvisor Advisor
-@inject DndMcpAICsharpFun.Features.Encounters.PartyService PartyLookup
-@inject DndMcpAICsharpFun.Features.Campaigns.CampaignLogRepository LogRepo
 @inject DndMcpAICsharpFun.Features.Chat.ChatCardLoader CardLoader
 @inject DndMcpAICsharpFun.Features.Encounters.MonsterOffenceLoader OffenceLoader
 @inject DndMcpAICsharpFun.Features.Dice.IRandomSource Dice
-@inject ILogger<EncounterPanel> Log
 @using DndMcpAICsharpFun.Domain
 @using DndMcpAICsharpFun.Features.Chat
 @using DndMcpAICsharpFun.Features.Encounters
-@using DndMcpAICsharpFun.Features.Campaigns
 @using DndMcpAICsharpFun.CompanionUI.Live
 
 <div class="encounter-panel">
-    @if (ShowTitle)
-    {
-        <h2 class="panel-title">Encounter</h2>
-    }
-
-    @if (PartyEntries is null && _campaignEntries.Count > 0)
-    {
-        <ul class="party-lines" aria-label="The party">
-            @foreach (var h in _campaignEntries)
-            {
-                <li class="party-line" @key="h.Hero.HeroId"><strong>@h.Hero.Name</strong> · @h.Hero.Summary</li>
-            }
-        </ul>
-    }
+    <h2 class="panel-title">Encounter</h2>
 
     @if (PartyInputs is not null)
     {
@@ -38,7 +21,7 @@
     <div class="encounter-controls">
         <label class="enc-field">
             Target
-            <select @bind="_difficulty" @bind:after="Touch" class="encounter-target">
+            <select @bind="_difficulty" class="encounter-target">
                 <option value="@Difficulty.Easy">Easy</option>
                 <option value="@Difficulty.Medium">Medium</option>
                 <option value="@Difficulty.Hard">Hard</option>
@@ -338,7 +321,7 @@
         else if (_lines.Count > 0)
         {
             <p class="encounter-rating-line">Total XP @_lines.Sum(l => l.Count * l.Xp)</p>
-            <p class="muted">@(_partyNote ?? "Set the party's levels to rate the encounter.")</p>
+            <p class="muted">Set the party's levels to rate the encounter.</p>
         }
         @if (_fillNote is not null)
         {
@@ -352,77 +335,33 @@
 
     @if (Current() is { } built)
     {
-        @if (AddToFight is not null)
-        {
-            <div class="encounter-add">
-                <label class="encounter-roll-hp"><input type="checkbox" @bind="_rollHp" /> Roll monster HP</label>
-                <label class="encounter-add-hidden"><input type="checkbox" @bind="_addHidden" /> Add hidden from players</label>
-                <button type="button" class="btn btn--primary encounter-add-btn"
-                        disabled="@(_add.Busy || _added)" @onclick="AddAsync">@(_added ? "Added" : "Add to the fight")</button>
-            </div>
-        }
-
         @if (Actions is not null && Rating() is not null)
         {
             <div class="encounter-actions">@Actions(new EncounterPanelState(built, _difficulty, EffectiveEdition, string.IsNullOrWhiteSpace(Theme) ? null : Theme, PartyEntries?.Select(e => e.Hero.HeroId).ToList()))</div>
-        }
-
-        @if (CampaignId > 0 && Rating() is not null)
-        {
-            @if (_saved)
-            {
-                <p class="muted">Saved to the log.</p>
-            }
-            else
-            {
-                <div class="encounter-save-row">
-                    <input type="text" class="encounter-save-label" @bind="_label" @bind:event="oninput" placeholder="Label (optional)" />
-                    <label class="encounter-hidden"><input type="checkbox" @bind="_hidden" /> Hidden</label>
-                    <button type="button" class="btn btn--primary" disabled="@_save.Busy" @onclick="SaveAsync">Save to log</button>
-                </div>
-            }
         }
     }
 </div>
 
 @code {
-    [Parameter] public long CampaignId { get; set; }
     [Parameter] public long UserId { get; set; }
-    [Parameter] public EventCallback OnSaved { get; set; }
     [Parameter] public IReadOnlyList<int>? PartyLevels { get; set; }
     /// <summary>The rules year; when set it is used and the year select is hidden.</summary>
     [Parameter] public DndVersion? Edition { get; set; }
     [Parameter] public RenderFragment? PartyInputs { get; set; }
-    /// <summary>The real heroes the page picked (with their Bless and concentration switches); null on the Game table, where
-    /// the party is the campaign's heroes. Their total levels are <see cref="PartyLevels"/>.</summary>
+    /// <summary>The real heroes the page picked (with their Bless and concentration switches). Their total levels are
+    /// <see cref="PartyLevels"/>.</summary>
     [Parameter] public IReadOnlyList<PartyEntry>? PartyEntries { get; set; }
-    /// <summary>
-    /// Adds the encounter to the fight (second argument: roll monster HP; third: hide the monsters from players);
-    /// returns whether it was added.
-    /// </summary>
-    [Parameter] public Func<BuiltEncounter, bool, bool, Task<bool>>? AddToFight { get; set; }
-    [Parameter] public bool ShowTitle { get; set; } = true;
-    /// <summary>Whether the model advisor (Comment, Suggest) is offered.</summary>
     /// <summary>Extra actions under the encounter (the Encounter builder's Save…); handed what the panel shows.</summary>
     [Parameter] public RenderFragment<EncounterPanelState>? Actions { get; set; }
-    /// <summary>The theme text, two-way so the page can name a fight after it.</summary>
+    /// <summary>The theme text, two-way so the page keeps it.</summary>
     [Parameter] public string Theme { get; set; } = "";
     [Parameter] public EventCallback<string> ThemeChanged { get; set; }
 
     private readonly List<EncounterMonster> _lines = [];
     private Difficulty _difficulty = Difficulty.Medium;
     private DndVersion _edition = DndVersion.Edition2014;
-    private string _label = "";
-    private bool _hidden;
-    private bool _rollHp;
-    // Off by default and off again after each add: it applies only to the monsters of one add to the fight.
-    private bool _addHidden;
     private bool _building;
     private bool _filled;
-    private readonly UiAction _add = new();
-    private bool _added;
-    private bool _saved;
-    private readonly UiAction _save = new();
     private string? _error;
     private string? _fillNote;
     private string _environment = "";
@@ -436,13 +375,6 @@
     private DndVersion? _loadedEdition;
     private bool _catalogLoading;
     private string? _catalogError;
-
-    // The party of a campaign with no explicit levels, read from its heroes.
-    private IReadOnlyList<int> _resolvedParty = [];
-    private bool _partyTried;
-    private readonly LatestRead _partyReads = new();
-    private IReadOnlyList<PartyEntry> _campaignEntries = [];
-    private string? _partyNote;
 
     // The model advisor.
     private CancellationTokenSource _cts = new();
@@ -474,7 +406,7 @@
 
     private DndVersion EffectiveEdition => Edition ?? _edition;
 
-    private IReadOnlyList<int> EffectiveParty => PartyLevels is { Count: > 0 } ? PartyLevels : _resolvedParty;
+    private IReadOnlyList<int> EffectiveParty => PartyLevels ?? [];
 
     private IEnumerable<string> EnvironmentChoices
     {
@@ -486,7 +418,7 @@
         }
     }
 
-    private IReadOnlyList<PartyEntry> ShownEntries => PartyEntries ?? _campaignEntries;
+    private IReadOnlyList<PartyEntry> ShownEntries => PartyEntries ?? [];
 
     private bool CanComment => Rating() is not null;
 
@@ -638,60 +570,6 @@
     protected override async Task OnParametersSetAsync()
     {
         if (EffectiveEdition != _loadedEdition) await LoadCatalogAsync();
-        if (CampaignId > 0 && !_partyTried)
-        {
-            _partyTried = true;
-            await ReadPartyAsync();
-        }
-    }
-
-    /// <summary>The party changed elsewhere (a level, armour, a new hero): read it again. The built list stays.</summary>
-    public async Task ReloadPartyAsync()
-    {
-        if (CampaignId <= 0) return;
-        await ReadPartyAsync();
-        await InvokeAsync(StateHasChanged);
-    }
-
-    // The campaign's party, as far as the page did not hand one in. A read that started earlier never replaces a later one.
-    private async Task ReadPartyAsync()
-    {
-        var ticket = _partyReads.Begin();
-        var levels = _resolvedParty;
-        var note = _partyNote;
-        var entries = _campaignEntries;
-        if (PartyLevels is not { Count: > 0 })
-        {
-            try
-            {
-                levels = await EncounterSvc.ResolvePartyForUserAsync(UserId, CampaignId, null, default);
-                note = null;
-            }
-            catch (ArgumentException)
-            {
-                levels = [];
-                note = "Add heroes with a level to the campaign to rate the encounter.";
-            }
-            catch (Exception)
-            {
-                note = "The party could not be read, so the encounter is not rated.";
-            }
-        }
-        if (PartyEntries is null)
-        {
-            try
-            {
-                entries = [.. (await PartyLookup.CampaignHeroesAsync(CampaignId, UserId, default)).Select(h => new PartyEntry(h))];
-            }
-            catch (Exception)
-            {
-                // the lines keep the party read before (none on the first read)
-            }
-        }
-        if (!_partyReads.Accept(ticket)) return;
-        _resolvedParty = levels;
-        _partyNote = note;
-        _campaignEntries = entries;
     }
 
     private async Task LoadCatalogAsync()
@@ -724,16 +602,9 @@
         ListChanged();
     }
 
-    private void Touch()
-    {
-        _added = false;
-        _saved = false;
-    }
-
-    /// <summary>The monster list changed: what was added, saved or advised about the old list no longer applies.</summary>
+    /// <summary>The monster list changed: what was advised about the old list no longer applies.</summary>
     private void ListChanged()
     {
-        Touch();
         _listVersion++;
         _comment = null;
         _advisorError = null;
@@ -857,8 +728,8 @@
             _error = "CR from is above CR to.";
             return;
         }
-        // Real heroes with none picked (no campaign to read them from): 0 is not a campaign the service could find.
-        if (CampaignId <= 0 && PartyLevels is not { Count: > 0 })
+        // Real heroes with none picked: 0 is not a campaign the service could find.
+        if (PartyLevels is not { Count: > 0 })
         {
             _error = PickAHeroText;
             return;
@@ -868,7 +739,7 @@
         {
             var built = await EncounterSvc.BuildForUserAsync(
                 UserId,
-                CampaignId,
+                campaignId: 0,
                 partyLevels: PartyLevels,
                 _difficulty,
                 EffectiveEdition,
@@ -882,7 +753,6 @@
             _lines.Clear();
             _lines.AddRange(EncounterMonster.From(built.Assessment.Monsters));
             _usedEnvironment = string.IsNullOrEmpty(_environment) ? built.Environment : null;
-            if (PartyLevels is not { Count: > 0 }) _resolvedParty = built.PartyLevels;
             _fillNote = _lines.Count == 0
                 ? "No monsters fit. Try another theme, or leave it empty."
                 : !built.FullyMatched && !string.IsNullOrWhiteSpace(built.Note) ? built.Note : null;
@@ -989,69 +859,6 @@
         _open.RemoveWhere(id => _lines.All(l => l.Id != id));
         _countEpoch++;
         ListChanged();
-    }
-
-    private async Task AddAsync()
-    {
-        if (Current() is not { } built || AddToFight is null || _add.Busy || _added) return;
-        _error = null;
-        var added = await _add.RunAsync(async () =>
-        {
-            var version = _listVersion;
-            // The fight panel shows the cause, but on a phone it is on another tab.
-            if (!await AddToFight(built, _rollHp, _addHidden)) return "Could not add it to the fight. Try again.";
-            _added = version == _listVersion; // a list changed meanwhile was not added
-            // Only after a successful add: a retry after a failure must not show the monsters' real names.
-            _addHidden = false;
-            return null;
-        }, Failure("Adding an encounter to the fight of campaign {CampaignId} failed"));
-        if (!added) _error = _add.Message;
-    }
-
-    // Filling, adding and saving share the one error line.
-    private UiActionOptions Failure(string log) =>
-        new(ex => ex.Message, ex => Log.LogError(ex, log, CampaignId));
-
-    private async Task SaveAsync()
-    {
-        if (_save.Busy || Current() is not { } built) return;
-
-        var a = built.Assessment;
-        var payload = new EncounterLogPayload(
-            a.Difficulty.ToString(),
-            a.TotalMonsterXp,
-            a.AdjustedXp,
-            built.PartyLevels,
-            a.Monsters.Select(m => new EncounterMonsterLog(m.Id, m.Name, m.Cr, m.Xp)).ToList(),
-            built.FullyMatched,
-            built.Note);
-
-        var version = _listVersion;
-        var stored = false;
-        var failure = Failure("Saving an encounter to the log of campaign {CampaignId} failed");
-        var saved = await _save.RunAsync(async () =>
-        {
-            await LogRepo.AddEncounterAsync(
-                UserId,
-                CampaignId,
-                payload,
-                string.IsNullOrWhiteSpace(_label) ? null : _label,
-                _hidden);
-            stored = true;
-            _saved = version == _listVersion; // a list changed meanwhile was not saved
-            _label = "";
-            _hidden = false;
-            _error = null;
-            await OnSaved.InvokeAsync();
-            return null;
-        }, failure with
-        {
-            // the entry exists although the log read after it failed: no second save
-            FailureText = ex => stored
-                ? "The encounter is saved, but the log couldn't be read again. Reload the page."
-                : failure.FailureText(ex),
-        });
-        if (!saved) _error = _save.Message;
     }
 
     public void Dispose()

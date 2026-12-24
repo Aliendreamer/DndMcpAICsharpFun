@@ -169,8 +169,6 @@ public sealed class FightActorTests(PostgresFixture pg) : IAsyncLifetime
         (await fight.AskAsync<FightReply>(new AddParty(_campaign, player))).Refusal.Should().Be(FightRefusal.NotAllowed);
         (await fight.AskAsync<FightReply>(new AddFighter(_campaign, player, "Orc", 10, false, null, false)))
             .Refusal.Should().Be(FightRefusal.NotAllowed);
-        (await fight.AskAsync<FightReply>(new AddMonsters(_campaign, player, [], false, false)))
-            .Refusal.Should().Be(FightRefusal.NotAllowed);
         (await fight.AskAsync<FightEnded>(new EndFight(_campaign, player, new Dictionary<long, int>())))
             .Refusal.Should().Be(FightRefusal.NotAllowed);
 
@@ -325,21 +323,17 @@ public sealed class FightActorTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Monsters_and_fighters_arrive_with_their_hidden_flag_and_player_name()
+    public async Task Fighters_arrive_with_their_hidden_flag_and_player_name()
     {
         await using var fight = await FightHarness.StartAsync(pg, _campaign);
         var combatId = (await fight.StartFightAsync()).State!.CombatId;
 
-        var goblin = new DndMcpAICsharpFun.Features.Encounters.MonsterRef("goblin", "Goblin", 0.25, 50, 2, 7, null, 15);
-        var monsters = await fight.AskAsync<FightReply>(new AddMonsters(_campaign, FightHarness.Dm, [goblin, goblin], false, true));
         var stranger = await fight.AskAsync<FightReply>(
             new AddFighter(_campaign, FightHarness.Dm, "Cloaked figure", 12, false, "  A stranger ", true));
         var friend = await fight.AskAsync<FightReply>(new AddFighter(_campaign, FightHarness.Dm, "Pip", 8, true, null, false));
 
         var state = friend.State!;
-        state.Fighters.Should().HaveCount(4);
-        var hiddenGoblins = state.Fighters.Where(f => f.Name.StartsWith("Goblin")).ToList();
-        hiddenGoblins.Should().HaveCount(2).And.OnlyContain(f => f.Hidden && f.MaxHp == 7 && f.Ac == 15 && !f.IsPlayer && f.PlayerName == null);
+        state.Fighters.Should().HaveCount(2);
         var cloaked = Named(state, "Cloaked figure");
         cloaked.Hidden.Should().BeTrue();
         cloaked.PlayerName.Should().Be("A stranger");
@@ -347,11 +341,10 @@ public sealed class FightActorTests(PostgresFixture pg) : IAsyncLifetime
         pip.Hidden.Should().BeFalse();
         pip.IsPlayer.Should().BeTrue();
         pip.PlayerName.Should().BeNull();
-        monsters.State!.Fighters.Should().HaveCount(2);
-        stranger.State!.Fighters.Should().HaveCount(3);
+        stranger.State!.Fighters.Should().ContainSingle();
 
         var rows = await fight.RowsAsync(combatId);
-        rows.Count(r => r.Hidden).Should().Be(3);
+        rows.Count(r => r.Hidden).Should().Be(1);
         rows.Single(r => r.Name == "Cloaked figure").PlayerName.Should().Be("A stranger");
     }
 
@@ -407,7 +400,6 @@ public sealed class FightActorTests(PostgresFixture pg) : IAsyncLifetime
         await fight.TellAsync(new ChangeFight(_campaign, FightHarness.Dm, new AdjustHp(goblin.Id, -4), past));
         await fight.TellAsync(new AddFighter(_campaign, FightHarness.Dm, "Orc", 60, false, null, false, past));
         await fight.TellAsync(new AddParty(_campaign, FightHarness.Dm, past));
-        await fight.TellAsync(new AddMonsters(_campaign, FightHarness.Dm, [new("ogre", "Ogre", 2, 450, 0, 59)], false, false, past));
         await fight.TellAsync(new EndFight(_campaign, FightHarness.Dm, new Dictionary<long, int>(), past));
         await fight.TellAsync(new StartFight(_campaign, FightHarness.Dm, "Second", DndVersion.Edition2014, past));
 

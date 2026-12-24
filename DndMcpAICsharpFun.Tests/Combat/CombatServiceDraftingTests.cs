@@ -4,8 +4,10 @@ using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Combat;
+using DndMcpAICsharpFun.Features.Combat.Live;
 using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.Encounters;
+using DndMcpAICsharpFun.Tests.Encounters;
 using DndMcpAICsharpFun.Tests.Persistence;
 
 namespace DndMcpAICsharpFun.Tests.Combat;
@@ -73,86 +75,59 @@ public sealed class CombatServiceDraftingTests(PostgresFixture pg) : IAsyncLifet
         (await _combats.GetCombatantsAsync(combatId, campaignId, userId)).Single().CurrentHp.Should().Be(12);
     }
 
-    [Fact]
-    public async Task Draft_monsters_auto_rolls_initiative_over_the_injected_rng()
+    // The fighters of a fight started from an encounter of these monsters.
+    private async Task<IReadOnlyList<Combatant>> StartWithAsync(bool rollHp, params EncounterMonster[] monsters)
     {
         var userId = await _users.CreateAsync("dm", TestContext.Current.CancellationToken);
         using var _ = pg.Session.RunAsUser(userId);
         var campaignId = await _campaigns.CreateAsync(userId, "Camp", "");
-        var combatId = (await _combats.StartAsync(userId, campaignId, "Fight", DndVersion.Edition2014))!.Value;
+        var encounter = await pg.EncounterAsync(campaignId, "Ambush", monsters);
 
-        await NewService().DraftMonstersAsync(combatId, campaignId, userId,
-            new[] { new MonsterRef("mm.monster.goblin", "Goblin", 0.25, 50) }, rollHp: false);
+        var (refusal, combatId) = await NewService().StartEncounterAsync(
+            campaignId, userId, encounter, DndVersion.Edition2014, rollHp, hidden: false);
 
-        var goblin = (await _combats.GetCombatantsAsync(combatId, campaignId, userId)).Single();
+        refusal.Should().Be(FightRefusal.None);
+        return await _combats.GetCombatantsAsync(combatId, campaignId, userId);
+    }
+
+    [Fact]
+    public async Task A_started_monster_gets_its_initiative_rolled_over_the_injected_rng()
+    {
+        var goblin = (await StartWithAsync(false, new EncounterMonster("mm.monster.goblin", "Goblin", 1, 0.25, 50))).Single();
+
         goblin.IsPlayer.Should().BeFalse();
         goblin.InitiativeRoll.Should().Be(1); // MinRandomSource → d20 = 1, + modifier 0
         goblin.Name.Should().Be("Goblin");
     }
 
-
     [Fact]
-    public async Task Draft_monsters_applies_the_monster_initiative_modifier()
+    public async Task A_started_monster_adds_its_initiative_modifier()
     {
-        var userId = await _users.CreateAsync("dm", TestContext.Current.CancellationToken);
-        using var _ = pg.Session.RunAsUser(userId);
-        var campaignId = await _campaigns.CreateAsync(userId, "Camp", "");
-        var combatId = (await _combats.StartAsync(userId, campaignId, "Fight", DndVersion.Edition2014))!.Value;
+        var ogre = (await StartWithAsync(false, new EncounterMonster("mm.monster.ogre", "Ogre", 1, 2, 450, 3))).Single();
 
-        // MonsterRef with InitiativeModifier +3; MinRandomSource → d20 = 1, so init = 1 + 3 = 4.
-        await NewService().DraftMonstersAsync(combatId, campaignId, userId,
-            new[] { new MonsterRef("mm.monster.ogre", "Ogre", 2, 450, 3) }, rollHp: false);
-
-        var ogre = (await _combats.GetCombatantsAsync(combatId, campaignId, userId)).Single();
         ogre.InitiativeModifier.Should().Be(3);
         ogre.InitiativeRoll.Should().Be(4);
     }
 
-    [Fact]
-    public async Task Draft_monsters_uses_average_hp_when_roll_off()
+    [Theory]
+    [InlineData(false, "2d6", 7)] // not rolled: the average
+    [InlineData(true, "2d6", 2)] // MinRandomSource → each d6 = 1
+    [InlineData(true, null, 7)] // no formula: the average
+    public async Task A_started_monsters_hit_points_are_rolled_only_when_asked_and_possible(bool roll, string? formula, int hp)
     {
-        var userId = await _users.CreateAsync("dm", TestContext.Current.CancellationToken);
-        using var _ = pg.Session.RunAsUser(userId);
-        var campaignId = await _campaigns.CreateAsync(userId, "Camp", "");
-        var combatId = (await _combats.StartAsync(userId, campaignId, "Fight", DndVersion.Edition2014))!.Value;
+        var goblin = (await StartWithAsync(roll, new EncounterMonster("mm.monster.goblin", "Goblin", 1, 0.25, 50, 0, 7, formula))).Single();
 
-        await NewService().DraftMonstersAsync(combatId, campaignId, userId,
-            new[] { new MonsterRef("mm.monster.goblin", "Goblin", 0.25, 50, 0, 7, "2d6") }, rollHp: false);
-
-        var goblin = (await _combats.GetCombatantsAsync(combatId, campaignId, userId)).Single();
-        goblin.MaxHp.Should().Be(7);
-        goblin.CurrentHp.Should().Be(7);
+        (goblin.MaxHp, goblin.CurrentHp).Should().Be((hp, hp));
     }
 
     [Fact]
-    public async Task Draft_monsters_rolls_formula_when_roll_on()
+    public async Task Started_copies_of_a_monster_are_numbered_and_have_their_ac()
     {
-        var userId = await _users.CreateAsync("dm", TestContext.Current.CancellationToken);
-        using var _ = pg.Session.RunAsUser(userId);
-        var campaignId = await _campaigns.CreateAsync(userId, "Camp", "");
-        var combatId = (await _combats.StartAsync(userId, campaignId, "Fight", DndVersion.Edition2014))!.Value;
+        var all = await StartWithAsync(false,
+            new EncounterMonster("g", "Goblin", 2, 0.25, 50, Ac: 15), new EncounterMonster("g2", "Goblin", 1, 0.25, 50, Ac: 15));
 
-        // MinRandomSource → each d6 = 1, so "2d6" rolls 2. Distinct from the average (7).
-        await NewService().DraftMonstersAsync(combatId, campaignId, userId,
-            new[] { new MonsterRef("mm.monster.goblin", "Goblin", 0.25, 50, 0, 7, "2d6") }, rollHp: true);
-
-        var goblin = (await _combats.GetCombatantsAsync(combatId, campaignId, userId)).Single();
-        goblin.MaxHp.Should().Be(2);
-        goblin.CurrentHp.Should().Be(2);
-    }
-
-    [Fact]
-    public async Task Draft_monsters_falls_back_to_average_when_formula_missing()
-    {
-        var userId = await _users.CreateAsync("dm", TestContext.Current.CancellationToken);
-        using var _ = pg.Session.RunAsUser(userId);
-        var campaignId = await _campaigns.CreateAsync(userId, "Camp", "");
-        var combatId = (await _combats.StartAsync(userId, campaignId, "Fight", DndVersion.Edition2014))!.Value;
-
-        await NewService().DraftMonstersAsync(combatId, campaignId, userId,
-            new[] { new MonsterRef("x", "Ogre", 2, 450, 0, 59, null) }, rollHp: true);
-
-        (await _combats.GetCombatantsAsync(combatId, campaignId, userId)).Single().MaxHp.Should().Be(59);
+        all.Select(c => c.Name).Should().BeEquivalentTo("Goblin 1", "Goblin 2", "Goblin 3");
+        all.Should().OnlyContain(c => c.Ac == 15);
     }
 
     [Fact]
@@ -173,23 +148,5 @@ public sealed class CombatServiceDraftingTests(PostgresFixture pg) : IAsyncLifet
         await service.DraftPartyAsync(combatId, campaignId, userId);
         (await _combats.GetCombatantsAsync(combatId, campaignId, userId)).Select(c => c.Name)
             .Should().BeEquivalentTo("Aria", "Borin");
-    }
-
-    [Fact]
-    public async Task Draft_monsters_numbers_copies_and_sets_ac()
-    {
-        var userId = await _users.CreateAsync("dm", TestContext.Current.CancellationToken);
-        using var _ = pg.Session.RunAsUser(userId);
-        var campaignId = await _campaigns.CreateAsync(userId, "Camp", "");
-        var combatId = (await _combats.StartAsync(userId, campaignId, "Fight", DndVersion.Edition2014))!.Value;
-        var goblin = new MonsterRef("g", "Goblin", 0.25, 50, Ac: 15);
-        var service = NewService();
-
-        await service.DraftMonstersAsync(combatId, campaignId, userId, [goblin, goblin], rollHp: false);
-        await service.DraftMonstersAsync(combatId, campaignId, userId, [goblin], rollHp: false);
-
-        var all = await _combats.GetCombatantsAsync(combatId, campaignId, userId);
-        all.Select(c => c.Name).Should().BeEquivalentTo("Goblin 1", "Goblin 2", "Goblin 3");
-        all.Should().OnlyContain(c => c.Ac == 15);
     }
 }

@@ -70,14 +70,6 @@ public sealed partial class CombatService(
         };
     }
 
-    public async Task DraftMonstersAsync(
-        long combatId, long campaignId, long userId, IReadOnlyList<MonsterRef> monsters, bool rollHp, bool hidden = false)
-    {
-        var present = (await combats.GetCombatantsAsync(combatId, campaignId, userId)).Select(c => c.Name).ToList();
-        foreach (var fighter in MonsterFighters(monsters, present, rollHp, hidden))
-            await combats.AddCombatantAsync(combatId, campaignId, userId, fighter);
-    }
-
     // Numbered apart from the names already there, with initiative rolled.
     private List<Combatant> MonsterFighters(
         IReadOnlyList<MonsterRef> monsters, List<string> present, bool rollHp, bool hidden)

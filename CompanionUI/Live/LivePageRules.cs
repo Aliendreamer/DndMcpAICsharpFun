@@ -156,7 +156,6 @@ public static class FightTrackerRules
         hpChange < 0 && before is not null && after is not null ? FightRules.ConcentrationSaveDc(-hpChange, edition) : null;
 
     /// <summary>The name of a fight started by adding a built encounter (<see cref="FightNames.ForEncounter"/>).</summary>
-    public static string EncounterFightName(string? theme, bool hidden) => FightNames.ForEncounter(theme, hidden);
 
     /// <summary>
     /// A live reload waits only while a write runs, the end-of-fight review is open, a new fight's name is being typed, or

@@ -26,7 +26,7 @@ using static DndMcpAICsharpFun.Tests.Campaign.CampaignAccessWorld;
 
 namespace DndMcpAICsharpFun.Tests.Components;
 
-/// <summary>The encounter panel (Scratchpad and Game table): environment, monster cards and Reroll, over a fake monster source.</summary>
+/// <summary>The Scratchpad's encounter panel: environment, monster cards and Reroll, over a fake monster source.</summary>
 [Collection("postgres")]
 public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
 {
@@ -124,7 +124,7 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
 
     private readonly ScriptedChat Chat = new();
 
-    private (RecordingSource Source, MonsterStore Store) Setup(IDbContextFactory<AppDbContext>? logDb = null)
+    private (RecordingSource Source, MonsterStore Store) Setup()
     {
         var source = new RecordingSource();
         var store = new MonsterStore();
@@ -135,23 +135,18 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
             assessor, new EncounterGenerator(source, assessor), null!, null!, store));
         _ctx.Services.AddSingleton(new MonsterCatalog(source, new ZiggyCreatures.Caching.Fusion.FusionCache(new ZiggyCreatures.Caching.Fusion.FusionCacheOptions())));
         _ctx.Services.AddSingleton(new EncounterAdvisor(Chat));
-        _ctx.Services.AddSingleton(Encounters.PartyTests.ServiceFor(pg));
-        _ctx.Services.AddSingleton(new CampaignLogRepository(logDb ?? new TestDb(pg), TimeProvider.System, pg.Gate, null, pg.Session));
         _ctx.Services.AddSingleton(new ChatCardLoader(store, NullLogger<ChatCardLoader>.Instance));
         _ctx.Services.AddSingleton(new DndMcpAICsharpFun.Features.Encounters.MonsterOffenceLoader(new MonsterStore(), Microsoft.Extensions.Logging.Abstractions.NullLogger<DndMcpAICsharpFun.Features.Encounters.MonsterOffenceLoader>.Instance));
         _ctx.Services.AddSingleton<DndMcpAICsharpFun.Features.Dice.IRandomSource>(new DndMcpAICsharpFun.Features.Dice.CryptoRandomSource());
         return (source, store);
     }
 
-    private IRenderedComponent<EncounterPanel> Render(
-        long campaign = 0, Func<BuiltEncounter, bool, bool, Task<bool>>? add = null) =>
+    private IRenderedComponent<EncounterPanel> Render() =>
         _ctx.Render<EncounterPanel>(p =>
         {
-            p.Add(c => c.CampaignId, campaign);
             p.Add(c => c.UserId, OwnerId);
             p.Add(c => c.PartyLevels, [5, 5, 5, 5]);
             p.Add(c => c.Edition, DndVersion.Edition2024);
-            if (add is not null) p.Add(c => c.AddToFight, add);
         });
 
     private static void Build(IRenderedComponent<EncounterPanel> cut)
@@ -313,47 +308,6 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         }, TimeSpan.FromSeconds(10));
         source.Calls.Distinct().Should().ContainSingle().Which.Should().Be((DndVersion.Edition2024, "wild"));
         cut.Find(".encounter-environment-used").TextContent.Should().Contain("Forest");
-    }
-
-    [Fact]
-    public void Fill_again_resets_the_added_state_for_the_new_result()
-    {
-        var (source, _) = Setup();
-        var cut = Render(add: (_, _, _) => Task.FromResult(true));
-        Build(cut);
-
-        cut.Do(() => cut.Find("button.encounter-add-btn").Click());
-        cut.WaitForAssertion(() => cut.Find("button.encounter-add-btn").TextContent.Trim().Should().Be("Added"), TimeSpan.FromSeconds(10));
-
-        cut.Do(() => cut.Find("button.encounter-fill").Click());
-
-        cut.WaitForAssertion(() =>
-        {
-            source.Calls.Should().HaveCount(2);
-            cut.Find("button.encounter-add-btn").TextContent.Trim().Should().Be("Add to the fight");
-        }, TimeSpan.FromSeconds(10));
-    }
-
-    [Fact]
-    public async Task Fill_again_resets_the_saved_state_for_the_new_result()
-    {
-        var campaign = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var (source, _) = Setup();
-        var cut = Render(campaign);
-        Build(cut);
-
-        cut.Do(() => cut.FindAll("button").Single(b => b.TextContent.Trim() == "Save to log").Click());
-        cut.WaitForAssertion(() => cut.Markup.Should().Contain("Saved to the log."), TimeSpan.FromSeconds(10));
-
-        cut.Do(() => cut.Find("button.encounter-fill").Click());
-
-        cut.WaitForAssertion(() =>
-        {
-            source.Calls.Should().HaveCount(2);
-            cut.Markup.Should().NotContain("Saved to the log.");
-            cut.FindAll("button").Should().Contain(b => b.TextContent.Trim() == "Save to log");
-        }, TimeSpan.FromSeconds(10));
     }
 
     [Fact]
@@ -579,7 +533,7 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public void The_game_table_style_panel_without_a_party_still_lists_and_totals()
+    public void A_panel_without_a_party_still_lists_and_totals()
     {
         Setup();
         var cut = _ctx.Render<EncounterPanel>(p => p.Add(c => c.UserId, OwnerId).Add(c => c.Edition, DndVersion.Edition2024));
@@ -670,146 +624,6 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_second_click_while_the_encounter_is_saving_writes_one_log_entry()
-    {
-        var campaign = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var gated = new GatedDbFactory(new TestDb(pg));
-        Setup(logDb: gated);
-        var cut = Render(campaign);
-        Build(cut);
-        var gate = gated.Hold();
-
-        var first = SaveButton(cut).ClickAsync(new());
-        var second = SaveButton(cut).ClickAsync(new());
-        gate.SetResult();
-        await Task.WhenAll(first, second);
-
-        await using var db = pg.NewContext();
-        (await db.CampaignLogEntries.CountAsync(e => e.CampaignId == campaign, Xunit.TestContext.Current.CancellationToken)).Should().Be(1);
-    }
-
-    private static AngleSharp.Dom.IElement SaveButton(IRenderedComponent<EncounterPanel> cut) =>
-        cut.FindAll("button").Single(b => b.TextContent.Trim() == "Save to log");
-
-    private static AngleSharp.Dom.IElement AddButton(IRenderedComponent<EncounterPanel> cut) => cut.Find("button.encounter-add-btn");
-
-    [Fact]
-    public async Task A_second_press_while_adding_to_the_fight_adds_once()
-    {
-        Setup();
-        var gate = new TaskCompletionSource<bool>();
-        var calls = 0;
-        var cut = Render(add: (_, _, _) => { calls++; return gate.Task; });
-        Build(cut);
-
-        var first = AddButton(cut).ClickAsync(new());
-        var second = AddButton(cut).ClickAsync(new());
-        await cut.InvokeAsync(() => { });
-        calls.Should().Be(1);
-        AddButton(cut).HasAttribute("disabled").Should().BeTrue();
-        gate.SetResult(true);
-        await Task.WhenAll(first, second);
-
-        AddButton(cut).TextContent.Trim().Should().Be("Added");
-    }
-
-    [Theory]
-    [InlineData(false, "Could not add it to the fight. Try again.")]
-    [InlineData(true, "the table is gone")]
-    public async Task A_failed_add_to_the_fight_is_said_and_the_button_is_free_again(bool throws, string said)
-    {
-        Setup();
-        var cut = Render(add: (_, _, _) =>
-            throws ? Task.FromException<bool>(new InvalidOperationException("the table is gone")) : Task.FromResult(false));
-        Build(cut);
-
-        await AddButton(cut).ClickAsync(new());
-
-        cut.Find("p.error[role=alert]").TextContent.Should().Be(said);
-        AddButton(cut).HasAttribute("disabled").Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task A_failed_save_is_said_and_the_button_saves_again()
-    {
-        var campaign = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var gated = new GatedDbFactory(new TestDb(pg));
-        Setup(logDb: gated);
-        var saved = 0;
-        var cut = Render(campaign);
-        cut.Render(p => p.Add(c => c.OnSaved, () => saved++));
-        Build(cut);
-        gated.Fail();
-
-        await SaveButton(cut).ClickAsync(new());
-
-        cut.Find("p.error[role=alert]").TextContent.Should().Be("db down");
-        SaveButton(cut).HasAttribute("disabled").Should().BeFalse();
-        saved.Should().Be(0);
-
-        gated.Before = null;
-        await SaveButton(cut).ClickAsync(new());
-
-        cut.Markup.Should().Contain("Saved to the log.");
-        cut.FindAll("p.error").Should().BeEmpty();
-        saved.Should().Be(1);
-    }
-
-    [Fact]
-    public async Task A_list_changed_while_it_is_being_added_can_be_added_again()
-    {
-        Setup();
-        var gate = new TaskCompletionSource<bool>();
-        var cut = Render(add: (_, _, _) => gate.Task);
-        Build(cut);
-
-        var adding = AddButton(cut).ClickAsync(new());
-        await cut.Find("button.enc-count-up").ClickAsync(new());
-        gate.SetResult(true);
-        await adding;
-
-        AddButton(cut).TextContent.Trim().Should().Be("Add to the fight", "the list shown is not the one that was added");
-        AddButton(cut).HasAttribute("disabled").Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task A_log_that_cannot_be_read_again_after_the_save_does_not_offer_a_second_save()
-    {
-        var campaign = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        using var user = pg.Session.RunAsUser(OwnerId);
-        Setup();
-        var cut = Render(campaign);
-        cut.Render(p => p.Add(c => c.OnSaved, () => throw new InvalidOperationException("log down")));
-        Build(cut);
-
-        await SaveButton(cut).ClickAsync(new());
-
-        cut.Markup.Should().Contain("Saved to the log.");
-        cut.FindAll("button").Should().NotContain(b => b.TextContent.Trim() == "Save to log");
-        cut.Find("p.error[role=alert]").TextContent.Should().Be("The encounter is saved, but the log couldn't be read again. Reload the page.");
-    }
-
-    [Fact]
-    public async Task The_encounter_can_be_saved_while_it_is_being_added_to_the_fight()
-    {
-        var campaign = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        using var user = pg.Session.RunAsUser(OwnerId);
-        Setup();
-        var gate = new TaskCompletionSource<bool>();
-        var cut = Render(campaign, add: (_, _, _) => gate.Task);
-        Build(cut);
-
-        var adding = AddButton(cut).ClickAsync(new());
-        await SaveButton(cut).ClickAsync(new());
-
-        cut.Markup.Should().Contain("Saved to the log.");
-        gate.SetResult(true);
-        await adding;
-    }
-
-    [Fact]
     public void Fill_with_real_heroes_and_none_picked_asks_for_a_hero()
     {
         Setup();
@@ -820,24 +634,6 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         cut.Do(() => cut.Find("button.encounter-fill").Click());
 
         cut.WaitForAssertion(() => cut.Find("p.error").TextContent.Should().Be("Pick at least one hero."), Wait);
-    }
-
-    [Fact]
-    public async Task A_party_change_is_read_again_and_keeps_the_built_list()
-    {
-        var campaign = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        using var user = pg.Session.RunAsUser(OwnerId);
-        Setup();
-        var cut = _ctx.Render<EncounterPanel>(p => p
-            .Add(c => c.CampaignId, campaign).Add(c => c.UserId, OwnerId).Add(c => c.Edition, DndVersion.Edition2014));
-        PickByName(cut, "Mummy");
-        cut.FindAll(".party-line").Should().NotContain(l => l.TextContent.Contains("Vex"));
-
-        await ComponentWorld.HeroAsync(pg, campaign, OwnerId, "Vex", ComponentWorld.PlainSheet());
-        await cut.InvokeAsync(() => cut.Instance.ReloadPartyAsync());
-
-        cut.FindAll(".party-line").Should().Contain(l => l.TextContent.Contains("Vex") && l.TextContent.Contains("Rogue 5"));
-        cut.FindAll(".encounter-monster").Should().ContainSingle();
     }
 
     [Fact]

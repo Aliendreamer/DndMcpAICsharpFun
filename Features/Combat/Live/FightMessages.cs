@@ -46,10 +46,6 @@ public sealed record StartEncounter(
 /// <summary>Adds the campaign's heroes that are not in the fight yet (DM only). Answers <see cref="FightReply"/>.</summary>
 public sealed record AddParty(long CampaignId, FightCaller Caller, DateTimeOffset? Deadline = null) : IExpiring;
 
-public sealed record AddMonsters(
-    long CampaignId, FightCaller Caller, IReadOnlyList<MonsterRef> Monsters, bool RollHp, bool Hidden,
-    DateTimeOffset? Deadline = null) : IExpiring;
-
 public sealed record AddFighter(
     long CampaignId, FightCaller Caller, string Name, int MaxHp, bool IsPlayer, string? PlayerName, bool Hidden,
     DateTimeOffset? Deadline = null) : IExpiring;

@@ -236,22 +236,4 @@ public sealed class PartyPickerTests(PostgresFixture pg) : IAsyncLifetime
         chat.Prompts[0].Should().Contain("Brann").And.Contain("AC 18").And.Contain("HP 44").And.Contain("Longsword: +6 to hit, 1d8+3")
             .And.Contain("spell DC 14").And.Contain("Ring of Protection").And.Contain("blessed").And.Contain("concentrating on Bless");
     }
-
-    [Fact]
-    public async Task The_game_table_panel_shows_the_campaigns_hero_lines_without_a_picker()
-    {
-        var c = await SeedCampaignAsync(pg, false, false);
-        await ComponentWorld.HeroAsync(pg, c, OwnerId, "Brann", PartyTests.Fighter());
-        using var user = pg.Session.RunAsUser(OwnerId);
-        RenderPanelServices();
-        var assessor = new EncounterAssessor();
-        _ctx.Services.AddSingleton(new EncounterDesignService(
-            assessor, new EncounterGenerator(new Source([]), assessor), new HeroRepository(new TestDb(pg), TimeProvider.System, pg.Gate),
-            new CampaignRepository(new TestDb(pg), TimeProvider.System, pg.Gate, pg.Session), null!));
-
-        var cut = _ctx.Render<EncounterPanel>(p => p.Add(c2 => c2.UserId, OwnerId).Add(c2 => c2.CampaignId, c).Add(c2 => c2.Edition, DndVersion.Edition2014));
-
-        cut.WaitForAssertion(() => cut.Find(".party-line").TextContent.Should().Contain("Brann").And.Contain("AC 18"), Wait);
-        cut.FindAll(".party-picker").Should().BeEmpty();
-    }
 }

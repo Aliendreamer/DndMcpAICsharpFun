@@ -509,26 +509,6 @@
     }
 
     /// <summary>
-    /// Called by the table page to draft an encounter's monsters. Starts a fight when none is running
-    /// (reloading first, since one may have been started elsewhere). Returns whether they were added;
-    /// a failure is shown in this panel.
-    /// </summary>
-    public async Task<bool> AddMonstersAsync(
-        IReadOnlyList<MonsterRef> monsters, bool rollHp, string fightName, bool hidden)
-    {
-        if (_act.Busy) return false;
-        var drafted = false;
-        await _act.RunAsync(async () =>
-        {
-            drafted = await DraftMonstersAsync(monsters, rollHp, fightName, hidden);
-            return null;
-        }, _actOptions);
-        await InvokeAsync(StateHasChanged);
-        await FlushLiveAsync();
-        return drafted;
-    }
-
-    /// <summary>
     /// Called by the table page: a new fight with the encounter's monsters and the party, all of it or nothing. Returns
     /// whether it started; a refusal is shown in this panel.
     /// </summary>
@@ -542,43 +522,6 @@
         });
         await InvokeAsync(StateHasChanged);
         return started;
-    }
-
-    // The work of AddMonstersAsync, run while the tracker is locked; its failures are shown in _error.
-    private async Task<bool> DraftMonstersAsync(
-        IReadOnlyList<MonsterRef> monsters, bool rollHp, string fightName, bool hidden)
-    {
-        try
-        {
-            _error = null;
-            await ReloadAsync();
-            if (_error is not null) return false;
-
-            if (_combat is null)
-            {
-                var name = FightTrackerRules.EncounterFightName(fightName, hidden);
-                var started = await Fights.StartAsync(CampaignId, UserId, name, Edition);
-                // Another DM may have started one meanwhile: adding to that one is what this DM wants.
-                if (started is not (FightRefusal.None or FightRefusal.AlreadyRunning))
-                {
-                    _error = FightTrackerRules.RefusalText(started);
-                    await ReloadAsync();
-                    return false;
-                }
-            }
-
-            var added = await Fights.AddMonstersAsync(CampaignId, UserId, monsters, rollHp, hidden);
-            Apply(added);
-            await ReloadAsync();
-            return added == FightRefusal.None && _error is null;
-        }
-        catch (Exception ex)
-        {
-            LogFailure("drafting monsters into", ex);
-            _error = FightTrackerRules.WriteFailureText(ex);
-            await ReloadAsync(); // the add may have gone through before the time ran out
-            return false;
-        }
     }
 
     // Only the kind of failure goes to the log: what the fight holds (names, numbers) is the DM's secret.

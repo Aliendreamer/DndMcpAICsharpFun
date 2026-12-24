@@ -44,13 +44,13 @@ public sealed class FightTrackerRulesTests
     [Fact]
     public void A_hidden_encounter_starts_a_fight_with_the_plain_name()
     {
-        FightTrackerRules.EncounterFightName("doppelganger", hidden: true).Should().Be(FightTrackerRules.DefaultFightName);
+        FightNames.ForEncounter("doppelganger", hidden: true).Should().Be(FightTrackerRules.DefaultFightName);
     }
 
     [Fact]
     public void An_encounter_that_is_shown_keeps_its_theme_as_the_name()
     {
-        FightTrackerRules.EncounterFightName("  undead  ", hidden: false).Should().Be("undead");
+        FightNames.ForEncounter("  undead  ", hidden: false).Should().Be("undead");
     }
 
     [Theory]
@@ -59,7 +59,7 @@ public sealed class FightTrackerRulesTests
     [InlineData("   ")]
     public void Without_a_theme_the_name_is_the_plain_one(string? theme)
     {
-        FightTrackerRules.EncounterFightName(theme, hidden: false).Should().Be(FightTrackerRules.DefaultFightName);
+        FightNames.ForEncounter(theme, hidden: false).Should().Be(FightTrackerRules.DefaultFightName);
     }
 
     [Fact]

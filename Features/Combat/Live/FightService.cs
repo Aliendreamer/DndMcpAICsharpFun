@@ -114,10 +114,6 @@ public sealed class FightService(
     public Task<FightRefusal> AddPartyAsync(long campaignId, long userId) =>
         DmChangeAsync(campaignId, userId, (caller, deadline) => new AddParty(campaignId, caller, deadline));
 
-    public Task<FightRefusal> AddMonstersAsync(
-        long campaignId, long userId, IReadOnlyList<MonsterRef> monsters, bool rollHp, bool hidden) =>
-        DmChangeAsync(campaignId, userId, (caller, deadline) => new AddMonsters(campaignId, caller, monsters, rollHp, hidden, deadline));
-
     public Task<FightRefusal> AddFighterAsync(
         long campaignId, long userId, string name, int maxHp, bool isPlayer, string? playerName, bool hidden) =>
         DmChangeAsync(campaignId, userId, (caller, deadline) =>
