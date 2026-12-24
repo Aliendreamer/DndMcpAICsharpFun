@@ -1,0 +1,76 @@
+# Spec Delta
+
+## Purpose
+
+The encounters a campaign keeps: adding them on the campaign page, whether each was defeated, and starting a fight from one.
+
+## ADDED Requirements
+
+### Requirement: The campaign page lists the encounters added to it
+
+The campaign page SHALL have an Encounters tab for the Owner and Co-DMs only. It SHALL list only the encounters added to this campaign, each with its name,
+rating, monsters and state. In a live campaign they SHALL be able to add one of their own saved encounters and to remove one; in an archived campaign the
+list SHALL be read only. Players, viewers and public visitors SHALL NOT see the tab or any of its content.
+
+#### Scenario: Adding an encounter
+
+- **WHEN** the DM picks "Bridge ambush" from their own encounters in the tab
+- **THEN** it is in the list as "Not used", and a Co-DM with the tab open sees it without a reload
+
+#### Scenario: A player
+
+- **WHEN** a player opens the campaign page, also with a link to the tab
+- **THEN** there is no Encounters tab
+
+### Requirement: An encounter is not used or defeated
+
+Each encounter SHALL be shown as "Not used" until a fight started from it is ended as defeated, and as "Defeated" after that. The end-of-fight review SHALL
+ask with a tick box, ticked when every monster is at 0 HP or no longer in the fight. The Owner and Co-DMs SHALL be able to set a defeated encounter back
+to not used.
+
+#### Scenario: All monsters are down
+
+- **WHEN** the DM ends a fight in which every monster has 0 HP and approves the review as it is
+- **THEN** its encounter is "Defeated"
+
+#### Scenario: The party fled
+
+- **WHEN** the DM ends a fight with monsters still standing and leaves the box empty
+- **THEN** its encounter is "Not used" and can be started again
+
+#### Scenario: Removing a defeated encounter
+
+- **WHEN** the DM removes an encounter that was fought
+- **THEN** the ended fight and its log entry stay
+
+### Requirement: A fight starts from one encounter
+
+With no fight running, the Fight area SHALL show the Owner and Co-DMs the campaign's encounters that are not defeated, each with "Start fight", and the
+choices to roll the monsters' HP and to hide them from players. Starting SHALL put the encounter's monsters and the campaign's party into a new fight with
+the encounter's name, all of it or nothing. The heroes SHALL start with the hit points they have now. A running fight SHALL NOT offer to add another
+encounter. A fight without an encounter SHALL remain possible.
+
+#### Scenario: Start fight
+
+- **WHEN** the DM presses "Start fight" on an encounter with 4 goblins and 1 ogre in a campaign with 3 heroes
+- **THEN** one fight with 8 fighters is running
+
+#### Scenario: The next encounter
+
+- **WHEN** a hero ends a fight with 12 of 38 HP and the DM starts the next encounter
+- **THEN** the hero is in it with 12 HP
+
+#### Scenario: Hidden monsters
+
+- **WHEN** the DM starts an encounter with "Hidden" ticked
+- **THEN** players see neither its monsters nor its name
+
+#### Scenario: Another DM was faster
+
+- **WHEN** a Co-DM started a fight a moment earlier
+- **THEN** the second start adds nothing, and the page says that a fight is already running
+
+#### Scenario: A large encounter
+
+- **WHEN** the DM starts an encounter with 30 goblins
+- **THEN** all 30 and the party are in the fight within the time limit
