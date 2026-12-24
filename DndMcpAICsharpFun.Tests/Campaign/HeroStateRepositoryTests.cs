@@ -383,7 +383,10 @@ public sealed class HeroStateRepositoryTests(PostgresFixture pg) : IAsyncLifetim
 
     // Level 4 and higher halves a 2014 maximum: 44 becomes 22. The stored hit points may still be the higher number.
     [Theory]
-    [InlineData(22, 50, 50)]  // full by the halved maximum, as after a long rest
+    [InlineData(22, 50, 25)]  // full by the halved maximum, as after a long rest: full by the new one, and no more
+    [InlineData(22, 44, 22)]
+    [InlineData(30, 44, 30)]  // damaged before the exhaustion came: saving the sheet heals nothing
+    [InlineData(30, 50, 30)]
     [InlineData(44, 50, 50)]  // full before the exhaustion came: comes back when it goes
     [InlineData(44, 44, 44)]
     [InlineData(10, 50, 10)]  // not full

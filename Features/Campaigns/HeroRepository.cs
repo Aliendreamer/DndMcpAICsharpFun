@@ -442,16 +442,17 @@ public sealed class HeroRepository(
         if (rows.SingleOrDefault() is not { } state) return sheet;
 
         var oldMax = (await LatestSnapshotAsync(db, heroId))?.Sheet.MaxHitPoints ?? 0;
-        // "All hit points" under exhaustion is the maximum it leaves. A practice hero's edition is its own; a campaign
-        // hero's current HP do not depend on it.
+        var hp = HeroStateRules.HpAfterNewMaximum(state.CurrentHp, oldMax, sheet.MaxHitPoints, practice);
+        // A practice hero that has all the hit points its exhaustion leaves keeps all of them, and no more than those: what
+        // it lost before stays lost. A campaign hero's hit points stay as they are.
         if (practice)
         {
             var edition = await db.Heroes.Where(h => h.Id == heroId).Select(h => h.PracticeEdition).SingleAsync()
                           ?? DndVersion.Edition2014;
-            oldMax = ExhaustionRules.MaxHp(edition, state.Exhaustion, oldMax);
+            if (state.CurrentHp >= ExhaustionRules.MaxHp(edition, state.Exhaustion, oldMax))
+                hp = Math.Max(hp, ExhaustionRules.MaxHp(edition, state.Exhaustion, sheet.MaxHitPoints));
         }
 
-        var hp = HeroStateRules.HpAfterNewMaximum(state.CurrentHp, oldMax, sheet.MaxHitPoints, practice);
         state.CurrentHp = hp;
         // Every new version counts as a change of the hero, also with the same hit points: a long rest previewed from
         // the older sheet must not go through.

@@ -6,6 +6,7 @@
    numbers are saved; the DM's review shows them.
 2. **The concentration save uses the whole damage**, also the part temporary HP took.
 3. **Old fights stay readable.** The new number is optional in the fight's journal, with zero when it is missing. It goes into `SyncFightAsync` too.
+   Such a fight does not know the maximum its heroes joined with, so exhaustion doesn't change it there (once, at the update).
 4. **Players see temporary HP of heroes** under the same rule as hit points. It is added to `PlayerFightView` on purpose; monsters have none.
 5. **"My hero"** writes to the hero's current state, not to the fight, so it works with and without one. A player sees their own heroes, a DM the one they
    pick.
