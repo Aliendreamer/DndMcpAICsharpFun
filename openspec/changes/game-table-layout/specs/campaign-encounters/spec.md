@@ -47,18 +47,12 @@ to not used.
 
 With no fight running, the Fight area SHALL show the Owner and Co-DMs the campaign's encounters that are not defeated, each with "Start fight", and the
 choices to roll the monsters' HP and to hide them from players. Starting SHALL put the encounter's monsters and the campaign's party into a new fight with
-the encounter's name, all of it or nothing. The heroes SHALL start with the hit points they have now. A running fight SHALL NOT offer to add another
-encounter. A fight without an encounter SHALL remain possible.
+the encounter's name, all of it or nothing.
 
 #### Scenario: Start fight
 
 - **WHEN** the DM presses "Start fight" on an encounter with 4 goblins and 1 ogre in a campaign with 3 heroes
 - **THEN** one fight with 8 fighters is running
-
-#### Scenario: The next encounter
-
-- **WHEN** a hero ends a fight with 12 of 38 HP and the DM starts the next encounter
-- **THEN** the hero is in it with 12 HP
 
 #### Scenario: Hidden monsters
 
@@ -74,3 +68,18 @@ encounter. A fight without an encounter SHALL remain possible.
 
 - **WHEN** the DM starts an encounter with 30 goblins
 - **THEN** all 30 and the party are in the fight within the time limit
+
+### Requirement: One fight is one encounter
+
+A running fight SHALL NOT offer to add another encounter: more monsters are the next encounter, and its heroes SHALL start with the hit points they have
+now. A fight without an encounter SHALL remain possible.
+
+#### Scenario: The next encounter
+
+- **WHEN** a hero ends a fight with 12 of 38 HP and the DM starts the next encounter
+- **THEN** the hero is in it with 12 HP
+
+#### Scenario: A fight without an encounter
+
+- **WHEN** the DM starts an empty fight and adds "Angry guard" by hand
+- **THEN** the fight runs as usual, and ending it changes the state of no encounter
