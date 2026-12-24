@@ -76,4 +76,20 @@ public sealed class AdminRoleMembersTests
         (await members.MayStillBeAdminAsync("lost before", Ct)).Should().BeFalse();
         (await members.MayStillBeAdminAsync("removed in the app", Ct)).Should().BeFalse();
     }
+
+    [Fact]
+    public async Task A_read_that_began_before_a_removal_does_not_bring_the_role_back()
+    {
+        var old = new TaskCompletionSource<IReadOnlySet<string>>();
+        var keycloak = TestAdminRole.Keycloak();
+        keycloak.GetRealmRoleMemberIdsAsync(KeycloakSignIn.AdminRole, Arg.Any<CancellationToken>())
+            .Returns(old.Task, Task.FromResult<IReadOnlySet<string>>(new HashSet<string>()));
+        var members = TestAdminRole.Members(keycloak);
+
+        var reading = members.MayStillBeAdminAsync("removed", Ct);
+        members.Remember("removed", isAdmin: false);
+        old.SetResult(new HashSet<string> { "removed" });
+
+        (await reading).Should().BeFalse();
+    }
 }

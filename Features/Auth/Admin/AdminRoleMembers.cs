@@ -23,6 +23,8 @@ public sealed partial class AdminRoleMembers(
 
     // What Keycloak said last, with the app's own changes since; kept while it is down. Null until the first answer.
     private ImmutableHashSet<string>? _lastKnown;
+    private int _changes; // the app's own role changes; both fields are written under _sync
+    private readonly Lock _sync = new();
 
     /// <summary>The Keycloak subjects of the admins. Throws when Keycloak cannot be asked.</summary>
     public Task<IReadOnlySet<string>> ListAsync(CancellationToken ct) => ReadAsync(skipWhileDown: false, ct);
@@ -44,8 +46,30 @@ public sealed partial class AdminRoleMembers(
     }
 
     /// <summary>A role change the app made itself: it counts at once, also when Keycloak goes down before the next read.</summary>
-    public void Remember(string subject, bool isAdmin) =>
-        ImmutableInterlocked.Update(ref _lastKnown, known => isAdmin ? known?.Add(subject) : known?.Remove(subject));
+    public void Remember(string subject, bool isAdmin)
+    {
+        lock (_sync)
+        {
+            _changes++;
+            _lastKnown = isAdmin ? _lastKnown?.Add(subject) : _lastKnown?.Remove(subject);
+        }
+    }
+
+    // Keycloak's list; asked again when the app changed a role meanwhile, because that answer may be from before the change.
+    private async Task<IReadOnlySet<string>> AskAsync(CancellationToken ct)
+    {
+        while (true)
+        {
+            var before = Volatile.Read(ref _changes);
+            var members = await keycloak.GetRealmRoleMemberIdsAsync(KeycloakSignIn.AdminRole, ct);
+            lock (_sync)
+            {
+                if (before != _changes) continue;
+                _lastKnown = [.. members];
+                return members;
+            }
+        }
+    }
 
     public async Task EvictAsync() => await cache.RemoveAsync(Key, token: CancellationToken.None);
 
@@ -58,9 +82,7 @@ public sealed partial class AdminRoleMembers(
                     throw new KeycloakAdminException("Keycloak could not be asked a moment ago.");
                 try
                 {
-                    var members = await keycloak.GetRealmRoleMemberIdsAsync(KeycloakSignIn.AdminRole, token);
-                    Volatile.Write(ref _lastKnown, [.. members]);
-                    return members;
+                    return await AskAsync(token);
                 }
                 catch (Exception ex) when (!token.IsCancellationRequested)
                 {
