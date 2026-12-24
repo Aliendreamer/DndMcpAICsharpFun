@@ -18,3 +18,8 @@ A roll for a hero SHALL include the hero's exhaustion by the rules of the campai
 
 - **WHEN** a 2014 hero with exhaustion 3 rolls an attack with advantage
 - **THEN** one d20 is rolled and the result says why
+
+#### Scenario: Not a d20 roll
+
+- **WHEN** a hero with exhaustion rolls damage, a free roll or a pool without exactly one d20
+- **THEN** exhaustion changes nothing and is not named

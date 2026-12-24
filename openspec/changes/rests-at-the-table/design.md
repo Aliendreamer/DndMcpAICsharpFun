@@ -25,6 +25,14 @@
    and setting the tag asks for a level.
 9. **Initiative already rolled** doesn't change when exhaustion changes later.
 
+10. **Gaining temporary HP in a fight** (found while planning: the hero page refuses it during one). The DM gives it to a hero's fighter under "More", a
+    player to their own fighter. The larger number counts, they never add up. Monsters have none.
+11. **A 2014 maximum follows into the running fight.** When exhaustion reaches or leaves level 4 while the hero fights, the fighter's maximum changes with it.
+    The stored current hit points are only read at most at the maximum, as for every lower maximum today; a long rest fills to the maximum it leaves behind.
+12. **Only a roll with exactly one d20 is a check, attack or save.** Other pools and free rolls are left alone, and the picker says before the roll what
+    exhaustion will do.
+13. **Place.** A third tool tab "Hero" between Dice and Log, for the Owner, Co-DMs and Players. "Party rest" is on it for the DM while no fight runs.
+
 ## Risks
 
 - The fight's saved state changes. A test must restore a fight journaled before this change.
