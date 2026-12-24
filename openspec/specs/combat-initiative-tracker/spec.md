@@ -88,10 +88,8 @@ listing.
 heroes it SHALL create player combatants with `IsPlayer` true, `HeroId` set, and `Name`, `MaxHp`,
 `CurrentHp`, and `Ac` taken from each hero's latest snapshot sheet, leaving `InitiativeRoll` unset.
 From a built encounter's monsters it SHALL create monster combatants with `IsPlayer` false,
-`InitiativeRoll` auto-rolled, and `MaxHp`/`CurrentHp` set from the monster's stat block — the book
-**average** by default, or, when the caller requests rolled HP, **app-rolled** from the monster's HP
-formula (parsed and rolled through the dice roller), falling back to the average when no usable
-formula is present and to 0 (DM-editable) when the stat block has neither. It SHALL also support
+`InitiativeRoll` auto-rolled, and `MaxHp`/`CurrentHp` set to the **average** of the monster's stat block, or to 0
+(DM-editable) when it has none. Monster hit points SHALL NOT be rolled. It SHALL also support
 manual add of a single combatant that is either player-style (initiative entered manually) or
 monster-style (initiative auto-rolled).
 
@@ -105,20 +103,10 @@ monster-style (initiative auto-rolled).
 - **WHEN** monsters from a built encounter are drafted into a combat
 - **THEN** each monster SHALL become a combatant with `IsPlayer` false and an `InitiativeRoll` produced by the dice roller
 
-#### Scenario: Drafting a monster uses the book-average HP by default
+#### Scenario: Drafting a monster uses the book-average HP
 
-- **WHEN** a monster with an average HP in its stat block is drafted with rolled-HP off
+- **WHEN** a monster with an average HP in its stat block is drafted
 - **THEN** its `MaxHp` and `CurrentHp` SHALL be set to that average
-
-#### Scenario: Drafting a monster with rolled HP rolls the formula
-
-- **WHEN** a monster with a valid HP formula is drafted with rolled-HP on, over a seeded RNG
-- **THEN** its `MaxHp` SHALL equal the deterministically-rolled formula result and `CurrentHp` SHALL equal `MaxHp`
-
-#### Scenario: Rolled HP falls back to average when the formula is unusable
-
-- **WHEN** a monster with an average but no usable HP formula is drafted with rolled-HP on
-- **THEN** its `MaxHp` SHALL be set to the average
 
 ### Requirement: Initiative ordering and turn advancement
 

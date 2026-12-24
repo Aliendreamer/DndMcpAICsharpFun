@@ -63,14 +63,14 @@ public sealed partial class CombatService(
     /// nothing. The encounter and the heroes are read as the user.
     /// </summary>
     public async Task<(FightRefusal Refusal, long CombatId)> StartEncounterAsync(
-        long campaignId, long userId, long encounterId, DndVersion edition, bool rollHp, bool hidden)
+        long campaignId, long userId, long encounterId, DndVersion edition, bool hidden)
     {
         if (await combats.GetEncounterAsync(encounterId, campaignId, userId) is not { } encounter)
             return (FightRefusal.EncounterGone, 0);
 
         var party = (await PartyAsync(campaignId, userId)).Select(PartyFighter).ToList();
         var monsters = MonsterFighters(
-            EncounterMonster.Flatten(encounter.Monsters), [.. party.Select(p => p.Name)], rollHp, hidden);
+            EncounterMonster.Flatten(encounter.Monsters), [.. party.Select(p => p.Name)], hidden);
         return await combats.StartWithFightersAsync(
             userId, campaignId, encounterId, FightNames.ForEncounter(encounter.Name, hidden), edition, [.. monsters, .. party]);
     }
@@ -92,37 +92,25 @@ public sealed partial class CombatService(
         };
     }
 
-    // Numbered apart from the names already there, with initiative rolled.
+    // Numbered apart from the names already there, with initiative rolled and the book's average hit points.
     private List<Combatant> MonsterFighters(
-        IReadOnlyList<MonsterRef> monsters, List<string> present, bool rollHp, bool hidden)
+        IReadOnlyList<MonsterRef> monsters, List<string> present, bool hidden)
     {
         var names = MonsterNames.Number(monsters.Select(m => m.Name).ToList(), present);
         return [.. monsters.Select((monster, i) =>
         {
-            var maxHp = ResolveMonsterHp(monster, rollHp);
             return new Combatant
             {
                 Name = names[i],
                 IsPlayer = false,
                 InitiativeModifier = monster.InitiativeModifier,
                 InitiativeRoll = RollInitiative(monster.InitiativeModifier),
-                MaxHp = maxHp,
-                CurrentHp = maxHp,
+                MaxHp = monster.AverageHp,
+                CurrentHp = monster.AverageHp,
                 Ac = monster.Ac,
                 Hidden = hidden,
             };
         })];
-    }
-
-    // Rolled HP when requested and a formula parses; otherwise the book average (0 if the stat block had neither).
-    private int ResolveMonsterHp(MonsterRef monster, bool rollHp)
-    {
-        if (rollHp && !string.IsNullOrWhiteSpace(monster.HpFormula)
-            && DiceExpression.TryParse(monster.HpFormula.Replace(" ", ""), out var expr, out _))
-        {
-            return roller.Roll(expr).Total;
-        }
-        return monster.AverageHp;
     }
 
     public async Task AddManualAsync(

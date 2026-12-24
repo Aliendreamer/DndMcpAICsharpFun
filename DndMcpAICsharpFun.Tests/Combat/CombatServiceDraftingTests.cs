@@ -68,7 +68,7 @@ public sealed class CombatServiceDraftingTests(PostgresFixture pg) : IAsyncLifet
     }
 
     // The fighters of a fight started from an encounter of these monsters.
-    private async Task<IReadOnlyList<Combatant>> StartWithAsync(bool rollHp, params EncounterMonster[] monsters)
+    private async Task<IReadOnlyList<Combatant>> StartWithAsync(params EncounterMonster[] monsters)
     {
         var userId = await _users.CreateAsync("dm", TestContext.Current.CancellationToken);
         using var _ = pg.Session.RunAsUser(userId);
@@ -76,7 +76,7 @@ public sealed class CombatServiceDraftingTests(PostgresFixture pg) : IAsyncLifet
         var encounter = await pg.EncounterAsync(campaignId, "Ambush", monsters);
 
         var (refusal, combatId) = await NewService().StartEncounterAsync(
-            campaignId, userId, encounter, DndVersion.Edition2014, rollHp, hidden: false);
+            campaignId, userId, encounter, DndVersion.Edition2014, hidden: false);
 
         refusal.Should().Be(FightRefusal.None);
         return await _combats.GetCombatantsAsync(combatId, campaignId, userId);
@@ -85,7 +85,7 @@ public sealed class CombatServiceDraftingTests(PostgresFixture pg) : IAsyncLifet
     [Fact]
     public async Task Started_monsters_are_numbered_have_their_ac_and_modifier_and_average_hit_points()
     {
-        var all = await StartWithAsync(false,
+        var all = await StartWithAsync(
             new EncounterMonster("mm.monster.ogre", "Ogre", 1, 2, 450, 3),
             new EncounterMonster("g", "Goblin", 2, 0.25, 50, Ac: 15), new EncounterMonster("g2", "Goblin", 1, 0.25, 50, Ac: 15),
             new EncounterMonster("k", "Kobold", 1, 0.25, 50, 0, 7, "2d6"));
@@ -97,20 +97,7 @@ public sealed class CombatServiceDraftingTests(PostgresFixture pg) : IAsyncLifet
         goblins.Select(c => c.Name).Should().BeEquivalentTo("Goblin 1", "Goblin 2", "Goblin 3");
         goblins.Should().OnlyContain(c => c.Ac == 15);
         var kobold = all.Single(c => c.Name == "Kobold");
-        (kobold.MaxHp, kobold.CurrentHp).Should().Be((7, 7), "not rolled: the average");
-    }
-
-    [Fact]
-    public async Task A_started_monsters_hit_points_are_rolled_when_asked_and_possible()
-    {
-        var all = await StartWithAsync(true,
-            new EncounterMonster("mm.monster.goblin", "Goblin", 1, 0.25, 50, 0, 7, "2d6"),
-            new EncounterMonster("mm.monster.kobold", "Kobold", 1, 0.25, 50, 0, 7, null));
-
-        var rolled = all.Single(c => c.Name == "Goblin"); // MinRandomSource → each d6 = 1
-        (rolled.MaxHp, rolled.CurrentHp).Should().Be((2, 2));
-        var average = all.Single(c => c.Name == "Kobold"); // no formula: the average
-        (average.MaxHp, average.CurrentHp).Should().Be((7, 7));
+        (kobold.MaxHp, kobold.CurrentHp).Should().Be((7, 7), "the book's average");
     }
 
     [Fact]

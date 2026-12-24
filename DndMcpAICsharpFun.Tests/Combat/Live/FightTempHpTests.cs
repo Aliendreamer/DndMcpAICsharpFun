@@ -46,7 +46,7 @@ public sealed class FightTempHpTests(PostgresFixture pg) : IAsyncLifetime
         {
             if (encounter)
             {
-                (await fight.Service.StartEncounterAsync(campaign, OwnerId, prepared, DndVersion.Edition2014, false, false))
+                (await fight.Service.StartEncounterAsync(campaign, OwnerId, prepared, DndVersion.Edition2014, false))
                     .Should().Be(FightRefusal.None);
             }
             else

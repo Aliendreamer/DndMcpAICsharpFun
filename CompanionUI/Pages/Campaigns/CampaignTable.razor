@@ -284,6 +284,6 @@ else
             await _log.RefreshAsync();
     }
 
-    private Task<bool> StartEncounterAsync(CampaignEncounterView encounter, bool rollHp, bool hidden) =>
-        _tracker?.StartEncounterAsync(encounter, rollHp, hidden) ?? Task.FromResult(false);
+    private Task<bool> StartEncounterAsync(CampaignEncounterView encounter, bool hidden) =>
+        _tracker?.StartEncounterAsync(encounter, hidden) ?? Task.FromResult(false);
 }

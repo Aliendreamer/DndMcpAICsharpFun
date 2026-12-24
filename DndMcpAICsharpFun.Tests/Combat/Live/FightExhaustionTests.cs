@@ -87,7 +87,7 @@ public sealed class FightExhaustionTests(PostgresFixture pg) : IAsyncLifetime
         if (encounter)
         {
             using var user = fight.AsUser(OwnerId);
-            (await fight.Service.StartEncounterAsync(campaign, OwnerId, prepared, DndVersion.Edition2014, false, false))
+            (await fight.Service.StartEncounterAsync(campaign, OwnerId, prepared, DndVersion.Edition2014, false))
                 .Should().Be(FightRefusal.None);
         }
         else

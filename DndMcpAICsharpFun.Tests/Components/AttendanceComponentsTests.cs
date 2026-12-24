@@ -180,7 +180,7 @@ public sealed class AttendanceComponentsTests(PostgresFixture pg) : IAsyncLifeti
         using var _ = pg.Session.RunAsUser(OwnerId);
         var cut = _ctx.Render<EncounterStartList>(p => p
             .Add(c => c.CampaignId, _campaign).Add(c => c.UserId, OwnerId)
-            .Add(c => c.Start, (_, _, _) => Task.FromResult(true)));
+            .Add(c => c.Start, (_, _) => Task.FromResult(true)));
         cut.WaitForAssertion(() => Named(cut).Should().Contain("Aria").And.Contain("Brom"), Wait);
 
         var session = (await _w.RunAsync(_campaign)).Id;

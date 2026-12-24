@@ -376,15 +376,15 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
 
     // ----- the Game table's start list -----
 
-    private readonly List<(string Name, bool RollHp, bool Hidden)> _starts = [];
+    private readonly List<(string Name, bool Hidden)> _starts = [];
     private Func<Task<bool>> _started = () => Task.FromResult(true);
 
     private IRenderedComponent<EncounterStartList> RenderStartList(long campaign) =>
         _ctx.Render<EncounterStartList>(p => p
             .Add(x => x.CampaignId, campaign)
-            .Add(x => x.Start, (CampaignEncounterView e, bool rollHp, bool hidden) =>
+            .Add(x => x.Start, (CampaignEncounterView e, bool hidden) =>
             {
-                _starts.Add((e.Name, rollHp, hidden));
+                _starts.Add((e.Name, hidden));
                 return _started();
             }));
 
@@ -414,7 +414,7 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
         Tick(cut, EncounterLibraryRules.HiddenText);
         cut.Do(() => cut.Find("button[aria-label='Start fight Fled']").Click());
 
-        cut.WaitForAssertion(() => _starts.Should().Equal(("Fled", false, true)), Wait);
+        cut.WaitForAssertion(() => _starts.Should().Equal(("Fled", true)), Wait);
     }
 
     [Fact]
@@ -426,7 +426,6 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
         Services();
         var cut = RenderStartList(c);
         cut.WaitForAssertion(() => Startable(cut).Should().Equal("First"), Wait);
-        Tick(cut, EncounterLibraryRules.RollHpText);
         Tick(cut, EncounterLibraryRules.HiddenText);
 
         await pg.EncounterAsync(c, "Second");
@@ -434,7 +433,6 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
         await cut.InvokeAsync(cut.Instance.ReloadFromLiveAsync);
 
         cut.WaitForAssertion(() => Startable(cut).Should().Equal("Second"), Wait);
-        Ticked(cut, EncounterLibraryRules.RollHpText).Should().BeTrue();
         Ticked(cut, EncounterLibraryRules.HiddenText).Should().BeTrue();
     }
 

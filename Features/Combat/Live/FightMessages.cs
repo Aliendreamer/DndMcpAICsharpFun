@@ -43,7 +43,7 @@ public sealed record StartFight(long CampaignId, FightCaller Caller, string Name
 /// <see cref="FightReply"/>: <see cref="FightRefusal.AlreadyRunning"/> (nothing is added) or <see cref="FightRefusal.EncounterGone"/>.
 /// </summary>
 public sealed record StartEncounter(
-    long CampaignId, FightCaller Caller, long EncounterId, bool RollHp, bool Hidden, DndVersion Edition,
+    long CampaignId, FightCaller Caller, long EncounterId, bool Hidden, DndVersion Edition,
     DateTimeOffset? Deadline = null) : IExpiring;
 
 /// <summary>Adds the campaign's heroes that are not in the fight yet (DM only). Answers <see cref="FightReply"/>.</summary>

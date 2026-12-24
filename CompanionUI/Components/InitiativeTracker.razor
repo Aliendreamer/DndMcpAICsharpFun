@@ -562,12 +562,12 @@
     /// Called by the table page: a new fight with the encounter's monsters and the party, all of it or nothing. Returns
     /// whether it started; a refusal is shown in this panel.
     /// </summary>
-    public async Task<bool> StartEncounterAsync(CampaignEncounterView encounter, bool rollHp, bool hidden)
+    public async Task<bool> StartEncounterAsync(CampaignEncounterView encounter, bool hidden)
     {
         var started = false;
         await GuardedAsync(async () =>
         {
-            started = Apply(await Fights.StartEncounterAsync(CampaignId, UserId, encounter.Id, Edition, rollHp, hidden));
+            started = Apply(await Fights.StartEncounterAsync(CampaignId, UserId, encounter.Id, Edition, hidden));
             if (started) _notSaved = null;
         });
         await InvokeAsync(StateHasChanged);

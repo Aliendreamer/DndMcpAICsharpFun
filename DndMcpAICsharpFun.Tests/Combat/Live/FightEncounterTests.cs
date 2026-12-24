@@ -93,11 +93,11 @@ public sealed class FightEncounterTests(PostgresFixture pg) : IAsyncLifetime
     // ---- starting from an encounter ----
 
     private static async Task<FightRefusal> StartAsync(
-        FightHarness fight, long encounter, long user = OwnerId, bool rollHp = false, bool hidden = false)
+        FightHarness fight, long encounter, long user = OwnerId, bool hidden = false)
     {
         using var _ = fight.AsUser(user);
         return await fight.Service.StartEncounterAsync(
-            fight.CampaignId, user, encounter, DndVersion.Edition2014, rollHp, hidden);
+            fight.CampaignId, user, encounter, DndVersion.Edition2014, hidden);
     }
 
     private async Task<(int Fights, int Fighters)> StoredAsync()
@@ -278,7 +278,7 @@ public sealed class FightEncounterTests(PostgresFixture pg) : IAsyncLifetime
         {
             (await StartAsync(fight, encounter, user)).Should().Be(FightRefusal.NotAllowed, $"user {user}");
             var direct = await fight.AskAsync<FightReply>(new StartEncounter(
-                campaign, new FightCaller(user, CampaignRole.Player), encounter, false, false, DndVersion.Edition2014));
+                campaign, new FightCaller(user, CampaignRole.Player), encounter, false, DndVersion.Edition2014));
 
             direct.Refusal.Should().Be(FightRefusal.NotAllowed, $"user {user}");
         }

@@ -68,7 +68,7 @@ public sealed class FightServiceTests(PostgresFixture pg) : IAsyncLifetime
         var player = await service.GetForPlayerAsync(campaign, user);
         var send = await service.SendAsync(campaign, user, new SetShowAll(true));
         var party = await service.AddPartyAsync(campaign, user);
-        var encounter = await service.StartEncounterAsync(campaign, user, 1, DndVersion.Edition2014, rollHp: false, hidden: false);
+        var encounter = await service.StartEncounterAsync(campaign, user, 1, DndVersion.Edition2014, hidden: false);
         var fighter = await service.AddFighterAsync(campaign, user, "Gob", 10, isPlayer: false, null, hidden: false);
         var ended = await service.EndAsync(campaign, user, new Dictionary<long, int>(), defeated: false);
 
@@ -109,7 +109,7 @@ public sealed class FightServiceTests(PostgresFixture pg) : IAsyncLifetime
         {
             (await service.SendAsync(campaign, owner, new SetShowAll(true))).Should().Be(FightRefusal.LookOnly);
             (await service.AddPartyAsync(campaign, owner)).Should().Be(FightRefusal.LookOnly);
-            (await service.StartEncounterAsync(campaign, owner, 1, DndVersion.Edition2014, rollHp: false, hidden: false)).Should().Be(FightRefusal.LookOnly);
+            (await service.StartEncounterAsync(campaign, owner, 1, DndVersion.Edition2014, hidden: false)).Should().Be(FightRefusal.LookOnly);
             (await service.AddFighterAsync(campaign, owner, "Gob", 10, isPlayer: false, null, hidden: false)).Should().Be(FightRefusal.LookOnly);
             var ended = await service.EndAsync(campaign, owner, new Dictionary<long, int>(), defeated: false);
             ended.Refusal.Should().Be(FightRefusal.LookOnly);

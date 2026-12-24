@@ -647,7 +647,7 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         IRenderedComponent<InitiativeTracker> cut, CampaignEncounterView encounter, bool hidden = false)
     {
         var started = false;
-        await cut.InvokeAsync(async () => started = await cut.Instance.StartEncounterAsync(encounter, rollHp: false, hidden));
+        await cut.InvokeAsync(async () => started = await cut.Instance.StartEncounterAsync(encounter, hidden));
         return started;
     }
 

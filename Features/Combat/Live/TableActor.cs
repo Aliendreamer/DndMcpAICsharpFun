@@ -165,7 +165,7 @@ public sealed partial class TableActor : ReceiveActor
         {
             using var scope = _svc.Scopes.CreateScope();
             return await scope.ServiceProvider.GetRequiredService<CombatService>()
-                .StartEncounterAsync(_campaignId, caller.UserId, e.EncounterId, e.Edition, e.RollHp, e.Hidden);
+                .StartEncounterAsync(_campaignId, caller.UserId, e.EncounterId, e.Edition, e.Hidden);
         }
 
         var empty = (StartFight)start;

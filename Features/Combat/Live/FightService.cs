@@ -122,9 +122,9 @@ public sealed class FightService(
     /// one fight is one encounter.
     /// </summary>
     public Task<FightRefusal> StartEncounterAsync(
-        long campaignId, long userId, long encounterId, DndVersion edition, bool rollHp, bool hidden) =>
+        long campaignId, long userId, long encounterId, DndVersion edition, bool hidden) =>
         DmChangeAsync(campaignId, userId, (caller, deadline) =>
-            new StartEncounter(campaignId, caller, encounterId, rollHp, hidden, edition, deadline));
+            new StartEncounter(campaignId, caller, encounterId, hidden, edition, deadline));
 
     public Task<FightRefusal> AddPartyAsync(long campaignId, long userId) =>
         DmChangeAsync(campaignId, userId, (caller, deadline) => new AddParty(campaignId, caller, deadline));

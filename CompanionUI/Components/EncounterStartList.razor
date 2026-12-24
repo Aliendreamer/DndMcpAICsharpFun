@@ -43,7 +43,6 @@
     else
     {
         <div class="start-enc-opts">
-            <label class="start-enc-opt"><input type="checkbox" @bind="_rollHp" /> @EncounterLibraryRules.RollHpText</label>
             <label class="start-enc-opt"><input type="checkbox" @bind="_hidden" /> @EncounterLibraryRules.HiddenText</label>
         </div>
         <small class="muted start-enc-hint">@EncounterLibraryRules.NameSeenText</small>
@@ -65,7 +64,6 @@
 
 @code {
     private IReadOnlyList<CampaignEncounterView> _items = [];
-    private bool _rollHp;
     private bool _hidden;
     private bool _loaded;
     private bool _readFailed;
@@ -81,8 +79,8 @@
     [Parameter, EditorRequired] public long CampaignId { get; set; }
     [Parameter, EditorRequired] public long UserId { get; set; }
 
-    /// <summary>Starts a fight from the encounter (second: roll HP; third: hidden from players); the tracker shows a refusal.</summary>
-    [Parameter, EditorRequired] public Func<CampaignEncounterView, bool, bool, Task<bool>> Start { get; set; } = default!;
+    /// <summary>Starts a fight from the encounter (second: hidden from players); the tracker shows a refusal.</summary>
+    [Parameter, EditorRequired] public Func<CampaignEncounterView, bool, Task<bool>> Start { get; set; } = default!;
 
     protected override async Task OnInitializedAsync()
     {
@@ -147,7 +145,7 @@
 
     private Task StartAsync(CampaignEncounterView e) => _start.RunAsync(async () =>
     {
-        await Start(e, _rollHp, _hidden);
+        await Start(e, _hidden);
         return null;
     }, _startOptions);
 

@@ -53,7 +53,7 @@ to not used.
 ### Requirement: A fight starts from one encounter
 
 With no fight running, the Fight area SHALL show the Owner and Co-DMs the campaign's encounters that are not defeated, each with "Start fight", and the
-choices to roll the monsters' HP and to hide them from players. Starting SHALL put the encounter's monsters and the party into a new fight with the
+choice to hide the monsters from players. Starting SHALL put the encounter's monsters and the party into a new fight with the
 encounter's name, all of it or nothing. The party SHALL be the heroes in the open session; without an open session it SHALL be all heroes of the campaign.
 The Fight area SHALL name the heroes who will join.
 

@@ -50,7 +50,7 @@ public sealed class FightAttendanceTests(PostgresFixture pg) : IAsyncLifetime
     {
         using var _ = fight.AsUser(OwnerId);
         (await fight.Service.StartEncounterAsync(
-                _campaign, OwnerId, _encounter, DndVersion.Edition2014, rollHp: false, hidden: false))
+                _campaign, OwnerId, _encounter, DndVersion.Edition2014, hidden: false))
             .Should().Be(FightRefusal.None);
     }
 
