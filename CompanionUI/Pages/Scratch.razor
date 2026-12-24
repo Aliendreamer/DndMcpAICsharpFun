@@ -30,7 +30,7 @@
             </section>
 
             <section class="scratch-card scratch-encounter">
-                <EncounterPanel @ref="_panel" CampaignId="0" UserId="_userId" PartyLevels="_party.Levels" PartyEntries="_party.Entries" @bind-Theme="_theme">
+                <EncounterPanel @ref="_panel" UserId="_userId" PartyLevels="_party.Levels" PartyEntries="_party.Entries" @bind-Theme="_theme">
                     <Actions>
                         <EncounterSaveBar State="context" UserId="_userId" LoadedId="_loadedId" LoadedName="@_loadedName"
                                           OnSaved="SavedAsync" OnUpdated="SavedAsync" OnStopEditing="StopEditing" OnLookOnly="() => LookOnlyMessage = LookOnlyException.Text" />
