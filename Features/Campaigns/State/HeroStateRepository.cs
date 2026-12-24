@@ -14,10 +14,12 @@ namespace DndMcpAICsharpFun.Features.Campaigns.State;
 
 /// <summary>
 /// A hero's state as read; <see cref="CampaignId"/> is null for a practice hero. In a fight the stored hit points are those
-/// from before it; <see cref="HpFromFight"/> says that the ones here are the fight's own.
+/// from before it; <see cref="HpFromFight"/> says that the ones here are the fight's own, and
+/// <see cref="FightMaxHalved"/> that exhaustion halved the fight's maximum.
 /// </summary>
 public sealed record HeroNowRead(
-    HeroNow Now, bool InFight, long? CampaignId, bool HpFromFight = false, HeroRestRead? Rest = null);
+    HeroNow Now, bool InFight, long? CampaignId, bool HpFromFight = false, HeroRestRead? Rest = null,
+    bool FightMaxHalved = false);
 
 /// <summary>The outcome of a step. <see cref="Now"/> is null only when the change is not allowed.</summary>
 public sealed record HeroStepResult(HeroNow? Now, StepRefusal Refusal);
@@ -94,19 +96,18 @@ public sealed class HeroStateRepository(
                 result = new HeroStepResult(HeroStateRules.Read(hero.Sheet, next, books), refusal);
                 if (refusal != StepRefusal.None) return Change.Nothing<long?>();
 
-                // Read before the save, which changes the row.
-                var wasHalved = ExhaustionRules.HalvesMaxHp(hero.Edition, row.Exhaustion);
-                if (!await HeroStateAccess.SaveAsync(db, row, next, time, ct)) return Change.Nothing<long?>();
+                var saved = await HeroStateAccess.SaveAsync(db, row, next, time, ct);
 
-                var halved = ExhaustionRules.HalvesMaxHp(hero.Edition, next.Exhaustion);
-                if (halved != wasHalved && hero.CampaignId is { } campaign
-                    && await HeroStateAccess.InFightAsync(db, heroId, ct))
+                // Told also when nothing changed: the fight may have missed an earlier step, and following twice is harmless.
+                if (step is HeroStep.RaiseExhaustion or HeroStep.LowerExhaustion or HeroStep.SetExhaustion
+                    && hero.CampaignId is { } campaign && await HeroStateAccess.InFightAsync(db, heroId, ct))
                 {
                     // The time was set under the row's lock, so it gives the order of two steps.
+                    var halved = ExhaustionRules.HalvesMaxHp(hero.Edition, next.Exhaustion);
                     follow = (campaign, new HeroMaxChange(halved, row.UpdatedAt));
                 }
 
-                return Change.Done(hero.CampaignId);
+                return saved ? Change.Done(hero.CampaignId) : Change.Nothing<long?>();
             },
             campaignId => campaignId is { } c
                 ? [LiveSignal.Campaign(c, CampaignPart.Party, heroId)]

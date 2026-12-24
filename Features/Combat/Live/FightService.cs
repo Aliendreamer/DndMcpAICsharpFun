@@ -82,7 +82,11 @@ public sealed class FightService(
         var hp = new Dictionary<long, FightHp>();
         foreach (var f in state.Fighters)
         {
-            if (f.HeroId is { } hero && shown.Contains(f.Id)) hp[hero] = new FightHp(f.CurrentHp, f.MaxHp, f.TempHp);
+            if (f.HeroId is not { } hero || !shown.Contains(f.Id)) continue;
+
+            // A typed maximum (and a fight from before this was kept) has no HeroMaxHp.
+            var halved = f.HeroMaxHp is { } own && f.MaxHp < own && f.MaxHp == ExhaustionRules.Half(own);
+            hp[hero] = new FightHp(f.CurrentHp, f.MaxHp, f.TempHp, halved);
         }
 
         return hp;

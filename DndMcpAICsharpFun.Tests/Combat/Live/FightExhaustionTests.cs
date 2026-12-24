@@ -165,7 +165,7 @@ public sealed class FightExhaustionTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Only_a_changed_maximum_of_a_hero_in_the_fight_is_told()
+    public async Task Every_exhaustion_step_of_a_hero_in_the_fight_is_told_also_when_the_maximum_is_the_same()
     {
         var campaign = await CampaignAsync();
         await using var fight = await StartAsync(campaign);
@@ -183,10 +183,87 @@ public sealed class FightExhaustionTests(PostgresFixture pg) : IAsyncLifetime
             (await fight.Service.AddPartyAsync(campaign, OwnerId)).Should().Be(FightRefusal.None);
         await StepAsync(fight, hero, new HeroStep.RaiseExhaustion(), follows);      // 2: same maximum
         await StepAsync(fight, hero, new HeroStep.SetExhaustion(9), follows);       // refused
-        follows.Items.Should().BeEmpty();
-
+        await StepAsync(fight, hero, new HeroStep.SpendSlot(1), follows);           // not exhaustion
         await StepAsync(fight, hero, new HeroStep.SetExhaustion(4), follows);
-        follows.Items.Should().Equal((hero, true));
+        await StepAsync(fight, hero, new HeroStep.SetExhaustion(4), follows);       // nothing saved
+
+        follows.Items.Should().Equal((hero, false), (hero, true), (hero, true));
+    }
+
+    // A fight that did not answer in time, or a commit whose answer was lost: picking the level again repairs it.
+    [Fact]
+    public async Task A_fighter_that_missed_the_new_maximum_gets_it_from_the_same_level_again()
+    {
+        var campaign = await CampaignAsync();
+        await using var fight = await StartAsync(campaign);
+        var hero = await HeroAsync(fight, exhaustion: 3);
+        await JoinAsync(fight);
+        await StepAsync(fight, hero, new HeroStep.SetExhaustion(4), new Follows());
+        (await FighterAsync(fight, hero)).MaxHp.Should().Be(44);
+
+        await StepAsync(fight, hero, new HeroStep.SetExhaustion(4));
+
+        var mira = await FighterAsync(fight, hero);
+        (mira.CurrentHp, mira.MaxHp).Should().Be((22, 22));
+    }
+
+    [Fact]
+    public async Task The_heros_page_is_told_whether_the_fighters_maximum_is_halved()
+    {
+        var campaign = await CampaignAsync();
+        await using var fight = await StartAsync(campaign);
+        var hero = await HeroAsync(fight, exhaustion: 4);
+        await JoinAsync(fight);
+        using var user = fight.AsUser(PlayerId);
+
+        (await fight.Service.HeroHpAsync(campaign, PlayerId))[hero].MaxHalved.Should().BeTrue();
+
+        var mira = await FighterAsync(fight, hero);
+        await fight.DoAsync(FightHarness.Dm, new SetMaxHp(mira.Id, 22));
+
+        (await fight.Service.HeroHpAsync(campaign, PlayerId))[hero].MaxHalved.Should().BeFalse("the DM typed it");
+    }
+
+    // The journal as a fight from before the change wrote it: its fighters have no TempHp and no HeroMaxHp.
+    [Fact]
+    public async Task A_fight_journaled_before_the_change_comes_back_and_exhaustion_4_leaves_it_alone()
+    {
+        var campaign = await CampaignAsync();
+        long hero, combat;
+        await using (var first = await StartAsync(campaign))
+        {
+            hero = await HeroAsync(first);
+            await JoinAsync(first);
+            combat = (await first.FightAsync()).CombatId;
+            await first.StopAsync();
+        }
+
+        await using var fight = await StartAsync(campaign);
+        var id = $"fight-{combat}";
+        await fight.ExecuteAsync($$"""
+            UPDATE akka.journal SET message = convert_to(regexp_replace(
+                convert_from(message, 'UTF8'), ',"(TempHp|HeroMaxHp)":(null|-?[0-9]+)', '', 'g'), 'UTF8')
+             WHERE persistence_id = '{{id}}'
+            """);
+        (await fight.ExecuteScalarAsync($"""
+            SELECT count(*) FROM akka.journal WHERE persistence_id = '{id}'
+               AND convert_from(message, 'UTF8') ~ 'TempHp|HeroMaxHp'
+            """)).Should().Be(0);
+        (await fight.ExecuteScalarAsync($"""
+            SELECT count(*) FROM akka.journal WHERE persistence_id = '{id}'
+               AND convert_from(message, 'UTF8') LIKE '%"HeroId":{hero},%'
+            """)).Should().BeGreaterThan(0);
+        // The rows must not be what the fight comes back from.
+        await fight.ExecuteAsync($"""UPDATE "Combatants" SET "TempHp" = 9, "HeroMaxHp" = 44 WHERE "CombatId" = {combat}""");
+
+        var back = await FighterAsync(fight, hero);
+        (back.TempHp, back.HeroMaxHp, back.CurrentHp, back.MaxHp).Should().Be((0, (int?)null, 44, 44));
+
+        (await StepAsync(fight, hero, new HeroStep.SetExhaustion(4))).Refusal.Should().Be(StepRefusal.None);
+
+        var after = await FighterAsync(fight, hero);
+        (after.CurrentHp, after.MaxHp, after.HeroMaxHp).Should().Be((44, 44, (int?)null));
+        fight.Logs.Items.Should().NotContain(l => l.Level >= Microsoft.Extensions.Logging.LogLevel.Warning);
     }
 
     [Fact]

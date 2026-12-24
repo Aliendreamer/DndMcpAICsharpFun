@@ -4,6 +4,7 @@ using Bunit;
 
 using DndMcpAICsharpFun.CompanionUI.Components;
 using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.State;
 
 using static DndMcpAICsharpFun.Tests.Components.HeroPageData;
@@ -147,6 +148,26 @@ public sealed class HeroNowPanelTests : IAsyncDisposable
         cut.Markup.Contains("dies at exhaustion 6").Should().Be(level == 6);
         Labelled(cut, "Lower exhaustion").HasAttribute("disabled").Should().Be(noLower);
         Labelled(cut, "Raise exhaustion").HasAttribute("disabled").Should().Be(noRaise);
+    }
+
+    [Theory]
+    [InlineData(false, false, true)]  // out of a fight: the shown maximum is the worked-out one
+    [InlineData(true, false, false)]  // the fight's maximum, typed by the DM or from an older fight
+    [InlineData(true, true, true)]
+    public async Task The_exhaustion_note_stands_beside_a_halved_maximum_only(bool hpFromFight, bool halved, bool noted)
+    {
+        _source.Access = AccessFor(Owner);
+        _source.Reads[HeroId] = Task.FromResult<HeroRead?>(Read(HeroId, Owner, AccessFor(Owner)));
+        _source.Nows[HeroId] = Task.FromResult<HeroNowRead?>(
+            new HeroNowRead(Full(4), hpFromFight, CampaignId, hpFromFight, FightMaxHalved: halved));
+        var model = new HeroPageModel(_source, new FakeHeroPagePanels(), Owner, new ListLogger());
+        await model.OpenAsync(HeroId, Ct);
+        // The note speaks of the 2014 maximum.
+        model.Edition.Should().Be(DndVersion.Edition2014);
+
+        var cut = _ctx.Render<HeroNowPanel>(p => p.Add(c => c.Model, model));
+
+        cut.Find(".now-hp").TextContent.Contains("Exhaustion 4").Should().Be(noted);
     }
 
     [Fact]

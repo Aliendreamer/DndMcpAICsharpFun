@@ -5,7 +5,7 @@
 @using DndMcpAICsharpFun.Domain
 @using DndMcpAICsharpFun.Features.Campaigns.State
 
-@if (Model.Now is { Now: var now })
+@if (Model.Now is { Now: var now } read)
 {
     var can = Model.CanChangeNow;
     var busy = Model.NowAction.Busy;
@@ -13,7 +13,7 @@
     <div class="now-row now-hp">
         <b class="now-label">HP</b>
         <span class="data now-value">@now.CurrentHp / @now.MaxHp</span>
-        @if (ExhaustionRules.HalvesMaxHp(Edition, now.Exhaustion))
+        @if (ExhaustionRules.HalvesMaxHp(Edition, now.Exhaustion) && (!read.HpFromFight || read.FightMaxHalved))
         {
             <span class="muted">@HeroNowPanelRules.ExhaustionNote(now.Exhaustion)</span>
         }
