@@ -353,3 +353,11 @@ a quantity per item first, which 50 (treasure and coins) needs too. OWNER 2026-1
 hero down when over it (speed then has two causes, this and exhaustion from 47); the 2014 variant "Encumbrance" is a choice per campaign;
 coins count as weight. A thing without a known weight is named, never guessed.
 To settle in the spec: how a hero gets its coins (see 50), and the 2024 tools without a weight on file.
+56. TRY THE COMMUNITY .NET SKILLS (owner, 2026-12-24: `https://github.com/Aaronontheweb/dotnet-skills`, "i think we use only official
+skills"). Not started. This is about the tools Claude Code works with, not about the app. Found 2026-12-24: correct, all our .NET skills
+come from Microsoft's `dotnet/skills` (10 plugins in `.claude/settings.json`). The community repo has 41 skills and 6 agents (MIT, 1,303
+stars, last push 2026-12-23). What fits us and was not compared with the official ones yet: Akka.NET (best practices, hosting, testing,
+and an Akka specialist agent; the running fight and the table rolls are Akka actors), EF Core and database performance, Testcontainers,
+Playwright with Blazor, C# concurrency, OpenTelemetry, and "slopwatch" (finds shortcuts in generated code). Not for us: Aspire, MJML mails,
+R3, AOT. To decide: the whole plugin or only the few that fit (each skill's description costs context in every session, and two
+skills on one subject can contradict each other); read the chosen files before installing, and CLAUDE.md wins where they differ.
