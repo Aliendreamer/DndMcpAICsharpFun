@@ -413,8 +413,9 @@ public sealed class FightHarness : IAsyncDisposable
     /// <summary>A hero of the player with a sheet of the given HP, ready to be drafted into a fight.</summary>
     public async Task<long> HeroAsync(string name, int maxHp, int currentHp, long? userId = null, CharacterSheet? sheet = null)
     {
+        var owner = userId ?? await _pg.FreePlayerAsync(CampaignId, CampaignAccessWorld.PlayerId);
         await using var db = _pg.NewContext();
-        var hero = new Hero(0, CampaignId, name, DateTime.UtcNow) { UserId = userId ?? CampaignAccessWorld.PlayerId };
+        var hero = new Hero(0, CampaignId, name, DateTime.UtcNow) { UserId = owner };
         db.Heroes.Add(hero);
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         db.HeroSnapshots.Add(new HeroSnapshot(0, hero.Id, 0, "Created", 1, DateTime.UtcNow,

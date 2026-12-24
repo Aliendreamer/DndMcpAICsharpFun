@@ -1,10 +1,12 @@
 using AwesomeAssertions;
 
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Combat.Live;
 using DndMcpAICsharpFun.Tests.Campaign;
 using DndMcpAICsharpFun.Tests.Persistence;
 
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace DndMcpAICsharpFun.Tests.Combat.Live;
@@ -72,6 +74,38 @@ public sealed class FightRecoveryTests(PostgresFixture pg) : IAsyncLifetime
                    && (await second.CombatRowAsync(combatId))!.ShowAllToPlayers;
         }, "the sync to continue after the restart");
         (await second.FightAsync()).Fighters.Select(f => f.Name).Should().Equal("Goblin");
+    }
+
+    // The end writes the hit points and the death in one call, also when the fight came back from its journal.
+    [Fact]
+    public async Task A_hero_that_ends_the_fight_at_0_hit_points_is_dead()
+    {
+        long mira, bren;
+        await using (var first = await FightHarness.StartAsync(pg, _campaign, NeverSyncs))
+        {
+            mira = await first.HeroAsync("Mira", 30, 25);
+            bren = await first.HeroAsync("Bren", 30, 25, CampaignAccessWorld.CoDmId);
+            await first.StartFightAsync();
+            using var dm = first.AsUser(CampaignAccessWorld.OwnerId);
+            (await first.Service.AddPartyAsync(_campaign, CampaignAccessWorld.OwnerId)).Should().Be(FightRefusal.None);
+            await first.StopAsync();
+        }
+
+        await using var second = await FightHarness.StartAsync(pg, _campaign, FightHarness.Quick);
+        var state = await second.FightAsync();
+        using var _ = second.AsUser(CampaignAccessWorld.OwnerId);
+        var ended = await second.Service.EndAsync(_campaign, CampaignAccessWorld.OwnerId, new Dictionary<long, int>
+        {
+            [state.Fighters.Single(f => f.HeroId == mira).Id] = 0,
+            [state.Fighters.Single(f => f.HeroId == bren).Id] = 1,
+        }, defeated: false);
+
+        ended.NotSaved.Should().BeEmpty();
+        await using var db = pg.NewContext();
+        var standings = await db.Heroes.ToDictionaryAsync(h => h.Id, h => h.Standing, TestContext.Current.CancellationToken);
+        standings[mira].Should().Be(HeroStanding.Dead);
+        standings[bren].Should().Be(HeroStanding.Active);
+        (await pg.HeroStateAsync(mira)).CurrentHp.Should().Be(0);
     }
 
     [Fact]

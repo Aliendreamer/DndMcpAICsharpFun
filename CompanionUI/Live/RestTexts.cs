@@ -32,6 +32,7 @@ public static class RestTexts
         RestRefusal.None => null,
         RestRefusal.NoHitPoints => "No rest at 0 HP.",
         RestRefusal.Dead => "A hero with exhaustion 6 is dead.",
+        RestRefusal.MarkedDead => HeroNowPanelRules.DeadText,
         RestRefusal.InFight => "No rest during a fight.",
         RestRefusal.NotOpen => "The short rest is no longer open.",
         RestRefusal.AlreadyOpen => "A short rest is open already.",
@@ -141,6 +142,7 @@ public static class RestTexts
     {
         RestRefusal.NoHitPoints => "0 HP",
         RestRefusal.Dead => "exhaustion 6",
+        RestRefusal.MarkedDead => "dead",
         RestRefusal.InFight => "in a fight",
         RestRefusal.NotOpen => "no rest open",
         RestRefusal.NotAllowed => "not allowed",

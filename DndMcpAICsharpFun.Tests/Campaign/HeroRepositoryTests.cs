@@ -87,7 +87,7 @@ public sealed class HeroRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     {
         using var _ = pg.Session.RunAsUser(1);
         await _repo.CreateAsync(_campaignId, "Hero A");
-        await _repo.CreateAsync(_campaignId, "Hero B");
+        await pg.ExtraHeroAsync(_campaignId, "Hero B");
 
         var heroes = await _repo.GetByCampaignAsync(_campaignId, 1);
 

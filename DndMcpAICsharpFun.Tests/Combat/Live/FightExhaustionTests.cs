@@ -48,7 +48,10 @@ public sealed class FightExhaustionTests(PostgresFixture pg) : IAsyncLifetime
 
     private async Task<HeroStepResult> StepAsync(FightHarness fight, long hero, HeroStep step, IFightHeroMax? follow = null)
     {
-        using var user = fight.AsUser(PlayerId);
+        long owner;
+        await using (var db = pg.NewContext())
+            owner = await db.Heroes.Where(h => h.Id == hero).Select(h => h.UserId).SingleAsync(Ct);
+        using var user = fight.AsUser(owner);
         return await States(follow ?? fight.HeroMax).StepAsync(hero, step, Ct);
     }
 

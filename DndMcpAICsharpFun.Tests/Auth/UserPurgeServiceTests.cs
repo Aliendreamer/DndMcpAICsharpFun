@@ -143,6 +143,7 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
         var session = db.CampaignSessions.Add(new CampaignSession { CampaignId = campaign.Id, StartedAt = now, CreatedAt = now, UpdatedAt = now }).Entity;
         await db.SaveChangesAsync(Ct);
         db.CampaignSessionPlayers.Add(new CampaignSessionPlayer { SessionId = session.Id, UserId = userId, CampaignId = campaign.Id, State = AttendanceState.Joined, UpdatedAt = now });
+        db.HeroRequests.Add(new HeroRequest { CampaignId = campaign.Id, UserId = userId, HeroId = practice.Id, State = HeroRequestState.Open, CreatedAt = now });
         await db.SaveChangesAsync(Ct);
     }
 
@@ -173,6 +174,7 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
         await db.SavedEncounters.CountAsync(x => x.UserId == userId),
         await db.LibraryMaps.CountAsync(x => x.UserId == userId),
         await db.CampaignSessionPlayers.CountAsync(x => x.UserId == userId),
+        await db.HeroRequests.CountAsync(x => x.UserId == userId),
     ];
 
     private async Task Purge_removes_view_records_on_either_side()

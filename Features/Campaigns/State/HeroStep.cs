@@ -54,4 +54,4 @@ public abstract record HeroStep
 }
 
 /// <summary>Why a step was not taken; <see cref="None"/> when it was.</summary>
-public enum StepRefusal { None, NothingLeft, AlreadyFull, InvalidAmount, InFight, NotAllowed, TooMany, BadName }
+public enum StepRefusal { None, NothingLeft, AlreadyFull, InvalidAmount, InFight, NotAllowed, TooMany, BadName, Dead }

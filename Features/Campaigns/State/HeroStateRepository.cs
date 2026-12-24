@@ -80,7 +80,15 @@ public sealed class HeroStateRepository(
                 follow = null;
 
                 var row = await HeroStateAccess.LockAsync(db, heroId, ct);
-                var hero = row is null ? null : await HeroStateAccess.HeroAsync(db, heroId, ct);
+                // A dead hero's row can't be locked by anyone, so the hero is read either way.
+                var hero = await HeroStateAccess.HeroAsync(db, heroId, ct);
+                if (hero is { Standing: HeroStanding.Dead })
+                {
+                    var stored = await HeroStateAccess.StateAsync(db, heroId, ct);
+                    result = new HeroStepResult(HeroStateRules.Read(hero.Sheet, stored, books), StepRefusal.Dead);
+                    return Change.Nothing<long?>();
+                }
+
                 if (row is null || hero is null) return Change.Nothing<long?>();
 
                 if (step.ChangesHp && await HeroStateAccess.InFightAsync(db, heroId, ct))

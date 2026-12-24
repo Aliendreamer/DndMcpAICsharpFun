@@ -33,6 +33,10 @@ public sealed class HeroRepository(
         return heroes;
     }
 
+    /// <summary>The party: the active heroes of <see cref="GetByCampaignAsync"/>.</summary>
+    public async Task<List<Hero>> GetPartyAsync(long campaignId, long userId) =>
+        (await GetByCampaignAsync(campaignId, userId)).Where(h => h.Standing == HeroStanding.Active).ToList();
+
     public async Task<List<HeroWithCampaign>> GetAllByUserAsync(long userId)
     {
         await using var db = await dbf.CreateDbContextAsync();
@@ -286,9 +290,11 @@ public sealed class HeroRepository(
         if (target.IsFrozen) return MoveResult.Frozen;
         if (target.Edition != hero.PracticeEdition) return MoveResult.EditionMismatch;
         var notMoved = MoveResult.NotFound;
-        var result = await _write.RunAsync(
+        var result = await _write.RunInTransactionAsync(
             async write =>
             {
+                // The campaign's lock before the hero's row, as the functions that change who plays take them.
+                await write.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(7007, {(int)campaignId})");
                 var rows = await write.Heroes
                     .Where(h => h.Id == heroId && h.UserId == userId && h.CampaignId == null)
                     .ExecuteUpdateAsync(u => u
@@ -359,9 +365,13 @@ public sealed class HeroRepository(
             Saved<long> saved => new(saved.Value, HeroCopyRefusal.None),
             Refused { Constraint: null } or NothingToChange => new(null, HeroCopyRefusal.NotFound),
             Refused refused => throw WriteRejected.By(refused.Constraint),
+            Conflict { Constraint: OneActive } => new(null, HeroCopyRefusal.PlaceTaken),
             Conflict conflict => throw WriteRejected.By(conflict.Constraint),
         };
     }
+
+    /// <summary>The database's rule of one active hero per person and campaign.</summary>
+    private const string OneActive = "UX_Heroes_OneActive";
 
     /// <summary>How a move ended: done, left as it was for <paramref name="notMoved"/>, or refused by the database.</summary>
     private static MoveResult Moved(WriteResult<bool> result, MoveResult notMoved) => result switch
@@ -370,6 +380,7 @@ public sealed class HeroRepository(
         NothingToChange => notMoved,
         Refused { Constraint: null } => MoveResult.NotFound,
         Refused refused => throw WriteRejected.By(refused.Constraint),
+        Conflict { Constraint: OneActive } => MoveResult.PlaceTaken,
         Conflict conflict => throw WriteRejected.By(conflict.Constraint),
     };
 
@@ -559,9 +570,9 @@ public sealed class HeroRepository(
     }
 }
 
-public enum MoveResult { Moved, NotFound, EditionMismatch, AlreadyInCampaign, Frozen }
+public enum MoveResult { Moved, NotFound, EditionMismatch, AlreadyInCampaign, Frozen, PlaceTaken }
 
-public enum HeroCopyRefusal { None, BadName, NotFound, EditionMismatch, Frozen }
+public enum HeroCopyRefusal { None, BadName, NotFound, EditionMismatch, Frozen, PlaceTaken }
 
 /// <summary>The new hero's id, or why there is none.</summary>
 public sealed record HeroCopyResult(long? HeroId, HeroCopyRefusal Refusal);

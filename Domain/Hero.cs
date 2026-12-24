@@ -8,6 +8,9 @@ public sealed record Hero(long Id, long? CampaignId, string Name, DateTime Creat
     /// <summary>Edition of a practice hero (no campaign); null while the hero belongs to a campaign.</summary>
     public DndVersion? PracticeEdition { get; init; }
 
+    /// <summary>Active, former or dead. The database changes it through checked functions only.</summary>
+    public HeroStanding Standing { get; init; }
+
     /// <summary>The curated build this hero follows; null when none (cleared if the build is deleted).</summary>
     public int? BuildId { get; init; }
 

@@ -7,6 +7,8 @@ using DndMcpAICsharpFun.Tests.Campaign;
 using DndMcpAICsharpFun.Tests.Encounters;
 using DndMcpAICsharpFun.Tests.Persistence;
 
+using Microsoft.EntityFrameworkCore;
+
 using static DndMcpAICsharpFun.Tests.Campaign.CampaignAccessWorld;
 
 namespace DndMcpAICsharpFun.Tests.Combat.Live;
@@ -40,10 +42,17 @@ public sealed class FightAttendanceTests(PostgresFixture pg) : IAsyncLifetime
         return session.Id;
     }
 
-    private static async Task JoinAsync(FightHarness fight, long session, params long[] heroes)
+    // Each hero's own player joins with it.
+    private async Task JoinAsync(FightHarness fight, long session, params long[] heroes)
     {
-        using var _ = fight.AsUser(PlayerId);
-        (await fight.Attendance.JoinAsync(fight.CampaignId, session, heroes, Ct)).Should().Be(AttendanceResult.Saved);
+        foreach (var hero in heroes)
+        {
+            long owner;
+            await using (var db = pg.NewContext())
+                owner = await db.Heroes.Where(h => h.Id == hero).Select(h => h.UserId).SingleAsync(Ct);
+            using var _ = fight.AsUser(owner);
+            (await fight.Attendance.JoinAsync(fight.CampaignId, session, [hero], Ct)).Should().Be(AttendanceResult.Saved);
+        }
     }
 
     private async Task StartAsync(FightHarness fight)

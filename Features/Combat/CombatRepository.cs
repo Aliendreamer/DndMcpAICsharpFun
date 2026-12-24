@@ -235,15 +235,23 @@ public sealed class CombatRepository(
                 db.Combats.Add(combat);
                 await db.SaveChangesAsync();
 
-                for (var i = 0; i < fighters.Count; i++)
+                // The list was made before the start: with the campaign's lock held now, a hero that died or was
+                // replaced meanwhile stays out.
+                var heroIds = fighters.Where(f => f.HeroId is not null).Select(f => f.HeroId!.Value).ToArray();
+                var gone = await db.Heroes
+                    .Where(h => heroIds.Contains(h.Id) && h.Standing != HeroStanding.Active)
+                    .Select(h => h.Id)
+                    .ToListAsync();
+                var joining = fighters.Where(f => f.HeroId is not { } id || !gone.Contains(id)).ToList();
+                for (var i = 0; i < joining.Count; i++)
                 {
-                    fighters[i].Id = 0; // a try that lost its connection may have set it
-                    fighters[i].CombatId = combat.Id;
-                    fighters[i].AddedOrder = i;
+                    joining[i].Id = 0; // a try that lost its connection may have set it
+                    joining[i].CombatId = combat.Id;
+                    joining[i].AddedOrder = i;
                 }
-                foreach (var fighter in fighters.Where(f => f.HeroId is not null).OrderBy(f => f.HeroId))
+                foreach (var fighter in joining.Where(f => f.HeroId is not null).OrderBy(f => f.HeroId))
                     await TakeHeroHpAsync(db, fighter);
-                db.Combatants.AddRange(fighters);
+                db.Combatants.AddRange(joining);
                 await db.SaveChangesAsync();
                 // Here and not after the answer: a start answered too late is committed all the same.
                 var linked = await SessionRepository.LinkToOpenSessionAsync(db, campaignId, campaignEncounterId, createdAt);

@@ -44,6 +44,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<HeroAuraState> HeroAuraStates => Set<HeroAuraState>();
     public DbSet<HeroSpellLoadout> HeroSpellLoadouts => Set<HeroSpellLoadout>();
     public DbSet<HeroState> HeroStates => Set<HeroState>();
+    public DbSet<HeroRequest> HeroRequests => Set<HeroRequest>();
     public DbSet<SavedEncounter> SavedEncounters => Set<SavedEncounter>();
     public DbSet<CampaignEncounter> CampaignEncounters => Set<CampaignEncounter>();
     public DbSet<CampaignHistoryEntry> CampaignHistoryEntries => Set<CampaignHistoryEntry>();
@@ -210,6 +211,19 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.HasIndex(h => h.UserId);
             e.HasOne<PopularBuild>().WithMany().HasForeignKey(h => h.BuildId).OnDelete(DeleteBehavior.SetNull);
             e.HasIndex(h => h.BuildId);
+            e.Property(h => h.Standing).HasConversion<string>().HasMaxLength(16).HasDefaultValue(HeroStanding.Active);
+            e.HasIndex(h => new { h.CampaignId, h.UserId }, "UX_Heroes_OneActive").IsUnique()
+                .HasFilter("\"Standing\" = 'Active' AND \"CampaignId\" IS NOT NULL");
+        });
+
+        modelBuilder.Entity<HeroRequest>(e =>
+        {
+            e.HasKey(r => new { r.CampaignId, r.UserId });
+            e.Property(r => r.State).HasConversion<string>().HasMaxLength(16);
+            e.HasIndex(r => r.HeroId);
+            e.HasOne<Hero>().WithMany().HasForeignKey(r => r.HeroId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<CampaignMember>().WithMany().HasForeignKey(r => new { r.CampaignId, r.UserId })
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<HeroAuraState>(e =>

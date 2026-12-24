@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261224220446_IngestionWaitingAction";
+    public override string LastMigrationId => "20261224231045_OneActiveHero";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -422,6 +422,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<long>("UserId")
                     .HasColumnType("bigint");
 
+                b.Property<bool>("HeroNeedsYes")
+                    .HasColumnType("boolean");
+
                 b.Property<DateTime>("InvitedAt")
                     .HasColumnType("timestamp with time zone");
 
@@ -747,6 +750,13 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<int?>("PracticeEdition")
                     .HasColumnType("integer");
 
+                b.Property<string>("Standing")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasDefaultValue("Active");
+
                 b.Property<long>("UserId")
                     .HasColumnType("bigint");
 
@@ -757,6 +767,10 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("CampaignId");
 
                 b.HasIndex("UserId");
+
+                b.HasIndex(new[] { "CampaignId", "UserId" }, "UX_Heroes_OneActive")
+                    .IsUnique()
+                    .HasFilter("\"Standing\" = 'Active' AND \"CampaignId\" IS NOT NULL");
 
                 b.ToTable("Heroes");
             });
@@ -780,6 +794,32 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("CampaignId");
 
                 b.ToTable("HeroAuraStates");
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.HeroRequest", b =>
+            {
+                b.Property<long>("CampaignId")
+                    .HasColumnType("bigint");
+
+                b.Property<long>("UserId")
+                    .HasColumnType("bigint");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<long>("HeroId")
+                    .HasColumnType("bigint");
+
+                b.Property<string>("State")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.HasKey("CampaignId", "UserId");
+
+                b.HasIndex("HeroId");
+
+                b.ToTable("HeroRequests");
             });
 
         modelBuilder.Entity("DndMcpAICsharpFun.Domain.HeroSnapshot", b =>
@@ -1897,6 +1937,21 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("DndMcpAICsharpFun.Domain.Hero", null)
                     .WithMany()
                     .HasForeignKey("HeroId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.HeroRequest", b =>
+            {
+                b.HasOne("DndMcpAICsharpFun.Domain.Hero", null)
+                    .WithMany()
+                    .HasForeignKey("HeroId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("DndMcpAICsharpFun.Domain.CampaignMember", null)
+                    .WithMany()
+                    .HasForeignKey("CampaignId", "UserId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });

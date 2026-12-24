@@ -25,8 +25,9 @@ public static class ComponentWorld
     public static async Task<long> HeroAsync(PostgresFixture pg, long campaignId, long userId, string name, CharacterSheet? sheet)
     {
         var ct = TestContext.Current.CancellationToken;
+        var owner = await pg.FreePlayerAsync(campaignId, userId);
         await using var db = pg.NewContext();
-        var hero = new Hero(0, campaignId, name, DateTime.UtcNow) { UserId = userId };
+        var hero = new Hero(0, campaignId, name, DateTime.UtcNow) { UserId = owner };
         db.Heroes.Add(hero);
         await db.SaveChangesAsync(ct);
         if (sheet is not null)

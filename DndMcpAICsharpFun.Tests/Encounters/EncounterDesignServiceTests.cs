@@ -127,10 +127,9 @@ public sealed class EncounterDesignServiceTests(PostgresFixture pg) : IAsyncLife
         using var _ = pg.Session.RunAsUser(1);
         var service = BuildService();
         var campaignId = await SeedCampaignWithHeroLevelAsync(userId: 1, level: 8);
-        var oddHero = await _heroes.CreateAsync(campaignId, "Blank");
         var sheet = new CharacterSheet();
         if (level > 0) sheet.SetSingleClass("Fighter", "", level); // 0: the legacy blank sheet
-        await _heroes.SaveSnapshotAsync(1, oddHero, 1, "odd", sheet);
+        await pg.ExtraHeroAsync(campaignId, "Blank", sheet);
 
         var party = await service.ResolvePartyForUserAsync(1, campaignId, partyLevels: null, CancellationToken.None);
 

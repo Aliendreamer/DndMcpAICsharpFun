@@ -47,6 +47,7 @@ public sealed class UserPurgeService(
         typeof(BookReadingPosition),
         typeof(ViewAsSession), // admin or target; both foreign keys cascade
         typeof(CampaignSessionPlayer), // cascades with the user row; the app may not delete these rows itself
+        typeof(HeroRequest), // cascades with the membership row and with the hero
         // No UserId of their own: removed through their owner (combat, bastion or hero).
         typeof(Combatant),
         typeof(BastionTurn),

@@ -3,6 +3,7 @@ using AwesomeAssertions;
 using Bunit;
 
 using DndMcpAICsharpFun.CompanionUI.Components;
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Sessions;
 using DndMcpAICsharpFun.Features.Encounters;
@@ -38,7 +39,7 @@ public sealed class AttendanceComponentsTests(PostgresFixture pg) : IAsyncLifeti
         _w.Clock.SetUtcNow(TimeProvider.System.GetUtcNow());
         _campaign = await _w.CampaignAsync(isPublic: true);
         _aria = await ComponentWorld.HeroAsync(pg, _campaign, PlayerId, "Aria", null);
-        _brom = await ComponentWorld.HeroAsync(pg, _campaign, PlayerId, "Brom", null);
+        _brom = await ComponentWorld.HeroAsync(pg, _campaign, CoDmId, "Brom", null);
         var db = new TestDb(pg);
         _ctx.Services.AddLogging();
         _ctx.Services.AddSingleton(pg.Session);
@@ -73,6 +74,15 @@ public sealed class AttendanceComponentsTests(PostgresFixture pg) : IAsyncLifeti
     [Fact]
     public async Task A_player_joins_with_one_of_two_heroes_and_a_reload_keeps_the_ticks()
     {
+        await using (var db = pg.NewContext())
+        {
+            db.Heroes.Add(new Hero(0, _campaign, "Cora", DateTime.UtcNow)
+            {
+                UserId = PlayerId, Standing = HeroStanding.Former,
+            });
+            await db.SaveChangesAsync(Ct);
+        }
+
         await _w.RunAsync(_campaign);
         using var _ = pg.Session.RunAsUser(PlayerId);
         var cut = Question(PlayerId);
@@ -96,10 +106,10 @@ public sealed class AttendanceComponentsTests(PostgresFixture pg) : IAsyncLifeti
         }, Wait);
         (await InSessionAsync()).Should().BeEmpty();
         cut.Do(() => cut.Find("button.join-open").Click());
-        cut.Do(() => cut.FindAll(".join-heroes input")[0].Change(false));
+        cut.Do(() => cut.FindAll(".join-heroes input")[1].Change(false));
         cut.Do(() => cut.Find("button.join-yes").Click());
         cut.WaitForAssertion(() => cut.FindAll("button.join-yes").Should().BeEmpty(), Wait);
-        (await InSessionAsync()).Should().BeEquivalentTo([_brom]);
+        (await InSessionAsync()).Should().BeEquivalentTo([_aria]);
     }
 
     [Fact]
@@ -131,11 +141,11 @@ public sealed class AttendanceComponentsTests(PostgresFixture pg) : IAsyncLifeti
         cut.WaitForAssertion(() => cut.Find(player), Wait);
         cut.Do(() => cut.Find(player).Click());
 
-        cut.Do(() => cut.FindAll(".person-controls input")[1].Change(true));
+        cut.Do(() => cut.FindAll(".person-controls input")[0].Change(true));
         cut.WaitForAssertion(
-            () => cut.FindAll(".person-controls input").Select(i => i.HasAttribute("checked")).Should().Equal(false, true),
+            () => cut.FindAll(".person-controls input").Select(i => i.HasAttribute("checked")).Should().Equal(true),
             Wait);
-        (await InSessionAsync()).Should().BeEquivalentTo([_brom]);
+        (await InSessionAsync()).Should().BeEquivalentTo([_aria]);
 
         cut.Do(() => cut.Find("button.person-toggle").Click());
         cut.WaitForAssertion(
@@ -187,7 +197,7 @@ public sealed class AttendanceComponentsTests(PostgresFixture pg) : IAsyncLifeti
         await cut.InvokeAsync(() => cut.Instance.ReloadFromLiveAsync());
         cut.Find(".start-enc-nobody");
 
-        await _w.AsAsync(PlayerId, () => Repo.JoinAsync(_campaign, session, [_brom], Ct));
+        await _w.AsAsync(CoDmId, () => Repo.JoinAsync(_campaign, session, [_brom], Ct));
         await cut.InvokeAsync(() => cut.Instance.ReloadFromLiveAsync());
         Named(cut).Should().Contain("Brom").And.NotContain("Aria");
     }

@@ -50,10 +50,11 @@ public sealed class AttendanceRepositoryTests(PostgresFixture pg) : IAsyncLifeti
 
     private Task<IReadOnlySet<long>?> HeroIdsAsync(long campaign) => As(OwnerId, r => r.HeroIdsAsync(campaign, Ct));
 
-    private async Task<long> HeroAsync(long campaign, long user, string name)
+    private async Task<long> HeroAsync(
+        long campaign, long user, string name, HeroStanding standing = HeroStanding.Active)
     {
         await using var db = pg.NewContext();
-        var hero = new Hero(0, campaign, name, _w.Now) { UserId = user };
+        var hero = new Hero(0, campaign, name, _w.Now) { UserId = user, Standing = standing };
         db.Heroes.Add(hero);
         await db.SaveChangesAsync(Ct);
         return hero.Id;
@@ -127,7 +128,7 @@ public sealed class AttendanceRepositoryTests(PostgresFixture pg) : IAsyncLifeti
         var c = await _w.CampaignAsync();
         var elsewhere = await _w.CampaignAsync();
         var aria = await HeroAsync(c, PlayerId, "Aria");
-        var bryn = await HeroAsync(c, PlayerId, "Bryn");
+        var bryn = await HeroAsync(c, PlayerId, "Bryn", HeroStanding.Former);
         var theirs = await HeroAsync(c, CoDmId, "Cade");
         var away = await HeroAsync(elsewhere, PlayerId, "Dara");
         var session = (await _w.RunAsync(c)).Id;
@@ -135,6 +136,7 @@ public sealed class AttendanceRepositoryTests(PostgresFixture pg) : IAsyncLifeti
 
         (await JoinAsync(c, session, PlayerId, aria, theirs)).Should().Be(AttendanceResult.NotAllowed);
         (await JoinAsync(c, session, PlayerId, away)).Should().Be(AttendanceResult.NotAllowed);
+        (await JoinAsync(c, session, PlayerId, bryn)).Should().Be(AttendanceResult.NotAllowed, "a former hero");
         (await PersonAsync(c, PlayerId)).State.Should().BeNull();
         Told().Should().BeEmpty();
 
@@ -143,15 +145,18 @@ public sealed class AttendanceRepositoryTests(PostgresFixture pg) : IAsyncLifeti
 
         var player = await PersonAsync(c, PlayerId);
         player.State.Should().Be(AttendanceState.Joined);
-        player.Heroes.Should().Equal(new AttendingHero(aria, "Aria", true), new AttendingHero(bryn, "Bryn", false));
+        player.Heroes.Should().Contain(new AttendingHero(aria, "Aria", true));
         (await HeroIdsAsync(c)).Should().BeEquivalentTo([aria]);
         Told().Should().Equal(c);
         (await ReadAsync(c, PlayerId))!.People.Select(p => p.UserId).Should().Equal(OwnerId, CoDmId, PlayerId);
 
         (await As(PlayerId, r => r.NotTodayAsync(c, session, Ct))).Should().Be(AttendanceResult.Saved);
         (await HeroIdsAsync(c)).Should().BeEmpty();
-        (await JoinAsync(c, session, PlayerId, bryn)).Should().Be(AttendanceResult.Saved);
-        (await HeroIdsAsync(c)).Should().BeEquivalentTo([bryn]);
+        // Joining without the hero leaves it out.
+        (await JoinAsync(c, session, PlayerId)).Should().Be(AttendanceResult.Saved);
+        (await HeroIdsAsync(c)).Should().BeEmpty();
+        (await JoinAsync(c, session, PlayerId, aria)).Should().Be(AttendanceResult.Saved);
+        (await HeroIdsAsync(c)).Should().BeEquivalentTo([aria]);
     }
 
     [Fact]
@@ -177,26 +182,27 @@ public sealed class AttendanceRepositoryTests(PostgresFixture pg) : IAsyncLifeti
     {
         var c = await _w.CampaignAsync();
         var aria = await HeroAsync(c, PlayerId, "Aria");
-        var bryn = await HeroAsync(c, PlayerId, "Bryn");
+        var bryn = await HeroAsync(c, PlayerId, "Bryn", HeroStanding.Former);
         var session = (await _w.RunAsync(c)).Id;
 
         (await PlayerAsync(c, session, ViewerId, true)).Should().Be(AttendanceResult.NotAllowed);
         (await PlayerAsync(c, session, PlayerId, true)).Should().Be(AttendanceResult.Saved);
-        (await HeroIdsAsync(c)).Should().BeEquivalentTo([aria, bryn]);
+        (await HeroIdsAsync(c)).Should().BeEquivalentTo([aria]);
+        (await HeroSwitchAsync(c, session, bryn, true)).Should().Be(AttendanceResult.NotAllowed, "a former hero");
 
         // A hero switched off stays off when the person is put in again.
-        (await HeroSwitchAsync(c, session, bryn, false)).Should().Be(AttendanceResult.Saved);
+        (await HeroSwitchAsync(c, session, aria, false)).Should().Be(AttendanceResult.Saved);
         _w.Live.Campaigns.Clear();
         (await PlayerAsync(c, session, PlayerId, true)).Should().Be(AttendanceResult.Saved);
-        (await HeroSwitchAsync(c, session, bryn, false)).Should().Be(AttendanceResult.Saved);
-        (await HeroIdsAsync(c)).Should().BeEquivalentTo([aria]);
+        (await HeroSwitchAsync(c, session, aria, false)).Should().Be(AttendanceResult.Saved);
+        (await HeroIdsAsync(c)).Should().BeEmpty();
         Told().Should().BeEmpty();
 
         await PlayerAsync(c, session, PlayerId, false);
-        (await HeroSwitchAsync(c, session, bryn, true, PlayerId)).Should().Be(AttendanceResult.NotAllowed);
-        (await HeroSwitchAsync(c, session, bryn, true)).Should().Be(AttendanceResult.Saved);
+        (await HeroSwitchAsync(c, session, aria, true, PlayerId)).Should().Be(AttendanceResult.NotAllowed);
+        (await HeroSwitchAsync(c, session, aria, true)).Should().Be(AttendanceResult.Saved);
         (await PersonAsync(c, PlayerId)).State.Should().Be(AttendanceState.Joined);
-        (await HeroIdsAsync(c)).Should().BeEquivalentTo([bryn]);
+        (await HeroIdsAsync(c)).Should().BeEquivalentTo([aria]);
     }
 
     [Fact]
@@ -230,15 +236,15 @@ public sealed class AttendanceRepositoryTests(PostgresFixture pg) : IAsyncLifeti
     {
         var c = await _w.CampaignAsync();
         var mine = await HeroAsync(c, OwnerId, "Mine");
-        var other = await HeroAsync(c, OwnerId, "Other");
+        await HeroAsync(c, OwnerId, "Other", HeroStanding.Former);
         var session = (await _w.RunAsync(c)).Id;
 
-        (await HeroIdsAsync(c)).Should().BeEquivalentTo([mine, other]);
-        await HeroSwitchAsync(c, session, other, false);
+        (await HeroIdsAsync(c)).Should().BeEquivalentTo([mine]);
+        await HeroSwitchAsync(c, session, mine, false);
         _w.Live.Campaigns.Clear();
         await _w.RunAsync(c);
 
-        (await HeroIdsAsync(c)).Should().BeEquivalentTo([mine]);
+        (await HeroIdsAsync(c)).Should().BeEmpty();
         Told().Should().BeEmpty();
         (await PersonAsync(c, CoDmId)).State.Should().BeNull();
     }
@@ -275,7 +281,7 @@ public sealed class AttendanceRepositoryTests(PostgresFixture pg) : IAsyncLifeti
     {
         var c = await _w.CampaignAsync();
         var moved = await HeroAsync(c, CoDmId, "Moved");
-        var given = await HeroAsync(c, CoDmId, "Given");
+        var given = await HeroAsync(c, OwnerId, "Given");
         await HeroAsync(c, PlayerId, "Aria");
         var session = (await _w.RunAsync(c)).Id;
         await PlayerAsync(c, session, CoDmId, true);
@@ -286,7 +292,7 @@ public sealed class AttendanceRepositoryTests(PostgresFixture pg) : IAsyncLifeti
         using (pg.Session.EnterSystemMode("test: a hero changes hands"))
         {
             await using var db = new TestDb(pg).CreateDbContext();
-            await db.Heroes.Where(x => x.Id == given).ExecuteUpdateAsync(s => s.SetProperty(x => x.UserId, OwnerId), Ct);
+            await db.Heroes.Where(x => x.Id == given).ExecuteUpdateAsync(s => s.SetProperty(x => x.UserId, CoDmId), Ct);
         }
 
         (await RowsAsync(c)).Should().Be((3, 1));

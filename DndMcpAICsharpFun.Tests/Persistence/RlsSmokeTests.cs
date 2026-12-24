@@ -31,8 +31,8 @@ public sealed class RlsSmokeTests(PostgresFixture pg) : IAsyncLifetime
             VALUES ({_campaignId},{A},'Owner','Accepted',now(),now())
             """, Ct);
         await db.Database.ExecuteSqlAsync($"""
-            INSERT INTO "Heroes" ("UserId","CampaignId","Name","CreatedAt")
-            VALUES ({A},{_campaignId},'Party One',now()), ({A},{_campaignId},'Party Two',now())
+            INSERT INTO "Heroes" ("UserId","CampaignId","Name","CreatedAt","Standing")
+            VALUES ({A},{_campaignId},'Party One',now(),'Active'), ({A},{_campaignId},'Party Two',now(),'Former')
             """, Ct);
         await db.Database.ExecuteSqlAsync($"""
             INSERT INTO "Heroes" ("UserId","CampaignId","Name","CreatedAt","PracticeEdition")

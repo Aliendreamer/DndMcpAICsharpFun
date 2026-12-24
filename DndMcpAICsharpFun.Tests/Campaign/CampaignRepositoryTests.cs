@@ -49,7 +49,7 @@ public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
 
         var id = campaigns.Single(c => c.Name == "Campaign A").Id;
         await _heroes.CreateAsync(id, "A");
-        await _heroes.CreateAsync(id, "B");
+        await pg.ExtraHeroAsync(id, "B");
         (await _repo.GetMineAsync(1)).Single(c => c.Id == id).HeroCount.Should().Be(2);
     }
 

@@ -60,8 +60,7 @@ public sealed class CombatServiceDraftingTests(PostgresFixture pg) : IAsyncLifet
         aria.InitiativeModifier.Should().Be(3);
 
         // A hero with more hit points than its sheet allows is drafted with the maximum.
-        var borin = await _heroes.CreateAsync(campaignId, "Borin");
-        await _heroes.SaveSnapshotAsync(userId, borin, 1, "S1", new CharacterSheet { MaxHitPoints = 12 });
+        var borin = await pg.ExtraHeroAsync(campaignId, "Borin", new CharacterSheet { MaxHitPoints = 12 });
         await pg.SetHeroHpAsync(borin, 30);
         await NewService().DraftPartyAsync(combatId, campaignId, userId);
         (await _combats.GetCombatantsAsync(combatId, campaignId, userId)).Single(c => c.HeroId == borin).CurrentHp.Should().Be(12);
@@ -114,7 +113,7 @@ public sealed class CombatServiceDraftingTests(PostgresFixture pg) : IAsyncLifet
         await service.DraftPartyAsync(combatId, campaignId, userId);
         (await _combats.GetCombatantsAsync(combatId, campaignId, userId)).Should().ContainSingle();
 
-        await _heroes.CreateAsync(campaignId, "Borin");
+        await pg.ExtraHeroAsync(campaignId, "Borin");
         await service.DraftPartyAsync(combatId, campaignId, userId);
         (await _combats.GetCombatantsAsync(combatId, campaignId, userId)).Select(c => c.Name)
             .Should().BeEquivalentTo("Aria", "Borin");

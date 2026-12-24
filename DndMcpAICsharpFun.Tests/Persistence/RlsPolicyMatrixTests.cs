@@ -144,6 +144,13 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
         });
     }
 
+    private async Task StandAsync(long heroId, HeroStanding standing)
+    {
+        await using var db = pg.NewContext();
+        await db.Database.ExecuteSqlAsync(
+            $"""UPDATE "Heroes" SET "Standing" = {standing.ToString()} WHERE "Id" = {heroId}""", Ct);
+    }
+
     private static DateTime Now => TimeProvider.System.GetUtcNow().UtcDateTime;
 
     // ---- the six tables ----
@@ -258,7 +265,11 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
             _ => db => db.Combats.Where(x => x.Id == combatId).ExecuteDeleteAsync(Ct),
         };
 
+        // A new hero needs a free place (HeroPlaceRepositoryTests), so the one there steps aside while one is made.
+        var makesHero = (table, action) == (CampaignTable.Heroes, CampaignAction.Create);
+        if (makesHero) await StandAsync(heroId, HeroStanding.Former);
         var actual = await RunAsync(who, run);
+        if (makesHero) await StandAsync(heroId, HeroStanding.Active);
 
         actual.Should().Be(
             CampaignPermissions.Allows(ViewerOf(who), table, action, row, archived),
@@ -711,7 +722,13 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
                 .ExecuteUpdateAsync(s => s.SetProperty(x => x.UserId, CoDmId), Ct),
         };
 
-        (await RunAsync(who, run)).Should().Be(allowed, what);
+        // The player's place in the other campaign is free for the hero that moves in.
+        var movesIn = what == "Player hero into a campaign where they play";
+        if (movesIn) await StandAsync(w.Heroes[(q, PlayerId)], HeroStanding.Former);
+        var actual = await RunAsync(who, run);
+        if (movesIn) await StandAsync(w.Heroes[(q, PlayerId)], HeroStanding.Active);
+
+        actual.Should().Be(allowed, what);
     }
 
     [Fact]
@@ -722,7 +739,7 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
         long hero = w.Heroes[(p, OwnerId)], bastion = w.Bastions[(p, PlayerId)];
 
         (await RunSystemAsync(db => db.Heroes.Where(x => x.Id == hero)
-            .ExecuteUpdateAsync(s => s.SetProperty(x => x.UserId, CoDmId), Ct))).Should().BeTrue();
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.UserId, StrangerId), Ct))).Should().BeTrue();
         (await RunSystemAsync(db => db.Bastions.Where(x => x.Id == bastion)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.UserId, OwnerId), Ct))).Should().BeTrue();
     }
@@ -838,7 +855,7 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
                 }
 
                 // A second hero of the Owner's: the party hero.
-                db.Heroes.Add(new Hero(0, c, "Party hero", now) { UserId = OwnerId });
+                db.Heroes.Add(new Hero(0, c, "Party hero", now) { UserId = OwnerId, Standing = HeroStanding.Former });
 
                 foreach (var hidden in new[] { false, true })
                 {

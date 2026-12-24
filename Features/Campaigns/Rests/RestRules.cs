@@ -10,6 +10,8 @@ public enum RestKind { Short, Long }
 public enum RestRefusal
 {
     None, NoHitPoints, Dead, InFight, NotOpen, AlreadyOpen, NoDiceLeft, FullHp, WrongDice, Changed, NotAllowed,
+    /// <summary>The hero is marked dead; <see cref="Dead"/> is exhaustion 6.</summary>
+    MarkedDead,
     WrongSlots,
 }
 

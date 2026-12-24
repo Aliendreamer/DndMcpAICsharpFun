@@ -24,12 +24,17 @@ internal static class RestReads
             ? RestRules.CanStart(RestKind.Short, HeroStateRules.Read(hero.Sheet, state, books), hero.Edition)
             : shortRest.Refusal;
 
+        // Why no rest at all, whatever the rules would give.
+        RestRefusal? closed = hero.Standing == HeroStanding.Dead ? RestRefusal.MarkedDead
+            : inFight ? RestRefusal.InFight
+            : null;
+
         return new HeroRestRead(
             state.ShortRest, state.LastLongRestAt, state.UpdatedAt,
             RestRules.HitDiceBack(hero.Sheet, state, books, hero.Edition), hero.Edition,
             longRest.Gains, shortRest.Gains,
-            inFight ? RestRefusal.InFight : longRest.Refusal,
-            inFight ? RestRefusal.InFight : shortRefusal,
+            closed ?? longRest.Refusal,
+            closed ?? shortRefusal,
             RestRules.SlotChoices(hero.Sheet, state, books), RestRules.PointChoices(hero.Sheet, state, books), extraDie);
     }
 }

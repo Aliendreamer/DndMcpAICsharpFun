@@ -31,6 +31,8 @@ public static class HeroNowPanelRules
     public const string HealText = "Heal";
     public const string TempText = "Temp HP";
 
+    public const string DeadText = "This hero is dead. The DM can mark it alive.";
+
     /// <summary>The sentence for a step not taken; null when it was.</summary>
     public static string? RefusalText(StepRefusal refusal) => refusal switch
     {
@@ -39,6 +41,7 @@ public static class HeroNowPanelRules
         StepRefusal.AlreadyFull => "Nothing to give back.",
         StepRefusal.InvalidAmount => InvalidAmountText,
         StepRefusal.InFight => InFightText,
+        StepRefusal.Dead => DeadText,
         StepRefusal.NotAllowed => "You can't change this hero.",
         StepRefusal.TooMany => $"At most {FeatureUseRules.MaxOwnCounters} own counters.",
         StepRefusal.BadName => $"Give a name of 1 to {FeatureUseRules.MaxOwnName} characters.",

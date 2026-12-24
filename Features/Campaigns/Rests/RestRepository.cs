@@ -383,7 +383,15 @@ public sealed class RestRepository(
                 result = notAllowed;
 
                 var row = await HeroStateAccess.LockAsync(db, heroId, ct);
-                var hero = row is null ? null : await HeroStateAccess.HeroAsync(db, heroId, ct);
+                // A dead hero's row can't be locked by anyone, so the hero is read either way.
+                var hero = await HeroStateAccess.HeroAsync(db, heroId, ct);
+                if (hero is { Standing: HeroStanding.Dead })
+                {
+                    var stored = await HeroStateAccess.StateAsync(db, heroId, ct);
+                    result = new RestResult(HeroStateRules.Read(hero.Sheet, stored, books), RestRefusal.MarkedDead);
+                    return Change.Nothing<Told>();
+                }
+
                 if (row is null || hero is null) return Change.Nothing<Told>();
 
                 if (await HeroStateAccess.InFightAsync(db, heroId, ct))

@@ -83,10 +83,11 @@ public sealed class RestRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     private async Task<long> HeroAsync(
         long? campaignId, long userId = PlayerId, string name = "Alda", CharacterSheet? sheet = null)
     {
+        var owner = campaignId is { } c ? await pg.FreePlayerAsync(c, userId) : userId;
         await using var db = pg.NewContext();
         var hero = new Hero(0, campaignId, name, _w.Now)
         {
-            UserId = userId,
+            UserId = owner,
             PracticeEdition = campaignId is null ? DndVersion.Edition2024 : null,
         };
         db.Heroes.Add(hero);

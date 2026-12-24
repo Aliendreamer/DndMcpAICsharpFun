@@ -110,8 +110,8 @@ public sealed class HeroSpellLoadoutRepositoryTests(PostgresFixture pg) : IAsync
     public async Task At_most_a_hundred_spells()
     {
         var many = Enumerable.Range(0, 101).Select(i => $"Spell {i}").ToList();
-        var (c, _) = await WorldAsync();
-        var hero = await HeroAsync(c, PlayerId, many);
+        await WorldAsync();
+        var hero = await HeroAsync(null, PlayerId, many);
         using var _ = pg.Session.RunAsUser(PlayerId);
 
         (await Repo().CreateAsync(hero, "Big", many, Ct)).Error.Should().Be(R.TooManySpells);

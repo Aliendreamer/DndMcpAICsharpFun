@@ -13,4 +13,7 @@ public sealed class CampaignMember
     public MembershipStatus Status { get; set; }
     public DateTime InvitedAt { get; set; }
     public DateTime? RespondedAt { get; set; }
+
+    /// <summary>The player took their active hero out or deleted it, so the next one needs the DM's yes.</summary>
+    public bool HeroNeedsYes { get; set; }
 }

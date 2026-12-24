@@ -524,6 +524,7 @@ public sealed class HeroMovePicker(ICampaignDetailSource source, long userId, Dn
         MoveResult.EditionMismatch => "That campaign is for a different edition.",
         MoveResult.AlreadyInCampaign => "This hero is already in a campaign.",
         MoveResult.Frozen => "That campaign is archived.",
+        MoveResult.PlaceTaken => "You can't add a hero there now: you have one, or the DM has to allow the next one.",
         _ => "The hero or campaign could not be found.",
     };
 

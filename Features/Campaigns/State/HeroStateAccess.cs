@@ -10,7 +10,9 @@ using Microsoft.EntityFrameworkCore;
 namespace DndMcpAICsharpFun.Features.Campaigns.State;
 
 /// <summary>A hero with its newest sheet.</summary>
-internal sealed record HeroInfo(long Id, long? CampaignId, DndVersion Edition, string Name, CharacterSheet Sheet);
+internal sealed record HeroInfo(
+    long Id, long? CampaignId, DndVersion Edition, string Name, CharacterSheet Sheet,
+    HeroStanding Standing = HeroStanding.Active);
 
 /// <summary>The reads and the locked read-change-save of a hero's state, shared by its steps and its rests.</summary>
 internal static partial class HeroStateAccess
@@ -29,7 +31,8 @@ internal static partial class HeroStateAccess
             .OrderByDescending(s => s.CreatedAt).ThenByDescending(s => s.Id)
             .Select(s => s.Sheet).FirstOrDefaultAsync(ct);
         return new HeroInfo(
-            hero.Id, hero.CampaignId, edition ?? DndVersion.Edition2014, hero.Name, sheet ?? new CharacterSheet());
+            hero.Id, hero.CampaignId, edition ?? DndVersion.Edition2014, hero.Name, sheet ?? new CharacterSheet(),
+            hero.Standing);
     }
 
     /// <summary>The extra die of a short rest: the largest among the campaign's heroes and the hero itself. Whoever

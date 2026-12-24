@@ -200,10 +200,11 @@ public sealed class FightEncounterTests(PostgresFixture pg) : IAsyncLifetime
         foreach (var user in heroes.Select(h => h.UserId).Distinct())
         {
             // Who joins has to exist.
-            db.Users.Add(new User(user, $"user{user}")
-            {
-                KeycloakSubject = $"sub-{user}", Email = $"user{user}@example.com", CreatedAt = DateTimeOffset.UtcNow,
-            });
+            if (!await db.Users.AnyAsync(u => u.Id == user, Ct))
+                db.Users.Add(new User(user, $"user{user}")
+                {
+                    KeycloakSubject = $"sub-{user}", Email = $"user{user}@example.com", CreatedAt = DateTimeOffset.UtcNow,
+                });
             db.CampaignSessionPlayers.Add(new CampaignSessionPlayer
             {
                 CampaignId = campaign, SessionId = session, UserId = user, State = AttendanceState.Joined,
@@ -222,6 +223,36 @@ public sealed class FightEncounterTests(PostgresFixture pg) : IAsyncLifetime
         await using var db = pg.NewContext();
         return (await db.CampaignSessionEncounters.AsNoTracking().ToListAsync(Ct))
             .ConvertAll(l => (l.SessionId, l.CampaignEncounterId));
+    }
+
+    // The list of fighters is made before the start: a hero that died or was replaced meanwhile must not come in.
+    [Fact]
+    public async Task A_hero_that_is_not_active_any_more_is_left_out_of_the_start()
+    {
+        var campaign = await CampaignAsync();
+        var encounter = await pg.EncounterAsync(campaign);
+        long dead, former;
+        await using (var db = pg.NewContext())
+        {
+            var one = new Hero(0, campaign, "Mira", DateTime.UtcNow) { UserId = PlayerId, Standing = HeroStanding.Dead };
+            var two = new Hero(0, campaign, "Bren", DateTime.UtcNow) { UserId = PlayerId, Standing = HeroStanding.Former };
+            db.Heroes.AddRange(one, two);
+            await db.SaveChangesAsync(Ct);
+            (dead, former) = (one.Id, two.Id);
+        }
+
+        var repo = new CombatRepository(new TestDb(pg), TimeProvider.System, pg.Gate);
+        using var _ = pg.Session.RunAsUser(OwnerId);
+        var (refusal, combat) = await repo.StartWithFightersAsync(
+            OwnerId, campaign, encounter, "Ambush", DndVersion.Edition2014,
+            [
+                new Combatant { Name = "Ogre", MaxHp = 59, CurrentHp = 59 },
+                new Combatant { Name = "Mira", HeroId = dead, IsPlayer = true },
+                new Combatant { Name = "Bren", HeroId = former, IsPlayer = true },
+            ]);
+
+        refusal.Should().Be(FightRefusal.None);
+        (await repo.GetCombatantsAsync(combat, campaign, OwnerId)).Select(c => c.Name).Should().Equal("Ogre");
     }
 
     // The other start is not committed yet, so this one sees no fight and runs into the unique index.

@@ -73,8 +73,9 @@ public sealed class McpCampaignAccessTests(PostgresFixture pg) : IAsyncLifetime
 
     private async Task<long> SeedHeroAsync(long userId, int level)
     {
+        var owner = await pg.FreePlayerAsync(_campaign, userId);
         await using var db = pg.NewContext();
-        var hero = new Hero(0, _campaign, $"Hero{userId}", DateTime.UtcNow) { UserId = userId };
+        var hero = new Hero(0, _campaign, $"Hero{userId}", DateTime.UtcNow) { UserId = owner };
         db.Heroes.Add(hero);
         await db.SaveChangesAsync(Ct);
         var sheet = new CharacterSheet { Classes = [new ClassLevel { Class = "Fighter", Subclass = "", Level = level }] };

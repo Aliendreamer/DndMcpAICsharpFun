@@ -77,7 +77,7 @@ public sealed class RlsHardeningTests(PostgresFixture pg) : IAsyncLifetime
             await using var conn = await AppConnectionAsync(B);
             await ScalarAsync(conn, "CREATE TEMP TABLE \"CampaignMembers\" (LIKE public.\"CampaignMembers\")");
             await ScalarAsync(conn,
-                $"INSERT INTO pg_temp.\"CampaignMembers\" (\"CampaignId\",\"UserId\",\"Role\",\"Status\",\"InvitedAt\") VALUES ({_campaignId},{B},'Owner','Accepted',now())");
+                $"INSERT INTO pg_temp.\"CampaignMembers\" (\"CampaignId\",\"UserId\",\"Role\",\"Status\",\"InvitedAt\",\"HeroNeedsYes\") VALUES ({_campaignId},{B},'Owner','Accepted',now(),false)");
 
             (await ScalarAsync(conn, $"SELECT app_campaign_role({_campaignId})")).Should().Be(DBNull.Value);
             (await ScalarAsync(conn, "SELECT count(*) FROM public.\"Campaigns\"")).Should().Be(0L);

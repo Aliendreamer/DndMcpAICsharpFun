@@ -482,8 +482,9 @@ public sealed class CompanionToolAnswerTests(PostgresFixture pg) : IAsyncLifetim
 
     private async Task<long> AddHeroAsync(long campaign, long owner)
     {
+        var user = await pg.FreePlayerAsync(campaign, owner);
         await using var db = pg.NewContext();
-        var hero = new Hero(0, campaign, "Secret", DateTime.UtcNow) { UserId = owner };
+        var hero = new Hero(0, campaign, "Secret", DateTime.UtcNow) { UserId = user };
         db.Heroes.Add(hero);
         await db.SaveChangesAsync(Ct);
         var sheet = new CharacterSheet { Constitution = 14 };
