@@ -3,6 +3,8 @@
   <PropertyGroup>
     <IsTestProject>true</IsTestProject>
     <IsPackable>false</IsPackable>
+    <!-- Many tests run side by side: the server collector makes the run about 5 seconds shorter (1.4 GB of memory at most). -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
     <ExcludeByFile>**/Program.cs</ExcludeByFile>
     <!-- HeroRepository.CreateAsync(campaignId, name) is [Obsolete]: test setup only. -->
     <NoWarn>$(NoWarn);CS0618</NoWarn>

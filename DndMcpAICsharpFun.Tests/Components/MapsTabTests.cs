@@ -239,7 +239,7 @@ public sealed class MapsTabTests(PostgresFixture pg) : IAsyncLifetime
         Tick(cut, "Old crypt", "map-players", true);
 
         cut.WaitForAssertion(() => cut.Find("[role=alert]").TextContent.Should().Be(CampaignMapsModel.ChangeRefusedText), Wait);
-        Ticked(cut, "Old crypt", "map-players").Should().BeFalse();
+        cut.WaitForAssertion(() => Ticked(cut, "Old crypt", "map-players").Should().BeFalse(), Wait);
     }
 
     [Fact]

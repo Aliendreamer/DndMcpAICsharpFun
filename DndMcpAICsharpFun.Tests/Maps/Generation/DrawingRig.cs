@@ -174,6 +174,13 @@ internal sealed class FakeMapService : IMapService
 /// <summary>The registrations of the app for drawing, over fake servers, with a real turn.</summary>
 internal sealed class DrawingRig : IDisposable
 {
+    /// <summary>The real clock, except that the half second between two looks at the image server takes 5 ms. Limits stay.</summary>
+    private sealed class ShortPollClock : TimeProvider
+    {
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
+            base.CreateTimer(callback, state, dueTime == TimeSpan.FromMilliseconds(500) ? TimeSpan.FromMilliseconds(5) : dueTime, period);
+    }
+
     private readonly ServiceProvider _services;
 
     public DrawingRig(TimeProvider? clock = null, int? timeoutSeconds = null, string? baseUrl = "http://comfy.test")
@@ -187,7 +194,7 @@ internal sealed class DrawingRig : IDisposable
             .Build();
         var services = new ServiceCollection();
         services.AddLogging(b => b.SetMinimumLevel(LogLevel.Trace).AddProvider(Logs));
-        services.AddSingleton(clock ?? TimeProvider.System);
+        services.AddSingleton(clock ?? new ShortPollClock());
         services.AddDndMaps(config);
         // The last registration wins: no database for the map service.
         services.AddSingleton<IMapService>(Maps);

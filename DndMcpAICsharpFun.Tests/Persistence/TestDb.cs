@@ -11,10 +11,5 @@ namespace DndMcpAICsharpFun.Tests.Persistence;
 /// </summary>
 public sealed class TestDb(PostgresFixture pg, DbSessionContext? session = null) : IDbContextFactory<AppDbContext>
 {
-    // Same retrying configuration as production (EnableRetryOnFailure), so a repository that opens a bare
-    // transaction fails here too instead of only in the running app.
-    public AppDbContext CreateDbContext() =>
-        new(new DbContextOptionsBuilder<AppDbContext>()
-            .UseNpgsql(pg.AppConnectionString, o => o.EnableRetryOnFailure())
-            .AddInterceptors(new DbSessionInterceptor(session ?? pg.Session), new LookOnlyCommandInterceptor(), new LookOnlyInterceptor()).Options);
+    public AppDbContext CreateDbContext() => new(pg.AppOptions(session ?? pg.Session));
 }

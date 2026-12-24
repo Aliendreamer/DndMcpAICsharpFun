@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Net.Sockets;
 
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 using DndMcpAICsharpFun.Tests.Infrastructure;
@@ -37,6 +38,7 @@ public sealed class PostgresServer : IAsyncDisposable
     private readonly Lazy<Task> _started;
     private readonly ConcurrentBag<string> _free = [];
     private readonly string _run = Guid.NewGuid().ToString("N")[..8];
+    private string _connection = "";
     private int _made;
 
     public PostgresServer() => _started = new(StartAsync);
@@ -62,11 +64,35 @@ public sealed class PostgresServer : IAsyncDisposable
 
     /// <summary>The owner login's connection string for one database.</summary>
     public string OwnerConnectionString(string database) =>
-        new NpgsqlConnectionStringBuilder(Container.GetConnectionString()) { Database = database }.ConnectionString;
+        new NpgsqlConnectionStringBuilder(_connection) { Database = database }.ConnectionString;
+
+    /// <summary>
+    /// The container's own address where this machine reaches it (Docker on Linux), else the forwarded port: forwarding costs
+    /// 0.7 ms for each round trip, three times the query itself, and a test makes hundreds of them.
+    /// </summary>
+    private async Task<string> FastestConnectionAsync()
+    {
+        var forwarded = Container.GetConnectionString();
+        try
+        {
+            using var limit = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
+            using var probe = new TcpClient();
+            await probe.ConnectAsync(Container.IpAddress, PostgreSqlBuilder.PostgreSqlPort, limit.Token);
+            return new NpgsqlConnectionStringBuilder(forwarded)
+            {
+                Host = Container.IpAddress, Port = PostgreSqlBuilder.PostgreSqlPort,
+            }.ConnectionString;
+        }
+        catch (Exception e) when (e is SocketException or OperationCanceledException or ArgumentException)
+        {
+            return forwarded;
+        }
+    }
 
     private async Task StartAsync()
     {
         await Container.StartAsync();
+        _connection = await FastestConnectionAsync();
         await RemoveLeftoversAsync();
         // The roles live outside the migrations (created by a script in production); password = role name.
         await RoleAsync(PostgresFixture.AppRole, "NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE");
@@ -106,7 +132,7 @@ public sealed class PostgresServer : IAsyncDisposable
 
     private async Task<List<string>> NamesAsync(string sql)
     {
-        await using var conn = new NpgsqlConnection(Container.GetConnectionString());
+        await using var conn = new NpgsqlConnection(_connection);
         await conn.OpenAsync();
         await using var cmd = new NpgsqlCommand(sql, conn);
         await using var reader = await cmd.ExecuteReaderAsync();
@@ -117,7 +143,7 @@ public sealed class PostgresServer : IAsyncDisposable
 
     private async Task ExecuteAsync(params string[] statements)
     {
-        await using var conn = new NpgsqlConnection(Container.GetConnectionString());
+        await using var conn = new NpgsqlConnection(_connection);
         await conn.OpenAsync();
         foreach (var sql in statements)
         {

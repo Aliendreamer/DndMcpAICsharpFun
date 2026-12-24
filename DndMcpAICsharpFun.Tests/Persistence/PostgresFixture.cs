@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 using DndMcpAICsharpFun.Infrastructure.Postgres;
@@ -19,6 +21,8 @@ namespace DndMcpAICsharpFun.Tests.Persistence;
 /// </summary>
 public sealed class PostgresFixture(PostgresServer server) : IAsyncLifetime
 {
+    private readonly ConcurrentDictionary<DbSessionContext, DbContextOptions<AppDbContext>> _appOptions = new();
+    private DbContextOptions<AppDbContext>? _ownerOptions;
     private string? _database;
 
     /// <summary>The server's container. Never connect with its own connection string: use <see cref="OwnerConnectionString"/>.</summary>
@@ -66,8 +70,17 @@ public sealed class PostgresFixture(PostgresServer server) : IAsyncLifetime
 
     /// <summary>An OWNER-login context, for arranging and asserting; code under test uses <see cref="TestDb"/>.</summary>
     public AppDbContext NewContext() =>
-        new(new DbContextOptionsBuilder<AppDbContext>()
-            .UseNpgsql(OwnerConnectionString).Options);
+        new(_ownerOptions ??= new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(OwnerConnectionString).Options);
+
+    /// <summary>
+    /// The runtime login's options, built once per session object as in the app: building them costs more than most queries,
+    /// and a test opens the database up to 100 times. Same retrying configuration as production (EnableRetryOnFailure), so a
+    /// repository that opens a bare transaction fails here too instead of only in the running app.
+    /// </summary>
+    public DbContextOptions<AppDbContext> AppOptions(DbSessionContext session) =>
+        _appOptions.GetOrAdd(session, s => new DbContextOptionsBuilder<AppDbContext>()
+            .UseNpgsql(AppConnectionString, o => o.EnableRetryOnFailure())
+            .AddInterceptors(new DbSessionInterceptor(s), new LookOnlyCommandInterceptor(), new LookOnlyInterceptor()).Options);
 
     /// <summary>
     /// Empties all tables (keeps the schema/migrations). Call before each test. Plain deletes, not TRUNCATE: on tables this

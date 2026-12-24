@@ -134,11 +134,13 @@ public sealed class CommandProbe : DbCommandInterceptor
 /// <summary>A runtime-login context factory whose commands the probe sees.</summary>
 public sealed class ProbeDb(PostgresFixture pg, CommandProbe probe) : IDbContextFactory<AppDbContext>
 {
-    public AppDbContext CreateDbContext() =>
-        new(new DbContextOptionsBuilder<AppDbContext>()
+    private readonly Lazy<DbContextOptions<AppDbContext>> _options = new(() =>
+        new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql(pg.AppConnectionString, o => o.EnableRetryOnFailure())
             .AddInterceptors(
                 new DbSessionInterceptor(pg.Session), new LookOnlyCommandInterceptor(), new LookOnlyInterceptor(), probe).Options);
+
+    public AppDbContext CreateDbContext() => new(_options.Value);
 }
 
 /// <summary>Remembers the announcements; <see cref="AtAnnounce"/> is read at the moment of each one.</summary>
