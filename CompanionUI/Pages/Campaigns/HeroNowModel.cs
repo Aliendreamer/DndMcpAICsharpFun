@@ -1,22 +1,151 @@
 using System.Globalization;
 
 using DndMcpAICsharpFun.CompanionUI.Live;
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
+using DndMcpAICsharpFun.Features.Campaigns.Access;
 using DndMcpAICsharpFun.Features.Campaigns.Rests;
 using DndMcpAICsharpFun.Features.Campaigns.State;
 
 namespace DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 
-// The counters of the "Now" panel and the choices at the end of a short rest. What is typed or chosen lives here, so a
-// live reload, which replaces Now, leaves it alone.
-public sealed partial class HeroPageModel
+/// <summary>
+/// A hero's current state: read, one step at a time, and its counters. The hero page and the Game table share it. What
+/// is typed lives here, so a live reload, which replaces <see cref="Now"/>, leaves it alone. Its methods run only from
+/// component callbacks: the database user exists only there.
+/// </summary>
+public abstract class HeroNowModel(IHeroNowSource source, long userId, ILogger log)
 {
+    protected long _heroId = -1;
+    protected long _opens; // moves when another hero is taken: what ran for the one before changes nothing
+    protected UiAction _now = new();
+    protected CampaignAccessInfo? _rights; // the reader's, in the hero's campaign
+    private readonly LatestRead _nowReads = new();
     private UiAction _counter = new();
     private readonly Dictionary<string, string> _useAmounts = [];
-    private readonly Dictionary<(string Key, int Level), int> _slotPicks = [];
-    private readonly HashSet<string> _pointPicks = [];
-    private bool _extraDie;
-    private DateTime? _choicesFor; // the open short rest the choices were made in
+
+    /// <summary>The hero whose state this is; null until it is known.</summary>
+    protected abstract Hero? Shown { get; }
+
+    /// <summary>The hero's hit points, slots, Hit Dice and exhaustion; null while unread or after a failed read.</summary>
+    public HeroNowRead? Now { get; private set; }
+
+    public bool NowFailed { get; private set; }
+
+    /// <summary>Told when <see cref="Now"/> was read again, so the parts of the page outside the panel redraw.</summary>
+    public Action? NowRead { get; set; }
+
+    /// <summary>What is typed in the field of Damage, Heal and Temp HP.</summary>
+    public string Amount { get; set; } = "";
+
+    public UiAction NowAction => _now;
+
+    // The database's rule (app_hero_state_writable): the hero's owner, or the Owner or a Co-DM of its campaign, and
+    // nobody in an archived one. This only hides the buttons.
+    public bool CanChangeNow => Shown is { } hero && (hero.CampaignId is null
+        ? hero.UserId == userId
+        : _rights is { IsArchived: false } rights && (hero.UserId == userId || rights.CanRunSessionPrep));
+
+    /// <summary>The Game table of the hero's campaign, for who can open it; else null.</summary>
+    public string? GameTableHref =>
+        Shown?.CampaignId is long id && _rights?.CanSee == true ? $"/campaigns/{id}/table" : null;
+
+    public Task ChangeHpAsync(Func<int, HeroStep> change)
+    {
+        var typed = Amount;
+        if (!int.TryParse(typed.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var amount))
+        {
+            return _now.RunAsync(() => Task.FromResult<string?>(HeroNowPanelRules.InvalidAmountText), NowOptions());
+        }
+
+        var open = _opens;
+        return TakeAsync(change(amount), () =>
+        {
+            // A number typed while the step was saving is the next one: it stays.
+            if (open == _opens && Amount == typed) Amount = "";
+        });
+    }
+
+    public Task StepAsync(HeroStep step) => TakeAsync(step, null);
+
+    private async Task TakeAsync(HeroStep step, Action? saved, Func<StepRefusal, string?>? words = null)
+    {
+        var heroId = _heroId;
+        var options = NowOptions();
+        if (await _now.RunAsync(async () =>
+                (words ?? HeroNowPanelRules.RefusalText)((await source.StepAsync(heroId, step, CancellationToken.None)).Refusal),
+                options))
+        {
+            saved?.Invoke();
+        }
+    }
+
+    // The state is read again after every press, saved or not: a refusal means the page showed something old.
+    private UiActionOptions NowOptions()
+    {
+        var open = _opens;
+        var heroId = _heroId;
+        return new UiActionOptions(
+            HeroNowPanelRules.FailedText, ex => log.LogWarning(ex, "Changing the state of hero {HeroId} failed", heroId))
+        {
+            After = () => open == _opens ? ReadNowAsync() : Task.CompletedTask,
+        };
+    }
+
+    /// <summary>The rest without food and drink, for who shows rests; read along with the state.</summary>
+    protected virtual Task<HeroRestRead?> ReadUnfedAsync(long heroId, HeroNowRead? read, CancellationToken ct) =>
+        Task.FromResult<HeroRestRead?>(null);
+
+    /// <summary>The state was read; <paramref name="fightOver"/> says the hero's fight has just ended.</summary>
+    protected virtual void NowTaken(bool fightOver, HeroRestRead? unfed)
+    {
+    }
+
+    // Never throws: the rest of the page works without the state.
+    protected async Task ReadNowAsync(CancellationToken ct = default)
+    {
+        var heroId = _heroId;
+        var open = _opens;
+        var ticket = _nowReads.Begin();
+        HeroNowRead? read = null;
+        HeroRestRead? unfed = null;
+        var failed = false;
+        try
+        {
+            read = await source.NowAsync(heroId, userId, ct);
+            unfed = await ReadUnfedAsync(heroId, read, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log.LogWarning(ex, "Hero page: reading the current state of hero {HeroId} failed", heroId);
+            read = null; // half a read would offer rests from the wrong list
+            failed = true;
+        }
+        if (open != _opens || !_nowReads.Accept(ticket)) return;
+        // The fight is over, so what it refused no longer holds.
+        var fightOver = Now?.InFight == true && read?.InFight == false;
+        if (fightOver) _now.Clear();
+        Now = read;
+        NowFailed = failed;
+        NowTaken(fightOver, unfed);
+        NowRead?.Invoke();
+    }
+
+    /// <summary>Drops everything about the hero shown before.</summary>
+    protected void ForgetNow()
+    {
+        _now = new();
+        _nowReads.Supersede();
+        Now = null;
+        NowFailed = false;
+        Amount = "";
+        _counter = new();
+        _useAmounts.Clear();
+        CounterForm = null;
+        RemoveAsked = null;
+    }
+
+    // ----- counters -------------------------------------------------------------------------------------------------
 
     /// <summary>The save button of the own counter form.</summary>
     public UiAction CounterAction => _counter;
@@ -160,99 +289,6 @@ public sealed partial class HeroPageModel
             refusal => refusal == StepRefusal.NothingLeft
                 ? HeroCounterTexts.GoneText
                 : HeroNowPanelRules.RefusalText(refusal));
-    }
-
-    // ----- the choices at the end of a short rest ----------------------------------------------------------------
-
-    /// <summary>Used slots of a level, as they are now.</summary>
-    public int SlotsUsed(int slotLevel) =>
-        Now?.Now.Slots.FirstOrDefault(s => s.SlotLevel == slotLevel) is { } slot ? slot.Total - slot.Left : 0;
-
-    public int SlotPick(SlotChoice choice, int slotLevel) => Picks().GetValueOrDefault((choice.Key, slotLevel));
-
-    public int LevelsLeft(SlotChoice choice) =>
-        choice.Levels - Picks().Where(p => p.Key.Key == choice.Key).Sum(p => p.Key.Level * p.Value);
-
-    public bool CanPickSlot(SlotChoice choice, int slotLevel) =>
-        slotLevel <= choice.UpTo && slotLevel <= LevelsLeft(choice)
-        && SlotsUsed(slotLevel) > Picks().Where(p => p.Key.Level == slotLevel).Sum(p => p.Value);
-
-    public void PickSlot(SlotChoice choice, int slotLevel, int by)
-    {
-        if (by > 0 && !CanPickSlot(choice, slotLevel)) return;
-        _slotPicks[(choice.Key, slotLevel)] = Math.Max(0, SlotPick(choice, slotLevel) + by);
-    }
-
-    // What is chosen, cut to what still fits: slots another press gave back and uses that are gone drop out.
-    private Dictionary<(string Key, int Level), int> Picks()
-    {
-        var picks = new Dictionary<(string Key, int Level), int>();
-        var taken = new Dictionary<int, int>();
-        foreach (var choice in Now?.Rest?.SlotChoices ?? [])
-        {
-            var left = choice.Levels;
-            for (var level = 1; level <= choice.UpTo; level++)
-            {
-                var number = Math.Min(
-                    _slotPicks.GetValueOrDefault((choice.Key, level)),
-                    Math.Min(SlotsUsed(level) - taken.GetValueOrDefault(level), left / level));
-                if (number <= 0) continue;
-                picks[(choice.Key, level)] = number;
-                taken[level] = taken.GetValueOrDefault(level) + number;
-                left -= number * level;
-            }
-        }
-
-        return picks;
-    }
-
-    public bool PicksPoints(string key) => _pointPicks.Contains(key);
-
-    public void SetPoints(string key, bool on)
-    {
-        if (on) _pointPicks.Add(key);
-        else _pointPicks.Remove(key);
-    }
-
-    // Only once a Hit Die was rolled in this rest.
-    public bool CanUseExtraDie => Now?.Rest is { ExtraDie: not null, Open.Rolls.Count: > 0 };
-
-    public bool UsesExtraDie => _extraDie && CanUseExtraDie;
-
-    public void SetExtraDie(bool on) => _extraDie = on;
-
-    private ShortRestOptions ShortOptions()
-    {
-        var slots = Picks().GroupBy(p => p.Key.Key).ToDictionary(
-            g => g.Key,
-            g => (IReadOnlyDictionary<int, int>)g.ToDictionary(p => p.Key.Level, p => p.Value));
-        var points = (Now?.Rest?.PointChoices ?? []).Select(c => c.Key).Where(_pointPicks.Contains).ToList();
-        return new ShortRestOptions(slots, points, UsesExtraDie);
-    }
-
-    // Another rest (or none) starts with nothing chosen.
-    private void ChoicesBelongTo(DateTime? rest)
-    {
-        if (rest == _choicesFor) return;
-        _choicesFor = rest;
-        DropChoices();
-    }
-
-    private void DropChoices()
-    {
-        _slotPicks.Clear();
-        _pointPicks.Clear();
-        _extraDie = false;
-    }
-
-    private void ForgetCounters()
-    {
-        _counter = new();
-        _useAmounts.Clear();
-        CounterForm = null;
-        RemoveAsked = null;
-        _choicesFor = null;
-        DropChoices();
     }
 }
 

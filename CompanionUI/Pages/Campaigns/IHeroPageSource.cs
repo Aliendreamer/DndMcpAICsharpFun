@@ -23,7 +23,7 @@ public sealed record HeroRead(
     HeroBuildStatus? Build, IReadOnlyList<BastionLink> Bastions, string? CampaignName);
 
 /// <summary>What the hero page reads; the real one wraps the repositories and services.</summary>
-public interface IHeroPageSource
+public interface IHeroPageSource : IHeroNowSource
 {
     /// <summary>The hero and what is shown beside it, through the ownership check. Null: not found (or not visible).</summary>
     Task<HeroRead?> ReadAsync(long heroId, long userId, CancellationToken ct);
@@ -58,12 +58,6 @@ public interface IHeroPageSource
     Task DeleteAsync(long heroId, long userId);
     Task<BuildCritique> CritiqueAsync(long snapshotId, long userId, CancellationToken ct);
 
-    // ----- the current state
-
-    /// <summary>The hero's hit points (the fight's own while it is in one), slots, Hit Dice and exhaustion. Null: hidden or gone.</summary>
-    Task<HeroNowRead?> NowAsync(long heroId, long userId, CancellationToken ct);
-    Task<HeroStepResult> StepAsync(long heroId, HeroStep step, CancellationToken ct);
-
     // ----- rests
 
     /// <summary>The rest as it would be with these choices. Null: hidden or gone.</summary>
@@ -80,7 +74,7 @@ public sealed class HeroPageSource(
     BastionService bastions, BuildFollowService builds, ISpellInfoService spells, IClassDataSource classData,
     LevelUpEngine engine, HeroLevelUpService levelUps, IEquipmentCatalog equipment, ILanguageCatalog languages,
     BuildCritiqueService critiques, HeroStateRepository states, IFightHeroHp fightHp, RestRepository rests,
-    ILogger<HeroPageSource> log) : IHeroPageSource
+    ILogger<HeroPageSource> log) : HeroNowSource(states, fightHp), IHeroPageSource
 {
     public Task<HeroRestRead?> RestAsync(long heroId, LongRestOptions options, CancellationToken ct) =>
         rests.ReadAsync(heroId, options, ct);
@@ -97,19 +91,6 @@ public sealed class HeroPageSource(
 
     public Task<RestResult> LongRestAsync(long heroId, LongRestOptions options, DateTime seenStamp, CancellationToken ct) =>
         rests.LongAsync(heroId, options, seenStamp, ct);
-
-    public async Task<HeroNowRead?> NowAsync(long heroId, long userId, CancellationToken ct)
-    {
-        var read = await states.ReadAsync(heroId, ct);
-        if (read is not { InFight: true, CampaignId: { } campaignId }) return read;
-
-        return (await fightHp.ReadAsync(campaignId, userId)).TryGetValue(heroId, out var hp)
-            ? read with { Now = read.Now with { CurrentHp = hp.Current, MaxHp = hp.Max, TempHp = hp.Temp }, HpFromFight = true }
-            : read;
-    }
-
-    public Task<HeroStepResult> StepAsync(long heroId, HeroStep step, CancellationToken ct) =>
-        states.StepAsync(heroId, step, ct);
 
     public Task<HeroBuildStatus?> BuildStatusAsync(long heroId, long userId) => builds.StatusAsync(heroId, userId);
 

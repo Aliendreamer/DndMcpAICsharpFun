@@ -1,5 +1,5 @@
 @* The counters of limited features in the "Now" panel, and the form for own counters. It only draws; the rules are in
-   HeroPageModel. *@
+   HeroNowModel. *@
 @using DndMcpAICsharpFun.CompanionUI.Live
 @using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns
 @using DndMcpAICsharpFun.Features.Campaigns.State
@@ -7,9 +7,10 @@
 @if (Model.Now is { Now.Features: var features })
 {
     var can = Model.CanChangeNow;
+    var edit = can && EditOwn;
     var busy = Model.NowAction.Busy;
 
-    @if (can || features.Counters.Count > 0 || features.WithoutCount.Count > 0)
+    @if (edit || features.Counters.Count > 0 || features.WithoutCount.Count > 0)
     {
         <div class="now-counters">
             <b class="now-label">@HeroCounterTexts.Title</b>
@@ -38,7 +39,7 @@
                                 <span class="muted counter-rule">@HeroCounterTexts.Rules(counter)</span>
                             </span>
                             @Uses(counter, can, busy)
-                            @if (can && (counter.CanWait || counter.Own))
+                            @if (can && (counter.CanWait || (counter.Own && EditOwn)))
                             {
                                 <span class="counter-more">
                                     @if (counter.CanWait)
@@ -47,7 +48,7 @@
                                                 aria-label="@($"{counter.Name}: used its strongest form")"
                                                 @onclick="() => RunAsync(() => Model.StepAsync(new HeroStep.StartWait(counter.Key)))">@HeroCounterTexts.StrongestText</button>
                                     }
-                                    @if (counter.Own)
+                                    @if (counter.Own && EditOwn)
                                     {
                                         @Own(counter, busy)
                                     }
@@ -59,7 +60,7 @@
                     {
                         <li class="counter-line" @key="@($"without:{name}")">
                             <span class="muted counter-text">@HeroCounterTexts.WithoutCount(name)</span>
-                            @if (can)
+                            @if (edit)
                             {
                                 <button type="button" class="btn" aria-label="@($"{HeroCounterTexts.AddForText} for {name}")"
                                         @onclick="() => Model.OpenCounterForm(name)">@HeroCounterTexts.AddForText</button>
@@ -68,7 +69,7 @@
                     }
                 </ul>
             }
-            @if (can)
+            @if (edit)
             {
                 @if (Model.CounterForm is { } form)
                 {
@@ -84,10 +85,13 @@
 }
 
 @code {
-    [Parameter, EditorRequired] public HeroPageModel Model { get; set; } = default!;
+    [Parameter, EditorRequired] public HeroNowModel Model { get; set; } = default!;
 
     /// <summary>A call changed the hero: the panel around this one draws again.</summary>
     [Parameter] public EventCallback Changed { get; set; }
+
+    /// <summary>Own counters can be added, changed and removed here.</summary>
+    [Parameter] public bool EditOwn { get; set; } = true;
 
     private async Task RunAsync(Func<Task> call)
     {

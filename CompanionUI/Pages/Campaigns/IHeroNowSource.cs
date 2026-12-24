@@ -1,0 +1,28 @@
+using DndMcpAICsharpFun.Features.Campaigns.State;
+using DndMcpAICsharpFun.Features.Combat.Live;
+
+namespace DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
+
+/// <summary>A hero's current state, read and changed; what the hero page and the Game table share.</summary>
+public interface IHeroNowSource
+{
+    /// <summary>The hero's hit points (the fight's own while it is in one), slots, Hit Dice and exhaustion. Null: hidden or gone.</summary>
+    Task<HeroNowRead?> NowAsync(long heroId, long userId, CancellationToken ct);
+    Task<HeroStepResult> StepAsync(long heroId, HeroStep step, CancellationToken ct);
+}
+
+public class HeroNowSource(HeroStateRepository states, IFightHeroHp fightHp) : IHeroNowSource
+{
+    public async Task<HeroNowRead?> NowAsync(long heroId, long userId, CancellationToken ct)
+    {
+        var read = await states.ReadAsync(heroId, ct);
+        if (read is not { InFight: true, CampaignId: { } campaignId }) return read;
+
+        return (await fightHp.ReadAsync(campaignId, userId)).TryGetValue(heroId, out var hp)
+            ? read with { Now = read.Now with { CurrentHp = hp.Current, MaxHp = hp.Max, TempHp = hp.Temp }, HpFromFight = true }
+            : read;
+    }
+
+    public Task<HeroStepResult> StepAsync(long heroId, HeroStep step, CancellationToken ct) =>
+        states.StepAsync(heroId, step, ct);
+}

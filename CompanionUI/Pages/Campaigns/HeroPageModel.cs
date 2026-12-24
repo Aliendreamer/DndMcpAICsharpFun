@@ -40,7 +40,15 @@ public interface IHeroPagePanels
 /// callbacks: the database user exists only there.
 /// </summary>
 public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels, long userId, ILogger log)
+    : HeroNowModel(source, userId, log)
 {
+    // Fields of its own: the base class keeps the constructor's values to itself.
+    private readonly IHeroPageSource source = source;
+    private readonly long userId = userId;
+    private readonly ILogger log = log;
+
+    protected override Hero? Shown => Hero;
+
     public const string SheetTab = "Sheet";
     public const string SummaryTab = "Summary";
     public const string LevelUpTab = "Level up";
@@ -54,8 +62,6 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
     // Leaving: the page is on its way elsewhere (deleted, moved, closed) and later messages change nothing. Disposed: the
     // page was left, so a read that ends late never navigates.
     private readonly PageLifetime _life = new();
-    private long _heroId = -1;
-    private long _opens;
     private object? _opening; // the editor being loaded; leaving it or opening it again makes the earlier one stale
     private long _sheetAsks; // only the latest ask for an old sheet is taken
     private long _spellAsks; // and for a spell's text
@@ -66,10 +72,7 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
     private UiAction _move = new();
     private UiAction _copy = new();
     private UiAction _unlink = new();
-    private UiAction _now = new();
     private UiAction _rest = new();
-    private readonly LatestRead _nowReads = new();
-    private CampaignAccessInfo? _rights; // the reader's, in the hero's campaign
 
     public HeroEditor Editor { get; } = new(source, log);
 
@@ -90,106 +93,19 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
 
     public bool OwnerButtons => Hero is not null && HeroPageRules.ShowOwnerOnlyButtons(Hero.UserId, userId, CanEdit);
 
-    // ----- the current state ----------------------------------------------------------------------------------------
+    // ----- the state, as the rests need it ---------------------------------------------------------------------------
 
-    /// <summary>The hero's hit points, slots, Hit Dice and exhaustion; null while unread or after a failed read.</summary>
-    public HeroNowRead? Now { get; private set; }
+    // Read along with the state, so the food box changes the list without waiting.
+    protected override async Task<HeroRestRead?> ReadUnfedAsync(long heroId, HeroNowRead? read, CancellationToken ct) =>
+        read is { Rest.Edition: DndVersion.Edition2014, Now.Exhaustion: > 0 }
+            ? await source.RestAsync(heroId, new LongRestOptions(AteAndDrank: false), ct)
+            : null;
 
-    public bool NowFailed { get; private set; }
-
-    /// <summary>Told when <see cref="Now"/> was read again, so the parts of the page outside the panel redraw.</summary>
-    public Action? NowRead { get; set; }
-
-    /// <summary>What is typed in the field of Damage, Heal and Temp HP.</summary>
-    public string Amount { get; set; } = "";
-
-    public UiAction NowAction => _now;
-
-    // The database's rule (app_hero_state_writable): the hero's owner, or the Owner or a Co-DM of its campaign, and
-    // nobody in an archived one. This only hides the buttons.
-    public bool CanChangeNow => Hero is not null && (Hero.CampaignId is null
-        ? Hero.UserId == userId
-        : _rights is { IsArchived: false } rights && (Hero.UserId == userId || rights.CanRunSessionPrep));
-
-    /// <summary>The Game table of the hero's campaign, for who can open it; else null.</summary>
-    public string? GameTableHref =>
-        Hero?.CampaignId is long id && _rights?.CanSee == true ? $"/campaigns/{id}/table" : null;
-
-    public Task ChangeHpAsync(Func<int, HeroStep> change)
+    protected override void NowTaken(bool fightOver, HeroRestRead? unfed)
     {
-        var typed = Amount;
-        if (!int.TryParse(typed.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var amount))
-        {
-            return _now.RunAsync(() => Task.FromResult<string?>(HeroNowPanelRules.InvalidAmountText), NowOptions());
-        }
-
-        var open = _opens;
-        return TakeAsync(change(amount), () =>
-        {
-            // A number typed while the step was saving is the next one: it stays.
-            if (open == _opens && Amount == typed) Amount = "";
-        });
-    }
-
-    public Task StepAsync(HeroStep step) => TakeAsync(step, null);
-
-    private async Task TakeAsync(HeroStep step, Action? saved, Func<StepRefusal, string?>? words = null)
-    {
-        var heroId = _heroId;
-        var options = NowOptions();
-        if (await _now.RunAsync(async () =>
-                (words ?? HeroNowPanelRules.RefusalText)((await source.StepAsync(heroId, step, CancellationToken.None)).Refusal),
-                options))
-        {
-            saved?.Invoke();
-        }
-    }
-
-    // The state is read again after every press, saved or not: a refusal means the page showed something old.
-    private UiActionOptions NowOptions()
-    {
-        var open = _opens;
-        var heroId = _heroId;
-        return new UiActionOptions(
-            HeroNowPanelRules.FailedText, ex => log.LogWarning(ex, "Changing the state of hero {HeroId} failed", heroId))
-        {
-            After = () => open == _opens ? ReadNowAsync() : Task.CompletedTask,
-        };
-    }
-
-    // Never throws: the rest of the page works without the state.
-    private async Task ReadNowAsync(CancellationToken ct = default)
-    {
-        var heroId = _heroId;
-        var open = _opens;
-        var ticket = _nowReads.Begin();
-        HeroNowRead? read = null;
-        HeroRestRead? unfed = null;
-        var failed = false;
-        try
-        {
-            read = await source.NowAsync(heroId, userId, ct);
-            // Read along with the state, so the food box changes the list without waiting.
-            if (read is { Rest.Edition: DndVersion.Edition2014, Now.Exhaustion: > 0 })
-                unfed = await source.RestAsync(heroId, new LongRestOptions(AteAndDrank: false), ct);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            log.LogWarning(ex, "Hero page: reading the current state of hero {HeroId} failed", heroId);
-            read = null; // half a read would offer rests from the wrong list
-            failed = true;
-        }
-        if (open != _opens || !_nowReads.Accept(ticket)) return;
-        // The fight is over, so what it refused no longer holds.
-        if (Now?.InFight == true && read?.InFight == false)
-        {
-            _now.Clear();
-            _rest.Clear();
-        }
-        Now = read;
+        var read = Now;
+        if (fightOver) _rest.Clear();
         _unfed = unfed;
-        NowFailed = failed;
-        NowRead?.Invoke();
         if (read is not null) ChoicesBelongTo(read.Rest?.Open?.StartedAt);
         // A fight ends what was about a rest: the form and its choices are not current afterwards.
         if (read?.InFight == true)
@@ -768,19 +684,16 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
         CanEdit = false;
         Picker = source.MovePicker(userId, Edition);
         _life.StopLeaving();
-        (_save, _delete, _move, _copy, _unlink, _now) = (new(), new(), new(), new(), new(), new());
+        (_save, _delete, _move, _copy, _unlink) = (new(), new(), new(), new(), new());
         CopyForm = null;
-        _nowReads.Supersede();
-        Now = null;
-        NowFailed = false;
-        Amount = "";
+        ForgetNow();
         _rest = new();
         RestForm = null;
         RestDone = null;
         AteAndDrank = true;
         _diceChoice = null;
         _unfed = null;
-        ForgetCounters();
+        ForgetChoices();
         _rights = null;
         LeaveEditor();
         Editor.Forget();

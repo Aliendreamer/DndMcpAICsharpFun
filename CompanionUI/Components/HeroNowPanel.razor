@@ -15,101 +15,31 @@
         var can = Model.CanChangeNow;
         var busy = Model.NowAction.Busy;
 
-        <div class="now-row now-hp">
-            <b class="now-label">HP</b>
-            <span class="data now-value">@now.CurrentHp / @now.MaxHp</span>
-            @if (ExhaustionRules.HalvesMaxHp(Model.Edition, now.Exhaustion))
+        <HeroNowRows Model="Model" Edition="Model.Edition" Run="RunAsync">
+            @if (read.InFight)
             {
-                <span class="muted">@HeroNowPanelRules.ExhaustionNote(now.Exhaustion)</span>
+                <p class="muted">
+                    @(read.HpFromFight ? HeroNowPanelRules.InFightText : HeroNowPanelRules.InFightOldHpText)
+                    @if (Model.GameTableHref is { } table)
+                    {
+                        <a href="@table">@HeroNowPanelRules.GameTableText</a>
+                    }
+                </p>
             }
-            @if (now.TempHp > 0)
+            else if (can)
             {
-                <span class="data">Temp @now.TempHp</span>
+                <div class="now-row now-change">
+                    <input type="number" inputmode="numeric" min="1" max="9999" step="1" class="now-amount"
+                           aria-label="@HeroNowPanelRules.AmountLabel" placeholder="@HeroNowPanelRules.AmountLabel" @bind="Model.Amount" />
+                    <button type="button" class="btn" disabled="@busy"
+                            @onclick="() => Model.ChangeHpAsync(a => new HeroStep.Damage(a))">@HeroNowPanelRules.DamageText</button>
+                    <button type="button" class="btn" disabled="@busy"
+                            @onclick="() => Model.ChangeHpAsync(a => new HeroStep.Heal(a))">@HeroNowPanelRules.HealText</button>
+                    <button type="button" class="btn" disabled="@busy"
+                            @onclick="() => Model.ChangeHpAsync(a => new HeroStep.GainTempHp(a))">@HeroNowPanelRules.TempText</button>
+                </div>
             }
-        </div>
-        @if (read.InFight)
-        {
-            <p class="muted">
-                @(read.HpFromFight ? HeroNowPanelRules.InFightText : HeroNowPanelRules.InFightOldHpText)
-                @if (Model.GameTableHref is { } table)
-                {
-                    <a href="@table">@HeroNowPanelRules.GameTableText</a>
-                }
-            </p>
-        }
-        else if (can)
-        {
-            <div class="now-row now-change">
-                <input type="number" inputmode="numeric" min="1" max="9999" step="1" class="now-amount"
-                       aria-label="@HeroNowPanelRules.AmountLabel" placeholder="@HeroNowPanelRules.AmountLabel" @bind="Model.Amount" />
-                <button type="button" class="btn" disabled="@busy"
-                        @onclick="() => Model.ChangeHpAsync(a => new HeroStep.Damage(a))">@HeroNowPanelRules.DamageText</button>
-                <button type="button" class="btn" disabled="@busy"
-                        @onclick="() => Model.ChangeHpAsync(a => new HeroStep.Heal(a))">@HeroNowPanelRules.HealText</button>
-                <button type="button" class="btn" disabled="@busy"
-                        @onclick="() => Model.ChangeHpAsync(a => new HeroStep.GainTempHp(a))">@HeroNowPanelRules.TempText</button>
-            </div>
-        }
-
-        @if (now.Slots.Count > 0)
-        {
-            <div class="now-row">
-                <b class="now-label">Slots</b>
-                @foreach (var slot in now.Slots)
-                {
-                    @Dots(slot, "slot", new HeroStep.SpendSlot(slot.SlotLevel), new HeroStep.RestoreSlot(slot.SlotLevel), can, busy)
-                }
-            </div>
-        }
-        @if (now.Pact is { } pact)
-        {
-            <div class="now-row">
-                <b class="now-label">Warlock</b>
-                @Dots(pact, "warlock slot", new HeroStep.SpendPactSlot(), new HeroStep.RestorePactSlot(), can, busy)
-            </div>
-        }
-        @if (now.HitDice.Count > 0 || now.ClassesWithoutHitDie.Count > 0)
-        {
-            <div class="now-row">
-                <b class="now-label">Hit Dice</b>
-                @foreach (var die in now.HitDice)
-                {
-                    <span class="now-group" @key="die.Size">
-                        <span class="data">d@(die.Size) @die.Left of @die.Total</span>
-                        @if (can)
-                        {
-                            <button type="button" class="btn now-step" aria-label="@($"Spend one d{die.Size} Hit Die")"
-                                    disabled="@(busy || die.Left <= 0)" @onclick="() => Model.StepAsync(new HeroStep.SpendHitDie(die.Size))">−</button>
-                            <button type="button" class="btn now-step" aria-label="@($"Give back one d{die.Size} Hit Die")"
-                                    disabled="@(busy || die.Left >= die.Total)" @onclick="() => Model.StepAsync(new HeroStep.RestoreHitDie(die.Size))">+</button>
-                        }
-                    </span>
-                }
-                @foreach (var name in now.ClassesWithoutHitDie)
-                {
-                    <span class="muted">@name: Hit Die unknown</span>
-                }
-            </div>
-        }
-        <div class="now-row now-exhaustion">
-            <b class="now-label">Exhaustion</b>
-            <span class="now-group">
-                <span class="data">@now.Exhaustion</span>
-                @if (can)
-                {
-                    <button type="button" class="btn now-step" aria-label="Lower exhaustion" disabled="@(busy || now.Exhaustion <= 0)"
-                            @onclick="() => Model.StepAsync(new HeroStep.LowerExhaustion())">−</button>
-                    <button type="button" class="btn now-step" aria-label="Raise exhaustion"
-                            disabled="@(busy || now.Exhaustion >= HeroStateRules.MaxExhaustion)"
-                            @onclick="() => Model.StepAsync(new HeroStep.RaiseExhaustion())">+</button>
-                }
-            </span>
-            @if (now.Exhaustion >= HeroStateRules.MaxExhaustion)
-            {
-                <span class="error">@HeroNowPanelRules.DeathText</span>
-            }
-        </div>
-        <HeroCounters Model="Model" Changed="StateHasChanged" />
+        </HeroNowRows>
     }
     @* A locked panel shows the fight's line already. *@
     @if (!(Model.Now?.InFight == true && Model.NowAction.Message == HeroNowPanelRules.InFightText))
@@ -122,22 +52,6 @@
 @code {
     [Parameter, EditorRequired] public HeroPageModel Model { get; set; } = default!;
 
-    // One dot a slot, the ones left first: filled and hollow differ in shape, not only in colour.
-    private RenderFragment Dots(SlotsLeft slot, string kind, HeroStep spend, HeroStep restore, bool can, bool busy) => @<span class="now-group">
-        <span class="now-level">Lv @slot.SlotLevel</span>
-        @{ var label = $"Level {slot.SlotLevel} {kind}, {slot.Left} of {slot.Total} left"; }
-        @if (can)
-        {
-            @for (var i = 0; i < slot.Total; i++)
-            {
-                var full = i < slot.Left;
-                <button type="button" class="btn now-dot" disabled="@busy" aria-label="@($"{label}: {(full ? "spend one" : "give one back")}")"
-                        @onclick="() => Model.StepAsync(full ? spend : restore)">@(full ? "●" : "○")</button>
-            }
-        }
-        else
-        {
-            <span class="now-dots" role="img" aria-label="@label">@(new string('●', slot.Left) + new string('○', slot.Total - slot.Left))</span>
-        }
-    </span>;
+    // The rows' presses run as this panel's, so it draws its message and locked buttons before and after.
+    private static Task RunAsync(Func<Task> call) => call();
 }
