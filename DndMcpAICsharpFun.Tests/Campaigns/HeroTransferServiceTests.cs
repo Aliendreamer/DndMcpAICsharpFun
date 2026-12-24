@@ -78,7 +78,8 @@ public sealed class HeroTransferServiceTests(PostgresFixture pg) : IAsyncLifetim
 
         result.Error.Should().BeNull();
         var imported = await pg.HeroStateAsync(result.HeroId!.Value);
-        imported.Should().BeEquivalentTo(await pg.HeroStateAsync(heroId), o => o.Excluding(s => s.HeroId).Excluding(s => s.UpdatedAt));
+        imported.Should().BeEquivalentTo(await pg.HeroStateAsync(heroId), o => o.Excluding(s => s.HeroId)
+            .Excluding(s => s.UpdatedAt).For(s => s.OwnCounters).Exclude(c => c.Id));
         imported.CurrentHp.Should().Be(7);
     }
 

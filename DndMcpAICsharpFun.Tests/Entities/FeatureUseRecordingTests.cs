@@ -42,13 +42,56 @@ public sealed class FeatureUseRecordingTests
         text.ToString().Split('\n').Should().Equal(recorded.Split('\n'));
     }
 
-    private static async Task RecordAsync(StringBuilder text, string book, string edition)
+    // Species of other books that replace a trait of the 2014 Player's Handbook must not get its counter.
+    [Theory]
+    [InlineData("Dragonborn", "dragonborn.breath-weapon")]
+    [InlineData("Dragonborn (Draconblood)", "dragonborn.breath-weapon")]
+    [InlineData("Chromatic Dragonborn", "")]
+    [InlineData("Gem Dragonborn", "")]
+    [InlineData("Metallic Dragonborn", "")]
+    [InlineData("Half-Orc", "half-orc.relentless-endurance")]
+    [InlineData("Half-Orc (Mark of Finding)", "")]
+    [InlineData("Tiefling (Feral)", "tiefling.hellish-rebuke,tiefling.darkness")]
+    [InlineData("Tiefling (Zariel)", "")]
+    [InlineData("Tiefling (Winged)", "")]
+    [InlineData("Tiefling (Devil's Tongue)", "")]
+    [InlineData("Tiefling (Hellfire)", "tiefling.darkness")]
+    public async Task A_variant_that_replaces_a_trait_has_no_counter_of_it(string species, string keys)
+    {
+        var (_, uses) = await UsesAsync("phb14");
+        var sheet = Sheet(NoClass, 5, "");
+        sheet.Race = species;
+
+        FeatureUseRules.Read(sheet, new HeroState(), uses).Counters.Select(c => c.Key)
+            .Should().Equal(keys.Split(',', StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    [Theory]
+    [InlineData("Halfling (Lightfoot)", "", 0)] // the trait, typed by hand
+    [InlineData("Halfling (Lightfoot)", "Feat, Rogue 4", 1)]
+    [InlineData("Human", "", 1)]
+    public async Task The_halfling_trait_lucky_is_not_the_feat(string species, string description, int counters)
+    {
+        var (_, uses) = await UsesAsync("phb14");
+        var sheet = Sheet(NoClass, 5, "");
+        sheet.Race = species;
+        sheet.Features = [new CharacterFeature { Name = "Lucky", Description = description }];
+
+        FeatureUseRules.Read(sheet, new HeroState(), uses).Counters.Should().HaveCount(counters);
+    }
+
+    private static async Task<(CanonicalJsonFile File, List<FeatureUse> Uses)> UsesAsync(string book)
     {
         var file = await new CanonicalJsonLoader().LoadAsync(
             Path.Combine(CanonicalBooks.Dir(), $"{book}.json"), TestContext.Current.CancellationToken);
         var entities = file.Entities.ToDictionary(e => e.Id);
-        var uses = file.FeatureUses.Select(u => StructuredFactProjector.Resolve(file, entities[u.EntityId], u))
-            .OfType<FeatureUse>().ToList();
+        return (file, file.FeatureUses.Select(u => StructuredFactProjector.Resolve(file, entities[u.EntityId], u))
+            .OfType<FeatureUse>().ToList());
+    }
+
+    private static async Task RecordAsync(StringBuilder text, string book, string edition)
+    {
+        var (file, uses) = await UsesAsync(book);
         uses.Should().HaveCount(file.FeatureUses.Count, "no entry may wait for a table");
 
         foreach (var c in Named(file, EntityType.Class))

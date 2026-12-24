@@ -342,6 +342,20 @@ public sealed class RestFeatureRulesTests
     }
 
     [Fact]
+    public void A_long_rest_also_rests_what_was_spent_of_a_counter_the_hero_lacks_now_but_ends_no_wait()
+    {
+        var state = State();
+        state.UsedFeatures["bard.bardic-inspiration"] = new FeatureSpent(2);
+        state.UsedFeatures["cleric.divine-intervention"] = new FeatureSpent(1, WaitDays: true);
+        state.UsedFeatures["cleric.other"] = new FeatureSpent(1, WaitRests: 3);
+
+        var outcome = Long(Sheet(("Barbarian", 3, "")), state, Rage);
+
+        outcome.Next.UsedFeatures.Keys.Should().BeEquivalentTo("cleric.divine-intervention", "cleric.other");
+        outcome.Gains.Uses.Should().BeEmpty();
+    }
+
+    [Fact]
     public void A_counter_waiting_days_is_not_given_back_by_a_rest()
     {
         var use = Use("cleric.divine-intervention", "Cleric", Number(1), longRest: All, waitDays: 7);

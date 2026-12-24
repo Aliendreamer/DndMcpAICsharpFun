@@ -105,7 +105,9 @@ public static class HeroJson
         {
             CurrentHp = WithinMaximum(sheet.CurrentHitPoints, sheet), TempHp = file.TempHp, UsedSlots = slots,
             UsedPactSlots = file.UsedPactSlots, SpentHitDice = dice, Exhaustion = file.Exhaustion,
-            UsedFeatures = used, OwnCounters = own,
+            UsedFeatures = used,
+            // New ids: one from a file could be the key of a counter of the books.
+            OwnCounters = [.. own.Select(c => c with { Id = FeatureUseRules.NewOwnId() })],
         };
         return true;
     }

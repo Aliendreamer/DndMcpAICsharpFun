@@ -31,6 +31,8 @@ public sealed record UsesBack(
 /// <param name="WaitDays">After a special use it waits that many days.</param>
 /// <param name="Die">Kind ShortRestDie: level reached to die size.</param>
 /// <param name="Repeats">A feat that can be taken more than once: each taking has its own counter.</param>
+/// <param name="NotFor">A species: the variants, also of other books, that replace this trait. A feat: the species with a
+/// trait of the same name.</param>
 public sealed record CanonicalFeatureUse(
     string Key,
     string EntityId,
@@ -48,4 +50,5 @@ public sealed record CanonicalFeatureUse(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WaitDice = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? WaitDays = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<int, int>? Die = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Repeats = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Repeats = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? NotFor = null);

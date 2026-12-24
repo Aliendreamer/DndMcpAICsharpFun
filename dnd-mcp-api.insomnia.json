@@ -404,7 +404,7 @@
       "_id": "req_books_project_structured",
       "_type": "request",
       "parentId": "fld_admin_books",
-      "name": "Project structured facts (canonical JSON tables/choice-sets → Postgres)",
+      "name": "Project structured facts (canonical JSON tables/choice-sets/feature uses → Postgres)",
       "method": "POST",
       "url": "{{ _.baseUrl }}/admin/books/1/project-structured",
       "headers": [

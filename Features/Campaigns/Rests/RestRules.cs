@@ -323,9 +323,15 @@ public static class RestRules
         return true;
     }
 
-    /// <summary>A wait counts one long rest down and ends full; one in days is ended only by hand.</summary>
+    /// <summary>A wait counts one long rest down and ends full; one in days is ended only by hand. What was spent of a
+    /// counter the hero does not have now (a class taken away, a book not loaded) is rested too.</summary>
     private static void LongRestCounters(HeroState next, IReadOnlyList<HeroCounter> counters, List<CounterBack> uses)
     {
+        foreach (var key in next.UsedFeatures
+                     .Where(u => u.Value is { WaitRests: <= 0, WaitDays: false } && counters.All(c => c.Key != u.Key))
+                     .Select(u => u.Key).ToList())
+            next.UsedFeatures.Remove(key);
+
         foreach (var counter in counters)
         {
             if (counter.Max is not { } max || counter.WaitDays is not null) continue;

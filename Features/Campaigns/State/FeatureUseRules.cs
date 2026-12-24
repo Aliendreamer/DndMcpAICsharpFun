@@ -90,7 +90,13 @@ public static class FeatureUseRules
             if (use.EntityType == EntityType.Feat)
             {
                 if (sheet.Level >= use.Use.Level)
-                    found.AddRange(Takings(use, feats, sheet.Level).Select(taking => (sheet.Classes.Count + 1, taking)));
+                {
+                    // A Halfling's trait "Lucky" typed by hand is not the feat Lucky.
+                    var trait = use.Use.NotFor?.Any(IsSpecies) == true;
+                    found.AddRange(Takings(use, feats.Where(f => f.Sure || !trait), sheet.Level)
+                        .Select(taking => (sheet.Classes.Count + 1, taking)));
+                }
+
                 continue;
             }
 
@@ -99,7 +105,7 @@ public static class FeatureUseRules
                 EntityType.Class => InClasses(sheet, c => Same(c.Class, use.EntityName)),
                 EntityType.Subclass => InClasses(
                     sheet, c => Same(c.Subclass, use.EntityName) && Same(c.Class, use.ClassName)),
-                EntityType.Race => IsSpecies(use.EntityName) && !OtherLineage(use, species, subrace)
+                EntityType.Race => IsSpecies(use.EntityName) && !OtherLineage(use, species, subrace) && !Replaced(use)
                     ? (sheet.Classes.Count, sheet.Level)
                     : (0, 0),
                 EntityType.Subrace => Same(subrace, use.EntityName) || Same(text, use.EntityName)
@@ -115,6 +121,10 @@ public static class FeatureUseRules
         // "Hill Dwarf" and "Wood Elf" typed as the species are still a Dwarf and an Elf.
         bool IsSpecies(string name) =>
             Same(species, name) || Same(text, name) || species.EndsWith($" {name}", StringComparison.OrdinalIgnoreCase);
+
+        // The hero's variant has another trait in this one's place.
+        bool Replaced(FeatureUse use) =>
+            use.Use.NotFor?.Any(name => Same(species, name) || Same(subrace, name) || Same(text, name)) == true;
     }
 
     private static (int Order, int Level) InClasses(CharacterSheet sheet, Func<ClassLevel, bool> match)
@@ -151,23 +161,30 @@ public static class FeatureUseRules
 
     /// <summary>What may be the hero's feats: the origin feat and the features that are no species trait or background
     /// feature, each with the choice in brackets apart ("Magic Initiate", "Cleric"). The origin feat usually stands among
-    /// the features too and then counts once.</summary>
-    private static List<(string Name, string? Choice)> FeatsOf(CharacterSheet sheet)
+    /// the features too and then counts once. Sure: the sheet says that it is a feat.</summary>
+    private static List<(string Name, string? Choice, bool Sure)> FeatsOf(CharacterSheet sheet)
     {
         var names = sheet.Features
             .Where(f => !f.Description.StartsWith(HeroCreationService.SpeciesTraitMark, StringComparison.Ordinal)
                         && !f.Description.StartsWith(HeroCreationService.BackgroundFeatureMark, StringComparison.Ordinal))
-            .Select(f => f.Name.Trim())
+            .Select(f => (Name: f.Name.Trim(), Sure: f.Description.Contains("feat", StringComparison.OrdinalIgnoreCase)))
             .ToList();
-        if (sheet.Origin?.OriginFeat?.Trim() is { Length: > 0 } origin && !names.Any(n => Same(n, origin)))
-            names.Insert(0, origin);
-        return [.. names.Select(SpeciesText.Split)];
+        if (sheet.Origin?.OriginFeat?.Trim() is { Length: > 0 } origin && !names.Any(n => Same(n.Name, origin)))
+            names.Insert(0, (origin, true));
+        return
+        [
+            .. names.Select(n =>
+            {
+                var (name, choice) = SpeciesText.Split(n.Name);
+                return (name, choice, n.Sure);
+            }),
+        ];
     }
 
     /// <summary>One entry for a feat, or one for each time it was taken when the book lets it repeat. The first keeps the
     /// plain key, so a later taking never moves what is spent.</summary>
     private static IEnumerable<AppliedUse> Takings(
-        FeatureUse use, IReadOnlyList<(string Name, string? Choice)> feats, int level)
+        FeatureUse use, IEnumerable<(string Name, string? Choice, bool Sure)> feats, int level)
     {
         var takings = feats.Where(f => Same(f.Name, use.EntityName)).ToList();
         if (takings.Count == 0) yield break;
@@ -366,6 +383,8 @@ public static class FeatureUseRules
 
     // ---- own counters ----
 
+    internal static string NewOwnId() => Guid.NewGuid().ToString("N");
+
     /// <summary>Why an own counter's definition cannot be kept; <see cref="StepRefusal.None"/> when it can.</summary>
     internal static StepRefusal CheckOwn(string name, int max, UsesBack shortRest, UsesBack longRest)
     {
@@ -382,7 +401,7 @@ public static class FeatureUseRules
         var refusal = CheckOwn(name, step.Max, step.ShortRest, step.LongRest);
         if (refusal != StepRefusal.None) return refusal;
         if (next.OwnCounters.Count >= MaxOwnCounters) return StepRefusal.TooMany;
-        next.OwnCounters.Add(new OwnCounter(Guid.NewGuid().ToString("N"), name, step.Max, step.ShortRest, step.LongRest, 0));
+        next.OwnCounters.Add(new OwnCounter(NewOwnId(), name, step.Max, step.ShortRest, step.LongRest, 0));
         return StepRefusal.None;
     }
 

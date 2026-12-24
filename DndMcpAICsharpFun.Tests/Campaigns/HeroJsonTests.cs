@@ -57,9 +57,20 @@ public sealed class HeroJsonTests
         var read = HeroJson.Read(HeroJson.Write("Aria", DndVersion.Edition2024, sheet, State()));
 
         read.Error.Should().BeNull();
-        read.State.Should().BeEquivalentTo(State());
+        read.State.Should().BeEquivalentTo(State(), o => o.For(s => s.OwnCounters).Exclude(c => c.Id));
         read.Sheet!.CurrentHitPoints.Should().Be(7);
         sheet.CurrentHitPoints.Should().Be(20, "the caller's sheet is left alone");
+    }
+
+    [Fact]
+    public void An_own_counter_from_a_file_gets_a_new_id_so_it_cannot_stand_in_for_one_of_the_books()
+    {
+        var state = State();
+        state.OwnCounters = [new OwnCounter("barbarian.rage", "Fake", 2, new(), new(All: true), 0)];
+
+        var read = HeroJson.Read(HeroJson.Write("Aria", DndVersion.Edition2024, Good(), state));
+
+        read.State!.OwnCounters.Should().ContainSingle().Which.Id.Should().NotBe("barbarian.rage").And.NotBeEmpty();
     }
 
     [Fact]
