@@ -170,6 +170,7 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = Render(c, OwnerId, canWrite: true);
         OpenAddForm(cut);
+        cut.WaitForElement(".session-select select", TimeSpan.FromSeconds(10)); // the sessions are read after the form shows
         cut.Do(() => cut.Find(".session-select select").Change($"{past}"));
         cut.Do(() => cut.Find(".add-history-form input[placeholder=Title]").Input("Kept"));
         await Sessions().DeleteAsync(c, past, Xunit.TestContext.Current.CancellationToken);

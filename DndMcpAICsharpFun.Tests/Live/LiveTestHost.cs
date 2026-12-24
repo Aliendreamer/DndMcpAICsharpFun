@@ -80,7 +80,23 @@ public sealed class LiveTestHost : IAsyncDisposable
 {
     private readonly IHost _host;
 
-    public FakeTimeProvider Time { get; } = new();
+    public WorkerClock Time { get; } = new();
+
+    /// <summary>A stopped clock that knows when the worker's sweep waits on it: the worker starts on its own thread,
+    /// so a clock moved before that moves nothing.</summary>
+    public sealed class WorkerClock : FakeTimeProvider
+    {
+        private readonly TaskCompletionSource _sweepWaits = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task SweepWaits => _sweepWaits.Task;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var timer = base.CreateTimer(callback, state, dueTime, period);
+            if (period == LiveWorker.SweepInterval) _sweepWaits.TrySetResult();
+            return timer;
+        }
+    }
 
     public ILiveAnnouncer Announcer => _host.Services.GetRequiredService<ILiveAnnouncer>();
 
@@ -96,6 +112,7 @@ public sealed class LiveTestHost : IAsyncDisposable
     {
         var host = new LiveTestHost(pg);
         await host._host.StartAsync(ct);
+        await host.Time.SweepWaits.WaitAsync(TimeSpan.FromSeconds(30), ct);
         return host;
     }
 
