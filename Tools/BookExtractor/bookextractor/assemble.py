@@ -1007,7 +1007,9 @@ def extract_book(pages: list[Page], book_slug: str, types: set[str]) -> Extracti
         except KeyError:  # a 2024-only type (bastion facilities) in a book of another system
             continue
         parsed = parse_with(layout, body, ctx)
-        if t == EntityType.LORE:  # the 2024 PHB's Rules Glossary holds rules and conditions, not lore
+        # the 2024 PHB's Rules Glossary holds rules and conditions, not lore; 2014 books print chapter titles the same
+        # pass would take for its chapters (egw's "Spells")
+        if t == EntityType.LORE and ctx.system == GameSystem.DND5E_2024:
             parsed = retype_glossary(parsed, by_number)
         claimed_names.update(p.name for p in parsed if p.name.strip())  # as printed, before the name repair
         if t == EntityType.GOD:

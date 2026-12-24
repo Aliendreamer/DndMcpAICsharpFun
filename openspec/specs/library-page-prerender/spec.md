@@ -19,7 +19,12 @@ all registered books into the book extractor's persistent cache, skipping pages 
 
 #### Scenario: Only one job at a time
 - **WHEN** a render job is started while one is running
-- **THEN** the running job's status is returned and no second job starts
+- **THEN** no second job starts, the books the running job does not have yet are added to it, and its status (which
+  counts them) is returned
+
+#### Scenario: The same books again
+- **WHEN** a render job is started for books the running job already has
+- **THEN** the running job's status is returned unchanged
 
 ### Requirement: New books are rendered automatically
 The system SHALL start the render job for a book when the book is registered, without failing the registration if the

@@ -203,16 +203,21 @@ def test_render_pages_renders_missing_then_skips(tmp_path, monkeypatch):
     assert s["rendered"] == 0 and s["skipped"] == 4 and s["finishedAt"] is not None
 
 
-def test_render_pages_second_start_returns_running_job(tmp_path, monkeypatch):
+def test_render_pages_start_while_running_queues_only_new_books_on_the_same_job(tmp_path, monkeypatch):
+    import shutil
     import threading
     c, _ = _render_client(tmp_path, monkeypatch)
+    shutil.copy(tmp_path / "rbooks" / "r.pdf", tmp_path / "rbooks" / "s.pdf")
     gate = threading.Event()
+    drawn = []
 
     class Slow:
-        def __init__(self, *a, **k): pass
+        def __init__(self, pdf, *a, **k):
+            self.pdf = pdf
 
         def render_all_jpegs(self, processes, on_chunk=None):
             gate.wait(5)
+            drawn.append(self.pdf.name)
             r = {"rendered": 1, "skipped": 0, "failed": 0, "error": None}
             if on_chunk:
                 on_chunk(r)
@@ -220,10 +225,13 @@ def test_render_pages_second_start_returns_running_job(tmp_path, monkeypatch):
 
     monkeypatch.setattr(service, "BookReader", Slow)
     first = c.post("/render-pages", json={"pdfPaths": ["r.pdf"]}).json()
-    second = c.post("/render-pages", json={"pdfPaths": ["r.pdf", "r.pdf"]}).json()
-    assert first["running"] and second["running"] and second["booksTotal"] == 1
+    second = c.post("/render-pages", json={"pdfPaths": ["r.pdf", "s.pdf"]}).json()
+    again = c.post("/render-pages", json={"pdfPaths": ["s.pdf", "r.pdf"]}).json()
+    assert second["running"] and second["startedAt"] == first["startedAt"]
+    assert second["booksTotal"] == again["booksTotal"] == 2
     gate.set()
-    assert _wait_render(c)["rendered"] == 1
+    s = _wait_render(c)
+    assert drawn == ["r.pdf", "s.pdf"] and s["booksDone"] == 2 and s["rendered"] == 2
 
 
 def test_blocks_job_returns_items(client, monkeypatch):

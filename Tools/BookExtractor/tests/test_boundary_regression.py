@@ -39,35 +39,10 @@ def test_approvable_fixed_never_worse():
     assert not bad, bad
 
 
-def test_report_numbers():
-    fixed = [(r, c, a) for r, c, a in RESULTS if r["verdict"] == "FIXED"]
-    match = [(r, c, a) for r, c, a in RESULTS if r["verdict"] == "MATCH"]
-    with_cut = [x for x in fixed if x[1].drop]
-    none_rm = 0
-    for r, c, a in with_cut:
-        L = [BLine(l["text"], l["page"], l["col"], l["h"], tuple(l["box"]), l.get("shade", 0.0)) for l in r["lines"]]
-        S = [L[i] for i in section_lines(L, [r["heading_line"]] + r["entries"])]
-        if remove(r["entries"], drop_runs([l.text for l in S], c.drop)) is None:
-            none_rm += 1
-    imp = unch = worse = 0
-    ap = ap_imp = ap_worse = 0
-    sb = sa = 0.0
-    for r, c, a in fixed:
-        b, n = f1(entries_text(r["entries"]), r["corrected"]), f1(entries_text(a), r["corrected"])
-        sb += b
-        sa += n
-        d = n - b
-        k = "imp" if d > 0.005 else "worse" if d < -0.005 else "unch"
-        imp += k == "imp"
-        unch += k == "unch"
-        worse += k == "worse"
-        if approvable(r["entries"], a, c, r["name"], r["checks"]):
-            ap += 1
-            ap_imp += k == "imp"
-            ap_worse += k == "worse"
-    mm = [(f1(entries_text(a), entries_text(r["entries"])), r["id"]) for r, c, a in match]
-    print(f"\nFIXED rows={len(fixed)} with cut={len(with_cut)} remove->None={none_rm}")
-    print(f"FIXED improved={imp} unchanged={unch} worse={worse}")
-    print(f"approvable={ap} (improved {ap_imp}, worsened {ap_worse})")
-    print(f"mean F1 FIXED before={sb/len(fixed):.4f} after={sa/len(fixed):.4f}")
-    print(f"MATCH rows={len(match)} with cut={sum(1 for x in match if x[1].drop)} min F1={min(mm)[0]:.4f} ({min(mm)[1]})")
+def test_cut_brings_fixed_rows_closer():
+    """The two tests above also pass when nothing is cut; on the rows a reviewer corrected, the cut must bring the
+    text closer to the correction."""
+    fixed = [(r, a) for r, c, a in RESULTS if r["verdict"] == "FIXED"]
+    before = sum(f1(entries_text(r["entries"]), r["corrected"]) for r, a in fixed)
+    after = sum(f1(entries_text(a), r["corrected"]) for r, a in fixed)
+    assert after > before, (before / len(fixed), after / len(fixed))

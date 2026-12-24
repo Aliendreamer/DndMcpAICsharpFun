@@ -77,10 +77,18 @@ def create_app(books_dir: Path | None = None, cache_dir: Path | None = None,
         for k in ("rendered", "skipped", "failed"):
             render[k] += r[k]
 
-    def run_render(rels: list[str]) -> None:
+    def end_render() -> None:
+        render.update(currentBook=None, finishedAt=time.time(), running=False)
+
+    def run_render(queue: list[str]) -> None:
+        """Renders `queue` in order; `render_pages` appends to it while this runs."""
         try:
-            for rel in rels:
-                render["currentBook"] = rel
+            while True:
+                with lock:  # an append and the end of the job cannot cross
+                    if render["booksDone"] == len(queue):
+                        end_render()
+                        return
+                    rel = render["currentBook"] = queue[render["booksDone"]]
                 try:
                     pdf = resolve_pdf(rel)
                     res = BookReader(pdf, cache).render_all_jpegs(n_render, on_chunk=add_counts)
@@ -91,18 +99,25 @@ def create_app(books_dir: Path | None = None, cache_dir: Path | None = None,
                 except Exception as e:  # noqa: BLE001 - reported per book, the job goes on
                     render["errors"][rel] = f"{type(e).__name__}: {e}"
                 render["booksDone"] += 1
-        finally:
-            render["currentBook"] = None
-            render["finishedAt"] = time.time()
-            render["running"] = False
+        except BaseException:
+            with lock:
+                end_render()
+            raise
+
+    render_queue: list[str] = []  # the books of the latest job, in order
 
     @app.post("/render-pages", status_code=202)
     def render_pages(req: RenderRequest) -> dict:
+        nonlocal render_queue
         with lock:
-            if not render["running"]:
-                render.update(running=True, booksDone=0, booksTotal=len(req.pdfPaths), currentBook=None,
+            if render["running"]:  # one job: books it does not have yet join it
+                render_queue += [p for p in dict.fromkeys(req.pdfPaths) if p not in render_queue]
+                render["booksTotal"] = len(render_queue)
+            else:
+                render_queue = list(dict.fromkeys(req.pdfPaths))
+                render.update(running=True, booksDone=0, booksTotal=len(render_queue), currentBook=None,
                               rendered=0, skipped=0, failed=0, errors={}, startedAt=time.time(), finishedAt=None)
-                threading.Thread(target=run_render, args=(list(req.pdfPaths),), daemon=True).start()
+                threading.Thread(target=run_render, args=(render_queue,), daemon=True).start()
             return dict(render)
 
     @app.get("/render-pages/status")
