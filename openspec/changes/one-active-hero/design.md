@@ -10,8 +10,7 @@ during a session. A player may write their own `Heroes` row under row-level secu
 1. **One status with three values**, `HeroStanding`: `Active`, `Former`, `Dead`. A practice hero is always `Active`. A unique index on (campaign, user) for
    active heroes keeps the rule, also when two requests arrive at once.
 2. **The database guards the status.** A trigger refuses a direct change of the status or of the campaign by the app's login; checked `SECURITY DEFINER`
-   functions do them: bring a hero, ask, answer, cancel, mark dead, mark alive. Each checks the caller's role and an archived campaign; those that change who plays also check
-   for a running fight.
+   functions do them: bring a hero, ask, answer, cancel, mark dead, mark alive. Each checks the caller's role, an archived campaign and a running fight.
    They take one lock per campaign, the same one that starting a fight takes, so a change and a fight can't cross.
 3. **A free place** = no active hero, and the last active one did not leave by its player's own hand. Taking the active hero out, or deleting it, therefore
    needs the DM's yes for the next one. Without this, "take out, then add" would go around the DM. The membership row keeps that mark.
@@ -26,10 +25,6 @@ during a session. A player may write their own `Heroes` row under row-level secu
    otherwise former.
 8. **0 hit points outside a fight, and exhaustion 6, do not mark a hero dead.** The player can set both, and dead is the DM's decision.
 9. **Several heroes for one person** in the code of attendance (arrays of ids) stays; only the page stops offering a choice.
-
-10. **Dead in a running fight.** The fight actor holds the hit points, so in a fight both marks go through `FightService`: the actor journals 0 or 1 hit points and
-    the mark on the fighter, and the hero's status is written in the same step as the `Combatants` row. A heal on a dead fighter is refused by `FightRules`.
-    Players see "Dead" on a hero's fighter. The end of the fight saves what the marks and hit points say.
 
 ## Risks
 

@@ -17,7 +17,7 @@ we automatically make it dead"; changing during a session "yes but not in fight"
 - "Change hero": the player picks another of their heroes or makes one, the DM allows or refuses. The Owner and Co-DMs change their own without asking.
 - The Owner and Co-DMs mark a hero dead or alive, for example after a fall outside a fight. A fight that ends with a hero at 0 hit points marks it dead by itself.
 - Dead and former heroes stay in the campaign, on the Party tab under "Former heroes", with sheet and versions.
-- The DMs can mark a hero dead or alive at any point, also in a running fight. Changing heroes waits until the fight is over.
+- Outside a fight the DMs can mark a hero dead or alive at any point. In a running fight neither that nor a change of hero is possible; its end decides.
 
 ## Capabilities
 

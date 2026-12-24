@@ -6,8 +6,6 @@
 - [ ] 1.2 The guard trigger and the functions. Tests: every role against every action; two heroes at once; archived; running fight; take out, then add.
 - [ ] 1.3 The end of a fight marks a hero at 0 dead. Tests: 0, 1, a hero that left the fight, after a restart.
 
-- [ ] 1.4 Dead and alive in a running fight, through the fight actor. Tests: heal refused, alive gives 1 hit point, undo, restart, Co-DM and player.
-
 ## 2. The party
 
 - [ ] 2.1 `GetPartyAsync` and every place that means the party. Tests: fight with and without a session, party rest, rolls; the guard test.
