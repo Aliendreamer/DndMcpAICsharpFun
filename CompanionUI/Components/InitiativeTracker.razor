@@ -33,10 +33,11 @@
         {
             <div class="fight-empty">
                 <p class="muted">No fight running.</p>
+                @StartArea
                 <div class="fight-start">
                     <input type="text" class="fight-start-name" @bind="_newName" @bind:event="oninput" @onblur="FlushLiveAsync"
                            placeholder="@FightTrackerRules.NamePlaceholder" aria-describedby="fight-name-hint" />
-                    <button type="button" class="btn btn--primary" disabled="@_act.Busy" @onclick="StartAsync">Start fight</button>
+                    <button type="button" class="btn fight-start-empty" disabled="@_act.Busy" @onclick="StartAsync">@FightTrackerRules.StartEmptyText</button>
                     <small id="fight-name-hint" class="muted fight-name-hint">@FightTrackerRules.NameHintText</small>
                 </div>
             </div>
@@ -61,131 +62,108 @@
         <ol class="combatant-list">
             @{
                 var ordered = CombatantOrder.Sort(_combatants);
-                var currentTurnId = _combat.CurrentTurnCombatantId ?? ordered.FirstOrDefault()?.Id;
+                var currentTurnId = CurrentTurnId();
+                var openId = FightTrackerRules.OpenRow(_pressed, currentTurnId, _typingIn);
                 var idx = 0;
             }
             @foreach (var c in ordered)
             {
                 var combatant = c;
-                var isCurrent = c.Id == currentTurnId;
-                var isDown = c.MaxHp > 0 && c.CurrentHp == 0;
-                var isOpen = _openRow == c.Id;
+                var isOpen = openId == c.Id;
                 var canUp = idx > 0 && CombatantOrder.AreTied(c, ordered[idx - 1]);
                 var canDown = idx < ordered.Count - 1 && CombatantOrder.AreTied(c, ordered[idx + 1]);
-                <li class="@RowClass(isCurrent, isDown)" @key="c.Id">
-                    <span class="num-field num-field--compact"><input type="number" class="c-init" placeholder="–" value="@c.InitiativeRoll"
-                           aria-label="Initiative for @(c.Name)"
-                           @oninput="BeginTyping" @onblur="EndTypingAsync"
-                           @onchange="e => SetInitiativeAsync(combatant, e.Value?.ToString())" /><NumberArrows /></span>
-
-                    <div class="c-main">
-                        <span class="c-name">@c.Name @if (c.Hidden) { <span class="badge c-hidden-tag">Hidden</span> }</span>
-                        @if (!string.IsNullOrEmpty(c.PlayerName))
-                        {
-                            <span class="c-player-name muted">Players see: @c.PlayerName</span>
-                        }
-                        <span class="c-sub">
-                            @if (c.Ac is > 0)
-                            {
-                                <span>AC @c.Ac</span>
-                            }
-                            @if (!c.IsPlayer)
-                            {
-                                <span>Monster</span>
-                            }
-                        </span>
-                        <span class="c-conc">
-                            <input type="text" class="c-concentration" maxlength="@FightRules.MaxConcentrationLength"
-                                   placeholder="@FightTrackerRules.ConcentrationPlaceholder"
-                                   aria-label="@FightTrackerRules.ConcentrationLabel of @(c.Name)"
-                                   value="@ConcentrationText(c)"
-                                   @oninput="BeginTypingText" @onblur="EndTypingAsync"
-                                   @onchange="e => SetConcentrationAsync(combatant, e.Value?.ToString())" />
-                            @if (_dc.TryGetValue(c.Id, out var dc))
-                            {
-                                <span class="badge c-conc-dc" role="status">@FightTrackerRules.ConcentrationDcText(dc)</span>
-                            }
-                        </span>
-                        @if (_pendingConc.TryGetValue(c.Id, out var pending) && c.Concentration is { } current)
-                        {
-                            <span class="c-conc-confirm" role="alert">
-                                @FightTrackerRules.ReplaceConcentrationText(pending, current)
-                                <button type="button" class="btn c-conc-yes" @onclick="() => ConfirmConcentrationAsync(combatant, true)">@FightTrackerRules.ConfirmYes</button>
-                                <button type="button" class="btn c-conc-no" @onclick="() => ConfirmConcentrationAsync(combatant, false)">@FightTrackerRules.ConfirmNo</button>
-                            </span>
-                        }
-                    </div>
-
-                    <div class="c-hp">
-                        @if (c.MaxHp > 0)
-                        {
-                            <span class="c-hp-text">@c.CurrentHp <small>/ @c.MaxHp HP</small></span>
-                        }
-                        else
-                        {
-                            <span class="c-hp-text">@c.CurrentHp <small>HP</small></span>
-                        }
-                        <span class="hp-bar"><span style="width:@(HpPercent(c))%;background:@(HpColor(c))"></span></span>
-                    </div>
-
-                    <div class="c-act">
-                        <span class="num-field num-field--compact"><input type="number" class="c-amount" min="1" value="@HpAmount(c)" aria-label="Amount for @(c.Name)"
+                <li class="@RowClass(c.Id == currentTurnId, FightTrackerRules.IsDown(c), isOpen)" @key="c.Id">
+                    <div class="c-line">
+                        <span class="num-field num-field--compact"><input type="number" class="c-init" placeholder="–" value="@c.InitiativeRoll"
+                               aria-label="Initiative for @(c.Name)"
                                @oninput="BeginTyping" @onblur="EndTypingAsync"
-                               @onchange="e => SetHpAmount(combatant, e.Value?.ToString())" /><NumberArrows /></span>
-                        <button type="button" class="btn c-act-btn" @onclick="() => AdjustHpAsync(combatant, -HpAmount(combatant))">Hit</button>
-                        <button type="button" class="btn c-act-btn" @onclick="() => AdjustHpAsync(combatant, HpAmount(combatant))">Heal</button>
-                        <button type="button" class="btn c-more-btn" aria-expanded="@(isOpen ? "true" : "false")"
-                                aria-label="More for @(c.Name)" @onclick="() => ToggleRow(combatant.Id)">⋯</button>
-                    </div>
-
-                    @if (c.Conditions.Count > 0)
-                    {
-                        <div class="c-chips">
-                            @foreach (var t in c.Conditions)
+                               @onchange="e => SetInitiativeAsync(combatant, e.Value?.ToString())" /><NumberArrows /></span>
+                        <button type="button" class="c-line-btn" aria-expanded="@(isOpen ? "true" : "false")"
+                                aria-label="@FightTrackerRules.LineLabel(c)" @onclick="() => PressRowAsync(combatant.Id)">
+                            <span class="c-title">
+                                <span class="c-name">@c.Name @if (c.Hidden) { <span class="badge c-hidden-tag">Hidden</span> }</span>
+                                @foreach (var t in c.Conditions)
+                                {
+                                    <span class="chip c-tag">@PlayerFightPanelRules.ConditionText(t)</span>
+                                }
+                                @if (c.Concentration is not null)
+                                {
+                                    <span class="chip c-tag c-conc-mark">Concentrating</span>
+                                }
+                            </span>
+                            <span class="hp-bar" aria-hidden="true"><span style="width:@(HpPercent(c))%;background:@(HpColor(c))"></span></span>
+                            @if (c.MaxHp > 0)
                             {
-                                var cond = t.Condition;
-                                <span class="chip cond-chip">
-                                    @cond
-                                    <span class="num-field num-field--compact"><input type="number" class="cond-rounds" min="1" placeholder="∞"
-                                           aria-label="Rounds of @(cond) on @(c.Name)"
-                                           value="@t.RoundsRemaining"
-                                           @oninput="BeginTyping" @onblur="EndTypingAsync"
-                                           @onchange="e => SetConditionRoundsAsync(combatant, cond, e.Value?.ToString())" /><NumberArrows /></span>
-                                    <button type="button" class="cond-remove" aria-label="Remove @(cond) from @(c.Name)"
-                                            @onclick="() => ToggleConditionAsync(combatant, cond)">✕</button>
-                                </span>
+                                <span class="c-hp-text">@c.CurrentHp <small>/ @c.MaxHp HP</small></span>
                             }
-                        </div>
-                    }
+                            else
+                            {
+                                <span class="c-hp-text">@c.CurrentHp <small>HP</small></span>
+                            }
+                        </button>
+                    </div>
 
                     @if (isOpen)
                     {
-                        <div class="c-more">
-                            <label class="c-more-field">
-                                Max HP
-                                <span class="num-field"><input type="number" class="c-maxhp" value="@c.MaxHp"
-                                       @oninput="BeginTyping" @onblur="EndTypingAsync"
-                                       @onchange="e => SetMaxHpAsync(combatant, e.Value?.ToString())" /><NumberArrows /></span>
-                            </label>
-                            <label class="c-more-field c-more-name">
-                                Name for players
-                                <input type="text" class="c-player-name-input" maxlength="@FightRules.MaxPlayerNameLength"
-                                       value="@c.PlayerName"
-                                       @oninput="BeginTypingText" @onblur="EndTypingAsync"
-                                       @onchange="e => SetPlayerNameAsync(combatant, e.Value?.ToString())" />
-                            </label>
-                            <button type="button" class="btn c-more-action" @onclick="() => SetHiddenAsync(combatant, !combatant.Hidden)">@(c.Hidden ? "Show to players" : "Hide from players")</button>
-                            <button type="button" class="btn c-more-action" aria-expanded="@(_conditionMenuFor == c.Id ? "true" : "false")"
+                        <div class="c-detail">
+                            <span class="num-field num-field--compact c-amount-field"><input type="number" class="c-amount" min="1" value="@HpAmount(c)" aria-label="Amount for @(c.Name)"
+                                   @oninput="() => BeginTyping(combatant.Id)" @onblur="EndTypingAsync"
+                                   @onchange="e => SetHpAmount(combatant, e.Value?.ToString())" /><NumberArrows /></span>
+                            <button type="button" class="btn c-act-btn c-hit" @onclick="() => AdjustHpAsync(combatant, -HpAmount(combatant))">@FightTrackerRules.HitText</button>
+                            <button type="button" class="btn c-act-btn c-heal" @onclick="() => AdjustHpAsync(combatant, HpAmount(combatant))">@FightTrackerRules.HealText</button>
+                            @if (c.Ac is > 0)
+                            {
+                                <span class="c-sub">AC @c.Ac</span>
+                            }
+                            <span class="c-conc">
+                                <input type="text" class="c-concentration" maxlength="@FightRules.MaxConcentrationLength"
+                                       placeholder="@FightTrackerRules.ConcentrationPlaceholder"
+                                       aria-label="@FightTrackerRules.ConcentrationLabel of @(c.Name)"
+                                       value="@ConcentrationText(c)"
+                                       @oninput="() => BeginTypingText(combatant.Id)" @onblur="EndTypingAsync"
+                                       @onchange="e => SetConcentrationAsync(combatant, e.Value?.ToString())" />
+                                @if (_dc.TryGetValue(c.Id, out var dc))
+                                {
+                                    <span class="badge c-conc-dc" role="status">@FightTrackerRules.ConcentrationDcText(dc)</span>
+                                }
+                            </span>
+                            @if (_pendingConc.TryGetValue(c.Id, out var pending) && c.Concentration is { } current)
+                            {
+                                <span class="c-conc-confirm" role="alert">
+                                    @FightTrackerRules.ReplaceConcentrationText(pending, current)
+                                    <button type="button" class="btn c-conc-yes" @onclick="() => ConfirmConcentrationAsync(combatant, true)">@FightTrackerRules.ConfirmYes</button>
+                                    <button type="button" class="btn c-conc-no" @onclick="() => ConfirmConcentrationAsync(combatant, false)">@FightTrackerRules.ConfirmNo</button>
+                                </span>
+                            }
+                            @if (!string.IsNullOrEmpty(c.PlayerName))
+                            {
+                                <span class="c-player-name muted">Players see: @c.PlayerName</span>
+                            }
+
+                            @if (c.Conditions.Count > 0)
+                            {
+                                <div class="c-chips">
+                                    @foreach (var t in c.Conditions)
+                                    {
+                                        var cond = t.Condition;
+                                        <span class="chip cond-chip" @key="cond">
+                                            @cond
+                                            <span class="num-field num-field--compact"><input type="number" class="cond-rounds" min="1" placeholder="∞"
+                                                   aria-label="Rounds of @(cond) on @(c.Name)"
+                                                   value="@t.RoundsRemaining"
+                                                   @oninput="() => BeginTyping(combatant.Id)" @onblur="EndTypingAsync"
+                                                   @onchange="e => SetConditionRoundsAsync(combatant, cond, e.Value?.ToString())" /><NumberArrows /></span>
+                                            <button type="button" class="cond-remove" aria-label="Remove @(cond) from @(c.Name)"
+                                                    @onclick="() => ToggleConditionAsync(combatant, cond)">✕</button>
+                                        </span>
+                                    }
+                                </div>
+                            }
+
+                            <button type="button" class="btn c-add-cond" aria-expanded="@(_conditionMenuFor == c.Id ? "true" : "false")"
                                     @onclick="() => ToggleConditionMenu(combatant.Id)">+ Condition</button>
-                            @if (canUp)
-                            {
-                                <button type="button" class="btn c-more-action" @onclick="() => MoveAsync(combatant, true)">Move up</button>
-                            }
-                            @if (canDown)
-                            {
-                                <button type="button" class="btn c-more-action" @onclick="() => MoveAsync(combatant, false)">Move down</button>
-                            }
-                            <button type="button" class="btn c-more-action c-more-remove" @onclick="() => RemoveAsync(combatant)">Remove</button>
+                            <button type="button" class="btn c-more-btn" aria-expanded="@(_moreFor == c.Id ? "true" : "false")"
+                                    aria-label="More for @(c.Name)" @onclick="() => ToggleMoreAsync(combatant.Id)">More</button>
                             @if (_conditionMenuFor == c.Id)
                             {
                                 <div class="c-conds">
@@ -198,6 +176,34 @@
                                     }
                                 </div>
                             }
+                            @if (_moreFor == c.Id)
+                            {
+                                <div class="c-more">
+                                    <label class="c-more-field">
+                                        Max HP
+                                        <span class="num-field"><input type="number" class="c-maxhp" value="@c.MaxHp"
+                                               @oninput="() => BeginTyping(combatant.Id)" @onblur="EndTypingAsync"
+                                               @onchange="e => SetMaxHpAsync(combatant, e.Value?.ToString())" /><NumberArrows /></span>
+                                    </label>
+                                    <label class="c-more-field c-more-name">
+                                        Name for players
+                                        <input type="text" class="c-player-name-input" maxlength="@FightRules.MaxPlayerNameLength"
+                                               value="@c.PlayerName"
+                                               @oninput="() => BeginTypingText(combatant.Id)" @onblur="EndTypingAsync"
+                                               @onchange="e => SetPlayerNameAsync(combatant, e.Value?.ToString())" />
+                                    </label>
+                                    <button type="button" class="btn c-more-action" @onclick="() => SetHiddenAsync(combatant, !combatant.Hidden)">@(c.Hidden ? "Show to players" : "Hide from players")</button>
+                                    @if (canUp)
+                                    {
+                                        <button type="button" class="btn c-more-action" @onclick="() => MoveAsync(combatant, true)">Move up</button>
+                                    }
+                                    @if (canDown)
+                                    {
+                                        <button type="button" class="btn c-more-action" @onclick="() => MoveAsync(combatant, false)">Move down</button>
+                                    }
+                                    <button type="button" class="btn c-more-action c-more-remove" @onclick="() => RemoveAsync(combatant)">Remove</button>
+                                </div>
+                            }
                         </div>
                     }
                 </li>
@@ -205,9 +211,17 @@
             }
             @if (ordered.Count == 0)
             {
-                <li class="combatant-empty muted">No one in the fight yet. Add the party, or build an encounter.</li>
+                <li class="combatant-empty muted">No one in the fight yet. Add the party or someone else.</li>
             }
         </ol>
+
+        @if (_undo is { } undo)
+        {
+            <div class="fight-undo" role="status">
+                <span>@undo.Text</span>
+                <button type="button" class="btn" disabled="@_act.Busy" @onclick="UndoAsync">@FightTrackerRules.UndoButtonText</button>
+            </div>
+        }
 
         @if (_ending)
         {
@@ -231,6 +245,13 @@
                             </div>
                         }
                     </div>
+                }
+                @if (_combat.CampaignEncounterId is not null)
+                {
+                    <label class="end-defeated">
+                        <input type="checkbox" checked="@_review.Defeated" @onchange="e => _review.SetDefeated(e.Value is true)" />
+                        @FightTrackerRules.DefeatedText
+                    </label>
                 }
                 <div class="end-review-actions">
                     <button type="button" class="btn btn--primary" disabled="@_act.Busy" @onclick="ConfirmEndAsync">@(HasHeroes ? FightTrackerRules.ApproveAndEndText : FightTrackerRules.EndText)</button>
@@ -284,6 +305,9 @@
     [Parameter] public DndVersion Edition { get; set; }
     [Parameter] public EventCallback OnLogChanged { get; set; }
 
+    /// <summary>Shown above "Start an empty fight" while no fight runs.</summary>
+    [Parameter] public RenderFragment? StartArea { get; set; }
+
     private Combat? _combat;
     private IReadOnlyList<Combatant> _combatants = [];
     private IReadOnlyList<Combat> _history = [];
@@ -293,6 +317,10 @@
     private readonly UiAction _act = new();
     private UiActionOptions _actOptions = default!;
     private bool _scrollCurrent;
+    // The fighter whose turn the last read showed: the list scrolls when it is another one.
+    private long? _shownTurnId;
+    // The last Hit or Heal of this page, while it can still be taken back.
+    private (HpStep Step, string Text)? _undo;
 
     private string _newName = "";
 
@@ -330,26 +358,44 @@
         return EndTypingAsync();
     }
 
-    /// <summary>View state: the one row whose "⋯" panel is open, and the row whose condition picker is open.</summary>
-    private long? _openRow;
+    /// <summary>
+    /// View state: the fighter pressed last (null: whoever has the turn is open), the one being typed in, and the open
+    /// fighter's "More" and condition picker.
+    /// </summary>
+    private long? _pressed;
+    private long? _typingIn;
+    private long? _moreFor;
     private long? _conditionMenuFor;
 
-    private async Task ToggleRow(long combatantId)
+    private long? CurrentTurnId() =>
+        _combat?.CurrentTurnCombatantId ?? CombatantOrder.Sort(_combatants).FirstOrDefault()?.Id;
+
+    private Task PressRowAsync(long combatantId)
     {
-        _openRow = _openRow == combatantId ? null : combatantId;
-        _conditionMenuFor = null;
-        // The field being typed in may be the one that just went away; its blur may never come.
-        _typingNumber = false;
-        _typingText = false;
-        await FlushLiveAsync();
+        if (_pressed != combatantId) CloseMenus();
+        _pressed = combatantId;
+        return LeftFieldsAsync();
     }
 
-    private async Task ToggleAddAsync()
+    private Task ToggleMoreAsync(long combatantId)
+    {
+        _moreFor = _moreFor == combatantId ? null : combatantId;
+        return LeftFieldsAsync();
+    }
+
+    private void CloseMenus()
+    {
+        _moreFor = null;
+        _conditionMenuFor = null;
+    }
+
+    // The field being typed in may be the one that just went away; its blur may never come.
+    private Task LeftFieldsAsync() => EndTypingAsync();
+
+    private Task ToggleAddAsync()
     {
         _showAdd = !_showAdd;
-        _typingNumber = false;
-        _typingText = false;
-        await FlushLiveAsync();
+        return LeftFieldsAsync();
     }
 
     private async Task CancelEndAsync()
@@ -377,12 +423,31 @@
 
     private void BeginTyping() => _typingNumber = true;
 
-    private void BeginTypingText() => _typingText = true;
+    private void BeginTyping(long fighterId)
+    {
+        _typingNumber = true;
+        Keep(fighterId);
+    }
 
-    private Task EndTypingAsync()
+    private void BeginTypingText(long fighterId)
+    {
+        _typingText = true;
+        Keep(fighterId);
+    }
+
+    // A row typed in counts as pressed: after the field is left it must not close before the next press lands (Hit).
+    private void Keep(long fighterId) => _typingIn = _pressed = fighterId;
+
+    private void StopTyping()
     {
         _typingNumber = false;
         _typingText = false;
+        _typingIn = null;
+    }
+
+    private Task EndTypingAsync()
+    {
+        StopTyping();
         return FlushLiveAsync();
     }
 
@@ -405,8 +470,8 @@
     private void ToggleConditionMenu(long combatantId) =>
         _conditionMenuFor = _conditionMenuFor == combatantId ? null : combatantId;
 
-    private static string RowClass(bool current, bool down) =>
-        "combatant" + (current ? " current" : "") + (down ? " down" : "");
+    private static string RowClass(bool current, bool down, bool open) =>
+        "combatant" + (current ? " current" : "") + (down ? " down" : "") + (open ? " c-open" : "");
 
     private static int HpPercent(Combatant c) =>
         c.MaxHp > 0 ? Math.Clamp((int)Math.Round(100.0 * c.CurrentHp / c.MaxHp), 0, 100) : 0;
@@ -461,6 +526,22 @@
         await InvokeAsync(StateHasChanged);
         await FlushLiveAsync();
         return drafted;
+    }
+
+    /// <summary>
+    /// Called by the table page: a new fight with the encounter's monsters and the party, all of it or nothing. Returns
+    /// whether it started; a refusal is shown in this panel.
+    /// </summary>
+    public async Task<bool> StartEncounterAsync(CampaignEncounterView encounter, bool rollHp, bool hidden)
+    {
+        var started = false;
+        await GuardedAsync(async () =>
+        {
+            started = Apply(await Fights.StartEncounterAsync(CampaignId, UserId, encounter.Id, Edition, rollHp, hidden));
+            if (started) _notSaved = null;
+        });
+        await InvokeAsync(StateHasChanged);
+        return started;
     }
 
     // The work of AddMonstersAsync, run while the tracker is locked; its failures are shown in _error.
@@ -531,13 +612,21 @@
             // What was open belongs to the fight it was opened on: a read showing no fight or another one drops it.
             if (FightTrackerRules.ResetsRowState(_shownCombatId, combat?.Id))
             {
-                _openRow = null;
-                _conditionMenuFor = null;
+                _pressed = null;
+                StopTyping();
+                CloseMenus();
+                _undo = null;
                 _hpAmount.Clear();
                 _pendingConc.Clear();
                 _dc.Clear();
                 _shownCombatId = combat?.Id;
             }
+            // A fighter that left closes; its field went with it.
+            if (_pressed is { } pressed && combatants.All(x => x.Id != pressed)) _pressed = null;
+            if (_typingIn is { } typed && combatants.All(x => x.Id != typed)) StopTyping();
+            var turn = CurrentTurnId();
+            if (turn != _shownTurnId && !_typingNumber && !_typingText) _scrollCurrent = true;
+            _shownTurnId = turn;
             if (FightTrackerRules.ClosesReview(_ending, _reviewCombatId, combat?.Id))
             {
                 CloseReview();
@@ -557,8 +646,7 @@
     private async Task ChangeNowAsync(Func<Task> action)
     {
         _error = null;
-        _typingNumber = false;
-        _typingText = false;
+        StopTyping();
         try
         {
             await action();
@@ -628,18 +716,36 @@
     private Task AdvanceAsync() => GuardedAsync(async () =>
     {
         if (!Apply(await Fights.SendAsync(CampaignId, UserId, new NextTurn()))) return;
-        _scrollCurrent = true;
+        _pressed = null;
+        CloseMenus();
     });
 
     // Applied by the fight to the HP it holds now, so a change by another DM since this screen was drawn is not lost.
     private async Task AdjustHpAsync(Combatant c, int delta)
     {
         var before = c.Concentration;
-        await ChangeAsync(new AdjustHp(c.Id, delta), c.Id);
+        await ChangeNowAsync(async () =>
+        {
+            _dc.Remove(c.Id);
+            var adjusted = await Fights.AdjustHpAsync(CampaignId, UserId, c.Id, delta);
+            // A step that changed nothing leaves nothing to take back; a refusal keeps the last one.
+            if (Apply(adjusted.Refusal))
+                _undo = adjusted.Step is { } step ? (step, FightTrackerRules.UndoText(c.Name, delta, step.After)) : null;
+        });
         // Shown only when the fighter still concentrates after the hit: at 0 HP the fight ended it, and nothing is rolled.
         var after = _combatants.FirstOrDefault(x => x.Id == c.Id)?.Concentration;
         if (_error is null && FightTrackerRules.ConcentrationSaveDc(before, after, delta, _combat?.Edition ?? Edition) is { } dc) _dc[c.Id] = dc;
     }
+
+    private Task UndoAsync() => GuardedAsync(async () =>
+    {
+        if (_undo is not { } undo) return;
+        _dc.Remove(undo.Step.FighterId);
+        var refusal = await Fights.SendAsync(CampaignId, UserId, new UndoHp(undo.Step));
+        // Changed since: there is nothing this line can take back any more.
+        if (!Apply(refusal) && refusal != FightRefusal.HpChanged) return;
+        if (_undo?.Step == undo.Step) _undo = null;
+    });
 
     // Saved when the field is left or Enter is pressed. A different spell over a held one asks first; a blank clears.
     private async Task SetConcentrationAsync(Combatant c, string? raw)
@@ -647,7 +753,9 @@
         if (FightTrackerRules.AsksBeforeReplacing(c.Concentration, raw))
         {
             _pendingConc[c.Id] = FightTrackerRules.ConcentrationFrom(raw)!;
+            _pressed = c.Id; // the question shows in the open row
             _typingText = false;
+            _typingIn = null;
             return;
         }
         _pendingConc.Remove(c.Id);
@@ -675,9 +783,7 @@
 
     private Task RemoveAsync(Combatant c) => ChangeNowAsync(async () =>
     {
-        if (!Apply(await Fights.SendAsync(CampaignId, UserId, new RemoveFighter(c.Id)))) return;
-        if (_openRow == c.Id) _openRow = null;
-        if (_conditionMenuFor == c.Id) _conditionMenuFor = null;
+        Apply(await Fights.SendAsync(CampaignId, UserId, new RemoveFighter(c.Id)));
     });
 
     private Task MoveAsync(Combatant c, bool up) => ChangeAsync(new MoveFighter(c.Id, up), c.Id);
@@ -718,21 +824,24 @@
             return;
         }
         var fresh = fight.Combatants;
-        if (_review.ChangedSinceOpened(fresh))
+        if (_review.ChangedSinceOpened(fresh)
+            || (fight.Combat.CampaignEncounterId is not null && _review.DefeatedIsStale(fresh)))
         {
             _combatants = fresh;
             _review.Refresh(fresh);
             _reviewNotice = FightTrackerRules.HpChangedDuringReviewText;
             return;
         }
-        var ended = await Fights.EndAsync(CampaignId, UserId, _review.ApprovedFor(fresh), defeated: false);
+        var defeated = fight.Combat.CampaignEncounterId is not null && _review.Defeated;
+        var ended = await Fights.EndAsync(CampaignId, UserId, _review.ApprovedFor(fresh), defeated);
         if (ended.Refusal != FightRefusal.NoFight && !Apply(ended.Refusal)) return;
         _reviewNotice = null;
         _notSaved = FightTrackerRules.NotSavedText(ended.NotSaved);
         _ending = false;
         _showAdd = false;
-        _openRow = null;
-        _conditionMenuFor = null;
+        _pressed = null;
+        _undo = null;
+        CloseMenus();
         await OnLogChanged.InvokeAsync();
     });
 }

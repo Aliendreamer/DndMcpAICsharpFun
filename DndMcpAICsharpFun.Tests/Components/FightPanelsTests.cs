@@ -9,8 +9,10 @@ using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Combat.Live;
+using DndMcpAICsharpFun.Features.Encounters;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 using DndMcpAICsharpFun.Tests.Combat.Live;
+using DndMcpAICsharpFun.Tests.Encounters;
 using DndMcpAICsharpFun.Tests.Persistence;
 
 using Microsoft.EntityFrameworkCore;
@@ -51,8 +53,14 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         (await fight.StartFightAsync("Ambush")).Refusal.Should().Be(FightRefusal.None);
         (await fight.AddFighterAsync(RealName, SecretHp, playerName: PlayerName)).Refusal.Should().Be(FightRefusal.None);
         (await fight.AddFighterAsync(HiddenName, 99, hidden: true)).Refusal.Should().Be(FightRefusal.None);
+        // Initiative is rolled on adding; fixed here, so that the first turn (the open row) is the boss's.
+        await InitiativeAsync(fight, RealName, 20);
+        await InitiativeAsync(fight, HiddenName, 10);
         return (fight, campaign);
     }
+
+    private static async Task InitiativeAsync(FightHarness fight, string name, int roll) =>
+        await fight.DoAsync(FightHarness.Dm, new SetInitiative(await FighterIdAsync(fight, name), roll));
 
     /// <summary>Two player heroes (the Player's Mira, the Co-DM's Brom) drafted into the running fight by the DM.</summary>
     private static async Task AddPartyAsync(FightHarness fight, long campaign)
@@ -92,9 +100,34 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
     private static IElement TrackerRow(IRenderedComponent<InitiativeTracker> cut, string name) =>
         cut.FindAll("li.combatant").Single(r => r.QuerySelector(".c-name")!.TextContent.Trim().StartsWith(name));
 
+    private static void Press(IRenderedComponent<InitiativeTracker> cut, string name) =>
+        cut.Do(() => TrackerRow(cut, name).QuerySelector("button.c-line-btn")!.Click());
+
+    /// <summary>Presses the fighter's line unless it is open already, so that its controls are there.</summary>
+    private static void Open(IRenderedComponent<InitiativeTracker> cut, string name)
+    {
+        Press(cut, name);
+        cut.WaitForAssertion(() => TrackerRow(cut, name).QuerySelector(".c-detail").Should().NotBeNull(), TimeSpan.FromSeconds(10));
+    }
+
+    private static string OpenName(IRenderedComponent<InitiativeTracker> cut) =>
+        cut.FindAll("li.combatant").Single(r => r.QuerySelector(".c-detail") is not null).QuerySelector(".c-name")!.TextContent.Trim();
+
+    private static string HpText(IRenderedComponent<InitiativeTracker> cut, string name) =>
+        TrackerRow(cut, name).QuerySelector(".c-hp-text")!.TextContent;
+
+    private static void WaitForHp(IRenderedComponent<InitiativeTracker> cut, string name, int hp) =>
+        cut.WaitForAssertion(() => HpText(cut, name).Should().StartWith($"{hp} "), TimeSpan.FromSeconds(10));
+
+    private static void Hit(IRenderedComponent<InitiativeTracker> cut, string name, int amount)
+    {
+        cut.Do(() => TrackerRow(cut, name).QuerySelector("input.c-amount")!.Change(amount.ToString()));
+        cut.Do(() => TrackerRow(cut, name).QuerySelector("button.c-hit")!.Click());
+    }
+
     // Found and pressed in one go on the renderer: a render in between would replace the button.
     private static Task PressHitAsync(IRenderedComponent<InitiativeTracker> cut) =>
-        cut.InvokeAsync(() => { TrackerRow(cut, RealName).QuerySelector("button.c-act-btn")!.Click(); });
+        cut.InvokeAsync(() => { TrackerRow(cut, RealName).QuerySelector("button.c-hit")!.Click(); });
 
     private static IElement PanelRow(IRenderedComponent<PlayerFightPanel> cut, string name) =>
         cut.FindAll("li.pf-row").Single(r => r.QuerySelector(".c-name")!.TextContent.Contains(name));
@@ -117,7 +150,7 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         WaitForRows(cut, 2);
         var boss = TrackerRow(cut, RealName);
         boss.QuerySelector(".c-hp-text")!.TextContent.Replace(" ", "").Should().Contain($"{SecretHp}/{SecretHp}HP");
-        boss.QuerySelector(".c-player-name")!.TextContent.Should().Contain(PlayerName);
+        boss.QuerySelector(".c-player-name")!.TextContent.Should().Contain(PlayerName, "the first fighter's turn, so it is open");
         boss.QuerySelector(".c-hidden-tag").Should().BeNull();
         TrackerRow(cut, HiddenName).QuerySelector(".c-hidden-tag").Should().NotBeNull();
         cut.Find("button.fight-next").Should().NotBeNull();
@@ -131,7 +164,7 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         var cut = RenderTracker(fight, campaign, OwnerId);
         WaitForRows(cut, 2);
 
-        TrackerRow(cut, RealName).QuerySelector("button.c-act-btn")!.Click(); // "Hit", amount 1
+        TrackerRow(cut, RealName).QuerySelector("button.c-hit")!.Click(); // amount 1
 
         cut.WaitForAssertion(
             () => TrackerRow(cut, RealName).QuerySelector(".c-hp-text")!.TextContent.Should().Contain($"{SecretHp - 1} "),
@@ -166,9 +199,12 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         WaitForRows(cut, 2);
         fight.Probe.SlowNext(_ => true);
 
-        var first = TrackerRow(cut, RealName).QuerySelector("button.c-act-btn")!.ClickAsync(new());
+        Task first = Task.CompletedTask;
+        cut.Do(() => first = TrackerRow(cut, RealName).QuerySelector("button.c-hit")!.ClickAsync(new()));
         await fight.Probe.Entered.Task;
-        var second = TrackerRow(cut, HiddenName).QuerySelector("button.c-act-btn")!.ClickAsync(new());
+        Press(cut, HiddenName);
+        Task second = Task.CompletedTask;
+        cut.Do(() => second = TrackerRow(cut, HiddenName).QuerySelector("button.c-hit")!.ClickAsync(new()));
         await Task.WhenAll(first, second);
 
         var fighters = (await fight.FightAsync()).Fighters;
@@ -296,7 +332,7 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         cut.Find(".fight-empty").TextContent.Should().Contain("No fight running");
         cut.FindAll("li.combatant").Should().BeEmpty();
 
-        cut.Do(() => cut.Find("button.btn--primary").Click()); // "Start fight"
+        cut.Do(() => cut.Find("button.fight-start-empty").Click());
 
         cut.WaitForAssertion(() => cut.Find("p.fight-error").TextContent.Should().Be(FightTrackerRules.WriteFailedText), TimeSpan.FromSeconds(10));
         cut.FindAll("li.combatant").Should().BeEmpty();
@@ -573,7 +609,7 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
             () => TrackerRow(cut, RealName).QuerySelector(".c-conc-dc")!.TextContent.Should().Contain("Concentration save DC 12"),
             TimeSpan.FromSeconds(10));
 
-        TrackerRow(cut, RealName).QuerySelectorAll("button.c-act-btn")[1].Click(); // Heal
+        cut.Do(() => TrackerRow(cut, RealName).QuerySelector("button.c-heal")!.Click());
         cut.WaitForAssertion(() => TrackerRow(cut, RealName).QuerySelector(".c-conc-dc").Should().BeNull(), TimeSpan.FromSeconds(10));
     }
 
@@ -696,5 +732,313 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
             () => TrackerRow(cut, RealName).QuerySelector("input.c-concentration")!.GetAttribute("value").Should().BeNullOrEmpty(),
             TimeSpan.FromSeconds(10));
         TrackerRow(cut, RealName).QuerySelector(".c-conc-confirm").Should().BeNull();
+    }
+
+    // ---- one line per fighter ----
+
+    [Fact]
+    public async Task Only_the_current_fighter_is_open_and_pressing_another_line_opens_that_one()
+    {
+        var (fight, campaign) = await FightAsync();
+        using var user = fight.AsUser(OwnerId);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        WaitForRows(cut, 2);
+
+        OpenName(cut).Should().StartWith(RealName);
+        cut.FindAll("button.c-line-btn input").Should().BeEmpty("a control holds no other control");
+        var line = TrackerRow(cut, HiddenName).QuerySelector("button.c-line-btn")!;
+        line.GetAttribute("aria-expanded").Should().Be("false");
+        line.GetAttribute("aria-label").Should().StartWith(HiddenName);
+        TrackerRow(cut, HiddenName).QuerySelector("input.c-init").Should().NotBeNull("initiative is typed in the line");
+
+        Press(cut, HiddenName);
+        cut.WaitForAssertion(() => OpenName(cut).Should().StartWith(HiddenName));
+        Press(cut, HiddenName);
+        cut.WaitForAssertion(() => OpenName(cut).Should().StartWith(HiddenName, "pressing the open line keeps it open"));
+        cut.FindAll(".c-detail").Should().HaveCount(1);
+    }
+
+    [Fact]
+    public async Task The_line_shows_conditions_with_their_rounds_and_a_mark_for_concentration()
+    {
+        var (fight, campaign) = await FightAsync();
+        using var user = fight.AsUser(OwnerId);
+        var id = await FighterIdAsync(fight, HiddenName);
+        (await fight.Service.SendAsync(campaign, OwnerId, new ToggleCondition(id, Condition.Prone))).Should().Be(FightRefusal.None);
+        (await fight.Service.SendAsync(campaign, OwnerId, new SetConditionRounds(id, Condition.Prone, 3))).Should().Be(FightRefusal.None);
+        (await fight.Service.SetConcentrationAsync(campaign, OwnerId, id, "Bless")).Should().Be(FightRefusal.None);
+
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        WaitForRows(cut, 2);
+
+        var line = TrackerRow(cut, HiddenName).QuerySelector("button.c-line-btn")!;
+        line.TextContent.Should().Contain("Prone (3 rounds)").And.Contain("Concentrating");
+    }
+
+    [Fact]
+    public async Task Next_turn_goes_back_to_the_new_current_fighter()
+    {
+        var (fight, campaign) = await FightAsync();
+        (await fight.AddFighterAsync("Third", 5)).Refusal.Should().Be(FightRefusal.None);
+        await InitiativeAsync(fight, "Third", 5);
+        using var user = fight.AsUser(OwnerId);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        WaitForRows(cut, 3);
+        Open(cut, "Third");
+
+        cut.Do(() => cut.Find("button.fight-next").Click());
+
+        cut.WaitForAssertion(() => OpenName(cut).Should().StartWith(HiddenName), TimeSpan.FromSeconds(10));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_row_being_typed_in_stays_open_when_the_turn_changes_elsewhere(bool pressedFirst)
+    {
+        var (fight, campaign) = await FightAsync();
+        using var user = fight.AsUser(OwnerId);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        WaitForRows(cut, 2);
+        if (pressedFirst) Open(cut, RealName);
+        cut.Do(() => TrackerRow(cut, RealName).QuerySelector("input.c-amount")!.Input("9"));
+
+        await fight.DoAsync(FightHarness.CoDm, new NextTurn());
+        await cut.InvokeAsync(() => cut.Instance.ReloadFromLiveAsync());
+        await cut.InvokeAsync(() => TrackerRow(cut, RealName).QuerySelector("input.c-amount")!.Change("9"));
+
+        cut.WaitForAssertion(
+            () => TrackerRow(cut, HiddenName).ClassList.Should().Contain("current"), TimeSpan.FromSeconds(10));
+        OpenName(cut).Should().StartWith(RealName);
+        TrackerRow(cut, RealName).QuerySelector("input.c-amount")!.GetAttribute("value").Should().Be("9");
+    }
+
+    [Fact]
+    public async Task A_fighter_that_left_the_fight_closes_and_the_current_one_opens()
+    {
+        var (fight, campaign) = await FightAsync();
+        using var user = fight.AsUser(OwnerId);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        WaitForRows(cut, 2);
+        Open(cut, HiddenName);
+
+        await fight.DoAsync(FightHarness.CoDm, new RemoveFighter(await FighterIdAsync(fight, HiddenName)));
+        await cut.InvokeAsync(() => cut.Instance.ReloadFromLiveAsync());
+
+        cut.WaitForAssertion(() => cut.FindAll("li.combatant").Should().HaveCount(1), TimeSpan.FromSeconds(10));
+        OpenName(cut).Should().StartWith(RealName);
+    }
+
+    [Fact]
+    public async Task A_turn_changed_elsewhere_scrolls_to_the_new_current_fighter()
+    {
+        var (fight, campaign) = await FightAsync();
+        using var user = fight.AsUser(OwnerId);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        WaitForRows(cut, 2);
+        var scrolls = () => _ctx.JSInterop.Invocations.Count(i => i.Identifier == "scrollCurrentFighter");
+        cut.WaitForAssertion(() => scrolls().Should().BePositive(), TimeSpan.FromSeconds(10));
+        var before = scrolls();
+
+        await cut.InvokeAsync(() => cut.Instance.ReloadFromLiveAsync());
+        scrolls().Should().Be(before, "the turn is the same");
+
+        await fight.DoAsync(FightHarness.CoDm, new NextTurn());
+        await cut.InvokeAsync(() => cut.Instance.ReloadFromLiveAsync());
+
+        cut.WaitForAssertion(() => scrolls().Should().Be(before + 1), TimeSpan.FromSeconds(10));
+    }
+
+    // ---- undo ----
+
+    [Fact]
+    public async Task Undo_puts_back_the_hit_points_and_the_concentration_the_hit_ended()
+    {
+        var (fight, campaign) = await FightAsync();
+        using var user = fight.AsUser(OwnerId);
+        var id = await FighterIdAsync(fight, RealName);
+        (await fight.Service.SetConcentrationAsync(campaign, OwnerId, id, "Bless")).Should().Be(FightRefusal.None);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        WaitForRows(cut, 2);
+        cut.FindAll(".fight-undo").Should().BeEmpty();
+
+        Hit(cut, RealName, SecretHp);
+        cut.WaitForAssertion(
+            () => cut.Find(".fight-undo span").TextContent.Should().Be($"{RealName}: Hit {SecretHp}, now 0 HP"),
+            TimeSpan.FromSeconds(10));
+        cut.Do(() => cut.Find(".fight-undo button").Click());
+
+        WaitForHp(cut, RealName, SecretHp);
+        cut.WaitForAssertion(() => cut.FindAll(".fight-undo").Should().BeEmpty(), TimeSpan.FromSeconds(10));
+        (await ConcentrationOfAsync(fight, RealName)).Should().Be("Bless");
+    }
+
+    [Fact]
+    public async Task Undo_after_someone_else_changed_the_hit_points_changes_nothing_and_says_so()
+    {
+        var (fight, campaign) = await FightAsync();
+        using var user = fight.AsUser(OwnerId);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        WaitForRows(cut, 2);
+        Hit(cut, RealName, 5);
+        cut.WaitForAssertion(() => cut.Find(".fight-undo"), TimeSpan.FromSeconds(10));
+        await fight.DoAsync(FightHarness.CoDm, new AdjustHp(await FighterIdAsync(fight, RealName), -2));
+
+        cut.Do(() => cut.Find(".fight-undo button").Click());
+
+        cut.WaitForAssertion(
+            () => cut.Find("p.fight-error").TextContent.Should().Be(FightTrackerRules.HpChangedSinceText), TimeSpan.FromSeconds(10));
+        cut.FindAll(".fight-undo").Should().BeEmpty();
+        WaitForHp(cut, RealName, SecretHp - 7);
+    }
+
+    [Fact]
+    public async Task A_heal_that_changes_nothing_takes_the_undo_line_away()
+    {
+        var (fight, campaign) = await FightAsync();
+        using var user = fight.AsUser(OwnerId);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        WaitForRows(cut, 2);
+        Hit(cut, RealName, 5);
+        cut.WaitForAssertion(() => cut.Find(".fight-undo"), TimeSpan.FromSeconds(10));
+
+        Press(cut, HiddenName);
+        cut.WaitForAssertion(() => TrackerRow(cut, HiddenName).QuerySelector("button.c-heal").Should().NotBeNull());
+        cut.Do(() => TrackerRow(cut, HiddenName).QuerySelector("button.c-heal")!.Click()); // already at its maximum
+
+        cut.WaitForAssertion(() => cut.FindAll(".fight-undo").Should().BeEmpty(), TimeSpan.FromSeconds(10));
+    }
+
+    // ---- starting from an encounter, and ending it ----
+
+    private async Task<(FightHarness Fight, long Campaign, CampaignEncounterView Encounter)> EncounterWorldAsync()
+    {
+        var campaign = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        var fight = _fight = await FightHarness.StartAsync(pg, campaign);
+        await fight.HeroAsync("Mira", 20, 12, PlayerId);
+        var id = await pg.EncounterAsync(campaign, "Bridge ambush", CampaignEncounterSeed.Goblins(2), CampaignEncounterSeed.Ogre());
+        var view = new CampaignEncounterView(id, campaign, null, null, "Bridge ambush", DndVersion.Edition2014,
+            [CampaignEncounterSeed.Goblins(2), CampaignEncounterSeed.Ogre()], Difficulty.Medium, Difficulty.Medium, 0, 0, null, null, [3, 3, 3], "Owner",
+            DateTime.UtcNow);
+        return (fight, campaign, view);
+    }
+
+    private static async Task<bool> StartEncounterAsync(
+        IRenderedComponent<InitiativeTracker> cut, CampaignEncounterView encounter, bool hidden = false)
+    {
+        var started = false;
+        await cut.InvokeAsync(async () => started = await cut.Instance.StartEncounterAsync(encounter, rollHp: false, hidden));
+        return started;
+    }
+
+    [Fact]
+    public async Task Starting_an_encounter_shows_its_monsters_and_the_party()
+    {
+        var (fight, campaign, encounter) = await EncounterWorldAsync();
+        using var user = fight.AsUser(OwnerId);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+
+        (await StartEncounterAsync(cut, encounter)).Should().BeTrue();
+
+        WaitForRows(cut, 4);
+        cut.Find(".fight-name").TextContent.Should().Be("Bridge ambush");
+        HpText(cut, "Mira").Should().StartWith("12 ");
+    }
+
+    [Fact]
+    public async Task Starting_an_encounter_while_a_fight_runs_adds_nothing_and_says_so()
+    {
+        var (fight, campaign, encounter) = await EncounterWorldAsync();
+        using var user = fight.AsUser(OwnerId);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        cut.WaitForAssertion(() => cut.Find("button.fight-start-empty"), TimeSpan.FromSeconds(10));
+        (await fight.StartFightAsync("Theirs")).Refusal.Should().Be(FightRefusal.None);
+
+        (await StartEncounterAsync(cut, encounter)).Should().BeFalse();
+
+        cut.WaitForAssertion(
+            () => cut.Find("p.fight-error").TextContent.Should().Be(FightTrackerRules.AlreadyRunningText), TimeSpan.FromSeconds(10));
+        cut.Find(".fight-name").TextContent.Should().Be("Theirs");
+        (await fight.FightAsync()).Fighters.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task The_start_area_stands_above_the_empty_fight_while_none_runs()
+    {
+        var campaign = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        var fight = _fight = await FightHarness.StartAsync(pg, campaign);
+        using var user = fight.AsUser(OwnerId);
+        Register(fight);
+
+        var cut = _ctx.Render<InitiativeTracker>(p => p
+            .Add(c => c.CampaignId, campaign)
+            .Add(c => c.UserId, OwnerId)
+            .Add(c => c.StartArea, "<p class=\"my-start\">Encounters here</p>"));
+
+        cut.WaitForAssertion(() => cut.Find(".fight-empty > .my-start + .fight-start"), TimeSpan.FromSeconds(10));
+        cut.Find("button.fight-start-empty").TextContent.Should().Be("Start an empty fight");
+        cut.Do(() => cut.Find("button.fight-start-empty").Click());
+        cut.WaitForAssertion(() => cut.FindAll(".my-start").Should().BeEmpty(), TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task A_fight_without_an_encounter_is_not_asked_whether_it_was_defeated()
+    {
+        var (fight, campaign) = await FightAsync();
+        using var user = fight.AsUser(OwnerId);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        WaitForRows(cut, 2);
+
+        cut.Do(() => cut.Find("button.fight-end").Click());
+
+        cut.WaitForAssertion(() => cut.Find(".end-review"));
+        cut.FindAll(".end-defeated").Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task The_end_review_stores_whether_the_encounter_was_defeated(bool monstersDown, bool ticked)
+    {
+        var (fight, campaign, encounter) = await EncounterWorldAsync();
+        using var user = fight.AsUser(OwnerId);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        (await StartEncounterAsync(cut, encounter)).Should().BeTrue();
+        WaitForRows(cut, 4);
+        var combat = (await fight.FightAsync()).CombatId;
+        if (monstersDown)
+        {
+            foreach (var monster in (await fight.FightAsync()).Fighters.Where(f => !f.IsPlayer).ToList())
+                await fight.DoAsync(FightHarness.Dm, new AdjustHp(monster.Id, -1000));
+            await cut.InvokeAsync(() => cut.Instance.ReloadFromLiveAsync());
+            WaitForHp(cut, "Ogre", 0);
+        }
+
+        cut.Do(() => cut.Find("button.fight-end").Click());
+        cut.WaitForAssertion(() => cut.Find(".end-defeated").TextContent.Trim().Should().Be("Encounter defeated"));
+        cut.Find(".end-defeated input").HasAttribute("checked").Should().Be(ticked);
+        cut.Do(() => cut.Find(".end-review-actions .btn--primary").Click());
+
+        cut.WaitForAssertion(() => cut.Find(".fight-empty"), TimeSpan.FromSeconds(10));
+        (await fight.CombatRowAsync(combat))!.Defeated.Should().Be(ticked);
+    }
+
+    [Fact]
+    public async Task The_dms_own_choice_in_the_end_review_is_what_is_stored()
+    {
+        var (fight, campaign, encounter) = await EncounterWorldAsync();
+        using var user = fight.AsUser(OwnerId);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        (await StartEncounterAsync(cut, encounter)).Should().BeTrue();
+        WaitForRows(cut, 4);
+        var combat = (await fight.FightAsync()).CombatId;
+
+        cut.Do(() => cut.Find("button.fight-end").Click());
+        cut.WaitForAssertion(() => cut.Find(".end-defeated input"));
+        cut.Do(() => cut.Find(".end-defeated input").Change(true));
+        cut.Do(() => cut.Find(".end-review-actions .btn--primary").Click());
+
+        cut.WaitForAssertion(() => cut.Find(".fight-empty"), TimeSpan.FromSeconds(10));
+        (await fight.CombatRowAsync(combat))!.Defeated.Should().BeTrue();
     }
 }
