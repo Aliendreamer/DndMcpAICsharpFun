@@ -68,6 +68,7 @@ public sealed class FeatureUseRecordingTests
 
     [Theory]
     [InlineData("Halfling (Lightfoot)", "", 0)] // the trait, typed by hand
+    [InlineData("Halfling (Lightfoot)", "Halfling feature", 0)]
     [InlineData("Halfling (Lightfoot)", "Feat, Rogue 4", 1)]
     [InlineData("Human", "", 1)]
     public async Task The_halfling_trait_lucky_is_not_the_feat(string species, string description, int counters)

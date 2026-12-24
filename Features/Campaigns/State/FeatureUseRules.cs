@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Entities;
@@ -23,7 +25,7 @@ public sealed record HeroFeatures(IReadOnlyList<HeroCounter> Counters, IReadOnly
 /// The rules of a hero's counters, pure: which entries of the book list hold for a sheet, how many uses each gives, and
 /// what a step does. Maximums are worked out from the sheet each time; a stored number above one counts as the maximum.
 /// </summary>
-public static class FeatureUseRules
+public static partial class FeatureUseRules
 {
     public const int MaxOwnCounters = 20, MaxOwnName = 60, MaxOwnUses = 99;
 
@@ -159,6 +161,10 @@ public static class FeatureUseRules
                && !named.Contains(wanted, StringComparison.OrdinalIgnoreCase);
     }
 
+    // "Feat, Rogue 4" and "Origin feat", not "Halfling feature".
+    [GeneratedRegex(@"\bfeat\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex FeatWord();
+
     /// <summary>What may be the hero's feats: the origin feat and the features that are no species trait or background
     /// feature, each with the choice in brackets apart ("Magic Initiate", "Cleric"). The origin feat usually stands among
     /// the features too and then counts once. Sure: the sheet says that it is a feat.</summary>
@@ -167,7 +173,7 @@ public static class FeatureUseRules
         var names = sheet.Features
             .Where(f => !f.Description.StartsWith(HeroCreationService.SpeciesTraitMark, StringComparison.Ordinal)
                         && !f.Description.StartsWith(HeroCreationService.BackgroundFeatureMark, StringComparison.Ordinal))
-            .Select(f => (Name: f.Name.Trim(), Sure: f.Description.Contains("feat", StringComparison.OrdinalIgnoreCase)))
+            .Select(f => (Name: f.Name.Trim(), Sure: FeatWord().IsMatch(f.Description)))
             .ToList();
         if (sheet.Origin?.OriginFeat?.Trim() is { Length: > 0 } origin && !names.Any(n => Same(n.Name, origin)))
             names.Insert(0, (origin, true));
