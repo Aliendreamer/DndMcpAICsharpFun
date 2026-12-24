@@ -98,7 +98,7 @@ internal static partial class HeroStateAccess
     /// <summary>The Hit Dice and the use counts that hold for the hero.</summary>
     public static async Task<HeroBooks> BooksAsync(
         IClassDataSource classes, IFeatureUseSource uses, ILogger? logger, HeroInfo hero, CancellationToken ct) =>
-        new(await HitDiceAsync(classes, logger, hero, ct), await uses.ListAsync(hero.Edition, ct));
+        new(await HitDiceAsync(classes, logger, hero, ct), await uses.ListAsync(hero.Edition, ct), hero.Edition);
 
     /// <summary>The Hit Die of each of the hero's classes, from the class entry; null where the books give none.</summary>
     private static async Task<IReadOnlyDictionary<string, int?>> HitDiceAsync(

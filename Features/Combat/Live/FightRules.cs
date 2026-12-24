@@ -166,6 +166,13 @@ public static class FightRules
         return Changed(f, f with { TempHp = Math.Max(f.TempHp, c.Amount) });
     }
 
+    /// <summary>The hero's fighter takes the hero's new maximum, its HP at most that; null when nothing changes.
+    /// </summary>
+    public static FightChanged? FollowMaxHp(FightState state, long heroId, int maxHp) =>
+        state.Fighters.FirstOrDefault(f => f.HeroId == heroId) is { } f
+            ? Changed(f, f with { MaxHp = maxHp, CurrentHp = Math.Min(f.CurrentHp, maxHp) }).Item2
+            : null;
+
     /// <summary>What a hit or heal changed, from the fight before it and its change.</summary>
     public static HpStep StepOf(FightState before, AdjustHp command, FightChanged change)
     {

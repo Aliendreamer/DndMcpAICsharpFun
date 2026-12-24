@@ -144,7 +144,7 @@ public sealed class HeroNowPanelTests : IAsyncDisposable
         var (cut, _) = await RenderAsync(Full(level));
 
         cut.Find(".now-exhaustion .data").TextContent.Should().Be(level.ToString());
-        cut.Markup.Contains("dies at level 6").Should().Be(level == 6);
+        cut.Markup.Contains("dies at exhaustion 6").Should().Be(level == 6);
         Labelled(cut, "Lower exhaustion").HasAttribute("disabled").Should().Be(noLower);
         Labelled(cut, "Raise exhaustion").HasAttribute("disabled").Should().Be(noRaise);
     }

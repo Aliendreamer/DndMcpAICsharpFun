@@ -6,6 +6,7 @@
 @using Microsoft.AspNetCore.Authorization
 @using System.Security.Claims
 @using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Features.Campaigns.State
 @using DndMcpAICsharpFun.Features.CharacterAdvice
 @using DndMcpAICsharpFun.Features.LevelUp
 @using DndMcpAICsharpFun.Features.PopularBuilds
@@ -428,10 +429,14 @@ else
                 <h3>Combat</h3>
                 @if (readOnly)
                 {
+                    @* Exhaustion is the hero's of now, so an old sheet shows its own numbers. *@
+                    var exhaustion = _model.ViewingSnapshot is null ? _model.Now?.Now.Exhaustion ?? 0 : 0;
+                    var maxHp = ExhaustionRules.MaxHp(_model.Edition, exhaustion, sheet.MaxHitPoints);
+                    var speed = ExhaustionRules.Speed(_model.Edition, exhaustion, sheet.Speed);
                     <div class="combat-stats">
-                        <span><b>Max HP</b> @(sheet.MaxHitPoints)@(HandEditNote(sheet.MaxHpAdjustment))</span>
+                        <span><b>Max HP</b> @maxHp<span class="muted">@ExhaustedNote(maxHp, sheet.MaxHitPoints, exhaustion)</span>@(HandEditNote(sheet.MaxHpAdjustment))</span>
                         <span><b>AC</b> @sheet.ArmorClass</span>
-                        <span><b>Speed</b> @sheet.Speed ft</span>
+                        <span><b>Speed</b> @speed ft<span class="muted">@ExhaustedNote(speed, sheet.Speed, exhaustion)</span></span>
                         <span><b>Initiative</b> @(sheet.Initiative >= 0 ? $"+{sheet.Initiative}" : $"{sheet.Initiative}")</span>
                         <span><b>Prof. Bonus</b> +@sheet.ProficiencyBonus</span>
                     </div>
@@ -835,6 +840,8 @@ else
         var state = await AuthState;
         _userId = long.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
         _model = new HeroPageModel(Source, this, _userId, Log);
+        // A press in the Now panel redraws only the panel; the speed and maximum below it follow exhaustion too.
+        _model.NowRead = () => _ = InvokeAsync(StateHasChanged);
         if (_closed) _model.Close();
     }
 
@@ -878,6 +885,10 @@ else
     }
 
     private void OpenEdit() => Nav.NavigateTo(Nav.GetUriWithQueryParameter("edit", true));
+
+    // " Exhaustion N" beside a number exhaustion changed.
+    private static string ExhaustedNote(int shown, int own, int level) =>
+        shown == own ? "" : " " + HeroNowPanelRules.ExhaustionNote(level);
 
     // " (includes +N hand edit)" for a value the player typed on top of what the level-up engine computes.
     private static string HandEditNote(int adjustment) =>

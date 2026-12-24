@@ -13,7 +13,10 @@ public static class HeroNowPanelRules
     public const string UnreadText = "The hit points and slots couldn't be read.";
     public const string FailedText = "That couldn't be saved. Try again.";
     public const string InvalidAmountText = "Enter a number from 1 to 9999.";
-    public const string DeathText = "dies at level 6";
+    public const string DeathText = "dies at exhaustion 6";
+
+    /// <summary>Named beside a number that exhaustion changed.</summary>
+    public static string ExhaustionNote(int level) => $"Exhaustion {level}";
     public const string AmountLabel = "Amount";
     public const string DamageText = "Damage";
     public const string HealText = "Heal";

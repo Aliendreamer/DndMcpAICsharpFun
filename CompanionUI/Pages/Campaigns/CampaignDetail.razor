@@ -123,7 +123,7 @@ else
                         <span class="entity-card-line">@HeroSummary.ClassLine(sheet)</span>
                         @if (sheet is { MaxHitPoints: > 0 })
                         {
-                            <span class="entity-card-stats">HP @HeroCardHp.Text(hero, _fightHp) · AC @sheet.ArmorClass</span>
+                            <span class="entity-card-stats">HP @HeroCardHp.Text(hero, _campaign.Edition, _fightHp) · AC @sheet.ArmorClass</span>
                         }
                         @if (hero.State?.ShortRest is not null)
                         {

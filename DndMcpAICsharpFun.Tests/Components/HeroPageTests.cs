@@ -167,6 +167,34 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Exhaustion_4_halves_the_maximum_and_the_speed_on_the_page_and_names_itself()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        var sheet = Sheet();
+        (sheet.MaxHitPoints, sheet.CurrentHitPoints, sheet.Speed) = (30, 12, 30);
+        var hero = await ComponentWorld.HeroAsync(pg, c, OwnerId, "Mira", sheet);
+        await using (var db = pg.NewContext())
+        {
+            await db.HeroStates.Where(s => s.HeroId == hero)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.Exhaustion, 3), Xunit.TestContext.Current.CancellationToken);
+        }
+
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render(c, hero, OwnerId);
+        cut.WaitForAssertion(() => cut.Find(".now-hp").TextContent.Should().Contain("12 / 30"), Wait);
+        cut.Find(".combat-stats").TextContent.Should().Contain("Max HP 30").And.Contain("Speed 15 ft Exhaustion 3");
+
+        await ClickAsync(cut, () => cut.Find("button[aria-label='Raise exhaustion']"));
+
+        cut.WaitForAssertion(() =>
+        {
+            cut.Find(".combat-stats").TextContent.Should()
+                .Contain("Max HP 15 Exhaustion 4").And.Contain("Speed 15 ft Exhaustion 4");
+            cut.Find(".now-hp").TextContent.Should().Contain("12 / 15").And.Contain("Exhaustion 4");
+        }, Wait);
+    }
+
+    [Fact]
     public async Task The_current_sheet_starts_with_the_Now_panel_and_says_the_values_there_only()
     {
         var (c, hero) = await SeedCasterAsync();

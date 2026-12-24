@@ -27,7 +27,7 @@ public static class HeroStateRules
 
     public static HeroNow Read(CharacterSheet sheet, HeroState state, HeroBooks books)
     {
-        var maxHp = Math.Max(0, sheet.MaxHitPoints);
+        var maxHp = MaxHp(sheet, state, books);
         var pact = PactSlots(sheet);
 
         var slots = new List<SlotsLeft>();
@@ -70,8 +70,8 @@ public static class HeroStateRules
 
     private static StepRefusal Change(CharacterSheet sheet, HeroState next, HeroStep step, HeroBooks books) => step switch
     {
-        HeroStep.Damage d => Damage(sheet, next, d.Amount),
-        HeroStep.Heal h => Heal(sheet, next, h.Amount),
+        HeroStep.Damage d => Damage(MaxHp(sheet, next, books), next, d.Amount),
+        HeroStep.Heal h => Heal(MaxHp(sheet, next, books), next, h.Amount),
         HeroStep.GainTempHp t => GainTempHp(next, t.Amount),
         HeroStep.SpendSlot s => SpendSlot(sheet, next, s.SlotLevel),
         HeroStep.RestoreSlot s => RestoreSlot(sheet, next, s.SlotLevel),
@@ -81,6 +81,7 @@ public static class HeroStateRules
         HeroStep.RestoreHitDie d => RestoreHitDie(sheet, next, d.Size, books.HitDice),
         HeroStep.RaiseExhaustion => RaiseExhaustion(next),
         HeroStep.LowerExhaustion => LowerExhaustion(next),
+        HeroStep.SetExhaustion e => SetExhaustion(next, e.Level),
         HeroStep.SpendUse or HeroStep.RestoreUse or HeroStep.StartWait or HeroStep.AddOwnCounter
             or HeroStep.ChangeOwnCounter or HeroStep.RemoveOwnCounter => FeatureUseRules.Apply(sheet, next, step, books.Uses),
         _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Unknown step."),
@@ -88,19 +89,22 @@ public static class HeroStateRules
 
     private static bool Valid(int amount) => amount is > 0 and <= MaxAmount;
 
-    private static StepRefusal Damage(CharacterSheet sheet, HeroState next, int amount)
+    /// <summary>The sheet's maximum as the hero's exhaustion leaves it.</summary>
+    private static int MaxHp(CharacterSheet sheet, HeroState state, HeroBooks books) =>
+        ExhaustionRules.MaxHp(books.Edition, state.Exhaustion, sheet.MaxHitPoints);
+
+    private static StepRefusal Damage(int max, HeroState next, int amount)
     {
         if (!Valid(amount)) return StepRefusal.InvalidAmount;
         var absorbed = Math.Min(Math.Max(0, next.TempHp), amount);
         next.TempHp -= absorbed;
-        next.CurrentHp = Math.Max(0, Math.Min(next.CurrentHp, Math.Max(0, sheet.MaxHitPoints)) - (amount - absorbed));
+        next.CurrentHp = Math.Max(0, Math.Min(next.CurrentHp, max) - (amount - absorbed));
         return StepRefusal.None;
     }
 
-    private static StepRefusal Heal(CharacterSheet sheet, HeroState next, int amount)
+    private static StepRefusal Heal(int max, HeroState next, int amount)
     {
         if (!Valid(amount)) return StepRefusal.InvalidAmount;
-        var max = Math.Max(0, sheet.MaxHitPoints);
         if (next.CurrentHp >= max) return StepRefusal.AlreadyFull;
         next.CurrentHp = Math.Min(max, next.CurrentHp + amount);
         return StepRefusal.None;
@@ -164,6 +168,13 @@ public static class HeroStateRules
         var spent = Math.Min(next.SpentHitDice.GetValueOrDefault(size), total);
         if (spent <= 0) return StepRefusal.AlreadyFull;
         next.SpentHitDice[size] = spent - 1;
+        return StepRefusal.None;
+    }
+
+    private static StepRefusal SetExhaustion(HeroState next, int level)
+    {
+        if (level is < 0 or > MaxExhaustion) return StepRefusal.InvalidAmount;
+        next.Exhaustion = level;
         return StepRefusal.None;
     }
 

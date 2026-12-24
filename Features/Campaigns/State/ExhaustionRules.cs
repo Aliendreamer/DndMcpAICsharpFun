@@ -1,0 +1,44 @@
+using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Dice;
+
+namespace DndMcpAICsharpFun.Features.Campaigns.State;
+
+/// <summary>What exhaustion does to a d20 roll: 2014 gives <paramref name="Disadvantage"/>, 2024 takes
+/// <paramref name="Penalty"/> (a positive number) off the total.</summary>
+public sealed record ExhaustionOnRoll(int Level, bool Disadvantage, int Penalty);
+
+/// <summary>
+/// What a level of exhaustion does, from the condition's text in both editions. Worked out when asked, never stored:
+/// the sheet keeps its own values. Level 6 is death, which is the DM's to play.
+/// </summary>
+public static class ExhaustionRules
+{
+    public static int MaxHp(DndVersion edition, int level, int sheetMax)
+    {
+        var max = Math.Max(0, sheetMax);
+        return HalvesMaxHp(edition, level) ? max / 2 : max;
+    }
+
+    public static bool HalvesMaxHp(DndVersion edition, int level) =>
+        edition == DndVersion.Edition2014 && level >= 4;
+
+    /// <summary>Rounded down, never below 0.</summary>
+    public static int Speed(DndVersion edition, int level, int speed)
+    {
+        var left = edition == DndVersion.Edition2024 ? speed - 5 * Math.Max(0, level)
+            : level >= 5 ? 0
+            : level >= 2 ? speed / 2
+            : speed;
+        return Math.Max(0, left);
+    }
+
+    /// <summary>Null when it does nothing to such a roll. Initiative is an ability check.</summary>
+    public static ExhaustionOnRoll? ForRoll(DndVersion edition, int level, RollPurposeKind kind)
+    {
+        var check = kind is RollPurposeKind.Skill or RollPurposeKind.Ability or RollPurposeKind.Initiative;
+        var attackOrSave = kind is RollPurposeKind.Save or RollPurposeKind.SpellAttack or RollPurposeKind.WeaponAttack;
+        if (level <= 0 || !(check || attackOrSave)) return null;
+        if (edition == DndVersion.Edition2024) return new ExhaustionOnRoll(level, false, 2 * level);
+        return check || level >= 3 ? new ExhaustionOnRoll(level, true, 0) : null;
+    }
+}

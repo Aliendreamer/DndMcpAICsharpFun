@@ -18,6 +18,10 @@
         <div class="now-row now-hp">
             <b class="now-label">HP</b>
             <span class="data now-value">@now.CurrentHp / @now.MaxHp</span>
+            @if (ExhaustionRules.HalvesMaxHp(Model.Edition, now.Exhaustion))
+            {
+                <span class="muted">@HeroNowPanelRules.ExhaustionNote(now.Exhaustion)</span>
+            }
             @if (now.TempHp > 0)
             {
                 <span class="data">Temp @now.TempHp</span>

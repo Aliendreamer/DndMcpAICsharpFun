@@ -1,3 +1,6 @@
+using Akka.Actor;
+using Akka.Hosting;
+
 namespace DndMcpAICsharpFun.Features.Combat.Live;
 
 /// <summary>A hero's hit points in the running fight.</summary>
@@ -11,6 +14,39 @@ public interface IFightHeroHp
 {
     /// <summary>By hero id, as this user may see them. Never throws: empty without a fight or when it does not answer.</summary>
     Task<IReadOnlyDictionary<long, FightHp>> ReadAsync(long campaignId, long userId);
+}
+
+/// <summary>Tells the running fight that a hero's hit point maximum changed outside it.</summary>
+public interface IFightHeroMax
+{
+    /// <summary>The hero's fighter takes <paramref name="maxHp"/>. Nothing happens without a fight or when the hero is
+    /// not in it. Never throws: what was saved stays saved.</summary>
+    Task FollowAsync(long campaignId, long heroId, int maxHp);
+}
+
+/// <summary>Asks the table actors alone, so the state's repository can use it without a cycle.</summary>
+public sealed partial class FightHeroMax(
+    IRequiredActor<TablesActor> tables, ILogger<FightHeroMax> logger, FightTimings? timings = null) : IFightHeroMax
+{
+    public async Task FollowAsync(long campaignId, long heroId, int maxHp)
+    {
+        try
+        {
+            var actor = await tables.GetAsync();
+            await actor.Ask<FightReply>(
+                new FollowHeroMaxHp(campaignId, heroId, maxHp),
+                timings?.RequestTimeout ?? FightService.DefaultTimeout);
+        }
+        catch (Exception)
+        {
+            // Only ids: the exception behind it can name what the fight holds.
+            LogNotFollowed(logger, heroId, campaignId);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "The fight of campaign {CampaignId} was not told the new maximum of hero {HeroId}")]
+    private static partial void LogNotFollowed(ILogger logger, long heroId, long campaignId);
 }
 
 public sealed partial class FightHeroHp(FightService fights, ILogger<FightHeroHp> logger) : IFightHeroHp

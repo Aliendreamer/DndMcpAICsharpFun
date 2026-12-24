@@ -40,7 +40,8 @@ public sealed class RestRepository(
 
     private static readonly PartyRestResult NobodyRested = new([], []);
 
-    private static readonly HeroBooks NoBooks = new(new Dictionary<string, int?>(), []);
+    /// <summary>For a look at hit points and exhaustion only, which need no books.</summary>
+    private static HeroBooks NoBooks(DndVersion edition) => new(new Dictionary<string, int?>(), [], edition);
 
     /// <summary>Null when the hero is hidden or gone. A hit dice choice that does not add up gives an empty long
     /// preview and <see cref="RestRefusal.WrongDice"/>.</summary>
@@ -200,7 +201,7 @@ public sealed class RestRepository(
             foreach (var row in await LockPartyAsync(db, campaignId, heroIds, ct))
             {
                 var hero = (await HeroStateAccess.HeroAsync(db, row.HeroId, ct))!;
-                var found = books.GetValueOrDefault(hero.Id, NoBooks);
+                var found = books.GetValueOrDefault(hero.Id) ?? NoBooks(hero.Edition);
                 var refusal = await HeroStateAccess.InFightAsync(db, row.HeroId, ct) ? RestRefusal.InFight
                     : row.UpdatedAt != seen[hero.Id] ? RestRefusal.Changed
                     : RestRefusal.None;
@@ -245,7 +246,7 @@ public sealed class RestRepository(
                 var refusal = await HeroStateAccess.InFightAsync(db, row.HeroId, ct) ? RestRefusal.InFight
                     : row.ShortRest is not null ? RestRefusal.None
                     : RestRules.CanStart(
-                        RestKind.Short, HeroStateRules.Read(hero.Sheet, row, NoBooks), hero.Edition);
+                        RestKind.Short, HeroStateRules.Read(hero.Sheet, row, NoBooks(hero.Edition)), hero.Edition);
                 if (refusal != RestRefusal.None)
                 {
                     notRested.Add((hero.Id, hero.Name, refusal));

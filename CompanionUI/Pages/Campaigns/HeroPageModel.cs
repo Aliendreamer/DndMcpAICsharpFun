@@ -97,6 +97,9 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
 
     public bool NowFailed { get; private set; }
 
+    /// <summary>Told when <see cref="Now"/> was read again, so the parts of the page outside the panel redraw.</summary>
+    public Action? NowRead { get; set; }
+
     /// <summary>What is typed in the field of Damage, Heal and Temp HP.</summary>
     public string Amount { get; set; } = "";
 
@@ -186,6 +189,7 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
         Now = read;
         _unfed = unfed;
         NowFailed = failed;
+        NowRead?.Invoke();
         if (read is not null) ChoicesBelongTo(read.Rest?.Open?.StartedAt);
         // A fight ends what was about a rest: the form and its choices are not current afterwards.
         if (read?.InFight == true)

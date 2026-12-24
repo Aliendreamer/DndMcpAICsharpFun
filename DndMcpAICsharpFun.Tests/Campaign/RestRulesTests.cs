@@ -17,7 +17,7 @@ public sealed class RestRulesTests
     private static readonly HeroBooks Dice = new(new Dictionary<string, int?>
     {
         ["Fighter"] = 10, ["Wizard"] = 6, ["Sorcerer"] = 6, ["Warlock"] = 8, ["Homebrew"] = null,
-    }, []);
+    }, [], Old);
 
     private static CharacterSheet Sheet(int maxHp = 44, int con = 14, int[]? slots = null, params (string Class, int Level)[] classes) => new()
     {
@@ -43,7 +43,7 @@ public sealed class RestRulesTests
     }
 
     private static RestOutcome Long(CharacterSheet sheet, HeroState state, DndVersion edition, LongRestOptions? options = null) =>
-        RestRules.Long(sheet, state, Dice, edition, options ?? new LongRestOptions());
+        RestRules.Long(sheet, state, Dice with { Edition = edition }, edition, options ?? new LongRestOptions());
 
     private static (HeroState Next, RolledHitDie? Roll, RestRefusal Refusal) Roll(
         CharacterSheet sheet, HeroState state, DndVersion edition, int size, int face) =>

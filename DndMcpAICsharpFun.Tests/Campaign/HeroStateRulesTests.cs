@@ -13,7 +13,7 @@ public sealed class HeroStateRulesTests
     private static readonly HeroBooks Dice = new(new Dictionary<string, int?>
     {
         ["Fighter"] = 10, ["Wizard"] = 6, ["Sorcerer"] = 6, ["Warlock"] = 8, ["Paladin"] = 10, ["Homebrew"] = null,
-    }, []);
+    }, [], DndVersion.Edition2014);
 
     private static CharacterSheet Sheet(int maxHp = 20, int[]? slots = null, params (string Class, int Level)[] classes) => new()
     {

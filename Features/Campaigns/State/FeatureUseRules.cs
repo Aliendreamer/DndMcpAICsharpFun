@@ -9,7 +9,8 @@ using DndMcpAICsharpFun.Features.Resolution;
 namespace DndMcpAICsharpFun.Features.Campaigns.State;
 
 /// <summary>What the books say about one hero's limits, asked before its row is locked.</summary>
-public sealed record HeroBooks(IReadOnlyDictionary<string, int?> HitDice, IReadOnlyList<FeatureUse> Uses);
+public sealed record HeroBooks(
+    IReadOnlyDictionary<string, int?> HitDice, IReadOnlyList<FeatureUse> Uses, DndVersion Edition);
 
 /// <summary>A counter as the page shows it. <see cref="Max"/> null is unlimited. The key of an own counter is its id.
 /// <see cref="WaitRests"/> long rests or <see cref="WaitDays"/> days keep it empty; <see cref="CanWait"/> says that the

@@ -278,6 +278,8 @@ public sealed class FightHarness : IAsyncDisposable
 
     public RollService Rolls => _host.Services.GetRequiredService<RollService>();
 
+    public IFightHeroMax HeroMax => _host.Services.GetRequiredService<IFightHeroMax>();
+
     /// <summary>Runs the code as the given signed-in user, the way a page call does.</summary>
     public IDisposable AsUser(long userId, bool isAdmin = false) => _pg.Session.RunAsUser(userId, isAdmin);
 

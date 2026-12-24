@@ -31,6 +31,9 @@ public abstract record HeroStep
 
     public sealed record LowerExhaustion : HeroStep;
 
+    /// <summary>A level from 0 to 6, picked directly.</summary>
+    public sealed record SetExhaustion(int Level) : HeroStep;
+
     /// <summary><paramref name="Key"/> is a counter's key; of an own counter its id.</summary>
     public sealed record SpendUse(string Key, int Amount = 1) : HeroStep;
 

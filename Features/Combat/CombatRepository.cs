@@ -261,6 +261,15 @@ public sealed class CombatRepository(
         if (combatant.HeroId is { } heroId
             && await HeroStateAccess.LockAsync(db, heroId, CancellationToken.None) is { } state)
         {
+            // Exhaustion may halve the maximum: from the locked level and the hero's own sheet, so a second try of the
+            // transaction does not halve it again.
+            if (state.Exhaustion > 0
+                && await HeroStateAccess.HeroAsync(db, heroId, CancellationToken.None) is { } hero
+                && ExhaustionRules.HalvesMaxHp(hero.Edition, state.Exhaustion))
+            {
+                combatant.MaxHp = ExhaustionRules.MaxHp(hero.Edition, state.Exhaustion, hero.Sheet.MaxHitPoints);
+            }
+
             combatant.CurrentHp = Math.Min(state.CurrentHp, combatant.MaxHp);
             combatant.TempHp = Math.Max(0, state.TempHp);
         }

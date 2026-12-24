@@ -80,6 +80,7 @@ public sealed partial class FightActor : ReceivePersistentActor
         Command<StartFight>(_ => Answer(r => r.Tell(new FightReply(FightRefusal.AlreadyRunning, null))));
         Command<StartEncounter>(_ => Answer(r => r.Tell(new FightReply(FightRefusal.AlreadyRunning, null))));
         Command<ChangeFight>(Change);
+        Command<FollowHeroMaxHp>(Follow);
         CommandAsync<AddParty>(m => Expired(m) ? Task.CompletedTask : AddAsync(m, m.Caller, service => service.DraftPartyAsync(_combatId, _campaignId, m.Caller.UserId)));
         CommandAsync<AddFighter>(AddFighterAsync);
         CommandAsync<EndFight>(EndAsync);
@@ -254,6 +255,13 @@ public sealed partial class FightActor : ReceivePersistentActor
         if (change.Removed is { } removed && _state.Fighters.Any(f => f.HeroId is not null && removed.Contains(f.Id)))
             _tellAfterSync = true;
         Store(change, Sender, step: m.Command is AdjustHp hit ? FightRules.StepOf(_state, hit, change) : null);
+    }
+
+    private void Follow(FollowHeroMaxHp m)
+    {
+        if (_ended || _state is null) Sender.Tell(new FightReply(FightRefusal.NoFight, null));
+        else if (FightRules.FollowMaxHp(_state, m.HeroId, m.MaxHp) is { } change) Store(change, Sender);
+        else Sender.Tell(new FightReply(FightRefusal.None, _state));
     }
 
     // Order: persist, apply, reply, announce, mark dirty. A journal that refuses leaves the state as it was.

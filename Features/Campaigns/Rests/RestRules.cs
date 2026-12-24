@@ -160,8 +160,11 @@ public static class RestRules
         var fed = edition == DndVersion.Edition2024 || options.AteAndDrank;
         var exhaustion = fed && now.Exhaustion > 0 ? 1 : 0;
 
+        // The maximum the hero wakes with: the rest may take away the level that halved it.
+        var maxHp = ExhaustionRules.MaxHp(edition, now.Exhaustion - exhaustion, sheet.MaxHitPoints);
+
         var next = HeroStateRules.Copy(state);
-        next.CurrentHp = now.MaxHp;
+        next.CurrentHp = maxHp;
         next.TempHp = 0;
         next.UsedSlots = new int[HeroState.SlotLevels];
         next.UsedPactSlots = 0;
@@ -172,7 +175,7 @@ public static class RestRules
         LongRestCounters(next, now.Features.Counters, uses);
 
         var gains = new RestGains(
-            now.MaxHp - now.CurrentHp,
+            maxHp - now.CurrentHp,
             now.TempHp,
             now.Slots.Where(s => s.Left < s.Total).Select(s => s with { Left = s.Total - s.Left }).ToList(),
             PactUsed(now),

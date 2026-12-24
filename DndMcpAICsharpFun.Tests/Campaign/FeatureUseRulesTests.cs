@@ -40,7 +40,8 @@ internal static class UseBuilders
         Classes = classes.Select(c => new ClassLevel { Class = c.Class, Level = c.Level, Subclass = c.Subclass }).ToList(),
     };
 
-    public static HeroBooks Books(params FeatureUse[] uses) => new(new Dictionary<string, int?>(), uses);
+    public static HeroBooks Books(params FeatureUse[] uses) =>
+        new(new Dictionary<string, int?>(), uses, DndVersion.Edition2014);
 }
 
 /// <summary>The counters a sheet and the book list give, and what a step does to them.</summary>
@@ -283,7 +284,7 @@ public sealed class FeatureUseRulesTests
         var sheet = Sheet(("Wizard", 4, ""));
         sheet.Features = [new CharacterFeature { Name = "Magic Initiate (Cleric)" }, new CharacterFeature { Name = "Magic Initiate (Druid)" }];
         IReadOnlyList<FeatureUse> uses = [Repeatable()];
-        var books = new HeroBooks(new Dictionary<string, int?>(), uses);
+        var books = new HeroBooks(new Dictionary<string, int?>(), uses, DndVersion.Edition2024);
 
         var (next, refusal) = HeroStateRules.Apply(sheet, State(), new HeroStep.SpendUse("magic-initiate.spell#2"), books);
 

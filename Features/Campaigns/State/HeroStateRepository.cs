@@ -1,6 +1,7 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Rests;
 using DndMcpAICsharpFun.Features.Campaigns.Writes;
+using DndMcpAICsharpFun.Features.Combat.Live;
 using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.LevelUp;
 using DndMcpAICsharpFun.Features.Live;
@@ -27,9 +28,11 @@ public sealed record HeroStepResult(HeroNow? Now, StepRefusal Refusal);
 /// </summary>
 public sealed class HeroStateRepository(
     IDbContextFactory<AppDbContext> dbf, IClassDataSource classes, IFeatureUseSource uses, IRandomSource random,
-    TimeProvider time, ILiveAnnouncer? live = null, ILogger<HeroStateRepository>? logger = null)
+    TimeProvider time, ILiveAnnouncer? live = null, ILogger<HeroStateRepository>? logger = null,
+    IFightHeroMax? fights = null)
 {
     private readonly CampaignWriter _write = new(dbf, live);
+    private readonly IFightHeroMax? _fights = fights;
 
     /// <summary>Null when the hero is hidden or gone.</summary>
     public async Task<HeroNowRead?> ReadAsync(long heroId, CancellationToken ct)
@@ -66,11 +69,13 @@ public sealed class HeroStateRepository(
         }
 
         var result = new HeroStepResult(null, StepRefusal.NotAllowed);
+        (long CampaignId, int MaxHp)? follow = null; // the running fight's part of the step
         var written = await _write.RunInTransactionAsync(
             async db =>
             {
                 // Set on every way through, so nothing is left of a try that lost its connection.
                 result = new HeroStepResult(null, StepRefusal.NotAllowed);
+                follow = null;
 
                 var row = await HeroStateAccess.LockAsync(db, heroId, ct);
                 var hero = row is null ? null : await HeroStateAccess.HeroAsync(db, heroId, ct);
@@ -89,16 +94,27 @@ public sealed class HeroStateRepository(
                 result = new HeroStepResult(HeroStateRules.Read(hero.Sheet, next, books), refusal);
                 if (refusal != StepRefusal.None) return Change.Nothing<long?>();
 
-                return await HeroStateAccess.SaveAsync(db, row, next, time, ct)
-                    ? Change.Done(hero.CampaignId)
-                    : Change.Nothing<long?>();
+                // Read before the save, which changes the row.
+                var oldMax = HeroStateRules.Read(hero.Sheet, row, books).MaxHp;
+                if (!await HeroStateAccess.SaveAsync(db, row, next, time, ct)) return Change.Nothing<long?>();
+
+                var newMax = result.Now!.MaxHp;
+                if (newMax != oldMax && hero.CampaignId is { } campaign
+                    && await HeroStateAccess.InFightAsync(db, heroId, ct))
+                {
+                    follow = (campaign, newMax);
+                }
+
+                return Change.Done(hero.CampaignId);
             },
             campaignId => campaignId is { } c
                 ? [LiveSignal.Campaign(c, CampaignPart.Party, heroId)]
                 : LiveSignal.None("a practice hero has no campaign to tell"),
             ct);
 
-        return written is Refused or Conflict ? new HeroStepResult(null, StepRefusal.NotAllowed) : result;
+        if (written is Refused or Conflict) return new HeroStepResult(null, StepRefusal.NotAllowed);
+        if (follow is { } f && _fights is not null) await _fights.FollowAsync(f.CampaignId, heroId, f.MaxHp);
+        return result;
     }
 
     /// <summary>The long rests a wait lasts, rolled here; 0 for a wait without dice.</summary>
