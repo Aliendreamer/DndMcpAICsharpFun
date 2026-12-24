@@ -74,6 +74,10 @@ public sealed class McpBearerAuthTests(PostgresFixture pg, KeycloakFixture kc) :
                 .ConfigureServices(s =>
                 {
                     s.AddDndAuthentication(config);
+                    // The address nobody answers on: give up soon. On WSL a closed port does not refuse, it stays silent,
+                    // so the default would wait its whole minute.
+                    if (authority is not null && backchannelUrl is null)
+                        s.Configure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, o => o.BackchannelTimeout = TimeSpan.FromSeconds(2));
                     // Zero skew so a 1-2 second token is rejected as soon as it expires (production keeps the default).
                     s.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme,
                         o => o.TokenValidationParameters.ClockSkew = TimeSpan.Zero);

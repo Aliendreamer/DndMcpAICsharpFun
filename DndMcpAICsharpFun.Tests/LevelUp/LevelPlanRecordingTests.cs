@@ -10,6 +10,7 @@ using DndMcpAICsharpFun.Domain.Entities.Fields;
 using DndMcpAICsharpFun.Features.CharacterAdvice;
 using DndMcpAICsharpFun.Features.Equipment;
 using DndMcpAICsharpFun.Features.LevelUp;
+using DndMcpAICsharpFun.Tests.PopularBuilds;
 using DndMcpAICsharpFun.Tests.Resolution;
 
 namespace DndMcpAICsharpFun.Tests.LevelUp;
@@ -290,14 +291,11 @@ public sealed partial class LevelPlanRecordingTests
 
     private static void Load(Dictionary<(string, DndVersion), ClassData> classes, string book, DndVersion edition)
     {
-        using var doc = JsonDocument.Parse(File.ReadAllText(TestPaths.RepoFile($"books/canonical/{book}.json")));
-        foreach (var e in doc.RootElement.GetProperty("entities").EnumerateArray())
+        foreach (var (name, onFile) in CanonicalBooks.ClassesOf(book))
         {
-            if (e.GetProperty("type").GetString() != "Class") continue;
-            var name = e.GetProperty("name").GetString()!;
             if (!Classes.Contains(name)) continue;
             var rules = MulticlassFixtures.Fields(name, edition);
-            var fields = e.GetProperty("fields").Deserialize<ClassFields>()! with
+            var fields = onFile with
             {
                 Multiclassing = rules?.Multiclassing, PrimaryAbility = rules?.PrimaryAbility,
             };

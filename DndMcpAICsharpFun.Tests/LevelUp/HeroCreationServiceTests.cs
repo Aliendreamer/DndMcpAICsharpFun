@@ -10,6 +10,7 @@ using DndMcpAICsharpFun.Features.CharacterAdvice;
 using DndMcpAICsharpFun.Features.LevelUp;
 using DndMcpAICsharpFun.Features.PopularBuilds;
 using DndMcpAICsharpFun.Tests.Persistence;
+using DndMcpAICsharpFun.Tests.PopularBuilds;
 
 using Xunit;
 
@@ -30,19 +31,9 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
     {
         private readonly Dictionary<DndVersion, ClassData> _fighters = new()
         {
-            [DndVersion.Edition2014] = Load("phb14", DndVersion.Edition2014),
-            [DndVersion.Edition2024] = Load("phb24", DndVersion.Edition2024),
+            [DndVersion.Edition2014] = CanonicalBooks.LoadFighter("phb14", DndVersion.Edition2014),
+            [DndVersion.Edition2024] = CanonicalBooks.LoadFighter("phb24", DndVersion.Edition2024),
         };
-
-        private static ClassData Load(string book, DndVersion edition)
-        {
-            var dir = new DirectoryInfo(AppContext.BaseDirectory);
-            while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "books", "canonical"))) dir = dir.Parent;
-            using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(dir!.FullName, "books", "canonical", $"{book}.json")));
-            var e = doc.RootElement.GetProperty("entities").EnumerateArray()
-                .First(x => x.GetProperty("type").GetString() == "Class" && x.GetProperty("name").GetString() == "Fighter");
-            return new ClassData("Fighter", edition, e.GetProperty("fields").Deserialize<ClassFields>()!, []);
-        }
 
         private readonly ClassData _warlock = new("Warlock", DndVersion.Edition2014,
             JsonSerializer.Deserialize<ClassFields>("""{"multiclassing":{"requirements":{"cha":13}}}""")!, []);

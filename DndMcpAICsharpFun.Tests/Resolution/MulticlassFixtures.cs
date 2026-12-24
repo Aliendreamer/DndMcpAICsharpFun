@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 
 using DndMcpAICsharpFun.Domain;
@@ -18,7 +19,13 @@ internal static class MulticlassFixtures
     }
 
     /// <summary>The class's 5etools fields for the edition (PHB 2014, XPHB 2024; Artificer is TCE), or null when 5etools has none.</summary>
-    public static ClassFields? Fields(string className, DndVersion edition)
+    public static ClassFields? Fields(string className, DndVersion edition) =>
+        Read.GetOrAdd((className, edition), static k => new(() => ReadFields(k.Class, k.Edition))).Value;
+
+    // Read once per test run: many tests build their class data anew.
+    private static readonly ConcurrentDictionary<(string Class, DndVersion Edition), Lazy<ClassFields?>> Read = new();
+
+    private static ClassFields? ReadFields(string className, DndVersion edition)
     {
         var source = edition == DndVersion.Edition2024 ? "XPHB" : className == "Artificer" ? "TCE" : "PHB";
         var path = Path.Combine(Root(), "5etools", "class", $"class-{className.ToLowerInvariant()}.json");

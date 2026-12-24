@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 
 using DndMcpAICsharpFun.Domain;
@@ -19,14 +20,22 @@ internal static class CanonicalBooks
         return Path.Combine(dir!.FullName, "books", "canonical");
     }
 
-    /// <summary>The Fighter class entity of one book, e.g. "phb14".</summary>
-    public static ClassData LoadFighter(string book, DndVersion edition)
+    private static readonly ConcurrentDictionary<string, Lazy<IReadOnlyDictionary<string, ClassFields>>> Classes = new();
+
+    /// <summary>The class entities of one book by name, e.g. "phb14". A book is several MB: it is read once per test run.</summary>
+    public static IReadOnlyDictionary<string, ClassFields> ClassesOf(string book) =>
+        Classes.GetOrAdd(book, static b => new(() => ReadClasses(b))).Value;
+
+    private static Dictionary<string, ClassFields> ReadClasses(string book)
     {
-        using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(Dir(), $"{book}.json")));
-        var e = doc.RootElement.GetProperty("entities").EnumerateArray()
-            .First(x => x.GetProperty("type").GetString() == "Class" && x.GetProperty("name").GetString() == "Fighter");
-        return new ClassData("Fighter", edition, e.GetProperty("fields").Deserialize<ClassFields>()!, []);
+        using var doc = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(Dir(), $"{book}.json")));
+        return doc.RootElement.GetProperty("entities").EnumerateArray()
+            .Where(e => e.GetProperty("type").GetString() == "Class")
+            .ToDictionary(e => e.GetProperty("name").GetString()!, e => e.GetProperty("fields").Deserialize<ClassFields>()!);
     }
+
+    /// <summary>The Fighter class entity of one book, e.g. "phb14".</summary>
+    public static ClassData LoadFighter(string book, DndVersion edition) => new("Fighter", edition, ClassesOf(book)["Fighter"], []);
 
     /// <summary>One subclass entity of one book, e.g. "xge" and "Cavalier".</summary>
     public static SubclassFields LoadSubclass(string book, string name)

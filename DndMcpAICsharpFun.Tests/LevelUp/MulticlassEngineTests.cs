@@ -6,6 +6,7 @@ using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities.Fields;
 using DndMcpAICsharpFun.Features.CharacterAdvice;
 using DndMcpAICsharpFun.Features.LevelUp;
+using DndMcpAICsharpFun.Tests.PopularBuilds;
 using DndMcpAICsharpFun.Tests.Resolution;
 
 namespace DndMcpAICsharpFun.Tests.LevelUp;
@@ -21,20 +22,14 @@ public sealed class MulticlassEngineTests
         /// <param name="withoutRules">A class whose multiclass fields are left out, like a class the books don't carry them for.</param>
         public FakeClassData(string? withoutRules = null)
         {
-            var dir = new DirectoryInfo(AppContext.BaseDirectory);
-            while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "books", "canonical"))) dir = dir.Parent;
             foreach (var (book, edition) in new[] { ("phb14", DndVersion.Edition2014), ("phb24", DndVersion.Edition2024) })
             {
-                using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(dir!.FullName, "books", "canonical", $"{book}.json")));
-                foreach (var e in doc.RootElement.GetProperty("entities").EnumerateArray())
+                foreach (var (name, onFile) in CanonicalBooks.ClassesOf(book))
                 {
-                    if (e.GetProperty("type").GetString() != "Class") continue;
-                    var name = e.GetProperty("name").GetString()!;
                     if (!Names.Contains(name)) continue;
-                    var fields = e.GetProperty("fields").Deserialize<ClassFields>()!;
                     // The multiclass rules exactly as 5etools has them (what the field-fill puts on the canonical class).
                     var rules = name == withoutRules ? null : MulticlassFixtures.Fields(name, edition);
-                    fields = fields with { Multiclassing = rules?.Multiclassing, PrimaryAbility = rules?.PrimaryAbility };
+                    var fields = onFile with { Multiclassing = rules?.Multiclassing, PrimaryAbility = rules?.PrimaryAbility };
                     _classes[(name, edition)] = new ClassData(name, edition, fields, Table(name));
                 }
             }

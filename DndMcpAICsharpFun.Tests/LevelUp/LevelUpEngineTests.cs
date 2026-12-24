@@ -6,6 +6,7 @@ using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities.Fields;
 using DndMcpAICsharpFun.Features.CharacterAdvice;
 using DndMcpAICsharpFun.Features.LevelUp;
+using DndMcpAICsharpFun.Tests.PopularBuilds;
 
 namespace DndMcpAICsharpFun.Tests.LevelUp;
 
@@ -31,13 +32,9 @@ public sealed class LevelUpEngineTests
 
         private void Load(string book, DndVersion edition)
         {
-            using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root(), "books", "canonical", $"{book}.json")));
-            foreach (var e in doc.RootElement.GetProperty("entities").EnumerateArray())
+            foreach (var (name, fields) in CanonicalBooks.ClassesOf(book))
             {
-                if (e.GetProperty("type").GetString() != "Class") continue;
-                var name = e.GetProperty("name").GetString()!;
                 if (name is not ("Fighter" or "Wizard" or "Sorcerer" or "Rogue" or "Cleric" or "Warlock")) continue;
-                var fields = e.GetProperty("fields").Deserialize<ClassFields>()!;
                 _classes[(name, edition)] = new ClassData(name, edition, fields, Table(name, edition));
             }
         }
