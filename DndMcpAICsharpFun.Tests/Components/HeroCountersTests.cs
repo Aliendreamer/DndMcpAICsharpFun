@@ -91,11 +91,11 @@ public sealed class HeroCountersTests : IAsyncDisposable
 
         Lines(cut).Should().Equal(new[]
         {
-            "Rage Barbarian 2 of 3 − + long rest: all",
-            "Second Wind Fighter 0 of 2 − + short rest: 1, long rest: all",
-            "Lucky 3 of 3 − + long rest: all",
-            "Wild Shape Druid unlimited short rest: all, long rest: all",
-            "Moon Blessing own 1 of 2 − + no rest gives it back Edit Remove",
+            "Rage Barbarian long rest: all 2 of 3 − +",
+            "Second Wind Fighter short rest: 1, long rest: all 0 of 2 − +",
+            "Lucky long rest: all 3 of 3 − +",
+            "Wild Shape Druid short rest: all, long rest: all unlimited",
+            "Moon Blessing own no rest gives it back 1 of 2 − + Edit Remove",
         }.Select(Squash));
         Disabled(cut, "Use one Second Wind").Should().BeTrue();
         Disabled(cut, "Give back one Lucky").Should().BeTrue();

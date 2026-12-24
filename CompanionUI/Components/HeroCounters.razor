@@ -11,15 +11,15 @@
 
     @if (can || features.Counters.Count > 0 || features.WithoutCount.Count > 0)
     {
-        <div class="now-row now-counters-row">
+        <div class="now-counters">
             <b class="now-label">@HeroCounterTexts.Title</b>
-            <div class="counter-box">
-                @if (features.Counters.Count > 0 || features.WithoutCount.Count > 0)
-                {
-                    <ul class="counter-list">
-                        @foreach (var counter in features.Counters)
-                        {
-                            <li class="counter-line" @key="counter.Key">
+            @if (features.Counters.Count > 0 || features.WithoutCount.Count > 0)
+            {
+                <ul class="counter-list">
+                    @foreach (var counter in features.Counters)
+                    {
+                        <li class="counter-line" @key="counter.Key">
+                            <span class="counter-text">
                                 <span class="counter-name">
                                     @counter.Name
                                     @if (counter.Own)
@@ -31,49 +31,54 @@
                                         <span class="muted">@($" {counter.Source}")</span>
                                     }
                                 </span>
-                                @Uses(counter, can, busy)
                                 @if (HeroCounterTexts.Wait(counter) is { } wait)
                                 {
                                     <span class="counter-rule">@wait</span>
                                 }
                                 <span class="muted counter-rule">@HeroCounterTexts.Rules(counter)</span>
-                                @if (can && counter.CanWait)
-                                {
-                                    <button type="button" class="btn" disabled="@busy"
-                                            aria-label="@($"{counter.Name}: used its strongest form")"
-                                            @onclick="() => RunAsync(() => Model.StepAsync(new HeroStep.StartWait(counter.Key)))">@HeroCounterTexts.StrongestText</button>
-                                }
-                                @if (can && counter.Own)
-                                {
-                                    @Own(counter, busy)
-                                }
-                            </li>
-                        }
-                        @foreach (var name in features.WithoutCount)
-                        {
-                            <li class="counter-line" @key="@($"without:{name}")">
-                                <span class="muted counter-name">@HeroCounterTexts.WithoutCount(name)</span>
-                                @if (can)
-                                {
-                                    <button type="button" class="btn" aria-label="@($"{HeroCounterTexts.AddForText} for {name}")"
-                                            @onclick="() => Model.OpenCounterForm(name)">@HeroCounterTexts.AddForText</button>
-                                }
-                            </li>
-                        }
-                    </ul>
-                }
-                @if (can)
+                            </span>
+                            @Uses(counter, can, busy)
+                            @if (can && (counter.CanWait || counter.Own))
+                            {
+                                <span class="counter-more">
+                                    @if (counter.CanWait)
+                                    {
+                                        <button type="button" class="btn" disabled="@busy"
+                                                aria-label="@($"{counter.Name}: used its strongest form")"
+                                                @onclick="() => RunAsync(() => Model.StepAsync(new HeroStep.StartWait(counter.Key)))">@HeroCounterTexts.StrongestText</button>
+                                    }
+                                    @if (counter.Own)
+                                    {
+                                        @Own(counter, busy)
+                                    }
+                                </span>
+                            }
+                        </li>
+                    }
+                    @foreach (var name in features.WithoutCount)
+                    {
+                        <li class="counter-line" @key="@($"without:{name}")">
+                            <span class="muted counter-text">@HeroCounterTexts.WithoutCount(name)</span>
+                            @if (can)
+                            {
+                                <button type="button" class="btn" aria-label="@($"{HeroCounterTexts.AddForText} for {name}")"
+                                        @onclick="() => Model.OpenCounterForm(name)">@HeroCounterTexts.AddForText</button>
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+            @if (can)
+            {
+                @if (Model.CounterForm is { } form)
                 {
-                    @if (Model.CounterForm is { } form)
-                    {
-                        @Form(form)
-                    }
-                    else
-                    {
-                        <button type="button" class="btn" @onclick="() => Model.OpenCounterForm()">@HeroCounterTexts.AddText</button>
-                    }
+                    @Form(form)
                 }
-            </div>
+                else
+                {
+                    <button type="button" class="btn" @onclick="() => Model.OpenCounterForm()">@HeroCounterTexts.AddText</button>
+                }
+            }
         </div>
     }
 }
