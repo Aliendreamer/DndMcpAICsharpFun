@@ -736,6 +736,29 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_save_dc_counts_the_damage_that_temporary_hit_points_took()
+    {
+        var (fight, campaign) = await FightAsync();
+        await AddPartyAsync(fight, campaign);
+        using var user = fight.AsUser(OwnerId);
+        var mira = await FighterIdAsync(fight, "Mira");
+        (await fight.Service.SetConcentrationAsync(campaign, OwnerId, mira, "Bless")).Should().Be(FightRefusal.None);
+        (await fight.DoAsync(FightHarness.Dm, new GainTempHp(mira, 5))).Refusal.Should().Be(FightRefusal.None);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        WaitForRows(cut, 4);
+        Open(cut, "Mira");
+
+        Hit(cut, "Mira", 24);
+
+        // From the 19 hit points lost it would be 10.
+        cut.WaitForAssertion(
+            () => TrackerRow(cut, "Mira").QuerySelector(".c-conc-dc")!.TextContent.Should().Contain("Concentration save DC 12"),
+            TimeSpan.FromSeconds(10));
+        var fighter = (await fight.FightAsync()).Fighters.Single(f => f.Id == mira);
+        (fighter.CurrentHp, fighter.TempHp).Should().Be((1, 0));
+    }
+
+    [Fact]
     public async Task Damage_that_ends_concentration_at_zero_hp_shows_no_dc()
     {
         var (fight, campaign) = await FightAsync();

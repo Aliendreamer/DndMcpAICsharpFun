@@ -195,6 +195,33 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_2024_hero_with_exhaustion_2_shows_a_lower_speed_and_the_same_maximum()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        var sheet = Sheet();
+        (sheet.MaxHitPoints, sheet.CurrentHitPoints, sheet.Speed) = (30, 30, 30);
+        var hero = await ComponentWorld.HeroAsync(pg, c, OwnerId, "Mira", sheet);
+        await using (var db = pg.NewContext())
+        {
+            var ct = Xunit.TestContext.Current.CancellationToken;
+            await db.Campaigns.Where(x => x.Id == c)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.Edition, DndVersion.Edition2024), ct);
+            await db.HeroStates.Where(s => s.HeroId == hero)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.Exhaustion, 2), ct);
+        }
+
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render(c, hero, OwnerId);
+
+        cut.WaitForAssertion(() =>
+        {
+            cut.Find(".combat-stats").TextContent.Should()
+                .Contain("Speed 20 ft Exhaustion 2").And.Contain("Max HP 30").And.NotContain("Max HP 30 Exhaustion");
+            cut.Find(".now-hp").TextContent.Should().Contain("30 / 30").And.NotContain("Exhaustion");
+        }, Wait);
+    }
+
+    [Fact]
     public async Task The_current_sheet_starts_with_the_Now_panel_and_says_the_values_there_only()
     {
         var (c, hero) = await SeedCasterAsync();
