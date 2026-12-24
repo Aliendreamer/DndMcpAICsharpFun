@@ -142,4 +142,13 @@ public sealed class LiveReloadPlanTests
         BastionPagePlan.For(Of(null), 7).Should().Be(new BastionPagePlan(true, true));
         BastionPagePlan.For(Of(CampaignPart.Settings), 7).Should().Be(new BastionPagePlan(true, true));
     }
+
+    [Theory]
+    [InlineData(null, true, true)]
+    [InlineData(CampaignPart.Members, true, true)]
+    [InlineData(CampaignPart.Deleted, true, false)]
+    [InlineData(CampaignPart.Encounters, false, true)]
+    [InlineData(CampaignPart.Combat, false, false)]
+    public void The_encounters_tab_reads_the_role_and_its_list(CampaignPart? part, bool access, bool encounters) =>
+        EncountersTabPlan.For(Of(part)).Should().Be(new EncountersTabPlan(access, encounters));
 }

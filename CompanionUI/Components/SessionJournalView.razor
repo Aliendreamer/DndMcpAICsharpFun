@@ -118,7 +118,8 @@
     {
         JournalKind.History => CampaignDetailModel.HistoryTab,
         JournalKind.Note => CampaignDetailModel.NotesTab,
-        _ => null, // fights, rolls, ratings and encounters are on the Game table
+        JournalKind.Encounter => CampaignDetailModel.EncountersTab,
+        _ => null, // fights, rolls and ratings are on the Game table
     };
 
     // The day is said only when it is not the session's own.

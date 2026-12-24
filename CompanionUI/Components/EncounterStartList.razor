@@ -1,0 +1,112 @@
+@* The Game table's Fight area while no fight runs (Owner and Co-DM only): the campaign's encounters that are not
+   defeated, each with "Start fight". The list is read again from the page's live callback (ReloadFromLiveAsync) and
+   never touches the tick boxes. *@
+@implements IDisposable
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns
+@using DndMcpAICsharpFun.Features.Encounters
+@inject EncounterLibraryRepository Repo
+@inject ILogger<EncounterStartList> Log
+
+<section class="start-enc" aria-label="@CampaignDetailModel.EncountersTab">
+    <ActionMessage Of="_start" />
+    @if (!_loaded)
+    {
+        <p class="muted">@PanelText.Loading</p>
+    }
+    else if (_readFailed)
+    {
+        <p class="error" role="alert">@EncounterLibraryRules.ReadFailedText</p>
+    }
+    else if (_items.Count == 0)
+    {
+        <p class="muted start-enc-empty">
+            @EncounterLibraryRules.NoneToStart
+            <a href="@CampaignDetailModel.TabHref(CampaignId, CampaignDetailModel.EncountersTab)">@EncounterLibraryRules.OpenEncountersText</a>
+        </p>
+    }
+    else
+    {
+        <div class="start-enc-opts">
+            <label class="start-enc-opt"><input type="checkbox" @bind="_rollHp" /> @EncounterLibraryRules.RollHpText</label>
+            <label class="start-enc-opt"><input type="checkbox" @bind="_hidden" /> @EncounterLibraryRules.HiddenText</label>
+        </div>
+        <ul class="start-enc-list">
+            @foreach (var item in _items)
+            {
+                var e = item;
+                <li @key="e.Id" class="start-enc-row">
+                    <span class="start-enc-text">
+                        <b class="start-enc-name">@e.Name</b>
+                        <span class="muted start-enc-summary">@EncounterLibraryRules.Summary(e.Rated, e.Monsters)</span>
+                    </span>
+                    <button type="button" class="btn btn--primary" disabled="@_start.Busy" aria-label="@EncounterLibraryRules.StartText @e.Name" @onclick="() => StartAsync(e)">@EncounterLibraryRules.StartText</button>
+                </li>
+            }
+        </ul>
+    }
+</section>
+
+@code {
+    private IReadOnlyList<CampaignEncounterView> _items = [];
+    private bool _rollHp;
+    private bool _hidden;
+    private bool _loaded;
+    private bool _readFailed;
+    private bool _disposed;
+    private readonly LatestRead _reads = new();
+    private readonly UiAction _start = new();
+    private UiActionOptions _startOptions = default!;
+
+    [Parameter, EditorRequired] public long CampaignId { get; set; }
+
+    /// <summary>Starts a fight from the encounter (second: roll HP; third: hidden from players); the tracker shows a refusal.</summary>
+    [Parameter, EditorRequired] public Func<CampaignEncounterView, bool, bool, Task<bool>> Start { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _startOptions = new(EncounterLibraryRules.FailedText,
+            ex => Log.LogWarning(ex, "Starting an encounter of campaign {CampaignId} failed", CampaignId))
+        {
+            After = LoadAsync, // a refusal can mean the list is old
+        };
+        await LoadAsync();
+    }
+
+    /// <summary>A live change: read the list again as this page's user. Called only from the page's callback.</summary>
+    public async Task ReloadFromLiveAsync()
+    {
+        if (_disposed) return;
+        await LoadAsync();
+        StateHasChanged();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (_disposed) return; // the fight started: this list is gone from the page
+        var ticket = _reads.Begin();
+        try
+        {
+            var all = await Repo.ListForCampaignAsync(CampaignId, CancellationToken.None);
+            if (!_reads.Accept(ticket)) return;
+            _items = [.. all.Where(e => !e.Defeated)];
+            _readFailed = false;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Reading the encounters of campaign {CampaignId} failed", CampaignId);
+            if (!_reads.Accept(ticket)) return;
+            _items = [];
+            _readFailed = true;
+        }
+        _loaded = true;
+    }
+
+    private Task StartAsync(CampaignEncounterView e) => _start.RunAsync(async () =>
+    {
+        await Start(e, _rollHp, _hidden);
+        return null;
+    }, _startOptions);
+
+    public void Dispose() => _disposed = true;
+}

@@ -165,7 +165,7 @@ public sealed class SessionsTabTests(PostgresFixture pg) : IAsyncLifetime
         cut.FindAll(".journal-link").Select(a => a.GetAttribute("href")).Should().Equal(
             CampaignDetailModel.TabHref(c, CampaignDetailModel.HistoryTab),
             CampaignDetailModel.TabHref(c, CampaignDetailModel.NotesTab),
-            $"/campaigns/{c}/table", $"/campaigns/{c}/table");
+            CampaignDetailModel.TabHref(c, CampaignDetailModel.EncountersTab), $"/campaigns/{c}/table");
 
         await cut.InvokeAsync(() => cut.FindAll(".journal-link")[1].Click());
         _opened.Should().Equal(CampaignDetailModel.NotesTab);

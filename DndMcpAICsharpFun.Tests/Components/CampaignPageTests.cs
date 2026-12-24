@@ -18,6 +18,7 @@ using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Combat.Live;
 using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.Encounters;
+using DndMcpAICsharpFun.Tests.Encounters;
 using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Features.Maps;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
@@ -91,6 +92,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton<IFightHeroHp>(_fightHp);
         _ctx.Services.AddSingleton(new NoteRepository(db, TimeProvider.System));
         _ctx.Services.AddSingleton(new HistoryRepository(db, TimeProvider.System, _live));
+        _ctx.Services.AddSingleton(new DndMcpAICsharpFun.Features.Encounters.EncounterLibraryRepository(db, TimeProvider.System, _live));
         _ctx.Services.AddSingleton(new SessionRepository(_sessionDb, TimeProvider.System, pg.Gate, _live));
         _ctx.Services.AddSingleton(new SessionJournal(db, pg.Gate));
         _ctx.Services.AddSingleton(pg.Gate);
@@ -142,6 +144,49 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
             new DndMcpAICsharpFun.CompanionUI.Live.LiveChange(DndMcpAICsharpFun.Features.Live.CampaignPart.Combat, null)));
 
         cut.WaitForAssertion(() => cut.Find(".entity-card-stats").TextContent.Should().Contain("HP 18 / 30"), TimeSpan.FromSeconds(10));
+    }
+
+    // ---- the Encounters tab ----
+
+    [Theory]
+    [InlineData(OwnerId, false, false, true)]
+    [InlineData(CoDmId, false, false, true)]
+    [InlineData(CoDmId, false, true, true)]
+    [InlineData(PlayerId, false, false, false)]
+    [InlineData(ViewerId, false, false, false)]
+    [InlineData(StrangerId, true, false, false)]
+    public async Task The_encounters_tab_and_its_link_are_for_the_owner_and_co_dms(long who, bool isPublic, bool archived, bool shown)
+    {
+        var c = await SeedCampaignAsync(pg, isPublic, archived);
+        await CampaignEncounterAsync(c);
+        using var user = pg.Session.RunAsUser(who);
+
+        var cut = RenderDetail(c, who, CampaignDetailModel.TabHref(c, CampaignDetailModel.EncountersTab));
+
+        Tabs(cut).Contains(CampaignDetailModel.EncountersTab).Should().Be(shown);
+        if (shown)
+            cut.WaitForAssertion(() => cut.Find(".camp-enc-name").TextContent.Should().Be("Ambush"), Wait);
+        else
+            cut.FindAll(".encounters-tab, .camp-enc-row").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_co_dm_who_becomes_a_player_loses_the_encounters_tab_and_its_content()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await CampaignEncounterAsync(c);
+        using var user = pg.Session.RunAsUser(CoDmId);
+        var cut = RenderDetail(c, CoDmId, CampaignDetailModel.TabHref(c, CampaignDetailModel.EncountersTab));
+        cut.WaitForAssertion(() => cut.Find(".camp-enc-row"), Wait);
+
+        await using (var db = pg.NewContext())
+            await db.CampaignMembers.Where(m => m.CampaignId == c && m.UserId == CoDmId)
+                .ExecuteUpdateAsync(s => s.SetProperty(m => m.Role, CampaignRole.Player), Ct);
+        foreach (var live in cut.FindComponents<DndMcpAICsharpFun.CompanionUI.Components.LiveUpdates>().Select(l => l.Instance).ToList())
+            await cut.InvokeAsync(() => live.OnChanged.InvokeAsync(new LiveChange(CampaignPart.Members, null)));
+
+        cut.WaitForAssertion(() => cut.FindAll(".camp-enc-row, .encounters-tab").Should().BeEmpty(), Wait);
+        Tabs(cut).Should().NotContain(CampaignDetailModel.EncountersTab);
     }
 
     // ---- party rest ----
@@ -787,19 +832,19 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         return await db.Combatants.CountAsync(Ct);
     }
 
-    /// <summary>Presses "Add to fight" and waits until it is done: the monsters are in and the button is free again.</summary>
-    private static async Task AddToFightAsync(IRenderedComponent<CampaignTable> cut)
+    private static string[] StartNames(IRenderedComponent<CampaignTable> cut) =>
+        [.. cut.FindAll(".table-fight .start-enc-name").Select(n => n.TextContent.Trim())];
+
+    /// <summary>Presses "Start fight" and waits until the fight is on the page.</summary>
+    private static void StartFight(IRenderedComponent<CampaignTable> cut)
     {
-        await cut.InvokeAsync(() => cut.Find(".camp-enc-row button.btn--primary").Click());
-        cut.WaitForAssertion(() =>
-        {
-            cut.FindAll(".combatant").Should().NotBeEmpty();
-            cut.Find(".camp-enc-row button.btn--primary").HasAttribute("disabled").Should().BeFalse();
-        }, Wait);
+        cut.WaitForAssertion(() => cut.Find(".start-enc-row button"), Wait);
+        cut.Do(() => cut.Find(".start-enc-row button").Click());
+        cut.WaitForAssertion(() => cut.FindAll(".combatant").Should().HaveCount(2), Wait);
     }
 
     [Fact]
-    public async Task An_encounter_added_to_the_fight_is_linked_to_the_open_session()
+    public async Task A_started_encounter_is_linked_to_the_open_session()
     {
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
         await SeedOwnerAccountAsync();
@@ -807,10 +852,11 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         var encounter = await CampaignEncounterAsync(c);
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = await RenderTableAsync(c, OwnerId);
-        cut.WaitForAssertion(() => cut.Find(".camp-enc-row"), Wait);
 
-        await AddToFightAsync(cut);
+        StartFight(cut);
 
+        cut.WaitForAssertion(() => cut.FindAll(".table-fight .start-enc").Should().BeEmpty(), Wait);
+        await DndMcpAICsharpFun.Tests.Combat.Live.Wait.UntilAsync(async () => await LinksAsync() == 1, "the link to the session");
         await using var db = pg.NewContext();
         var link = await db.CampaignSessionEncounters.SingleAsync(Ct);
         (link.SessionId, link.CampaignEncounterId).Should().Be((session.Id, encounter));
@@ -825,13 +871,29 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         await CampaignEncounterAsync(c);
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = await RenderTableAsync(c, OwnerId);
-        cut.WaitForAssertion(() => cut.Find(".camp-enc-row"), Wait);
+        cut.WaitForAssertion(() => cut.Find(".start-enc-row"), Wait);
 
         _sessionDb.Fail();
-        await AddToFightAsync(cut);
+        StartFight(cut);
 
-        cut.FindAll(".camp-enc .error").Should().BeEmpty();
+        cut.FindAll(".table-fight .error").Should().BeEmpty();
         (await LinksAsync()).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task The_tables_start_list_follows_added_removed_and_defeated_encounters()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        var first = await CampaignEncounterAsync(c);
+        using var user = pg.Session.RunAsUser(CoDmId);
+        var cut = await RenderTableAsync(c, CoDmId);
+        cut.WaitForAssertion(() => StartNames(cut).Should().Equal("Ambush"), Wait);
+
+        await pg.FightOfAsync(c, first, defeated: true);
+        await pg.EncounterAsync(c, "Bridge");
+        await ChangedAsync(cut, DndMcpAICsharpFun.Features.Live.CampaignPart.Encounters);
+
+        cut.WaitForAssertion(() => StartNames(cut).Should().Equal("Bridge"), Wait);
     }
 
     // ---- invites on the Campaigns page ----
@@ -906,7 +968,6 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(fight.Rolls);
         _ctx.Services.AddSingleton(new CombatRepository(db, TimeProvider.System, pg.Gate, null, pg.Session));
         _ctx.Services.AddSingleton(new WeaponLookup(search, _cache));
-        _ctx.Services.AddSingleton(new DndMcpAICsharpFun.Features.Encounters.EncounterLibraryRepository(db, TimeProvider.System, _live));
         _ctx.Services.AddSingleton(new HeroAuraRepository(db, _live));
         _ctx.Services.AddSingleton(new CampaignLogRepository(db, TimeProvider.System, pg.Gate, null, pg.Session));
         _ctx.Services.AddSingleton(new ChatCardLoader(search, Microsoft.Extensions.Logging.Abstractions.NullLogger<ChatCardLoader>.Instance));
@@ -1087,17 +1148,18 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
     [Theory]
     [InlineData(OwnerId)]
     [InlineData(CoDmId)]
-    public async Task The_game_table_gives_a_dm_the_tracker_the_encounter_builder_the_dice_and_the_log(long dm)
+    public async Task The_game_table_gives_a_dm_the_tracker_with_its_start_list_the_dice_and_the_log(long dm)
     {
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
         using var user = pg.Session.RunAsUser(dm);
 
         var cut = await RenderTableAsync(c, dm);
 
-        TableTabs(cut).Should().Equal("Fight", "Map", "Dice", "Encounter", "Log");
+        TableTabs(cut).Should().Equal("Fight", "Map", "Dice", "Log");
         cut.FindAll(".table-fight .initiative-tracker:not(.player-fight)").Should().ContainSingle();
         cut.FindAll(".table-fight .player-fight").Should().BeEmpty();
-        cut.FindAll(".pane-encounter").Should().ContainSingle();
+        cut.WaitForAssertion(() => cut.FindAll(".table-fight .start-enc").Should().ContainSingle(), Wait);
+        cut.FindAll(".encounter-panel").Should().BeEmpty();
         cut.FindAll(".pane-dice").Should().ContainSingle();
         cut.FindAll(".pane-log").Should().ContainSingle();
     }
@@ -1116,7 +1178,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         TableTabs(cut).Should().Equal("Fight", "Map", "Dice", "Log");
         cut.FindAll(".table-fight .player-fight").Should().ContainSingle();
         cut.FindAll(".table-fight .initiative-tracker:not(.player-fight)").Should().BeEmpty();
-        cut.FindAll(".pane-encounter").Should().BeEmpty();
+        cut.FindAll(".start-enc").Should().BeEmpty();
         cut.FindAll(".pane-dice").Should().ContainSingle();
         cut.FindAll(".pane-log").Should().ContainSingle();
     }
@@ -1137,7 +1199,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         cut.FindAll(".table-map input").Should().BeEmpty();
         cut.FindAll(".table-fight").Should().BeEmpty();
         cut.FindAll(".pane-dice").Should().BeEmpty();
-        cut.FindAll(".pane-encounter").Should().BeEmpty();
+        cut.FindAll(".start-enc").Should().BeEmpty();
         cut.FindAll(".pane-log").Should().ContainSingle();
     }
 

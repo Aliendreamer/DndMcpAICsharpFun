@@ -49,7 +49,11 @@ else
                 @if (_model.ShowFight)
                 {
                     <section class="table-fight">
-                        <InitiativeTracker @ref="_tracker" CampaignId="Id" UserId="_userId" Edition="_campaign.Edition" OnLogChanged="RefreshLog" />
+                        <InitiativeTracker @ref="_tracker" CampaignId="Id" UserId="_userId" Edition="_campaign.Edition" OnLogChanged="RefreshLog">
+                            <StartArea>
+                                <EncounterStartList @ref="_startList" CampaignId="Id" Start="StartEncounterAsync" />
+                            </StartArea>
+                        </InitiativeTracker>
                     </section>
                 }
                 else if (_model.ShowPlayerFight)
@@ -79,15 +83,6 @@ else
                                    OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
                     </div>
                 }
-                @if (_model.ShowEncounter)
-                {
-                    <div class="table-pane pane-encounter">
-                        <EncounterPanel @ref="_encounterPanel" CampaignId="Id" UserId="_userId" OnSaved="RefreshLog" ShowTitle="false"
-                                        Edition="_campaign.Edition" AddToFight="AddToFightAsync" @bind-Theme="_theme" />
-                        <CampaignEncountersPanel @ref="_campaignEncounters" CampaignId="Id" UserId="_userId" AddToFight="AddSavedToFightAsync"
-                                                 OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
-                    </div>
-                }
                 @if (_model.ShowLog)
                 {
                     <div class="table-pane pane-log">
@@ -112,8 +107,7 @@ else
     private PlayerFightPanel? _playerFight;
     private DiceBox? _diceBox;
     private AuraPanel? _auraPanel;
-    private CampaignEncountersPanel? _campaignEncounters;
-    private EncounterPanel? _encounterPanel;
+    private EncounterStartList? _startList;
     private CampaignLogEntry? _newestRoll;
     private long? _seenRollId;
     private TableMapPanel? _mapPanel;
@@ -123,7 +117,6 @@ else
     // Each row of tabs has its own mark: a tool opened after the map hides it on a narrow screen and leaves it open on a wide one.
     private bool _mapMarked;
     private bool _mapMarkedNarrow;
-    private string _theme = "";
 
     // The newest total on the Dice tab while another tab is open; opening the tab marks the roll as seen.
     private IReadOnlyDictionary<string, int>? DiceBadge =>
@@ -220,13 +213,12 @@ else
             if (access is not null) _model.TryUpdate(access, ticket);
         }
         // A panel the role no longer has is gone from the page: never call a reference to it (a role can swap back and forth).
-        if (!_model.ShowFight) _tracker = null;
-        if (!_model.ShowPlayerFight) _playerFight = null;
-        if (!_model.ShowEncounter)
+        if (!_model.ShowFight)
         {
-            _campaignEncounters = null;
-            _encounterPanel = null;
+            _tracker = null;
+            _startList = null;
         }
+        if (!_model.ShowPlayerFight) _playerFight = null;
         if (!_model.ShowDice)
         {
             _diceBox = null;
@@ -244,16 +236,14 @@ else
             await _tableSession.ReloadFromLiveAsync();
         }
         if (plan.Log && _model.ShowLog) await RefreshLog();
-        // The list of encounters kept here follows other DMs' saves; the panel keeps its options and picker.
-        if (plan.Encounters && _model.ShowEncounter && _campaignEncounters is not null) await _campaignEncounters.ReloadFromLiveAsync();
         // A roll reads only the rolls; a role, hero or edition change reads the picker's heroes again. The picker itself stays.
         if (plan.Rolls && _model.ShowDice && _diceBox is not null) await _diceBox.ReloadFromLiveAsync(heroes: change.Part is null or CampaignPart.Party);
         // The aura switches follow a party change (and a catch-up); other parts do not touch them.
         if (plan.Rolls && _model.ShowDice && _auraPanel is not null && (change.Part is null or CampaignPart.Party)) await _auraPanel.ReloadFromLiveAsync();
-        // The encounter panel rates against the party, so it follows a party change too.
-        if (plan.Rolls && _model.ShowEncounter && _encounterPanel is not null && (change.Part is null or CampaignPart.Party)) await _encounterPanel.ReloadPartyAsync();
         if (plan.Tracker && _model.ShowFight && _tracker is not null) await _tracker.ReloadFromLiveAsync();
         else if (plan.Tracker && _model.ShowPlayerFight && _playerFight is not null) await _playerFight.ReloadFromLiveAsync();
+        // The start list follows other DMs' saves; its tick boxes stay.
+        if (plan.Encounters && _model.ShowFight && _startList is not null) await _startList.ReloadFromLiveAsync();
         if (plan.Map && _model.ShowMap && _mapPanel is not null)
         {
             StateHasChanged(); // the panel reads with the role the page has just read
@@ -267,15 +257,15 @@ else
             await _log.RefreshAsync();
     }
 
-    private async Task<bool> AddSavedToFightAsync(CampaignEncounterView saved, bool rollHp, bool hidden)
+    private async Task<bool> StartEncounterAsync(CampaignEncounterView encounter, bool rollHp, bool hidden)
     {
         if (_tracker is null) return false;
-        var added = await _tracker.AddMonstersAsync(EncounterMonster.Flatten(saved.Monsters), rollHp, saved.Name, hidden);
-        if (added) await LinkToSessionAsync(saved.Id);
-        return added;
+        var started = await _tracker.StartEncounterAsync(encounter, rollHp, hidden);
+        if (started) await LinkToSessionAsync(encounter.Id);
+        return started;
     }
 
-    // The session's journal lists what was fought. The fight has the monsters already: a failed link changes nothing here.
+    // The session's journal lists what was fought. The fight runs already: a failed link changes nothing here.
     private async Task LinkToSessionAsync(long campaignEncounterId)
     {
         try
@@ -288,11 +278,5 @@ else
         {
             Log.LogWarning(ex, "Linking an encounter of campaign {CampaignId} to the open session failed", Id);
         }
-    }
-
-    private async Task<bool> AddToFightAsync(BuiltEncounter built, bool rollHp, bool hidden)
-    {
-        if (_tracker is null) return false;
-        return await _tracker.AddMonstersAsync(built.Assessment.Monsters, rollHp, _theme, hidden);
     }
 }

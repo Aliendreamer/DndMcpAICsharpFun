@@ -1,105 +1,122 @@
-@* The Game table's list of encounters kept in this campaign (Owner and Co-DM only: the page shows it with the encounter
-   tools). "Add to fight" hands the copy's monsters to the page's fight path; "Add from my encounters" copies one of the
-   DM's own saved encounters here. The list is read again from the page's live callback (ReloadFromLiveAsync) and never
-   resets the picker, the options or a choice being made. *@
+@* The campaign's Encounters tab (Owner and Co-DMs): the encounters kept in this campaign, each "Not used" or
+   "Defeated". It listens for live changes itself and empties itself when the role goes. An archived campaign is read
+   only. A live read never resets the picker or a choice being made. *@
 @implements IDisposable
 @using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns
+@using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Features.Campaigns.Access
 @using DndMcpAICsharpFun.Features.Encounters
 @using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession
+@inject CampaignAccess Access
 @inject EncounterLibraryRepository Repo
 @inject DbSessionContext Session
 @inject ILogger<CampaignEncountersPanel> Log
 
-<section class="camp-enc" aria-label="@EncounterLibraryRules.CampaignTitle">
-    <div class="camp-enc-head">
-        <h2 class="panel-title">@EncounterLibraryRules.CampaignTitle</h2>
-        <label class="camp-enc-opt"><input type="checkbox" @bind="_rollHp" /> @EncounterLibraryRules.RollHpText</label>
-        <label class="camp-enc-opt"><input type="checkbox" @bind="_hidden" /> @EncounterLibraryRules.HiddenText</label>
-    </div>
-    <ActionMessage Of="_save" />
-    @if (!_loaded)
-    {
-        <p class="muted camp-enc-empty">@PanelText.Loading</p>
-    }
-    else if (_readFailed)
-    {
-        <p class="error" role="alert">@EncounterLibraryRules.ReadFailedText</p>
-    }
-    else if (_items.Count == 0)
-    {
-        <p class="muted camp-enc-empty">@EncounterLibraryRules.CampaignEmpty</p>
-    }
-    <ul class="camp-enc-list">
-        @foreach (var item in _items)
+<LiveUpdates CampaignId="CampaignId" OnChanged="OnLiveAsync" />
+
+@if (!_accessRead)
+{
+    <p class="muted">@PanelText.Loading</p>
+}
+else if (CanSee)
+{
+    <div class="campaign-tab encounters-tab" aria-label="@CampaignDetailModel.EncountersTab">
+        <ActionMessage Of="_save" />
+        @if (CanWrite)
         {
-            var e = item;
-            <li @key="e.Id" class="camp-enc-row">
-                <b class="camp-enc-name">@e.Name</b>
-                <span class="muted camp-enc-summary">@EncounterLibraryRules.Summary(e.Rated, e.Monsters)</span>
-                <span class="muted camp-enc-source">@EncounterLibraryRules.FromSource(e.SourceEncounterId is null ? null : e.SourceName)@(e.AddedBy is null ? "" : $" · added by {e.AddedBy}")</span>
-                <span class="camp-enc-actions">
-                    @if (AddToFight is not null)
+            <div class="camp-enc-mine">
+                @if (!_picking)
+                {
+                    <button type="button" class="btn btn--primary" disabled="@_save.Busy" @onclick="OpenPicker">@EncounterLibraryRules.FromMineText</button>
+                }
+                else
+                {
+                    <input type="search" class="camp-enc-filter" aria-label="@EncounterLibraryRules.FilterLabel" placeholder="@EncounterLibraryRules.FilterLabel"
+                           maxlength="@EncounterLibraryRepository.MaxNameLength" @bind="_pickFilter" @bind:event="oninput" @bind:after="RefreshPickerAsync" />
+                    @if (_mine.Count == 0)
                     {
-                        <button type="button" class="btn btn--primary" disabled="@_save.Busy" aria-label="@EncounterLibraryRules.AddToFightText @e.Name" @onclick="() => AddAsync(e)">@EncounterLibraryRules.AddToFightText</button>
+                        <span class="muted">@(string.IsNullOrWhiteSpace(_pickFilter) ? EncounterLibraryRules.LibraryEmpty : EncounterLibraryRules.NoMatch)</span>
                     }
-                    <button type="button" class="btn btn--ghost" disabled="@_save.Busy" aria-label="@EncounterLibraryRules.RemoveText @e.Name" @onclick="() => RemoveAsync(e.Id)">@EncounterLibraryRules.RemoveText</button>
-                </span>
-            </li>
-        }
-    </ul>
-    <div class="camp-enc-mine">
-        @if (!_picking)
-        {
-            <button type="button" class="btn btn--ghost" disabled="@_save.Busy" @onclick="OpenPicker">@EncounterLibraryRules.FromMineText</button>
-        }
-        else
-        {
-            <input type="search" class="camp-enc-filter" aria-label="@EncounterLibraryRules.FilterLabel" placeholder="@EncounterLibraryRules.FilterLabel"
-                   maxlength="@EncounterLibraryRepository.MaxNameLength" @bind="_pickFilter" @bind:event="oninput" @bind:after="RefreshPickerAsync" />
-            @if (_mine.Count == 0)
-            {
-                <span class="muted">@(string.IsNullOrWhiteSpace(_pickFilter) ? EncounterLibraryRules.LibraryEmpty : EncounterLibraryRules.NoMatch)</span>
-            }
-            else
-            {
-                <select aria-label="@EncounterLibraryRules.LibraryTitle" @bind="_pickId">
-                    @foreach (var m in _mine)
+                    else
                     {
-                        <option value="@m.Id">@m.Name</option>
+                        <select aria-label="@EncounterLibraryRules.LibraryTitle" @bind="_pickId">
+                            @foreach (var m in _mine)
+                            {
+                                <option value="@m.Id">@m.Name</option>
+                            }
+                        </select>
+                        <button type="button" class="btn" disabled="@_save.Busy" @onclick="UseAsync">@EncounterLibraryRules.UseConfirmText</button>
                     }
-                </select>
-                <button type="button" class="btn" disabled="@_save.Busy" @onclick="UseAsync">@EncounterLibraryRules.UseConfirmText</button>
-            }
-            @if (_mineTotal > _mine.Count)
-            {
-                <span class="muted">@EncounterLibraryRules.ShowingFirst(_mine.Count, _mineTotal)</span>
-            }
-            <button type="button" class="btn btn--ghost" disabled="@_save.Busy" @onclick="() => _picking = false">@EncounterLibraryRules.CancelText</button>
+                    @if (_mineTotal > _mine.Count)
+                    {
+                        <span class="muted">@EncounterLibraryRules.ShowingFirst(_mine.Count, _mineTotal)</span>
+                    }
+                    <button type="button" class="btn btn--ghost" disabled="@_save.Busy" @onclick="() => _picking = false">@EncounterLibraryRules.CancelText</button>
+                }
+            </div>
         }
+        @if (!_loaded)
+        {
+            <p class="muted camp-enc-empty">@PanelText.Loading</p>
+        }
+        else if (_readFailed)
+        {
+            <p class="error" role="alert">@EncounterLibraryRules.ReadFailedText</p>
+        }
+        else if (_items.Count == 0)
+        {
+            <p class="muted camp-enc-empty">@EncounterLibraryRules.CampaignEmpty</p>
+        }
+        <ul class="camp-enc-list">
+            @foreach (var item in _items)
+            {
+                var e = item;
+                <li @key="e.Id" class="camp-enc-row">
+                    <b class="camp-enc-name">@e.Name</b>
+                    <span class="camp-enc-badge @(e.Defeated ? "defeated" : "")">@(e.Defeated ? EncounterLibraryRules.DefeatedBadge : EncounterLibraryRules.NotUsedBadge)</span>
+                    <span class="muted camp-enc-summary">@EncounterLibraryRules.Summary(e.Rated, e.Monsters)</span>
+                    <span class="muted camp-enc-source">@EncounterLibraryRules.FromSource(e.SourceEncounterId is null ? null : e.SourceName)@(e.AddedBy is null ? "" : $" · added by {e.AddedBy}")</span>
+                    @if (CanWrite)
+                    {
+                        <span class="camp-enc-actions">
+                            @if (e.Defeated)
+                            {
+                                <button type="button" class="btn" disabled="@_save.Busy" aria-label="@EncounterLibraryRules.SetNotUsedText @e.Name" @onclick="() => SetNotUsedAsync(e.Id)">@EncounterLibraryRules.SetNotUsedText</button>
+                            }
+                            <button type="button" class="btn btn--ghost" disabled="@_save.Busy" aria-label="@EncounterLibraryRules.RemoveText @e.Name" @onclick="() => RemoveAsync(e.Id)">@EncounterLibraryRules.RemoveText</button>
+                        </span>
+                    }
+                </li>
+            }
+        </ul>
     </div>
-</section>
+}
 
 @code {
+    private CampaignAccessInfo? _access; // null: a campaign that is gone or closed to the user
+    private bool _accessRead;
     private IReadOnlyList<CampaignEncounterView> _items = [];
     private IReadOnlyList<SavedEncounterView> _mine = [];
-    private bool _rollHp;
-    private bool _hidden;
     private bool _picking;
     private string _pickFilter = "";
     private int _mineTotal;
     private long _pickId;
     private readonly UiAction _save = new();
     private UiActionOptions _saveOptions = default!;
+    private readonly LatestRead _accessReads = new();
+    private readonly LatestRead _reads = new();
     private bool _disposed;
     private bool _loaded;
     private bool _readFailed;
 
     [Parameter, EditorRequired] public long CampaignId { get; set; }
     [Parameter, EditorRequired] public long UserId { get; set; }
-    /// <summary>Adds a copy's monsters to the fight (second: roll HP; third: hidden from players); true when it was added.</summary>
-    [Parameter] public Func<CampaignEncounterView, bool, bool, Task<bool>>? AddToFight { get; set; }
     /// <summary>A change was refused while an admin is only looking: the page shows its Look only bar.</summary>
     [Parameter] public EventCallback OnLookOnly { get; set; }
+
+    private bool CanSee => _access?.Role is CampaignRole.Owner or CampaignRole.CoDm;
+    private bool CanWrite => CanSee && _access?.IsArchived == false;
 
     protected override async Task OnInitializedAsync()
     {
@@ -110,28 +127,46 @@
             OnLookOnly = () => OnLookOnly.InvokeAsync(),
             IsReadOnly = () => Session.IsReadOnly,
         };
+        await ReadAccessAsync();
         await LoadAsync();
     }
 
-    /// <summary>A live change: read the list again as this page's user. Called only from the page's callback.</summary>
-    public async Task ReloadFromLiveAsync()
+    // A live change, read as this page's user.
+    private async Task OnLiveAsync(LiveChange change)
     {
         if (_disposed) return;
-        await LoadAsync();
-        StateHasChanged();
+        var plan = EncountersTabPlan.For(change);
+        if (plan.Access) await ReadAccessAsync();
+        if (plan.Encounters) await LoadAsync();
+    }
+
+    private async Task ReadAccessAsync()
+    {
+        var ticket = _accessReads.Begin();
+        var access = await Access.ForAsync(CampaignId, UserId);
+        if (!_accessReads.Accept(ticket)) return;
+        _access = access;
+        _accessRead = true;
+        if (!CanWrite) _picking = false;
+        if (!CanSee) _items = [];
     }
 
     private async Task LoadAsync()
     {
+        if (!CanSee) return;
+        var ticket = _reads.Begin();
         try
         {
-            _items = await Repo.ListForCampaignAsync(CampaignId, CancellationToken.None);
+            var items = await Repo.ListForCampaignAsync(CampaignId, CancellationToken.None);
+            if (!_reads.Accept(ticket)) return;
+            _items = items;
             _readFailed = false;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // Show nothing rather than a stale list; the next change reads again.
             Log.LogWarning(ex, "Reading the encounters of campaign {CampaignId} failed", CampaignId);
+            if (!_reads.Accept(ticket)) return;
             _items = [];
             _readFailed = true;
         }
@@ -173,12 +208,7 @@
 
     private Task RemoveAsync(long id) => RunAsync(() => Repo.RemoveFromCampaignAsync(id, CancellationToken.None));
 
-    private Task AddAsync(CampaignEncounterView e) => RunAsync(async () =>
-    {
-        var added = AddToFight is not null && await AddToFight(e, _rollHp, _hidden);
-        if (added) _hidden = false; // like the encounter panel: off again after each add
-        return new EncounterResult(e.Id, added ? null : "Could not add it to the fight. Try again.");
-    });
+    private Task SetNotUsedAsync(long id) => RunAsync(() => Repo.SetNotUsedAsync(id, CancellationToken.None));
 
     private Task RunAsync(Func<Task<EncounterResult>> write) => _save.RunAsync(async () => (await write()).Error, _saveOptions);
 

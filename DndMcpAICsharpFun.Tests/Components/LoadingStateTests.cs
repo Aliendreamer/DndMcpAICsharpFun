@@ -143,13 +143,21 @@ public sealed class LoadingStateTests(PostgresFixture pg) : IAsyncLifetime
         cut.Markup.Should().NotContain(EncounterLibraryRules.LibraryEmpty);
     }
 
-    [Fact]
-    public void The_campaigns_encounters_do_not_say_there_are_none_before_they_are_read()
+    private IRenderedComponent<CampaignEncountersPanel> RenderCampaignEncounters(long campaign)
     {
+        _ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        _ctx.Services.AddSingleton(pg.Gate);
+        return _ctx.Render<CampaignEncountersPanel>(p => p.Add(c => c.CampaignId, campaign).Add(c => c.UserId, OwnerId));
+    }
+
+    [Fact]
+    public async Task The_campaigns_encounters_do_not_say_there_are_none_before_they_are_read()
+    {
+        var campaign = await pg.CampaignAsync(OwnerId, "Run");
         using var user = pg.Session.RunAsUser(OwnerId);
         var gate = LibraryServices().Hold();
 
-        var cut = _ctx.Render<CampaignEncountersPanel>(p => p.Add(c => c.CampaignId, 1).Add(c => c.UserId, OwnerId));
+        var cut = RenderCampaignEncounters(campaign);
 
         cut.Markup.Should().Contain("Loading...").And.NotContain(EncounterLibraryRules.CampaignEmpty);
         gate.SetResult();
@@ -157,12 +165,13 @@ public sealed class LoadingStateTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public void The_campaigns_encounters_say_so_when_they_could_not_be_read()
+    public async Task The_campaigns_encounters_say_so_when_they_could_not_be_read()
     {
+        var campaign = await pg.CampaignAsync(OwnerId, "Run");
         using var user = pg.Session.RunAsUser(OwnerId);
         LibraryServices().Fail();
 
-        var cut = _ctx.Render<CampaignEncountersPanel>(p => p.Add(c => c.CampaignId, 1).Add(c => c.UserId, OwnerId));
+        var cut = RenderCampaignEncounters(campaign);
 
         cut.WaitForAssertion(() => cut.Find("p.error").TextContent.Should().Contain("couldn't be read"), Wait);
         cut.Markup.Should().NotContain(EncounterLibraryRules.CampaignEmpty);

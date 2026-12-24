@@ -50,9 +50,13 @@ public static class EncounterLibraryRules
     public const string FailedText = "The encounter could not be changed. Try again.";
     public const string ReadFailedText = "The encounters couldn't be read just now. Reload the page to try again.";
 
-    public const string CampaignTitle = "Campaign encounters";
     public const string CampaignEmpty = "None kept in this campaign yet.";
-    public const string AddToFightText = "Add to fight";
+    public const string NotUsedBadge = "Not used";
+    public const string DefeatedBadge = "Defeated";
+    public const string SetNotUsedText = "Set to not used";
+    public const string StartText = "Start fight";
+    public const string NoneToStart = "No encounter to start.";
+    public const string OpenEncountersText = "Open the Encounters tab";
     public const string RemoveText = "Remove";
     public const string FromMineText = "Add from my encounters…";
     public const string FromDeleted = "from a deleted encounter";

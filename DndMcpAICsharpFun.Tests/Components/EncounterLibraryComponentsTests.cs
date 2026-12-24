@@ -6,11 +6,14 @@ using DndMcpAICsharpFun.CompanionUI.Components;
 using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Encounters;
+using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
+using DndMcpAICsharpFun.Tests.Encounters;
 using DndMcpAICsharpFun.Tests.Persistence;
 using DndMcpAICsharpFun.Tests.TestDoubles;
 
 using Microsoft.AspNetCore.Components;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 using static DndMcpAICsharpFun.Tests.Campaign.CampaignAccessWorld;
@@ -289,8 +292,30 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
         (await Repo().ListForCampaignAsync(run, Ct)).Should().ContainSingle();
     }
 
+    // ----- the campaign page's Encounters tab -----
+
+    private IRenderedComponent<CampaignEncountersPanel> RenderTab(long campaign, long user, EventCallback? lookOnly = null)
+    {
+        _ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        _ctx.Services.AddSingleton(pg.Gate);
+        return _ctx.Render<CampaignEncountersPanel>(p =>
+        {
+            p.Add(x => x.CampaignId, campaign).Add(x => x.UserId, user);
+            if (lookOnly is { } callback) p.Add(x => x.OnLookOnly, callback);
+        });
+    }
+
+    private static Task LiveAsync(IRenderedComponent<CampaignEncountersPanel> cut, CampaignPart part)
+    {
+        var live = cut.FindComponent<LiveUpdates>().Instance;
+        return cut.InvokeAsync(() => live.OnChanged.InvokeAsync(new LiveChange(part, null)));
+    }
+
+    private static string[] Badges(IRenderedComponent<CampaignEncountersPanel> cut) =>
+        [.. cut.FindAll("li.camp-enc-row .camp-enc-badge").Select(b => b.TextContent.Trim())];
+
     [Fact]
-    public async Task Campaign_list_shows_the_copies_with_their_source_and_adds_to_the_fight()
+    public async Task The_tab_lists_the_copies_with_their_monsters_and_their_source_and_no_fight_controls()
     {
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
         var kept = await SaveAsync(OwnerId, "Kept");
@@ -300,38 +325,96 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
         await Repo().UseInCampaignAsync(OwnerId, gone, c, Ct);
         await Repo().DeleteAsync(gone, Ct);
         Services();
-        CampaignEncounterView? added = null;
-        var options = (RollHp: false, Hidden: false);
-        var cut = _ctx.Render<CampaignEncountersPanel>(p => p
-            .Add(x => x.CampaignId, c).Add(x => x.UserId, OwnerId)
-            .Add(x => x.AddToFight, (CampaignEncounterView e, bool rollHp, bool hidden) =>
-            {
-                added = e;
-                options = (rollHp, hidden);
-                return Task.FromResult(true);
-            }));
+
+        var cut = RenderTab(c, OwnerId);
 
         cut.WaitForAssertion(() => cut.FindAll("li.camp-enc-row").Should().HaveCount(2), Wait);
-        cut.Find("li.camp-enc-row:has(button[aria-label='Add to fight Kept']) .camp-enc-source").TextContent.Should().StartWith("from encounter Kept");
-        cut.Find("li.camp-enc-row:has(button[aria-label='Add to fight Gone']) .camp-enc-source").TextContent.Should().StartWith("from a deleted encounter");
-
-        cut.Do(() => cut.Find("label.camp-enc-opt:contains('Roll HP') input").Change(true));
-        cut.Do(() => cut.Find("button[aria-label='Add to fight Kept']").Click());
-
-        cut.WaitForAssertion(() => added.Should().NotBeNull(), Wait);
-        added!.Name.Should().Be("Kept");
-        EncounterMonster.Flatten(added.Monsters).Should().HaveCount(4);
-        options.Should().Be((true, false));
+        cut.Find("li.camp-enc-row:has(button[aria-label='Remove Kept']) .camp-enc-source").TextContent.Should().StartWith("from encounter Kept");
+        cut.Find("li.camp-enc-row:has(button[aria-label='Remove Gone']) .camp-enc-source").TextContent.Should().StartWith("from a deleted encounter");
+        cut.Find("li.camp-enc-row .camp-enc-summary").TextContent.Should().Contain("Medium").And.Contain("3× Goblin, 1× Wolf");
+        Badges(cut).Should().Equal(EncounterLibraryRules.NotUsedBadge, EncounterLibraryRules.NotUsedBadge);
+        cut.FindAll("input[type=checkbox]").Should().BeEmpty();
+        cut.FindAll("li.camp-enc-row button").Select(b => b.TextContent.Trim()).Distinct().Should().Equal(EncounterLibraryRules.RemoveText);
     }
 
     [Fact]
-    public async Task Campaign_list_adds_from_my_encounters_and_removes()
+    public async Task A_defeated_encounter_says_so_and_can_be_set_to_not_used()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        var fought = await pg.EncounterAsync(c, "Fought");
+        await pg.EncounterAsync(c, "Waiting");
+        await pg.FightOfAsync(c, fought, defeated: true);
+        using var _ = pg.Session.RunAsUser(CoDmId);
+        Services();
+        var cut = RenderTab(c, CoDmId);
+        cut.WaitForAssertion(() => Badges(cut).Should().BeEquivalentTo([EncounterLibraryRules.DefeatedBadge, EncounterLibraryRules.NotUsedBadge]), Wait);
+        cut.FindAll("button[aria-label='Set to not used Waiting']").Should().BeEmpty();
+
+        cut.Do(() => cut.Find("button[aria-label='Set to not used Fought']").Click());
+
+        cut.WaitForAssertion(() => Badges(cut).Should().Equal(EncounterLibraryRules.NotUsedBadge, EncounterLibraryRules.NotUsedBadge), Wait);
+        cut.FindAll("button[aria-label='Set to not used Fought']").Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(OwnerId)]
+    [InlineData(CoDmId)]
+    public async Task The_tab_of_an_archived_campaign_is_read_only(long who)
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: true);
+        var fought = await pg.EncounterAsync(c, "Fought");
+        await pg.FightOfAsync(c, fought, defeated: true);
+        using var _ = pg.Session.RunAsUser(who);
+        Services();
+
+        var cut = RenderTab(c, who);
+
+        cut.WaitForAssertion(() => cut.FindAll("li.camp-enc-row").Should().ContainSingle(), Wait);
+        Badges(cut).Should().Equal(EncounterLibraryRules.DefeatedBadge);
+        cut.FindAll("button").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task The_tab_follows_a_live_change_of_the_encounters()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var _ = pg.Session.RunAsUser(CoDmId);
+        Services();
+        var cut = RenderTab(c, CoDmId);
+        cut.WaitForAssertion(() => cut.Find(".camp-enc-empty"), Wait);
+
+        await pg.EncounterAsync(c, "Added elsewhere");
+        await LiveAsync(cut, CampaignPart.Encounters);
+
+        cut.WaitForAssertion(() => cut.Find(".camp-enc-name").TextContent.Should().Be("Added elsewhere"), Wait);
+    }
+
+    [Fact]
+    public async Task The_tab_empties_itself_when_the_role_goes()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await pg.EncounterAsync(c, "Secret");
+        using var _ = pg.Session.RunAsUser(CoDmId);
+        Services();
+        var cut = RenderTab(c, CoDmId);
+        cut.WaitForAssertion(() => cut.FindAll("li.camp-enc-row").Should().ContainSingle(), Wait);
+
+        await using (var db = pg.NewContext())
+            await db.CampaignMembers.Where(m => m.CampaignId == c && m.UserId == CoDmId)
+                .ExecuteUpdateAsync(s => s.SetProperty(m => m.Role, CampaignRole.Player), Ct);
+        await LiveAsync(cut, CampaignPart.Members);
+
+        cut.WaitForAssertion(() => cut.Markup.Trim().Should().BeEmpty(), Wait);
+    }
+
+    [Fact]
+    public async Task The_tab_adds_from_my_encounters_and_removes()
     {
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
         await SaveAsync(CoDmId, "Mine");
         using var _ = pg.Session.RunAsUser(CoDmId);
         Services();
-        var cut = _ctx.Render<CampaignEncountersPanel>(p => p.Add(x => x.CampaignId, c).Add(x => x.UserId, CoDmId));
+        var cut = RenderTab(c, CoDmId);
         cut.WaitForAssertion(() => cut.Find(".camp-enc-empty"), Wait);
 
         cut.Do(() => cut.Find(".camp-enc-mine button").Click());
@@ -504,7 +587,7 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
         using var _ = pg.Session.RunAsUser(OwnerId);
         await Repo().UseInCampaignAsync(OwnerId, id, c, Ct);
         var db = GatedServices();
-        var cut = _ctx.Render<CampaignEncountersPanel>(p => p.Add(x => x.CampaignId, c).Add(x => x.UserId, OwnerId));
+        var cut = RenderTab(c, OwnerId);
         cut.WaitForAssertion(() => cut.FindAll("li.camp-enc-row").Should().ContainSingle(), Wait);
 
         FailNext(db);
@@ -535,9 +618,7 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
         using var _ = pg.Session.RunAsUser(OwnerId, readOnly: true);
         Services();
         var looked = 0;
-        var cut = _ctx.Render<CampaignEncountersPanel>(p => p
-            .Add(x => x.CampaignId, c).Add(x => x.UserId, OwnerId)
-            .Add(x => x.OnLookOnly, EventCallback.Factory.Create(this, () => looked++)));
+        var cut = RenderTab(c, OwnerId, EventCallback.Factory.Create(this, () => looked++));
         cut.WaitForAssertion(() => cut.FindAll("li.camp-enc-row").Should().ContainSingle(), Wait);
 
         cut.Do(() => cut.Find("button[aria-label='Remove Kept']").Click());
@@ -548,25 +629,138 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
     }
 
     [Fact]
-    public async Task Campaign_list_for_a_player_shows_nothing_and_a_refusal_is_a_message()
+    public async Task The_tab_shows_a_player_nothing()
     {
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        using (pg.Session.RunAsUser(OwnerId))
-        {
-            var id = (await Repo().SaveAsync(OwnerId, Draft("Secret"), Ct)).Id!.Value;
-            await Repo().UseInCampaignAsync(OwnerId, id, c, Ct);
-        }
-        await SaveAsync(PlayerId, "Players own");
-
+        await pg.EncounterAsync(c, "Secret");
         using var _ = pg.Session.RunAsUser(PlayerId);
         Services();
-        var cut = _ctx.Render<CampaignEncountersPanel>(p => p.Add(x => x.CampaignId, c).Add(x => x.UserId, PlayerId));
-        cut.WaitForAssertion(() => cut.Find(".camp-enc-empty"), Wait);
-        cut.FindAll("li.camp-enc-row").Should().BeEmpty();
 
-        cut.Do(() => cut.Find(".camp-enc-mine button").Click());
-        cut.WaitForAssertion(() => cut.Find(".camp-enc-mine button:not(.btn--ghost)"), Wait);
-        cut.Do(() => cut.Find(".camp-enc-mine button:not(.btn--ghost)").Click());
-        cut.WaitForAssertion(() => cut.Find("p.error").TextContent.Should().Be(EncounterLibraryRepository.CampaignNotAllowed), Wait);
+        var cut = RenderTab(c, PlayerId);
+
+        await cut.InvokeAsync(() => { });
+        cut.WaitForAssertion(() => cut.Markup.Trim().Should().BeEmpty(), Wait);
     }
+
+    // ----- the Game table's start list -----
+
+    private readonly List<(string Name, bool RollHp, bool Hidden)> _starts = [];
+    private Func<Task<bool>> _started = () => Task.FromResult(true);
+
+    private IRenderedComponent<EncounterStartList> RenderStartList(long campaign) =>
+        _ctx.Render<EncounterStartList>(p => p
+            .Add(x => x.CampaignId, campaign)
+            .Add(x => x.Start, (CampaignEncounterView e, bool rollHp, bool hidden) =>
+            {
+                _starts.Add((e.Name, rollHp, hidden));
+                return _started();
+            }));
+
+    private static string[] Startable(IRenderedComponent<EncounterStartList> cut) =>
+        [.. cut.FindAll("li.start-enc-row .start-enc-name").Select(n => n.TextContent.Trim())];
+
+    private static void Tick(IRenderedComponent<EncounterStartList> cut, string label) =>
+        cut.Do(() => cut.Find($"label.start-enc-opt:contains('{label}') input").Change(true));
+
+    private static bool Ticked(IRenderedComponent<EncounterStartList> cut, string label) =>
+        cut.Find($"label.start-enc-opt:contains('{label}') input").HasAttribute("checked");
+
+    [Fact]
+    public async Task The_start_list_shows_what_is_not_defeated_and_starts_with_the_ticked_choices()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        var fought = await pg.EncounterAsync(c, "Fought");
+        var fled = await pg.EncounterAsync(c, "Fled");
+        await pg.FightOfAsync(c, fought, defeated: true);
+        await pg.FightOfAsync(c, fled, defeated: false);
+        using var _ = pg.Session.RunAsUser(OwnerId);
+        Services();
+        var cut = RenderStartList(c);
+        cut.WaitForAssertion(() => Startable(cut).Should().Equal("Fled"), Wait);
+        cut.Find(".start-enc-summary").TextContent.Should().Contain("4× Goblin, 1× Ogre");
+
+        Tick(cut, EncounterLibraryRules.HiddenText);
+        cut.Do(() => cut.Find("button[aria-label='Start fight Fled']").Click());
+
+        cut.WaitForAssertion(() => _starts.Should().Equal(("Fled", false, true)), Wait);
+    }
+
+    [Fact]
+    public async Task The_start_list_keeps_its_ticks_and_follows_a_live_reload()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        var first = await pg.EncounterAsync(c, "First");
+        using var _ = pg.Session.RunAsUser(OwnerId);
+        Services();
+        var cut = RenderStartList(c);
+        cut.WaitForAssertion(() => Startable(cut).Should().Equal("First"), Wait);
+        Tick(cut, EncounterLibraryRules.RollHpText);
+        Tick(cut, EncounterLibraryRules.HiddenText);
+
+        await pg.EncounterAsync(c, "Second");
+        await pg.FightOfAsync(c, first, defeated: true);
+        await cut.InvokeAsync(cut.Instance.ReloadFromLiveAsync);
+
+        cut.WaitForAssertion(() => Startable(cut).Should().Equal("Second"), Wait);
+        Ticked(cut, EncounterLibraryRules.RollHpText).Should().BeTrue();
+        Ticked(cut, EncounterLibraryRules.HiddenText).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task A_second_press_while_starting_does_nothing()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await pg.EncounterAsync(c, "Once");
+        using var _ = pg.Session.RunAsUser(OwnerId);
+        Services();
+        var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _started = () => gate.Task;
+        var cut = RenderStartList(c);
+        cut.WaitForAssertion(() => Startable(cut).Should().Equal("Once"), Wait);
+
+        cut.Do(() => cut.Find("button[aria-label='Start fight Once']").Click());
+        cut.Do(() => cut.Find("button[aria-label='Start fight Once']").Click());
+        await cut.InvokeAsync(() => { });
+
+        _starts.Should().ContainSingle();
+        cut.Find("button[aria-label='Start fight Once']").HasAttribute("disabled").Should().BeTrue();
+        gate.SetResult(true);
+        cut.WaitForAssertion(() => cut.Find("button[aria-label='Start fight Once']").HasAttribute("disabled").Should().BeFalse(), Wait);
+    }
+
+    [Fact]
+    public async Task A_refused_start_reads_the_list_again()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        var gone = await pg.EncounterAsync(c, "Gone");
+        using var _ = pg.Session.RunAsUser(OwnerId);
+        Services();
+        _started = async () =>
+        {
+            await Repo().RemoveFromCampaignAsync(gone, Ct);
+            return false;
+        };
+        var cut = RenderStartList(c);
+        cut.WaitForAssertion(() => Startable(cut).Should().Equal("Gone"), Wait);
+
+        cut.Do(() => cut.Find("button[aria-label='Start fight Gone']").Click());
+
+        cut.WaitForAssertion(() => Startable(cut).Should().BeEmpty(), Wait);
+        cut.FindAll("p.error").Should().BeEmpty("the tracker says why");
+    }
+
+    [Fact]
+    public async Task An_empty_start_list_points_to_the_encounters_tab()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var _ = pg.Session.RunAsUser(OwnerId);
+        Services();
+
+        var cut = RenderStartList(c);
+
+        cut.WaitForAssertion(() => cut.Find(".start-enc-empty").TextContent.Should().Contain(EncounterLibraryRules.NoneToStart), Wait);
+        cut.Find(".start-enc-empty a").GetAttribute("href").Should().Be($"/campaigns/{c}?tab=Encounters");
+        cut.FindAll("input[type=checkbox]").Should().BeEmpty();
+    }
+
 }

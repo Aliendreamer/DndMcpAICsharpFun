@@ -107,6 +107,11 @@ else
                 <MapsTab Id="Id" />
             </div>
         }
+        else if (ActiveTab == CampaignDetailModel.EncountersTab)
+        {
+            <CampaignEncountersPanel CampaignId="Id" UserId="_userId"
+                                     OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
+        }
         else if (ActiveTab == CampaignDetailModel.PartyTab)
         {
             <div class="entity-grid party-grid">

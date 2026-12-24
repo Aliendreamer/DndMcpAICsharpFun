@@ -86,6 +86,7 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
     public const string HistoryTab = "History";
     public const string NotesTab = "Notes";
     public const string MapsTab = "Maps";
+    public const string EncountersTab = "Encounters";
     public const string BastionsTab = "Bastions";
     public const string MembersTab = "Members";
     public const string SettingsTab = "Settings & books";
@@ -219,6 +220,9 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
     /// <summary>The game table opens for anyone who may see the campaign; what it shows depends on the role (<see cref="CampaignTableModel"/>).</summary>
     public bool CanOpenTable => _access.CanSee;
 
+    /// <summary>The encounters kept here: the Owner and Co-DMs, also of an archived campaign.</summary>
+    public bool CanSeeEncounters => _access.Role is CampaignRole.Owner or CampaignRole.CoDm;
+
     public bool CanReadSessions => CampaignPermissions.CanReadSessions(_access.Viewer);
 
     /// <summary>The Owner and Co-DMs of a live campaign: "Run session" starts or continues a session for them.</summary>
@@ -240,6 +244,7 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
             if (CanReadHistory) tabs.Add(HistoryTab);
             if (CanSeeNotes) tabs.Add(NotesTab);
             tabs.Add(MapsTab);
+            if (CanSeeEncounters) tabs.Add(EncountersTab);
             if (BastionsAvailable) tabs.Add(BastionsTab);
             if (CanSeeMembers) tabs.Add(MembersTab);
             if (CanEditSettings) tabs.Add(SettingsTab);
@@ -560,12 +565,11 @@ public sealed class CampaignTableModel(CampaignAccessInfo initial)
     public const string MapTab = "Map";
     public static readonly string[] MainTabs = [FightTab, MapTab];
     public const string DiceTab = "Dice";
-    public const string EncounterTab = "Encounter";
     public const string LogTab = "Log";
 
     public bool ArchivedNotice => access.IsArchived;
 
-    /// <summary>The fight and encounter tools write; a frozen (archived) campaign shows only the map and the log.</summary>
+    /// <summary>The fight tools write; a frozen (archived) campaign shows only the map and the log.</summary>
     public bool ShowFight => access.Role is CampaignRole.Owner or CampaignRole.CoDm && !access.IsArchived;
     /// <summary>The masked fight for everyone else who can see a live campaign: players, viewers, public visitors.</summary>
     public bool ShowPlayerFight => access.CanSee && !access.IsArchived && !ShowFight;
@@ -573,7 +577,6 @@ public sealed class CampaignTableModel(CampaignAccessInfo initial)
     public bool HasFightArea => ShowFight || ShowPlayerFight;
     public bool ShowMap => access.CanSee;
     public bool CanWriteMaps => CampaignPermissions.CanWriteMaps(access.Viewer, access.IsArchived);
-    public bool ShowEncounter => ShowFight;
     /// <summary>Everyone who can see a live campaign watches the dice box (viewers too); an archived campaign has no Dice tab.</summary>
     public bool ShowDice => access.CanSee && !access.IsArchived;
     /// <summary>Only the Owner, Co-DMs and Players have the picker; rolling writes a log entry.</summary>
@@ -593,7 +596,6 @@ public sealed class CampaignTableModel(CampaignAccessInfo initial)
             if (HasFightArea) tabs.Add(FightTab);
             if (ShowMap) tabs.Add(MapTab);
             if (ShowDice) tabs.Add(DiceTab);
-            if (ShowEncounter) tabs.Add(EncounterTab);
             if (ShowLog) tabs.Add(LogTab);
             return [.. tabs];
         }

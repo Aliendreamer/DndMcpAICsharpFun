@@ -46,6 +46,11 @@ public sealed class CampaignDetailPageTests
             CampaignDetailModel.NotesTab);
         Model(CampaignRole.Player).Tabs.Should().Contain(CampaignDetailModel.NotesTab);
         Model(CampaignRole.Viewer).Tabs.Should().Contain(CampaignDetailModel.HistoryTab).And.NotContain(CampaignDetailModel.NotesTab);
+        Model(CampaignRole.Owner).Tabs.Should().ContainInConsecutiveOrder(CampaignDetailModel.MapsTab, CampaignDetailModel.EncountersTab);
+        Model(CampaignRole.CoDm).Tabs.Should().Contain(CampaignDetailModel.EncountersTab);
+        foreach (var other in new CampaignRole?[] { CampaignRole.Player, CampaignRole.Viewer, null })
+            Model(other).Tabs.Should().NotContain(CampaignDetailModel.EncountersTab);
+        Model(null, admin: true).Tabs.Should().NotContain(CampaignDetailModel.EncountersTab);
         Model(CampaignRole.Viewer, isPublic: true, member: false).Tabs.Should().NotContain(CampaignDetailModel.NotesTab);
         Model(null, admin: true).Tabs.Should().Contain(CampaignDetailModel.HistoryTab).And.NotContain(CampaignDetailModel.NotesTab);
     }
@@ -147,7 +152,7 @@ public sealed class CampaignDetailPageTests
         new CampaignTableModel(Access(CampaignRole.Viewer)).CanRoll.Should().BeFalse();
         new CampaignTableModel(Access(CampaignRole.Player)).CanRoll.Should().BeTrue();
         new CampaignTableModel(Access(CampaignRole.CoDm)).CanRoll.Should().BeTrue();
-        new CampaignTableModel(Access(CampaignRole.CoDm)).Tabs.Should().Equal("Fight", "Map", "Dice", "Encounter", "Log");
+        new CampaignTableModel(Access(CampaignRole.CoDm)).Tabs.Should().Equal("Fight", "Map", "Dice", "Log");
         new CampaignTableModel(Access(CampaignRole.Owner)).CanChangeLog.Should().BeTrue();
         new CampaignTableModel(Access(CampaignRole.Player)).CanChangeLog.Should().BeFalse();
     }
