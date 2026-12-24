@@ -97,10 +97,55 @@ public sealed class CanonicalJsonLoader
             }
         }
 
+        CheckFeatureUses(file, path);
+
         var promoted = file.Entities.Select(PromoteKeywords).ToList();
         var result = file with { Entities = promoted };
         Cache[cacheKey] = (mtimeUtc, length, result);
         return result;
+    }
+
+    private static readonly string[] Abilities = ["str", "dex", "con", "int", "wis", "cha"];
+
+    // A wrong number is worse than none: an entry the app couldn't count right refuses the whole file.
+    private static void CheckFeatureUses(CanonicalJsonFile file, string path)
+    {
+        if (file.FeatureUses.Count == 0) return;
+
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var use in file.FeatureUses)
+        {
+            if (string.IsNullOrWhiteSpace(use.Key))
+                throw new CanonicalJsonSchemaException($"Feature use with empty key in {path}");
+            if (!keys.Add(use.Key))
+                throw new CanonicalJsonSchemaException($"duplicate feature use key '{use.Key}' in {path}");
+        }
+
+        var entities = file.Entities.ToDictionary(e => e.Id, StringComparer.Ordinal);
+        foreach (var use in file.FeatureUses)
+        {
+            CanonicalJsonSchemaException Refused(string why) => new($"Feature use '{use.Key}' {why} in {path}");
+
+            if (use.EntityId is null || !entities.TryGetValue(use.EntityId, out var entity))
+                throw Refused($"names the unknown entityId '{use.EntityId}'");
+            if (use.Sentences is not { Count: > 0 } || use.Sentences.Any(string.IsNullOrWhiteSpace))
+                throw Refused("has no sentence");
+            if (use.Kind == FeatureUseKind.Change && (use.Changes is null || !keys.Contains(use.Changes)))
+                throw Refused($"changes the unknown key '{use.Changes}'");
+            if (use.RecoversHalfLevelOf is { } back && !keys.Contains(back))
+                throw Refused($"gives back to the unknown key '{back}'");
+            if (use.Kind == FeatureUseKind.Counter && use.Count is null)
+                throw Refused("is a counter without a count");
+            if (use.Count?.Ability is { } ability && !Abilities.Contains(ability, StringComparer.OrdinalIgnoreCase))
+                throw Refused($"names the unknown ability '{ability}'");
+            if (use.Count?.Column is { } column)
+            {
+                var table = FeatureUseColumns.ClassTable(file, entity);
+                // A file with no tables at all is one just re-extracted: project-tables adds them afterwards.
+                if (table is null ? file.Tables.Count > 0 : !FeatureUseColumns.TryByLevel(table, column, out _))
+                    throw Refused($"needs the column '{column}', which its class's level table lacks or fills with no number");
+            }
+        }
     }
 
     private static EntityEnvelope PromoteKeywords(EntityEnvelope entity)

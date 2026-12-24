@@ -508,4 +508,55 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
         var saved = await Store().LoadAsync("mm14", CancellationToken.None);
         saved.Overrides.Should().ContainSingle().Which.EntityId.Should().Be("mm14.monster.orc");
     }
+
+    private static CanonicalFeatureUse Feature(string key, string entityId, string? changes = null) => new(
+        key, entityId, "F", 1, changes is null ? FeatureUseKind.Counter : FeatureUseKind.Change, ["goblin text"],
+        changes is null ? new UseCount(Number: 1) : null, Changes: changes);
+
+    private Task WriteOldAsync(params CanonicalFeatureUse[] uses)
+    {
+        static EntityEnvelope Prev(string id) => new(id, EntityType.Monster, id, "MM", "Edition2014", 10,
+            new FirstAppearance("MM", "Edition2014", 10), [], [], "t", J("{}"));
+        return new CanonicalJsonWriter().WriteAsync(P("mm14.json"), new CanonicalJsonFile(
+            CanonicalJsonSchema.CurrentVersion, new CanonicalBookMetadata("MM", "Edition2014", "old", "Monster Manual"),
+            [Prev("mm14.monster.goblin"), Prev("mm14.monster.gone")], FeatureUses: uses),
+            TestContext.Current.CancellationToken).AsTask();
+    }
+
+    [Fact]
+    public async Task Re_extraction_keeps_the_feature_uses_of_entities_that_still_exist()
+    {
+        await WriteOldAsync(
+            Feature("goblin.nimble", "mm14.monster.goblin"),
+            Feature("gone.trick", "mm14.monster.gone"),
+            Feature("goblin.more-trick", "mm14.monster.goblin", changes: "gone.trick"));
+
+        var r = await Runner().RunAsync(1, TestContext.Current.CancellationToken);
+
+        var file = await new CanonicalJsonLoader().LoadAsync(P("mm14.json"), TestContext.Current.CancellationToken);
+        file.FeatureUses.Select(u => u.Key).Should().Equal("goblin.nimble");
+        r.Warnings.Should().ContainSingle(w => w.Contains("featureUses"))
+            .Which.Should().Contain("mm14.monster.gone").And.Contain("goblin.more-trick");
+    }
+
+    [Fact]
+    public async Task Re_extraction_that_keeps_every_feature_use_does_not_warn()
+    {
+        await WriteOldAsync(Feature("goblin.nimble", "mm14.monster.goblin"));
+
+        var r = await Runner().RunAsync(1, TestContext.Current.CancellationToken);
+
+        r.Warnings.Should().NotContain(w => w.Contains("featureUses"));
+        File.ReadAllText(P("mm14.json")).Should().Contain("goblin.nimble");
+    }
+
+    [Fact]
+    public async Task Re_extraction_over_an_unreadable_file_says_that_feature_uses_are_not_kept()
+    {
+        SeedOld();
+
+        var r = await Runner().RunAsync(1, TestContext.Current.CancellationToken);
+
+        r.Warnings.Should().ContainSingle(w => w.Contains("featureUses"));
+    }
 }

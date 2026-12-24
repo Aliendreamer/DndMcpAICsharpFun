@@ -21,6 +21,9 @@ public static class LevelUpServiceCollectionExtensions
             sp.GetRequiredService<IEntityRetrievalService>(),
             sp.GetRequiredService<IDbContextFactory<AppDbContext>>(),
             sp.GetRequiredService<IFusionCacheProvider>().GetCache(CacheName)));
+        services.AddSingleton<DndMcpAICsharpFun.Features.Resolution.IFeatureUseSource>(sp => new DndMcpAICsharpFun.Features.Resolution.FeatureUseSource(
+            sp.GetRequiredService<IDbContextFactory<AppDbContext>>(),
+            sp.GetRequiredService<IFusionCacheProvider>().GetCache(CacheName)));
         services.AddScoped<DndMcpAICsharpFun.Features.Equipment.IEquipmentCatalog>(sp => new DndMcpAICsharpFun.Features.Equipment.EquipmentCatalog(
             sp.GetRequiredService<IEntityRetrievalService>(),
             sp.GetRequiredService<IDbContextFactory<AppDbContext>>(),

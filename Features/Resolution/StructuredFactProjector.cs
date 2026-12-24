@@ -2,6 +2,8 @@ using System.Text.Json;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
+using DndMcpAICsharpFun.Features.Entities;
+using DndMcpAICsharpFun.Features.Ingestion.Tracking;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 
 using Microsoft.EntityFrameworkCore;
@@ -11,13 +13,15 @@ namespace DndMcpAICsharpFun.Features.Resolution;
 /// <summary>
 /// Projects <see cref="CanonicalJsonFile"/> tables and choice-sets into the
 /// <see cref="StructuredTable"/> / <see cref="StructuredTableRow"/> / <see cref="ChoiceSetRow"/>
-/// Postgres entities.  Each call is idempotent: rows are deleted and re-inserted so a second
+/// Postgres entities, and <c>featureUses</c> into <see cref="FeatureUseRow"/>.  Each call is idempotent: rows are deleted and re-inserted so a second
 /// call with the same file produces the same DB state. Tables/choice-sets dropped from the file
 /// (relative to a prior projection) are removed from the DB as well, so orphans do not accumulate.
 /// </summary>
-public sealed class StructuredFactProjector(IDbContextFactory<AppDbContext> dbf)
+public sealed class StructuredFactProjector(
+    IDbContextFactory<AppDbContext> dbf,
+    IEnumerable<IBookListInvalidator>? invalidators = null)
 {
-    public async Task<(int Tables, int Rows, int ChoiceSets)> ProjectAsync(
+    public async Task<(int Tables, int Rows, int ChoiceSets, int FeatureUses)> ProjectAsync(
         CanonicalJsonFile file,
         CancellationToken ct)
     {
@@ -152,6 +156,47 @@ public sealed class StructuredFactProjector(IDbContextFactory<AppDbContext> dbf)
         // NET-07: one save for all choice-set inserts/updates.
         await db.SaveChangesAsync(ct);
 
-        return (tableCount, rowCount, file.ChoiceSets.Count);
+        var useCount = await ProjectFeatureUsesAsync(db, file, ct);
+
+        foreach (var invalidator in invalidators ?? []) invalidator.Invalidate();
+        return (tableCount, rowCount, file.ChoiceSets.Count, useCount);
+    }
+
+    // One save, so a reader never sees the book's list half replaced.
+    private static async Task<int> ProjectFeatureUsesAsync(AppDbContext db, CanonicalJsonFile file, CancellationToken ct)
+    {
+        var existing = await db.FeatureUses.Where(u => u.SourceBook == file.Book.SourceBook).ToListAsync(ct);
+        var entities = file.Entities.ToDictionary(e => e.Id, StringComparer.Ordinal);
+        var kept = new HashSet<FeatureUseRow>();
+        foreach (var source in file.FeatureUses)
+        {
+            var entity = entities[source.EntityId];
+            var use = source;
+            if (source.Count?.Column is { } column)
+            {
+                // No class table yet (project-tables not run): the entry waits, a number is never guessed.
+                if (FeatureUseColumns.ClassTable(file, entity) is not { } table
+                    || !FeatureUseColumns.TryByLevel(table, column, out var byLevel))
+                    continue;
+                use = source with { Count = source.Count with { Column = null, ByLevel = byLevel } };
+            }
+
+            var row = existing.FirstOrDefault(u => u.Edition == file.Book.Edition && u.Key == use.Key);
+            if (row is null)
+            {
+                row = new FeatureUseRow { Key = use.Key, Edition = file.Book.Edition };
+                db.FeatureUses.Add(row);
+            }
+            row.EntityType = entity.Type.ToString();
+            row.EntityName = entity.Name;
+            row.SourceBook = file.Book.SourceBook;
+            row.UseJson = JsonSerializer.Serialize(
+                new FeatureUse(use, entity.Type, entity.Name, FeatureUseColumns.ClassName(entity)), FeatureUseSource.Json);
+            kept.Add(row);
+        }
+
+        db.FeatureUses.RemoveRange(existing.Where(u => !kept.Contains(u)));
+        await db.SaveChangesAsync(ct);
+        return kept.Count;
     }
 }

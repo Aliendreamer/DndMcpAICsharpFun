@@ -85,7 +85,8 @@ public sealed partial class ProgrammaticExtractionRunner(
         // the book: the review page's saves wait for it (and vice versa).
         using (await locks.AcquireAsync(slug, ct))
         {
-            var previous = await LoadPreviousEntitiesAsync(Path.Combine(dir, slug + ".json"), ct);
+            var (previousFile, unreadable) = await LoadPreviousFileAsync(Path.Combine(dir, slug + ".json"), ct);
+            var previous = previousFile?.Entities ?? [];
             var loaded = await overridesStore.LoadAsync(slug, ct);
             migration = OverrideMigration.Migrate(loaded, previous, extracted);
             merged = OverrideMerger.Apply(extracted, migration.Overrides);
@@ -99,11 +100,19 @@ public sealed partial class ProgrammaticExtractionRunner(
             // Written only after the canonical file is replaced, so a failed swap leaves the overrides file as it was.
             var reducedToSave = retired > 0 || migration.Moved.Count > 0 ? reduced : null;
 
+            // The extractor knows nothing of featureUses (written by hand): carried over from the file being replaced.
+            var (featureUses, featureWarning) = KeepFeatureUses(previousFile?.FeatureUses ?? [], merged.Entities);
+            if (unreadable)
+                featureWarning = "the old canonical file could not be read, so featureUses it may have held are not kept";
+            if (featureWarning is not null) LogWarning(logger, bookId, featureWarning);
+
             var file = new CanonicalJsonFile(
                 SchemaVersion: CanonicalJsonSchema.CurrentVersion,
                 Book: new CanonicalBookMetadata(sourceBook, edition, record.FileHash, record.DisplayName),
-                Entities: merged.Entities);
+                Entities: merged.Entities,
+                FeatureUses: featureUses);
             warnings = await SwapAndIngestAsync(record, bookId, slug, dir, file, result, sourceBook, reducedToSave, ct);
+            if (featureWarning is not null) warnings = [featureWarning, .. warnings];
         }
 
         var moved = migration.Moved.Select(m => $"{m.From} -> {m.To}").ToList();
@@ -121,18 +130,45 @@ public sealed partial class ProgrammaticExtractionRunner(
     }
 
     /// <summary>The canonical file about to be replaced; none when absent or unreadable (no rename candidates then).</summary>
-    private async Task<IReadOnlyList<EntityEnvelope>> LoadPreviousEntitiesAsync(string path, CancellationToken ct)
+    private async Task<(CanonicalJsonFile? File, bool Unreadable)> LoadPreviousFileAsync(string path, CancellationToken ct)
     {
         if (!File.Exists(path))
-            return [];
+            return (null, false);
         try
         {
-            return (await loader.LoadAsync(path, ct)).Entities;
+            return (await loader.LoadAsync(path, ct), false);
         }
         catch (Exception ex) when (ex is JsonException or CanonicalJsonSchemaException)
         {
-            return [];
+            return (null, true);
         }
+    }
+
+    // An entry goes with its entity, and an entry that changes or gives back to a gone entry goes too (the loader
+    // would refuse the file).
+    private static (IReadOnlyList<CanonicalFeatureUse> Kept, string? Warning) KeepFeatureUses(
+        IReadOnlyList<CanonicalFeatureUse> previous, IReadOnlyList<EntityEnvelope> entities)
+    {
+        var ids = entities.Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
+        var kept = previous.Where(u => ids.Contains(u.EntityId)).ToList();
+        while (true)
+        {
+            var keys = kept.Select(u => u.Key).ToHashSet(StringComparer.Ordinal);
+            var removed = kept.RemoveAll(u =>
+                (u.Kind == FeatureUseKind.Change && !keys.Contains(u.Changes!))
+                || (u.RecoversHalfLevelOf is { } back && !keys.Contains(back)));
+            if (removed == 0) break;
+        }
+        if (kept.Count == previous.Count)
+            return (kept, null);
+
+        var dropped = previous.Except(kept).ToList();
+        var gone = dropped.Where(u => !ids.Contains(u.EntityId)).Select(u => u.EntityId).Distinct();
+        var orphaned = dropped.Where(u => ids.Contains(u.EntityId)).Select(u => u.Key).ToList();
+        var warning = $"featureUses dropped, entity no longer exists: {string.Join(", ", gone)}";
+        if (orphaned.Count > 0)
+            warning += $"; dropped with them: {string.Join(", ", orphaned)}";
+        return (kept, warning);
     }
 
     private async Task<IReadOnlyList<string>> SwapAndIngestAsync(

@@ -1,5 +1,8 @@
+using System.Text.Json;
+
 using AwesomeAssertions;
 
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Entities;
 using DndMcpAICsharpFun.Features.Resolution;
@@ -7,6 +10,8 @@ using DndMcpAICsharpFun.Tests;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+
+using ZiggyCreatures.Caching.Fusion;
 
 namespace DndMcpAICsharpFun.Tests.Persistence;
 
@@ -40,8 +45,8 @@ public sealed class StructuredFactProjectorTests(PostgresFixture pg) : IAsyncLif
         var file = await loader.LoadAsync(DragonbornSlicePath, CancellationToken.None);
 
         // Act — project twice
-        var (t1, r1, c1) = await projector.ProjectAsync(file, CancellationToken.None);
-        var (t2, r2, c2) = await projector.ProjectAsync(file, CancellationToken.None);
+        var (t1, r1, c1, _) = await projector.ProjectAsync(file, CancellationToken.None);
+        var (t2, r2, c2, _) = await projector.ProjectAsync(file, CancellationToken.None);
 
         // Assert — second run returns same counts as first
         t2.Should().Be(t1, "tables count must be identical on second run (idempotent)");
@@ -123,5 +128,131 @@ public sealed class StructuredFactProjectorTests(PostgresFixture pg) : IAsyncLif
         await using var db = pg.NewContext();
         var ids = await db.StructuredTables.Select(t => t.CanonicalId).ToListAsync(TestContext.Current.CancellationToken);
         ids.Should().Contain(MulticlassSlotTableSeeder.SeededTableIds);
+    }
+
+    private static EntityEnvelope Entity(string id, EntityType type, string name, string fields = "{}") => new(
+        id, type, name, "PHB", "Edition2014", 1, new FirstAppearance("PHB", "Edition2014", 1), [], [], "t",
+        JsonDocument.Parse(fields).RootElement.Clone());
+
+    private static CanonicalFeatureUse Use(string key, string entityId, UseCount count) =>
+        new(key, entityId, "Feature", 1, FeatureUseKind.Counter, ["A sentence."], count, LongRest: new UsesBack(All: true));
+
+    private static CanonicalTable RageTable(string slug)
+    {
+        static string Rages(int level) => level switch
+        {
+            >= 20 => "Unlimited", >= 17 => "6", >= 12 => "5", >= 6 => "4", >= 3 => "3", _ => "2",
+        };
+        return new CanonicalTable($"{slug}.table.barbarian", "Barbarian", ["Level", "Rages", "Late"],
+            [.. Enumerable.Range(1, 20).Select(level => new CanonicalTableRow(
+            [
+                new CanonicalCell($"{level}th", null),
+                new CanonicalCell(Rages(level), null),
+                new CanonicalCell(level switch { 1 => "-", 2 => "—", 3 => " ", _ => "1" }, null),
+            ]))]);
+    }
+
+    private static CanonicalJsonFile FeatureBook(string slug, string sourceBook, string edition, params CanonicalFeatureUse[] uses) =>
+        new("2", new CanonicalBookMetadata(sourceBook, edition, "h", sourceBook),
+            [
+                Entity($"{slug}.class.barbarian", EntityType.Class, "Barbarian"),
+                Entity($"{slug}.subclass.berserker", EntityType.Subclass, "Berserker", """{"className":"Barbarian"}"""),
+            ],
+            [RageTable(slug)], [], uses);
+
+    private static CanonicalFeatureUse[] TwoUses(string slug) =>
+    [
+        Use("barbarian.rage", $"{slug}.class.barbarian", new UseCount(Column: "Rages")),
+        Use("berserker.frenzy", $"{slug}.subclass.berserker", new UseCount(Number: 1)),
+    ];
+
+    private async Task<List<FeatureUseRow>> UseRowsAsync()
+    {
+        await using var db = pg.NewContext();
+        return await db.FeatureUses.OrderBy(u => u.Edition).ThenBy(u => u.Key).ToListAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task Feature_uses_projected_twice_give_the_same_rows()
+    {
+        var projector = CreateProjector();
+        var file = FeatureBook("phb14", "PHB", "Edition2014", TwoUses("phb14"));
+
+        var first = await projector.ProjectAsync(file, TestContext.Current.CancellationToken);
+        var rows = await UseRowsAsync();
+        var second = await projector.ProjectAsync(file, TestContext.Current.CancellationToken);
+
+        first.FeatureUses.Should().Be(2);
+        second.FeatureUses.Should().Be(2);
+        (await UseRowsAsync()).Should().BeEquivalentTo(rows);
+        rows.Should().HaveCount(2);
+        rows[0].Should().BeEquivalentTo(new
+        {
+            Key = "barbarian.rage", Edition = "Edition2014", EntityType = "Class", EntityName = "Barbarian", SourceBook = "PHB",
+        });
+    }
+
+    [Fact]
+    public async Task A_feature_use_dropped_from_the_file_goes()
+    {
+        var projector = CreateProjector();
+        await projector.ProjectAsync(FeatureBook("phb14", "PHB", "Edition2014", TwoUses("phb14")), TestContext.Current.CancellationToken);
+
+        await projector.ProjectAsync(
+            FeatureBook("phb14", "PHB", "Edition2014", TwoUses("phb14")[1]), TestContext.Current.CancellationToken);
+        (await UseRowsAsync()).Select(u => u.Key).Should().Equal("berserker.frenzy");
+
+        await projector.ProjectAsync(FeatureBook("phb14", "PHB", "Edition2014"), TestContext.Current.CancellationToken);
+        (await UseRowsAsync()).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task The_2024_book_leaves_the_2014_feature_uses()
+    {
+        var projector = CreateProjector();
+        await projector.ProjectAsync(FeatureBook("phb14", "PHB", "Edition2014", TwoUses("phb14")), TestContext.Current.CancellationToken);
+        await projector.ProjectAsync(FeatureBook("phb24", "XPHB", "Edition2024", TwoUses("phb24")), TestContext.Current.CancellationToken);
+        await projector.ProjectAsync(FeatureBook("phb24", "XPHB", "Edition2024"), TestContext.Current.CancellationToken);
+
+        (await UseRowsAsync()).Select(u => (u.Edition, u.Key)).Should().Equal(
+            ("Edition2014", "barbarian.rage"), ("Edition2014", "berserker.frenzy"));
+    }
+
+    [Fact]
+    public async Task A_level_table_column_becomes_the_number_at_each_level_it_changes()
+    {
+        await CreateProjector().ProjectAsync(
+            FeatureBook("phb14", "PHB", "Edition2014",
+                Use("barbarian.rage", "phb14.class.barbarian", new UseCount(Column: "Rages")),
+                Use("barbarian.late", "phb14.class.barbarian", new UseCount(Column: "Late")),
+                Use("berserker.frenzy", "phb14.subclass.berserker", new UseCount(Column: "Rages"))),
+            TestContext.Current.CancellationToken);
+
+        var uses = await new FeatureUseSource(new TestDb(pg), new FusionCache(new FusionCacheOptions()))
+            .ListAsync(DndVersion.Edition2014, TestContext.Current.CancellationToken);
+
+        var rage = uses.Single(u => u.Use.Key == "barbarian.rage");
+        rage.Use.Count!.Column.Should().BeNull();
+        rage.Use.Count.ByLevel.Should().BeEquivalentTo(
+            new Dictionary<int, int> { [1] = 2, [3] = 3, [6] = 4, [12] = 5, [17] = 6, [20] = -1 });
+        rage.ClassName.Should().BeNull();
+        uses.Single(u => u.Use.Key == "barbarian.late").Use.Count!.ByLevel
+            .Should().BeEquivalentTo(new Dictionary<int, int> { [4] = 1 });
+        var frenzy = uses.Single(u => u.Use.Key == "berserker.frenzy");
+        frenzy.ClassName.Should().Be("Barbarian");
+        frenzy.EntityType.Should().Be(EntityType.Subclass);
+        frenzy.EntityName.Should().Be("Berserker");
+        frenzy.Use.Count!.ByLevel![20].Should().Be(-1);
+    }
+
+    [Fact]
+    public async Task A_column_use_waits_for_the_class_table()
+    {
+        var file = FeatureBook("phb14", "PHB", "Edition2014", TwoUses("phb14")) with { Tables = [] };
+
+        var counts = await CreateProjector().ProjectAsync(file, TestContext.Current.CancellationToken);
+
+        counts.FeatureUses.Should().Be(1);
+        (await UseRowsAsync()).Select(u => u.Key).Should().Equal("berserker.frenzy");
     }
 }

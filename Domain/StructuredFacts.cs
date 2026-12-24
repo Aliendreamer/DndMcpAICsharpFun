@@ -49,3 +49,24 @@ public sealed class ChoiceSetRow
     /// <summary>JSON array of option strings.</summary>
     public string OptionsJson { get; set; } = string.Empty;
 }
+
+/// <summary>
+/// One entry of a book's <c>featureUses</c>. UseJson holds the resolved use; the other columns name whose it is.
+/// Book data like <see cref="StructuredTable"/>: no row-level security.
+/// </summary>
+public sealed class FeatureUseRow
+{
+    public long Id { get; set; }
+
+    public string Key { get; set; } = string.Empty;
+
+    public string Edition { get; set; } = string.Empty;
+
+    public string EntityType { get; set; } = string.Empty;
+
+    public string EntityName { get; set; } = string.Empty;
+
+    public string SourceBook { get; set; } = string.Empty;
+
+    public string UseJson { get; set; } = string.Empty;
+}

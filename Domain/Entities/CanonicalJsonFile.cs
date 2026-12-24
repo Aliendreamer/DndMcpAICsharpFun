@@ -11,10 +11,14 @@ public sealed record CanonicalJsonFile(
     CanonicalBookMetadata Book,
     IReadOnlyList<EntityEnvelope> Entities,
     IReadOnlyList<CanonicalTable> Tables = null!,
-    IReadOnlyList<CanonicalChoiceSet> ChoiceSets = null!)
+    IReadOnlyList<CanonicalChoiceSet> ChoiceSets = null!,
+    IReadOnlyList<CanonicalFeatureUse> FeatureUses = null!)
 {
     public IReadOnlyList<CanonicalTable> Tables { get; init; } = Tables ?? [];
     public IReadOnlyList<CanonicalChoiceSet> ChoiceSets { get; init; } = ChoiceSets ?? [];
+
+    /// <summary>Not written when empty (see <c>CanonicalJson.WriteOptions</c>).</summary>
+    public IReadOnlyList<CanonicalFeatureUse> FeatureUses { get; init; } = FeatureUses ?? [];
 }
 
 public static class CanonicalJsonSchema

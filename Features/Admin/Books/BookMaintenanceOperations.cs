@@ -11,7 +11,7 @@ namespace DndMcpAICsharpFun.Features.Admin.Books;
 public sealed record CanonicalOutcome<T>(string Path, T? Value) where T : struct;
 
 /// <summary>Counts from projecting a book's canonical file into the structured rule tables.</summary>
-public readonly record struct ProjectionCounts(int Tables, int Rows, int ChoiceSets);
+public readonly record struct ProjectionCounts(int Tables, int Rows, int ChoiceSets, int FeatureUses);
 
 /// <summary>
 /// The per-book canonical-file operations behind both the <c>/admin/books</c> routes and the Books tab, so the slug and
@@ -56,7 +56,7 @@ public static class BookMaintenanceOperations
             return new CanonicalOutcome<ProjectionCounts>(path, null);
 
         var file = await loader.LoadAsync(path, ct);
-        var (tables, rows, choiceSets) = await projector.ProjectAsync(file, ct);
-        return new CanonicalOutcome<ProjectionCounts>(path, new ProjectionCounts(tables, rows, choiceSets));
+        var (tables, rows, choiceSets, featureUses) = await projector.ProjectAsync(file, ct);
+        return new CanonicalOutcome<ProjectionCounts>(path, new ProjectionCounts(tables, rows, choiceSets, featureUses));
     }
 }
