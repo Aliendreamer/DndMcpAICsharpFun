@@ -1,6 +1,9 @@
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Ingestion;
 using DndMcpAICsharpFun.Features.Ingestion.Entities;
+using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
 using DndMcpAICsharpFun.Features.Retrieval;
 using DndMcpAICsharpFun.Features.VectorStore;
@@ -9,84 +12,77 @@ using DndMcpAICsharpFun.Infrastructure.Ingestion;
 
 namespace DndMcpAICsharpFun.Tests.Entities.Deletion;
 
-public class EntityBookDeletionTests
+public sealed class EntityBookDeletionTests : IDisposable
 {
-    [Fact]
-    public async Task Delete_calls_entity_store_delete_and_removes_canonical_json()
+    private readonly string _dir = Directory.CreateTempSubdirectory().FullName;
+    private readonly IIngestionTracker _tracker = Substitute.For<IIngestionTracker>();
+    private readonly IVectorStoreService _blocks = Substitute.For<IVectorStoreService>();
+    private readonly IEntityVectorStore _entities = Substitute.For<IEntityVectorStore>();
+    private readonly IIngestionQueue _ingestion = Substitute.For<IIngestionQueue>();
+    private readonly IProgrammaticExtractionQueue _extraction = Substitute.For<IProgrammaticExtractionQueue>();
+
+    private string Canonical => Path.Combine(_dir, "test-book.json");
+    private string Pdf => Path.Combine(_dir, "test-book.pdf");
+
+    public void Dispose() => Directory.Delete(_dir, recursive: true);
+
+    private async Task<BookDeletionService> ServiceAsync(string fileHash)
     {
-        var tracker = Substitute.For<IIngestionTracker>();
-        var pdfPath = Path.GetTempFileName();
-        var record = new IngestionRecord
+        await File.WriteAllTextAsync(Canonical, "{}", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(Pdf, "", TestContext.Current.CancellationToken);
+        _tracker.GetByIdAsync(7, Arg.Any<CancellationToken>()).Returns(new IngestionRecord
         {
             Id = 7,
             DisplayName = "test-book",
-            FileHash = "deadbeef",
-            FilePath = pdfPath,
-            ChunkCount = 10,
-            Status = IngestionStatus.JsonIngested,
-        };
-        tracker.GetByIdAsync(7, Arg.Any<CancellationToken>()).Returns(record);
-        tracker.DeleteAsync(7, Arg.Any<CancellationToken>()).Returns(true);
-
-        var blockStore = Substitute.For<IVectorStoreService>();
-        var entityStore = Substitute.For<IEntityVectorStore>();
-
-        var canonicalDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
-        Directory.CreateDirectory(canonicalDir);
-        var canonicalPath = Path.Combine(canonicalDir, "test-book.json");
-        await File.WriteAllTextAsync(canonicalPath, "{}", TestContext.Current.CancellationToken);
-
-        var svc = new BookDeletionService(
-            tracker,
-            blockStore,
-            entityStore,
-            Substitute.For<IBm25CorpusStats>(),
-            Options.Create(new EntityIngestionOptions { CanonicalDirectory = canonicalDir }),
-            NullLogger<BookDeletionService>.Instance);
-
-        var result = await svc.DeleteBookAsync(7, CancellationToken.None);
-
-        Assert.Equal(DeleteBookResult.Deleted, result);
-        await entityStore.Received(1).DeleteByFileHashAsync("deadbeef", Arg.Any<CancellationToken>());
-        Assert.False(File.Exists(canonicalPath));
-
-        Directory.Delete(canonicalDir, recursive: true);
-        if (File.Exists(pdfPath)) File.Delete(pdfPath);
-    }
-
-    [Fact]
-    public async Task Delete_clears_block_points_when_book_is_entity_ingested()
-    {
-        var tracker = Substitute.For<IIngestionTracker>();
-        var record = new IngestionRecord
-        {
-            Id = 8,
-            DisplayName = "test-book",
-            FileHash = "deadbeef",
-            FilePath = Path.GetTempFileName(),
+            FileHash = fileHash,
+            FilePath = Pdf,
             ChunkCount = 42,
             EntityCount = 3,
             Status = IngestionStatus.EntitiesIngested,
-        };
-        tracker.GetByIdAsync(8, Arg.Any<CancellationToken>()).Returns(record);
+        });
+        return new BookDeletionService(
+            _tracker, _blocks, _entities, Substitute.For<IBm25CorpusStats>(),
+            Options.Create(new EntityIngestionOptions { CanonicalDirectory = _dir }),
+            _ingestion, _extraction, NullLogger<BookDeletionService>.Instance);
+    }
 
-        var blockStore = Substitute.For<IVectorStoreService>();
-        var entityStore = Substitute.For<IEntityVectorStore>();
-        var canonicalDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
-        Directory.CreateDirectory(canonicalDir);
+    [Fact]
+    public async Task Delete_removes_the_blocks_the_entities_and_the_files()
+    {
+        var svc = await ServiceAsync("deadbeef");
 
-        var svc = new BookDeletionService(
-            tracker, blockStore, entityStore, Substitute.For<IBm25CorpusStats>(),
-            Options.Create(new EntityIngestionOptions { CanonicalDirectory = canonicalDir }),
-            NullLogger<BookDeletionService>.Instance);
+        (await svc.DeleteBookAsync(7, CancellationToken.None)).Should().Be(DeleteBookResult.Deleted);
 
-        var result = await svc.DeleteBookAsync(8, CancellationToken.None);
+        await _blocks.Received(1).DeleteBlocksByHashAsync("deadbeef", Arg.Any<CancellationToken>());
+        await _entities.Received(1).DeleteByFileHashAsync("deadbeef", Arg.Any<CancellationToken>());
+        File.Exists(Canonical).Should().BeFalse();
+        File.Exists(Pdf).Should().BeFalse();
+    }
 
-        Assert.Equal(DeleteBookResult.Deleted, result);
-        await blockStore.Received(1).DeleteBlocksByHashAsync("deadbeef", Arg.Any<CancellationToken>());
-        await entityStore.Received(1).DeleteByFileHashAsync("deadbeef", Arg.Any<CancellationToken>());
+    // The running job would write the deleted book's entries again, with no record left to delete them by.
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task A_book_with_waiting_or_running_work_is_not_deleted(bool ingesting, bool extracting)
+    {
+        var svc = await ServiceAsync("deadbeef");
+        _ingestion.IsBusy(7).Returns(ingesting);
+        _extraction.IsBusy(7).Returns(extracting);
 
-        Directory.Delete(canonicalDir, recursive: true);
-        if (File.Exists(record.FilePath)) File.Delete(record.FilePath);
+        (await svc.DeleteBookAsync(7, CancellationToken.None)).Should().Be(DeleteBookResult.Conflict);
+
+        await _tracker.DidNotReceive().DeleteAsync(7, Arg.Any<CancellationToken>());
+        File.Exists(Canonical).Should().BeTrue();
+    }
+
+    // "Reconcile" makes such records from the canonical files, which hold the hand corrections.
+    [Fact]
+    public async Task A_record_made_from_a_canonical_file_leaves_that_file()
+    {
+        var svc = await ServiceAsync("");
+
+        (await svc.DeleteBookAsync(7, CancellationToken.None)).Should().Be(DeleteBookResult.Deleted);
+
+        File.Exists(Canonical).Should().BeTrue();
     }
 }

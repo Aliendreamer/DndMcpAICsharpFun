@@ -20,6 +20,8 @@ public sealed partial class IngestionQueueWorker(
     // only flips to a "processing" value AFTER the worker dequeues, not at enqueue time).
     private readonly System.Collections.Concurrent.ConcurrentDictionary<int, byte> _inFlight = new();
 
+    public bool IsBusy(int bookId) => _inFlight.ContainsKey(bookId);
+
     public bool TryEnqueue(IngestionWorkItem item)
     {
         if (!_inFlight.TryAdd(item.BookId, 0)) return false;

@@ -814,6 +814,25 @@ public class DndMcpToolsTests
         root.GetProperty("rows")[0].GetProperty("type").GetString().Should().Be("Monster");
     }
 
+    // The store has no damage types or trait tags for most entries: an empty answer is not "there are none".
+    [Fact]
+    public async Task list_entities_does_not_call_a_filter_without_data_a_count_of_zero()
+    {
+        var tools = MakeTools(entity: new FakeEntityService { SetResult = new EntitySetResult(0, 0, []) });
+        async Task<System.Text.Json.JsonElement> Ask(string? damageType, string? keyword) =>
+            System.Text.Json.JsonDocument.Parse(await tools.list_entities(
+                type: "Spell", damageType: damageType, keyword: keyword, ct: TestContext.Current.CancellationToken)).RootElement;
+
+        using var scope = new AwesomeAssertions.Execution.AssertionScope();
+        foreach (var answer in new[] { await Ask("fire", null), await Ask(null, "Amphibious") })
+        {
+            answer.TryGetProperty("total", out _).Should().BeFalse();
+            answer.TryGetProperty("note", out _).Should().BeTrue();
+        }
+
+        (await Ask(null, null)).GetProperty("total").GetInt32().Should().Be(0);
+    }
+
     // ── search_dnd (Task 5.3) ────────────────────────────────────────────────
 
     // Stored page 84 of the MM is printed page 83 (the book's offset is 1).

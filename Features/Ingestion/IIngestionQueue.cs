@@ -12,4 +12,7 @@ public interface IIngestionQueue
     /// currently being processed — callers should treat this as a duplicate-request conflict.
     /// </summary>
     bool TryEnqueue(IngestionWorkItem item);
+
+    /// <summary>Whether the book is enqueued or being processed.</summary>
+    bool IsBusy(int bookId);
 }

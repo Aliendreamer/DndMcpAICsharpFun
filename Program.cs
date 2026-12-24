@@ -32,10 +32,7 @@ builder.Host.UseSerilog((ctx, cfg) =>
 
 builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 500 * 1024 * 1024);
 
-builder.Configuration
-    .AddJsonFile("Config/appsettings.json", optional: false, reloadOnChange: true)
-    .AddJsonFile($"Config/appsettings.{builder.Environment.EnvironmentName}.json", optional: true, reloadOnChange: true)
-    .AddEnvironmentVariables();
+builder.AddDndConfiguration();
 
 // Options
 // Cross-cutting host options (no owning feature extension): admin-api-key + MCP-server auth.

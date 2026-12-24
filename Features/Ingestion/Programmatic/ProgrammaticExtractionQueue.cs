@@ -11,6 +11,9 @@ public interface IProgrammaticExtractionQueue
 {
     /// <summary>Enqueues a programmatic extraction; false when that book is already queued or running.</summary>
     bool TryEnqueue(int bookId);
+
+    /// <summary>Whether the book is queued or being extracted.</summary>
+    bool IsBusy(int bookId);
 }
 
 /// <summary>Own channel and in-flight guard, deliberately separate from <see cref="IngestionQueueWorker"/> (runs take hours).</summary>
@@ -22,6 +25,8 @@ public sealed partial class ProgrammaticExtractionQueue(
     private readonly Channel<int> _channel =
         Channel.CreateUnbounded<int>(new UnboundedChannelOptions { SingleReader = true });
     private readonly ConcurrentDictionary<int, byte> _inFlight = new();
+
+    public bool IsBusy(int bookId) => _inFlight.ContainsKey(bookId);
 
     public bool TryEnqueue(int bookId)
     {

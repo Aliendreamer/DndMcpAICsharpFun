@@ -200,9 +200,10 @@ public sealed class DndChatService(
         {
             throw;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
             turnSpan?.SetStatus(ActivityStatusCode.Error);
+            logger?.LogWarning(ex, "A chat turn failed");
             // Failure (including a model timeout, which is not the caller leaving) is surfaced to the
             // caller (UI banner); no assistant bubble is injected.
             return false;

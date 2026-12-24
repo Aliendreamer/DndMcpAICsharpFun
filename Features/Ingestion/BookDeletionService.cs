@@ -1,6 +1,7 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.Entities;
+using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
 using DndMcpAICsharpFun.Features.Library;
 using DndMcpAICsharpFun.Features.Retrieval;
@@ -18,6 +19,8 @@ public sealed partial class BookDeletionService(
     IEntityVectorStore entityStore,
     IBm25CorpusStats bm25Stats,
     IOptions<EntityIngestionOptions> entityIngestionOptions,
+    IIngestionQueue ingestionQueue,
+    IProgrammaticExtractionQueue extractionQueue,
     ILogger<BookDeletionService> logger) : IBookDeletionService
 {
     public async Task<DeleteBookResult> DeleteBookAsync(int id, CancellationToken cancellationToken = default)
@@ -26,7 +29,8 @@ public sealed partial class BookDeletionService(
         if (record is null)
             return DeleteBookResult.NotFound;
 
-        if (record.Status == IngestionStatus.Processing)
+        // Waiting or running work would write the deleted book's entries again, with no record left to delete them by.
+        if (record.Status == IngestionStatus.Processing || ingestionQueue.IsBusy(id) || extractionQueue.IsBusy(id))
             return DeleteBookResult.Conflict;
 
         if (!string.IsNullOrEmpty(record.FileHash))
@@ -45,7 +49,9 @@ public sealed partial class BookDeletionService(
         var allRecords = await tracker.GetAllAsync(int.MaxValue, 0, cancellationToken);
         var slugSharedByOther = allRecords is not null
             && allRecords.Any(r => r.Id != id && CanonicalSlugOf(r) == canonicalSlug);
-        if (!slugSharedByOther && File.Exists(canonicalPath))
+        // A record without a file hash was made from the canonical file ("Reconcile"): that file, with its hand
+        // corrections, was never this record's own.
+        if (!slugSharedByOther && !string.IsNullOrEmpty(record.FileHash) && File.Exists(canonicalPath))
         {
             File.Delete(canonicalPath);
             LogCanonicalDeleted(logger, id, canonicalPath);

@@ -25,6 +25,10 @@ public sealed class DndMcpTools(
     private int WholeMaxChars => retrieval?.Value.EntityWholeMaxChars ?? 14000;
 
     // A model reads this, not a browser: "1d6 + 4" must not arrive as "1d6 + 4".
+    private const string UntaggedNote =
+        "The entries carry no damage type or trait tags, so this list can't be filtered by them. It does NOT mean there " +
+        "are none. List again without damageType and keyword, or use search_entities with the words in the query.";
+
     private static readonly JsonSerializerOptions _json = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -412,14 +416,18 @@ public sealed class DndMcpTools(
                 TopK: limit,
                 CastableByClass: castableByClass), limit, ct);
 
+        // Most entries carry no damage type or trait tag, so nothing found by them is not a count of zero.
+        var unknown = result.Total == 0 && (!string.IsNullOrWhiteSpace(damageType) || !string.IsNullOrWhiteSpace(keyword));
+
         return JsonSerializer.Serialize(new
         {
-            total = result.Total,
+            total = unknown ? (int?)null : result.Total,
             returned = result.Returned,
             truncated = result.Total > result.Returned,
-            note = result.Total > result.Returned
-                ? $"{result.Total} match; showing {result.Returned}. Add filters to narrow the set."
-                : null,
+            note = unknown ? UntaggedNote
+                : result.Total > result.Returned
+                    ? $"{result.Total} match; showing {result.Returned}. Add filters to narrow the set."
+                    : null,
             rows = result.Rows.Select(r => new
             {
                 id = r.Id,
