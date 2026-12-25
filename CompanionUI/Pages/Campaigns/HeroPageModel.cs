@@ -240,7 +240,8 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
 
     public string[] Tabs => Hero?.LatestSnapshot is null
         ? NoSheetTabs
-        : [SheetTab, SummaryTab, .. CanEdit && !SheetUnreadable ? [LevelUpTab] : Array.Empty<string>(),
+        // A plan that was open when a fight began stays with its picks; saving it says why it waits.
+        : [SheetTab, SummaryTab, .. CanEdit && !SheetUnreadable && (!InFight || Tab == LevelUpTab) ? [LevelUpTab] : Array.Empty<string>(),
             .. CanSimulate ? [SimulateTab] : Array.Empty<string>(), HistoryTab];
 
     /// <summary>Only the hero's own player tries rolls out, also with a dead or former hero; never from a sheet that
@@ -371,7 +372,7 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
                 var sheet = await Editor.FinishAsync(saved, edition);
                 await source.SaveSheetAsync(userId, heroId, sessionNumber, sessionLabel, sheet);
             }
-            catch (ClassNotOnFileException ex)
+            catch (Exception ex) when (ex is ClassNotOnFileException or HeroInFightException)
             {
                 return ex.Message;
             }
@@ -402,7 +403,7 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
 
     public UiAction RepairAction => _repair;
 
-    public bool CanRepair => CanEdit && SheetUnreadable;
+    public bool CanRepair => CanEdit && SheetUnreadable && !InFight;
 
     /// <summary>The line about the repair just made.</summary>
     public string? RepairDone { get; private set; }
@@ -417,11 +418,18 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
             "The hero couldn't be repaired. Try again.", ex => log.LogWarning(ex, "Repairing hero {HeroId} failed", heroId));
         await _repair.RunAsync(async () =>
         {
-            var repair = await source.RepairSheetAsync(userId, heroId);
-            if (open != _opens) return null;
-            await TakeNewestAsync();
-            if (open == _opens) RepairDone = HeroPageRules.RepairText(repair);
-            return null;
+            try
+            {
+                var repair = await source.RepairSheetAsync(userId, heroId);
+                if (open != _opens) return null;
+                await TakeNewestAsync();
+                if (open == _opens) RepairDone = HeroPageRules.RepairText(repair);
+                return null;
+            }
+            catch (HeroInFightException ex)
+            {
+                return ex.Message;
+            }
         }, options);
     }
 
@@ -449,6 +457,7 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
     }
 
     public const string DeadInFightText = "A dead hero can't be deleted during a fight.";
+    public const string HeroInFightText = "This hero is in a fight. It can be deleted when the fight is over.";
 
     public async Task<HeroPageStep> DeleteAsync()
     {
@@ -464,6 +473,7 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
             var result = await source.DeleteAsync(heroId, userId);
             if (open != _opens) return null;
             if (result == HeroDeleteResult.DeadInFight) return DeadInFightText;
+            if (result == HeroDeleteResult.InFight) return HeroInFightText;
             _life.BeginLeaving();
             step = new HeroPageStep.GoTo(campaignId is long id ? $"/campaigns/{id}" : "/heroes");
             return null;
@@ -640,7 +650,7 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
 
     private async Task OpenEditorAsync()
     {
-        if (Editor.Opening || !CanEdit || SheetUnreadable) return;
+        if (Editor.Opening || !CanEdit || InFight || SheetUnreadable) return;
         RepairDone = null;
         var mine = _opening = new object();
         try

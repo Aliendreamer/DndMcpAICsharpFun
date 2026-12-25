@@ -17,9 +17,11 @@ public static class HeroNowPanelRules
     public const string FinishOnPageText = "Finish it on the hero page";
 
     public const string Title = "Now";
-    public const string InFightText = "In a fight: HP changes on the Game table.";
+    public const string InFightText = "In a fight: this hero changes only on the Game table.";
     /// <summary>When the fight's own numbers can't be had: it did not answer, or the DM hid the hero.</summary>
-    public const string InFightOldHpText = "In a fight: this is the HP from before it. HP changes on the Game table.";
+    public const string InFightOldHpText = "In a fight: this is the HP from before it. The hero changes only on the Game table.";
+    /// <summary>In place of the buttons above the tabs.</summary>
+    public const string LockedText = "In a fight: the sheet can be changed when the fight is over.";
     public const string GameTableText = "Open the Game table";
     public const string ConditionsInFightText = "In a fight: conditions change on the Game table.";
     public const string AddConditionText = "+ Condition";

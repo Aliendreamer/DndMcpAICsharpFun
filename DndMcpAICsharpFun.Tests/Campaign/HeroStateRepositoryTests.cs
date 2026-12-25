@@ -202,10 +202,9 @@ public sealed class HeroStateRepositoryTests(PostgresFixture pg) : IAsyncLifetim
     }
 
     [Fact]
-    public async Task Own_counters_are_stored_and_counters_change_in_a_fight()
+    public async Task Own_counters_are_stored_changed_and_removed()
     {
-        var (c, hero) = await WorldAsync();
-        await FightAsync(c, hero, CombatStatus.Active);
+        var (_, hero) = await WorldAsync();
         using var _ = pg.Session.RunAsUser(PlayerId);
 
         var added = await Repo().StepAsync(
@@ -316,10 +315,9 @@ public sealed class HeroStateRepositoryTests(PostgresFixture pg) : IAsyncLifetim
     }
 
     [Fact]
-    public async Task Coins_added_twice_at_once_both_count_also_in_a_fight()
+    public async Task Coins_added_twice_at_once_both_count()
     {
-        var (c, hero) = await WorldAsync();
-        await FightAsync(c, hero, CombatStatus.Active);
+        var (_, hero) = await WorldAsync();
         using var _ = pg.Session.RunAsUser(PlayerId);
 
         await using var holder = pg.NewContext();

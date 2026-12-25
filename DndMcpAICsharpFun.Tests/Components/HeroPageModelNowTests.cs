@@ -280,6 +280,45 @@ public sealed class HeroPageModelNowTests
     }
 
     [Fact]
+    public async Task A_hero_in_a_fight_cannot_be_edited_levelled_or_changed_here_and_can_again_after_it()
+    {
+        var model = await OpenedAsync();
+        model.Tabs.Should().Contain(HeroPageModel.LevelUpTab);
+
+        Answer(Now(inFight: true));
+        await model.OnLiveAsync(Combat);
+        await model.SyncEditorAsync(true);
+
+        model.Editing.Should().BeFalse();
+        model.Tabs.Should().NotContain(HeroPageModel.LevelUpTab);
+        model.CanChangeNow.Should().BeFalse();
+
+        Answer(Now());
+        await model.OnLiveAsync(Combat);
+        await model.SyncEditorAsync(true);
+
+        model.Editing.Should().BeTrue();
+        model.CanChangeNow.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task An_editor_open_when_the_fight_begins_keeps_its_text_and_says_why_it_was_not_saved()
+    {
+        var model = await OpenedAsync();
+        await model.SyncEditorAsync(true);
+        model.Editor.Sheet.Strength = 19;
+        Answer(Now(inFight: true));
+        await model.OnLiveAsync(Combat);
+        _source.Save = Task.FromException(new HeroInFightException());
+
+        await model.SaveAsync();
+
+        model.SaveError.Should().Be(HeroInFightException.Text);
+        model.Editing.Should().BeTrue();
+        model.Editor.Sheet.Strength.Should().Be(19);
+    }
+
+    [Fact]
     public async Task A_fight_that_starts_or_ends_locks_and_unlocks_the_hit_points()
     {
         var model = await OpenedAsync();

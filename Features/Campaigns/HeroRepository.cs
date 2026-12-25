@@ -424,7 +424,7 @@ public sealed class HeroRepository(
 
     /// <summary>Adds a snapshot to a hero the caller may change: their own, or (as Co-DM) the Owner's party hero. Any
     /// other hero id, or a campaign frozen or hidden from the caller, throws <see cref="UnauthorizedAccessException"/>
-    /// and saves nothing.</summary>
+    /// and saves nothing; so does a hero in a running fight, with <see cref="HeroInFightException"/>.</summary>
     /// <param name="basedOn">The id of the version the sheet was worked out from (0: the hero had none). When another one
     /// was saved since, <see cref="HeroChangedException"/> is thrown and nothing is saved. Null saves over whatever is there,
     /// except a sheet that can't be read (<see cref="UnreadableSheetException"/>).</param>
@@ -457,6 +457,8 @@ public sealed class HeroRepository(
                 return;
             case Refused { Constraint: null }:
                 throw new UnauthorizedAccessException("Hero not found");
+            case Refused { Constraint: HeroInFightException.Constraint }:
+                throw new HeroInFightException();
             default: // a foreign key or uniqueness rule
                 throw WriteRejected.By(result is Refused refused ? refused.Constraint : null);
         }
@@ -496,6 +498,7 @@ public sealed class HeroRepository(
             Saved<SheetRepair> done => done.Value,
             NothingToChange => null,
             Refused { Constraint: null } => throw new UnauthorizedAccessException("Hero not found"),
+            Refused { Constraint: HeroInFightException.Constraint } => throw new HeroInFightException(),
             _ => throw WriteRejected.By(result is Refused refused ? refused.Constraint : null),
         };
     }
@@ -623,6 +626,10 @@ public sealed class HeroRepository(
         {
             return HeroDeleteResult.DeadInFight;
         }
+        catch (PostgresException e) when (e.ConstraintName == HeroInFightException.Constraint)
+        {
+            return HeroDeleteResult.InFight;
+        }
 
         if (deleted > 0)
         {
@@ -674,8 +681,8 @@ public enum HeroCopyRefusal { None, BadName, NotFound, EditionMismatch, Frozen, 
 /// <summary>What a repaired hero went back to: the day of the older version, or null for an empty sheet.</summary>
 public sealed record SheetRepair(DateTime? From, int Level);
 
-/// <summary>A dead hero is not deleted while its campaign has a running fight.</summary>
-public enum HeroDeleteResult { Done, DeadInFight }
+/// <summary>A dead hero is not deleted while its campaign has a running fight, and no hero while it fights itself.</summary>
+public enum HeroDeleteResult { Done, DeadInFight, InFight }
 
 /// <summary>The new hero's id, or why there is none.</summary>
 public sealed record HeroCopyResult(long? HeroId, HeroCopyRefusal Refusal);

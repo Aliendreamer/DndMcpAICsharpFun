@@ -59,6 +59,19 @@ public sealed class TableHeroModelTests
     }
 
     [Fact]
+    public async Task In_a_fight_the_table_spends_what_the_fight_uses_up_and_leaves_the_coins()
+    {
+        var source = new Source();
+        source.Nows[1] = Read(11) with { InFight = true };
+        var model = new TableHeroModel(source, UserId, new ListLogger());
+
+        await model.TakeAsync([Hero(1)], Dm);
+
+        model.CanChangeNow.Should().BeTrue();
+        model.CanChangeBelongings.Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Reading_the_heroes_again_keeps_the_picked_one()
     {
         var model = new TableHeroModel(new Source(), UserId, new ListLogger());

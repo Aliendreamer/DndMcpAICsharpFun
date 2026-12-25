@@ -67,7 +67,10 @@ public sealed class HeroSpellLoadoutRepository(IDbContextFactory<AppDbContext> d
 
                 var row = new HeroSpellLoadout
                 {
-                    HeroId = heroId, Name = trimmed, Spells = stored, CreatedAt = time.GetUtcNow().UtcDateTime,
+                    HeroId = heroId,
+                    Name = trimmed,
+                    Spells = stored,
+                    CreatedAt = time.GetUtcNow().UtcDateTime,
                 };
                 db.HeroSpellLoadouts.Add(row);
                 await db.SaveChangesAsync(ct);
@@ -217,6 +220,8 @@ public sealed class HeroSpellLoadoutRepository(IDbContextFactory<AppDbContext> d
                 return new LoadoutResult(null, error());
             case Conflict conflict:
                 return Fail(conflict.Constraint?.Contains("Active", StringComparison.Ordinal) == true ? Busy : NameTaken);
+            case Refused { Constraint: HeroInFightException.Constraint }:
+                return Fail(HeroInFightException.Text);
             default:
                 return Fail(NotAllowed);
         }

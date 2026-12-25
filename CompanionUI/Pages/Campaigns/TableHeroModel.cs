@@ -15,6 +15,8 @@ public sealed class TableHeroModel(IHeroNowSource source, long userId, ILogger l
 
     protected override Hero? Shown => _hero;
 
+    protected override bool AtTable => true;
+
     /// <summary>Reads the heroes again after a mark: the hero's standing is on it, not on its state.</summary>
     public Func<Task>? Marked { get; set; }
 

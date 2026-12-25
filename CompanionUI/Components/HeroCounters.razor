@@ -7,7 +7,7 @@
 @if (Model.Now is { Now.Features: var features })
 {
     var can = Model.CanChangeNow;
-    var edit = can && EditOwn;
+    var edit = Model.CanChangeBelongings && EditOwn;
     var busy = Model.NowAction.Busy;
 
     @if (edit || features.Counters.Count > 0 || features.WithoutCount.Count > 0)

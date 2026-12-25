@@ -4,6 +4,7 @@ using AwesomeAssertions.Execution;
 using Bunit;
 
 using DndMcpAICsharpFun.CompanionUI.Components;
+using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.State;
@@ -89,22 +90,18 @@ public sealed class HeroNowPanelTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task In_a_fight_the_hit_points_are_locked_and_the_rest_stays()
+    public async Task In_a_fight_the_hero_page_only_shows_the_state_and_links_to_the_table()
     {
         var (cut, _) = await RenderAsync(inFight: true, hpFromFight: true);
 
-        cut.Markup.Should().Contain("In a fight: HP changes on the Game table.");
+        cut.Markup.Should().Contain(HeroNowPanelRules.InFightText).And.Contain("21 / 44");
         cut.Find($"a[href='/campaigns/{CampaignId}/table']").TextContent.Should().Be("Open the Game table");
-        cut.FindAll(".now-change input").Should().BeEmpty();
-        cut.FindAll(".now-coins input").Should().ContainSingle("coins change in a fight too");
-        cut.FindAll("button").Should().NotContain(b => b.TextContent.Trim() == "Damage");
-        cut.FindAll("button[aria-label^='Level 1 slot']").Should().HaveCount(4);
-        cut.FindAll("button[aria-label='Raise exhaustion']").Should().ContainSingle();
+        cut.FindAll("button, input, select").Should().BeEmpty("nothing changes from outside the fight");
 
         // Without the fight's own number the panel says the HP is from before it.
         var (before, _) = await RenderAsync(inFight: true);
 
-        before.Markup.Should().Contain("In a fight: this is the HP from before it. HP changes on the Game table.");
+        before.Markup.Should().Contain(HeroNowPanelRules.InFightOldHpText);
     }
 
     [Fact]

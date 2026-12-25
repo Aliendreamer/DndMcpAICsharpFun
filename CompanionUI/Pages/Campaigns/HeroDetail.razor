@@ -125,6 +125,16 @@ else
                     <button type="button" @onclick="CancelEdit">Cancel</button>
                 }
             }
+            else if (_model.CanEdit && _model.InFight)
+            {
+                <p class="muted hero-locked">
+                    @HeroNowPanelRules.LockedText
+                    @if (_model.GameTableHref is { } table)
+                    {
+                        @(" ")<a href="@table">@HeroNowPanelRules.GameTableText</a>
+                    }
+                </p>
+            }
             else if (_model.CanEdit)
             {
                 @if (!_model.SheetUnreadable)
@@ -552,7 +562,7 @@ else
                         {
                             <p><b>Spells</b></p>
                             <SpellChips Spells="sheet.SpellsKnown" Prepared="_prepared" ReadOnly="true" OnOpen="_model.OpenSpellAsync" />
-                            <SpellLoadoutsPanel @ref="_loadoutsPanel" HeroId="_model.Hero!.Id" Known="HeroPageRules.LoadoutKnownSpells(_model.Hero.LatestSnapshot?.Sheet)" CanWrite="HeroPageRules.CanWriteLoadouts(OwnerButtons, _model.ViewingSnapshot is not null)"
+                            <SpellLoadoutsPanel @ref="_loadoutsPanel" HeroId="_model.Hero!.Id" Known="HeroPageRules.LoadoutKnownSpells(_model.Hero.LatestSnapshot?.Sheet)" CanWrite="HeroPageRules.CanWriteLoadouts(OwnerButtons, _model.ViewingSnapshot is not null) && !_model.InFight"
                                                 OnActiveChanged="spells => _prepared = spells"
                                                 OnLookOnly="() => LookOnlyMessage = LookOnlyException.Text" />
                         }

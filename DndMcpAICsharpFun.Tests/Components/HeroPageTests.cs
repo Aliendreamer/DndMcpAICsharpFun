@@ -250,7 +250,7 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
 
         cut.WaitForAssertion(() => cut.Find(".now-hp").TextContent.Should().Contain("4 / 28"), Wait);
         cut.Find(".now-panel").TextContent.Should().Contain("Temp 3");
-        cut.Find(".now-panel").TextContent.Should().Contain("In a fight: HP changes on the Game table.");
+        cut.Find(".now-panel").TextContent.Should().Contain(HeroNowPanelRules.InFightText);
     }
 
     [Theory]

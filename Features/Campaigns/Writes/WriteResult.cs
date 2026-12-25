@@ -7,7 +7,7 @@ public sealed record Saved<T>(T Value);
 public sealed record NothingToChange;
 
 /// <summary>The database refused the write, or the row is not there for this user. <paramref name="Constraint"/> is set when
-/// a foreign key stopped it, which tells it from a refusal by row-level security.</summary>
+/// a foreign key or a named guard stopped it, which tells it from a refusal by row-level security.</summary>
 public sealed record Refused(string? Constraint = null);
 
 /// <summary>A uniqueness rule stopped the write; <paramref name="Constraint"/> says which.</summary>

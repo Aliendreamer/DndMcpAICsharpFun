@@ -127,7 +127,7 @@
             {
                 <span class="data" @key="coin">@now.Coins.Of(coin) @coin.ToString().ToLowerInvariant()</span>
             }
-            @if (can)
+            @if (Model.CanChangeBelongings)
             {
                 <span class="now-group now-coin-change">
                     <span class="num-field">

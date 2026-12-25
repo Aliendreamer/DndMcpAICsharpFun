@@ -1,6 +1,7 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
 using DndMcpAICsharpFun.Features.Campaigns.Writes;
+using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Features.Retrieval;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
@@ -14,7 +15,7 @@ namespace DndMcpAICsharpFun.Features.Campaigns;
 public sealed record MyCampaign(CampaignSummary Campaign, CampaignRole Role, bool IsPublic = false);
 
 /// <summary>Result of an Owner edit of edition, books or Bastions; the blocked values tell the Settings tab why.</summary>
-public enum OwnerEditResult { Ok, BlockedByMemberHeroes, BlockedByMemberBastions, NotAllowed }
+public enum OwnerEditResult { Ok, BlockedByMemberHeroes, BlockedByMemberBastions, BlockedByFight, NotAllowed }
 
 /// <summary>A public campaign the user may watch; an archived one stays listed, marked.</summary>
 public sealed record PublicCampaign(CampaignSummary Campaign, bool IsArchived);
@@ -202,6 +203,7 @@ public sealed partial class CampaignRepository(
                 var changed = await db.Campaigns
                     .Where(c => c.Id == id && c.UserId == userId && c.ArchivedAt == null
                         && (c.Edition == edition || !db.Heroes.Any(h => h.CampaignId == id && h.UserId != userId))
+                        && (c.Edition == edition || !db.Combats.Any(f => f.CampaignId == id && f.Status == CombatStatus.Active))
                         && (edition == DndVersion.Edition2024 || !db.Bastions.Any(b => b.CampaignId == id && b.UserId != userId)))
                     .ExecuteUpdateAsync(s => s
                         .SetProperty(c => c.Edition, edition)
@@ -218,12 +220,14 @@ public sealed partial class CampaignRepository(
                         c.Edition,
                         MemberHeroes = db.Heroes.Any(h => h.CampaignId == id && h.UserId != userId),
                         MemberBastions = db.Bastions.Any(b => b.CampaignId == id && b.UserId != userId),
+                        Fight = db.Combats.Any(f => f.CampaignId == id && f.Status == CombatStatus.Active),
                     })
                     .FirstOrDefaultAsync();
                 blocked = row switch
                 {
                     null => OwnerEditResult.NotAllowed,
                     _ when row.Edition != edition && row.MemberHeroes => OwnerEditResult.BlockedByMemberHeroes,
+                    _ when row.Edition != edition && row.Fight => OwnerEditResult.BlockedByFight,
                     _ when edition == DndVersion.Edition2014 && row.MemberBastions => OwnerEditResult.BlockedByMemberBastions,
                     _ => OwnerEditResult.NotAllowed,
                 };
@@ -251,6 +255,7 @@ public sealed partial class CampaignRepository(
         OwnerEditResult.Ok => null,
         OwnerEditResult.BlockedByMemberHeroes => "The edition can't change while other members' heroes are in this campaign.",
         OwnerEditResult.BlockedByMemberBastions => "Bastions can't be switched off while other members' Bastions are in this campaign.",
+        OwnerEditResult.BlockedByFight => "A fight is running. Change this when it is over.",
         _ => "That change isn't allowed.",
     };
 
@@ -322,18 +327,27 @@ public sealed partial class CampaignRepository(
         return OwnerEdit(result, blocked);
     }
 
-    /// <summary>Switches the variant Encumbrance. Only the Owner's live 2014 campaign can be changed.</summary>
+    /// <summary>Switches the variant Encumbrance. Only the Owner's live 2014 campaign can be changed, and not during a fight.</summary>
     public async Task<OwnerEditResult> TrySetUsesEncumbranceAsync(long id, long userId, bool uses)
     {
+        var blocked = OwnerEditResult.NotAllowed;
         var result = await _write.RunAsync(
-            async db => Change.Rows(
-                await db.Campaigns
-                    .Where(c => c.Id == id && c.UserId == userId && c.ArchivedAt == null && c.Edition == DndVersion.Edition2014)
-                    .ExecuteUpdateAsync(s => s.SetProperty(c => c.UsesEncumbrance, uses)),
-                true),
+            async db =>
+            {
+                var own = db.Campaigns
+                    .Where(c => c.Id == id && c.UserId == userId && c.ArchivedAt == null && c.Edition == DndVersion.Edition2014);
+                var changed = await own
+                    .Where(c => !db.Combats.Any(f => f.CampaignId == id && f.Status == CombatStatus.Active))
+                    .ExecuteUpdateAsync(s => s.SetProperty(c => c.UsesEncumbrance, uses));
+                if (changed > 0) return Change.Done(true);
+
+                // The row is there and was not changed: the fight held it back.
+                blocked = await own.AnyAsync() ? OwnerEditResult.BlockedByFight : OwnerEditResult.NotAllowed;
+                return Change.Nothing<bool>();
+            },
             _ => Settings(id),
             CancellationToken.None);
-        return OwnerEdit(result, OwnerEditResult.NotAllowed);
+        return OwnerEdit(result, blocked);
     }
 
     /// <summary>

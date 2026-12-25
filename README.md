@@ -297,13 +297,15 @@ On your own hero's page, the **Simulate** tab lets you try rolls with any condit
 
 ### The Hero tab
 
-The **Hero** tab of the Game table is where slots, warlock slots, feature uses, Hit Dice and exhaustion are spent and given back while playing, with or without a fight. Players see their own heroes; the Owner and Co-DMs see every hero of the campaign. While no fight runs, the Owner and Co-DMs have **Party rest** (short or long) above the encounters in the **Fight** area. Viewers don't have the tab. Hit points are changed in the fight or on the hero page.
+The **Hero** tab of the Game table is where slots, warlock slots, feature uses, Hit Dice and exhaustion are spent and given back while playing, with or without a fight. Players see their own heroes; the Owner and Co-DMs see every hero of the campaign. While no fight runs, the Owner and Co-DMs have **Party rest** (short or long) above the encounters in the **Fight** area. Viewers don't have the tab. Hit points are changed in the fight, and on the hero page while the hero is in no fight.
 
 ### The running fight
 
 While the Owner or a Co-DM runs a fight on the **Game table**, every member of the campaign sees it, and so do people watching a public campaign. Everyone sees the round, the turn order and the conditions. Heroes show their real hit points. Monsters show only **Unhurt**, **Hurt**, **Bloodied** or **Down**. When a hidden fighter has the turn, players read "The DM is acting". Changes reach every open page within about a second.
 
 A player can, for their own hero only, enter the initiative (until the first turn has passed), hit or heal the hero, and press **End my turn** on that hero's turn. Viewers see the same fight without buttons.
+
+**A hero in a fight is locked.** From the moment it joins until the fight ends (or the DM takes it out), nobody can change it from outside the fight, the DM included: no edit of the sheet or its equipment, no level-up, no coins, own counters or spell loadouts, no item from a Bastion, and it can't be deleted. Hit points, conditions, slots, Hit Dice, exhaustion and feature uses change on the Game table only. An editor that was open keeps its text, and you can save after the fight. The campaign's edition and the **Encumbrance** switch wait too.
 
 A hero at 0 HP gets a **Death save** button on their turn, once a turn. The server rolls and counts: 10 or more is a success, a 1 counts as two failures, and a 20 brings the hero back with 1 HP. Damage at 0 HP adds a failure. For a critical hit the DM adds the second one with **+1 failure**, and can correct both counts. Three successes make the hero **stable**.
 

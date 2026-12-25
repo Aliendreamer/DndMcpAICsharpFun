@@ -145,6 +145,11 @@ public sealed class BastionGiveToHeroTests(PostgresFixture pg) : IAsyncLifetime
         (await svc.GiveToHeroAsync(ctx, "Potion", hero, 1)).Should().Be(HeroChangedException.Text);
         (await Repo().GetAsync(ctx.Saved.Id, 1))!.Stores.Should().Equal(new StoreItem("Potion", 1));
 
+        // A hero in a fight gets nothing either, and the item is back in the Stores.
+        svc.SaveSnapshot = (_, _, _, _, _) => throw new HeroInFightException();
+        (await svc.GiveToHeroAsync(ctx, "Potion", hero, 1)).Should().Be(HeroInFightException.Text);
+        (await Repo().GetAsync(ctx.Saved.Id, 1))!.Stores.Should().Equal(new StoreItem("Potion", 1));
+
         svc.SaveSnapshot = null;
         (await svc.GiveToHeroAsync(ctx, "Potion", hero, 1)).Should().BeNull();
         (await EquipmentOf(hero, 1)).Should().Equal("Dagger", "Potion");

@@ -68,12 +68,10 @@ public sealed class CampaignWriter(IDbContextFactory<AppDbContext> dbf, ILiveAnn
         {
             return new Refused(); // row-level security hid the row, so the save matched nothing
         }
-        catch (Exception e) when (DatabaseError(e) is { SqlState: PostgresErrorCodes.InsufficientPrivilege })
+        catch (Exception e) when (DatabaseError(e) is
+        { SqlState: PostgresErrorCodes.InsufficientPrivilege or PostgresErrorCodes.ForeignKeyViolation })
         {
-            return new Refused();
-        }
-        catch (Exception e) when (DatabaseError(e) is { SqlState: PostgresErrorCodes.ForeignKeyViolation })
-        {
+            // Row-level security names no constraint; a guard of ours that has its own answer names one.
             return new Refused(DatabaseError(e)!.ConstraintName);
         }
         catch (Exception e) when (DatabaseError(e) is { SqlState: PostgresErrorCodes.UniqueViolation })

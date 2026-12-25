@@ -35,7 +35,9 @@ public sealed class CampaignWriterTests(PostgresFixture pg) : IAsyncLifetime
             foreach (var id in new[] { OwnerId, CoDmId, PlayerId, ViewerId, StrangerId, AdminId })
                 db.Users.Add(new User(id, $"user{id}")
                 {
-                    KeycloakSubject = $"sub-{id}", Email = $"user{id}@example.com", CreatedAt = DateTimeOffset.UtcNow,
+                    KeycloakSubject = $"sub-{id}",
+                    Email = $"user{id}@example.com",
+                    CreatedAt = DateTimeOffset.UtcNow,
                 });
             await db.SaveChangesAsync(Ct);
         }
@@ -62,8 +64,13 @@ public sealed class CampaignWriterTests(PostgresFixture pg) : IAsyncLifetime
 
     private CampaignHistoryEntry Entry(string title = "Session", long? campaign = null) => new()
     {
-        CampaignId = campaign ?? _campaign, Title = title, SessionDate = Day, Body = "body",
-        CreatedByUserId = OwnerId, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
+        CampaignId = campaign ?? _campaign,
+        Title = title,
+        SessionDate = Day,
+        Body = "body",
+        CreatedByUserId = OwnerId,
+        CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow,
     };
 
     private static async Task<Change<long>> InsertAsync(AppDbContext db, CampaignHistoryEntry entry)
@@ -176,8 +183,8 @@ public sealed class CampaignWriterTests(PostgresFixture pg) : IAsyncLifetime
                 var expected = code switch
                 {
                     PostgresErrorCodes.UniqueViolation => result is Conflict { Constraint: "the_constraint" },
-                    PostgresErrorCodes.ForeignKeyViolation => result is Refused { Constraint: "the_constraint" },
-                    _ => result is Refused { Constraint: null },
+                    // Row-level security names none; a guard of ours with its own answer names one.
+                    _ => result is Refused { Constraint: "the_constraint" },
                 };
                 expected.Should().BeTrue($"that is the answer for {code}, wrapped {wrapped}");
             }

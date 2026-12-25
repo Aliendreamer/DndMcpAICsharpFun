@@ -43,10 +43,20 @@ public abstract class HeroNowModel(IHeroNowSource source, long userId, ILogger l
 
     // The database's rule (app_hero_state_writable): the hero's owner, or the Owner or a Co-DM of its campaign, and
     // nobody in an archived one. This only hides the buttons.
-    // Nothing of a dead hero is changed.
-    public bool CanChangeNow => Shown is { } hero && hero.Standing != HeroStanding.Dead && (hero.CampaignId is null
+    // Nothing of a dead hero is changed, and nothing of a fighting one from outside the fight.
+    public bool CanChangeNow => (AtTable || !InFight)
+        && Shown is { } hero && hero.Standing != HeroStanding.Dead && (hero.CampaignId is null
         ? hero.UserId == userId
         : _rights is { IsArchived: false } rights && (hero.UserId == userId || rights.CanRunSessionPrep));
+
+    /// <summary>The hero is a fighter in a running fight.</summary>
+    public bool InFight => Now?.InFight == true;
+
+    /// <summary>The Game table is part of the fight: what a fight uses up is spent there.</summary>
+    protected virtual bool AtTable => false;
+
+    /// <summary>Coins and own counters wait for the end of a fight everywhere.</summary>
+    public bool CanChangeBelongings => CanChangeNow && !InFight;
 
     /// <summary>The Game table of the hero's campaign, for who can open it; else null.</summary>
     public string? GameTableHref =>

@@ -618,7 +618,7 @@ public sealed class BastionService(
             {
                 log?.LogError(undo, "Could not put {Item} back into the Stores of Bastion {Bastion} after a failed give", itemName, ctx.Saved.Id);
             }
-            if (version is not { } now || e is not HeroChangedException) throw;
+            if (version is not { } now || e is not (HeroChangedException or HeroInFightException)) throw;
             // The item is back in the Stores, which moved the version: the next press must not be refused as stale.
             ctx.Saved.Version = now;
             ctx.Draft.Version = now;
