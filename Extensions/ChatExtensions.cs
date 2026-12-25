@@ -88,6 +88,7 @@ internal static class ChatExtensions
             .AddHttpMessageHandler(static sp => new Infrastructure.Http.ErrorBodyLoggingHandler(
                 sp.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>()
                     .CreateLogger<Infrastructure.Http.ErrorBodyLoggingHandler>()));
+        AddStoryTagging(services, chat.Provider, baseUrl);
         services.AddHttpClient(McpToolsProvider.HttpClientName)
             .AddDndResilience(TimeSpan.FromSeconds(config.GetValue("McpClient:TimeoutSeconds", 600)));
         services.AddTransient<IChatClient>(sp =>
@@ -142,6 +143,67 @@ internal static class ChatExtensions
     }
 
     internal const string ChatHttpClientName = "ollama-chat";
+
+    internal const string StoryHttpClientName = "ollama-story";
+
+    /// <summary>
+    /// Sorting a plain story into tags. The story must leave no trace, so it has an HTTP client of its own without
+    /// <see cref="ErrorBodyLoggingHandler"/> (a failed answer can quote the request) and a bare model client:
+    /// no telemetry, no logging, no tools, no persona and no name lookup.
+    /// </summary>
+    private static void AddStoryTagging(IServiceCollection services, ChatProvider provider, string baseUrl)
+    {
+        var http = services.AddHttpClient(StoryHttpClientName, c => c.BaseAddress = new Uri(baseUrl));
+        // Waits for its turn on the graphics card like the chat: outermost, before AddDndResilience.
+        if (provider == ChatProvider.Ollama)
+        {
+            http.AddHttpMessageHandler(static sp =>
+                new Infrastructure.Ollama.GpuTurnHandler(sp.GetRequiredService<Infrastructure.Ollama.GpuTurn>()));
+        }
+
+        http.AddDndResilience(TimeSpan.FromMinutes(2));
+        services.AddTransient(static sp => new Features.Campaigns.Stories.Tagging.StoryTaggingService(
+            sp.GetRequiredService<Features.Campaigns.Stories.StoryRepository>(),
+            sp.GetRequiredService<ChatRateLimiter>(),
+            BuildStoryClient(
+                sp.GetRequiredService<IHttpClientFactory>().CreateClient(StoryHttpClientName),
+                sp.GetRequiredService<IOptions<ChatModelOptions>>().Value),
+            sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<Features.Campaigns.Stories.Tagging.StoryTaggingService>>()));
+    }
+
+    /// <summary>The model client of <see cref="AddStoryTagging"/>: JSON back, little chance, think off for Ollama.</summary>
+    private static IChatClient BuildStoryClient(HttpClient http, ChatModelOptions model)
+    {
+        var openAi = model.Provider == ChatProvider.OpenAI;
+        IChatClient inner = openAi
+            ? BuildOpenAiClient(http, model.Model, model.ApiKey, model.BaseUrl)
+            : new OllamaApiClient(http, model.Model);
+        return inner.AsBuilder()
+            .ConfigureOptions(o =>
+            {
+                o.ResponseFormat = ChatResponseFormat.Json;
+                o.Temperature = 0.1f;
+                o.Seed = 42;
+                o.MaxOutputTokens = 2000;
+                if (!openAi)
+                {
+                    // The chat's own context size, or Ollama would load the model again for each of the two.
+                    o.AddOllamaOption(OllamaOption.NumCtx, model.ContextTokens);
+                    o.RawRepresentationFactory = _ => new OllamaSharp.Models.Chat.ChatRequest { Think = false };
+                }
+                else if (!string.IsNullOrWhiteSpace(model.ReasoningEffort))
+                {
+                    var effort = model.ReasoningEffort.Trim().ToLowerInvariant();
+#pragma warning disable OPENAI001 // reasoning_effort is marked evaluation-only in the OpenAI SDK; no stable alternative
+                    o.RawRepresentationFactory = _ => new OpenAI.Chat.ChatCompletionOptions
+                    {
+                        ReasoningEffortLevel = new OpenAI.Chat.ChatReasoningEffortLevel(effort),
+                    };
+#pragma warning restore OPENAI001
+                }
+            })
+            .Build();
+    }
 
     /// <summary>
     /// Tool rounds per model call; real turns need at most 2-3. Without a cap the library allows 40.
