@@ -45,8 +45,8 @@ public sealed class StructuredFactProjectorTests(PostgresFixture pg) : IAsyncLif
         var file = await loader.LoadAsync(DragonbornSlicePath, CancellationToken.None);
 
         // Act — project twice
-        var (t1, r1, c1, _, _, _) = await projector.ProjectAsync(file, CancellationToken.None);
-        var (t2, r2, c2, _, _, _) = await projector.ProjectAsync(file, CancellationToken.None);
+        var (t1, r1, c1, _, _, _, _) = await projector.ProjectAsync(file, CancellationToken.None);
+        var (t2, r2, c2, _, _, _, _) = await projector.ProjectAsync(file, CancellationToken.None);
 
         // Assert — second run returns same counts as first
         t2.Should().Be(t1, "tables count must be identical on second run (idempotent)");
@@ -321,5 +321,55 @@ public sealed class StructuredFactProjectorTests(PostgresFixture pg) : IAsyncLif
 
         counts.FeatureUses.Should().Be(1);
         (await UseRowsAsync()).Select(u => u.Key).Should().Equal("berserker.frenzy");
+    }
+
+    private static CanonicalJsonFile ChargeBook(
+        string sourceBook, string edition, IReadOnlyList<EntityEnvelope> entities, params CanonicalItemCharge[] charges) =>
+        new("2", new CanonicalBookMetadata(sourceBook, edition, "h", sourceBook), entities, ItemCharges: charges);
+
+    private static CanonicalItemCharge Charges(string id, int charges) =>
+        new($"dmg14.{id}", charges, [$"It has {charges} charges."]);
+
+    private async Task<ItemChargeBook> ChargeBookAsync() =>
+        await new ItemChargeSource(new TestDb(pg), new FusionCache(new FusionCacheOptions()))
+            .GetAsync(TestContext.Current.CancellationToken);
+
+    [Fact]
+    public async Task Item_charges_are_projected_and_replaced_with_the_book()
+    {
+        var projector = CreateProjector();
+        var lastCharge = new LastCharge(20, [new(ChargeOutcome.Destroyed, 1)]);
+        var file = ChargeBook("DMG", "Edition2014",
+            [
+                Thing("magicitem.wand", EntityType.MagicItem, "Wand", """{"reqAttune":"by a spellcaster"}"""),
+                Thing("magicitem.gem", EntityType.MagicItem, "Gem", """{"reqAttune":false}"""),
+            ],
+            Charges("magicitem.wand", 7) with { Regain = "1d6+1", When = ChargeTime.Dawn, LastCharge = lastCharge },
+            Charges("magicitem.gem", 50));
+
+        var first = await projector.ProjectAsync(file, TestContext.Current.CancellationToken);
+        var second = await projector.ProjectAsync(file, TestContext.Current.CancellationToken);
+        await projector.ProjectAsync(
+            ChargeBook("XDMG", "Edition2024", [Thing("magicitem.wand", EntityType.MagicItem, "Wand")], Charges("magicitem.wand", 9)),
+            TestContext.Current.CancellationToken);
+
+        first.ItemCharges.Should().Be(2);
+        second.ItemCharges.Should().Be(2);
+        var book = await ChargeBookAsync();
+        book.Find(" wand ", DndVersion.Edition2014).Should().BeEquivalentTo(
+            new ItemCharge("Wand", 7, "1d6+1", lastCharge, ["It has 7 charges."], NeedsAttunement: true));
+        book.Find("Wand", DndVersion.Edition2024)!.Max.Should().Be(9, "the hero's edition picks the entry");
+        book.Find("GEM", DndVersion.Edition2024).Should().BeEquivalentTo(
+            new ItemCharge("Gem", 50, null, null, ["It has 50 charges."], NeedsAttunement: false),
+            "an item only the other edition has uses that one");
+        book.Find("Rope", DndVersion.Edition2014).Should().BeNull();
+
+        // The entry taken out of the list goes; the other book's stays.
+        await projector.ProjectAsync(
+            ChargeBook("DMG", "Edition2014", [Thing("magicitem.gem", EntityType.MagicItem, "Gem")], Charges("magicitem.gem", 40)),
+            TestContext.Current.CancellationToken);
+        book = await ChargeBookAsync();
+        book.Find("Gem", DndVersion.Edition2014)!.Max.Should().Be(40);
+        book.Find("Wand", DndVersion.Edition2014)!.Max.Should().Be(9);
     }
 }

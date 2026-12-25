@@ -31,6 +31,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<ChoiceSetRow> ChoiceSetRows => Set<ChoiceSetRow>();
     public DbSet<FeatureUseRow> FeatureUses => Set<FeatureUseRow>();
     public DbSet<ItemWeightRow> ItemWeights => Set<ItemWeightRow>();
+    public DbSet<ItemChargeRow> ItemCharges => Set<ItemChargeRow>();
     public DbSet<StartingEquipmentRow> StartingEquipment => Set<StartingEquipmentRow>();
     public DbSet<MagicItemGuideRow> MagicItemGuide => Set<MagicItemGuideRow>();
     public DbSet<TreasureTableDbRow> TreasureTables => Set<TreasureTableDbRow>();
@@ -519,6 +520,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.HasIndex(w => new { w.SourceBook, w.Name }).IsUnique();
             e.Property(w => w.Origin).HasConversion<string>();
         });
+        modelBuilder.Entity<ItemChargeRow>(e => e.HasIndex(c => new { c.SourceBook, c.Name }).IsUnique());
         modelBuilder.Entity<StartingEquipmentRow>(e =>
         {
             e.HasIndex(p => new { p.SourceBook, p.EntityType, p.Name }).IsUnique();

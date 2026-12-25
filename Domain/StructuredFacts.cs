@@ -150,3 +150,21 @@ public sealed class TreasureTableDbRow
     /// <summary>A <see cref="CanonicalTreasureTable"/>.</summary>
     public string TableJson { get; set; } = string.Empty;
 }
+
+/// <summary>The charges of one item name of one book. Book data like <see cref="StructuredTable"/>: no row-level
+/// security.</summary>
+public sealed class ItemChargeRow
+{
+    public long Id { get; set; }
+
+    public string Edition { get; set; } = string.Empty;
+
+    public string SourceBook { get; set; } = string.Empty;
+
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>A <see cref="CanonicalItemCharge"/>.</summary>
+    public string RuleJson { get; set; } = string.Empty;
+
+    public bool NeedsAttunement { get; set; }
+}

@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Text.Json;
 
 using DndMcpAICsharpFun.Domain.Entities;
+using DndMcpAICsharpFun.Features.Dice;
 
 namespace DndMcpAICsharpFun.Features.Entities;
 
@@ -99,6 +101,7 @@ public sealed class CanonicalJsonLoader
 
         CheckFeatureUses(file, path);
         CheckItemWeights(file, path);
+        CheckItemCharges(file, path);
         CheckStartingEquipment(file, path);
         CheckMagicItemGuide(file, path);
         CheckTreasureTables(file, path);
@@ -175,6 +178,52 @@ public sealed class CanonicalJsonLoader
                 throw Refused("comes from the book's text and has no sentence");
         }
     }
+
+    private const string AllCharges = "all";
+
+    private static void CheckItemCharges(CanonicalJsonFile file, string path)
+    {
+        if (file.ItemCharges.Count == 0) return;
+
+        var entities = file.Entities.ToDictionary(e => e.Id, e => e.Name.Trim(), StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        // The rule table has one row per item name of a book.
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in file.ItemCharges)
+        {
+            CanonicalJsonSchemaException Refused(string why) => new($"Item charges of '{item.EntityId}' {why} in {path}");
+
+            if (item.EntityId is null || !entities.TryGetValue(item.EntityId, out var name))
+                throw Refused("name an unknown entity");
+            if (!seen.Add(item.EntityId) || !names.Add(name))
+                throw Refused("are there twice");
+            if (item.Charges < 1)
+                throw Refused("are fewer than one");
+            if (item.Sentences is not { Count: > 0 } || item.Sentences.Any(string.IsNullOrWhiteSpace))
+                throw Refused("have no sentence");
+            if (item.Regain is { } regain && regain != AllCharges && !IsDice(regain)
+                && !(int.TryParse(regain, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number > 0))
+                throw Refused($"give back '{regain}', which is not dice, \"{AllCharges}\" or a number");
+            if (item.Regain is null != item.When is null)
+                throw Refused("give back without saying when, or say when without giving back");
+            if (item.LastCharge is not { } last) continue;
+
+            if (last.Die is not (null or 20))
+                throw Refused("roll a die that is not a d20 at the last charge");
+            if (last.Outcomes is not { Count: > 0 })
+                throw Refused("have a last charge without an outcome");
+            foreach (var outcome in last.Outcomes)
+            {
+                if (last.Die is null ? outcome.On is not null : outcome.On is not (1 or 20))
+                    throw Refused("have an outcome whose face does not fit the die");
+                if (outcome.Result == ChargeOutcome.Regains && (outcome.Regain is null || !IsDice(outcome.Regain)))
+                    throw Refused("regain at the last charge without dice");
+            }
+        }
+    }
+
+    private static bool IsDice(string text) =>
+        DiceExpression.TryParse(text, out var dice, out _) && dice.Mode == RollMode.Normal;
 
     private static void CheckStartingEquipment(CanonicalJsonFile file, string path)
     {

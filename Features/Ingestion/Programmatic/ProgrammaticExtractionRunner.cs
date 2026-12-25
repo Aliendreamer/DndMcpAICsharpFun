@@ -100,8 +100,8 @@ public sealed partial class ProgrammaticExtractionRunner(
             // Written only after the canonical file is replaced, so a failed swap leaves the overrides file as it was.
             var reducedToSave = retired > 0 || migration.Moved.Count > 0 ? reduced : null;
 
-            // The extractor knows nothing of featureUses and itemWeights (written by hand): carried over from the file
-            // being replaced.
+            // The extractor knows nothing of featureUses, itemWeights or the other lists written by hand: carried over
+            // from the file being replaced.
             var (featureUses, featureWarning) = KeepFeatureUses(previousFile?.FeatureUses ?? [], merged.Entities);
             var (itemWeights, weightWarning) = KeepOfEntities(
                 "itemWeights", previousFile?.ItemWeights ?? [], w => w.EntityId, merged.Entities);
@@ -110,11 +110,13 @@ public sealed partial class ProgrammaticExtractionRunner(
             var (magicItemGuide, guideWarning) = KeepOfEntities(
                 "magicItemGuide", previousFile?.MagicItemGuide ?? [], g => g.EntityId, merged.Entities);
             var (treasureTables, treasureWarning) = KeepTreasureTables(previousFile?.TreasureTables ?? [], merged.Entities);
+            var (itemCharges, chargeWarning) = KeepOfEntities(
+                "itemCharges", previousFile?.ItemCharges ?? [], c => c.EntityId, merged.Entities);
             if (unreadable)
-                featureWarning = "the old canonical file could not be read, so featureUses, itemWeights, startingEquipment, "
-                    + "magicItemGuide and treasureTables it may have held are not kept";
+                featureWarning = "the old canonical file could not be read, so featureUses, itemWeights, itemCharges, "
+                    + "startingEquipment, magicItemGuide and treasureTables it may have held are not kept";
             string[] handWritten =
-                [.. new[] { featureWarning, weightWarning, packageWarning, guideWarning, treasureWarning }.OfType<string>()];
+                [.. new[] { featureWarning, weightWarning, chargeWarning, packageWarning, guideWarning, treasureWarning }.OfType<string>()];
             foreach (var warning in handWritten) LogWarning(logger, bookId, warning);
 
             var file = new CanonicalJsonFile(
@@ -125,7 +127,8 @@ public sealed partial class ProgrammaticExtractionRunner(
                 ItemWeights: itemWeights,
                 StartingEquipment: startingEquipment,
                 MagicItemGuide: magicItemGuide,
-                TreasureTables: treasureTables);
+                TreasureTables: treasureTables,
+                ItemCharges: itemCharges);
             warnings = await SwapAndIngestAsync(record, bookId, slug, dir, file, result, sourceBook, reducedToSave, ct);
             warnings = [.. handWritten, .. warnings];
         }

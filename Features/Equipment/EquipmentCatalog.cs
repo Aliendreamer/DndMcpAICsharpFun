@@ -155,7 +155,7 @@ public sealed class EquipmentCatalog(
             .SelectMany(i => i.Bonuses!).Distinct().Order().ToList();
 
     // reqAttune is true, or the text of who may attune ("by a wizard").
-    private static bool NeedsAttunement(JsonElement fields) =>
+    internal static bool NeedsAttunement(JsonElement fields) =>
         fields.ValueKind == JsonValueKind.Object && fields.TryGetProperty("reqAttune", out var v)
         && (v.ValueKind == JsonValueKind.True || v.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(v.GetString()));
 

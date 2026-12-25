@@ -3,6 +3,7 @@ using System.Text.Json;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Entities;
+using DndMcpAICsharpFun.Features.Equipment;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 
@@ -14,7 +15,8 @@ namespace DndMcpAICsharpFun.Features.Resolution;
 /// Projects <see cref="CanonicalJsonFile"/> tables and choice-sets into the
 /// <see cref="StructuredTable"/> / <see cref="StructuredTableRow"/> / <see cref="ChoiceSetRow"/>
 /// Postgres entities, <c>featureUses</c> into <see cref="FeatureUseRow"/> and the weights of the book's items into
-/// <see cref="ItemWeightRow"/>, and the starting packages with the magic item guide.  Each call is idempotent: rows are deleted and re-inserted so a second
+/// <see cref="ItemWeightRow"/>, <c>itemCharges</c> into <see cref="ItemChargeRow"/>, and the starting packages with the
+/// magic item guide.  Each call is idempotent: rows are deleted and re-inserted so a second
 /// call with the same file produces the same DB state. Tables/choice-sets dropped from the file
 /// (relative to a prior projection) are removed from the DB as well, so orphans do not accumulate.
 /// </summary>
@@ -22,7 +24,7 @@ public sealed class StructuredFactProjector(
     IDbContextFactory<AppDbContext> dbf,
     IEnumerable<IBookListInvalidator>? invalidators = null)
 {
-    public async Task<(int Tables, int Rows, int ChoiceSets, int FeatureUses, int ItemWeights, int StartingEquipment)> ProjectAsync(
+    public async Task<(int Tables, int Rows, int ChoiceSets, int FeatureUses, int ItemWeights, int StartingEquipment, int ItemCharges)> ProjectAsync(
         CanonicalJsonFile file,
         CancellationToken ct)
     {
@@ -161,9 +163,10 @@ public sealed class StructuredFactProjector(
         var weightCount = await ProjectItemWeightsAsync(db, file, ct);
         await ProjectStartingEquipmentAsync(db, file, ct);
         await ProjectTreasureTablesAsync(db, file, ct);
+        var chargeCount = await ProjectItemChargesAsync(db, file, ct);
 
         foreach (var invalidator in invalidators ?? []) invalidator.Invalidate();
-        return (tableCount, rowCount, file.ChoiceSets.Count, useCount, weightCount, file.StartingEquipment.Count);
+        return (tableCount, rowCount, file.ChoiceSets.Count, useCount, weightCount, file.StartingEquipment.Count, chargeCount);
     }
 
     /// <summary>The packages and the magic item guide of the book. Its rows are replaced in one save, so a reader never
@@ -226,6 +229,34 @@ public sealed class StructuredFactProjector(
 
     /// <summary>One row per item name of the book: the best weight any of its entries or the list knows, else null.
     /// One save, like the uses.</summary>
+    /// <summary>One row per charged item of the book, in one save.</summary>
+    private static async Task<int> ProjectItemChargesAsync(AppDbContext db, CanonicalJsonFile file, CancellationToken ct)
+    {
+        var book = file.Book.SourceBook;
+        var existing = (await db.ItemCharges.Where(c => c.SourceBook == book).ToListAsync(ct))
+            .ToDictionary(c => c.Name, StringComparer.Ordinal);
+        var entities = file.Entities.ToDictionary(e => e.Id, StringComparer.Ordinal);
+        var count = 0;
+        foreach (var charge in file.ItemCharges)
+        {
+            var entity = entities[charge.EntityId];
+            if (entity.Disposition == EntityDisposition.Declined) continue;
+            var name = entity.Name.Trim();
+            if (!existing.Remove(name, out var row))
+            {
+                row = new ItemChargeRow { SourceBook = book, Name = name };
+                db.ItemCharges.Add(row);
+            }
+            row.Edition = file.Book.Edition;
+            row.RuleJson = JsonSerializer.Serialize(charge);
+            row.NeedsAttunement = EquipmentCatalog.NeedsAttunement(entity.Fields);
+            count++;
+        }
+        db.ItemCharges.RemoveRange(existing.Values);
+        await db.SaveChangesAsync(ct);
+        return count;
+    }
+
     private static async Task<int> ProjectItemWeightsAsync(AppDbContext db, CanonicalJsonFile file, CancellationToken ct)
     {
         var listed = file.ItemWeights.ToDictionary(w => w.EntityId, StringComparer.Ordinal);
