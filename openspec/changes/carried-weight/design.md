@@ -27,7 +27,7 @@ No official rule was found for magic items without a weight.
    Otherwise the weight is unknown.
 4. **`itemWeights` in the book files**, like `featureUses`: item, weight, source, and for a weight from our own text the sentence. Loaded into Postgres by "Rebuild rule tables", so
    nothing is embedded again. The numbers are gathered once by a script and checked by hand; none is in code. For an item of one edition a number of the same edition wins over the
-   other's. A 0 is only entered where Foundry has 0 in both editions for a ring or a spell scroll; any other 0 means unknown.
+   other's, and an item that can be of any kind ("any light, medium, or heavy armor") stays unknown. A 0 is only entered where Foundry has 0 in both editions for a ring or a spell scroll; any other 0 means unknown.
 5. **The limit** is Strength times 15, doubled by a trait that says so ("count as one size larger", the Bear's Aspect of the Beast). These traits are found by their name on the sheet;
    a test compares the names with the books.
 6. **Over the limit**: the books let a hero drag up to twice the limit at a speed of at most 5 feet. The app treats everything over the limit so, and above twice the limit adds that the

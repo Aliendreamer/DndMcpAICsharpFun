@@ -50,14 +50,15 @@ list), `StructuredFactProjector`, `Domain/StructuredFacts.cs`, `AppDbContext`, a
 - `enum ItemWeightOrigin { Entry, BookText, FiveTools, Foundry, Confirmed }`, best first.
 - `sealed record CanonicalItemWeight(string EntityId, decimal Pounds, ItemWeightOrigin Origin, string? Sentence = null, string? Note = null)`; the property `itemWeights` of a book file.
   The loader refuses an unknown entity, a second entry for one entity, a negative weight, `Origin.Entry`, and `BookText` without a sentence.
-- Table `ItemWeights` (`Edition`, `SourceBook`, `Name`, `Pounds numeric`, `Origin`), unique on (`SourceBook`, `Name`), no row-level security, like `FeatureUses`. The projector fills it from
-  `fields.weight` of every Item, Weapon, Armor and MagicItem entity (origin `Entry`) and from the list; for one name in one book the best origin wins, and a twin without a weight doesn't hide
-  the one with it.
+- Table `ItemWeights` (`Edition`, `SourceBook`, `Name`, `Pounds numeric` or null, `Origin` or null), unique on (`SourceBook`, `Name`), no row-level security, like `FeatureUses`. The projector
+  writes one row for every Item, Weapon, Armor and MagicItem name of the book: its `fields.weight` (origin `Entry`), else the list's, else null. For one name in one book the best origin
+  wins, and a twin without a weight doesn't hide the one with it.
 - `interface IItemWeightSource { Task<WeightBook> GetAsync(CancellationToken ct); }`, cached like `FeatureUseSource`.
-- `sealed class WeightBook { decimal? Of(string name, DndVersion edition); }`: the name in the edition, then in the other edition, then the plain item of "Name +N" the same way.
+- `sealed class WeightBook { decimal? Of(string name, DndVersion edition); }`: the name in the edition (any of its books that knows it); only when the edition has no such item, the other
+  edition; else the plain item of "Name +N" the same way. An item the edition has without a weight stays unknown: Demon Armor is plate in 2014 and any armour in 2024.
 
 **Tests:** projector (list, entry, twin, second run, removed entry); `WeightBook` table; loader refusals; one test over the real book files like `FeatureUseBookTests` (each entry's entity
-exists and has no weight of its own, each `BookText` sentence is in the entity's text).
+exists and has no weight of its own, each `BookText` sentence stands in the text of the same book file; a printed table line with a dash is a weight of 0).
 
 ## Task 3: rules, coins, the switch
 
