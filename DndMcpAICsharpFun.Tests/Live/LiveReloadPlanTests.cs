@@ -149,7 +149,9 @@ public sealed class LiveReloadPlanTests
             (CampaignPart.Members, true, true),
             (CampaignPart.Deleted, true, false),
             (CampaignPart.Encounters, false, true),
-            (CampaignPart.Combat, false, false),
+            (CampaignPart.Combat, false, true),
+            (CampaignPart.Party, false, true),
+            (CampaignPart.Log, false, false),
         ];
 
         using var _ = new AssertionScope();

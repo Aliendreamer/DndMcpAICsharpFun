@@ -72,7 +72,8 @@ public sealed record CampaignEncounterView(
     DateTime AddedAt,
     bool Defeated = false,
     EncounterReward? Reward = null,
-    DateTime? RewardGivenAt = null);
+    DateTime? RewardGivenAt = null,
+    bool Fighting = false);
 
 /// <summary>The outcome of a change: <see cref="Error"/> is null on success (<see cref="Id"/> is the row), else the refusal message.</summary>
 public sealed record EncounterResult(long? Id, string? Error);
@@ -318,6 +319,9 @@ public sealed class EncounterLibraryRepository(IDbContextFactory<AppDbContext> d
         var defeated = (await db.Combats.AsNoTracking()
             .Where(c => c.CampaignId == campaignId && c.Status == CombatStatus.Ended && c.Defeated && c.CampaignEncounterId != null)
             .Select(c => c.CampaignEncounterId!.Value).ToListAsync(ct)).ToHashSet();
+        var fighting = (await db.Combats.AsNoTracking()
+            .Where(c => c.CampaignId == campaignId && c.Status == CombatStatus.Active && c.CampaignEncounterId != null)
+            .Select(c => c.CampaignEncounterId!.Value).ToListAsync(ct)).ToHashSet();
         return rows.Select(r => new CampaignEncounterView(
             r.Id, r.CampaignId, r.SourceEncounterId,
             r.SourceEncounterId is { } s ? sourceNames.GetValueOrDefault(s) ?? r.Name : null,
@@ -325,7 +329,7 @@ public sealed class EncounterLibraryRepository(IDbContextFactory<AppDbContext> d
             ListedRating.Of(r.Edition, r.Rated, r.PartyLevels, r.TotalXp, r.Monsters), r.TotalXp, r.AdjustedXp, r.Environment,
             r.Theme, r.PartyLevels,
             r.AddedByUserId is { } a ? adders.GetValueOrDefault(a) : null, r.AddedAt, defeated.Contains(r.Id),
-            r.Reward, r.RewardGivenAt)).ToList();
+            r.Reward, r.RewardGivenAt, fighting.Contains(r.Id))).ToList();
     }
 
     /// <summary>Removes a copy from its campaign (the source encounter is not touched).</summary>

@@ -68,12 +68,24 @@ else if (CanSee)
                         else if (CanWrite)
                         {
                             <span class="camp-enc-actions">
+                                @if (e.RewardGivenAt is null)
+                                {
+                                    <button type="button" class="btn camp-enc-reward" aria-expanded="@(_rewardOf == e.Id ? "true" : "false")" aria-label="Reward of @e.Name" @onclick="() => _rewardOf = _rewardOf == e.Id ? null : e.Id">Reward</button>
+                                }
                                 @if (e.Defeated)
                                 {
                                     <button type="button" class="btn" disabled="@_save.Busy" aria-label="@EncounterLibraryRules.SetNotUsedText @e.Name" @onclick="() => SetNotUsedAsync(e.Id)">@EncounterLibraryRules.SetNotUsedText</button>
                                 }
                                 <button type="button" class="btn btn--ghost camp-enc-remove" disabled="@_save.Busy" aria-label="@EncounterLibraryRules.RemoveText @e.Name" @onclick="() => _confirmRemoveId = e.Id">@EncounterLibraryRules.RemoveText</button>
                             </span>
+                        }
+                        @if (e.RewardGivenAt is not null)
+                        {
+                            <span class="muted camp-enc-given">Reward given</span>
+                        }
+                        else if (CanWrite && _rewardOf == e.Id)
+                        {
+                            <CampaignReward Item="e" OnChanged="LoadAsync" OnLookOnly="OnLookOnly" />
                         }
                     </li>
                 }
@@ -88,6 +100,7 @@ else if (CanSee)
     private IReadOnlyList<CampaignEncounterView> _items = [];
     private bool _picking;
     private long? _confirmRemoveId;
+    private long? _rewardOf; // the row whose reward is open
     private readonly UiAction _save = new();
     private UiActionOptions _saveOptions = default!;
     private readonly LatestRead _accessReads = new();

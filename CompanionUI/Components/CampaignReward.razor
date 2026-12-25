@@ -1,0 +1,126 @@
+@* One encounter's reward inside its row on the Encounters tab: the editor with its own Save, and under it the card that
+   gives it. While a fight of the encounter runs it is only shown. *@
+@implements IDisposable
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Features.Dice
+@using DndMcpAICsharpFun.Features.Encounters
+@using DndMcpAICsharpFun.Features.Encounters.Treasure
+@using DndMcpAICsharpFun.Features.Equipment
+@using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession
+@inject RewardGiftRepository Gifts
+@inject EncounterLibraryRepository Library
+@inject ITreasureSource Treasure
+@inject IEquipmentCatalog Equipment
+@inject IRandomSource Dice
+@inject DbSessionContext Session
+@inject ILogger<CampaignReward> Log
+
+<div class="camp-enc-open">
+    @if (Item.Fighting)
+    {
+        <p class="muted camp-enc-fighting">A fight of this encounter is running, so its reward can't be changed or given.</p>
+        @if (Item.Reward is { IsUnreadable: false } kept)
+        {
+            <ul class="reward-list">
+                @if (kept.Coins != new DndMcpAICsharpFun.Domain.Coins())
+                {
+                    <li>@RewardLog.Text(kept.Coins)</li>
+                }
+                @foreach (var valuable in kept.Valuables)
+                {
+                    <li>@(valuable.Count)× @valuable.Name</li>
+                }
+                @foreach (var item in kept.Items)
+                {
+                    <li>@item.Name</li>
+                }
+            </ul>
+        }
+    }
+    else
+    {
+        <RewardEditor Model="_model" Locked="_save.Busy" OnChanged="() => { }" />
+        @if (Unsaved)
+        {
+            <button type="button" class="btn btn--primary reward-save" disabled="@(_save.Busy || _model.Pending)" @onclick="SaveAsync">Save reward</button>
+            <p class="muted">Save the reward before you give it.</p>
+        }
+        <ActionMessage Of="_save" />
+        @if (!Unsaved && _offer is { Reward.IsUnreadable: false } offer)
+        {
+            <RewardCard Offer="offer" OnChanged="OnChanged" OnLookOnly="OnLookOnly" />
+        }
+        else if (!Unsaved && _read && _offer is null && Item.Reward is { IsEmpty: false, IsUnreadable: false })
+        {
+            <p class="muted">It can be given after a fight of this encounter has ended.</p>
+        }
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public CampaignEncounterView Item { get; set; } = default!;
+    /// <summary>Something was stored or given: the tab reads its list again.</summary>
+    [Parameter] public EventCallback OnChanged { get; set; }
+    [Parameter] public EventCallback OnLookOnly { get; set; }
+
+    private RewardEditModel _model = default!;
+    private readonly UiAction _save = new();
+    private readonly LatestRead _reads = new();
+    private readonly CancellationTokenSource _cts = new();
+    private CampaignEncounterView? _seen;
+    // What is stored, as it was loaded into the editor.
+    private string? _stored;
+    private bool _loadedOnce;
+    private RewardOffer? _offer;
+    private bool _read;
+
+    private bool Unsaved => _model.ToSave is { } shown && RewardJson.Write(shown) != _stored;
+
+    protected override void OnInitialized() => _model = new RewardEditModel(Treasure, Equipment, Dice, Log);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (ReferenceEquals(_seen, Item)) return;
+        _seen = Item;
+        var stored = Item.Reward is null ? null : RewardJson.Write(Item.Reward);
+        // Unsaved edits stay over a reload, unless the stored reward is another one now.
+        if (!_loadedOnce || stored != _stored)
+        {
+            _model.Load(Item.Reward, Item.Edition, Item.Monsters);
+            (_stored, _loadedOnce) = (stored, true);
+        }
+
+        var ticket = _reads.Begin();
+        try
+        {
+            var offer = Item.Fighting ? null : await Gifts.ReadAsync(Item.Id, _cts.Token);
+            if (!_reads.Accept(ticket)) return;
+            (_offer, _read) = (offer, true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Reading the reward of campaign encounter {EncounterId} failed", Item.Id);
+        }
+    }
+
+    private Task SaveAsync()
+    {
+        if (_model.ToSave is not { } reward) return Task.CompletedTask;
+        return _save.RunAsync(
+            async () => (await Library.SetCampaignRewardAsync(Item.Id, reward, CancellationToken.None)).Error,
+            new UiActionOptions(
+                "The reward couldn't be saved. Try again.",
+                ex => Log.LogWarning(ex, "Saving the reward of campaign encounter {EncounterId} failed", Item.Id))
+            {
+                After = () => OnChanged.InvokeAsync(),
+                OnLookOnly = () => OnLookOnly.InvokeAsync(),
+                IsReadOnly = () => Session.IsReadOnly,
+            });
+    }
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+}

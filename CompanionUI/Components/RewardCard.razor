@@ -1,0 +1,241 @@
+@* One reward waiting to be given: coins per hero, a hero per item, and "Give to party". An exact item picked for an open
+   one is stored in the reward first, so what is shown is what is stored. The parent reads the offer again after every
+   press; what was typed stays in the model. *@
+@implements IDisposable
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns
+@using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Features.Dice
+@using DndMcpAICsharpFun.Features.Encounters
+@using DndMcpAICsharpFun.Features.Encounters.Treasure
+@using DndMcpAICsharpFun.Features.Equipment
+@using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession
+@inject RewardGiftRepository Gifts
+@inject EncounterLibraryRepository Library
+@inject ITreasureSource Treasure
+@inject IEquipmentCatalog Equipment
+@inject IRandomSource Dice
+@inject DbSessionContext Session
+@inject ILogger<RewardCard> Log
+
+<section class="reward-card" aria-label="Reward of @Offer.Encounter">
+    <h3>Reward · @Offer.Encounter</h3>
+
+    @if (Offer.Reward.IsUnreadable)
+    {
+        <p class="error" role="alert">@TreasureRules.Check(Offer.Reward)</p>
+        <button type="button" class="btn reward-reroll" disabled="@_act.Busy" @onclick="RerollAsync">Roll again</button>
+    }
+    else
+    {
+        @if (Offer.Heroes.Count == 0)
+        {
+            <p class="muted">No hero of that fight is active any more.</p>
+        }
+        else if (_model.Kinds.Count > 0)
+        {
+            <ul class="reward-list reward-shares">
+                @foreach (var hero in Offer.Heroes)
+                {
+                    <li @key="hero.HeroId">
+                        <span class="reward-name">@hero.Name</span>
+                        @foreach (var coin in _model.Kinds)
+                        {
+                            <CoinField @key="coin" Coin="coin" Value="_model.CoinsOf(hero.HeroId, coin)" Disabled="_act.Busy" Class="@($"reward-coin-{coin.ToString().ToLowerInvariant()}")"
+                                       Label="@($"{coin} for {hero.Name}")" OnChanged="n => Change(() => _model.SetCoins(hero.HeroId, coin, n))" />
+                        }
+                    </li>
+                }
+            </ul>
+            var left = _model.Kinds.Where(c => _model.Left(c) > 0).Aggregate(new Coins(), (sum, c) => sum.With(c, _model.Left(c)));
+            @if (left != new Coins())
+            {
+                <p class="muted">Left over: @RewardLog.Text(left)</p>
+            }
+            @if (_model.Problem is { } problem)
+            {
+                <p class="error" role="alert">@problem</p>
+            }
+        }
+
+        @if (Offer.Reward.Items.Count > 0)
+        {
+            <ul class="reward-list reward-items">
+                @for (var i = 0; i < Offer.Reward.Items.Count; i++)
+                {
+                    var at = i;
+                    var item = Offer.Reward.Items[at];
+                    var holder = _model.HolderOf(at);
+                    <li @key="(at, item.Name)">
+                        <span class="reward-name">@item.Name</span>
+                        @if (!item.Known)
+                        {
+                            <button type="button" class="btn btn--ghost reward-pick" aria-label="Pick the exact item for @item.Name" disabled="@_act.Busy" @onclick="() => PickAsync(at)">Pick the exact item</button>
+                        }
+                        else if (Offer.Heroes.Count > 0)
+                        {
+                            <select class="reward-holder" aria-label="Who gets @item.Name" disabled="@_act.Busy" value="@holder" @onchange="e => HolderChanged(at, e)">
+                                <option value="">Nobody</option>
+                                @foreach (var hero in Offer.Heroes)
+                                {
+                                    <option value="@hero.HeroId">@hero.Name</option>
+                                }
+                            </select>
+                        }
+                        @if (holder is not null)
+                        {
+                            <label class="checkbox-label reward-secret"><input type="checkbox" checked="@_model.IsSecret(at)" disabled="@_act.Busy" @onchange="e => Change(() => _model.SetSecret(at, e.Value is true))" /> @HeroGiftForm.SecretText</label>
+                            <span class="muted reward-note">@HeroGiftForm.SecretNote</span>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+
+        <ItemPickerBox Picker="_picker" Disabled="_act.Busy" OnTake="TakeAsync" OnCancel="() => Change(_picker.Close)" />
+        @if (_pickProblem is not null)
+        {
+            <p class="error" role="alert">@_pickProblem</p>
+        }
+
+        @if (Offer.Reward.Valuables.Count > 0)
+        {
+            <p class="muted">Divide these yourselves:</p>
+            <ul class="reward-list reward-valuables">
+                @foreach (var valuable in Offer.Reward.Valuables)
+                {
+                    <li><span class="reward-name">@(valuable.Count)× @valuable.Name <span class="muted">@valuable.Worth gp each</span></span></li>
+                }
+            </ul>
+        }
+
+        @if (_confirming && _model.Confirmation is { } question)
+        {
+            <div class="clear-confirm reward-confirm" role="alert">
+                <span>@question</span>
+                <div class="clear-confirm-actions">
+                    <button type="button" class="btn btn--primary reward-confirm-give" disabled="@_act.Busy" @onclick="GiveAsync">Give to party</button>
+                    <button type="button" class="btn-cancel" disabled="@_act.Busy" @onclick="() => _confirming = false">Cancel</button>
+                </div>
+            </div>
+        }
+        else
+        {
+            <button type="button" class="btn btn--primary reward-give" disabled="@(_act.Busy || Offer.Heroes.Count == 0)" @onclick="PressGiveAsync">Give to party</button>
+        }
+    }
+    <ActionMessage Of="_act" />
+</section>
+
+@code {
+    [Parameter, EditorRequired] public RewardOffer Offer { get; set; } = default!;
+    /// <summary>Something was stored or refused: the parent reads again.</summary>
+    [Parameter] public EventCallback OnChanged { get; set; }
+    [Parameter] public EventCallback OnGiven { get; set; }
+    [Parameter] public EventCallback OnLookOnly { get; set; }
+
+    private readonly UiAction _act = new();
+    private readonly CancellationTokenSource _cts = new();
+    private RewardGiveModel _model = default!;
+    private RewardItemPicker _picker = default!;
+    private string? _pickProblem;
+    private bool _confirming;
+
+    protected override void OnInitialized()
+    {
+        _model = new RewardGiveModel(Offer);
+        _picker = new RewardItemPicker(Treasure, Equipment, Log);
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (ReferenceEquals(_model.Offer, Offer)) return;
+        // The lines of a changed reward may be others than the picker was opened for.
+        if (!_model.Offer.Reward.Items.SequenceEqual(Offer.Reward.Items))
+        {
+            _picker.Close();
+            _confirming = false;
+        }
+        _model.Update(Offer);
+    }
+
+    private void Change(Action change)
+    {
+        _confirming = false;
+        change();
+    }
+
+    private void HolderChanged(int item, ChangeEventArgs e) =>
+        Change(() => _model.Give(item, long.TryParse(e.Value?.ToString(), out var hero) ? hero : null));
+
+    private async Task PickAsync(int at)
+    {
+        try { _pickProblem = await _picker.OpenAsync(at, Offer.Reward.Items[at].Name, Offer.Edition, _cts.Token); }
+        catch (OperationCanceledException) { } // the page was closed
+    }
+
+    private Task TakeAsync()
+    {
+        if (_picker.Form?.Item is not { } name || _picker.At is not { } at) return Task.CompletedTask;
+        var reward = Offer.Reward with
+        {
+            Items = [.. Offer.Reward.Items.Select((old, i) => i == at ? new RewardItem(name, true) : old)],
+            Edited = true,
+        };
+        return RunAsync(async () =>
+        {
+            var error = (await Library.SetCampaignRewardAsync(Offer.CampaignEncounterId, reward, CancellationToken.None)).Error;
+            if (error is null) _picker.Close();
+            return error;
+        });
+    }
+
+    private Task RerollAsync() => RunAsync(async () =>
+    {
+        var model = new RewardEditModel(Treasure, Equipment, Dice, Log);
+        model.Load(Offer.Reward, Offer.Edition, Offer.Monsters);
+        await model.RollAsync(_cts.Token);
+        if (model.ToSave is not { } rolled) return model.Problem ?? RewardEditModel.RollFailedText;
+        return (await Library.SetCampaignRewardAsync(Offer.CampaignEncounterId, rolled, CancellationToken.None)).Error;
+    });
+
+    private Task PressGiveAsync()
+    {
+        if (_model.Problem is null && _model.Confirmation is not null)
+        {
+            _confirming = true;
+            return Task.CompletedTask;
+        }
+
+        return GiveAsync();
+    }
+
+    private Task GiveAsync()
+    {
+        _confirming = false;
+        return RunAsync(async () =>
+        {
+            if (_model.Problem is { } problem) return problem;
+            var result = await Gifts.GiveAsync(
+                Offer.CampaignEncounterId, Offer.Reward, _model.Shares(), CancellationToken.None);
+            if (result.Refusal != RewardRefusal.None) return RewardRefusalText.Of(result);
+            await OnGiven.InvokeAsync();
+            return null;
+        });
+    }
+
+    private Task RunAsync(Func<Task<string?>> work) => _act.RunAsync(work, new UiActionOptions(
+        "That couldn't be saved. Try again.",
+        ex => Log.LogWarning(ex, "Changing the reward of campaign encounter {EncounterId} failed", Offer.CampaignEncounterId))
+    {
+        After = () => OnChanged.InvokeAsync(),
+        OnLookOnly = () => OnLookOnly.InvokeAsync(),
+        IsReadOnly = () => Session.IsReadOnly,
+    });
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+}

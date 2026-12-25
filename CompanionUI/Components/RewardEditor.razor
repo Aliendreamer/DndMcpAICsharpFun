@@ -9,14 +9,18 @@
 <section class="reward" aria-label="Reward">
     <div class="reward-head">
         <h3 class="reward-title">Reward</h3>
-        <label class="enc-field">
-            Kind
-            <select class="reward-kind" disabled="@Off" value="@Model.Kind" @onchange="KindAsync">
-                <option value="@RewardKind.Individual">What the monsters carry</option>
-                <option value="@RewardKind.Hoard">Hoard</option>
-                <option value="@RewardKind.None">No reward</option>
-            </select>
-        </label>
+        @* An unreadable reward offers only a new roll. *@
+        @if (Model.Reward is not { IsUnreadable: true })
+        {
+            <label class="enc-field">
+                Kind
+                <select class="reward-kind" disabled="@Off" value="@Model.Kind" @onchange="KindAsync">
+                    <option value="@RewardKind.Individual">What the monsters carry</option>
+                    <option value="@RewardKind.Hoard">Hoard</option>
+                    <option value="@RewardKind.None">No reward</option>
+                </select>
+            </label>
+        }
         @if (Model.Kind == RewardKind.Hoard && Model.Edition == DndVersion.Edition2024)
         {
             <label class="enc-field">
@@ -32,7 +36,7 @@
         }
         @if (Model.Kind != RewardKind.None && Model.HasMonsters)
         {
-            <button type="button" class="btn btn--ghost reward-roll" disabled="@Off" @onclick="RollAsync">@(Model.ToSave is null ? "Roll a reward" : "Roll again")</button>
+            <button type="button" class="btn btn--ghost reward-roll" disabled="@Off" @onclick="RollAsync">@(Model.Reward is null ? "Roll a reward" : "Roll again")</button>
         }
     </div>
 

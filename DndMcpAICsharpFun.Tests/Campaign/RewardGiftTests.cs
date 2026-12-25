@@ -410,6 +410,36 @@ public sealed class RewardGiftTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Pending_are_the_ungiven_rewards_after_a_defeated_fight_for_the_DMs_only()
+    {
+        var w = await SeedAsync();
+        // Fought but not defeated, defeated without a reward, and one with an empty reward.
+        foreach (var (name, defeated, reward) in new (string, bool, EncounterReward?)[]
+                 {
+                     ("Fled", false, Reward()), ("Old", true, null), ("Empty", true, EncounterReward.Empty),
+                 })
+        {
+            var encounter = await pg.EncounterAsync(w.Campaign, name);
+            await using var db = pg.NewContext();
+            (await db.CampaignEncounters.SingleAsync(e => e.Id == encounter, Ct)).Reward = reward;
+            await db.SaveChangesAsync(Ct);
+            await pg.FightOfAsync(w.Campaign, encounter, defeated: defeated);
+        }
+
+        async Task<IEnumerable<long>> PendingAsync(long user)
+        {
+            using var _ = pg.Session.RunAsUser(user);
+            return (await Repo().ListPendingAsync(w.Campaign, Ct)).Select(o => o.CampaignEncounterId);
+        }
+
+        using var scope = new AssertionScope();
+        (await PendingAsync(CoDmId)).Should().Equal(w.Encounter);
+        (await PendingAsync(PlayerId)).Should().BeEmpty();
+        await GiveAsync(OwnerId, w.Encounter, []);
+        (await PendingAsync(OwnerId)).Should().BeEmpty("it was given");
+    }
+
+    [Fact]
     public async Task Two_DMs_who_give_at_once_give_once()
     {
         var w = await SeedAsync();

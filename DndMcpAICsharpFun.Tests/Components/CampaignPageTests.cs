@@ -18,6 +18,7 @@ using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Combat.Live;
 using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.Encounters;
+using DndMcpAICsharpFun.Features.Encounters.Treasure;
 using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Features.Maps;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
@@ -612,6 +613,50 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         (await EndOfAsync(session.Id)).Should().NotBeNull();
     }
 
+    [Theory]
+    [InlineData(OwnerId, true)]
+    [InlineData(PlayerId, false)]
+    public async Task The_game_table_offers_a_reward_after_a_defeated_fight_to_the_DMs_only(long who, bool dm)
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await SeedOwnerAccountAsync();
+        // Fought and ended elsewhere: one defeated, one not, and a defeated one without a reward.
+        foreach (var (name, defeated, rewarded) in new[] { ("Ambush", true, true), ("Fled", false, true), ("Old", true, false) })
+        {
+            var encounter = await pg.EncounterAsync(c, name);
+            if (rewarded)
+            {
+                await using var db = pg.NewContext();
+                (await db.CampaignEncounters.SingleAsync(e => e.Id == encounter, Ct)).Reward =
+                    new EncounterReward(RewardKind.Individual, new Coins(Gold: 9), [], [], null);
+                await db.SaveChangesAsync(Ct);
+            }
+
+            await pg.FightOfAsync(c, encounter, defeated: defeated);
+        }
+
+        using var user = pg.Session.RunAsUser(who);
+        var cut = await RenderTableAsync(c, who);
+
+        cut.WaitForAssertion(() => cut.Find(".table-fight"), Wait);
+        if (!dm)
+        {
+            cut.FindAll(".reward-card").Should().BeEmpty();
+            return;
+        }
+
+        cut.WaitForAssertion(
+            () => cut.FindAll(".reward-card h3").Select(h => h.TextContent).Should().ContainSingle()
+                .Which.Should().Contain("Ambush"), Wait);
+
+        await using (var db = pg.NewContext())
+            await db.CampaignMembers.Where(m => m.CampaignId == c && m.UserId == OwnerId)
+                .ExecuteUpdateAsync(s => s.SetProperty(m => m.Role, CampaignRole.Player), Ct);
+        await ChangedAsync(cut, DndMcpAICsharpFun.Features.Live.CampaignPart.Members);
+
+        cut.WaitForAssertion(() => cut.FindAll(".reward-card").Should().BeEmpty(), Wait);
+    }
+
     private async Task<long> CampaignEncounterAsync(long campaign)
     {
         await using var db = pg.NewContext();
@@ -695,6 +740,11 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(new MonsterCatalog(new NoMonsters(), new ZiggyCreatures.Caching.Fusion.FusionCache(new ZiggyCreatures.Caching.Fusion.FusionCacheOptions())));
         _ctx.Services.AddSingleton(new EncounterAdvisor(new EncounterPanelTests.ScriptedChat()));
         _ctx.Services.AddSingleton(Encounters.PartyTests.ServiceFor(pg));
+        var treasure = new FakeTreasure();
+        var items = FakeTreasure.Catalog();
+        _ctx.Services.AddSingleton<ITreasureSource>(treasure);
+        _ctx.Services.AddSingleton(items);
+        _ctx.Services.AddSingleton(new RewardGiftRepository(db, items, treasure, TimeProvider.System, _live));
         var cut = _ctx.Render<CampaignTable>(p => p.Add(c => c.Id, campaign));
         cut.WaitForAssertion(() => cut.Find(".campaign-table"), TimeSpan.FromSeconds(10));
         return cut;

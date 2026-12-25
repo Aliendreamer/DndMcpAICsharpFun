@@ -25,9 +25,11 @@ public sealed record RewardHero(long HeroId, string Name);
 /// <param name="Reward">Its items are marked against what can be given now.</param>
 /// <param name="Heroes">The active heroes of the encounter's newest ended fight.</param>
 /// <param name="Split">The coins proposed for each of <paramref name="Heroes"/>, in their order.</param>
+/// <param name="Edition">With <paramref name="Monsters"/>, what a reward that can't be read is rolled anew for.</param>
 public sealed record RewardOffer(
     long CampaignEncounterId, long CampaignId, string Encounter, EncounterReward Reward,
-    IReadOnlyList<RewardHero> Heroes, IReadOnlyList<Coins> Split);
+    IReadOnlyList<RewardHero> Heroes, IReadOnlyList<Coins> Split,
+    DndVersion Edition, IReadOnlyList<EncounterMonster> Monsters);
 
 /// <summary>Why a reward was not given.</summary>
 public enum RewardRefusal
@@ -99,7 +101,31 @@ public sealed class RewardGiftRepository(
 
         var reward = stored.IsUnreadable ? stored : Marked(stored, await NamesAsync(found.Edition, ct));
         return new RewardOffer(
-            row.Id, row.CampaignId, row.Name, reward, heroes, TreasureRules.Split(reward.Coins, heroes.Count));
+            row.Id, row.CampaignId, row.Name, reward, heroes, TreasureRules.Split(reward.Coins, heroes.Count),
+            found.Edition, row.Monsters);
+    }
+
+    /// <summary>The rewards of a campaign that wait after a fight marked "Defeated": not empty and not given. Empty for who
+    /// may not give them.</summary>
+    public async Task<IReadOnlyList<RewardOffer>> ListPendingAsync(long campaignId, CancellationToken ct)
+    {
+        List<long> defeated;
+        await using (var db = await dbf.CreateDbContextAsync(ct))
+        {
+            defeated = await db.CampaignEncounters.AsNoTracking()
+                .Where(e => e.CampaignId == campaignId && e.RewardGivenAt == null && e.Reward != null
+                            && db.Combats.Any(c => c.CampaignId == campaignId && c.CampaignEncounterId == e.Id
+                                && c.Status == CombatStatus.Ended && c.Defeated))
+                .OrderBy(e => e.Id).Select(e => e.Id).ToListAsync(ct);
+        }
+
+        var pending = new List<RewardOffer>();
+        foreach (var id in defeated)
+        {
+            if (await ReadAsync(id, ct) is { } offer) pending.Add(offer);
+        }
+
+        return pending;
     }
 
     /// <param name="shown">The reward the DM saw; a stored one that differs refuses the give.</param>

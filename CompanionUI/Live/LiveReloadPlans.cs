@@ -83,10 +83,10 @@ public readonly record struct EncountersTabPlan(bool Access, bool Encounters)
         CampaignPart.Members => new(true, true), // a role change opens or closes the tab, and names who added a row
         CampaignPart.Settings => new(true, false),
         CampaignPart.Deleted => new(true, false),
-        CampaignPart.Encounters => new(false, true),
-        CampaignPart.Party or CampaignPart.Notes or CampaignPart.Log or CampaignPart.Combat or CampaignPart.Bastions
-            or CampaignPart.Rolls or CampaignPart.History or CampaignPart.Maps or CampaignPart.Sessions
-            or CampaignPart.Attendance => default,
+        // Party: who an open reward can go to. Combat: a fight that starts takes its reward's buttons away.
+        CampaignPart.Encounters or CampaignPart.Party or CampaignPart.Combat => new(false, true),
+        CampaignPart.Notes or CampaignPart.Log or CampaignPart.Bastions or CampaignPart.Rolls or CampaignPart.History
+            or CampaignPart.Maps or CampaignPart.Sessions or CampaignPart.Attendance => default,
     };
 }
 

@@ -1,0 +1,58 @@
+@* The Fight area's rewards while no fight runs: those of encounters marked "Defeated" and not yet given. Read from the
+   database, so it does not matter which DM ended the fight or whether the page was reloaded. *@
+@implements IDisposable
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Features.Encounters.Treasure
+@inject RewardGiftRepository Gifts
+@inject ILogger<PendingRewards> Log
+
+@if (_offers.Count > 0 || _given)
+{
+    <div class="pending-rewards">
+        @foreach (var offer in _offers)
+        {
+            <RewardCard @key="offer.CampaignEncounterId" Offer="offer" OnChanged="LoadAsync" OnLookOnly="OnLookOnly" OnGiven="() => _given = true" />
+        }
+        @if (_given)
+        {
+            <p class="muted" role="status">Reward given</p>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public long CampaignId { get; set; }
+    [Parameter] public EventCallback OnLookOnly { get; set; }
+
+    private IReadOnlyList<RewardOffer> _offers = [];
+    private bool _given;
+    private readonly LatestRead _reads = new();
+    private bool _disposed;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    /// <summary>A live change: read again as this page's user. Called only from the page's callback.</summary>
+    public async Task ReloadFromLiveAsync()
+    {
+        if (_disposed) return; // a fight started: the cards are gone from the page
+        await LoadAsync();
+        StateHasChanged();
+    }
+
+    private async Task LoadAsync()
+    {
+        var ticket = _reads.Begin();
+        try
+        {
+            var offers = await Gifts.ListPendingAsync(CampaignId, CancellationToken.None);
+            if (_reads.Accept(ticket)) _offers = offers;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The cards read last stay; the database checks every give again.
+            Log.LogWarning(ex, "Reading the rewards of campaign {CampaignId} failed", CampaignId);
+        }
+    }
+
+    public void Dispose() => _disposed = true;
+}

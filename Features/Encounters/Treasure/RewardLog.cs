@@ -32,7 +32,7 @@ public static class RewardLog
     }
 
     /// <summary>"51 gp 3 sp", the most valuable first.</summary>
-    private static string Text(Coins coins) => string.Join(" ", Enum.GetValues<Coin>().Reverse()
+    public static string Text(Coins coins) => string.Join(" ", Enum.GetValues<Coin>().Reverse()
         .Where(c => coins.Of(c) > 0).Select(c => $"{coins.Of(c)} {Short(c)}"));
 
     private static string Short(Coin coin) => coin switch
