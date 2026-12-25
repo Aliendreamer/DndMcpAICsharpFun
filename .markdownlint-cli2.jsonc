@@ -15,7 +15,8 @@
     ".serena/**",
     "books/**",
     "5etools/**",
-    "openspec/**"
+    "openspec/**",
+    "docs/api/**"
   ],
   "config": {
     "default": true,

@@ -9,7 +9,7 @@ public sealed record ObjectHp(int Average, string? Formula = null);
 public sealed record ObjectAttack(string Name, IReadOnlyList<JsonElement>? Entries = null);
 
 /// <summary>
-/// Structured fields for a D&D <see cref="EntityType.Object"/> — a non-creature that has combat
+/// Structured fields for a D&amp;D <see cref="EntityType.Object"/> — a non-creature that has combat
 /// statistics (siege weapons, suspended cauldrons, animated doors/statues). A deliberate subset of
 /// <see cref="MonsterFields"/>: objects have Armor Class, Hit Points, immunities, and attack actions,
 /// but none of the creature-only fields (ability scores, CR, senses, legendary/lair actions, etc.).

@@ -7,7 +7,7 @@ public interface IEntityIngestionOrchestrator
     /// <summary>
     /// Targeted single-entity re-index: loads only the entity with <paramref name="entityId"/>
     /// from the book's canonical JSON, runs merge → render → embed, then upserts exactly that
-    /// one <see cref="EntityPoint"/> (using the book's FileHash).
+    /// one <c>EntityPoint</c> (using the book's FileHash).
     /// <para>
     /// This method MUST NOT call <c>DeleteByFileHashExceptAsync</c> — it leaves all other
     /// points untouched.

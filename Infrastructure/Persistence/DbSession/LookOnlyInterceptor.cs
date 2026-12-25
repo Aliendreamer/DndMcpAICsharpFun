@@ -36,11 +36,13 @@ public sealed class LookOnlyCommandInterceptor : DbCommandInterceptor
 /// <summary>Lets a <see cref="LookOnlyException"/> raised while saving reach the caller instead of a <see cref="DbUpdateException"/>.</summary>
 public sealed class LookOnlyInterceptor : SaveChangesInterceptor
 {
+    /// <summary>Throws the look-only refusal that made the save fail, if it was one.</summary>
     public override void SaveChangesFailed(DbContextErrorEventData eventData)
     {
         if (eventData.Exception.InnerException is LookOnlyException lookOnly) throw lookOnly;
     }
 
+    /// <summary>Throws the look-only refusal that made the save fail, if it was one.</summary>
     public override Task SaveChangesFailedAsync(
         DbContextErrorEventData eventData, CancellationToken cancellationToken = default)
     {

@@ -1,0 +1,8 @@
+# What the documentation leaves out: database migrations and what Razor generates.
+apiRules:
+  - exclude:
+      uidRegex: ^DndMcpAICsharpFun\.Migrations($|\.)
+  - exclude:
+      uidRegex: \.BuildRenderTree\(
+  - exclude:
+      uidRegex: \._Imports$

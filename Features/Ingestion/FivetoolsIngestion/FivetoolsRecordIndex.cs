@@ -8,7 +8,7 @@ namespace DndMcpAICsharpFun.Features.Ingestion.FivetoolsIngestion;
 /// Builds a read-only in-memory index of id → <see cref="EntityEnvelope"/> from the local
 /// 5etools source files.  This is used at entity-ingest time to enrich canonical LLM-extracted
 /// entities with clean 5etools structured data (SRD flags, scalars, keywords, clean names) via
-/// <see cref="EntityMerger"/> — it does NOT touch Qdrant.
+/// <c>EntityMerger</c> — it does NOT touch Qdrant.
 ///
 /// If the 5etools directory is absent the index is empty and callers should proceed unenriched.
 /// </summary>

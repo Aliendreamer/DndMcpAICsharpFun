@@ -370,6 +370,16 @@ Filters compose. For example, `?q=fireball&category=Spell&bookType=Core&version=
 | --- | --- | --- |
 | `GET` | `/metrics` | Prometheus text format metrics. Requires header `X-Admin-Api-Key`. `OpenTelemetry:Enabled: false` turns it off. |
 
+## Code Documentation
+
+[docs/api](docs/api/README.md) describes every public type of the app. It is generated from the comments in the code, so don't edit it: change the comment, then run
+
+```bash
+Tools/ApiDocs/generate.sh   # about a minute
+```
+
+and commit `docs/api`. A comment that refers to a type that is gone stops the script and leaves the pages as they were. Larger decisions are in [docs/adr](docs/adr/README.md).
+
 ## How Books Are Tagged
 
 ### 5etools source key — match first, invent last

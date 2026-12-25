@@ -3,8 +3,8 @@ using System.ComponentModel.DataAnnotations;
 namespace DndMcpAICsharpFun.Features.Auth;
 
 /// <summary>
-/// Keycloak (realm <c>Dnd</c>) settings, bound from the <c>Keycloak</c> section. <see cref="ClientSecret"/> comes only
-/// from the <c>Keycloak__ClientSecret</c> environment variable; an empty value fails startup.
+/// Keycloak (realm <c>Dnd</c>) settings, bound from the <c>Keycloak</c> section. An empty
+/// <see cref="ClientSecret"/> fails startup.
 /// </summary>
 public sealed class KeycloakOptions
 {
@@ -21,7 +21,7 @@ public sealed class KeycloakOptions
 
     public string ClientId { get; set; } = "dnd-web";
 
-    [Required(AllowEmptyStrings = false, ErrorMessage = "Keycloak:ClientSecret must be configured. Set the Keycloak__ClientSecret environment variable.")]
+    [Required(AllowEmptyStrings = false, ErrorMessage = "Keycloak:ClientSecret must be configured in the appsettings files under Config.")]
     public string ClientSecret { get; set; } = "";
 
     /// <summary>Address Keycloak's "account updated" page links back to after the set-password email (must be a valid redirect URI of the client).</summary>

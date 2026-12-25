@@ -1,0 +1,11 @@
+{
+  "metadata": [
+    {
+      "src": [{ "src": "../..", "files": ["DndMcpAICsharpFun.csproj"] }],
+      "dest": "api",
+      "outputFormat": "markdown",
+      "filter": "filterConfig.yml",
+      "properties": { "SkipCanonicalSchemaGen": "true" }
+    }
+  ]
+}

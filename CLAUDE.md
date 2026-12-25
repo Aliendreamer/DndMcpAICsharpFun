@@ -167,6 +167,6 @@ Provided by the shared **devinfra** stack in `~/projects/scriptsRepo/docker` (`o
 
 ## Markdown docs
 
-Hand-authored markdown (`README.md`, `CLAUDE.md`, `docs/`) must pass markdownlint with **zero errors**.
+Hand-authored markdown (`README.md`, `CLAUDE.md`, `docs/`) must pass markdownlint with **zero errors**. `docs/api` is generated from the code's comments by `Tools/ApiDocs/generate.sh`: never edit, lint or search it; read the code.
 
 **Rule:** after writing or editing one, run the `/lint-md` skill, or `pnpm lint:md:fix` then `pnpm lint:md` (must report `0 error(s)`), before committing. Config: `.markdownlint-cli2.jsonc` (openspec specs excluded). Run `pnpm install` once if `node_modules/` is missing.
