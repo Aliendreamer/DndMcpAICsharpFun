@@ -283,6 +283,14 @@ The **Dice** tab of the Game table holds one dice box that everybody at the tabl
 
 A hero's exhaustion counts in checks, attack rolls and saves with exactly one d20: in 2024 each level takes 2 off the total, in 2014 checks have disadvantage from level 1 and attack rolls and saves from level 3. The picker says so before the roll, and the result names it ("Exhaustion 2: -4").
 
+### Starting equipment
+
+**New hero** has an **Equipment** part. Take the books' package of the class and the background and pick what it leaves open, or start with gold: in 2014 the server rolls the class's gold once, in 2024 the books give a fixed amount. With money you can buy ordinary items at the book's price; you can't spend more than you have, and the rest becomes the hero's coins. The best armour the hero is trained with is put on. **Decide later** makes the hero without equipment. Extra gold for a hero that starts at a higher level is up to the DM.
+
+### Magic items from the DM
+
+The Owner and Co-DMs have **Give magic item** on the page of an active hero. It shows how many magic items the books suggest for the hero's level, as a guide only, and a list to search. The item is added to the hero's equipment, not attuned, and the campaign log names it. A hero in a fight gets nothing until the fight is over.
+
 ### Weight and coins
 
 Each item of a hero's equipment has a quantity, a weight and a **Carried** tick box. The hero page adds up what the hero carries, with its coins (50 weigh a pound), and shows the limit: 15 pounds for each point of Strength, twice that with a trait such as a Goliath's. Over the limit the speed is at most 5 feet; nothing is refused. Items without a known weight are named, and you can type a weight yourself. The coins are on the **Now** box and on the Game table's **Hero** tab; the hero's player, the Owner and Co-DMs change them, viewers can read them, and the other players see neither the coins nor the total weight. In a 2014 campaign the Owner can switch on the variant **Encumbrance**: heroes are slower above 5 times their Strength in pounds, and above 10 times they also roll Strength, Dexterity and Constitution with disadvantage.

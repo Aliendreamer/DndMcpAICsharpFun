@@ -121,6 +121,9 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton<DndMcpAICsharpFun.Features.Combat.Live.IFightHeroHp>(_fightHp);
         _ctx.Services.AddSingleton(new DndMcpAICsharpFun.Features.Campaigns.Rests.RestRepository(
             db, data, new FixedFeatureUses(), new DndMcpAICsharpFun.Features.Dice.CryptoRandomSource(), TimeProvider.System));
+        _ctx.Services.AddSingleton<DndMcpAICsharpFun.Features.StartingGear.IStartingGearSource>(new DndMcpAICsharpFun.Tests.StartingGear.FixedStartingGear());
+        _ctx.Services.AddSingleton(new DndMcpAICsharpFun.Features.Campaigns.Gifts.HeroGiftRepository(
+            db, Substitute.For<IEquipmentCatalog>(), TimeProvider.System));
         _ctx.Services.AddScoped<IHeroPageSource, HeroPageSource>();
         _ctx.Services.AddSingleton<ILogger<HeroPageSource>>(_sourceLog);
         var query = edit ? "?edit=true" : "";

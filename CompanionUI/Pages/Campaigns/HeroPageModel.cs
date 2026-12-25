@@ -768,6 +768,7 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
         (_save, _delete, _move, _copy, _unlink, _repair) = (new(), new(), new(), new(), new(), new());
         RepairDone = null;
         CopyForm = null;
+        ForgetGift();
         ForgetNow();
         _rest = new();
         RestForm = null;

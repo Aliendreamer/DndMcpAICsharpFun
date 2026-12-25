@@ -79,7 +79,12 @@ public sealed class HeroCreateSaveTests(PostgresFixture pg) : IAsyncLifetime
         languages.Names(Arg.Any<DndVersion>()).Returns(["Common"]);
         languages.StandardNames(Arg.Any<DndVersion>()).Returns(["Common"]);
         _ctx.Services.AddLogging();
-        _ctx.Services.AddSingleton(new HeroCreationService(engine, data, origins, heroes, builds, needs, languages));
+        var gear = new DndMcpAICsharpFun.Tests.StartingGear.FixedStartingGear();
+        _ctx.Services.AddSingleton<DndMcpAICsharpFun.Features.StartingGear.IStartingGearSource>(gear);
+        _ctx.Services.AddSingleton<DndMcpAICsharpFun.Features.Dice.IRandomSource>(new DndMcpAICsharpFun.Features.Dice.CryptoRandomSource());
+        _ctx.Services.AddSingleton(new HeroCreationService(
+            engine, data, origins, heroes, builds, needs, languages, gear,
+            Substitute.For<DndMcpAICsharpFun.Features.Equipment.IEquipmentCatalog>()));
         _ctx.Services.AddSingleton(builds);
         _ctx.Services.AddSingleton(needs);
         _ctx.Services.AddSingleton(engine);

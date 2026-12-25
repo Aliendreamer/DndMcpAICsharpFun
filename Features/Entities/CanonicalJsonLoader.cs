@@ -99,6 +99,8 @@ public sealed class CanonicalJsonLoader
 
         CheckFeatureUses(file, path);
         CheckItemWeights(file, path);
+        CheckStartingEquipment(file, path);
+        CheckMagicItemGuide(file, path);
 
         var promoted = file.Entities.Select(PromoteKeywords).ToList();
         var result = file with { Entities = promoted };
@@ -170,6 +172,66 @@ public sealed class CanonicalJsonLoader
                 throw Refused("has no origin, or the origin Entry");
             if (weight.Origin == ItemWeightOrigin.BookText && string.IsNullOrWhiteSpace(weight.Sentence))
                 throw Refused("comes from the book's text and has no sentence");
+        }
+    }
+
+    private static void CheckStartingEquipment(CanonicalJsonFile file, string path)
+    {
+        if (file.StartingEquipment.Count == 0) return;
+
+        var entities = file.Entities.ToDictionary(e => e.Id, e => e.Type, StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var package in file.StartingEquipment)
+        {
+            CanonicalJsonSchemaException Refused(string why) => new($"Starting equipment of '{package.EntityId}' {why} in {path}");
+
+            if (package.EntityId is null || !entities.TryGetValue(package.EntityId, out var type))
+                throw Refused("names an unknown entity");
+            if (type is not (EntityType.Class or EntityType.Background))
+                throw Refused("is neither a class nor a background");
+            if (!seen.Add(package.EntityId))
+                throw Refused("is there twice");
+            if (package.Choices is not { Count: > 0 } choices || choices.Any(c => c.Options is not { Count: > 0 }))
+                throw Refused("has a choice without an option");
+            if (package.Gold is { } gold && (gold.Dice < 1 || gold.Sides < 2 || gold.Times < 1))
+                throw Refused("has gold that can't be rolled");
+            foreach (var choice in choices)
+            {
+                // The page tells the options apart by their key.
+                if (choice.Options.Count > 1
+                    && (choice.Options.Any(o => string.IsNullOrWhiteSpace(o.Key))
+                        || choice.Options.DistinctBy(o => o.Key).Count() != choice.Options.Count))
+                    throw Refused("has options that can't be told apart");
+                foreach (var option in choice.Options)
+                {
+                    if (option.Copper < 0)
+                        throw Refused("has less than no coins");
+                    if ((option.Items ?? []).Any(i => string.IsNullOrWhiteSpace(i.Name) || i.Quantity < 1))
+                        throw Refused("has an item without a name or a number");
+                    if ((option.Picks ?? []).Any(p =>
+                            string.IsNullOrWhiteSpace(p.Label) || p.Count < 1 || p.From is not { Count: > 0 }))
+                        throw Refused("has a pick with nothing to pick from");
+                }
+            }
+        }
+    }
+
+    private static void CheckMagicItemGuide(CanonicalJsonFile file, string path)
+    {
+        if (file.MagicItemGuide.Count == 0) return;
+
+        var entities = file.Entities.Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var row in file.MagicItemGuide)
+        {
+            CanonicalJsonSchemaException Refused(string why) =>
+                new($"Magic item guide for levels {row.FromLevel} to {row.ToLevel} {why} in {path}");
+
+            if (row.EntityId is null || !entities.Contains(row.EntityId))
+                throw Refused("names an unknown entity");
+            if (row.FromLevel < 1 || row.ToLevel < row.FromLevel || row.ToLevel > 20)
+                throw Refused("has levels that don't exist");
+            if (row.Common < 0 || row.Uncommon < 0 || row.Rare < 0 || row.VeryRare < 0)
+                throw Refused("has a negative number");
         }
     }
 

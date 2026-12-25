@@ -1,6 +1,8 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.Equipment;
 using DndMcpAICsharpFun.Features.PopularBuilds;
+using DndMcpAICsharpFun.Features.StartingGear;
 
 namespace DndMcpAICsharpFun.Features.LevelUp;
 
@@ -14,11 +16,12 @@ namespace DndMcpAICsharpFun.Features.LevelUp;
 /// (comma-separated names).</param>
 /// <param name="SpeciesSource">The book of the species the player picked (same-named entries exist); null takes the first.</param>
 /// <param name="BackgroundSource">The same for the background.</param>
+/// <param name="Gear">The starting equipment; null decides it later.</param>
 public sealed record NewHeroInput(
     string Name, DndVersion Edition, string Species, string Background, string Class, string ScoreMethod,
     AbilityScores Scores, Dictionary<string, int> Increases, bool CustomOrigin, Dictionary<string, string> Level1Choices,
     string? Subrace = null, Dictionary<string, string>? ExtraGrants = null, string Alignment = "", int? BuildId = null,
-    string? SpeciesSource = null, string? BackgroundSource = null);
+    string? SpeciesSource = null, string? BackgroundSource = null, GearChoice? Gear = null);
 
 public sealed record CreateResult(long? HeroId, string? Error);
 
@@ -26,7 +29,7 @@ public sealed record CreateResult(long? HeroId, string? Error);
 /// Nothing is saved unless every check and the engine step pass.</summary>
 public sealed class HeroCreationService(
     LevelUpEngine engine, IClassDataSource classes, IOriginData origins, HeroRepository heroes, PopularBuildRepository builds,
-    BuildRequirementService requirements, ILanguageCatalog languages)
+    BuildRequirementService requirements, ILanguageCatalog languages, IStartingGearSource gearBooks, IEquipmentCatalog equipment)
 {
     private static readonly string[] GrantKinds = ["Language", "Tool", "Skill", "Feat"];
 
@@ -118,10 +121,22 @@ public sealed class HeroCreationService(
             Choices = new Dictionary<string, string>(input.Level1Choices ?? []),
         };
 
+        // The page showed the same sum; it is worked out again here, so a changed request can't buy more than it may.
+        var gear = await GearAsync(input, ct);
+        if (gear.Problem is { } gearError) return Fail(gearError);
+
         ReplayResult result;
         try
         {
             result = await engine.ApplyStepAsync(sheet, step, input.Edition, ct);
+            if (gear.Items.Count > 0)
+            {
+                // What the hero is trained to wear is known only after its first level, so that is taken again, dressed.
+                result.Sheet.Equipment = [.. gear.Items];
+                sheet.WornArmor = StartingEquipmentRules.Dress(result.Sheet);
+                sheet.Equipment = [.. gear.Items];
+                result = await engine.ApplyStepAsync(sheet, step, input.Edition, ct);
+            }
         }
         catch (ArgumentException ex)
         {
@@ -137,8 +152,19 @@ public sealed class HeroCreationService(
         }
         created.CurrentHitPoints = created.MaxHitPoints;
         var className = created.Classes.FirstOrDefault()?.Class ?? input.Class;
-        var id = await heroes.CreatePracticeAsync(userId, name, input.Edition, created, $"Level 1 ({className} 1)", input.BuildId);
+        var id = await heroes.CreatePracticeAsync(
+            userId, name, input.Edition, created, $"Level 1 ({className} 1)", input.BuildId,
+            new HeroState { CurrentHp = created.MaxHitPoints, Coins = gear.Coins });
         return new CreateResult(id, null);
+    }
+
+    private async Task<StartingGearResult> GearAsync(NewHeroInput input, CancellationToken ct)
+    {
+        if (input.Gear is not { } choice) return StartingEquipmentRules.Work(StartingPackages.None, GearChoice.Later, _ => null);
+        var books = (await gearBooks.GetAsync(ct)).Of(input.Edition, input.Class, input.Background, input.BackgroundSource);
+        var prices = choice.Basket.Count == 0 ? [] : StartingEquipmentRules.Shop(await equipment.GetAsync(input.Edition, ct), input.Edition)
+            .ToDictionary(i => i.Name, i => i.Price, StringComparer.OrdinalIgnoreCase);
+        return StartingEquipmentRules.Work(books, choice, name => prices.GetValueOrDefault(name));
     }
 
     private static CreateResult Fail(string error) => new(null, error);

@@ -177,11 +177,27 @@ else
             {
                 <button type="button" class="btn btn--ghost" disabled="@_model.OwnerActionRunning" @onclick="_model.StartCopyAsync">Copy to campaign</button>
             }
+            @if (!EditMode && _model.CanGive && _model.GiftForm is null)
+            {
+                <button type="button" class="btn btn--ghost" disabled="@_model.GiveAction.Busy" @onclick="_model.StartGiftAsync">@HeroGiftForm.OpenText</button>
+            }
             @if (!EditMode)
             {
                 <HeroMarkButtons Model="_model" Name="@_model.Hero.Name" Changed="StateHasChanged" />
             }
         </div>
+        @if (!EditMode && _model.CanGive && _model.GiftForm is { } gift)
+        {
+            <HeroGiftPanel Form="gift" Action="_model.GiveAction" OnGive="_model.GiveAsync" OnCancel="_model.CancelGift" />
+        }
+        else if (!EditMode)
+        {
+            <ActionMessage Of="_model.GiveAction" />
+        }
+        @if (_model.GiftDone is not null)
+        {
+            <p class="muted notice" role="status">@_model.GiftDone</p>
+        }
         @if (!EditMode && _model.CopyForm is { } copy)
         {
             <div class="save-prompt hero-copy">

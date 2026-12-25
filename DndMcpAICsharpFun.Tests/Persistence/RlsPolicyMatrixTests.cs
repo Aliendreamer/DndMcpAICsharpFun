@@ -343,7 +343,7 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
                             continue;
                         }
 
-                        foreach (var kind in new[] { CampaignLogKind.Roll, CampaignLogKind.Encounter, CampaignLogKind.Rest })
+                        foreach (var kind in new[] { CampaignLogKind.Roll, CampaignLogKind.Encounter, CampaignLogKind.Rest, CampaignLogKind.Gift })
                             foreach (var author in new[] { RowOwner.Self, RowOwner.OtherMember })
                                 if (Possible(who, author))
                                     data.Add((who, action, kind, hidden, author, archived));
@@ -436,7 +436,12 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
                 await db.SaveChangesAsync(Ct);
                 db.CampaignMaps.Add(new CampaignMap
                 {
-                    CampaignId = c, MapId = own.Id, ShownToPlayers = shown, AddedByUserId = me, AddedAt = now, UpdatedAt = now,
+                    CampaignId = c,
+                    MapId = own.Id,
+                    ShownToPlayers = shown,
+                    AddedByUserId = me,
+                    AddedAt = now,
+                    UpdatedAt = now,
                 });
                 return await db.SaveChangesAsync(Ct);
             }
@@ -554,7 +559,12 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
             {
                 db.CampaignSessions.Add(new CampaignSession
                 {
-                    CampaignId = c, StartedAt = now, EndedAt = now, CreatedByUserId = me, CreatedAt = now, UpdatedAt = now,
+                    CampaignId = c,
+                    StartedAt = now,
+                    EndedAt = now,
+                    CreatedByUserId = me,
+                    CreatedAt = now,
+                    UpdatedAt = now,
                 });
                 return await db.SaveChangesAsync(Ct);
             }
@@ -602,7 +612,10 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
             {
                 db.CampaignSessionEncounters.Add(new CampaignSessionEncounter
                 {
-                    CampaignId = c, SessionId = session, CampaignEncounterId = free, AddedAt = now,
+                    CampaignId = c,
+                    SessionId = session,
+                    CampaignEncounterId = free,
+                    AddedAt = now,
                 });
                 return await db.SaveChangesAsync(Ct);
             }
@@ -630,7 +643,12 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
         {
             db.CampaignSessions.Add(new CampaignSession
             {
-                CampaignId = c, StartedAt = now, EndedAt = now, CreatedByUserId = PlayerId, CreatedAt = now, UpdatedAt = now,
+                CampaignId = c,
+                StartedAt = now,
+                EndedAt = now,
+                CreatedByUserId = PlayerId,
+                CreatedAt = now,
+                UpdatedAt = now,
             });
             return await db.SaveChangesAsync(Ct);
         })).Should().BeFalse();
@@ -817,7 +835,9 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
             foreach (var id in MemberIds.Append(StrangerId).Append(AdminId))
                 db.Users.Add(new User(id, $"user{id}")
                 {
-                    KeycloakSubject = $"sub-{id}", Email = $"user{id}@example.com", CreatedAt = DateTimeOffset.UtcNow,
+                    KeycloakSubject = $"sub-{id}",
+                    Email = $"user{id}@example.com",
+                    CreatedAt = DateTimeOffset.UtcNow,
                 });
             await db.SaveChangesAsync(Ct);
         }
@@ -880,8 +900,12 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
                     await db.SaveChangesAsync(Ct);
                     db.CampaignMaps.Add(new CampaignMap
                     {
-                        CampaignId = c, MapId = map.Id, ShownToPlayers = shown, AddedByUserId = OwnerId,
-                        AddedAt = now, UpdatedAt = now,
+                        CampaignId = c,
+                        MapId = map.Id,
+                        ShownToPlayers = shown,
+                        AddedByUserId = OwnerId,
+                        AddedAt = now,
+                        UpdatedAt = now,
                     });
                     await db.SaveChangesAsync(Ct);
                     world.Maps[(c, shown)] = map.Id;
@@ -903,7 +927,10 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
                 await db.SaveChangesAsync(Ct);
                 db.CampaignSessionEncounters.Add(new CampaignSessionEncounter
                 {
-                    CampaignId = c, SessionId = session.Id, CampaignEncounterId = linked.Id, AddedAt = now,
+                    CampaignId = c,
+                    SessionId = session.Id,
+                    CampaignEncounterId = linked.Id,
+                    AddedAt = now,
                 });
                 await db.SaveChangesAsync(Ct);
                 world.Sessions[c] = session.Id;

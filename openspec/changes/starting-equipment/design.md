@@ -35,6 +35,13 @@ What was found (2026-12-25):
     at once.
 11. **A pure class** (`StartingEquipmentRules`) works out options, money, cost and the resulting lines; the page and the service both ask it.
 
+12. **Magic items are given, not bought.** 2014 has no fixed prices for them, and both editions hand them out by level. The Owner or a Co-DM gives one on the hero
+    page; the books' table for higher levels is shown as a guide and decides nothing.
+13. **A gift is one checked database function**: the DM may not write a player's sheet, so the function adds one line to the equipment of the newest version
+    and saves that as a new version. Nothing else of the sheet can change that way. The fight lock holds for it too.
+14. **The guide's table** is in the book files, one row for each band of levels; 2014 has a row for a low, a standard and a high magic campaign, and all
+    three are shown because the app doesn't know which one a campaign is.
+
 ## Risks
 
 - A package that names an item our books don't have: a test checks every name of every package against the catalogue of its edition.
@@ -44,4 +51,5 @@ What was found (2026-12-25):
 
 - More gold for higher levels. Both editions print the same table (levels 5 to 10: 500 gp plus 1d10 × 25; 11 to 16: 5,000 plus 1d10 × 250; 17 to 20: 20,000
   plus 1d10 × 250) as a guide for the DM, who can already add coins on the hero page.
-- Buying and selling later in the campaign, magic items, treasure (roadmap 50).
+- Correcting anything else of a hero's sheet by the DM (roadmap 51).
+- Buying and selling later in the campaign, treasure (roadmap 50).

@@ -1,0 +1,199 @@
+@* "Equipment" on the New hero page: the books' package with its choices, or the gold a 2014 class rolls, and the shop for
+   the money. The rules are in StartingGearModel; the service checks the choice again. *@
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Domain.Entities
+@using DndMcpAICsharpFun.Features.StartingGear
+
+<fieldset class="hero-create-group gear" disabled="@Disabled">
+    <legend>Equipment</legend>
+    <div class="gear-modes" role="radiogroup" aria-label="Starting equipment">
+        @if (Model.Books.Any)
+        {
+            @ModeRadio(GearMode.Package, StartingGearModel.PackageText)
+        }
+        @if (Model.CanRollGold)
+        {
+            @ModeRadio(GearMode.Gold, StartingGearModel.GoldText)
+        }
+        @ModeRadio(GearMode.Later, StartingGearModel.LaterText)
+    </div>
+    @if (!Model.Books.Any && !_loading)
+    {
+        <p class="muted">@StartingGearModel.NothingText</p>
+    }
+
+    @if (Model.Mode == GearMode.Later)
+    {
+        <p class="muted">@StartingGearModel.LaterHint</p>
+    }
+    else
+    {
+        @if (Model.Mode == GearMode.Package)
+        {
+            @PackageView(GearPart.Class, Class)
+            @PackageView(GearPart.Background, Background)
+            @if (Background.Length == 0)
+            {
+                <p class="muted">@StartingGearModel.BackgroundText</p>
+            }
+        }
+        else if (Model.Books.Class?.Gold is { } dice)
+        {
+            @if (Model.RolledGold is { } rolled)
+            {
+                <p>Rolled @DiceText(dice): <b>@rolled gp</b></p>
+            }
+            else
+            {
+                <button type="button" class="btn btn--ghost" @onclick="Model.RollGold">Roll @DiceText(dice) gp</button>
+            }
+        }
+
+        var result = Model.Result;
+        <p class="gear-money" role="status">
+            Money <b>@StartingEquipmentRules.Text(result.Money)</b>
+            @if (result.Cost > 0)
+            {
+                <span> · spent @StartingEquipmentRules.Text(result.Cost) · left <b>@StartingEquipmentRules.Text(result.Left)</b></span>
+            }
+        </p>
+        @if (result.Money > 0 || Model.Basket.Count > 0)
+        {
+            <ul class="gear-basket">
+                @foreach (var item in Model.Basket)
+                {
+                    <li @key="item.Name">
+                        <span class="pick-name">@item.Quantity × @item.Name</span>
+                        <span class="muted">@StartingEquipmentRules.Text(StartingEquipmentRules.Cost(Model.PriceOf(item.Name) ?? 0, item.Quantity))</span>
+                        <button type="button" class="btn btn--ghost" aria-label="@($"One {item.Name} less")" @onclick="() => Model.PutBack(item.Name)">−</button>
+                        <button type="button" class="btn btn--ghost" aria-label="@($"One {item.Name} more")" disabled="@(!Model.CanBuy(item.Name))" @onclick="() => Model.Buy(item.Name)">+</button>
+                    </li>
+                }
+            </ul>
+            @if (Model.ShopFailed)
+            {
+                <p class="muted" role="status">@StartingGearModel.ShopFailedText</p>
+            }
+            else
+            {
+                <details class="gear-shop">
+                    <summary>Buy equipment</summary>
+                    <div class="gear-find">
+                        <label>Search
+                            <input type="search" autocomplete="off" @bind="Model.Search" @bind:event="oninput" />
+                        </label>
+                        <label>Kind
+                            <select @bind="Model.Category">
+                                <option value="">All</option>
+                                @foreach (var c in Model.Categories)
+                                {
+                                    <option value="@c">@c</option>
+                                }
+                            </select>
+                        </label>
+                    </div>
+                    <div class="pick-list">
+                        @foreach (var offer in Model.Offers)
+                        {
+                            <button type="button" class="pick-row" @key="offer.Name" disabled="@(!Model.CanBuy(offer.Name))"
+                                    aria-label="@($"Buy {offer.Name}")" @onclick="() => Model.Buy(offer.Name)">
+                                <span class="pick-name">@offer.Name</span>
+                                <span class="muted">@StartingEquipmentRules.Text(offer.Price ?? 0)</span>
+                            </button>
+                        }
+                    </div>
+                </details>
+            }
+        }
+        @if (result.Problem is { } problem)
+        {
+            <p class="muted gear-open" role="status">@problem.</p>
+        }
+    }
+</fieldset>
+
+@code {
+    [Parameter, EditorRequired] public StartingGearModel Model { get; set; } = default!;
+    [Parameter, EditorRequired] public DndVersion Edition { get; set; }
+    [Parameter, EditorRequired] public string Class { get; set; } = "";
+    [Parameter, EditorRequired] public string Background { get; set; } = "";
+    [Parameter] public string? BackgroundSource { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+
+    private bool _loading;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _loading = true;
+        await Model.ShowAsync(Edition, Class, Background, BackgroundSource);
+        _loading = false;
+    }
+
+    private static string DiceText(StartingGold d) => d.Times == 1 ? $"{d.Dice}d{d.Sides}" : $"{d.Dice}d{d.Sides} × {d.Times}";
+
+    private RenderFragment ModeRadio(GearMode mode, string text) =>
+        @<label class="checkbox-label"><input type="radio" name="gear-mode" checked="@(Model.Mode == mode)" @onchange="() => Model.Want(mode)" /> @text</label>;
+
+    private RenderFragment PackageView(GearPart part, string from) =>
+        @<text>
+            @if (Model.Books.Of(part) is { } package)
+            {
+                <div class="gear-part">
+                    <span class="level-choice-label">From your @(part == GearPart.Class ? "class" : "background") (@from)</span>
+                    @for (var c = 0; c < package.Choices.Count; c++)
+                    {
+                        var at = c;
+                        var options = package.Choices[at].Options;
+                        @if (options.Count == 1)
+                        {
+                            <p>@StartingEquipmentRules.OptionText(options[0])</p>
+                        }
+                        else
+                        {
+                            var title = StartingEquipmentRules.ChoiceTitle(package, at);
+                            <div role="radiogroup" aria-label="@($"{title ?? "Choice"} of your {part.ToString().ToLowerInvariant()}")" class="gear-options">
+                                @if (title is not null)
+                                {
+                                    <span class="muted gear-choice">@title</span>
+                                }
+                                @foreach (var option in options)
+                                {
+                                    <label class="checkbox-label" @key="option.Key">
+                                        <input type="radio" name="@($"gear-{part}-{at}")" checked="@(Model.Taken(part, at)?.Key == option.Key)"
+                                               @onchange="() => Model.TakeOption(part, at, option.Key!)" />
+                                        <span><b>@option.Key:</b> @StartingEquipmentRules.OptionText(option)</span>
+                                    </label>
+                                }
+                            </div>
+                        }
+                        @if (Model.Taken(part, at) is { } taken)
+                        {
+                            @if (taken.Note is { } note)
+                            {
+                                <p class="muted">@note</p>
+                            }
+                            @for (var p = 0; p < (taken.Picks?.Count ?? 0); p++)
+                            {
+                                var pick = taken.Picks![p];
+                                var slot = new PickSlot(part, at, taken.Key, p);
+                                @for (var n = 0; n < pick.Count; n++)
+                                {
+                                    var place = n;
+                                    <label @key="(slot, place)">@pick.Label@(pick.Count > 1 ? $" {place + 1}" : "")
+                                        <select value="@Model.Picked(slot, place)" @onchange="e => Model.Pick(slot, pick.Count, place, e.Value?.ToString())">
+                                            <option value="">Choose…</option>
+                                            @foreach (var name in pick.From)
+                                            {
+                                                <option value="@name">@name</option>
+                                            }
+                                        </select>
+                                    </label>
+                                }
+                            }
+                        }
+                    }
+                </div>
+            }
+        </text>;
+}

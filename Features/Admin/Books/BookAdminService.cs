@@ -268,7 +268,7 @@ public sealed class BookAdminService(
         var outcome = await BookMaintenanceOperations.ProjectStructuredAsync(
             record, extractionOptions.Value.CanonicalDirectory, loader, projector, ct);
         return outcome.Value is { } c
-            ? new BookActionResult(true, $"Rebuilt {c.Tables} tables, {c.Rows} rows, {c.ChoiceSets} choice sets, {c.FeatureUses} feature uses, {c.ItemWeights} item weights.")
+            ? new BookActionResult(true, $"Rebuilt {c.Tables} tables, {c.Rows} rows, {c.ChoiceSets} choice sets, {c.FeatureUses} feature uses, {c.ItemWeights} item weights, {c.StartingEquipment} starting packages.")
             : new BookActionResult(false, $"No canonical file found at {outcome.Path}.");
     }
 

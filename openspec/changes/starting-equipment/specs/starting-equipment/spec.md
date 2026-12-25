@@ -49,7 +49,7 @@ picking the same class again on the open page SHALL NOT roll again.
 ### Requirement: A shop that can't be overspent
 
 With money to spend, the page SHALL offer the ordinary items of the edition's core book with their prices, found by name and kind, and SHALL show what is
-left. Items without a price and magic items SHALL NOT be offered. A basket that costs more than the hero has SHALL be refused, by the server too. What
+left. A basket that costs more than the hero has SHALL be refused, by the server too. What
 is left SHALL become the hero's coins.
 
 #### Scenario: Buying
@@ -72,9 +72,20 @@ is left SHALL become the hero's coins.
 - **WHEN** a hero with 1 gp buys a torch for 1 copper
 - **THEN** it has 9 silver and 9 copper left
 
+### Requirement: What the shop sells
+
+The shop SHALL sell weapons, armour, adventuring gear, ammunition, packs, tools, instruments, gaming sets and focuses. Food, lodging, mounts, vehicles, trade
+goods, magic items and items without a price SHALL NOT be offered.
+
+#### Scenario: Looking for a horse
+
+- **WHEN** a player searches the shop for a riding horse
+- **THEN** it isn't there
+
 ### Requirement: Armour is put on
 
-Of the armour a new hero takes or buys, the one with the best armour class that the hero is trained with SHALL be worn, and a shield likewise.
+Of the armour a new hero takes or buys, the one with the best armour class that the hero is trained with SHALL be worn, and a shield likewise,
+unless the hero has a better armour class without it.
 
 #### Scenario: Chain mail and shield
 
@@ -85,6 +96,11 @@ Of the armour a new hero takes or buys, the one with the best armour class that 
 
 - **WHEN** a Wizard buys leather armour
 - **THEN** it is in the equipment and not worn
+
+#### Scenario: Better without armour
+
+- **WHEN** a Barbarian buys leather armour and has a better armour class from Unarmored Defense
+- **THEN** the armour is in the equipment and not worn
 
 ### Requirement: Packages come from the book files
 

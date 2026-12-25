@@ -2,6 +2,7 @@ using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.Campaigns.Gifts;
 using DndMcpAICsharpFun.Features.Campaigns.Rests;
 using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.CharacterAdvice;
@@ -228,6 +229,21 @@ internal sealed class FakeHeroPageSource : IHeroPageSource
     {
         Marks.Add((heroId, alive));
         return Task.FromResult(MarkResult);
+    }
+
+    // ----- magic items
+
+    /// <summary>What a gift answers; given by default.</summary>
+    public GiftResult GiftResult { get; set; } = GiftResult.Given;
+    public List<(long HeroId, string Item)> Gifts { get; } = [];
+
+    public Task<GiftRead> GiftsAsync(DndVersion edition, int level, CancellationToken ct) =>
+        Task.FromResult(new GiftRead([new GiftItem("Cloak of Protection", "Wondrous Item", "Uncommon")], "guide"));
+
+    public Task<GiftResult> GiveAsync(long heroId, string item, CancellationToken ct)
+    {
+        Gifts.Add((heroId, item));
+        return Task.FromResult(GiftResult);
     }
 
     // ----- rests

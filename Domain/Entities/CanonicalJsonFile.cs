@@ -13,7 +13,9 @@ public sealed record CanonicalJsonFile(
     IReadOnlyList<CanonicalTable> Tables = null!,
     IReadOnlyList<CanonicalChoiceSet> ChoiceSets = null!,
     IReadOnlyList<CanonicalFeatureUse> FeatureUses = null!,
-    IReadOnlyList<CanonicalItemWeight> ItemWeights = null!)
+    IReadOnlyList<CanonicalItemWeight> ItemWeights = null!,
+    IReadOnlyList<CanonicalStartingEquipment> StartingEquipment = null!,
+    IReadOnlyList<CanonicalMagicItemGuide> MagicItemGuide = null!)
 {
     public IReadOnlyList<CanonicalTable> Tables { get; init; } = Tables ?? [];
     public IReadOnlyList<CanonicalChoiceSet> ChoiceSets { get; init; } = ChoiceSets ?? [];
@@ -23,6 +25,12 @@ public sealed record CanonicalJsonFile(
 
     /// <summary>Not written when empty, like <see cref="FeatureUses"/>.</summary>
     public IReadOnlyList<CanonicalItemWeight> ItemWeights { get; init; } = ItemWeights ?? [];
+
+    /// <summary>Not written when empty, like <see cref="FeatureUses"/>.</summary>
+    public IReadOnlyList<CanonicalStartingEquipment> StartingEquipment { get; init; } = StartingEquipment ?? [];
+
+    /// <summary>Not written when empty, like <see cref="FeatureUses"/>.</summary>
+    public IReadOnlyList<CanonicalMagicItemGuide> MagicItemGuide { get; init; } = MagicItemGuide ?? [];
 }
 
 public static class CanonicalJsonSchema

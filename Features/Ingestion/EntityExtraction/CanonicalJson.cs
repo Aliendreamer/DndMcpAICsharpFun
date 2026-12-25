@@ -17,14 +17,18 @@ public static class CanonicalJson
     {
         WriteIndented = true,
         Converters = { new JsonStringEnumConverter() },
-        // An empty featureUses or itemWeights is left out, so books without them are written as before.
+        // An empty hand-written list is left out, so books without them are written as before.
         TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { SkipEmptyHandWritten } },
     };
 
     private static void SkipEmptyHandWritten(JsonTypeInfo type)
     {
         if (type.Type != typeof(CanonicalJsonFile)) return;
-        foreach (var name in (string[])[nameof(CanonicalJsonFile.FeatureUses), nameof(CanonicalJsonFile.ItemWeights)])
+        foreach (var name in (string[])
+                 [
+                     nameof(CanonicalJsonFile.FeatureUses), nameof(CanonicalJsonFile.ItemWeights),
+                     nameof(CanonicalJsonFile.StartingEquipment), nameof(CanonicalJsonFile.MagicItemGuide),
+                 ])
         {
             var property = type.Properties.Single(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
             property.ShouldSerialize = (_, value) => value is System.Collections.ICollection { Count: > 0 };

@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Campaigns.Gifts;
 using DndMcpAICsharpFun.Features.Campaigns.Rests;
 
 namespace DndMcpAICsharpFun.Features.Campaigns;
@@ -47,6 +48,8 @@ public static class CampaignLogTexts
                 if (payload?.Heroes is null) return null;
                 return new LogText(RestLog.Title(payload.Kind), RestLog.Detail(payload.Heroes));
             }
+
+            if (e.Kind == CampaignLogKind.Gift) return MagicItemGifts.Read(e.PayloadJson);
 
             var encounter = JsonSerializer.Deserialize<EncounterLogPayload>(e.PayloadJson);
             if (encounter is null || encounter.Monsters is null) return null;

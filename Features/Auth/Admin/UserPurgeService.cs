@@ -64,6 +64,7 @@ public sealed class UserPurgeService(
         typeof(ChoiceSetRow), // extracted choice sets
         typeof(FeatureUseRow), // how often the books' features can be used
         typeof(ItemWeightRow), // what the books' items weigh
+        typeof(StartingEquipmentRow), typeof(MagicItemGuideRow), // what the books give a new hero
         typeof(Bm25TermStat), // retrieval corpus statistics
         typeof(Bm25CorpusStat), // retrieval corpus statistics
         typeof(Bm25BookStat), // retrieval per-book statistics

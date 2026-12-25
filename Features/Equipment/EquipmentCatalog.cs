@@ -14,11 +14,12 @@ using ZiggyCreatures.Caching.Fusion;
 namespace DndMcpAICsharpFun.Features.Equipment;
 
 /// <summary>One pickable item: its type group, rarity ("Mundane" when it has none) and book. <c>WeaponCategory</c> is the
-/// book's "simple" / "martial" value of a weapon; <c>Magic</c> is true for a magic item.</summary>
+/// book's "simple" / "martial" value of a weapon; <c>Magic</c> is true for a magic item; <c>Price</c> is in copper pieces,
+/// null when the book gives none.</summary>
 public sealed record CatalogItem(
     string Name, string Category, string Rarity, string Source, string? WeaponCategory = null, bool Magic = false,
     bool RequiresAttunement = false, IReadOnlyList<int>? Bonuses = null, bool HasMastery = false,
-    IReadOnlyList<string>? Properties = null)
+    IReadOnlyList<string>? Properties = null, decimal? Price = null)
 {
     /// <summary>A melee weapon (the books' "Melee Weapon" item group).</summary>
     public bool IsMelee => Category.Contains("Melee", StringComparison.OrdinalIgnoreCase);
@@ -111,10 +112,15 @@ public sealed class EquipmentCatalog(
             if (!seen.Add((e.Name.Trim().ToLowerInvariant(), category.ToLowerInvariant()))) continue;
             result.Add(new CatalogItem(e.Name.Trim(), category, RarityOf(e.Fields), e.SourceBook,
                 String(e.Fields, "weaponCategory"), e.Type == EntityType.MagicItem, NeedsAttunement(e.Fields),
-                e.Type == EntityType.MagicItem ? VariantBonuses(e.Fields) : null, HasMasteryProperty(e.Fields), PropertyCodes(e.Fields)));
+                e.Type == EntityType.MagicItem ? VariantBonuses(e.Fields) : null, HasMasteryProperty(e.Fields), PropertyCodes(e.Fields),
+                PriceOf(e.Fields)));
         }
         return result;
     }
+
+    private static decimal? PriceOf(JsonElement fields) =>
+        fields.ValueKind == JsonValueKind.Object && fields.TryGetProperty("value", out var v)
+        && v.ValueKind == JsonValueKind.Number && v.TryGetDecimal(out var copper) && copper >= 0 ? copper : null;
 
     // The weapon property codes of an item ("F", "L", "H", "2H"), without any "|SOURCE" suffix; null when it has none.
     private static IReadOnlyList<string>? PropertyCodes(JsonElement fields)

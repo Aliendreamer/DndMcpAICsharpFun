@@ -14,7 +14,7 @@ namespace DndMcpAICsharpFun.Features.Resolution;
 /// Projects <see cref="CanonicalJsonFile"/> tables and choice-sets into the
 /// <see cref="StructuredTable"/> / <see cref="StructuredTableRow"/> / <see cref="ChoiceSetRow"/>
 /// Postgres entities, <c>featureUses</c> into <see cref="FeatureUseRow"/> and the weights of the book's items into
-/// <see cref="ItemWeightRow"/>.  Each call is idempotent: rows are deleted and re-inserted so a second
+/// <see cref="ItemWeightRow"/>, and the starting packages with the magic item guide.  Each call is idempotent: rows are deleted and re-inserted so a second
 /// call with the same file produces the same DB state. Tables/choice-sets dropped from the file
 /// (relative to a prior projection) are removed from the DB as well, so orphans do not accumulate.
 /// </summary>
@@ -22,7 +22,7 @@ public sealed class StructuredFactProjector(
     IDbContextFactory<AppDbContext> dbf,
     IEnumerable<IBookListInvalidator>? invalidators = null)
 {
-    public async Task<(int Tables, int Rows, int ChoiceSets, int FeatureUses, int ItemWeights)> ProjectAsync(
+    public async Task<(int Tables, int Rows, int ChoiceSets, int FeatureUses, int ItemWeights, int StartingEquipment)> ProjectAsync(
         CanonicalJsonFile file,
         CancellationToken ct)
     {
@@ -159,9 +159,48 @@ public sealed class StructuredFactProjector(
 
         var useCount = await ProjectFeatureUsesAsync(db, file, ct);
         var weightCount = await ProjectItemWeightsAsync(db, file, ct);
+        await ProjectStartingEquipmentAsync(db, file, ct);
 
         foreach (var invalidator in invalidators ?? []) invalidator.Invalidate();
-        return (tableCount, rowCount, file.ChoiceSets.Count, useCount, weightCount);
+        return (tableCount, rowCount, file.ChoiceSets.Count, useCount, weightCount, file.StartingEquipment.Count);
+    }
+
+    /// <summary>The packages and the magic item guide of the book. Its rows are replaced in one save, so a reader never
+    /// sees half of them.</summary>
+    private static async Task ProjectStartingEquipmentAsync(AppDbContext db, CanonicalJsonFile file, CancellationToken ct)
+    {
+        var book = file.Book.SourceBook;
+        var existing = (await db.StartingEquipment.Where(p => p.SourceBook == book).ToListAsync(ct))
+            .ToDictionary(p => (p.EntityType, p.Name));
+        var entities = file.Entities.ToDictionary(e => e.Id, StringComparer.Ordinal);
+        foreach (var package in file.StartingEquipment)
+        {
+            var entity = entities[package.EntityId];
+            var name = entity.Name.Trim();
+            if (!existing.Remove((entity.Type, name), out var row))
+            {
+                row = new StartingEquipmentRow { SourceBook = book, EntityType = entity.Type, Name = name };
+                db.StartingEquipment.Add(row);
+            }
+            row.Edition = file.Book.Edition;
+            row.PackageJson = JsonSerializer.Serialize(package);
+        }
+        db.StartingEquipment.RemoveRange(existing.Values);
+
+        db.MagicItemGuide.RemoveRange(await db.MagicItemGuide.Where(g => g.SourceBook == book).ToListAsync(ct));
+        db.MagicItemGuide.AddRange(file.MagicItemGuide.Select(g => new MagicItemGuideRow
+        {
+            Edition = file.Book.Edition,
+            SourceBook = book,
+            FromLevel = g.FromLevel,
+            ToLevel = g.ToLevel,
+            Campaign = g.Campaign,
+            Common = g.Common,
+            Uncommon = g.Uncommon,
+            Rare = g.Rare,
+            VeryRare = g.VeryRare,
+        }));
+        await db.SaveChangesAsync(ct);
     }
 
     /// <summary>One row per item name of the book: the best weight any of its entries or the list knows, else null.

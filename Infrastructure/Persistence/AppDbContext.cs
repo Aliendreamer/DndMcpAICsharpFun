@@ -30,6 +30,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<ChoiceSetRow> ChoiceSetRows => Set<ChoiceSetRow>();
     public DbSet<FeatureUseRow> FeatureUses => Set<FeatureUseRow>();
     public DbSet<ItemWeightRow> ItemWeights => Set<ItemWeightRow>();
+    public DbSet<StartingEquipmentRow> StartingEquipment => Set<StartingEquipmentRow>();
+    public DbSet<MagicItemGuideRow> MagicItemGuide => Set<MagicItemGuideRow>();
     public DbSet<Bm25TermStat> Bm25TermStats => Set<Bm25TermStat>();
     public DbSet<Bm25CorpusStat> Bm25CorpusStats => Set<Bm25CorpusStat>();
     public DbSet<Bm25BookStat> Bm25BookStats => Set<Bm25BookStat>();
@@ -504,6 +506,16 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         {
             e.HasIndex(w => new { w.SourceBook, w.Name }).IsUnique();
             e.Property(w => w.Origin).HasConversion<string>();
+        });
+        modelBuilder.Entity<StartingEquipmentRow>(e =>
+        {
+            e.HasIndex(p => new { p.SourceBook, p.EntityType, p.Name }).IsUnique();
+            e.Property(p => p.EntityType).HasConversion<string>();
+        });
+        modelBuilder.Entity<MagicItemGuideRow>(e =>
+        {
+            e.HasIndex(g => new { g.Edition, g.FromLevel });
+            e.Property(g => g.Campaign).HasConversion<string>();
         });
 
         // BM25 corpus-statistics store (COR-15). Bm25CorpusStat is a fixed singleton (Id = 1), so its

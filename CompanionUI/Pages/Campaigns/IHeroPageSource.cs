@@ -2,6 +2,7 @@ using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Bastions;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.Campaigns.Gifts;
 using DndMcpAICsharpFun.Features.Campaigns.Members;
 using DndMcpAICsharpFun.Features.Campaigns.Rests;
 using DndMcpAICsharpFun.Features.Campaigns.State;
@@ -11,6 +12,7 @@ using DndMcpAICsharpFun.Features.Equipment;
 using DndMcpAICsharpFun.Features.LevelUp;
 using DndMcpAICsharpFun.Features.PopularBuilds;
 using DndMcpAICsharpFun.Features.Resolution;
+using DndMcpAICsharpFun.Features.StartingGear;
 
 namespace DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 
@@ -60,6 +62,11 @@ public interface IHeroPageSource : IHeroNowSource
     Task<HeroDeleteResult> DeleteAsync(long heroId, long userId);
     Task<BuildCritique> CritiqueAsync(long snapshotId, long userId, CancellationToken ct);
 
+    // ----- magic items
+
+    Task<GiftRead> GiftsAsync(DndVersion edition, int level, CancellationToken ct);
+    Task<GiftResult> GiveAsync(long heroId, string item, CancellationToken ct);
+
     // ----- rests
 
     /// <summary>The rest as it would be with these choices. Null: hidden or gone.</summary>
@@ -76,9 +83,19 @@ public sealed class HeroPageSource(
     BastionService bastions, BuildFollowService builds, ISpellInfoService spells, IClassDataSource classData,
     LevelUpEngine engine, HeroLevelUpService levelUps, IEquipmentCatalog equipment, ILanguageCatalog languages,
     BuildCritiqueService critiques, HeroStateRepository states, IFightHeroHp fightHp, RestRepository rests,
-    HeroPlaceRepository places, ILogger<HeroPageSource> log) : HeroNowSource(states, fightHp, places), IHeroPageSource
+    HeroPlaceRepository places, HeroGiftRepository gifts, IStartingGearSource gearBooks, ILogger<HeroPageSource> log)
+    : HeroNowSource(states, fightHp, places), IHeroPageSource
 {
     private readonly HeroPlaceRepository _places = places;
+
+    public async Task<GiftRead> GiftsAsync(DndVersion edition, int level, CancellationToken ct)
+    {
+        var items = MagicItemGifts.Of(await equipment.GetAsync(edition, ct));
+        var books = await gearBooks.GetAsync(ct);
+        return new GiftRead(items, MagicItemGifts.GuideText(books.HasGuide(edition), level, books.GuideFor(edition, level)));
+    }
+
+    public Task<GiftResult> GiveAsync(long heroId, string item, CancellationToken ct) => gifts.GiveAsync(heroId, item, ct);
 
     public Task<HeroRestRead?> RestAsync(long heroId, LongRestOptions options, CancellationToken ct) =>
         rests.ReadAsync(heroId, options, ct);

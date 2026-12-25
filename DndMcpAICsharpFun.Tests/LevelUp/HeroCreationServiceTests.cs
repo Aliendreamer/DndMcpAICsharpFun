@@ -8,10 +8,17 @@ using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Domain.Entities.Fields;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.CharacterAdvice;
+using DndMcpAICsharpFun.Features.Equipment;
 using DndMcpAICsharpFun.Features.LevelUp;
 using DndMcpAICsharpFun.Features.PopularBuilds;
+using DndMcpAICsharpFun.Features.StartingGear;
 using DndMcpAICsharpFun.Tests.Persistence;
 using DndMcpAICsharpFun.Tests.PopularBuilds;
+using DndMcpAICsharpFun.Tests.StartingGear;
+
+using Microsoft.EntityFrameworkCore;
+
+using NSubstitute;
 
 using Xunit;
 
@@ -81,12 +88,62 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
                     : new BackgroundInfo(name, ["Athletics", "Intimidation"], ["Gaming Set"], [], "Military Rank"));
     }
 
+    private static readonly CanonicalStartingEquipment FighterGear = new("Fighter",
+    [
+        new([new PackageOption("A", [new PackageItem("Chain mail", 1), new PackageItem("Shield", 1)]),
+            new PackageOption("B", [new PackageItem("Leather", 1)], null, 500)]),
+    ]);
+
+    private static GearChoice Gear(string? option, params PackageItem[] basket) => new(
+        GearMode.Package,
+        option is null ? new Dictionary<OptionSlot, string>() : new Dictionary<OptionSlot, string> { [new(GearPart.Class, 0)] = option },
+        new Dictionary<PickSlot, IReadOnlyList<string>>(), null, basket);
+
+    [Fact]
+    public async Task Create_SavesTheChosenEquipment_WornAndPaid()
+    {
+        using var _ = pg.Session.RunAsUser(1);
+
+        var heavy = await Service().CreateAsync(1, Input() with { Gear = Gear("A") }, Ct);
+        var bought = await Service().CreateAsync(1, Input() with { Gear = Gear("B", new PackageItem("Torch", 7)) }, Ct);
+
+        using var scope = new AssertionScope();
+        var hero = (await _heroes.GetForUserAsync(heavy.HeroId!.Value, 1))!.Value.Hero;
+        var sheet = hero.LatestSnapshot!.Sheet;
+        sheet.EquipmentNames.Should().Equal("Chain mail", "Shield");
+        (sheet.WornArmor.ArmorName, sheet.WornArmor.Shield).Should().Be(("Chain Mail", true));
+        sheet.ArmorClass.Should().Be(19, "chain mail 16, shield 2, Defense 1");
+        hero.State!.CurrentHp.Should().Be(sheet.MaxHitPoints);
+
+        var buyer = (await _heroes.GetForUserAsync(bought.HeroId!.Value, 1))!.Value.Hero;
+        buyer.LatestSnapshot!.Sheet.Equipment.Should().Equal(new EquipmentLine("Leather"), new EquipmentLine("Torch", 7));
+        buyer.State!.Coins.Should().Be(new Coins(Gold: 4, Silver: 9, Copper: 3));
+    }
+
+    [Fact]
+    public async Task Create_WithEquipmentStillOpenOrNotPaid_SavesNoHero()
+    {
+        using var _ = pg.Session.RunAsUser(1);
+        foreach (var gear in new[] { Gear(null), Gear("A", new PackageItem("Torch", 1)), Gear("B", new PackageItem("Cloak of Protection", 1)) })
+            (await Service().CreateAsync(1, Input() with { Gear = gear }, Ct)).Error.Should().NotBeNull();
+
+        await using var db = pg.NewContext();
+        (await db.Heroes.CountAsync(Ct)).Should().Be(0);
+    }
+
     private HeroCreationService Service(IOriginData? origins = null)
     {
+        var catalog = Substitute.For<IEquipmentCatalog>();
+        catalog.GetAsync(Arg.Any<DndVersion>(), Arg.Any<CancellationToken>()).Returns(
+        [
+            new CatalogItem("Torch", "Adventuring Gear", "Mundane", "PHB", Price: 1),
+            new CatalogItem("Cloak of Protection", "Wondrous Item", "Uncommon", "DMG", Magic: true, Price: 1),
+        ]);
         var data = new FakeClassData();
         return new HeroCreationService(
             new LevelUpEngine(data, new LevelUpPlanner()), data, origins ?? new FakeOrigins(), _heroes, new PopularBuildRepository(new TestDb(pg)),
-            new BuildRequirementService(data), Languages());
+            new BuildRequirementService(data), Languages(),
+            new FixedStartingGear(FixedStartingGear.Row(EntityType.Class, FighterGear)), catalog);
     }
 
     private static readonly string LanguageDir = Directory.CreateTempSubdirectory("hero-lang-").FullName;

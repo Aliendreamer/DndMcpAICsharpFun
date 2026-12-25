@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225102434_FightLocksHero";
+    public override string LastMigrationId => "20261225110751_StartingEquipment";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1160,6 +1160,50 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.MagicItemGuideRow", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<string>("Campaign")
+                    .HasColumnType("text");
+
+                b.Property<int>("Common")
+                    .HasColumnType("integer");
+
+                b.Property<string>("Edition")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<int>("FromLevel")
+                    .HasColumnType("integer");
+
+                b.Property<int>("Rare")
+                    .HasColumnType("integer");
+
+                b.Property<string>("SourceBook")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<int>("ToLevel")
+                    .HasColumnType("integer");
+
+                b.Property<int>("Uncommon")
+                    .HasColumnType("integer");
+
+                b.Property<int>("VeryRare")
+                    .HasColumnType("integer");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Edition", "FromLevel");
+
+                b.ToTable("MagicItemGuide");
+            });
+
         modelBuilder.Entity("DndMcpAICsharpFun.Domain.McpApiKey", b =>
             {
                 var id = b.Property<long>("Id")
@@ -1330,6 +1374,42 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Slug");
 
                 b.ToTable("SeededBuildSlugs");
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.StartingEquipmentRow", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<string>("Edition")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("EntityType")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("PackageJson")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("SourceBook")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("Id");
+
+                b.HasIndex("SourceBook", "EntityType", "Name")
+                    .IsUnique();
+
+                b.ToTable("StartingEquipment");
             });
 
         modelBuilder.Entity("DndMcpAICsharpFun.Domain.StructuredTable", b =>

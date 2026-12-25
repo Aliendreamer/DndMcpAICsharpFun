@@ -17,6 +17,8 @@
 @inject IClassDataSource ClassData
 @inject IOriginData Origins
 @inject DndMcpAICsharpFun.Features.Equipment.IEquipmentCatalog EquipmentCat
+@inject DndMcpAICsharpFun.Features.StartingGear.IStartingGearSource GearBooks
+@inject DndMcpAICsharpFun.Features.Dice.IRandomSource Random
 @inject ILanguageCatalog LanguageCat
 @inject NavigationManager Nav
 @inject DndMcpAICsharpFun.Features.Campaigns.Access.CampaignAccess CampaignAccess
@@ -288,6 +290,12 @@
                 </fieldset>
             }
 
+            @if (_gear is not null && _class.Length > 0)
+            {
+                <StartingEquipmentPicker Model="_gear" Edition="_edition" Class="@_class" Background="@_background"
+                                         BackgroundSource="@_backgroundSource" Disabled="@Locked" />
+            }
+
             @{
                 var unmet = UnmetNeeds();
             }
@@ -335,6 +343,7 @@
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
 
     private long _userId;
+    private StartingGearModel? _gear;
     private readonly UiAction _create = new();
     private bool _created;
     private bool Locked => _create.Busy || _created;
@@ -467,6 +476,7 @@
         var state = await AuthState;
         _userId = long.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
         await LoadCampaignAsync();
+        _gear = new StartingGearModel(GearBooks, EquipmentCat, Random, Log);
         _class = MulticlassRules.KnownClassesFor(_edition)[0];
         try
         {
@@ -1069,7 +1079,7 @@
                 _name, _edition, _speciesName, _background, _class, _method, CurrentScores(),
                 SentIncreases(), _custom, new Dictionary<string, string>(_choices),
                 string.IsNullOrWhiteSpace(_subrace) ? null : _subrace, extra, _alignment, _build?.Id,
-                _speciesSource, _backgroundSource);
+                _speciesSource, _backgroundSource, _gear?.Choice);
             var result = await Creation.CreateAsync(_userId, input, default);
             if (result.HeroId is not long id) return result.Error ?? "The hero couldn't be created.";
             _created = true; // the page is leaving: a press before it is gone must not make a second hero

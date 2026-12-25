@@ -1,0 +1,56 @@
+@* "Give magic item" on the hero page: the books' guide for the level, then a list to search and pick from. The rules are in
+   HeroPageModel; the database decides. *@
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns
+@using Microsoft.AspNetCore.Components.Web.Virtualization
+
+<section class="save-prompt gift-form" aria-label="@HeroGiftForm.OpenText">
+    <p>@Form.Guide <span class="muted">@HeroGiftForm.GuideNote</span></p>
+    @if (!Form.Any)
+    {
+        <p class="muted">@HeroGiftForm.NoneText</p>
+    }
+    else
+    {
+        var shown = Form.Shown;
+        <div class="hero-copy-fields">
+            <label>Search
+                <input type="search" autocomplete="off" disabled="@Action.Busy" @bind="Form.Search" @bind:event="oninput" />
+            </label>
+            <label>Rarity
+                <select disabled="@Action.Busy" @bind="Form.Rarity">
+                    <option value="">All</option>
+                    @foreach (var r in Form.Rarities)
+                    {
+                        <option value="@r">@r</option>
+                    }
+                </select>
+            </label>
+        </div>
+        <div class="pick-list">
+            @if (shown.Count == 0)
+            {
+                <p class="muted">No item matches.</p>
+            }
+            <Virtualize Items="[.. shown]" ItemSize="36" Context="item">
+                <button type="button" class="pick-row" aria-pressed="@(item.Name == Form.Item ? "true" : "false")" disabled="@Action.Busy"
+                        @onclick="() => Form.Pick(item.Name)">
+                    <span class="pick-name">@item.Name</span>
+                    <span class="muted">@item.Rarity</span>
+                </button>
+            </Virtualize>
+        </div>
+    }
+    <ActionMessage Of="Action" />
+    <div class="save-prompt-buttons">
+        <button type="button" class="btn-primary" disabled="@(Action.Busy || Form.Item is null)" @onclick="OnGive">@(Form.Item is { } item ? $"Give {item}" : "Give")</button>
+        <button type="button" disabled="@Action.Busy" @onclick="OnCancel">Cancel</button>
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public HeroGiftForm Form { get; set; } = default!;
+    [Parameter, EditorRequired] public UiAction Action { get; set; } = default!;
+    [Parameter] public EventCallback OnGive { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+}

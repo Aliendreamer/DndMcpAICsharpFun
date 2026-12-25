@@ -103,10 +103,16 @@ public sealed partial class ProgrammaticExtractionRunner(
             // The extractor knows nothing of featureUses and itemWeights (written by hand): carried over from the file
             // being replaced.
             var (featureUses, featureWarning) = KeepFeatureUses(previousFile?.FeatureUses ?? [], merged.Entities);
-            var (itemWeights, weightWarning) = KeepItemWeights(previousFile?.ItemWeights ?? [], merged.Entities);
+            var (itemWeights, weightWarning) = KeepOfEntities(
+                "itemWeights", previousFile?.ItemWeights ?? [], w => w.EntityId, merged.Entities);
+            var (startingEquipment, packageWarning) = KeepOfEntities(
+                "startingEquipment", previousFile?.StartingEquipment ?? [], p => p.EntityId, merged.Entities);
+            var (magicItemGuide, guideWarning) = KeepOfEntities(
+                "magicItemGuide", previousFile?.MagicItemGuide ?? [], g => g.EntityId, merged.Entities);
             if (unreadable)
-                featureWarning = "the old canonical file could not be read, so featureUses and itemWeights it may have held are not kept";
-            string[] handWritten = [.. new[] { featureWarning, weightWarning }.OfType<string>()];
+                featureWarning = "the old canonical file could not be read, so featureUses, itemWeights, startingEquipment and "
+                    + "magicItemGuide it may have held are not kept";
+            string[] handWritten = [.. new[] { featureWarning, weightWarning, packageWarning, guideWarning }.OfType<string>()];
             foreach (var warning in handWritten) LogWarning(logger, bookId, warning);
 
             var file = new CanonicalJsonFile(
@@ -114,7 +120,9 @@ public sealed partial class ProgrammaticExtractionRunner(
                 Book: new CanonicalBookMetadata(sourceBook, edition, record.FileHash, record.DisplayName),
                 Entities: merged.Entities,
                 FeatureUses: featureUses,
-                ItemWeights: itemWeights);
+                ItemWeights: itemWeights,
+                StartingEquipment: startingEquipment,
+                MagicItemGuide: magicItemGuide);
             warnings = await SwapAndIngestAsync(record, bookId, slug, dir, file, result, sourceBook, reducedToSave, ct);
             warnings = [.. handWritten, .. warnings];
         }
@@ -148,14 +156,14 @@ public sealed partial class ProgrammaticExtractionRunner(
         }
     }
 
-    private static (IReadOnlyList<CanonicalItemWeight> Kept, string? Warning) KeepItemWeights(
-        IReadOnlyList<CanonicalItemWeight> previous, IReadOnlyList<EntityEnvelope> entities)
+    private static (IReadOnlyList<T> Kept, string? Warning) KeepOfEntities<T>(
+        string list, IReadOnlyList<T> previous, Func<T, string> entityId, IReadOnlyList<EntityEnvelope> entities)
     {
         var ids = entities.Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
-        var kept = previous.Where(w => ids.Contains(w.EntityId)).ToList();
-        return kept.Count == previous.Count
-            ? (kept, null)
-            : (kept, $"itemWeights dropped, entity no longer exists: {string.Join(", ", previous.Except(kept).Select(w => w.EntityId))}");
+        var kept = previous.Where(p => ids.Contains(entityId(p))).ToList();
+        if (kept.Count == previous.Count) return (kept, null);
+        var gone = previous.Select(entityId).Where(id => !ids.Contains(id)).Distinct();
+        return (kept, $"{list} dropped, entity no longer exists: {string.Join(", ", gone)}");
     }
 
     // An entry goes with its entity, and an entry that changes or gives back to a gone entry goes too (the loader

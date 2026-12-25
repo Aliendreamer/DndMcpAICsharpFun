@@ -50,7 +50,9 @@ public sealed class HeroCreatePageTests(PostgresFixture pg) : IAsyncLifetime
         var db = new GatedDbFactory(new TestDb(pg));
         var heroes = new HeroRepository(db, TimeProvider.System, pg.Gate);
         _ctx.Services.AddLogging();
-        _ctx.Services.AddSingleton(new HeroCreationService(null!, null!, null!, null!, null!, null!, null!));
+        _ctx.Services.AddSingleton(new HeroCreationService(null!, null!, null!, null!, null!, null!, null!, null!, null!));
+        _ctx.Services.AddSingleton<DndMcpAICsharpFun.Features.StartingGear.IStartingGearSource>(new DndMcpAICsharpFun.Tests.StartingGear.FixedStartingGear());
+        _ctx.Services.AddSingleton<DndMcpAICsharpFun.Features.Dice.IRandomSource>(new DndMcpAICsharpFun.Features.Dice.CryptoRandomSource());
         _ctx.Services.AddSingleton(new PopularBuildRepository(db));
         _ctx.Services.AddSingleton(new BuildRequirementService(null!));
         _ctx.Services.AddSingleton(new LevelUpEngine(null!, null!));

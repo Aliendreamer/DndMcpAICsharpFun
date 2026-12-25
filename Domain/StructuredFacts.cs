@@ -91,3 +91,47 @@ public sealed class ItemWeightRow
 
     public ItemWeightOrigin? Origin { get; set; }
 }
+
+/// <summary>What a class or background of a book gives a new hero. Book data like <see cref="StructuredTable"/>: no
+/// row-level security.</summary>
+public sealed class StartingEquipmentRow
+{
+    public long Id { get; set; }
+
+    public string Edition { get; set; } = string.Empty;
+
+    public string SourceBook { get; set; } = string.Empty;
+
+    /// <summary>Class or Background.</summary>
+    public EntityType EntityType { get; set; }
+
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>A <see cref="CanonicalStartingEquipment"/>.</summary>
+    public string PackageJson { get; set; } = string.Empty;
+}
+
+/// <summary>How many magic items a book suggests for a hero of these levels. No row-level security, like the packages.</summary>
+public sealed class MagicItemGuideRow
+{
+    public long Id { get; set; }
+
+    public string Edition { get; set; } = string.Empty;
+
+    public string SourceBook { get; set; } = string.Empty;
+
+    public int FromLevel { get; set; }
+
+    public int ToLevel { get; set; }
+
+    /// <summary>Null: the book has one row for every campaign.</summary>
+    public MagicCampaign? Campaign { get; set; }
+
+    public int Common { get; set; }
+
+    public int Uncommon { get; set; }
+
+    public int Rare { get; set; }
+
+    public int VeryRare { get; set; }
+}

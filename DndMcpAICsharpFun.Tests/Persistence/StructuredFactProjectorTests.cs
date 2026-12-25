@@ -45,8 +45,8 @@ public sealed class StructuredFactProjectorTests(PostgresFixture pg) : IAsyncLif
         var file = await loader.LoadAsync(DragonbornSlicePath, CancellationToken.None);
 
         // Act — project twice
-        var (t1, r1, c1, _, _) = await projector.ProjectAsync(file, CancellationToken.None);
-        var (t2, r2, c2, _, _) = await projector.ProjectAsync(file, CancellationToken.None);
+        var (t1, r1, c1, _, _, _) = await projector.ProjectAsync(file, CancellationToken.None);
+        var (t2, r2, c2, _, _, _) = await projector.ProjectAsync(file, CancellationToken.None);
 
         // Assert — second run returns same counts as first
         t2.Should().Be(t1, "tables count must be identical on second run (idempotent)");
@@ -141,7 +141,12 @@ public sealed class StructuredFactProjectorTests(PostgresFixture pg) : IAsyncLif
     {
         static string Rages(int level) => level switch
         {
-            >= 20 => "Unlimited", >= 17 => "6", >= 12 => "5", >= 6 => "4", >= 3 => "3", _ => "2",
+            >= 20 => "Unlimited",
+            >= 17 => "6",
+            >= 12 => "5",
+            >= 6 => "4",
+            >= 3 => "3",
+            _ => "2",
         };
         return new CanonicalTable($"{slug}.table.barbarian", "Barbarian", ["Level", "Rages", "Late"],
             [.. Enumerable.Range(1, 20).Select(level => new CanonicalTableRow(
@@ -188,7 +193,11 @@ public sealed class StructuredFactProjectorTests(PostgresFixture pg) : IAsyncLif
         rows.Should().HaveCount(2);
         rows[0].Should().BeEquivalentTo(new
         {
-            Key = "barbarian.rage", Edition = "Edition2014", EntityType = "Class", EntityName = "Barbarian", SourceBook = "PHB",
+            Key = "barbarian.rage",
+            Edition = "Edition2014",
+            EntityType = "Class",
+            EntityName = "Barbarian",
+            SourceBook = "PHB",
         });
     }
 
