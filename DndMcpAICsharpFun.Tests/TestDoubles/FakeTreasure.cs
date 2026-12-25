@@ -26,20 +26,40 @@ public sealed class FakeTreasure : ITreasureSource
         new("e", TreasureTableKind.MagicItems, "items", null, null, null, null, null, null, [new(1, 100, Names: ["+1 Weapon"])]),
     ];
 
-    private readonly TreasureBook _book = new(
+    // 2024: one hoard whose item is of a rarity, and one table of that rarity for each of two themes.
+    private static readonly CanonicalTreasureTable[] Themed =
     [
-        .. Tables.Select(t => new TreasureTableDbRow
+        new("e", TreasureTableKind.Hoard, "hoard-0-4", 0, 4, null, null, null, null,
+            [new(1, 100, Items: [new("rarity", new(1, 1, 1))])]),
+        new("e", TreasureTableKind.MagicItems, "rarity", null, null, null, null, null, null, [new(1, 100, Rarity: "Rare")]),
+        new("e", TreasureTableKind.MagicItems, "arcana", null, null, null, "Rare", TreasureTheme.Arcana, null,
+            [new(1, 100, Names: ["Wand"])]),
+        new("e", TreasureTableKind.MagicItems, "relics", null, null, null, "Rare", TreasureTheme.Relics, null,
+            [new(1, 100, Names: ["Idol"])]),
+    ];
+
+    private TreasureBook _book = Book(DndVersion.Edition2014, Tables);
+
+    private static TreasureBook Book(DndVersion edition, CanonicalTreasureTable[] tables) => new(
+    [
+        .. tables.Select(t => new TreasureTableDbRow
         {
-            Edition = nameof(DndVersion.Edition2014), SourceBook = "b", Key = t.Key, TableJson = JsonSerializer.Serialize(t),
+            Edition = edition.ToString(), SourceBook = "b", Key = t.Key, TableJson = JsonSerializer.Serialize(t),
         }),
     ]);
 
     public TaskCompletionSource? Gate { get; set; }
 
+    /// <summary>What the next reads throw.</summary>
+    public Exception? Fails { get; set; }
+
+    /// <summary>Swaps the 2014 tables for 2024 ones with two themes.</summary>
+    public void UseThemed2024() => _book = Book(DndVersion.Edition2024, Themed);
+
     public async Task<TreasureBook> GetAsync(CancellationToken ct)
     {
         if (Gate is { } gate) await gate.Task;
-        return _book;
+        return Fails is { } failure ? throw failure : _book;
     }
 
     /// <summary>A longsword, which the books offer with +1, and one named magic item.</summary>

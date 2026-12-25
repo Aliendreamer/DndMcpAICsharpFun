@@ -173,6 +173,39 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         _shown!.ToDraft("x").Reward!.Coins.Gold.Should().Be(100);
     }
 
+    [Fact]
+    public async Task Nothing_of_an_edited_reward_is_left_after_Clear()
+    {
+        Setup();
+        var cut = RenderForReward();
+        await cut.InvokeAsync(() => cut.Instance.LoadAsync(Kept(
+            new EncounterReward(RewardKind.Individual, new Coins(Gold: 7), [], [], "2014:goblin*2"))));
+        cut.Do(() => cut.Find("input.reward-coin-gold").Change("40"));
+
+        cut.Do(() => cut.Find("button.encounter-clear").Click());
+        PickByName(cut, "Goblin");
+
+        cut.WaitForAssertion(() => _shown!.ToDraft("x").Reward!.Coins.Gold.Should().Be(5), Wait);
+        _shown!.Reward!.Edited.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Nothing_is_saved_while_a_reward_is_being_rolled()
+    {
+        Setup();
+        _ctx.Services.AddSingleton(new EncounterLibraryRepository(new TestDb(pg), TimeProvider.System));
+        var built = new BuiltEncounter(
+            new EncounterAssessment(Difficulty.Easy, 50, 50, [], []), true, null, [5], null);
+        var cut = _ctx.Render<EncounterSaveBar>(p => p
+            .Add(c => c.State, new EncounterPanelState(
+                built, Difficulty.Medium, DndVersion.Edition2014, null, RewardPending: true))
+            .Add(c => c.UserId, OwnerId).Add(c => c.LoadedId, 7).Add(c => c.LoadedName, "Ambush"));
+
+        cut.Find("button.enc-save-update").HasAttribute("disabled").Should().BeTrue();
+        cut.Do(() => cut.Find("button.enc-save-open").Click());
+        cut.Find("button.enc-save-ok").HasAttribute("disabled").Should().BeTrue();
+    }
+
     private (RecordingSource Source, MonsterStore Store) Setup()
     {
         var source = new RecordingSource();

@@ -20,7 +20,7 @@
 <div class="pick-list">
     @if (shown.Count == 0)
     {
-        <p class="muted">No item matches.</p>
+        <p class="muted">@(Form.Any ? "No item matches." : HeroGiftForm.NotLoadedText)</p>
     }
     <Virtualize Items="[.. shown]" ItemSize="36" Context="item">
         <button type="button" class="pick-row" aria-pressed="@(item.Name == Form.Item ? "true" : "false")" disabled="@Disabled"

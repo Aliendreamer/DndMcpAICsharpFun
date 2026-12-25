@@ -52,6 +52,10 @@
     {
         <p class="error" role="alert">@TreasureRules.Check(Model.Reward)</p>
     }
+    @if (Model.SavedOneKept)
+    {
+        <p class="muted" role="status">@RewardEditModel.KeptText</p>
+    }
     @if (Model.ForOtherMonsters)
     {
         <p class="muted reward-stale">This reward is for other monsters.</p>
@@ -62,14 +66,8 @@
         <div class="reward-coins">
             @foreach (var coin in Enum.GetValues<Coin>().Reverse())
             {
-                <label class="enc-field">
-                    @coin
-                    <span class="num-field">
-                        <input @key="(coin, _epoch)" type="number" min="0" max="@Coins.Max" inputmode="numeric" class="reward-coin-@coin.ToString().ToLowerInvariant()"
-                               disabled="@Off" value="@reward.Coins.Of(coin)" @onchange="e => CoinsAsync(coin, e)" />
-                        <NumberArrows Label="@coin.ToString()" />
-                    </span>
-                </label>
+                <CoinField @key="coin" Coin="coin" Value="reward.Coins.Of(coin)" Disabled="Off" Class="@($"reward-coin-{coin.ToString().ToLowerInvariant()}")"
+                           OnChanged="n => ChangedAsync(() => Model.SetCoins(coin, n))" />
             }
         </div>
 
@@ -97,22 +95,16 @@
                     var item = reward.Items[at];
                     <li>
                         <span class="reward-name">@item.Name</span>
-                        <button type="button" class="btn btn--ghost reward-pick" disabled="@Off" @onclick="() => OpenAsync(at)">@(item.Known ? "Change" : "Pick the exact item")</button>
+                        <button type="button" class="btn btn--ghost reward-pick" aria-label="@(item.Known ? $"Change {item.Name}" : $"Pick the exact item for {item.Name}")" disabled="@Off" @onclick="() => OpenAsync(at)">@(item.Known ? "Change" : "Pick the exact item")</button>
                         <button type="button" class="enc-remove" aria-label="Remove @item.Name from the reward" disabled="@Off" @onclick="() => ChangedAsync(() => Model.RemoveItem(at))">✕</button>
                     </li>
                 }
             </ul>
         }
 
-        @if (Model.Picker is { } picker)
+        @if (Model.Picker is not null)
         {
-            <div class="save-prompt gift-form reward-picker">
-                <GiftPicker Form="picker" Disabled="Off" OnPicked="() => { }" />
-                <div class="save-prompt-buttons">
-                    <button type="button" class="btn btn--primary reward-take" disabled="@(Off || picker.Item is null)" @onclick="() => ChangedAsync(Model.TakePicked)">@(picker.Item is { } name ? $"Take {name}" : "Take")</button>
-                    <button type="button" class="btn btn--ghost" @onclick="() => ChangedAsync(Model.ClosePicker)">Cancel</button>
-                </div>
-            </div>
+            <ItemPickerBox Picker="Model.ItemPicker" Disabled="Off" OnTake="() => ChangedAsync(Model.TakePicked)" OnCancel="() => ChangedAsync(Model.ClosePicker)" />
         }
         else
         {
@@ -127,8 +119,6 @@
     [Parameter] public EventCallback OnChanged { get; set; }
 
     private readonly CancellationTokenSource _cts = new();
-    // A number out of range is put right: the box is drawn anew.
-    private int _epoch;
 
     private bool Off => Locked || Model.Pending;
 
@@ -143,12 +133,6 @@
     private Task RollAsync() => RunAsync(Model.RollAsync(_cts.Token));
 
     private Task OpenAsync(int? at) => RunAsync(Model.OpenPickerAsync(at, _cts.Token));
-
-    private Task CoinsAsync(Coin coin, ChangeEventArgs e)
-    {
-        _epoch++;
-        return ChangedAsync(() => Model.SetCoins(coin, int.TryParse(e.Value?.ToString(), out var n) ? n : 0));
-    }
 
     private Task ChangedAsync(Action change)
     {

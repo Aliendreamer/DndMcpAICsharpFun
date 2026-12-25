@@ -1,0 +1,21 @@
+@* The item list opened from a reward, with what it replaces and its Take and Cancel. *@
+@using DndMcpAICsharpFun.CompanionUI.Live
+
+@if (Picker.Form is { } form)
+{
+    <div class="save-prompt gift-form reward-picker">
+        <p>@(Picker.Replaces is { } old ? $"Replaces {old}" : "Adds an item")</p>
+        <GiftPicker Form="form" Disabled="Disabled" OnPicked="() => { }" />
+        <div class="save-prompt-buttons">
+            <button type="button" class="btn btn--primary reward-take" disabled="@(Disabled || form.Item is null)" @onclick="OnTake">@(form.Item is { } name ? $"Take {name}" : "Take")</button>
+            <button type="button" class="btn btn--ghost" @onclick="OnCancel">Cancel</button>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public RewardItemPicker Picker { get; set; } = default!;
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public EventCallback OnTake { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+}

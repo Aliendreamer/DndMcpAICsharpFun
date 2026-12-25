@@ -15,6 +15,7 @@ public sealed class HeroGiftForm(GiftRead read)
     public const string ListFailedText = "The magic items couldn't be read. Try again.";
     public const string FailedText = "The item couldn't be given. Try again.";
     public const string NoneText = "The books on file have no magic items for this edition.";
+    public const string NotLoadedText = "The item list is not loaded.";
     public const string SecretText = "Only for the DM and this hero";
     public const string SecretNote = "Armour class and bonuses still show.";
     public const string RevealText = "Reveal";

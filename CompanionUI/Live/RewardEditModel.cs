@@ -1,7 +1,6 @@
 using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
-using DndMcpAICsharpFun.Features.Campaigns.Gifts;
 using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.Encounters;
 using DndMcpAICsharpFun.Features.Encounters.Treasure;
@@ -17,6 +16,11 @@ public sealed class RewardEditModel(
     ITreasureSource treasure, IEquipmentCatalog catalog, IRandomSource random, ILogger log)
 {
     public const string RollFailedText = "The reward couldn't be rolled. Try again.";
+    public const string KeptText = "No new reward could be rolled. The saved one is kept.";
+
+    private readonly RewardItemPicker _picker = new(treasure, catalog, log);
+    // The encounter loaded has a stored reward, which a save without one leaves in place.
+    private bool _stored;
 
     private IReadOnlyList<EncounterMonster> _monsters = [];
     private DndVersion _edition = DndVersion.Edition2014;
@@ -37,14 +41,16 @@ public sealed class RewardEditModel(
     public bool Pending => _rolling == _version;
     /// <summary>Why nothing was rolled, or why the items couldn't be read.</summary>
     public string? Problem { get; private set; }
-    public bool ForOtherMonsters => Reward is { Edited: true, ForMonsters: { } rolled } && _key is not null && rolled != _key;
+    public bool ForOtherMonsters => !Pending && Reward is { ForMonsters: { } rolled } && _key is not null && rolled != _key;
+    /// <summary>Nothing new could be rolled, so a save leaves the stored reward as it was.</summary>
+    public bool SavedOneKept => _stored && ToSave is null && !Pending && Problem is not null;
 
     /// <summary>What a save should carry; null keeps what is stored.</summary>
     public EncounterReward? ToSave => Reward is { IsUnreadable: false } ? Reward : null;
 
-    /// <summary>The item list while the DM picks one; <see cref="PickingAt"/> is the line it replaces, null to add one.</summary>
-    public HeroGiftForm? Picker { get; private set; }
-    public int? PickingAt { get; private set; }
+    /// <summary>The item list while the DM picks one.</summary>
+    public HeroGiftForm? Picker => _picker.Form;
+    public RewardItemPicker ItemPicker => _picker;
 
     public Task SetMonstersAsync(DndVersion edition, IReadOnlyList<EncounterMonster> monsters, CancellationToken ct)
     {
@@ -68,6 +74,7 @@ public sealed class RewardEditModel(
         _monsters = [.. monsters];
         _key = TreasureRules.Key(edition, monsters);
         Reward = reward;
+        _stored = reward is not null;
         _auto = reward is { IsUnreadable: false };
         if (reward is { IsUnreadable: false }) Kind = reward.Kind;
     }
@@ -120,7 +127,8 @@ public sealed class RewardEditModel(
             if (version != _version) return;
             (Reward, Problem) = TreasureRules.Roll(book, edition, kind, theme, monsters, names, random);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        // Only the page's own cancellation is silent; a store that timed out is a failure like any other.
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             log.LogWarning(ex, "Rolling an encounter's reward failed");
             if (version != _version) return;
@@ -144,39 +152,18 @@ public sealed class RewardEditModel(
         Edit(r => r with { Items = [.. r.Items.Where((_, i) => i != at)] });
     }
 
-    /// <summary>Opens the item list, on the kind and bonus when the line is an open item ("+1 Weapon").</summary>
     public async Task OpenPickerAsync(int? at, CancellationToken ct)
     {
-        var (version, edition) = (_version, _edition);
-        var line = at is { } index ? Reward?.Items.ElementAtOrDefault(index) : null;
         Problem = null;
-        try
-        {
-            var items = await catalog.GetAsync(edition, ct);
-            var form = new HeroGiftForm(new GiftRead(MagicItemGifts.Of(items), ""));
-            if (line is not null
-                && TreasureRules.Open(line.Name, ItemNames.Of(items, await treasure.GetAsync(ct), edition)) is { } open)
-            {
-                form.Kind = open.Kind;
-                form.Rarity = $"+{open.Bonus}";
-            }
-
-            if (version != _version) return;
-            Picker = form;
-            PickingAt = at;
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            log.LogWarning(ex, "Reading the magic items for a reward failed");
-            Problem = HeroGiftForm.ListFailedText;
-        }
+        var line = at is { } index ? Reward?.Items.ElementAtOrDefault(index) : null;
+        if (await _picker.OpenAsync(at, line?.Name, _edition, ct) is { } problem) Problem = problem;
     }
 
     public void TakePicked()
     {
-        if (Picker?.Item is not { } name) return;
+        if (_picker.Form?.Item is not { } name) return;
         var item = new RewardItem(name, true);
-        var at = PickingAt;
+        var at = _picker.At;
         Edit(r => r with
         {
             Items = at is null ? [.. r.Items, item] : [.. r.Items.Select((old, i) => i == at ? item : old)],
@@ -184,11 +171,7 @@ public sealed class RewardEditModel(
         ClosePicker();
     }
 
-    public void ClosePicker()
-    {
-        Picker = null;
-        PickingAt = null;
-    }
+    public void ClosePicker() => _picker.Close();
 
     private void Edit(Func<EncounterReward, EncounterReward> change)
     {

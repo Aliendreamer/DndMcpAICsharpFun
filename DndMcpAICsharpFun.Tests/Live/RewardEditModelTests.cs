@@ -3,6 +3,7 @@ using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.Encounters;
 using DndMcpAICsharpFun.Features.Encounters.Treasure;
@@ -159,5 +160,85 @@ public sealed class RewardEditModelTests
         _model.Reward!.Items.Should().HaveCount(2);
         _model.RemoveItem(0);
         _model.Reward!.Items.Should().Equal(new RewardItem("Cloak of Protection", true));
+    }
+
+    [Fact]
+    public async Task A_saved_reward_that_could_not_be_replaced_is_said_to_be_kept()
+    {
+        _model.Load(Saved(7), Old, _lines);
+        _model.Reset();
+        _treasure.Fails = new InvalidOperationException("down");
+        await CountAsync(3);
+        _model.SavedOneKept.Should().BeTrue();
+
+        _model.Load(null, Old, _lines);
+        await _model.RollAsync(Ct);
+        _model.SavedOneKept.Should().BeFalse("that encounter never had one");
+
+        _treasure.Fails = null;
+        _lines[0] = Goblins(3);
+        _model.Load(Saved(7), Old, _lines);
+        _model.ForOtherMonsters.Should().BeTrue("the reward kept from before was rolled for two goblins");
+        _model.SavedOneKept.Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_typed_coin_number_is_kept_in_range_and_anything_else_keeps_the_old_one()
+    {
+        using var _ = new AssertionScope();
+        foreach (var (typed, expected) in new[]
+                 {
+                     ("40", 40), ("-4", 0), ("99999999999", Coins.Max), ("2.7", 2), ("abc", 7), ("", 7),
+                 })
+            CoinText.Read(typed, 7).Should().Be(expected, $"\"{typed}\" was typed");
+    }
+
+    [Fact]
+    public async Task A_list_that_arrives_after_a_line_was_removed_opens_nothing()
+    {
+        _model.Load(Saved(7) with { Items = [new("Cloak of Protection", true), new("+1 Weapon", false)] }, Old, _lines);
+        var gate = _treasure.Gate = new TaskCompletionSource();
+        var opening = _model.OpenPickerAsync(1, Ct);
+        _model.RemoveItem(0);
+        gate.SetResult();
+        await opening;
+
+        _model.Picker.Should().BeNull("the position it was asked for is another line now");
+    }
+
+    [Fact]
+    public async Task A_roll_that_fails_or_times_out_is_told_and_unlocks()
+    {
+        using var _ = new AssertionScope();
+        foreach (var failure in new Exception[] { new InvalidOperationException("down"), new OperationCanceledException() })
+        {
+            _treasure.Fails = failure;
+            await _model.RollAsync(Ct);
+            await ShowAsync();
+            var roll = () => _model.RollAsync(Ct);
+
+            await roll.Should().NotThrowAsync(failure.GetType().Name);
+            _model.Problem.Should().Be(RewardEditModel.RollFailedText, failure.GetType().Name);
+            _model.Pending.Should().BeFalse(failure.GetType().Name);
+        }
+    }
+
+    [Fact]
+    public async Task A_picked_theme_is_the_one_rolled()
+    {
+        _treasure.UseThemed2024();
+        // Every die and every pick come up lowest: with no theme it would always be the first table, Arcana's.
+        var model = new RewardEditModel(_treasure, FakeTreasure.Catalog(), new Lowest(), NullLogger.Instance);
+        await model.SetMonstersAsync(DndVersion.Edition2024, _lines, Ct);
+        await model.SetKindAsync(RewardKind.Hoard, Ct);
+
+        await model.SetThemeAsync(TreasureTheme.Relics, Ct);
+
+        model.Reward!.Items.Select(i => i.Name).Should().Equal("Idol");
+    }
+
+    private sealed class Lowest : IRandomSource
+    {
+        public int Next(int minInclusive, int maxExclusive) => minInclusive;
     }
 }
