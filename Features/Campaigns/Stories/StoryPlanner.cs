@@ -36,7 +36,7 @@ public static class StoryPlanner
     private const string SecondSession = "A story has one #session line.";
     private const string NoDate = "Give the date as year-month-day, like 2026-12-20.";
     private const string FutureDate = "That date is in the future.";
-    private const string TooLong = "Keep the story to 50,000 characters.";
+    public const string TooLong = "Keep the story to 50,000 characters.";
     private const string TextWouldBeLost = "The text under this line would be lost: put it under #history or #note.";
     private const string UnknownTag = "Unknown tag.";
     private const string NoTotal = "End the line with the total.";

@@ -130,6 +130,12 @@ public sealed class StoryPanelTests(PostgresFixture pg) : IAsyncLifetime
         await TypeAsync(cut, Story("#history Changed"));
         cut.FindAll(".story-line").Should().BeEmpty("the preview is of another text");
         Button(cut, SessionText.SaveStory).Should().BeNull();
+
+        // Tag words don't count in the planner, so a paste the box cut off could look short enough there.
+        await TypeAsync(cut, Story().PadRight(StoryPlanner.TextMax + 1));
+        await PressAsync(cut, SessionText.ReadStory);
+        cut.WaitForAssertion(() => cut.Find(".story-panel .error").TextContent.Should().Be(StoryPlanner.TooLong), Wait);
+        Button(cut, SessionText.SaveStory).Should().BeNull();
     }
 
     [Fact]

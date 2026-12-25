@@ -82,6 +82,7 @@ public sealed class UserPurgeService(
         typeof(CampaignSession), // the starter is a nulled pointer (CreatedByUserId); sessions stay and go with their campaign (cascade)
         typeof(CampaignSessionEncounter), // no user id; removed with its session or campaign encounter (cascade)
         typeof(CampaignSessionHero), // no user id; removed with its hero or session (cascade)
+        typeof(CampaignStoryPaste), // the hash of a story's text, no user id; removed with its campaign (cascade)
     };
 
     /// <summary>

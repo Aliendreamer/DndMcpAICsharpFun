@@ -11,7 +11,7 @@
 @inject IJSRuntime JS
 
 <div class="add-history-form story-panel">
-    <textarea value="@State.Story" @oninput="Typed" readonly="@_act.Busy" maxlength="@StoryPlanner.TextMax"
+    <textarea value="@State.Story" @oninput="Typed" readonly="@_act.Busy" maxlength="@(StoryPlanner.TextMax + 1)"
               aria-label="@SessionText.StoryLabel" placeholder="@SessionText.StoryExample"></textarea>
     @if (_act.Message is { Length: > 0 } message)
     {
@@ -114,6 +114,8 @@
 
     private Task ReadAsync() => RunAsync("reading", async () =>
     {
+        // The box holds one character more than allowed, so a longer paste is refused here and never cut without a word.
+        if (State.Story.Length > StoryPlanner.TextMax) return StoryPlanner.TooLong;
         _preview = await PlanAsync(State.Story);
         return _preview is null ? SessionText.StoryNotAllowed : null;
     });
