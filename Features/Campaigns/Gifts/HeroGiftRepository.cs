@@ -36,29 +36,11 @@ public sealed class HeroGiftRepository(
             .FirstOrDefault(i => string.Equals(i.Name, item.Trim(), StringComparison.OrdinalIgnoreCase));
         if (gift is null) return GiftResult.NotAnItem;
 
-        var newest = await read.HeroSnapshots.AsNoTracking().Where(s => s.HeroId == heroId)
-            .OrderByDescending(s => s.CreatedAt).FirstOrDefaultAsync(ct);
-        if (newest is null) return GiftResult.NotAllowed;
-        if (newest.Sheet.Unreadable) return GiftResult.Unreadable;
-
         var refused = GiftResult.NotAllowed;
         var written = await _write.RunInTransactionAsync(async db =>
         {
-            var answer = await db.Database
-                .SqlQuery<string>($"SELECT app_hero_give({heroId}, {newest.Id}, {gift.Name}) AS \"Value\"").SingleAsync(ct);
-            refused = Enum.Parse<GiftResult>(answer);
-            if (refused != GiftResult.Given) return Change.Nothing<bool>();
-
-            db.CampaignLogEntries.Add(new CampaignLogEntry
-            {
-                CampaignId = hero.CampaignId,
-                UserId = await db.Database.SqlQuery<long>($"""SELECT app_user_id() AS "Value" """).SingleAsync(ct),
-                Kind = CampaignLogKind.Gift,
-                CreatedAt = clock.GetUtcNow().UtcDateTime,
-                PayloadJson = JsonSerializer.Serialize(new GiftLogPayload(heroId, hero.Name, gift.Name)),
-            });
-            await db.SaveChangesAsync(ct);
-            return Change.Done(true);
+            refused = await AddAsync(db, hero.CampaignId, new GiftLogPayload(heroId, hero.Name, gift.Name), clock, ct);
+            return refused == GiftResult.Given ? Change.Done(true) : Change.Nothing<bool>();
         }, _ =>
         [
             LiveSignal.Campaign(hero.CampaignId, CampaignPart.Party, heroId),
@@ -71,5 +53,34 @@ public sealed class HeroGiftRepository(
             NothingToChange => refused,
             _ => GiftResult.NotAllowed,
         };
+    }
+
+    /// <summary>
+    /// One item on a hero and its line in the log, inside the caller's transaction: the newest version is read, and the
+    /// database function checks the caller, the hero's place, the fight and that version. Which names are items is the
+    /// caller's to check.
+    /// </summary>
+    internal static async Task<GiftResult> AddAsync(
+        AppDbContext db, long campaignId, GiftLogPayload gift, TimeProvider clock, CancellationToken ct)
+    {
+        var newest = await db.HeroSnapshots.AsNoTracking().Where(s => s.HeroId == gift.HeroId)
+            .OrderByDescending(s => s.CreatedAt).FirstOrDefaultAsync(ct);
+        if (newest is null) return GiftResult.NotAllowed;
+        if (newest.Sheet.Unreadable) return GiftResult.Unreadable;
+
+        var answer = Enum.Parse<GiftResult>(await db.Database
+            .SqlQuery<string>($"SELECT app_hero_give({gift.HeroId}, {newest.Id}, {gift.Item}) AS \"Value\"").SingleAsync(ct));
+        if (answer != GiftResult.Given) return answer;
+
+        db.CampaignLogEntries.Add(new CampaignLogEntry
+        {
+            CampaignId = campaignId,
+            UserId = await db.Database.SqlQuery<long>($"""SELECT app_user_id() AS "Value" """).SingleAsync(ct),
+            Kind = CampaignLogKind.Gift,
+            CreatedAt = clock.GetUtcNow().UtcDateTime,
+            PayloadJson = JsonSerializer.Serialize(gift),
+        });
+        await db.SaveChangesAsync(ct);
+        return GiftResult.Given;
     }
 }

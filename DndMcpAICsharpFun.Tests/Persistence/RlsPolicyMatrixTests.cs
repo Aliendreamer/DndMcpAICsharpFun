@@ -343,7 +343,7 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
                             continue;
                         }
 
-                        foreach (var kind in new[] { CampaignLogKind.Roll, CampaignLogKind.Encounter, CampaignLogKind.Rest, CampaignLogKind.Gift })
+                        foreach (var kind in new[] { CampaignLogKind.Roll, CampaignLogKind.Encounter, CampaignLogKind.Rest, CampaignLogKind.Gift, CampaignLogKind.Reward })
                             foreach (var author in new[] { RowOwner.Self, RowOwner.OtherMember })
                                 if (Possible(who, author))
                                     data.Add((who, action, kind, hidden, author, archived));

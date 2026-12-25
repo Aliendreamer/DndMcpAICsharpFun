@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 namespace DndMcpAICsharpFun.Features.Campaigns.Sessions;
 
 /// <summary>What a row of the journal is; rows of the same moment are ordered in this order.</summary>
-public enum JournalKind { History, Note, Encounter, Fight, Roll, SavedEncounterRating, Rest, Gift }
+public enum JournalKind { History, Note, Encounter, Fight, Roll, SavedEncounterRating, Rest, Gift, Reward }
 
 /// <summary>
 /// One row of a session's journal. <paramref name="Id"/> is the id of the original (for an encounter, the campaign's
@@ -69,6 +69,7 @@ public sealed class SessionJournal(IDbContextFactory<AppDbContext> dbf, Campaign
             CampaignLogKind.Roll => JournalKind.Roll,
             CampaignLogKind.Rest => JournalKind.Rest,
             CampaignLogKind.Gift => JournalKind.Gift,
+            CampaignLogKind.Reward => JournalKind.Reward,
             _ => JournalKind.SavedEncounterRating,
         };
         return new JournalItem(kind, e.Id, e.CreatedAt, text.Title, text.Detail);

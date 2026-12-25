@@ -7,6 +7,7 @@ public enum CampaignLogKind
     Combat,
     Rest,
     Gift,
+    Reward,
 }
 
 public sealed class CampaignLogEntry

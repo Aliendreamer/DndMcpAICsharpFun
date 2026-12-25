@@ -36,6 +36,14 @@ public sealed class CampaignLogFormattingTests
             (CampaignLogKind.Encounter, """{"Difficulty":"Deadly","TotalXp":500,"AdjustedXp":750,"PartyLevels":[3,3],"Monsters":[null],"FullyMatched":true}""", "Label · Deadly · ?"),
             (CampaignLogKind.Roll, """{"Expression":"2d6+3","Breakdown":null,"Total":12,"Dice":[4,5],"Kept":[4,5],"Mode":"Normal"}""", "Label · 12"),
             (CampaignLogKind.Encounter, "{not valid json", null),
+            (CampaignLogKind.Gift, """{"HeroId":1,"Hero":"Aria","Item":"Cloak"}""", "Magic item · Cloak for Aria"),
+            (CampaignLogKind.Gift, """{"HeroId":1,"Hero":"Aria","Item":"Cloak","Encounter":"Ambush"}""",
+                "Magic item · Cloak for Aria from Ambush"),
+            (CampaignLogKind.Reward,
+                """{"Encounter":"Ambush","Heroes":[{"HeroId":1,"Hero":"Aria","Coins":{"gold":51,"silver":3}},{"HeroId":2,"Hero":"Bran","Coins":{"copper":1,"platinum":2}}],"Valuables":[{"Name":"Quartz","Worth":50,"Count":2}],"NotGiven":["Rope","+1 Weapon"]}""",
+                "Reward · Ambush · Aria 51 gp 3 sp · Bran 2 pp 1 cp · Quartz ×2 (50 gp each) · not handed out: Rope, +1 Weapon"),
+            (CampaignLogKind.Reward, """{"Encounter":"Ambush","Heroes":[],"Valuables":[],"NotGiven":[]}""", "Reward · Ambush"),
+            (CampaignLogKind.Reward, """{"Encounter":"Ambush","Heroes":[null],"Valuables":[],"NotGiven":[]}""", null),
         ];
 
         using var _ = new AssertionScope();
