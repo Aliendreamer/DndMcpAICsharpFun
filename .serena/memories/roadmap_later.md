@@ -366,12 +366,5 @@ accounts and campaigns that are deleted afterwards, never the owner's data, neve
 list with "fine", "fixed" or "needs a decision", and the proof for it, in `docs/audits/`. The audit of 2026-12-25 looked at security too,
 but not point by point. Before it starts: a short plan for the owner's go, with what could disturb the running stack (a flood of requests,
 the graphics card for the chat attacks) and when.
-59. STARTING EQUIPMENT FOR A CERTAIN PRICE (owner, 2026-12-25: "we should set heroes to choose start equipment to a certain price"). Not
-started; spec right after 55 (needs its quantities and coins). Proposed: an "Equipment" step when a hero is created: the ready package or
-gold (dice rolled by the app), a shop with prices that can't be overspent, what is left becomes the hero's coins. What the amount depends
-on, found 2026-12-25: 2014 class gold is dice (5etools `class-*.json` `startingEquipment.goldAlternative`; `phb14.lore.starting-equipment-trimmed`)
-and replaces the packages of class and background; 2024 class has package A or gold (`phb24` Class `startingEquipment`), background a
-package or 50 gp; packages of both editions are structured in 5etools `startingEquipment.defaultData`, also for 130 of 157 backgrounds.
-Above level 1 both editions print the same extra gold (5-10: 500 + 1d10 x 25; 11-16: 5,000 + 1d10 x 250; 17-20: 20,000 + 1d10 x 250) as a
-guide for the DM (`dmg14.lore.starting-at-higher-level`, `phb24.lore.starting-equipment`). Prices are on nearly all phb14 items and 229 of
-297 in phb24. Open for the owner: extra gold automatic or set by the DM; magic items stay out of the shop (proposed).
+59. STARTING EQUIPMENT FOR A CERTAIN PRICE: DONE 2026-12-25 (cfb74d62, archived `starting-equipment`): package or gold on New hero, shop,
+"Give magic item" for the Owner and Co-DMs with the books' guide. By decision: extra gold above level 1 is the DM's, no magic items in the shop.

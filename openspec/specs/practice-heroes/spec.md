@@ -33,7 +33,8 @@ owner. A hero in an archived campaign SHALL NOT be moved out or deleted.
 
 The system SHALL create a level-1 hero from name, edition ("2014" or "2024"), species, background, first class and
 ability scores entered by standard array, point buy (27 points, scores 8–15) or manual entry, applying species (2014,
-or Tasha's +2/+1 option) or background (2024) increases, and storing base scores separately from totals.
+or Tasha's +2/+1 option) or background (2024) increases, and storing base scores separately from totals. The chosen
+starting equipment and coins SHALL be saved together with the hero, or nothing is saved.
 
 #### Scenario: Point buy over budget is refused
 
@@ -44,6 +45,11 @@ or Tasha's +2/+1 option) or background (2024) increases, and storing base scores
 
 - **WHEN** a 2024 hero picks a background and a +2/+1 split among that background's three abilities
 - **THEN** the totals include the increases and the base scores are unchanged
+
+#### Scenario: Equipment that is refused
+
+- **WHEN** the chosen equipment can't be saved
+- **THEN** no hero is created and the page says why, with everything typed still there
 
 ### Requirement: Deterministic level-up engine
 
