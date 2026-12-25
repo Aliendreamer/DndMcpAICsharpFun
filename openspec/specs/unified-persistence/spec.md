@@ -39,6 +39,28 @@ version, and the hero page SHALL say why. The hero's older versions SHALL stay r
 - **WHEN** the owner opens a hero whose newest sheet cannot be read
 - **THEN** the page says so and offers no edit or level-up, and the History tab shows the older versions
 
+### Requirement: A hero with a broken sheet is repaired in the app
+
+While a hero's newest version cannot be read, whoever may edit the hero SHALL be offered a repair on its page. It SHALL
+save the newest older version that can be read as the newest one, or an empty sheet when there is none. The broken version
+SHALL stay in the history, and what the hero has used up SHALL stay, with current hit points at most the repaired sheet's
+maximum. A hero whose newest version can be read SHALL NOT be changed by a repair.
+
+#### Scenario: An older version can be read
+
+- **WHEN** the hero's owner presses "Repair hero"
+- **THEN** the hero has its older sheet again and its current hit points, and can be edited and levelled up
+
+#### Scenario: No version can be read
+
+- **WHEN** the only version is the broken one and the hero is repaired
+- **THEN** the hero has an empty sheet that can be edited
+
+#### Scenario: Not allowed
+
+- **WHEN** someone who may not edit the hero opens it
+- **THEN** no repair is offered, and the server refuses one
+
 ### Requirement: Chat history is persisted
 The system SHALL persist chat conversation turns as `ChatTurn` rows within `AppDbContext`, associated with the relevant user (and hero/campaign context where applicable), recording at least role (user/assistant), content, and timestamp. The chat flow SHALL save each turn and SHALL be able to load prior turns for a conversation.
 

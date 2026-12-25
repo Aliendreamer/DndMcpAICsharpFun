@@ -136,6 +136,17 @@ internal sealed class FakeHeroPageSource : IHeroPageSource
         return Save;
     }
 
+    /// <summary>What a repair answers.</summary>
+    public Task<SheetRepair?> Repair { get; set; } = Task.FromResult<SheetRepair?>(null);
+
+    public List<long> Repairs { get; } = [];
+
+    public Task<SheetRepair?> RepairSheetAsync(long userId, long heroId)
+    {
+        Repairs.Add(heroId);
+        return Repair;
+    }
+
     public Task<Hero?> HeroAsync(long heroId, long userId)
     {
         Calls.Add("reread");

@@ -1353,6 +1353,8 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 .history-card input, .history-card textarea { width: 100%; margin-bottom: var(--s2); }
 .add-history-form { display: flex; flex-direction: column; gap: var(--s2); max-width: 60rem; margin: var(--s2) 0; }
 .add-session-form { max-width: 560px; }
+.sheet-repair { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s2); max-width: 60rem; margin: var(--s2) 0; }
+.sheet-repair p { margin: 0; }
 /* title and date share a line; on a phone the date goes under the title */
 .history-fields { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .history-card .history-fields { margin-bottom: var(--s2); }

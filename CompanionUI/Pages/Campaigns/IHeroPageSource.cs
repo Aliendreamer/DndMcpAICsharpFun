@@ -48,6 +48,8 @@ public interface IHeroPageSource : IHeroNowSource
     Task<string?> AttuneErrorAsync(CharacterSheet sheet, string item, DndVersion edition, CancellationToken ct);
     Task<CharacterSheet> RecomputeAsync(CharacterSheet sheet, DndVersion edition, CancellationToken ct);
     Task SaveSheetAsync(long userId, long heroId, int sessionNumber, string sessionLabel, CharacterSheet sheet);
+    /// <summary>Null when the newest version can be read, so there is nothing to repair.</summary>
+    Task<SheetRepair?> RepairSheetAsync(long userId, long heroId);
     Task<Hero?> HeroAsync(long heroId, long userId);
     Task<IReadOnlyList<HeroSnapshotMeta>> SnapshotsAsync(long heroId, long userId);
 
@@ -127,6 +129,8 @@ public sealed class HeroPageSource(
 
     public Task SaveSheetAsync(long userId, long heroId, int sessionNumber, string sessionLabel, CharacterSheet sheet) =>
         heroes.SaveSnapshotAsync(userId, heroId, sessionNumber, sessionLabel, sheet);
+
+    public Task<SheetRepair?> RepairSheetAsync(long userId, long heroId) => heroes.RepairSheetAsync(userId, heroId);
 
     public async Task<Hero?> HeroAsync(long heroId, long userId) => (await heroes.GetVisibleAsync(heroId, userId))?.Hero;
 

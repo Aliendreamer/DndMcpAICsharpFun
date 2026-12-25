@@ -64,6 +64,70 @@ public sealed class HeroRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         (await _repo.CopyToCampaignAsync(latest.Id, _campaignId, "Copy", 1)).Refusal.Should().Be(HeroCopyRefusal.Unreadable);
     }
 
+    private async Task BreakNewestSheetAsync(long heroId)
+    {
+        await using var db = pg.NewContext();
+        await db.Database.ExecuteSqlAsync(
+            $"""
+            UPDATE "HeroSnapshots" SET "CharacterJson" = '[]'
+            WHERE "Id" = (SELECT "Id" FROM "HeroSnapshots" WHERE "HeroId" = {heroId} ORDER BY "CreatedAt" DESC LIMIT 1)
+            """,
+            TestContext.Current.CancellationToken);
+    }
+
+    // Nobody should need the database to get such a hero back.
+    [Fact]
+    public async Task Repair_brings_back_the_newest_version_that_can_be_read_and_keeps_the_damage()
+    {
+        long id;
+        using (pg.Session.RunAsUser(1))
+        {
+            id = await _repo.CreateAsync(_campaignId, "Boromir");
+            await _repo.SaveSnapshotAsync(1, id, 1, "Older", new CharacterSheet { MaxHitPoints = 20 });
+            await _repo.SaveSnapshotAsync(1, id, 2, "Good", new CharacterSheet { MaxHitPoints = 30, Strength = 17 });
+            await _repo.SaveSnapshotAsync(1, id, 3, "Broken", new CharacterSheet { MaxHitPoints = 40 });
+            await using (var db = pg.NewContext())
+                await db.HeroStates.Where(s => s.HeroId == id)
+                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.CurrentHp, 7), TestContext.Current.CancellationToken);
+            await BreakNewestSheetAsync(id);
+        }
+
+        await pg.MemberAsync(_campaignId, 2, CampaignRole.Player);
+        using (pg.Session.RunAsUser(2))
+        {
+            var foreign = () => _repo.RepairSheetAsync(2, id);
+            await foreign.Should().ThrowAsync<UnauthorizedAccessException>();
+        }
+
+        using var _ = pg.Session.RunAsUser(1);
+        var repair = await _repo.RepairSheetAsync(1, id);
+        var again = await _repo.RepairSheetAsync(1, id);
+
+        repair!.From.Should().NotBeNull();
+        again.Should().BeNull("a sheet that can be read is never replaced");
+        var hero = (await _repo.GetByIdAsync(id))!;
+        hero.LatestSnapshot!.Sheet.Strength.Should().Be(17);
+        hero.State!.CurrentHp.Should().Be(7);
+        (await _repo.GetSnapshotsAsync(1, id)).Should().HaveCount(5).And.Contain(s => s.SessionLabel == "Broken");
+        await _repo.SaveSnapshotAsync(1, id, 4, "Edited", hero.LatestSnapshot.Sheet);
+    }
+
+    [Fact]
+    public async Task Repair_gives_an_empty_sheet_when_no_version_can_be_read()
+    {
+        using var _ = pg.Session.RunAsUser(1);
+        var id = await _repo.CreateAsync(_campaignId, "Boromir");
+        await BreakNewestSheetAsync(id);
+
+        var repair = await _repo.RepairSheetAsync(1, id);
+        await _repo.SaveSnapshotAsync(1, id, 1, "Filled in", new CharacterSheet { MaxHitPoints = 12 });
+
+        repair.Should().Be(new SheetRepair(null, 0));
+        var hero = (await _repo.GetByIdAsync(id))!;
+        hero.LatestSnapshot!.Sheet.Unreadable.Should().BeFalse();
+        hero.State!.CurrentHp.Should().Be(12);
+    }
+
     [Fact]
     public async Task Move_out_cleans_combatants_and_foreign_bastion_links()
     {

@@ -1,4 +1,5 @@
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Campaigns;
 
 namespace DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 
@@ -9,6 +10,14 @@ public enum ReviewOutcome { Show, HeroChanged, Failed }
 public static class HeroPageRules
 {
     public const string ReviewHeroChangedText = "The hero changed while the review ran, so its result was dropped. Review again.";
+
+    /// <summary>What a repair did; null: someone else had repaired the hero already.</summary>
+    public static string RepairText(SheetRepair? repair) => repair switch
+    {
+        null => "This hero is already repaired.",
+        { From: { } day } => $"Repaired: the hero is back to its version of {day:yyyy-MM-dd} (level {repair.Level}).",
+        _ => "No older version could be read, so the hero has an empty sheet now. Press Edit to fill it in.",
+    };
 
     /// <summary>A change by someone else (a rename, a move, the edition) is taken into the page only when nothing is open.</summary>
     public static bool TakesOutsideChange(bool editing, bool planning, bool saving) => !editing && !planning && !saving;

@@ -4,6 +4,7 @@ using AwesomeAssertions.Execution;
 using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
 using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.Live;
@@ -73,6 +74,51 @@ public sealed class HeroPageModelNowTests
         model.SheetUnreadable.Should().BeTrue();
         model.Editing.Should().BeFalse();
         model.Tabs.Should().NotContain(HeroPageModel.LevelUpTab).And.Contain(HeroPageModel.HistoryTab);
+    }
+
+    [Fact]
+    public async Task Repairing_shows_the_older_version_and_the_hero_can_be_edited_again()
+    {
+        _source.Access = AccessFor(Owner);
+        var broken = Read(HeroId, Owner, AccessFor(Owner), sheet: 1);
+        broken.Hero.LatestSnapshot = Sheet(1) with { Sheet = new CharacterSheet { Unreadable = true } };
+        _source.Reads[HeroId] = Task.FromResult<HeroRead?>(broken);
+        Answer(Now());
+        var model = new HeroPageModel(_source, _panels, Owner, _log);
+        await model.OpenAsync(HeroId, Ct);
+        _source.Repair = Task.FromResult<SheetRepair?>(new SheetRepair(new DateTime(2026, 12, 20), 5));
+        _source.Reads[HeroId] = Task.FromResult<HeroRead?>(Read(HeroId, Owner, AccessFor(Owner), sheet: 2));
+
+        model.CanRepair.Should().BeTrue();
+        await model.RepairAsync();
+        var done = model.RepairDone;
+        await model.SyncEditorAsync(true);
+
+        _source.Repairs.Should().Equal(HeroId);
+        done.Should().Contain("2026-12-20");
+        model.SheetUnreadable.Should().BeFalse();
+        model.Editing.Should().BeTrue();
+
+        // A sheet that can be read is never replaced by a repair.
+        await model.RepairAsync();
+        _source.Repairs.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Someone_who_may_not_edit_the_hero_is_not_offered_the_repair()
+    {
+        _source.Access = AccessFor(Player);
+        var read = Read(HeroId, Owner, AccessFor(Player), sheet: 1);
+        read.Hero.LatestSnapshot = Sheet(1) with { Sheet = new CharacterSheet { Unreadable = true } };
+        _source.Reads[HeroId] = Task.FromResult<HeroRead?>(read);
+        Answer(Now());
+        var model = new HeroPageModel(_source, _panels, Player, _log);
+        await model.OpenAsync(HeroId, Ct);
+
+        await model.RepairAsync();
+
+        model.CanRepair.Should().BeFalse();
+        _source.Repairs.Should().BeEmpty();
     }
 
     [Fact]

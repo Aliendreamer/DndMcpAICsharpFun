@@ -458,19 +458,71 @@ public sealed class HeroRepository(
         }
     }
 
+    /// <summary>Repairs a hero whose newest version can't be read: the newest older version that can be read is saved again
+    /// as the newest one, or an empty sheet when there is none. The broken version stays in the history, and what the hero
+    /// has used up stays as it is. Null, and nothing saved, when the newest version can be read. Who may save the hero may
+    /// repair it; anyone else gets <see cref="UnauthorizedAccessException"/>.</summary>
+    public async Task<SheetRepair?> RepairSheetAsync(long userId, long heroId)
+    {
+        await using var db = await dbf.CreateDbContextAsync();
+        var hero = await db.Heroes.AsNoTracking().Where(h => h.Id == heroId)
+            .Select(h => new { h.UserId, h.CampaignId }).FirstOrDefaultAsync();
+        if (hero is null || !await CanChangeAsync(hero.UserId, hero.CampaignId, userId))
+            throw new UnauthorizedAccessException("Hero not found");
+        // Saved versions never change, so the one to go back to is looked up before the state row is held.
+        var good = await NewestReadableAsync(db, heroId);
+        var sheet = good?.Sheet ?? new CharacterSheet();
+        var label = good is null ? "Repaired: empty sheet" : $"Repaired from {good.CreatedAt:yyyy-MM-dd}";
+        var result = await _write.RunInTransactionAsync(
+            async write =>
+            {
+                var now = time.GetUtcNow().UtcDateTime;
+                // The broken version's maximum is unknown: only what is above the repaired sheet's own maximum is cut.
+                var saved = await WithCurrentHpAsync(
+                    write, heroId, hero.CampaignId is null, sheet, now, oldMaximum: sheet.MaxHitPoints);
+                if ((await LatestSnapshotAsync(write, heroId))?.Sheet.Unreadable != true) return Change.Nothing<SheetRepair>();
+                write.HeroSnapshots.Add(new HeroSnapshot(0, heroId, 0, label, saved.Level, now, saved));
+                await write.SaveChangesAsync();
+                return Change.Done(new SheetRepair(good?.CreatedAt, saved.Level));
+            },
+            _ => PartySignals(hero.CampaignId, heroId),
+            CancellationToken.None);
+        return result switch
+        {
+            Saved<SheetRepair> done => done.Value,
+            NothingToChange => null,
+            Refused { Constraint: null } => throw new UnauthorizedAccessException("Hero not found"),
+            _ => throw WriteRejected.By(result is Refused refused ? refused.Constraint : null),
+        };
+    }
+
+    // One version at a time: a sheet is large, and nearly always the first older one can be read.
+    private static async Task<HeroSnapshot?> NewestReadableAsync(AppDbContext db, long heroId)
+    {
+        var ids = await db.HeroSnapshots.AsNoTracking().Where(s => s.HeroId == heroId)
+            .OrderByDescending(s => s.CreatedAt).Select(s => s.Id).ToListAsync();
+        foreach (var id in ids)
+        {
+            var version = await db.HeroSnapshots.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id);
+            if (version is { Sheet.Unreadable: false }) return version;
+        }
+        return null;
+    }
+
     /// <summary>The sheet to store: the hero's state says what the current hit points are (moved to the new maximum), and
     /// the version gets a copy of them; the caller's sheet is left alone. The state row is held until the save is stored,
     /// so a step pressed at the same moment waits and is not lost. Someone who may not change the hero gets no row, and
     /// the insert that follows is refused.</summary>
+    /// <param name="oldMaximum">The maximum the current hit points belong to; null: the newest version's.</param>
     private static async Task<CharacterSheet> WithCurrentHpAsync(
-        AppDbContext db, long heroId, bool practice, CharacterSheet sheet, DateTime now)
+        AppDbContext db, long heroId, bool practice, CharacterSheet sheet, DateTime now, int? oldMaximum = null)
     {
         var rows = await db.HeroStates
             .FromSql($"""SELECT * FROM "HeroStates" WHERE "HeroId" = {heroId} FOR UPDATE""")
             .AsTracking().ToListAsync();
         if (rows.SingleOrDefault() is not { } state) return sheet;
 
-        var oldMax = (await LatestSnapshotAsync(db, heroId))?.Sheet.MaxHitPoints ?? 0;
+        var oldMax = oldMaximum ?? (await LatestSnapshotAsync(db, heroId))?.Sheet.MaxHitPoints ?? 0;
         var hp = HeroStateRules.HpAfterNewMaximum(state.CurrentHp, oldMax, sheet.MaxHitPoints, practice);
         // A practice hero that has all the hit points its exhaustion leaves keeps all of them, and no more than those: what
         // it lost before stays lost. A campaign hero's hit points stay as they are.
@@ -608,6 +660,9 @@ public sealed class HeroRepository(
 public enum MoveResult { Moved, NotFound, EditionMismatch, AlreadyInCampaign, Frozen, PlaceTaken }
 
 public enum HeroCopyRefusal { None, BadName, NotFound, EditionMismatch, Frozen, PlaceTaken, Unreadable }
+
+/// <summary>What a repaired hero went back to: the day of the older version, or null for an empty sheet.</summary>
+public sealed record SheetRepair(DateTime? From, int Level);
 
 /// <summary>A dead hero is not deleted while its campaign has a running fight.</summary>
 public enum HeroDeleteResult { Done, DeadInFight }

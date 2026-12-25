@@ -52,7 +52,23 @@ else
         }
         @if (_model.SheetUnreadable)
         {
-            <p class="error" role="alert">@DndMcpAICsharpFun.Features.Campaigns.UnreadableSheetException.Text</p>
+            <div class="sheet-repair" role="alert">
+                @if (_model.CanRepair)
+                {
+                    <p class="error">This hero's newest saved sheet can't be read, so it can't be changed.</p>
+                    <p class="muted">Repair goes back to the newest older version that can be read. If there is none, the hero starts again with an empty sheet. The broken version stays on the History tab.</p>
+                    <button type="button" class="btn btn--primary" disabled="@_model.OwnerActionRunning" @onclick="_model.RepairAsync">@(_model.RepairAction.Busy ? "Repairing…" : "Repair hero")</button>
+                }
+                else
+                {
+                    <p class="error">@DndMcpAICsharpFun.Features.Campaigns.UnreadableSheetException.Text</p>
+                }
+            </div>
+        }
+        <ActionMessage Of="_model.RepairAction" />
+        @if (_model.RepairDone is not null)
+        {
+            <p class="muted notice" role="status">@_model.RepairDone</p>
         }
 
         <div class="page-head">

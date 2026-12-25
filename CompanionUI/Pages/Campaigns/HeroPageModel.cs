@@ -73,6 +73,7 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
     private UiAction _move = new();
     private UiAction _copy = new();
     private UiAction _unlink = new();
+    private UiAction _repair = new();
     private UiAction _rest = new();
 
     public HeroEditor Editor { get; } = new(source, log);
@@ -284,7 +285,7 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
     public string? BuildLinkError => _unlink.Message;
 
     // Delete, move, copy and unlink wait for each other.
-    public bool OwnerActionRunning => _delete.Busy || _move.Busy || _copy.Busy || _unlink.Busy;
+    public bool OwnerActionRunning => _delete.Busy || _move.Busy || _copy.Busy || _unlink.Busy || _repair.Busy;
 
     /// <summary>The open "Copy to campaign" form, or null.</summary>
     public HeroCopyForm? CopyForm { get; private set; }
@@ -371,6 +372,31 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
             return null;
         }, options);
         return step;
+    }
+
+    public UiAction RepairAction => _repair;
+
+    public bool CanRepair => CanEdit && SheetUnreadable;
+
+    /// <summary>The line about the repair just made.</summary>
+    public string? RepairDone { get; private set; }
+
+    public async Task RepairAsync()
+    {
+        if (!CanRepair || OwnerActionRunning) return;
+        var open = _opens;
+        var heroId = _heroId;
+        RepairDone = null;
+        var options = new UiActionOptions(
+            "The hero couldn't be repaired. Try again.", ex => log.LogWarning(ex, "Repairing hero {HeroId} failed", heroId));
+        await _repair.RunAsync(async () =>
+        {
+            var repair = await source.RepairSheetAsync(userId, heroId);
+            if (open != _opens) return null;
+            await TakeNewestAsync();
+            if (open == _opens) RepairDone = HeroPageRules.RepairText(repair);
+            return null;
+        }, options);
     }
 
     /// <summary>Deleting it leaves its player needing the DM's yes for the next one.</summary>
@@ -589,6 +615,7 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
     private async Task OpenEditorAsync()
     {
         if (Editor.Opening || !CanEdit || SheetUnreadable) return;
+        RepairDone = null;
         var mine = _opening = new object();
         try
         {
@@ -702,7 +729,8 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
         CanEdit = false;
         Picker = source.MovePicker(userId, Edition);
         _life.StopLeaving();
-        (_save, _delete, _move, _copy, _unlink) = (new(), new(), new(), new(), new());
+        (_save, _delete, _move, _copy, _unlink, _repair) = (new(), new(), new(), new(), new(), new());
+        RepairDone = null;
         CopyForm = null;
         ForgetNow();
         _rest = new();
