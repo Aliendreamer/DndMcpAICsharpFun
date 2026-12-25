@@ -257,7 +257,8 @@ their own entries, but Table A and the hoard tables sit in `dmg14.lore.gp-pp`, `
 the individual-treasure tables in `identifying-a-magic-item-trimmed`, and at least one row is lost (Hoard 11-16 jumps
 from 07-09 to 11-12). Nothing is structured (StructuredTables: only PHB/XPHB class tables + 5 XDMG Bastion tables), so
 rolling needs rows from 5etools loot.json; the Lore text stays for chat.
-46. MAYBE (owner, 2026-12-21: "maybe we do it or not but to not forget") — CLEAN UP THE DMG 2014 TREASURE TABLE TEXT in
+46. DONE 2026-12-25 (archived `2026-12-25-dmg14-treasure-tables`, book 3 re-embedded, suite 3580).
+MAYBE (owner, 2026-12-21: "maybe we do it or not but to not forget") — CLEAN UP THE DMG 2014 TREASURE TABLE TEXT in
 `books/canonical/dmg14.json`: one proper entry per table (Magic Item Table A, Treasure Hoard 0-4 / 5-10 / 11-16 / 17+,
 Individual Treasure 0-4 / 5-10 / 11-16 / 17+) instead of text buried in `dmg14.lore.gp-pp`, `gp-pp-trimmed`,
 `potions-trimmed` and `identifying-a-magic-item-trimmed`, and restore lost rows (Hoard 11-16 jumps from 07-09 to
