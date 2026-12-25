@@ -339,19 +339,9 @@ experience and treasure go only to the heroes in the session (`CampaignSessionPl
 54. SHOW THE STATE OF A HERO: DONE 2026-12-25 (change hero-conditions). Conditions on the hero, set by the DMs in and outside a fight and
 applied to rolls and speed; death saves counted in the fight, a stable hero stays alive; the hero page's Simulate tab; no dice on the
 Encounter builder page.
-55. WEIGHT OF EQUIPMENT AND THINGS (owner, 2026-12-24: "weight for equipment and thing we dont handle it"). Not started, discuss before a
-spec. Found 2026-12-24: the books on file have the weight of nearly all weapons and all armor, and of 126 of 207 items in phb14 and 124
-of 236 in phb24 (not checked why the others have none); of the magic items in dmg14, dmg24 and phb24 none has one. An entry card shows
-the weight; the hero does nothing with it: `Equipment` is a plain list of names, without a number of pieces or a weight. The rules are
-on file: `phb14.rule.lifting-and-carrying`, `phb14.rule.encumbrance` (optional in the book), `phb24.rule.carrying-capacity`. So it needs
-a quantity per item first, which 50 (treasure and coins) needs too. OWNER 2026-12-24: show the carried weight and the limit AND slow the
-hero down when over it (speed then has two causes, this and exhaustion from 47); the 2014 variant "Encumbrance" is a choice per campaign;
-coins count as weight. A thing without a known weight is named, never guessed.
-OWNER 2026-12-25: agreed as proposed, with a "not carried" mark per item; first look for more information on the weights of magic items,
-then the spec, then its own go. Found 2026-12-25: 50 coins weigh 1 lb in both editions; most phb24 items without a weight are doubles whose
-twin has one; a "+1" item can use the weight of its base item.
-SPEC WRITTEN 2026-12-25 (openspec/changes/carried-weight), waiting for the owner's go to build. Coins are five numbers on the hero's current state,
-changed by hand; 50 can use them later.
+55. WEIGHT OF EQUIPMENT AND COINS: DONE 2026-12-25 (change carried-weight). Quantity, weight and "carried" per item, coins, the limit and
+what being over it does, the 2014 variant Encumbrance as the Owner's switch; another player never sees a hero's coins. Not built: Boots of
+Striding and Springing ignoring the slowdown; containers, mounts, buying and selling.
 56. TRY THE COMMUNITY .NET SKILLS (owner, 2026-12-24: `https://github.com/Aaronontheweb/dotnet-skills`, "i think we use only official
 skills"). Not started. This is about the tools Claude Code works with, not about the app. Found 2026-12-24: correct, all our .NET skills
 come from Microsoft's `dotnet/skills` (10 plugins in `.claude/settings.json`). The community repo has 41 skills and 6 agents (MIT, 1,303

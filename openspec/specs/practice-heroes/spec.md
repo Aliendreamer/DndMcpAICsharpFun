@@ -112,7 +112,8 @@ that sends the sheet to the chat for a play guide.
 ### Requirement: Heroes can be exported and imported as JSON
 
 The heroes page SHALL let a user download any hero they own as a versioned JSON file and import such a file as a new practice hero of their own, rejecting invalid files with a plain message.
-The file SHALL carry the hero's current state. A file without one SHALL be accepted.
+The file SHALL carry the hero's current state with its coins, and each piece of equipment with its quantity, "not carried" mark and typed weight. A file without a current state, or with
+equipment as plain names, SHALL be accepted.
 
 #### Scenario: Export then import round-trips the sheet
 
@@ -134,10 +135,16 @@ The file SHALL carry the hero's current state. A file without one SHALL be accep
 - **WHEN** the file carries a userId, heroId or campaignId
 - **THEN** they are ignored and the hero is the importer's practice hero
 
+#### Scenario: A file with plain names
+
+- **WHEN** a file whose equipment is a list of names is imported
+- **THEN** the hero has each item with its number, carried, and no coins
+
 ### Requirement: Copy a hero into a campaign
 
 The system SHALL let the owner of a hero copy a saved version of it, under a name of 1 to 100 characters, into a live campaign of the same edition
-where they are Owner, Co-DM or Player and their place for a hero is free (see `active-hero`). The copy SHALL be a new hero of the same owner with that version's sheet, full hit points and nothing used up.
+where they are Owner, Co-DM or Player and their place for a hero is free (see `active-hero`). The copy SHALL be a new hero of the same owner with that version's sheet, full hit points, nothing used up and the coins the
+original has now.
 The original hero SHALL NOT change.
 
 #### Scenario: Copy the newest version
