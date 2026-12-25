@@ -52,7 +52,7 @@ Corrected on 2026-12-25 after checking the first version against the code and bo
 6. **Storage.** `Reward` (jsonb) on both tables. Null means never made (rows from before this change: the page offers to roll one), an empty reward means "No
    reward". The page's draft carries the reward the DM saw, so saving never rolls again. The campaign's copy also has `RewardGivenAt`.
 7. **The campaign's copy stays closed to direct updates** (its update policy is system only). Its reward is changed by one checked `SECURITY DEFINER` function:
-   Owner or Co-DM, live campaign, not given yet.
+   Owner or Co-DM, live campaign, not given yet, and no fight of this encounter running.
 8. **Given after the fight has ended, never in the end review**: until the fight is over its heroes are locked. When a fight ended with "Defeated" and the
    encounter has a reward that was not given, the Fight area shows a reward card. The campaign's Encounters tab offers the same card, so closing the page
    loses nothing. Both ask the database, so it makes no difference which DM ended the fight or whether the page was reloaded.
