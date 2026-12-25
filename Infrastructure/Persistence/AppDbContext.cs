@@ -4,6 +4,7 @@ using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Chat;
 using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Encounters;
+using DndMcpAICsharpFun.Features.Encounters.Treasure;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
@@ -298,6 +299,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(x => x.Monsters).HasColumnType("jsonb").HasConversion(JsonList<EncounterMonster>()).Metadata.SetValueComparer(ListComparer<EncounterMonster>());
             e.Property(x => x.PartyLevels).HasColumnType("jsonb").HasConversion(JsonList<int>()).Metadata.SetValueComparer(ListComparer<int>());
             e.Property(x => x.PartyHeroIds).HasColumnType("jsonb").HasConversion(JsonList<long>()).Metadata.SetValueComparer(ListComparer<long>());
+            RewardColumn(e.Property(x => x.Reward));
         });
 
         modelBuilder.Entity<CampaignEncounter>(e =>
@@ -316,6 +318,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.HasOne<SavedEncounter>().WithMany().HasForeignKey(x => x.SourceEncounterId).OnDelete(DeleteBehavior.SetNull);
             e.Property(x => x.Monsters).HasColumnType("jsonb").HasConversion(JsonList<EncounterMonster>()).Metadata.SetValueComparer(ListComparer<EncounterMonster>());
             e.Property(x => x.PartyLevels).HasColumnType("jsonb").HasConversion(JsonList<int>()).Metadata.SetValueComparer(ListComparer<int>());
+            RewardColumn(e.Property(x => x.Reward));
         });
 
         modelBuilder.Entity<HeroSnapshot>(e =>
@@ -595,6 +598,13 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
                 .OnDelete(DeleteBehavior.Cascade);
         });
     }
+
+    /// <summary>A reward has its own reading (<see cref="RewardJson"/>): what <see cref="DeserializeJson"/> does would log it
+    /// and read it as empty.</summary>
+    private static void RewardColumn(Microsoft.EntityFrameworkCore.Metadata.Builders.PropertyBuilder<EncounterReward?> p) =>
+        p.HasColumnType("jsonb")
+            .HasConversion(v => RewardJson.Write(v!), v => RewardJson.Read(v))
+            .Metadata.SetValueComparer(RewardJson.Comparer);
 
     /// <summary>Maps a value to a jsonb column as whole-blob JSON; snapshot comparison goes through the JSON text.</summary>
     private static void JsonColumn<T>(Microsoft.EntityFrameworkCore.Metadata.Builders.PropertyBuilder<T> p, Func<T> empty) where T : class

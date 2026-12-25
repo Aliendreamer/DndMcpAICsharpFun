@@ -1,6 +1,7 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Writes;
 using DndMcpAICsharpFun.Features.Combat;
+using DndMcpAICsharpFun.Features.Encounters.Treasure;
 using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 
@@ -20,7 +21,8 @@ public sealed record EncounterDraft(
     string? Environment,
     string? Theme,
     IReadOnlyList<int> PartyLevels,
-    IReadOnlyList<long>? PartyHeroIds = null);
+    IReadOnlyList<long>? PartyHeroIds = null,
+    EncounterReward? Reward = null);
 
 /// <summary>A campaign an encounter is used in.</summary>
 public sealed record EncounterUse(long CampaignId, string CampaignName);
@@ -47,7 +49,8 @@ public sealed record SavedEncounterView(
     DateTime CreatedAt,
     DateTime UpdatedAt,
     IReadOnlyList<EncounterUse> UsedIn,
-    IReadOnlyList<long>? PartyHeroIds = null);
+    IReadOnlyList<long>? PartyHeroIds = null,
+    EncounterReward? Reward = null);
 
 /// <summary>One encounter kept in a campaign. <see cref="SourceEncounterId"/> is null when the source was deleted.</summary>
 public sealed record CampaignEncounterView(
@@ -67,7 +70,9 @@ public sealed record CampaignEncounterView(
     IReadOnlyList<int> PartyLevels,
     string? AddedBy,
     DateTime AddedAt,
-    bool Defeated = false);
+    bool Defeated = false,
+    EncounterReward? Reward = null,
+    DateTime? RewardGivenAt = null);
 
 /// <summary>The outcome of a change: <see cref="Error"/> is null on success (<see cref="Id"/> is the row), else the refusal message.</summary>
 public sealed record EncounterResult(long? Id, string? Error);
@@ -100,6 +105,9 @@ public sealed class EncounterLibraryRepository(IDbContextFactory<AppDbContext> d
     public const string NotAllowed = "You cannot change that.";
     public const string CampaignNotAllowed = "Only a campaign's Owner or Co-DM can use an encounter there, and not in an archived campaign.";
     public const string TooManyInCampaign = "A campaign can keep at most 100 encounters.";
+
+    public const string RewardGiven = "That reward has already been given.";
+    public const string RewardInFight = "A fight of this encounter is running.";
 
     private static EncounterResult Fail(string error) => new(null, error);
 
@@ -150,7 +158,7 @@ public sealed class EncounterLibraryRepository(IDbContextFactory<AppDbContext> d
             r.PartyLevels, r.CreatedAt, r.UpdatedAt,
             uses.Where(u => u.Source == r.Id).GroupBy(u => u.CampaignId)
                 .Select(g => new EncounterUse(g.Key, g.First().Name)).OrderBy(u => u.CampaignName, StringComparer.OrdinalIgnoreCase).ToList(),
-            r.PartyHeroIds)).ToList();
+            r.PartyHeroIds, r.Reward)).ToList();
         return new EncounterPage(items, total);
     }
 
@@ -266,10 +274,21 @@ public sealed class EncounterLibraryRepository(IDbContextFactory<AppDbContext> d
 
                 var copy = new CampaignEncounter
                 {
-                    CampaignId = campaignId, SourceEncounterId = source.Id, AddedByUserId = userId, Name = source.Name,
-                    Edition = source.Edition, Monsters = [.. source.Monsters], Target = source.Target, Rated = source.Rated,
-                    TotalXp = source.TotalXp, AdjustedXp = source.AdjustedXp, Environment = source.Environment, Theme = source.Theme,
-                    PartyLevels = [.. source.PartyLevels], AddedAt = time.GetUtcNow().UtcDateTime,
+                    CampaignId = campaignId,
+                    SourceEncounterId = source.Id,
+                    AddedByUserId = userId,
+                    Name = source.Name,
+                    Edition = source.Edition,
+                    Monsters = [.. source.Monsters],
+                    Target = source.Target,
+                    Rated = source.Rated,
+                    TotalXp = source.TotalXp,
+                    AdjustedXp = source.AdjustedXp,
+                    Environment = source.Environment,
+                    Theme = source.Theme,
+                    PartyLevels = [.. source.PartyLevels],
+                    Reward = source.Reward,
+                    AddedAt = time.GetUtcNow().UtcDateTime,
                 };
                 db.CampaignEncounters.Add(copy);
                 await db.SaveChangesAsync(ct);
@@ -305,7 +324,8 @@ public sealed class EncounterLibraryRepository(IDbContextFactory<AppDbContext> d
             r.Name, r.Edition, r.Monsters, r.Target,
             ListedRating.Of(r.Edition, r.Rated, r.PartyLevels, r.TotalXp, r.Monsters), r.TotalXp, r.AdjustedXp, r.Environment,
             r.Theme, r.PartyLevels,
-            r.AddedByUserId is { } a ? adders.GetValueOrDefault(a) : null, r.AddedAt, defeated.Contains(r.Id))).ToList();
+            r.AddedByUserId is { } a ? adders.GetValueOrDefault(a) : null, r.AddedAt, defeated.Contains(r.Id),
+            r.Reward, r.RewardGivenAt)).ToList();
     }
 
     /// <summary>Removes a copy from its campaign (the source encounter is not touched).</summary>
@@ -358,6 +378,40 @@ public sealed class EncounterLibraryRepository(IDbContextFactory<AppDbContext> d
         return CampaignCopy(result, error);
     }
 
+    /// <summary>
+    /// Changes a copy's reward, which only the checked database function can: the Owner or a Co-DM of a live campaign,
+    /// while it is not given and no fight of it runs.
+    /// </summary>
+    public async Task<EncounterResult> SetCampaignRewardAsync(
+        long campaignEncounterId, EncounterReward reward, CancellationToken ct)
+    {
+        if (TreasureRules.Check(reward) is { } invalid) return Fail(invalid);
+        long campaignId = 0;
+        string? error = null;
+        var result = await _write.RunAsync(
+            async db =>
+            {
+                var found = await db.CampaignEncounters.AsNoTracking().Where(c => c.Id == campaignEncounterId)
+                    .Select(c => (long?)c.CampaignId).FirstOrDefaultAsync(ct);
+                if (found is null) return Stop<long>(out error, NotFound);
+                campaignId = found.Value;
+                var json = RewardJson.Write(reward);
+                var answer = Enum.Parse<RewardAnswer>(await db.Database
+                    .SqlQuery<string>($"SELECT app_encounter_reward_set({campaignEncounterId}, {json}::jsonb) AS \"Value\"")
+                    .SingleAsync(ct));
+                return answer switch
+                {
+                    RewardAnswer.Done => Change.Done(campaignEncounterId),
+                    RewardAnswer.Given => Stop<long>(out error, RewardGiven),
+                    RewardAnswer.InFight => Stop<long>(out error, RewardInFight),
+                    _ => Stop<long>(out error, CampaignNotAllowed),
+                };
+            },
+            copyId => [LiveSignal.Campaign(campaignId, CampaignPart.Encounters, copyId)],
+            ct);
+        return CampaignCopy(result, error);
+    }
+
     // ---- helpers ----
 
     private static (string Name, string? Error) CheckName(string? name)
@@ -376,6 +430,7 @@ public sealed class EncounterLibraryRepository(IDbContextFactory<AppDbContext> d
         if (d.Monsters.Any(m => string.IsNullOrWhiteSpace(m.Id) || string.IsNullOrWhiteSpace(m.Name) || m.Count is < 1 or > MaxCountPerLine))
             return (name, BadMonster);
         if (d.PartyLevels.Count is < 1 or > MaxPartySize || d.PartyLevels.Any(l => l is < 1 or > 20)) return (name, BadParty);
+        if (d.Reward is { } reward && TreasureRules.Check(reward) is { } wrong) return (name, wrong);
         return (name, null);
     }
 
@@ -392,6 +447,8 @@ public sealed class EncounterLibraryRepository(IDbContextFactory<AppDbContext> d
         row.Theme = Clip(d.Theme, 200);
         row.PartyLevels = [.. d.PartyLevels];
         row.PartyHeroIds = [.. (d.PartyHeroIds ?? []).Distinct().Take(MaxPartySize)];
+        // A draft without one (no treasure tables on file) keeps what is stored.
+        if (d.Reward is not null) row.Reward = d.Reward;
     }
 
     private static string? Clip(string? text, int max)

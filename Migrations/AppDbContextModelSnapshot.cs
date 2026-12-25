@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225164809_TreasureTables";
+    public override string LastMigrationId => "20261225172323_EncounterRewards";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1795,6 +1795,12 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(16)
                     .HasColumnType("character varying(16)");
 
+                b.Property<string>("Reward")
+                    .HasColumnType("jsonb");
+
+                b.Property<DateTime?>("RewardGivenAt")
+                    .HasColumnType("timestamp with time zone");
+
                 b.Property<long?>("SourceEncounterId")
                     .HasColumnType("bigint");
 
@@ -1866,6 +1872,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasMaxLength(16)
                     .HasColumnType("character varying(16)");
+
+                b.Property<string>("Reward")
+                    .HasColumnType("jsonb");
 
                 b.Property<string>("Target")
                     .IsRequired()

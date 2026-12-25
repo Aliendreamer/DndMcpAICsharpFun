@@ -37,3 +37,6 @@ public sealed record EncounterReward(
 
 /// <summary>A rolled reward, or what the books lack to roll it.</summary>
 public sealed record RewardRoll(EncounterReward? Reward, string? Missing);
+
+/// <summary>How the database's reward functions answer.</summary>
+public enum RewardAnswer { Done, NotAllowed, Given, InFight, NotFought }

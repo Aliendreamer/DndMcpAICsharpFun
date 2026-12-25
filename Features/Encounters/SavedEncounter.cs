@@ -1,4 +1,5 @@
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Encounters.Treasure;
 
 namespace DndMcpAICsharpFun.Features.Encounters;
 
@@ -56,6 +57,8 @@ public sealed class SavedEncounter
     /// <summary>The real heroes the party was made of (their total levels are in <see cref="PartyLevels"/>); empty for a quick party.
     /// Loading restores those the reader can still read.</summary>
     public List<long> PartyHeroIds { get; set; } = [];
+    /// <summary>What it gives; null when it never had a reward (an empty one means "No reward").</summary>
+    public EncounterReward? Reward { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 }
@@ -82,5 +85,9 @@ public sealed class CampaignEncounter
     public string? Environment { get; set; }
     public string? Theme { get; set; }
     public List<int> PartyLevels { get; set; } = [];
+    /// <summary>The copy's own reward; see <see cref="SavedEncounter.Reward"/>.</summary>
+    public EncounterReward? Reward { get; set; }
+    /// <summary>When the reward was given to the party; once set, the reward is neither changed nor given again.</summary>
+    public DateTime? RewardGivenAt { get; set; }
     public DateTime AddedAt { get; set; }
 }
