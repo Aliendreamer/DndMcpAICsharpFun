@@ -387,5 +387,5 @@ feedback_dotnet_skill_adoption, roadmap 56).
 Not started, own spec, suggested right after 45. Not possible today: one player deletes the item by hand and the other types it in; no
 log entry, a secret item loses its mark. Idea: "Give to…" on an item of the hero page, to another active hero of the same campaign, in
 one transaction with a log entry (who gave what to whom), refused in a fight. Reuse from 45: the give in one transaction, the `Gift` log
-entry, `EquipmentLine.Secret`. The owner decides before a spec: who may (suggested: a player with their own hero, the DM between any
-two); whether the other player accepts first (suggested: no); a secret item stays secret (suggested: yes); coins too (suggested: yes).
+entry, `EquipmentLine.Secret`. OWNER DECIDED 2026-12-25: a player gives from their own hero, the DM between any two heroes; the other
+player does not accept first; a secret item stays secret (then the DM and the new owner see it); coins too. Next: the spec, after 45.
