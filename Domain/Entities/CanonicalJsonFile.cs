@@ -12,13 +12,17 @@ public sealed record CanonicalJsonFile(
     IReadOnlyList<EntityEnvelope> Entities,
     IReadOnlyList<CanonicalTable> Tables = null!,
     IReadOnlyList<CanonicalChoiceSet> ChoiceSets = null!,
-    IReadOnlyList<CanonicalFeatureUse> FeatureUses = null!)
+    IReadOnlyList<CanonicalFeatureUse> FeatureUses = null!,
+    IReadOnlyList<CanonicalItemWeight> ItemWeights = null!)
 {
     public IReadOnlyList<CanonicalTable> Tables { get; init; } = Tables ?? [];
     public IReadOnlyList<CanonicalChoiceSet> ChoiceSets { get; init; } = ChoiceSets ?? [];
 
     /// <summary>Not written when empty (see <c>CanonicalJson.WriteOptions</c>).</summary>
     public IReadOnlyList<CanonicalFeatureUse> FeatureUses { get; init; } = FeatureUses ?? [];
+
+    /// <summary>Not written when empty, like <see cref="FeatureUses"/>.</summary>
+    public IReadOnlyList<CanonicalItemWeight> ItemWeights { get; init; } = ItemWeights ?? [];
 }
 
 public static class CanonicalJsonSchema

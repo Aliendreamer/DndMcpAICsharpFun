@@ -13,7 +13,8 @@ namespace DndMcpAICsharpFun.Features.Resolution;
 /// <summary>
 /// Projects <see cref="CanonicalJsonFile"/> tables and choice-sets into the
 /// <see cref="StructuredTable"/> / <see cref="StructuredTableRow"/> / <see cref="ChoiceSetRow"/>
-/// Postgres entities, and <c>featureUses</c> into <see cref="FeatureUseRow"/>.  Each call is idempotent: rows are deleted and re-inserted so a second
+/// Postgres entities, <c>featureUses</c> into <see cref="FeatureUseRow"/> and the weights of the book's items into
+/// <see cref="ItemWeightRow"/>.  Each call is idempotent: rows are deleted and re-inserted so a second
 /// call with the same file produces the same DB state. Tables/choice-sets dropped from the file
 /// (relative to a prior projection) are removed from the DB as well, so orphans do not accumulate.
 /// </summary>
@@ -21,7 +22,7 @@ public sealed class StructuredFactProjector(
     IDbContextFactory<AppDbContext> dbf,
     IEnumerable<IBookListInvalidator>? invalidators = null)
 {
-    public async Task<(int Tables, int Rows, int ChoiceSets, int FeatureUses)> ProjectAsync(
+    public async Task<(int Tables, int Rows, int ChoiceSets, int FeatureUses, int ItemWeights)> ProjectAsync(
         CanonicalJsonFile file,
         CancellationToken ct)
     {
@@ -157,9 +158,51 @@ public sealed class StructuredFactProjector(
         await db.SaveChangesAsync(ct);
 
         var useCount = await ProjectFeatureUsesAsync(db, file, ct);
+        var weightCount = await ProjectItemWeightsAsync(db, file, ct);
 
         foreach (var invalidator in invalidators ?? []) invalidator.Invalidate();
-        return (tableCount, rowCount, file.ChoiceSets.Count, useCount);
+        return (tableCount, rowCount, file.ChoiceSets.Count, useCount, weightCount);
+    }
+
+    /// <summary>One row per item name of the book: the best weight any of its entries or the list knows, else null.
+    /// One save, like the uses.</summary>
+    private static async Task<int> ProjectItemWeightsAsync(AppDbContext db, CanonicalJsonFile file, CancellationToken ct)
+    {
+        var listed = file.ItemWeights.ToDictionary(w => w.EntityId, StringComparer.Ordinal);
+        var existing = (await db.ItemWeights.Where(w => w.SourceBook == file.Book.SourceBook).ToListAsync(ct))
+            .ToDictionary(w => w.Name, StringComparer.Ordinal);
+        var names = file.Entities
+            .Where(e => e.Type is EntityType.Item or EntityType.Weapon or EntityType.Armor or EntityType.MagicItem
+                && e.Disposition != EntityDisposition.Declined)
+            .GroupBy(e => e.Name.Trim(), StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        foreach (var name in names)
+        {
+            var best = name.Select(e => WeightOf(e, listed)).Where(w => w is not null)
+                .OrderBy(w => w!.Value.Origin).FirstOrDefault();
+            if (!existing.Remove(name.Key, out var row))
+            {
+                row = new ItemWeightRow { Name = name.Key, SourceBook = file.Book.SourceBook };
+                db.ItemWeights.Add(row);
+            }
+            row.Edition = file.Book.Edition;
+            row.Pounds = best?.Pounds;
+            row.Origin = best?.Origin;
+        }
+
+        db.ItemWeights.RemoveRange(existing.Values);
+        await db.SaveChangesAsync(ct);
+        return names.Count;
+    }
+
+    private static (decimal Pounds, ItemWeightOrigin Origin)? WeightOf(
+        EntityEnvelope entity, Dictionary<string, CanonicalItemWeight> listed)
+    {
+        if (entity.Fields.ValueKind == JsonValueKind.Object && entity.Fields.TryGetProperty("weight", out var own)
+            && own.ValueKind == JsonValueKind.Number && own.TryGetDecimal(out var pounds) && pounds >= 0)
+            return (pounds, ItemWeightOrigin.Entry);
+        return listed.TryGetValue(entity.Id, out var entry) ? (entry.Pounds, entry.Origin) : null;
     }
 
     /// <summary>A use as the app reads it, its <c>Column</c> turned into numbers by level; null when the file has no

@@ -441,6 +441,27 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task Re_extraction_keeps_the_item_weights_of_entities_that_still_exist()
+    {
+        await WriteOldAsync();
+        var old = await new CanonicalJsonLoader().LoadAsync(P("mm14.json"), TestContext.Current.CancellationToken);
+        await new CanonicalJsonWriter().WriteAsync(P("mm14.json"), old with
+        {
+            ItemWeights =
+            [
+                new CanonicalItemWeight("mm14.monster.goblin", 3, ItemWeightOrigin.Confirmed),
+                new CanonicalItemWeight("mm14.monster.gone", 4, ItemWeightOrigin.Confirmed),
+            ],
+        }, TestContext.Current.CancellationToken);
+
+        var r = await Runner().RunAsync(1, TestContext.Current.CancellationToken);
+
+        var file = await new CanonicalJsonLoader().LoadAsync(P("mm14.json"), TestContext.Current.CancellationToken);
+        file.ItemWeights.Select(w => w.EntityId).Should().Equal("mm14.monster.goblin");
+        r.Warnings.Should().ContainSingle(w => w.Contains("itemWeights")).Which.Should().Contain("mm14.monster.gone");
+    }
+
+    [Fact]
     public async Task Re_extraction_over_an_unreadable_file_says_that_feature_uses_are_not_kept()
     {
         SeedOld();

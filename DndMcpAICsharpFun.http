@@ -76,7 +76,7 @@ X-Admin-Api-Key: {{adminKey}}
 POST {{baseUrl}}/admin/books/1/ingest-entities
 X-Admin-Api-Key: {{adminKey}}
 
-### Admin Books — Project structured facts (canonical JSON tables/choice-sets/feature uses → Postgres). 200 {tables, rows, choiceSets, featureUses}
+### Admin Books — Project structured facts (canonical JSON tables/choice-sets/feature uses/item weights → Postgres). 200 {tables, rows, choiceSets, featureUses, itemWeights}
 POST {{baseUrl}}/admin/books/1/project-structured
 X-Admin-Api-Key: {{adminKey}}
 

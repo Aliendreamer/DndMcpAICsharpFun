@@ -63,6 +63,7 @@ public sealed class UserPurgeService(
         typeof(StructuredTableRow), // rows of the extracted rule tables
         typeof(ChoiceSetRow), // extracted choice sets
         typeof(FeatureUseRow), // how often the books' features can be used
+        typeof(ItemWeightRow), // what the books' items weigh
         typeof(Bm25TermStat), // retrieval corpus statistics
         typeof(Bm25CorpusStat), // retrieval corpus statistics
         typeof(Bm25BookStat), // retrieval per-book statistics

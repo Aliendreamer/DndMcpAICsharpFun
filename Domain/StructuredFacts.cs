@@ -1,3 +1,5 @@
+using DndMcpAICsharpFun.Domain.Entities;
+
 namespace DndMcpAICsharpFun.Domain;
 
 /// <summary>
@@ -69,4 +71,23 @@ public sealed class FeatureUseRow
     public string SourceBook { get; set; } = string.Empty;
 
     public string UseJson { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// The weight of one item name of one book: the only source of weights at run time. <c>Pounds</c> null: the book has
+/// the item and nobody knows its weight. Book data like <see cref="StructuredTable"/>: no row-level security.
+/// </summary>
+public sealed class ItemWeightRow
+{
+    public long Id { get; set; }
+
+    public string Edition { get; set; } = string.Empty;
+
+    public string SourceBook { get; set; } = string.Empty;
+
+    public string Name { get; set; } = string.Empty;
+
+    public decimal? Pounds { get; set; }
+
+    public ItemWeightOrigin? Origin { get; set; }
 }

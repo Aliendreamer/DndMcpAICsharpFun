@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225081805_HeroConditionsGuard";
+    public override string LastMigrationId => "20261225090933_ItemWeights";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1042,6 +1042,40 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("Status");
 
                 b.ToTable("IngestionRecords");
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.ItemWeightRow", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<string>("Edition")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Origin")
+                    .HasColumnType("text");
+
+                b.Property<decimal?>("Pounds")
+                    .HasColumnType("numeric");
+
+                b.Property<string>("SourceBook")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("Id");
+
+                b.HasIndex("SourceBook", "Name")
+                    .IsUnique();
+
+                b.ToTable("ItemWeights");
             });
 
         modelBuilder.Entity("DndMcpAICsharpFun.Domain.LibraryMap", b =>

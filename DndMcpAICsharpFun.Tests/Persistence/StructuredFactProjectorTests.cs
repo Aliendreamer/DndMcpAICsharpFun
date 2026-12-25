@@ -45,8 +45,8 @@ public sealed class StructuredFactProjectorTests(PostgresFixture pg) : IAsyncLif
         var file = await loader.LoadAsync(DragonbornSlicePath, CancellationToken.None);
 
         // Act — project twice
-        var (t1, r1, c1, _) = await projector.ProjectAsync(file, CancellationToken.None);
-        var (t2, r2, c2, _) = await projector.ProjectAsync(file, CancellationToken.None);
+        var (t1, r1, c1, _, _) = await projector.ProjectAsync(file, CancellationToken.None);
+        var (t2, r2, c2, _, _) = await projector.ProjectAsync(file, CancellationToken.None);
 
         // Assert — second run returns same counts as first
         t2.Should().Be(t1, "tables count must be identical on second run (idempotent)");
@@ -243,6 +243,64 @@ public sealed class StructuredFactProjectorTests(PostgresFixture pg) : IAsyncLif
         frenzy.EntityType.Should().Be(EntityType.Subclass);
         frenzy.EntityName.Should().Be("Berserker");
         frenzy.Use.Count!.ByLevel![20].Should().Be(-1);
+    }
+
+    private static EntityEnvelope Thing(string id, EntityType type, string name, string fields = "{}") =>
+        Entity($"dmg14.{id}", type, name, fields);
+
+    private static CanonicalJsonFile ItemBook(IReadOnlyList<EntityEnvelope> entities, params CanonicalItemWeight[] weights) =>
+        new("2", new CanonicalBookMetadata("DMG", "Edition2014", "h", "DMG"), entities, [], [], [], weights);
+
+    private async Task<List<(string Name, decimal? Pounds, ItemWeightOrigin? Origin)>> WeightRowsAsync()
+    {
+        await using var db = pg.NewContext();
+        var rows = await db.ItemWeights.OrderBy(w => w.Name).ToListAsync(TestContext.Current.CancellationToken);
+        rows.Should().OnlyContain(w => w.Edition == "Edition2014" && w.SourceBook == "DMG");
+        return [.. rows.Select(w => (w.Name, w.Pounds, w.Origin))];
+    }
+
+    [Fact]
+    public async Task Every_item_name_gets_one_row_with_the_best_weight_known()
+    {
+        var file = ItemBook(
+            [
+                Thing("item.rope", EntityType.Item, "Rope", """{"weight":10}"""),
+                Thing("weapon.dart", EntityType.Weapon, "Dart", """{"weight":0.25}"""),
+                Thing("armor.hide", EntityType.Armor, "Hide", """{"weight":"12"}"""),
+                Thing("magicitem.cloak", EntityType.MagicItem, "Cloak"),
+                // Two entities of one name: the one without a weight doesn't hide the other.
+                Thing("item.horn", EntityType.Item, "Horn"),
+                Thing("magicitem.horn", EntityType.MagicItem, "Horn", """{"weight":2}"""),
+                Thing("item.orb", EntityType.Item, "Orb"),
+                Thing("magicitem.orb", EntityType.MagicItem, "orb"),
+                Thing("magicitem.declined", EntityType.MagicItem, "Declined", """{"weight":1}""")
+                    with { Disposition = EntityDisposition.Declined },
+                Thing("monster.mimic", EntityType.Monster, "Mimic", """{"weight":300}"""),
+            ],
+            new CanonicalItemWeight("dmg14.magicitem.cloak", 3, ItemWeightOrigin.Foundry),
+            new CanonicalItemWeight("dmg14.item.orb", 4, ItemWeightOrigin.Foundry),
+            new CanonicalItemWeight("dmg14.magicitem.orb", 3, ItemWeightOrigin.FiveTools));
+        var projector = CreateProjector();
+
+        var first = await projector.ProjectAsync(file, TestContext.Current.CancellationToken);
+        var rows = await WeightRowsAsync();
+        var second = await projector.ProjectAsync(file, TestContext.Current.CancellationToken);
+
+        first.ItemWeights.Should().Be(6);
+        second.ItemWeights.Should().Be(6);
+        (await WeightRowsAsync()).Should().Equal(rows);
+        rows.Should().Equal(
+            ("Cloak", 3m, ItemWeightOrigin.Foundry),
+            ("Dart", 0.25m, ItemWeightOrigin.Entry),
+            ("Hide", null, null),
+            ("Horn", 2m, ItemWeightOrigin.Entry),
+            ("Orb", 3m, ItemWeightOrigin.FiveTools),
+            ("Rope", 10m, ItemWeightOrigin.Entry));
+
+        // An entry taken out of the list, and an entity taken out of the book.
+        await projector.ProjectAsync(
+            ItemBook([Thing("magicitem.cloak", EntityType.MagicItem, "Cloak")]), TestContext.Current.CancellationToken);
+        (await WeightRowsAsync()).Should().Equal(("Cloak", null, null));
     }
 
     [Fact]

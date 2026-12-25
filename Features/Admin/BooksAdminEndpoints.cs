@@ -158,7 +158,7 @@ public static partial class BooksAdminEndpoints
         if (outcome.Value is not { } counts)
             return Results.NotFound($"No canonical file found at {outcome.Path}");
 
-        return Results.Ok(new { tables = counts.Tables, rows = counts.Rows, choiceSets = counts.ChoiceSets, featureUses = counts.FeatureUses });
+        return Results.Ok(new { tables = counts.Tables, rows = counts.Rows, choiceSets = counts.ChoiceSets, featureUses = counts.FeatureUses, itemWeights = counts.ItemWeights });
     }
 
     /// <summary>

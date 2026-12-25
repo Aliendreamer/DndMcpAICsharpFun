@@ -29,6 +29,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<StructuredTableRow> StructuredTableRows => Set<StructuredTableRow>();
     public DbSet<ChoiceSetRow> ChoiceSetRows => Set<ChoiceSetRow>();
     public DbSet<FeatureUseRow> FeatureUses => Set<FeatureUseRow>();
+    public DbSet<ItemWeightRow> ItemWeights => Set<ItemWeightRow>();
     public DbSet<Bm25TermStat> Bm25TermStats => Set<Bm25TermStat>();
     public DbSet<Bm25CorpusStat> Bm25CorpusStats => Set<Bm25CorpusStat>();
     public DbSet<Bm25BookStat> Bm25BookStats => Set<Bm25BookStat>();
@@ -491,6 +492,12 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         {
             e.HasIndex(u => new { u.Edition, u.Key }).IsUnique();
             e.Property(u => u.UseJson).HasColumnType("text");
+        });
+
+        modelBuilder.Entity<ItemWeightRow>(e =>
+        {
+            e.HasIndex(w => new { w.SourceBook, w.Name }).IsUnique();
+            e.Property(w => w.Origin).HasConversion<string>();
         });
 
         // BM25 corpus-statistics store (COR-15). Bm25CorpusStat is a fixed singleton (Id = 1), so its

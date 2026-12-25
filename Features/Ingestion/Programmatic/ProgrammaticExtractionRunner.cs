@@ -100,19 +100,23 @@ public sealed partial class ProgrammaticExtractionRunner(
             // Written only after the canonical file is replaced, so a failed swap leaves the overrides file as it was.
             var reducedToSave = retired > 0 || migration.Moved.Count > 0 ? reduced : null;
 
-            // The extractor knows nothing of featureUses (written by hand): carried over from the file being replaced.
+            // The extractor knows nothing of featureUses and itemWeights (written by hand): carried over from the file
+            // being replaced.
             var (featureUses, featureWarning) = KeepFeatureUses(previousFile?.FeatureUses ?? [], merged.Entities);
+            var (itemWeights, weightWarning) = KeepItemWeights(previousFile?.ItemWeights ?? [], merged.Entities);
             if (unreadable)
-                featureWarning = "the old canonical file could not be read, so featureUses it may have held are not kept";
-            if (featureWarning is not null) LogWarning(logger, bookId, featureWarning);
+                featureWarning = "the old canonical file could not be read, so featureUses and itemWeights it may have held are not kept";
+            string[] handWritten = [.. new[] { featureWarning, weightWarning }.OfType<string>()];
+            foreach (var warning in handWritten) LogWarning(logger, bookId, warning);
 
             var file = new CanonicalJsonFile(
                 SchemaVersion: CanonicalJsonSchema.CurrentVersion,
                 Book: new CanonicalBookMetadata(sourceBook, edition, record.FileHash, record.DisplayName),
                 Entities: merged.Entities,
-                FeatureUses: featureUses);
+                FeatureUses: featureUses,
+                ItemWeights: itemWeights);
             warnings = await SwapAndIngestAsync(record, bookId, slug, dir, file, result, sourceBook, reducedToSave, ct);
-            if (featureWarning is not null) warnings = [featureWarning, .. warnings];
+            warnings = [.. handWritten, .. warnings];
         }
 
         var moved = migration.Moved.Select(m => $"{m.From} -> {m.To}").ToList();
@@ -142,6 +146,16 @@ public sealed partial class ProgrammaticExtractionRunner(
         {
             return (null, true);
         }
+    }
+
+    private static (IReadOnlyList<CanonicalItemWeight> Kept, string? Warning) KeepItemWeights(
+        IReadOnlyList<CanonicalItemWeight> previous, IReadOnlyList<EntityEnvelope> entities)
+    {
+        var ids = entities.Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
+        var kept = previous.Where(w => ids.Contains(w.EntityId)).ToList();
+        return kept.Count == previous.Count
+            ? (kept, null)
+            : (kept, $"itemWeights dropped, entity no longer exists: {string.Join(", ", previous.Except(kept).Select(w => w.EntityId))}");
     }
 
     // An entry goes with its entity, and an entry that changes or gives back to a gone entry goes too (the loader

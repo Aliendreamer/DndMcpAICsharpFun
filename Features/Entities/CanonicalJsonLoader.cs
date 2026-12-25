@@ -98,6 +98,7 @@ public sealed class CanonicalJsonLoader
         }
 
         CheckFeatureUses(file, path);
+        CheckItemWeights(file, path);
 
         var promoted = file.Entities.Select(PromoteKeywords).ToList();
         var result = file with { Entities = promoted };
@@ -145,6 +146,30 @@ public sealed class CanonicalJsonLoader
                 if (table is null ? file.Tables.Count > 0 : !FeatureUseColumns.TryByLevel(table, column, out _))
                     throw Refused($"needs the column '{column}', which its class's level table lacks or fills with no number");
             }
+        }
+    }
+
+    private static void CheckItemWeights(CanonicalJsonFile file, string path)
+    {
+        if (file.ItemWeights.Count == 0) return;
+
+        var entities = file.Entities.Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var weight in file.ItemWeights)
+        {
+            CanonicalJsonSchemaException Refused(string why) => new($"Item weight of '{weight.EntityId}' {why} in {path}");
+
+            if (weight.EntityId is null || !entities.Contains(weight.EntityId))
+                throw Refused("names an unknown entity");
+            if (!seen.Add(weight.EntityId))
+                throw Refused("is there twice");
+            if (weight.Pounds < 0)
+                throw Refused("is negative");
+            // Entry is also what a missing origin reads as.
+            if (weight.Origin == ItemWeightOrigin.Entry)
+                throw Refused("has no origin, or the origin Entry");
+            if (weight.Origin == ItemWeightOrigin.BookText && string.IsNullOrWhiteSpace(weight.Sentence))
+                throw Refused("comes from the book's text and has no sentence");
         }
     }
 
