@@ -9,6 +9,8 @@ using DndMcpAICsharpFun.Features.Encounters;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
 using DndMcpAICsharpFun.Tests.Persistence;
 
+using Microsoft.EntityFrameworkCore;
+
 namespace DndMcpAICsharpFun.Tests.Encounters;
 
 /// <summary>
@@ -100,6 +102,7 @@ public sealed class EncounterDesignServiceTests(PostgresFixture pg) : IAsyncLife
         await Empty_partyLevels_falls_back_to_campaignId_rather_than_treating_it_as_an_override();
         await A_campaign_hero_with_an_impossible_level_does_not_break_the_party(0); // the legacy blank sheet
         await A_campaign_hero_with_an_impossible_level_does_not_break_the_party(25);
+        await Dead_and_former_heroes_are_not_in_the_budget();
     }
 
     [Fact]
@@ -120,6 +123,26 @@ public sealed class EncounterDesignServiceTests(PostgresFixture pg) : IAsyncLife
         await RateForUserAsync_expands_a_quantity_pair_into_repeated_refs_with_one_lookup();
         await RateForUserAsync_treats_a_non_positive_quantity_as_one();
         await RateForUserAsync_clamps_an_excessive_quantity_to_the_safety_maximum();
+    }
+
+    private async Task Dead_and_former_heroes_are_not_in_the_budget()
+    {
+        using var _ = pg.Session.RunAsUser(1);
+        var service = BuildService();
+        var campaignId = await SeedCampaignWithHeroLevelAsync(userId: 1, level: 8);
+        var sheet = new CharacterSheet();
+        sheet.SetSingleClass("Fighter", "", 20);
+        foreach (var standing in new[] { HeroStanding.Dead, HeroStanding.Former })
+        {
+            var hero = await pg.ExtraHeroAsync(campaignId, standing.ToString(), sheet);
+            await using var db = pg.NewContext();
+            await db.Heroes.Where(h => h.Id == hero)
+                .ExecuteUpdateAsync(s => s.SetProperty(h => h.Standing, standing));
+        }
+
+        var party = await service.ResolvePartyForUserAsync(1, campaignId, partyLevels: null, CancellationToken.None);
+
+        party.Should().Equal(8);
     }
 
     private async Task A_campaign_hero_with_an_impossible_level_does_not_break_the_party(int level)

@@ -69,12 +69,8 @@ public static class AttendanceText
 {
     public const string Join = "Join";
     public const string NotToday = "Not today";
-    public const string ChangeHeroes = "Change heroes";
-    public const string Save = "Save";
-    public const string Cancel = "Cancel";
     public const string YouAreIn = "You're in this session.";
     public const string YouAreTakenOut = "The DM marked you as not in this session.";
-    public const string HeroesLabel = "Your heroes in this session";
     public const string LineLabel = "Who is in this session";
     public const string TakeOut = "Take out";
     public const string PutIn = "Put in";

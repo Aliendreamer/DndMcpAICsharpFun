@@ -145,7 +145,7 @@ public sealed class AttendanceRepositoryTests(PostgresFixture pg) : IAsyncLifeti
 
         var player = await PersonAsync(c, PlayerId);
         player.State.Should().Be(AttendanceState.Joined);
-        player.Heroes.Should().Contain(new AttendingHero(aria, "Aria", true));
+        player.Heroes.Should().Equal(new AttendingHero(aria, "Aria", true));
         (await HeroIdsAsync(c)).Should().BeEquivalentTo([aria]);
         Told().Should().Equal(c);
         (await ReadAsync(c, PlayerId))!.People.Select(p => p.UserId).Should().Equal(OwnerId, CoDmId, PlayerId);
@@ -156,6 +156,25 @@ public sealed class AttendanceRepositoryTests(PostgresFixture pg) : IAsyncLifeti
         (await JoinAsync(c, session, PlayerId)).Should().Be(AttendanceResult.Saved);
         (await HeroIdsAsync(c)).Should().BeEmpty();
         (await JoinAsync(c, session, PlayerId, aria)).Should().Be(AttendanceResult.Saved);
+        (await HeroIdsAsync(c)).Should().BeEquivalentTo([aria]);
+    }
+
+    [Fact]
+    public async Task A_hero_that_died_in_the_session_is_out_of_it_until_it_is_raised()
+    {
+        var c = await _w.CampaignAsync();
+        var aria = await HeroAsync(c, PlayerId, "Aria");
+        var session = (await _w.RunAsync(c)).Id;
+        (await JoinAsync(c, session, PlayerId, aria)).Should().Be(AttendanceResult.Saved);
+        var places = new HeroPlaceRepository(new TestDb(pg), _w.Live);
+        (await HeroIdsAsync(c)).Should().BeEquivalentTo([aria]);
+
+        await _w.AsAsync(OwnerId, () => places.MarkAsync(c, aria, false, Ct));
+        (await HeroIdsAsync(c)).Should().BeEmpty();
+        (await PersonAsync(c, PlayerId)).Heroes.Should().BeEmpty();
+        (await RowsAsync(c)).Heroes.Should().Be(1, "the session keeps who took part");
+
+        await _w.AsAsync(OwnerId, () => places.MarkAsync(c, aria, true, Ct));
         (await HeroIdsAsync(c)).Should().BeEquivalentTo([aria]);
     }
 

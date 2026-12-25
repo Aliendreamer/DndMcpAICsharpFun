@@ -35,8 +35,8 @@ internal static partial class HeroStateAccess
             hero.Standing);
     }
 
-    /// <summary>The extra die of a short rest: the largest among the campaign's heroes and the hero itself. Whoever
-    /// reads one hero of a campaign reads them all.</summary>
+    /// <summary>The extra die of a short rest: the largest among the campaign's active heroes and the hero itself.
+    /// Whoever reads one hero of a campaign reads them all.</summary>
     public static async Task<ExtraDieChoice?> ExtraDieAsync(
         AppDbContext db, HeroInfo hero, IReadOnlyList<FeatureUse> uses, CancellationToken ct)
     {
@@ -48,7 +48,8 @@ internal static partial class HeroStateAccess
             var newest = await db.HeroSnapshots
                 .FromSql($"""
                     SELECT DISTINCT ON (s."HeroId") s.* FROM "HeroSnapshots" s JOIN "Heroes" h ON h."Id" = s."HeroId"
-                     WHERE h."CampaignId" = {campaignId} ORDER BY s."HeroId", s."CreatedAt" DESC, s."Id" DESC
+                     WHERE h."CampaignId" = {campaignId} AND h."Standing" = 'Active'
+                     ORDER BY s."HeroId", s."CreatedAt" DESC, s."Id" DESC
                     """)
                 .AsNoTracking().ToListAsync(ct);
             sheets.AddRange(newest.Select(s => s.Sheet));

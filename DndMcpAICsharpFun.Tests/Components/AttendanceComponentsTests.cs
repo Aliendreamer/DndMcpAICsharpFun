@@ -68,11 +68,8 @@ public sealed class AttendanceComponentsTests(PostgresFixture pg) : IAsyncLifeti
     private Task<IReadOnlySet<long>?> InSessionAsync() =>
         _w.AsAsync(OwnerId, () => Repo.HeroIdsAsync(_campaign, Ct));
 
-    private static bool[] Ticks(IRenderedComponent<JoinSession> cut) =>
-        [.. cut.FindAll(".join-heroes input").Select(i => i.HasAttribute("checked"))];
-
     [Fact]
-    public async Task A_player_joins_with_one_of_two_heroes_and_a_reload_keeps_the_ticks()
+    public async Task A_player_joins_with_their_active_hero_and_is_asked_about_no_other()
     {
         await using (var db = pg.NewContext())
         {
@@ -86,29 +83,21 @@ public sealed class AttendanceComponentsTests(PostgresFixture pg) : IAsyncLifeti
         await _w.RunAsync(_campaign);
         using var _ = pg.Session.RunAsUser(PlayerId);
         var cut = Question(PlayerId);
-        cut.WaitForAssertion(() => Ticks(cut).Should().Equal(true, true), Wait);
-
-        cut.Do(() => cut.FindAll(".join-heroes input")[1].Change(false));
-        await cut.InvokeAsync(() => cut.Instance.ReloadFromLiveAsync());
-        Ticks(cut).Should().Equal(true, false);
+        cut.WaitForAssertion(() => cut.Find("button.join-yes"), Wait);
+        cut.FindAll("input").Should().BeEmpty();
 
         cut.Do(() => cut.Find("button.join-yes").Click());
         cut.WaitForAssertion(() => cut.FindAll("button.join-yes").Should().BeEmpty(), Wait);
         (await InSessionAsync()).Should().BeEquivalentTo([_aria]);
 
-        // A joined player can leave again, and comes back with what they choose.
+        // A joined player can leave again, and comes back with the same hero.
         cut.WaitForAssertion(() => cut.Find("button.join-no:not([disabled])"), Wait);
         cut.Do(() => cut.Find("button.join-no").Click());
-        cut.WaitForAssertion(() =>
-        {
-            cut.FindAll("button.join-no").Should().BeEmpty();
-            cut.Find("button.join-open:not([disabled])");
-        }, Wait);
+        cut.WaitForAssertion(() => cut.Find("button.join-yes:not([disabled])"), Wait);
         (await InSessionAsync()).Should().BeEmpty();
-        cut.Do(() => cut.Find("button.join-open").Click());
-        cut.Do(() => cut.FindAll(".join-heroes input")[1].Change(false));
         cut.Do(() => cut.Find("button.join-yes").Click());
         cut.WaitForAssertion(() => cut.FindAll("button.join-yes").Should().BeEmpty(), Wait);
+        cut.FindAll("input").Should().BeEmpty();
         (await InSessionAsync()).Should().BeEquivalentTo([_aria]);
     }
 

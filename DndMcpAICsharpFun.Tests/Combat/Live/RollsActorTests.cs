@@ -144,6 +144,13 @@ public sealed class RollsActorTests(PostgresFixture pg) : IAsyncLifetime
         theirs.Refusal.Should().Be(RollRefusal.NotYourHero);
         notHere.Refusal.Should().Be(RollRefusal.NotYourHero);
         missing.Refusal.Should().Be(RollRefusal.NotYourHero);
+        foreach (var standing in new[] { HeroStanding.Dead, HeroStanding.Former })
+        {
+            var gone = await fight.ExecuteScalarAsync(
+                $"INSERT INTO \"Heroes\" (\"CampaignId\", \"Name\", \"CreatedAt\", \"UserId\", \"Standing\") VALUES ({campaign}, 'Gone', now(), {Player}, '{standing}') RETURNING \"Id\"");
+            (await fight.Rolls.RollAsync(campaign, Player, D20(gone))).Refusal
+                .Should().Be(RollRefusal.NotYourHero, $"a {standing} hero does not roll at the table");
+        }
         (await RowCountAsync(fight, campaign)).Should().Be(before);
     }
 

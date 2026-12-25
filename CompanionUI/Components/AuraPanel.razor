@@ -90,7 +90,7 @@
     {
         try
         {
-            var heroes = await HeroRepo.GetByCampaignAsync(CampaignId, UserId);
+            var heroes = await HeroRepo.GetPartyAsync(CampaignId, UserId);
             var states = await Auras.ForCampaignAsync(CampaignId, CancellationToken.None);
             _rows = [.. heroes.Where(h => h.LatestSnapshot?.Sheet is not null).Select(h => new Row(h))];
             _states = states;

@@ -741,6 +741,10 @@ public partial class _20261224231045_OneActiveHero : Migration
     /// <summary>Only active heroes come into a session; the rows of heroes that died or were replaced stay.</summary>
     private static string Active(bool oneActive) => oneActive ? " AND h.\"Standing\" = 'Active'" : "";
 
+    // A hero on its way out (returned to its player, which takes no lock the session functions take) is waited for,
+    // and then read as it is.
+    private static string Hold(bool oneActive) => oneActive ? " FOR SHARE" : "";
+
     private static string AddAllHeroes(bool oneActive) => $$"""
         CREATE OR REPLACE FUNCTION app_session_add_all_heroes(cid bigint, sid bigint, uid bigint) RETURNS boolean
         LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $fn$
@@ -749,7 +753,7 @@ public partial class _20261224231045_OneActiveHero : Migration
         BEGIN
             INSERT INTO public."CampaignSessionHeroes" ("SessionId", "HeroId", "CampaignId", "AddedAt")
             SELECT sid, h."Id", cid, now() FROM public."Heroes" h
-             WHERE h."CampaignId" = cid AND h."UserId" = uid{{Active(oneActive)}}
+             WHERE h."CampaignId" = cid AND h."UserId" = uid{{Active(oneActive)}}{{Hold(oneActive)}}
             ON CONFLICT DO NOTHING;
             GET DIAGNOSTICS n = ROW_COUNT;
             RETURN n > 0;
@@ -782,6 +786,12 @@ public partial class _20261224231045_OneActiveHero : Migration
             END IF;
 
             IF joins THEN
+                {{(oneActive ? """
+                -- Held until the end, so what is checked here is still so when the rows are written.
+                PERFORM 1 FROM public."Heroes" h
+                 WHERE h."Id" = ANY(picked) AND h."CampaignId" = cid AND h."UserId" = caller
+                 ORDER BY h."Id" FOR SHARE;
+                """ : "")}}
                 IF EXISTS (SELECT 1 FROM unnest(picked) x(id) WHERE NOT EXISTS (
                                SELECT 1 FROM public."Heroes" h
                                 WHERE h."Id" = x.id AND h."CampaignId" = cid AND h."UserId" = caller{{Active(oneActive)}})) THEN
@@ -861,8 +871,12 @@ public partial class _20261224231045_OneActiveHero : Migration
             END IF;
             PERFORM pg_advisory_xact_lock(7006, owner_id::integer);
             {{(oneActive ? """
-            -- Again: the hero may have been replaced while this waited for the lock.
-            IF NOT EXISTS (SELECT 1 FROM public."Heroes" h WHERE h."Id" = hid AND h."Standing" = 'Active') THEN
+            -- Again: the hero may have been replaced or returned, and the caller's role taken, while this waited.
+            PERFORM 1 FROM public."Heroes" h
+             WHERE h."Id" = hid AND h."CampaignId" = cid AND h."UserId" = owner_id AND h."Standing" = 'Active'
+               FOR SHARE;
+            IF NOT FOUND OR public.app_campaign_archived(cid)
+               OR COALESCE(public.app_campaign_role(cid), '') NOT IN ('Owner','CoDm') THEN
                 result := 'NotAllowed'; RETURN;
             END IF;
             """ : "")}}

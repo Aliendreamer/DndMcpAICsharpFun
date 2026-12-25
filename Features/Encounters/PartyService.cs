@@ -121,10 +121,10 @@ public sealed class PartyService(HeroRepository heroes, CampaignRepository campa
     public async Task<IReadOnlyList<PartyCampaign>> CampaignsAsync(long userId) =>
         [.. (await campaigns.GetMineWithRoleAsync(userId)).Select(c => new PartyCampaign(c.Campaign.Id, c.Campaign.Name))];
 
-    /// <summary>The heroes of a campaign the user may see (empty without a role in it).</summary>
+    /// <summary>The party of a campaign the user may see (empty without a role in it).</summary>
     public async Task<IReadOnlyList<PartyHero>> CampaignHeroesAsync(long campaignId, long userId, CancellationToken ct)
     {
-        var list = await heroes.GetByCampaignAsync(campaignId, userId);
+        var list = await heroes.GetPartyAsync(campaignId, userId);
         var campaign = await campaigns.GetByIdAsync(campaignId, userId);
         var edition = campaign?.Edition ?? DndVersion.Edition2014;
         var result = new List<PartyHero>();

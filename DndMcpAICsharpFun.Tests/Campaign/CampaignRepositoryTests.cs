@@ -50,7 +50,18 @@ public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         var id = campaigns.Single(c => c.Name == "Campaign A").Id;
         await _heroes.CreateAsync(id, "A");
         await pg.ExtraHeroAsync(id, "B");
+        var dead = await pg.ExtraHeroAsync(id, "C");
+        var former = await pg.ExtraHeroAsync(id, "D");
+        await using (var db = pg.NewContext())
+        {
+            await db.Heroes.Where(h => h.Id == dead).ExecuteUpdateAsync(
+                s => s.SetProperty(h => h.Standing, HeroStanding.Dead), TestContext.Current.CancellationToken);
+            await db.Heroes.Where(h => h.Id == former).ExecuteUpdateAsync(
+                s => s.SetProperty(h => h.Standing, HeroStanding.Former), TestContext.Current.CancellationToken);
+        }
+
         (await _repo.GetMineAsync(1)).Single(c => c.Id == id).HeroCount.Should().Be(2);
+        (await _repo.GetMineWithRoleAsync(1)).Single(c => c.Campaign.Id == id).Campaign.HeroCount.Should().Be(2);
     }
 
     // Task 4.3 (audit P3): campaign delete must also clean up its ChatTurns, without touching

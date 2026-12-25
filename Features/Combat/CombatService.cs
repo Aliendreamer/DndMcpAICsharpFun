@@ -34,16 +34,16 @@ public sealed partial class CombatService(
     public async Task AddSessionHeroesAsync(long combatId, long campaignId, long userId, IReadOnlyList<long> heroIds)
     {
         if (await attendance.HeroIdsAsync(campaignId, CancellationToken.None) is not { } inSession) return;
-        var party = await heroes.GetByCampaignAsync(campaignId, userId);
+        var party = await heroes.GetPartyAsync(campaignId, userId);
         await DraftAsync(combatId, campaignId, userId,
             party.Where(h => inSession.Contains(h.Id) && heroIds.Contains(h.Id)));
     }
 
-    /// <summary>The heroes who play: those in the open session, or all of the campaign's without one.</summary>
+    /// <summary>The heroes who play: the active ones in the open session, or all active ones without one.</summary>
     private async Task<IEnumerable<Hero>> PartyAsync(long campaignId, long userId)
     {
         var inSession = await attendance.HeroIdsAsync(campaignId, CancellationToken.None);
-        var party = await heroes.GetByCampaignAsync(campaignId, userId);
+        var party = await heroes.GetPartyAsync(campaignId, userId);
         return inSession is null ? party : party.Where(h => inSession.Contains(h.Id));
     }
 

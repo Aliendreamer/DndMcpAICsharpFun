@@ -247,9 +247,10 @@ public sealed class RollService(
         return new Prepared(RollRefusal.None, bonus, hero.Name, text, text, ExhaustionOf(hero, info.Edition, purpose.Kind));
     }
 
-    /// <summary>The caller's own hero in this campaign, with its latest sheet; null when it is someone else's, elsewhere or gone.</summary>
+    /// <summary>The caller's own active hero in this campaign, with its latest sheet; null when it is someone else's,
+    /// elsewhere, dead, former or gone.</summary>
     private async Task<Hero?> OwnHeroAsync(long campaignId, long userId, long heroId) =>
-        (await heroes.GetByCampaignAsync(campaignId, userId)).FirstOrDefault(h => h.Id == heroId && h.UserId == userId);
+        (await heroes.GetPartyAsync(campaignId, userId)).FirstOrDefault(h => h.Id == heroId && h.UserId == userId);
 
     /// <summary>The paladin whose aura covers the hero, read as the roller: the party's sheets and the table's aura states.
     /// When either cannot be read the source has no modifier, so the save shows "bonus unknown" and the roll is still made.</summary>
@@ -257,7 +258,7 @@ public sealed class RollService(
     {
         try
         {
-            var party = (await heroes.GetByCampaignAsync(info.CampaignId, userId))
+            var party = (await heroes.GetPartyAsync(info.CampaignId, userId))
                 .Select(h => new AuraMember(h.Id, h.Name, h.LatestSnapshot?.Sheet)).ToList();
             var states = await auras.ForCampaignAsync(info.CampaignId, CancellationToken.None);
             return AuraRules.Covering(hero.Id, party, states);

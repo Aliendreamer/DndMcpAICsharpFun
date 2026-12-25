@@ -10,6 +10,8 @@ using DndMcpAICsharpFun.Features.Encounters;
 using DndMcpAICsharpFun.Tests.Encounters;
 using DndMcpAICsharpFun.Tests.Persistence;
 
+using Microsoft.EntityFrameworkCore;
+
 namespace DndMcpAICsharpFun.Tests.Combat;
 
 /// <summary>A deterministic RNG that always returns the low end of the range (d20 → 1).</summary>
@@ -97,6 +99,34 @@ public sealed class CombatServiceDraftingTests(PostgresFixture pg) : IAsyncLifet
         goblins.Should().OnlyContain(c => c.Ac == 15);
         var kobold = all.Single(c => c.Name == "Kobold");
         (kobold.MaxHp, kobold.CurrentHp).Should().Be((7, 7), "the book's average");
+    }
+
+    [Fact]
+    public async Task A_started_fight_and_the_drafted_party_take_no_dead_or_former_hero()
+    {
+        var userId = await _users.CreateAsync("dm", TestContext.Current.CancellationToken);
+        using var _ = pg.Session.RunAsUser(userId);
+        var campaignId = await _campaigns.CreateAsync(userId, "Camp", "");
+        await _heroes.CreateAsync(campaignId, "Aria");
+        var dead = await pg.ExtraHeroAsync(campaignId, "Dain");
+        var former = await pg.ExtraHeroAsync(campaignId, "Ferra");
+        await using (var db = pg.NewContext())
+        {
+            var ct = TestContext.Current.CancellationToken;
+            await db.Heroes.Where(h => h.Id == dead)
+                .ExecuteUpdateAsync(s => s.SetProperty(h => h.Standing, HeroStanding.Dead), ct);
+            await db.Heroes.Where(h => h.Id == former)
+                .ExecuteUpdateAsync(s => s.SetProperty(h => h.Standing, HeroStanding.Former), ct);
+        }
+
+        var encounter = await pg.EncounterAsync(campaignId, "Ambush", new EncounterMonster("g", "Goblin", 1, 0.25, 50));
+        var (refusal, combatId) = await NewService().StartEncounterAsync(
+            campaignId, userId, encounter, DndVersion.Edition2014, hidden: false);
+        refusal.Should().Be(FightRefusal.None);
+        await NewService().DraftPartyAsync(combatId, campaignId, userId);
+
+        (await _combats.GetCombatantsAsync(combatId, campaignId, userId)).Select(c => c.Name)
+            .Should().BeEquivalentTo("Aria", "Goblin");
     }
 
     [Fact]

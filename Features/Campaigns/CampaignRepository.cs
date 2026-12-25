@@ -39,7 +39,7 @@ public sealed partial class CampaignRepository(
             .OrderByDescending(c => c.CreatedAt)
             .Select(c => new CampaignSummary(
                 c.Id, c.UserId, c.Name, c.Description, c.CreatedAt,
-                db.Heroes.Count(h => h.CampaignId == c.Id)))
+                db.Heroes.Count(h => h.CampaignId == c.Id && h.Standing == HeroStanding.Active)))
             .ToListAsync();
     }
 
@@ -68,7 +68,7 @@ public sealed partial class CampaignRepository(
                 x.c.IsPublic,
                 Summary = new CampaignSummary(
                     x.c.Id, x.c.UserId, x.c.Name, x.c.Description, x.c.CreatedAt,
-                    db.Heroes.Count(h => h.CampaignId == x.c.Id)),
+                    db.Heroes.Count(h => h.CampaignId == x.c.Id && h.Standing == HeroStanding.Active)),
             })
             .ToListAsync();
         return rows.Select(r => new MyCampaign(r.Summary, r.Role, r.IsPublic)).ToList();
@@ -86,7 +86,7 @@ public sealed partial class CampaignRepository(
             .OrderByDescending(c => c.CreatedAt)
             .Select(c => new CampaignSummary(
                 c.Id, c.UserId, c.Name, c.Description, c.CreatedAt,
-                db.Heroes.Count(h => h.CampaignId == c.Id)))
+                db.Heroes.Count(h => h.CampaignId == c.Id && h.Standing == HeroStanding.Active)))
             .ToListAsync();
     }
 
@@ -108,7 +108,7 @@ public sealed partial class CampaignRepository(
                 Archived = c.ArchivedAt != null,
                 Summary = new CampaignSummary(
                     c.Id, c.UserId, c.Name, c.Description, c.CreatedAt,
-                    db.Heroes.Count(h => h.CampaignId == c.Id)),
+                    db.Heroes.Count(h => h.CampaignId == c.Id && h.Standing == HeroStanding.Active)),
             })
             .ToListAsync();
         return rows.Select(r => new PublicCampaign(r.Summary, r.Archived)).ToList();

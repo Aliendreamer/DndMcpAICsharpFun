@@ -135,14 +135,15 @@ public sealed class RestRepository(
 
     // ---- the party ----
 
-    /// <summary>Every hero of the campaign the user sees, each as <see cref="ReadAsync"/> with the first choices reads
-    /// it, in one query per kind of row.</summary>
+    /// <summary>Every active hero of the campaign the user sees, each as <see cref="ReadAsync"/> with the first choices
+    /// reads it, in one query per kind of row.</summary>
     public async Task<IReadOnlyList<PartyRestRead>> PartyReadAsync(long campaignId, CancellationToken ct)
     {
         var heroes = new List<(HeroInfo Hero, HeroState State, bool InFight)>();
         await using (var db = await dbf.CreateDbContextAsync(ct))
         {
-            var found = await db.Heroes.AsNoTracking().Where(h => h.CampaignId == campaignId)
+            var found = await db.Heroes.AsNoTracking()
+                .Where(h => h.CampaignId == campaignId && h.Standing == HeroStanding.Active)
                 .OrderBy(h => h.Id).Select(h => new { h.Id, h.Name }).ToListAsync(ct);
             if (found.Count == 0) return [];
 
@@ -285,7 +286,8 @@ public sealed class RestRepository(
         List<long> open;
         await using (var db = await dbf.CreateDbContextAsync(ct))
         {
-            open = await db.Heroes.AsNoTracking().Where(h => h.CampaignId == campaignId).Select(h => h.Id)
+            open = await db.Heroes.AsNoTracking()
+                .Where(h => h.CampaignId == campaignId && h.Standing == HeroStanding.Active).Select(h => h.Id)
                 .ToListAsync(ct);
         }
 
@@ -296,7 +298,7 @@ public sealed class RestRepository(
             var rows = await db.HeroStates
                 .FromSql($"""
                     SELECT s.* FROM "HeroStates" s JOIN "Heroes" h ON h."Id" = s."HeroId"
-                     WHERE h."CampaignId" = {campaignId} AND s."ShortRest" IS NOT NULL
+                     WHERE h."CampaignId" = {campaignId} AND h."Standing" = 'Active' AND s."ShortRest" IS NOT NULL
                      ORDER BY s."HeroId" FOR UPDATE OF s
                     """)
                 .AsTracking().ToListAsync(ct);
@@ -468,13 +470,13 @@ public sealed class RestRepository(
         AppDbContext db, long campaignId, IReadOnlyList<long> heroIds, CancellationToken ct)
     {
         var heroes = await db.Heroes.AsNoTracking()
-            .Where(h => h.CampaignId == campaignId && heroIds.Contains(h.Id))
+            .Where(h => h.CampaignId == campaignId && h.Standing == HeroStanding.Active && heroIds.Contains(h.Id))
             .OrderBy(h => h.Id).Select(h => new { h.Id, h.Name }).ToListAsync(ct);
         return [.. heroes.Select(h => (h.Id, h.Name, RestRefusal.NotAllowed))];
     }
 
-    /// <summary>The rows of those heroes that are the campaign's, locked in the order of their ids, so two calls cannot
-    /// wait for each other.</summary>
+    /// <summary>The rows of those heroes that are the campaign's and active, locked in the order of their ids, so two
+    /// calls cannot wait for each other.</summary>
     private static Task<List<HeroState>> LockPartyAsync(
         AppDbContext db, long campaignId, IReadOnlyList<long> heroIds, CancellationToken ct)
     {
@@ -482,7 +484,7 @@ public sealed class RestRepository(
         return db.HeroStates
             .FromSql($"""
                 SELECT s.* FROM "HeroStates" s JOIN "Heroes" h ON h."Id" = s."HeroId"
-                 WHERE h."CampaignId" = {campaignId} AND s."HeroId" = ANY({ids})
+                 WHERE h."CampaignId" = {campaignId} AND h."Standing" = 'Active' AND s."HeroId" = ANY({ids})
                  ORDER BY s."HeroId" FOR UPDATE OF s
                 """)
             .AsTracking().ToListAsync(ct);

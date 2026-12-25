@@ -399,7 +399,7 @@
             }
             else
             {
-                _heroes = (await HeroRepo.GetByCampaignAsync(CampaignId, UserId)).Where(h => h.UserId == UserId).ToList();
+                _heroes = (await HeroRepo.GetPartyAsync(CampaignId, UserId)).Where(h => h.UserId == UserId).ToList();
             }
             foreach (var hero in _heroes)
             {

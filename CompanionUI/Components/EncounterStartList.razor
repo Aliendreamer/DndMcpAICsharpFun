@@ -109,7 +109,7 @@
         try
         {
             var inSession = await Attendance.HeroIdsAsync(CampaignId, CancellationToken.None);
-            var heroes = await Heroes.GetByCampaignAsync(CampaignId, UserId);
+            var heroes = await Heroes.GetPartyAsync(CampaignId, UserId);
             if (!_partyReads.Accept(ticket)) return;
             _party = (inSession is not null,
                 [.. heroes.Where(h => inSession?.Contains(h.Id) != false).Select(h => h.Name)]);

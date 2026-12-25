@@ -227,6 +227,83 @@ public sealed class HeroPlaceRepositoryTests(PostgresFixture pg) : IAsyncLifetim
     }
 
     [Fact]
+    public async Task The_DM_cannot_put_into_the_session_a_hero_returned_while_waiting()
+    {
+        var aria = await HeroAsync(PlayerId);
+        var session = await _w.AsAsync(OwnerId, async () =>
+            (await new SessionRepository(new TestDb(pg), TimeProvider.System, pg.Gate).RunAsync(OwnerId, _campaign, Ct))!);
+        var attendance = new AttendanceRepository(new TestDb(pg));
+
+        var result = await WhileHeldAsync(7006, PlayerId,
+            () => AsAsync(OwnerId, () => attendance.SetHeroAsync(_campaign, session.Id, aria, true, Ct)),
+            ReturnedSql(aria));
+
+        result.Should().Be(AttendanceResult.NotAllowed);
+        await using var db = pg.NewContext();
+        (await db.CampaignSessionHeroes.CountAsync(Ct)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task A_hero_on_its_way_home_is_not_put_into_the_session()
+    {
+        var session = await _w.AsAsync(OwnerId, async () =>
+            (await new SessionRepository(new TestDb(pg), TimeProvider.System, pg.Gate).RunAsync(OwnerId, _campaign, Ct))!);
+        var attendance = new AttendanceRepository(new TestDb(pg));
+        (string Call, Func<long, Task<AttendanceResult>> Act)[] calls =
+        [
+            ("the DM puts the hero in",
+                hero => AsAsync(OwnerId, () => attendance.SetHeroAsync(_campaign, session.Id, hero, true, Ct))),
+            ("the DM puts the player in",
+                _ => AsAsync(OwnerId, () => attendance.SetPlayerAsync(_campaign, session.Id, PlayerId, true, Ct))),
+            ("the player joins",
+                hero => AsAsync(PlayerId, () => attendance.JoinAsync(_campaign, session.Id, [hero], Ct))),
+        ];
+
+        foreach (var (call, act) in calls)
+        {
+            await using (var clear = pg.NewContext())
+                await clear.CampaignSessionPlayers.ExecuteDeleteAsync(Ct);
+            var hero = await HeroAsync(PlayerId, name: call);
+
+            await WhileReturningAsync(hero, () => act(hero));
+
+            await using var db = pg.NewContext();
+            (await db.CampaignSessionHeroes.CountAsync(h => h.HeroId == hero, Ct)).Should().Be(0, call);
+        }
+    }
+
+    /// <summary>What returning a hero to its player does, without the campaign's lock.</summary>
+    private static string ReturnedSql(long hero) =>
+        $"SELECT set_config('app.mode', 'system', true); SELECT app_release_hero({hero})";
+
+    /// <summary>
+    /// Takes the hero out of the campaign in a transaction of its own, starts <paramref name="act"/> before it is
+    /// committed, and commits once the call waits for the hero's row or has finished without waiting.
+    /// </summary>
+    private async Task WhileReturningAsync(long hero, Func<Task> act)
+    {
+        await using var holder = new NpgsqlConnection(pg.OwnerConnectionString);
+        await holder.OpenAsync(Ct);
+        await using var tx = await holder.BeginTransactionAsync(Ct);
+        await using (var command = new NpgsqlCommand(ReturnedSql(hero), holder, tx))
+            await command.ExecuteNonQueryAsync(Ct);
+        var waiting = Task.Run(act, Ct);
+        await using var watch = new NpgsqlConnection(pg.OwnerConnectionString);
+        await watch.OpenAsync(Ct);
+        await using var asks = new NpgsqlCommand(
+            """
+            SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+                            WHERE datname = current_database() AND wait_event_type = 'Lock')
+            """, watch);
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        while (!waiting.IsCompleted && !(bool)(await asks.ExecuteScalarAsync(limit.Token))!)
+            await Task.Yield();
+
+        await tx.CommitAsync(Ct);
+        await waiting;
+    }
+
+    [Fact]
     public async Task A_fight_does_not_start_while_the_campaigns_heroes_are_changed()
     {
         var fight = await WhileHeldAsync(7007, _campaign, RunningFightAsync);

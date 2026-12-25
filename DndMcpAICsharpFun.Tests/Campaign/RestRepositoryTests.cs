@@ -963,6 +963,44 @@ public sealed class RestRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Dead_and_former_heroes_are_not_of_the_party_that_rests()
+    {
+        var (c, hero) = await WorldAsync();
+        var former = await HeroAsync(c, OwnerId, "Lyra", Classed("Bard", 9));
+        var dead = await HeroAsync(c, OwnerId, "Dain");
+        using (As(OwnerId))
+        {
+            (await Rests().StartShortAsync(former, Ct)).Refusal.Should().Be(RestRefusal.None);
+        }
+        await StandingAsync(former, HeroStanding.Former);
+        await StandingAsync(dead, HeroStanding.Dead);
+        using var _ = As(OwnerId);
+
+        var read = await Rests(Song).PartyReadAsync(c, Ct);
+        read.Select(r => r.HeroId).Should().Equal(hero);
+        read[0].Rest.ExtraDie.Should().BeNull("the bard is out of the party");
+        (await Rests(Song).ReadAsync(hero, new LongRestOptions(), Ct))!.ExtraDie.Should().BeNull();
+
+        var finished = await Rests().FinishPartyShortAsync(c, Ct);
+        (finished.Rested.Count, finished.NotRested.Count).Should().Be((0, 0));
+
+        var shortRest = await Rests().PartyShortAsync(c, [hero, former, dead], Ct);
+        shortRest.Rested.Should().Equal(hero);
+        shortRest.NotRested.Should().BeEmpty();
+
+        var longRest = await Rests().PartyLongAsync(c, await SeenAsync(hero, former, dead), Ct);
+        longRest.Rested.Should().Equal(hero);
+        longRest.NotRested.Should().BeEmpty();
+        (await StoredAsync(former)).LastLongRestAt.Should().BeNull();
+    }
+
+    private async Task StandingAsync(long heroId, HeroStanding standing)
+    {
+        await using var db = pg.NewContext();
+        await db.Heroes.Where(h => h.Id == heroId).ExecuteUpdateAsync(s => s.SetProperty(h => h.Standing, standing), Ct);
+    }
+
+    [Fact]
     public async Task A_party_rest_gives_each_heros_counters_back_and_leaves_the_choices_unused()
     {
         var c = await _w.CampaignAsync();

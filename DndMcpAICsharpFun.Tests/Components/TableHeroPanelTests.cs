@@ -125,6 +125,27 @@ public sealed class TableHeroPanelTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_dead_hero_stays_on_the_tab_behind_the_active_one_and_a_former_one_does_not()
+    {
+        var dead = await HeroAsync("Dain");
+        var former = await HeroAsync("Ferra", OwnerId);
+        await using (var db = pg.NewContext())
+        {
+            await db.Heroes.Where(h => h.Id == dead)
+                .ExecuteUpdateAsync(s => s.SetProperty(h => h.Standing, HeroStanding.Dead), Ct);
+            await db.Heroes.Where(h => h.Id == former)
+                .ExecuteUpdateAsync(s => s.SetProperty(h => h.Standing, HeroStanding.Former), Ct);
+        }
+        await HeroAsync("Alda");
+        using var user = pg.Session.RunAsUser(OwnerId);
+
+        var cut = Render(OwnerId, CampaignRole.Owner);
+
+        cut.FindAll("select[aria-label='Hero'] option").Select(o => o.TextContent.Trim())
+            .Should().Equal("Alda", "Dain");
+    }
+
+    [Fact]
     public async Task During_a_fight_a_player_spends_a_slot_a_warlock_slot_and_a_feature_use()
     {
         var sheet = ComponentWorld.PlainSheet();
