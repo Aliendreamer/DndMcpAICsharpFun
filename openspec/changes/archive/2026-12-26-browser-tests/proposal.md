@@ -9,11 +9,12 @@ headers work together is checked by hand.
 ## What Changes
 
 - A new project, `DndMcpAICsharpFun.BrowserTests`, drives the real app in Chromium with Playwright.
-- Four paths: sign in and out; a history entry seen live by a second user; a fight followed by a player; a dice roll.
+- One path: sign in, open a campaign, be refused on an admin page, "Change password", sign out.
 - Run by hand only. Neither `dotnet test` of the solution nor of the test project starts it.
 - It brings its own app, database, Keycloak users and Qdrant; it cannot point at the dev app or its data.
 
-Not part of it: phone widths, a layout check, number fields and dialogs, the chat, maps, books, CI.
+Not part of it (owner, 2026-12-25: the sign-in test is enough): live updates, a followed fight and a dice roll between two
+users, which other tests cover; phone widths, a layout check, number fields and dialogs, the chat, maps, books, CI.
 
 ## Capabilities
 
@@ -30,4 +31,5 @@ None.
 - **New:** the project; packages `Microsoft.Playwright` and `Microsoft.AspNetCore.Mvc.Testing`; Chromium.
 - **Changed:** the solution file, the app's `DefaultItemExcludes` and `InternalsVisibleTo`, `.dockerignore`, the test
   realm file (two users, one more return address), `CLAUDE.md`.
-- **No change** to the app's behaviour, its endpoints or its database.
+- **Fixed on the way:** "Logout" and "Change password" did nothing, because Blazor fetched them and the security policy
+  blocked the redirect to Keycloak.

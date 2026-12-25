@@ -1,6 +1,9 @@
-# browser-tests
+# browser-tests Specification
 
-## ADDED Requirements
+## Purpose
+One test in a real browser that proves sign-in, "Change password" and sign-out through Keycloak work together with our scripts and security headers. It is run by hand.
+
+## Requirements
 
 ### Requirement: Run only on demand
 
@@ -34,41 +37,12 @@ A run SHALL install the headless Chromium it needs by itself, without `pwsh` and
 ### Requirement: Sign-in and sign-out work
 
 A test SHALL sign a player in through Keycloak's page, see their campaign on a connected page, be refused on an admin
-page and sign out.
+page, reach Keycloak's page through "Change password" and sign out.
 
 #### Scenario: Signed out again
 
 - **WHEN** the player signs out and opens the campaign's address
 - **THEN** they are sent to Keycloak's sign-in page
-
-### Requirement: Another person's save appears
-
-A test SHALL have a DM and a player on the same campaign and check that what the DM adds to the history appears on the
-player's open page.
-
-#### Scenario: A new history entry
-
-- **WHEN** the DM saves a history entry
-- **THEN** the player's page shows it without a reload
-
-### Requirement: A player follows a fight
-
-A test SHALL have the DM start a fight and damage the player's hero, and check the player's open Game table.
-
-#### Scenario: A hit
-
-- **WHEN** the DM takes hit points from the hero
-- **THEN** the player's page shows the new number without a reload
-
-### Requirement: A roll is drawn and shared
-
-A test SHALL have the player roll on the Game table and check that dice are drawn and that the DM's open page shows
-the roll.
-
-#### Scenario: One roll
-
-- **WHEN** the player rolls a d20
-- **THEN** their page draws the die and shows the total, and the DM's page shows the same total
 
 ### Requirement: A broken page fails
 
