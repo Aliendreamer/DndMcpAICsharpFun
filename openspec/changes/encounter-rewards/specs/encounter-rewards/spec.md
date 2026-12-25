@@ -74,7 +74,7 @@ with the server's dice, while it has not been given. Editing or rerolling a rewa
 ### Requirement: The reward is given after the fight
 
 When a fight has ended with its encounter defeated and the reward was not given, the Fight area SHALL offer the Owner and Co-DMs "Give to party"; the Encounters
-tab SHALL offer it too. Coins SHALL be split evenly across the heroes of that fight who are active, and magic items SHALL go to the heroes the DM picks. The
+tab SHALL offer it too. The tab SHALL offer it after any ended fight of the encounter, also one not marked as defeated. Coins SHALL be split evenly across the heroes of that fight who are active, and magic items SHALL go to the heroes the DM picks. The
 DM SHALL be able to change the split. Gemstones and art objects SHALL be listed and not moved.
 
 #### Scenario: Give to party

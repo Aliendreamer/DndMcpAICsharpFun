@@ -65,10 +65,10 @@ Follow `magicItemGuide` / `MagicItemGuideRow` / `StartingGearSource` at every pl
 **Produces:**
 
 - `enum RewardKind { None, Individual, Hoard }`
-- `sealed record EncounterReward(RewardKind Kind, Coins Coins, IReadOnlyList<RewardValuable> Valuables, IReadOnlyList<RewardItem> Items, string? ForMonsters)` with `static EncounterReward Empty` and `bool IsEmpty`
+- `sealed record EncounterReward(RewardKind Kind, Coins Coins, IReadOnlyList<RewardValuable> Valuables, IReadOnlyList<RewardItem> Items, string? ForMonsters, bool Edited = false)` with `static EncounterReward Empty` and `bool IsEmpty`
 - `sealed record RewardValuable(string Name, int Worth, int Count)`, `sealed record RewardItem(string Name, bool Known)`
 - `TreasureRules.Roll(TreasureBook book, DndVersion edition, RewardKind kind, TreasureTheme? theme, IReadOnlyList<EncounterMonster> monsters, IReadOnlySet<string> giftNames, IRandomSource random) -> RewardRoll` (`sealed record RewardRoll(EncounterReward? Reward, string? Missing)`)
-- `TreasureRules.Key(IReadOnlyList<EncounterMonster>) -> string` (what `ForMonsters` holds), `TreasureRules.Split(Coins total, int heroes) -> IReadOnlyList<Coins>`, `TreasureRules.Check(EncounterReward) -> string?`
+- `TreasureRules.Key(DndVersion edition, IReadOnlyList<EncounterMonster>) -> string` (what `ForMonsters` holds), `TreasureRules.Split(Coins total, int heroes) -> IReadOnlyList<Coins>`, `TreasureRules.Check(EncounterReward) -> string?`
 
 - [ ] Step 1: failing tests with a fixed `IRandomSource`: goblins roll once times their count, a mixed group rolls per line; a hoard uses the highest CR; a 2014 row with valuables and items; a 2024 item rolls rarity then theme, and with a picked theme only
   that one; +1 weapon rows pick one name evenly; a name outside `giftNames` is `Known: false`; an edition without tables gives `Missing`. `Split`: 101 gp for 2 is 51 and 50, 5 for 3 is 2, 2, 1, every kind sums up again, 0 heroes gives nothing.
@@ -84,17 +84,23 @@ Follow `magicItemGuide` / `MagicItemGuideRow` / `StartingGearSource` at every pl
 **Produces:**
 
 - `SavedEncounter.Reward`, `CampaignEncounter.Reward` (`EncounterReward?`, jsonb), `CampaignEncounter.RewardGivenAt` (`DateTime?`); `Reward` on `EncounterDraft` and both views, `RewardGivenAt` on `CampaignEncounterView`
-- database functions `app_encounter_reward_set(eid bigint, reward jsonb) RETURNS text` and `app_encounter_reward_take(eid bigint) RETURNS text`: `SECURITY DEFINER`, fixed `search_path`, no rights for PUBLIC; answers `Done`, `NotAllowed`, `Given`. `take` locks the row, refuses while a fight of
-  that encounter runs, and sets the time. The update policy stays as it is.
+- database functions `app_encounter_reward_set(eid bigint, reward jsonb) RETURNS text` and `app_encounter_reward_take(eid bigint) RETURNS text`: `SECURITY DEFINER`, fixed `search_path`, no rights for PUBLIC; answers `Done`, `NotAllowed` (also archived or gone), `Given`, `InFight` (a fight of it runs), `NotFought` (`take` only: no ended fight; "Defeated" is not asked). `take` locks the row and sets the time.
+  `public.` names, `SET search_path = public, pg_temp`, own role and archived check, `REVOKE ALL … FROM PUBLIC`, `GRANT EXECUTE … TO dnd_app`. The update policy stays as it is.
 - `EncounterLibraryRepository.SetCampaignRewardAsync(long campaignEncounterId, EncounterReward reward, CancellationToken ct) -> EncounterResult`
-- `RewardGiftRepository.ReadAsync(long campaignEncounterId, CancellationToken ct) -> RewardOffer?` (the reward, the active heroes of the encounter's newest ended fight, the proposed split) and `GiveAsync(long campaignEncounterId, IReadOnlyList<HeroShare> shares, CancellationToken ct) -> RewardGiveResult`;
+- `RewardGiftRepository.ReadAsync(long campaignEncounterId, CancellationToken ct) -> RewardOffer?` (the reward, the active heroes of the encounter's newest ended fight, the proposed split) and `GiveAsync(long campaignEncounterId, EncounterReward shown, IReadOnlyList<HeroShare> shares, CancellationToken ct) -> RewardGiveResult` (refusal with hero and reason);
   `sealed record HeroShare(long HeroId, Coins Coins, IReadOnlyList<int> Items)` (positions in the reward's items)
 - `CampaignLogKind.Reward`, `JournalKind.Reward` (last in the enum), `sealed record RewardLogPayload(string Encounter, IReadOnlyList<RewardLogHero> Heroes, IReadOnlyList<RewardValuable> Valuables, IReadOnlyList<string> NotGiven)`; `GiftLogPayload` gains `string? Encounter = null`
 
+- The rows are copied field by field in `EncounterLibraryRepository.Fill` and in `UseInCampaignAsync`; both get `Reward`. A draft without a reward (no tables on file) leaves a stored one as it is. `TreasureRules.Check` runs in the repository. New view parameters go last with defaults.
+
 - [ ] Step 1: failing tests for storing: a save keeps exactly the draft's reward; the copy has it and keeps it when the source changes or goes; an old row reads as null; Owner and Co-DM change the copy's reward, a player, a viewer, an outsider and an archived campaign are refused; a given one is refused.
-- [ ] Step 2: failing tests for giving: coins and items arrive and the log has one `Reward` and one `Gift` per item, filed into the open session; an unreadable sheet, a dead hero, a hero in a new fight and a hero of another campaign each undo everything; more coins or the same item twice is refused; two gives at once give once; players and viewers are refused; after "Set to not used" and another fight it is still given; a roleplay gift has no encounter.
-- [ ] Step 3: implement. One transaction: advisory lock 7007 of the campaign, `take`, then heroes by id: `HeroStateAccess.LockAsync` with `HeroStateRules.Apply` of `HeroStep.AddCoins`, then `app_hero_give`. Share the inside of `HeroGiftRepository.GiveAsync` instead of copying it. Announce `Encounters`, `Party` and `Log` once.
-- [ ] Step 4: run, build, format, commit.
+- [ ] Step 2: failing tests for giving: coins and items arrive (two items for one hero too) and the log has one `Reward` and one `Gift` per item, filed into the open session. Each of these undoes everything and names the hero: an unreadable sheet, a dead or former hero, a hero in a new fight who gets only coins, a hero of another campaign or who was not in that fight, a full purse. Refused: more coins than
+  the reward has, an item twice, an unknown item, a reward changed since the page read it, an encounter never fought. Two gives at once give once; players and viewers are refused; after "Set to not used" and another fight it is still given; a roleplay gift has no encounter.
+- [ ] Step 3: implement the storing. The jsonb converter of the reward is its own: `DeserializeJson` in `AppDbContext` logs the text and is not used. JSON that can't be read becomes `EncounterReward.Unreadable`, which the pages name and nobody can give.
+- [ ] Step 4: implement the give in one transaction, in this order: advisory lock 7007 of the campaign; `take`; read the reward again and compare with `shown`; work out the offered heroes anew (in the newest ended fight by `EndedAt`, then `Id`; active; of this campaign); lock all heroes who get anything, by id, before any write; `HeroStateAccess.InFightAsync` for each (`LockAsync` and `Apply` don't check it);
+  coins, one `HeroStep.AddCoins` for each kind above 0, saved once per hero; items: before each `app_hero_give` read the hero's newest version again and check `Unreadable`; the log. A refusal returns `Change.Nothing`, which undoes all; it is carried in a variable that each try resets. Load the campaign edition's gift list before the transaction and mark `Known` against it. Share the inside of `HeroGiftRepository.GiveAsync`
+  instead of copying it. Announce `Encounters` (without an id), `Party` and `Log` once. A retry after a commit whose answer was lost says "already given"; that is accepted.
+- [ ] Step 5: log kind: own branches in `CampaignLogTexts.Read` and `SessionJournal`, the kind in `RlsPolicyMatrixTests`, rows in `CampaignLogFormattingTests`. Run, build, format, commit.
 
 ### Task 3b: Secret gifts
 
@@ -121,21 +127,28 @@ Places found by a search of the code on 2026-12-25 (file and line in the ledger'
 
 ### Task 4: The reward in the Encounter builder
 
-**Files:** create `CompanionUI/Live/RewardEditModel.cs`, `CompanionUI/Components/RewardEditor.razor`; modify `EncounterPanel.razor`, `EncounterSaveBar.razor`, `CompanionUI/Live/EncounterLibraryRules.cs`, `wwwroot/app.css`. Tests: `Live/RewardEditModelTests.cs`, `Components/RewardEditorTests.cs`.
+Only the Scratchpad's builder makes encounters that are saved; the chat's and MCP's `build_encounter` and a fight made by hand have no reward, and no tool text changes.
 
-**Produces:** `RewardEditor` with `[Parameter] EncounterReward? Reward`, `DndVersion Edition`, `IReadOnlyList<EncounterMonster> Monsters`, `EventCallback<EncounterReward> RewardChanged`, `bool Locked`.
+**Files:** create `CompanionUI/Live/RewardEditModel.cs`, `CompanionUI/Components/{RewardEditor,GiftPicker}.razor`; modify `EncounterPanel.razor`, `EncounterSaveBar.razor`, `HeroGiftPanel.razor` (its search, rarity and list move into `GiftPicker`), `CompanionUI/Live/EncounterLibraryRules.cs`, `wwwroot/app.css`. Tests: `Live/RewardEditModelTests.cs`, `Components/EncounterPanelTests.cs`.
 
-- [ ] Step 1: failing model tests: a new built encounter gets individual treasure; switching the kind rolls again; an edited reward is not replaced when monsters change, and the model says it is for other monsters; "No reward" stays none; a loaded encounter shows its saved reward and never rolls by itself.
-- [ ] Step 2: page tests for what only the page can break: unsaved edits survive a live reload; saving sends the shown reward.
-- [ ] Step 3: implement (kind, theme for a 2024 hoard, "Roll again", coins, valuables, items with a picker of the gift list). No page scrollbar at 390 px and 1280 px. Run, build, format, commit.
+**Produces:** `RewardEditModel`, held by `EncounterPanel` (not by the editor or the page); `Reward` on `EncounterPanelState` and in `ToDraft`; `RewardEditor` with `[Parameter] RewardEditModel Model`, `bool Locked`; `GiftPicker` over `HeroGiftForm` and `MagicItemGifts.Of(...)`.
 
-### Task 5: Giving it on the pages
+- [ ] Step 1: failing model tests. New monsters: individual treasure is rolled. Monsters or edition change (`TreasureRules.Key` differs, never the list's reference, which stays the same): an unedited reward is rolled again, an edited one stays and the model says it is for other monsters. Another kind or theme rolls again. "No reward" stays none. A loaded encounter shows its
+  saved reward and doesn't roll; one saved without a reward offers "Roll a reward". Clear and Fill start anew, so an update never carries the old reward. A roll that finishes after a newer change is dropped; saving is off while one is pending. No tables: named, and saving works.
+- [ ] Step 2: page tests for what only the page can break: edits survive switching between Build and My encounters and a change of the party; saving sends the shown reward. (The Scratchpad has no live updates; leaving the page loses unsaved edits as it loses the encounter.)
+- [ ] Step 3: implement: hook `ListChanged`; `LoadAsync` sets the saved reward after it. The editor sits between the result and the actions: kind, theme for a 2024 hoard, "Roll again", coins, valuables, items with `GiftPicker` for swapping. At 1280 px the card scrolls, at 390 px the page scrolls as it does today and never sideways; the reward's lists have a maximum height. Run, build, format, commit.
 
-**Files:** create `CompanionUI/Components/RewardCard.razor`, `CompanionUI/Live/RewardGiveModel.cs`; modify `CampaignEncountersPanel.razor`, `CampaignTable.razor`, `InitiativeTracker.razor` (tells the page which encounter was defeated). Tests: `Live/RewardGiveModelTests.cs`, `Components/RewardCardTests.cs`.
+### Task 5: The reward in the campaign
 
-- [ ] Step 1: failing model tests: the proposed split; typed numbers above the reward are refused; an unknown item can't be given until swapped; an item can be marked secret; items without a hero are named before giving; no hero left says so.
-- [ ] Step 2: page tests: the card shows after a defeated fight with a reward not given, to Owner and Co-DM only; not for a fight ended without "Defeated"; a refused give shows the hero and keeps the typed numbers; the Encounters tab shows "Reward given".
-- [ ] Step 3: implement, run, build, format, commit.
+**Files:** create `CompanionUI/Components/{RewardCard,PendingRewards}.razor`, `CompanionUI/Live/RewardGiveModel.cs`; modify `CampaignEncountersPanel.razor`, `CampaignTable.razor`, `CompanionUI/Live/LiveReloadPlans.cs`, `RewardGiftRepository.cs`. `InitiativeTracker` is not touched. Tests: `Live/RewardGiveModelTests.cs`, `Components/RewardCardTests.cs`, `CampaignPageTests`.
+
+**Produces:** `RewardGiftRepository.ListPendingAsync(long campaignId, CancellationToken ct) -> IReadOnlyList<RewardOffer>`: copies that are defeated, with a reward that is not empty and not given. The pages ask the database, so it also works when a Co-DM ended the fight or the page was reloaded.
+
+- [ ] Step 1: failing model tests: the proposed split; typed numbers above the reward are refused; an unknown item can't be given until swapped; an item can be marked secret; items without a hero are named before giving; no hero left says so; a reload keeps typed numbers and ticks unless the reward or the heroes changed.
+- [ ] Step 2: failing page tests: Fight area: each pending reward shows as a card above the party's rest, also for a fight ended elsewhere, to Owner and Co-DM only, not for a fight ended without "Defeated" and not for old copies without a reward. Encounters tab: the DM changes, rolls (also for an old copy) and gives the reward, and sees "Reward given" and no buttons afterwards. A refused give shows the hero and keeps the
+  numbers. Nothing to press in an archived campaign. A changed role takes the card away.
+- [ ] Step 3: implement. `PendingRewards` is in `StartArea`; it reloads on `Encounters` and on a changed hero, the Encounters tab on `Party` too. On the tab, `RewardEditor` (saving with `SetCampaignRewardAsync`, the copy's edition and monsters) and the card open inside the row. `UiAction`, `ActionMessage` and the page's look-only bar as on the neighbours; `@key` per encounter and hero; lists have a maximum height. No new `CampaignPart`.
+- [ ] Step 4: panel tests need fakes of `ITreasureSource` and `IEquipmentCatalog`, page tests also `RewardGiftRepository`. Run, build, format, commit.
 
 ### Task 6: Finish
 

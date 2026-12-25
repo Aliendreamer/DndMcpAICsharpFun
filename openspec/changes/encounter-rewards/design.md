@@ -54,7 +54,7 @@ Corrected on 2026-12-25 after checking the first version against the code and bo
    Owner or Co-DM, live campaign, not given yet.
 8. **Given after the fight has ended, never in the end review**: until the fight is over its heroes are locked. When a fight ended with "Defeated" and the
    encounter has a reward that was not given, the Fight area shows a reward card. The campaign's Encounters tab offers the same card, so closing the page
-   loses nothing.
+   loses nothing. Both ask the database, so it makes no difference which DM ended the fight or whether the page was reloaded.
 9. **A give is all or nothing**, in one transaction: mark it given, add the coins, add the items, write the log. Any refusal (a dead hero, a hero in a new
    fight, a sheet that can't be read or that changed) undoes everything and names the hero. Two DMs pressing at once give once.
 10. **Who gets what.** Offered are the heroes of that fight who are active now. Each kind of coin is split evenly, and left-over pieces go one each to the
