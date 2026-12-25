@@ -26,6 +26,7 @@ internal static class DatabaseExtensions
         services.AddSingleton<HeroRepository>();
         services.AddSingleton<HeroPlaceRepository>();
         services.AddScoped<DndMcpAICsharpFun.Features.Campaigns.Gifts.HeroGiftRepository>();
+        services.AddScoped<DndMcpAICsharpFun.Features.Campaigns.Gifts.HeroHandOverRepository>();
         // Scoped: the item catalog is.
         services.AddScoped<DndMcpAICsharpFun.Features.Encounters.Treasure.RewardGiftRepository>();
         services.AddSingleton<DndMcpAICsharpFun.Features.Campaigns.HeroTransferService>();
