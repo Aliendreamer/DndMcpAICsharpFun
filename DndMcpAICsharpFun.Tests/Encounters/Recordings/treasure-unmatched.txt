@@ -1,0 +1,317 @@
+Edition2014 +1 Ammunition
+Edition2014 +1 Weapon
+Edition2014 +1 half plate armor
+Edition2014 +1 leather armor
+Edition2014 +1 plate armor
+Edition2014 +1 rod of the pact keeper
+Edition2014 +1 splint armor
+Edition2014 +1 studded leather armor
+Edition2014 +1 wand of the war mage
+Edition2014 +2 Ammunition
+Edition2014 +2 Weapon
+Edition2014 +2 half plate armor
+Edition2014 +2 leather armor
+Edition2014 +2 plate armor
+Edition2014 +2 rod of the pact keeper
+Edition2014 +2 splint armor
+Edition2014 +2 studded leather armor
+Edition2014 +2 wand of the war mage
+Edition2014 +3 Ammunition
+Edition2014 +3 Weapon
+Edition2014 +3 half plate armor
+Edition2014 +3 leather armor
+Edition2014 +3 plate armor
+Edition2014 +3 rod of the pact keeper
+Edition2014 +3 splint armor
+Edition2014 +3 studded leather armor
+Edition2014 +3 wand of the war mage
+Edition2014 Adamantine Breastplate
+Edition2014 Adamantine Chain Mail
+Edition2014 Adamantine Chain Shirt
+Edition2014 Adamantine Half Plate Armor
+Edition2014 Adamantine Plate Armor
+Edition2014 Adamantine Scale Mail
+Edition2014 Adamantine Splint Armor
+Edition2014 Bag of Tricks, Gray
+Edition2014 Bag of Tricks, Rust
+Edition2014 Bag of Tricks, Tan
+Edition2014 Belt of Cloud Giant Strength
+Edition2014 Belt of Fire Giant Strength
+Edition2014 Belt of Frost Giant Strength
+Edition2014 Belt of Hill Giant Strength
+Edition2014 Belt of Stone Giant Strength
+Edition2014 Belt of Storm Giant Strength
+Edition2014 Breastplate of Acid Resistance
+Edition2014 Breastplate of Cold Resistance
+Edition2014 Breastplate of Fire Resistance
+Edition2014 Breastplate of Force Resistance
+Edition2014 Breastplate of Lightning Resistance
+Edition2014 Breastplate of Necrotic Resistance
+Edition2014 Breastplate of Poison Resistance
+Edition2014 Breastplate of Psychic Resistance
+Edition2014 Breastplate of Radiant Resistance
+Edition2014 Breastplate of Thunder Resistance
+Edition2014 Chain Mail of Acid Resistance
+Edition2014 Chain Mail of Cold Resistance
+Edition2014 Chain Mail of Fire Resistance
+Edition2014 Chain Mail of Force Resistance
+Edition2014 Chain Mail of Lightning Resistance
+Edition2014 Chain Mail of Necrotic Resistance
+Edition2014 Chain Mail of Poison Resistance
+Edition2014 Chain Mail of Psychic Resistance
+Edition2014 Chain Mail of Radiant Resistance
+Edition2014 Chain Mail of Thunder Resistance
+Edition2014 Chain Shirt of Acid Resistance
+Edition2014 Chain Shirt of Cold Resistance
+Edition2014 Chain Shirt of Fire Resistance
+Edition2014 Chain Shirt of Force Resistance
+Edition2014 Chain Shirt of Lightning Resistance
+Edition2014 Chain Shirt of Necrotic Resistance
+Edition2014 Chain Shirt of Poison Resistance
+Edition2014 Chain Shirt of Psychic Resistance
+Edition2014 Chain Shirt of Radiant Resistance
+Edition2014 Chain Shirt of Thunder Resistance
+Edition2014 Crystal Ball of Mind Reading
+Edition2014 Crystal Ball of Telepathy
+Edition2014 Crystal Ball of True Seeing
+Edition2014 Figurine of Wondrous Power, Bronze Griffon
+Edition2014 Figurine of Wondrous Power, Ebony Fly
+Edition2014 Figurine of Wondrous Power, Golden Lions
+Edition2014 Figurine of Wondrous Power, Ivory Goats
+Edition2014 Figurine of Wondrous Power, Marble Elephant
+Edition2014 Figurine of Wondrous Power, Obsidian Steed
+Edition2014 Figurine of Wondrous Power, Onyx Dog
+Edition2014 Figurine of Wondrous Power, Serpentine Owl
+Edition2014 Figurine of Wondrous Power, Silver Raven
+Edition2014 Half Plate Armor of Acid Resistance
+Edition2014 Half Plate Armor of Cold Resistance
+Edition2014 Half Plate Armor of Fire Resistance
+Edition2014 Half Plate Armor of Force Resistance
+Edition2014 Half Plate Armor of Lightning Resistance
+Edition2014 Half Plate Armor of Necrotic Resistance
+Edition2014 Half Plate Armor of Poison Resistance
+Edition2014 Half Plate Armor of Psychic Resistance
+Edition2014 Half Plate Armor of Radiant Resistance
+Edition2014 Half Plate Armor of Thunder Resistance
+Edition2014 Horn of Valhalla, Brass
+Edition2014 Horn of Valhalla, Bronze
+Edition2014 Horn of Valhalla, Iron
+Edition2014 Horn of Valhalla, Silver
+Edition2014 Instrument of the Bards, Anstruth Harp
+Edition2014 Instrument of the Bards, Canaith Mandolin
+Edition2014 Instrument of the Bards, Cli Lyre
+Edition2014 Instrument of the Bards, Doss Lute
+Edition2014 Instrument of the Bards, Fochlucan Bandore
+Edition2014 Instrument of the Bards, Mac-Fuirmidh Cittern
+Edition2014 Instrument of the Bards, Ollamh Harp
+Edition2014 Ioun Stone, Absorption
+Edition2014 Ioun Stone, Agility
+Edition2014 Ioun Stone, Awareness
+Edition2014 Ioun Stone, Fortitude
+Edition2014 Ioun Stone, Greater Absorption
+Edition2014 Ioun Stone, Insight
+Edition2014 Ioun Stone, Intellect
+Edition2014 Ioun Stone, Leadership
+Edition2014 Ioun Stone, Mastery
+Edition2014 Ioun Stone, Protection
+Edition2014 Ioun Stone, Regeneration
+Edition2014 Ioun Stone, Reserve
+Edition2014 Ioun Stone, Strength
+Edition2014 Ioun Stone, Sustenance
+Edition2014 Leather Armor of Acid Resistance
+Edition2014 Leather Armor of Cold Resistance
+Edition2014 Leather Armor of Fire Resistance
+Edition2014 Leather Armor of Force Resistance
+Edition2014 Leather Armor of Lightning Resistance
+Edition2014 Leather Armor of Necrotic Resistance
+Edition2014 Leather Armor of Poison Resistance
+Edition2014 Leather Armor of Psychic Resistance
+Edition2014 Leather Armor of Radiant Resistance
+Edition2014 Leather Armor of Thunder Resistance
+Edition2014 Plate Armor of Acid Resistance
+Edition2014 Plate Armor of Cold Resistance
+Edition2014 Plate Armor of Fire Resistance
+Edition2014 Plate Armor of Force Resistance
+Edition2014 Plate Armor of Lightning Resistance
+Edition2014 Plate Armor of Necrotic Resistance
+Edition2014 Plate Armor of Poison Resistance
+Edition2014 Plate Armor of Psychic Resistance
+Edition2014 Plate Armor of Radiant Resistance
+Edition2014 Plate Armor of Thunder Resistance
+Edition2014 Potion of Cloud Giant Strength
+Edition2014 Potion of Fire Giant Strength
+Edition2014 Potion of Frost Giant Strength
+Edition2014 Potion of Greater Healing
+Edition2014 Potion of Hill Giant Strength
+Edition2014 Potion of Stone Giant Strength
+Edition2014 Potion of Storm Giant Strength
+Edition2014 Potion of Superior Healing
+Edition2014 Potion of Supreme Healing
+Edition2014 Ring of Air Elemental Command
+Edition2014 Ring of Earth Elemental Command
+Edition2014 Ring of Fire Elemental Command
+Edition2014 Ring of Water Elemental Command
+Edition2014 Scale Mail of Acid Resistance
+Edition2014 Scale Mail of Cold Resistance
+Edition2014 Scale Mail of Fire Resistance
+Edition2014 Scale Mail of Force Resistance
+Edition2014 Scale Mail of Lightning Resistance
+Edition2014 Scale Mail of Necrotic Resistance
+Edition2014 Scale Mail of Poison Resistance
+Edition2014 Scale Mail of Psychic Resistance
+Edition2014 Scale Mail of Radiant Resistance
+Edition2014 Scale Mail of Thunder Resistance
+Edition2014 Spell Scroll (1st Level)
+Edition2014 Spell Scroll (2nd Level)
+Edition2014 Spell Scroll (3rd Level)
+Edition2014 Spell Scroll (4th Level)
+Edition2014 Spell Scroll (5th Level)
+Edition2014 Spell Scroll (6th level)
+Edition2014 Spell Scroll (7th level)
+Edition2014 Spell Scroll (8th level)
+Edition2014 Spell Scroll (9th level)
+Edition2014 Spell Scroll (Cantrip)
+Edition2014 Splint Armor of Acid Resistance
+Edition2014 Splint Armor of Cold Resistance
+Edition2014 Splint Armor of Fire Resistance
+Edition2014 Splint Armor of Force Resistance
+Edition2014 Splint Armor of Lightning Resistance
+Edition2014 Splint Armor of Necrotic Resistance
+Edition2014 Splint Armor of Poison Resistance
+Edition2014 Splint Armor of Psychic Resistance
+Edition2014 Splint Armor of Radiant Resistance
+Edition2014 Splint Armor of Thunder Resistance
+Edition2014 Stone of Good Luck
+Edition2014 Studded Leather Armor of Acid Resistance
+Edition2014 Studded Leather Armor of Cold Resistance
+Edition2014 Studded Leather Armor of Fire Resistance
+Edition2014 Studded Leather Armor of Force Resistance
+Edition2014 Studded Leather Armor of Lightning Resistance
+Edition2014 Studded Leather Armor of Necrotic Resistance
+Edition2014 Studded Leather Armor of Poison Resistance
+Edition2014 Studded Leather Armor of Psychic Resistance
+Edition2014 Studded Leather Armor of Radiant Resistance
+Edition2014 Studded Leather Armor of Thunder Resistance
+Edition2024 +1 Ammunition
+Edition2024 +1 Armor
+Edition2024 +1 Wand of the War Mage
+Edition2024 +1 Weapon
+Edition2024 +1 Wraps of Unarmed Power
+Edition2024 +2 Ammunition
+Edition2024 +2 Armor
+Edition2024 +2 Rod of the Pact Keeper
+Edition2024 +2 Wand of the War Mage
+Edition2024 +2 Weapon
+Edition2024 +2 Wraps of Unarmed Power
+Edition2024 +3 Ammunition
+Edition2024 +3 Armor
+Edition2024 +3 Rod of the Pact Keeper
+Edition2024 +3 Wand of the War Mage
+Edition2024 +3 Weapon
+Edition2024 +3 Wraps of Unarmed Power
+Edition2024 Belt of Cloud Giant Strength
+Edition2024 Belt of Fire Giant Strength
+Edition2024 Belt of Frost Giant Strength
+Edition2024 Belt of Hill Giant Strength
+Edition2024 Belt of Stone Giant Strength
+Edition2024 Belt of Storm Giant Strength
+Edition2024 Dancing Sword
+Edition2024 Enspelled Armor (Cantrip)
+Edition2024 Enspelled Armor (Level 1)
+Edition2024 Enspelled Armor (Level 2)
+Edition2024 Enspelled Armor (Level 3)
+Edition2024 Enspelled Armor (Level 4)
+Edition2024 Enspelled Armor (Level 5)
+Edition2024 Enspelled Armor (Level 6)
+Edition2024 Enspelled Armor (Level 7)
+Edition2024 Enspelled Armor (Level 8)
+Edition2024 Enspelled Staff (Cantrip)
+Edition2024 Enspelled Staff (Level 1)
+Edition2024 Enspelled Staff (Level 2)
+Edition2024 Enspelled Staff (Level 3)
+Edition2024 Enspelled Staff (Level 4)
+Edition2024 Enspelled Staff (Level 5)
+Edition2024 Enspelled Staff (Level 6)
+Edition2024 Enspelled Staff (Level 7)
+Edition2024 Enspelled Staff (Level 8)
+Edition2024 Enspelled Weapon (Cantrip)
+Edition2024 Enspelled Weapon (Level 1)
+Edition2024 Enspelled Weapon (Level 2)
+Edition2024 Enspelled Weapon (Level 3)
+Edition2024 Enspelled Weapon (Level 4)
+Edition2024 Enspelled Weapon (Level 5)
+Edition2024 Enspelled Weapon (Level 6)
+Edition2024 Enspelled Weapon (Level 7)
+Edition2024 Enspelled Weapon (Level 8)
+Edition2024 Figurine of Wondrous Power, Bronze Griffon
+Edition2024 Figurine of Wondrous Power, Ebony Fly
+Edition2024 Figurine of Wondrous Power, Golden Lions
+Edition2024 Figurine of Wondrous Power, Ivory Goats
+Edition2024 Figurine of Wondrous Power, Marble Elephant
+Edition2024 Figurine of Wondrous Power, Obsidian Steed
+Edition2024 Figurine of Wondrous Power, Onyx Dog
+Edition2024 Figurine of Wondrous Power, Serpentine Owl
+Edition2024 Figurine of Wondrous Power, Silver Raven
+Edition2024 Horn of Valhalla, Brass
+Edition2024 Horn of Valhalla, Bronze
+Edition2024 Horn of Valhalla, Iron
+Edition2024 Horn of Valhalla, Silver
+Edition2024 Instrument of the Bards, Anstruth Harp
+Edition2024 Instrument of the Bards, Canaith Mandolin
+Edition2024 Instrument of the Bards, Cli Lyre
+Edition2024 Instrument of the Bards, Doss Lute
+Edition2024 Instrument of the Bards, Fochlucan Bandore
+Edition2024 Instrument of the Bards, Mac-Fuirmidh Cittern
+Edition2024 Instrument of the Bards, Ollamh Harp
+Edition2024 Ioun Stone, Absorption
+Edition2024 Ioun Stone, Agility
+Edition2024 Ioun Stone, Awareness
+Edition2024 Ioun Stone, Fortitude
+Edition2024 Ioun Stone, Greater Absorption
+Edition2024 Ioun Stone, Insight
+Edition2024 Ioun Stone, Intellect
+Edition2024 Ioun Stone, Leadership
+Edition2024 Ioun Stone, Mastery
+Edition2024 Ioun Stone, Protection
+Edition2024 Ioun Stone, Regeneration
+Edition2024 Ioun Stone, Reserve
+Edition2024 Ioun Stone, Strength
+Edition2024 Ioun Stone, Sustenance
+Edition2024 Manual of Clay Golems
+Edition2024 Manual of Flesh Golems
+Edition2024 Manual of Iron Golems
+Edition2024 Manual of Stone Golems
+Edition2024 Moonblade
+Edition2024 Potion of Cloud Giant Strength
+Edition2024 Potion of Fire Giant Strength
+Edition2024 Potion of Frost Giant Strength
+Edition2024 Potion of Greater Healing
+Edition2024 Potion of Healing
+Edition2024 Potion of Hill Giant Strength
+Edition2024 Potion of Stone Giant Strength
+Edition2024 Potion of Storm Giant Strength
+Edition2024 Potion of Superior Healing
+Edition2024 Potion of Supreme Healing
+Edition2024 Quaal's Feather Token, Anchor
+Edition2024 Quaal's Feather Token, Bird
+Edition2024 Quaal's Feather Token, Fan
+Edition2024 Quaal's Feather Token, Swan Boat
+Edition2024 Quaal's Feather Token, Tree
+Edition2024 Quaal's Feather Token, Whip
+Edition2024 Ring of Elemental Command (Air)
+Edition2024 Ring of Elemental Command (Earth)
+Edition2024 Ring of Elemental Command (Fire)
+Edition2024 Ring of Elemental Command (Water)
+Edition2024 Rod of the Pact Keeper
+Edition2024 Spell Scroll (Cantrip)
+Edition2024 Spell Scroll (Level 1)
+Edition2024 Spell Scroll (Level 2)
+Edition2024 Spell Scroll (Level 3)
+Edition2024 Spell Scroll (Level 4)
+Edition2024 Spell Scroll (Level 5)
+Edition2024 Spell Scroll (Level 6)
+Edition2024 Spell Scroll (Level 7)
+Edition2024 Spell Scroll (Level 8)
+Edition2024 Spell Scroll (Level 9)
+Edition2024 Spell Scroll (Level 9) spell)
+Edition2024 Stone of Good Luck
