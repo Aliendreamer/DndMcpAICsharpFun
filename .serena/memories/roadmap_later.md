@@ -365,3 +365,12 @@ browser: it can't see the layout, our scripts (`wwwroot/live.js`), the real live
 checked by hand after a change. The skill `playwright-blazor-testing` is installed (56). Fits with 52 (mobile friendly: the same pages at phone
 width). To settle: which few paths (for example sign in, open a campaign, run a fight with two users, roll dice); their own program and
 database, never the owner's data; browser tests are slow, so not part of the normal test run (the owner wants that one fast).
+58. SECURITY AUDIT AGAINST THE OWASP TOP 10 (owner, 2026-12-25: "make and security audit for top 50 owasp", then "top 10 my mistake").
+Not started. OWNER 2026-12-25, both questions settled: REAL ATTACKS, not only reading ("real attacks"), and all three lists ("for api fe and
+ai chat full deep against our stack"): the OWASP Top 10 for web applications (our pages), for APIs, and for LLM applications (the chat and
+its tools). Look up the newest version of each first. Full depth against our own stack: the app, the MCP server, sign-in (Keycloak) and
+the parts behind them (Postgres and its row-level security, Qdrant, Ollama, ComfyUI, SeaweedFS). Only our own dev copy, with temporary
+accounts and campaigns that are deleted afterwards, never the owner's data, never a system on the internet. Result: each point of each
+list with "fine", "fixed" or "needs a decision", and the proof for it, in `docs/audits/`. The audit of 2026-12-25 looked at security too,
+but not point by point. Before it starts: a short plan for the owner's go, with what could disturb the running stack (a flood of requests,
+the graphics card for the chat attacks) and when.
