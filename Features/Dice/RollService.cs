@@ -133,11 +133,13 @@ public sealed class RollService(
             new ChangeFight(campaignId, caller, new TakeDeathSave(fighterId), deadline), deadline);
         if (taken.Refusal != FightRefusal.None) return Refused(DeathSaveRefusal(taken.Refusal));
 
-        // A hidden fighter's save is the DMs' own: players must not learn of it.
+        // A hidden fighter's save is the DMs' own: players must not learn of it. Asked of the fight as it is now, because
+        // a DM may have hidden the fighter since the first read; not known counts as hidden.
+        var hidden = taken.State?.Fighters.FirstOrDefault(f => f.Id == fighterId)?.Hidden ?? true;
         var reply = await AskAsync<RollReply>(
             new RollDice(
                 campaignId, caller, pool, payload, DeathSaveLabel, deadline,
-                RollBuffs.Applicable(buffs, purpose.Kind), Final: true, Hidden: fighter.Hidden),
+                RollBuffs.Applicable(buffs, purpose.Kind), Final: true, Hidden: hidden),
             deadline);
         if (reply is not { Refusal: RollRefusal.None, Result: { } result }) return new RollOutcome(reply.Refusal, reply.EntryId);
 

@@ -108,6 +108,20 @@ public sealed class DeathSaveRollTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_hidden_heros_save_is_only_in_the_DMs_history()
+    {
+        var (fight, campaign, _, mira) = await DyingAsync(14);
+        await using var _f = fight;
+        await fight.DoAsync(FightHarness.Dm, new SetHidden(mira, true));
+
+        var outcome = await SaveAsync(fight, campaign, Owner, mira);
+
+        (await HistoryAsync(fight, campaign)).Select(e => e.Id).Should().Equal(outcome.EntryId!.Value);
+        using var _ = fight.AsUser(Player);
+        (await fight.Rolls.GetAsync(campaign, Player))!.History.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task A_save_the_fight_no_longer_takes_stays_in_the_history_as_not_counted()
     {
         var (fight, campaign, _, mira) = await DyingAsync(14);
