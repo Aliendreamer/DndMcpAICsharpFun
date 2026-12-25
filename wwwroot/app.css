@@ -1380,6 +1380,8 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
     border-top: 1px solid var(--border); font-size: var(--fs-sm); overflow-wrap: anywhere;
 }
 .story-line .history-body { flex: 1 1 100%; min-width: 0; margin: 0; }
+.story-change { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); min-width: 0; }
+@media (pointer: coarse) { .story-change .story-tick { min-height: 44px; } }
 /* on a screen that fits, the panel scrolls inside; a phone scrolls the page */
 @media (min-width: 821px) and (min-height: 501px) {
     .sessions-tab > .story-panel { max-height: 65vh; overflow-y: auto; }

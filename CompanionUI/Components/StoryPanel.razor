@@ -56,6 +56,41 @@
                         <span class="@(line.State == StoryLineState.Asks ? "error" : "muted")">@line.Problem</span>
                     }
                     <span class="history-body">@line.Text</span>
+                    @foreach (var row in plan.Changes.Where(r => r.Of.Line == line.Line))
+                    {
+                        var hero = preview.Name(row.Of.HeroId);
+                        <div class="story-change" @key="row.Of.Key">
+                            @if (row.Problem is null)
+                            {
+                                <label class="story-tick">
+                                    <input type="checkbox" checked="@row.Ticked" disabled="@_act.Busy" @onchange="e => Tick(row.Of.Key, e)" />
+                                    @SessionText.Change(hero, row.Before, row.After)
+                                </label>
+                            }
+                            else
+                            {
+                                <span>@SessionText.Refused(hero)</span>
+                                <span class="muted">@row.Problem</span>
+                            }
+                            @if (row.Notice is not null)
+                            {
+                                <span class="muted">@row.Notice</span>
+                            }
+                        </div>
+                    }
+                    @foreach (var row in plan.Stash.Where(r => r.Line == line.Line))
+                    {
+                        <div class="story-change" @key="row.Key">
+                            <label class="story-tick">
+                                <input type="checkbox" checked="@row.Ticked" disabled="@_act.Busy" @onchange="e => Tick(row.Key, e)" />
+                                @SessionText.ToStash(row.After)
+                            </label>
+                            @if (row.Notice is not null)
+                            {
+                                <span class="muted">@row.Notice</span>
+                            }
+                        </div>
+                    }
                 </li>
             }
         </ul>
@@ -63,8 +98,16 @@
 </div>
 
 @code {
-    /// <summary>What the preview shows: the plan and where it was to go.</summary>
-    private sealed record Preview(StoryPlan Plan, SessionView? Open, DateOnly? OpenDay);
+    /// <summary>What the preview shows: the plan, where it was to go and what it was made from, so a tick plans again
+    /// without a read.</summary>
+    private sealed record Preview(
+        StoryPlan Plan, SessionView? Open, DateOnly? OpenDay, Story Story, StoryContext Context)
+    {
+        public string Name(long heroId) => Context.Heroes.First(h => h.Id == heroId).Name;
+    }
+
+    /// <summary>Only what the DM touched.</summary>
+    private readonly Dictionary<string, bool> _ticks = [];
 
     [Parameter, EditorRequired] public long CampaignId { get; set; }
     [Parameter, EditorRequired] public long UserId { get; set; }
@@ -85,7 +128,28 @@
         // The preview was of another text.
         _preview = null;
         _sameText = _again = false;
+        _ticks.Clear();
         _act.Clear();
+    }
+
+    private void Tick(string key, ChangeEventArgs e)
+    {
+        if (_preview is not { } shown) return;
+        _ticks[key] = e.Value is true;
+        var context = shown.Context with { Ticks = new Dictionary<string, bool>(_ticks) };
+        _preview = shown with { Context = context, Plan = StoryPlanner.Plan(shown.Story, context, _newSession) };
+    }
+
+    /// <summary>Whether a save of <paramref name="fresh"/> does what <paramref name="shown"/> showed.</summary>
+    private static bool SameChanges(StoryPlan shown, StoryPlan fresh)
+    {
+        static IEnumerable<object> Said(StoryPlan plan) =>
+        [
+            .. plan.Changes.Select(c => (object)(c.Of.Key, c.Before, c.After, c.Ticked, c.Problem)),
+            .. plan.Stash.Select(s => (object)(s.Key, s.After, s.Ticked)),
+            .. plan.Results.OrderBy(r => r.HeroId).Select(r => (object)(r.HeroId, r.Stamp)),
+        ];
+        return Said(shown).SequenceEqual(Said(fresh));
     }
 
     private static string? Target(Preview preview) => preview.Plan switch
@@ -104,13 +168,21 @@
     private async Task<Preview?> PlanAsync(string text)
     {
         if (await Stories.ReadAsync(UserId, CampaignId, CancellationToken.None) is not { } source) return null;
-        DateOnly? openDay = null;
-        if (source.Open is { } open)
-            openDay = DateOnly.FromDateTime((await BrowserTimes.ToLocalAsync(JS, [open.StartedAt], Log))[0]);
-        var today = await BrowserTimes.TodayAsync(JS, Time, Log);
-        var plan = StoryPlanner.Plan(
-            StoryParser.Parse(text), new StoryContext(today, source.Heroes, openDay), _newSession);
-        return new Preview(plan, source.Open, openDay);
+        // When each hero was last changed and when the open session started, as the browser's days.
+        List<DateTime> times = [.. source.Now.Select(h => h.State.UpdatedAt)];
+        if (source.Open is { } open) times.Add(open.StartedAt);
+        var days = (await BrowserTimes.ToLocalAsync(JS, times, Log)).Select(DateOnly.FromDateTime).ToList();
+        DateOnly? openDay = source.Open is null ? null : days[^1];
+
+        var context = new StoryContext(await BrowserTimes.TodayAsync(JS, Time, Log), source.Heroes, openDay)
+        {
+            Now = [.. source.Now.Select((h, i) => h with { ChangedOn = days[i] })],
+            Joined = source.Joined,
+            Names = source.Names,
+            Ticks = new Dictionary<string, bool>(_ticks),
+        };
+        var story = StoryParser.Parse(text);
+        return new Preview(StoryPlanner.Plan(story, context, _newSession), source.Open, openDay, story, context);
     }
 
     private Task ReadAsync() => RunAsync("reading", async () =>
@@ -138,7 +210,8 @@
             _preview = fresh;
             if (!fresh.Plan.CanSave) return SessionText.StoryAsks;
             if (fresh.Plan.IntoOpenSession != shown.Plan.IntoOpenSession
-                || (fresh.Plan.IntoOpenSession && fresh.Open?.Id != shown.Open?.Id))
+                || (fresh.Plan.IntoOpenSession && fresh.Open?.Id != shown.Open?.Id)
+                || !SameChanges(shown.Plan, fresh.Plan))
                 return SessionText.StoryChanged;
 
             var result = await Stories.SaveAsync(
@@ -153,6 +226,8 @@
                     return SessionText.SameText;
                 case StorySave.Changed:
                     return SessionText.StoryChanged;
+                case StorySave.StashFull:
+                    return SessionText.StashFull;
                 default:
                     return SessionText.StoryNotAllowed;
             }
@@ -160,6 +235,7 @@
 
         if (saved is not { } id) return;
         State.Story = "";
+        _ticks.Clear();
         State.StoryOpen = false;
         State.OpenId = id;
         await OnSaved.InvokeAsync(id);

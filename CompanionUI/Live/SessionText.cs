@@ -58,6 +58,16 @@ public static class SessionText
         ? "1 paragraph was not sorted and is a private note."
         : $"{count} paragraphs were not sorted and are private notes.";
 
+    public const string StashFull = "The party's stash can't hold that much.";
+
+    /// <summary>One change of a hero as its tick says it.</summary>
+    public static string Change(string hero, string before, string after) =>
+        before.Length == 0 ? $"{hero}: {after}" : $"{hero}: {before} → {after}";
+
+    public static string Refused(string hero) => $"{hero}: not saved.";
+
+    public static string ToStash(string after) => $"Stash: {after}";
+
     public static string IntoOpen(SessionView open) => $"Goes into the open session: {Title(open)}";
 
     public static string NewSession(DateOnly date, string title) =>

@@ -145,6 +145,80 @@ public sealed class StoryPanelTests(PostgresFixture pg) : IAsyncLifetime
         Button(cut, SessionText.SaveStory).Should().BeNull();
     }
 
+    /// <summary>Mira at 20 hit points, last changed long before the story's day.</summary>
+    private async Task<long> MiraAsync(long campaign)
+    {
+        var mira = await StoryWorld.HeroAsync(pg, campaign, PlayerId, "Mira");
+        await ChangeAsync(mira, 20, new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc));
+        return mira;
+    }
+
+    private async Task ChangeAsync(long hero, int hp, DateTime at)
+    {
+        await using var db = pg.NewContext();
+        await db.Database.ExecuteSqlAsync(
+            $"""UPDATE "HeroStates" SET "CurrentHp" = {hp}, "UpdatedAt" = {at} WHERE "HeroId" = {hero}""", Ct);
+    }
+
+    private async Task<(int Hp, int Slots, int Xp)> HeroAsync(long hero)
+    {
+        await using var db = pg.NewContext();
+        var state = await db.HeroStates.SingleAsync(s => s.HeroId == hero, Ct);
+        var newest = await db.HeroSnapshots.Where(s => s.HeroId == hero).OrderByDescending(s => s.CreatedAt).FirstAsync(Ct);
+        return (state.CurrentHp, state.UsedSlots[0], newest.Sheet.ExperiencePoints);
+    }
+
+    private static IReadOnlyList<bool> Ticks(IRenderedComponent<SessionsTab> cut) =>
+        [.. cut.FindAll(".story-change input").Select(i => i.HasAttribute("checked"))];
+
+    private static void Untick(IRenderedComponent<SessionsTab> cut, int change) =>
+        cut.Do(() => cut.FindAll(".story-change input")[change].Change(false));
+
+    [Fact]
+    public async Task An_unticked_change_is_shown_but_not_saved()
+    {
+        var c = await _w.CampaignAsync();
+        var mira = await MiraAsync(c);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render(c);
+        await ReadAsync(cut, Story("#hp Mira -7\n#xp Mira 50"));
+        cut.FindAll(".story-change label")[0].TextContent.Should().Contain("Mira")
+            .And.Contain("20 of 30 HP").And.Contain("13 of 30 HP");
+        Ticks(cut).Should().Equal(true, true);
+
+        Untick(cut, 0);
+        Ticks(cut).Should().Equal(false, true);
+        await PressAsync(cut, SessionText.SaveStory);
+
+        cut.WaitForAssertion(() => cut.FindAll(".story-panel").Should().BeEmpty(), Wait);
+        (await HeroAsync(mira)).Should().Be((20, 0, 150));
+    }
+
+    [Fact]
+    public async Task A_hero_changed_since_the_preview_shows_the_new_one_and_keeps_the_ticks()
+    {
+        var c = await _w.CampaignAsync();
+        var mira = await MiraAsync(c);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render(c);
+        await ReadAsync(cut, Story("#hp Mira -7\n#spent Mira slot 1"));
+        Untick(cut, 1);
+        await ChangeAsync(mira, 25, new DateTime(2026, 2, 1, 12, 0, 0, DateTimeKind.Utc));
+
+        await PressAsync(cut, SessionText.SaveStory);
+
+        cut.WaitForAssertion(
+            () => cut.Find(".story-panel .error").TextContent.Should().Be(SessionText.StoryChanged), Wait);
+        cut.Find(".story-lines").TextContent.Should().Contain("18 of 30 HP");
+        Ticks(cut).Should().Equal(true, false);
+        (await CountsAsync()).Should().Be((0, 0));
+
+        await PressAsync(cut, SessionText.SaveStory);
+
+        cut.WaitForAssertion(() => cut.FindAll(".story-panel").Should().BeEmpty(), Wait);
+        (await HeroAsync(mira)).Should().Be((18, 0, 100));
+    }
+
     [Fact]
     public async Task A_save_opens_the_journal_and_a_refused_one_keeps_the_text()
     {
