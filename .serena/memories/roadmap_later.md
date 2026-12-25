@@ -300,8 +300,10 @@ the 8 GB card; a change to the chat needs an eval run the owner agreed to. Relat
 49. CHECK OTHER PROJECTS' DATA: DONE 2026-12-25 (archived). Our book files were compared with four other projects, as facts only; the mistakes
 found were corrected in `books/canonical`, and the charges of magic items became 62.
 50. A SESSION FROM ITS STORY. PART 1 LIVE 2026-12-26 (change session-from-story): session, history, notes and rolls from a tagged text, with a
-preview and the badge "From a story". Parts 2 to 4 (fights with rounds, hit points and spent things, treasure and experience, text without
-tags) are open; the owner's decisions are under "Later" in `openspec/changes/archive/2026-12-26-session-from-story/design.md`. The original request (owner, 2026-12-23: "if text is given with rounds story our model should be able to reproduce campaign
+preview and the badge "From a story". PARTS 2 AND 4 LIVE 2026-12-26 (changes story-hero-changes: hit points, spent things, uses, experience,
+treasure, the party stash; story-without-tags: "Find the tags"), not archived: they wait for the owner's look, and part 4 also for a try on the
+real model after the owner's go (GPU). Part 3 (fights with rounds) is OPEN and waits for the owner's go. Known: only the stash and the story use
+`CampaignWriter.RunOnceInTransactionAsync`; gifts, hand-over and rewards can still run twice when the connection drops during a commit. The owner's decisions are under "Later" in `openspec/changes/archive/2026-12-26-session-from-story/design.md`. The original request (owner, 2026-12-23: "if text is given with rounds story our model should be able to reproduce campaign
 session, we will expect tags like fight round history rolls some template and we … should be able to create the objects"). The owner
 confirmed the idea ("yes you got the idea"); not started, no spec yet, suggested after the rests (47). Idea: paste a text on the
 Sessions tab; tags such as #session, #history, #fight, #fighters, #round, #roll, #note are read by plain code, a story without tags is
