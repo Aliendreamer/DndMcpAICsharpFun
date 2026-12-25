@@ -1,26 +1,24 @@
 ## Why
 
-The DMG 2014 treasure tables exist in our corpus only as scattered, mislabelled Lore text, so the chat answers treasure questions badly. `dmg14.lore.gp-pp`
-is actually "Treasure Hoard: Challenge 11-16" and jumps from the 07-09 row to 11-12 (a row is lost); the individual-treasure tables, Table A and the gem/art
-lists sit under odd ids (`gp-pp-trimmed`, `potions-trimmed`, `identifying-a-magic-item-trimmed`). Nothing is a clean, named table. This change makes one
-proper entry per treasure table in `books/canonical/dmg14.json` and restores the lost rows, so chat answers about treasure are right. (The encounter-reward
-feature reads the structured `5etools/loot.json`, so it does not depend on this; this is for chat and lore.)
+Roadmap 46 wanted the treasure tables of the 2014 Dungeon Master's Guide as clean entries with no lost row. A check of the committed book file on 2026-12-25 found
+most of that already true: the tables have proper names, the text is clean and no row is lost. What is left:
+
+- "Random Magic Items" is the only home of Magic Item Table A, but holds all of Tables A to I (over 10,000 characters) and repeats what the entries of Tables B
+  to I already have. It is also filed under the category "Gp Pp".
+- In Treasure Hoard 11-16 the row after 07-09 is printed as 11-12, so a roll of 10 gives nothing. The book misprints it; 5etools has 10-12.
 
 ## What Changes
 
-- One Lore entry per DMG 2014 treasure table, each named and complete: Individual Treasure 0-4 / 5-10 / 11-16 / 17+, Treasure Hoard 0-4 / 5-10 / 11-16 /
-  17+, Magic Item Table A (and Tables B-I where they are not already clean), and the Gemstones and Art Objects lists.
-- Restore every lost or misplaced row (the Hoard 11-16 gap, any row buried in a `-trimmed` rescue), checked against the page images and `5etools/loot.json`.
-- Correct the mislabelled ids/names (`dmg14.lore.gp-pp` and the `-trimmed` rescues) so each table reads under its own name.
-- Done through the book-ingestion skill (overrides, loss guard): no printed text another entity holds is stripped, and the coverage gate does not rise.
+- The long entry is cut to its introduction and Table A, and named "Magic Item Table A".
+- The row 11-12 becomes 10-12, with the reason noted in the overrides.
+- Ids and the two entries that hold more than one band stay as they are: the reward's `treasureTables` link to them, and splitting them needs code.
 
 ## Capabilities
 
 ### New Capabilities
 
-- `dmg14-treasure-tables`: the DMG 2014 treasure tables as clean, complete, correctly named canonical entries.
+- `dmg14-treasure-tables`: the treasure tables of the 2014 Dungeon Master's Guide read right, once each.
 
 ## Impact
 
-`books/canonical/dmg14.json` (and its `dmg14.overrides.json`), re-ingested into `dnd_entities`. No code change, no schema change. Helps chat and lore answers
-about treasure; the encounter-reward feature is unaffected.
+`books/canonical/dmg14.json` and its overrides, through "Apply overrides"; one re-embed of that book on the graphics card, when the owner agrees. No code.
