@@ -18,6 +18,11 @@ public sealed record ItemNames(
     /// <summary>The catalog's <see cref="CatalogItem.PlusKind"/> of armour.</summary>
     private const string ArmourKind = "Armor";
 
+    /// <summary>No books: every name is unknown.</summary>
+    public static ItemNames None { get; } = new(
+        FrozenSet<string>.Empty, FrozenSet<string>.Empty, FrozenSet<string>.Empty, FrozenSet<string>.Empty,
+        FrozenSet<string>.Empty);
+
     public static ItemNames Of(IReadOnlyList<CatalogItem> catalog, TreasureBook book, DndVersion edition) => new(
         Set(MagicItemGifts.Of(catalog).Select(g => g.Name)),
         Set(catalog.Select(i => i.PlusKind).OfType<string>()),

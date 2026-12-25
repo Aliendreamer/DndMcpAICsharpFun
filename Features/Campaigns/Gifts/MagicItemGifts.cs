@@ -11,7 +11,9 @@ public sealed record GiftItem(string Name, string Kind, string Rarity);
 
 /// <summary>What a gift leaves in the campaign's log; who gave it is the entry's user.</summary>
 /// <param name="Encounter">The encounter whose reward it came from; null for a gift of the DM's own.</param>
-public sealed record GiftLogPayload(long HeroId, string Hero, string Item, string? Encounter = null);
+/// <param name="Item">The name alone: revealing a secret one matches the sheet by it.</param>
+public sealed record GiftLogPayload(
+    long HeroId, string Hero, string Item, string? Encounter = null, int Quantity = 1, bool FromStory = false);
 
 /// <summary>Which items are gifts, and the books' guide in words. Pure.</summary>
 public static class MagicItemGifts
@@ -64,8 +66,14 @@ public static class MagicItemGifts
     }
 
     /// <summary>The log's words; null when the entry can't be read.</summary>
-    public static LogText? Read(string payloadJson) =>
-        JsonSerializer.Deserialize<GiftLogPayload>(payloadJson) is { Item: { } item, Hero: { } hero } gift
-            ? new LogText("Magic item", gift.Encounter is { } from ? $"{item} for {hero} from {from}" : $"{item} for {hero}")
-            : null;
+    public static LogText? Read(string payloadJson)
+    {
+        if (JsonSerializer.Deserialize<GiftLogPayload>(payloadJson) is not { Item: { } item, Hero: { } hero } gift)
+            return null;
+        var what = gift.Quantity > 1 ? $"{item} ×{gift.Quantity}" : item;
+        // A story also hands out things that are not magic.
+        return new LogText(
+            gift.FromStory ? "Item" : "Magic item",
+            gift.Encounter is { } from ? $"{what} for {hero} from {from}" : $"{what} for {hero}");
+    }
 }

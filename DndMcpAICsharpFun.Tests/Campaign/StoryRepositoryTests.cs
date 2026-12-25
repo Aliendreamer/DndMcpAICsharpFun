@@ -5,6 +5,8 @@ using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Sessions;
 using DndMcpAICsharpFun.Features.Campaigns.Stories;
+using DndMcpAICsharpFun.Features.Combat;
+using DndMcpAICsharpFun.Features.Encounters.Treasure;
 using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Tests.Persistence;
 
@@ -27,7 +29,7 @@ public sealed class StoryRepositoryTests(PostgresFixture pg) : IAsyncLifetime
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
-    private StoryRepository Stories => new(new TestDb(pg), _w.Clock, pg.Gate, _w.Sessions, _w.Live);
+    private StoryRepository Stories => StoryWorld.Repository(new TestDb(pg), pg, _w);
 
     private DateOnly Today => DateOnly.FromDateTime(_w.Now);
 
@@ -59,8 +61,14 @@ public sealed class StoryRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         {
             var source = await Stories.ReadAsync(user, campaign, Ct);
             DateOnly? open = source?.Open is { } session ? DateOnly.FromDateTime(session.StartedAt) : null;
-            var plan = StoryPlanner.Plan(
-                StoryParser.Parse(text), new StoryContext(today ?? Today, source?.Heroes ?? [], open), newSession: false);
+            var context = new StoryContext(today ?? Today, source?.Heroes ?? [], open)
+            {
+                // No hero counts as changed since the story: the page's part, tested there.
+                Now = [.. (source?.Now ?? []).Select(h => h with { ChangedOn = DateOnly.MinValue })],
+                Joined = source?.Joined ?? [],
+                Names = source?.Names ?? ItemNames.None,
+            };
+            var plan = StoryPlanner.Plan(StoryParser.Parse(text), context, newSession: false);
             if (change is not null) plan = change(plan);
             if (between is not null) await between();
             return await Stories.SaveAsync(
@@ -86,6 +94,141 @@ public sealed class StoryRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         var mira = await HeroAsync(c, PlayerId, "Mira");
         var dain = await HeroAsync(c, OwnerId, "Dain", HeroStanding.Dead);
         return (c, mira, dain);
+    }
+
+    private async Task<(long Campaign, long Mira, long Thorn)> PartyAsync()
+    {
+        var c = await _w.CampaignAsync();
+        return (c, await StoryWorld.HeroAsync(pg, c, PlayerId, "Mira"),
+            await StoryWorld.HeroAsync(pg, c, OwnerId, "Thorn"));
+    }
+
+    private async Task<(HeroState State, CharacterSheet Sheet, int Versions)> ReadHeroAsync(long hero)
+    {
+        await using var db = pg.NewContext();
+        var versions = await db.HeroSnapshots.Where(s => s.HeroId == hero).OrderBy(s => s.CreatedAt).ToListAsync(Ct);
+        return (await db.HeroStates.SingleAsync(s => s.HeroId == hero, Ct), versions[^1].Sheet, versions.Count);
+    }
+
+    private const string Everything =
+        """
+        #session 2026-04-24 The mill
+        #with Mira, Thorn
+        #hp Mira -7
+        #spent Mira slot 1
+        #xp each 50
+        #treasure Mira: 5 gp, Cloak of Protection
+        #treasure party: 3 sp, Longsword x2
+        #history The old mill
+        The miller was tied up.
+        """;
+
+    [Fact]
+    public async Task A_story_changes_heroes_stash_and_log_in_its_session_and_tells_each_part_once()
+    {
+        var (c, mira, thorn) = await PartyAsync();
+        var open = (await _w.RunAsync(c)).Id;
+        _w.Live.Campaigns.Clear();
+
+        var saved = await SaveAsync(c, Everything, CoDmId);
+        var told = _w.Live.Campaigns.Select(x => (x.Part, x.ItemId)).ToList();
+        var twice = await SaveAsync(c, Everything, CoDmId);
+
+        saved.Result.Should().Be(StorySave.Saved);
+        var (state, sheet, versions) = await ReadHeroAsync(mira);
+        var other = await ReadHeroAsync(thorn);
+        await using var db = pg.NewContext();
+        var stash = await db.CampaignStashes.SingleAsync(Ct);
+        var stashed = await db.CampaignStashItems.SingleAsync(Ct);
+        var log = await db.CampaignLogEntries.ToListAsync(Ct);
+        using var scope = new AssertionScope();
+        twice.Should().Be(new StorySaved(StorySave.SameText, null));
+        (state.CurrentHp, state.UsedSlots[0], state.Coins.Gold).Should().Be((13, 1, 5));
+        (sheet.ExperiencePoints, versions).Should().Be((150, 2), "one new version with experience and items");
+        sheet.EquipmentNames.Should().Equal("Cloak of Protection");
+        (other.Sheet.ExperiencePoints, other.State.CurrentHp).Should().Be((150, 20));
+        (stash.Coins.Silver, stashed.Name, stashed.Quantity).Should().Be((3, "Longsword", 2));
+        log.Should().OnlyContain(e => e.SessionId == saved.SessionId && e.UserId == CoDmId);
+        (await JournalAsync(c, saved.SessionId!.Value)).Should().BeEquivalentTo(
+        [
+            "History:The old mill::False",
+            "Experience:Experience:Mira +50 XP · Thorn +50 XP:True",
+            "Reward:Reward:The mill · Mira 5 gp:True",
+            "Gift:Item:Cloak of Protection for Mira from The mill:True",
+            "Stash:Party stash:put in 3 sp, 2 × Longsword:True",
+        ]);
+        (await JournalAsync(c, open)).Should().BeEmpty("a past story adds nothing to the open session");
+        told.Should().BeEquivalentTo(new (CampaignPart, long?)[]
+        {
+            (CampaignPart.Sessions, null), (CampaignPart.History, null), (CampaignPart.Attendance, null),
+            (CampaignPart.Log, null), (CampaignPart.Stash, null), (CampaignPart.Party, mira), (CampaignPart.Party, thorn),
+        });
+    }
+
+    [Fact]
+    public async Task A_secret_item_leaves_no_trace_for_others()
+    {
+        var (c, mira, _) = await PartyAsync();
+
+        var saved = await SaveAsync(c, "#session 2026-04-24\n#treasure Mira: Cloak of Protection (secret)");
+
+        var (_, sheet, _) = await ReadHeroAsync(mira);
+        await using var db = pg.NewContext();
+        var label = (await db.HeroSnapshots.Where(s => s.HeroId == mira).OrderByDescending(s => s.CreatedAt)
+            .FirstAsync(Ct)).SessionLabel;
+        var entry = await db.CampaignLogEntries.SingleAsync(Ct);
+        using var scope = new AssertionScope();
+        sheet.Equipment.Should().ContainSingle().Which.Secret.Should().BeTrue();
+        label.Should().BeEmpty();
+        (entry.Kind, entry.Hidden, entry.ForHeroId).Should().Be((CampaignLogKind.Gift, true, (long?)mira));
+        (await JournalAsync(c, saved.SessionId!.Value, ViewerId)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_hero_changed_or_in_a_fight_since_the_preview_saves_nothing()
+    {
+        var (c, mira, _) = await PartyAsync();
+        const string text = "#session 2026-04-24\n#hp Mira -7\n#treasure party: 1 gp\n#history A\nb";
+
+        var changed = await SaveAsync(c, text, between: async () =>
+        {
+            await using var db = pg.NewContext();
+            await db.Database.ExecuteSqlAsync(
+                $"""UPDATE "HeroStates" SET "UsedPactSlots" = 1, "UpdatedAt" = now() + interval '1 second' WHERE "HeroId" = {mira}""",
+                Ct);
+        });
+        var fighting = await SaveAsync(c, text, between: async () =>
+        {
+            var fight = await _w.FightAsync(c, _w.Now);
+            await using var db = pg.NewContext();
+            db.Combatants.Add(new Combatant { CombatId = fight, HeroId = mira, Name = "Mira" });
+            await db.SaveChangesAsync(Ct);
+        });
+
+        using var scope = new AssertionScope();
+        changed.Should().Be(new StorySaved(StorySave.Changed, null));
+        fighting.Should().Be(new StorySaved(StorySave.Changed, null));
+        (await ReadHeroAsync(mira)).State.CurrentHp.Should().Be(20);
+        (await CountsAsync()).Should().Be((0, 0, 0, 0, 0, 0, 0));
+        await using var read = pg.NewContext();
+        (await read.CampaignStashes.CountAsync(Ct)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task A_save_that_is_refused_at_the_end_takes_the_changes_back()
+    {
+        var (c, mira, _) = await PartyAsync();
+
+        var refused = await SaveAsync(c, Everything, change: p => p with { HeroIds = [.. p.HeroIds, long.MaxValue] });
+
+        var (state, _, versions) = await ReadHeroAsync(mira);
+        using var scope = new AssertionScope();
+        refused.Should().Be(new StorySaved(StorySave.Changed, null));
+        (state.CurrentHp, state.Coins.Gold, versions).Should().Be((20, 0, 1));
+        (await CountsAsync()).Should().Be((0, 0, 0, 0, 0, 0, 0));
+        await using var db = pg.NewContext();
+        (await db.CampaignStashItems.CountAsync(Ct)).Should().Be(0);
+        _w.Live.Campaigns.Should().BeEmpty();
     }
 
     [Fact]

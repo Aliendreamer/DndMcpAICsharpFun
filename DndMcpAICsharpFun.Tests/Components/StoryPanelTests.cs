@@ -41,7 +41,7 @@ public sealed class StoryPanelTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddLogging();
         _ctx.Services.AddSingleton(sessions);
         _ctx.Services.AddSingleton(new SessionJournal(_db, pg.Gate));
-        var stories = new StoryRepository(_db, _w.Clock, pg.Gate, sessions, _w.Live);
+        var stories = StoryWorld.Repository(_db, pg, _w);
         _ctx.Services.AddSingleton(stories);
         _ctx.Services.AddSingleton(new StoryTaggingService(
             stories, new ChatRateLimiter(10, _w.Clock), new FakeChatClient(),

@@ -1,9 +1,12 @@
 using AwesomeAssertions;
 using AwesomeAssertions.Execution;
 
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Sessions;
+using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.Campaigns.Stories;
+using DndMcpAICsharpFun.Features.Encounters.Treasure;
 
 namespace DndMcpAICsharpFun.Tests.Campaign;
 
@@ -23,6 +26,80 @@ public sealed class StoryPlannerTests
 
     private static StoryPlan Plan(string text, DateOnly? open = null, bool newSession = false) => StoryPlanner.Plan(
         StoryParser.Parse(text), new StoryContext(Today, [Mira, Red, Thorn, Ash, OtherAsh, Gone], open), newSession);
+
+    private static StoryPlan PlanHeroes(
+        string text, DateOnly? open = null, long[]? joined = null, Dictionary<string, bool>? ticks = null)
+    {
+        StoryHero[] heroes = [Mira, Red, Thorn, Ash, OtherAsh, Gone];
+        var context = new StoryContext(Today, heroes, open)
+        {
+            Now =
+            [
+                .. heroes.Select(h => new StoryHeroNow(
+                    h.Id, h.Name, new CharacterSheet { MaxHitPoints = 30 }, new HeroState { HeroId = h.Id, CurrentHp = 20 },
+                    new HeroBooks(new Dictionary<string, int?>(), [], DndVersion.Edition2014), HeroStanding.Active,
+                    InFight: false, ChangedOn: new DateOnly(2026, 12, 1))),
+            ],
+            Joined = joined ?? [],
+            Ticks = ticks ?? [],
+            Names = ItemNames.Of(
+                [new("Longsword", "Martial Melee Weapon", "Mundane", "PHB")],
+                new TreasureBook([]), DndVersion.Edition2014),
+        };
+        return StoryPlanner.Plan(StoryParser.Parse(text), context, newSession: false);
+    }
+
+    [Fact]
+    public void The_tags_about_heroes_give_one_change_per_line_and_hero_and_the_stash_its_own()
+    {
+        const string text = Head + "#xp shared 1000\n#hp mira the red -7\n#use Mira Second Wind\n"
+            + "#treasure Thorn: 5 gp\n#treasure party: 120 gp, Rope x2\n#with Mira, Thorn, Mira the Red\n#xp each 10\n"
+            + "#xp Thorn 5\n#xp shared 2";
+
+        var plan = PlanHeroes(text, ticks: new() { ["2:3"] = false });
+        var open = PlanHeroes(Head + "#xp each 10", open: Past, joined: [Thorn.Id]);
+
+        using var scope = new AssertionScope();
+        plan.CanSave.Should().BeTrue();
+        plan.Changes.Select(c => (c.Of.Key, c.Of.HeroId)).Should().Equal(
+            ("2:1", Mira.Id), ("2:2", Red.Id), ("2:3", Thorn.Id), ("3:2", Red.Id), ("4:1", Mira.Id), ("5:3", Thorn.Id),
+            ("8:1", Mira.Id), ("8:2", Red.Id), ("8:3", Thorn.Id), ("9:3", Thorn.Id));
+        // No counter of that name: listed with the reason, and the story goes on.
+        plan.Lines.Single(l => l.Line == 4).State.Should().Be(StoryLineState.NotSaved);
+        plan.Changes.Single(c => c.Of.Key == "4:1").Problem.Should().Be("No counter is named Second Wind.");
+        plan.Lines.Single(l => l.Line == 10).State.Should().Be(StoryLineState.NotSaved, "2 shared by 3 is nothing");
+        plan.Results.Select(r => (r.HeroId, r.Xp, r.Next.CurrentHp, r.Coins.Gold)).Should().BeEquivalentTo(
+        [
+            (Mira.Id, 343, 20, 0), (Red.Id, 343, 13, 0),
+            // His share is unticked; the others' stays what it was.
+            (Thorn.Id, 15, 20, 5),
+        ]);
+        plan.Stash.Should().ContainSingle().Which.Should().Match<StoryStashRow>(
+            s => s.Key == "6:party" && s.Ticked == false && s.Coins.Gold == 120 && s.Notice == "Not in the books: Rope.");
+        open.Changes.Should().ContainSingle().Which.Of.HeroId.Should().Be(Thorn.Id, "whoever joined the open session");
+    }
+
+    [Fact]
+    public void A_tag_about_heroes_that_can_not_be_read_or_matched_asks()
+    {
+        string[] lines =
+        [
+            "#hp Bob -1", "#hp Ash -1", "#hp Mira", "#hp Mira -1\nand more", "#spent Mira the slot 1", "#use Mira",
+            "#xp 300", "#xp Mira", "#xp each 10", "#treasure Mira: +1 Weapon", "#treasure party: +1 Weapon",
+            "#treasure Bob: 1 gp", "#treasure 1 gp",
+        ];
+
+        using var scope = new AssertionScope();
+        foreach (var line in lines)
+        {
+            var plan = PlanHeroes(Head + line);
+            plan.Lines[^1].State.Should().Be(StoryLineState.Asks, line);
+            plan.Lines[^1].Problem.Should().NotBeNullOrEmpty(line);
+            plan.CanSave.Should().BeFalse(line);
+            plan.Results.Should().BeEmpty(line);
+            plan.Stash.Should().BeEmpty(line);
+        }
+    }
 
     [Fact]
     public void A_full_story_becomes_entries_in_the_order_of_the_text()

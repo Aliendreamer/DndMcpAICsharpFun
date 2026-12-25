@@ -146,9 +146,28 @@ public static class DiceBoxRules
     public static bool IsDmRoll(CampaignLogEntry entry) =>
         PayloadOf(entry) is { HeroId: null, Roller: RollService.DmName };
 
-    /// <summary>A roll typed into a pasted story, which carries the "From a story" badge.</summary>
-    public static bool FromStory(CampaignLogEntry entry) =>
-        entry.Kind == CampaignLogKind.Roll && PayloadOf(entry) is { FromStory: true };
+    /// <summary>What a pasted story made carries the "From a story" badge.</summary>
+    public static bool FromStory(CampaignLogEntry entry) => entry.Kind switch
+    {
+        CampaignLogKind.Roll => PayloadOf(entry) is { FromStory: true },
+        CampaignLogKind.Gift or CampaignLogKind.Reward or CampaignLogKind.Experience or CampaignLogKind.Stash =>
+            Marked(entry.PayloadJson),
+        _ => false,
+    };
+
+    private sealed record StoryMark(bool FromStory);
+
+    private static bool Marked(string payloadJson)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<StoryMark>(payloadJson) is { FromStory: true };
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
 
     /// <summary>The DM may allow a reroll on the entries the table's rolls actor still tracks (<paramref name="allowableIds"/>)
     /// that have no allowance yet; a roll the actor forgot (restart, idle stop) can no longer be allowed.</summary>
