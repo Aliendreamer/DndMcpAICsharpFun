@@ -9,4 +9,8 @@
   <ItemGroup>
     <InternalsVisibleTo Include="DndMcpAICsharpFun.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Acornima" />
+    <PackageReference Include="YamlDotNet" />
+  </ItemGroup>
 </Project>
