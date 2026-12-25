@@ -217,7 +217,7 @@ public sealed class SpellLoadoutsPanelTests(PostgresFixture pg) : IAsyncLifetime
             .Add(c => c.ReadOnly, true)
             .Add(c => c.Prepared, new[] { "fireball" }));
 
-        cut.FindAll(".chip--marked").Select(c => c.TextContent.Trim()).Should().Equal("Fireball");
+        cut.FindAll(".chip--marked .chip-text").Select(c => c.TextContent.Trim()).Should().Equal("Fireball");
     }
 }
 

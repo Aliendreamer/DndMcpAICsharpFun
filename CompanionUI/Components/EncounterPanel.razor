@@ -190,6 +190,10 @@
                     </label>
                     <button type="button" class="btn btn--primary enc-suggest" disabled="@(_advising || !CanSuggest)" @onclick="SuggestAsync">Suggest</button>
                     <button type="button" class="btn btn--ghost enc-comment" disabled="@(_advising || !CanComment)" title="@(CanComment ? null : "Add a monster to get a comment")" @onclick="CommentAsync">Comment</button>
+                    @if (!CanComment)
+                    {
+                        <span class="compact-only muted">Add a monster to get a comment</span>
+                    }
                 </div>
                 @if (_advising)
                 {
@@ -297,7 +301,7 @@
                                                             <tr class="@(a.ActorIsHero ? "sim-hero" : "sim-foe") @(a.Downed ? "sim-down" : "")">
                                                                 <td class="sim-name">@a.Actor</td>
                                                                 <td>@a.Target</td>
-                                                                <td class="sim-num" title="@RollTitle(a)">@RollText(a)</td>
+                                                                <td class="sim-num" title="@RollTitle(a)">@RollText(a) <span class="compact-only muted">(@RollTitle(a))</span></td>
                                                                 <td class="sim-num">@a.TargetAc</td>
                                                                 <td class="@(a.Hit ? "sim-hit" : "sim-miss")">@ResultText(a)</td>
                                                                 <td class="sim-num">@a.TargetHp/@a.TargetMaxHp@(a.Downed ? " · down" : "")</td>

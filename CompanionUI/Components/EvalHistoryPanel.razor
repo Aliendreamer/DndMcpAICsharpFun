@@ -99,7 +99,7 @@
                                         <td class="data">@r.Passed/@r.Total</td>
                                         <td class="data">@r.Percent.ToString("0")%</td>
                                         <td>@r.Source</td>
-                                        <td>@r.Status@if (r.Total > 0 && !EvalFullRuns.IsFull(r.Source, r.Status, r.Set, r.Total, _importedFull)) { <span class="badge quality-partial" title="Ran fewer cases than the full set; not plotted">partial</span> }@if (r.Status == EvalRunStatus.Completed && r.InfraErrors > 0) { <span class="badge quality-partial" title="Some cases hit infrastructure errors; not plotted">infra errors</span> }</td>
+                                        <td>@r.Status@if (r.Total > 0 && !EvalFullRuns.IsFull(r.Source, r.Status, r.Set, r.Total, _importedFull)) { <span class="badge quality-partial" title="Ran fewer cases than the full set; not plotted">partial</span> <span class="compact-only muted">Ran fewer cases than the full set; not plotted</span> }@if (r.Status == EvalRunStatus.Completed && r.InfraErrors > 0) { <span class="badge quality-partial" title="Some cases hit infrastructure errors; not plotted">infra errors</span> <span class="compact-only muted">Some cases hit infrastructure errors; not plotted</span> }</td>
                                     </tr>
                                 }
                             </tbody>

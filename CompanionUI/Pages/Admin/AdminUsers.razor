@@ -82,12 +82,12 @@
                     @foreach (var u in _users)
                     {
                         <tr>
-                            <td>@u.Username@(u.Id == _actingUserId ? " (you)" : "")</td>
-                            <td>@(u.Email ?? "")</td>
-                            <td>@(u.IsAdmin ? "Yes" : "")</td>
-                            <td>@UsersTabModel.StatusText(u)</td>
-                            <td>@UsersTabModel.LastSignInText(u.LastSignInAt)</td>
-                            <td>
+                            <td data-label="Username">@u.Username@(u.Id == _actingUserId ? " (you)" : "")</td>
+                            <td data-label="Email">@(u.Email ?? "")</td>
+                            <td data-label="Admin">@(u.IsAdmin ? "Yes" : "")</td>
+                            <td data-label="Status">@UsersTabModel.StatusText(u)</td>
+                            <td data-label="Last sign-in">@UsersTabModel.LastSignInText(u.LastSignInAt)</td>
+                            <td data-label="Actions">
                                 @if (_confirmAdmin is { } ask && ask.Id == u.Id)
                                 {
                                     <div class="clear-confirm" role="alert">
@@ -147,11 +147,11 @@
                         @foreach (var v in _recent)
                         {
                             <tr>
-                                <td>@v.Admin</td>
-                                <td>@v.Target</td>
-                                <td>@v.StartedAt.ToString(RecentTimeFormat, CultureInfo.InvariantCulture)</td>
-                                <td>@(v.EndedAt is { } e ? e.ToString(RecentTimeFormat, CultureInfo.InvariantCulture) : "")</td>
-                                <td>@ViewAsUi.ReasonText(v.Reason)</td>
+                                <td data-label="Admin">@v.Admin</td>
+                                <td data-label="User">@v.Target</td>
+                                <td data-label="Started">@v.StartedAt.ToString(RecentTimeFormat, CultureInfo.InvariantCulture)</td>
+                                <td data-label="Ended">@(v.EndedAt is { } e ? e.ToString(RecentTimeFormat, CultureInfo.InvariantCulture) : "")</td>
+                                <td data-label="Reason">@ViewAsUi.ReasonText(v.Reason)</td>
                             </tr>
                         }
                     </tbody>

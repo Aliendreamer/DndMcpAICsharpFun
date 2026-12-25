@@ -48,6 +48,7 @@
             <span class="fight-round">Round @(_combat.Round)</span>
             <label class="fight-showall" title="Monster HP and AC. Names and hidden fighters stay as you set them.">
                 <input type="checkbox" @bind:get="_combat.ShowAllToPlayers" @bind:set="SetShowAllAsync" /> Show players everything
+                <span class="compact-only muted">(monster HP and AC; names and hidden fighters stay as you set them)</span>
             </label>
             <button type="button" class="btn btn--primary fight-next" disabled="@_act.Busy" @onclick="AdvanceAsync">Next turn</button>
         </div>

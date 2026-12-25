@@ -146,7 +146,7 @@
         <HeroSign Standing="hero.Standing" />
         @if (Players.TryGetValue(hero.UserId, out var playerName))
         {
-            <span class="entity-card-player" title="Played by @playerName">@playerName</span>
+            <span class="entity-card-player" title="Played by @playerName"><span class="compact-only">Played by </span>@playerName</span>
         }
         <span class="entity-card-line">@HeroSummary.ClassLine(sheet)</span>
         @if (sheet is { MaxHitPoints: > 0 })

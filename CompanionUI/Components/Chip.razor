@@ -9,6 +9,10 @@
     {
         <span class="chip-text">@Text</span>
     }
+    @if (Marked)
+    {
+        <span class="compact-only muted">(@MarkedTitle)</span>
+    }
     @if (OnToggle.HasDelegate)
     {
         <button type="button" class="chip-attune" aria-pressed="@(Pressed ? "true" : "false")" aria-label="@ToggleLabel @Text" @onclick="OnToggle">@ToggleLabel</button>

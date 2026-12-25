@@ -84,12 +84,12 @@
                     @foreach (var row in _rows)
                     {
                         <tr>
-                            <td>@row.DisplayName</td>
-                            <td>@(row.SourceKey ?? "")</td>
-                            <td>@(row.Pages?.ToString() ?? "-")</td>
-                            <td>@(row.Entities?.ToString() ?? "-")</td>
-                            <td class="admin-state" title="@BooksTabModel.StateText(row)">@BooksTabModel.StateText(row)</td>
-                            <td>
+                            <td data-label="Name">@row.DisplayName</td>
+                            <td data-label="Key">@(row.SourceKey ?? "")</td>
+                            <td data-label="Pages">@(row.Pages?.ToString() ?? "-")</td>
+                            <td data-label="Entities">@(row.Entities?.ToString() ?? "-")</td>
+                            <td data-label="State" class="admin-state" title="@BooksTabModel.StateText(row)">@BooksTabModel.StateText(row)</td>
+                            <td data-label="Actions">
                                 @if (_confirmDeleteId == row.Id)
                                 {
                                     <div class="clear-confirm" role="alert">
