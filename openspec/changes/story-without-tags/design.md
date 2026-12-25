@@ -13,9 +13,9 @@ parts (`history` or `note`, a title, from and to paragraph) and facts (paragraph
 builds the tagged text from the original paragraphs. No sentence of the model gets into the story, except titles.
 
 **D2. Nothing is lost, and what is unclear stays private.** Every paragraph ends up in exactly one part, in the order of the
-text; overlapping or backward ranges are cut to fit. Paragraphs that the model forgot become a `#note` of their own at their
-place, and so does a whole piece whose answer can't be read: everyone reads `#history`, only the DM reads a `#note`. The page
-says that some paragraphs were not sorted.
+text. Backward ranges are cut to fit; where a note and a history part overlap, the note wins. Paragraphs that the model forgot
+become a `#note` of their own at their place, and so does a whole piece whose answer can't be read: everyone reads `#history`,
+only the DM reads a `#note`. The page says that some paragraphs were not sorted.
 
 **D3. A fact must stand in its paragraph.** `#roll`, `#hp`, `#spent`, `#use`, `#xp` and `#treasure` lines are made only when
 the hero is one of the campaign's and named in that paragraph (or, for `#xp` and party treasure, nobody is needed), and the

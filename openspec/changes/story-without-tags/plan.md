@@ -35,7 +35,7 @@ public enum StoryPart { History, Note }
 public sealed record AnswerPart(StoryPart Kind, string Title, int From, int To);
 public sealed record AnswerFact(int Paragraph, StoryTag Kind, string? Hero, int? Number, string? Words);
 public sealed record StoryAnswer(string? Title, IReadOnlyList<AnswerPart> Parts, IReadOnlyList<AnswerFact> Facts); // Read: null when unreadable
-public sealed record TaggedStory(string Text, int Unclear, int Unreadable);
+public sealed record TaggedStory(string Text, int Unclear, int Unsorted);
 public static class StoryTagger { public static TaggedStory Build(IReadOnlyList<(StoryPiece Piece, StoryAnswer? Answer)> answers, IReadOnlyList<string> heroes); }
 public enum TaggingResult { Done, NotAllowed, TooMany, TooSlow, Unavailable }
 public sealed class StoryTaggingService
