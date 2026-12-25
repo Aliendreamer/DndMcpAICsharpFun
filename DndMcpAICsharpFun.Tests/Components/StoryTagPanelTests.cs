@@ -37,7 +37,7 @@ public sealed class StoryTagPanelTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         var db = new TestDb(pg);
         var sessions = new SessionRepository(db, _w.Clock, pg.Gate, _w.Live);
-        var stories = new StoryRepository(db, _w.Clock, pg.Gate, sessions, _w.Live);
+        var stories = StoryWorld.Repository(db, pg, _w);
         _ctx.Services.AddLogging();
         _ctx.Services.AddSingleton(sessions);
         _ctx.Services.AddSingleton(new SessionJournal(db, pg.Gate));

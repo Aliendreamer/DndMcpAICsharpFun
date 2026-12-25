@@ -40,7 +40,7 @@ public sealed class StoryTaggingServiceTests(PostgresFixture pg) : IAsyncLifetim
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
-    private StoryRepository Stories() => new(new TestDb(pg), _w.Clock, pg.Gate, _w.Sessions, _w.Live);
+    private StoryRepository Stories() => StoryWorld.Repository(new TestDb(pg), pg, _w);
 
     private StoryTaggingService Service(IChatClient? chat = null, int perMinute = 10, TimeSpan? timeout = null) =>
         new(Stories(), new ChatRateLimiter(perMinute, _w.Clock), chat ?? _chat,
