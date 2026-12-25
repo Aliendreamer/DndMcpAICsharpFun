@@ -261,6 +261,22 @@ The **Sessions** tab of a campaign is its journal. When the Owner or a Co-DM pre
 
 A session nothing happened in for 12 hours is taken as forgotten: it takes nothing more, and the next **Start session** ends it where it stopped and starts a new one. The Owner and Co-DMs can add a past session, rename and delete sessions (entries stay where they are), and move a history entry to another session with the **Session** select; a note's writer can do the same for the note. Entries from before sessions existed belong to none.
 
+#### A session from its story
+
+With **+ From a story** on the Sessions tab, the Owner and Co-DMs paste a session that is already written down. A line that starts with a tag begins a block:
+
+```text
+#session 2026-12-20 The mill at night
+#with Mira, Thorn
+#history The old mill
+The party found the miller tied up.
+#note The miller lied
+He has the cellar key.
+#roll Mira Perception 17
+```
+
+The preview shows what will be made, and what is unclear or not saved, before anything is stored; then all of it is saved, or nothing. `#history` is read by everyone who can open the campaign, `#note` only by whoever pasted it. A story of today goes into today's open session, any other makes a session of its own, with the badge **From a story**; pasted rolls carry the badge too. The same text is saved a second time only when that is ticked. `#fight` is recognised but not saved yet.
+
 ### Maps
 
 Every user keeps their own maps on the **Maps** page: upload pictures (PNG, JPEG or WebP, up to 10 MB each, at most 200 maps), rename and delete them. Nobody else sees your library, not even an admin. Each map names the campaigns that use it, and deleting it takes it out of all of them.
