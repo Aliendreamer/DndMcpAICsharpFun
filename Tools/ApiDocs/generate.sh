@@ -20,6 +20,7 @@ fi
 
 # DocFX leaves a reference inside a sentence as an <xref> tag, which GitHub hides: write the bare name instead.
 find "$fresh/api" -name '*.md' -exec perl -pi -e '
+  s/\r$//;
   s{<xref href="([^"]+)"[^>]*></xref>}{
     my $name = $1;
     $name =~ s/%([0-9A-Fa-f]{2})/chr hex $1/ge;
