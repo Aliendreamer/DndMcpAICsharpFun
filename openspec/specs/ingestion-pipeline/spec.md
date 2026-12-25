@@ -12,7 +12,12 @@ The system SHALL accept a PDF upload at `POST /admin/books/register` with form f
 #### Scenario: Valid PDF is registered successfully
 
 - **WHEN** a PDF file is uploaded with valid `version` and `displayName`
-- **THEN** the system stores the file under `{BooksPath}/{guid}.pdf`, creates an `IngestionRecord` with status `Pending`, and returns HTTP 202
+- **THEN** the system stores the file under `{BooksPath}/{guid}.pdf`, creates an `IngestionRecord` with status `Pending`, and returns HTTP 201
+
+#### Scenario: The same file is already registered
+
+- **WHEN** an uploaded PDF has the same content as a registered book
+- **THEN** the system returns HTTP 409 naming that book and adds nothing
 
 #### Scenario: Non-PDF file is rejected
 
@@ -30,12 +35,12 @@ The system SHALL accept a PDF upload at `POST /admin/books/register` with form f
 - **THEN** the system strips directory components from the display name and never uses any user-controlled string as part of the on-disk path
 
 ### Requirement: All registered books can be listed
-The system SHALL return all ingestion records at `GET /admin/books`.
+The system SHALL return ingestion records at `GET /admin/books`, a page at a time (`limit` default 50, at most 200, and `offset`), optionally filtered by `search` and `edition`.
 
 #### Scenario: Books list is returned
 
 - **WHEN** `GET /admin/books` is called
-- **THEN** the system returns HTTP 200 with a JSON array of all `IngestionRecord` objects
+- **THEN** the system returns HTTP 200 with a JSON array of `IngestionRecord` objects
 
 ### Requirement: A registered book is ingested as embedded blocks
 The system SHALL expose `POST /admin/books/{id}/ingest-blocks` which enqueues a single-stage ingestion run that reads the PDF's bookmark tree, gets layout-aware blocks from the book extractor, embeds each block's text via the configured embedding model, and upserts the resulting points into the blocks collection in Qdrant. The handler SHALL return HTTP 202 on enqueue, HTTP 404 when the record is missing, and HTTP 409 when the record's status is `Processing`.
@@ -63,10 +68,10 @@ During ingestion the system SHALL read the PDF's embedded bookmark tree via `IPd
 - **WHEN** `IngestBlocksAsync` runs against a PDF that has an embedded bookmark tree
 - **THEN** the orchestrator builds a `TocCategoryMap` from the bookmarks and uses it to assign each block a section before embedding
 
-#### Scenario: A PDF without bookmarks fails ingestion with a clear error
+#### Scenario: A PDF without bookmarks uses its headings
 
 - **WHEN** `IngestBlocksAsync` runs against a PDF whose bookmark tree is empty or absent
-- **THEN** the orchestrator marks the record `Failed` with an error message indicating that bookmark-driven block ingestion requires embedded bookmarks, and writes nothing to Qdrant
+- **THEN** the orchestrator builds the section map from the headings the book extractor found
 
 #### Scenario: Single-letter divider bookmarks are skipped
 
@@ -79,12 +84,12 @@ During ingestion the system SHALL read the PDF's embedded bookmark tree via `IPd
 - **THEN** the second run deletes points associated with the previous file hash before upserting the new ones, leaving no duplicates and no orphans
 
 ### Requirement: A book can be deleted via the admin API
-The system SHALL expose `DELETE /admin/books/{id}` which removes the SQLite record, deletes the underlying PDF file from disk, and (when the record had a populated `ChunkCount`) deletes the associated points from the Qdrant blocks collection.
+The system SHALL expose `DELETE /admin/books/{id}` which removes the database record, deletes the underlying PDF file from disk, and (when the record had a file hash) deletes the associated points from Qdrant.
 
 #### Scenario: Existing book is deleted
 
 - **WHEN** `DELETE /admin/books/{id}` is called for a record not in `Processing` status
-- **THEN** the system removes the Qdrant points for its file hash, deletes the PDF file, deletes the SQLite row, and returns HTTP 204
+- **THEN** the system removes the Qdrant points for its file hash, deletes the PDF file, deletes the database row, and returns HTTP 204
 
 #### Scenario: Unknown book returns 404
 
@@ -93,21 +98,21 @@ The system SHALL expose `DELETE /admin/books/{id}` which removes the SQLite reco
 
 #### Scenario: Processing book returns 409
 
-- **WHEN** the targeted record's status is `Processing`
+- **WHEN** the targeted record's status is `Processing`, or work for it is queued or running
 - **THEN** the system returns HTTP 409 and performs no deletion
 
 #### Scenario: Deletion removes block points, entity points, PDF, JSON, and record
 
 - **WHEN** `DELETE /admin/books/{id}` is called for a book that has been block-ingested AND entity-ingested
-- **THEN** points associated with the book's hash are removed from both `dnd_blocks` and `dnd_entities`, the PDF file is deleted, the canonical JSON is deleted, and the SQLite row is removed
+- **THEN** points associated with the book's hash are removed from both `dnd_blocks` and `dnd_entities`, the PDF file is deleted, the canonical JSON is deleted (unless another book uses the same slug), and the database row is removed
 
 #### Scenario: Deletion of book without entity ingestion is unaffected
 
 - **WHEN** `DELETE /admin/books/{id}` is called for a book that was only block-ingested
-- **THEN** block points are deleted, the PDF and SQLite row are deleted, and the entity-deletion attempt is a no-op (no error)
+- **THEN** block points are deleted, the PDF and database row are deleted, and the entity-deletion attempt is a no-op (no error)
 
 ### Requirement: The IngestionQueueWorker dispatches block ingestion
-The system SHALL dispatch every queued `IngestionWorkItem` to `IBlockIngestionOrchestrator.IngestBlocksAsync`. There is exactly one work-item type (`IngestBlocks`); the worker has no other branches.
+The system SHALL dispatch every queued `IngestBlocks` work item to `IBlockIngestionOrchestrator.IngestBlocksAsync`.
 
 #### Scenario: Queue dispatches IngestBlocks items to the block orchestrator
 
@@ -155,7 +160,7 @@ The registration form SHALL accept an optional `fivetoolsSourceKey` multipart fi
 #### Scenario: Valid source key stored on registration
 
 - **WHEN** `POST /admin/books/register` includes `fivetoolsSourceKey=PHB`
-- **THEN** `IngestionRecord.FivetoolsSourceKey` is set to `"PHB"` and HTTP 200 is returned
+- **THEN** `IngestionRecord.FivetoolsSourceKey` is set to `"PHB"` and HTTP 201 is returned
 
 #### Scenario: Unknown source key rejected on registration
 
@@ -165,7 +170,7 @@ The registration form SHALL accept an optional `fivetoolsSourceKey` multipart fi
 #### Scenario: Missing source key succeeds with suggestions
 
 - **WHEN** `POST /admin/books/register` is called without `fivetoolsSourceKey`
-- **THEN** HTTP 200 is returned and the response body includes `suggestedSources`
+- **THEN** HTTP 201 is returned and the response body includes `suggestedSources`
 
 ### Requirement: Entity ingestion normalises sourceBook to source key
 When ingesting entities from canonical JSON into `dnd_entities`, if the source book's `IngestionRecord` has a non-null `FivetoolsSourceKey`, the Qdrant payload `sourceBook` field SHALL be set to that key (not the display name).

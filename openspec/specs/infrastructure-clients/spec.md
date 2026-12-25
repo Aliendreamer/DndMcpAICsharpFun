@@ -7,7 +7,7 @@ Defines the requirements for registering and configuring external infrastructure
 ## Requirements
 
 ### Requirement: Qdrant client is registered in DI
-The system SHALL register a `QdrantClient` instance in the DI container, configured from `appsettings.json` under the `Qdrant` section (host, port, API key optional).
+The system SHALL register a `QdrantClient` instance in the DI container, configured from `appsettings.json` under the `Qdrant` section (host, port).
 
 #### Scenario: Client resolves from DI
 
@@ -16,7 +16,7 @@ The system SHALL register a `QdrantClient` instance in the DI container, configu
 
 #### Scenario: Missing Qdrant config throws on startup
 
-- **WHEN** the `Qdrant:Host` configuration value is absent
+- **WHEN** the `Qdrant:Host` configuration value is empty
 - **THEN** the application fails to start with a descriptive configuration error
 
 ### Requirement: Ollama client is registered in DI
@@ -27,12 +27,12 @@ The system SHALL register an `OllamaApiClient` (OllamaSharp) instance in the DI 
 - **WHEN** a service requests `OllamaApiClient` from the DI container
 - **THEN** a configured instance is returned without error
 
-### Requirement: PdfPig document reader is available
-The system SHALL make `PdfPig` available for injection via a factory, configured for text-layer extraction.
+### Requirement: PDF bookmark reader is available
+The system SHALL register `IPdfBookmarkReader`, backed by PdfPig, which reads a PDF's bookmark tree. Page text does not come from PdfPig.
 
-#### Scenario: PDF reader is resolvable
+#### Scenario: Bookmark reader is resolvable
 
-- **WHEN** the ingestion pipeline requests a PDF reader instance
+- **WHEN** the ingestion pipeline requests an `IPdfBookmarkReader`
 - **THEN** a PdfPig-backed reader is returned
 
 ### Requirement: Typed options classes exist for all infrastructure

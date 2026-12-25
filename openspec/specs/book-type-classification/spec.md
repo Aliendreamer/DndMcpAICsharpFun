@@ -17,7 +17,7 @@ The system SHALL define `BookType` as an enum in the `DndMcpAICsharpFun.Domain` 
 ### Requirement: Books carry a BookType from registration through retrieval
 Every `IngestionRecord` SHALL store a `BookType` value. Every Qdrant block point produced from that record SHALL carry the same `book_type` keyword payload field. Retrieval results SHALL surface `BookType` in their metadata.
 
-#### Scenario: Registered book stores BookType in SQLite
+#### Scenario: Registered book stores BookType in the database
 
 - **WHEN** a book is registered with `bookType=Core`
 - **THEN** the resulting `IngestionRecord.BookType == Core` and persists across restarts

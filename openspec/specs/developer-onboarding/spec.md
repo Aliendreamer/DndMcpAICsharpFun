@@ -14,7 +14,7 @@ The system SHALL provide a `README.md` at the project root that enables a new de
 #### Scenario: Developer can identify all prerequisites with versions
 
 - **WHEN** a developer reads the Prerequisites section
-- **THEN** they see specific version requirements for Docker, docker compose v2, git-crypt, .NET 10 SDK, and Node 24+
+- **THEN** they see specific version requirements for Docker, docker compose v2, git-crypt, .NET 11 SDK, and Node 24+
 
 #### Scenario: Developer can configure Claude Code from scratch
 
@@ -29,12 +29,12 @@ The system SHALL provide a `README.md` at the project root that enables a new de
 #### Scenario: Developer can find all API endpoints
 
 - **WHEN** a developer reads the API Reference section
-- **THEN** they see all endpoints documented: health checks (`/health`, `/ready`), admin book management (`POST /admin/books/register`, `GET /admin/books`, `POST /admin/books/{id}/reingest`), retrieval search (`GET /retrieval/search`, `GET /admin/retrieval/search`), and metrics (`GET /metrics`)
+- **THEN** they see all endpoints documented: health checks (`/health`, `/ready`), admin book management (`POST /admin/books/register`, `GET /admin/books`, `POST /admin/books/{id}/ingest-blocks`, `DELETE /admin/books/{id}`), retrieval search (`GET /retrieval/search`, `GET /admin/retrieval/search`), and metrics (`GET /metrics`)
 
 #### Scenario: Developer can find all observability UIs
 
 - **WHEN** a developer reads the Observability section
-- **THEN** they see URLs for Grafana (:3000), Prometheus (:9090), sqlite-web (:8080), and Qdrant UI (:6333/dashboard)
+- **THEN** they see the devinfra URLs for Grafana (`grafana.pcc.localhost`), Prometheus (`prometheus.pcc.localhost`), pgAdmin (`pgadmin.pcc.localhost`), and Qdrant UI (`qdrant.pcc.localhost/dashboard`)
 
 ### Requirement: CLAUDE.md documents the API Contracts convention
 The system SHALL include an "API Contracts" section in `CLAUDE.md` that instructs Claude Code to update `DndMcpAICsharpFun.http` whenever any endpoint is added, changed, or removed.

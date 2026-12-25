@@ -6,18 +6,14 @@ The app's relational data lives in PostgreSQL, reached through EF Core.
 ## Requirements
 
 ### Requirement: Relational data is persisted in PostgreSQL via Npgsql
-The system SHALL persist all relational data (ingestion records, users, campaigns, heroes, snapshots, chat turns) in PostgreSQL through the single `AppDbContext` using the Npgsql provider. The SQLite provider SHALL NOT be used by the running application.
+The system SHALL persist all relational data (ingestion records, users, campaigns, heroes, snapshots, chat turns) in PostgreSQL through the single `AppDbContext` using the Npgsql provider.
 
 #### Scenario: App connects to Postgres on startup
 - **WHEN** the application starts with a valid Postgres connection configured
 - **THEN** `AppDbContext` connects via Npgsql and EF migrations are applied, creating all tables
 
-#### Scenario: No SQLite at runtime
-- **WHEN** the application's persistence configuration is inspected
-- **THEN** the context is registered with `UseNpgsql` and no `UseSqlite`/SQLite file path is used
-
 ### Requirement: Database connection is configured by a connection string
-The system SHALL read two Postgres logins from configuration, overridable by environment variables, rather than a SQLite file path: the schema-owner login (host, port, database, user, password) used only for migrations, and the runtime login (`Postgres__AppUser`, `Postgres__AppPassword`, role `dnd_app`, not the table owner, no superuser or BYPASSRLS) used for every other query so that row-level security applies. Secrets SHALL NOT be committed; production credentials SHALL come from environment/secret configuration. The app SHALL refuse to start when the runtime login is the owner login or a role that bypasses row-level security.
+The system SHALL read two Postgres logins from configuration, overridable by environment variables: the schema-owner login (host, port, database, user, password) used only for migrations, and the runtime login (`Postgres__AppUser`, `Postgres__AppPassword`, role `dnd_app`, not the table owner, no superuser or BYPASSRLS) used for every other query so that row-level security applies. Secrets SHALL NOT be committed in clear text; credentials SHALL come from the git-crypt `Config/appsettings*.json` files or environment variables. The app SHALL refuse to start when the runtime login is the owner login or a role that bypasses row-level security.
 
 #### Scenario: Connection comes from configuration
 - **WHEN** the app builds the data-context options
@@ -27,9 +23,9 @@ The system SHALL read two Postgres logins from configuration, overridable by env
 - **WHEN** Postgres is briefly unavailable at startup
 - **THEN** the connection retries (retry-on-failure) rather than crashing immediately
 
-### Requirement: Model mapping is preserved across the provider change
-The system SHALL preserve the existing `AppDbContext` model: the same tables, indexes, unique constraints, string-converted enums, and the `CharacterSheet` JSON column — with no schema or behavior change visible to repositories or the API.
+### Requirement: The model maps enums as strings and the character sheet as JSON
+The `AppDbContext` model SHALL define its tables, indexes and unique constraints, SHALL store enums as strings, and SHALL store `CharacterSheet` as a JSON column.
 
-#### Scenario: Repository behavior is unchanged
-- **WHEN** any repository method runs against Postgres
-- **THEN** it returns the same shapes and results as before, including the campaign hero-count projection and JSON character-sheet round-trip
+#### Scenario: Character sheet round-trips
+- **WHEN** a hero snapshot is saved to Postgres and loaded again
+- **THEN** the character sheet is the same as what was saved
