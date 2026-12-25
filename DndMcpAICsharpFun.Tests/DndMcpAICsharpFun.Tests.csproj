@@ -29,6 +29,7 @@
   <ItemGroup>
     <ProjectReference Include="..\DndMcpAICsharpFun.csproj" />
     <ProjectReference Include="..\Tools\ModelEval\ModelEval.csproj" />
+    <ProjectReference Include="..\Tools\GapAudit\GapAudit.csproj" />
   </ItemGroup>
 
   <ItemGroup>

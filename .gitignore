@@ -58,6 +58,7 @@ coverage*.info
 *.swp
 
 # --- Tooling scratch ---
+/scratch/
 node_modules/
 __pycache__/
 *.pyc
