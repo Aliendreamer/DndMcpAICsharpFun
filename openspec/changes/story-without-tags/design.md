@@ -12,9 +12,10 @@
 parts (`history` or `note`, a title, from and to paragraph) and facts (paragraph, kind, hero, amount, words). `StoryTagger`
 builds the tagged text from the original paragraphs. No sentence of the model gets into the story, except titles.
 
-**D2. Nothing is lost.** Every paragraph ends up in exactly one part, in the order of the text. One that the model forgot
-joins the part before it; overlapping or backward ranges are cut to fit. If the answer can't be read, the piece becomes one
-`#history` part and the page says so.
+**D2. Nothing is lost, and what is unclear stays private.** Every paragraph ends up in exactly one part, in the order of the
+text; overlapping or backward ranges are cut to fit. Paragraphs that the model forgot become a `#note` of their own at their
+place, and so does a whole piece whose answer can't be read: everyone reads `#history`, only the DM reads a `#note`. The page
+says that some paragraphs were not sorted.
 
 **D3. A fact must stand in its paragraph.** `#roll`, `#hp`, `#spent`, `#use`, `#xp` and `#treasure` lines are made only when
 the hero is one of the campaign's and named in that paragraph (or, for `#xp` and party treasure, nobody is needed), and the
@@ -34,8 +35,8 @@ Cancel button; at most 2 minutes for a piece. One run counts as one message of t
 drawn it waits like the chat.
 
 **D8. No trace of the text.** The tagger has its own client without recorded prompts, whatever the setting says. Errors are
-logged by type only. The story is given to the model as data, and what comes back is only numbers, titles and names that are
-checked.
+logged by type only. The story and the hero names are given to the model as data in blocks of their own, only the names that
+stand in the piece are sent, and what comes back is only numbers, titles and names that are checked.
 
 **D9. Who.** The same people as the story itself: the Owner and Co-DMs of a live campaign, asked on the server.
 

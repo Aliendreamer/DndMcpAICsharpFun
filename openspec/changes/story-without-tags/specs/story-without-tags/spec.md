@@ -24,12 +24,12 @@ Every paragraph of the pasted text SHALL be in the result exactly once, unchange
 #### Scenario: The model forgets a paragraph
 
 - **WHEN** the model's answer leaves out paragraph 4
-- **THEN** paragraph 4 is in the result with the part before it
+- **THEN** paragraph 4 is in the result at its place, as a private note
 
 #### Scenario: The model answers nonsense
 
 - **WHEN** the answer can't be read
-- **THEN** the text becomes one history entry and the page says so
+- **THEN** the text becomes one private note and the page says so
 
 ### Requirement: No invented facts
 
