@@ -54,7 +54,7 @@ to not used.
 
 With no fight running, the Fight area SHALL show the Owner and Co-DMs the campaign's encounters that are not defeated, each with "Start fight", and the
 choice to hide the monsters from players. Starting SHALL put the encounter's monsters and the party into a new fight with the
-encounter's name, all of it or nothing. The party SHALL be the heroes in the open session; without an open session it SHALL be all heroes of the campaign.
+encounter's name, all of it or nothing. The party SHALL be the active heroes in the open session; without an open session it SHALL be all active heroes of the campaign.
 The Fight area SHALL name the heroes who will join.
 
 #### Scenario: Start fight
@@ -90,7 +90,7 @@ The Fight area SHALL name the heroes who will join.
 #### Scenario: No session
 
 - **WHEN** no session is open and the DM starts an encounter
-- **THEN** all heroes of the campaign are in the fight
+- **THEN** all active heroes of the campaign are in the fight, and no dead or former one
 
 ### Requirement: One fight is one encounter
 

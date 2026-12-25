@@ -68,7 +68,7 @@ Before a rest is finished the page SHALL list what will come back. The rest SHAL
 
 ### Requirement: The DM can call a rest for the party
 
-The Owner and Co-DMs SHALL be able to call a rest for the heroes they tick. While a session is open, the heroes in it SHALL be ticked
+The Owner and Co-DMs SHALL be able to call a rest for the active heroes they tick. Dead and former heroes SHALL NOT be offered. While a session is open, the heroes in it SHALL be ticked
 at first and the others not; without one, all SHALL be ticked. A long rest SHALL be done at once. A short rest SHALL open for each hero, so that
 each player rolls their own Hit Dice; the DM SHALL be able to finish it for everyone.
 

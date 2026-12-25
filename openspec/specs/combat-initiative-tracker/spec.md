@@ -267,7 +267,7 @@ copies already in the fight, and SHALL carry their stat block's armor class when
 Ending a fight SHALL save the HP the Owner or Co-DM approved onto every hero in it, other players' heroes included. The
 save SHALL go through the database function `app_save_fight_hp`, which SHALL refuse callers other than the campaign's
 Owner or Co-DM, ended fights, archived campaigns and heroes no longer in the campaign, and SHALL change only the hero's
-current hit points. A hero whose HP could not be saved SHALL be named on the page.
+current hit points and temporary hit points, and SHALL mark a hero saved with 0 hit points dead (see `active-hero`). A hero whose HP could not be saved SHALL be named on the page.
 
 #### Scenario: The DM ends a fight with another player's hero in it
 
@@ -279,10 +279,16 @@ current hit points. A hero whose HP could not be saved SHALL be named on the pag
 - **WHEN** a Player, a Viewer or a non-member calls the save for a combatant
 - **THEN** it SHALL be refused and nothing SHALL change
 
+#### Scenario: A hero ends the fight at 0
+
+- **WHEN** the DM approves 0 HP for a player's hero and ends the fight
+- **THEN** the hero SHALL be dead, and its player can add a new hero
+
 ### Requirement: The DM approves the hit points at the end of a fight
 
 Ending a combat SHALL open a review of each hero's hit points, editable by the DM, and SHALL write nothing until the DM approves. Approval SHALL set the
-current hit points of each hero in the fight, SHALL NOT add a `HeroSnapshot`, and SHALL mark the combat `Ended`. Without a hero in the fight, the review
+current hit points of each hero in the fight, SHALL NOT add a `HeroSnapshot`, and SHALL mark the combat `Ended`. The review SHALL say of
+each hero at 0 hit points that it will be marked dead, and SHALL follow the number the DM types. Without a hero in the fight, the review
 SHALL only ask whether to end it.
 
 #### Scenario: Ending a fight without heroes
@@ -304,3 +310,8 @@ SHALL only ask whether to end it.
 
 - **WHEN** the end-combat review is approved and a player combatant has no `HeroId`
 - **THEN** nothing SHALL be saved for that combatant
+
+#### Scenario: The party won with one hero down
+
+- **WHEN** the review shows a hero at 0 hit points and the DM types 1
+- **THEN** the note that the hero will be marked dead goes away, and after the approval the hero is alive with 1 hit point

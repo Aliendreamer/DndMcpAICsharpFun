@@ -73,8 +73,8 @@ nothing, and neither SHALL be "bonus unknown".
 
 #### Scenario: Several heroes
 
-- **WHEN** a player has two heroes in the campaign
-- **THEN** the picker asks which hero rolls and offers that hero's skills and weapons
+- **WHEN** a player has an active and a former hero in the campaign
+- **THEN** the picker offers the active hero's skills and weapons and does not ask which hero rolls
 
 #### Scenario: Skill bonus
 

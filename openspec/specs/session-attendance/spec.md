@@ -8,8 +8,8 @@ Game table and the heroes a fight takes.
 
 ### Requirement: Players join a session
 
-While a session is open, the campaign page and the Game table SHALL ask each Player who has not answered to "Join" or to say "Not today". A player with
-several heroes in the campaign SHALL choose which of them play. "Join" SHALL stay available after "Not today". A session that counts as forgotten SHALL NOT
+While a session is open, the campaign page and the Game table SHALL ask each Player who has not answered to "Join" or to say "Not today". A player SHALL
+join with their active hero, or without one when they have none. "Join" SHALL stay available after "Not today". A session that counts as forgotten SHALL NOT
 be offered.
 
 #### Scenario: Entering the campaign
@@ -20,12 +20,12 @@ be offered.
 #### Scenario: Changing one's mind
 
 - **WHEN** a player said "Not today" and presses "Join" an hour later
-- **THEN** they are in the session with the hero they chose
+- **THEN** they are in the session with their active hero
 
 #### Scenario: Two heroes
 
-- **WHEN** a player with two heroes joins with one of them
-- **THEN** only that hero is in the session
+- **WHEN** a player with an active and a former hero joins
+- **THEN** the active one is in the session and the page asked nothing about the other
 
 #### Scenario: Forgotten session
 
@@ -53,7 +53,7 @@ Joining a session SHALL end the person's place in open sessions of other campaig
 
 ### Requirement: The DM joins by running the session
 
-The Owner or Co-DM who presses "Start session" SHALL be in the session together with their own heroes of that campaign.
+The Owner or Co-DM who presses "Start session" SHALL be in the session together with their own active hero of that campaign, if they have one.
 
 #### Scenario: A DM with a hero
 
@@ -69,7 +69,7 @@ The Owner or a Co-DM who was taken out SHALL be offered "Join", because they may
 #### Scenario: A player without a device
 
 - **WHEN** the DM puts in a player who never opened the app
-- **THEN** the player's heroes are in the session and the player is shown as offline
+- **THEN** the player's active hero is in the session and the player is shown as offline
 
 #### Scenario: Taken out
 

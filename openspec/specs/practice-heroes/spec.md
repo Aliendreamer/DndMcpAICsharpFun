@@ -9,7 +9,7 @@ TBD - created by archiving change practice-heroes. Update Purpose after archive.
 
 The system SHALL let a signed-in user create a hero that belongs to no campaign (a practice hero), list it in a
 "Practice" group on the Heroes page, and move it into a campaign of the same edition in which the user is the Owner, a
-Co-DM or a Player. The hero SHALL stay owned by the user after the move. A practice hero SHALL be visible only to its
+Co-DM or a Player and has a free place for a hero (see `active-hero`). The hero SHALL stay owned by the user after the move. A practice hero SHALL be visible only to its
 owner. A hero in an archived campaign SHALL NOT be moved out or deleted.
 
 #### Scenario: Create and list a practice hero
@@ -26,7 +26,7 @@ owner. A hero in an archived campaign SHALL NOT be moved out or deleted.
 #### Scenario: Move to a campaign
 
 - **WHEN** the user moves a 2014 practice hero to a campaign
-- **THEN** only the 2014 campaigns where the user is Owner, Co-DM or Player are offered, and after the move the hero
+- **THEN** only the 2014 campaigns where the user is Owner, Co-DM or Player and has a free place are offered, and after the move the hero
   appears under that campaign and is still owned by the user
 
 ### Requirement: Level-1 creation
@@ -137,7 +137,7 @@ The file SHALL carry the hero's current state. A file without one SHALL be accep
 ### Requirement: Copy a hero into a campaign
 
 The system SHALL let the owner of a hero copy a saved version of it, under a name of 1 to 100 characters, into a live campaign of the same edition
-where they are Owner, Co-DM or Player. The copy SHALL be a new hero of the same owner with that version's sheet, full hit points and nothing used up.
+where they are Owner, Co-DM or Player and their place for a hero is free (see `active-hero`). The copy SHALL be a new hero of the same owner with that version's sheet, full hit points and nothing used up.
 The original hero SHALL NOT change.
 
 #### Scenario: Copy the newest version
@@ -154,7 +154,8 @@ The original hero SHALL NOT change.
 #### Scenario: Only suitable campaigns
 
 - **WHEN** the owner opens the form
-- **THEN** only live campaigns of the hero's edition where they may bring a hero are offered, without the one the hero is in
+- **THEN** only live campaigns of the hero's edition where they may bring a hero are offered, without the one the hero is in; those where
+  the owner already has an active hero are shown with that reason and can't be chosen
 
 #### Scenario: Not the owner
 

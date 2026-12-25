@@ -22,4 +22,4 @@
 ## 4. Finish
 
 - [x] 4.1 CLAUDE.md and README.
-- [ ] 4.2 Rebuild the app, look at it in the browser, tell the owner; full test suite; commit; archive.
+- [x] 4.2 Rebuild the app, look at it in the browser, tell the owner; full test suite; commit; archive.
