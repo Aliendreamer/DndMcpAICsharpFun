@@ -293,7 +293,8 @@ Places to look at here: the chat's `QueryRouter` (which tools to offer), the "wh
 answers in the eval. To check first: does our Ollama version serve such a model, and does it fit beside the chat model on
 the 8 GB card; a change to the chat needs an eval run the owner agreed to. Related: 35 (dropped).
 49. CHECK OTHER PROJECTS' DATA FOR WHAT WE ARE MISSING (owner, 2026-12-23: "check their data as we did with 5etools for things
-we are missing"). Not started, except the use counts for 47. Compare field by field with `books/canonical`, list the gaps,
+we are missing"). Not started, except the use counts for 47 and the weights of magic items for 55 (checked 2026-12-25 in (a), (b) and (c); of
+the 280 item names without a weight Foundry has 65, Aurora and MPMB about 25 more, some of them fillers). Compare field by field with `books/canonical`, list the gaps,
 the owner picks what to fill. Sources found 2026-12-23: (a) github.com/foundryvtt/dnd5e `packs/_source` (YAML; free rules only,
 both editions; code MIT, items CC-BY-4.0: credit needed); (b) github.com/AuroraLegacy/elements (XML; both Player's Handbooks with
 every subclass, plus Xanathar, Tasha and other books; no licence stated); (c)
@@ -349,7 +350,8 @@ coins count as weight. A thing without a known weight is named, never guessed.
 OWNER 2026-12-25: agreed as proposed, with a "not carried" mark per item; first look for more information on the weights of magic items,
 then the spec, then its own go. Found 2026-12-25: 50 coins weigh 1 lb in both editions; most phb24 items without a weight are doubles whose
 twin has one; a "+1" item can use the weight of its base item.
-To settle in the spec: how a hero gets its coins (see 50), and the 2024 tools without a weight on file.
+SPEC WRITTEN 2026-12-25 (openspec/changes/carried-weight), waiting for the owner's go to build. Coins are five numbers on the hero's current state,
+changed by hand; 50 can use them later.
 56. TRY THE COMMUNITY .NET SKILLS (owner, 2026-12-24: `https://github.com/Aaronontheweb/dotnet-skills`, "i think we use only official
 skills"). Not started. This is about the tools Claude Code works with, not about the app. Found 2026-12-24: correct, all our .NET skills
 come from Microsoft's `dotnet/skills` (10 plugins in `.claude/settings.json`). The community repo has 41 skills and 6 agents (MIT, 1,303
