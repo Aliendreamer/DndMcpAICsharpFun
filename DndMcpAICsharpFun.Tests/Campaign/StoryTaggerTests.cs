@@ -79,7 +79,9 @@ public sealed class StoryTaggerTests
             ["the start forgotten"] = (Answer(History(3, 5)), 2, words[2..]),
             // A paragraph in both kinds is a note; the history part goes on after it.
             ["overlapping"] = (Answer(History(1, 4), Note(2, 3), History(3, 5)), 0, [words[0], words[4], words[5]]),
-            ["backward and out of order"] = (Answer(Note(4, 2), History(5, 5), History(1, 1)), 3, [words[0], words[5]]),
+            ["backward and out of order"] = (Answer(Note(4, 2), History(5, 5), History(1, 1)), 0, [words[0], words[5]]),
+            ["a backward note inside a history part"] = (Answer(History(1, 5), Note(4, 2)), 0, [words[0], words[5]]),
+            ["a note outside the text"] = (Answer(History(1, 5), Note(7, 9)), 5, []),
             ["outside the text"] = (Answer(History(-3, 0), Note(2, 90), History(100, 200)), 1, []),
             ["hostile titles"] = (new StoryAnswer(
                 "2020-01-01 #session\n#note x", [History(1, 3, "#roll Mira 20\nmore"), Note(4, 5, new string('#', 500))], []),
@@ -230,6 +232,15 @@ public sealed class StoryTaggerTests
         var head = StoryParser.Parse(undated.Text).Blocks;
         StoryParser.ReadSession(head[0].Head).Date.Should().BeNull();
         head.Should().NotContain(b => b.Tag == StoryTag.With);
+
+        // Everyone reads the session, so a secret gives it no hero, date or title, and its history part no title.
+        var secret = Build(
+            "Mira the Red reached the mill.\n\nBorin has been a traitor since 2026-12-20.",
+            Answer(History(1, 1, "Borin the traitor"), Note(2, 2)));
+        var told = StoryParser.Parse(secret.Text).Blocks;
+        StoryParser.ReadSession(told[0].Head).Should().Be(new SessionHead(null, ""));
+        StoryParser.ReadNames(told[1].Head).Should().Equal("Mira the Red");
+        told.Single(b => b.Tag == StoryTag.History).Head.Should().NotContain("Borin");
     }
 
     [Fact]
@@ -244,7 +255,14 @@ public sealed class StoryTaggerTests
             [new(1, StoryTag.Hp, "Mira", -7, null)]));
 
         using var _ = new AssertionScope();
-        foreach (var bad in new[] { "", "no", "{", "[1,2]", "{\"parts\":5}", "{\"other\":1}" })
+        const string history = "{\"parts\":[{\"kind\":\"history\",\"from\":1,\"to\":5},";
+        foreach (var bad in new[]
+                 {
+                     "", "no", "{", "[1,2]", "{\"parts\":5}", "{\"other\":1}",
+                     // Something that may be a secret, at a place that can't be told: nothing is public then.
+                     history + "{\"kind\":\"note\",\"to\":3}]}", history + "{\"kind\":\"note\",\"from\":3}]}",
+                     history + "{\"kind\":\"gossip\"}]}", history + "[3,4]]}",
+                 })
             StoryAnswer.Read(bad).Should().BeNull(bad);
     }
 }

@@ -28,8 +28,7 @@ public sealed partial record StoryAnswer(string? Title, IReadOnlyList<AnswerPart
             var facts = Prop(root, "facts") is { ValueKind: JsonValueKind.Array } list
                 ? list.EnumerateArray().Where(IsObject).Select(Fact).ToList()
                 : [];
-            return new StoryAnswer(
-                Str(root, "title"), parts.EnumerateArray().Where(IsObject).Select(Part).OfType<AnswerPart>().ToList(), facts);
+            return Ranges(parts) is { } ranges ? new StoryAnswer(Str(root, "title"), ranges, facts) : null;
         }
         catch (JsonException)
         {
@@ -39,15 +38,31 @@ public sealed partial record StoryAnswer(string? Title, IReadOnlyList<AnswerPart
 
     private static bool IsObject(JsonElement e) => e.ValueKind == JsonValueKind.Object;
 
-    /// <summary>Only "history" is read by everyone: any other kind is a note. A part with no start is left out.</summary>
-    private static AnswerPart? Part(JsonElement e) =>
-        Int(e, "from") is { } from
-            ? new AnswerPart(
-                string.Equals(Str(e, "kind")?.Trim(), "history", StringComparison.OrdinalIgnoreCase)
-                    ? StoryPart.History
-                    : StoryPart.Note,
-                Str(e, "title") ?? "", from, Int(e, "to") ?? from)
-            : null;
+    /// <summary>
+    /// The parts. Only "history" is read by everyone: any other kind is a note, and a note whose paragraphs can't be told
+    /// (no readable "from" and "to") could be about any of them, so then there is no answer at all. A history part that
+    /// can't be placed is left out, which makes its paragraphs notes.
+    /// </summary>
+    private static List<AnswerPart>? Ranges(JsonElement parts)
+    {
+        var ranges = new List<AnswerPart>();
+        foreach (var e in parts.EnumerateArray())
+        {
+            var history = IsObject(e)
+                && string.Equals(Str(e, "kind")?.Trim(), "history", StringComparison.OrdinalIgnoreCase);
+            if (IsObject(e) && Int(e, "from") is { } from && (Int(e, "to") ?? (history ? from : null)) is { } to)
+            {
+                ranges.Add(new AnswerPart(
+                    history ? StoryPart.History : StoryPart.Note, Str(e, "title") ?? "", from, to));
+            }
+            else if (!history)
+            {
+                return null;
+            }
+        }
+
+        return ranges;
+    }
 
     private static AnswerFact Fact(JsonElement e) => new(
         Int(e, "paragraph") ?? 0,

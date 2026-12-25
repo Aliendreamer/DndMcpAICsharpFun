@@ -26,6 +26,10 @@
 else if (State.Tags is { } tags && State.Story == tags.Story.Text)
 {
     <p class="muted">@SessionText.TagCheck</p>
+    @if (tags.Story.Text.Length > StoryPlanner.TextMax)
+    {
+        <p class="error" role="alert">@SessionText.TagTooLong</p>
+    }
     @if (tags.Story.Unclear > 0)
     {
         <p class="muted">@SessionText.Unclear(tags.Story.Unclear)</p>

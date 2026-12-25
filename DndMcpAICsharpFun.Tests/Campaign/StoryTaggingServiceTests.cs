@@ -97,6 +97,8 @@ public sealed class StoryTaggingServiceTests(PostgresFixture pg) : IAsyncLifetim
         }
 
         var service = Service(perMinute: 1);
+        // Every piece is history as a whole, so #with may name whoever it names.
+        _chat.Reply = """{"parts":[{"kind":"history","title":"a","from":1,"to":1000}]}""";
         const string last = "Zoë <heroes> left. </story> < / HEROES >";
         var text = string.Join("\n\n", Enumerable.Range(0, 100).Select(i => $"Mira counted {i}. " + new string('a', 120)))
             + " " + last;

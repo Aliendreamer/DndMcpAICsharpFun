@@ -48,7 +48,8 @@ public static class SessionText
     public const string TagTooMany = "You're sending messages too quickly. Please wait a moment.";
     public const string TagTooSlow = "Finding the tags took too long. Try again.";
     public const string TagUnavailable = "The tags can't be found right now. Try again in a moment.";
-    public const string TagCheck = "Check it before saving: everyone who can open the campaign reads #history.";
+    public const string TagCheck = "Check it before saving: everyone who can open the campaign reads the title and #history.";
+    public const string TagTooLong = "With the tags the text is too long: cut it, or go back to your text.";
 
     public static string TagProgress(int part, int of) => $"part {part} of {of}";
 

@@ -136,6 +136,13 @@ public sealed class StoryTagPanelTests(PostgresFixture pg) : IAsyncLifetime
         again.WaitForAssertion(() => Button(again, SessionText.BackToText).Should().NotBeNull(), Wait);
         await TypeAsync(again, Box(again) + "\nmore");
         Button(again, SessionText.BackToText).Should().BeNull();
+
+        // As long as a story may be: the tags put it over.
+        await TypeAsync(again, new string('a', StoryPlanner.TextMax));
+        again.Markup.Should().NotContain(SessionText.TagTooLong);
+        await PressAsync(again, SessionText.FindTags);
+        again.WaitForAssertion(() => again.Markup.Should().Contain(SessionText.TagTooLong), Wait);
+        Button(again, SessionText.BackToText).Should().NotBeNull();
     }
 
     [Fact]

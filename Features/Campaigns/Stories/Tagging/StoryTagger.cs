@@ -56,17 +56,28 @@ public static partial class StoryTagger
             story.Append(line.TrimEnd()).Append(newLine);
         }
 
-        Tag($"{SessionPart} {Date(text)} {SessionTitle(answers)}".Replace("  ", " ", StringComparison.Ordinal));
-        var with = Named(text, names).Where(n => !n.Contains(',')).ToList();
+        var fitted = answers
+            .Select(a => (a.Piece, a.Answer,
+                Fit: Fit(a.Answer?.Parts ?? [], a.Piece.First, a.Piece.First + a.Piece.Paragraphs.Count - 1)))
+            .ToList();
+
+        // Everyone who can open the campaign reads the session, its title, its day and who was there: they come only from
+        // what is history. A title the model made after reading a secret may tell it.
+        var open = string.Join('\n', fitted.SelectMany(f => f.Fit.Parts
+            .Where(p => p.Kind == StoryPart.History)
+            .Select(p => Body(f.Piece, p))));
+        var title = SessionTitle(fitted.Where(f => !HasNote(f.Fit.Parts)).Select(f => f.Answer?.Title));
+        Tag($"{SessionPart} {Date(open)} {title}".Replace("  ", " ", StringComparison.Ordinal));
+        var with = Named(open, names).Where(n => !n.Contains(',')).ToList();
         if (with.Count > 0) Tag($"#with {string.Join(", ", with)}");
 
         var unclear = 0;
         var unsorted = 0;
-        foreach (var (piece, answer) in answers)
+        foreach (var (piece, answer, (parts, left)) in fitted)
         {
             var last = piece.First + piece.Paragraphs.Count - 1;
-            var (parts, left) = Fit(answer?.Parts ?? [], piece.First, last);
             unsorted += left;
+            var secrets = HasNote(parts);
 
             var facts = new List<(int Paragraph, string Line)>();
             foreach (var fact in answer?.Facts ?? [])
@@ -82,11 +93,10 @@ public static partial class StoryTagger
             foreach (var part in parts)
             {
                 var (tag, fallback) = part.Kind == StoryPart.History ? ("#history", HistoryTitle) : ("#note", NoteTitle);
-                var title = Title(part.Title);
-                Tag($"{tag} {(title.Length == 0 ? fallback : title)}");
-                var body = string.Concat(piece.Paragraphs.Skip(part.From - piece.First).Take(part.To - part.From + 1));
+                var told = part.Kind == StoryPart.History && secrets ? "" : Title(part.Title);
+                Tag($"{tag} {(told.Length == 0 ? fallback : told)}");
                 // A '#' of the text itself would be read as a tag.
-                story.Append(TagLike().Replace(body, " #"));
+                story.Append(TagLike().Replace(Body(piece, part), " #"));
                 foreach (var (_, line) in facts.Where(f => f.Paragraph >= part.From && f.Paragraph <= part.To)
                              .OrderBy(f => f.Paragraph))
                 {
@@ -103,7 +113,13 @@ public static partial class StoryTagger
     /// their own, so nothing the model did not sort is read by others. <c>Unsorted</c> counts them.</summary>
     private static (List<AnswerPart> Parts, int Unsorted) Fit(IReadOnlyList<AnswerPart> parts, int first, int last)
     {
-        var ordered = parts.OrderBy(p => p.From).ToList();
+        // A secret is kept whichever way round its range is written; one that is nowhere in the piece is somewhere else
+        // than the model says, so then nothing of the piece is history.
+        var ordered = parts
+            .Select(p => p.Kind == StoryPart.Note && p.From > p.To ? p with { From = p.To, To = p.From } : p)
+            .OrderBy(p => p.From)
+            .ToList();
+        if (ordered.Any(p => p.Kind == StoryPart.Note && (p.To < first || p.From > last))) ordered.Clear();
         var kept = new List<AnswerPart>();
         var unsorted = 0;
         var before = 0;
@@ -136,9 +152,14 @@ public static partial class StoryTagger
         return line[..cut].TrimEnd();
     }
 
-    private static string SessionTitle(IReadOnlyList<(StoryPiece Piece, StoryAnswer? Answer)> answers)
+    private static string Body(StoryPiece piece, AnswerPart part) =>
+        string.Concat(piece.Paragraphs.Skip(part.From - piece.First).Take(part.To - part.From + 1));
+
+    private static bool HasNote(List<AnswerPart> parts) => parts.Any(p => p.Kind == StoryPart.Note);
+
+    private static string SessionTitle(IEnumerable<string?> titles)
     {
-        var title = answers.Select(a => Title(a.Answer?.Title)).FirstOrDefault(t => t.Length > 0) ?? "";
+        var title = titles.Select(Title).FirstOrDefault(t => t.Length > 0) ?? "";
         // A date only comes from the text, never from the model's title.
         while (StoryParser.ReadSession(title) is { Date: not null } head)
             title = head.Title;
