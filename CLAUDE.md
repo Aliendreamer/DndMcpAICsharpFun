@@ -99,7 +99,7 @@ One `AppDbContext` on PostgreSQL (Npgsql), connection from the `Postgres` sectio
 
 Tests use a **real Postgres** Testcontainer and the auth tests a **Keycloak** one (realm `Dnd`), so **Docker must be running**. There is no SQLite anywhere. Blazor components are tested with bUnit under `DndMcpAICsharpFun.Tests/Components/`. The whole suite is one run (`dotnet test --project DndMcpAICsharpFun.Tests`); never split it into several programs. The one exception is `DndMcpAICsharpFun.BrowserTests` (Chromium, sign-in and sign-out through Keycloak): run it by hand after a change to sign-in, the security headers or `wwwroot` scripts, with `dotnet run --project DndMcpAICsharpFun.BrowserTests`.
 
-**When to run what.** While working, run only the tests of what changed (`--filter-class "*Name*"`). The whole suite runs once, right before a commit of code; a commit of only docs or specs needs none.
+**When to run what.** While working, run only the tests of what changed (`--filter-class "*Name*"`). The same holds before a commit and before the app goes live. **Rule:** the whole suite and the browser tests run only when the owner asks for them, never on an agent's own decision.
 
 **Time budget.** The whole suite stays under one minute on a quiet machine (2026-12-25: 3593 tests in 57 s). Compile once (`dotnet build DndMcpAICsharpFun.Tests`), then run tests with `--no-build`. At most two agents compile at the same time, nothing else compiles while the whole suite runs, and agents never run `dotnet format` (the coordinator does, once at the end). A change that adds more than about ten tests says why in its report.
 
