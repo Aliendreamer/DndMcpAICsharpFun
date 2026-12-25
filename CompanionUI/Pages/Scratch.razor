@@ -83,6 +83,7 @@
     {
         _loadedId = null;
         _loadedName = null;
+        _panel?.Detach();
     }
 
     private void Renamed((long Id, string Name) renamed)
@@ -93,8 +94,7 @@
     private void Deleted(long id)
     {
         if (id != _loadedId) return;
-        _loadedId = null;
-        _loadedName = null;
+        StopEditing();
     }
 
     protected override async Task OnInitializedAsync()

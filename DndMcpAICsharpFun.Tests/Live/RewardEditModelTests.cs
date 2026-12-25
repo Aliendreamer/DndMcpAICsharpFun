@@ -172,7 +172,10 @@ public sealed class RewardEditModelTests
 
         _model.Reset();
         await CountAsync(3);
-        _model.SavedOneKept.Should().BeFalse("a new encounter has no saved reward");
+        _model.SavedOneKept.Should().BeTrue("Clear does not end the editing, so Update still keeps the stored one");
+
+        _model.Detach();
+        _model.SavedOneKept.Should().BeFalse("after Stop editing there is no stored reward to keep");
 
         _model.Load(null, Old, _lines);
         await _model.RollAsync(Ct);

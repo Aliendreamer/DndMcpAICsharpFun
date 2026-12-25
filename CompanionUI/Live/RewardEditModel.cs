@@ -79,11 +79,14 @@ public sealed class RewardEditModel(
         if (reward is { IsUnreadable: false }) Kind = reward.Kind;
     }
 
-    /// <summary>A new encounter starts: nothing of the old reward is left.</summary>
+    /// <summary>The builder is no longer tied to a saved encounter, so a save keeps no stored reward.</summary>
+    public void Detach() => _stored = false;
+
+    /// <summary>The builder is emptied: nothing of the reward on the page is left. A saved encounter stays tied to it
+    /// (Update still works after Clear and Fill), and so does its stored reward.</summary>
     public void Reset()
     {
         _version++;
-        _stored = false;
         _monsters = [];
         _key = null;
         _auto = true;

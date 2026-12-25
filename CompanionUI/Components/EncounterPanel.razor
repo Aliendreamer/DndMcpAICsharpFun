@@ -638,6 +638,13 @@
     }
 
     /// <summary>Empties the monster list (filters, party and theme stay).</summary>
+    /// <summary>Stop editing, or the saved encounter was deleted: the monsters and the reward on the page stay.</summary>
+    public void Detach()
+    {
+        _reward.Detach();
+        StateHasChanged();
+    }
+
     private Task Clear()
     {
         if (_lines.Count == 0) return Task.CompletedTask;
