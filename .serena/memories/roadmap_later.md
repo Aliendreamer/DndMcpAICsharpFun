@@ -288,7 +288,8 @@ and recovery for 48 of 138 PHB/XPHB features that name a rest: 2014 classes 10/1
 subclasses 7/59 (SRD only). With the sources of 49 added, 123 of 138 have a recovery (99 in two or more sources; they agree on
 the short rest in 93 of those 99, and the 6 others are "one use back on a short rest" details). The 15 left, and every number,
 are checked against the rules text in our own books.
-48. TRY `IDecisionClient` (owner, 2026-12-23; link https://msft.it/6010xZiWs, article
+48. TRY `IDecisionClient`: PARKED 2026-12-25 (experimental, no client for Ollama yet, the model does not fit on the 8 GB card). Original note
+(owner, 2026-12-23; link https://msft.it/6010xZiWs, article
 https://devblogs.microsoft.com/dotnet/decisions-dotnet-preview/). Experimental API in Microsoft.Extensions.AI 11.1.0 (we are on
 11.0.1; warning MEAI001): ask a decision model closed questions (yes/no, choice, score) and get a probability for every
 allowed answer, so the app acts when the model is sure and asks when it isn't. Hosted (OpenAI/Azure, Microsoft Foundry) or
@@ -296,17 +297,11 @@ local: the article says llama.cpp and Ollama serve open decision models such as 
 Places to look at here: the chat's `QueryRouter` (which tools to offer), the "which book do you want?" question, and grading
 answers in the eval. To check first: does our Ollama version serve such a model, and does it fit beside the chat model on
 the 8 GB card; a change to the chat needs an eval run the owner agreed to. Related: 35 (dropped).
-49. CHECK OTHER PROJECTS' DATA FOR WHAT WE ARE MISSING (owner, 2026-12-23: "check their data as we did with 5etools for things
-we are missing"). Not started, except the use counts for 47 and the weights of magic items for 55 (checked 2026-12-25 in (a), (b) and (c); of
-the 280 item names without a weight Foundry has 65, Aurora and MPMB about 25 more, some of them fillers). Compare field by field with `books/canonical`, list the gaps,
-the owner picks what to fill. Sources found 2026-12-23: (a) github.com/foundryvtt/dnd5e `packs/_source` (YAML; free rules only,
-both editions; code MIT, items CC-BY-4.0: credit needed); (b) github.com/AuroraLegacy/elements (XML; both Player's Handbooks with
-every subclass, plus Xanathar, Tasha and other books; no licence stated); (c)
-github.com/safety-orange/Imports-for-MPMB-s-Character-Sheet (JS; both PHBs without the free-rules part, plus most other books; no
-licence stated) and (d) github.com/morepurplemorebetter/MPMBs-Character-Record-Sheet (JS, free-rules part; GPL-3.0). From (b), (c)
-and (d) take only facts such as numbers, checked against our own books, never their text or code; read the files as data, never run
-them.
-50. A SESSION FROM ITS STORY (owner, 2026-12-23: "if text is given with rounds story our model should be able to reproduce campaign
+49. CHECK OTHER PROJECTS' DATA: DONE 2026-12-25 (archived). Our book files were compared with four other projects, as facts only; the mistakes
+found were corrected in `books/canonical`, and the charges of magic items became 62.
+50. A SESSION FROM ITS STORY. PART 1 BUILT 2026-12-25 (change session-from-story): session, history, notes and rolls from a tagged text, with a
+preview and the badge "From a story". Parts 2 to 4 (fights with rounds, hit points and spent things, treasure and experience, text without
+tags) and the owner's decisions are under "Later" in that change's design.md. The original request (owner, 2026-12-23: "if text is given with rounds story our model should be able to reproduce campaign
 session, we will expect tags like fight round history rolls some template and we … should be able to create the objects"). The owner
 confirmed the idea ("yes you got the idea"); not started, no spec yet, suggested after the rests (47). Idea: paste a text on the
 Sessions tab; tags such as #session, #history, #fight, #fighters, #round, #roll, #note are read by plain code, a story without tags is
@@ -330,12 +325,8 @@ OWNER 2026-12-23: the DM may correct the WHOLE sheet ("all, as errors happen"); 
 corrections are possible only outside a session (read as: while the campaign has no open session). Damage, healing and spending during
 play are not corrections and write no event. To settle in the spec: a session someone forgot to end blocks corrections, so the page
 must say so and offer to end it. Used by 50 when a pasted story got something wrong.
-52. MOBILE FRIENDLY (owner, 2026-12-23: "put mobile friendly we are not currently"). Not started, no spec yet. Found 2026-12-23: the
-pages have rules for narrow screens and the audit of 2026-12-22 found no sideways scrolling at 390 px, but that is "fits", not "good to
-use": nobody checked it on a real phone (touch targets, typing with the keyboard open, long pages, the Game table in play). OWNER
-2026-12-23: ALL pages, "it is just being responsive"; 25 (the separate mobile app) is a completely different story and stays as it is.
-Not part of this: the dev setup's sign-in address is `http://localhost:8180`, which only works on the same computer; a deployed app has
-a real address, so that belongs to the production setup.
+52. PHONE SCREENS: BUILT AND LIVE 2026-12-25 (change phone-friendly-pages). The sidebar behind one "Menu" button, the page scrolls as one, sizes
+for fingers, cards for the admin tables, "More" on the hero page. Left: the owner tries it on a real phone, then archive.
 53. WHO IS ONLINE, AND "NOT PARTICIPATING": DONE 2026-12-24 (change session-attendance). Players join tonight's session with their heroes
 or say "Not today"; the DM takes people and heroes out and puts them in; one campaign at a time; avatars with a green or grey dot on the
 Game table; fights, "+ Party" and the party rest take the session's heroes; who joins late joins the running fight. Left for 50:
@@ -357,12 +348,8 @@ Playwright with Blazor, C# concurrency, OpenTelemetry, and "slopwatch" (finds sh
 R3, AOT. To decide: the whole plugin or only the few that fit (each skill's description costs context in every session, and two
 skills on one subject can contradict each other); read the chosen files before installing, and CLAUDE.md wins where they differ. DONE 2026-12-24: the whole plugin
 is installed for this project (`dotnet-skills@aaron-dotnet-skills`).
-57. PLAYWRIGHT FOR BLAZOR (owner, 2026-12-24: "playwright blazor is interesting for us", "put playwright blazor in the roadmap"). Not
-started, discuss before a spec. Tests that drive the real app in a real browser. Today pages are tested with bUnit, which has no
-browser: it can't see the layout, our scripts (`wwwroot/live.js`), the real live connection or the Keycloak sign-in; those are only
-checked by hand after a change. The skill `playwright-blazor-testing` is installed (56). Fits with 52 (mobile friendly: the same pages at phone
-width). To settle: which few paths (for example sign in, open a campaign, run a fight with two users, roll dice); their own program and
-database, never the owner's data; browser tests are slow, so not part of the normal test run (the owner wants that one fast).
+57. BROWSER TESTS: DONE 2026-12-26 (change browser-tests). One sign-in test in a real browser (`DndMcpAICsharpFun.BrowserTests`, run by hand).
+OWNER: the sign-in test is enough, no fight test with two users. It found that "Logout" and "Change password" did nothing (fixed).
 58. SECURITY AUDIT AGAINST THE OWASP TOP 10: DONE 2026-12-25. Ran real attacks against the running dev app (backup first, no rows changed).
 FIXED: no security headers -> NetEscapades.AspNetCore.SecurityHeaders (41c86ea7, Blazor-tuned CSP, HSTS https-only). PASS: injection,
 access control, rate-limit, MCP+admin 401, secrets, open redirect, no sensitive files, OIDC PKCE, Keycloak password-grant off. OWNER-ACCEPTED
@@ -379,15 +366,9 @@ the graphics card for the chat attacks) and when.
 59. STARTING EQUIPMENT FOR A CERTAIN PRICE: DONE 2026-12-25 (cfb74d62, archived `starting-equipment`): package or gold on New hero, shop,
 "Give magic item" for the Owner and Co-DMs with the books' guide. By decision: extra gold above level 1 is the DM's, no magic items in the shop.
 
-60. GENERATE DOCUMENTATION (DocFX, .NET) (owner, 2026-12-25: "put in the roadmap to generate docs etc", "in .net").
-Not started, discuss before a spec. Use DocFX (the .NET documentation generator) to build an API + conceptual docs site from our
-~7,600 XML doc comments plus conceptual pages. Caveat: DocFX has its own markdown flavour and build — keep it OUT of the markdownlint
-scope (`.markdownlint-cli2.jsonc`), it is a separate pipeline. To settle before a spec: output/hosting, which conceptual pages
-(README/CLAUDE.md/docs already carry a lot), and whether it runs in CI. Skill: community `docfx-specialist` / docfx (adoption in
-`mem:code/conventions`, roadmap 56).
-61. GIVE ITEMS AND COINS TO ANOTHER HERO (owner, 2026-12-25: "can we move items between heroes or we will make new spec for this").
-Not started, own spec, suggested right after 45. Not possible today: one player deletes the item by hand and the other types it in; no
-log entry, a secret item loses its mark. Idea: "Give to…" on an item of the hero page, to another active hero of the same campaign, in
-one transaction with a log entry (who gave what to whom), refused in a fight. Reuse from 45: the give in one transaction, the `Gift` log
-entry, `EquipmentLine.Secret`. OWNER DECIDED 2026-12-25: a player gives from their own hero, the DM between any two heroes; the other
-player does not accept first; a secret item stays secret (then the DM and the new owner see it); coins too. Next: the spec, after 45.
+60. GENERATE DOCUMENTATION: DONE 2026-12-25. `Tools/ApiDocs/generate.sh` writes `docs/api` from the code's comments; the owner runs it, nothing
+is published.
+61. GIVE ITEMS AND COINS TO ANOTHER HERO: BUILT AND LIVE 2026-12-25 (change give-between-heroes). "Give to…" on the hero page, with a log entry;
+left: one look with two users, then archive.
+62. CHARGES OF MAGIC ITEMS (owner, 2026-12-25). In progress (change magic-item-charges): the maximums, recharge rules and last-charge rolls come
+from the book files, a rest gives charges back, a used item changes hands as used. Fourteen items have no clear number and get none.
