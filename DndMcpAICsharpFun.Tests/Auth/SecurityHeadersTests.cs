@@ -1,11 +1,13 @@
 using AwesomeAssertions;
 
 using DndMcpAICsharpFun.Extensions;
+using DndMcpAICsharpFun.Features.Auth;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace DndMcpAICsharpFun.Tests.Auth;
 
@@ -18,6 +20,7 @@ public sealed class SecurityHeadersTests
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
+        builder.Services.Configure<KeycloakOptions>(o => o.Authority = "https://login.example.test:8443/realms/Dnd");
         await using var app = builder.Build();
         app.Use((ctx, next) => { ctx.Request.Scheme = scheme; return next(ctx); });
         app.UseDndSecurityHeaders();
@@ -40,6 +43,8 @@ public sealed class SecurityHeadersTests
         csp.Should().Contain("default-src 'self'").And.Contain("object-src 'none'").And.Contain("frame-ancestors 'self'");
         // Scripts are files only; inline styles are allowed because the app uses style= attributes.
         csp.Should().Contain("script-src 'self'").And.Contain("style-src 'self' 'unsafe-inline'");
+        // Exit of a "View as" is a form post that ends at Keycloak's sign-in page; browsers check the redirect too.
+        csp.Should().Contain("form-action 'self' https://login.example.test:8443").And.NotContain("/realms/");
         // HSTS is emitted only on HTTPS (and the library skips localhost); it must never leak over plain http.
         http.Headers.Contains("Strict-Transport-Security").Should().BeFalse("HSTS is a no-op over plain http");
     }

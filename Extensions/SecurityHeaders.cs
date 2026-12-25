@@ -1,3 +1,7 @@
+using DndMcpAICsharpFun.Features.Auth;
+
+using Microsoft.Extensions.Options;
+
 using NetEscapades.AspNetCore.SecurityHeaders;
 
 namespace DndMcpAICsharpFun.Extensions;
@@ -13,7 +17,9 @@ namespace DndMcpAICsharpFun.Extensions;
 /// </summary>
 internal static class SecurityHeaders
 {
-    private static HeaderPolicyCollection Policy() =>
+    /// <param name="signInOrigin">Keycloak's public origin: Exit of a "View as" is a form post whose redirects end there,
+    /// and browsers hold <c>form-action</c> against every redirect of a form post.</param>
+    private static HeaderPolicyCollection Policy(string signInOrigin) =>
         new HeaderPolicyCollection()
             .AddFrameOptionsDeny()
             .AddContentTypeOptionsNoSniff()
@@ -30,12 +36,13 @@ internal static class SecurityHeaders
                 b.AddObjectSrc().None();
                 b.AddFrameAncestors().Self();
                 b.AddBaseUri().Self();
-                b.AddFormAction().Self();
+                b.AddFormAction().Self().From(signInOrigin);
             });
 
     internal static WebApplication UseDndSecurityHeaders(this WebApplication app)
     {
-        app.UseSecurityHeaders(Policy());
+        var keycloak = app.Services.GetRequiredService<IOptions<KeycloakOptions>>().Value;
+        app.UseSecurityHeaders(Policy(new Uri(keycloak.Authority).GetLeftPart(UriPartial.Authority)));
         return app;
     }
 }
