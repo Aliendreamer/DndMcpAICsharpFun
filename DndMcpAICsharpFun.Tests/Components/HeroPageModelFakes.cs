@@ -271,10 +271,14 @@ internal sealed class FakeHeroPageSource : IHeroPageSource
     public Task<IReadOnlyList<HandOverTaker>> TakersAsync(long heroId, long campaignId, long userId, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<HandOverTaker>>([.. Takers.Where(t => t.Id != heroId)]);
 
+    public List<IReadOnlyList<int>?> HandedCopies { get; } = [];
+
     public Task<HandOverResult> HandOverItemAsync(
-        long giver, long taker, long seen, EquipmentLine line, int quantity, CancellationToken ct)
+        long giver, long taker, long seen, EquipmentLine line, int quantity, IReadOnlyList<int>? copies,
+        CancellationToken ct)
     {
         HandedItems.Add((giver, taker, seen, line, quantity));
+        HandedCopies.Add(copies);
         return HandOver;
     }
 

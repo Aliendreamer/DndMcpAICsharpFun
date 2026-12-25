@@ -2,6 +2,7 @@ using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Gifts;
+using DndMcpAICsharpFun.Features.Campaigns.State;
 
 namespace DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 
@@ -21,6 +22,12 @@ public sealed class HandOverForm(EquipmentLine? line, IReadOnlyList<HandOverTake
     public const string NotEnoughText = "There isn't that much.";
     public const string ListFailedText = "The heroes couldn't be read. Try again.";
     public const string FailedText = "It couldn't be given. Try again.";
+    public const string WhichText = "Which copies go?";
+
+    public static string ChooseCopiesText(int number) => $"Tick {number} of the copies.";
+
+    public static string CopyText(ItemCounter copy) =>
+        copy.Gone ? $"Copy {copy.Copy}: {ItemChargeTexts.GoneText}" : $"Copy {copy.Copy}: {copy.Left} of {copy.Max} charges";
 
     public EquipmentLine? Line { get; set; } = line;
     public IReadOnlyList<HandOverTaker> Takers { get; set; } = takers;
@@ -34,6 +41,35 @@ public sealed class HandOverForm(EquipmentLine? line, IReadOnlyList<HandOverTake
     public string Quantity { get; set; } = "1";
 
     public Coin Coin { get; set; } = Coin.Gold;
+
+    /// <summary>The numbers of the copies ticked to go, 1 the first.</summary>
+    public HashSet<int> Picked { get; } = [];
+
+    /// <summary>The counted copies to pick from: none unless the line is a charged item, not all its copies go and
+    /// they differ. The copies of a secret line and of an open one are apart.</summary>
+    public IReadOnlyList<ItemCounter> CopyChoices(IReadOnlyList<ItemCounter>? items, int number)
+    {
+        if (Line is not { } line || items is null) return [];
+        List<ItemCounter> copies = [.. items.Where(c => c.Secret == line.Secret
+            && string.Equals(c.Name.Trim(), line.Name.Trim(), StringComparison.OrdinalIgnoreCase))];
+        if (copies.Count == 0 || number < 1 || number >= copies.Count + copies[0].Uncounted) return [];
+
+        var states = copies.Select(c => (c.Left, c.Gone));
+        if (copies[0].Uncounted > 0) states = states.Append((copies[0].Max, false));
+        return states.Distinct().Skip(1).Any() ? copies : [];
+    }
+
+    /// <summary>The positions to send for <see cref="CopyChoices"/>, 0 the first; null while the ticks don't make
+    /// <paramref name="number"/>. Copies without a counter, all full, make up what is not ticked.</summary>
+    public IReadOnlyList<int>? Positions(IReadOnlyList<ItemCounter> choices, int number)
+    {
+        List<int> picked = [.. choices.Where(c => Picked.Contains(c.Copy)).Select(c => c.Copy - 1)];
+        var uncounted = choices[0].Uncounted;
+        var rest = number - picked.Count;
+        if (rest < 0 || rest > uncounted) return null;
+
+        return [.. picked, .. Enumerable.Range(choices.Count + uncounted - rest, rest)];
+    }
 
     public bool Shows(EquipmentLine other) => Line is { } given
         && string.Equals(given.Name.Trim(), other.Name.Trim(), StringComparison.OrdinalIgnoreCase)

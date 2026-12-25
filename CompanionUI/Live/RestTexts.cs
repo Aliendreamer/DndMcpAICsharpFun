@@ -62,6 +62,11 @@ public static class RestTexts
         var named = inSentence && gains.Uses.Count > UsesNamed + 1 ? UsesNamed : gains.Uses.Count;
         lines.AddRange(gains.Uses.Take(named).Select(u => $"{u.Name} +{u.Back}"));
         if (named < gains.Uses.Count) lines.Add($"{gains.Uses.Count - named} more");
+        var items = gains.Items;
+        var shown = inSentence && items.Count > UsesNamed + 1 ? UsesNamed : items.Count;
+        lines.AddRange(items.Take(shown).Select(item => ItemChargeTexts.Back(
+            item, item.Copy > 1 || items.Count(o => o.Secret == item.Secret && o.Name == item.Name) > 1)));
+        if (shown < items.Count) lines.Add($"{items.Count - shown} more items");
         if (withHitDice)
             lines.AddRange(gains.HitDice.Where(d => d.Value > 0).OrderByDescending(d => d.Key)
                 .Select(d => $"{d.Value} {(d.Value == 1 ? "Hit Die" : "Hit Dice")} (d{d.Key})"));

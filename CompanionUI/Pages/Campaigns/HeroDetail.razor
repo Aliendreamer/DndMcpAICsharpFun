@@ -740,6 +740,7 @@ else
                                 {
                                     <li>
                                         <HandOverPanel Form="_model.HandOverForm!" Action="_model.HandOverAction" SecretWarning="_model.WarnsOfSecret"
+                                                       Items="_model.Now?.Now.Items"
                                                        OnGive="_model.HandOverAsync" OnCancel="_model.CancelHandOver" />
                                     </li>
                                 }

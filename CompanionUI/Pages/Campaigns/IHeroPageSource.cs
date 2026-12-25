@@ -75,8 +75,10 @@ public interface IHeroPageSource : IHeroNowSource
 
     /// <summary>The party without this hero.</summary>
     Task<IReadOnlyList<HandOverTaker>> TakersAsync(long heroId, long campaignId, long userId, CancellationToken ct);
+    /// <param name="copies">Which counted copies of a charged item go, 0 the first; null: the last ones.</param>
     Task<HandOverResult> HandOverItemAsync(
-        long giver, long taker, long seen, EquipmentLine line, int quantity, CancellationToken ct);
+        long giver, long taker, long seen, EquipmentLine line, int quantity, IReadOnlyList<int>? copies,
+        CancellationToken ct);
     Task<HandOverResult> HandOverCoinsAsync(long giver, long taker, Coin coin, int amount, CancellationToken ct);
 
     // ----- rests
@@ -107,8 +109,9 @@ public sealed class HeroPageSource(
             .Select(h => new HandOverTaker(h.Id, h.Name))];
 
     public Task<HandOverResult> HandOverItemAsync(
-        long giver, long taker, long seen, EquipmentLine line, int quantity, CancellationToken ct) =>
-        handOvers.GiveItemAsync(giver, taker, seen, line, quantity, ct);
+        long giver, long taker, long seen, EquipmentLine line, int quantity, IReadOnlyList<int>? copies,
+        CancellationToken ct) =>
+        handOvers.GiveItemAsync(giver, taker, seen, line, quantity, ct, copies);
 
     public Task<HandOverResult> HandOverCoinsAsync(long giver, long taker, Coin coin, int amount, CancellationToken ct) =>
         handOvers.GiveCoinsAsync(giver, taker, coin, amount, ct);

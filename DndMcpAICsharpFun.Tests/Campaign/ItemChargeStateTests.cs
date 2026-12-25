@@ -279,6 +279,15 @@ public sealed class ItemChargeStateTests(PostgresFixture pg) : IAsyncLifetime
         both.Count(r => r.Charge is not null).Should().Be(1);
         _dice.Rolls.Should().Be(1);
         (await ChargesAsync(hero)).Should().Be($"{Wand}: 7");
+
+        // Of two copies with 1 and 7 charges the first went: the page that still shows 1 takes nothing of the other.
+        await StoreAsync(hero, Open(Wand, new CopyCharges(0)));
+        var stale = await Repo().StepAsync(hero, new HeroStep.SpendCharge(Wand, false, 1) { Left = 1 }, Ct);
+        stale.Refusal.Should().Be(StepRefusal.Changed);
+        (await Repo().StepAsync(hero, new HeroStep.RestoreCharge(Wand, false, 1) { Left = 1 }, Ct)).Refusal
+            .Should().Be(StepRefusal.Changed);
+        stale.Now!.Items.Single().Left.Should().Be(7);
+        _dice.Rolls.Should().Be(1);
     }
 
     [Fact]

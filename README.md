@@ -319,6 +319,10 @@ A player can give an item or coins from their active hero to any other active he
 
 If someone gives your hero an item while you are editing it, saving keeps the item. If you changed the items too, the page asks you to reload the hero first.
 
+### Item charges
+
+A magic item with a number of charges printed in the books has a counter on the **Now** box and on the Game table's **Hero** tab, one for each copy. The hero's player, the Owner and Co-DMs spend and give back charges, also while the hero is in a fight, on the Game table. When the last charge is spent and the books have a rule for it, the app rolls the d20 and shows the face and the book's words; a destroyed item stays in the equipment until you remove it. A long rest is the next dawn and gives back what the book says. When you give away some of several copies that differ, you pick which. Only the first 20 copies of an item are counted. The counters of a secret item are shown only to those who see the item. An admin runs **Rebuild rule tables** after the books change.
+
 ### Encounter rewards
 
 The **Encounter builder** rolls a reward from the treasure tables of the campaign's edition: what the monsters carry, a hoard, or no reward. You can roll again, pick a theme for a 2024 hoard, change the coins, take things out and add an item. A reward you changed is never replaced by itself. It is saved with the encounter and goes with it into a campaign, where the Owner and Co-DMs can still change it on the **Encounters** tab, except while a fight of that encounter runs.

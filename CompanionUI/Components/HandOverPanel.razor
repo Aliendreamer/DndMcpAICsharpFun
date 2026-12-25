@@ -3,6 +3,7 @@
 @using DndMcpAICsharpFun.CompanionUI.Live
 @using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns
 @using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Features.Campaigns.State
 
 <section class="save-prompt gift-form" aria-label="@HandOverForm.OpenText">
     <label>
@@ -35,6 +36,20 @@
             </select>
         </label>
     }
+    @if (int.TryParse(Form.Quantity.Trim(), out var number) && Form.CopyChoices(Items, number) is { Count: > 0 } copies)
+    {
+        <div role="group" aria-label="@HandOverForm.WhichText">
+            <p class="muted">@HandOverForm.WhichText</p>
+            @foreach (var copy in copies)
+            {
+                <label class="checkbox-label" @key="copy.Copy">
+                    <input type="checkbox" checked="@Form.Picked.Contains(copy.Copy)" disabled="@Action.Busy"
+                           @onchange="e => Pick(copy.Copy, e.Value is true)" />
+                    @HandOverForm.CopyText(copy)
+                </label>
+            }
+        </div>
+    }
     @if (SecretWarning)
     {
         <p class="muted">@HandOverForm.SecretNote</p>
@@ -52,4 +67,13 @@
     [Parameter] public bool SecretWarning { get; set; }
     [Parameter] public EventCallback OnGive { get; set; }
     [Parameter] public EventCallback OnCancel { get; set; }
+
+    /// <summary>The counters of the hero's charged items, for an item line.</summary>
+    [Parameter] public IReadOnlyList<ItemCounter>? Items { get; set; }
+
+    private void Pick(int copy, bool on)
+    {
+        if (on) Form.Picked.Add(copy);
+        else Form.Picked.Remove(copy);
+    }
 }

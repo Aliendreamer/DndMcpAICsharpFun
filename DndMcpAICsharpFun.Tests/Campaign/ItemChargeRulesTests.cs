@@ -80,6 +80,9 @@ public sealed class ItemChargeRulesTests
         // Quantities are typed: an item has a limited number of counters, however many lines and however large.
         var hoard = Sheet(new(Rod, 2_000_000_000), new(Rod, 2_000_000_000));
         ItemChargeRules.Read(hoard, State(), Books).Should().HaveCount(ItemChargeRules.MostCopies);
+        // The page says how many have none.
+        ItemChargeRules.Read(Sheet(new EquipmentLine(Rod, 23)), State(), Books)
+            .Should().OnlyContain(c => c.Uncounted == 3);
     }
 
     [Fact]

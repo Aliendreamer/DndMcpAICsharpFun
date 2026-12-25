@@ -79,9 +79,17 @@ public sealed partial class HeroPageModel
                 return HandOverForm.NumberText;
             if (line is not null && number > line.Quantity) return HandOverForm.NotEnoughText;
 
+            IReadOnlyList<int>? copies = null;
+            if (form.CopyChoices(Now?.Now.Items, number) is { Count: > 0 } choices)
+            {
+                copies = form.Positions(choices, number);
+                if (copies is null) return HandOverForm.ChooseCopiesText(number);
+            }
+
             var result = line is null
                 ? await source.HandOverCoinsAsync(hero.Id, taker.Id, coin, number, CancellationToken.None)
-                : await source.HandOverItemAsync(hero.Id, taker.Id, shown.Id, line, number, CancellationToken.None);
+                : await source.HandOverItemAsync(
+                    hero.Id, taker.Id, shown.Id, line, number, copies, CancellationToken.None);
             if (open != _opens) return null;
             if (result == HandOverResult.Changed)
                 await SafeLive.TryAsync(() => ReloadSameHeroAsync(), log, "read the hero again after a refused hand-over");

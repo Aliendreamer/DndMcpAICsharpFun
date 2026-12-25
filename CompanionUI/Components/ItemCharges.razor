@@ -1,0 +1,86 @@
+@* The charges of the hero's items in the "Now" rows, a counter for each copy. It only draws; the rules are in
+   HeroNowModel. The counters come from the sheet the reader may see. *@
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns
+@using DndMcpAICsharpFun.Features.Campaigns.State
+
+@if (Model.Now is { Now.Items: var items } && (items.Count > 0 || Model.ChargeNotice is not null))
+{
+    var can = Model.CanChangeNow;
+    var busy = Model.NowAction.Busy;
+
+    <div class="now-counters item-charges">
+        <b class="now-label">@ItemChargeTexts.Title</b>
+        <ul class="counter-list">
+            @foreach (var item in items)
+            {
+                var several = items.Count(o => o.Secret == item.Secret && o.Name == item.Name) > 1;
+                var name = ItemChargeTexts.Name(item.Name, item.Copy, several);
+                var spoken = item.Secret ? $"{name}, {HeroGiftForm.SecretText}" : name;
+
+                <li class="counter-line" @key="@((item.Name, item.Secret, item.Copy))">
+                    <span class="counter-text">
+                        <span class="counter-name">
+                            @name
+                            @if (item.Secret)
+                            {
+                                <span class="muted">@($" {HeroGiftForm.SecretText}")</span>
+                            }
+                            @if (item.NotAttuned)
+                            {
+                                <span class="muted">@($" {ItemChargeTexts.NotAttunedText}")</span>
+                            }
+                        </span>
+                        @if (item.Gone)
+                        {
+                            <span class="muted counter-rule">@ItemChargeTexts.GoneText</span>
+                        }
+                        else if (item.Regain is { } regain)
+                        {
+                            <span class="muted counter-rule">@ItemChargeTexts.Regain(regain)</span>
+                        }
+                    </span>
+                    <span class="now-group counter-controls">
+                        <span class="data">@item.Left of @item.Max</span>
+                        @if (can && !item.Gone)
+                        {
+                            @if (item.Max > 1)
+                            {
+                                <input type="number" inputmode="numeric" min="1" max="9999" step="1" class="now-amount" placeholder="1"
+                                       aria-label="@($"Charges of {spoken}")" @bind:get="Model.ChargeAmount(item)"
+                                       @bind:set="(string? text) => Model.TypeChargeAmount(item, text ?? string.Empty)" />
+                            }
+                            <button type="button" class="btn now-step" aria-label="@($"Spend one charge of {spoken}")"
+                                    disabled="@(busy || item.Left <= 0)" @onclick="() => RunAsync(() => Model.SpendChargeAsync(item))">−</button>
+                            <button type="button" class="btn now-step" aria-label="@($"Give back one charge of {spoken}")"
+                                    disabled="@(busy || item.Left >= item.Max)" @onclick="() => RunAsync(() => Model.RestoreChargeAsync(item))">+</button>
+                        }
+                    </span>
+                </li>
+                @if (item.Uncounted > 0 && item.Copy == ItemChargeRules.MostCopies)
+                {
+                    <li class="counter-line" @key="@($"more:{item.Name}:{item.Secret}")">
+                        <span class="muted counter-text">@ItemChargeTexts.Uncounted(item.Name, item.Uncounted)</span>
+                    </li>
+                }
+            }
+        </ul>
+        @if (Model.ChargeNotice is { } notice)
+        {
+            <p role="status">@notice</p>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public HeroNowModel Model { get; set; } = default!;
+
+    /// <summary>A call changed the hero: the panel around this one draws again.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private async Task RunAsync(Func<Task> call)
+    {
+        await call();
+        await Changed.InvokeAsync();
+    }
+}

@@ -1,4 +1,5 @@
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Campaigns.Rests;
 using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.Combat;
 
@@ -57,6 +58,7 @@ public static class HeroNowPanelRules
         StepRefusal.InvalidAmount => InvalidAmountText,
         StepRefusal.NotEnough => NotEnoughCoinsText,
         StepRefusal.InFight => InFightText,
+        StepRefusal.Changed => RestTexts.Refusal(RestRefusal.Changed),
         StepRefusal.Dead => DeadText,
         StepRefusal.NotAllowed => "You can't change this hero.",
         StepRefusal.TooMany => $"At most {FeatureUseRules.MaxOwnCounters} own counters.",

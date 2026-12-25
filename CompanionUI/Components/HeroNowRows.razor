@@ -152,6 +152,7 @@
         @AfterCoins
     }
     <HeroCounters Model="Model" Changed="() => Run.InvokeAsync(() => Task.CompletedTask)" EditOwn="EditOwn" />
+    <ItemCharges Model="Model" Changed="() => Run.InvokeAsync(() => Task.CompletedTask)" />
 }
 
 @code {

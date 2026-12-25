@@ -24,6 +24,7 @@ public abstract class HeroNowModel(IHeroNowSource source, long userId, ILogger l
     private readonly LatestRead _nowReads = new();
     private UiAction _counter = new();
     private readonly Dictionary<string, string> _useAmounts = [];
+    private readonly Dictionary<(string, bool, int), string> _chargeAmounts = [];
 
     /// <summary>The hero whose state this is; null until it is known.</summary>
     protected abstract Hero? Shown { get; }
@@ -136,6 +137,52 @@ public abstract class HeroNowModel(IHeroNowSource source, long userId, ILogger l
 
     public Task StepAsync(HeroStep step) => TakeAsync(step, null);
 
+    // ----- item charges -----------------------------------------------------------------------------------------------
+
+    /// <summary>What the last charge spent here did, in the book's words; a live reload leaves it.</summary>
+    public string? ChargeNotice { get; private set; }
+
+    public string ChargeAmount(ItemCounter item) => _chargeAmounts.GetValueOrDefault(Key(item), "");
+
+    public void TypeChargeAmount(ItemCounter item, string text) => _chargeAmounts[Key(item)] = text;
+
+    public Task SpendChargeAsync(ItemCounter item) =>
+        ChargeAsync(item, n => new HeroStep.SpendCharge(item.Name, item.Secret, item.Copy, n) { Left = item.Left });
+
+    public Task RestoreChargeAsync(ItemCounter item) =>
+        ChargeAsync(item, n => new HeroStep.RestoreCharge(item.Name, item.Secret, item.Copy, n) { Left = item.Left });
+
+    private static (string, bool, int) Key(ItemCounter item) => (item.Name, item.Secret, item.Copy);
+
+    private Task ChargeAsync(ItemCounter item, Func<int, HeroStep> change)
+    {
+        if (!CanChangeNow || _now.Busy) return Task.CompletedTask;
+        var key = Key(item);
+        var typed = ChargeAmount(item);
+        var amount = 1;
+        if (typed.Trim().Length > 0 && !Number(typed, 1, HeroStateRules.MaxAmount, out amount))
+        {
+            return _now.RunAsync(() => Task.FromResult<string?>(HeroNowPanelRules.InvalidAmountText), NowOptions());
+        }
+
+        ChargeNotice = null;
+        var open = _opens;
+        return TakeAsync(
+            change(amount),
+            () =>
+            {
+                if (open == _opens && ChargeAmount(item) == typed) _chargeAmounts.Remove(key);
+            },
+            refusal => refusal == StepRefusal.NothingLeft && amount > 1
+                ? HeroCounterTexts.NotEnoughText
+                : HeroNowPanelRules.RefusalText(refusal),
+            result =>
+            {
+                if (open == _opens && result.Charge is { } roll)
+                    ChargeNotice = ItemChargeTexts.LastCharge(item.Name, roll);
+            });
+    }
+
     // ----- coins ------------------------------------------------------------------------------------------------------
 
     /// <summary>What a hero has in its purse is a secret from the other players: its owner, the campaign's Owner and
@@ -191,13 +238,15 @@ public abstract class HeroNowModel(IHeroNowSource source, long userId, ILogger l
         return StepAsync(new HeroStep.SetCondition(condition, !on.Contains(condition)));
     }
 
-    private async Task TakeAsync(HeroStep step, Action? saved, Func<StepRefusal, string?>? words = null)
+    private async Task TakeAsync(
+        HeroStep step, Action? saved, Func<StepRefusal, string?>? words = null, Action<HeroStepResult>? answered = null)
     {
         var heroId = _heroId;
         var options = NowOptions();
         if (await _now.RunAsync(async () =>
             {
                 var result = await source.StepAsync(heroId, step, CancellationToken.None);
+                answered?.Invoke(result);
                 return (words ?? HeroNowPanelRules.RefusalText)(result.Refusal)
                        ?? (result.FightNotTold ? HeroNowPanelRules.FightNotToldText : null);
             }, options))
@@ -277,6 +326,8 @@ public abstract class HeroNowModel(IHeroNowSource source, long userId, ILogger l
         CoinKind = Coin.Gold;
         _counter = new();
         _useAmounts.Clear();
+        _chargeAmounts.Clear();
+        ChargeNotice = null;
         CounterForm = null;
         RemoveAsked = null;
     }

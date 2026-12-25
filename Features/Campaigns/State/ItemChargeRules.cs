@@ -10,7 +10,12 @@ namespace DndMcpAICsharpFun.Features.Campaigns.State;
 /// <param name="Gone">The last charge destroyed or spoiled it: it takes no spend and nothing comes back.</param>
 /// <param name="NotAttuned">The item needs attunement and the hero is not attuned to it; this refuses nothing.</param>
 public sealed record ItemCounter(
-    string Name, bool Secret, int Copy, int Max, int Left, bool Gone, bool NotAttuned, string? Regain);
+    string Name, bool Secret, int Copy, int Max, int Left, bool Gone, bool NotAttuned, string? Regain)
+{
+    /// <summary>The copies of this item past <see cref="ItemChargeRules.MostCopies"/>: they have no counter and are
+    /// always full.</summary>
+    public int Uncounted { get; init; }
+}
 
 /// <summary>What happened at a copy's last charge.</summary>
 /// <param name="Face">The d20 the server rolled; 0 when the book asks for none.</param>
@@ -35,7 +40,8 @@ public static class ItemChargeRules
             var max = item.Rule.Max;
             return new ItemCounter(
                 item.Name, item.Secret, copy, max, used.Gone ? 0 : max - Math.Clamp(used.Spent, 0, max), used.Gone,
-                item.Rule.NeedsAttunement && !sheet.AttunedItems.Any(a => Same(a, item.Name)), item.Rule.Regain);
+                item.Rule.NeedsAttunement && !sheet.AttunedItems.Any(a => Same(a, item.Name)), item.Rule.Regain)
+            { Uncounted = item.Uncounted };
         })),
     ];
 
@@ -119,7 +125,8 @@ public static class ItemChargeRules
         if (Find(sheet, books, step.Name, step.Secret, step.Copy) is not { } item) return null;
 
         var copy = CopyOf(state, step.Name, step.Secret, step.Copy);
-        return !copy.Gone && step.Amount > 0 && step.Amount == item.Rule.Max - Math.Clamp(copy.Spent, 0, item.Rule.Max)
+        var left = item.Rule.Max - Math.Clamp(copy.Spent, 0, item.Rule.Max);
+        return !Moved(copy, item, step.Left) && !copy.Gone && step.Amount > 0 && step.Amount == left
             ? item.Rule.LastCharge
             : null;
     }
@@ -131,6 +138,7 @@ public static class ItemChargeRules
         if (Find(sheet, books, step.Name, step.Secret, step.Copy) is not { } item) return StepRefusal.NotAllowed;
 
         var copy = CopyOf(next, step.Name, step.Secret, step.Copy);
+        if (Moved(copy, item, step.Left)) return StepRefusal.Changed;
         var max = item.Rule.Max;
         var used = Math.Clamp(copy.Spent, 0, max);
         if (copy.Gone || step.Amount > max - used) return StepRefusal.NothingLeft;
@@ -158,6 +166,7 @@ public static class ItemChargeRules
         if (Find(sheet, books, step.Name, step.Secret, step.Copy) is not { } item) return StepRefusal.NotAllowed;
 
         var copy = CopyOf(next, step.Name, step.Secret, step.Copy);
+        if (Moved(copy, item, step.Left)) return StepRefusal.Changed;
         if (copy.Gone) return StepRefusal.NothingLeft;
         var used = Math.Clamp(copy.Spent, 0, item.Rule.Max);
         if (used == 0) return StepRefusal.AlreadyFull;
@@ -166,10 +175,14 @@ public static class ItemChargeRules
         return StepRefusal.None;
     }
 
+    /// <summary>Whether the copy of that number holds another number of charges than the page showed.</summary>
+    private static bool Moved(CopyCharges copy, Item item, int? shown) =>
+        shown is { } left && left != (copy.Gone ? 0 : item.Rule.Max - Math.Clamp(copy.Spent, 0, item.Rule.Max));
+
     private static bool Valid(int amount) => amount is > 0 and <= HeroStateRules.MaxAmount;
 
     /// <summary>A charged item of the sheet: the lines of one name, all secret or all open.</summary>
-    private sealed record Item(string Name, bool Secret, int Count, ItemCharge Rule);
+    private sealed record Item(string Name, bool Secret, int Count, ItemCharge Rule, int Uncounted);
 
     private static IEnumerable<Item> Items(CharacterSheet sheet, HeroBooks books)
     {
@@ -178,7 +191,12 @@ public static class ItemChargeRules
         {
             var name = lines.First().Name.Trim();
             if (book.Find(name, books.Edition) is { } rule)
-                yield return new Item(name, lines.Key.Secret, Counted(lines), rule);
+            {
+                var all = lines.Sum(l => (long)l.Quantity);
+                yield return new Item(
+                    name, lines.Key.Secret, Counted(lines), rule,
+                    (int)Math.Clamp(all - MostCopies, 0, int.MaxValue - MostCopies));
+            }
         }
     }
 
