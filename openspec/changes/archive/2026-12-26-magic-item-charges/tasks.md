@@ -15,4 +15,6 @@
 ## 3. Pages
 
 - [x] 3.1 Counters on the hero page and the Game table, the rest preview, the choice of copy in "Give to…".
-- [ ] 3.2 README and CLAUDE.md; one look at the changed pages; "Rebuild rule tables" (done); affected tests (done, 490); archive.
+- [x] 3.2 README and CLAUDE.md; one look at the changed pages; "Rebuild rule tables" (done); affected tests (done, 490); archive.
+
+Closed by the owner on 2026-12-26; the pages were not looked at in a browser by the agent.
