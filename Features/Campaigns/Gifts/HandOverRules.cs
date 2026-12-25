@@ -1,5 +1,6 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Equipment;
+using DndMcpAICsharpFun.Features.LevelUp;
 
 namespace DndMcpAICsharpFun.Features.Campaigns.Gifts;
 
@@ -23,21 +24,23 @@ public static class HandOverRules
         var given = Math.Min(quantity, matching);
         var left = sheet.Equipment.Where(l => Same(l.Name, name)).Sum(l => l.Quantity) - given;
 
-        if (left < 1 && Same(sheet.WornArmor.ArmorName, name)) return HandOverResult.Worn;
-        if (sheet.WornArmor.Shield && IsShield(name))
-        {
-            var others = sheet.EquipmentNames.Where(n => !Same(n, name));
-            var shieldsLeft = left > 0 ? others.Append(name).ToList() : others.ToList();
-            // The last shield, or the one whose bonus counts in the armour class.
-            if (!shieldsLeft.Any(IsShield)
-                || MagicVariantName.ShieldBonus(shieldsLeft) < MagicVariantName.ShieldBonus(sheet.EquipmentNames))
-                return HandOverResult.Worn;
-        }
+        if (left > 0) return null;
+        var before = sheet.EquipmentNames;
+        var after = before.Where(n => !Same(n, name)).ToList();
+        var worn = sheet.WornArmor.ArmorName;
+        // The sheet keeps the armour catalog's name ("Leather"), so what an item stands for is asked of the editor's lists.
+        if (Same(worn, name) || Offers(before, worn) && !Offers(after, worn)) return HandOverResult.Worn;
+        // The last shield, or the one whose bonus counts in the armour class.
+        if (sheet.WornArmor.Shield
+            && (ValueBreakdown.HasShield(before) && !ValueBreakdown.HasShield(after)
+                || MagicVariantName.ShieldBonus(after) < MagicVariantName.ShieldBonus(before)))
+            return HandOverResult.Worn;
 
-        return left < 1 && sheet.AttunedItems.Any(a => Same(a, name)) ? HandOverResult.Attuned : null;
+        return sheet.AttunedItems.Any(a => Same(a, name)) ? HandOverResult.Attuned : null;
     }
 
-    private static bool Same(string a, string b) => string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
+    private static bool Offers(IEnumerable<string> equipment, string armor) =>
+        ValueBreakdown.ArmorOptions(equipment, null).Contains(armor.Trim(), StringComparer.OrdinalIgnoreCase);
 
-    private static bool IsShield(string name) => Same(MagicVariantName.Split(name).Base, "Shield");
+    private static bool Same(string a, string b) => string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
 }
