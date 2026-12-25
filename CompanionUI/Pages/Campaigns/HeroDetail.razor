@@ -468,7 +468,8 @@ else
                     var state = _model.ViewingSnapshot is null ? _model.Now?.Now : null;
                     var (speed, speedReason) = HeroNowPanelRules.Speed(
                         _model.Edition, sheet.Speed, exhaustion, state?.Conditions ?? [],
-                        atZeroHp: state is { CurrentHp: 0, MaxHp: > 0 });
+                        atZeroHp: state is { CurrentHp: 0, MaxHp: > 0 },
+                        load: _model.ViewingSnapshot is null ? _model.LoadFor(sheet) : null);
                     <div class="combat-stats">
                         <span><b>Max HP</b> @maxHp<span class="muted">@ExhaustedNote(maxHp, sheet.MaxHitPoints, exhaustion)</span>@(HandEditNote(sheet.MaxHpAdjustment))</span>
                         <span><b>AC</b> @sheet.ArmorClass@(HandEditNote(sheet.ArmorClassAdjustment))</span>
@@ -667,17 +668,52 @@ else
                     }
                     else
                     {
-                        <ul>@foreach (var e in sheet.Equipment) { <li>@e.Name@(e.Quantity > 1 ? $" ×{e.Quantity}" : "")@if (IsAttuned(sheet, e.Name)) { <span class="attuned-mark">attuned</span> }</li> }</ul>
+                        <ul>
+                            @foreach (var e in sheet.Equipment)
+                            {
+                                var each = e.Weight ?? _model.BookWeight(e.Name);
+                                <li class="equip-line">
+                                    <span>@e.Name@(e.Quantity > 1 ? $" ×{e.Quantity}" : "")</span>
+                                    @if (_model.Now is not null)
+                                    {
+                                        <span class="muted">@(each is { } lb ? $"{CarriedRules.Pounds(lb)} lb{(e.Quantity > 1 ? " each" : "")}" : CarriedRules.UnknownWeightText)</span>
+                                    }
+                                    @if (!e.Carried)
+                                    {
+                                        <span class="muted">@CarriedRules.NotCarriedText</span>
+                                    }
+                                    @if (IsAttuned(sheet, e.Name))
+                                    {
+                                        <span class="attuned-mark">attuned</span>
+                                    }
+                                </li>
+                            }
+                        </ul>
                     }
                 }
                 else
                 {
                     <EquipmentPicker Values="EditSheet.Equipment" Catalog="_model.Editor.Catalog" AttunedItems="EditSheet.AttunedItems"
-                                     OnToggleAttune="_model.ToggleAttuneAsync" OnChanged="StateHasChanged" />
+                                     OnToggleAttune="_model.ToggleAttuneAsync" OnChanged="StateHasChanged"
+                                     BookWeight="_model.BookWeight" />
                     @if (_model.Editor.AttuneError.Length > 0)
                     {
                         <p class="attune-error" role="alert">@_model.Editor.AttuneError</p>
                     }
+                }
+                @if (_model.LoadFor(readOnly ? sheet : EditSheet, current: !readOnly || _model.ViewingSnapshot is null) is { } load)
+                {
+                    <div class="carried" role="status">
+                        <p><b>@CarriedRules.Total(load)</b></p>
+                        @if (CarriedRules.Unknown(load) is { } without)
+                        {
+                            <p class="muted">@without</p>
+                        }
+                        @if ((readOnly && _model.ViewingSnapshot is not null ? null : CarriedRules.Reason(load)) is { } tooHeavy)
+                        {
+                            <p class="error">@tooHeavy</p>
+                        }
+                    </div>
                 }
             </div>
             </div>
@@ -699,7 +735,7 @@ else
         {
             <SimulatePanel @key="_model.Hero.Id" HeroId="_model.Hero.Id" UserId="_userId" Edition="_model.Edition"
                            Sheet="_model.Hero.LatestSnapshot!.Sheet" SheetVersion="_model.Hero.LatestSnapshot.Id"
-                           Now="_model.Now?.Now" />
+                           Now="_model.Now?.Now" Load="_model.LoadFor(_model.Hero.LatestSnapshot.Sheet)" />
         }
         else if (_model.Tab == HeroPageModel.SummaryTab && _model.Hero.LatestSnapshot is not null)
         {

@@ -186,6 +186,32 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         cut.WaitForAssertion(() => cut.Find(".entity-card-stats").TextContent.Should().Contain("HP 18 / 30"), TimeSpan.FromSeconds(10));
     }
 
+    // ---- the variant Encumbrance switch ----
+
+    [Theory]
+    [InlineData(OwnerId, DndVersion.Edition2014, true)]
+    [InlineData(OwnerId, DndVersion.Edition2024, false)]
+    [InlineData(CoDmId, DndVersion.Edition2014, false)]
+    public async Task The_encumbrance_switch_is_for_the_owner_of_a_2014_campaign(long who, DndVersion edition, bool shown)
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await using (var db = pg.NewContext())
+            await db.Campaigns.Where(x => x.Id == c).ExecuteUpdateAsync(s => s.SetProperty(x => x.Edition, edition), Ct);
+        using var user = pg.Session.RunAsUser(who);
+
+        var cut = RenderDetail(c, who, CampaignDetailModel.TabHref(c, CampaignDetailModel.SettingsTab));
+
+        cut.FindAll(".encumbrance-switch input").Should().HaveCount(shown ? 1 : 0);
+        if (!shown) return;
+        cut.Do(() => cut.Find(".encumbrance-switch input").Change(true));
+        cut.WaitForAssertion(
+            () =>
+            {
+                using var check = pg.NewContext();
+                check.Campaigns.Single(x => x.Id == c).UsesEncumbrance.Should().BeTrue();
+            }, Wait);
+    }
+
     // ---- the Encounters tab ----
 
     [Theory]

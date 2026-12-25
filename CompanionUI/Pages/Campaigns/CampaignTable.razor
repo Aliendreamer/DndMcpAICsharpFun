@@ -81,7 +81,8 @@ else
                 {
                     <div class="table-pane pane-dice">
                         <DiceBox @ref="_diceBox" CampaignId="Id" UserId="_userId" Role="_model.Role" CanRoll="_model.CanRoll"
-                                 Edition="_campaign.Edition" OnNewest="OnNewestRoll" />
+                                 Edition="_campaign.Edition" UsesEncumbrance="_model.Access.UsesEncumbrance"
+                                 OnNewest="OnNewestRoll" />
                         <AuraPanel @ref="_auraPanel" CampaignId="Id" UserId="_userId" Role="_model.Role"
                                    OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
                     </div>

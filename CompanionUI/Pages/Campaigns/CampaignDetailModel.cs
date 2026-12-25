@@ -24,6 +24,7 @@ public interface ICampaignDetailSource
     Task<bool> SetPublicAsync(long campaignId, long ownerId, bool isPublic, CancellationToken ct);
     Task<OwnerEditResult> SetBooksAsync(long campaignId, long ownerId, DndVersion edition, IReadOnlyList<string> bookKeys, CancellationToken ct);
     Task<OwnerEditResult> SetUsesBastionsAsync(long campaignId, long ownerId, bool uses, CancellationToken ct);
+    Task<OwnerEditResult> SetUsesEncumbranceAsync(long campaignId, long ownerId, bool uses, CancellationToken ct);
     Task<bool> AdminDeleteArchivedAsync(long campaignId, long adminUserId, CancellationToken ct);
     Task<IReadOnlyList<CampaignSummary>> MovableTargetsAsync(long userId, DndVersion edition, CancellationToken ct);
 
@@ -94,6 +95,9 @@ public sealed class CampaignDetailSource(
 
     public Task<OwnerEditResult> SetUsesBastionsAsync(long campaignId, long ownerId, bool uses, CancellationToken ct) =>
         campaigns.TrySetUsesBastionsAsync(campaignId, ownerId, uses);
+
+    public Task<OwnerEditResult> SetUsesEncumbranceAsync(long campaignId, long ownerId, bool uses, CancellationToken ct) =>
+        campaigns.TrySetUsesEncumbranceAsync(campaignId, ownerId, uses);
 
     public Task<bool> AdminDeleteArchivedAsync(long campaignId, long adminUserId, CancellationToken ct) =>
         campaigns.AdminDeleteArchivedAsync(campaignId, adminUserId);
@@ -418,6 +422,15 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
     {
         if (!CanEditSettings) return false;
         var result = await source.SetUsesBastionsAsync(_access.CampaignId, userId, uses, ct);
+        Notice = CampaignRepository.Describe(result);
+        return result == OwnerEditResult.Ok;
+    }
+
+    /// <summary>True when the variant Encumbrance switch was applied; otherwise the notice says why.</summary>
+    public async Task<bool> SetUsesEncumbranceAsync(bool uses, CancellationToken ct)
+    {
+        if (!CanEditSettings) return false;
+        var result = await source.SetUsesEncumbranceAsync(_access.CampaignId, userId, uses, ct);
         Notice = CampaignRepository.Describe(result);
         return result == OwnerEditResult.Ok;
     }

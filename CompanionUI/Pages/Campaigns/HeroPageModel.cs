@@ -328,6 +328,21 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
 
     public Task ToggleAttuneAsync(string item) => Editor.ToggleAttuneAsync(item, Edition);
 
+    // ----- carried weight --------------------------------------------------------------------------------------------
+
+    /// <summary>What the hero carries with <paramref name="sheet"/>'s equipment; null while the state is unread, without
+    /// a Strength or for a sheet that can't be read. The coins and the campaign's variant are those of now, so an old
+    /// sheet (<paramref name="current"/> false) counts its items only.</summary>
+    public CarriedLoad? LoadFor(CharacterSheet sheet, bool current = true)
+    {
+        if (sheet.Unreadable || Now is not { Weights: { } weights } read) return null;
+        var variant = current && Hero?.CampaignId is not null && _rights?.UsesEncumbrance == true;
+        return CarryingRules.For(sheet, current ? read.Now.Coins : new Coins(), weights, Edition, variant);
+    }
+
+    /// <summary>What the books give for one piece; null when they don't say.</summary>
+    public decimal? BookWeight(string name) => Now?.Weights?.Of(name, Edition);
+
     public void AddClass() => Editor.AddClass(Edition);
 
     public async Task<HeroPageStep> SaveAsync()

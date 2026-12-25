@@ -9,6 +9,7 @@
 @using DndMcpAICsharpFun.Features.Campaigns.State
 @using DndMcpAICsharpFun.Features.Combat.Live
 @using DndMcpAICsharpFun.Features.Dice
+@using DndMcpAICsharpFun.Features.Resolution
 @implements IAsyncDisposable
 @inject RollService Rolls
 @inject HeroRepository HeroRepo
@@ -191,6 +192,10 @@
             {
                 <p class="dice-hero dice-conditions">@line</p>
             }
+            @if (HeavyLine is { } heavy)
+            {
+                <p class="dice-hero dice-conditions">@heavy</p>
+            }
             @BeforeRoll
             <div class="dice-picker dice-go" role="group" aria-label="Roll">
                 <button type="button" class="dice-roll" disabled="@(!_state.Picker.CanSubmit(_roll.Busy))"
@@ -254,6 +259,8 @@
     /// <summary>Owner, Co-DM and Player have the picker; a Viewer sees the box and the history only.</summary>
     [Parameter] public bool CanRoll { get; set; }
     [Parameter] public DndVersion Edition { get; set; }
+    /// <summary>The campaign uses the 2014 variant Encumbrance.</summary>
+    [Parameter] public bool UsesEncumbrance { get; set; }
     /// <summary>The newest roll changed (also on the first read); the table page shows its total on the Dice tab.</summary>
     [Parameter] public EventCallback<CampaignLogEntry?> OnNewest { get; set; }
 
@@ -269,6 +276,26 @@
     private string? ExhaustionLine => Mode != DiceBoxMode.Table ? null :
         DiceBoxRules.ExhaustionLine(
             Edition, _heroes.FirstOrDefault(h => h.Id == _state.Picker.HeroId)?.State?.Exhaustion ?? 0, _state.Picker);
+
+    private WeightBook? _weights;
+
+    // Like the exhaustion line: from the hero as last read.
+    private string? HeavyLine
+    {
+        get
+        {
+            if (Mode != DiceBoxMode.Table || !UsesEncumbrance || Edition != DndVersion.Edition2014 || _weights is null)
+                return null;
+            if (_state.Picker.HeroId is not { } id || !_sheets.TryGetValue(id, out var read)) return null;
+            var coins = _heroes.FirstOrDefault(h => h.Id == id)?.State?.Coins ?? new Coins();
+            var purpose = _state.Picker.Purpose;
+            var weapon = read.Weapons.FirstOrDefault(
+                w => string.Equals(w.Name, purpose.Name, StringComparison.OrdinalIgnoreCase));
+            return DiceBoxRules.HeavyLine(
+                CarryingRules.For(read.Sheet, coins, _weights, Edition, variant: true),
+                RollBonuses.AbilityUsed(read.Sheet, purpose, weapon), _state.Picker);
+        }
+    }
 
     // The fight's own conditions and hit points of the heroes in it; what the player may not see is not in it.
     private IReadOnlyDictionary<long, FightHp> _fighting = new Dictionary<long, FightHp>();
@@ -471,6 +498,7 @@
                 _sheets[hero.Id] = (sheet, known);
             }
             await ReadFightAsync();
+            if (Mode == DiceBoxMode.Table) _weights = await Rolls.WeightsAsync(CancellationToken.None);
             _heroesError = null;
         }
         catch (Exception ex) when (ex is not JSDisconnectedException)

@@ -1,28 +1,56 @@
 @using DndMcpAICsharpFun.Features.Equipment
-@* Equipment as chips with remove buttons, then Type, Rarity and Item dropdowns (each narrows the next) and Add.
-   A second dagger raises the line's quantity; remove takes one away. Items typed by hand earlier still show as chips. *@
+@using System.Globalization
+@using DndMcpAICsharpFun.CompanionUI.Live
+@* One row per equipment line (quantity, carried, weight per piece, attuned, remove), then Type, Rarity and Item dropdowns
+   (each narrows the next) and Add. A second dagger raises the line's quantity. Items typed by hand earlier have rows too.
+   A typed value out of range is corrected or refused under the rows. *@
 <div class="picker">
-    <div class="picker-chips">
+    <div class="equip-rows">
+        @{ SyncKeys(); }
         @for (var i = 0; i < Values.Count; i++)
         {
             var idx = i;
             var line = Values[idx];
-            var text = line.Quantity > 1 ? $"{line.Name} ×{line.Quantity}" : line.Name;
-            @if (OnToggleAttune.HasDelegate && NeedsAttunement(line.Name))
-            {
-                <Chip Text="@text" OnRemove="() => Remove(idx)" OnToggle="() => OnToggleAttune.InvokeAsync(line.Name)"
-                      Pressed="IsAttuned(line.Name)" />
-            }
-            else
-            {
-                <Chip Text="@text" OnRemove="() => Remove(idx)" />
-            }
+            <div class="equip-row" @key="_keys[idx]">
+                <span class="equip-name">@line.Name</span>
+                <span class="equip-field">Qty
+                    <span class="num-field">
+                        <input type="number" min="1" max="@EquipmentLine.MaxQuantity" data-field="quantity"
+                               aria-label="@($"Quantity of {line.Name}")"
+                               @bind:get="line.Quantity.ToString(CultureInfo.InvariantCulture)"
+                               @bind:set="typed => TypeQuantity(idx, typed)" />
+                        <NumberArrows />
+                    </span>
+                </span>
+                <label class="equip-field equip-carried">
+                    <input type="checkbox" data-field="carried" checked="@line.Carried"
+                           @onchange="e => ChangeAsync(idx, l => l with { Carried = e.Value is true })" />
+                    Carried
+                </label>
+                <label class="equip-field">lb each
+                    <input type="number" min="0" step="any" data-field="weight" aria-label="@($"Weight of {line.Name}")"
+                           placeholder="@(BookWeight?.Invoke(line.Name) is { } known ? CarriedRules.Pounds(known) : "unknown")"
+                           @bind:get="Typed(line.Weight)"
+                           @bind:set="typed => TypeWeight(idx, typed)" />
+                </label>
+                @if (OnToggleAttune.HasDelegate && NeedsAttunement(line.Name))
+                {
+                    <button type="button" class="chip-attune" aria-pressed="@(IsAttuned(line.Name) ? "true" : "false")"
+                            @onclick="() => OnToggleAttune.InvokeAsync(line.Name)">Attuned</button>
+                }
+                <button type="button" class="chip-x" aria-label="@($"Remove {line.Name}")" title="@($"Remove {line.Name}")"
+                        @onclick="() => Remove(idx)">×</button>
+            </div>
         }
         @if (Values.Count == 0)
         {
             <span class="muted">Nothing yet.</span>
         }
     </div>
+    @if (_message is not null)
+    {
+        <p class="error" role="alert">@_message</p>
+    }
     <div class="picker-row picker-row--stack">
         <select aria-label="Type" value="@_type" @onchange="e => PickType(e.Value?.ToString())">
             <option value="">Type…</option>
@@ -67,8 +95,51 @@
     /// no chip shows a toggle.</summary>
     [Parameter] public IReadOnlyList<string> AttunedItems { get; set; } = [];
     [Parameter] public EventCallback<string> OnToggleAttune { get; set; }
-    /// <summary>Raised after an item is added or removed, so the page can refresh what depends on the list (worn armour).</summary>
+    /// <summary>Raised after a line is added, changed or removed, so the page can refresh what depends on the list (worn
+    /// armour, carried weight).</summary>
     [Parameter] public EventCallback OnChanged { get; set; }
+    /// <summary>What the books give for one piece, shown in an empty weight field.</summary>
+    [Parameter] public Func<string, decimal?>? BookWeight { get; set; }
+
+    // A row's identity: lines are records, so two of one name are equal and can't be their own keys.
+    private readonly List<object> _keys = [];
+    private List<EquipmentLine>? _keyed;
+    private string? _message;
+
+    private static string Typed(decimal? weight) => weight is { } own ? CarriedRules.Pounds(own) : "";
+
+    private void SyncKeys()
+    {
+        if (!ReferenceEquals(_keyed, Values))
+        {
+            _keyed = Values;
+            _keys.Clear();
+            _message = null;
+        }
+        while (_keys.Count < Values.Count) _keys.Add(new object());
+        if (_keys.Count > Values.Count) _keys.RemoveRange(Values.Count, _keys.Count - Values.Count);
+    }
+
+    private Task TypeQuantity(int index, string? typed)
+    {
+        var (quantity, message) = CarriedRules.TypedQuantity(typed, Values[index].Quantity);
+        _message = message;
+        return ChangeAsync(index, l => l with { Quantity = quantity });
+    }
+
+    private Task TypeWeight(int index, string? typed)
+    {
+        var (weight, message) = CarriedRules.TypedWeight(typed, Values[index].Weight);
+        _message = message;
+        return ChangeAsync(index, l => l with { Weight = weight });
+    }
+
+    private Task ChangeAsync(int index, Func<EquipmentLine, EquipmentLine> change)
+    {
+        if (index >= Values.Count) return Task.CompletedTask;
+        Values[index] = change(Values[index]);
+        return OnChanged.InvokeAsync();
+    }
 
     private bool NeedsAttunement(string name) =>
         Catalog.Any(i => i.RequiresAttunement && string.Equals(i.Name, name.Trim(), StringComparison.OrdinalIgnoreCase));
@@ -144,8 +215,10 @@
 
     private async Task Remove(int index)
     {
-        if (Values[index].Quantity > 1) Values[index] = Values[index] with { Quantity = Values[index].Quantity - 1 };
-        else Values.RemoveAt(index);
+        if (index >= Values.Count) return;
+        Values.RemoveAt(index);
+        if (index < _keys.Count) _keys.RemoveAt(index);
+        _message = null;
         await OnChanged.InvokeAsync();
     }
 }

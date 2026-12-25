@@ -11,7 +11,8 @@
 
 @if (_model is { } model)
 {
-    var (speed, reason) = HeroNowPanelRules.Speed(Edition, Sheet.Speed, model.Exhaustion, model.Conditions, atZeroHp: false);
+    var (speed, reason) = HeroNowPanelRules.Speed(
+        Edition, Sheet.Speed, model.Exhaustion, model.Conditions, atZeroHp: false, Load);
     <div class="sim-layout">
         <section class="sheet-section sim-choices" aria-label="Choices">
             <p class="muted">@NothingSavedText</p>
@@ -66,6 +67,8 @@
     [Parameter] public long SheetVersion { get; set; }
     /// <summary>The hero's state as last read (the fight's while it is in one); null while unread.</summary>
     [Parameter] public HeroNow? Now { get; set; }
+    /// <summary>What the hero really carries; it counts in the speed.</summary>
+    [Parameter] public CarriedLoad? Load { get; set; }
 
     private SimulateModel? _model;
     private (HeroNow?, long, DndVersion)? _seen;

@@ -70,6 +70,14 @@ public static class DiceBoxRules
             : null;
     }
 
+    /// <summary>What the picker says before the roll when the chosen hero's load will hinder it; null when not, also
+    /// once the picked dice hold other than one d20. <paramref name="ability"/> is the one the roll uses.</summary>
+    public static string? HeavyLine(CarriedLoad? load, Ability? ability, DicePicker picker)
+    {
+        if (picker.HeroId is null || picker.TotalDice > 0 && !picker.CanUseMode) return null;
+        return CarryingRules.Hinders(load, ability) ? $"disadvantage: {CarryingRules.HeavyText}" : null;
+    }
+
     /// <summary>What the picker says before the roll about the chosen hero's conditions: what they do to it, and the
     /// rules that depend on what the app does not know. Empty once the picked dice hold other than one d20.</summary>
     public static IReadOnlyList<string> ConditionLines(

@@ -81,6 +81,8 @@ public sealed class HeroNowPanelTests : IAsyncDisposable
 
         cut.FindAll("button").Should().BeEmpty();
         cut.FindAll("input").Should().BeEmpty();
+        cut.FindAll(".now-coins").Should().ContainSingle("the coins are read by everyone");
+        cut.FindAll(".now-coins select").Should().BeEmpty();
         cut.Find("[aria-label='Level 1 slot, 3 of 4 left']").TextContent.Should().Be("●●●○");
         cut.Markup.Should().Contain("21 / 44").And.Contain("d10 4 of 5");
     }
@@ -92,7 +94,8 @@ public sealed class HeroNowPanelTests : IAsyncDisposable
 
         cut.Markup.Should().Contain("In a fight: HP changes on the Game table.");
         cut.Find($"a[href='/campaigns/{CampaignId}/table']").TextContent.Should().Be("Open the Game table");
-        cut.FindAll("input").Should().BeEmpty();
+        cut.FindAll(".now-change input").Should().BeEmpty();
+        cut.FindAll(".now-coins input").Should().ContainSingle("coins change in a fight too");
         cut.FindAll("button").Should().NotContain(b => b.TextContent.Trim() == "Damage");
         cut.FindAll("button[aria-label^='Level 1 slot']").Should().HaveCount(4);
         cut.FindAll("button[aria-label='Raise exhaustion']").Should().ContainSingle();

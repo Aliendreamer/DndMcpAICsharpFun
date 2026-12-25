@@ -358,6 +358,18 @@ else
                 </select>
             </label>
 
+            @if (_campaign.Edition == DndVersion.Edition2014)
+            {
+                <div class="encumbrance-switch">
+                    <label class="checkbox-label">
+                        <input type="checkbox" @key="_encumbranceRevision" checked="@_campaign.UsesEncumbrance"
+                               disabled="@(!_model.CanEditSettings)" @onchange="OnUsesEncumbranceChangedAsync" />
+                        Encumbrance (variant)
+                    </label>
+                    <p class="muted">Heroes are slower and roll worse from 5 and 10 times their Strength in pounds.</p>
+                </div>
+            }
+
             @if (!string.IsNullOrEmpty(_booksError))
             {
                 <p class="error" role="alert">@_booksError</p>
@@ -448,6 +460,7 @@ else
     private HashSet<string> _bookKeys = [];
     private string _booksError = "";
     private int _bastionsRevision;
+    private int _encumbranceRevision;
     private int _settingsRevision;
     private int _roleRevision;
 
@@ -708,6 +721,19 @@ else
     }
 
     public void Dispose() => _life.MarkDisposed();
+
+    private Task OnUsesEncumbranceChangedAsync(ChangeEventArgs e) => _model!.GuardAsync("set Encumbrance", () => InTurnAsync(async () =>
+    {
+        try
+        {
+            await _model!.SetUsesEncumbranceAsync(e.Value is true, CancellationToken.None);
+        }
+        finally
+        {
+            _encumbranceRevision++; // the box is drawn from the campaign again, saved or not
+        }
+        await LoadCampaignAsync();
+    }));
 
     private Task OnUsesBastionsChangedAsync(ChangeEventArgs e) => _model!.GuardAsync("set Bastions", () => InTurnAsync(async () =>
     {

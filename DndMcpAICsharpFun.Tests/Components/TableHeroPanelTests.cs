@@ -116,7 +116,7 @@ public sealed class TableHeroPanelTests(PostgresFixture pg) : IAsyncLifetime
 
         var cut = Render(PlayerId, CampaignRole.Player);
 
-        cut.FindAll("select").Should().BeEmpty();
+        cut.FindAll("select[aria-label='Hero']").Should().BeEmpty();
         Name(cut).Should().Be("Alda");
         cut.Find(".table-hero-head a").GetAttribute("href").Should().Be($"/campaigns/{_campaign}/heroes/{alda}");
         cut.Find(".now-hp").TextContent.Should().Contain("20 / 30");

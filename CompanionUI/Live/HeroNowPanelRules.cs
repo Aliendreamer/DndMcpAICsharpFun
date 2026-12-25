@@ -30,6 +30,12 @@ public static class HeroNowPanelRules
         "Saved, but the running fight did not answer. The DM can set the hero's maximum HP there.";
     public const string InvalidAmountText = "Enter a number from 1 to 9999.";
     public const string DeathText = "dies at exhaustion 6";
+    public const string InvalidCoinAmountText =
+        "Enter a number from 1 to 1000000; a hero holds at most 1000000 of a kind.";
+    public const string NotEnoughCoinsText = "Not enough coins.";
+    public const string CoinsLabel = "Coins";
+    public const string AddCoinsText = "Add";
+    public const string TakeCoinsText = "Take";
 
     /// <summary>Named beside a number that exhaustion changed.</summary>
     public static string ExhaustionNote(int level) => ExhaustionRules.Note(level);
@@ -47,6 +53,7 @@ public static class HeroNowPanelRules
         StepRefusal.NothingLeft => "None left.",
         StepRefusal.AlreadyFull => "Nothing to give back.",
         StepRefusal.InvalidAmount => InvalidAmountText,
+        StepRefusal.NotEnough => NotEnoughCoinsText,
         StepRefusal.InFight => InFightText,
         StepRefusal.Dead => DeadText,
         StepRefusal.NotAllowed => "You can't change this hero.",
@@ -55,15 +62,20 @@ public static class HeroNowPanelRules
         _ => FailedText,
     };
 
-    /// <summary>The speed the sheet shows: a condition that stops the hero sets 0 and is named, else exhaustion is
-    /// named when it took something off. 0 hit points count as Unconscious. The sheet's own number never changes.</summary>
+    /// <summary>The speed the sheet shows: a condition that stops the hero sets 0 and is named, else exhaustion and the
+    /// carried weight are each named when they took something off. 0 hit points count as Unconscious. The sheet's own
+    /// number never changes.</summary>
     public static (int Speed, string? Reason) Speed(
-        DndVersion edition, int sheetSpeed, int exhaustion, IEnumerable<Condition> marked, bool atZeroHp)
+        DndVersion edition, int sheetSpeed, int exhaustion, IEnumerable<Condition> marked, bool atZeroHp,
+        CarriedLoad? load = null)
     {
         if (ConditionRules.SpeedStopper(ConditionRules.With(marked, atZeroHp), edition) is { } stopper)
             return (0, stopper.ToString());
-        var speed = ExhaustionRules.Speed(edition, exhaustion, sheetSpeed);
-        return (speed, speed == sheetSpeed ? null : ExhaustionNote(exhaustion));
+        var (speed, slowed) = CarryingRules.Speed(edition, sheetSpeed, exhaustion, load);
+        List<string> reasons = [];
+        if (ExhaustionRules.Speed(edition, exhaustion, sheetSpeed) != sheetSpeed) reasons.Add(ExhaustionNote(exhaustion));
+        if (slowed && CarriedRules.BandName(load!.Band) is { } weight) reasons.Add(weight);
+        return (speed, reasons.Count == 0 ? null : string.Join(", ", reasons));
     }
 
     /// <summary>The muted lines under a hero's conditions: what attackers get, and speed 0 with the condition that

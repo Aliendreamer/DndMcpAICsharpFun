@@ -126,6 +126,35 @@ public abstract class HeroNowModel(IHeroNowSource source, long userId, ILogger l
 
     public Task StepAsync(HeroStep step) => TakeAsync(step, null);
 
+    // ----- coins ------------------------------------------------------------------------------------------------------
+
+    /// <summary>What is typed beside the coins, and the kind picked.</summary>
+    public string CoinAmount { get; set; } = "";
+
+    public Coin CoinKind { get; set; } = Coin.Gold;
+
+    public Task AddCoinsAsync() => CoinsAsync((coin, amount) => new HeroStep.AddCoins(coin, amount));
+
+    public Task TakeCoinsAsync() => CoinsAsync((coin, amount) => new HeroStep.TakeCoins(coin, amount));
+
+    private Task CoinsAsync(Func<Coin, int, HeroStep> change)
+    {
+        var typed = CoinAmount;
+        if (!Number(typed, 1, Coins.Max, out var amount))
+            return _now.RunAsync(() => Task.FromResult<string?>(HeroNowPanelRules.InvalidCoinAmountText), NowOptions());
+
+        var open = _opens;
+        return TakeAsync(
+            change(CoinKind, amount),
+            () =>
+            {
+                if (open == _opens && CoinAmount == typed) CoinAmount = "";
+            },
+            refusal => refusal == StepRefusal.InvalidAmount
+                ? HeroNowPanelRules.InvalidCoinAmountText
+                : HeroNowPanelRules.RefusalText(refusal));
+    }
+
     // ----- conditions -----------------------------------------------------------------------------------------------
 
     /// <summary>The Owner and Co-DMs set the conditions of an active hero of a live campaign, outside a fight; a
@@ -229,6 +258,8 @@ public abstract class HeroNowModel(IHeroNowSource source, long userId, ILogger l
         Now = null;
         NowFailed = false;
         Amount = "";
+        CoinAmount = "";
+        CoinKind = Coin.Gold;
         _counter = new();
         _useAmounts.Clear();
         CounterForm = null;
