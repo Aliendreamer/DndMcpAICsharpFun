@@ -109,6 +109,7 @@ public sealed class SimulateModel(Func<RollRequest, SimulatedHero, Task<RollPrev
         List<string> advantage = [.. conditions.Advantage.Select(c => c.ToString())];
         List<string> disadvantage = [.. conditions.Disadvantage.Select(c => c.ToString())];
         if (exhaustion is { Disadvantage: true }) disadvantage.Add(ExhaustionRules.Note(exhaustion.Level));
+        if (preview.HeavyLoad) disadvantage.Add(CarryingRules.HeavyText);
         List<string> reasons = [];
         if (preview.Mode == RollMode.Advantage)
         {

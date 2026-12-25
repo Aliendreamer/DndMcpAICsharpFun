@@ -22,6 +22,9 @@ public static partial class CarryingRules
     public const int PerStrength = 15, EncumberedPerStrength = 5, HeavyPerStrength = 10;
     public const int EncumberedSlow = 10, HeavySlow = 20, OverLimitSpeed = 5;
 
+    /// <summary>How a roll names the weight as a reason for its disadvantage.</summary>
+    public const string HeavyText = "Heavily encumbered";
+
     // The book's choice of this trait is by animal, and only the bear's doubles.
     private const string AspectOfTheBeast = "Aspect of the Beast";
 

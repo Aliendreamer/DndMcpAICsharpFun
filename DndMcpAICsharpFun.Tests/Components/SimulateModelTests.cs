@@ -103,6 +103,8 @@ public sealed class SimulateModelTests
         Line(attack, Preview(5, exhaustion: new ExhaustionOnRoll(2, false, 4))).Should().Be("d20 + 5 - 4: Exhaustion 2");
         Line(attack, Preview(5, RollMode.Disadvantage, exhaustion: new ExhaustionOnRoll(3, true, 0)))
             .Should().Be("d20 + 5 with disadvantage: Exhaustion 3");
+        Line(attack, Preview(5, RollMode.Disadvantage) with { HeavyLoad = true })
+            .Should().Be("d20 + 5 with disadvantage: Heavily encumbered");
         Line(Request(RollPurposeKind.WeaponDamage, "Longsword", dice: (8, 1)), Preview(3)).Should().Be("d8 + 3");
         Line(attack with { Buffs = new HashSet<RollBuff> { RollBuff.Bane, RollBuff.Hex } }, Preview(5))
             .Should().Be("d20 + 5 - d4 (Bane)", "a ticked die is rolled too; Hex does not touch an attack");

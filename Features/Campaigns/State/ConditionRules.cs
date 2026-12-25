@@ -70,18 +70,23 @@ public static class ConditionRules
     /// unknown"; empty when they did nothing.</summary>
     public static string RollText(
         IReadOnlyList<Condition>? advantage, IReadOnlyList<Condition>? disadvantage, IReadOnlyList<Condition>? fails,
-        bool unknown)
+        bool unknown, bool heavyLoad = false)
     {
         var parts = new List<string>();
-        Add("fails", fails);
-        Add("advantage", advantage);
-        Add("disadvantage", disadvantage);
+        Add("fails", Names(fails));
+        Add("advantage", Names(advantage));
+        List<string> worse = [.. Names(disadvantage)];
+        if (heavyLoad) worse.Add(CarryingRules.HeavyText);
+        Add("disadvantage", worse);
         if (unknown) parts.Add("conditions unknown");
         return string.Join(", ", parts);
 
-        void Add(string what, IReadOnlyList<Condition>? names)
+        static IEnumerable<string> Names(IReadOnlyList<Condition>? conditions) =>
+            (conditions ?? []).Select(c => c.ToString());
+
+        void Add(string what, IEnumerable<string> names)
         {
-            if (names is { Count: > 0 }) parts.Add($"{what}: {string.Join(" and ", names)}");
+            if (names.Any()) parts.Add($"{what}: {string.Join(" and ", names)}");
         }
     }
 

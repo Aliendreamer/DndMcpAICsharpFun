@@ -17,6 +17,7 @@ using DndMcpAICsharpFun.Features.Combat.Live;
 using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.LevelUp;
 using DndMcpAICsharpFun.Features.Live;
+using DndMcpAICsharpFun.Features.Resolution;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 using DndMcpAICsharpFun.Tests.Campaign;
@@ -237,10 +238,10 @@ public sealed class FightHarness : IAsyncDisposable
     public static async Task<FightHarness> StartAsync(
         PostgresFixture pg, long campaignId, FightTimings? timings = null, Action<CommandProbe>? configure = null,
         TimeProvider? clock = null, IRandomSource? random = null, IClassDataSource? classData = null,
-        WeaponLookup? weapons = null, HeroAuraRepository? auras = null)
+        WeaponLookup? weapons = null, HeroAuraRepository? auras = null, IItemWeightSource? weights = null)
     {
         var harness = new FightHarness(
-            pg, campaignId, timings ?? FightTimings.Default, clock ?? TimeProvider.System, random, classData, weapons, auras);
+            pg, campaignId, timings ?? FightTimings.Default, clock ?? TimeProvider.System, random, classData, weapons, auras, weights);
         configure?.Invoke(harness.Probe);
         await harness._host.StartAsync(TestContext.Current.CancellationToken);
         return harness;
@@ -248,7 +249,7 @@ public sealed class FightHarness : IAsyncDisposable
 
     private FightHarness(
         PostgresFixture pg, long campaignId, FightTimings timings, TimeProvider clock, IRandomSource? random, IClassDataSource? classData,
-        WeaponLookup? weapons, HeroAuraRepository? auras)
+        WeaponLookup? weapons, HeroAuraRepository? auras, IItemWeightSource? weights)
     {
         _pg = pg;
         CampaignId = campaignId;
@@ -277,6 +278,7 @@ public sealed class FightHarness : IAsyncDisposable
         services.AddSingleton(random ?? new CryptoRandomSource());
         if (classData is not null) services.AddSingleton(classData);
         if (weapons is not null) services.AddSingleton(weapons);
+        if (weights is not null) services.AddSingleton(weights);
         services.AddSingleton(auras ?? new HeroAuraRepository(new ProbeDb(pg, Probe), Announcer));
         services.AddScoped<DiceRoller>();
         services.AddSingleton(sp => new AttendanceRepository(

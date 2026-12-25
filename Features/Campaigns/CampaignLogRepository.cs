@@ -88,7 +88,8 @@ public sealed class CampaignLogRepository(
     public static RollLogPayload PayloadWithResult(RollLogPayload payload, PoolResult result, bool rerolled)
     {
         var conditions = ConditionRules.RollText(
-            payload.AdvantageFrom, payload.DisadvantageFrom, payload.FailsFrom, payload.ConditionsUnknown);
+            payload.AdvantageFrom, payload.DisadvantageFrom, payload.FailsFrom, payload.ConditionsUnknown,
+            payload.HeavyLoad);
         // An automatic failure: no dice, so no total either.
         if (payload.FailsFrom is { Count: > 0 })
             return payload with

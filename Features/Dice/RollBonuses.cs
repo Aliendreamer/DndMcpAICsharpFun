@@ -38,6 +38,17 @@ public static class RollBonuses
     /// <summary>The ability a skill is based on. Throws for a name that is not one of the 18 skills.</summary>
     public static Ability AbilityOf(string skill) => SkillAbilities[skill];
 
+    /// <summary>The ability a check, save or weapon attack uses; null for every other roll and when it can't be known.
+    /// </summary>
+    public static Ability? AbilityUsed(CharacterSheet sheet, RollPurpose purpose, WeaponInfo? weapon) => purpose.Kind switch
+    {
+        RollPurposeKind.Skill => purpose.Name is { } skill && SkillAbilities.TryGetValue(skill, out var of) ? of : null,
+        RollPurposeKind.Save or RollPurposeKind.Ability => TryAbility(purpose.Name, out var named) ? named : null,
+        RollPurposeKind.Initiative => Ability.Dexterity,
+        RollPurposeKind.WeaponAttack => weapon is null ? null : WeaponAbility(sheet, weapon),
+        _ => null,
+    };
+
     /// <summary>Whether a hero's roll names something real: one of the 18 skills, an ability for a save or check, and
     /// any non-blank name for a weapon (a weapon the app has no data for still rolls, with "bonus unknown").
     /// Initiative, spell attack and a free roll need no name. A DM roll is never a hero's.</summary>

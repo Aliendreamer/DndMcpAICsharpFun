@@ -408,6 +408,41 @@ public sealed class RollBonusesTests
     }
 
     [Fact]
+    public void The_ability_a_roll_uses_is_known_only_for_checks_saves_and_known_weapons()
+    {
+        var strong = Sheet();
+        strong.Strength = 16;
+        strong.Dexterity = 10;
+        var nimble = Sheet();
+        nimble.Strength = 10;
+        nimble.Dexterity = 16;
+        var rapier = new WeaponInfo("Rapier", "Martial", "1d8", true, false);
+        var longbow = new WeaponInfo("Longbow", "Martial", "1d8", false, true);
+        var club = new WeaponInfo("Club", "Simple", "1d4", false, false);
+
+        using var _ = new AssertionScope();
+        foreach (var (sheet, kind, name, weapon, expected) in new (CharacterSheet, RollPurposeKind, string?, WeaponInfo?, Ability?)[]
+        {
+            (strong, RollPurposeKind.Skill, "Stealth", null, Ability.Dexterity),
+            (strong, RollPurposeKind.Skill, "Perception", null, Ability.Wisdom),
+            (strong, RollPurposeKind.Skill, "Juggling", null, null),
+            (strong, RollPurposeKind.Save, "Constitution", null, Ability.Constitution),
+            (strong, RollPurposeKind.Ability, "strength", null, Ability.Strength),
+            (strong, RollPurposeKind.Initiative, null, null, Ability.Dexterity),
+            (strong, RollPurposeKind.WeaponAttack, "Rapier", rapier, Ability.Strength),
+            (nimble, RollPurposeKind.WeaponAttack, "Rapier", rapier, Ability.Dexterity),
+            (strong, RollPurposeKind.WeaponAttack, "Longbow", longbow, Ability.Dexterity),
+            (nimble, RollPurposeKind.WeaponAttack, "Club", club, Ability.Strength),
+            (strong, RollPurposeKind.WeaponAttack, "Moon Blade", null, null),
+            (strong, RollPurposeKind.WeaponDamage, "Club", club, null),
+            (strong, RollPurposeKind.SpellAttack, null, null, null),
+            (strong, RollPurposeKind.DeathSave, null, null, null),
+            (strong, RollPurposeKind.Free, null, null, null),
+        })
+            RollBonuses.AbilityUsed(sheet, new RollPurpose(kind, name), weapon).Should().Be(expected, $"{kind} {name}");
+    }
+
+    [Fact]
     public void Every_skill_maps_to_an_ability()
     {
         RetrievalOriginData.AllSkills.Should().HaveCount(18);
