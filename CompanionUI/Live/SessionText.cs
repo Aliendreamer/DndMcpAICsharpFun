@@ -1,6 +1,7 @@
 using System.Globalization;
 
 using DndMcpAICsharpFun.Features.Campaigns.Sessions;
+using DndMcpAICsharpFun.Features.Campaigns.Stories;
 
 using Microsoft.JSInterop;
 
@@ -28,6 +29,25 @@ public static class SessionText
     public const string EndConfirm = "End this session?";
     public const string EndFailed = "Could not end the session.";
     public const string FromStory = "From a story";
+    public const string FromStoryAction = "+ From a story";
+    public const string CloseStory = "Close the story";
+    public const string StoryLabel = "Story";
+    public const string StoryExample = "#session 2026-12-20 The mill at night";
+    public const string ReadStory = "Read";
+    public const string SaveStory = "Save";
+    public const string NewInstead = "New session instead";
+    public const string Again = "again";
+    public const string SameText = "This text was saved here before. Tick \"again\" to save it once more.";
+    public const string StoryChanged = "The campaign changed meanwhile. Check the preview and save again.";
+    public const string StoryAsks = "Something in the story asks. Correct the text first.";
+    public const string StoryNotAllowed = "You can't save a story in this campaign.";
+
+    public static string IntoOpen(SessionView open) => $"Goes into the open session: {Title(open)}";
+
+    public static string NewSession(DateOnly date, string title) =>
+        title.Length == 0 ? $"A new session on {date:yyyy-MM-dd}" : $"A new session on {date:yyyy-MM-dd}: {title}";
+
+    public static string State(StoryLineState state) => state == StoryLineState.NotSaved ? "Not saved" : state.ToString();
 
     /// <summary>A session in a list: "3 · The broken bridge", or "Session 3" without a title.</summary>
     public static string Title(SessionView s) => s.Title.Length == 0 ? $"Session {s.Number}" : $"{s.Number} · {s.Title}";

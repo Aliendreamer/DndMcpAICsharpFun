@@ -1,0 +1,164 @@
+@* "+ From a story" on the Sessions tab: paste a tagged text, read what it would make, save it in one step. The text is in
+   the tab's Kept, so a live reload, a tab switch and a refused save leave it. The story is drawn as text, never as markup.
+   Save reads and plans again, so a preview never saves what it did not show. *@
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns
+@using DndMcpAICsharpFun.Features.Campaigns.Sessions
+@using DndMcpAICsharpFun.Features.Campaigns.Stories
+@inject StoryRepository Stories
+@inject TimeProvider Time
+@inject ILogger<StoryPanel> Log
+@inject IJSRuntime JS
+
+<div class="add-history-form story-panel">
+    <textarea value="@State.Story" @oninput="Typed" readonly="@_act.Busy" maxlength="@StoryPlanner.TextMax"
+              aria-label="@SessionText.StoryLabel" placeholder="@SessionText.StoryExample"></textarea>
+    @if (_act.Message is { Length: > 0 } message)
+    {
+        <p class="error" role="alert">@message</p>
+    }
+    <div class="history-actions">
+        <button type="button" class="btn btn--ghost" disabled="@_act.Busy" @onclick="ReadAsync">@SessionText.ReadStory</button>
+        @if (_preview is { Plan.CanSave: true })
+        {
+            <button type="button" class="btn btn--primary" disabled="@_act.Busy" @onclick="SaveAsync">@SessionText.SaveStory</button>
+        }
+    </div>
+    @if (_preview is { Plan: var plan } preview)
+    {
+        @if (Target(preview) is { } target)
+        {
+            <p class="muted story-target">@target</p>
+        }
+        @if (plan.Date is { } date && date == preview.OpenDay)
+        {
+            <label class="story-tick story-new">
+                <input type="checkbox" checked="@_newSession" disabled="@_act.Busy" @onchange="NewSessionAsync" />
+                @SessionText.NewInstead
+            </label>
+        }
+        @if (_sameText)
+        {
+            <label class="story-tick story-again">
+                <input type="checkbox" @bind="_again" />
+                @SessionText.Again
+            </label>
+        }
+        <ul class="story-lines">
+            @foreach (var line in plan.Lines)
+            {
+                <li class="story-line">
+                    <span class="badge">@SessionText.State(line.State)</span>
+                    <span class="muted">line @line.Line@(line.Tag == StoryTag.Unknown ? "" : $" · {line.Tag}")</span>
+                    @if (line.Problem is not null)
+                    {
+                        <span class="@(line.State == StoryLineState.Asks ? "error" : "muted")">@line.Problem</span>
+                    }
+                    <span class="history-body">@line.Text</span>
+                </li>
+            }
+        </ul>
+    }
+</div>
+
+@code {
+    /// <summary>What the preview shows: the plan and where it was to go.</summary>
+    private sealed record Preview(StoryPlan Plan, SessionView? Open, DateOnly? OpenDay);
+
+    [Parameter, EditorRequired] public long CampaignId { get; set; }
+    [Parameter, EditorRequired] public long UserId { get; set; }
+    [Parameter, EditorRequired] public SessionsTab.Kept State { get; set; } = default!;
+    [Parameter] public EventCallback<long> OnSaved { get; set; }
+
+    private readonly UiAction _act = new();
+    private Preview? _preview;
+    private bool _newSession;
+    private bool _sameText;
+    private bool _again;
+
+    private void Typed(ChangeEventArgs e)
+    {
+        var text = e.Value?.ToString() ?? "";
+        if (text == State.Story) return;
+        State.Story = text;
+        // The preview was of another text.
+        _preview = null;
+        _sameText = _again = false;
+        _act.Clear();
+    }
+
+    private static string? Target(Preview preview) => preview.Plan switch
+    {
+        { IntoOpenSession: true } => SessionText.IntoOpen(preview.Open!),
+        { Date: { } date } plan => SessionText.NewSession(date, plan.Title),
+        _ => null,
+    };
+
+    private Task<bool> RunAsync(string action, Func<Task<string?>> work) =>
+        _act.RunAsync(work, new UiActionOptions(
+            CampaignDetailModel.FailureNotice,
+            // The exception only: never the story.
+            ex => Log.LogWarning(ex, "A story of campaign {CampaignId}: {Action} failed", CampaignId, action)));
+
+    private async Task<Preview?> PlanAsync(string text)
+    {
+        if (await Stories.ReadAsync(UserId, CampaignId, CancellationToken.None) is not { } source) return null;
+        DateOnly? openDay = null;
+        if (source.Open is { } open)
+            openDay = DateOnly.FromDateTime((await BrowserTimes.ToLocalAsync(JS, [open.StartedAt], Log))[0]);
+        var today = await BrowserTimes.TodayAsync(JS, Time, Log);
+        var plan = StoryPlanner.Plan(
+            StoryParser.Parse(text), new StoryContext(today, source.Heroes, openDay), _newSession);
+        return new Preview(plan, source.Open, openDay);
+    }
+
+    private Task ReadAsync() => RunAsync("reading", async () =>
+    {
+        _preview = await PlanAsync(State.Story);
+        return _preview is null ? SessionText.StoryNotAllowed : null;
+    });
+
+    private Task NewSessionAsync(ChangeEventArgs e)
+    {
+        _newSession = e.Value is true;
+        return ReadAsync();
+    }
+
+    private async Task SaveAsync()
+    {
+        long? saved = null;
+        await RunAsync("saving", async () =>
+        {
+            if (_preview is not { } shown) return null;
+            var text = State.Story;
+            if (await PlanAsync(text) is not { } fresh) return SessionText.StoryNotAllowed;
+            _preview = fresh;
+            if (!fresh.Plan.CanSave) return SessionText.StoryAsks;
+            if (fresh.Plan.IntoOpenSession != shown.Plan.IntoOpenSession
+                || (fresh.Plan.IntoOpenSession && fresh.Open?.Id != shown.Open?.Id))
+                return SessionText.StoryChanged;
+
+            var result = await Stories.SaveAsync(
+                UserId, CampaignId, fresh.Plan, StoryParser.Hash(text), fresh.Open?.Id, _again, CancellationToken.None);
+            switch (result.Result)
+            {
+                case StorySave.Saved:
+                    saved = result.SessionId;
+                    return null;
+                case StorySave.SameText:
+                    _sameText = true;
+                    return SessionText.SameText;
+                case StorySave.Changed:
+                    return SessionText.StoryChanged;
+                default:
+                    return SessionText.StoryNotAllowed;
+            }
+        });
+
+        if (saved is not { } id) return;
+        State.Story = "";
+        State.StoryOpen = false;
+        State.OpenId = id;
+        await OnSaved.InvokeAsync(id);
+    }
+}

@@ -1368,6 +1368,22 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
     text-align: left; cursor: pointer; min-width: 0; overflow-wrap: anywhere;
 }
 .session-head .session-open:hover { color: var(--ember); }
+/* "+ From a story": the text, its buttons and the preview */
+.story-panel > * { flex-shrink: 0; }
+.story-panel p { margin: 0; }
+.story-panel textarea { width: 100%; box-sizing: border-box; }
+.story-panel .history-actions .btn { min-height: 40px; }
+.story-tick { display: flex; align-items: center; gap: var(--s2); min-height: 36px; font-size: var(--fs-sm); }
+.story-lines { list-style: none; margin: 0; padding: 0; }
+.story-line {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s3); padding: var(--s2) 0;
+    border-top: 1px solid var(--border); font-size: var(--fs-sm); overflow-wrap: anywhere;
+}
+.story-line .history-body { flex: 1 1 100%; min-width: 0; margin: 0; }
+/* on a screen that fits, the panel scrolls inside; a phone scrolls the page */
+@media (min-width: 821px) and (min-height: 501px) {
+    .sessions-tab > .story-panel { max-height: 65vh; overflow-y: auto; }
+}
 .session-journal { margin-top: var(--s2); }
 .session-journal > p { margin: 0; }
 .journal { list-style: none; margin: 0; padding: 0; }

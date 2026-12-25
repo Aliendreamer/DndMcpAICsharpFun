@@ -30,7 +30,12 @@
             {
                 <button type="button" class="btn" @onclick="BeginAdd">@SessionText.AddPast</button>
             }
+            <button type="button" class="btn" aria-expanded="@(State.StoryOpen ? "true" : "false")" @onclick="() => State.StoryOpen = !State.StoryOpen">@(State.StoryOpen ? SessionText.CloseStory : SessionText.FromStoryAction)</button>
         </div>
+        @if (State.StoryOpen)
+        {
+            <StoryPanel CampaignId="CampaignId" UserId="UserId" State="State" OnSaved="SavedStoryAsync" />
+        }
         @if (State.Adding)
         {
             <div class="add-history-form add-session-form">
@@ -117,6 +122,8 @@
         public string Title { get; set; } = "";
         public DateOnly Date { get; set; }
         public long? OpenId { get; set; }
+        public bool StoryOpen { get; set; }
+        public string Story { get; set; } = "";
     }
 
     private sealed record Row(SessionView Session, string Date);
@@ -153,8 +160,20 @@
         if (CanWrite) return;
         State.Adding = false;
         State.Title = "";
+        State.StoryOpen = false; // the pasted text is kept
         _renameId = null;
         _deleteId = null;
+    }
+
+    /// <summary>The panel saved a story and named its session: its journal opens, or is read again.</summary>
+    private async Task SavedStoryAsync(long sessionId)
+    {
+        if (_disposed) return;
+        _closedAsDeleted = false;
+        // its journal is there when the story went into a session already open here
+        var shown = _journal is { } journal && journal.Session.Id == sessionId ? journal : null;
+        await LoadAsync();
+        if (shown is not null) await shown.ReloadAsync();
     }
 
     /// <summary>A live change. Called only from the page's callback, so the reads run as this page's user.</summary>

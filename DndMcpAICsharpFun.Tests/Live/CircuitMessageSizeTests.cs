@@ -1,7 +1,7 @@
 using AwesomeAssertions;
 
 using DndMcpAICsharpFun.Extensions;
-using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.Campaigns.Stories;
 using DndMcpAICsharpFun.Features.Live;
 
 using Microsoft.AspNetCore.Components.Server;
@@ -35,7 +35,7 @@ public sealed class CircuitMessageSizeTests
         var circuitHub = typeof(CircuitOptions).Assembly.GetType("Microsoft.AspNetCore.Components.Server.ComponentHub", throwOnError: true)!;
 
         // 6 bytes a character at worst, plus the envelope of the change event.
-        LimitOf(provider, circuitHub).Should().BeGreaterThan(6 * HistoryRepository.BodyMax + 8 * 1024);
+        LimitOf(provider, circuitHub).Should().BeGreaterThan(6 * StoryPlanner.TextMax + 8 * 1024);
         // Our hub sets nothing of its own, so it runs on the shared options, which keep the default.
         LimitOf(provider, typeof(LiveHub)).Should().BeNull();
         provider.GetRequiredService<IOptions<HubOptions>>().Value.MaximumReceiveMessageSize.Should().Be(DefaultLimit);

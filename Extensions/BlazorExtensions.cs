@@ -8,9 +8,9 @@ internal static class BlazorExtensions
 {
     /// <summary>
     /// The largest message a page may send over its circuit. A text box sends its whole value at once, and a character can
-    /// take 6 bytes as JSON, so this covers the largest text field (20,000 characters) twice over.
+    /// take 6 bytes as JSON, so this covers the largest text field (a pasted story, 50,000 characters).
     /// </summary>
-    internal const long CircuitMaxMessageBytes = 256 * 1024;
+    internal const long CircuitMaxMessageBytes = 384 * 1024;
 
     internal static IServiceCollection AddDndBlazor(this IServiceCollection services)
     {
