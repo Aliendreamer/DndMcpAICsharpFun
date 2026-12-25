@@ -14,9 +14,9 @@ using DndMcpAICsharpFun.Tests.TestDoubles;
 
 using Microsoft.EntityFrameworkCore;
 
-using NSubstitute.ExceptionExtensions;
-
 using Npgsql;
+
+using NSubstitute.ExceptionExtensions;
 
 using static DndMcpAICsharpFun.Tests.Campaign.CampaignAccessWorld;
 
