@@ -23,7 +23,7 @@ public sealed class ComponentParameterGuardTests
         try
         {
             File.WriteAllText(Path.Combine(root, "A.razor"),
-                "@* <DiceBox Nope=\"1\" /> *@\n<DiceBox Mode=\"@(a > b ? \"x\" : \"y\")\"\n    NoSuch=\"0\" @bind-Edition=\"e\" />\nList<DiceBox> x;\n");
+                "@* <DiceBox Nope=\"1\" /> *@\n<DiceBox Mode=\"@(a > b ? \"x\" : \"y\")\"\n    NoSuch=\"0\" />\n<EnvironmentSelect @bind-Value=\"e\" />\nList<DiceBox> x;\n");
             File.WriteAllText(Path.Combine(root, "B.razor"), "\n<DiceBox Mode=\"open />\n");
 
             ComponentParameterGuard.Check(root, typeof(DiceBox).Assembly).Should().BeEquivalentTo(

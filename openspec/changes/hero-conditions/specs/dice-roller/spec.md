@@ -1,29 +1,35 @@
-## MODIFIED Requirements
+## REMOVED Requirements
 
 ### Requirement: Dice roller component on the campaign page with ephemeral recent rolls
 
-The system SHALL provide a reusable Blazor `DiceRoller` component that lets the user compose an expression (quick-die
-buttons for d4…d100, a count, a `+/-` modifier, and an advantage/disadvantage toggle enabled for d20, or a free-text
-expression), roll it via the in-process core, and see the result with its breakdown. The component SHALL be used on the
-hero page's Simulate tab (`hero-simulate`). It SHALL NOT be on the Game table, where the shared dice box (`table-dice-box`) takes its place. The
-component SHALL keep a session-local list of the recent rolls (most recent first) in component state only.
+**Reason**: The `DiceRoller` component does not exist any more; the dice box is used in both places.
 
-#### Scenario: Rolling shows the result and adds to recent rolls
+**Migration**: See "Dice off the table are the same dice box" below and `table-dice-box`.
 
-- **WHEN** the user composes an expression and clicks Roll
-- **THEN** the component SHALL display the result and breakdown and prepend it to the session recent-rolls list
+### Requirement: Tapping a die rolls it
 
-#### Scenario: Invalid input shows an error, not a crash
+**Reason**: In the dice box a tap adds a die to the roll, and Roll throws them; there is no typed roll.
 
-- **WHEN** the user submits an unparseable/invalid expression
-- **THEN** the component SHALL show the validation error and SHALL NOT roll or throw
+**Migration**: See `table-dice-box`.
 
-#### Scenario: Rolls are not persisted in this slice
+## ADDED Requirements
 
-- **WHEN** the user rolls dice with this component
-- **THEN** no roll SHALL be written to the database or any persistent store by the component itself (recent rolls are in-memory only)
+### Requirement: Dice off the table are the same dice box
 
-#### Scenario: Not on the Game table
+Dice rolled off the table, on the hero page's Simulate tab (`hero-simulate`), SHALL use the same dice box as the Game table (`table-dice-box`): dice are picked, then rolled, and
+the result shows its breakdown. Their rolls SHALL be kept only in the open page and never in the database or the campaign's log.
 
-- **WHEN** a member opens the Game table
-- **THEN** the dice box and its picker are shown and the old dice roller is not
+#### Scenario: Rolling shows the result
+
+- **WHEN** a player picks dice on the Simulate tab and presses Roll
+- **THEN** the result and its breakdown are shown, and the newest roll is first in the list
+
+#### Scenario: Nothing picked
+
+- **WHEN** no die is picked
+- **THEN** Roll can't be pressed
+
+#### Scenario: Rolls are not kept
+
+- **WHEN** the player leaves the page after rolling on the Simulate tab
+- **THEN** the rolls are gone, and the campaign's log has none of them

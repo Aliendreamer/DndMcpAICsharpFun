@@ -253,7 +253,7 @@ The person who creates a campaign is its **Owner (DM)**. On the campaign's **Pla
 
 Everybody plays one hero at a time in a campaign, the DM included. The first hero joins at once. To play another one, press **Change hero** on the **Party** tab: the Owner or a Co-DM allows or refuses it there, and the hero played before moves to **Former heroes**. Heroes can change during a session, but not during a fight.
 
-The Owner and Co-DMs can mark a hero **dead** on the hero page or the Game table's **Hero** tab, at any time outside a fight. A hero who ends a fight at 0 HP is marked dead by itself; the end review says so before you confirm. After a death the player brings a new hero without asking. **Mark alive** brings the hero back with at least 1 HP, as a former hero if the player already has a new one. A dead hero's sheet stays readable, but it can't be healed, rest or spend anything.
+The Owner and Co-DMs can mark a hero **dead** on the hero page or the Game table's **Hero** tab, at any time outside a fight. A hero who ends a fight at 0 HP is marked dead by itself, unless it is stable; the end review says so before you confirm. After a death the player brings a new hero without asking. **Mark alive** brings the hero back with at least 1 HP, as a former hero if the player already has a new one. A dead hero's sheet stays readable, but it can't be healed, rest or spend anything.
 
 ### Sessions
 
@@ -283,6 +283,14 @@ The **Dice** tab of the Game table holds one dice box that everybody at the tabl
 
 A hero's exhaustion counts in checks, attack rolls and saves with exactly one d20: in 2024 each level takes 2 off the total, in 2014 checks have disadvantage from level 1 and attack rolls and saves from level 3. The picker says so before the roll, and the result names it ("Exhaustion 2: -4").
 
+### Conditions
+
+The Owner and Co-DMs set a hero's conditions (Poisoned, Grappled, Prone and so on) with **+ Condition**: on the hero page's **Now** box or the Game table's **Hero** tab outside a fight, and on the fighter while a fight runs. Players see them but can't change them. The app applies what it can: advantage and disadvantage, saves that fail by themselves, and speed. What depends on things the app doesn't know, such as distance, is shown as a reminder. The conditions also show on the hero cards. When a fight ends, the review asks which ones each hero keeps.
+
+### Simulate
+
+On your own hero's page, the **Simulate** tab lets you try rolls with any conditions and exhaustion level. It says what the roll would be ("d20 + 2 - 4 with disadvantage: Poisoned and Exhaustion 2") and rolls it. Nothing is saved: the hero stays as it is, and the campaign's log has no entry.
+
 ### The Hero tab
 
 The **Hero** tab of the Game table is where slots, warlock slots, feature uses, Hit Dice and exhaustion are spent and given back while playing, with or without a fight. Players see their own heroes; the Owner and Co-DMs see every hero of the campaign. While no fight runs, the Owner and Co-DMs have **Party rest** (short or long) above the encounters in the **Fight** area. Viewers don't have the tab. Hit points are changed in the fight or on the hero page.
@@ -292,6 +300,8 @@ The **Hero** tab of the Game table is where slots, warlock slots, feature uses, 
 While the Owner or a Co-DM runs a fight on the **Game table**, every member of the campaign sees it, and so do people watching a public campaign. Everyone sees the round, the turn order and the conditions. Heroes show their real hit points. Monsters show only **Unhurt**, **Hurt**, **Bloodied** or **Down**. When a hidden fighter has the turn, players read "The DM is acting". Changes reach every open page within about a second.
 
 A player can, for their own hero only, enter the initiative (until the first turn has passed), hit or heal the hero, and press **End my turn** on that hero's turn. Viewers see the same fight without buttons.
+
+A hero at 0 HP gets a **Death save** button on their turn, once a turn. The server rolls and counts: 10 or more is a success, a 1 counts as two failures, and a 20 brings the hero back with 1 HP. Damage at 0 HP adds a failure. For a critical hit the DM adds the second one with **+1 failure**, and can correct both counts. Three successes make the hero **stable**.
 
 A hero brings its temporary hit points into the fight. Damage takes them first, and the end of the fight saves what is left. The DM can give a hero more, and a player their own hero; the larger number counts. A hero's exhaustion shows on its line, and the DM sets the level (0 to 6) under **+ Condition**. In 2014 a hero has half its maximum hit points from level 4, in the fight too, unless the DM typed another maximum.
 

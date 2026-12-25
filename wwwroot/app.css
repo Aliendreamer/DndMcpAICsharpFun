@@ -1870,7 +1870,7 @@ button.person:hover, button.person[aria-expanded="true"] { border-color: var(--a
 .death-marks .error { font-family: inherit; }
 .c-saves { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); padding: var(--s1) var(--s3); }
 .death-roll .death-save { min-height: 40px; }
-.pf-saves { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.pf-saves { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .c-death { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .c-death select { min-height: 40px; }
 .c-against, .now-cond-line, .hp-review-conditions { flex: 1 1 100%; font-size: var(--fs-sm); }
@@ -2711,7 +2711,8 @@ polyline.quality-line { fill: none; }
 .num-field--compact .num-arrows button { font-size: 6px; }
 .combatant .num-field--compact, .pf-row .num-field--compact { display: flex; width: 100%; }
 .combatant .c-init, .pf-init-input { min-height: 40px; }
-.pf-act .num-field { flex: 1 1 0; min-width: 64px; }
+.pf-act .num-field { flex: none; width: 84px; }
+.pf-act .num-field > input.pf-amount { width: 100%; min-height: 44px; padding-right: 18px; }
 .cond-chip .num-field--compact > input { min-height: 40px; width: 46px; padding-right: 13px; }
 
 /* hero sheet: the Now panel (HeroNowPanel.razor). Everything pressable is at least 32px high, and rows wrap. */
