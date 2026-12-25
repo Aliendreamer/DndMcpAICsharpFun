@@ -15,10 +15,14 @@ global.MutationObserver = class {
 };
 require(path.join(__dirname, '..', '..', '..', 'wwwroot', 'app.js'));
 
-function fakeList(scrollTop) {
+// A scrolling box: by default its content is taller than it, as the fight list is on a tall screen.
+function fakeList(scrollTop, { scrollHeight = 2000, clientHeight = 400, page } = {}) {
   const scroll = new Set();
   return {
     scrollTop,
+    scrollHeight,
+    clientHeight,
+    closest: s => (s === '.main-content' ? page : null),
     addEventListener: (type, fn) => scroll.add(fn),
     removeEventListener: (type, fn) => scroll.delete(fn),
     userScrollsTo(top) { this.scrollTop = top; for (const fn of scroll) fn(); },
@@ -58,6 +62,14 @@ test('a_scroll_by_the_dm_before_the_row_moved_counts', () => {
   list.userScrollsTo(900);
   rowMovesTo(list, 0);
   assert.equal(list.scrollTop, 900);
+});
+
+test('on_a_low_screen_the_page_scrolls_and_keeps_its_place', () => {
+  const page = fakeList(700);
+  const list = fakeList(0, { scrollHeight: 900, clientHeight: 900, page });
+  typeInto('.combatant-list .c-init', list);
+  rowMovesTo(page, 0);
+  assert.equal(page.scrollTop, 700);
 });
 
 test('other_fields_are_left_alone', () => {

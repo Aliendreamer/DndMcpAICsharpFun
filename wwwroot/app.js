@@ -59,20 +59,22 @@ window.scrollCurrentFighter = () => {
 document.addEventListener("change", (e) => {
     const list = e.target.matches?.(".combatant-list .c-init") ? e.target.closest(".combatant-list") : null;
     if (!list) return;
-    let top = list.scrollTop;
-    const follow = () => { top = list.scrollTop; };
+    // on a low screen the list does not scroll, the page around it does
+    const box = list.scrollHeight > list.clientHeight ? list : list.closest(".main-content") ?? list;
+    let top = box.scrollTop;
+    const follow = () => { top = box.scrollTop; };
     const stop = () => {
         moved.disconnect();
-        list.removeEventListener("scroll", follow);
+        box.removeEventListener("scroll", follow);
         clearTimeout(giveUp);
     };
     // Runs right after the rows moved, before the browser draws or tells of its own scroll.
     const moved = new MutationObserver(() => {
-        list.scrollTop = top;
+        box.scrollTop = top;
         stop();
     });
     const giveUp = setTimeout(stop, 3000); // the number did not move the row, or was refused
-    list.addEventListener("scroll", follow);
+    box.addEventListener("scroll", follow);
     moved.observe(list, { childList: true });
 });
 
@@ -89,7 +91,7 @@ window.scrollListRowIntoView = (listId, index, rowHeight) => {
 
 // The book reader: one arrow-key listener and the narrow-screen flag, shared by the keys and the toolbar buttons.
 window.bookReader = (() => {
-    const query = window.matchMedia("(max-width: 820px)");
+    const query = window.matchMedia("(max-width: 820px), (max-height: 500px)"); // the compact screen of app.css
     let ref = null;
 
     const ignored = (target) => {
