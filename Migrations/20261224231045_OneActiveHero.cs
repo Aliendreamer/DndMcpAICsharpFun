@@ -176,9 +176,13 @@ public partial class _20261224231045_OneActiveHero : Migration
                     WHEN EXISTS (SELECT 1 FROM public."Heroes" h
                                   WHERE h."CampaignId" = cid AND h."UserId" = uid AND h."Standing" = 'Active')
                         THEN 'Taken'
+                    -- After a death, or when a DM took their own hero out: no swap in a running fight.
                     WHEN EXISTS (SELECT 1 FROM public."Combats" c WHERE c."CampaignId" = cid AND c."Status" = 'Active')
-                         AND EXISTS (SELECT 1 FROM public."Heroes" h
-                                      WHERE h."CampaignId" = cid AND h."UserId" = uid AND h."Standing" = 'Dead')
+                         AND (EXISTS (SELECT 1 FROM public."Heroes" h
+                                       WHERE h."CampaignId" = cid AND h."UserId" = uid AND h."Standing" = 'Dead')
+                              OR EXISTS (SELECT 1 FROM public."CampaignMembers" m
+                                          WHERE m."CampaignId" = cid AND m."UserId" = uid AND m."Role" <> 'Player'
+                                            AND m."HeroNeedsYes"))
                         THEN 'AfterFight'
                     WHEN EXISTS (SELECT 1 FROM public."CampaignMembers" m
                                   WHERE m."CampaignId" = cid AND m."UserId" = uid AND m."Role" = 'Player'
@@ -260,7 +264,8 @@ public partial class _20261224231045_OneActiveHero : Migration
                 place := public.app_hero_place_of(cid, caller);
                 -- The role may have gone while this waited for the lock.
                 IF place = 'None' THEN RETURN 'NotAllowed'; END IF;
-                IF place IN ('Taken','AfterFight') AND {Fight} THEN RETURN 'InFight'; END IF;
+                -- The place already says that a fight runs; asked again here, the fight may have ended in between.
+                IF place = 'AfterFight' OR (place = 'Taken' AND {Fight}) THEN RETURN 'InFight'; END IF;
                 IF {Dm} OR place = 'Free' THEN
                     PERFORM public.app_hero_put_active(cid, hid);
                     RETURN 'Changed';
@@ -494,13 +499,17 @@ public partial class _20261224231045_OneActiveHero : Migration
             SET search_path = public, pg_temp AS $fn$
             DECLARE
                 sid bigint;
+                came boolean := true;
             BEGIN
                 IF TG_OP = 'UPDATE' THEN
-                    IF NEW."CampaignId" IS NOT DISTINCT FROM OLD."CampaignId" AND NEW."Standing" = OLD."Standing" THEN
+                    came := NEW."CampaignId" IS DISTINCT FROM OLD."CampaignId";
+                    IF NOT came AND NEW."Standing" = OLD."Standing" THEN
                         RETURN NULL;
                     END IF;
                 END IF;
-                DELETE FROM public."HeroRequests" WHERE "HeroId" = NEW."Id";
+                -- A player who brought another hero no longer waits for the one they asked for.
+                DELETE FROM public."HeroRequests"
+                 WHERE "HeroId" = NEW."Id" OR (came AND "CampaignId" = NEW."CampaignId" AND "UserId" = NEW."UserId");
                 sid := public.app_session_taking(NEW."CampaignId");
                 IF sid IS NULL THEN RETURN NULL; END IF;
                 PERFORM pg_advisory_xact_lock(7006, NEW."UserId"::integer);

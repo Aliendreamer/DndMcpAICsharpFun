@@ -82,6 +82,48 @@ public sealed class CombatServiceEndTests(PostgresFixture pg) : IAsyncLifetime
         (await _heroes.SaveFightHpAsync(combatant.Id, 1, 0)).Should().BeFalse();
     }
 
+    // Each hero is saved on its own: a failure on the way must not leave a hero dead in a fight that goes on.
+    [Fact]
+    public async Task The_heroes_who_die_are_saved_last_and_one_without_a_maximum_does_not_die()
+    {
+        var c = await Campaign.CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: false);
+        var ids = new List<long>();
+        await using (var db = pg.NewContext())
+        {
+            foreach (var (user, max) in new[]
+            {
+                (Campaign.CampaignAccessWorld.PlayerId, 12), (Campaign.CampaignAccessWorld.OwnerId, 12),
+                (Campaign.CampaignAccessWorld.CoDmId, 0),
+            })
+            {
+                var hero = new Hero(0, c, "Hero " + user, DateTime.UtcNow) { UserId = user };
+                db.Heroes.Add(hero);
+                await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+                db.HeroSnapshots.Add(new HeroSnapshot(0, hero.Id, 0, "Created", 1, DateTime.UtcNow,
+                    new CharacterSheet { MaxHitPoints = max, CurrentHitPoints = max }));
+                await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+                ids.Add(hero.Id);
+            }
+        }
+        var owner = Campaign.CampaignAccessWorld.OwnerId;
+        using var _ = pg.Session.RunAsUser(owner);
+        var combatId = (await _combats.StartAsync(owner, c, "Ambush", DndVersion.Edition2014))!.Value;
+        await NewService().DraftPartyAsync(combatId, c, owner);
+        var fighters = (await _combats.GetCombatantsAsync(combatId, c, owner)).ToDictionary(f => f.HeroId!.Value, f => f.Id);
+        var live = new TestDoubles.RecordingAnnouncer();
+        var service = new CombatService(_combats, new HeroRepository(new TestDb(pg), TimeProvider.System, pg.Gate, live), _log,
+            new DiceRoller(new CryptoRandomSource()),
+            new global::DndMcpAICsharpFun.Features.Campaigns.Sessions.AttendanceRepository(new TestDb(pg)));
+
+        await service.EndCombatAsync(combatId, c, owner,
+            new Dictionary<long, int> { [fighters[ids[0]]] = 0, [fighters[ids[1]]] = 5, [fighters[ids[2]]] = 0 });
+
+        live.Campaigns.Select(x => x.ItemId).Should().Equal(ids[1], ids[0]);
+        await using (var db = pg.NewContext())
+            (await db.Heroes.OrderBy(h => h.Id).Select(h => h.Standing).ToListAsync(TestContext.Current.CancellationToken))
+                .Should().Equal(HeroStanding.Dead, HeroStanding.Active, HeroStanding.Active);
+    }
+
     [Fact]
     public async Task SaveFightHp_is_for_the_owner_and_co_dm_only()
     {

@@ -221,13 +221,22 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
         {
             var fight = seed.Combats.Add(new global::DndMcpAICsharpFun.Features.Combat.Combat
             {
-                UserId = OwnerId, CampaignId = c, Name = "Fight", Edition = DndVersion.Edition2014,
-                Status = DndMcpAICsharpFun.Features.Combat.CombatStatus.Active, CreatedAt = DateTime.UtcNow,
+                UserId = OwnerId,
+                CampaignId = c,
+                Name = "Fight",
+                Edition = DndVersion.Edition2014,
+                Status = DndMcpAICsharpFun.Features.Combat.CombatStatus.Active,
+                CreatedAt = DateTime.UtcNow,
             }).Entity;
             await seed.SaveChangesAsync(Ct);
             seed.Combatants.Add(new DndMcpAICsharpFun.Features.Combat.Combatant
             {
-                CombatId = fight.Id, HeroId = hero, Name = "Mira", IsPlayer = true, MaxHp = 30, CurrentHp = 12,
+                CombatId = fight.Id,
+                HeroId = hero,
+                Name = "Mira",
+                IsPlayer = true,
+                MaxHp = 30,
+                CurrentHp = 12,
             });
             await seed.SaveChangesAsync(Ct);
         }

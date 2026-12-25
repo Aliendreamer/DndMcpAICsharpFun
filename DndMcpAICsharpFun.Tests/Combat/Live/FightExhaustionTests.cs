@@ -83,24 +83,24 @@ public sealed class FightExhaustionTests(PostgresFixture pg) : IAsyncLifetime
         foreach (var encounter in new[] { false, true })
         {
             var campaign = await CampaignAsync();
-        var prepared = await pg.EncounterAsync(campaign, "Ambush");
-        await using var fight = await StartAsync(campaign);
-        var hero = await HeroAsync(fight, exhaustion: 4);
+            var prepared = await pg.EncounterAsync(campaign, "Ambush");
+            await using var fight = await StartAsync(campaign);
+            var hero = await HeroAsync(fight, exhaustion: 4);
 
-        if (encounter)
-        {
-            using var user = fight.AsUser(OwnerId);
-            (await fight.Service.StartEncounterAsync(campaign, OwnerId, prepared, DndVersion.Edition2014, false))
-                .Should().Be(FightRefusal.None);
-        }
-        else
-        {
-            await JoinAsync(fight);
-        }
+            if (encounter)
+            {
+                using var user = fight.AsUser(OwnerId);
+                (await fight.Service.StartEncounterAsync(campaign, OwnerId, prepared, DndVersion.Edition2014, false))
+                    .Should().Be(FightRefusal.None);
+            }
+            else
+            {
+                await JoinAsync(fight);
+            }
 
-        var mira = await FighterAsync(fight, hero);
-        (mira.CurrentHp, mira.MaxHp).Should().Be((22, 22));
-        (await pg.HeroStateAsync(hero)).CurrentHp.Should().Be(44, "joining rewrites nothing of the hero");
+            var mira = await FighterAsync(fight, hero);
+            (mira.CurrentHp, mira.MaxHp).Should().Be((22, 22));
+            (await pg.HeroStateAsync(hero)).CurrentHp.Should().Be(44, "joining rewrites nothing of the hero");
         }
 
         // A 2024 hero keeps the maximum.

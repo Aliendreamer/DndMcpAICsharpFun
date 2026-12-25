@@ -5,20 +5,22 @@ using AwesomeAssertions;
 using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
-using DndMcpAICsharpFun.Features.Campaigns;
-using DndMcpAICsharpFun.Features.Combat.Live;
-using DndMcpAICsharpFun.Features.Dice;
-using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Domain.Entities.Fields;
+using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.CharacterAdvice;
+using DndMcpAICsharpFun.Features.Combat.Live;
+using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.LevelUp;
+using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
-using ZiggyCreatures.Caching.Fusion;
 using DndMcpAICsharpFun.Tests.Campaign;
 using DndMcpAICsharpFun.Tests.Persistence;
+
 using Microsoft.EntityFrameworkCore;
+
+using ZiggyCreatures.Caching.Fusion;
 
 namespace DndMcpAICsharpFun.Tests.Combat.Live;
 

@@ -58,7 +58,10 @@ public sealed class HeroRepositoryTests(PostgresFixture pg) : IAsyncLifetime
             var o = new Bastion { UserId = CampaignAccessWorld.PlayerId, Name = "Own", CampaignId = c, CreatedAt = DateTime.UtcNow };
             var fight = new DndMcpAICsharpFun.Features.Combat.Combat
             {
-                CampaignId = c, UserId = CampaignAccessWorld.OwnerId, Name = "Ambush", Status = DndMcpAICsharpFun.Features.Combat.CombatStatus.Active,
+                CampaignId = c,
+                UserId = CampaignAccessWorld.OwnerId,
+                Name = "Ambush",
+                Status = DndMcpAICsharpFun.Features.Combat.CombatStatus.Active,
                 CreatedAt = DateTime.UtcNow,
             };
             seed.Bastions.AddRange(f, o);

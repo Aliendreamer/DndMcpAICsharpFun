@@ -25,7 +25,9 @@ public sealed class ReadOnlySessionTests(PostgresFixture pg) : IAsyncLifetime
         foreach (var id in new[] { OwnerId, InviteeId })
             db.Users.Add(new User(id, $"user{id}")
             {
-                KeycloakSubject = $"sub-{id}", Email = $"user{id}@example.com", CreatedAt = DateTimeOffset.UtcNow,
+                KeycloakSubject = $"sub-{id}",
+                Email = $"user{id}@example.com",
+                CreatedAt = DateTimeOffset.UtcNow,
             });
         await db.SaveChangesAsync(Ct);
     }
@@ -37,7 +39,11 @@ public sealed class ReadOnlySessionTests(PostgresFixture pg) : IAsyncLifetime
         await using var db = new TestDb(pg).CreateDbContext();
         db.Notes.Add(new Note
         {
-            UserId = OwnerId, CampaignId = campaignId, Title = "t", CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
+            UserId = OwnerId,
+            CampaignId = campaignId,
+            Title = "t",
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow,
         });
         await db.SaveChangesAsync(Ct);
     }

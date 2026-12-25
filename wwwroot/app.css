@@ -494,6 +494,11 @@ svg.icon { width: 1.25em; height: 1.25em; flex: 0 0 auto; }
     .sidebar { min-height: 0; overflow-y: auto; }
 }
 
+/* a low window: tighter links, so that an admin's menu fits without scrolling */
+@media (min-width: 821px) and (max-height: 780px) {
+    .sidebar-nav a { padding: var(--s2) var(--s3); }
+}
+
 /* collapse the sidebar to a horizontal top bar on narrow viewports */
 @media (max-width: 820px) {
     .app-layout { display: flex; flex-direction: column; }
@@ -1252,6 +1257,8 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 .party-tab .hero-tile { min-width: 0; }
 .party-tab .hero-tile > .entity-card { flex: 1; }
 .entity-card > .badge, .page-head h1 > .badge { align-self: flex-start; }
+.page-head h1 > .badge { font-family: var(--font-body); vertical-align: middle; }
+.add-card .card-actions { justify-content: center; }
 .hero-mark { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
 .hero-mark p { margin: 0; }
 

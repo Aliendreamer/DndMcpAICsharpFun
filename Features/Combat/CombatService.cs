@@ -154,12 +154,15 @@ public sealed partial class CombatService(
         var combatants = await combats.GetCombatantsAsync(combatId, campaignId, userId);
 
         var partyById = (await heroes.GetByCampaignAsync(campaignId, userId)).ToDictionary(h => h.Id);
-        foreach (var c in combatants.Where(c => c is { IsPlayer: true, HeroId: not null }))
+        int ApprovedHp(Combatant c) => approvedHpByCombatantId.TryGetValue(c.Id, out var hp) ? hp : c.CurrentHp;
+        // Each hero is a save of its own, and 0 marks it dead: those come last, so that a failure before them kills nobody.
+        foreach (var c in combatants.Where(c => c is { IsPlayer: true, HeroId: not null }).OrderBy(c => ApprovedHp(c) <= 0))
         {
             if (!partyById.TryGetValue(c.HeroId!.Value, out var hero)) continue;
             if (hero.LatestSnapshot is null) continue;
 
-            var approvedHp = approvedHpByCombatantId.TryGetValue(c.Id, out var hp) ? hp : c.CurrentHp;
+            var approvedHp = ApprovedHp(c);
+            if (approvedHp <= 0 && c.MaxHp <= 0) continue; // its hit points were never set: that is not dead
             if (!await heroes.SaveFightHpAsync(c.Id, approvedHp, c.TempHp))
             {
                 // The hero left the fight or the campaign meanwhile: say so instead of skipping it silently.

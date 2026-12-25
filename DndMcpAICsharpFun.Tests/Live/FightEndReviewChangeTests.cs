@@ -7,8 +7,8 @@ namespace DndMcpAICsharpFun.Tests.Live;
 
 public sealed class FightEndReviewChangeTests
 {
-    private static Combatant Player(long id, int hp) =>
-        new() { Id = id, Name = "P" + id, IsPlayer = true, HeroId = 100 + id, CurrentHp = hp };
+    private static Combatant Player(long id, int hp, int max = 20) =>
+        new() { Id = id, Name = "P" + id, IsPlayer = true, HeroId = 100 + id, MaxHp = max, CurrentHp = hp };
 
     [Fact]
     public void The_hero_marked_dead_follows_the_typed_number()
@@ -22,6 +22,9 @@ public sealed class FightEndReviewChangeTests
         review.WillDie(down).Should().BeFalse();
         review.Set(1, 0);
         review.WillDie(down).Should().BeTrue();
+
+        var unset = Player(2, 0, max: 0);
+        review.WillDie(unset).Should().BeFalse("its hit points were never set");
     }
 
     [Fact]

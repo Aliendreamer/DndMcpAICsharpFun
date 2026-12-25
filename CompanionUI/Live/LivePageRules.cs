@@ -175,7 +175,7 @@ public static class FightTrackerRules
 
     /// <summary>The line under the end of a fight naming the players whose HP could not be saved; null when all were saved.</summary>
     public static string? NotSavedText(IReadOnlyList<string> names) =>
-        names.Count == 0 ? null : $"HP not saved (no longer in this fight): {string.Join(", ", names)}";
+        names.Count == 0 ? null : $"HP not saved: {string.Join(", ", names)}";
 
     /// <summary>
     /// The end review belongs to the fight it was opened on. A read that shows no fight, or another one, closes it (the end
@@ -314,8 +314,8 @@ public sealed class FightEndReview
     public Dictionary<long, int> ApprovedFor(IEnumerable<Combatant> combatants) =>
         combatants.Where(c => c is { IsPlayer: true, HeroId: not null }).ToDictionary(c => c.Id, HpFor);
 
-    /// <summary>Approving marks this hero dead.</summary>
-    public bool WillDie(Combatant c) => HpFor(c) <= 0;
+    /// <summary>Approving marks this hero dead; one whose hit points were never set does not die.</summary>
+    public bool WillDie(Combatant c) => c.MaxHp > 0 && HpFor(c) <= 0;
 
     public int HpFor(Combatant c) => _approved.TryGetValue(c.Id, out var hp) ? hp : c.CurrentHp;
 

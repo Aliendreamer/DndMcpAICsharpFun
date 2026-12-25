@@ -18,12 +18,12 @@ using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Combat.Live;
 using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.Encounters;
-using DndMcpAICsharpFun.Tests.Encounters;
 using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Features.Maps;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 using DndMcpAICsharpFun.Tests.Combat.Live;
+using DndMcpAICsharpFun.Tests.Encounters;
 using DndMcpAICsharpFun.Tests.Persistence;
 using DndMcpAICsharpFun.Tests.TestDoubles;
 
@@ -591,7 +591,10 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         await using var db = pg.NewContext();
         var row = new CampaignEncounter
         {
-            CampaignId = campaign, Name = "Ambush", AddedAt = DateTime.UtcNow, Rated = Difficulty.Hard,
+            CampaignId = campaign,
+            Name = "Ambush",
+            AddedAt = DateTime.UtcNow,
+            Rated = Difficulty.Hard,
             Monsters = [new EncounterMonster("mm.goblin", "Goblin", 2, 0.25, 50)],
         };
         db.CampaignEncounters.Add(row);

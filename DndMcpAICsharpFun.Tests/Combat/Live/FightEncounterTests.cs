@@ -38,21 +38,21 @@ public sealed class FightEncounterTests(PostgresFixture pg) : IAsyncLifetime
     {
         foreach (var defeated in new[] { true, false })
         {
-        var campaign = await CampaignAsync();
-        var encounter = await pg.EncounterAsync(campaign);
-        var id = await pg.FightOfAsync(campaign, encounter, CombatStatus.Active);
-        await using var fight = await FightHarness.StartAsync(pg, campaign);
-        (await fight.FightAsync()).CampaignEncounterId.Should().Be(encounter);
-        using (fight.AsUser(OwnerId))
-            (await fight.Service.GetForDmAsync(campaign, OwnerId))!.Combat.CampaignEncounterId.Should().Be(encounter);
+            var campaign = await CampaignAsync();
+            var encounter = await pg.EncounterAsync(campaign);
+            var id = await pg.FightOfAsync(campaign, encounter, CombatStatus.Active);
+            await using var fight = await FightHarness.StartAsync(pg, campaign);
+            (await fight.FightAsync()).CampaignEncounterId.Should().Be(encounter);
+            using (fight.AsUser(OwnerId))
+                (await fight.Service.GetForDmAsync(campaign, OwnerId))!.Combat.CampaignEncounterId.Should().Be(encounter);
 
-        (await EndAsync(fight, defeated)).Refusal.Should().Be(FightRefusal.None);
+            (await EndAsync(fight, defeated)).Refusal.Should().Be(FightRefusal.None);
 
-        var row = await fight.CombatRowAsync(id);
-        row!.Status.Should().Be(CombatStatus.Ended);
-        row.Defeated.Should().Be(defeated);
-        row.CampaignEncounterId.Should().Be(encounter);
-        fight.Announcer.Items.Should().Contain(i => i.Part == CampaignPart.Encounters);
+            var row = await fight.CombatRowAsync(id);
+            row!.Status.Should().Be(CombatStatus.Ended);
+            row.Defeated.Should().Be(defeated);
+            row.CampaignEncounterId.Should().Be(encounter);
+            fight.Announcer.Items.Should().Contain(i => i.Part == CampaignPart.Encounters);
         }
 
         // A fight without an encounter changes the state of none.
@@ -203,17 +203,25 @@ public sealed class FightEncounterTests(PostgresFixture pg) : IAsyncLifetime
             if (!await db.Users.AnyAsync(u => u.Id == user, Ct))
                 db.Users.Add(new User(user, $"user{user}")
                 {
-                    KeycloakSubject = $"sub-{user}", Email = $"user{user}@example.com", CreatedAt = DateTimeOffset.UtcNow,
+                    KeycloakSubject = $"sub-{user}",
+                    Email = $"user{user}@example.com",
+                    CreatedAt = DateTimeOffset.UtcNow,
                 });
             db.CampaignSessionPlayers.Add(new CampaignSessionPlayer
             {
-                CampaignId = campaign, SessionId = session, UserId = user, State = AttendanceState.Joined,
+                CampaignId = campaign,
+                SessionId = session,
+                UserId = user,
+                State = AttendanceState.Joined,
                 UpdatedAt = DateTime.UtcNow,
             });
         }
         db.CampaignSessionHeroes.AddRange(heroes.Select(h => new CampaignSessionHero
         {
-            CampaignId = campaign, SessionId = session, HeroId = h.Id, AddedAt = DateTime.UtcNow,
+            CampaignId = campaign,
+            SessionId = session,
+            HeroId = h.Id,
+            AddedAt = DateTime.UtcNow,
         }));
         await db.SaveChangesAsync(Ct);
     }
@@ -239,7 +247,8 @@ public sealed class FightEncounterTests(PostgresFixture pg) : IAsyncLifetime
             // Taken out since the list was made: a practice hero now, which the DM no longer sees.
             var three = new Hero(0, null, "Cole", DateTime.UtcNow)
             {
-                UserId = PlayerId, PracticeEdition = DndVersion.Edition2014,
+                UserId = PlayerId,
+                PracticeEdition = DndVersion.Edition2014,
             };
             db.Heroes.AddRange(one, two, three);
             await db.SaveChangesAsync(Ct);
@@ -273,7 +282,11 @@ public sealed class FightEncounterTests(PostgresFixture pg) : IAsyncLifetime
         await using var tx = await other.Database.BeginTransactionAsync(Ct);
         other.Combats.Add(new global::DndMcpAICsharpFun.Features.Combat.Combat
         {
-            CampaignId = campaign, UserId = OwnerId, Name = "Theirs", Status = CombatStatus.Active, Round = 1,
+            CampaignId = campaign,
+            UserId = OwnerId,
+            Name = "Theirs",
+            Status = CombatStatus.Active,
+            Round = 1,
             CreatedAt = DateTime.UtcNow,
         });
         await other.SaveChangesAsync(Ct);

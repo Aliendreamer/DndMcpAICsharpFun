@@ -371,7 +371,10 @@ public sealed class CompanionToolAnswerTests(PostgresFixture pg) : IAsyncLifetim
         {
             var act = () => Call(tool, new()
             {
-                ["campaignId"] = theirs, ["difficulty"] = "Hard", ["theme"] = "intrigue", ["npcArchetype"] = "Spy",
+                ["campaignId"] = theirs,
+                ["difficulty"] = "Hard",
+                ["theme"] = "intrigue",
+                ["npcArchetype"] = "Spy",
                 ["monsters"] = Array.Empty<object>(),
             });
 

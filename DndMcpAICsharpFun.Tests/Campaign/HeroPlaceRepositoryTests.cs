@@ -7,13 +7,12 @@ using DndMcpAICsharpFun.Features.Campaigns.Rests;
 using DndMcpAICsharpFun.Features.Campaigns.Sessions;
 using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.Combat.Live;
-using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.LevelUp;
+using DndMcpAICsharpFun.Features.Live;
+using DndMcpAICsharpFun.Infrastructure.Persistence;
 using DndMcpAICsharpFun.Tests.Persistence;
 using DndMcpAICsharpFun.Tests.TestDoubles;
-
-using DndMcpAICsharpFun.Infrastructure.Persistence;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -376,7 +375,8 @@ public sealed class HeroPlaceRepositoryTests(PostgresFixture pg) : IAsyncLifetim
             await using var db = new TestDb(pg).CreateDbContext();
             db.Heroes.Add(new Hero(0, _campaign, "Ghost", DateTime.UtcNow)
             {
-                UserId = CoDmId, Standing = HeroStanding.Former,
+                UserId = CoDmId,
+                Standing = HeroStanding.Former,
             });
             return await db.SaveChangesAsync(Ct);
         });
@@ -395,13 +395,17 @@ public sealed class HeroPlaceRepositoryTests(PostgresFixture pg) : IAsyncLifetim
         await using var db = pg.NewContext();
         var hero = new Hero(0, practice ? null : _campaign, name, DateTime.UtcNow)
         {
-            UserId = user, Standing = standing, PracticeEdition = practice ? edition : null,
+            UserId = user,
+            Standing = standing,
+            PracticeEdition = practice ? edition : null,
         };
         db.Heroes.Add(hero);
         await db.SaveChangesAsync(Ct);
         db.HeroSnapshots.Add(new HeroSnapshot(0, hero.Id, 0, "Created", 3, DateTime.UtcNow, new CharacterSheet
         {
-            Classes = [new ClassLevel { Class = "Fighter", Level = 3 }], MaxHitPoints = 20, CurrentHitPoints = 20,
+            Classes = [new ClassLevel { Class = "Fighter", Level = 3 }],
+            MaxHitPoints = 20,
+            CurrentHitPoints = 20,
         }));
         await db.SaveChangesAsync(Ct);
         return hero.Id;
@@ -515,6 +519,26 @@ public sealed class HeroPlaceRepositoryTests(PostgresFixture pg) : IAsyncLifetim
         var own = await HeroAsync(OwnerId);
         (await AsAsync(OwnerId, () => Heroes.MoveOutAsync(own, OwnerId))).Should().Be(MoveResult.Moved);
         (await PlaceAsync(OwnerId)).Should().Be(HeroPlace.Free);
+
+        // But nobody swaps heroes in a running fight, not even by taking one out.
+        await RunningFightAsync();
+        (await PlaceAsync(OwnerId)).Should().Be(HeroPlace.AfterFight, "taken out, and a fight runs");
+        (await ChangeAsync(OwnerId, own)).Should().Be(HeroChangeResult.InFight);
+    }
+
+    [Fact]
+    public async Task A_request_ends_when_its_player_brings_another_hero()
+    {
+        var aria = await HeroAsync(PlayerId);
+        var borin = await HeroAsync(PlayerId, practice: true, name: "Borin");
+        var cora = await HeroAsync(PlayerId, practice: true, name: "Cora");
+        (await ChangeAsync(PlayerId, borin)).Should().Be(HeroChangeResult.Asked);
+        await MarkAsync(aria, false);
+
+        (await AsAsync(PlayerId, () => Heroes.MoveToCampaignAsync(cora, _campaign, PlayerId))).Should().Be(MoveResult.Moved);
+
+        (await AnswerAsync(OwnerId, PlayerId, true)).Should().Be(HeroChangeResult.Gone);
+        (await StandingAsync(cora)).Should().Be(HeroStanding.Active);
     }
 
     [Fact]

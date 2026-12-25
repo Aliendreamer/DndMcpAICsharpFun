@@ -276,7 +276,7 @@
                                        value="@_review.HpFor(c)" @onchange="e => SetApprovedHp(reviewed, e.Value?.ToString())" /><NumberArrows /></span>
                                 @if (_review.WillDie(c))
                                 {
-                                    <span class="error hp-review-dies" role="status">@HeroPlaceTexts.WillDieText</span>
+                                    <span class="error hp-review-dies" role="status">@c.Name @HeroPlaceTexts.WillDieText</span>
                                 }
                             </div>
                         }

@@ -118,7 +118,7 @@ public sealed class FightTrackerRulesTests
     public void Names_that_were_not_saved_at_the_end_make_the_hp_not_saved_line()
     {
         FightTrackerRules.NotSavedText([]).Should().BeNull();
-        FightTrackerRules.NotSavedText(["Aria", "Borin"]).Should().Be("HP not saved (no longer in this fight): Aria, Borin");
+        FightTrackerRules.NotSavedText(["Aria", "Borin"]).Should().Be("HP not saved: Aria, Borin");
     }
 
     // ----- the end review belongs to the fight it was opened on ---------------------------------------------------------

@@ -80,8 +80,8 @@
                                 @onclick="SubmitAsync">@SubmitText</button>
                     </span>
                 }
-                <a class="btn btn--ghost" href="@CreateHeroHref">@HeroPlaceTexts.CreateNewText</a>
                 <span class="card-actions">
+                    <a class="btn btn--ghost" href="@CreateHeroHref">@HeroPlaceTexts.CreateNewText</a>
                     <button type="button" class="btn btn--ghost" disabled="@Model.Act.Busy" @onclick="Model.ClosePicker">Cancel</button>
                 </span>
             </div>

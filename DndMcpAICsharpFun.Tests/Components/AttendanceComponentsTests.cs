@@ -75,7 +75,8 @@ public sealed class AttendanceComponentsTests(PostgresFixture pg) : IAsyncLifeti
         {
             db.Heroes.Add(new Hero(0, _campaign, "Cora", DateTime.UtcNow)
             {
-                UserId = PlayerId, Standing = HeroStanding.Former,
+                UserId = PlayerId,
+                Standing = HeroStanding.Former,
             });
             await db.SaveChangesAsync(Ct);
         }
