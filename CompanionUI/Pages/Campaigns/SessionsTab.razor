@@ -124,6 +124,7 @@
         public long? OpenId { get; set; }
         public bool StoryOpen { get; set; }
         public string Story { get; set; } = "";
+        public StoryTagPanel.Replaced? Tags { get; set; }
     }
 
     private sealed record Row(SessionView Session, string Date);

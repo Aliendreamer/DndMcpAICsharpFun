@@ -1,0 +1,123 @@
+@* "Find the tags" in the story panel: the model sorts a text without tags and the result takes its place in the box,
+   with the way back until the DM types or saves. Nothing is saved here. Closing the panel or leaving the page cancels, and
+   an answer that comes after the DM changed the text is thrown away. *@
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns
+@using DndMcpAICsharpFun.Features.Campaigns.Stories
+@using DndMcpAICsharpFun.Features.Campaigns.Stories.Tagging
+@implements IDisposable
+@inject StoryTaggingService Tagging
+@inject ILogger<StoryTagPanel> Log
+
+<ActionMessage Of="_act" />
+@if (_act.Busy)
+{
+    <div class="history-actions">
+        <span class="muted" role="status">@(_progress is var (part, of) ? SessionText.TagProgress(part, of) : "")</span>
+        <button type="button" class="btn btn--ghost" @onclick="Cancel">@SessionText.CancelTags</button>
+    </div>
+}
+@if (Offered)
+{
+    <div class="history-actions">
+        <button type="button" class="btn btn--ghost" disabled="@_act.Busy" @onclick="FindAsync">@SessionText.FindTags</button>
+    </div>
+}
+else if (State.Tags is { } tags && State.Story == tags.Story.Text)
+{
+    <p class="muted">@SessionText.TagCheck</p>
+    @if (tags.Story.Unclear > 0)
+    {
+        <p class="muted">@SessionText.Unclear(tags.Story.Unclear)</p>
+    }
+    @if (tags.Story.Unreadable > 0)
+    {
+        <p class="muted">@SessionText.Unsorted(tags.Story.Unreadable)</p>
+    }
+    <div class="history-actions">
+        <button type="button" class="btn btn--ghost" @onclick="BackAsync">@SessionText.BackToText</button>
+    </div>
+}
+
+@code {
+    /// <summary>A text that was replaced by its tagged one, kept by the tab so it outlives this component.</summary>
+    public sealed record Replaced(string Original, TaggedStory Story);
+
+    [Parameter, EditorRequired] public long CampaignId { get; set; }
+    [Parameter, EditorRequired] public long UserId { get; set; }
+    [Parameter, EditorRequired] public SessionsTab.Kept State { get; set; } = default!;
+
+    /// <summary>Puts a text into the box, as typing it would.</summary>
+    [Parameter] public EventCallback<string> OnText { get; set; }
+
+    private readonly UiAction _act = new();
+    private CancellationTokenSource? _running;
+    private (int Part, int Of)? _progress;
+
+    private bool Offered => !string.IsNullOrWhiteSpace(State.Story)
+        && StoryParser.Parse(State.Story).Blocks.All(b => b.Tag == StoryTag.Unknown);
+
+    private Task FindAsync() => _act.RunAsync(
+        async () =>
+        {
+            var sent = State.Story;
+            if (sent.Length > StoryPlanner.TextMax) return StoryPlanner.TooLong;
+            using var running = new CancellationTokenSource();
+            _running = running;
+            _progress = null;
+            try
+            {
+                var (result, story) = await Tagging.TagAsync(
+                    UserId, CampaignId, sent, new Progress(this), running.Token);
+                if (running.IsCancellationRequested) return null;
+                if (result != TaggingResult.Done) return Refusal(result);
+                if (State.Story != sent) return SessionText.TagTyped;
+                State.Tags = new Replaced(sent, story!);
+                await OnText.InvokeAsync(story!.Text);
+                return null;
+            }
+            catch (OperationCanceledException) when (running.IsCancellationRequested)
+            {
+                return null;
+            }
+            finally
+            {
+                _running = null;
+            }
+        },
+        new UiActionOptions(
+            CampaignDetailModel.FailureNotice,
+            // The type only: never the story.
+            ex => Log.LogWarning(
+                "Finding the tags of a story of campaign {CampaignId} failed ({ExceptionType})",
+                CampaignId, ex.GetType().Name)));
+
+    private static string Refusal(TaggingResult result) => result switch
+    {
+        TaggingResult.NotAllowed => SessionText.StoryNotAllowed,
+        TaggingResult.TooMany => SessionText.TagTooMany,
+        TaggingResult.TooSlow => SessionText.TagTooSlow,
+        TaggingResult.Unavailable => SessionText.TagUnavailable,
+        _ => throw new ArgumentOutOfRangeException(nameof(result), result, "Not a refusal."),
+    };
+
+    private void Cancel() => _running?.Cancel();
+
+    private async Task BackAsync()
+    {
+        if (State.Tags is not { } tags) return;
+        State.Tags = null;
+        await OnText.InvokeAsync(tags.Original);
+    }
+
+    public void Dispose() => _running?.Cancel();
+
+    private sealed class Progress(StoryTagPanel panel) : IProgress<(int Part, int Of)>
+    {
+        public void Report((int Part, int Of) value)
+        {
+            panel._progress = value;
+            _ = panel.InvokeAsync(panel.StateHasChanged);
+        }
+    }
+}

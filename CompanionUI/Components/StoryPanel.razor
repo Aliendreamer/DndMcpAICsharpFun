@@ -13,6 +13,7 @@
 <div class="add-history-form story-panel">
     <textarea value="@State.Story" @oninput="Typed" readonly="@_act.Busy" maxlength="@(StoryPlanner.TextMax + 1)"
               aria-label="@SessionText.StoryLabel" placeholder="@SessionText.StoryExample"></textarea>
+    <StoryTagPanel CampaignId="CampaignId" UserId="UserId" State="State" OnText="text => Typed(new ChangeEventArgs { Value = text })" />
     @if (_act.Message is { Length: > 0 } message)
     {
         <p class="error" role="alert">@message</p>

@@ -6,12 +6,15 @@ using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Sessions;
 using DndMcpAICsharpFun.Features.Campaigns.Stories;
+using DndMcpAICsharpFun.Features.Campaigns.Stories.Tagging;
+using DndMcpAICsharpFun.Features.Chat;
 using DndMcpAICsharpFun.Tests.Campaign;
 using DndMcpAICsharpFun.Tests.Persistence;
 using DndMcpAICsharpFun.Tests.TestDoubles;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 
 using static DndMcpAICsharpFun.Tests.Campaign.CampaignAccessWorld;
 
@@ -38,7 +41,11 @@ public sealed class StoryPanelTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddLogging();
         _ctx.Services.AddSingleton(sessions);
         _ctx.Services.AddSingleton(new SessionJournal(_db, pg.Gate));
-        _ctx.Services.AddSingleton(new StoryRepository(_db, _w.Clock, pg.Gate, sessions, _w.Live));
+        var stories = new StoryRepository(_db, _w.Clock, pg.Gate, sessions, _w.Live);
+        _ctx.Services.AddSingleton(stories);
+        _ctx.Services.AddSingleton(new StoryTaggingService(
+            stories, new ChatRateLimiter(10, _w.Clock), new FakeChatClient(),
+            NullLogger<StoryTaggingService>.Instance));
         _ctx.Services.AddSingleton<TimeProvider>(_w.Clock);
     }
 

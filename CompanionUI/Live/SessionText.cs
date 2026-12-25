@@ -41,6 +41,21 @@ public static class SessionText
     public const string StoryChanged = "The campaign changed meanwhile. Check the preview and save again.";
     public const string StoryAsks = "Something in the story asks. Correct the text first.";
     public const string StoryNotAllowed = "You can't save a story in this campaign.";
+    public const string FindTags = "Find the tags";
+    public const string CancelTags = "Cancel";
+    public const string BackToText = "Back to my text";
+    public const string TagTyped = "You changed the text meanwhile, so nothing was replaced.";
+    public const string TagTooMany = "You're sending messages too quickly. Please wait a moment.";
+    public const string TagTooSlow = "Finding the tags took too long. Try again.";
+    public const string TagUnavailable = "The tags can't be found right now. Try again in a moment.";
+    public const string TagCheck = "Check it before saving: everyone who can open the campaign reads #history.";
+
+    public static string TagProgress(int part, int of) => $"part {part} of {of}";
+
+    public static string Unclear(int count) => count == 1 ? "1 thing was not clear." : $"{count} things were not clear.";
+
+    public static string Unsorted(int count) =>
+        count == 1 ? "1 part could not be sorted and is one #history." : $"{count} parts could not be sorted and are #history.";
 
     public static string IntoOpen(SessionView open) => $"Goes into the open session: {Title(open)}";
 
