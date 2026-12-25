@@ -59,6 +59,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<CampaignSessionPlayer> CampaignSessionPlayers => Set<CampaignSessionPlayer>();
     public DbSet<CampaignSessionHero> CampaignSessionHeroes => Set<CampaignSessionHero>();
     public DbSet<CampaignStoryPaste> CampaignStoryPastes => Set<CampaignStoryPaste>();
+    public DbSet<CampaignStash> CampaignStashes => Set<CampaignStash>();
+    public DbSet<CampaignStashItem> CampaignStashItems => Set<CampaignStashItem>();
     public DbSet<LibraryMap> LibraryMaps => Set<LibraryMap>();
     public DbSet<CampaignMap> CampaignMaps => Set<CampaignMap>();
     public DbSet<BastionTurn> BastionTurns => Set<BastionTurn>();
@@ -443,6 +445,31 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.HasKey(x => new { x.CampaignId, x.Hash });
             e.Property(x => x.Hash).HasMaxLength(64);
             e.HasOne<Campaign>().WithMany().HasForeignKey(x => x.CampaignId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<CampaignStash>(e =>
+        {
+            e.HasKey(x => x.CampaignId);
+            e.Property(x => x.CampaignId).ValueGeneratedNever();
+            e.HasOne<Campaign>().WithOne().HasForeignKey<CampaignStash>(x => x.CampaignId).OnDelete(DeleteBehavior.Cascade);
+            // Columns "Coins_Copper" and so on, as on HeroStates.
+            e.ComplexProperty(x => x.Coins);
+            e.ToTable(t => t.HasCheckConstraint("CK_CampaignStashes_Coins",
+                "\"Coins_Copper\" BETWEEN 0 AND 1000000 AND \"Coins_Silver\" BETWEEN 0 AND 1000000 " +
+                "AND \"Coins_Electrum\" BETWEEN 0 AND 1000000 AND \"Coins_Gold\" BETWEEN 0 AND 1000000 " +
+                "AND \"Coins_Platinum\" BETWEEN 0 AND 1000000"));
+        });
+
+        modelBuilder.Entity<CampaignStashItem>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(CampaignStashItem.MaxName);
+            e.HasIndex(x => new { x.CampaignId, x.Id });
+            e.HasOne<Campaign>().WithMany().HasForeignKey(x => x.CampaignId).OnDelete(DeleteBehavior.Cascade);
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_CampaignStashItems_Name", "char_length(\"Name\") BETWEEN 1 AND 200");
+                t.HasCheckConstraint("CK_CampaignStashItems_Quantity", "\"Quantity\" BETWEEN 1 AND 999");
+            });
         });
 
         modelBuilder.Entity<CampaignHistoryEntry>(e =>

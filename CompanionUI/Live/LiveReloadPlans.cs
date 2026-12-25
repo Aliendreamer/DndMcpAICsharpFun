@@ -12,12 +12,13 @@ namespace DndMcpAICsharpFun.CompanionUI.Live;
 /// </summary>
 public readonly record struct CampaignPagePlan(
     bool Access, bool Campaign, bool Members, bool Heroes, bool Notes, bool Bastions, bool History = false,
-    bool Sessions = false, bool Journal = false, bool Attendance = false)
+    bool Sessions = false, bool Journal = false, bool Attendance = false, bool Stash = false)
 {
     // Attendance: a moved hero or a gone member is taken out by the database, which cannot announce, so Party and Members count.
-    public static CampaignPagePlan For(LiveChange change) => change.Part is not { } part ? new(true, true, true, true, true, true, true, true, true, true) : part switch
+    public static CampaignPagePlan For(LiveChange change) => change.Part is not { } part ? new(true, true, true, true, true, true, true, true, true, true, true) : part switch
     {
-        CampaignPart.Members => new(true, false, true, true, true, true, true, true, true, true), // a role change may open or close History and Notes
+        // A role change may open or close History, Notes and the stash's buttons.
+        CampaignPart.Members => new(true, false, true, true, true, true, true, true, true, true, true),
         CampaignPart.Settings => new(true, true, false, true, false, true), // heroes: the add-hero picker follows the edition
         CampaignPart.Deleted => new(true, false, false, false, false, false),
         CampaignPart.Party => new(false, false, false, true, false, true, Attendance: true), // a level-up changes the Bastion slot counts
@@ -31,6 +32,7 @@ public readonly record struct CampaignPagePlan(
         CampaignPart.Log or CampaignPart.Rolls or CampaignPart.Encounters =>
             new(false, false, false, false, false, false, Journal: true),
         CampaignPart.Maps => default,
+        CampaignPart.Stash => new(false, false, false, false, false, false, Stash: true),
     };
 }
 
@@ -56,7 +58,7 @@ public readonly record struct TablePlan(
         CampaignPart.Maps => new(false, false, false, false, Map: true),
         CampaignPart.Sessions => new(false, false, false, false, Session: true, Attendance: true),
         CampaignPart.Attendance => new(false, false, false, false, Attendance: true),
-        CampaignPart.Notes or CampaignPart.Bastions or CampaignPart.History => default,
+        CampaignPart.Notes or CampaignPart.Bastions or CampaignPart.History or CampaignPart.Stash => default,
     };
 }
 
@@ -71,7 +73,7 @@ public readonly record struct MapsPagePlan(bool Access, bool Maps)
         CampaignPart.Maps => new(false, true),
         CampaignPart.Party or CampaignPart.Notes or CampaignPart.Log or CampaignPart.Combat or CampaignPart.Bastions
             or CampaignPart.Rolls or CampaignPart.Encounters or CampaignPart.History or CampaignPart.Sessions
-            or CampaignPart.Attendance => default,
+            or CampaignPart.Attendance or CampaignPart.Stash => default,
     };
 }
 
@@ -86,7 +88,7 @@ public readonly record struct EncountersTabPlan(bool Access, bool Encounters)
         // Party: who an open reward can go to. Combat: a fight that starts takes its reward's buttons away.
         CampaignPart.Encounters or CampaignPart.Party or CampaignPart.Combat => new(false, true),
         CampaignPart.Notes or CampaignPart.Log or CampaignPart.Bastions or CampaignPart.Rolls or CampaignPart.History
-            or CampaignPart.Maps or CampaignPart.Sessions or CampaignPart.Attendance => default,
+            or CampaignPart.Maps or CampaignPart.Sessions or CampaignPart.Attendance or CampaignPart.Stash => default,
     };
 }
 
@@ -105,7 +107,7 @@ public readonly record struct HeroPagePlan(bool Access, bool Reload, bool Now = 
         CampaignPart.Bastions => new(false, true), // the Bastion links of the hero
         CampaignPart.Combat => new(false, false, Now: true), // a running fight holds the hit points
         CampaignPart.Notes or CampaignPart.Log or CampaignPart.Rolls or CampaignPart.Encounters or CampaignPart.History
-            or CampaignPart.Maps or CampaignPart.Sessions or CampaignPart.Attendance => default,
+            or CampaignPart.Maps or CampaignPart.Sessions or CampaignPart.Attendance or CampaignPart.Stash => default,
     };
 }
 
@@ -120,6 +122,7 @@ public readonly record struct BastionPagePlan(bool Access, bool Reload)
         CampaignPart.Bastions => change.ItemId is null || change.ItemId == bastionId ? new(false, true) : default,
         CampaignPart.Party => new(false, true), // a linked hero's level feeds the plan
         CampaignPart.Notes or CampaignPart.Log or CampaignPart.Combat or CampaignPart.Rolls or CampaignPart.Encounters
-            or CampaignPart.History or CampaignPart.Maps or CampaignPart.Sessions or CampaignPart.Attendance => default,
+            or CampaignPart.History or CampaignPart.Maps or CampaignPart.Sessions or CampaignPart.Attendance
+            or CampaignPart.Stash => default,
     };
 }

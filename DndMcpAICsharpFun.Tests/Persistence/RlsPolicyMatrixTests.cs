@@ -822,6 +822,45 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
         await insert.Should().ThrowAsync<DbUpdateException>();
     }
 
+    /// <summary>Members and admins read the party's stash, a watcher of a public campaign does not; the Owner and Co-DMs of a
+    /// live campaign write it, and its row of coins is never taken away.</summary>
+    [Fact]
+    public async Task Stash_policies_match_the_oracle()
+    {
+        using var scope = new AssertionScope();
+        var now = Now;
+        foreach (var who in Enum.GetValues<MatrixViewer>())
+            foreach (var archived in new[] { false, true })
+            {
+                var c = CampaignOf(who, archived);
+                var reads = IsMember(who) || who == MatrixViewer.Admin;
+                var writes = !archived && who is MatrixViewer.Owner or MatrixViewer.CoDm;
+                (string What, bool Expected, Func<AppDbContext, Task<int>> Run)[] cells =
+                [
+                    ("read the coins", reads,
+                        async db => await db.CampaignStashes.AnyAsync(x => x.CampaignId == c, Ct) ? 1 : 0),
+                    ("change the coins", writes, db => db.CampaignStashes.Where(x => x.CampaignId == c)
+                        .ExecuteUpdateAsync(s => s.SetProperty(x => x.UpdatedAt, now), Ct)),
+                    ("remove the coins", false,
+                        db => db.CampaignStashes.Where(x => x.CampaignId == c).ExecuteDeleteAsync(Ct)),
+                    ("read the items", reads,
+                        async db => await db.CampaignStashItems.AnyAsync(x => x.CampaignId == c, Ct) ? 1 : 0),
+                    ("add an item", writes, async db =>
+                    {
+                        db.CampaignStashItems.Add(
+                            new CampaignStashItem { CampaignId = c, Name = "Rope", Quantity = 1, AddedAt = now });
+                        return await db.SaveChangesAsync(Ct);
+                    }),
+                    ("change an item", writes, db => db.CampaignStashItems.Where(x => x.CampaignId == c)
+                        .ExecuteUpdateAsync(s => s.SetProperty(x => x.Quantity, 2), Ct)),
+                    ("remove an item", writes,
+                        db => db.CampaignStashItems.Where(x => x.CampaignId == c).ExecuteDeleteAsync(Ct)),
+                ];
+                foreach (var (what, expected, run) in cells)
+                    (await RunAsync(who, run)).Should().Be(expected, $"{who} {what}, archived={archived}");
+            }
+    }
+
     [Fact]
     public async Task System_mode_reads_and_writes_everything()
     {
@@ -998,6 +1037,9 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
                 var session = new CampaignSession { CampaignId = c, StartedAt = now, EndedAt = now, CreatedAt = now, UpdatedAt = now };
                 db.CampaignSessions.Add(session);
                 db.CampaignStoryPastes.Add(new CampaignStoryPaste { CampaignId = c, Hash = "seed", PastedAt = now });
+                db.CampaignStashes.Add(new CampaignStash { CampaignId = c, UpdatedAt = now });
+                db.CampaignStashItems.Add(
+                    new CampaignStashItem { CampaignId = c, Name = "Seed", Quantity = 1, AddedAt = now });
                 var linked = new CampaignEncounter { CampaignId = c, Name = "Ambush", AddedAt = now };
                 var free = new CampaignEncounter { CampaignId = c, Name = "Lair", AddedAt = now };
                 db.CampaignEncounters.AddRange(linked, free);

@@ -1,0 +1,212 @@
+@* The party's stash on the Party tab: everyone who may read it sees it; the Owner and Co-DMs put in, take out and hand
+   out. The database decides. Nothing is drawn for who may not read it. *@
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Features.Campaigns.Stash
+@using DndMcpAICsharpFun.Features.Encounters.Treasure
+@inject IStashSource Stash
+@inject ILogger<StashPanel> Log
+
+@if (_view is { } view)
+{
+    <section class="stash-panel" aria-label="@Heading">
+        <h2>@Heading</h2>
+        @if (view.Coins == new Coins() && view.Items.Count == 0)
+        {
+            <p class="muted">The stash is empty.</p>
+        }
+        else
+        {
+            <ul class="member-list stash-list">
+                @if (view.Coins != new Coins())
+                {
+                    <li class="member-row" @key="0L"><span class="member-name">@RewardLog.Text(view.Coins)</span></li>
+                }
+                @foreach (var line in view.Items)
+                {
+                    <li class="member-row" @key="line.Id">
+                        <span class="member-name">@line.Name</span>
+                        <span>× @line.Quantity</span>
+                    </li>
+                }
+            </ul>
+        }
+
+        @if (view.CanChange)
+        {
+            <ActionMessage Of="_act" />
+            @if (view.Coins != new Coins() || view.Items.Count > 0)
+            {
+                <div class="save-prompt" role="group" aria-label="Take or hand out">
+                    <label>
+                        What
+                        <select class="stash-what" @bind="_what">
+                            <option value="">Pick a thing or a coin</option>
+                            @foreach (var line in view.Items)
+                            {
+                                <option @key="line.Id" value="@(ItemKey + line.Id)">@line.Name</option>
+                            }
+                            @foreach (var coin in Enum.GetValues<Coin>().Where(c => view.Coins.Of(c) > 0))
+                            {
+                                <option @key="coin" value="@coin.ToString()">@coin</option>
+                            }
+                        </select>
+                    </label>
+                    <label>
+                        How many
+                        <input type="number" min="1" class="stash-move-number" @bind="_moveNumber" @bind:event="oninput" />
+                    </label>
+                    <label>
+                        To hero
+                        <select class="stash-hero" @bind="_heroId">
+                            <option value="0">Choose a hero</option>
+                            @foreach (var hero in Heroes)
+                            {
+                                <option @key="hero.Id" value="@hero.Id">@hero.Name</option>
+                            }
+                        </select>
+                    </label>
+                    <div class="save-prompt-buttons">
+                        <button type="button" class="btn btn--primary stash-hand-out" disabled="@(_act.Busy || _heroId == 0)"
+                                @onclick="HandOutAsync">Hand out</button>
+                        <button type="button" class="btn btn--ghost" disabled="@_act.Busy" @onclick="TakeAsync">Take out</button>
+                    </div>
+                </div>
+            }
+            <div class="save-prompt" role="group" aria-label="Put in">
+                <label>
+                    Put in
+                    <select @bind="_kind">
+                        <option value="">An item</option>
+                        @foreach (var coin in Enum.GetValues<Coin>())
+                        {
+                            <option value="@coin.ToString()">@coin</option>
+                        }
+                    </select>
+                </label>
+                @if (_kind.Length == 0)
+                {
+                    <label>
+                        Name
+                        <input @bind="_name" @bind:event="oninput" maxlength="@CampaignStashItem.MaxName" />
+                    </label>
+                }
+                <label>
+                    How many
+                    <input type="number" min="1" @bind="_number" @bind:event="oninput" />
+                </label>
+                <div class="save-prompt-buttons">
+                    <button type="button" class="btn btn--primary" disabled="@_act.Busy" @onclick="PutAsync">Put in</button>
+                </div>
+            </div>
+        }
+    </section>
+}
+else if (_failed)
+{
+    <p class="error" role="alert">@Unread</p>
+}
+
+@code {
+    private const string Heading = "Party stash";
+    private const string Unread = "The party stash could not be read.";
+    private const string Failed = "That could not be saved.";
+    private const string ItemKey = "item:";
+
+    [Parameter, EditorRequired] public long CampaignId { get; set; }
+
+    /// <summary>The active heroes, who can be given something.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<Hero> Heroes { get; set; } = default!;
+
+    private readonly UiAction _act = new();
+    private readonly LatestRead _reads = new();
+    private StashView? _view;
+    private bool _failed;
+
+    // What is typed and picked stays over a reload and a refusal.
+    private string _what = "";
+    private string _moveNumber = "1";
+    private long _heroId;
+    private string _kind = "";
+    private string _name = "";
+    private string _number = "1";
+
+    protected override Task OnInitializedAsync() => ReadAsync();
+
+    /// <summary>Another person changed the stash, or what this reader may do with it.</summary>
+    public async Task ReloadFromLiveAsync()
+    {
+        await ReadAsync();
+        StateHasChanged();
+    }
+
+    private async Task ReadAsync()
+    {
+        var ticket = _reads.Begin();
+        try
+        {
+            var view = await Stash.ReadAsync(CampaignId, CancellationToken.None);
+            if (!_reads.Accept(ticket)) return;
+            (_view, _failed) = (view, false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Reading the stash of campaign {CampaignId} failed", CampaignId);
+            _failed = true; // what is shown stays
+        }
+    }
+
+    private Task HandOutAsync() => ActAsync(() => Move(out var coins, out var item, out var number)
+        ? Stash.HandOutAsync(CampaignId, _heroId, coins, item, number, CancellationToken.None)
+        : Task.FromResult(StashResult.BadAmount));
+
+    private Task TakeAsync() => ActAsync(() => Move(out var coins, out var item, out var number)
+        ? Stash.TakeAsync(CampaignId, coins, item, number, CancellationToken.None)
+        : Task.FromResult(StashResult.BadAmount));
+
+    private Task PutAsync() => ActAsync(async () =>
+    {
+        if (!int.TryParse(_number.Trim(), out var number) || number < 1) return StashResult.BadAmount;
+        var coin = Enum.TryParse<Coin>(_kind, out var picked) ? picked : (Coin?)null;
+        var coins = coin is { } c ? new Coins().With(c, number) : new Coins();
+        IReadOnlyList<StashItem> items = coin is null ? [new StashItem(_name, number)] : [];
+        var result = await Stash.PutAsync(CampaignId, coins, items, CancellationToken.None);
+        if (result == StashResult.Done) (_name, _number) = ("", "1");
+        return result;
+    });
+
+    private bool Move(out Coins coins, out long? item, out int number)
+    {
+        (coins, item) = (new Coins(), null);
+        if (!int.TryParse(_moveNumber.Trim(), out number) || number < 1) return false;
+        if (_what.StartsWith(ItemKey, StringComparison.Ordinal) && long.TryParse(_what[ItemKey.Length..], out var id))
+            item = id;
+        else if (Enum.TryParse<Coin>(_what, out var coin))
+            coins = coins.With(coin, number);
+        else
+            return false;
+        return true;
+    }
+
+    private Task ActAsync(Func<Task<StashResult>> move) => _act.RunAsync(
+        async () => Refusal(await move()),
+        new UiActionOptions(Failed, ex => Log.LogWarning(ex, "Changing the stash of campaign {CampaignId} failed", CampaignId))
+        {
+            After = ReadAsync,
+        });
+
+    private static string? Refusal(StashResult result) => result switch
+    {
+        StashResult.Done => null,
+        StashResult.NotAllowed => "Only the Owner and Co-DMs of a live campaign change the stash.",
+        StashResult.NotEnough => "The stash does not have that many.",
+        StashResult.TooMany => "The stash can't hold that much.",
+        StashResult.BadAmount => "Pick what and how many, and name an item.",
+        StashResult.InFight => "That hero is in a fight.",
+        StashResult.HeroNotActive => "That hero is no longer active.",
+        StashResult.Unreadable => "The hero's sheet can't be read.",
+        StashResult.Changed => "The hero was changed in the meantime. Try again.",
+        StashResult.PurseFull => "The hero's purse can't hold that much.",
+        _ => throw new ArgumentOutOfRangeException(nameof(result), result, "Unknown result."),
+    };
+}

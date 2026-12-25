@@ -84,6 +84,8 @@ public sealed class UserPurgeService(
         typeof(CampaignSessionEncounter), // no user id; removed with its session or campaign encounter (cascade)
         typeof(CampaignSessionHero), // no user id; removed with its hero or session (cascade)
         typeof(CampaignStoryPaste), // the hash of a story's text, no user id; removed with its campaign (cascade)
+        typeof(CampaignStash), // the party's coins, no user id; removed with its campaign (cascade)
+        typeof(CampaignStashItem), // the party's items, no user id; removed with its campaign (cascade)
     };
 
     /// <summary>

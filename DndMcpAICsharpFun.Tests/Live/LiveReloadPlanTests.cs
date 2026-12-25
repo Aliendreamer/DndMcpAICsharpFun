@@ -14,7 +14,7 @@ public sealed class LiveReloadPlanTests
     public void Campaign_page_catch_up_reloads_everything()
     {
         var plan = CampaignPagePlan.For(Of(null));
-        plan.Should().Be(new CampaignPagePlan(true, true, true, true, true, true, true, true, true, true));
+        plan.Should().Be(new CampaignPagePlan(true, true, true, true, true, true, true, true, true, true, true));
     }
 
     [Fact]

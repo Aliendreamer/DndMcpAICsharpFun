@@ -112,9 +112,16 @@
             }
         </div>
     }
+
+    <StashPanel @ref="_stash" CampaignId="CampaignId" Heroes="Model.Active" />
 </div>
 
 @code {
+    private StashPanel? _stash;
+
+    /// <summary>Another person changed the stash, or what this reader may do with it.</summary>
+    public Task ReloadStashAsync() => _stash?.ReloadFromLiveAsync() ?? Task.CompletedTask;
+
     [Parameter, EditorRequired] public PartyTabModel Model { get; set; } = default!;
     [Parameter, EditorRequired] public long CampaignId { get; set; }
     [Parameter, EditorRequired] public DndVersion Edition { get; set; }

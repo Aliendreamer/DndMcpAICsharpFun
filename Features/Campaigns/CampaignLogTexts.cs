@@ -3,6 +3,8 @@ using System.Text.Json;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Gifts;
 using DndMcpAICsharpFun.Features.Campaigns.Rests;
+using DndMcpAICsharpFun.Features.Campaigns.Stash;
+using DndMcpAICsharpFun.Features.Campaigns.Stories;
 using DndMcpAICsharpFun.Features.Encounters.Treasure;
 
 namespace DndMcpAICsharpFun.Features.Campaigns;
@@ -58,6 +60,10 @@ public static class CampaignLogTexts
             if (e.Kind == CampaignLogKind.Reward) return RewardLog.Read(e.PayloadJson);
 
             if (e.Kind == CampaignLogKind.HandOver) return HandOverLog.Read(e.PayloadJson);
+
+            if (e.Kind == CampaignLogKind.Experience) return ExperienceLog.Read(e.PayloadJson);
+
+            if (e.Kind == CampaignLogKind.Stash) return StashLog.Read(e.PayloadJson);
 
             var encounter = JsonSerializer.Deserialize<EncounterLogPayload>(e.PayloadJson);
             if (encounter is null || encounter.Monsters is null) return null;

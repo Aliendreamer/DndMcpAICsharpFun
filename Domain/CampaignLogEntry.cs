@@ -9,6 +9,8 @@ public enum CampaignLogKind
     Gift,
     Reward,
     HandOver,
+    Experience,
+    Stash,
 }
 
 public sealed class CampaignLogEntry

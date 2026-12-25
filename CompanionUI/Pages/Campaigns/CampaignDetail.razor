@@ -109,7 +109,7 @@ else
         }
         else if (ActiveTab == CampaignDetailModel.PartyTab)
         {
-            <PartyTab Model="_party!" CampaignId="Id" Edition="_campaign.Edition" CreateHeroHref="@_model.CreateHeroHref"
+            <PartyTab @ref="_partyTab" Model="_party!" CampaignId="Id" Edition="_campaign.Edition" CreateHeroHref="@_model.CreateHeroHref"
                       Players="_players" FightHp="_fightHp" Changed="LoadHeroesAsync"
                       MayNavigate="() => _life.MayNavigate" />
         }
@@ -450,6 +450,7 @@ else
     private string ActiveTab => _model is not null && _model.Tabs.Contains(_tab) ? _tab : CampaignDetailModel.PartyTab;
     private CampaignDetailModel? _model;
     private PartyTabModel? _party; // kept over the tabs, so an open picker survives a look elsewhere
+    private PartyTab? _partyTab;
     private Campaign? _campaign;
     private string _inviteEmail = "";
     private CampaignRole _inviteRole = CampaignRole.Player;
@@ -663,6 +664,8 @@ else
         if (plan.Members) await _model.LoadMembersAsync(CancellationToken.None, quiet: true);
         if (plan.Attendance && _joinSession is not null) await _joinSession.ReloadFromLiveAsync();
         if (plan.Heroes) await LoadHeroesAsync();
+        if (plan.Stash && ActiveTab == CampaignDetailModel.PartyTab && _partyTab is not null)
+            await _partyTab.ReloadStashAsync();
         if (plan.Notes) await LoadNotesAsync();
         if (plan.Bastions) await LoadBastionsAsync(keepForms: true);
         if (plan.History && _historyTab is not null) await _historyTab.ReloadFromLiveAsync();

@@ -13,6 +13,7 @@ using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Members;
 using DndMcpAICsharpFun.Features.Campaigns.Rests;
 using DndMcpAICsharpFun.Features.Campaigns.Sessions;
+using DndMcpAICsharpFun.Features.Campaigns.Stash;
 using DndMcpAICsharpFun.Features.Chat;
 using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Combat.Live;
@@ -91,6 +92,8 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(campaigns);
         _ctx.Services.AddSingleton(heroes);
         _ctx.Services.AddSingleton(new HeroPlaceRepository(db, _live));
+        // Its own factory: the gated one counts the calls of what is under test.
+        _ctx.Services.AddSingleton<IStashSource>(new StashRepository(new TestDb(pg), TimeProvider.System, _live));
         _ctx.Services.AddSingleton<IFightHeroHp>(_fightHp);
         _ctx.Services.AddSingleton(new NoteRepository(db, TimeProvider.System));
         _ctx.Services.AddSingleton(new HistoryRepository(db, TimeProvider.System, _live));

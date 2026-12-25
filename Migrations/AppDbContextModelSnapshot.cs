@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225220047_HandOverCharges";
+    public override string LastMigrationId => "20261225224607_PartyStash";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -582,6 +582,81 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("CampaignId", "SessionId");
 
                 b.ToTable("CampaignSessionPlayers");
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.CampaignStash", b =>
+            {
+                b.Property<long>("CampaignId")
+                    .HasColumnType("bigint");
+
+                b.Property<DateTime>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.ComplexProperty(typeof(Dictionary<string, object>), "Coins", "DndMcpAICsharpFun.Domain.CampaignStash.Coins#Coins", b1 =>
+                    {
+                        b1.IsRequired();
+
+                        b1.Property<int>("Copper")
+                            .HasColumnType("integer")
+                            .HasJsonPropertyName("copper");
+
+                        b1.Property<int>("Electrum")
+                            .HasColumnType("integer")
+                            .HasJsonPropertyName("electrum");
+
+                        b1.Property<int>("Gold")
+                            .HasColumnType("integer")
+                            .HasJsonPropertyName("gold");
+
+                        b1.Property<int>("Platinum")
+                            .HasColumnType("integer")
+                            .HasJsonPropertyName("platinum");
+
+                        b1.Property<int>("Silver")
+                            .HasColumnType("integer")
+                            .HasJsonPropertyName("silver");
+                    });
+
+                b.HasKey("CampaignId");
+
+                b.ToTable("CampaignStashes", t =>
+                    {
+                        t.HasCheckConstraint("CK_CampaignStashes_Coins", "\"Coins_Copper\" BETWEEN 0 AND 1000000 AND \"Coins_Silver\" BETWEEN 0 AND 1000000 AND \"Coins_Electrum\" BETWEEN 0 AND 1000000 AND \"Coins_Gold\" BETWEEN 0 AND 1000000 AND \"Coins_Platinum\" BETWEEN 0 AND 1000000");
+                    });
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.CampaignStashItem", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<DateTime>("AddedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<long>("CampaignId")
+                    .HasColumnType("bigint");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<int>("Quantity")
+                    .HasColumnType("integer");
+
+                b.HasKey("Id");
+
+                b.HasIndex("CampaignId", "Id");
+
+                b.ToTable("CampaignStashItems", t =>
+                    {
+                        t.HasCheckConstraint("CK_CampaignStashItems_Name", "char_length(\"Name\") BETWEEN 1 AND 200");
+
+                        t.HasCheckConstraint("CK_CampaignStashItems_Quantity", "\"Quantity\" BETWEEN 1 AND 999");
+                    });
             });
 
         modelBuilder.Entity("DndMcpAICsharpFun.Domain.CampaignStoryPaste", b =>
@@ -2185,6 +2260,24 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("DndMcpAICsharpFun.Domain.User", null)
                     .WithMany()
                     .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.CampaignStash", b =>
+            {
+                b.HasOne("DndMcpAICsharpFun.Domain.Campaign", null)
+                    .WithOne()
+                    .HasForeignKey("DndMcpAICsharpFun.Domain.CampaignStash", "CampaignId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.CampaignStashItem", b =>
+            {
+                b.HasOne("DndMcpAICsharpFun.Domain.Campaign", null)
+                    .WithMany()
+                    .HasForeignKey("CampaignId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });

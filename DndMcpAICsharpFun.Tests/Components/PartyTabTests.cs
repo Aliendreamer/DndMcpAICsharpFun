@@ -26,6 +26,8 @@ public sealed class PartyTabTests
     public async Task A_hero_added_after_the_page_was_left_opens_no_page()
     {
         await using var ctx = new BunitContext();
+        ctx.Services.AddSingleton(Substitute.For<DndMcpAICsharpFun.Features.Campaigns.Stash.IStashSource>());
+        ctx.Services.AddLogging();
         var source = Substitute.For<ICampaignDetailSource>();
         source.PlaceAsync(CampaignId, Arg.Any<CancellationToken>()).Returns(HeroPlace.Free);
         source.PracticeHeroesAsync(Player, DndVersion.Edition2014, Arg.Any<CancellationToken>())
