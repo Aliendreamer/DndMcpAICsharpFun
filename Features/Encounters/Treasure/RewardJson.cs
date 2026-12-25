@@ -14,7 +14,8 @@ public static class RewardJson
 {
     private const string UnreadableText = "false";
 
-    private static readonly JsonSerializerOptions Options = new() { Converters = { new JsonStringEnumConverter() } };
+    private static readonly JsonSerializerOptions Options =
+        new() { Converters = { new JsonStringEnumConverter(namingPolicy: null, allowIntegerValues: false) } };
 
     public static string Write(EncounterReward reward) =>
         reward.IsUnreadable ? UnreadableText : JsonSerializer.Serialize(reward, Options);
@@ -26,6 +27,7 @@ public static class RewardJson
             return JsonSerializer.Deserialize<EncounterReward>(json, Options) is
             { Coins: not null, Valuables: not null, Items: not null } reward
                 && reward.Valuables.All(v => v?.Name is not null) && reward.Items.All(i => i?.Name is not null)
+                && TreasureRules.Check(reward) is null
                     ? reward
                     : EncounterReward.Unreadable;
         }

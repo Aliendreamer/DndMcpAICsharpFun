@@ -31,7 +31,7 @@ public sealed record RewardOffer(
 public enum RewardRefusal
 {
     None, NotAllowed, Given, FightRunning, NotFought, NoReward, Unreadable, Changed, BadShare, TooManyCoins, UnknownItem,
-    HeroNotOffered, HeroInFight, SheetUnreadable, PurseFull,
+    HeroNotOffered, HeroInFight, SheetUnreadable, PurseFull, SheetChanged,
 }
 
 /// <param name="Hero">The hero the refusal is about, when it is about one the caller can read.</param>
@@ -40,6 +40,15 @@ public sealed record RewardGiveResult(RewardRefusal Refusal, string? Hero = null
 /// <summary>The refusals in words.</summary>
 public static class RewardRefusalText
 {
+    /// <summary>Why the database's gift function stopped a give.</summary>
+    public static RewardRefusal Of(GiftResult answer) => answer switch
+    {
+        GiftResult.Unreadable => RewardRefusal.SheetUnreadable,
+        GiftResult.InFight => RewardRefusal.HeroInFight,
+        GiftResult.Changed => RewardRefusal.SheetChanged,
+        _ => RewardRefusal.NotAllowed,
+    };
+
     public static string Of(RewardGiveResult result)
     {
         var hero = result.Hero ?? "a hero";
@@ -60,6 +69,7 @@ public static class RewardRefusalText
             RewardRefusal.HeroInFight => $"{hero} is in a running fight.",
             RewardRefusal.SheetUnreadable => $"The sheet of {hero} can't be read.",
             RewardRefusal.PurseFull => $"The purse of {hero} can't hold that much.",
+            RewardRefusal.SheetChanged => $"The sheet of {hero} was changed in the meantime. Try again.",
             _ => throw new ArgumentOutOfRangeException(nameof(result), result.Refusal, "Unknown refusal."),
         };
     }
@@ -220,12 +230,7 @@ public sealed class RewardGiftRepository(
                 var answer = await HeroGiftRepository.AddAsync(db, campaignId, gift, clock, ct);
                 if (answer != GiftResult.Given)
                 {
-                    return new(answer switch
-                    {
-                        GiftResult.Unreadable => RewardRefusal.SheetUnreadable,
-                        GiftResult.InFight => RewardRefusal.HeroInFight,
-                        _ => RewardRefusal.NotAllowed,
-                    }, hero.Name);
+                    return new(RewardRefusalText.Of(answer), hero.Name);
                 }
             }
         }

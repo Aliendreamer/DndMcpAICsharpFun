@@ -1,3 +1,5 @@
+using System.Collections.Frozen;
+
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Dice;
@@ -10,6 +12,8 @@ public static class TreasureRules
 {
     private const int MaxLines = 50;
     private const int MaxName = 200;
+    private static readonly FrozenSet<string> Unpicked =
+        new[] { "weapon", "armor" }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Rolls a reward on the edition's tables: what each monster carries, or a hoard of the strongest one.</summary>
     public static RewardRoll Roll(
@@ -46,6 +50,8 @@ public static class TreasureRules
     public static RewardItem Item(string printed, ItemNames names)
     {
         if (Gift(printed, names) is { } gift) return new(gift, true);
+        // Whatever the gift list holds, even none: a bonus on some weapon or some armour is never an item.
+        if (Plus(printed) is var (_, rest) && Unpicked.Contains(rest)) return new(printed, false);
         if (Open(printed, names) is not null) return new(printed, false);
         return names.Printed.TryGetValue(printed, out var book) ? new(book, true) : new(printed, false);
     }

@@ -226,6 +226,28 @@ public sealed class TreasureRulesTests
     }
 
     [Fact]
+    public void A_bonus_without_a_weapon_or_an_armour_is_never_given_as_it_is_even_without_a_gift_list()
+    {
+        var book = Book(Old, Table("items", TreasureTableKind.MagicItems, [Named(1, 100, "+1 Weapon", "+2 armor")]));
+        var names = ItemNames.Of([], book, Old);
+
+        using var _ = new AssertionScope();
+        TreasureRules.Item("+1 Weapon", names).Known.Should().BeFalse();
+        TreasureRules.Item("+2 armor", names).Known.Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_stored_reward_with_a_number_for_a_name_or_one_the_rules_refuse_cannot_be_read()
+    {
+        const string good = """{"Kind":"Hoard","Coins":{"gold":1},"Valuables":[],"Items":[],"ForMonsters":null}""";
+
+        using var _ = new AssertionScope();
+        RewardJson.Read(good).IsUnreadable.Should().BeFalse();
+        RewardJson.Read(good.Replace("\"Hoard\"", "99")).Should().Be(EncounterReward.Unreadable);
+        RewardJson.Read(good.Replace("\"gold\":1", "\"gold\":-1")).Should().Be(EncounterReward.Unreadable);
+    }
+
+    [Fact]
     public void A_reward_that_was_edited_is_checked()
     {
         var good = new EncounterReward(RewardKind.Hoard, new Coins(Gold: Coins.Max),
