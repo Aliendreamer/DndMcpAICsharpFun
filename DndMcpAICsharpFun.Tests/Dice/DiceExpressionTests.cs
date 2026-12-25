@@ -80,8 +80,8 @@ public sealed class DiceExpressionTests
         foreach (var (s, modifier) in new[] { ("1d6+1000", 1000), ("1d6-1000", -1000) })
         {
             DiceExpression.TryParse(s, out var e, out var err).Should().BeTrue();
-        err.Should().BeNull();
-        e.Modifier.Should().Be(modifier);
+            err.Should().BeNull();
+            e.Modifier.Should().Be(modifier);
         }
     }
 }

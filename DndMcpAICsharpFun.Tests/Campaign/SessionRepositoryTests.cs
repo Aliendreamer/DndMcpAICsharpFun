@@ -451,7 +451,11 @@ public sealed class SessionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
             await using var db = new TestDb(pg).CreateDbContext();
             var entry = new CampaignLogEntry
             {
-                CampaignId = c, UserId = PlayerId, Kind = CampaignLogKind.Roll, CreatedAt = _w.Now, PayloadJson = "{}",
+                CampaignId = c,
+                UserId = PlayerId,
+                Kind = CampaignLogKind.Roll,
+                CreatedAt = _w.Now,
+                PayloadJson = "{}",
             };
             db.CampaignLogEntries.Add(entry);
             await db.SaveChangesAsync(Ct);
@@ -524,7 +528,12 @@ public sealed class SessionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
             await using var db = new TestDb(pg).CreateDbContext();
             db.Notes.Add(new Note
             {
-                UserId = OwnerId, CampaignId = c, Title = "x", Content = "x", CreatedAt = _w.Now, UpdatedAt = _w.Now,
+                UserId = OwnerId,
+                CampaignId = c,
+                Title = "x",
+                Content = "x",
+                CreatedAt = _w.Now,
+                UpdatedAt = _w.Now,
                 SessionId = theirs,
             });
             return await db.SaveChangesAsync(Ct);

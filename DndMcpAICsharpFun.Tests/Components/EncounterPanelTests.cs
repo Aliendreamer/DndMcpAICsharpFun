@@ -8,12 +8,12 @@ using Bunit;
 
 using DndMcpAICsharpFun.CompanionUI.Components;
 using DndMcpAICsharpFun.CompanionUI.Live;
-using DndMcpAICsharpFun.Features.Encounters.Treasure;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Chat;
 using DndMcpAICsharpFun.Features.Encounters;
+using DndMcpAICsharpFun.Features.Encounters.Treasure;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 using DndMcpAICsharpFun.Tests.Persistence;

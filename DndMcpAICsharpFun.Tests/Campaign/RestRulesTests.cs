@@ -21,7 +21,11 @@ public sealed class RestRulesTests
 
     private static readonly HeroBooks Dice = new(new Dictionary<string, int?>
     {
-        ["Fighter"] = 10, ["Wizard"] = 6, ["Sorcerer"] = 6, ["Warlock"] = 8, ["Homebrew"] = null,
+        ["Fighter"] = 10,
+        ["Wizard"] = 6,
+        ["Sorcerer"] = 6,
+        ["Warlock"] = 8,
+        ["Homebrew"] = null,
     }, [], Old);
 
     private static CharacterSheet Sheet(int maxHp = 44, int con = 14, int[]? slots = null, params (string Class, int Level)[] classes) => new()
@@ -37,7 +41,10 @@ public sealed class RestRulesTests
 
     private static HeroState State(int hp = 44, int temp = 0, int exhaustion = 0, params (int Size, int Spent)[] spent) => new()
     {
-        HeroId = 1, CurrentHp = hp, TempHp = temp, Exhaustion = exhaustion,
+        HeroId = 1,
+        CurrentHp = hp,
+        TempHp = temp,
+        Exhaustion = exhaustion,
         SpentHitDice = spent.ToDictionary(s => s.Size, s => s.Spent),
     };
 
@@ -113,7 +120,9 @@ public sealed class RestRulesTests
         {
             Items = new ItemChargeBook(rows.Select(r => new ItemChargeRow
             {
-                Name = r.Item, Edition = "Edition2014", SourceBook = "DMG",
+                Name = r.Item,
+                Edition = "Edition2014",
+                SourceBook = "DMG",
                 RuleJson = JsonSerializer.Serialize(new CanonicalItemCharge("x", r.Max, ["It has charges."], r.Regain)),
             })),
         };

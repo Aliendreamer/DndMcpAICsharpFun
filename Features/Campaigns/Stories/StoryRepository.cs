@@ -108,9 +108,14 @@ public sealed class StoryRepository(
                     if (date < plan.Today && noon <= now) at = noon;
                     var session = new CampaignSession
                     {
-                        CampaignId = campaignId, Title = plan.Title, StartedAt = at,
-                        EndedAt = at.AddMilliseconds(plan.Entries.Count), FromStory = true,
-                        CreatedByUserId = userId, CreatedAt = now, UpdatedAt = now,
+                        CampaignId = campaignId,
+                        Title = plan.Title,
+                        StartedAt = at,
+                        EndedAt = at.AddMilliseconds(plan.Entries.Count),
+                        FromStory = true,
+                        CreatedByUserId = userId,
+                        CreatedAt = now,
+                        UpdatedAt = now,
                     };
                     db.CampaignSessions.Add(session);
                     await db.SaveChangesAsync(ct);
@@ -166,19 +171,34 @@ public sealed class StoryRepository(
         {
             StoryTag.History => new CampaignHistoryEntry
             {
-                CampaignId = campaignId, Title = entry.Title.Trim(), SessionDate = date, Body = entry.Body,
-                CreatedByUserId = userId, CreatedAt = at, UpdatedAt = at, SessionId = sessionId,
+                CampaignId = campaignId,
+                Title = entry.Title.Trim(),
+                SessionDate = date,
+                Body = entry.Body,
+                CreatedByUserId = userId,
+                CreatedAt = at,
+                UpdatedAt = at,
+                SessionId = sessionId,
             },
             StoryTag.Note => new Note
             {
-                UserId = userId, CampaignId = campaignId, Title = entry.Title, Content = entry.Body,
-                CreatedAt = at, UpdatedAt = at, SessionId = sessionId,
+                UserId = userId,
+                CampaignId = campaignId,
+                Title = entry.Title,
+                Content = entry.Body,
+                CreatedAt = at,
+                UpdatedAt = at,
+                SessionId = sessionId,
             },
             // A typed-in roll: a total under the hero's name, no dice behind it.
             _ => new CampaignLogEntry
             {
-                CampaignId = campaignId, UserId = userId, Kind = CampaignLogKind.Roll,
-                Label = entry.Roll!.Label.Length == 0 ? null : entry.Roll.Label, CreatedAt = at, SessionId = sessionId,
+                CampaignId = campaignId,
+                UserId = userId,
+                Kind = CampaignLogKind.Roll,
+                Label = entry.Roll!.Label.Length == 0 ? null : entry.Roll.Label,
+                CreatedAt = at,
+                SessionId = sessionId,
                 PayloadJson = JsonSerializer.Serialize(new RollLogPayload(
                     string.Empty, string.Empty, entry.Roll.Total, [], [], nameof(RollMode.Normal),
                     Roller: entry.Roll.Hero, HeroId: entry.Roll.HeroId, FromStory: true)),

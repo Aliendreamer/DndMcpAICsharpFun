@@ -75,8 +75,16 @@ public sealed class ItemChargeStateTests(PostgresFixture pg) : IAsyncLifetime
     {
         var sheet = new CharacterSheet
         {
-            Strength = 10, Dexterity = 10, Constitution = 10, Intelligence = 10, Wisdom = 10, Charisma = 10,
-            ArmorClass = 10, CurrentHitPoints = 12, MaxHitPoints = 20, Equipment = [.. lines],
+            Strength = 10,
+            Dexterity = 10,
+            Constitution = 10,
+            Intelligence = 10,
+            Wisdom = 10,
+            Charisma = 10,
+            ArmorClass = 10,
+            CurrentHitPoints = 12,
+            MaxHitPoints = 20,
+            Equipment = [.. lines],
         };
         sheet.SetSingleClass("Rogue", "", 3);
         return sheet;

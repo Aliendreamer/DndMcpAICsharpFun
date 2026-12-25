@@ -127,7 +127,11 @@ public sealed class SessionRepository(
 
                 var session = new CampaignSession
                 {
-                    CampaignId = campaignId, StartedAt = now, CreatedByUserId = userId, CreatedAt = now, UpdatedAt = now,
+                    CampaignId = campaignId,
+                    StartedAt = now,
+                    CreatedByUserId = userId,
+                    CreatedAt = now,
+                    UpdatedAt = now,
                 };
                 db.CampaignSessions.Add(session);
                 await db.SaveChangesAsync(ct);
@@ -172,8 +176,13 @@ public sealed class SessionRepository(
             {
                 var session = new CampaignSession
                 {
-                    CampaignId = campaignId, Title = title?.Trim() ?? "", StartedAt = at, EndedAt = at,
-                    CreatedByUserId = userId, CreatedAt = now, UpdatedAt = now,
+                    CampaignId = campaignId,
+                    Title = title?.Trim() ?? "",
+                    StartedAt = at,
+                    EndedAt = at,
+                    CreatedByUserId = userId,
+                    CreatedAt = now,
+                    UpdatedAt = now,
                 };
                 db.CampaignSessions.Add(session);
                 await db.SaveChangesAsync(ct);

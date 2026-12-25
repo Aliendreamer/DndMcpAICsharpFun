@@ -223,7 +223,8 @@ public sealed class LiveHubTests(PostgresFixture pg) : IAsyncLifetime
             await db.CampaignMembers.Where(m => m.CampaignId == campaign && m.UserId == _member).ExecuteDeleteAsync(Ct);
             _host.Announcer.CampaignChanged(campaign, CampaignPart.Members);
             await FlushAsync(campaign, ownerInbox);
-        });
+        }
+        );
 
         (await JoinAsync(conn, campaign)).Should().BeFalse();
         _host.Announcer.CampaignChanged(campaign, CampaignPart.Notes);

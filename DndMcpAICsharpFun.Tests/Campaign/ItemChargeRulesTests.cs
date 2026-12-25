@@ -37,14 +37,14 @@ public sealed class ItemChargeRulesTests
     private static ItemChargeRow Row(
         string name, string edition, int charges, LastCharge? last, string[] sentences, bool attunement = false,
         string? regain = null) => new()
-    {
-        Name = name,
-        Edition = edition,
-        SourceBook = "DMG",
-        NeedsAttunement = attunement,
-        RuleJson = JsonSerializer.Serialize(
+        {
+            Name = name,
+            Edition = edition,
+            SourceBook = "DMG",
+            NeedsAttunement = attunement,
+            RuleJson = JsonSerializer.Serialize(
             new CanonicalItemCharge("x", charges, sentences, regain, LastCharge: last)),
-    };
+        };
 
     private static readonly HeroBooks Books =
         new(new Dictionary<string, int?>(), [], DndVersion.Edition2014, Book());
