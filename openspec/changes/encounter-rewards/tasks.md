@@ -13,6 +13,8 @@
 - [ ] 3.2 The give: one transaction for coins, items, log and the mark; all or nothing, once; tests as Owner, Co-DM, player and viewer
 - [ ] 3.3 `Reward` log entry, the encounter's name on a gift, both in the session journal
 
+- [ ] 3.4 Secret gifts: the mark on the item and the log entry, who reads them, revealing
+
 ## 4. Pages
 
 - [ ] 4.1 Reward in the Encounter builder: kind, theme, edit, roll again, no reward

@@ -20,6 +20,8 @@ its reward: rolled from those tables, created together with the encounter, edita
   item a gift entry, every one naming the encounter it came from; a magic item given in roleplay (the existing "Give magic item") stays logged too. All of it
   files into the open session and shows in the session journal. (Fights already drop a combat breadcrumb and gifts already log; the gaps this fills are coins,
   not logged today, and the "from which encounter" provenance.)
+- **A gift can be secret**: marked "Only for the DM and this hero", the item is hidden from everyone else until the DM or the hero's owner reveals it. This works for
+  a gift in roleplay too.
 - No table, price or amount is in code: the treasure tables are a list in the two Dungeon Master's Guide book files and reach Postgres through "Rebuild rule
   tables", like the item weights and starting equipment.
 
@@ -34,6 +36,7 @@ its reward: rolled from those tables, created together with the encounter, edita
 
 - `campaign-encounters`: a campaign's encounter copy carries its reward; removing the copy removes the reward, and a reward is given once.
 - `scratch-surface`: building or saving a scratch/saved encounter also rolls and keeps its reward.
+- `magic-item-gift`: a gift can be secret and revealed later.
 - `campaign-log-history`: reward coins given to a hero are logged (new), and a magic-item gift records which encounter it came from; both file into the open
   session and show in the session journal.
 

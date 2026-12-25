@@ -96,6 +96,18 @@ Follow `magicItemGuide` / `MagicItemGuideRow` / `StartingGearSource` at every pl
 - [ ] Step 3: implement. One transaction: advisory lock 7007 of the campaign, `take`, then heroes by id: `HeroStateAccess.LockAsync` with `HeroStateRules.Apply` of `HeroStep.AddCoins`, then `app_hero_give`. Share the inside of `HeroGiftRepository.GiveAsync` instead of copying it. Announce `Encounters`, `Party` and `Log` once.
 - [ ] Step 4: run, build, format, commit.
 
+### Task 3b: Secret gifts
+
+**Files:** modify `Domain/{EquipmentLine,CampaignLogEntry}.cs`, `Features/Campaigns/Gifts/{HeroGiftRepository,MagicItemGifts}.cs`, `Features/Encounters/Treasure/RewardGiftRepository.cs`, `CampaignLogRepository.cs`, `SessionJournal.cs`,
+`CampaignPermissions.cs`, `HeroPageModel.cs`, `HeroDetail.razor`; a migration `SecretGifts`. Tests: `Campaign/SecretGiftTests.cs`, `Components/HeroPageModelGiftTests.cs`, `Persistence/RlsPolicyMatrixTests.cs`.
+
+**Produces:** `EquipmentLine.Secret` (`bool`, false when missing in old sheets); `CampaignLogEntry.ForHeroId` (`long?`, only with `Hidden`); `HeroShare` gains `IReadOnlyList<int> SecretItems`; `GiveAsync(heroId, item, bool secret, ct)`;
+`HeroGiftRepository.RevealAsync(long heroId, string item, CancellationToken ct) -> GiftResult`; pure `SecretItems.For(CharacterSheet sheet, bool seesSecrets) -> CharacterSheet`.
+
+- [ ] Step 1: read every place that shows a sheet, a version's name or a log entry to someone who is neither the hero's owner nor a DM (hero page and its older versions, comparisons, `AttunedItems`, attacks, print or export, the chat's tools, Copy to campaign) and list them in the report.
+- [ ] Step 2: failing tests: each role reads log, journal and sheet with an open and a secret item; a secret item doesn't join an open line of that name; the version's name doesn't tell it; saving the sheet and a level-up keep the mark; revealing by DM and hero's owner works, by another player it is refused; a reveal in a running fight is refused like every sheet change.
+- [ ] Step 3: implement; the tick box "Only for the DM and this hero" in "Give magic item". Run, build, format, commit.
+
 ### Task 4: The reward in the Encounter builder
 
 **Files:** create `CompanionUI/Live/RewardEditModel.cs`, `CompanionUI/Components/RewardEditor.razor`; modify `EncounterPanel.razor`, `EncounterSaveBar.razor`, `CompanionUI/Live/EncounterLibraryRules.cs`, `wwwroot/app.css`. Tests: `Live/RewardEditModelTests.cs`, `Components/RewardEditorTests.cs`.
@@ -110,7 +122,7 @@ Follow `magicItemGuide` / `MagicItemGuideRow` / `StartingGearSource` at every pl
 
 **Files:** create `CompanionUI/Components/RewardCard.razor`, `CompanionUI/Live/RewardGiveModel.cs`; modify `CampaignEncountersPanel.razor`, `CampaignTable.razor`, `InitiativeTracker.razor` (tells the page which encounter was defeated). Tests: `Live/RewardGiveModelTests.cs`, `Components/RewardCardTests.cs`.
 
-- [ ] Step 1: failing model tests: the proposed split; typed numbers above the reward are refused; an unknown item can't be given until swapped; items without a hero are named before giving; no hero left says so.
+- [ ] Step 1: failing model tests: the proposed split; typed numbers above the reward are refused; an unknown item can't be given until swapped; an item can be marked secret; items without a hero are named before giving; no hero left says so.
 - [ ] Step 2: page tests: the card shows after a defeated fight with a reward not given, to Owner and Co-DM only; not for a fight ended without "Defeated"; a refused give shows the hero and keeps the typed numbers; the Encounters tab shows "Reward given".
 - [ ] Step 3: implement, run, build, format, commit.
 

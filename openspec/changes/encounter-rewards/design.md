@@ -63,7 +63,12 @@ Corrected on 2026-12-25 after checking the first version against the code and bo
 11. **The story.** One new `Reward` log entry names the encounter, each hero's coins and the valuables; each item is a `Gift` entry that names the encounter
     (none for a gift in roleplay). The session trigger files them. Every reader of the log sees what a hero received, players too; the hero's purse and
     total stay hidden as before.
-12. **A guide, not a gate**: no amount or rarity is refused.
+12. **Secret gifts.** (Owner, 2026-12-25: players see what each hero received, "but we can explicitly hide item only for dm and hero".) The equipment line and the
+    gift's log entry carry the mark. A hidden log entry is read today by the DMs only, so a secret gift also names the hero whose owner may read it, checked by
+    row-level security. A secret item never joins an open line of the same name, and the saved version's name is neutral. The sheet is filtered in one
+    place before another person's page gets it, like the coins. Numbers that follow from the item (armour class, a bonus on a roll) stay as they are: the
+    DM is told so next to the tick box.
+13. **A guide, not a gate**: no amount or rarity is refused.
 
 ## Risks
 
