@@ -287,6 +287,34 @@ public void One_condition_is_set_or_cleared_and_the_others_stay_and_exhaustion_i
     }
 
     [Fact]
+    public void Coins_are_added_and_taken_within_their_limits()
+    {
+        (int Have, HeroStep Step, StepRefusal Refusal, int After)[] rows =
+        [
+            (12, new HeroStep.TakeCoins(Coin.Gold, 5), StepRefusal.None, 7),
+            (5, new HeroStep.TakeCoins(Coin.Gold, 5), StepRefusal.None, 0),
+            (3, new HeroStep.TakeCoins(Coin.Gold, 5), StepRefusal.NotEnough, 3),
+            (0, new HeroStep.AddCoins(Coin.Gold, Coins.Max), StepRefusal.None, Coins.Max),
+            (1, new HeroStep.AddCoins(Coin.Gold, Coins.Max), StepRefusal.InvalidAmount, 1),
+            (1, new HeroStep.AddCoins(Coin.Gold, int.MaxValue), StepRefusal.InvalidAmount, 1),
+            (3, new HeroStep.AddCoins(Coin.Gold, 0), StepRefusal.InvalidAmount, 3),
+            (3, new HeroStep.TakeCoins(Coin.Gold, -1), StepRefusal.InvalidAmount, 3),
+            (3, new HeroStep.AddCoins((Coin)7, 1), StepRefusal.InvalidAmount, 3),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var (have, step, refusal, after) in rows)
+        {
+            var state = State();
+            state.Coins = new Coins(Silver: 4, Gold: have);
+            var result = Apply(Sheet(), state, step);
+
+            result.Refusal.Should().Be(refusal, $"that is {step} with {have}");
+            result.Next.Coins.Should().Be(new Coins(Silver: 4, Gold: after), $"that is {step} with {have}");
+        }
+    }
+
+    [Fact]
     public void Hit_points_after_a_new_maximum()
     {
         (int Current, int OldMax, int NewMax, bool Practice, int After)[] rows =

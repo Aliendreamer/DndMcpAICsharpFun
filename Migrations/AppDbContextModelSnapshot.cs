@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225090933_ItemWeights";
+    public override string LastMigrationId => "20261225092219_CarriedWeightCoins";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -259,6 +259,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("bigint");
 
                 b.Property<bool>("UsesBastions")
+                    .HasColumnType("boolean");
+
+                b.Property<bool>("UsesEncumbrance")
                     .HasColumnType("boolean");
 
                 b.HasKey("Id");
@@ -946,10 +949,37 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("integer[]");
 
+                b.ComplexProperty(typeof(Dictionary<string, object>), "Coins", "DndMcpAICsharpFun.Domain.HeroState.Coins#Coins", b1 =>
+                    {
+                        b1.IsRequired();
+
+                        b1.Property<int>("Copper")
+                            .HasColumnType("integer")
+                            .HasJsonPropertyName("copper");
+
+                        b1.Property<int>("Electrum")
+                            .HasColumnType("integer")
+                            .HasJsonPropertyName("electrum");
+
+                        b1.Property<int>("Gold")
+                            .HasColumnType("integer")
+                            .HasJsonPropertyName("gold");
+
+                        b1.Property<int>("Platinum")
+                            .HasColumnType("integer")
+                            .HasJsonPropertyName("platinum");
+
+                        b1.Property<int>("Silver")
+                            .HasColumnType("integer")
+                            .HasJsonPropertyName("silver");
+                    });
+
                 b.HasKey("HeroId");
 
                 b.ToTable("HeroStates", t =>
                     {
+                        t.HasCheckConstraint("CK_HeroStates_Coins", "\"Coins_Copper\" BETWEEN 0 AND 1000000 AND \"Coins_Silver\" BETWEEN 0 AND 1000000 AND \"Coins_Electrum\" BETWEEN 0 AND 1000000 AND \"Coins_Gold\" BETWEEN 0 AND 1000000 AND \"Coins_Platinum\" BETWEEN 0 AND 1000000");
+
                         t.HasCheckConstraint("CK_HeroStates_Exhaustion", "\"Exhaustion\" BETWEEN 0 AND 6");
 
                         t.HasCheckConstraint("CK_HeroStates_NotNegative", "\"CurrentHp\" >= 0 AND \"TempHp\" >= 0 AND \"UsedPactSlots\" >= 0");

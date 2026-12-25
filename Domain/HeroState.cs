@@ -32,6 +32,8 @@ public sealed class HeroState
 
     public List<OwnCounter> OwnCounters { get; set; } = [];
 
+    public Coins Coins { get; set; } = new();
+
     /// <summary>The open short rest; null when there is none.</summary>
     public OpenShortRest? ShortRest { get; set; }
 

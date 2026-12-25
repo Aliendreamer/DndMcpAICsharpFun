@@ -260,6 +260,33 @@ public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Only_the_owner_of_a_2014_campaign_switches_encumbrance_and_2024_clears_it()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var c = await CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: false);
+        var access = new DndMcpAICsharpFun.Features.Campaigns.Access.CampaignAccess(
+            new TestDb(pg), pg.Session,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<DndMcpAICsharpFun.Features.Campaigns.Access.CampaignAccess>.Instance);
+
+        foreach (var user in new[] { CampaignAccessWorld.CoDmId, CampaignAccessWorld.PlayerId, CampaignAccessWorld.ViewerId })
+        {
+            using var _ = pg.Session.RunAsUser(user);
+            (await _repo.TrySetUsesEncumbranceAsync(c, user, true)).Should().Be(OwnerEditResult.NotAllowed, $"user {user}");
+            await using var db = new TestDb(pg).CreateDbContext();
+            (await db.Database.ExecuteSqlAsync($"""UPDATE "Campaigns" SET "UsesEncumbrance" = true WHERE "Id" = {c}""", ct))
+                .Should().Be(0, $"the database refuses user {user} too");
+        }
+
+        using var owner = pg.Session.RunAsUser(CampaignAccessWorld.OwnerId);
+        (await _repo.TrySetUsesEncumbranceAsync(c, CampaignAccessWorld.OwnerId, true)).Should().Be(OwnerEditResult.Ok);
+        (await access.ForAsync(c, CampaignAccessWorld.OwnerId, ct))!.UsesEncumbrance.Should().BeTrue();
+
+        (await _repo.TrySetBooksAsync(c, CampaignAccessWorld.OwnerId, DndVersion.Edition2024, [])).Should().Be(OwnerEditResult.Ok);
+        (await _repo.GetByIdAsync(c, CampaignAccessWorld.OwnerId))!.UsesEncumbrance.Should().BeFalse();
+        (await _repo.TrySetUsesEncumbranceAsync(c, CampaignAccessWorld.OwnerId, true)).Should().Be(OwnerEditResult.NotAllowed);
+    }
+
+    [Fact]
     public async Task Bastions_off_blocked_by_member_bastion()
     {
         var c = await CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: false);

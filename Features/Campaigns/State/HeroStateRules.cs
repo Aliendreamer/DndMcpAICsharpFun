@@ -17,6 +17,8 @@ public sealed record HeroNow(
 {
     /// <summary>The marked conditions.</summary>
     public IReadOnlyList<Condition> Conditions { get; init; } = [];
+
+    public Coins Coins { get; init; } = new();
 }
 
 /// <summary>
@@ -55,6 +57,7 @@ public static class HeroStateRules
             FeatureUseRules.Read(sheet, state, books.Uses))
         {
             Conditions = [.. state.Conditions],
+            Coins = state.Coins,
         };
     }
 
@@ -93,7 +96,26 @@ public static class HeroStateRules
         HeroStep.SetCondition c => SetCondition(next, c.Condition, c.On),
         HeroStep.SpendUse or HeroStep.RestoreUse or HeroStep.StartWait or HeroStep.AddOwnCounter
             or HeroStep.ChangeOwnCounter or HeroStep.RemoveOwnCounter => FeatureUseRules.Apply(sheet, next, step, books.Uses),
+        HeroStep.AddCoins c => AddCoins(next, c.Coin, c.Amount),
+        HeroStep.TakeCoins c => TakeCoins(next, c.Coin, c.Amount),
     };
+
+    private static bool ValidCoins(Coin coin, int amount) => Enum.IsDefined(coin) && amount is > 0 and <= Coins.Max;
+
+    private static StepRefusal AddCoins(HeroState next, Coin coin, int amount)
+    {
+        if (!ValidCoins(coin, amount) || next.Coins.Of(coin) > Coins.Max - amount) return StepRefusal.InvalidAmount;
+        next.Coins = next.Coins.With(coin, next.Coins.Of(coin) + amount);
+        return StepRefusal.None;
+    }
+
+    private static StepRefusal TakeCoins(HeroState next, Coin coin, int amount)
+    {
+        if (!ValidCoins(coin, amount)) return StepRefusal.InvalidAmount;
+        if (next.Coins.Of(coin) < amount) return StepRefusal.NotEnough;
+        next.Coins = next.Coins.With(coin, next.Coins.Of(coin) - amount);
+        return StepRefusal.None;
+    }
 
     private static bool Valid(int amount) => amount is > 0 and <= MaxAmount;
 
@@ -262,6 +284,7 @@ public static class HeroStateRules
             UpdatedAt = s.UpdatedAt,
             UsedFeatures = new Dictionary<string, FeatureSpent>(s.UsedFeatures),
             OwnCounters = [.. s.OwnCounters],
+            Coins = s.Coins,
             // Both are never changed in place, so they can be shared.
             ShortRest = s.ShortRest,
             LastLongRestAt = s.LastLongRestAt,

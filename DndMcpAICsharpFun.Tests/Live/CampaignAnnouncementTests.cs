@@ -84,11 +84,13 @@ public sealed class CampaignAnnouncementTests(PostgresFixture pg) : IAsyncLifeti
             (await Campaigns().SetPublicAsync(c, OwnerId, true)).Should().BeTrue();
             (await Campaigns().SetUsesBastionsAsync(c2024, OwnerId, true)).Should().BeTrue();
             (await Campaigns().TrySetUsesBastionsAsync(c2024, OwnerId, false)).Should().Be(OwnerEditResult.Ok);
+            (await Campaigns().TrySetUsesEncumbranceAsync(c, OwnerId, true)).Should().Be(OwnerEditResult.Ok);
         }
 
         _live.Campaigns.Should().Equal(
             Msg(c, CampaignPart.Settings), Msg(c, CampaignPart.Settings), Msg(c, CampaignPart.Settings),
-            Msg(c, CampaignPart.Settings), Msg(c2024, CampaignPart.Settings), Msg(c2024, CampaignPart.Settings));
+            Msg(c, CampaignPart.Settings), Msg(c2024, CampaignPart.Settings), Msg(c2024, CampaignPart.Settings),
+            Msg(c, CampaignPart.Settings));
         _live.Invites.Should().BeEmpty();
     }
 

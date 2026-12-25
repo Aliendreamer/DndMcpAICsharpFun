@@ -46,7 +46,7 @@ public sealed class HeroJsonTests
     private static HeroState State() => new()
     {
         CurrentHp = 7, TempHp = 5, UsedSlots = [2, 1, 0, 0, 0, 0, 0, 0, 0], UsedPactSlots = 1,
-        SpentHitDice = new Dictionary<int, int> { [6] = 2 }, Exhaustion = 3,
+        SpentHitDice = new Dictionary<int, int> { [6] = 2 }, Exhaustion = 3, Coins = new Coins(1, 2, 3, 4, 5),
         UsedFeatures = new() { ["wizard.arcane-recovery"] = new(1), ["cleric.divine-intervention"] = new(1, 5) },
         OwnCounters = [new OwnCounter("a1", "Moon Blessing", 2, new(), new(All: true), 1)],
     };
@@ -123,6 +123,10 @@ public sealed class HeroJsonTests
             """{"spentHitDice":{"6":100}}""",
             """{"exhaustion":7}""",
             """{"exhaustion":-1}""",
+            """{"coins":5}""",
+            """{"coins":{"gold":-1}}""",
+            """{"coins":{"copper":1000001}}""",
+            """{"coins":{"silver":"many"}}""",
             """{"usedFeatures":[]}""",
             """{"usedFeatures":{"a.b":null}}""",
             """{"usedFeatures":{"a.b":{"Used":-1}}}""",

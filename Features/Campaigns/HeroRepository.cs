@@ -167,6 +167,7 @@ public sealed class HeroRepository(
                 row.Exhaustion = state.Exhaustion;
                 row.UsedFeatures = state.UsedFeatures;
                 row.OwnCounters = state.OwnCounters;
+                row.Coins = state.Coins;
                 await db.SaveChangesAsync();
             }
             await tx.CommitAsync();
@@ -341,9 +342,10 @@ public sealed class HeroRepository(
         if (target.IsFrozen) return new(null, HeroCopyRefusal.Frozen);
         if (target.Edition != (source.CampaignEdition ?? source.PracticeEdition)) return new(null, HeroCopyRefusal.EditionMismatch);
 
-        // The player's own counters go with the hero, full.
-        var own = (await db.HeroStates.AsNoTracking().FirstOrDefaultAsync(s => s.HeroId == source.HeroId))?.OwnCounters
-            .Select(c => c with { Used = 0 }).ToList() ?? [];
+        // The player's own counters go with the hero, full, and so do the coins of now.
+        var stored = await db.HeroStates.AsNoTracking().FirstOrDefaultAsync(s => s.HeroId == source.HeroId);
+        var own = stored?.OwnCounters.Select(c => c with { Used = 0 }).ToList() ?? [];
+        var coins = stored?.Coins ?? new Coins();
 
         // The state row is made from the first version, which has to say "full".
         var sheet = source.Sheet;
@@ -357,10 +359,11 @@ public sealed class HeroRepository(
                 await write.SaveChangesAsync(); // the version needs the hero's id
                 write.HeroSnapshots.Add(new HeroSnapshot(0, copy.Id, 0, CopiedLabel, sheet.Level, now, sheet));
                 await write.SaveChangesAsync();
-                if (own.Count > 0)
+                if (own.Count > 0 || coins.Total > 0)
                 {
                     var state = await write.HeroStates.AsTracking().SingleAsync(s => s.HeroId == copy.Id);
                     state.OwnCounters = own;
+                    state.Coins = coins;
                     await write.SaveChangesAsync();
                 }
 

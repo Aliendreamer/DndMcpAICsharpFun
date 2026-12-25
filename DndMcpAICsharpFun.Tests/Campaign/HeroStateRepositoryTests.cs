@@ -63,7 +63,15 @@ public sealed class HeroStateRepositoryTests(PostgresFixture pg) : IAsyncLifetim
     private readonly ScriptedRandom _faces = new(3, 4);
 
     private HeroStateRepository Repo() =>
-        new(new TestDb(pg), Classes(), new FixedFeatureUses(Uses), _faces, TimeProvider.System, _live);
+        new(new TestDb(pg), Classes(), new FixedFeatureUses(Uses), _faces, TimeProvider.System, _live,
+            weights: NoWeights());
+
+    private static IItemWeightSource NoWeights()
+    {
+        var source = Substitute.For<IItemWeightSource>();
+        source.GetAsync(Arg.Any<CancellationToken>()).Returns(new WeightBook([]));
+        return source;
+    }
 
     public async ValueTask InitializeAsync() => await pg.ResetAsync();
 
@@ -271,6 +279,79 @@ public sealed class HeroStateRepositoryTests(PostgresFixture pg) : IAsyncLifetim
             (await StoredAsync(hero)).OwnCounters.Should().BeEmpty();
             _live.Campaigns.Should().BeEmpty($"user {user}");
         }
+    }
+
+    [Fact]
+    public async Task Coins_are_the_owners_and_the_dms_to_change_and_the_database_agrees()
+    {
+        const long otherPlayer = StrangerId;
+        var (c, hero) = await WorldAsync();
+        await pg.MemberAsync(c, otherPlayer, CampaignRole.Player);
+        var gold = 0;
+
+        foreach (var user in new[] { PlayerId, OwnerId, CoDmId })
+        {
+            using var _ = pg.Session.RunAsUser(user);
+            var result = await Repo().StepAsync(hero, new HeroStep.AddCoins(Coin.Gold, 3), Ct);
+            gold += 3;
+
+            result.Refusal.Should().Be(StepRefusal.None, $"user {user}");
+            result.Now!.Coins.Should().Be(new Coins(Gold: gold));
+        }
+
+        foreach (var user in new[] { otherPlayer, ViewerId, AdminId })
+        {
+            using var _ = pg.Session.RunAsUser(user, isAdmin: user == AdminId);
+            (await Repo().StepAsync(hero, new HeroStep.TakeCoins(Coin.Gold, 1), Ct)).Refusal
+                .Should().Be(StepRefusal.NotAllowed, $"user {user}");
+            await using var db = new TestDb(pg).CreateDbContext();
+            (await db.Database.ExecuteSqlAsync($"""UPDATE "HeroStates" SET "Coins_Gold" = 0 WHERE "HeroId" = {hero}""", Ct))
+                .Should().Be(0, $"user {user} has no row to change");
+        }
+
+        (await StoredAsync(hero)).Coins.Should().Be(new Coins(Gold: gold));
+        _live.Campaigns.Should().HaveCount(3);
+        await using var check = pg.NewContext();
+        (await check.HeroSnapshots.CountAsync(s => s.HeroId == hero, Ct)).Should().Be(1, "coins add no version");
+    }
+
+    [Fact]
+    public async Task Coins_added_twice_at_once_both_count_also_in_a_fight()
+    {
+        var (c, hero) = await WorldAsync();
+        await FightAsync(c, hero, CombatStatus.Active);
+        using var _ = pg.Session.RunAsUser(PlayerId);
+
+        await using var holder = pg.NewContext();
+        await using var tx = await holder.Database.BeginTransactionAsync(Ct);
+        await holder.Database.ExecuteSqlAsync($"""SELECT 1 FROM "HeroStates" WHERE "HeroId" = {hero} FOR UPDATE""", Ct);
+        var first = Task.Run(() => Repo().StepAsync(hero, new HeroStep.AddCoins(Coin.Copper, 2), Ct), Ct);
+        var second = Task.Run(() => Repo().StepAsync(hero, new HeroStep.AddCoins(Coin.Copper, 3), Ct), Ct);
+        await WaitForLockedAsync(2);
+        await tx.RollbackAsync(Ct);
+        await Task.WhenAll(first, second);
+
+        (await StoredAsync(hero)).Coins.Should().Be(new Coins(Copper: 5));
+    }
+
+    [Fact]
+    public async Task The_read_gives_the_load_with_the_coins_and_the_campaigns_switch()
+    {
+        var sheet = Sheet();
+        sheet.Strength = 10;
+        sheet.Equipment = [new EquipmentLine("Anvil", Weight: 59m), new EquipmentLine("Broom")];
+        var (c, hero) = await WorldAsync(sheet: sheet);
+        using var _ = pg.Session.RunAsUser(PlayerId);
+        await Repo().StepAsync(hero, new HeroStep.AddCoins(Coin.Copper, 100), Ct);
+
+        var plain = (await Repo().ReadAsync(hero, Ct))!.Load!;
+        await using (var db = pg.NewContext())
+            await db.Database.ExecuteSqlAsync($"""UPDATE "Campaigns" SET "UsesEncumbrance" = true WHERE "Id" = {c}""", Ct);
+        var variant = (await Repo().ReadAsync(hero, Ct))!.Load!;
+
+        (plain.Pounds, plain.Limit, plain.Band).Should().Be((61m, 150, LoadBand.Free));
+        plain.Unknown.Should().Equal("Broom");
+        variant.Band.Should().Be(LoadBand.Encumbered);
     }
 
     [Fact]

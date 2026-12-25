@@ -206,6 +206,7 @@ public sealed partial class CampaignRepository(
                     .ExecuteUpdateAsync(s => s
                         .SetProperty(c => c.Edition, edition)
                         .SetProperty(c => c.UsesBastions, c => edition == DndVersion.Edition2024 && c.UsesBastions)
+                        .SetProperty(c => c.UsesEncumbrance, c => edition == DndVersion.Edition2014 && c.UsesEncumbrance)
                         .SetProperty(c => c.AllowedBookKeys, allowedBookKeys));
                 if (changed > 0) return Change.Done(true);
 
@@ -319,6 +320,20 @@ public sealed partial class CampaignRepository(
             _ => Settings(id),
             CancellationToken.None);
         return OwnerEdit(result, blocked);
+    }
+
+    /// <summary>Switches the variant Encumbrance. Only the Owner's live 2014 campaign can be changed.</summary>
+    public async Task<OwnerEditResult> TrySetUsesEncumbranceAsync(long id, long userId, bool uses)
+    {
+        var result = await _write.RunAsync(
+            async db => Change.Rows(
+                await db.Campaigns
+                    .Where(c => c.Id == id && c.UserId == userId && c.ArchivedAt == null && c.Edition == DndVersion.Edition2014)
+                    .ExecuteUpdateAsync(s => s.SetProperty(c => c.UsesEncumbrance, uses)),
+                true),
+            _ => Settings(id),
+            CancellationToken.None);
+        return OwnerEdit(result, OwnerEditResult.NotAllowed);
     }
 
     /// <summary>

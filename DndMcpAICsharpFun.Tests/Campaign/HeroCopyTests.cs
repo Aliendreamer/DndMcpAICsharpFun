@@ -52,6 +52,7 @@ public sealed class HeroCopyTests(PostgresFixture pg) : IAsyncLifetime
         state.UsedSlots = [2, 1, 0, 0, 0, 0, 0, 0, 0];
         state.SpentHitDice = new() { [6] = 2 };
         state.Exhaustion = 1;
+        state.Coins = new Coins(Gold: 12, Copper: 3);
         state.UsedFeatures = new() { ["sorcerer.sorcery-points"] = new(3) };
         state.OwnCounters = [new OwnCounter("a1", "Moon Blessing", 2, new(), new(All: true), 2)];
         await db.SaveChangesAsync(Ct);
@@ -96,6 +97,7 @@ public sealed class HeroCopyTests(PostgresFixture pg) : IAsyncLifetime
         copy.State.UsedSlots.Should().OnlyContain(used => used == 0);
         copy.State.SpentHitDice.Should().BeEmpty();
         copy.State.Exhaustion.Should().Be(0);
+        copy.State.Coins.Should().Be(new Coins(Gold: 12, Copper: 3));
         copy.State.Conditions.Should().BeEmpty();
         copy.State.UsedFeatures.Should().BeEmpty();
         copy.State.OwnCounters.Should().Equal(new OwnCounter("a1", "Moon Blessing", 2, new(), new(All: true), 0));

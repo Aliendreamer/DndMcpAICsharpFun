@@ -19,7 +19,7 @@ namespace DndMcpAICsharpFun.Features.Campaigns.State;
 /// </summary>
 public sealed record HeroNowRead(
     HeroNow Now, bool InFight, long? CampaignId, bool HpFromFight = false, HeroRestRead? Rest = null,
-    bool FightMaxHalved = false);
+    bool FightMaxHalved = false, CarriedLoad? Load = null);
 
 /// <summary>The outcome of a step. <see cref="Now"/> is null only when the change is not allowed.</summary>
 /// <param name="FightNotTold">The step is saved, but the running fight did not take the changed hit point maximum.</param>
@@ -32,7 +32,7 @@ public sealed record HeroStepResult(HeroNow? Now, StepRefusal Refusal, bool Figh
 public sealed class HeroStateRepository(
     IDbContextFactory<AppDbContext> dbf, IClassDataSource classes, IFeatureUseSource uses, IRandomSource random,
     TimeProvider time, ILiveAnnouncer? live = null, ILogger<HeroStateRepository>? logger = null,
-    IFightHeroMax? fights = null)
+    IFightHeroMax? fights = null, IItemWeightSource? weights = null)
 {
     private readonly CampaignWriter _write = new(dbf, live);
     private readonly IFightHeroMax? _fights = fights;
@@ -55,8 +55,10 @@ public sealed class HeroStateRepository(
         ExtraDieChoice? extraDie;
         await using (var db = await dbf.CreateDbContextAsync(ct))
             extraDie = await HeroStateAccess.ExtraDieAsync(db, hero, books.Uses, ct);
+        var load = weights is null ? null : CarryingRules.For(
+            hero.Sheet, state.Coins, await weights.GetAsync(ct), hero.Edition, hero.UsesEncumbrance);
         return new HeroNowRead(HeroStateRules.Read(hero.Sheet, state, books), inFight, hero.CampaignId,
-            Rest: RestReads.Of(hero, state, books, inFight, new LongRestOptions(), extraDie));
+            Rest: RestReads.Of(hero, state, books, inFight, new LongRestOptions(), extraDie), Load: load);
     }
 
     /// <summary>Takes one step. A look-only session throws <c>LookOnlyException</c>.</summary>

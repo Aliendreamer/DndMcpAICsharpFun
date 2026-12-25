@@ -28,6 +28,9 @@ public sealed record Campaign(
     /// <summary>The table plays with 2024 Bastions (only meaningful for a 2024 campaign).</summary>
     public bool UsesBastions { get; init; }
 
+    /// <summary>The table plays with the variant Encumbrance (only meaningful for a 2014 campaign).</summary>
+    public bool UsesEncumbrance { get; init; }
+
     /// <summary>Anyone signed in may read the party, heroes, Bastions and Everyone notes without joining.</summary>
     public bool IsPublic { get; init; }
 

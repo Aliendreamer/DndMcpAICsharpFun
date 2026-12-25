@@ -73,7 +73,8 @@ public static class HeroJson
                 ? null
                 : new StateFile(state.TempHp, state.UsedSlots, state.UsedPactSlots, state.SpentHitDice, state.Exhaustion,
                     state.UsedFeatures.Count > 0 ? state.UsedFeatures : null,
-                    state.OwnCounters.Count > 0 ? state.OwnCounters : null));
+                    state.OwnCounters.Count > 0 ? state.OwnCounters : null,
+                    state.Coins.Total > 0 ? state.Coins : null));
         return JsonSerializer.Serialize(file, WriteOptions);
     }
 
@@ -95,7 +96,9 @@ public static class HeroJson
         var dice = file.SpentHitDice ?? [];
         var used = file.UsedFeatures ?? [];
         var own = file.OwnCounters ?? [];
+        var coins = file.Coins ?? new Coins();
         if (HasNul(el) || !CountersOk(used, own)
+            || Enum.GetValues<Coin>().Any(c => coins.Of(c) is < 0 or > Coins.Max)
             || file.TempHp is < 0 or > HeroStateRules.MaxAmount
             || !SlotsOk(slots, 0)
             || file.UsedPactSlots is < 0 or > MaxSlots
@@ -108,6 +111,7 @@ public static class HeroJson
             CurrentHp = WithinMaximum(sheet.CurrentHitPoints, sheet), TempHp = file.TempHp, UsedSlots = slots,
             UsedPactSlots = file.UsedPactSlots, SpentHitDice = dice, Exhaustion = file.Exhaustion,
             UsedFeatures = used,
+            Coins = coins,
             // New ids: one from a file could be the key of a counter of the books.
             OwnCounters = [.. own.Select(c => c with { Id = FeatureUseRules.NewOwnId() })],
         };
@@ -301,5 +305,7 @@ public static class HeroJson
         [property: JsonPropertyName("usedFeatures"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         Dictionary<string, FeatureSpent>? UsedFeatures,
         [property: JsonPropertyName("ownCounters"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        List<OwnCounter>? OwnCounters);
+        List<OwnCounter>? OwnCounters,
+        [property: JsonPropertyName("coins"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        Coins? Coins);
 }

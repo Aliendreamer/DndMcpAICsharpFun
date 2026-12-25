@@ -9,7 +9,7 @@ namespace DndMcpAICsharpFun.Features.Campaigns.Access;
 /// <summary>What one user may do in one campaign, answered by <see cref="CampaignPermissions"/> so the app and the database agree.</summary>
 public sealed record CampaignAccessInfo(
     long CampaignId, long OwnerUserId, CampaignRole? Role, bool IsAdmin,
-    bool IsPublic, bool IsArchived, DndVersion Edition, bool UsesBastions, bool IsMember)
+    bool IsPublic, bool IsArchived, DndVersion Edition, bool UsesBastions, bool IsMember, bool UsesEncumbrance = false)
 {
     // IsMember: an Accepted membership row exists. A public watcher has Role = Viewer but is no member (cannot leave,
     // gets no members-only notice).
@@ -73,6 +73,7 @@ public sealed partial class CampaignAccess(
                 c.ArchivedAt,
                 c.Edition,
                 c.UsesBastions,
+                c.UsesEncumbrance,
                 Role = db.CampaignMembers
                     .Where(m => m.CampaignId == c.Id && m.UserId == userId && m.Status == MembershipStatus.Accepted)
                     .Select(m => (CampaignRole?)m.Role)
@@ -85,7 +86,7 @@ public sealed partial class CampaignAccess(
         var role = row.Role ?? (row.IsPublic ? CampaignRole.Viewer : null);
         var isAdmin = session.Current?.IsAdmin == true;
         return new CampaignAccessInfo(campaignId, row.UserId, role, isAdmin, row.IsPublic, row.ArchivedAt is not null,
-            row.Edition, row.UsesBastions, row.Role is not null);
+            row.Edition, row.UsesBastions, row.Role is not null, row.UsesEncumbrance);
     }
 
     /// <summary>The snapshot's hero is the caller's own, or the caller is Owner or Co-DM of the hero's campaign.</summary>

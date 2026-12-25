@@ -1,3 +1,4 @@
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Combat;
 
@@ -51,9 +52,13 @@ public closed record HeroStep
     /// Exhaustion is not one of them.</summary>
     public sealed record SetCondition(Condition Condition, bool On) : HeroStep;
 
+    public sealed record AddCoins(Coin Coin, int Amount) : HeroStep;
+
+    public sealed record TakeCoins(Coin Coin, int Amount) : HeroStep;
+
     /// <summary>A running fight holds the hit points and the conditions, so these steps wait for its end.</summary>
     public bool WaitsForFight => this is Damage or Heal or GainTempHp or SetCondition;
 }
 
 /// <summary>Why a step was not taken; <see cref="None"/> when it was.</summary>
-public enum StepRefusal { None, NothingLeft, AlreadyFull, InvalidAmount, InFight, NotAllowed, TooMany, BadName, Dead }
+public enum StepRefusal { None, NothingLeft, AlreadyFull, InvalidAmount, InFight, NotAllowed, TooMany, BadName, Dead, NotEnough }

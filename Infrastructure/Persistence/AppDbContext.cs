@@ -259,6 +259,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             JsonColumn(e.Property(s => s.SpentHitDice), () => new Dictionary<int, int>());
             JsonColumn(e.Property(s => s.UsedFeatures), () => new Dictionary<string, FeatureSpent>());
             JsonColumn(e.Property(s => s.OwnCounters), () => new List<OwnCounter>());
+            // Columns "Coins_Copper" and so on: a FromSql read asks for these names whatever a column name says.
+            e.ComplexProperty(s => s.Coins);
             // Null stays a database null: the converter is not asked for one.
             JsonColumn(e.Property(s => s.ShortRest!), () => (OpenShortRest)null!);
             // By name, so a name this version does not know is skipped instead of breaking the read.
@@ -272,6 +274,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
                 t.HasCheckConstraint("CK_HeroStates_NotNegative",
                     "\"CurrentHp\" >= 0 AND \"TempHp\" >= 0 AND \"UsedPactSlots\" >= 0");
                 t.HasCheckConstraint("CK_HeroStates_Exhaustion", "\"Exhaustion\" BETWEEN 0 AND 6");
+                t.HasCheckConstraint("CK_HeroStates_Coins",
+                    "\"Coins_Copper\" BETWEEN 0 AND 1000000 AND \"Coins_Silver\" BETWEEN 0 AND 1000000 " +
+                    "AND \"Coins_Electrum\" BETWEEN 0 AND 1000000 AND \"Coins_Gold\" BETWEEN 0 AND 1000000 " +
+                    "AND \"Coins_Platinum\" BETWEEN 0 AND 1000000");
                 t.HasCheckConstraint("CK_HeroStates_UsedSlots",
                     "cardinality(\"UsedSlots\") = 9 AND array_position(\"UsedSlots\", NULL) IS NULL AND 0 <= ALL (\"UsedSlots\")");
             });

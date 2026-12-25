@@ -12,7 +12,7 @@ namespace DndMcpAICsharpFun.Features.Campaigns.State;
 /// <summary>A hero with its newest sheet.</summary>
 internal sealed record HeroInfo(
     long Id, long? CampaignId, DndVersion Edition, string Name, CharacterSheet Sheet,
-    HeroStanding Standing = HeroStanding.Active);
+    HeroStanding Standing = HeroStanding.Active, bool UsesEncumbrance = false);
 
 /// <summary>The reads and the locked read-change-save of a hero's state, shared by its steps and its rests.</summary>
 internal static partial class HeroStateAccess
@@ -23,16 +23,17 @@ internal static partial class HeroStateAccess
         var hero = await db.Heroes.AsNoTracking().FirstOrDefaultAsync(h => h.Id == heroId, ct);
         if (hero is null) return null;
 
-        var edition = hero.CampaignId is { } campaignId
+        var campaign = hero.CampaignId is { } campaignId
             ? await db.Campaigns.AsNoTracking().Where(c => c.Id == campaignId)
-                .Select(c => (DndVersion?)c.Edition).FirstOrDefaultAsync(ct)
-            : hero.PracticeEdition;
+                .Select(c => new { c.Edition, c.UsesEncumbrance }).FirstOrDefaultAsync(ct)
+            : null;
+        var edition = hero.CampaignId is null ? hero.PracticeEdition : campaign?.Edition;
         var sheet = await db.HeroSnapshots.AsNoTracking().Where(s => s.HeroId == heroId)
             .OrderByDescending(s => s.CreatedAt).ThenByDescending(s => s.Id)
             .Select(s => s.Sheet).FirstOrDefaultAsync(ct);
         return new HeroInfo(
             hero.Id, hero.CampaignId, edition ?? DndVersion.Edition2014, hero.Name, sheet ?? new CharacterSheet(),
-            hero.Standing);
+            hero.Standing, campaign?.UsesEncumbrance ?? false);
     }
 
     /// <summary>The extra die of a short rest: the largest among the campaign's active heroes and the hero itself.
@@ -90,6 +91,7 @@ internal static partial class HeroStateAccess
         row.Conditions = next.Conditions;
         row.UsedFeatures = next.UsedFeatures;
         row.OwnCounters = next.OwnCounters;
+        row.Coins = next.Coins;
         row.ShortRest = next.ShortRest;
         row.LastLongRestAt = next.LastLongRestAt;
         db.ChangeTracker.DetectChanges();
