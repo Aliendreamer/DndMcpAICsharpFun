@@ -59,7 +59,7 @@ public sealed class BastionDataSource(
     {
         var edition = DndVersion.Edition2024.ToString();
         var query = new EntitySearchQuery(
-            "Bastion facility", EntityType.BastionFacility, null, edition, null, null, null, null, null, null, null, FacilityCap);
+            "Bastion facility", EntityType.BastionFacility, null, edition, null, null, null, null, null, FacilityCap);
         var rows = await retrieval.ListFullAsync(query, ct);
         // The data is cached, so each problem is reported once per load.
         var seen = new HashSet<string>();

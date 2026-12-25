@@ -9,7 +9,7 @@
 /* ============ tokens ============ */
 :root {
   --ink: #0E1018; --surface: #171A27; --surface-2: #20243A; --border: #2A2F48;
-  --arcane: #8B7CF6; --ember: #E8B65A; --hp: #E5484D; --heal: #3DD68C; --chart-cyan: #3FA7D6;
+  --arcane: #8B7CF6; --ember: #E8B65A; --hp: #E5484D; --hp-text: #EC5D5E; /* red words: 4.5:1 on every surface */ --heal: #3DD68C; --chart-cyan: #3FA7D6;
   --muted: #8A90A6; --text: #E7E9F2;
   --font-display: "Grenze Gotisch", Georgia, serif;
   --font-body: "Alegreya Sans", system-ui, sans-serif;
@@ -42,7 +42,7 @@ a:hover { text-decoration: underline; }
 h1:focus, h1:focus-visible, h2:focus, h2:focus-visible, h3:focus, h3:focus-visible,
 [tabindex="-1"]:focus, [tabindex="-1"]:focus-visible { outline: none; box-shadow: none; }
 .muted { color: var(--muted); }
-.error { color: var(--hp); font-size: var(--fs-sm); }
+.error { color: var(--hp-text); font-size: var(--fs-sm); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
 /* ============ primitives ============ */
@@ -54,7 +54,7 @@ button { font-family: var(--font-body); }
 /* modifiers use .btn.X (specificity 0,2,0) so they always win over the base .btn/button.btn (0,1,1) */
 .btn.btn--primary { background:var(--ember); color:#221803; box-shadow:0 0 22px -8px rgba(232,182,90,.55); }
 .btn.btn--ghost { background:transparent; color:var(--arcane); border-color:var(--border); }
-.btn.btn--danger { background:transparent; color:var(--hp); border-color:var(--border); }
+.btn.btn--danger { background:transparent; color:var(--hp-text); border-color:var(--border); }
 /* transparent buttons: brightness alone shows nothing, so hover lights the border and fills the background */
 .btn.btn--ghost:hover:not(:disabled) { filter:none; background:rgba(139,124,246,.22); border-color:var(--arcane); color:#fff; }
 .btn.btn--danger:hover:not(:disabled) { filter:none; background:rgba(229,72,77,.22); border-color:var(--hp); color:#fff; }
@@ -270,7 +270,7 @@ select option { background:var(--surface-2); color:var(--text); }
 
 .input-row button.clear-conversation {
     background: transparent;
-    color: var(--hp);
+    color: var(--hp-text);
     border: 1px solid var(--border);
     box-shadow: none;
 }
@@ -456,7 +456,7 @@ svg.icon { width: 1.25em; height: 1.25em; flex: 0 0 auto; }
     align-items: center;
     gap: var(--s3);
     font-size: var(--fs-sm);
-    color: var(--hp);
+    color: var(--hp-text);
     text-decoration: none;
     padding: var(--s2) var(--s3);
     border-radius: var(--r-sm);
@@ -706,7 +706,7 @@ svg.icon { width: 1.25em; height: 1.25em; flex: 0 0 auto; }
 .chip-attune[aria-pressed="true"] { background: var(--arcane); border-color: var(--arcane); color: #fff; }
 .chip-attune:focus-visible { outline: 2px solid var(--arcane); outline-offset: 1px; }
 .attune-count { font-size: var(--fs-sm); font-weight: 400; color: var(--muted); margin-left: var(--s2); }
-.attune-error { color: var(--hp); font-size: var(--fs-sm); }
+.attune-error { color: var(--hp-text); font-size: var(--fs-sm); }
 .attuned-mark { color: var(--arcane); font-size: var(--fs-xs); margin-left: var(--s1); }
 .picker-row { display: flex; gap: var(--s2); align-items: center; min-width: 0; }
 .picker-row select, .picker-row input { flex: 1 1 0; min-width: 0; max-width: 360px; }
@@ -793,7 +793,7 @@ svg.icon { width: 1.25em; height: 1.25em; flex: 0 0 auto; }
 
 .advisory { font-size: var(--fs-xs); }
 .advisory-ok { color: var(--heal); }
-.advisory-warn { color: var(--hp); }
+.advisory-warn { color: var(--hp-text); }
 .advisory-prof { color: var(--muted); }
 
 .derived-readout { font-family: var(--font-data); color: var(--ember); font-size: var(--fs-sm); }
@@ -1102,7 +1102,7 @@ svg.icon { width: 1.25em; height: 1.25em; flex: 0 0 auto; }
 
 .btn-danger {
     background: transparent;
-    color: var(--hp);
+    color: var(--hp-text);
     border: 1px solid var(--border);
 }
 
@@ -1303,7 +1303,7 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
   min-width: 36px; min-height: 36px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
 }
 .note-edit:hover { color: var(--arcane); }
-.note-del:hover { color: var(--hp); }
+.note-del:hover { color: var(--hp-text); }
 .note-card input, .note-card textarea { width: 100%; margin-bottom: var(--s2); }
 .notes-hint { margin: 0; font-size: var(--fs-sm); }
 
@@ -1855,7 +1855,7 @@ button.person:hover, button.person[aria-expanded="true"] { border-color: var(--a
 .c-more-name { flex: 1 1 200px; min-width: 0; flex-wrap: wrap; }
 .c-player-name-input { flex: 1 1 140px; min-width: 0; min-height: 40px; }
 .c-maxhp { width: 72px; min-height: 40px; font-family: var(--font-data); }
-.c-more .c-more-remove { color: var(--hp); }
+.c-more .c-more-remove { color: var(--hp-text); }
 .c-conds { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: var(--s1); }
 .c-conds .cond {
     min-height: 40px; padding: 0 var(--s3); font-size: var(--fs-xs); cursor: pointer;
@@ -1877,7 +1877,7 @@ button.person:hover, button.person[aria-expanded="true"] { border-color: var(--a
     display: inline-flex; align-items: center; justify-content: center; background: transparent; border: none;
     color: inherit; cursor: pointer; font-size: var(--fs-xs); line-height: 1; min-width: 40px; min-height: 40px; opacity: .7;
 }
-.cond-remove:hover { opacity: 1; color: var(--hp); }
+.cond-remove:hover { opacity: 1; color: var(--hp-text); }
 
 .fight-undo {
     flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--s3);
@@ -1935,7 +1935,7 @@ button.person:hover, button.person[aria-expanded="true"] { border-color: var(--a
     display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px;
     background: transparent; border: none; border-radius: var(--r-sm); color: var(--muted); cursor: pointer; font-size: var(--fs-sm);
 }
-.log-delete:hover { color: var(--hp); }
+.log-delete:hover { color: var(--hp-text); }
 
 /* ---- Scratchpad ---- */
 .scratch-layout {
@@ -2100,7 +2100,7 @@ button.person:hover, button.person[aria-expanded="true"] { border-color: var(--a
 .toast { position: fixed; right: var(--s6); bottom: var(--s6); z-index: 50; padding: var(--s3) var(--s4);
     background: var(--surface-2); color: var(--heal); border: 1px solid var(--heal); border-radius: var(--r-md);
     box-shadow: var(--shadow); font-size: var(--fs-sm); font-weight: 600; }
-.toast--error { color: var(--hp); border-color: var(--hp); }
+.toast--error { color: var(--hp-text); border-color: var(--hp); }
 .toast--warn { color: var(--ember); border-color: var(--ember); }
 /* review: busy state — an overlay on the fields while saving/approving, inline while a page image loads */
 .review-entity { position: relative; }
@@ -2144,7 +2144,7 @@ button.person:hover, button.person[aria-expanded="true"] { border-color: var(--a
 .mcp-key-list .hero-list-item:hover { transform: none; border-color: var(--border); }
 .mcp-key-list .hero-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mcp-row-actions { display: flex; gap: var(--s2); flex: none; }
-.mcp-copy-failed { color: var(--hp); }
+.mcp-copy-failed { color: var(--hp-text); }
 
 /* ============ book reader ============
    fills .main-content (which has no padding); the window never scrolls — only a zoomed spread scrolls, inside .bookreader-stage */
@@ -2173,7 +2173,7 @@ button.person:hover, button.person[aria-expanded="true"] { border-color: var(--a
 .bookreader-boxerror {
     position: absolute; top: 100%; right: var(--s3); z-index: 6; margin-top: var(--s1); padding: var(--s1) var(--s3);
     background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-sm);
-    color: var(--hp); font-size: var(--fs-xs);
+    color: var(--hp-text); font-size: var(--fs-xs);
 }
 
 .bookreader-body { position: relative; flex: 1; min-height: 0; display: flex; }
@@ -2329,7 +2329,7 @@ button.person:hover, button.person[aria-expanded="true"] { border-color: var(--a
 .bastion-fun { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s2) var(--s4); }
 .bastion-fun label { display: flex; flex-direction: column; gap: var(--s1); font-size: var(--fs-sm); color: var(--muted); }
 .bastion-fun .checkbox-label { flex-direction: row; align-items: center; }
-.bastion-flag { color: var(--hp); font-size: var(--fs-xs); }
+.bastion-flag { color: var(--hp-text); font-size: var(--fs-xs); }
 .hero-subline .bastion-link { margin-right: var(--s3); white-space: nowrap; }
 .bastion-order { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s2) 0; border-bottom: 1px solid var(--border); min-width: 0; }
 .bastion-order label { display: flex; flex-direction: column; gap: var(--s1); font-size: var(--fs-sm); color: var(--muted); }
@@ -2526,7 +2526,7 @@ polyline.quality-line { fill: none; }
 .hero-import { position: relative; }
 .hero-import input[type=file] { position: absolute; opacity: 0; width: 1px; height: 1px; overflow: hidden; }
 .hero-import:focus-within { outline: 2px solid var(--arcane); outline-offset: 2px; }
-.heroes-page > p.error { color: var(--hp); }
+.heroes-page > p.error { color: var(--hp-text); }
 
 /* ---- encounter library (EncounterSaveBar, EncounterLibraryPanel, CampaignEncountersPanel): the lists scroll inside ---- */
 .enc-save { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
@@ -2608,7 +2608,7 @@ polyline.quality-line { fill: none; }
 .enc-count .die-count input, .enc-count input { min-height: 40px; }
 .enc-xp { flex: 0 0 auto; min-width: 4.5rem; text-align: right; font-family: var(--font-data); color: var(--muted); font-size: var(--fs-sm); }
 .enc-remove { flex: 0 0 auto; min-height: 32px; min-width: 32px; padding: 0; background: transparent; border: 1px solid var(--border); border-radius: var(--r-sm); color: var(--muted); cursor: pointer; box-shadow: none; }
-.enc-remove:hover { color: var(--hp); border-color: var(--hp); }
+.enc-remove:hover { color: var(--hp-text); border-color: var(--hp); }
 .encounter-rating { padding: var(--s2) var(--s3); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md); }
 .encounter-rating p { margin: 0; }
 .encounter-room { font-weight: 600; color: var(--ember); }

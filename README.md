@@ -321,7 +321,7 @@ Requires header `X-Admin-Api-Key: <admin key>`.
 
 | Method | Path | Description |
 | --- | --- | --- |
-| `GET` | `/retrieval/search` | Semantic search over `dnd_blocks`. Query params: `q` (required), `version`, `category`, `sourceBook`, `entityName`, `bookType`, `topK` (default 5, capped at `Retrieval:MaxTopK`). |
+| `GET` | `/retrieval/search` | Semantic search over `dnd_blocks`. Query params: `q` (required), `version`, `category`, `sourceBook`, `bookType`, `topK` (default 5, capped at `Retrieval:MaxTopK`). |
 | `GET` | `/admin/retrieval/search` | Same as above but returns `RetrievalDiagnosticResult` including the Qdrant point ID and exact score. Requires admin key. |
 
 **`version` values:** `Edition2014`, `Edition2024`.

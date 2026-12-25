@@ -186,7 +186,7 @@ public sealed partial class ClassDataSource(
     }
 
     private static EntitySearchQuery Query(string text, EntityType? type, string edition, int topK) =>
-        new(text, type, null, edition, null, null, null, null, null, null, null, topK);
+        new(text, type, null, edition, null, null, null, null, null, topK);
 
     private async Task<ClassData?> LoadClassAsync(string className, DndVersion edition, CancellationToken ct)
     {

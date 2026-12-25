@@ -278,8 +278,6 @@ public sealed class DndMcpTools(
                     Type: kind,
                     SourceBook: book,
                     Edition: null,
-                    BookType: null,
-                    SettingTag: null,
                     Keyword: tag,
                     CrNumericLte: cr,
                     CrNumericGte: null,
@@ -406,8 +404,6 @@ public sealed class DndMcpTools(
                 // A personal-key MCP call's edition (never set for the shared key or the chat); same
                 // enum-name value the other edition-scoped queries use (NpcGenerationService).
                 Edition: requestEdition?.Edition?.ToString(),
-                BookType: null,
-                SettingTag: null,
                 Keyword: keyword,
                 CrNumericLte: crMax,
                 CrNumericGte: crMin,

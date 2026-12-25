@@ -58,7 +58,7 @@ public sealed class CategoryListingIntegrationTests(QdrantFixture fixture) : IAs
             new SpellClassIndex("__no_5etools_dir__"));
 
         var found = await sut.ListFullAsync(
-            new EntitySearchQuery("x", EntityType.Lore, null, "Edition2014", null, null, null, null, null, null, null, 0,
+            new EntitySearchQuery("x", EntityType.Lore, null, "Edition2014", null, null, null, null, null, 0,
                 FieldsCategory: "Eldritch Invocations"),
             TestContext.Current.CancellationToken);
 

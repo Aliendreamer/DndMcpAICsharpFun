@@ -79,7 +79,7 @@ public sealed class RetrievalOriginData(IEntityRetrievalService retrieval) : IOr
     private async Task<IEnumerable<EntityEnvelope>> AllAsync(EntityType type, DndVersion edition, CancellationToken ct)
     {
         var ed = edition.ToString();
-        var all = await retrieval.ListFullAsync(new("", type, null, ed, null, null, null, null, null, null, null, 0), ct);
+        var all = await retrieval.ListFullAsync(new("", type, null, ed, null, null, null, null, null, 0), ct);
         return all.Where(e => string.Equals(e.Edition, ed, StringComparison.OrdinalIgnoreCase));
     }
 

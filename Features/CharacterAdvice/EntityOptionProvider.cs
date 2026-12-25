@@ -38,8 +38,6 @@ public sealed class EntityOptionProvider(IEntityRetrievalService retrieval, IFus
             Type: EntityType.Subclass,
             SourceBook: null,
             Edition: edition,
-            BookType: null,
-            SettingTag: null,
             Keyword: null,
             CrNumericLte: null,
             CrNumericGte: null,
@@ -70,7 +68,7 @@ public sealed class EntityOptionProvider(IEntityRetrievalService retrieval, IFus
         var trimmed = name.Trim();
         if (trimmed.Length == 0) return null;
         var baseQuery = new EntitySearchQuery(
-            QueryText: trimmed, Type: type, SourceBook: null, Edition: edition, BookType: null, SettingTag: null,
+            QueryText: trimmed, Type: type, SourceBook: null, Edition: edition,
             Keyword: null, CrNumericLte: null, CrNumericGte: null, SpellLevel: null, DamageType: null, TopK: 5);
         foreach (var candidate in new[] { trimmed, BookTitle.Case(trimmed) }.Distinct(StringComparer.Ordinal))
         {
@@ -120,7 +118,7 @@ public sealed class EntityOptionProvider(IEntityRetrievalService retrieval, IFus
     public async Task<IReadOnlyList<FeatEntry>> AllFeats(string edition, CancellationToken ct)
     {
         var query = new EntitySearchQuery(
-            QueryText: "feat", Type: EntityType.Feat, SourceBook: null, Edition: edition, BookType: null, SettingTag: null,
+            QueryText: "feat", Type: EntityType.Feat, SourceBook: null, Edition: edition,
             Keyword: null, CrNumericLte: null, CrNumericGte: null, SpellLevel: null, DamageType: null, TopK: ListCap);
         var envelopes = await ListFullCachedAsync(query, ct);
         return [.. envelopes
@@ -194,8 +192,6 @@ public sealed class EntityOptionProvider(IEntityRetrievalService retrieval, IFus
             Type: EntityType.Feat,
             SourceBook: null,
             Edition: edition,
-            BookType: null,
-            SettingTag: null,
             Keyword: null,
             CrNumericLte: null,
             CrNumericGte: null,
@@ -230,8 +226,6 @@ public sealed class EntityOptionProvider(IEntityRetrievalService retrieval, IFus
             Type: EntityType.Spell,
             SourceBook: null,
             Edition: edition,
-            BookType: null,
-            SettingTag: null,
             Keyword: null,
             CrNumericLte: null,
             CrNumericGte: null,

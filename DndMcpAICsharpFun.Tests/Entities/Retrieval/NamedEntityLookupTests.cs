@@ -296,7 +296,7 @@ public sealed class NamedEntityLookupTests
             new SpellClassIndex("__no_5etools_dir__"), new NamedEntityLookup(store, NullLogger<NamedEntityLookup>.Instance, TimeProvider.System));
 
         var results = await sut.SearchAsync(
-            new EntitySearchQuery("Flurry of Blows", null, null, null, null, null, null, null, null, null, null, TopK: 5),
+            new EntitySearchQuery("Flurry of Blows", null, null, null, null, null, null, null, null, TopK: 5),
             CancellationToken.None);
 
         results.Select(r => r.Id).Should().Equal("phb14.class.monk", "mm14.monster.elder-tempest");
@@ -324,7 +324,7 @@ public sealed class NamedEntityLookupTests
             new SpellClassIndex("__no_5etools_dir__"), new NamedEntityLookup(store, NullLogger<NamedEntityLookup>.Instance, TimeProvider.System));
 
         var results = await sut.SearchAsync(
-            new EntitySearchQuery("banshee", EntityType.Monster, null, null, null, null, null, null, null, null, null, TopK: 1),
+            new EntitySearchQuery("banshee", EntityType.Monster, null, null, null, null, null, null, null, TopK: 1),
             CancellationToken.None);
 
         results.Select(r => r.Id).Should().Equal("mm14.monster.banshee");

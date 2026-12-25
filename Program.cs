@@ -25,9 +25,7 @@ builder.Host.UseSerilog((ctx, cfg) =>
     cfg.ReadFrom.Configuration(ctx.Configuration)
         // Masks keys, emails and connection-string passwords in every event; exception text is not masked.
         .Enrich.WithDndMasking()
-        .MinimumLevel.Override("Polly", LogEventLevel.Error)
-        // Makes gRPC's per-retry line ("Evaluated retry for failed gRPC call ... Attempt, Retry") visible for Qdrant retries.
-        .MinimumLevel.Override("Grpc.Net.Client.Internal.RetryCall", LogEventLevel.Debug));
+        .MinimumLevel.Override("Polly", LogEventLevel.Error));
 
 builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 500 * 1024 * 1024);
 

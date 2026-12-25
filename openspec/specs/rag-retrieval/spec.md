@@ -22,9 +22,9 @@ The system SHALL expose `GET /retrieval/search?q=<text>` and return a ranked lis
 - **WHEN** the same query is issued against an empty `dnd_blocks` collection
 - **THEN** the response is HTTP 200 with an empty list, not an error
 
-### Requirement: Results can be filtered by version, category, source book, entity name, and book type
+### Requirement: Results can be filtered by version, category, source book, and book type
 
-The system SHALL apply Qdrant payload filters when `version`, `category`, `sourceBook`, `entityName`, or `bookType` query parameters are provided. `bookType` accepts case-insensitive values from the `BookType` enum (`Core`, `Supplement`, `Adventure`, `Setting`, `Unknown`); unparseable values are silently dropped.
+The system SHALL apply Qdrant payload filters when `version`, `category`, `sourceBook`, or `bookType` query parameters are provided. `bookType` accepts case-insensitive values from the `BookType` enum (`Core`, `Supplement`, `Adventure`, `Setting`, `Unknown`); unparseable values are silently dropped.
 
 The block-search source-book filter SHALL additionally accept a SET of source books, applied as a Qdrant OR (any-of) condition so a single query can be scoped to several source books at once (e.g. a setting's book plus the core rulebooks). A single-element set SHALL behave identically to the existing single-value source-book filter. An empty or absent set SHALL impose no source-book restriction.
 
@@ -117,7 +117,7 @@ The existing `/retrieval/search` and `/admin/retrieval/search` block endpoints S
 
 ### Requirement: Entity vector search SHALL apply structured filters server-side
 
-The `/retrieval/entities/search` endpoint SHALL accept the following query parameters and apply them as Qdrant payload filters: `type`, `sourceBook`, `edition`, `bookType`, `settingTag`, `keyword`, `crNumeric_lte`, `crNumeric_gte`, `spellLevel`, `damageType`. Multiple filters SHALL compose with AND semantics. Unknown values SHALL be silently dropped (consistent with the block-search filter behaviour).
+The `/retrieval/entities/search` endpoint SHALL accept the following query parameters and apply them as Qdrant payload filters: `type`, `sourceBook`, `edition`, `keyword`, `crNumeric_lte`, `crNumeric_gte`, `spellLevel`, `damageType`. Multiple filters SHALL compose with AND semantics. Unknown values SHALL be silently dropped (consistent with the block-search filter behaviour).
 
 #### Scenario: Type filter restricts to a single entity type
 

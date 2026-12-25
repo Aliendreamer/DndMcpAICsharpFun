@@ -122,9 +122,6 @@ public sealed class RagRetrievalService(
             conditions.Add(new Condition { Filter = anyBook });
         }
 
-        if (!string.IsNullOrWhiteSpace(query.EntityName))
-            conditions.Add(KeywordCondition(QdrantPayloadFields.EntityName, query.EntityName));
-
         if (query.BookType.HasValue)
             conditions.Add(KeywordCondition(QdrantPayloadFields.BookType, query.BookType.Value.ToString()));
 

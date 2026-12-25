@@ -66,12 +66,13 @@ public sealed class RagRetrievalServiceTests
             Version: DndVersion.Edition2014,
             Category: ContentCategory.Spell,
             SourceBook: "PHB",
-            EntityName: "Fireball"), TestContext.Current.CancellationToken);
+            BookType: BookType.Core), TestContext.Current.CancellationToken);
 
         var must = sent!.Must.Where(c => c.Field is not null).ToDictionary(c => c.Field.Key, c => c.Field.Match.Keyword);
         Assert.Equal("Edition2014", must[QdrantPayloadFields.Version]);
         Assert.Equal("Spell", must[QdrantPayloadFields.Category]);
         Assert.Equal("PHB", must[QdrantPayloadFields.SourceBook]);
+        Assert.Equal("Core", must[QdrantPayloadFields.BookType]);
         Assert.Equal(4, sent.Must.Count);
     }
 

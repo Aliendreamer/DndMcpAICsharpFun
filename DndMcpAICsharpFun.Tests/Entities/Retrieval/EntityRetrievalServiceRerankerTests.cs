@@ -82,7 +82,7 @@ public sealed class EntityRetrievalServiceRerankerTests
             .Returns(Task.FromResult(new float[] { 0.95f, 0.1f, 0.5f }));
 
         var sut = BuildSut(store, mockReranker, globalEnabled: true, rerankEntities: true, candidatePoolSize: 10);
-        var query = new EntitySearchQuery("fireball", null, null, null, null, null, null,
+        var query = new EntitySearchQuery("fireball", null, null, null, null,
             null, null, null, null, TopK: 2);
 
         // Act
@@ -120,7 +120,7 @@ public sealed class EntityRetrievalServiceRerankerTests
                 .Select((p, i) => -i + (p.Contains("NEEDLE", StringComparison.Ordinal) ? 100f : 0f)).ToArray()));
         var sut = BuildSut(store, reranker, rerankEntities: rerank, entityText: entityText);
         return await sut.SearchAsync(
-            new EntitySearchQuery(query, null, null, null, null, null, null, null, null, null, null, TopK: topK),
+            new EntitySearchQuery(query, null, null, null, null, null, null, null, null, TopK: topK),
             CancellationToken.None);
     }
 
@@ -261,7 +261,7 @@ public sealed class EntityRetrievalServiceRerankerTests
             .Returns(ci => Task.FromResult(ci.Arg<IReadOnlyList<string>>().Select((_, i) => -(float)i).ToArray()));
         var sut = BuildSut(store, reranker, rerankEntities: true);
         return await sut.SearchAsync(
-            new EntitySearchQuery(query, type, null, null, null, null, null, null, null, null, null, TopK: 3),
+            new EntitySearchQuery(query, type, null, null, null, null, null, null, null, TopK: 3),
             CancellationToken.None);
     }
 
@@ -371,7 +371,7 @@ public sealed class EntityRetrievalServiceRerankerTests
             mockReranker.Enabled.Returns(true);
 
             var sut = BuildSut(store, mockReranker, globalEnabled: globalEnabled, rerankEntities: rerankEntities, candidatePoolSize: 20);
-            var query = new EntitySearchQuery("fireball", null, null, null, null, null, null,
+            var query = new EntitySearchQuery("fireball", null, null, null, null,
                 null, null, null, null, TopK: 2);
 
             var results = await sut.SearchAsync(query, CancellationToken.None);
@@ -402,7 +402,7 @@ public sealed class EntityRetrievalServiceRerankerTests
              .Returns(Task.FromResult((137, hits)));
 
         var sut = BuildSut(store, Substitute.For<IReranker>());
-        var q = new EntitySearchQuery("", EntityType.Monster, null, null, null, null, null,
+        var q = new EntitySearchQuery("", EntityType.Monster, null, null, null,
             null, null, null, null, TopK: 2);
 
         var result = await sut.ListAsync(q, cap: 2, CancellationToken.None);
@@ -451,7 +451,7 @@ public sealed class EntityRetrievalServiceRerankerTests
         try
         {
             var sut = BuildSut(store, Substitute.For<IReranker>(), spellClassIndex: new SpellClassIndex(dir));
-            var q = new EntitySearchQuery("", EntityType.Spell, null, null, null, null, null,
+            var q = new EntitySearchQuery("", EntityType.Spell, null, null, null,
                 null, null, null, null, TopK: 50, CastableByClass: "Wizard");
 
             var result = await sut.ListAsync(q, 50, CancellationToken.None);
@@ -488,7 +488,7 @@ public sealed class EntityRetrievalServiceRerankerTests
     {
         var store = MakeRaceStoreForAbilityBonus();
         var sut = BuildSut(store, Substitute.For<IReranker>());
-        var q = new EntitySearchQuery("", EntityType.Race, null, null, null, null, null,
+        var q = new EntitySearchQuery("", EntityType.Race, null, null, null,
             null, null, null, null, TopK: 50, AbilityBonus: "str");
 
         var result = await sut.ListAsync(q, 50, CancellationToken.None);
@@ -520,7 +520,7 @@ public sealed class EntityRetrievalServiceRerankerTests
     {
         var store = MakeRaceStoreForDamageDefense();
         var sut = BuildSut(store, Substitute.For<IReranker>());
-        var q = new EntitySearchQuery("", EntityType.Race, null, null, null, null, null,
+        var q = new EntitySearchQuery("", EntityType.Race, null, null, null,
             null, null, null, null, TopK: 50, ResistDamage: "fire");
 
         var result = await sut.ListAsync(q, 50, CancellationToken.None);

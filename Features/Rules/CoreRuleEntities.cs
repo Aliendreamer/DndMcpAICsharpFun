@@ -72,5 +72,5 @@ public static class CoreRuleEntities
     }
 
     private static EntitySearchQuery Query(string question, EntityType? type, string? sourceBook, int topK) =>
-        new(question, type, sourceBook, null, null, null, null, null, null, null, null, TopK: topK);
+        new(question, type, sourceBook, null, null, null, null, null, null, TopK: topK);
 }

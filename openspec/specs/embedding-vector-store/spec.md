@@ -34,7 +34,7 @@ The system SHALL derive each Qdrant point ID as a UUID computed from the SHA-256
 - **THEN** each block produces the same point ID on both runs, resulting in upserts rather than inserts
 
 ### Requirement: The Qdrant blocks collection is initialised on startup
-The system SHALL create the Qdrant collection named by `Qdrant:BlocksCollectionName` (default `dnd_blocks`) with cosine distance, the configured vector size, and a named sparse vector field `"text-sparse"` if it does not exist. The system SHALL create payload indexes on `source_book`, `version`, `category`, `entity_name`, `section_title`, `book_type` (keyword) and `page_number`, `chunk_index`, `page_end`, `section_start`, `section_end`, `block_order` (integer). If the collection exists without sparse vector support, the system SHALL log a warning and skip sparse vector upserts during ingestion. Initialisation SHALL retry on transient failures.
+The system SHALL create the Qdrant collection named by `Qdrant:BlocksCollectionName` (default `dnd_blocks`) with cosine distance, the configured vector size, and a named sparse vector field `"text-sparse"` if it does not exist. The system SHALL create payload indexes on `source_book`, `version`, `category`, `section_title`, `book_type` (keyword) and `page_number`, `chunk_index`, `page_end`, `section_start`, `section_end`, `block_order` (integer). If the collection exists without sparse vector support, the system SHALL log a warning and skip sparse vector upserts during ingestion. Initialisation SHALL retry on transient failures.
 
 #### Scenario: Fresh collection created with sparse support
 

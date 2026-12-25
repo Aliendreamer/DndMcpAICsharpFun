@@ -6,8 +6,6 @@ public sealed record EntityFilters(
     EntityType? Type = null,
     string? SourceBook = null,
     string? Edition = null,
-    string? BookType = null,
-    string? SettingTag = null,
     string? Keyword = null,
     double? CrNumericLte = null,
     double? CrNumericGte = null,

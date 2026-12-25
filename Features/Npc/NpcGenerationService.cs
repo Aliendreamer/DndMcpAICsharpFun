@@ -70,7 +70,7 @@ public sealed class NpcGenerationService(IEntityRetrievalService retrieval, Sett
         var hits = await retrieval.SearchDiagnosticAsync(
             new EntitySearchQuery(
                 QueryText: archetype, Type: EntityType.Monster, SourceBook: MonsterManualKey(edition), Edition: edition.ToString(),
-                BookType: null, SettingTag: null, Keyword: null, CrNumericLte: null, CrNumericGte: null,
+                Keyword: null, CrNumericLte: null, CrNumericGte: null,
                 SpellLevel: null, DamageType: null, TopK: 5),
             ct);
 

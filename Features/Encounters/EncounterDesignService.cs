@@ -135,8 +135,6 @@ public sealed class EncounterDesignService(
             Type: EntityType.Monster,
             SourceBook: null,
             Edition: null,
-            BookType: null,
-            SettingTag: null,
             Keyword: null,
             CrNumericLte: null,
             CrNumericGte: null,

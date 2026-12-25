@@ -7,7 +7,6 @@ public static class EntityPayloadFields
     public const string Name = "name";
     public const string SourceBook = "source_book";
     public const string Edition = "edition";
-    public const string BookType = "book_type";
     public const string Page = "page";
     public const string CanonicalText = "canonical_text";
     public const string Notes = "notes";

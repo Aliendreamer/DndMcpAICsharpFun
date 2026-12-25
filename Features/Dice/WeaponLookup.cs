@@ -102,7 +102,7 @@ public sealed partial class WeaponLookup(
         try
         {
             rows = await retrieval.ListFullAsync(
-                new EntitySearchQuery("", EntityType.Weapon, null, ed, null, null, null, null, null, null, null, ListCap), ct);
+                new EntitySearchQuery("", EntityType.Weapon, null, ed, null, null, null, null, null, ListCap), ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {

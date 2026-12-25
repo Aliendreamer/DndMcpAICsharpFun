@@ -60,7 +60,7 @@ The system SHALL expose `POST /admin/books/{id}/ingest-entities` which reads the
 
 ### Requirement: Entity payload fields SHALL have Qdrant payload indexes
 
-The system SHALL create Qdrant payload indexes for fields used in filter queries: `type` (keyword), `sourceBook` (keyword), `edition` (keyword), `bookType` (keyword), `settingTags` (keyword), `keywords` (keyword), `crNumeric` (float), `spellLevel` (integer), `damageType` (keyword). Indexes SHALL be created during collection bootstrap.
+The system SHALL create Qdrant payload indexes for fields used in filter queries: `type` (keyword), `sourceBook` (keyword), `edition` (keyword), `keywords` (keyword), `crNumeric` (float), `spellLevel` (integer), `damageType` (keyword). Indexes SHALL be created during collection bootstrap.
 
 #### Scenario: Indexes exist after collection bootstrap
 
@@ -83,7 +83,7 @@ The system SHALL expose `GET /retrieval/entities/{id}` which returns the full en
 
 ### Requirement: Vector search over entities SHALL be exposed at a dedicated endpoint
 
-The system SHALL expose `GET /retrieval/entities/search?q=<text>` which embeds the query and returns the top-K nearest entities. Optional filter query parameters `type`, `sourceBook`, `edition`, `settingTag`, `keyword`, `crNumeric_lte`, `crNumeric_gte`, `spellLevel`, `damageType` SHALL apply Qdrant payload filters. The result SHALL include each match's envelope (without the full `fields` block — call `/retrieval/entities/{id}` for full details) and the similarity score. Result count SHALL be bounded by `topK` (default 10) and capped at `Retrieval:MaxTopK`.
+The system SHALL expose `GET /retrieval/entities/search?q=<text>` which embeds the query and returns the top-K nearest entities. Optional filter query parameters `type`, `sourceBook`, `edition`, `keyword`, `crNumeric_lte`, `crNumeric_gte`, `spellLevel`, `damageType` SHALL apply Qdrant payload filters. The result SHALL include each match's envelope (without the full `fields` block — call `/retrieval/entities/{id}` for full details) and the similarity score. Result count SHALL be bounded by `topK` (default 10) and capped at `Retrieval:MaxTopK`.
 
 #### Scenario: Plain query returns ranked entities
 

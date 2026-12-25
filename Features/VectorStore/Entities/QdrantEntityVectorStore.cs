@@ -456,8 +456,6 @@ public sealed class QdrantEntityVectorStore(
             must.Add(new Condition { Field = new FieldCondition { Key = EntityPayloadFields.SourceBook, Match = new Match { Keywords = names } } });
         }
         if (!string.IsNullOrEmpty(f.Edition)) must.Add(KW(EntityPayloadFields.Edition, f.Edition));
-        if (!string.IsNullOrEmpty(f.BookType)) must.Add(KW(EntityPayloadFields.BookType, f.BookType));
-        if (!string.IsNullOrEmpty(f.SettingTag)) must.Add(KW(EntityPayloadFields.SettingTags, f.SettingTag));
         if (!string.IsNullOrEmpty(f.Keyword)) must.Add(KW(EntityPayloadFields.Keywords, f.Keyword));
         if (!string.IsNullOrEmpty(f.DamageType)) must.Add(KW(EntityPayloadFields.DamageType, f.DamageType));
         if (f.SpellLevel is { } sl)

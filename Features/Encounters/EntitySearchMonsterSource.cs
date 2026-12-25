@@ -23,8 +23,8 @@ public sealed class EntitySearchMonsterSource(IEntityRetrievalService search) : 
     public async Task<IReadOnlyList<MonsterRef>> ListAllAsync(DndVersion ed, CancellationToken ct)
     {
         var query = new EntitySearchQuery(
-            QueryText: "monster", Type: EntityType.Monster, SourceBook: null, Edition: ed.ToString(), BookType: null,
-            SettingTag: null, Keyword: null, CrNumericLte: 30, CrNumericGte: 0, SpellLevel: null, DamageType: null, TopK: 5000);
+            QueryText: "monster", Type: EntityType.Monster, SourceBook: null, Edition: ed.ToString(),
+            Keyword: null, CrNumericLte: 30, CrNumericGte: 0, SpellLevel: null, DamageType: null, TopK: 5000);
         var monsters = new List<MonsterRef>();
         foreach (var e in await search.ListFullAsync(query, ct))
         {
@@ -57,8 +57,6 @@ public sealed class EntitySearchMonsterSource(IEntityRetrievalService search) : 
             Type: EntityType.Monster,
             SourceBook: null,
             Edition: ed.ToString(),
-            BookType: null,
-            SettingTag: null,
             Keyword: null,
             CrNumericLte: crLte,
             CrNumericGte: crGte,

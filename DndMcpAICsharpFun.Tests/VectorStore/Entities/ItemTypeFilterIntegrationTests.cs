@@ -70,7 +70,7 @@ public sealed class ItemTypeFilterIntegrationTests : IAsyncLifetime
     }
 
     private static EntitySearchQuery Query(EntityType type) => new(
-        QueryText: "staff", Type: type, SourceBook: null, Edition: null, BookType: null, SettingTag: null,
+        QueryText: "staff", Type: type, SourceBook: null, Edition: null,
         Keyword: null, CrNumericLte: null, CrNumericGte: null, SpellLevel: null, DamageType: null, TopK: 10);
 
     [Fact]

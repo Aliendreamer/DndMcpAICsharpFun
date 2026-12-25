@@ -46,7 +46,7 @@ public sealed class SpellInfoService(IEntityRetrievalService retrieval, IFusionC
         foreach (var candidate in new[] { name, BookTitle.Case(name) }.Distinct(StringComparer.Ordinal))
         {
             var rows = await retrieval.ListFullAsync(
-                new EntitySearchQuery(candidate, EntityType.Spell, null, ed, null, null, null, null, null, null, null, 5) with { Name = candidate }, ct);
+                new EntitySearchQuery(candidate, EntityType.Spell, null, ed, null, null, null, null, null, 5) with { Name = candidate }, ct);
             var hit = rows
                 .Where(r => r.Type == EntityType.Spell
                     && string.Equals(r.Name.Trim(), name, StringComparison.OrdinalIgnoreCase)

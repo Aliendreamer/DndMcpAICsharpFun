@@ -46,7 +46,7 @@ public sealed class BuildCritiqueService(HeroRepository heroes, IEntityRetrieval
     {
         var buildEdition = edition.ToString();
         var results = await retrieval.SearchDiagnosticAsync(
-            new EntitySearchQuery(cls.Class, EntityType.Class, null, buildEdition, null, null, null,
+            new EntitySearchQuery(cls.Class, EntityType.Class, null, buildEdition, null,
                 null, null, null, null, 5), ct);
         var entity = results.FirstOrDefault(r =>
             string.Equals(r.Name, cls.Class, StringComparison.OrdinalIgnoreCase)

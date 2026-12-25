@@ -7,8 +7,6 @@ public sealed record EntitySearchQuery(
     EntityType? Type,
     string? SourceBook,
     string? Edition,
-    string? BookType,
-    string? SettingTag,
     string? Keyword,
     double? CrNumericLte,
     double? CrNumericGte,

@@ -23,32 +23,32 @@ public static class EntityRetrievalEndpoints
     }
 
     private static Task<IResult> SearchPublic(
-        string? q, string? type, string? sourceBook, string? edition, string? bookType,
-        string? settingTag, string? keyword, double? crNumeric_lte, double? crNumeric_gte,
+        string? q, string? type, string? sourceBook, string? edition,
+        string? keyword, double? crNumeric_lte, double? crNumeric_gte,
         int? spellLevel, string? damageType, bool? srd, bool? srd52, bool? basicRules2024,
         IEntityRetrievalService svc, CancellationToken ct, int topK = 10)
-        => SearchCore(q, type, sourceBook, edition, bookType, settingTag, keyword,
+        => SearchCore(q, type, sourceBook, edition, keyword,
             crNumeric_lte, crNumeric_gte, spellLevel, damageType, srd, srd52, basicRules2024,
             svc, ct, topK, diagnostic: false);
 
     private static Task<IResult> SearchDiagnostic(
-        string? q, string? type, string? sourceBook, string? edition, string? bookType,
-        string? settingTag, string? keyword, double? crNumeric_lte, double? crNumeric_gte,
+        string? q, string? type, string? sourceBook, string? edition,
+        string? keyword, double? crNumeric_lte, double? crNumeric_gte,
         int? spellLevel, string? damageType, bool? srd, bool? srd52, bool? basicRules2024,
         IEntityRetrievalService svc, CancellationToken ct, int topK = 10)
-        => SearchCore(q, type, sourceBook, edition, bookType, settingTag, keyword,
+        => SearchCore(q, type, sourceBook, edition, keyword,
             crNumeric_lte, crNumeric_gte, spellLevel, damageType, srd, srd52, basicRules2024,
             svc, ct, topK, diagnostic: true);
 
     private static async Task<IResult> SearchCore(
-        string? q, string? type, string? sourceBook, string? edition, string? bookType,
-        string? settingTag, string? keyword, double? crLte, double? crGte,
+        string? q, string? type, string? sourceBook, string? edition,
+        string? keyword, double? crLte, double? crGte,
         int? spellLevel, string? damageType, bool? srd, bool? srd52, bool? basicRules2024,
         IEntityRetrievalService svc, CancellationToken ct, int topK, bool diagnostic)
     {
         if (string.IsNullOrWhiteSpace(q)) return Results.BadRequest("Query parameter 'q' is required.");
         if (!diagnostic) topK = Math.Clamp(topK, 1, MaxPublicTopK);
-        var query = BuildQuery(q, type, sourceBook, edition, bookType, settingTag, keyword,
+        var query = BuildQuery(q, type, sourceBook, edition, keyword,
             crLte, crGte, spellLevel, damageType, topK, srd, srd52, basicRules2024);
         var results = diagnostic
             ? (object)await svc.SearchDiagnosticAsync(query, ct)
@@ -58,13 +58,13 @@ public static class EntityRetrievalEndpoints
 
     // entity-set-query: complete deterministic filter-set (not similarity top-K). No `q` — filters only.
     private static async Task<IResult> ListPublic(
-        string? type, string? sourceBook, string? edition, string? bookType,
-        string? settingTag, string? keyword, double? crNumeric_lte, double? crNumeric_gte,
+        string? type, string? sourceBook, string? edition,
+        string? keyword, double? crNumeric_lte, double? crNumeric_gte,
         int? spellLevel, string? damageType, bool? srd, bool? srd52, bool? basicRules2024,
         string? castableByClass, string? abilityBonus, string? resist, string? immune,
         IEntityRetrievalService svc, CancellationToken ct, int limit = 50)
     {
-        var query = BuildQuery(string.Empty, type, sourceBook, edition, bookType, settingTag, keyword,
+        var query = BuildQuery(string.Empty, type, sourceBook, edition, keyword,
             crNumeric_lte, crNumeric_gte, spellLevel, damageType, limit, srd, srd52, basicRules2024)
             with
         { CastableByClass = castableByClass, AbilityBonus = abilityBonus, ResistDamage = resist, ImmuneDamage = immune };
@@ -73,14 +73,14 @@ public static class EntityRetrievalEndpoints
     }
 
     private static EntitySearchQuery BuildQuery(
-        string q, string? type, string? sourceBook, string? edition, string? bookType,
-        string? settingTag, string? keyword, double? crLte, double? crGte,
+        string q, string? type, string? sourceBook, string? edition,
+        string? keyword, double? crLte, double? crGte,
         int? spellLevel, string? damageType, int topK,
         bool? srd, bool? srd52, bool? basicRules2024)
     {
         EntityType? parsedType = Enum.TryParse<EntityType>(type, ignoreCase: true, out var t) ? t : null;
         return new EntitySearchQuery(
-            q, parsedType, sourceBook, edition, bookType, settingTag, keyword,
+            q, parsedType, sourceBook, edition, keyword,
             crLte, crGte, spellLevel, damageType, topK <= 0 ? 10 : topK,
             Srd: srd, Srd52: srd52, BasicRules2024: basicRules2024);
     }

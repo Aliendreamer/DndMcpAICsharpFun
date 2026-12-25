@@ -67,7 +67,7 @@ public sealed class EquipmentCatalog(
     {
         var ed = edition.ToString();
         var lists = await Task.WhenAll(ItemTypes.Select(type => retrieval.ListFullAsync(
-            new EntitySearchQuery(type.ToString(), type, null, ed, null, null, null, null, null, null, null, 25), ct)));
+            new EntitySearchQuery(type.ToString(), type, null, ed, null, null, null, null, null, 25), ct)));
         var codes = await LoadCodeNamesAsync(edition, ct);
         return Build(lists.SelectMany(l => l).Where(e => string.Equals(e.Edition, ed, StringComparison.OrdinalIgnoreCase)), codes);
     }

@@ -7,7 +7,6 @@ public sealed record RetrievalQuery(
     DndVersion? Version = null,
     ContentCategory? Category = null,
     string? SourceBook = null,
-    string? EntityName = null,
     BookType? BookType = null,
     int TopK = 5,
     IReadOnlyCollection<string>? SourceKeys = null);

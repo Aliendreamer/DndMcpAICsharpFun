@@ -167,7 +167,7 @@ public sealed partial class EntityRetrievalService(
 
     private static EntityFilters BuildFilters(EntitySearchQuery q) => new(
         Type: q.Type, SourceBook: q.SourceBook, Edition: q.Edition,
-        BookType: q.BookType, SettingTag: q.SettingTag, Keyword: q.Keyword,
+        Keyword: q.Keyword,
         CrNumericLte: q.CrNumericLte, CrNumericGte: q.CrNumericGte,
         SpellLevel: q.SpellLevel, DamageType: q.DamageType,
         Srd: q.Srd, Srd52: q.Srd52, BasicRules2024: q.BasicRules2024, Name: q.Name);

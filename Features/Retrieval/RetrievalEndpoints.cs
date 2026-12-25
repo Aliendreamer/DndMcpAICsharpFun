@@ -23,7 +23,6 @@ public static class RetrievalEndpoints
         string? Version,
         string? Category,
         string? SourceBook,
-        string? EntityName,
         string? BookType,
         int? TopK);
 
@@ -63,7 +62,6 @@ public static class RetrievalEndpoints
             Version: parsedVersion,
             Category: parsedCategory,
             SourceBook: request.SourceBook,
-            EntityName: request.EntityName,
             BookType: parsedBookType,
             TopK: topK);
     }
