@@ -13,6 +13,8 @@ Written by `Tools/GapAudit`; run it again instead of editing this file. Nothing 
 | --- | --- |
 | Foundry dnd5e | content CC-BY-4.0, credit required; code MIT |
 | Aurora elements | no licence stated; facts only |
+| MPMB imports (safety-orange) | no licence stated; facts only |
+| MPMB record sheet | GPL-3.0, facts only |
 
 ## Foundry dnd5e
 
@@ -225,3 +227,158 @@ We have several and nothing says which.
 - **Item** (2): Shawm; Spyglass
 - **MagicItem** (3): Ersatz Eye; Infernal Tack; Prosthetic Limb
 - **Monster** (2): Homunculus Servant; Steel Defender
+
+## MPMB imports (safety-orange)
+
+Licence: no licence stated; facts only.
+
+### MPMB imports (safety-orange): matching
+
+A matched entry counts under our type, the others under the source's.
+
+| type | matched | unmatched | ambiguous |
+| --- | --- | --- | --- |
+| Class | 0 | 7 | 1 |
+| Spell | 188 | 49 | 48 |
+| Weapon | 8 | 44 | 0 |
+| Item | 11 | 22 | 0 |
+| MagicItem | 317 | 355 | 3 |
+| Monster | 45 | 45 | 2 |
+
+### MPMB imports (safety-orange): fields
+
+| type | field | same | added | differs | elsewhere | removed | samples added | samples differing |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| MagicItem | weight | 109 | 38 | 2 | 0 | 0 | Amulet of the Devout = 1; Arcane Grimoire = 3; Cauldron of Rebirth [2024] = 10 | Rope of Mending: ours 5, theirs 10; Veteran's Cane: ours 3, theirs 4 |
+| Monster | cr | 43 | 1 | 1 | 0 | 0 | Tiny Servant = 0 | Stench Kow: ours 1/2, theirs 1/4 |
+| Item | rarity | 0 | 1 | 0 | 0 | 0 | Dynamite Stick [2024] = rare | - |
+| MagicItem | rarity | 299 | 0 | 3 | 0 | 0 | - | Battering Shield: ours rare, theirs uncommon; Platinum Scarf: ours legendary, theirs very rare; Ventilating Lungs: ours rare, theirs very rare |
+| Monster | con | 42 | 0 | 3 | 0 | 0 | - | Deep Rothé: ours 14, theirs 12; Ox: ours 14, theirs 12; Stench Kow: ours 14, theirs 12 |
+| Spell | level | 188 | 0 | 0 | 0 | 0 | - | - |
+| Spell | school | 188 | 0 | 0 | 0 | 0 | - | - |
+| Weapon | weight | 8 | 0 | 0 | 0 | 0 | - | - |
+| Item | weight | 7 | 0 | 0 | 0 | 0 | - | - |
+| Monster | ac | 45 | 0 | 0 | 0 | 0 | - | - |
+| Monster | cha | 45 | 0 | 0 | 0 | 0 | - | - |
+| Monster | dex | 45 | 0 | 0 | 0 | 0 | - | - |
+| Monster | hp | 45 | 0 | 0 | 0 | 0 | - | - |
+| Monster | int | 45 | 0 | 0 | 0 | 0 | - | - |
+| Monster | str | 45 | 0 | 0 | 0 | 0 | - | - |
+| Monster | wis | 45 | 0 | 0 | 0 | 0 | - | - |
+
+### MPMB imports (safety-orange): read, not compared
+
+Keys of the source that have no field of ours here, with the number of entries that hold them.
+
+| type | keys (entries) |
+| --- | --- |
+| Class | armorProfs (8), features (8), improvements (8), prereqs (8), primaryAbility (8), regExpSearch (8), subclassGainedLevel (8), subclasses (8), attacks (7), equipment (7), saves (5), skillstxt (5), weaponProfs (5), abilitySave (3), defaultExcluded (3), die (3), prereqeval (3), skills (3), spellcastingFactor (3), spellcastingKnown (3), toolProfs (3), spellcastingFactorRoundupMulti (2), amendSidekickHP (1), fixSidekickLevelDeps (1), loadSidekickStats (1), setSidekickSpells (1), spellcastingList (1), spellcastingTable (1), startingEquipment (1) |
+| Spell | components (285), description (285), descriptionFull (285), duration (285), range (285), time (285), classes (278), compMaterial (138), save (135), descriptionShorter (88), dynamicDamageBonus (34), reqLoS (25), descriptionCantripDie (19), descriptionMetric (16), nameShort (16), nameAlt (15), timeFull (13), ritual (9), descriptionShorterMetric (7), firstCol (6), circleSpell (4), dependencies (4), withoutDependencies (4), multipleDmgTypes (1), regExpSearch (1) |
+| Weapon | ability (52), damage (52), description (52), list (52), range (52), regExpSearch (52), type (52), abilitytodamage (44), ammo (23), defaultExcluded (23), dc (21), nameAlt (17), tooltip (13), mastery (8), isAlwaysProf (5), modifiers (5), isNotWeapon (4), special (3), monkweapon (1), useSpellcastingAbility (1) |
+| Item | defaultExcluded (17), weight (17), infoname (16), amount (15), icon (11), type (9), invName (7), description (6), ability (3), abilitytodamage (3), action (3), ammo (3), damage (3), dc (3), descriptionFull (3), eval (3), isAlwaysProf (3), isNotWeapon (3), list (3), modifiers (3), range (3), regExpSearch (3), tooltip (3), weaponsAdd (3), alternatives (2), rarity (2), items (1) |
+| MagicItem | description (675), descriptionFull (675), type (669), attunement (389), action (240), usages (215), recovery (214), magicItemTable (183), spellcastingBonus (126), prerequisite (123), additional (119), prereqeval (117), weaponOptions (116), toNotesPage (74), calcChanges (73), choices (73), notLegalAL (73), descriptionLong (71), chooseGear (70), nameTest (64), spellFirstColTitle (60), spellChanges (53), savetxt (48), fixedDC (43), allowDuplicates (42), dmgres (30), extraLimitedFeatures (30), storyItemAL (28), spellcastingAbility (27), choicesNotInMenu (22), rarity (19), vision (18), advantages (17), cursed (17), eval (16), shieldAdd (16), removeeval (15), speed (15), armorOptions (13), spellcastingBonusElsewhere (11), defaultExcluded (10), languageProfs (10), awakened (8), dormant (8), exalted (8), addMod (7), extraAC (7), selfChoosing (7), weaponsAdd (7), allowUpCasting (6), creaturesAdd (6), nameAlt (6), +1 to spell attacks and dcs (uncommon) (5), +2 to spell attacks and dcs (rare) (5), +3 to spell attacks and dcs (very rare) (5), spellcastingPreparedCantrips (5), limfeaname (4), armorAdd (3), creatureOptions (3), scores (3), scoresMaximum (3), azorius (2), bard (15-ft radius) (2), boros (2), dimir (2), golgari (2), gruul (2), izzet (2), keg (250 gp) (2), not a bard (5-ft radius) (2), orzhov (2), rakdos (2), scoresOverride (2), selesnya (2), simic (2), slumbering (uncommon) (2), transferred to a pair of boots (2), transferred to a shield (2), transferred to a suit of armor (2), transferred to a weapon (2), +1 fate dealer's deck (rare) (1), +1 rod (uncommon) (1), +1 rod of the pact keeper (uncommon) (1), +1 to ki save dcs (uncommon) (1), +1 to spell attacks (1), +1 weapon, +1 to spell attacks and dcs (uncommon) (1), +1 wraps of unarmed power (uncommon) (1), +1 wraps of unarmed prowess (uncommon) (1), +2 fate dealer's deck (very rare) (1), +2 rod (rare) (1), +2 rod of the pact keeper (rare) (1), +2 to ki save dcs (rare) (1), +2 to spell attacks (artificer level 10+) (1), +2 weapon, +2 to spell attacks and dcs (rare) (1), +2 wraps of unarmed power (rare) (1), +2 wraps of unarmed prowess (rare) (1), +3 fate dealer's deck (legendary) (1), +3 rod (very rare) (1), +3 rod of the pact keeper (very rare) (1), +3 to ki save dcs (very rare) (1), +3 weapon, +3 to spell attacks and dcs (very rare) (1), +3 wraps of unarmed power (very rare) (1), +3 wraps of unarmed prowess (very rare) (1), 1st-level (common) (1), 2nd-level (uncommon) (1), 3rd-level (uncommon) (1), 4th-level (rare) (1), 5th-level (rare) (1), a lance for riders (1), a pike for foot soldiers (1), aberrations (1), ac 12+dex (uncommon) (1), ac 15+dex (rare) (1), ac 18 (very rare) (1), air (1), air essence (1), amber (4th-level, very rare) (1), anstruth harp (very rare) (1), answerer (chaotic good) (1), as a wild magic sorcerer (wild mage) (1), as any other sorcerer (1), ascendant (legendary) (1), ascendant - chromatic (legendary) (1), ascendant - gem (legendary) (1), ascendant - metallic (legendary) (1), attuned (1), back talker (chaotic evil) (1), bard (13 words, glowing) (1), bard (15-ft emanation) (1), bear (very rare) (1), beast (1), beasts (1), black (1), black (acid) (1), black sapphire (1), bloodstone (3rd-level, rare) (1), blue (1), blue (lightning) (1), bolt of blinding (1), bolt of holding (1), bolt of vapors (1), breastplate (1), brooch (1), calculate (1), canaith mandolin (rare) (1), cantrip (common) (1), careful (1), carnelian triceratops (1), celestials (1), chain mail (1), chain shirt (1), changeeval (1), chaotic essence (1), chosen of kavan (1), cli lyre (rare) (1), common (moving illusory pattern) (1), concluder (lawful neutral) (1), diamond (1), diamond (9th-level, legendary) (1), distant (1), doss lute (uncommon) (1), earth (1), earth essence (1), elementals (1), empowered (1), evil essence (1), extended (1), fCreateSCCPrimerSpellsEntry (1), fernian ash (fire) (1), fernian basalt (fire) (1), fey (1), fiends (1), fire (1), fire essence (1), fixedSpAttack (1), fochlucan bandore (uncommon) (1), fragmentation grenade (1), fragmentation grenade (rare) (1), golden harper pin (rare) (1), good essence (1), green (1), green (poison) (1), half plate (1), hart (very rare) (1), heightened (1), horn (35 gp) (1), humanoid (1), incrementDamageRes (1), ingot (1), intelligence   3-7 (1), intelligence   8-11 (1), intelligence 12-15 (1), intelligence 16 or higher (1), irian quartz (radiant) (1), irian rosewood (radiant) (1), jacinth (1), jade (5th-level, very rare) (1), jasper tyrannosaurus rex (1), javelin (1), keg (500 shots) (1), kyanite pteranodon (1), kythrian manchineel (acid and poison) (1), kythrian skarn (acid or poison) (1), lamannian flint (lightning or thunder) (1), lamannian oak (lightning and thunder) (1), lapis lazuli (1st-level, uncommon) (1), last quip (chaotic neutral) (1), lawful essence (1), lion (very rare) (1), mabaran ebony (necrotic) (1), mabaran obsidian (necrotic) (1), mac-fuirmidh cittern (uncommon) (1), mask of the dragon queen (1), mind sharpener armor (1), mind sharpener robes (1), monster (1), not a bard (5-ft emanation) (1), not a bard (6 words) (1), not a chosen of kavan (1), not attuned (1), obsidian (cantrip, uncommon) (1), ollamh harp (legendary) (1), opal (1), orb (1), packet (5 shots) (1), paladin level 1-16 (10-ft aura) (1), paladin level 17+ (30-ft aura) (1), pennant (1), plants (1), plate (1), powder horn (35 gp) (1), proficiency and expertise with chosen artisan's tools (1), proficiency and expertise with chosen musical instrument (1), proficiency and expertise with sleight of hand (1), proficiency and expertise with thieves' tools (1), pyrite plesiosaurus (1), quartz (2nd-level, rare) (1), quickened (1), rainbow pearl (1), rebutter (neutral good) (1), red (1), red (fire) (1), replier (neutral) (1), retorter (lawful good) (1), ring (1), risian pine (cold) (1), risian shale (cold) (1), ruby (1), ruby (8th-level, legendary) (1), scather (lawful evil) (1), scoresStackable (1), serpent (rare) (1), shard (1), shavaran chert (force) (1), shavarran birch (force) (1), shield (1), silver harper pin (uncommon) (1), skills (1), smoke grenade (1), smoke grenade (50 gp) (1), songbird (rare) (1), spear (1), squelcher (neutral evil) (1), star ruby (7th-level, legendary) (1), stirring (rare) (1), stirring - chromatic (rare) (1), stirring - gem (rare) (1), stirring - metallic (rare) (1), subtle (1), toolProfs (1), topaz (6th-level, very rare) (1), transferred to a cloak (1), transferred to a pair of boots or cloak (1), transferred to a two-handed melee weapon (1), uncommon (pattern rises from the cloth) (1), undead (1), wakened (very rare) (1), wakened - chromatic (very rare) (1), wakened - gem (very rare) (1), wakened - metallic (very rare) (1), water (1), water essence (1), weaponProfs (1), white (1), white (cold) (1), wolf (very rare) (1), xorian marble (psychic) (1), xorian wenge (psychic) (1) |
+| Monster | alignment (92), attacks (92), attacksAction (92), hd (92), passivePerception (92), proficiencyBonus (92), size (92), speed (92), type (92), traits (75), senses (54), nameAlt (44), skills (44), nameThis (43), actions (30), languages (27), companion (19), wildshapeString (17), condition\_immunities (16), subtype (15), damage\_immunities (13), features (11), damage\_resistances (5), saves (4), notes (3), addMod (2), immunities (2), variant (2), damage\_vulnerabilities (1), resistances (1) |
+
+Left unread:
+
+- entry that is not an object of values: 11
+- value that is code, a pattern or worked out: 839
+
+### MPMB imports (safety-orange): unmatched
+
+We have no entity of this name, type and edition.
+
+- **Class** (3): Expert (sidekick); Spellcaster (sidekick); Warrior (sidekick)
+- **Class [2024]** (1): Artificer
+- **Spell** (21): Air Bubble; Antagonize; Create Magen; Create Spelljamming Helm; Distort Value; Fast Friends; Flock of Familiars; Frost Fingers; Galder's Speedy Courier; Galder's Tower; Gate Seal; Gift of Gab; Incite Greed; Jim's Glowing Coin; Jim's Magic Missile; Motivational Speech; Spirit of Death; Spray of Cards; Summon Elemental; Tasha's Mind Whip; Warp Sense
+- **Spell [2024]** (28): A's Mooncloak: End Early; Alustriel's Mooncloak; Backlash; Blade of Disaster; Cacophonic Shield; Conj. Constructs: Effects; Conjure Constructs; Death Armor; Deryan's Helpful Homunculi; Dirge; Dirge cast as Circle Spell; Doomtide; Doomtide cast as Circle Spell; Elminster's Effulgent Spheres; Elminster's Effulgent Spheres: Effects; Elminster's Elusion; Fount of Moonlight: Reaction; Holy Star of Mystra; Homunculus Servant; Laeral's Silver Lance; Simbul's Synostodweomer; Songal's Elemental Suffusion; Songal's Elemental Suffusion cast as Circle Spell; Spellfire Flare; Spellfire Storm; Spellfire Storm cast as Circle Spell; Syluné's Viper; Wardaway
+- **Weapon** (26): Automatic pistol; Automatic rifle; Bomb, renaissance; Booming Blade; Concussion Grenade; Create Bonfire; Fragmentation Grenade; Frostbite; Green-Flame Blade; Hoopak, melee; Hoopak, ranged; Hunting rifle; Infestation; Lightning Lure; Magic Stone; Mind Sliver; Oversized Longbow; Primal Savagery; Sapping Sting; Shadow Blade; Sword Burst; Thorn Whip; Thunderclap; Toll the Dead; Word of Radiance; Yklwa
+- **Weapon [2024]** (14): Antimatter rifle; Automatic rifle; Fragmentation Grenade; Hunting rifle; Laser pistol; Laser rifle; Mind Sliver; Revolver; Semiautomatic Pistol; Shotgun; Thorn Whip; Thunderclap; Toll the Dead; Word of Radiance
+- **Item** (11): Bullets, Modern; Bullets, Renaissance; Cold weather clothes; Crampons; Grenade; Insect Repellent Incense, blocks of; Insect Repellent Salve, applications of; Monster hunter's pack (33 gp); Oversized Arrows; Rain catcher; Snowshoes
+- **Item [2024]** (11): Bright fungal cloak; Desert clothing; Devil mask; Energy Cell; Garb of light and shadow; Genie robe; Grenade; Locking spellbook; Monster camouflage; Warm fungal clothing; Winter camouflage
+- **MagicItem** (336): Abracadabrus; Adamantine Ammunition; Adamantine Weapon; Amulet of Appearance; Amulet of Betrayal; Amulet of Duplicity; Amulet of Protection from Turning; Amulet of the Black Skull; Ancient Relic Boulder; Antigravity Belt; Antimagic Armor; Arcane Propulsion Armor; Armor of Fungal Spores; Armor of Magical Strength; Armor of Weightlessness; Armor of the Fallen; Azuredge; Badge of the Watch; Bag of Bounty; Balance of Harmony; Baleful Talon; Balloon Pack; Banner of the Krig Rune; Battle Standard of Infernal Power; Berserker Battleaxe (Tamoachan); Black Crystal Tablet; Blade of the Medusa; Blast Scepter; Blasted Goggles; Blod Stone; Blood Spear; Bloodrage Greataxe; Bloodseeker Ammunition; Bob; Bobbing Lily Pad; Bomb, renaissance; Bookmark; Boomerang Shield; Boots of the Winding Path; Bottled Breath; Bow of Conflagration; Bow of Melodies; Bracelet of Rock Magic; Bracer of Flying Daggers; Bracers of Asmodeus; Bracers of Celerity; Breastplate of Balance; Candle Mace; Canian Fork; Cape of Enlargement; Card Sharp's Deck; Cauldron of Plenty; Charm of Plant Command; Chest of Preserving; Chime of Exile; Chromatic Rose; Circlet of Human Perfection; Claw of the Wyrm Rune; Claws of the Umber Hulk; Clockwork Armor; Conch of Teleportation; Condensed Order; Constantori's Portrait; Crown of Whirling Comets; Cursed Luckstone; Dagger of Blindsight; Dawnbringer; Deck of Dimensions; Deck of Many More Things; Deck of Miscellany; Deck of Oracles; Deck of Wild Cards; Deck of Wonder; Demonbone Polearm; Devastation Orb; Dodecahedron of Doom; Donjon's Sundering Sphere; Dragon Mask; Dragongleam; Dragonguard; Dragonhide Belt, +1, +2, or +3; Dragonstaff of Ahghairon; Dragontooth Dagger; Dried Leech; Drown; Dust of Corrosion; Eagle Whistle; Earring of Message; Eldritch Staff; Elven Thrower; Enhanced Arcane Focus, +1 or +2; Euryale's Aegis; Fabulist Gem; Faerie Dust; Fane-Eater; Fate Cutter Shears; Fate Dealer's Deck; Feather of Diatryma Summoning; Feywrought Armor; Fish Suit; Flame Tongue Shortsword of Gem Detection; Flayer Slayer; Flying Chariot; Flying Citadel Helm; Fool's Blade; Forcebreaker Weapon; Galder's Bubble Pipe; Gambler's Blade; Gauntlets of Flaming Fury; Gauntlets of Rage; Gavel of the Venn Rune; Ghost Lantern; Glimmering Moonbow; Gloomwrought Armor; Gloves of Soul Catching; Grasping Whip; Green Copper Ewer; Grenade; Gulthias Staff; Gunpowder; Gurt's Greataxe; Hammer of Runic Focus; Hazirawn; Hell Hound Cloak; Hellfire Weapon; Helm of Awareness; Helm of Devil Command; Helm of Underwater Action; Helm of the Gods; Helm of the Scavenger; Heretic; Hew; Heward's Hireling Armor; Holy Symbol of Ravenkind; Hook of Fisher's Delight; House of Cards; Icon of Ravenloft; Infernal Amulet; Infernal Plate Armor; Infernal Puzzle Box; Ingot of the Skold Rune; Inquisitive's Goggles; Insignia of Claws; Ironfang; Javelin of Backbiting; Jester's Mask; Jewel of Three Prayers; Kagonesti Forest Shroud; Knave's Eye Patch; Knife of Stolen Resistance; Korolnor Scepter; Leather Golem Armor; Lightbringer; Loadstone; Longsword of Speaking Draconic; Lord's Ensemble; Lost Crown of Besilmer; Lost Sword; Luminous War Pick; Mask of the Beast; Matalotok; Medal of Muscle; Medal of Wit; Medal of the Conch; Medal of the Horizonback; Medal of the Maze; Medal of the Meat Pie; Medal of the Wetlands; Mimir; Mind Blade; Mind Carapace Armor; Mind Crystal; Mind Lash; Mind Sharpener; Mindblasting Cap; Mindguard Crown; Mirror of Reflected Pasts; Mirror of the Past; Molten Bronze Skin; Mudslick Tower; Navigation Orb; Needler Pistol; Nepenthe; Nether Scroll of Azumar; Netherese Ring of Protection; Night Caller; Obsidian Flint Dragon Plate; Opal of the Ild Rune; Orb of Gonging; Orb of the Stein Rune; Orc Stone; Orcsplitter; Orcus Figurine; Ornithopter of Flying; Paper Bird; Paralysis Pistol; Pennant of the Vind Rune; Piercer; Pipe of Remembrance; Piwafwi; Piwafwi of Fire Resistance; Pixie Dust; Plantslayer Battleaxe; Plantslayer Longsword; Plate of Knight's Fellowship; Polymorph Blade; Portal Compass; Potion of Advantage; Potion of Aqueous Form; Potion of Comprehension; Potion of Giant Size; Potion of Mind Control; Potion of Psionic Fortitude; Potion of Watchful Rest; Powered Armor; Powered Armor (LLK); Prehistoric Figurine of Wondrous Power; Pressure Capsule; Professor Orb; Professor Skant; Propeller Helm; Psi Crystal; Pyxis of Pandemonium; Radiance (wand); Radiant Weapon; Red Dragon's Thighbone; Repeating Shot; Repulsion Shield; Reszur; Returning Weapon; Ring of Collecting; Ring of Hardened Magma; Ring of Puzzler's Wit; Ring of Red Fury; Ring of Treachery; Ring of Truth Telling; Ring of the Copycat; Ring of the Orator; Rings of Shared Suffering; Robe of Serpents; Robe of Summer; Robot Controller; Rod of Hellish Flames; Rod of the Pact Keeper, +1, +2, or +3; Rod of the Vonindod; Rogue's Mantle; Ruidium Armor; Ruidium Shield; Ruidium Weapon; Ruinous Flail; Sage's Mirror; Sage's Signet; Saint Markovia's Thighbone; Scissors of Shadow Snipping; Scorpion Armor; Scroll of Tarrasque Summoning; Scroll of the Comet; Seeker Dart; Sekolahian Worshiping Statuette; Sensory Stone; Serpent Scale Armor; Serpent's Fang; Shard Solitaire; Shard of Xeluan; Shard of the Ise Rune; Shatterspike; Shield Guardian Amulet; Shield of Far Sight; Shield of the Hidden Lord; Shield of the Tortoise; Shield of the Uven Rune; Shrieking Greaves; Silver Dragon Shield +2; Siren Song Lyre; Skull Helm; Skull of Selfish Knowledge; Sling Bullets of Althemone; Sling of Giant Felling; Smokepowder; Snicker-Snack; Soul Coin; Spear of Backbiting; Spell Gem; Spell-Refueling Ring; Spellcasting Bolts; Spelljamming Helm; Spider Staff; Spindle of Fate; Staff of Defense; Staff of Fate; Staff of Ruling; Starshot Crossbow; Statuette of Augury; Statuette of Saint Markovia; Steel; Stone of Ill Luck; Stonemaker War Pick; Stonespeaker Crystal; Storm Boomerang; Stygian Spear; Sun Staff; Sunsword; Survival Mantle; Sword of Retribution; Sword of the Planes; Tankard of Plenty; Tearulai; Teleportation Tablet; Telescopic Transporter; The Codicil of White; Thermal Cube; Tidecaller Trident; Tinderstrike; Two-Birds Sling; Vial of Greed; Vial of Stardust; Voidwalker Armor; Wand of Entangle; Wand of Viscid Globs; Wand of Winter; Warrior's Passkey; Watchful Helm; Waythe; Weapon of Agonizing Paralysis; Weapon of Throne's Command; Weird Tank; White Dragonhide Cape; Wildspace Orrery; Windvane; Winged Ammunition; Wingwear; Witchlight Vane; Witchlight Watch; Woodcutter's Axe; Wraps of Unarmed Prowess, +1, +2, or +3; Ythryn Mythallar
+- **MagicItem [2024]** (17): Adamantine Ammunition; Adventurer's Ring; Boots of the Winding Path; Dazzling Weapon; Grenade; Gunpowder; Harper Pin; Helm of Awareness; Manifold Tool; Mind Sharpener; Repeating Shot; Repulsion Shield; Returning Weapon; Spell-Refueling Ring; Thayan Spell Tattoo; Tome of the Dragon; Windskiff
+- **Monster** (45): Abyssal Chicken; Almiraj; Anvilwrought Raptor; Awakened White Moose; Cave Badger; Clawfoot Raptor; Cow; Demos Magen; Faerie Dragon; Fish; Flying Monkey; Fox; Galvan Magen; Giant Coral Snake; Giant Crayfish; Giant Dragonfly; Giant Ice Toad; Giant Lightning Eel; Giant Sea Eel; Giant Snail; Giant Snapping Turtle; Giant Space Hamster; Giant Subterranean Lizard; Giant Swan; Giant Walrus; Giant White Moray Eel; Hare; Hulking Crab; Hypnos Magen; Ice Spider; Jaculi; Knucklehead Trout; Mountain Goat; Pig; Rothé; Seal; Sheep; Space Eel; Space Guppy; Space Mollymawk; Space Swine; Sperm Whale; Tressym; Walrus; Young Horizonback Tortoise
+
+### MPMB imports (safety-orange): ambiguous
+
+We have several and nothing says which.
+
+- **Class** (1): Artificer
+- **Spell** (48): Abi-Dalzim's Horrid Wilting; Absorb Elements; Aganazzar's Scorcher; Beast Bond; Bones of the Earth; Booming Blade; Catapult; Chaos Bolt; Control Flames; Control Winds; Create Bonfire; Dust Devil; Earth Tremor; Earthbind; Elemental Bane; Erupting Earth; Flame Arrows; Frostbite; Green-Flame Blade; Gust; Ice Knife; Immolation; Investiture of Flame; Investiture of Ice; Investiture of Stone; Investiture of Wind; Lightning Lure; Maelstrom; Magic Stone; Maximilian's Earthen Grasp; Melf's Minute Meteors; Mold Earth; Primordial Ward; Pyrotechnics; Shape Water; Skywrite; Snilloc's Snowball Swarm; Storm Sphere; Sword Burst; Thunderclap; Tidal Wave; Transmute Rock; Vitriolic Sphere; Wall of Sand; Wall of Water; Warding Wind; Watery Sphere; Whirlwind
+- **MagicItem** (3): Ersatz Eye; Infernal Tack; Prosthetic Limb
+- **Monster** (2): Female Steeder; Male Steeder
+
+## MPMB record sheet
+
+Licence: GPL-3.0, facts only.
+
+### MPMB record sheet: matching
+
+A matched entry counts under our type, the others under the source's.
+
+| type | matched | unmatched | ambiguous |
+| --- | --- | --- | --- |
+| Class | 12 | 0 | 0 |
+| Spell | 319 | 0 | 0 |
+| Weapon | 35 | 20 | 0 |
+| Armor | 12 | 2 | 0 |
+| Item | 47 | 81 | 1 |
+| MagicItem | 237 | 2 | 0 |
+| Monster | 129 | 2 | 0 |
+
+### MPMB record sheet: fields
+
+| type | field | same | added | differs | elsewhere | removed | samples added | samples differing |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| MagicItem | weight | 120 | 4 | 7 | 0 | 0 | Bag of Tricks = 0.5; Keoghtom's Ointment = 0.5; Potion of Giant Strength = 0.5 | Bag of Devouring: ours 15, theirs 0.5; Manual of Golems: ours 1, theirs 5; Robe of Eyes: ours 1, theirs 4 |
+| Monster | cr | 128 | 1 | 0 | 0 | 0 | Giant Fly = 0 | - |
+| Spell | school | 316 | 0 | 3 | 0 | 0 | - | Mass Cure Wounds: ours C, theirs V; Mass Heal: ours C, theirs V; Revivify: ours C, theirs N |
+| Monster | ac | 127 | 0 | 2 | 0 | 0 | - | Ghast: ours \[13\], theirs \[12\]; Giant Elk: ours \[14\], theirs \[15\] |
+| MagicItem | rarity | 223 | 0 | 1 | 0 | 0 | - | Sword of Sharpness: ours very rare, theirs rare |
+| Monster | cha | 128 | 0 | 1 | 0 | 0 | - | Specter: ours 11, theirs 12 |
+| Class | hd | 12 | 0 | 0 | 0 | 0 | - | - |
+| Spell | level | 319 | 0 | 0 | 0 | 0 | - | - |
+| Weapon | weight | 33 | 0 | 0 | 0 | 0 | - | - |
+| Armor | weight | 12 | 0 | 0 | 0 | 0 | - | - |
+| Monster | con | 129 | 0 | 0 | 0 | 0 | - | - |
+| Monster | dex | 129 | 0 | 0 | 0 | 0 | - | - |
+| Monster | hp | 129 | 0 | 0 | 0 | 0 | - | - |
+| Monster | int | 129 | 0 | 0 | 0 | 0 | - | - |
+| Monster | str | 129 | 0 | 0 | 0 | 0 | - | - |
+| Monster | wis | 129 | 0 | 0 | 0 | 0 | - | - |
+
+### MPMB record sheet: read, not compared
+
+Keys of the source that have no field of ours here, with the number of entries that hold them.
+
+| type | keys (entries) |
+| --- | --- |
+| Class | equipment (12), features (12), improvements (12), prereqs (12), primaryAbility (12), regExpSearch (12), saves (12), skillstxt (12), subclassGainedLevel (12), subclasses (12), weaponProfs (12), armorProfs (10), abilitySave (9), spellcastingFactor (8), spellcastingKnown (8), attacks (5), toolProfs (4), spellcastingList (1) |
+| Spell | classes (319), components (319), description (319), descriptionFull (319), duration (319), range (319), time (319), compMaterial (184), save (101), descriptionShorter (34), ritual (29), dynamicDamageBonus (18), nameAlt (17), nameShort (12), descriptionCantripDie (10), descriptionMetric (9), descriptionShorterMetric (7), timeFull (5), rangeMetric (1) |
+| Weapon | ability (55), abilitytodamage (55), damage (55), description (55), range (55), regExpSearch (55), type (55), list (52), nameAlt (19), monkweapon (12), ammo (10), dc (4), isNotWeapon (4), special (2), tooltip (2), baseWeapon (1), weight (1) |
+| Armor | ac (14), regExpSearch (14), type (12), invName (7), stealthdis (7), strReq (4), list (2), addMod (1), affectsWildShape (1) |
+| Item | amount (106), infoname (106), weight (106), type (24), icon (16), items (7), alternatives (6), invName (6) |
+| MagicItem | descriptionFull (238), type (238), description (237), magicItemTable (223), attunement (124), action (78), recovery (72), usages (72), spellcastingBonus (48), additional (43), descriptionLong (41), choices (27), spellChanges (27), spellFirstColTitle (27), allowDuplicates (26), calcChanges (26), prereqeval (26), prerequisite (26), weaponOptions (20), chooseGear (19), fixedDC (19), savetxt (17), toNotesPage (14), dmgres (11), nameTest (11), spellcastingAbility (11), armorOptions (8), choicesNotInMenu (8), nameAlt (8), scores (7), addMod (6), extraLimitedFeatures (6), scoresMaximum (6), scoresStackable (6), vision (6), speed (5), extraAC (4), extraTooltip (4), fire (4), shieldAdd (4), acid (3), cold (3), cursed (3), force (3), lightning (3), necrotic (3), notLegalAL (3), poison (3), psychic (3), radiant (3), scoresOverride (3), thunder (3), advantages (2), creatureOptions (2), creaturesAdd (2), eval (2), languageProfs (2), neutral (2), removeeval (2), +1 ac bonus (rare) (1), +1 ammunition (uncommon) (1), +1 shield (uncommon) (1), +1 to spell attacks (uncommon) (1), +1 weapon (uncommon) (1), +2 ac bonus (very rare) (1), +2 ammunition (rare) (1), +2 shield (rare) (1), +2 to spell attacks (rare) (1), +2 weapon (rare) (1), +3 ac bonus (legendary) (1), +3 ammunition (very rare) (1), +3 shield (very rare) (1), +3 to spell attacks (very rare) (1), +3 weapon (very rare) (1), 1st-level (1), 2nd-level (1), 3 × 5 ft (fly 80 ft, 200 lb) (1), 3rd-level (1), 4 × 6 ft (fly 60 ft, 400 lb) (1), 4th-level (1), 5 × 7 ft (fly 40 ft, 600 lb) (1), 5th-level (1), 6 × 9 ft (fly 30 ft, 800 lb) (1), 6th-level (1), 7th-level (1), 8th-level (1), 9th-level (1), absorption (1), agility (1), air (1), air (help kill air elemental while attuned) (1), amount (1), anchor (1), applyStatBonus (1), awareness (1), bird (1), black (acid) (1), bludgeoning (1), blue (lightning) (1), blue sapphire (air) (1), brass (fire) (1), brass (rare; 3d4+3 berserkers; prereq: simple weapons prof.) (1), bronze (lightning) (1), bronze (very rare; 4d4+4 berserkers; prereq: medium armor prof.) (1), bronze griffon (1), calculate (1), cantrip (1), chaotic evil (1), chaotic good (1), chaotic neutral (1), clay (1), cloud (str 27, very rare) (1), cloud giant (str 27, legendary) (1), copper (acid) (1), crystal ball   (1), crystal ball of mind reading (1), crystal ball of telepathy (1), crystal ball of true seeing (1), earth (1), earth (help kill earth elemental while attuned) (1), ebony fly (1), emerald (water) (1), evil (1), fan (1), fire (help kill fire elemental while attuned) (1), fire (str 25, rare) (1), fire giant (str 25, very rare) (1), flesh (1), fortitude (1), frost (str 23, rare) (1), frost giant (str 23, very rare) (1), gold (fire) (1), golden lions (1), good (1), gray (1), greater absorption (1), greater healing (4d4+4, uncommon) (1), green (poison) (1), healing (2d4+2, common) (1), hill (str 21, uncommon) (1), hill giant (str 21, rare) (1), infoname (1), insight (1), intellect (1), iron (1), iron (very rare; 5d4+5 berserkers; prereq: martial weapons prof.) (1), ivory goats (1), lawful evil (1), lawful good (1), lawful neutral (1), leadership (1), limfeaname (1), marble elephant (1), mastery (1), mixed levels (1), neutral evil (1), neutral good (1), obsidian steed (1), onyx dog (1), paladin level 1-16 (10-ft aura) (1), paladin level 17+ (30-ft aura) (1), piercing (1), protection (1), red (fire) (1), red corundum (fire) (1), regeneration (1), reserve (1), rust (1), selfChoosing (1), serpentine owl (1), silver (cold) (1), silver (rare; 2d4+2 berserkers) (1), silver raven (1), slashing (1), stone (1), stone (str 23, rare) (1), stone giant (str 23, very rare) (1), storm (str 29, legendary) (1), storm giant (str 29, legendary) (1), strength (1), superior healing (8d4+8, rare) (1), supreme healing (10d4+20, very rare) (1), sustenance (1), swan boat (1), tan (1), tree (1), water (1), water (help kill water elemental while attuned) (1), weaponProfs (1), weaponsAdd (1), weight (1), whip (1), white (cold) (1), yellow diamond (earth) (1) |
+| Monster | alignment (131), attacks (131), attacksAction (131), hd (131), passivePerception (131), proficiencyBonus (131), size (131), speed (131), type (131), traits (109), senses (95), nameAlt (74), skills (66), languages (38), nameThis (33), companion (29), condition\_immunities (29), actions (28), damage\_immunities (28), wildshapeString (13), damage\_resistances (12), damage\_vulnerabilities (10), features (10), forceWildshapeOption (4), saves (4), variant (3), subtype (2) |
+
+Left unread:
+
+- entry that is not an object of values: 1
+- value that is code, a pattern or worked out: 272
+
+### MPMB record sheet: unmatched
+
+We have no entity of this name, type and edition.
+
+- **Weapon** (20): Acid Splash; Alchemist's Fire; Chill Touch; Eldritch Blast; Fire Bolt; Hand crossbow; Heavy crossbow; Holy Water; Improvised weapon; Light crossbow; Poison Spray; Produce Flame; Ray of Frost; Sacred Flame; Shillelagh; Shocking Grasp; Spell attack; Torch, Burning; Vial of Acid; Vicious Mockery
+- **Armor** (2): Mage armor; Unarmored
+- **Item** (80): 10-foot ladder; 10-foot pole; Acid, vials of; Alchemist's Fire, flasks; Alchemist's fire, flasks of; Amulet holy symbol; Animal feed, days of; Antitoxin, vials of; Arrows; Bag of 1000 ball bearings; Basic poison, vials of; Blowgun needles; Bolts; Bullets; Bullseye lantern; Burglar's pack (16 gp); Caltrops; Chain, feet of; Chalk, pieces of; Common clothes; Costume clothes; Crossbow bolt case; Crossbow bolts; Crystal arcane focus; Daggers; Darts; Diplomat's pack (39 gp); Dungeoneer's pack (12 gp); Emblem holy symbol; Entertainer's pack (40 gp); Exotic saddle; Explorer's pack (10 gp); Fine clothes; Flasks (1 pint); Glass bottle; Handaxes; Hempen rope, feet of; Holy Water, flasks; Holy water, flasks of; Hooded lantern; Ink, 1 ounce bottle of; Iron pot; Iron spike; Javelins; Light Hammers; Map or scroll case; Merchant's scale; Military saddle; Miner's pick; Needles; Oil, flasks of; Orb arcane focus; Pack saddle; Paper, sheets of; Parchment, sheets of; Perfume, vials of; Portable ram; Priest's pack (19 gp); Rations, days of; Reliquary holy symbol; Riding saddle; Rod arcane focus; Scholar's pack (40 gp); Silk rope, feet of; Sledge hammer; Sling bullets; Small Knife; Spears; Sprig of mistletoe druidic focus; Staff arcane focus; Steel mirror; Totem druidic focus; Traveler's clothes; Tridents; Two-person tent; Vials (4 ounces); Vials of Acid; Wand arcane focus; Wooden staff druidic focus; Yew wand druidic focus
+- **MagicItem** (2): Stone of Good Luck; Wand of the War Mage
+- **Monster** (2): Cave Bear; Giant Rat (Diseased)
+
+### MPMB record sheet: ambiguous
+
+We have several and nothing says which.
+
+- **Item** (1): Spyglass

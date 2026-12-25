@@ -32,7 +32,9 @@ internal static class Shapes
     private static readonly Dictionary<string, string> Schools = new(StringComparer.OrdinalIgnoreCase)
     {
         ["abj"] = "A",
+        ["abjur"] = "A",
         ["con"] = "C",
+        ["conj"] = "C",
         ["div"] = "D",
         ["enc"] = "E",
         ["ench"] = "E",

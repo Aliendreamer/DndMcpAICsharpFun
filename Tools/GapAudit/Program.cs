@@ -41,6 +41,8 @@ internal static class Program
     {
         SourceId.Foundry => FoundrySource.Read(directory),
         SourceId.Aurora => AuroraSource.Read(directory),
-        _ => throw new ArgumentException($"{source} is not read yet"),
+        SourceId.MpmbImports => MpmbSource.ReadImports(directory),
+        SourceId.MpmbSheet => MpmbSource.ReadSheet(directory),
+        _ => throw new ArgumentOutOfRangeException(nameof(source)),
     };
 }
