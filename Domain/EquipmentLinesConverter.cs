@@ -23,6 +23,7 @@ public sealed class EquipmentLinesConverter : JsonConverter<List<EquipmentLine>>
             {
                 var name = reader.GetString()!;
                 if (string.IsNullOrWhiteSpace(name)) continue;
+                // A plain name is always an open line: a secret one is written as a line.
                 if (!named.TryGetValue(name.Trim(), out var at))
                 {
                     named[name.Trim()] = lines.Count;
@@ -47,6 +48,7 @@ public sealed class EquipmentLinesConverter : JsonConverter<List<EquipmentLine>>
         var quantity = 1;
         var carried = true;
         decimal? weight = null;
+        var secret = false;
         foreach (var p in element.EnumerateObject())
         {
             if (Is(p, nameof(EquipmentLine.Name)))
@@ -54,8 +56,10 @@ public sealed class EquipmentLinesConverter : JsonConverter<List<EquipmentLine>>
             else if (Is(p, nameof(EquipmentLine.Quantity))) quantity = Quantity(p.Value);
             else if (Is(p, nameof(EquipmentLine.Carried))) carried = p.Value.ValueKind != JsonValueKind.False;
             else if (Is(p, nameof(EquipmentLine.Weight))) weight = Weight(p.Value);
+            // A broken mark hides rather than shows.
+            else if (Is(p, nameof(EquipmentLine.Secret))) secret = p.Value.ValueKind != JsonValueKind.False;
         }
-        return string.IsNullOrWhiteSpace(name) ? null : new EquipmentLine(name, quantity, carried, weight);
+        return string.IsNullOrWhiteSpace(name) ? null : new EquipmentLine(name, quantity, carried, weight, secret);
     }
 
     private static bool Is(JsonProperty p, string name) => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase);
@@ -78,7 +82,7 @@ public sealed class EquipmentLinesConverter : JsonConverter<List<EquipmentLine>>
         writer.WriteStartArray();
         foreach (var line in value)
         {
-            if (line is { Quantity: 1, Carried: true, Weight: null })
+            if (line is { Quantity: 1, Carried: true, Weight: null, Secret: false })
             {
                 writer.WriteStringValue(line.Name);
                 continue;
@@ -88,6 +92,7 @@ public sealed class EquipmentLinesConverter : JsonConverter<List<EquipmentLine>>
             writer.WriteNumber(nameof(EquipmentLine.Quantity), line.Quantity);
             writer.WriteBoolean(nameof(EquipmentLine.Carried), line.Carried);
             if (line.Weight is { } weight) writer.WriteNumber(nameof(EquipmentLine.Weight), weight);
+            if (line.Secret) writer.WriteBoolean(nameof(EquipmentLine.Secret), true);
             writer.WriteEndObject();
         }
         writer.WriteEndArray();

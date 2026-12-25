@@ -235,14 +235,21 @@ internal sealed class FakeHeroPageSource : IHeroPageSource
 
     /// <summary>What a gift answers; given by default.</summary>
     public GiftResult GiftResult { get; set; } = GiftResult.Given;
-    public List<(long HeroId, string Item)> Gifts { get; } = [];
+    public List<(long HeroId, string Item, bool Secret)> Gifts { get; } = [];
+    public List<(long HeroId, string Item)> Reveals { get; } = [];
+
+    public Task<GiftResult> RevealAsync(long heroId, string item, CancellationToken ct)
+    {
+        Reveals.Add((heroId, item));
+        return Task.FromResult(GiftResult);
+    }
 
     public Task<GiftRead> GiftsAsync(DndVersion edition, int level, CancellationToken ct) =>
         Task.FromResult(new GiftRead([new GiftItem("Cloak of Protection", "Wondrous Item", "Uncommon")], "guide"));
 
-    public Task<GiftResult> GiveAsync(long heroId, string item, CancellationToken ct)
+    public Task<GiftResult> GiveAsync(long heroId, string item, bool secret, CancellationToken ct)
     {
-        Gifts.Add((heroId, item));
+        Gifts.Add((heroId, item, secret));
         return Task.FromResult(GiftResult);
     }
 

@@ -99,11 +99,16 @@ public static class CampaignPermissions
     }
 
     /// <summary>
-    /// Hidden entries are readable only by Owner, Co-DM and admin. Every other role, Viewer members and public watchers
-    /// included, reads the non-hidden entries: the owner's ruling, kept on purpose.
+    /// Hidden entries are readable only by Owner, Co-DM and admin, and one that names a hero also by that hero's owner while
+    /// they are in the campaign. Every other role, Viewer members and public watchers included, reads the non-hidden
+    /// entries: the owner's ruling, kept on purpose.
     /// </summary>
-    public static bool CanReadLogEntry(CampaignViewer v, bool hidden) =>
-        v.IsAdmin || v.Role is CampaignRole.Owner or CampaignRole.CoDm || (v.Role is not null && !hidden);
+    public static bool CanReadLogEntry(CampaignViewer v, bool hidden, bool forOwnHero = false) =>
+        v.IsAdmin || v.Role is CampaignRole.Owner or CampaignRole.CoDm || (v.Role is not null && (!hidden || forOwnHero));
+
+    /// <summary>Who sees a hero's secret items: its owner, the Owner, the Co-DMs and an admin.</summary>
+    public static bool SeesSecrets(CampaignViewer? v, bool ownHero) =>
+        ownHero || v is not null && (v.IsAdmin || v.Role is CampaignRole.Owner or CampaignRole.CoDm);
 
     /// <summary>An entry is always inserted as oneself; a Player adds only a non-hidden Roll or Rest.</summary>
     public static bool CanAddLogEntry(CampaignViewer v, CampaignLogKind kind, bool hidden, RowOwner author, bool archived)

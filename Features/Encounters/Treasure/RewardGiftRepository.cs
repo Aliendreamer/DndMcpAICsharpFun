@@ -14,7 +14,9 @@ using Microsoft.EntityFrameworkCore;
 namespace DndMcpAICsharpFun.Features.Encounters.Treasure;
 
 /// <summary>What one hero gets: coins, and items by their position in the reward's items.</summary>
-public sealed record HeroShare(long HeroId, Coins Coins, IReadOnlyList<int> Items);
+/// <param name="SecretItems">Those of <paramref name="Items"/> that only the hero's owner and the DMs see.</param>
+public sealed record HeroShare(
+    long HeroId, Coins Coins, IReadOnlyList<int> Items, IReadOnlyList<int>? SecretItems = null);
 
 /// <summary>A hero a reward can go to.</summary>
 public sealed record RewardHero(long HeroId, string Name);
@@ -172,6 +174,9 @@ public sealed class RewardGiftRepository(
         var reward = Marked(stored, names);
         if (RewardJson.Write(reward) != seen) return new(RewardRefusal.Changed);
 
+        if (shares.Any(s => s.SecretItems is { } secret
+                && (secret.Distinct().Count() != secret.Count || secret.Except(s.Items).Any())))
+            return new(RewardRefusal.BadShare);
         var receiving = shares.Where(s => s.Coins != new Coins() || s.Items.Count > 0).OrderBy(s => s.HeroId).ToList();
         var items = receiving.SelectMany(s => s.Items).ToList();
         if (receiving.DistinctBy(s => s.HeroId).Count() != receiving.Count
@@ -227,7 +232,8 @@ public sealed class RewardGiftRepository(
             foreach (var index in share.Items.Order())
             {
                 var gift = new GiftLogPayload(hero.Id, hero.Name, reward.Items[index].Name, encounter);
-                var answer = await HeroGiftRepository.AddAsync(db, campaignId, gift, clock, ct);
+                var secret = share.SecretItems?.Contains(index) == true;
+                var answer = await HeroGiftRepository.AddAsync(db, campaignId, gift, secret, clock, ct);
                 if (answer != GiftResult.Given)
                 {
                     return new(RewardRefusalText.Of(answer), hero.Name);

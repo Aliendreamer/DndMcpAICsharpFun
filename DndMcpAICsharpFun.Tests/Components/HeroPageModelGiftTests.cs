@@ -60,8 +60,55 @@ public sealed class HeroPageModelGiftTests
 
         _source.GiftResult = GiftResult.Given;
         await model.GiveAsync();
-        _source.Gifts.Should().Equal((HeroId, "Cloak of Protection"), (HeroId, "Cloak of Protection"));
+        _source.Gifts.Should().Equal((HeroId, "Cloak of Protection", false), (HeroId, "Cloak of Protection", false));
         model.GiftForm.Should().BeNull();
         model.GiftDone.Should().Contain("Cloak of Protection");
+    }
+
+    [Fact]
+    public async Task A_ticked_gift_is_secret_and_the_next_form_starts_open()
+    {
+        var model = await OpenedAsync(Owner);
+        await model.StartGiftAsync();
+        model.GiftForm!.Pick("Cloak of Protection");
+        model.GiftForm.Secret = true;
+        await model.GiveAsync();
+
+        _source.Gifts.Should().Equal((HeroId, "Cloak of Protection", true));
+        await model.StartGiftAsync();
+        model.GiftForm!.Secret.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task The_heros_owner_and_a_dm_reveal_and_nobody_else()
+    {
+        using var scope = new AssertionScope();
+        (await OpenedAsync(Owner)).CanReveal.Should().BeTrue();
+        (await OpenedAsync(CoDm)).CanReveal.Should().BeTrue();
+        (await OpenedAsync(Player)).CanReveal.Should().BeTrue("it is their hero");
+        (await OpenedAsync(Viewer)).CanReveal.Should().BeFalse();
+        (await OpenedAsync(Owner, archived: true)).CanReveal.Should().BeFalse();
+        (await OpenedAsync(Player, inFight: true)).CanReveal.Should().BeFalse();
+
+        var model = await OpenedAsync(Player);
+        _source.GiftResult = GiftResult.InFight;
+        await model.RevealAsync("Cloak of Protection");
+        model.RevealAction.Message.Should().Be(HeroNowPanelRules.InFightText);
+        _source.Reveals.Should().Equal((HeroId, "Cloak of Protection"));
+    }
+
+    // A player who is made a Co-DM while the page is open still holds the sheet read without the secrets.
+    [Fact]
+    public async Task No_editor_opens_from_a_sheet_that_had_secrets_taken_out()
+    {
+        var read = Read(HeroId, Player, AccessFor(Player), sheet: 1);
+        read.Hero.LatestSnapshot!.Sheet.Filtered = true;
+        _source.Reads[HeroId] = Task.FromResult<HeroRead?>(read);
+        var model = new HeroPageModel(_source, new FakeHeroPagePanels(), Player, new ListLogger());
+        await model.OpenAsync(HeroId, Ct);
+
+        await model.SyncEditorAsync(true);
+
+        model.Editing.Should().BeFalse();
     }
 }

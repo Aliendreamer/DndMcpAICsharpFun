@@ -65,7 +65,8 @@ public interface IHeroPageSource : IHeroNowSource
     // ----- magic items
 
     Task<GiftRead> GiftsAsync(DndVersion edition, int level, CancellationToken ct);
-    Task<GiftResult> GiveAsync(long heroId, string item, CancellationToken ct);
+    Task<GiftResult> GiveAsync(long heroId, string item, bool secret, CancellationToken ct);
+    Task<GiftResult> RevealAsync(long heroId, string item, CancellationToken ct);
 
     // ----- rests
 
@@ -95,7 +96,11 @@ public sealed class HeroPageSource(
         return new GiftRead(items, MagicItemGifts.GuideText(books.HasGuide(edition), level, books.GuideFor(edition, level)));
     }
 
-    public Task<GiftResult> GiveAsync(long heroId, string item, CancellationToken ct) => gifts.GiveAsync(heroId, item, ct);
+    public Task<GiftResult> GiveAsync(long heroId, string item, bool secret, CancellationToken ct) =>
+        gifts.GiveAsync(heroId, item, secret, ct);
+
+    public Task<GiftResult> RevealAsync(long heroId, string item, CancellationToken ct) =>
+        gifts.RevealAsync(heroId, item, ct);
 
     public Task<HeroRestRead?> RestAsync(long heroId, LongRestOptions options, CancellationToken ct) =>
         rests.ReadAsync(heroId, options, ct);

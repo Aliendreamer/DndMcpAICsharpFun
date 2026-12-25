@@ -806,6 +806,46 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.Name, "x"), Ct))).Should().BeTrue();
     }
 
+    /// <summary>A hidden entry that names a hero, for every viewer: their own hero's and another player's.</summary>
+    [Theory]
+    [MemberData(nameof(Viewers))]
+    public async Task A_secret_log_entry_is_read_as_the_oracle_says(MatrixViewer who)
+    {
+        using var scope = new AssertionScope();
+        foreach (var archived in new[] { false, true })
+        {
+            var c = CampaignOf(who, archived);
+            foreach (var own in new[] { true, false })
+            {
+                // Only a member has a hero of their own here.
+                if (own && !_world!.Heroes.ContainsKey((c, UserOf(who)))) continue;
+                var owner = own ? UserOf(who) : who == MatrixViewer.Player ? CoDmId : PlayerId;
+                var entry = new CampaignLogEntry
+                {
+                    CampaignId = c,
+                    UserId = OwnerId,
+                    Kind = CampaignLogKind.Gift,
+                    Hidden = true,
+                    ForHeroId = _world!.Heroes[(c, owner)],
+                    CreatedAt = Now,
+                    PayloadJson = "{}",
+                };
+                await using (var db = pg.NewContext())
+                {
+                    db.CampaignLogEntries.Add(entry);
+                    await db.SaveChangesAsync(Ct);
+                }
+
+                (await RunAsync(who, async db => await db.CampaignLogEntries.AnyAsync(x => x.Id == entry.Id, Ct) ? 1 : 0))
+                    .Should().Be(CampaignPermissions.CanReadLogEntry(ViewerOf(who), hidden: true, own),
+                        $"{who} own={own} archived={archived}");
+
+                await using var clean = pg.NewContext();
+                await clean.CampaignLogEntries.Where(x => x.Id == entry.Id).ExecuteDeleteAsync(Ct);
+            }
+        }
+    }
+
     // ---- the seeded world ----
 
     private sealed class World

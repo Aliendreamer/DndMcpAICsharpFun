@@ -2,6 +2,7 @@ using System.Text.Json;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.Campaigns.Gifts;
 using DndMcpAICsharpFun.Features.Campaigns.Sessions;
 using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.Campaigns.Writes;
@@ -30,14 +31,25 @@ public sealed class HeroRepository(
     /// <summary>The campaign's heroes, empty when the caller has no role in it (nor admin).</summary>
     public async Task<List<Hero>> GetByCampaignAsync(long campaignId, long userId)
     {
-        if (await access.ForAsync(campaignId, userId) is not { CanSee: true }) return [];
+        if (await access.ForAsync(campaignId, userId) is not { CanSee: true } info) return [];
         await using var db = await dbf.CreateDbContextAsync();
         var heroes = await db.Heroes.AsNoTracking()
             .Where(h => h.CampaignId == campaignId)
             .OrderBy(h => h.CreatedAt)
             .ToListAsync();
         await AttachLatestSnapshotsAsync(db, heroes);
+        foreach (var hero in heroes) HideSecrets(hero, info.Viewer, userId);
         return heroes;
+    }
+
+    /// <summary>Takes the secret items off a hero read for someone who may not see them (<see cref="SecretItems"/>).</summary>
+    private static void HideSecrets(Hero hero, CampaignViewer? viewer, long userId)
+    {
+        if (hero.LatestSnapshot is { } latest)
+            hero.LatestSnapshot = latest with
+            {
+                Sheet = SecretItems.For(latest.Sheet, CampaignPermissions.SeesSecrets(viewer, hero.UserId == userId)),
+            };
     }
 
     /// <summary>The party: the active heroes of <see cref="GetByCampaignAsync"/>.</summary>
@@ -256,6 +268,8 @@ public sealed class HeroRepository(
         var edition = row.CampaignEdition ?? row.Hero.PracticeEdition;
         if (edition is null) return null;
         await AttachLatestAsync(db, row.Hero);
+        var info = row.Hero.CampaignId is { } campaignId ? await access.ForAsync(campaignId, userId) : null;
+        HideSecrets(row.Hero, info?.Viewer, userId);
         return (row.Hero, edition.Value);
     }
 
@@ -431,6 +445,8 @@ public sealed class HeroRepository(
     public async Task SaveSnapshotAsync(
         long userId, long heroId, int sessionNumber, string sessionLabel, CharacterSheet sheet, long? basedOn = null)
     {
+        // It lacks the secret items, so saving it would lose them.
+        if (sheet.Filtered) throw new InvalidOperationException("A sheet read without its secret items is never saved.");
         await using var db = await dbf.CreateDbContextAsync();
         var hero = await db.Heroes.AsNoTracking().Where(h => h.Id == heroId)
             .Select(h => new { h.UserId, h.CampaignId }).FirstOrDefaultAsync();

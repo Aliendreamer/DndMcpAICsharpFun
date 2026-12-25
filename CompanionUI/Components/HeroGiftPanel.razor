@@ -40,6 +40,8 @@
                 </button>
             </Virtualize>
         </div>
+        <label class="checkbox-label"><input type="checkbox" disabled="@Action.Busy" @bind="Form.Secret" /> @HeroGiftForm.SecretText</label>
+        <p class="muted">@HeroGiftForm.SecretNote</p>
     }
     <ActionMessage Of="Action" />
     <div class="save-prompt-buttons">

@@ -102,11 +102,11 @@
         return RefreshAsync();
     }
 
-    private async Task RevealAsync(long id)
-    {
-        await LogRepo.RevealAsync(id, CampaignId, UserId);
-        await RefreshAsync();
-    }
+    // A secret gift's reveal changes its hero's sheet too, so it can be refused.
+    private Task RevealAsync(long id) => _save.RunAsync(
+        async () => DndMcpAICsharpFun.CompanionUI.Pages.Campaigns.HeroGiftForm.RevealRefusal(
+            await LogRepo.RevealAsync(id, CampaignId, UserId)),
+        Options("The entry could not be revealed.", "Revealing"));
 
     private Task DeleteAsync(long id)
     {
@@ -117,18 +117,20 @@
                 await LogRepo.DeleteAsync(id, CampaignId, UserId);
                 return null;
             },
-            new UiActionOptions("The entry could not be deleted.",
-                ex => Log.LogWarning(ex, "Deleting a log entry of campaign {CampaignId} failed", CampaignId))
-            {
-                After = RefreshAsync,
-                OnLookOnly = () =>
-                {
-                    LookOnlyMessage = LookOnlyException.Text;
-                    return Task.CompletedTask;
-                },
-                IsReadOnly = () => Session.IsReadOnly,
-            });
+            Options("The entry could not be deleted.", "Deleting"));
     }
+
+    private UiActionOptions Options(string failed, string doing) =>
+        new(failed, ex => Log.LogWarning(ex, "{Doing} a log entry of campaign {CampaignId} failed", doing, CampaignId))
+        {
+            After = RefreshAsync,
+            OnLookOnly = () =>
+            {
+                LookOnlyMessage = LookOnlyException.Text;
+                return Task.CompletedTask;
+            },
+            IsReadOnly = () => Session.IsReadOnly,
+        };
 
     /// <summary>"1 round", "2 rounds".</summary>
     internal static string Counted(int n, string word) => CampaignLogTexts.Counted(n, word);

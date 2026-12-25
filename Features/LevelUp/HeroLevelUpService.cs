@@ -178,6 +178,8 @@ public sealed class HeroLevelUpService(
             ?? throw new UnauthorizedAccessException("Hero not found");
         var latest = found.Hero.LatestSnapshot;
         if (latest?.Sheet.Unreadable == true) throw new UnreadableSheetException();
+        // A level is worked out on the whole sheet; who was given less than that changes nothing.
+        if (latest?.Sheet.Filtered == true) throw new UnauthorizedAccessException("Hero not found");
         return (latest?.Sheet ?? new CharacterSheet(), found.Edition, latest?.Id ?? 0);
     }
 

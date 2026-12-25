@@ -207,6 +207,9 @@ public static class HeroJson
                     && !(v.ValueKind == JsonValueKind.Number && v.TryGetDecimal(out var weight)
                          && weight >= 0 && weight <= EquipmentLine.MaxWeight))
                     return EquipmentError;
+                if (string.Equals(p.Name, nameof(EquipmentLine.Secret), StringComparison.OrdinalIgnoreCase)
+                    && v.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                    return EquipmentError;
             }
             if (!named) return EquipmentError;
         }

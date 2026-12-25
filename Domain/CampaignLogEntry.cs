@@ -22,4 +22,6 @@ public sealed class CampaignLogEntry
     public string PayloadJson { get; set; } = "";
     /// <summary>The session it was written in; null for none.</summary>
     public long? SessionId { get; set; }
+    /// <summary>Of a hidden entry: the hero whose owner may read it too; null for an entry hidden from all but the DMs.</summary>
+    public long? ForHeroId { get; set; }
 }

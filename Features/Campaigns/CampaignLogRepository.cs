@@ -2,6 +2,7 @@ using System.Text.Json;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.Campaigns.Gifts;
 using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.Campaigns.Writes;
 using DndMcpAICsharpFun.Features.Dice;
@@ -156,22 +157,52 @@ public sealed class CampaignLogRepository(
         var canSeeHidden = CampaignPermissions.CanReadLogEntry(info.Viewer, hidden: true);
         await using var db = await dbf.CreateDbContextAsync();
         IQueryable<CampaignLogEntry> entries = db.CampaignLogEntries.AsNoTracking()
-            .Where(x => x.CampaignId == campaignId && (canSeeHidden || !x.Hidden))
+            .Where(x => x.CampaignId == campaignId && (canSeeHidden || !x.Hidden
+                || db.Heroes.Any(h => h.Id == x.ForHeroId && h.UserId == userId && h.CampaignId == campaignId)))
             .OrderByDescending(x => x.CreatedAt)
             .ThenByDescending(x => x.Id);
         if (take is { } count) entries = entries.Take(count);
         return await entries.ToListAsync();
     }
 
-    /// <summary>Reveals a hidden entry; Owner and Co-DM of a live campaign only (others change nothing).</summary>
-    public async Task RevealAsync(long id, long campaignId, long userId)
+    /// <summary>Reveals a hidden entry; Owner and Co-DM of a live campaign only (others change nothing). The entry of a secret
+    /// gift opens the item on its hero's sheet in the same transaction, so it can be refused: by a running fight.</summary>
+    public async Task<GiftResult> RevealAsync(long id, long campaignId, long userId)
     {
-        if (!await CanChangeAsync(campaignId, userId)) return;
+        if (!await CanChangeAsync(campaignId, userId)) return GiftResult.NotAllowed;
         await using var db = await dbf.CreateDbContextAsync();
+        // A secret gift whose hero is still in the campaign; a hero who left has no line here to open.
+        var secret = await db.CampaignLogEntries.AsNoTracking()
+            .Where(x => x.Id == id && x.CampaignId == campaignId && x.Kind == CampaignLogKind.Gift
+                        && db.Heroes.Any(h => h.Id == x.ForHeroId && h.CampaignId == campaignId))
+            .Select(x => new { HeroId = x.ForHeroId!.Value, x.PayloadJson })
+            .FirstOrDefaultAsync();
+        if (secret is not null)
+        {
+            var item = JsonSerializer.Deserialize<GiftLogPayload>(secret.PayloadJson)!.Item;
+            var answer = GiftResult.NotAllowed;
+            var written = await _write.RunInTransactionAsync(
+                async write =>
+                {
+                    answer = await HeroGiftRepository.RevealInAsync(write, secret.HeroId, item, CancellationToken.None);
+                    return answer == GiftResult.Given ? Change.Done(true) : Change.Nothing<bool>();
+                },
+                _ => HeroGiftRepository.RevealSignals(campaignId, secret.HeroId),
+                CancellationToken.None);
+            return written switch
+            {
+                Saved<bool> => GiftResult.Given,
+                NothingToChange => answer,
+                _ => GiftResult.NotAllowed,
+            };
+        }
+
         var revealed = await db.CampaignLogEntries
             .Where(x => x.Id == id && x.CampaignId == campaignId)
-            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Hidden, false));
-        if (revealed > 0) live?.CampaignChanged(campaignId, CampaignPart.Log);
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Hidden, false).SetProperty(x => x.ForHeroId, (long?)null));
+        if (revealed == 0) return GiftResult.NotAllowed;
+        live?.CampaignChanged(campaignId, CampaignPart.Log);
+        return GiftResult.Given;
     }
 
     /// <summary>Deletes an entry; Owner and Co-DM of a live campaign only (others change nothing).</summary>

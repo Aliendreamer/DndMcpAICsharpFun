@@ -12,7 +12,10 @@
             var idx = i;
             var line = Values[idx];
             <div class="equip-row" @key="_keys[idx]">
-                <span class="equip-name">@line.Name</span>
+                <span class="equip-name">@line.Name@if (line.Secret)
+                    {
+                        <span class="attuned-mark">secret</span>
+                    }</span>
                 <span class="equip-field">Qty
                     <span class="num-field">
                         <input type="number" min="1" max="@EquipmentLine.MaxQuantity" data-field="quantity"

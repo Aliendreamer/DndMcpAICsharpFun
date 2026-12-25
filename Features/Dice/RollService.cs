@@ -5,6 +5,7 @@ using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.Campaigns.Gifts;
 using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Combat.Live;
@@ -544,7 +545,7 @@ public sealed class RollService(
         if (purpose.Kind == RollPurposeKind.Free) return new Prepared(RollRefusal.None, 0, hero.Name, null, FreeRollLabel);
         if (!RollBonuses.HasKnownName(purpose)) return Fail(RollRefusal.Invalid); // only the DM writes free text
 
-        var text = PurposeText(purpose);
+        var text = await TableTextAsync(hero, info.Edition, purpose);
         var bonus = await BonusAsync(hero, info.Edition, info, purpose, request.OneWeaponInHand, fight);
         return new Prepared(RollRefusal.None, bonus, hero.Name, text, text, ExhaustionOf(hero, info.Edition, purpose.Kind), hero);
     }
@@ -659,6 +660,16 @@ public sealed class RollService(
             log.LogWarning(ex, "Reading the magic items for a roll failed; the roll shows bonus unknown");
             return null;
         }
+    }
+
+    /// <summary>What the table reads of a hero's roll: a weapon the hero holds only as a secret item is not named.</summary>
+    private async Task<string> TableTextAsync(Hero hero, DndVersion edition, RollPurpose purpose)
+    {
+        if (purpose.Kind is RollPurposeKind.WeaponAttack or RollPurposeKind.WeaponDamage
+            && hero.LatestSnapshot?.Sheet is { } sheet && sheet.Equipment.Any(l => l.Secret)
+            && await WeaponAsync(SecretItems.For(sheet, seesSecrets: false), edition, purpose) is null)
+            return purpose.Kind == RollPurposeKind.WeaponAttack ? "Weapon attack" : "Weapon damage";
+        return PurposeText(purpose);
     }
 
     private static string PurposeText(RollPurpose purpose) => purpose.Kind switch

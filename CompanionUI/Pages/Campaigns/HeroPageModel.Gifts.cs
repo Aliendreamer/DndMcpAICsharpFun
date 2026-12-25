@@ -46,9 +46,10 @@ public sealed partial class HeroPageModel
     {
         if (!CanGive || GiftForm is not { Item: { } item } || Hero is not { } hero) return;
         var open = _opens;
+        var secret = GiftForm.Secret;
         await _give.RunAsync(async () =>
         {
-            var result = await source.GiveAsync(hero.Id, item, CancellationToken.None);
+            var result = await source.GiveAsync(hero.Id, item, secret, CancellationToken.None);
             if (open != _opens) return null;
             if (HeroGiftForm.Refusal(result) is { } refusal) return refusal;
             GiftForm = null;
@@ -59,8 +60,36 @@ public sealed partial class HeroPageModel
             ex => log.LogWarning(ex, "Hero page: giving an item to hero {HeroId} failed", hero.Id)));
     }
 
+    private UiAction _reveal = new();
+
+    public UiAction RevealAction => _reveal;
+
+    // The hero's owner and the DMs, on the sheet of now; the database asks again.
+    public bool CanReveal =>
+        Hero is { } hero && !InFight && !SheetUnreadable && ViewingSnapshot is null
+        && (hero.CampaignId is null
+            ? hero.UserId == userId
+            : _rights is { IsArchived: false } rights
+              && (rights.CanRunSessionPrep || hero.UserId == userId && rights.CanUseInChat));
+
+    public async Task RevealAsync(string item)
+    {
+        if (!CanReveal || Hero is not { } hero) return;
+        var open = _opens;
+        await _reveal.RunAsync(async () =>
+        {
+            var result = await source.RevealAsync(hero.Id, item, CancellationToken.None);
+            if (open != _opens) return null;
+            if (HeroGiftForm.RevealRefusal(result) is { } refusal) return refusal;
+            await SafeLive.TryAsync(() => ReloadSameHeroAsync(), log, "read the hero again after a reveal");
+            return null;
+        }, new UiActionOptions(HeroGiftForm.RevealFailedText,
+            ex => log.LogWarning(ex, "Hero page: revealing an item of hero {HeroId} failed", hero.Id)));
+    }
+
     private void ForgetGift()
     {
+        _reveal = new();
         _give = new();
         GiftForm = null;
         GiftDone = null;

@@ -60,7 +60,7 @@ public sealed class HeroGiftRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     private async Task<GiftResult> GiveAsync(long userId, long heroId, string item = Cloak)
     {
         using var _ = pg.Session.RunAsUser(userId);
-        return await Gifts().GiveAsync(heroId, item, Ct);
+        return await Gifts().GiveAsync(heroId, item, secret: false, Ct);
     }
 
     private async Task<List<HeroSnapshot>> VersionsAsync(long heroId)
@@ -125,7 +125,7 @@ public sealed class HeroGiftRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         using (pg.Session.RunAsUser(PlayerId))
         {
             await using var db = new TestDb(pg).CreateDbContext();
-            (await db.Database.SqlQuery<string>($"SELECT app_hero_give({hero}, {seen}, {Cloak}) AS \"Value\"").SingleAsync(Ct))
+            (await db.Database.SqlQuery<string>($"SELECT app_hero_give({hero}, {seen}, {Cloak}, false) AS \"Value\"").SingleAsync(Ct))
                 .Should().Be(nameof(GiftResult.NotAllowed));
         }
         (await VersionsAsync(hero)).Should().ContainSingle();

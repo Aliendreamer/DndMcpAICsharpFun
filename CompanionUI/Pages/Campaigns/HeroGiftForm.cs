@@ -15,12 +15,17 @@ public sealed class HeroGiftForm(GiftRead read)
     public const string ListFailedText = "The magic items couldn't be read. Try again.";
     public const string FailedText = "The item couldn't be given. Try again.";
     public const string NoneText = "The books on file have no magic items for this edition.";
+    public const string SecretText = "Only for the DM and this hero";
+    public const string SecretNote = "Armour class and bonuses still show.";
+    public const string RevealText = "Reveal";
+    public const string RevealFailedText = "The item couldn't be revealed. Try again.";
 
     public string Guide => read.Guide;
     public bool Any => read.Items.Count > 0;
 
     public string Search { get; set; } = "";
     public string Rarity { get; set; } = "";
+    public bool Secret { get; set; }
     public string? Item { get; private set; }
 
     public IReadOnlyList<string> Rarities { get; } =
@@ -35,6 +40,15 @@ public sealed class HeroGiftForm(GiftRead read)
     public void Pick(string name) => Item = name;
 
     public static string DoneText(string item, string hero) => $"{item} is in {hero}'s equipment.";
+
+    /// <summary>Why nothing was revealed; null when it was.</summary>
+    public static string? RevealRefusal(GiftResult result) => result switch
+    {
+        GiftResult.Given => null,
+        GiftResult.InFight => HeroNowPanelRules.InFightText,
+        GiftResult.Unreadable => UnreadableSheetException.Text,
+        _ => "That can't be revealed any more. Reload the page.",
+    };
 
     /// <summary>Why nothing was given; null when it was.</summary>
     public static string? Refusal(GiftResult result) => result switch

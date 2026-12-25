@@ -712,9 +712,19 @@ else
                                     {
                                         <span class="attuned-mark">attuned</span>
                                     }
+                                    @if (e.Secret)
+                                    {
+                                        <span class="attuned-mark">@HeroGiftForm.SecretText</span>
+                                        @if (_model.CanReveal)
+                                        {
+                                            <button type="button" class="btn btn--ghost" aria-label="@($"{HeroGiftForm.RevealText} {e.Name}")"
+                                                    disabled="@_model.RevealAction.Busy" @onclick="() => _model.RevealAsync(e.Name)">@HeroGiftForm.RevealText</button>
+                                        }
+                                    }
                                 </li>
                             }
                         </ul>
+                        <ActionMessage Of="_model.RevealAction" />
                     }
                 }
                 else

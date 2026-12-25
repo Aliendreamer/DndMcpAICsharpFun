@@ -367,6 +367,28 @@ public sealed class RewardGiftTests(PostgresFixture pg) : IAsyncLifetime
         RewardRefusalText.Of(GiftResult.Changed).Should().Be(RewardRefusal.SheetChanged);
 
     [Fact]
+    public async Task A_secret_item_of_a_reward_is_not_in_the_partys_log_in_any_way()
+    {
+        var w = await SeedAsync();
+        (await GiveAsync(OwnerId, w.Encounter, [Share(w.Aria, 0, 0, 0) with { SecretItems = [2] }]))
+            .Refusal.Should().Be(RewardRefusal.BadShare, "a secret item is one of the hero's");
+
+        (await GiveAsync(OwnerId, w.Encounter, [Share(w.Aria, 1, 0, 0), Share(w.Bran, 0, 0, 2) with { SecretItems = [2] }]))
+            .Refusal.Should().Be(RewardRefusal.None);
+
+        using var _ = new AssertionScope();
+        (await OwnsAsync(w.Bran)).Items.Should().Equal(new EquipmentLine(Belt, Secret: true));
+        var log = await LogAsync(w.Campaign);
+        var secret = log.Single(e => e.Hidden);
+        secret.ForHeroId.Should().Be(w.Bran);
+        CampaignLogTexts.Read(secret)!.Line.Should().Contain(Belt);
+        var open = log.Where(e => !e.Hidden).ToList();
+        open.Select(e => e.PayloadJson).Should().NotContain(p => p.Contains(Belt));
+        CampaignLogTexts.Read(open.Single(e => e.Kind == CampaignLogKind.Reward))!.Line.Should()
+            .Be($"Reward · Bridge ambush · Aria 1 gp · Quartz ×2 (50 gp each) · not handed out: {Cloak}, +1 Weapon");
+    }
+
+    [Fact]
     public async Task Two_DMs_who_give_at_once_give_once()
     {
         var w = await SeedAsync();

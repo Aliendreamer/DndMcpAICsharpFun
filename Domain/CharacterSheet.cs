@@ -8,6 +8,10 @@ public sealed class CharacterSheet : IJsonOnDeserialized
     /// A copy made through JSON loses the mark.</summary>
     [JsonIgnore] public bool Unreadable { get; init; }
 
+    /// <summary>Secret items were taken out for someone who may not see them, so it must never be saved over the hero.
+    /// A copy made through JSON loses the mark.</summary>
+    [JsonIgnore] public bool Filtered { get; set; }
+
     public string Race { get; set; } = "";
 
     /// <summary>Source of truth for the character's class(es). One entry per class taken.</summary>

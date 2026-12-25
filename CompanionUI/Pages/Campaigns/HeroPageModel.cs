@@ -650,7 +650,8 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
 
     private async Task OpenEditorAsync()
     {
-        if (Editor.Opening || !CanEdit || InFight || SheetUnreadable) return;
+        // A sheet read without its secret items would lose them in a save.
+        if (Editor.Opening || !CanEdit || InFight || SheetUnreadable || Hero?.LatestSnapshot?.Sheet.Filtered == true) return;
         RepairDone = null;
         var mine = _opening = new object();
         try
@@ -961,6 +962,10 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
         ApplySide(read);
         // Dead, former or active is not part of the sheet: it is taken whatever is open.
         if (Hero is not null && Hero.Standing != read.Hero.Standing) Hero = Hero with { Standing = read.Hero.Standing };
+        // Nor is what the reader may see of the same version: a changed role shows or hides the secret items.
+        if (Hero?.LatestSnapshot is { } shown && read.Hero.LatestSnapshot is { } now && shown.Id == now.Id
+            && shown.Sheet.Filtered != now.Sheet.Filtered)
+            Hero = Hero with { LatestSnapshot = now };
         switch (action)
         {
             case LiveEditAction.Notify:
