@@ -55,6 +55,27 @@ public sealed class FoundrySourceTests
         entries.SelectMany(Text).Should().BeEmpty();
     }
 
+    [Fact]
+    public void Uses_without_charges_filler_and_what_leaves_out_a_shield_or_a_summoner_are_not_read_as_facts()
+    {
+        using var folder = new TempFolder();
+        const string Source = "  source:\n    license: CC-BY-4.0\n    rules: '2014'\n";
+        folder.Write("items/wondrous/boots.yml",
+            "name: Test Boots\ntype: equipment\nsystem:\n" + Source
+            + "  description:\n    value: <p>Once per dawn you may recharge your step.</p>\n  rarity: rare\n"
+            + "  weight:\n    value: 0.1\n    units: lb\n  uses:\n    max: '1'\n    recovery:\n      - period: dawn\n");
+        folder.Write("monsters/guard.yml",
+            "name: Test Guard\ntype: npc\nsystem:\n" + Source
+            + "  attributes:\n    ac:\n      flat: 15\n      calc: natural\n    hp:\n      max: 5\n      formula: 0d10 + 5\n"
+            + "items:\n  - name: Shield\n    type: equipment\n    system:\n      type:\n        value: shield\n");
+
+        var entries = FoundrySource.Read(folder.Path).Entries.ToDictionary(e => e.Name);
+
+        using var scope = new AssertionScope();
+        Text(entries["Test Boots"]).Should().BeEquivalentTo("rarity=\"rare\"", "uses=\"1 per dawn\"");
+        Text(entries["Test Guard"]).Should().BeEmpty();
+    }
+
     private static IEnumerable<string> Text(SourceEntry entry) => entry.Fields.Select(f => $"{f.Key}={f.Value.GetRawText()}");
 }
 
@@ -76,6 +97,8 @@ internal static class FoundryFixtures
               price:
                 value: 4000
                 denomination: gp
+              description:
+                value: <p>This wand has 7 charges.</p>
               attunement: required
               rarity: veryRare
               uses:

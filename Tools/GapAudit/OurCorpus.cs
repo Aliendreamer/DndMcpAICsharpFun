@@ -34,6 +34,7 @@ public static class OurCorpus
                 corpus.Add(new OurEntity(
                     entity,
                     slug,
+                    file.Book.DisplayName,
                     Enum.Parse<DndVersion>(entity.Edition),
                     removed[entity.Id].ToHashSet(StringComparer.Ordinal),
                     lists.GetValueOrDefault(entity.Id) ?? []));

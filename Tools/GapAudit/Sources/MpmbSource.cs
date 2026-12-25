@@ -16,6 +16,7 @@ public static class MpmbSource
 {
     private const string NotLiteral = "value that is code, a pattern or worked out";
     private const string NotAnObject = "entry that is not an object of values";
+    private const string SourceList = "SourceList";
 
     private static readonly Dictionary<string, EntityType> Lists = new(StringComparer.Ordinal)
     {
@@ -33,16 +34,6 @@ public static class MpmbSource
     private static readonly string[] SheetFiles =
         ["ListsSpells.js", "ListsMagicItems.js", "ListsGear.js", "ListsCreatures.js", "ListsClasses.js"];
 
-    private static readonly Dictionary<string, string> CoreTags = new(StringComparer.Ordinal)
-    {
-        ["P"] = "phb14",
-        ["D"] = "dmg14",
-        ["M"] = "mm14",
-        ["PHB24"] = "phb24",
-        ["DMG24"] = "dmg24",
-        ["MM24"] = "mm24",
-    };
-
     private static readonly string[] Rarities = ["common", "uncommon", "rare", "very rare", "legendary", "artifact", "varies"];
 
     private static readonly string[] Abilities = ["str", "dex", "con", "int", "wis", "cha"];
@@ -56,18 +47,37 @@ public static class MpmbSource
             .SelectMany(f => Directory.EnumerateFiles(f.Folder, "pub_*.js")
                 .Order(StringComparer.Ordinal)
                 .Select(p => (Path: p, f.Revised)));
-        return Read(SourceId.MpmbImports, files);
+        var opened = files.Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
+        return Read(SourceId.MpmbImports, opened.Order(StringComparer.Ordinal)
+            .Select(p => (Path: p, Revised: Path.GetFileName(Path.GetDirectoryName(p)) == "WotC 2024")),
+            FilesNotRead(directory, opened));
     }
 
-    /// <summary>The lists the record sheet ships with (<c>_variables/Lists*.js</c>).</summary>
-    public static SourceRead ReadSheet(string directory) => Read(
-        SourceId.MpmbSheet,
-        SheetFiles.Select(f => (Path: Path.Combine(directory, "_variables", f), Revised: false)).Where(f => File.Exists(f.Path)));
+    // The script files that are not opened, counted by the folder they are in.
+    private static Dictionary<string, int> FilesNotRead(string directory, HashSet<string> opened) =>
+        Directory.EnumerateFiles(directory, "*.js", SearchOption.AllDirectories)
+            .Where(p => !opened.Contains(p))
+            .Select(p => Path.GetRelativePath(directory, Path.GetDirectoryName(p)!).Replace('\\', '/'))
+            .Where(folder => !folder.Contains("node_modules", StringComparison.Ordinal))
+            .GroupBy(folder => folder == "." ? "files at the top" : "files in " + folder, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
 
-    private static SourceRead Read(SourceId source, IEnumerable<(string Path, bool Revised)> files)
+    /// <summary>The lists the record sheet ships with (<c>_variables/Lists*.js</c>).</summary>
+    public static SourceRead ReadSheet(string directory)
+    {
+        var files = SheetFiles.Select(f => Path.Combine(directory, "_variables", f)).Where(File.Exists).ToList();
+        return Read(
+            SourceId.MpmbSheet,
+            files.Select(f => (Path: f, Revised: false)),
+            FilesNotRead(directory, files.ToHashSet(StringComparer.Ordinal)));
+    }
+
+    private static SourceRead Read(
+        SourceId source, IEnumerable<(string Path, bool Revised)> files, Dictionary<string, int> notRead)
     {
         var entries = new List<SourceEntry>();
         var skipped = new Dictionary<string, int>(StringComparer.Ordinal);
+        var titles = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (path, revised) in files)
         {
             Script script;
@@ -81,20 +91,45 @@ public static class MpmbSource
                 continue;
             }
 
-            foreach (var (list, value) in ListEntries(script))
+            foreach (var (list, key, value) in ListEntries(script))
             {
-                if (value is not ObjectExpression entry)
+                if (list == SourceList)
+                {
+                    if (key is not null && value is ObjectExpression book && Title(book) is { } title)
+                        titles.TryAdd(key, title);
+                }
+                else if (!Lists.TryGetValue(list, out var type))
+                {
+                    notRead.Count("entries of " + list);
+                }
+                else if (value is not ObjectExpression entry)
+                {
                     skipped.Count(NotAnObject);
-                else if (Entry(source, Lists[list], entry, revised, skipped) is { } read)
+                }
+                else if (Entry(source, type, entry, revised, skipped) is { } read)
+                {
                     entries.Add(read);
+                }
             }
         }
 
-        return new SourceRead(entries, skipped);
+        return new SourceRead(entries, skipped, notRead) { BookTitles = titles };
     }
 
+    private static string? Title(ObjectExpression book) => book.Properties.OfType<Property>()
+        .Where(p => Name(p.Key) == "name" && p.Value is Literal { Value: string })
+        .Select(p => (string)((Literal)p.Value).Value!)
+        .FirstOrDefault();
+
+    private static string? Name(Node key) => key switch
+    {
+        Identifier identifier => identifier.Name,
+        Literal literal => Convert.ToString(literal.Value, CultureInfo.InvariantCulture),
+        _ => null,
+    };
+
     // The two ways a list is filled: `var Base_XList = { "key": {…} }` and `XList["key"] = {…}`.
-    private static IEnumerable<(string List, Node Value)> ListEntries(Script script)
+    private static IEnumerable<(string List, string? Key, Node Value)> ListEntries(Script script)
     {
         foreach (var statement in script.Body)
         {
@@ -105,16 +140,16 @@ public static class MpmbSource
                     if (declarator is { Id: Identifier id, Init: ObjectExpression list } && ListName(id.Name) is { } name)
                     {
                         foreach (var property in list.Properties.OfType<Property>())
-                            yield return (name, property.Value);
+                            yield return (name, Name(property.Key), property.Value);
                     }
                 }
             }
             else if (statement is ExpressionStatement
             {
-                Expression: AssignmentExpression { Left: MemberExpression { Object: Identifier target } } assignment,
+                Expression: AssignmentExpression { Left: MemberExpression { Object: Identifier target } member } assignment,
             } && ListName(target.Name) is { } name)
             {
-                yield return (name, assignment.Right);
+                yield return (name, Name(member.Property), assignment.Right);
             }
         }
     }
@@ -122,7 +157,7 @@ public static class MpmbSource
     private static string? ListName(string variable)
     {
         var name = variable.StartsWith("Base_", StringComparison.Ordinal) ? variable["Base_".Length..] : variable;
-        return Lists.ContainsKey(name) ? name : null;
+        return name.EndsWith("List", StringComparison.Ordinal) ? name : null;
     }
 
     private static SourceEntry? Entry(
@@ -132,12 +167,7 @@ public static class MpmbSource
         var keys = new List<string>();
         foreach (var property in entry.Properties.OfType<Property>())
         {
-            var key = property.Key switch
-            {
-                Identifier identifier => identifier.Name,
-                Literal literal => Convert.ToString(literal.Value, CultureInfo.InvariantCulture),
-                _ => null,
-            };
+            var key = Name(property.Key);
             if (key is null)
                 continue;
 
@@ -164,7 +194,7 @@ public static class MpmbSource
             values.NotCompared.Add(key);
 
         return new SourceEntry(
-            source, edition, type, name, null, tags.Select(CoreTags.GetValueOrDefault).FirstOrDefault(s => s is not null),
+            source, edition, type, name, null, tags,
             values.Fields, [.. values.NotCompared]);
     }
 

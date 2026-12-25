@@ -9,7 +9,7 @@ namespace DndMcpAICsharpFun.Tools.GapAudit.Sources;
 
 /// <summary>
 /// Reads the XML of the Aurora elements: <c>core</c> and <c>supplements</c>, no playtest material. Only the names and
-/// the <c>setters</c> are read, never a description.
+/// the <c>setters</c> are kept; a description is only asked whether it speaks of charges.
 /// </summary>
 public static partial class AuroraSource
 {
@@ -31,16 +31,6 @@ public static partial class AuroraSource
         ["Feat"] = EntityType.Feat,
     };
 
-    private static readonly Dictionary<string, string> CoreBooks = new(StringComparer.Ordinal)
-    {
-        ["Player's Handbook"] = "phb14",
-        ["Player's Handbook (2024)"] = "phb24",
-        ["Dungeon Master's Guide"] = "dmg14",
-        ["Dungeon Master's Guide (2024)"] = "dmg24",
-        ["Monster Manual"] = "mm14",
-        ["Monster Manual (2025)"] = "mm24",
-    };
-
     private static readonly string[] Rarities = ["common", "uncommon", "rare", "very rare", "legendary", "artifact", "varies"];
 
     private static readonly Dictionary<string, string> Abilities = new(StringComparer.Ordinal)
@@ -59,6 +49,7 @@ public static partial class AuroraSource
     public static SourceRead Read(string directory)
     {
         var entries = new List<SourceEntry>();
+        var packs = new HashSet<SourceEntry>(ReferenceEqualityComparer.Instance);
         var skipped = new Dictionary<string, int>(StringComparer.Ordinal);
 
         // A downloaded file may not make the reader fetch or expand anything.
@@ -81,13 +72,39 @@ public static partial class AuroraSource
 
                 foreach (var element in document.Root!.Elements("element"))
                 {
-                    if (Read(element, skipped) is { } entry)
-                        entries.Add(entry);
+                    if (Read(element, skipped) is not { } entry)
+                        continue;
+
+                    entries.Add(entry);
+                    if (element.Elements("setters").Elements("set")
+                        .Any(s => (string?)s.Attribute("name") == "category" && s.Value.Trim() == "Equipment Packs"))
+                        packs.Add(entry);
                 }
             }
         }
 
-        return new SourceRead(entries, skipped);
+        DropFillerWeights(entries, packs, skipped);
+        return new SourceRead(entries, skipped, Shapes.FoldersNotRead(directory, Folders, "*.xml"));
+    }
+
+    // Packs hold different things, so one weight for every pack of a book is a filler and not a fact.
+    private static void DropFillerWeights(List<SourceEntry> entries, HashSet<SourceEntry> packs, Dictionary<string, int> skipped)
+    {
+        var filler = packs
+            .Where(p => p.Fields.ContainsKey("weight"))
+            .GroupBy(p => p.Books[0], StringComparer.Ordinal)
+            .Where(g => g.Count() >= 3 && g.Select(p => p.Fields["weight"].GetDecimal()).Distinct().Count() == 1)
+            .SelectMany(g => g)
+            .ToHashSet();
+        for (var i = 0; i < entries.Count; i++)
+        {
+            if (!filler.Contains(entries[i]))
+                continue;
+
+            var fields = entries[i].Fields.Where(f => f.Key != "weight").ToDictionary(StringComparer.Ordinal);
+            entries[i] = entries[i] with { Fields = fields };
+            skipped.Count("pack weight that is the same for every pack of its book (filler)");
+        }
     }
 
     private static SourceEntry? Read(XElement element, Dictionary<string, int> skipped)
@@ -107,10 +124,11 @@ public static partial class AuroraSource
         }
 
         var values = new FieldValues();
+        var charged = Shapes.SpeaksOfCharges(element.Element("description")?.Value);
         foreach (var setter in element.Elements("setters").Elements("set"))
         {
             var key = (string?)setter.Attribute("name") ?? "";
-            if (!Map(type, key, setter, values))
+            if (!Map(type, key, setter, charged, values))
                 values.NotCompared.Add(key);
         }
 
@@ -119,12 +137,12 @@ public static partial class AuroraSource
             : DndVersion.Edition2014;
         var race = type == EntityType.Subrace ? element.Element("supports")?.Value.Trim() : null;
         return new SourceEntry(
-            SourceId.Aurora, edition, type, name.Trim(), race, CoreBooks.GetValueOrDefault(book),
+            SourceId.Aurora, edition, type, name.Trim(), race, [book],
             values.Fields, [.. values.NotCompared]);
     }
 
     /// <summary>False = the setter has no field of ours, or a value we can't read.</summary>
-    private static bool Map(EntityType type, string key, XElement setter, FieldValues values)
+    private static bool Map(EntityType type, string key, XElement setter, bool charged, FieldValues values)
     {
         var text = setter.Value.Trim();
         var gear = type is EntityType.Item or EntityType.MagicItem or EntityType.Weapon or EntityType.Armor;
@@ -146,7 +164,10 @@ public static partial class AuroraSource
                     values.Put("reqAttune", (bool?)true);
                 return true;
             case "charges" when gear && Shapes.Whole(text) is { } charges and > 0:
-                values.Put("charges", (int?)charges);
+                if (charged)
+                    values.Put("charges", (int?)charges);
+                else
+                    values.Put("uses", text);
                 return true;
             case "level" when type == EntityType.Spell && Shapes.Whole(text) is { } level:
                 values.Put("level", (int?)level);

@@ -1,10 +1,19 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace DndMcpAICsharpFun.Tools.GapAudit.Sources;
 
 /// <summary>What a reader took from a source folder, and why it left the rest.</summary>
-public sealed record SourceRead(IReadOnlyList<SourceEntry> Entries, IReadOnlyDictionary<string, int> Skipped);
+/// <param name="NotRead">Folders and lists of the source that were never opened, with what they hold.</param>
+public sealed record SourceRead(
+    IReadOnlyList<SourceEntry> Entries,
+    IReadOnlyDictionary<string, int> Skipped,
+    IReadOnlyDictionary<string, int> NotRead)
+{
+    /// <summary>The titles the source gives the short keys its entries name their books by.</summary>
+    public IReadOnlyDictionary<string, string> BookTitles { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
+}
 
 /// <summary>Collects one entry's values in the shape our book files write them.</summary>
 internal sealed class FieldValues
@@ -27,7 +36,7 @@ internal sealed class FieldValues
 }
 
 /// <summary>Spellings the sources share.</summary>
-internal static class Shapes
+internal static partial class Shapes
 {
     private static readonly Dictionary<string, string> Schools = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -104,6 +113,22 @@ internal static class Shapes
     /// <summary>A Hit Die written as "d12" or 12, as our class entities hold it.</summary>
     public static object? HitDie(string? text) =>
         Whole(text?.Trim().TrimStart('d', 'D')) is { } faces and > 0 ? new { number = 1, faces } : null;
+
+    /// <summary>The source's own text speaks of charges: only then is a number of uses a number of charges.</summary>
+    public static bool SpeaksOfCharges(string? text) => text is not null && Charges().IsMatch(text);
+
+    [GeneratedRegex(@"\bcharges?\b", RegexOptions.IgnoreCase)]
+    private static partial Regex Charges();
+
+    /// <summary>The folders under a source that are not opened, with the number of files each holds.</summary>
+    public static Dictionary<string, int> FoldersNotRead(string directory, IEnumerable<string> read, string pattern)
+    {
+        var opened = read.ToHashSet(StringComparer.Ordinal);
+        return Directory.EnumerateDirectories(directory)
+            .Select(path => (Name: Path.GetFileName(path), Files: Directory.EnumerateFiles(path, pattern, SearchOption.AllDirectories).Count()))
+            .Where(f => !opened.Contains(f.Name) && f.Files > 0 && !f.Name.StartsWith('.'))
+            .ToDictionary(f => "folder " + f.Name, f => f.Files, StringComparer.Ordinal);
+    }
 
     public static void Count(this Dictionary<string, int> skipped, string reason) =>
         skipped[reason] = skipped.GetValueOrDefault(reason) + 1;

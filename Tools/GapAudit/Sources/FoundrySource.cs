@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 
@@ -7,7 +9,7 @@ using YamlDotNet.RepresentationModel;
 namespace DndMcpAICsharpFun.Tools.GapAudit.Sources;
 
 /// <summary>Reads the YAML packs of the Foundry dnd5e system (<c>packs/_source</c>). CC-BY-4.0 content only.</summary>
-public static class FoundrySource
+public static partial class FoundrySource
 {
     private const string OpenLicence = "CC-BY-4.0";
     private const string Container = "_container.yml";
@@ -28,6 +30,9 @@ public static class FoundrySource
     private static readonly string[] ArmorKinds = ["light", "medium", "heavy", "shield"];
 
     private static readonly string[] Abilities = ["str", "dex", "con", "int", "wis", "cha"];
+
+    [GeneratedRegex(@"[1-9]\d*d\d")]
+    private static partial Regex Dice();
 
     public static SourceRead Read(string directory)
     {
@@ -61,9 +66,7 @@ public static class FoundrySource
 
                 if (Read(document, kinds, skipped) is { } entry)
                 {
-                    var holder = Path.GetDirectoryName(path)!;
-                    var inside = Path.GetFileName(path) != Container && File.Exists(Path.Combine(holder, Container));
-                    (inside ? contents : entries).Add(entry);
+                    (InContainer(root, path) ? contents : entries).Add(entry);
                 }
             }
         }
@@ -78,7 +81,22 @@ public static class FoundrySource
                 skipped.Count("copy of an item inside a container");
         }
 
-        return new SourceRead(entries, skipped);
+        return new SourceRead(entries, skipped, Shapes.FoldersNotRead(directory, Folders.Select(f => f.Folder), "*.yml"));
+    }
+
+    // Is the file in a container's folder, or in a folder inside one? A container's own file is not in itself.
+    private static bool InContainer(string root, string path)
+    {
+        var folder = Path.GetDirectoryName(path)!;
+        if (Path.GetFileName(path) == Container)
+            folder = Path.GetDirectoryName(folder)!;
+        for (; folder.Length >= root.Length; folder = Path.GetDirectoryName(folder)!)
+        {
+            if (File.Exists(Path.Combine(folder, Container)))
+                return true;
+        }
+
+        return false;
     }
 
     private static SourceEntry? Read(YamlNode? document, string[] kinds, Dictionary<string, int> skipped)
@@ -112,10 +130,12 @@ public static class FoundrySource
 
         var values = new FieldValues();
         var mapped = new List<string> { "description", "source" };
+        var shield = Child(document, "items") is YamlSequenceNode carried
+            && carried.Children.Any(i => Text(i, "system", "type", "value") == "shield");
         var type = kind switch
         {
             "spell" => Spell(system, values, mapped),
-            "npc" => Monster(system, values, mapped),
+            "npc" => Monster(system, shield, values, mapped),
             "class" => Class(system, values, mapped),
             "subclass" => EntityType.Subclass,
             "race" => EntityType.Race,
@@ -126,21 +146,12 @@ public static class FoundrySource
         NotCompared(system, "", mapped, values);
 
         return new SourceEntry(
-            SourceId.Foundry, edition.Value, type, name, null, null, values.Fields, [.. values.NotCompared]);
+            SourceId.Foundry, edition.Value, type, name, null, [], values.Fields, [.. values.NotCompared]);
     }
 
     private static EntityType Item(string name, string kind, YamlNode? system, FieldValues values, List<string> mapped)
     {
         mapped.AddRange(["weight", "price", "rarity", "attunement", "uses"]);
-
-        // An equipment pack's weight here is that of the empty pack; ours is the pack with its contents.
-        if (kind == "container" && name.EndsWith(" Pack", StringComparison.Ordinal))
-            values.NotCompared.Add("weight of an equipment pack without its contents");
-        // 0 is how the packs write "none".
-        else if (Text(system, "weight", "units") == "lb" && Shapes.Number(Text(system, "weight", "value")) is { } pounds and > 0)
-            values.Put("weight", pounds);
-        if (Shapes.Number(Text(system, "price", "value")) is { } amount)
-            values.Put("value", Shapes.Copper(amount, Text(system, "price", "denomination")));
 
         var rarity = Text(system, "rarity") switch
         {
@@ -148,18 +159,45 @@ public static class FoundrySource
             "veryRare" => "very rare",
             var other => other,
         };
+
+        // An equipment pack's weight here is that of the empty pack; ours is the pack with its contents.
+        if (kind == "container" && name.EndsWith(" Pack", StringComparison.Ordinal))
+            values.NotCompared.Add("weight of an equipment pack without its contents");
+        // 0 is how the packs write "none".
+        else if (Text(system, "weight", "units") == "lb" && Shapes.Number(Text(system, "weight", "value")) is { } pounds and > 0)
+        {
+            // On magic items the packs write 0.1, 0.06 or 0.01 where no weight is printed.
+            if (rarity is not null && pounds <= 0.1m)
+                values.NotCompared.Add("weight of a magic item of a tenth of a pound or less (filler)");
+            else
+                values.Put("weight", pounds);
+        }
+
+        if (Shapes.Number(Text(system, "price", "value")) is { } amount)
+            values.Put("value", Shapes.Copper(amount, Text(system, "price", "denomination")));
         values.Put("rarity", rarity);
         if (Text(system, "attunement") == "required")
             values.Put("reqAttune", (bool?)true);
 
-        // Only a magic item has charges: a lamp's use, or a potion's one drink, is none.
-        if (rarity is not null && kind != "consumable")
+        // A number of uses is a number of charges only when the item's text speaks of charges; a boot's one step a day
+        // or a manual's 48 hours is not. Only a magic item's are read at all.
+        if (rarity is not null && Text(system, "uses", "max") is { } max)
         {
-            values.Put("charges", Shapes.Whole(Text(system, "uses", "max")));
-            if (Text(system, "uses", "max") is { } max && Shapes.Whole(max) is null)
+            var periods = Child(Child(system, "uses"), "recovery") is YamlSequenceNode recovery
+                ? recovery.Children.Select(r => Text(r, "period")).ToList()
+                : [];
+            if (Shapes.Whole(max) is not { } count)
                 values.NotCompared.Add("uses.max that is a formula");
-            if (Child(Child(system, "uses"), "recovery") is YamlSequenceNode recovery)
-                values.Put("recharge", recovery.Children.Select(r => Recharge(Text(r, "period"))).FirstOrDefault(r => r is not null));
+            else if (Shapes.SpeaksOfCharges(Text(system, "description", "value")))
+            {
+                values.Put("charges", (int?)count);
+                values.Put("recharge", periods.Select(Recharge).FirstOrDefault(r => r is not null));
+            }
+            else
+            {
+                var period = periods.Select(Period).FirstOrDefault(p => p is not null);
+                values.Put("uses", period is null ? max : $"{count} per {period}");
+            }
         }
 
         if (rarity is not null)
@@ -178,6 +216,16 @@ public static class FoundrySource
         _ => null,
     };
 
+    private static string? Period(string? period) => period switch
+    {
+        "dawn" => "dawn",
+        "dusk" => "dusk",
+        "lr" => "long rest",
+        "sr" => "short rest",
+        "day" => "day",
+        _ => null,
+    };
+
     private static EntityType Spell(YamlNode? system, FieldValues values, List<string> mapped)
     {
         mapped.AddRange(["level", "school"]);
@@ -186,21 +234,30 @@ public static class FoundrySource
         return EntityType.Spell;
     }
 
-    private static EntityType Monster(YamlNode? system, FieldValues values, List<string> mapped)
+    private static EntityType Monster(YamlNode? system, bool shield, FieldValues values, List<string> mapped)
     {
         mapped.AddRange(["abilities", "attributes.hp", "attributes.ac", "details.cr"]);
         var hp = Child(Child(system, "attributes"), "hp");
+        // A printed monster's hit points come with their dice; a summoned one's are a stand-in like "0d10 + 5" or "50".
         if (Shapes.Whole(Text(hp, "max")) is { } average and > 0)
         {
-            values.Put("hp", Text(hp, "formula") is { } formula
-                ? (object)new { average, formula }
-                : new { average });
+            if (Text(hp, "formula") is { } formula && Dice().IsMatch(formula))
+                values.Put("hp", new { average, formula });
+            else
+                values.NotCompared.Add("hit points without dice (a stand-in of a summoned creature)");
         }
 
-        // "flat" is the printed number only when the armour class is not worked out from armour worn.
-        if (Shapes.Whole(Text(system, "attributes", "ac", "flat")) is { } ac
-            && Text(system, "attributes", "ac", "calc") is null or "flat" or "natural")
-            values.Put("ac", new[] { ac });
+        // "flat" is the printed number only when the armour class is not worked out from armour worn; and beside a
+        // natural armour the system adds a carried shield, so "flat" is the number without it.
+        var calc = Text(system, "attributes", "ac", "calc");
+        if (Shapes.Whole(Text(system, "attributes", "ac", "flat")) is { } ac && calc is null or "flat" or "natural")
+        {
+            if (shield && calc != "flat")
+                values.NotCompared.Add("armour class that leaves out the carried shield");
+            else
+                values.Put("ac", new[] { ac });
+        }
+
         values.Put("cr", Shapes.Challenge(Text(system, "details", "cr")));
         foreach (var ability in Abilities)
             values.Put(ability, Shapes.Whole(Text(system, "abilities", ability, "value")));

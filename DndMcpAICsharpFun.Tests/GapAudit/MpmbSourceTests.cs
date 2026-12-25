@@ -29,6 +29,8 @@ public sealed class MpmbSourceTests
             MagicItemsList["test hammer"] = function () { return {}; };
             FeatsList["test feat"] = { name: "Test Feat" };
             """);
+        folder.Write("WotC 5e/pub_20171121_XGtE.js",
+            """SourceList["P"] = { name: "Player's Handbook", url: "x" + "y" };""");
         folder.Write("WotC 2024/pub_20250218_MM.js",
             """
             CreatureList["test beast"] = {
@@ -43,14 +45,17 @@ public sealed class MpmbSourceTests
 
         using var scope = new AssertionScope();
         entries.Keys.Should().BeEquivalentTo(["Test Bolt", "Test Lamp", "Test Beast", "Test Ring"]);
-        (entries["Test Bolt"].Edition, entries["Test Bolt"].BookSlug).Should().Be((DndVersion.Edition2014, "phb14"));
+        entries["Test Bolt"].Edition.Should().Be(DndVersion.Edition2014);
+        entries["Test Bolt"].Books.Should().Equal("SRD", "P");
+        read.BookTitles["P"].Should().Be("Player's Handbook");
+        read.NotRead.Should().Contain("entries of FeatsList", 1);
         Text(entries["Test Bolt"]).Should().BeEquivalentTo("level=3", "school=\"C\"");
         entries["Test Lamp"].Type.Should().Be(EntityType.Item);
         Text(entries["Test Lamp"]).Should().BeEquivalentTo("weight=1.5");
-        (entries["Test Beast"].Edition, entries["Test Beast"].BookSlug).Should().Be((DndVersion.Edition2024, "mm24"));
+        entries["Test Beast"].Edition.Should().Be(DndVersion.Edition2024);
         Text(entries["Test Beast"]).Should().BeEquivalentTo(
             "hp={\"average\":11}", "ac=[13]", "cr=\"1/4\"", "str=12", "dex=15", "con=12", "int=3", "wis=12", "cha=6");
-        (entries["Test Ring"].Edition, entries["Test Ring"].BookSlug).Should().Be((DndVersion.Edition2024, (string?)null));
+        entries["Test Ring"].Edition.Should().Be(DndVersion.Edition2024);
         Text(entries["Test Ring"]).Should().BeEquivalentTo("rarity=\"very rare\"");
         read.Skipped["value that is code, a pattern or worked out"].Should().Be(3);
         read.Skipped["entry that is not an object of values"].Should().Be(1);

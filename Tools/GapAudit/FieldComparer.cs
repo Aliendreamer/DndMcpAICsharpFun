@@ -23,6 +23,10 @@ public static class FieldComparer
             if (IsEmpty(their))
                 continue;
 
+            // A rule in words ("5 plus five times your level") is no number: the two can't be compared.
+            if (field == "hp" && Held(ours, field) is { ValueKind: JsonValueKind.Object } words && words.TryGetProperty("special", out _))
+                continue;
+
             if (Held(ours, field) is { } our)
                 rows.Add((field, Same(field, our, their) ? FieldState.Agree : FieldState.Disagree));
             // A flag nobody set reads as not set: a source saying "no" adds nothing.

@@ -25,6 +25,7 @@ public sealed class FieldComparerTests
         ("case", "rarity", """{"rarity":"Very Rare"}""", "\"very rare\"", "{}", false, FieldState.Agree),
         ("order of a text list", "size", """{"size":["S","M"]}""", "[\"M\",\"S\"]", "{}", false, FieldState.Agree),
         ("spaces in a dice formula", "hp", """{"hp":{"average":9,"formula":"2d8 + 2"}}""", """{"average":9,"formula":"2d8+2"}""", "{}", false, FieldState.Agree),
+        ("a rule in words is no other number", "hp", """{"hp":{"special":"5 plus five times your level"}}""", """{"average":50}""", "{}", false, null),
         ("another average", "hp", """{"hp":{"average":9,"formula":"2d8"}}""", """{"average":11,"formula":"2d8"}""", "{}", false, FieldState.Disagree),
         ("an armour class with its origin", "ac", """{"ac":[{"ac":17,"from":["natural armor"]}]}""", "[17]", "{}", false, FieldState.Agree),
         ("a rating with its lair rating", "cr", """{"cr":{"cr":"5","lair":"6"}}""", "\"5\"", "{}", false, FieldState.Agree),
