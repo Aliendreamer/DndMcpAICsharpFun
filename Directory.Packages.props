@@ -2,12 +2,12 @@
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
-
   <ItemGroup Label="AI/Ollama">
     <PackageVersion Include="Microsoft.Extensions.AI" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Extensions.AI.OpenAI" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Extensions.AI.Evaluation" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Extensions.AI.Evaluation.Reporting" Version="11.0.1" />
+    <PackageVersion Include="NetEscapades.AspNetCore.SecurityHeaders" Version="1.3.1" />
     <PackageVersion Include="zborek.LangfuseDotnet" Version="0.17.0" />
     <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Extensions.Diagnostics.Testing" Version="11.0.1" />
@@ -17,22 +17,18 @@
     <PackageVersion Include="Microsoft.ML.Tokenizers" Version="3.0.0" />
     <PackageVersion Include="OllamaSharp" Version="5.5.2" />
   </ItemGroup>
-
   <ItemGroup Label="Akka">
     <PackageVersion Include="Akka.Hosting" Version="1.5.76" />
     <PackageVersion Include="Akka.Persistence.Sql.Hosting" Version="1.5.73" />
   </ItemGroup>
-
   <ItemGroup Label="Caching">
     <PackageVersion Include="ZiggyCreatures.FusionCache" Version="2.10.0" />
     <PackageVersion Include="ZiggyCreatures.FusionCache.OpenTelemetry" Version="2.10.0" />
   </ItemGroup>
-
   <ItemGroup Label="MCP">
     <PackageVersion Include="ModelContextProtocol" Version="2.4.1" />
     <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
   </ItemGroup>
-
   <ItemGroup Label="OpenTelemetry">
     <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
     <PackageVersion Include="OpenTelemetry.Exporter.Prometheus.AspNetCore" Version="1.21.0-beta.1" />
@@ -41,7 +37,6 @@
     <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.21.0" />
     <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.21.0" />
   </ItemGroup>
-
   <ItemGroup Label="Serilog">
     <PackageVersion Include="Serilog.AspNetCore" Version="11.0.1" />
     <PackageVersion Include="Serilog.Enrichers.Environment" Version="3.0.1" />
@@ -49,35 +44,28 @@
     <PackageVersion Include="Serilog.Enrichers.Thread" Version="4.0.0" />
     <PackageVersion Include="Serilog.Formatting.Compact" Version="3.1.0" />
   </ItemGroup>
-
   <ItemGroup Label="Vector/Qdrant">
     <PackageVersion Include="Qdrant.Client" Version="1.20.0" />
   </ItemGroup>
-
   <ItemGroup Label="PDF">
     <PackageVersion Include="PdfPig" Version="0.1.16" />
   </ItemGroup>
-
   <ItemGroup Label="Data">
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="11.0.0" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.0" />
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
   </ItemGroup>
-
   <ItemGroup Label="Markdown">
     <PackageVersion Include="Markdig" Version="1.6.0" />
   </ItemGroup>
-
   <ItemGroup Label="Maps">
     <PackageVersion Include="AWSSDK.S3" Version="4.1.100.2" />
     <PackageVersion Include="SkiaSharp" Version="4.159.0" />
     <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
   </ItemGroup>
-
   <ItemGroup Label="Schema">
     <PackageVersion Include="NJsonSchema" Version="11.6.2" />
   </ItemGroup>
-
   <ItemGroup Label="Testing">
     <PackageVersion Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />
     <PackageVersion Include="AwesomeAssertions" Version="9.6.0" />
@@ -96,5 +84,4 @@
     <PackageVersion Include="xunit.v3" Version="4.0.4" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
   </ItemGroup>
-
 </Project>

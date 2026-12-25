@@ -24,7 +24,7 @@ internal static class AppExtensions
     internal static WebApplication UseDndMiddleware(this WebApplication app)
     {
         // First, so every response — auth challenges, /mcp, images and all — carries the headers.
-        app.UseSecurityHeaders();
+        app.UseDndSecurityHeaders();
         app.UseAuthentication();
         // MCP callers: guard /mcp with a key or token check.
         app.UseWhen(
