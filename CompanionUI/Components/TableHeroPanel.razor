@@ -8,6 +8,7 @@
 @using DndMcpAICsharpFun.Features.Campaigns.State
 @using DndMcpAICsharpFun.Features.Combat.Live
 @inject HeroRepository HeroRepo
+@inject HeroPlaceRepository Places
 @inject HeroStateRepository States
 @inject IFightHeroHp FightHp
 @inject ILogger<TableHeroPanel> Log
@@ -41,8 +42,14 @@
             {
                 <h3>@hero.Name</h3>
             }
+            <HeroSign Standing="hero.Standing" />
             <a href="@HeroHref(hero)">@HeroNowPanelRules.OpenPageText</a>
         </div>
+        <HeroMarkButtons Model="_model" Name="@hero.Name" Changed="StateHasChanged" />
+        @if (_model.IsDead)
+        {
+            <p class="muted">@HeroPlaceTexts.DeadHeroText</p>
+        }
 
         @if (_model.NowFailed)
         {
@@ -82,7 +89,7 @@
 
     protected override Task OnInitializedAsync()
     {
-        _model = new TableHeroModel(new HeroNowSource(States, FightHp), UserId, Log);
+        _model = new TableHeroModel(new HeroNowSource(States, FightHp, Places), UserId, Log) { Marked = LoadAsync };
         return LoadAsync();
     }
 

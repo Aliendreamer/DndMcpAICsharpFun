@@ -274,6 +274,10 @@
                                 <span class="muted">@FightTrackerRules.NowText(c)</span>
                                 <span class="num-field"><input type="number" class="hp-review-input" aria-label="Approved HP for @(c.Name)"
                                        value="@_review.HpFor(c)" @onchange="e => SetApprovedHp(reviewed, e.Value?.ToString())" /><NumberArrows /></span>
+                                @if (_review.WillDie(c))
+                                {
+                                    <span class="error hp-review-dies" role="status">@HeroPlaceTexts.WillDieText</span>
+                                }
                             </div>
                         }
                     </div>

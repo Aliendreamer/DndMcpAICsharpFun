@@ -14,6 +14,7 @@
 @implements IDisposable
 @inject CampaignRepository CampaignRepo
 @inject HeroRepository HeroRepo
+@inject HeroPlaceRepository Places
 @inject IFightHeroHp FightHp
 @inject NoteRepository NoteRepo
 @inject DndMcpAICsharpFun.Features.Campaigns.Access.CampaignAccess Access
@@ -108,58 +109,8 @@ else
         }
         else if (ActiveTab == CampaignDetailModel.PartyTab)
         {
-            <div class="entity-grid party-grid">
-                @foreach (var hero in _heroes)
-                {
-                    var sheet = hero.LatestSnapshot?.Sheet;
-                    <a class="entity-card" @key="hero.Id" href="/campaigns/@Id/heroes/@hero.Id">
-                        <span class="entity-card-name">@hero.Name</span>
-                        @if (hero.UserId is var player && _players.TryGetValue(player, out var playerName))
-                        {
-                            <span class="entity-card-player" title="Played by @playerName">@playerName</span>
-                        }
-                        <span class="entity-card-line">@HeroSummary.ClassLine(sheet)</span>
-                        @if (sheet is { MaxHitPoints: > 0 })
-                        {
-                            <span class="entity-card-stats">HP @HeroCardHp.Text(hero, _campaign.Edition, _fightHp) · AC @sheet.ArmorClass</span>
-                        }
-                        @if (hero.State?.ShortRest is not null)
-                        {
-                            <span class="entity-card-meta">@RestTexts.OpenOnCard</span>
-                        }
-                    </a>
-                }
-                @if (_model.CanAddHero)
-                {
-                    @if (_showAddHero)
-                    {
-                        <div class="entity-card add-card party-add">
-                            <span class="entity-card-name">+ Add hero</span>
-                            @if (_model.PracticeHeroes.Count == 0)
-                            {
-                                <span class="muted">No free hero of this edition.</span>
-                            }
-                            else
-                            {
-                                <select @bind="_addHeroId" aria-label="Your hero">
-                                    <option value="0">Pick one of your heroes</option>
-                                    @foreach (var h in _model.PracticeHeroes)
-                                    {
-                                        <option value="@h.Id">@h.Name</option>
-                                    }
-                                </select>
-                                <span class="card-actions"><button type="button" class="btn btn--primary" disabled="@(_addHeroId == 0 || _memberAct.Busy)" @onclick="AddHeroAsync">Add</button></span>
-                            }
-                            <a class="btn btn--ghost" href="@_model.CreateHeroHref">Create a new hero</a>
-                            <span class="card-actions"><button type="button" class="btn btn--ghost" disabled="@_memberAct.Busy" @onclick="CancelAddHero">Cancel</button></span>
-                        </div>
-                    }
-                    else
-                    {
-                        <button class="entity-card add-card" disabled="@_memberAct.Busy" @onclick="ShowAddHeroAsync">+ Add hero</button>
-                    }
-                }
-            </div>
+            <PartyTab Model="_party!" CampaignId="Id" Edition="_campaign.Edition" CreateHeroHref="@_model.CreateHeroHref"
+                      Players="_players" FightHp="_fightHp" Changed="LoadHeroesAsync" />
         }
         else if (ActiveTab == CampaignDetailModel.BastionsTab)
         {
@@ -476,8 +427,8 @@ else
     // A tab the role may not see (or Bastions on a non-2024 campaign) falls back to Party.
     private string ActiveTab => _model is not null && _model.Tabs.Contains(_tab) ? _tab : CampaignDetailModel.PartyTab;
     private CampaignDetailModel? _model;
+    private PartyTabModel? _party; // kept over the tabs, so an open picker survives a look elsewhere
     private Campaign? _campaign;
-    private long _addHeroId;
     private string _inviteEmail = "";
     private CampaignRole _inviteRole = CampaignRole.Player;
     private List<Hero> _heroes = [];
@@ -486,13 +437,12 @@ else
     private DndVersion _edition;
     private HashSet<string> _bookKeys = [];
     private string _booksError = "";
-    private bool _showAddHero;
     private int _bastionsRevision;
     private int _settingsRevision;
     private int _roleRevision;
 
     // One action per area: a second press does nothing while the first runs. The settings are not among them.
-    private readonly UiAction _memberAct = new(); // invite, remove, leave, make public, admin delete, add hero
+    private readonly UiAction _memberAct = new(); // invite, remove, leave, make public, admin delete
     private readonly UiAction _bastionAct = new();
     private readonly UiAction _newNoteAct = new();
     private readonly UiAction _noteAct = new(); // edit and delete of an existing note
@@ -537,7 +487,9 @@ else
         // there flashed the red "No rulebooks" warning on every open.
         _edition = _campaign.Edition;
         _bookKeys = _campaign.AllowedBookKeys.ToHashSet();
-        _model = new CampaignDetailModel(access, new CampaignDetailSource(CampaignRepo, HeroRepo, MemberSvc), _userId, Log);
+        var source = new CampaignDetailSource(CampaignRepo, HeroRepo, MemberSvc, Places);
+        _model = new CampaignDetailModel(access, source, _userId, Log);
+        _party = new PartyTabModel(source, _userId, Log);
         await _model.LoadMembersAsync(CancellationToken.None);
         await LoadHeroesAsync();
         await LoadNotesAsync();
@@ -581,9 +533,14 @@ else
         var ticket = _heroReads.Begin();
         var heroes = await HeroRepo.GetByCampaignAsync(Id, _userId);
         var fightHp = heroes.Count == 0 ? FightHeroHp.None : await FightHp.ReadAsync(Id, _userId);
-        var players = heroes.Count == 0 ? NoPlayers : await MemberSvc.PlayerNamesAsync(Id, CancellationToken.None);
-        if (_heroReads.Accept(ticket)) (_heroes, _fightHp, _players) = (heroes, fightHp, players);
+        var players = await MemberSvc.PlayerNamesAsync(Id, CancellationToken.None); // a request may come without a hero
+        if (!_heroReads.Accept(ticket)) return;
+        (_heroes, _fightHp, _players) = (heroes, fightHp, players);
+        await _party!.LoadAsync(_model!.Access, heroes, CancellationToken.None, quiet: _partyRead);
+        _partyRead = true;
     }
+
+    private bool _partyRead; // after the first read a failure keeps what is shown
 
     // Who plays which hero; empty for a watcher of a public campaign.
     private static readonly IReadOnlyDictionary<long, string> NoPlayers = new Dictionary<long, string>();
@@ -680,11 +637,7 @@ else
         if (plan.Campaign) await ApplyLiveCampaignAsync();
         if (plan.Members) await _model.LoadMembersAsync(CancellationToken.None, quiet: true);
         if (plan.Attendance && _joinSession is not null) await _joinSession.ReloadFromLiveAsync();
-        if (plan.Heroes)
-        {
-            await LoadHeroesAsync();
-            if (_showAddHero) await RefreshAddHeroChoicesAsync();
-        }
+        if (plan.Heroes) await LoadHeroesAsync();
         if (plan.Notes) await LoadNotesAsync();
         if (plan.Bastions) await LoadBastionsAsync(keepForms: true);
         if (plan.History && _historyTab is not null) await _historyTab.ReloadFromLiveAsync();
@@ -714,8 +667,7 @@ else
 
     private void CloseFormsTheRoleNoLongerAllows()
     {
-        if (!_model!.CanAddHero) _showAddHero = false;
-        if (!_model.CanWriteNotes)
+        if (!_model!.CanWriteNotes)
         {
             CancelAddNote();
             CancelEditNote();
@@ -740,12 +692,6 @@ else
         _edition = campaign.Edition;
         _bookKeys = campaign.AllowedBookKeys.ToHashSet();
         if (changed) _settingsRevision++;
-    }
-
-    private async Task RefreshAddHeroChoicesAsync()
-    {
-        await _model!.LoadPracticeHeroesAsync(CancellationToken.None, quiet: true);
-        if (_addHeroId != 0 && _model.PracticeHeroes.All(h => h.Id != _addHeroId)) _addHeroId = 0;
     }
 
     public void Dispose() => _life.MarkDisposed();
@@ -918,22 +864,6 @@ else
     // over a throwaway Campaign built from the form fields, per CampaignScopeResolver's own contract.
     private CampaignScope Scope => CampaignScopeResolver.Resolve(
         new Campaign(0, _userId, "", "", Time.GetUtcNow().UtcDateTime, null, _edition, _bookKeys.ToList()));
-
-    private async Task ShowAddHeroAsync()
-    {
-        _addHeroId = 0;
-        await _model!.LoadPracticeHeroesAsync(CancellationToken.None);
-        _showAddHero = _model.CanAddHero; // opened after the read, so it never says "none" while reading
-    }
-
-    private void CancelAddHero() => _showAddHero = false;
-
-    private Task AddHeroAsync() => _addHeroId == 0 ? Task.CompletedTask : ActAsync(_memberAct, async () =>
-    {
-        if (await _model!.AddHeroAsync(_addHeroId, CancellationToken.None))
-            Nav.NavigateTo($"/campaigns/{Id}/heroes/{_addHeroId}");
-        return null;
-    });
 
     // The user's own leave echoes back before the navigation ends: that echo must not say "no longer see that campaign".
     private Task LeaveAsync() => ActAsync(_memberAct, async () =>

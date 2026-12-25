@@ -22,6 +22,7 @@
 @inject DndMcpAICsharpFun.Features.Campaigns.Access.CampaignAccess CampaignAccess
 @inject DndMcpAICsharpFun.Features.Campaigns.CampaignRepository CampaignRepo
 @inject DndMcpAICsharpFun.Features.Campaigns.HeroRepository HeroRepo
+@inject DndMcpAICsharpFun.Features.Campaigns.HeroPlaceRepository Places
 @inject ILogger<HeroCreate> Log
 
 <PageTitle>@Title</PageTitle>
@@ -44,7 +45,7 @@
         }
         else
         {
-            <p class="muted">Build a level 1 hero for @_campaignName. It joins the campaign when it is created.</p>
+            <p class="muted">Build a level 1 hero for @_campaignName. @JoinText</p>
         }
     </div>
 
@@ -406,6 +407,17 @@
     private long? _campaignId;
     private string? _campaignName;
     private bool _campaignIgnored;
+    private DndMcpAICsharpFun.Features.Campaigns.HeroPlace _place;
+    private bool _runsCampaign;
+
+    private string JoinText => _place switch
+    {
+        DndMcpAICsharpFun.Features.Campaigns.HeroPlace.Free => "It joins the campaign when it is created.",
+        DndMcpAICsharpFun.Features.Campaigns.HeroPlace.AfterFight =>
+            "A fight is running there, so it is saved as a practice hero: pick it after the fight.",
+        _ when _runsCampaign => "It takes the place of your active hero there when it is created.",
+        _ => "The DM has to allow it before it joins.",
+    };
 
     private IReadOnlyList<PopularBuild> _allBuilds = [];
     private PopularBuild? _build;
@@ -508,6 +520,9 @@
             if (access is not { CanUseInChat: true, IsArchived: false }) return;
             var campaign = await CampaignRepo.GetByIdAsync(id, _userId);
             if (campaign is null) return;
+            _place = await Places.PlaceAsync(id);
+            if (_place == DndMcpAICsharpFun.Features.Campaigns.HeroPlace.None) return;
+            _runsCampaign = access.CanRunSessionPrep;
             _campaignId = id;
             _campaignName = campaign.Name;
             _edition = access.Edition;
@@ -1006,21 +1021,24 @@
 
     private Task CreateClickAsync() => CreateAsync(skipConfirm: false);
 
-    // With a campaign the new hero is moved in and opened there; if the move fails the hero stays a practice hero and opens as one.
+    // With a campaign the new hero goes into a free place, else the DM is asked (NewHeroJoin); when neither works it
+    // stays a practice hero and opens as one.
     private async Task<string> DestinationAsync(long heroId)
     {
         if (_campaignId is not long campaignId) return $"/heroes/{heroId}";
         try
         {
-            var moved = await HeroRepo.MoveToCampaignAsync(heroId, campaignId, _userId);
-            if (moved == DndMcpAICsharpFun.Features.Campaigns.MoveResult.Moved) return $"/campaigns/{campaignId}/heroes/{heroId}";
-            Log.LogWarning("Moving new hero {HeroId} into campaign {CampaignId} returned {Result}", heroId, campaignId, moved);
+            return await NewHeroJoin.DestinationAsync(
+                campaignId, heroId,
+                () => Places.PlaceAsync(campaignId),
+                () => HeroRepo.MoveToCampaignAsync(heroId, campaignId, _userId),
+                () => Places.ChangeAsync(campaignId, heroId));
         }
         catch (Exception ex)
         {
-            Log.LogWarning(ex, "Moving new hero {HeroId} into campaign {CampaignId} failed", heroId, campaignId);
+            Log.LogWarning(ex, "Bringing new hero {HeroId} into campaign {CampaignId} failed", heroId, campaignId);
         }
-        return $"/heroes/{heroId}?notice={DndMcpAICsharpFun.CompanionUI.Pages.Campaigns.HeroNotices.JoinFailedKey}";
+        return NewHeroJoin.Practice(heroId, DndMcpAICsharpFun.CompanionUI.Pages.Campaigns.HeroNotices.JoinFailedKey);
     }
 
     private async Task CreateAsync(bool skipConfirm)

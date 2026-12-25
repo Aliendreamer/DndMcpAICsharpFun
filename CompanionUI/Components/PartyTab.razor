@@ -1,0 +1,185 @@
+@* The campaign's Party tab: the requests a DM answers, the own request, the active heroes, the reader's "add" or
+   "change", and the former heroes. It only draws; the rules are in PartyTabModel, which the page keeps. *@
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns
+@using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Features.Campaigns
+@using DndMcpAICsharpFun.Features.Combat.Live
+@inject NavigationManager Nav
+
+<div class="campaign-tab party-tab">
+    <ActionMessage Of="Model.Act" />
+    @if (Model.Unread)
+    {
+        <p class="error" role="alert">@PartyTabModel.UnreadText</p>
+    }
+    @if (Model.Requests.Count > 0)
+    {
+        <ul class="member-list party-requests">
+            @foreach (var request in Model.Requests)
+            {
+                <li class="member-row" @key="request.UserId">
+                    <span class="member-name">@Player(request.UserId) wants to change to @request.Name, @ClassText(request)</span>
+                    <button type="button" class="btn btn--primary" disabled="@Model.Act.Busy"
+                            @onclick="() => AnswerAsync(request, allow: true)">@HeroPlaceTexts.AllowText</button>
+                    <button type="button" class="btn btn--ghost" disabled="@Model.Act.Busy"
+                            @onclick="() => AnswerAsync(request, allow: false)">@HeroPlaceTexts.RefuseText</button>
+                </li>
+            }
+        </ul>
+    }
+    @if (Model.Waiting is { } waiting)
+    {
+        <p class="party-line">
+            <span role="status">@HeroPlaceTexts.Waiting(waiting.Name)</span>
+            <button type="button" class="btn btn--ghost" disabled="@Model.Act.Busy" @onclick="CancelRequestAsync">Cancel</button>
+        </p>
+    }
+    else if (Model.Refused is { } refused)
+    {
+        <p class="party-line">
+            <span role="status">@HeroPlaceTexts.Refused(refused.Name)</span>
+            <button type="button" class="btn btn--ghost" disabled="@Model.Act.Busy" @onclick="CancelRequestAsync">OK</button>
+        </p>
+    }
+    @if (Model.ShowChange && Model.Place == HeroPlace.NeedsYes)
+    {
+        <p class="muted">@HeroPlaceTexts.NeedsYesLine</p>
+    }
+    @if (Model.ShowAfterFight)
+    {
+        <p class="muted">@HeroPlaceTexts.AfterFightLine</p>
+    }
+
+    <div class="entity-grid party-grid">
+        @foreach (var hero in Model.Active)
+        {
+            <div class="hero-tile" @key="hero.Id">@Card(hero)</div>
+        }
+        @if (Model.PickerOpen)
+        {
+            <div class="entity-card add-card">
+                <span class="entity-card-name">@(Model.ShowAdd ? HeroPlaceTexts.AddText : HeroPlaceTexts.ChangeText)</span>
+                @if (Model.Choices.Count == 0)
+                {
+                    <span class="muted">No free hero of this edition.</span>
+                }
+                else
+                {
+                    <select @bind="Model.Picked" aria-label="Your hero">
+                        <option value="0">Pick one of your heroes</option>
+                        @foreach (var h in Model.Choices)
+                        {
+                            <option @key="h.Id" value="@h.Id">@h.Name</option>
+                        }
+                    </select>
+                    <span class="card-actions">
+                        <button type="button" class="btn btn--primary" disabled="@(Model.Picked == 0 || Model.Act.Busy)"
+                                @onclick="SubmitAsync">@SubmitText</button>
+                    </span>
+                }
+                <a class="btn btn--ghost" href="@CreateHeroHref">@HeroPlaceTexts.CreateNewText</a>
+                <span class="card-actions">
+                    <button type="button" class="btn btn--ghost" disabled="@Model.Act.Busy" @onclick="Model.ClosePicker">Cancel</button>
+                </span>
+            </div>
+        }
+        else if (Model.ShowAdd || Model.ShowChange)
+        {
+            <button type="button" class="entity-card add-card" disabled="@Model.Act.Busy" @onclick="OpenPickerAsync">
+                @(Model.ShowAdd ? HeroPlaceTexts.AddText : HeroPlaceTexts.ChangeText)
+            </button>
+        }
+    </div>
+
+    @if (Model.Former.Count > 0)
+    {
+        <h2>@HeroPlaceTexts.FormerHeading</h2>
+        <div class="entity-grid party-former">
+            @foreach (var hero in Model.Former)
+            {
+                <div class="hero-tile" @key="hero.Id">
+                    @Card(hero)
+                    @if (Model.CanPlayAgain(hero))
+                    {
+                        <button type="button" class="btn btn--ghost hero-export" disabled="@Model.Act.Busy"
+                                @onclick="() => PlayAgainAsync(hero.Id)">@HeroPlaceTexts.PlayAgainText</button>
+                    }
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public PartyTabModel Model { get; set; } = default!;
+    [Parameter, EditorRequired] public long CampaignId { get; set; }
+    [Parameter, EditorRequired] public DndVersion Edition { get; set; }
+    [Parameter, EditorRequired] public string CreateHeroHref { get; set; } = "";
+
+    /// <summary>Who plays which hero; empty for a watcher of a public campaign.</summary>
+    [Parameter, EditorRequired] public IReadOnlyDictionary<long, string> Players { get; set; } = default!;
+
+    [Parameter, EditorRequired] public IReadOnlyDictionary<long, FightHp> FightHp { get; set; } = default!;
+
+    /// <summary>Something was saved: the page reads the heroes again.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
+
+    // The Owner and Co-DMs change their own hero at once; a player asks.
+    private string SubmitText => Model.ShowAdd ? "Add" : Model.RunsCampaign ? "Change" : "Ask the DM";
+
+    private string Player(long userId) => Players.GetValueOrDefault(userId) ?? "A player";
+
+    private static string ClassText(HeroRequestView request) => request.Classes.Count == 0
+        ? $"level {request.Level}"
+        : string.Join(" / ", request.Classes.Select(c => $"{c.Class} {c.Level}"));
+
+    private RenderFragment Card(Hero hero) => @<a class="entity-card" href="/campaigns/@CampaignId/heroes/@hero.Id">
+        @{ var sheet = hero.LatestSnapshot?.Sheet; }
+        <span class="entity-card-name">@hero.Name</span>
+        <HeroSign Standing="hero.Standing" />
+        @if (Players.TryGetValue(hero.UserId, out var playerName))
+        {
+            <span class="entity-card-player" title="Played by @playerName">@playerName</span>
+        }
+        <span class="entity-card-line">@HeroSummary.ClassLine(sheet)</span>
+        @if (sheet is { MaxHitPoints: > 0 })
+        {
+            <span class="entity-card-stats">HP @HeroCardHp.Text(hero, Edition, FightHp) · AC @sheet.ArmorClass</span>
+        }
+        @if (hero.State?.ShortRest is not null)
+        {
+            <span class="entity-card-meta">@RestTexts.OpenOnCard</span>
+        }
+    </a>;
+
+    private Task OpenPickerAsync() => Model.OpenPickerAsync(CancellationToken.None);
+
+    private async Task SubmitAsync()
+    {
+        var added = Model.ShowAdd;
+        var picked = Model.Picked;
+        if (!await Model.SubmitAsync(CancellationToken.None)) return;
+        // A hero added to a free place: its page opens, as for any new one.
+        if (added && Model.Last == HeroChangeResult.Changed) Nav.NavigateTo($"/campaigns/{CampaignId}/heroes/{picked}");
+        else await Changed.InvokeAsync();
+    }
+
+    private async Task CancelRequestAsync()
+    {
+        await Model.CancelRequestAsync(CancellationToken.None);
+        await Changed.InvokeAsync();
+    }
+
+    private async Task AnswerAsync(HeroRequestView request, bool allow)
+    {
+        await Model.AnswerAsync(request, allow, CancellationToken.None);
+        await Changed.InvokeAsync();
+    }
+
+    private async Task PlayAgainAsync(long heroId)
+    {
+        await Model.PlayAgainAsync(heroId, CancellationToken.None);
+        await Changed.InvokeAsync();
+    }
+}

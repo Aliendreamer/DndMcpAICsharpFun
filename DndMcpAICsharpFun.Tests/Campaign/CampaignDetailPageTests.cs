@@ -173,18 +173,8 @@ public sealed class CampaignDetailPageTests
     }
 
     [Fact]
-    public async Task Add_hero_lists_own_practice_heroes_and_moves_the_pick_in()
-    {
-        var model = Model(CampaignRole.Player);
-        _source.PracticeHeroesAsync(User, DndVersion.Edition2024, Ct)
-            .Returns([new Hero(11, null, "Mira", DateTime.UnixEpoch)]);
-        await model.LoadPracticeHeroesAsync(Ct);
-        model.PracticeHeroes.Select(h => h.Name).Should().Equal("Mira");
-        model.CreateHeroHref.Should().Be("/heroes/new?campaign=3");
-
-        _source.MoveHeroInAsync(11, CampaignId, User, Ct).Returns(MoveResult.Moved);
-        (await model.AddHeroAsync(11, Ct)).Should().BeTrue();
-    }
+    public void A_new_hero_for_the_campaign_is_created_from_its_own_address() =>
+        Model(CampaignRole.Player).CreateHeroHref.Should().Be("/heroes/new?campaign=3");
 
     private const long OwnerId = 1;
 

@@ -1,0 +1,16 @@
+@* "Dead" or "Former" beside a hero's name; nothing for an active one. *@
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Domain
+
+@if (Standing == HeroStanding.Dead)
+{
+    <span class="badge">@HeroPlaceTexts.DeadSign</span>
+}
+else if (Standing == HeroStanding.Former)
+{
+    <span class="badge">@HeroPlaceTexts.FormerSign</span>
+}
+
+@code {
+    [Parameter, EditorRequired] public HeroStanding Standing { get; set; }
+}

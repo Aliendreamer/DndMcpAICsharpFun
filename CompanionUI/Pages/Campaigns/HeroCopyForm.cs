@@ -23,11 +23,21 @@ public sealed class HeroCopyForm(ICampaignDetailSource source, long userId)
     public long SnapshotId { get; set; }
     public string Name { get; set; } = "";
 
-    public bool Ready => CampaignId != 0 && SnapshotId != 0 && !string.IsNullOrWhiteSpace(Name);
+    public bool Ready =>
+        CampaignId != 0 && SnapshotId != 0 && !string.IsNullOrWhiteSpace(Name) && Reason(CampaignId) is null;
+
+    private HeroTargets _places = HeroTargets.None;
+
+    /// <summary>Why the campaign can't be picked; null when it can.</summary>
+    public string? Reason(long campaignId) => _places.Reason(campaignId);
 
     /// <summary>The user's campaigns of the hero's edition they may bring a hero into, without the one it is in.</summary>
-    public async Task LoadAsync(DndVersion edition, long? inCampaign, CancellationToken ct) =>
-        Targets = [.. (await source.MovableTargetsAsync(userId, edition, ct)).Where(c => c.Id != inCampaign)];
+    public async Task LoadAsync(DndVersion edition, long? inCampaign, CancellationToken ct)
+    {
+        var candidates = (await source.MovableTargetsAsync(userId, edition, ct)).Where(c => c.Id != inCampaign);
+        _places = await HeroTargets.ReadAsync(source, [.. candidates], ct);
+        Targets = _places.Campaigns;
+    }
 
     public Task<HeroCopyResult> CopyAsync(CancellationToken ct) =>
         source.CopyHeroInAsync(SnapshotId, CampaignId, Name, userId, ct);

@@ -203,6 +203,22 @@ internal sealed class FakeHeroPageSource : IHeroPageSource
         return Step;
     }
 
+    // ----- dead or alive
+
+    public bool FightRuns { get; set; }
+
+    /// <summary>What marking answers; a mark is taken by default.</summary>
+    public HeroChangeResult MarkResult { get; set; } = HeroChangeResult.Changed;
+    public List<(long HeroId, bool Alive)> Marks { get; } = [];
+
+    public Task<bool> FightRunsAsync(long campaignId, long userId) => Task.FromResult(FightRuns);
+
+    public Task<HeroChangeResult> MarkAsync(long campaignId, long heroId, bool alive, CancellationToken ct)
+    {
+        Marks.Add((heroId, alive));
+        return Task.FromResult(MarkResult);
+    }
+
     // ----- rests
 
     /// <summary>What a read of the rest answers, by the food box; none when not set.</summary>

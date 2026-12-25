@@ -42,13 +42,70 @@ public abstract class HeroNowModel(IHeroNowSource source, long userId, ILogger l
 
     // The database's rule (app_hero_state_writable): the hero's owner, or the Owner or a Co-DM of its campaign, and
     // nobody in an archived one. This only hides the buttons.
-    public bool CanChangeNow => Shown is { } hero && (hero.CampaignId is null
+    // Nothing of a dead hero is changed.
+    public bool CanChangeNow => Shown is { } hero && hero.Standing != HeroStanding.Dead && (hero.CampaignId is null
         ? hero.UserId == userId
         : _rights is { IsArchived: false } rights && (hero.UserId == userId || rights.CanRunSessionPrep));
 
     /// <summary>The Game table of the hero's campaign, for who can open it; else null.</summary>
     public string? GameTableHref =>
         Shown?.CampaignId is long id && _rights?.CanSee == true ? $"/campaigns/{id}/table" : null;
+
+    // ----- dead or alive ----------------------------------------------------------------------------------------
+
+    private UiAction _mark = new();
+
+    public UiAction MarkAction => _mark;
+
+    public bool IsDead => Shown?.Standing == HeroStanding.Dead;
+
+    /// <summary>A fight of the hero's campaign is running.</summary>
+    public bool FightRuns { get; private set; }
+
+    // The Owner and Co-DMs of a live campaign; the database decides.
+    public bool CanMark =>
+        Shown?.CampaignId is not null && _rights is { IsArchived: false, CanRunSessionPrep: true };
+
+    /// <summary>Why nobody is marked now; null when they can be.</summary>
+    public string? MarkBlocked => !(FightRuns || Now?.InFight == true) ? null
+        : IsDead ? HeroPlaceTexts.AliveInFightText : HeroPlaceTexts.DeadInFightText;
+
+    /// <summary>"Mark dead" was pressed and waits for the yes.</summary>
+    public bool MarkAsked { get; private set; }
+
+    public void AskMarkDead()
+    {
+        if (!CanMark || IsDead || MarkBlocked is not null || _mark.Busy) return;
+        _mark.Clear();
+        MarkAsked = true;
+    }
+
+    public void CancelMark() => MarkAsked = false;
+
+    public Task MarkDeadAsync() => MarkAsked && !IsDead ? MarkAsync(alive: false) : Task.CompletedTask;
+
+    public Task MarkAliveAsync() => IsDead ? MarkAsync(alive: true) : Task.CompletedTask;
+
+    /// <summary>Reads again what a mark changed.</summary>
+    protected virtual Task AfterMarkAsync() => ReadNowAsync();
+
+    private Task MarkAsync(bool alive)
+    {
+        if (!CanMark || MarkBlocked is not null || Shown?.CampaignId is not long campaignId) return Task.CompletedTask;
+        var heroId = _heroId;
+        var open = _opens;
+        var options = new UiActionOptions(
+            HeroPlaceTexts.FailedText, ex => log.LogWarning(ex, "Marking hero {HeroId} failed", heroId))
+        {
+            After = () => open == _opens ? AfterMarkAsync() : Task.CompletedTask,
+        };
+        return _mark.RunAsync(async () =>
+        {
+            var result = await source.MarkAsync(campaignId, heroId, alive, CancellationToken.None);
+            if (open == _opens) MarkAsked = false;
+            return HeroPlaceTexts.Refusal(result);
+        }, options);
+    }
 
     public Task ChangeHpAsync(Func<int, HeroStep> change)
     {
@@ -110,10 +167,12 @@ public abstract class HeroNowModel(IHeroNowSource source, long userId, ILogger l
         HeroNowRead? read = null;
         HeroRestRead? unfed = null;
         var failed = false;
+        var fightRuns = false;
         try
         {
             read = await source.NowAsync(heroId, userId, ct);
             unfed = await ReadUnfedAsync(heroId, read, ct);
+            fightRuns = read?.CampaignId is long campaignId && await source.FightRunsAsync(campaignId, userId);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -127,6 +186,8 @@ public abstract class HeroNowModel(IHeroNowSource source, long userId, ILogger l
         if (fightOver) _now.Clear();
         Now = read;
         NowFailed = failed;
+        if (FightRuns && !fightRuns) _mark.Clear(); // "try after the fight" no longer holds
+        FightRuns = fightRuns;
         NowTaken(fightOver, unfed);
         NowRead?.Invoke();
     }
@@ -135,6 +196,9 @@ public abstract class HeroNowModel(IHeroNowSource source, long userId, ILogger l
     protected void ForgetNow()
     {
         _now = new();
+        _mark = new();
+        MarkAsked = false;
+        FightRuns = false;
         _nowReads.Supersede();
         Now = null;
         NowFailed = false;

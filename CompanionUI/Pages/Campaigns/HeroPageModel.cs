@@ -370,6 +370,17 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
         return step;
     }
 
+    /// <summary>Deleting it leaves its player needing the DM's yes for the next one.</summary>
+    public bool DeleteNeedsYes =>
+        OwnerButtons && Hero is { CampaignId: not null, Standing: HeroStanding.Active }
+        && _rights?.Role == CampaignRole.Player;
+
+    protected override async Task AfterMarkAsync()
+    {
+        await SafeLive.TryAsync(() => ReloadSameHeroAsync(), log, "read the hero again after marking it");
+        await ReadNowAsync();
+    }
+
     public void StartDelete()
     {
         _delete.Clear();
@@ -880,6 +891,8 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
         var saving = Saving || (Tab == LevelUpTab && panels.PlanSaving);
         var action = EditNotice.Decide(EditorOpen, saving, EditNotice.Changed(newest, held));
         ApplySide(read);
+        // Dead, former or active is not part of the sheet: it is taken whatever is open.
+        if (Hero is not null && Hero.Standing != read.Hero.Standing) Hero = Hero with { Standing = read.Hero.Standing };
         switch (action)
         {
             case LiveEditAction.Notify:

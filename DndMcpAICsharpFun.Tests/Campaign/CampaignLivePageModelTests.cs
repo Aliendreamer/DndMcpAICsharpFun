@@ -145,7 +145,7 @@ public sealed class CampaignLivePageModelTests
     }
 
     [Fact]
-    public async Task Losing_the_member_list_clears_it_and_the_add_hero_choices()
+    public async Task Losing_the_member_list_clears_it()
     {
         _source.MembersAsync(CampaignId, User, Ct).Returns([new MemberView(9, "x", CampaignRole.Player, MembershipStatus.Accepted)]);
         var model = Model(Access(CampaignRole.Owner));
@@ -155,7 +155,6 @@ public sealed class CampaignLivePageModelTests
         model.Update(Access(CampaignRole.Player));
 
         model.Members.Should().BeEmpty();
-        model.PracticeHeroes.Should().BeEmpty();
     }
 
     [Fact]

@@ -1,0 +1,50 @@
+@* "Mark dead" and "Mark alive" for the Owner and Co-DMs, on the hero page and the Game table's Hero tab. The rules are
+   in HeroNowModel; the database decides. *@
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns
+
+@if (Model.CanMark)
+{
+    var busy = Model.MarkAction.Busy;
+    var blocked = Model.MarkBlocked is not null;
+
+    <div class="hero-mark">
+        @if (Model.IsDead)
+        {
+            <button type="button" class="btn btn--ghost" disabled="@(busy || blocked)"
+                    @onclick="() => RunAsync(Model.MarkAliveAsync)">@HeroPlaceTexts.MarkAliveText</button>
+        }
+        else if (Model.MarkAsked)
+        {
+            <div class="confirm-box" role="alertdialog">
+                <p>@HeroPlaceTexts.MarkQuestion(Name)</p>
+                <button type="button" class="btn btn--danger" disabled="@(busy || blocked)"
+                        @onclick="() => RunAsync(Model.MarkDeadAsync)">@HeroPlaceTexts.MarkDeadText</button>
+                <button type="button" class="btn btn--ghost" disabled="@busy" @onclick="Model.CancelMark">Cancel</button>
+            </div>
+        }
+        else
+        {
+            <button type="button" class="btn btn--danger" disabled="@(busy || blocked)" @onclick="Model.AskMarkDead">@HeroPlaceTexts.MarkDeadText</button>
+        }
+        @if (Model.MarkBlocked is { } why)
+        {
+            <p class="muted">@why</p>
+        }
+        <ActionMessage Of="Model.MarkAction" />
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public HeroNowModel Model { get; set; } = default!;
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+
+    /// <summary>A mark was made or refused: the page around draws the hero again.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private async Task RunAsync(Func<Task> call)
+    {
+        await call();
+        await Changed.InvokeAsync();
+    }
+}

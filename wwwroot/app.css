@@ -1234,8 +1234,20 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 .entity-card .card-actions .btn { padding: 4px 12px; font-size: var(--fs-sm, .85rem); }
 
 @media (max-width: 820px) {
-    .party-grid { grid-template-columns: 1fr; }
+    .party-grid, .party-former { grid-template-columns: 1fr; }
 }
+
+/* party tab: its lines and former heroes; a card fills its tile */
+.party-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin: 0; overflow-wrap: anywhere; }
+.party-tab p { margin: 0; }
+.party-requests { margin-bottom: var(--s2); }
+.hero-toolbar label, .hero-toolbar select { min-width: 0; max-width: 100%; }
+.party-tab .entity-grid { margin-bottom: var(--s2); }
+.party-tab .hero-tile { min-width: 0; }
+.party-tab .hero-tile > .entity-card { flex: 1; }
+.entity-card > .badge, .page-head h1 > .badge { align-self: flex-start; }
+.hero-mark { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
+.hero-mark p { margin: 0; }
 
 .add-note-form {
     display: flex;
@@ -1280,14 +1292,14 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 .notes-hint { margin: 0; font-size: var(--fs-sm); }
 
 /* Campaign History, Notes and Members tabs: the list scrolls inside the tab, the page keeps its height */
-.campaign-detail:has(> :is(.history-tab, .notes-tab, .members-tab, .maps-tab, .sessions-tab, .encounters-tab)) { flex: 1 1 0; min-height: 0; }
-.campaign-detail:has(> :is(.history-tab, .notes-tab, .members-tab, .maps-tab, .sessions-tab, .encounters-tab)) > :not(.campaign-tab) { flex-shrink: 0; }
+.campaign-detail:has(> :is(.history-tab, .notes-tab, .members-tab, .maps-tab, .sessions-tab, .encounters-tab, .party-tab)) { flex: 1 1 0; min-height: 0; }
+.campaign-detail:has(> :is(.history-tab, .notes-tab, .members-tab, .maps-tab, .sessions-tab, .encounters-tab, .party-tab)) > :not(.campaign-tab) { flex-shrink: 0; }
 /* the tab itself scrolls only when what is around the list leaves it less than its smallest height */
-:is(.history-tab, .notes-tab, .members-tab, .sessions-tab, .encounters-tab) {
+:is(.history-tab, .notes-tab, .members-tab, .sessions-tab, .encounters-tab, .party-tab) {
     flex: 1 1 0; min-height: 0; overflow-y: auto;
     padding-inline: 4px; margin-inline: -4px; /* room for the focus frame, which scrolling cuts off */
 }
-:is(.history-tab, .notes-tab, .members-tab, .sessions-tab, .encounters-tab) > * { flex-shrink: 0; }
+:is(.history-tab, .notes-tab, .members-tab, .sessions-tab, .encounters-tab, .party-tab) > * { flex-shrink: 0; }
 .history-tab > .campaign-history-list, .notes-tab > .notes-list, .members-tab > .member-list, .sessions-tab > .session-list, .encounters-tab > .camp-enc-list { flex: 1 1 0; min-height: 8rem; overflow-y: auto; }
 
 /* Sessions tab: a card per session, the open one with its journal under the head */
@@ -1882,6 +1894,7 @@ button.person:hover, button.person[aria-expanded="true"] { border-color: var(--a
 .hp-review-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
 .hp-review-name { flex: 1 1 100px; min-width: 0; color: var(--text); overflow-wrap: anywhere; }
 .hp-review-input { width: 80px; min-height: 36px; font-family: var(--font-data); }
+.hp-review-dies { flex-basis: 100%; font-size: var(--fs-sm); }
 .end-review-actions { flex: none; display: flex; flex-wrap: wrap; gap: var(--s2); }
 .end-review-actions .btn { min-height: 40px; }
 

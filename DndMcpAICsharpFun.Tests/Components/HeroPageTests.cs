@@ -103,6 +103,7 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(new CampaignRepository(db, TimeProvider.System, pg.Gate, pg.Session));
         _ctx.Services.AddSingleton(pg.Gate);
         _ctx.Services.AddSingleton(Members());
+        _ctx.Services.AddSingleton(new HeroPlaceRepository(db));
         _ctx.Services.AddSingleton(bastions ?? new BastionService(null!, null!, null!, null!, TimeProvider.System, null!)); // 2024 only
         _ctx.Services.AddSingleton(new BuildFollowService(heroes, new PopularBuildRepository(db)));
         _ctx.Services.AddSingleton<IClassDataSource>(data);
@@ -162,6 +163,25 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
         sheet.CurrentHitPoints = 12;
         sheet.SpellSlots = [3, 0, 0, 0, 0, 0, 0, 0, 0];
         return (c, await ComponentWorld.HeroAsync(pg, c, OwnerId, "Mira", sheet));
+    }
+
+    [Fact]
+    public async Task The_DM_marks_a_hero_dead_after_the_question_and_the_page_shows_it()
+    {
+        var (c, hero) = await SeedAsync(PlayerId);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render(c, hero, OwnerId);
+
+        Press(cut, ".hero-mark button", "Mark dead");
+        cut.WaitForAssertion(() => cut.Find(".hero-mark [role='alertdialog']"), Wait);
+        Press(cut, ".hero-mark [role='alertdialog'] button", "Mark dead");
+
+        cut.WaitForAssertion(() =>
+        {
+            cut.Find(".page-head .badge").TextContent.Should().Be("Dead");
+            cut.Find(".now-panel").TextContent.Should().Contain("The DM can mark it alive");
+            Offers(cut, "Mark alive").Should().BeTrue();
+        }, Wait);
     }
 
     [Fact]

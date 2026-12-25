@@ -30,6 +30,12 @@ public sealed class TableHeroModelTests
             Task.FromResult<HeroNowRead?>(Nows[heroId]);
 
         public Task<HeroStepResult> StepAsync(long heroId, HeroStep step, CancellationToken ct) => Step;
+
+        public Task<bool> FightRunsAsync(long campaignId, long userId) => Task.FromResult(false);
+
+        public Task<DndMcpAICsharpFun.Features.Campaigns.HeroChangeResult> MarkAsync(
+            long campaignId, long heroId, bool alive, CancellationToken ct) =>
+            Task.FromResult(DndMcpAICsharpFun.Features.Campaigns.HeroChangeResult.Changed);
     }
 
     [Fact]

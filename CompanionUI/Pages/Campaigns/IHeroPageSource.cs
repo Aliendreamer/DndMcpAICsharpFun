@@ -74,8 +74,10 @@ public sealed class HeroPageSource(
     BastionService bastions, BuildFollowService builds, ISpellInfoService spells, IClassDataSource classData,
     LevelUpEngine engine, HeroLevelUpService levelUps, IEquipmentCatalog equipment, ILanguageCatalog languages,
     BuildCritiqueService critiques, HeroStateRepository states, IFightHeroHp fightHp, RestRepository rests,
-    ILogger<HeroPageSource> log) : HeroNowSource(states, fightHp), IHeroPageSource
+    HeroPlaceRepository places, ILogger<HeroPageSource> log) : HeroNowSource(states, fightHp, places), IHeroPageSource
 {
+    private readonly HeroPlaceRepository _places = places;
+
     public Task<HeroRestRead?> RestAsync(long heroId, LongRestOptions options, CancellationToken ct) =>
         rests.ReadAsync(heroId, options, ct);
 
@@ -173,7 +175,8 @@ public sealed class HeroPageSource(
         heroes.GetSnapshotForUserAsync(snapshotId, userId);
 
     public HeroMovePicker MovePicker(long userId, DndVersion edition) =>
-        new(new CampaignDetailSource(campaigns, heroes, members), userId, edition, log);
+        new(new CampaignDetailSource(campaigns, heroes, members, _places), userId, edition, log);
 
-    public HeroCopyForm CopyForm(long userId) => new(new CampaignDetailSource(campaigns, heroes, members), userId);
+    public HeroCopyForm CopyForm(long userId) =>
+        new(new CampaignDetailSource(campaigns, heroes, members, _places), userId);
 }

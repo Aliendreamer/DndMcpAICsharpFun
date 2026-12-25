@@ -52,7 +52,7 @@ else
         }
 
         <div class="page-head">
-            <h1>@_model.Hero.Name</h1>
+            <h1>@_model.Hero.Name <HeroSign Standing="_model.Hero.Standing" /></h1>
         </div>
         <p class="muted hero-subline">@HeroSummary.ClassLine(_model.Hero.LatestSnapshot?.Sheet) · @(_model.Hero.CampaignId is null ? $"Practice · {(_model.Edition == DndVersion.Edition2024 ? "2024" : "2014")}" : _model.CampaignName)</p>
         @if (_model.BuildStatus is not null || (_model.Hero.LatestSnapshot?.Sheet.Classes.Sum(c => c.Level) ?? 0) > 0)
@@ -126,7 +126,8 @@ else
                                     <option value="0">Choose…</option>
                                     @foreach (var c in _model.Picker.Targets)
                                     {
-                                        <option value="@c.Id">@c.Name</option>
+                                        var why = _model.Picker.Reason(c.Id);
+                                        <option value="@c.Id" disabled="@(why is not null)">@c.Name@(why is null ? "" : $" — {why}")</option>
                                     }
                                 </select>
                             </label>
@@ -142,6 +143,10 @@ else
             @if (!EditMode && _model.CanCopy && _model.CopyForm is null && !_model.DeleteAsked)
             {
                 <button type="button" class="btn btn--ghost" disabled="@_model.OwnerActionRunning" @onclick="_model.StartCopyAsync">Copy to campaign</button>
+            }
+            @if (!EditMode)
+            {
+                <HeroMarkButtons Model="_model" Name="@_model.Hero.Name" Changed="StateHasChanged" />
             }
         </div>
         @if (!EditMode && _model.CopyForm is { } copy)
@@ -160,7 +165,8 @@ else
                                 <option value="0">Choose…</option>
                                 @foreach (var c in targets)
                                 {
-                                    <option @key="c.Id" value="@c.Id">@c.Name</option>
+                                    var why = copy.Reason(c.Id);
+                                    <option @key="c.Id" value="@c.Id" disabled="@(why is not null)">@c.Name@(why is null ? "" : $" — {why}")</option>
                                 }
                             </select>
                         </label>
@@ -216,6 +222,10 @@ else
         {
             <div class="hero-delete-confirm">
                 <p>Delete @_model.Hero.Name and all its saved levels? This can't be undone.</p>
+                @if (_model.DeleteNeedsYes)
+                {
+                    <p>@HeroPlaceTexts.DeleteNeedsYesText</p>
+                }
                 @if (_model.DeleteError is not null)
                 {
                     <p class="error" role="alert">@_model.DeleteError</p>

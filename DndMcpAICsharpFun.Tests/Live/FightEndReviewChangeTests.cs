@@ -11,6 +11,20 @@ public sealed class FightEndReviewChangeTests
         new() { Id = id, Name = "P" + id, IsPlayer = true, HeroId = 100 + id, CurrentHp = hp };
 
     [Fact]
+    public void The_hero_marked_dead_follows_the_typed_number()
+    {
+        var review = new FightEndReview();
+        var down = Player(1, 0);
+        review.Begin([down]);
+
+        review.WillDie(down).Should().BeTrue();
+        review.Set(1, 1);
+        review.WillDie(down).Should().BeFalse();
+        review.Set(1, 0);
+        review.WillDie(down).Should().BeTrue();
+    }
+
+    [Fact]
     public void An_unchanged_fight_is_not_a_change()
     {
         var review = new FightEndReview();

@@ -314,6 +314,9 @@ public sealed class FightEndReview
     public Dictionary<long, int> ApprovedFor(IEnumerable<Combatant> combatants) =>
         combatants.Where(c => c is { IsPlayer: true, HeroId: not null }).ToDictionary(c => c.Id, HpFor);
 
+    /// <summary>Approving marks this hero dead.</summary>
+    public bool WillDie(Combatant c) => HpFor(c) <= 0;
+
     public int HpFor(Combatant c) => _approved.TryGetValue(c.Id, out var hp) ? hp : c.CurrentHp;
 
     public void Set(long combatantId, int hp)

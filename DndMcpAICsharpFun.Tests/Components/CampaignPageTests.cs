@@ -89,6 +89,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         var heroes = new HeroRepository(db, TimeProvider.System, pg.Gate);
         _ctx.Services.AddSingleton(campaigns);
         _ctx.Services.AddSingleton(heroes);
+        _ctx.Services.AddSingleton(new HeroPlaceRepository(db, _live));
         _ctx.Services.AddSingleton<IFightHeroHp>(_fightHp);
         _ctx.Services.AddSingleton(new NoteRepository(db, TimeProvider.System));
         _ctx.Services.AddSingleton(new HistoryRepository(db, TimeProvider.System, _live));
@@ -130,6 +131,40 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         var cut = _ctx.Render<CampaignDetail>(p => p.Add(c => c.Id, campaign));
         cut.WaitForAssertion(() => cut.Find(".campaign-detail"), TimeSpan.FromSeconds(10));
         return cut;
+    }
+
+    [Fact]
+    public async Task The_DM_allows_a_change_of_hero_on_the_Party_tab()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        var aria = await ComponentWorld.HeroAsync(pg, c, PlayerId, "Aria", ComponentWorld.PlainSheet());
+        long borin;
+        await using (var seed = pg.NewContext())
+        {
+            var former = new Hero(0, c, "Borin", DateTime.UtcNow) { UserId = PlayerId, Standing = HeroStanding.Former };
+            seed.Heroes.Add(former);
+            await seed.SaveChangesAsync(Ct);
+            borin = former.Id;
+        }
+
+        using (pg.Session.RunAsUser(PlayerId))
+        {
+            (await new HeroPlaceRepository(new TestDb(pg)).ChangeAsync(c, borin, Ct))
+                .Should().Be(HeroChangeResult.Asked);
+        }
+
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = RenderDetail(c, OwnerId);
+        cut.WaitForAssertion(() => cut.Find(".party-requests").TextContent.Should().Contain("Borin"), TimeSpan.FromSeconds(10));
+        cut.Do(() => cut.FindAll(".party-requests button").First().Click());
+
+        cut.WaitForAssertion(
+            () => cut.FindAll(".party-grid .entity-card-name").Select(n => n.TextContent.Trim())
+                .Should().Contain("Borin").And.NotContain("Aria"),
+            TimeSpan.FromSeconds(10));
+        cut.FindAll(".party-requests").Should().BeEmpty();
+        await using var db = pg.NewContext();
+        (await db.Heroes.SingleAsync(h => h.Id == aria, Ct)).Standing.Should().Be(HeroStanding.Former);
     }
 
     [Fact]

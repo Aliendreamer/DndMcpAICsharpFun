@@ -10,7 +10,7 @@ using TableKind = DndMcpAICsharpFun.Features.Campaigns.Access.CampaignTable;
 
 namespace DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 
-/// <summary>What the campaign page, the hero move-in list and the Add-hero picker read and change; the real one wraps the repositories and the member service.</summary>
+/// <summary>What the campaign page, the hero move-in list and the Party tab read and change; the real one wraps the repositories and the member service.</summary>
 public interface ICampaignDetailSource
 {
     Task<IReadOnlyList<MemberView>> MembersAsync(long campaignId, long userId, CancellationToken ct);
@@ -26,11 +26,42 @@ public interface ICampaignDetailSource
     Task<OwnerEditResult> SetUsesBastionsAsync(long campaignId, long ownerId, bool uses, CancellationToken ct);
     Task<bool> AdminDeleteArchivedAsync(long campaignId, long adminUserId, CancellationToken ct);
     Task<IReadOnlyList<CampaignSummary>> MovableTargetsAsync(long userId, DndVersion edition, CancellationToken ct);
+
+    // ----- which hero a person plays (HeroPlaceRepository)
+
+    Task<HeroPlace> PlaceAsync(long campaignId, CancellationToken ct);
+    Task<HeroChangeResult> ChangeHeroAsync(long campaignId, long heroId, CancellationToken ct);
+    Task<bool> CancelRequestAsync(long campaignId, CancellationToken ct);
+    Task<HeroChangeResult> AnswerRequestAsync(long campaignId, long userId, long heroId, bool allow, CancellationToken ct);
+    Task<IReadOnlyList<HeroRequestView>> RequestsAsync(long campaignId, CancellationToken ct);
+    Task<OwnHeroRequest?> OwnRequestAsync(long campaignId, long userId, CancellationToken ct);
+    Task<HeroChangeResult> ActivateHeroAsync(long campaignId, long heroId, CancellationToken ct);
 }
 
 public sealed class CampaignDetailSource(
-    CampaignRepository campaigns, HeroRepository heroes, CampaignMemberService members) : ICampaignDetailSource
+    CampaignRepository campaigns, HeroRepository heroes, CampaignMemberService members, HeroPlaceRepository places)
+    : ICampaignDetailSource
 {
+    public Task<HeroPlace> PlaceAsync(long campaignId, CancellationToken ct) => places.PlaceAsync(campaignId, ct);
+
+    public Task<HeroChangeResult> ChangeHeroAsync(long campaignId, long heroId, CancellationToken ct) =>
+        places.ChangeAsync(campaignId, heroId, ct);
+
+    public Task<bool> CancelRequestAsync(long campaignId, CancellationToken ct) => places.CancelAsync(campaignId, ct);
+
+    public Task<HeroChangeResult> AnswerRequestAsync(
+        long campaignId, long userId, long heroId, bool allow, CancellationToken ct) =>
+        places.AnswerAsync(campaignId, userId, heroId, allow, ct);
+
+    public Task<IReadOnlyList<HeroRequestView>> RequestsAsync(long campaignId, CancellationToken ct) =>
+        places.RequestsAsync(campaignId, ct);
+
+    public Task<OwnHeroRequest?> OwnRequestAsync(long campaignId, long userId, CancellationToken ct) =>
+        places.OwnRequestAsync(campaignId, userId, ct);
+
+    public Task<HeroChangeResult> ActivateHeroAsync(long campaignId, long heroId, CancellationToken ct) =>
+        places.ActivateAsync(campaignId, heroId, ct);
+
     public Task<IReadOnlyList<MemberView>> MembersAsync(long campaignId, long userId, CancellationToken ct) =>
         members.ListAsync(campaignId, userId, ct);
 
@@ -73,7 +104,7 @@ public sealed class CampaignDetailSource(
 
 /// <summary>
 /// The decisions of the campaign page (tabs per role, which write controls show, archived and public lines, note
-/// visibility, members, leave, Add hero), kept out of the markup so they can be unit-tested.
+/// visibility, members, leave), kept out of the markup so they can be unit-tested.
 /// </summary>
 public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDetailSource source, long userId, ILogger? logger = null)
 {
@@ -98,7 +129,6 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
     public static readonly CampaignRole[] InviteRoles = [CampaignRole.CoDm, CampaignRole.Player, CampaignRole.Viewer];
 
     public IReadOnlyList<MemberView> Members { get; private set; } = [];
-    public IReadOnlyList<Hero> PracticeHeroes { get; private set; } = [];
     private string? _notice;
 
     public string? Notice
@@ -121,6 +151,7 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
     public bool LeaveConfirming { get; private set; }
     public bool PublicConfirming { get; private set; }
 
+    public CampaignAccessInfo Access => _access;
     public CampaignRole? Role => _access.Role;
     public bool IsArchived => _access.IsArchived;
     public bool IsPublic => _access.IsPublic;
@@ -160,7 +191,6 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
         }
         if (!_access.IsAdmin || !_access.IsArchived) AdminDeleteConfirming = false;
         if (!CanSeeMembers) Members = [];
-        if (!CanAddHero) PracticeHeroes = [];
     }
 
     public const string NoteGoneText = "That note was removed or changed, so it couldn't be saved.";
@@ -467,43 +497,37 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
         }
     }
 
-    /// <summary>The caller's own practice heroes of the campaign's edition, the ones that can be moved in.</summary>
-    public async Task LoadPracticeHeroesAsync(CancellationToken ct, bool quiet = false)
-    {
-        if (!CanAddHero) return;
-        try
-        {
-            PracticeHeroes = await source.PracticeHeroesAsync(userId, _access.Edition, ct);
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            // A live refresh keeps the old choices and the page's notice; only a click shows the failure.
-            if (quiet) logger?.LogWarning(e, "Campaign page: live refresh of the add-hero choices failed for campaign {CampaignId}", _access.CampaignId);
-            else Failed(e, "list practice heroes");
-        }
-    }
-
-    /// <summary>Moves the picked practice hero into the campaign; true when it moved (the page then opens the hero).</summary>
-    public async Task<bool> AddHeroAsync(long heroId, CancellationToken ct)
-    {
-        if (!CanAddHero) return false;
-        try
-        {
-            var result = await source.MoveHeroInAsync(heroId, _access.CampaignId, userId, ct);
-            Notice = result == MoveResult.Moved ? null : HeroMovePicker.Message(result);
-            return result == MoveResult.Moved;
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            Failed(e, "add hero");
-            return false;
-        }
-    }
-
     private void Failed(Exception e, string action)
     {
         logger?.LogWarning(e, "Campaign page: {Action} failed for campaign {CampaignId}", action, _access.CampaignId);
         Notice = LookOnlyText.For(e, FailureNotice);
+    }
+}
+
+/// <summary>
+/// The campaigns a hero may be moved or copied into. One without a free place for a hero is listed with the reason; one
+/// where the user can't bring a hero at all is left out.
+/// </summary>
+public sealed record HeroTargets(IReadOnlyList<CampaignSummary> Campaigns, IReadOnlyDictionary<long, string> Reasons)
+{
+    public static readonly HeroTargets None = new([], new Dictionary<long, string>());
+
+    public string? Reason(long campaignId) => Reasons.GetValueOrDefault(campaignId);
+
+    public static async Task<HeroTargets> ReadAsync(
+        ICampaignDetailSource source, IReadOnlyList<CampaignSummary> candidates, CancellationToken ct)
+    {
+        var kept = new List<CampaignSummary>();
+        var reasons = new Dictionary<long, string>();
+        foreach (var campaign in candidates)
+        {
+            var place = await source.PlaceAsync(campaign.Id, ct);
+            if (place == HeroPlace.None) continue;
+            kept.Add(campaign);
+            if (HeroPlaceTexts.PlaceReason(place) is { } reason) reasons[campaign.Id] = reason;
+        }
+
+        return new(kept, reasons);
     }
 }
 
@@ -516,8 +540,16 @@ public sealed class HeroMovePicker(ICampaignDetailSource source, long userId, Dn
     public long SelectedId { get; set; }
     public string? Notice { get; private set; }
 
-    public async Task LoadAsync(CancellationToken ct) =>
-        Targets = await source.MovableTargetsAsync(userId, edition, ct);
+    private HeroTargets _places = HeroTargets.None;
+
+    /// <summary>Why the campaign can't be picked; null when it can.</summary>
+    public string? Reason(long campaignId) => _places.Reason(campaignId);
+
+    public async Task LoadAsync(CancellationToken ct)
+    {
+        _places = await HeroTargets.ReadAsync(source, await source.MovableTargetsAsync(userId, edition, ct), ct);
+        Targets = _places.Campaigns;
+    }
 
     public static string Message(MoveResult result) => result switch
     {
@@ -648,5 +680,14 @@ public static class HeroNotices
     public const string JoinFailedText = "Your hero was saved as a practice hero; it couldn't join the campaign.";
     public const string CampaignIgnoredText = "That campaign can't take a new hero from you, so this hero will be a practice hero.";
 
-    public static string? TextFor(string? key) => key == JoinFailedKey ? JoinFailedText : null;
+    public const string PlaceInFightKey = "infight";
+    public const string PlaceInFightText =
+        "A fight is running: your hero was saved as a practice hero. Pick it in the campaign after the fight.";
+
+    public static string? TextFor(string? key) => key switch
+    {
+        JoinFailedKey => JoinFailedText,
+        PlaceInFightKey => PlaceInFightText,
+        _ => null,
+    };
 }

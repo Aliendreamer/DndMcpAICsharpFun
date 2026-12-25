@@ -14,6 +14,11 @@ public sealed class TableHeroModel(IHeroNowSource source, long userId, ILogger l
 
     protected override Hero? Shown => _hero;
 
+    /// <summary>Reads the heroes again after a mark: the hero's standing is on it, not on its state.</summary>
+    public Func<Task>? Marked { get; set; }
+
+    protected override Task AfterMarkAsync() => Marked?.Invoke() ?? ReadNowAsync();
+
     public IReadOnlyList<Hero> Heroes { get; private set; } = [];
 
     public Hero? Chosen => _hero;
