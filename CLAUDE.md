@@ -10,6 +10,10 @@ A D&D-themed ASP.NET Core app on .NET 11.0. A **single host** (port 5101) serves
 
 Standard `dotnet build` / `run` / `watch run` / `test` apply (API + MCP + UI on <http://localhost:5101>). For the chat-quality eval (`Tools/ModelEval`, Admin ▸ Eval), use the `model-eval` skill.
 
+## Memories
+
+Project memories are Serena's (`.serena/memories`, list them with `list_memories`). **Rule:** write a memory only there, never in Claude Code's own memory folder or a global file. Read `mem:workflow/fast_work` before starting agents or tests.
+
 ## Architecture
 
 - **Program.cs** — composition root (API, MCP server, Blazor UI with auth, rate limiting and chat)
@@ -34,6 +38,10 @@ One `AppDbContext` on PostgreSQL (Npgsql), connection from the `Postgres` sectio
 **One active hero.** A person has at most one `Active` hero per campaign (`HeroStanding`: `Active`, `Former`, `Dead`; a unique index keeps it), the DM included. A trigger refuses a direct change of the standing or the campaign: `HeroPlaceRepository` goes through checked `SECURITY DEFINER` functions (`app_hero_*`), which take the campaign's fight lock. A free place (a new player, or after a death) needs no permission; another hero is a `HeroRequests` row that the Owner or a Co-DM answers, also after a player took out or deleted their active hero. The Owner and Co-DMs mark a hero dead or alive outside a fight; the end of a fight marks a hero at 0 HP dead unless it is stable (`app_save_fight_hp`); 0 HP outside a fight does not. A dead hero can't be healed, rest or spend; a raised one has at least 1 HP and comes back as former when the place is taken. **Rule:** "the party" is `HeroRepository.GetPartyAsync` (active heroes only); `PartyReadGuardTests` lists the few places that may read every hero of a campaign.
 
 **Live updates.** Open pages follow other people's saves through our SignalR hub (`/hubs/live`, `Features/Live`): a repository or service announces after its commit with `ILiveAnnouncer` (`CampaignChanged` / `InvitesChanged`), `LiveWorker` sends it to the campaign's or user's group, `wwwroot/live.js` hands it to `LiveUpdates.razor`, and the page reads that part again as its own user. Messages carry ids and a kind, never content. **Rule: a new write to campaign, hero, history, note, log, combat, member, Bastion, aura, hero state, spell loadout, campaign encounter, session or map data must announce after it commits**: write it through `CampaignWriter` (`Features/Campaigns/Writes`), which turns a database refusal into a result and announces once after the commit (`CampaignWriteGuardTests` blocks new hand-written copies). A page must never replace unsaved text or edits (`EditNotice`; `@key` on lists that can reorder). Start a reload only from the component callback, never from a timer or `Task.Run` (no database user there). Queue and groups are in memory: **one copy of the app** only. Script tests: `node --test DndMcpAICsharpFun.Tests/Live/Js/`.
+
+**Phone screens.** Layout rules are in `wwwroot/app.css` and shared by all pages through three queries: compact `(max-width: 820px), (max-height: 500px)`, desktop `(min-width: 821px) and (min-height: 501px)`, and touch `(pointer: coarse)` (44px targets). On a desktop a page fits the screen and only inner lists scroll; on a compact screen the page scrolls as one. **Rule:** a new container that fits the screen lets go on compact, a new page gets its link in the one menu (`MainLayout.razor`, `wwwroot/menu.js`), and a hover `title` is never the only place of a text.
+
+**Links that leave the app.** **Rule:** a link that ends at Keycloak or another origin through a redirect has `data-enhance-nav="false"`, or the security headers block it and nothing happens.
 
 **Buttons that save.** **Rule:** a button that saves uses `UiAction` (`CompanionUI/Live`; message line `ActionMessage.razor`): it ignores a second press, shows the refusal or failure and unlocks. `SaveActionGuardTests` blocks new hand-written busy flags. A typed value, select or tick box that saves on its own is never ignored: it saves at once or waits its turn.
 
@@ -75,6 +83,8 @@ One `AppDbContext` on PostgreSQL (Npgsql), connection from the `Postgres` sectio
 
 **Magic items from the DM.** "Give magic item" on the hero page (`HeroGiftRepository`, `Features/Campaigns/Gifts`): the Owner and Co-DMs of a live campaign add one item to an active hero through `app_hero_give`, which checks the caller, the fight and the version the item was added to, and changes nothing else of the sheet. The books' numbers per level (`magicItemGuide` in the book files) are a guide on the page and refuse nothing. Each gift is a `Gift` log entry.
 
+**Giving between heroes.** "Give to…" on the hero page (`HeroHandOverRepository`, `Features/Campaigns/Gifts`) moves an item or coins in one transaction through `app_hero_hand_over_item` / `app_hero_hand_over_coins`, which check the caller, both heroes, the fights and the version the page showed, and write the log entry. A player gives from their own active hero; the Owner and Co-DMs from any living or dead one. `HandOverRules` (pure) refuses worn and attuned items, by the names `ValueBreakdown` knows. **Rule:** an editor's save passes `editedFrom`, and `EquipmentEdit` (pure) then keeps the newest equipment or refuses (`HeroItemsChangedException`), or an item would be lost or exist twice.
+
 **Secret items.** `EquipmentLine.Secret` marks an item only the hero's owner, the campaign's Owner and Co-DMs and admins see; its log entry is hidden and carries `ForHeroId`. The database gives the whole sheet to whoever may read the hero, so the filter is C# (`SecretItems`, used by `HeroRepository`'s campaign, party and visible reads). **Rule:** what shows a sheet to other people reads it through those reads, and a sheet marked `Filtered` is never saved (`SaveSnapshotAsync` throws), or the item would be lost. No text, label, count or refusal may hint at a secret item.
 
 **Encounter rewards.** `Features/Encounters/Treasure`: the books' tables are the list `treasureTables` in `dmg14.json` and `dmg24.json` and reach Postgres through "Rebuild rule tables"; `TreasureRules` (pure) rolls, splits and checks. The reward is JSON on `SavedEncounters` and `CampaignEncounters`; a save keeps what the DM saw and never rolls again. `RewardGiftRepository.GiveAsync` gives it once, all or nothing, in one transaction (coins, items, log, the mark), and refuses when the stored reward is not the one shown or a hero is in a fight. **Rule:** no table, amount or item name is in code; "+N Weapon" and "+N Armor" are never given as they are, the DM picks the exact item. Never log a reward, a name or an amount.
@@ -87,9 +97,11 @@ One `AppDbContext` on PostgreSQL (Npgsql), connection from the `Postgres` sectio
 
 ### Tests
 
-Tests use a **real Postgres** Testcontainer and the auth tests a **Keycloak** one (realm `Dnd`), so **Docker must be running**. There is no SQLite anywhere. Blazor components are tested with bUnit under `DndMcpAICsharpFun.Tests/Components/`. The whole suite is one run (`dotnet test --project DndMcpAICsharpFun.Tests`); never split it into several programs.
+Tests use a **real Postgres** Testcontainer and the auth tests a **Keycloak** one (realm `Dnd`), so **Docker must be running**. There is no SQLite anywhere. Blazor components are tested with bUnit under `DndMcpAICsharpFun.Tests/Components/`. The whole suite is one run (`dotnet test --project DndMcpAICsharpFun.Tests`); never split it into several programs. The one exception is `DndMcpAICsharpFun.BrowserTests` (Chromium, sign-in and sign-out through Keycloak): run it by hand after a change to sign-in, the security headers or `wwwroot` scripts, with `dotnet run --project DndMcpAICsharpFun.BrowserTests`.
 
 **When to run what.** While working, run only the tests of what changed (`--filter-class "*Name*"`). The whole suite runs once, right before a commit of code; a commit of only docs or specs needs none.
+
+**Time budget.** The whole suite stays under one minute on a quiet machine (2026-12-25: 3593 tests in 57 s). Compile once (`dotnet build DndMcpAICsharpFun.Tests`), then run tests with `--no-build`. At most two agents compile at the same time, nothing else compiles while the whole suite runs, and agents never run `dotnet format` (the coordinator does, once at the end). A change that adds more than about ten tests says why in its report.
 
 **Containers that stay.** Postgres and Keycloak keep running after a run (`KeptContainers`, label `dnd-tests`, about 1 GB of memory), so only the first run after a restart waits for them; other settings, realm files or migrations are noticed by a fingerprint. Start over with `docker rm -f $(docker ps -aq --filter label=dnd-tests)`.
 

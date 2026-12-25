@@ -277,6 +277,10 @@ Open pages follow what other people save, without a reload: the campaign page, t
 
 The browser connects to the SignalR hub `/hubs/live` with your normal sign-in. Messages only say what kind of thing changed; each page then reads it with its own user's rights. This works with one running copy of the app.
 
+### On a phone
+
+Every page also works on a phone, upright or sideways. The sidebar is behind the **Menu** button at the top. The page scrolls as one, buttons and fields are large enough for a finger, and wide tables become cards. On the hero page the rarely used actions are behind **More**.
+
 ### The dice box
 
 The **Dice** tab of the Game table holds one dice box that everybody at the table shares, including viewers of a public campaign. When anyone rolls, the dice tumble in on every open page within about a second, land on the faces the server rolled, and the total shows. The box shows the newest roll; a page opened later shows it landed, without the animation. If another tab is open, the Dice tab shows the newest total as a small badge. Players and DMs have a picker: tap a die size to add one (or type a count, 0 to 100, at most 100 dice in all; sizes can be mixed), pick **Advantage** or **Disadvantage** (only with exactly one d20), choose what the roll is **For**, and press **Roll**. A player rolls for one of their own heroes in this campaign, and the app adds the bonus from the hero sheet and shows it as its own part ("d20 12 + 5 = 17"); when it cannot work a bonus out it says "bonus unknown" and rolls without one. A player without a hero there has only **Free roll**. The Owner and Co-DMs roll as **DM** with a free text (up to 100 characters). Viewers see the box and the history and have no picker. A result counts at once. Only the Owner and Co-DMs can press **Allow reroll** on a player's latest roll; that player then has exactly one **Reroll**, shown to everyone, and the DM may allow again. An allowance is kept in memory only: it is gone after an app restart or when the table has been idle for 30 minutes, and then **Reroll** answers "It isn't allowed any more." The **Rolls** list beside the box (newest first, scrolling inside its column) keeps each roll's final result and a "rerolled" mark; it survives restarts. A roll of more than 40 dice draws 40 and says "+N more"; the total counts all of them. Dice come from the server's cryptographic random source and a test checks every die size for fairness.
@@ -292,6 +296,12 @@ A hero's exhaustion counts in checks, attack rolls and saves with exactly one d2
 The Owner and Co-DMs have **Give magic item** on the page of an active hero. It shows how many magic items the books suggest for the hero's level, as a guide only, and a list to search. The item is added to the hero's equipment, not attuned, and the campaign log names it. A hero in a fight gets nothing until the fight is over.
 
 With **Only for the DM and this hero** the item is secret: other players and viewers see it neither on the hero page nor in the log or the session journal, and a roll with it says only "Weapon attack". Numbers it changes, such as armour class, still show. The DMs or the hero's player can press **Reveal** later. If the hero has left the campaign, **Reveal** in the log opens only the log entry.
+
+### Giving items and coins
+
+A player can give an item or coins from their active hero to any other active hero of the campaign with **Give to…** on the hero page. The Owner and Co-DMs can do it for any living hero, and only they can hand out a dead hero's things. The other player isn't asked. You choose how many pieces; worn armour, a shield in use and attuned items have to be taken off first, and nothing changes hands while either hero is in a fight. The campaign log and the session journal say who gave what to whom. A secret item stays secret on the way, and only its new owner and the DMs see it.
+
+If someone gives your hero an item while you are editing it, saving keeps the item. If you changed the items too, the page asks you to reload the hero first.
 
 ### Encounter rewards
 
