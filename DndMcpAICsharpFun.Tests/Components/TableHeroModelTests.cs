@@ -69,4 +69,22 @@ public sealed class TableHeroModelTests
 
         model.Chosen!.Id.Should().Be(2);
     }
+
+    [Fact]
+    public async Task A_dead_hero_marked_alive_as_former_stays_shown_and_a_replaced_one_leaves()
+    {
+        var model = new TableHeroModel(new Source(), UserId, new ListLogger());
+        await model.TakeAsync([Hero(1), Hero(2) with { Standing = HeroStanding.Dead }], Dm);
+        await model.PickAsync(2);
+
+        // marked alive while its player has an active hero; then another live reload
+        await model.TakeAsync([Hero(1), Hero(2) with { Standing = HeroStanding.Former }], Dm);
+        await model.TakeAsync([Hero(1), Hero(2) with { Standing = HeroStanding.Former }], Dm);
+        model.Chosen!.Id.Should().Be(2);
+
+        await model.PickAsync(1);
+        await model.TakeAsync([Hero(1) with { Standing = HeroStanding.Former }, Hero(2)], Dm);
+        model.Chosen!.Id.Should().Be(2);
+        model.Heroes.Select(h => h.Id).Should().Equal(2);
+    }
 }

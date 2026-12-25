@@ -60,7 +60,7 @@
                     var c = m.Campaign;
                     <div class="campaign-card">
                         <a class="campaign-card-body" href="/campaigns/@c.Id">
-                            <h3>@c.Name <span class="chip role-chip">@CampaignsPageModel.RoleChip(m.Role)</span> <span class="chip role-chip">@CampaignsPageModel.VisibilityChip(m.IsPublic)</span></h3>
+                            <h2>@c.Name <span class="chip role-chip">@CampaignsPageModel.RoleChip(m.Role)</span> <span class="chip role-chip">@CampaignsPageModel.VisibilityChip(m.IsPublic)</span></h2>
                             @if (!string.IsNullOrEmpty(c.Description))
                             {
                                 <p>@c.Description</p>
@@ -88,7 +88,7 @@
                     var c = p.Campaign;
                     <div class="campaign-card">
                         <a class="campaign-card-body" href="/campaigns/@c.Id">
-                            <h3>@c.Name <span class="chip role-chip">@CampaignsPageModel.VisibilityChip(true)</span>@if (p.IsArchived) { <span class="chip role-chip">Archived</span> }</h3>
+                            <h2>@c.Name <span class="chip role-chip">@CampaignsPageModel.VisibilityChip(true)</span>@if (p.IsArchived) { <span class="chip role-chip">Archived</span> }</h2>
                             @if (!string.IsNullOrEmpty(c.Description))
                             {
                                 <p>@c.Description</p>
@@ -121,7 +121,7 @@
                 {
                     <div class="campaign-card">
                         <div class="campaign-card-body">
-                            <h3>@invite.CampaignName <span class="chip role-chip">@CampaignsPageModel.RoleChip(invite.Role)</span></h3>
+                            <h2>@invite.CampaignName <span class="chip role-chip">@CampaignsPageModel.RoleChip(invite.Role)</span></h2>
                             <p>@CampaignsPageModel.InviteText(invite)</p>
                             @if (CampaignsPageModel.InviteWarning(invite) is { } warning)
                             {
@@ -141,7 +141,7 @@
     @if (_model is not null && _showCreateForm)
     {
         <div class="create-form">
-            <h3>New Campaign</h3>
+            <h2>New Campaign</h2>
             <label>Name <input @bind="_newName" placeholder="e.g. Curse of Strahd" /></label>
             <label>Description <input @bind="_newDescription" placeholder="Optional" /></label>
             <label>Setting
@@ -163,7 +163,7 @@
                 <summary class="book-select-heading">Source books (@_newBookKeys.Count selected)</summary>
                 <div class="book-select-groups">
                     <div class="book-group">
-                        <h4 class="book-group-title">2024</h4>
+                        <h3 class="book-group-title">2024</h3>
                         @foreach (var b in BookCatalog.All.Where(x => x.Version == DndVersion.Edition2024))
                         {
                             <label class="checkbox-label">
@@ -174,7 +174,7 @@
                         }
                     </div>
                     <div class="book-group">
-                        <h4 class="book-group-title">2014</h4>
+                        <h3 class="book-group-title">2014</h3>
                         @foreach (var b in BookCatalog.All.Where(x => x.Version == DndVersion.Edition2014))
                         {
                             <label class="checkbox-label">

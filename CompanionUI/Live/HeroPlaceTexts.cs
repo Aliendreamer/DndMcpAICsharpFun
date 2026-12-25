@@ -38,11 +38,24 @@ public static class HeroPlaceTexts
         HeroChangeResult.Changed or HeroChangeResult.Asked => null,
         HeroChangeResult.InFight => "A fight is running. Try again when it is over.",
         HeroChangeResult.EditionMismatch => "That hero is for another edition. Pick another one.",
-        HeroChangeResult.Gone => "That hero changed meanwhile. Check the list and try again.",
+        HeroChangeResult.Gone => "That hero changed meanwhile. Reload and try again.",
         _ => "You can't do that in this campaign any more. Reload the page.",
     };
 
-    public const string RequestChangedText = "That request changed. Check it and answer again.";
+    public const string RequestChangedText = "That request changed or was answered already.";
+
+    public const string PlayerHasActiveText = "Its player has an active hero now.";
+
+    /// <summary>What happens to a hero created for a campaign, by the place it has there.</summary>
+    public static string NewHeroLine(HeroPlace place, bool runsCampaign, bool fightRuns) => place switch
+    {
+        HeroPlace.Free => "It joins the campaign when it is created.",
+        HeroPlace.AfterFight =>
+            "A fight is running there, so it is saved as a practice hero: pick it after the fight.",
+        HeroPlace.Taken when fightRuns => NewHeroLine(HeroPlace.AfterFight, runsCampaign, fightRuns),
+        _ when runsCampaign => "It takes the place of your active hero there when it is created.",
+        _ => "The DM has to allow it before it joins.",
+    };
 
     /// <summary>Why a campaign can't take a new hero now; null when it can.</summary>
     public static string? PlaceReason(HeroPlace place) => place switch

@@ -35,6 +35,7 @@
     }
     else
     {
+        <h1 class="sr-only">@_book.Title</h1>
         <div class="bookreader-toolbar">
             <button type="button" class="bookreader-iconbtn" aria-label="Contents" title="Contents"
                     aria-pressed="@(_contentsOpen ? "true" : "false")" @onclick="ToggleContents">

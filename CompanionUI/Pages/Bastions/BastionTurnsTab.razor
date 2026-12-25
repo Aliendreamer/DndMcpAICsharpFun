@@ -12,7 +12,7 @@
 <div class="sheet-columns">
     <div class="sheet-col">
         <div class="sheet-section">
-            <h3>Take a Bastion turn</h3>
+            <h2>Take a Bastion turn</h2>
             <p class="muted">Day @saved.Day · a turn every @saved.TurnDays days</p>
             <div class="bastion-row" role="group" aria-label="Turn kind">
                 <button type="button" class="page-tab @(_maintain ? "" : "active")" disabled="@_act.Busy" @onclick="() => _maintain = false">Orders</button>
@@ -144,7 +144,7 @@
 
     <div class="sheet-col">
         <div class="sheet-section">
-            <h3>Turn log</h3>
+            <h2>Turn log</h2>
             @if (_turns is null)
             {
                 <p class="muted">Loading...</p>
@@ -189,7 +189,7 @@
 
     <div class="sheet-col">
         <div class="sheet-section">
-            <h3>Stores</h3>
+            <h2>Stores</h2>
             <p><b>Gold</b> @BastionService.N(saved.StoreGold) GP</p>
             @if (CanAct)
             {

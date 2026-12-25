@@ -198,7 +198,8 @@
 
                         @if (_zoom)
                         {
-                            <div class="review-zoom" role="dialog" aria-label="Book page @(_imagePage), full size" @onkeydown="ZoomKey">
+                            <div class="review-zoom" role="dialog" aria-modal="true" aria-label="Book page @(_imagePage), full size"
+                                 tabindex="-1" @onkeydown="ZoomKey">
                                 <button type="button" class="btn review-zoom-close" @ref="_zoomClose" @onclick="() => _zoom = false">Close</button>
                                 <div class="review-zoom-page">
                                     <img src="@_imageUri" alt="Book page @_imagePage" />

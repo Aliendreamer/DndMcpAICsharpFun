@@ -174,6 +174,7 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
 
         Press(cut, ".hero-mark button", "Mark dead");
         cut.WaitForAssertion(() => cut.Find(".hero-mark [role='alertdialog']"), Wait);
+        cut.WaitForAssertion(() => _ctx.JSInterop.VerifyFocusAsyncInvoke(), Wait); // the focus moves to Cancel
         Press(cut, ".hero-mark [role='alertdialog'] button", "Mark dead");
 
         cut.WaitForAssertion(() =>

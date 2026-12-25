@@ -2,6 +2,7 @@
    in HeroNowModel; the database decides. *@
 @using DndMcpAICsharpFun.CompanionUI.Live
 @using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns
+@using Microsoft.JSInterop
 
 @if (Model.CanMark)
 {
@@ -16,11 +17,11 @@
         }
         else if (Model.MarkAsked)
         {
-            <div class="confirm-box" role="alertdialog">
+            <div class="confirm-box" role="alertdialog" aria-label="@HeroPlaceTexts.MarkDeadText">
                 <p>@HeroPlaceTexts.MarkQuestion(Name)</p>
                 <button type="button" class="btn btn--danger" disabled="@(busy || blocked)"
                         @onclick="() => RunAsync(Model.MarkDeadAsync)">@HeroPlaceTexts.MarkDeadText</button>
-                <button type="button" class="btn btn--ghost" disabled="@busy" @onclick="Model.CancelMark">Cancel</button>
+                <button type="button" class="btn btn--ghost" @ref="_cancel" disabled="@busy" @onclick="Model.CancelMark">Cancel</button>
             </div>
         }
         else
@@ -41,6 +42,26 @@
 
     /// <summary>A mark was made or refused: the page around draws the hero again.</summary>
     [Parameter] public EventCallback Changed { get; set; }
+
+    private ElementReference _cancel;
+    private bool _asked;
+
+    // The button that was pressed is gone with the question: the focus moves to "Cancel".
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var asked = Model.CanMark && !Model.IsDead && Model.MarkAsked;
+        if (asked == _asked) return;
+        _asked = asked;
+        if (!asked) return;
+        try
+        {
+            await _cancel.FocusAsync();
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException)
+        {
+            // the page was left, or the question closed at once
+        }
+    }
 
     private async Task RunAsync(Func<Task> call)
     {

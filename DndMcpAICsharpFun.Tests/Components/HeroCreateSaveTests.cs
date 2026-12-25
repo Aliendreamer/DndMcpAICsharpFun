@@ -91,6 +91,7 @@ public sealed class HeroCreateSaveTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(new CampaignRepository(new TestDb(pg), TimeProvider.System, pg.Gate, pg.Session));
         _ctx.Services.AddSingleton(heroes);
         _ctx.Services.AddSingleton(new HeroPlaceRepository(_db));
+        _ctx.Services.AddSingleton(Substitute.For<DndMcpAICsharpFun.Features.Combat.Live.IFightHeroHp>());
 
         var cut = _ctx.Render<HeroCreate>();
         cut.WaitForAssertion(() => cut.Find("select option[value=Fighter]"), TimeSpan.FromSeconds(10));

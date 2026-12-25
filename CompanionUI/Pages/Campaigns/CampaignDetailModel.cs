@@ -237,8 +237,6 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
     /// <summary>Settings, books, edition and the visibility switch.</summary>
     public bool CanEditSettings => _access.Role == CampaignRole.Owner && !_access.IsArchived;
 
-    public bool CanAddHero => _access.CanEdit(TableKind.Heroes, RowOwner.Self);
-
     public bool CanAddBastion =>
         CampaignPermissions.Allows(_access.Viewer, TableKind.Bastions, CampaignAction.Create, RowOwner.Self, _access.IsArchived);
 

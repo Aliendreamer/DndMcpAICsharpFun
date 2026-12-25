@@ -62,6 +62,7 @@ public sealed class HeroCreatePageTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(new CampaignRepository(db, TimeProvider.System, pg.Gate, pg.Session));
         _ctx.Services.AddSingleton(heroes);
         _ctx.Services.AddSingleton(new HeroPlaceRepository(db));
+        _ctx.Services.AddSingleton(Substitute.For<DndMcpAICsharpFun.Features.Combat.Live.IFightHeroHp>());
         _ctx.Services.GetRequiredService<NavigationManager>().NavigateTo($"/heroes/new?campaign={c}");
 
         db.Hold();

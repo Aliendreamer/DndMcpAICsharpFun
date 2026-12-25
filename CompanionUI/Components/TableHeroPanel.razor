@@ -124,10 +124,7 @@
 
         if (!_reads.Accept(ticket)) return;
         _unread = false;
-        // A dead hero stays reachable here, after the living; a former one is out of play.
-        await _model.TakeAsync(
-            [.. heroes.Where(h => h.Standing != HeroStanding.Former).OrderBy(h => h.Standing == HeroStanding.Dead)],
-            Access);
+        await _model.TakeAsync(heroes, Access);
         _loaded = true;
     }
 }

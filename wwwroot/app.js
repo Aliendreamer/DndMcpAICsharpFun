@@ -5,6 +5,21 @@ document.addEventListener("keydown", (e) => {
     if (e.target.matches?.("textarea[data-enter-sends]")) e.preventDefault();
 });
 
+// News: a headline that wrapped into a hidden column is not reached by Tab or a screen reader.
+window.newsRows = (() => {
+    const mark = (box) => {
+        box.scrollLeft = 0;
+        const edge = box.getBoundingClientRect().right;
+        for (const row of box.children) row.inert = row.getBoundingClientRect().left >= edge - 1;
+    };
+
+    return {
+        watch: (root) => {
+            for (const box of root.querySelectorAll(".news-rows")) new ResizeObserver(() => mark(box)).observe(box);
+        },
+    };
+})();
+
 window.scrollToBottom = (elementId) => {
     const el = document.getElementById(elementId);
     if (el) el.scrollTop = el.scrollHeight;

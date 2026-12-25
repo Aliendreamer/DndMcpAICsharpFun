@@ -3,7 +3,8 @@
 @* Tells the player where their pick differs from the build they follow, and lets them keep it or take the build's.
    Generic: the caller decides what "keep" and "use the build's pick" do. *@
 <div class="spell-backdrop">
-    <div class="spell-dialog" role="alertdialog" aria-modal="true" aria-label="Different from the build">
+    <div class="spell-dialog" role="alertdialog" aria-modal="true" aria-label="Different from the build" tabindex="-1"
+         @onkeydown="OnKey">
         <div class="spell-dialog-head">
             <h3>Different from the build</h3>
         </div>
@@ -31,6 +32,11 @@
     [Parameter] public bool Disabled { get; set; }
     [Parameter] public EventCallback OnKeep { get; set; }
     [Parameter] public EventCallback OnUseBuild { get; set; }
+    /// <summary>Escape: the question goes away and nothing is taken.</summary>
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private Task OnKey(KeyboardEventArgs e) =>
+        e.Key == "Escape" && !Disabled ? OnCancel.InvokeAsync() : Task.CompletedTask;
 
     private static string KindText(PickKind kind) => kind switch
     {

@@ -23,6 +23,7 @@
 @inject DndMcpAICsharpFun.Features.Campaigns.CampaignRepository CampaignRepo
 @inject DndMcpAICsharpFun.Features.Campaigns.HeroRepository HeroRepo
 @inject DndMcpAICsharpFun.Features.Campaigns.HeroPlaceRepository Places
+@inject DndMcpAICsharpFun.Features.Combat.Live.IFightHeroHp FightHp
 @inject ILogger<HeroCreate> Log
 
 <PageTitle>@Title</PageTitle>
@@ -315,7 +316,7 @@
             }
             @if (_plan is not null)
             {
-                <LevelStepPanel Plan="_plan" Answers="_choices" Disabled="@(Locked || _planning)" OnChanged="OnChoiceChangedAsync" @key="_planVersion" />
+                <LevelStepPanel Top="true" Plan="_plan" Answers="_choices" Disabled="@(Locked || _planning)" OnChanged="OnChoiceChangedAsync" @key="_planVersion" />
             }
         </div>
     </div>
@@ -324,7 +325,7 @@
 @if (_confirmDiffs is not null)
 {
     <BuildConfirmDialog Differences="_confirmDiffs" CanUseBuild="BuildPrefill.CanApply(_plan, _confirmDiffs)" Disabled="@Locked"
-                        OnKeep="KeepMyChoiceAsync" OnUseBuild="UseBuildPickAsync" />
+                        OnKeep="KeepMyChoiceAsync" OnUseBuild="UseBuildPickAsync" OnCancel="() => _confirmDiffs = null" />
 }
 
 
@@ -410,14 +411,9 @@
     private DndMcpAICsharpFun.Features.Campaigns.HeroPlace _place;
     private bool _runsCampaign;
 
-    private string JoinText => _place switch
-    {
-        DndMcpAICsharpFun.Features.Campaigns.HeroPlace.Free => "It joins the campaign when it is created.",
-        DndMcpAICsharpFun.Features.Campaigns.HeroPlace.AfterFight =>
-            "A fight is running there, so it is saved as a practice hero: pick it after the fight.",
-        _ when _runsCampaign => "It takes the place of your active hero there when it is created.",
-        _ => "The DM has to allow it before it joins.",
-    };
+    private bool _fightRuns; // in the campaign, when the page was opened
+
+    private string JoinText => HeroPlaceTexts.NewHeroLine(_place, _runsCampaign, _fightRuns);
 
     private IReadOnlyList<PopularBuild> _allBuilds = [];
     private PopularBuild? _build;
@@ -522,6 +518,8 @@
             if (campaign is null) return;
             _place = await Places.PlaceAsync(id);
             if (_place == DndMcpAICsharpFun.Features.Campaigns.HeroPlace.None) return;
+            _fightRuns = _place == DndMcpAICsharpFun.Features.Campaigns.HeroPlace.Taken
+                && (await FightHp.ReadAsync(id, _userId)).Count > 0;
             _runsCampaign = access.CanRunSessionPrep;
             _campaignId = id;
             _campaignName = campaign.Name;

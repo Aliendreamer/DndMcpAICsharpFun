@@ -121,7 +121,6 @@ public sealed class CampaignDetailPageTests
     public void Viewer_sees_no_write_buttons()
     {
         var model = Model(CampaignRole.Viewer, isPublic: true);
-        model.CanAddHero.Should().BeFalse();
         model.CanAddBastion.Should().BeFalse();
         model.CanWriteNotes.Should().BeFalse();
         model.CanManageMembers.Should().BeFalse();
@@ -136,7 +135,6 @@ public sealed class CampaignDetailPageTests
         var model = Model(CampaignRole.Owner, archived: true);
         model.ShowArchivedBanner.Should().BeTrue();
         CampaignDetailModel.ArchivedBanner.Should().Be("Archived — its DM's account was removed.");
-        model.CanAddHero.Should().BeFalse();
         model.CanAddBastion.Should().BeFalse();
         model.CanWriteNotes.Should().BeFalse();
         model.CanManageMembers.Should().BeFalse();

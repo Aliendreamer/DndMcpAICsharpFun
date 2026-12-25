@@ -5,7 +5,14 @@
    dictionary (key = StepChoice.Key, value = names joined by commas); OnChanged carries the changed key.
    Give the panel an @key per level so its local state resets when the next level starts. *@
 <div class="level-step">
-    <h3>Level @Plan.Level · @Plan.Class @Plan.ClassLevel</h3>
+    @if (Top)
+    {
+        <h2>Level @Plan.Level · @Plan.Class @Plan.ClassLevel</h2>
+    }
+    else
+    {
+        <h3>Level @Plan.Level · @Plan.Class @Plan.ClassLevel</h3>
+    }
     <p class="muted">+@Plan.HpGain hit points</p>
     @if (RollHitDie is not null && Plan.Level > 1 && Plan.HitDie > 0)
     {
@@ -171,6 +178,8 @@
     [Parameter, EditorRequired] public Dictionary<string, string> Answers { get; set; } = default!;
     [Parameter] public EventCallback<string> OnChanged { get; set; }
     [Parameter] public bool Disabled { get; set; }
+    /// <summary>True where the panel stands right under the page's title.</summary>
+    [Parameter] public bool Top { get; set; }
 
     /// <summary>Rolls this level's hit die; the face is the answer under <see cref="ChoiceKeys.HpRoll"/> (empty: not rolled
     /// yet). Null where the answers only fill choices a saved level still owes.</summary>

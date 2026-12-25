@@ -19,6 +19,8 @@
 <LookOnlyBar Message="@LookOnlyMessage" OnDismiss="() => LookOnlyMessage = null" />
 <div class="chat-container @(_openSource is null ? "" : "with-reader")">
 <div class="chat-main">
+    <h1 class="sr-only">Chat</h1>
+    <p class="sr-only" role="status">@_announce</p>
     @if (_sendError is not null)
     {
         <div class="chat-error-banner" role="alert">
@@ -78,6 +80,7 @@
 
     <div class="input-row">
         <textarea data-enter-sends
+                  aria-label="Message"
                   @bind="_input"
                   @bind:event="oninput"
                   @onkeydown="OnKeyDown"
@@ -116,6 +119,7 @@
     private string _input = "";
     private string? _sendError;
     private bool _loading;
+    private string _announce = ""; // for a screen reader: the answer's text is not read out
     private bool _webSearchEnabled;
     private bool _confirmingClear;
     private bool _scrollRequired;
@@ -210,6 +214,7 @@
         _confirmingClear = false;
         _input = "";
         _loading = true;
+        _announce = "Thinking";
         _scrollRequired = true;
 
         var ok = false;
@@ -221,6 +226,7 @@
         finally
         {
             _loading = false;
+            _announce = ok ? "Answer received" : ""; // a failure has its own alert
         }
 
         if (ok && ChatService.History.Count > 0)

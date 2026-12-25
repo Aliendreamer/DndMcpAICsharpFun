@@ -53,6 +53,7 @@ public sealed class PartyTabModelTests
             (Player, HeroPlace.AfterFight, null, false, false, true),
             (CoDm, HeroPlace.Taken, null, false, true, false),
             (Viewer, HeroPlace.None, null, false, false, false),
+            (Viewer, HeroPlace.Free, null, false, false, false), // the role alone says no
             (Player, HeroPlace.Taken, HeroRequestState.Open, false, false, false), // the waiting line stands for it
             (Player, HeroPlace.Free, HeroRequestState.Open, true, false, false), // the active hero died meanwhile
             (Player, HeroPlace.NeedsYes, HeroRequestState.Refused, false, true, false),
@@ -205,6 +206,47 @@ public sealed class PartyTabModelTests
 
         model.Act.Message.Should().Be(HeroPlaceTexts.RequestChangedText);
         model.Requests.Select(r => r.HeroId).Should().Equal(12);
+    }
+
+    [Fact]
+    public async Task An_archived_campaign_offers_no_hero()
+    {
+        _source.PlaceAsync(CampaignId, Arg.Any<CancellationToken>()).Returns(HeroPlace.Free);
+        var model = new PartyTabModel(_source, Player);
+
+        await model.LoadAsync(AccessFor(Player) with { IsArchived = true }, [], Ct);
+
+        model.ShowAdd.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task The_fight_line_goes_when_the_fight_is_over()
+    {
+        Practice(11);
+        var model = await LoadedAsync(Player, HeroPlace.Taken);
+        await model.OpenPickerAsync(Ct);
+        model.Picked = 11;
+        _source.ChangeHeroAsync(CampaignId, 11, Arg.Any<CancellationToken>()).Returns(HeroChangeResult.InFight);
+        model.TakeFight(true);
+        await model.SubmitAsync(Ct);
+
+        model.TakeFight(true); // another reload of the running fight
+        model.Act.Message.Should().NotBeNull();
+        model.TakeFight(false);
+
+        model.Act.Message.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Play_again_refused_for_a_new_active_hero_says_so()
+    {
+        var former = InCampaign(2, Player, HeroStanding.Former);
+        var model = await LoadedAsync(Owner, HeroPlace.Free, [former]);
+        _source.ActivateHeroAsync(CampaignId, 2, Arg.Any<CancellationToken>()).Returns(HeroChangeResult.NotAllowed);
+
+        await model.PlayAgainAsync(2, Ct);
+
+        model.Act.Message.Should().Be(HeroPlaceTexts.PlayerHasActiveText);
     }
 
     [Fact]

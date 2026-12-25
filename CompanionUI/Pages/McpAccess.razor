@@ -23,7 +23,7 @@
         <code>@Endpoint</code>, header <code>X-Mcp-Api-Key</code>.</p>
 
     <div class="create-form mcp-create">
-        <h3>New key</h3>
+        <h2>New key</h2>
         <label>Name <input @bind="_newName" maxlength="100" placeholder="e.g. Claude Desktop" /></label>
         <ActionMessage Of="_create" />
         <div class="form-actions">
@@ -34,7 +34,7 @@
     @if (_plaintext is not null)
     {
         <div class="create-form mcp-secret">
-            <h3>Copy your key now. It will not be shown again.</h3>
+            <h2>Copy your key now. It will not be shown again.</h2>
             <code class="mcp-secret-key">@_plaintext</code>
             <div class="form-actions">
                 <button class="btn-primary" @onclick="CopyAsync">@(_copied ? "Copied" : "Copy key")</button>

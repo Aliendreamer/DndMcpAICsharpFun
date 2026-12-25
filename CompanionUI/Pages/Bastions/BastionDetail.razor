@@ -102,7 +102,7 @@ else
                 <div class="sheet-col">
                     @* Contributors *@
                     <div class="sheet-section">
-                        <h3>Contributors</h3>
+                        <h2>Contributors</h2>
                         @if (_editMode)
                         {
                             <p class="muted">Linking, unlinking and the campaign are saved straight away; the facility picks wait for Save.</p>
@@ -213,7 +213,7 @@ else
                         var heroId = slot.HeroId;
                         var picks = ctx.Draft.Layout.Special.Where(p => p.HeroId == heroId).ToList();
                         <div class="sheet-section">
-                            <h3>Special facilities · @slot.Label <span class="muted">@slot.Used / @slot.Total@(FlaggedText(plan, heroId))</span></h3>
+                            <h2>Special facilities · @slot.Label <span class="muted">@slot.Used / @slot.Total@(FlaggedText(plan, heroId))</span></h2>
                             @if (picks.Count == 0)
                             {
                                 <p class="muted">None yet.</p>
@@ -270,7 +270,7 @@ else
                     @if (orphans.Count > 0)
                     {
                         <div class="sheet-section">
-                            <h3>Unassigned / flagged <span class="muted">@orphans.Count</span></h3>
+                            <h2>Unassigned / flagged <span class="muted">@orphans.Count</span></h2>
                             @foreach (var p in orphans)
                             {
                                 var status = plan.Picks.FirstOrDefault(s => s.Special && s.HeroId == p.HeroId && s.Facility.Equals(p.Facility, StringComparison.OrdinalIgnoreCase));
@@ -303,7 +303,7 @@ else
                 <div class="sheet-col">
                     @* Basic facilities *@
                     <div class="sheet-section">
-                        <h3>Basic facilities</h3>
+                        <h2>Basic facilities</h2>
                         @{
                             var basics = ctx.Draft.Layout.Basic;
                             var needCramped = !basics.Any(b => b.Free && (b.BuiltAs ?? b.Space) == FacilitySpace.Cramped);
@@ -384,7 +384,7 @@ else
         {
             <div class="tab-grid">
                 <div class="sheet-section history-section">
-                    <h3>Build cost</h3>
+                    <h2>Build cost</h2>
                     <p><b>Total gold</b> @BastionService.N(plan.TotalGp) GP<InfoTip Label="total gold" Text="@plan.GpBreakdown" />
                         · <b>Total time</b> @BastionService.N(plan.TotalDays) days<InfoTip Label="total days" Text="@plan.DaysBreakdown" /></p>
                     @foreach (var w in plan.Warnings)
@@ -420,7 +420,7 @@ else
         {
             <div class="tab-grid">
                 <div class="sheet-section history-section">
-                    <h3>Plan changes</h3>
+                    <h2>Plan changes</h2>
                     @if (ctx.Draft.History.Count == 0)
                     {
                         <p class="muted">No saved changes yet.</p>
@@ -920,7 +920,7 @@ else
         @{
             var data = _ctx!.Facility(name);
         }
-        <h3>@name <span class="muted">(@space)</span></h3>
+        <h2>@name <span class="muted">(@space)</span></h2>
         <p class="muted">@kind</p>
         @if (flag is not null)
         {

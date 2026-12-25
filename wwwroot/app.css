@@ -488,6 +488,12 @@ svg.icon { width: 1.25em; height: 1.25em; flex: 0 0 auto; }
     flex-direction: column;
 }
 
+/* the one row is the window's height: a sidebar that is taller scrolls inside itself */
+@media (min-width: 821px) {
+    .app-layout { grid-template-rows: minmax(0, 1fr); }
+    .sidebar { min-height: 0; overflow-y: auto; }
+}
+
 /* collapse the sidebar to a horizontal top bar on narrow viewports */
 @media (max-width: 820px) {
     .app-layout { display: flex; flex-direction: column; }
@@ -749,7 +755,7 @@ svg.icon { width: 1.25em; height: 1.25em; flex: 0 0 auto; }
     flex-direction: column;
     gap: var(--s3);
 }
-.sheet-section h3 {
+.sheet-section h2, .sheet-section h3 {
     font-size: var(--fs-lg);
     font-weight: 600;
     color: var(--text);
@@ -1011,7 +1017,7 @@ svg.icon { width: 1.25em; height: 1.25em; flex: 0 0 auto; }
 .campaign-card-body:hover { text-decoration: none; }
 .campaign-card-body:focus-visible { outline: 2px solid var(--arcane); outline-offset: -2px; }
 
-.campaign-card-body h3 { color: var(--text); font-size: var(--fs-lg); font-weight: 600; }
+.campaign-card-body h2 { color: var(--text); font-size: var(--fs-lg); font-weight: 600; }
 .campaign-card-body p { color: var(--muted); font-size: var(--fs-sm); }
 .campaign-card-body small { color: var(--muted); font-size: var(--fs-xs); font-family: var(--font-data); }
 
@@ -1034,7 +1040,7 @@ svg.icon { width: 1.25em; height: 1.25em; flex: 0 0 auto; }
     margin-bottom: var(--s5);
 }
 
-.create-form h3 { color: var(--arcane); font-size: var(--fs-lg); }
+.create-form h2, .create-form h3 { color: var(--arcane); font-size: var(--fs-lg); }
 
 .create-form label {
     display: flex;
@@ -2258,7 +2264,7 @@ button.person:hover, button.person[aria-expanded="true"] { border-color: var(--a
 .hero-create-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
 
 .level-step { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; overflow-wrap: anywhere; }
-.level-step h3 { font-family: var(--font-display); color: var(--ember); }
+.level-step h2, .level-step h3 { font-family: var(--font-display); color: var(--ember); font-size: 1.17em; }
 .level-choice { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
 .level-choice-label { font-weight: 600; }
 .level-checklist {

@@ -21,8 +21,10 @@
                 <li class="member-row" @key="request.UserId">
                     <span class="member-name">@Player(request.UserId) wants to change to @request.Name, @ClassText(request)</span>
                     <button type="button" class="btn btn--primary" disabled="@Model.Act.Busy"
+                            aria-label="@($"{HeroPlaceTexts.AllowText} {request.Name}")"
                             @onclick="() => AnswerAsync(request, allow: true)">@HeroPlaceTexts.AllowText</button>
                     <button type="button" class="btn btn--ghost" disabled="@Model.Act.Busy"
+                            aria-label="@($"{HeroPlaceTexts.RefuseText} {request.Name}")"
                             @onclick="() => AnswerAsync(request, allow: false)">@HeroPlaceTexts.RefuseText</button>
                 </li>
             }
@@ -103,6 +105,7 @@
                     @if (Model.CanPlayAgain(hero))
                     {
                         <button type="button" class="btn btn--ghost hero-export" disabled="@Model.Act.Busy"
+                                aria-label="@($"{HeroPlaceTexts.PlayAgainText} {hero.Name}")"
                                 @onclick="() => PlayAgainAsync(hero.Id)">@HeroPlaceTexts.PlayAgainText</button>
                     }
                 </div>
@@ -121,6 +124,9 @@
     [Parameter, EditorRequired] public IReadOnlyDictionary<long, string> Players { get; set; } = default!;
 
     [Parameter, EditorRequired] public IReadOnlyDictionary<long, FightHp> FightHp { get; set; } = default!;
+
+    /// <summary>False once the page was left: a save that ends later moves nobody.</summary>
+    [Parameter] public Func<bool>? MayNavigate { get; set; }
 
     /// <summary>Something was saved: the page reads the heroes again.</summary>
     [Parameter] public EventCallback Changed { get; set; }
@@ -161,8 +167,8 @@
         var picked = Model.Picked;
         if (!await Model.SubmitAsync(CancellationToken.None)) return;
         // A hero added to a free place: its page opens, as for any new one.
-        if (added && Model.Last == HeroChangeResult.Changed) Nav.NavigateTo($"/campaigns/{CampaignId}/heroes/{picked}");
-        else await Changed.InvokeAsync();
+        if (!added || Model.Last != HeroChangeResult.Changed) await Changed.InvokeAsync();
+        else if (MayNavigate?.Invoke() != false) Nav.NavigateTo($"/campaigns/{CampaignId}/heroes/{picked}");
     }
 
     private async Task CancelRequestAsync()

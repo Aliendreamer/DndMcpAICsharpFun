@@ -98,12 +98,10 @@ public sealed class CampaignLivePageModelTests
     {
         var model = Model(Access(CampaignRole.Player));
         model.CanWriteNotes.Should().BeTrue();
-        model.CanAddHero.Should().BeTrue();
 
         model.Update(Access(CampaignRole.Viewer));
 
         model.CanWriteNotes.Should().BeFalse();
-        model.CanAddHero.Should().BeFalse();
         model.CanLeave.Should().BeTrue();
     }
 

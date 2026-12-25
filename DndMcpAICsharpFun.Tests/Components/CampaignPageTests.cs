@@ -622,7 +622,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
 
         cut.Do(() => cut.FindAll("button.page-tab").Single(t => t.TextContent.Contains(CampaignsPageModel.InvitesTab)).Click());
 
-        cut.WaitForAssertion(() => cut.Find(".campaign-card h3").TextContent.Should().Contain("Dragon Heist"), TimeSpan.FromSeconds(10));
+        cut.WaitForAssertion(() => cut.Find(".campaign-card h2").TextContent.Should().Contain("Dragon Heist"), TimeSpan.FromSeconds(10));
         cut.FindAll(".campaign-card-actions button").Select(b => b.TextContent.Trim()).Should().Equal("Accept", "Decline");
 
         cut.Do(() => cut.FindAll(".campaign-card-actions button").Single(b => b.TextContent.Trim() == "Accept").Click());

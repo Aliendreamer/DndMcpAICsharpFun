@@ -20,6 +20,7 @@ public sealed class PartyTabModel(ICampaignDetailSource source, long userId, ILo
     private readonly LatestRead _reads = new();
     private readonly LatestRead _choiceReads = new();
     private CampaignAccessInfo? _access;
+    private bool _fightRan;
 
     public IReadOnlyList<Hero> Heroes { get; private set; } = [];
     public HeroPlace Place { get; private set; } = HeroPlace.None;
@@ -60,6 +61,13 @@ public sealed class PartyTabModel(ICampaignDetailSource source, long userId, ILo
     public bool CanPlayAgain(Hero hero) =>
         RunsCampaign && hero.Standing == HeroStanding.Former
         && !Heroes.Any(h => h.UserId == hero.UserId && h.Standing == HeroStanding.Active);
+
+    /// <summary>Whether a fight of the campaign runs, as the page just read it.</summary>
+    public void TakeFight(bool runs)
+    {
+        if (_fightRan && !runs) Act.Clear(); // "try when the fight is over" no longer holds
+        _fightRan = runs;
+    }
 
     /// <summary>
     /// Reads what the tab offers, for the campaign's heroes as the page just read them. An open picker and its choice
@@ -173,8 +181,14 @@ public sealed class PartyTabModel(ICampaignDetailSource source, long userId, ILo
 
     public Task PlayAgainAsync(long heroId, CancellationToken ct) => _access is not { } access
         ? Task.CompletedTask
-        : RunAsync(
-            async () => HeroPlaceTexts.Refusal(await source.ActivateHeroAsync(access.CampaignId, heroId, ct)), ct);
+        : RunAsync(async () =>
+        {
+            var result = await source.ActivateHeroAsync(access.CampaignId, heroId, ct);
+            // for who still runs the campaign, the one thing that stands in the way
+            return result == HeroChangeResult.NotAllowed && RunsCampaign
+                ? HeroPlaceTexts.PlayerHasActiveText
+                : HeroPlaceTexts.Refusal(result);
+        }, ct);
 
     // Read again whatever the answer: a refusal means the tab showed something old.
     private Task<bool> RunAsync(Func<Task<string?>> work, CancellationToken ct) =>

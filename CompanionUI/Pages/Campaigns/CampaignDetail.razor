@@ -110,7 +110,8 @@ else
         else if (ActiveTab == CampaignDetailModel.PartyTab)
         {
             <PartyTab Model="_party!" CampaignId="Id" Edition="_campaign.Edition" CreateHeroHref="@_model.CreateHeroHref"
-                      Players="_players" FightHp="_fightHp" Changed="LoadHeroesAsync" />
+                      Players="_players" FightHp="_fightHp" Changed="LoadHeroesAsync"
+                      MayNavigate="() => _life.MayNavigate" />
         }
         else if (ActiveTab == CampaignDetailModel.BastionsTab)
         {
@@ -536,6 +537,7 @@ else
         var players = await MemberSvc.PlayerNamesAsync(Id, CancellationToken.None); // a request may come without a hero
         if (!_heroReads.Accept(ticket)) return;
         (_heroes, _fightHp, _players) = (heroes, fightHp, players);
+        _party!.TakeFight(fightHp.Count > 0);
         await _party!.LoadAsync(_model!.Access, heroes, CancellationToken.None, quiet: _partyRead);
         _partyRead = true;
     }

@@ -238,7 +238,7 @@
 @if (_confirmDiffs is not null)
 {
     <BuildConfirmDialog Differences="_confirmDiffs" CanUseBuild="BuildPrefill.CanApply(_plan, _confirmDiffs)" Disabled="@Locked"
-                        OnKeep="KeepMyChoiceAsync" OnUseBuild="UseBuildPickAsync" />
+                        OnKeep="KeepMyChoiceAsync" OnUseBuild="UseBuildPickAsync" OnCancel="() => _confirmDiffs = null" />
 }
 
 @code {

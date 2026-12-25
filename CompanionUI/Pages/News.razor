@@ -5,6 +5,7 @@
 @using DndMcpAICsharpFun.Features.News
 @attribute [Authorize]
 @inject INewsService NewsFeed
+@inject IJSRuntime JS
 
 <PageTitle>News</PageTitle>
 
@@ -30,7 +31,7 @@
         {
             <p class="muted news-note">@(string.Join(", ", empty)) can't be reached right now.</p>
         }
-        <div class="news-bands">
+        <div class="news-bands" @ref="_bands">
             @foreach (var band in shown)
             {
                 <section class="news-band">
@@ -62,6 +63,23 @@
 
 @code {
     private IReadOnlyList<SourceNews>? _all;
+    private ElementReference _bands;
+    private bool _watched;
+
+    // Headlines that don't fit are hidden by the layout; the script takes them out of the Tab order too.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_watched || _all is null) return;
+        _watched = true;
+        try
+        {
+            await JS.InvokeVoidAsync("newsRows.watch", _bands);
+        }
+        catch (JSDisconnectedException)
+        {
+            // the page was left
+        }
+    }
 
     protected override async Task OnInitializedAsync()
     {

@@ -1,4 +1,5 @@
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
 
 namespace DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
@@ -23,12 +24,18 @@ public sealed class TableHeroModel(IHeroNowSource source, long userId, ILogger l
 
     public Hero? Chosen => _hero;
 
-    /// <summary>The campaign's heroes and the reader's rights, as just read. The picked hero stays while it is offered,
-    /// else the first one is taken.</summary>
+    /// <summary>The campaign's heroes and the reader's rights, as just read. The living are offered first, the dead
+    /// after them and former ones not at all, except the picked hero that was dead: marked alive it may turn former,
+    /// and it stays with what the mark said. The picked hero stays while it is offered, else the first one is taken.
+    /// </summary>
     public Task TakeAsync(IReadOnlyList<Hero> campaignHeroes, CampaignAccessInfo access)
     {
         _rights = access;
-        Heroes = access.CanRunSessionPrep ? campaignHeroes : [.. campaignHeroes.Where(h => h.UserId == userId)];
+        var keeps = _hero is { Standing: not HeroStanding.Active };
+        Heroes = [.. campaignHeroes
+            .Where(h => access.CanRunSessionPrep || h.UserId == userId)
+            .Where(h => h.Standing != HeroStanding.Former || (keeps && h.Id == _heroId))
+            .OrderBy(h => h.Standing == HeroStanding.Dead)];
         return ShowAsync(Heroes.FirstOrDefault(h => h.Id == _heroId) ?? (Heroes.Count > 0 ? Heroes[0] : null));
     }
 
