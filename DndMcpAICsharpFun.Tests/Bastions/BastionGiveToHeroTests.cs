@@ -51,7 +51,7 @@ public sealed class BastionGiveToHeroTests(PostgresFixture pg) : IAsyncLifetime
         return (await svc.LoadAsync(b.Id, 1, Ct))!;
     }
 
-    private async Task<List<string>> EquipmentOf(long heroId, long user) =>
+    private async Task<List<EquipmentLine>> EquipmentOf(long heroId, long user) =>
         (await Heroes().GetForUserAsync(heroId, user))!.Value.Hero.LatestSnapshot!.Sheet.Equipment;
 
     [Fact]
@@ -69,6 +69,18 @@ public sealed class BastionGiveToHeroTests(PostgresFixture pg) : IAsyncLifetime
 
         (await Svc().GiveToHeroAsync(ctx, "Sword", hero, 1)).Should().Contain("Not in the Stores");
         (await EquipmentOf(hero, 1)).Should().Equal("Dagger", "Plate Armor +1");
+    }
+
+    [Fact]
+    public async Task Give_OfSomethingTheHeroHas_RaisesItsQuantity()
+    {
+        using var _ = pg.Session.RunAsUser(1);
+        var hero = await Hero(1);
+        var ctx = await SetUpAsync(hero, new StoreItem("Dagger", 1));
+
+        (await Svc().GiveToHeroAsync(ctx, "Dagger", hero, 1)).Should().BeNull();
+
+        (await EquipmentOf(hero, 1)).Should().Equal(new EquipmentLine("Dagger", 2));
     }
 
     [Fact]

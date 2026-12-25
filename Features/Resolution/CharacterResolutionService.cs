@@ -774,7 +774,7 @@ public sealed class CharacterResolutionService(
         // Magic: the +N of the worn armour's name, the +N of a ticked shield found in the equipment, and the typed bonus
         // of a hand-typed hero (an engine-managed hero keeps that field at 0: its bonus comes from the items).
         var magic = ArmorCatalog.MagicBonusOf(armor.ArmorName ?? "")
-            + (armor.Shield ? Equipment.MagicVariantName.ShieldBonus(sheet.Equipment) : 0) + armor.MagicBonus;
+            + (armor.Shield ? Equipment.MagicVariantName.ShieldBonus(sheet.EquipmentNames) : 0) + armor.MagicBonus;
         if (magic != 0) { total += magic; components.Add(new ResolvedComponent("magic", Signed(magic), null)); }
 
         return new ResolvedFact("armor class", total.ToString(), components, "ok");

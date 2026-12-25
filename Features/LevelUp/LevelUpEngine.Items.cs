@@ -34,7 +34,7 @@ public sealed partial class LevelUpEngine
     private async Task<List<MagicItemBonuses>> ResolveItemsAsync(
         CharacterSheet w, DndVersion edition, List<string> warnings, CancellationToken ct)
     {
-        var names = w.Equipment.Select(e => e.Trim()).Where(e => e.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var names = w.EquipmentNames;
         var found = new Dictionary<string, MagicItemBonuses>(StringComparer.OrdinalIgnoreCase);
         foreach (var name in names)
             if (await LookupItemAsync(name, edition, ct) is { } bonuses) found[name] = bonuses;
@@ -149,14 +149,14 @@ public sealed partial class LevelUpEngine
     /// attunement, or already attuned to three items); null when it can. An item the hero is attuned to already is fine.</summary>
     public async Task<string?> AttuneErrorAsync(CharacterSheet sheet, string item, DndVersion edition, CancellationToken ct)
     {
-        var owned = sheet.Equipment.FirstOrDefault(e => SameName(e, item));
+        var owned = sheet.EquipmentNames.FirstOrDefault(e => SameName(e, item));
         if (owned is null) return $"{item.Trim()} is not in the equipment.";
         if (sheet.AttunedItems.Any(a => SameName(a, owned))) return null;
         var bonuses = await LookupItemAsync(owned.Trim(), edition, ct);
         if (bonuses is null) return $"{owned.Trim()} is not a magic item in the books on file.";
         if (!bonuses.RequiresAttunement) return $"{owned.Trim()} does not need attunement.";
         if (bonuses.AttuneRestriction(HeroClasses(sheet), IsSpellcaster(sheet)) is { } restriction) return restriction;
-        var standing = sheet.AttunedItems.Count(a => sheet.Equipment.Any(e => SameName(e, a)));
+        var standing = sheet.AttunedItems.Count(a => sheet.EquipmentNames.Any(e => SameName(e, a)));
         var limit = sheet.AttunementLimit(edition);
         return standing >= limit ? $"The hero is already attuned to {limit} items; end one attunement first." : null;
     }
@@ -170,7 +170,7 @@ public sealed partial class LevelUpEngine
         if (attuned)
         {
             if (await AttuneErrorAsync(w, item, edition, ct) is { } error) throw new ArgumentException(error, nameof(item));
-            var owned = w.Equipment.First(e => SameName(e, item)).Trim();
+            var owned = w.EquipmentNames.First(e => SameName(e, item));
             if (!w.AttunedItems.Any(a => SameName(a, owned))) w.AttunedItems.Add(owned);
         }
         else w.AttunedItems.RemoveAll(a => SameName(a, item));

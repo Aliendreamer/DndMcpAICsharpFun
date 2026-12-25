@@ -45,6 +45,8 @@ public static class HeroJson
     public const int SlotCount = 9, MaxSlots = 99;
     public const string ArmorClassError = "Armor class must be between 1 and 40.";
     public const string NulError = "The file holds a character that cannot be saved.";
+    public const string EquipmentError =
+        "Every equipment quantity must be a whole number from 1 to 9999, and every weight from 0 to 100000 pounds.";
 
     public const string StateError = "The hero's current state in the file could not be read, or a value in it is out of range.";
 
@@ -147,6 +149,8 @@ public static class HeroJson
                 return Refuse(SheetMissingError);
             if (sheetEl.ValueKind != JsonValueKind.Object) return Refuse(SheetBadError);
             if (name.Contains('\0') || HasNul(sheetEl)) return Refuse(NulError);
+            // Checked in the file itself: reading the sheet mends or drops what is wrong in a line.
+            if (CheckEquipment(sheetEl) is { } equipment) return Refuse(equipment);
             CharacterSheet? sheet;
             try { sheet = sheetEl.Deserialize<CharacterSheet>(); }
             catch (JsonException) { return Refuse(SheetBadError); }
@@ -169,6 +173,31 @@ public static class HeroJson
         catch (InvalidOperationException) { return Refuse(SheetBadError); }
         catch (NotSupportedException) { return Refuse(SheetBadError); }
         catch (Exception e) when (e is not OutOfMemoryException) { return Refuse(NotJsonError); }
+    }
+
+    private static string? CheckEquipment(JsonElement sheet)
+    {
+        if (!sheet.TryGetProperty(nameof(CharacterSheet.Equipment), out var lines) || lines.ValueKind != JsonValueKind.Array)
+            return null;
+        foreach (var line in lines.EnumerateArray())
+        {
+            if (line.ValueKind == JsonValueKind.Null) return BrokenListError + nameof(CharacterSheet.Equipment);
+            if (line.ValueKind != JsonValueKind.Object) continue;
+            foreach (var p in line.EnumerateObject())
+            {
+                var v = p.Value;
+                if (string.Equals(p.Name, nameof(EquipmentLine.Quantity), StringComparison.OrdinalIgnoreCase)
+                    && !(v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var quantity)
+                         && quantity is >= 1 and <= EquipmentLine.MaxQuantity))
+                    return EquipmentError;
+                if (string.Equals(p.Name, nameof(EquipmentLine.Weight), StringComparison.OrdinalIgnoreCase)
+                    && v.ValueKind != JsonValueKind.Null
+                    && !(v.ValueKind == JsonValueKind.Number && v.TryGetDecimal(out var weight)
+                         && weight >= 0 && weight <= EquipmentLine.MaxWeight))
+                    return EquipmentError;
+            }
+        }
+        return null;
     }
 
     private static string? CheckSheet(CharacterSheet s)

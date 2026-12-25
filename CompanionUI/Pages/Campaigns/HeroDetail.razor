@@ -667,7 +667,7 @@ else
                     }
                     else
                     {
-                        <ul>@foreach (var e in sheet.Equipment) { <li>@e@if (IsAttuned(sheet, e)) { <span class="attuned-mark">attuned</span> }</li> }</ul>
+                        <ul>@foreach (var e in sheet.Equipment) { <li>@e.Name@(e.Quantity > 1 ? $" ×{e.Quantity}" : "")@if (IsAttuned(sheet, e.Name)) { <span class="attuned-mark">attuned</span> }</li> }</ul>
                     }
                 }
                 else
@@ -940,7 +940,7 @@ else
         s.AttunedItems.Any(a => string.Equals(a.Trim(), item.Trim(), StringComparison.OrdinalIgnoreCase));
 
     private static int AttunedCount(CharacterSheet s) =>
-        s.AttunedItems.Count(a => s.Equipment.Any(e => string.Equals(e.Trim(), a.Trim(), StringComparison.OrdinalIgnoreCase)));
+        s.AttunedItems.Count(a => s.EquipmentNames.Contains(a.Trim(), StringComparer.OrdinalIgnoreCase));
 
     // Back to the hero's page, replacing the edit entry so Back then goes where the player came from.
     private void CancelEdit() => Nav.NavigateTo(HeroPath, replace: true);

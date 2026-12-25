@@ -70,7 +70,13 @@ public sealed class CharacterSheet : IJsonOnDeserialized
     public List<string> SkillProficiencies { get; set; } = [];
 
     public List<CharacterFeature> Features { get; set; } = [];
-    public List<string> Equipment { get; set; } = [];
+    [JsonConverter(typeof(EquipmentLinesConverter))]
+    public List<EquipmentLine> Equipment { get; set; } = [];
+
+    /// <summary>The equipment names for what needs no quantity: trimmed, without blanks, each once.</summary>
+    [JsonIgnore]
+    public IReadOnlyList<string> EquipmentNames =>
+        [.. Equipment.Select(l => l.Name?.Trim() ?? "").Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>The names of the equipment items the hero is attuned to (at most <see cref="MaxAttunedItems"/>); a magic item
     /// that needs attunement gives its bonuses only while it is listed here.</summary>

@@ -160,7 +160,7 @@ public sealed class PartyService(HeroRepository heroes, CampaignRepository campa
         string? diceText = null;
         try
         {
-            var known = await weapons.ForEquipmentAsync(sheet.Equipment, edition, ct);
+            var known = await weapons.ForEquipmentAsync(sheet.EquipmentNames, edition, ct);
             if (known.Count > 0)
             {
                 weapon = WeaponText(sheet, edition, known[0]);

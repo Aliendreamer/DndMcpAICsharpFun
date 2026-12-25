@@ -75,11 +75,11 @@ public sealed class HeroEditor(IHeroPageSource source, ILogger log)
     }
 
     public IReadOnlyList<string> ArmorNames => BasicsManaged
-        ? ValueBreakdown.ArmorOptions(Sheet.Equipment, Sheet.WornArmor.ArmorName)
+        ? ValueBreakdown.ArmorOptions(Sheet.EquipmentNames, Sheet.WornArmor.ArmorName)
         : ArmorCatalog.Names;
 
     // A managed practice hero wears a shield only when one is in the equipment.
-    public bool ShieldLocked => BasicsManaged && !Sheet.WornArmor.Shield && !ValueBreakdown.HasShield(Sheet.Equipment);
+    public bool ShieldLocked => BasicsManaged && !Sheet.WornArmor.Shield && !ValueBreakdown.HasShield(Sheet.EquipmentNames);
 
     public void ShowPrompt() => PromptOpen = true;
 

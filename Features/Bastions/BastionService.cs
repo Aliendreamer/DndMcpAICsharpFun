@@ -602,7 +602,7 @@ public sealed class BastionService(
         try
         {
             var sheet = latest.Sheet;
-            sheet.Equipment = [.. sheet.Equipment, itemName];
+            EquipmentLines.Add(sheet.Equipment, itemName);
             var label = $"Bastion: received {itemName}";
             if (SaveSnapshot is { } save) await save(userId, heroId, latest.SessionNumber, label, sheet);
             else await heroes.SaveSnapshotAsync(userId, heroId, latest.SessionNumber, label, sheet, latest.Id);

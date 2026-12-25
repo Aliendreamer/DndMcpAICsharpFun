@@ -466,7 +466,7 @@
                     _choices[hero.Id] = FreeOnly;
                     continue;
                 }
-                var known = await Weapons.ForEquipmentAsync(sheet.Equipment, Edition, CancellationToken.None);
+                var known = await Weapons.ForEquipmentAsync(sheet.EquipmentNames, Edition, CancellationToken.None);
                 _choices[hero.Id] = RollBonuses.Choices(sheet, known);
                 _sheets[hero.Id] = (sheet, known);
             }

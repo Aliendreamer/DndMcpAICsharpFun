@@ -241,6 +241,40 @@ public sealed class HeroJsonTests
     }
 
     [Fact]
+    public void Equipment_is_imported_from_plain_names_and_lines_and_round_trips_with_quantities()
+    {
+        var plain = Read(File(f => f["sheet"]!["Equipment"] = new JsonArray("Dagger", "Rope", "Dagger")));
+        plain.Error.Should().BeNull();
+        plain.Sheet!.Equipment.Should().Equal(new EquipmentLine("Dagger", 2), "Rope");
+
+        var sheet = Good();
+        sheet.Equipment = [new EquipmentLine("Arrow", 20, false, 0.05m), "Rope"];
+        var read = HeroJson.Read(HeroJson.Write("Aria", DndVersion.Edition2024, sheet));
+        read.Error.Should().BeNull();
+        read.Sheet!.Equipment.Should().Equal(sheet.Equipment);
+    }
+
+    [Fact]
+    public void A_quantity_or_weight_out_of_range_refuses_the_file()
+    {
+        (string Row, string Line)[] rows =
+        [
+            ("quantity 0", """{"Name":"A","Quantity":0}"""),
+            ("quantity 10000", """{"Name":"A","Quantity":10000}"""),
+            ("quantity 1.5", """{"Name":"A","Quantity":1.5}"""),
+            ("quantity text", """{"Name":"A","quantity":"2"}"""),
+            ("weight -1", """{"Name":"A","Weight":-1}"""),
+            ("weight 100001", """{"Name":"A","Weight":100001}"""),
+            ("weight text", """{"Name":"A","weight":"1"}"""),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var (row, line) in rows)
+            Read(File(f => f["sheet"]!["Equipment"] = new JsonArray(JsonNode.Parse(line)))).Error
+                .Should().Be(HeroJson.EquipmentError, row);
+    }
+
+    [Fact]
     public void A_nul_character_in_the_name_or_the_sheet_is_refused()
     {
         Read(File(f => f["name"] = "a\0b")).Error.Should().NotBeNull();

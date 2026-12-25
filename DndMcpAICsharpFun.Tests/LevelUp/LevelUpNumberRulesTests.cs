@@ -112,7 +112,7 @@ public sealed class LevelUpNumberRulesTests
             var engine = new LevelUpEngine(data, new LevelUpPlanner());
 
             var attuned = 0;
-            foreach (var item in sheet.Equipment)
+            foreach (var item in sheet.EquipmentNames)
             {
                 if (await engine.AttuneErrorAsync(sheet, item, edition, Ct) is not null) break;
                 sheet.AttunedItems.Add(item);

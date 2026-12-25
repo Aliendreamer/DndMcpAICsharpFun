@@ -580,7 +580,7 @@ public sealed class RollService(
             using var scope = scopes.CreateScope();
             if (scope.ServiceProvider.GetService<WeaponLookup>() is { } lookup)
             {
-                var known = await lookup.ForEquipmentAsync(sheet.Equipment, edition, CancellationToken.None);
+                var known = await lookup.ForEquipmentAsync(sheet.EquipmentNames, edition, CancellationToken.None);
                 weapon = known.FirstOrDefault(w => string.Equals(w.Name, purpose.Name, StringComparison.OrdinalIgnoreCase));
             }
         }
@@ -601,7 +601,7 @@ public sealed class RollService(
         try
         {
             var found = new List<ItemBonus>();
-            foreach (var name in sheet.Equipment.Select(e => e.Trim()).Where(e => e.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
+            foreach (var name in sheet.EquipmentNames)
             {
                 var item = await data.GetMagicItemAsync(name, edition, CancellationToken.None)
                     ?? await data.GetMagicItemAsync(name, other, CancellationToken.None);

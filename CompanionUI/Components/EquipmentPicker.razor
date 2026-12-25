@@ -1,19 +1,21 @@
 @using DndMcpAICsharpFun.Features.Equipment
 @* Equipment as chips with remove buttons, then Type, Rarity and Item dropdowns (each narrows the next) and Add.
-   Duplicates are allowed (two daggers). Items typed by hand earlier still show as chips and can be removed. *@
+   A second dagger raises the line's quantity; remove takes one away. Items typed by hand earlier still show as chips. *@
 <div class="picker">
     <div class="picker-chips">
         @for (var i = 0; i < Values.Count; i++)
         {
             var idx = i;
-            @if (OnToggleAttune.HasDelegate && NeedsAttunement(Values[idx]))
+            var line = Values[idx];
+            var text = line.Quantity > 1 ? $"{line.Name} ×{line.Quantity}" : line.Name;
+            @if (OnToggleAttune.HasDelegate && NeedsAttunement(line.Name))
             {
-                <Chip Text="@Values[idx]" OnRemove="() => Remove(idx)" OnToggle="() => OnToggleAttune.InvokeAsync(Values[idx])"
-                      Pressed="IsAttuned(Values[idx])" />
+                <Chip Text="@text" OnRemove="() => Remove(idx)" OnToggle="() => OnToggleAttune.InvokeAsync(line.Name)"
+                      Pressed="IsAttuned(line.Name)" />
             }
             else
             {
-                <Chip Text="@Values[idx]" OnRemove="() => Remove(idx)" />
+                <Chip Text="@text" OnRemove="() => Remove(idx)" />
             }
         }
         @if (Values.Count == 0)
@@ -58,7 +60,7 @@
 </div>
 
 @code {
-    [Parameter, EditorRequired] public List<string> Values { get; set; } = [];
+    [Parameter, EditorRequired] public List<EquipmentLine> Values { get; set; } = [];
     [Parameter] public IReadOnlyList<CatalogItem> Catalog { get; set; } = [];
 
     /// <summary>The attuned item names, and the callback a chip's "Attuned" toggle calls with its item name; with no callback
@@ -134,7 +136,7 @@
     private async Task Add()
     {
         if (_item.Length == 0) return;
-        Values.Add(EntryName(_item, MagicChoices.Contains(_magic) ? _magic : 0));
+        EquipmentLines.Add(Values, EntryName(_item, MagicChoices.Contains(_magic) ? _magic : 0));
         _item = "";
         _magic = 0;
         await OnChanged.InvokeAsync();
@@ -142,7 +144,8 @@
 
     private async Task Remove(int index)
     {
-        Values.RemoveAt(index);
+        if (Values[index].Quantity > 1) Values[index] = Values[index] with { Quantity = Values[index].Quantity - 1 };
+        else Values.RemoveAt(index);
         await OnChanged.InvokeAsync();
     }
 }
