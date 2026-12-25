@@ -7,10 +7,14 @@ using DndMcpAICsharpFun.Features.Campaigns.Sessions;
 using DndMcpAICsharpFun.Features.Campaigns.Stories;
 using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Encounters.Treasure;
+using DndMcpAICsharpFun.Features.Equipment;
 using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Tests.Persistence;
+using DndMcpAICsharpFun.Tests.TestDoubles;
 
 using Microsoft.EntityFrameworkCore;
+
+using NSubstitute.ExceptionExtensions;
 
 using Npgsql;
 
@@ -163,6 +167,46 @@ public sealed class StoryRepositoryTests(PostgresFixture pg) : IAsyncLifetime
             (CampaignPart.Sessions, null), (CampaignPart.History, null), (CampaignPart.Attendance, null),
             (CampaignPart.Log, null), (CampaignPart.Stash, null), (CampaignPart.Party, mira), (CampaignPart.Party, thorn),
         });
+    }
+
+    [Fact]
+    public async Task A_save_whose_commit_answer_was_lost_is_not_made_again()
+    {
+        var (c, _, _) = await PartyAsync();
+        const string text = "#session 2026-04-24\n#history A\nb";
+        await SaveAsync(c, text);
+        _w.Live.Campaigns.Clear();
+        var lost = StoryWorld.Repository(new LostCommitDb(pg), pg, _w);
+
+        var saved = await _w.AsAsync(OwnerId, async () =>
+        {
+            var plan = StoryPlanner.Plan(StoryParser.Parse(text), new StoryContext(Today, [], null), false);
+            return await lost.SaveAsync(OwnerId, c, plan, StoryParser.Hash(text), null, again: true, Ct);
+        });
+
+        await using var db = pg.NewContext();
+        var newest = await db.CampaignSessions.MaxAsync(s => s.Id, Ct);
+        using var scope = new AssertionScope();
+        saved.Should().Be(new StorySaved(StorySave.Saved, newest));
+        var counts = await CountsAsync();
+        (counts.Sessions, counts.History).Should().Be((2, 2));
+        _w.Live.Campaigns.Select(x => x.Part).Should().BeEquivalentTo([CampaignPart.Sessions, CampaignPart.History]);
+    }
+
+    [Fact]
+    public async Task A_catalog_that_can_not_be_read_leaves_the_story_readable()
+    {
+        var (c, mira, _) = await PartyAsync();
+        var catalog = Substitute.For<IEquipmentCatalog>();
+        catalog.GetAsync(Arg.Any<DndVersion>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new HttpRequestException("the search is down"));
+        var stories = StoryWorld.Repository(new TestDb(pg), pg, _w, catalog);
+
+        var source = await _w.AsAsync(OwnerId, () => stories.ReadAsync(OwnerId, c, Ct));
+
+        using var scope = new AssertionScope();
+        source!.Heroes.Select(h => h.Id).Should().Contain(mira);
+        source.Names.Catalog.Should().BeEmpty("no item is known without the catalog");
     }
 
     [Fact]

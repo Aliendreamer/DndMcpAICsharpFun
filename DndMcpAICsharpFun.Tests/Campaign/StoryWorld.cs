@@ -1,5 +1,6 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Stories;
+using DndMcpAICsharpFun.Features.Equipment;
 using DndMcpAICsharpFun.Features.LevelUp;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 using DndMcpAICsharpFun.Tests.Persistence;
@@ -12,9 +13,10 @@ namespace DndMcpAICsharpFun.Tests.Campaign;
 /// <summary>The story repository over books that only know the treasure fakes, and heroes with a sheet.</summary>
 internal static class StoryWorld
 {
-    public static StoryRepository Repository(IDbContextFactory<AppDbContext> db, PostgresFixture pg, SessionWorld w) =>
+    public static StoryRepository Repository(
+        IDbContextFactory<AppDbContext> db, PostgresFixture pg, SessionWorld w, IEquipmentCatalog? catalog = null) =>
         new(db, w.Clock, pg.Gate, w.Sessions, Substitute.For<IClassDataSource>(), new FixedFeatureUses(),
-            FakeTreasure.Catalog(), new FakeTreasure(), w.Live);
+            catalog ?? FakeTreasure.Catalog(), new FakeTreasure(), w.Live);
 
     /// <summary>A hero of level 3 with 20 of 30 hit points, four level 1 slots and 100 experience points.</summary>
     public static async Task<long> HeroAsync(

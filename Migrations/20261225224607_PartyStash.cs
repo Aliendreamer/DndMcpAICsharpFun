@@ -197,6 +197,8 @@ public partial class _20261225224607_PartyStash : Migration
     {
         migrationBuilder.Sql($"DROP FUNCTION {Receive};");
         migrationBuilder.Sql("""DROP POLICY "CampaignLogEntries_select_stash" ON "CampaignLogEntries";""");
+        // System mode: the log is under forced row-level security.
+        migrationBuilder.Sql("""SELECT set_config('app.mode', 'system', true);""");
         // The older app does not know these kinds.
         migrationBuilder.Sql("""DELETE FROM "CampaignLogEntries" WHERE "Kind" IN ('Stash', 'Experience');""");
 

@@ -41,7 +41,7 @@ public sealed record StorySaved(StorySave Result, long? SessionId);
 /// Saves a planned story in one transaction, as the caller, so row-level security decides: everything or nothing. Only
 /// the Owner and Co-DMs of a live campaign. The story's text is never stored or logged, only its hash.
 /// </summary>
-public sealed class StoryRepository(
+public sealed partial class StoryRepository(
     IDbContextFactory<AppDbContext> dbf, TimeProvider time, CampaignAccess access, SessionRepository sessions,
     IClassDataSource classes, IFeatureUseSource uses, IEquipmentCatalog catalog, ITreasureSource treasure,
     ILiveAnnouncer? live = null, IItemChargeSource? charges = null, ILogger<StoryRepository>? logger = null)
@@ -121,7 +121,7 @@ public sealed class StoryRepository(
         var origin = plan.IntoOpenSession ? taking!.Title : plan.Title.Trim();
         var why = StorySave.Changed;
         IReadOnlyList<LiveSignal> signals = [];
-        var result = await _write.RunInTransactionAsync(
+        var result = await _write.RunOnceInTransactionAsync(
             async db =>
             {
                 why = StorySave.Changed;
@@ -265,8 +265,22 @@ public sealed class StoryRepository(
             ? info
             : null;
 
-    private async Task<ItemNames> NamesAsync(DndVersion edition, CancellationToken ct) =>
-        ItemNames.Of(await catalog.GetAsync(edition, ct), await treasure.GetAsync(ct), edition);
+    /// <summary>Without the catalog no item is known, and the story is still read.</summary>
+    private async Task<ItemNames> NamesAsync(DndVersion edition, CancellationToken ct)
+    {
+        try
+        {
+            return ItemNames.Of(await catalog.GetAsync(edition, ct), await treasure.GetAsync(ct), edition);
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested)
+        {
+            if (logger is not null) CatalogUnread(logger, e.GetType().Name);
+            return ItemNames.None;
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The item catalog could not be read for a story: {Error}")]
+    private static partial void CatalogUnread(ILogger logger, string error);
 
     private Task<HeroBooks> BooksAsync(HeroInfo hero, CancellationToken ct) =>
         HeroStateAccess.BooksAsync(classes, uses, logger, hero, ct, charges);
