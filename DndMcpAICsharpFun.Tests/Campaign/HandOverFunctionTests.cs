@@ -1,0 +1,517 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+using AwesomeAssertions;
+using AwesomeAssertions.Execution;
+
+using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Tests.Persistence;
+
+using Microsoft.EntityFrameworkCore;
+
+using Npgsql;
+
+using static DndMcpAICsharpFun.Tests.Campaign.CampaignAccessWorld;
+
+using Combatant = DndMcpAICsharpFun.Features.Combat.Combatant;
+using CombatStatus = DndMcpAICsharpFun.Features.Combat.CombatStatus;
+
+namespace DndMcpAICsharpFun.Tests.Campaign;
+
+/// <summary>The two database functions that hand an item or coins from one hero to another.</summary>
+[Collection("postgres")]
+public sealed class HandOverFunctionTests(PostgresFixture pg) : IAsyncLifetime
+{
+    private const long TomId = StrangerId, Stranger = 7;
+
+    private readonly SessionWorld _w = new(pg);
+    private long _campaign, _aria, _tom;
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public async ValueTask InitializeAsync()
+    {
+        await _w.SeedUsersAsync();
+        _campaign = await _w.CampaignAsync();
+        await pg.MemberAsync(_campaign, TomId, CampaignRole.Player);
+        _aria = await HeroAsync(PlayerId, "Aria", """[{"Name":"Arrow","Quantity":100}]""", gold: 100);
+        _tom = await HeroAsync(TomId, "Tom", """[{"Name":"Arrow","Quantity":100}]""", gold: 100);
+    }
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    private async Task<long> HeroAsync(
+        long user, string name, string equipment = "[]", HeroStanding standing = HeroStanding.Active,
+        long? campaign = null, int gold = 0, int silver = 0, bool practice = false)
+    {
+        await using var db = pg.NewContext();
+        var hero = new Hero(0, practice ? null : campaign ?? _campaign, name, DateTime.UtcNow)
+        {
+            UserId = user,
+            Standing = standing,
+            PracticeEdition = practice ? DndVersion.Edition2014 : null,
+        };
+        db.Heroes.Add(hero);
+        await db.SaveChangesAsync(Ct);
+        var snapshot = new HeroSnapshot(0, hero.Id, 0, "Created", 3, DateTime.UtcNow, new CharacterSheet());
+        db.HeroSnapshots.Add(snapshot);
+        await db.SaveChangesAsync(Ct);
+        await SheetAsync(hero.Id, $$"""{"MaxHitPoints":20,"Equipment":{{equipment}}}""");
+        await db.HeroStates.Where(s => s.HeroId == hero.Id).ExecuteUpdateAsync(
+            u => u.SetProperty(s => s.Coins.Gold, gold).SetProperty(s => s.Coins.Silver, silver), Ct);
+        return hero.Id;
+    }
+
+    /// <summary>Writes the newest version's sheet as it stands, past the app's own writer.</summary>
+    private async Task SheetAsync(long hero, string json)
+    {
+        var id = await NewestAsync(hero);
+        await using var db = pg.NewContext();
+        await db.Database.ExecuteSqlAsync($"""UPDATE "HeroSnapshots" SET "CharacterJson" = {json} WHERE "Id" = {id}""", Ct);
+    }
+
+    private async Task<long> NewestAsync(long hero)
+    {
+        await using var db = pg.NewContext();
+        return await db.HeroSnapshots.Where(s => s.HeroId == hero).OrderByDescending(s => s.CreatedAt)
+            .Select(s => s.Id).FirstAsync(Ct);
+    }
+
+    private async Task<string> RawAsync(long hero)
+    {
+        await using var db = pg.NewContext();
+        return (await db.Database.SqlQuery<string>(
+            $"""
+             SELECT "CharacterJson" AS "Value" FROM "HeroSnapshots" WHERE "HeroId" = {hero} ORDER BY "CreatedAt" DESC LIMIT 1
+             """).ToListAsync(Ct)).Single();
+    }
+
+    private async Task<List<EquipmentLine>> LinesAsync(long hero)
+    {
+        await using var db = pg.NewContext();
+        return (await db.HeroSnapshots.AsNoTracking().Where(s => s.HeroId == hero).OrderByDescending(s => s.CreatedAt)
+            .FirstAsync(Ct)).Sheet.Equipment;
+    }
+
+    private async Task<HeroState> StateAsync(long hero)
+    {
+        await using var db = pg.NewContext();
+        return await db.HeroStates.AsNoTracking().SingleAsync(s => s.HeroId == hero, Ct);
+    }
+
+    private async Task<List<CampaignLogEntry>> LogAsync()
+    {
+        await using var db = pg.NewContext();
+        return await db.CampaignLogEntries.AsNoTracking().OrderBy(e => e.Id).ToListAsync(Ct);
+    }
+
+    /// <summary>Every sheet and version, every purse and the log, as one text.</summary>
+    private async Task<string> EverythingAsync()
+    {
+        await using var db = pg.NewContext();
+        var sheets = await db.Database.SqlQuery<string>(
+            $"""SELECT "Id" || ':' || "CharacterJson" AS "Value" FROM "HeroSnapshots" ORDER BY "Id" """).ToListAsync(Ct);
+        var purses = await db.HeroStates.AsNoTracking().OrderBy(s => s.HeroId).ToListAsync(Ct);
+        return string.Join('\n', sheets)
+            + JsonSerializer.Serialize(purses.Select(s => new { s.HeroId, s.Coins, s.UpdatedAt }))
+            + await db.CampaignLogEntries.CountAsync(Ct);
+    }
+
+    private async Task<string> CallAsync(long user, FormattableString sql)
+    {
+        using var _ = pg.Session.RunAsUser(user, isAdmin: user == AdminId);
+        await using var db = new TestDb(pg).CreateDbContext();
+        return (await db.Database.SqlQuery<string>(sql).ToListAsync(Ct)).Single();
+    }
+
+    private async Task<string> GiveAsync(
+        long user, long giver, long taker, string item = "Arrow", int quantity = 1, long? seen = null,
+        bool carried = true, decimal? weight = null, bool secret = false)
+    {
+        var version = seen ?? await NewestAsync(giver);
+        return await CallAsync(user, $"""
+            SELECT app_hero_hand_over_item({giver}, {taker}, {version}, {item}, {carried}, {weight}::numeric, {secret},
+                {quantity}) AS "Value"
+            """);
+    }
+
+    private Task<string> CoinsAsync(long user, long giver, long taker, int amount = 1, string coin = "Gold") =>
+        CallAsync(user, $"""SELECT app_hero_hand_over_coins({giver}, {taker}, {coin}, {amount}) AS "Value" """);
+
+    private async Task<long> FightAsync(long hero)
+    {
+        var fight = await _w.FightAsync(_campaign, DateTime.UtcNow);
+        await using var db = pg.NewContext();
+        db.Combatants.Add(new Combatant { CombatId = fight, HeroId = hero, Name = "Hero", MaxHp = 20, CurrentHp = 20 });
+        await db.SaveChangesAsync(Ct);
+        return fight;
+    }
+
+    [Fact]
+    public async Task Each_role_gives_only_what_and_to_whom_it_may()
+    {
+        var former = await HeroAsync(PlayerId, "Old", """["Rope","Rope","Rope","Rope"]""", HeroStanding.Former, gold: 9);
+        var dead = await HeroAsync(PlayerId, "Gone", """["Rope","Rope","Rope","Rope"]""", HeroStanding.Dead, gold: 9);
+        var other = await _w.CampaignAsync();
+        var abroad = await HeroAsync(PlayerId, "Abroad", campaign: other);
+        var practice = await HeroAsync(PlayerId, "Practice", """["Rope"]""", gold: 9, practice: true);
+        var publicOne = await _w.CampaignAsync(isPublic: true);
+        var shown = await HeroAsync(PlayerId, "Shown", """["Rope"]""", campaign: publicOne, gold: 9);
+        var seen = await HeroAsync(CoDmId, "Seen", campaign: publicOne);
+
+        (string Who, long User, long Giver, long Taker, bool May)[] rows =
+        [
+            ("the owner from an active hero", OwnerId, _aria, _tom, true),
+            ("the owner from a former hero", OwnerId, former, _tom, true),
+            ("the owner from a dead hero", OwnerId, dead, _tom, true),
+            ("a co-DM from an active hero", CoDmId, _aria, _tom, true),
+            ("a co-DM from a former hero", CoDmId, former, _tom, true),
+            ("a co-DM from a dead hero", CoDmId, dead, _tom, true),
+            ("a player from their own active hero", PlayerId, _aria, _tom, true),
+            ("a player from their own former hero", PlayerId, former, _tom, false),
+            ("a player from their own dead hero", PlayerId, dead, _tom, false),
+            ("a player from another's hero", PlayerId, _tom, _aria, false),
+            ("a viewer", ViewerId, _aria, _tom, false),
+            ("a watcher of a public campaign", Stranger, shown, seen, false),
+            ("a stranger", Stranger, _aria, _tom, false),
+            ("an admin without a role", AdminId, _aria, _tom, false),
+            ("to a hero of another campaign", OwnerId, _aria, abroad, false),
+            ("from a practice hero", PlayerId, practice, _tom, false),
+            ("to a practice hero", OwnerId, _aria, practice, false),
+            ("to a former hero", OwnerId, _aria, former, false),
+            ("to a dead hero", OwnerId, _aria, dead, false),
+            ("to the same hero", OwnerId, _aria, _aria, false),
+            ("to no hero", OwnerId, _aria, 999_999, false),
+        ];
+
+        using var scope = new AssertionScope();
+        foreach (var (who, user, giver, taker, may) in rows)
+        {
+            var item = (await LinesAsync(giver)).Select(l => l.Name).FirstOrDefault() ?? "Rope";
+            var before = await EverythingAsync();
+            var expected = may ? "Given" : "NotAllowed";
+            (await GiveAsync(user, giver, taker, item)).Should().Be(expected, "item, {0}", who);
+            (await CoinsAsync(user, giver, taker)).Should().Be(expected, "coins, {0}", who);
+            if (!may) (await EverythingAsync()).Should().Be(before, who);
+        }
+
+        await using (var db = pg.NewContext())
+            await db.Campaigns.Where(c => c.Id == _campaign)
+                .ExecuteUpdateAsync(u => u.SetProperty(c => c.ArchivedAt, DateTime.UtcNow), Ct);
+        var archived = await EverythingAsync();
+        foreach (var user in new[] { OwnerId, PlayerId })
+        {
+            (await GiveAsync(user, _aria, _tom)).Should().Be("NotAllowed", "archived item, user {0}", user);
+            (await CoinsAsync(user, _aria, _tom)).Should().Be("NotAllowed", "archived coins, user {0}", user);
+        }
+        (await EverythingAsync()).Should().Be(archived);
+    }
+
+    [Fact]
+    public async Task What_the_DM_handed_out_stays_given_when_the_dead_hero_is_raised()
+    {
+        var places = new HeroPlaceRepository(new TestDb(pg), _w.Live);
+        await _w.AsAsync(OwnerId, () => places.MarkAsync(_campaign, _tom, false, Ct));
+        (await GiveAsync(TomId, _tom, _aria, quantity: 10)).Should().Be("NotAllowed");
+        (await GiveAsync(OwnerId, _tom, _aria, quantity: 10)).Should().Be("Given");
+
+        await _w.AsAsync(OwnerId, () => places.MarkAsync(_campaign, _tom, true, Ct));
+
+        (await LinesAsync(_aria)).Should().Equal(new EquipmentLine("Arrow", 110));
+        (await LinesAsync(_tom)).Should().Equal(new EquipmentLine("Arrow", 90));
+        (await GiveAsync(TomId, _tom, _aria)).Should().Be("Given");
+    }
+
+    [Fact]
+    public async Task Pieces_leave_one_hero_and_arrive_at_the_other_with_versions_and_a_log_entry()
+    {
+        var mira = await HeroAsync(CoDmId, "Mira", """["Rope",{"Name":"Arrow","Quantity":20}]""");
+        var bo = await HeroAsync(OwnerId, "Bo", """[{"Name":"Arrow","Quantity":10}]""");
+        var before = (await StateAsync(mira)).UpdatedAt;
+        var takerBefore = (await StateAsync(bo)).UpdatedAt;
+
+        (await GiveAsync(CoDmId, mira, bo, quantity: 5)).Should().Be("Given");
+
+        using var scope = new AssertionScope();
+        (await LinesAsync(mira)).Should().Equal(new EquipmentLine("Rope"), new EquipmentLine("Arrow", 15));
+        (await LinesAsync(bo)).Should().Equal(new EquipmentLine("Arrow", 15));
+        await using var db = pg.NewContext();
+        foreach (var (hero, label, old) in new[]
+                 {
+                     (mira, "Gave 5 × Arrow to Bo", before), (bo, "Got 5 × Arrow from Mira", takerBefore),
+                 })
+        {
+            var version = await db.HeroSnapshots.AsNoTracking().Where(s => s.HeroId == hero)
+                .OrderByDescending(s => s.CreatedAt).FirstAsync(Ct);
+            (version.SessionLabel, version.SessionNumber, version.Level).Should().Be((label, 0, 3));
+            (await StateAsync(hero)).UpdatedAt.Should().Be(version.CreatedAt).And.BeAfter(old);
+        }
+
+        var entry = (await LogAsync()).Single();
+        (entry.Kind, entry.UserId, entry.Hidden, entry.ForHeroId, entry.CampaignId)
+            .Should().Be((CampaignLogKind.HandOver, CoDmId, false, (long?)null, _campaign));
+        JsonNode.DeepEquals(JsonNode.Parse(entry.PayloadJson), JsonNode.Parse(
+            $$"""
+              {"FromHeroId":{{mira}},"From":"Mira","ToHeroId":{{bo}},"To":"Bo","Item":"Arrow","Quantity":5,"Coin":null}
+              """)).Should().BeTrue(entry.PayloadJson);
+
+        (await GiveAsync(CoDmId, mira, bo, "Rope")).Should().Be("Given");
+        (await GiveAsync(CoDmId, mira, bo, quantity: 15)).Should().Be("Given");
+        (await LinesAsync(mira)).Should().BeEmpty();
+        (await LinesAsync(bo)).Should().Equal(new EquipmentLine("Arrow", 30), new EquipmentLine("Rope"));
+        var rope = await db.HeroSnapshots.AsNoTracking().Where(s => s.HeroId == mira && s.SessionLabel == "Gave Rope to Bo")
+            .CountAsync(Ct);
+        rope.Should().Be(1, "one piece is named without a number");
+    }
+
+    [Fact]
+    public async Task The_same_plain_name_twice_goes_together_and_every_other_entry_stays_as_it_was()
+    {
+        var mira = await HeroAsync(CoDmId, "Mira",
+            """["Rope",{"Name":"Torch","Quantity":3,"Note":"wet"}," rope ",7,{"Odd":1},"Lantern"]""");
+        var bo = await HeroAsync(OwnerId, "Bo", """["Tent",{"x":1},"Flask","Flask"]""");
+
+        (await GiveAsync(CoDmId, mira, bo, "Rope", 2)).Should().Be("Given");
+
+        using var scope = new AssertionScope();
+        Entries(await RawAsync(mira)).Should().Equal(
+            """{"Name":"Torch","Note":"wet","Quantity":3}""", "7", """{"Odd":1}""", "\"Lantern\"");
+        Entries(await RawAsync(bo)).Should().Equal(
+            "\"Tent\"", """{"x":1}""", "\"Flask\"", "\"Flask\"", """{"Name":"Rope","Carried":true,"Quantity":2}""");
+
+        (await GiveAsync(CoDmId, mira, bo, "Torch")).Should().Be("Given");
+        (await GiveAsync(OwnerId, bo, mira, "Flask")).Should().Be("Given");
+        (await GiveAsync(CoDmId, mira, bo, "Flask")).Should().Be("Given");
+        (await LinesAsync(bo)).Where(l => l.Name == "Flask").Should().Equal(
+            [new EquipmentLine("Flask", 2)], "plain names are one line on the page, and stay one");
+
+        static IEnumerable<string> Entries(string sheet) =>
+            JsonNode.Parse(sheet)!["Equipment"]!.AsArray().Select(e => e!.ToJsonString());
+    }
+
+    [Fact]
+    public async Task A_typed_weight_travels_and_no_line_passes_9999()
+    {
+        var mira = await HeroAsync(CoDmId, "Mira", """[{"Name":"Gem","Quantity":3,"Carried":false,"Weight":0.5}]""");
+        var bo = await HeroAsync(OwnerId, "Bo", """["Gem",{"Name":"Gem","Quantity":9998,"Weight":0.50}]""");
+
+        (await GiveAsync(CoDmId, mira, bo, "Gem", 2, carried: true, weight: 0.5m)).Should().Be("NotEnough");
+        (await GiveAsync(CoDmId, mira, bo, "gem", 2, carried: false, weight: 0.5m)).Should().Be("Given");
+
+        using var scope = new AssertionScope();
+        (await LinesAsync(mira)).Should().Equal(new EquipmentLine("Gem", 1, false, 0.5m));
+        (await LinesAsync(bo)).Should().Equal(
+            new EquipmentLine("Gem"), new EquipmentLine("Gem", 9998, true, 0.5m), new EquipmentLine("Gem", 2, true, 0.5m));
+
+        (await GiveAsync(CoDmId, mira, bo, "Gem", 1, carried: false, weight: 0.5m)).Should().Be("Given");
+        (await LinesAsync(bo)).Should().Equal(
+            new EquipmentLine("Gem"), new EquipmentLine("Gem", 9999, true, 0.5m), new EquipmentLine("Gem", 2, true, 0.5m));
+    }
+
+    [Fact]
+    public async Task A_wrong_number_or_an_old_version_moves_nothing()
+    {
+        var old = await NewestAsync(_aria);
+        (await GiveAsync(PlayerId, _aria, _tom)).Should().Be("Given");
+        var before = await EverythingAsync();
+
+        using var scope = new AssertionScope();
+        foreach (var quantity in new[] { 0, -1, 100 })
+            (await GiveAsync(PlayerId, _aria, _tom, quantity: quantity)).Should().Be("NotEnough", "{0}", quantity);
+        (await GiveAsync(PlayerId, _aria, _tom, "Sword")).Should().Be("NotEnough");
+        (await GiveAsync(PlayerId, _aria, _tom, " ")).Should().Be("NotAllowed");
+        (await GiveAsync(PlayerId, _aria, _tom, seen: old)).Should().Be("Changed");
+        foreach (var amount in new[] { 0, -1, 101 })
+            (await CoinsAsync(PlayerId, _aria, _tom, amount)).Should().Be("NotEnough", "{0} gp", amount);
+        (await CoinsAsync(PlayerId, _aria, _tom, coin: "Mithral")).Should().Be("NotAllowed");
+        (await EverythingAsync()).Should().Be(before);
+    }
+
+    [Fact]
+    public async Task An_unreadable_sheet_neither_gives_nor_takes()
+    {
+        var mira = await HeroAsync(CoDmId, "Mira", "[\"Rope\"]");
+        var bo = await HeroAsync(OwnerId, "Bo");
+        foreach (var broken in new[] { "not json", "[1]", """{"Equipment":"Rope"}""" })
+        {
+            await SheetAsync(bo, broken);
+            var before = await EverythingAsync();
+            using var scope = new AssertionScope();
+            (await GiveAsync(CoDmId, mira, bo, "Rope")).Should().Be("CannotTake", broken);
+            (await GiveAsync(CoDmId, bo, mira, "Rope")).Should().Be("Unreadable", broken);
+            (await EverythingAsync()).Should().Be(before, broken);
+        }
+    }
+
+    [Fact]
+    public async Task Coins_move_whole_or_not_at_all()
+    {
+        var mira = await HeroAsync(CoDmId, "Mira", gold: 25);
+        var poor = await HeroAsync(OwnerId, "Poor", gold: 5, silver: 100);
+        var versions = await NewestAsync(mira);
+        var before = (await StateAsync(mira)).UpdatedAt;
+
+        (await CoinsAsync(CoDmId, mira, poor, 10)).Should().Be("Given");
+
+        using var scope = new AssertionScope();
+        (await StateAsync(mira)).Coins.Should().Be(new Coins(Gold: 15));
+        (await StateAsync(poor)).Coins.Should().Be(new Coins(Silver: 100, Gold: 15));
+        (await StateAsync(mira)).UpdatedAt.Should().BeAfter(before);
+        (await NewestAsync(mira)).Should().Be(versions, "coins make no new version");
+        var entry = (await LogAsync()).Single();
+        (entry.Kind, entry.UserId, entry.Hidden).Should().Be((CampaignLogKind.HandOver, CoDmId, false));
+        JsonNode.DeepEquals(JsonNode.Parse(entry.PayloadJson), JsonNode.Parse(
+            $$"""
+              {"FromHeroId":{{mira}},"From":"Mira","ToHeroId":{{poor}},"To":"Poor","Item":null,"Quantity":10,"Coin":"Gold"}
+              """)).Should().BeTrue(entry.PayloadJson);
+
+        var unmoved = await EverythingAsync();
+        (await CoinsAsync(OwnerId, poor, mira, 20)).Should().Be("NotEnough");
+        await using (var db = pg.NewContext())
+            await db.HeroStates.Where(s => s.HeroId == mira)
+                .ExecuteUpdateAsync(u => u.SetProperty(s => s.Coins.Gold, Coins.Max - 5), Ct);
+        unmoved = await EverythingAsync();
+        (await CoinsAsync(OwnerId, poor, mira, 6)).Should().Be("CannotTake");
+        (await EverythingAsync()).Should().Be(unmoved);
+        (await CoinsAsync(OwnerId, poor, mira, 5)).Should().Be("Given");
+        (await StateAsync(mira)).Coins.Gold.Should().Be(Coins.Max);
+    }
+
+    [Fact]
+    public async Task Nothing_is_given_while_either_hero_is_in_a_running_fight()
+    {
+        foreach (var fighter in new[] { _aria, _tom })
+        {
+            var fight = await FightAsync(fighter);
+            var before = await EverythingAsync();
+            using var scope = new AssertionScope();
+            foreach (var user in new[] { OwnerId, PlayerId })
+            {
+                (await GiveAsync(user, _aria, _tom)).Should().Be("InFight", "user {0}, fighter {1}", user, fighter);
+                (await CoinsAsync(user, _aria, _tom)).Should().Be("InFight", "user {0}, fighter {1}", user, fighter);
+            }
+            (await EverythingAsync()).Should().Be(before);
+            await using var db = pg.NewContext();
+            await db.Combats.Where(c => c.Id == fight)
+                .ExecuteUpdateAsync(u => u.SetProperty(c => c.Status, CombatStatus.Ended), Ct);
+        }
+    }
+
+    [Fact]
+    public async Task A_secret_item_arrives_secret_and_names_no_version_and_no_open_entry()
+    {
+        var mira = await HeroAsync(CoDmId, "Mira", """[{"Name":"Ring","Quantity":2,"Secret":true}]""");
+        var bo = await HeroAsync(OwnerId, "Bo", """["Ring"]""");
+
+        (await GiveAsync(CoDmId, mira, bo, "Ring", secret: false)).Should().Be("NotEnough");
+        (await GiveAsync(CoDmId, mira, bo, "Ring", secret: true)).Should().Be("Given");
+
+        using var scope = new AssertionScope();
+        (await LinesAsync(mira)).Should().Equal(new EquipmentLine("Ring", Secret: true));
+        (await LinesAsync(bo)).Should().Equal(new EquipmentLine("Ring"), new EquipmentLine("Ring", Secret: true));
+        await using var db = pg.NewContext();
+        foreach (var hero in new[] { mira, bo })
+            (await db.HeroSnapshots.AsNoTracking().Where(s => s.HeroId == hero).OrderByDescending(s => s.CreatedAt)
+                .FirstAsync(Ct)).SessionLabel.Should().BeEmpty();
+        var entry = (await LogAsync()).Single();
+        (entry.Hidden, entry.ForHeroId).Should().Be((true, (long?)bo));
+    }
+
+    [Fact]
+    public async Task The_entry_belongs_to_the_open_session_and_a_player_cannot_write_one()
+    {
+        await using var db = pg.NewContext();
+        var now = DateTime.UtcNow;
+        var session = new CampaignSession { CampaignId = _campaign, StartedAt = now, CreatedAt = now, UpdatedAt = now };
+        db.CampaignSessions.Add(session);
+        await db.SaveChangesAsync(Ct);
+
+        (await GiveAsync(PlayerId, _aria, _tom)).Should().Be("Given");
+        (await CoinsAsync(PlayerId, _aria, _tom)).Should().Be("Given");
+
+        (await LogAsync()).Select(e => e.SessionId).Should().Equal(session.Id, session.Id);
+
+        using var _ = pg.Session.RunAsUser(PlayerId);
+        await using var app = new TestDb(pg).CreateDbContext();
+        app.CampaignLogEntries.Add(new CampaignLogEntry
+        {
+            CampaignId = _campaign,
+            UserId = PlayerId,
+            Kind = CampaignLogKind.HandOver,
+            CreatedAt = now,
+            PayloadJson = "{}",
+        });
+        await FluentActions.Awaiting(() => app.SaveChangesAsync(Ct)).Should().ThrowAsync<DbUpdateException>();
+    }
+
+    [Fact]
+    public async Task The_same_single_item_given_twice_at_once_exists_once()
+    {
+        var mira = await HeroAsync(CoDmId, "Mira", "[\"Wand\"]");
+        var bo = await HeroAsync(OwnerId, "Bo");
+        var seen = await NewestAsync(mira);
+
+        var answers = await AtOnceAsync(
+            () => GiveAsync(CoDmId, mira, bo, "Wand", seen: seen),
+            () => GiveAsync(OwnerId, mira, _tom, "Wand", seen: seen));
+
+        answers.Should().BeEquivalentTo("Given", "Changed");
+        var wands = (await LinesAsync(mira)).Concat(await LinesAsync(bo)).Concat(await LinesAsync(_tom))
+            .Where(l => l.Name == "Wand");
+        wands.Sum(l => l.Quantity).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Two_heroes_giving_to_each_other_at_once_lose_and_double_nothing()
+    {
+        var aria = await NewestAsync(_aria);
+        var tom = await NewestAsync(_tom);
+
+        var items = await AtOnceAsync(
+            () => GiveAsync(PlayerId, _aria, _tom, quantity: 7, seen: aria),
+            () => GiveAsync(TomId, _tom, _aria, quantity: 3, seen: tom));
+        var coins = await AtOnceAsync(
+            () => CoinsAsync(PlayerId, _aria, _tom, 7),
+            () => CoinsAsync(TomId, _tom, _aria, 3));
+
+        using var scope = new AssertionScope();
+        // The second finds its hero saved in between, by the first.
+        items.Should().BeEquivalentTo("Given", "Changed");
+        coins.Should().Equal("Given", "Given");
+        (await LinesAsync(_aria)).Concat(await LinesAsync(_tom)).Sum(l => l.Quantity).Should().Be(200);
+        (await StateAsync(_aria)).Coins.Gold.Should().Be(96);
+        (await StateAsync(_tom)).Coins.Gold.Should().Be(104);
+    }
+
+    /// <summary>Holds the campaign's lock until both calls wait for it, so both are under way before either finishes.</summary>
+    private async Task<string[]> AtOnceAsync(Func<Task<string>> first, Func<Task<string>> second)
+    {
+        await using var holder = new NpgsqlConnection(pg.OwnerConnectionString);
+        await holder.OpenAsync(Ct);
+        await using var tx = await holder.BeginTransactionAsync(Ct);
+        var campaign = _campaign.ToString(CultureInfo.InvariantCulture);
+        await using (var hold = new NpgsqlCommand($"SELECT pg_advisory_xact_lock(7007, {campaign})", holder, tx))
+            await hold.ExecuteNonQueryAsync(Ct);
+        var calls = new[] { Task.Run(first, Ct), Task.Run(second, Ct) };
+
+        await using var watch = new NpgsqlConnection(pg.OwnerConnectionString);
+        await watch.OpenAsync(Ct);
+        await using var asks = new NpgsqlCommand(
+            $"""
+             SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND classid = 7007
+                 AND objid = {campaign} AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+             """, watch);
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        while ((long)(await asks.ExecuteScalarAsync(limit.Token))! < 2)
+        {
+            foreach (var call in calls)
+                if (call.IsCompleted) (await call).Should().Be("it has to wait for the lock");
+            await Task.Yield();
+        }
+
+        await tx.CommitAsync(Ct);
+        return await Task.WhenAll(calls);
+    }
+}

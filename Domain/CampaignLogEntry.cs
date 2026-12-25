@@ -8,6 +8,7 @@ public enum CampaignLogKind
     Rest,
     Gift,
     Reward,
+    HandOver,
 }
 
 public sealed class CampaignLogEntry
