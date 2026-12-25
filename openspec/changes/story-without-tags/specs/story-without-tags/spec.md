@@ -46,6 +46,11 @@ item stand in the paragraph it comes from. A date SHALL come only from the text.
 - **WHEN** a paragraph becomes a private note and holds a roll
 - **THEN** no roll line is made from it and the page says that something was left out
 
+#### Scenario: A hero named only in a private paragraph
+
+- **WHEN** a hero stands only in a paragraph that becomes a private note
+- **THEN** the hero is not in the `#with` line
+
 #### Scenario: No date
 
 - **WHEN** the text names no date

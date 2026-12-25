@@ -25,6 +25,8 @@ fact stands right after its part. `#xp` is always `#xp 300`, so the preview asks
 
 **D4. The date is not guessed.** Only a date written as year-month-day in the text is used. Otherwise the line is
 `#session` with the title only and the preview asks for the date. `#with` names the campaign's heroes that the text names.
+Both are taken from `#history` paragraphs only, and a title of the model is used only when no paragraph of its piece is a
+`#note`, because everyone who can open the campaign reads them.
 
 **D5. A `#` of the text itself** at the start of a line would become a tag, so a space is put before it.
 
