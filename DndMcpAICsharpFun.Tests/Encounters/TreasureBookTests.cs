@@ -72,6 +72,29 @@ public sealed class TreasureBookTests(PostgresFixture pg) : IAsyncLifetime
         }
     }
 
+    // 5etools lists the rare Wand of Enemy Detection among the common items; the printed book does not.
+    [Fact]
+    public async Task An_item_of_a_2024_theme_table_has_the_rarity_of_its_table()
+    {
+        var file = await new CanonicalJsonLoader().LoadAsync(TestPaths.RepoFile("books/canonical/dmg24.json"), Ct);
+        var rarities = file.Entities.Where(e => e.Type == EntityType.MagicItem && e.Fields.TryGetProperty("rarity", out _))
+            .ToLookup(e => e.Name, e => e.Fields.GetProperty("rarity").GetString(), StringComparer.OrdinalIgnoreCase);
+
+        var compared = 0;
+        using var scope = new AssertionScope();
+        foreach (var table in file.TreasureTables.Where(t => t.Theme is not null))
+        {
+            foreach (var name in table.Rows.SelectMany(r => r.Names!))
+            {
+                // Items with several forms are "varies" in the book.
+                if (rarities[name].FirstOrDefault() is not { } rarity || rarity == "varies") continue;
+                compared++;
+                rarity.Should().BeEquivalentTo(table.Rarity, $"{name} is in {table.Key}");
+            }
+        }
+        compared.Should().BePositive();
+    }
+
     private static EntityEnvelope Entity(string id) => new(
         id, EntityType.Lore, id, "DMG", "Edition2014", 1, new FirstAppearance("DMG", "Edition2014", 1), [], [], "t",
         JsonDocument.Parse("{}").RootElement.Clone());
