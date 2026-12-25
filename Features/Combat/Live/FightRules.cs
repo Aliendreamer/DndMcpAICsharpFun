@@ -12,6 +12,9 @@ public static class FightRules
     public const int MaxPlayerNameLength = 100;
     public const int MaxConcentrationLength = 100;
 
+    /// <summary>Three successes are stable, three failures dead.</summary>
+    public const int DeathSaveLimit = 3;
+
     /// <summary>A condition that breaks concentration the moment a fighter gains it.</summary>
     public static bool EndsConcentration(Condition condition) =>
         condition is Condition.Incapacitated or Condition.Paralyzed or Condition.Petrified or Condition.Stunned or Condition.Unconscious;
@@ -33,7 +36,10 @@ public static class FightRules
             GainTempHp c => DecideGainTempHp(state, caller, c),
             EndMyTurn c => DecideEndMyTurn(state, caller, c),
             SetConcentration c => DecideConcentration(state, caller, c),
+            TakeDeathSave c => DecideTakeDeathSave(state, caller, c),
+            CountDeathSave c => DecideCountDeathSave(state, caller, c),
             _ when !IsDm(caller) => (FightRefusal.NotAllowed, null),
+            SetDeathSaves c => DecideSetDeathSaves(state, c),
             UndoHp c => DecideUndoHp(state, c.Step),
             SetMaxHp c => DecideSetMaxHp(state, c),
             ToggleCondition c => DecideConditions(state, c.FighterId, c.Condition, timers =>
@@ -149,11 +155,100 @@ public static class FightRules
         if (f.MaxHp > 0) hp = Math.Min(hp, f.MaxHp);
         hp = Math.Clamp(hp, 0, int.MaxValue);
         // Dropping to 0 breaks concentration.
-        return Changed(f, f with
+        var after = f with
         {
             CurrentHp = (int)hp,
             TempHp = f.TempHp - (int)absorbed,
             Concentration = hp == 0 ? null : f.Concentration,
+        };
+        var past = Math.Max(0, -(long)c.Delta - absorbed);
+        return Changed(f, HasDeathSaves(f) ? DeathSavesAfterHp(f, after, past) : after);
+    }
+
+    // ---- death saves ----
+
+    /// <summary>Only a hero's fighter with a maximum makes death saves.</summary>
+    public static bool HasDeathSaves(Fighter f) => f.HeroId is not null && f.MaxHp > 0;
+
+    // At 0 hit points, not stable and not dead.
+    private static bool IsDying(Fighter f) =>
+        HasDeathSaves(f) && f is { CurrentHp: 0, DeathSuccesses: < DeathSaveLimit, DeathFailures: < DeathSaveLimit };
+
+    private static Fighter WithoutDeathSaves(Fighter f) =>
+        f with { DeathSuccesses = 0, DeathFailures = 0, DeathSaveRound = null, DeathSavePending = false };
+
+    // "past" is the damage beyond the temporary hit points; what is left over of it at least the maximum kills.
+    private static Fighter DeathSavesAfterHp(Fighter before, Fighter after, long past)
+    {
+        if (after.CurrentHp > 0) return WithoutDeathSaves(after);
+        if (before.CurrentHp > 0)
+        {
+            var conditions = after.Conditions.Any(t => t.Condition == Condition.Prone)
+                ? after.Conditions
+                : [.. after.Conditions, new ConditionTimer(Condition.Prone)];
+            return after with
+            {
+                DeathSuccesses = 0,
+                DeathFailures = past - before.CurrentHp >= before.MaxHp ? DeathSaveLimit : 0,
+                Conditions = conditions,
+            };
+        }
+
+        if (past == 0) return after;
+        var stable = before.DeathSuccesses >= DeathSaveLimit;
+        var failures = (stable ? 0 : before.DeathFailures) + (past >= before.MaxHp ? DeathSaveLimit : 1);
+        return after with
+        {
+            DeathSuccesses = stable ? 0 : before.DeathSuccesses,
+            DeathFailures = Math.Min(DeathSaveLimit, failures),
+        };
+    }
+
+    /// <summary>Whether this turn's death save of the fighter can still be taken (who may is <see cref="MayChangeHp"/>).</summary>
+    public static bool MayTakeDeathSave(FightState state, Fighter fighter) =>
+        IsDying(fighter) && CurrentId(state) == fighter.Id && fighter.DeathSaveRound != state.Round;
+
+    private static (FightRefusal, FightChanged?) DecideTakeDeathSave(FightState state, FightCaller caller, TakeDeathSave c)
+    {
+        if (Find(state, c.FighterId) is not { } f) return (Unknown(caller), null);
+        if (!MayChangeHp(caller, f)) return (FightRefusal.NotAllowed, null);
+        if (!IsDying(f)) return (FightRefusal.Invalid, null);
+        if (!MayTakeDeathSave(state, f)) return (FightRefusal.NotYourTurn, null);
+        return Changed(f, f with { DeathSaveRound = state.Round, DeathSavePending = true });
+    }
+
+    // The turn, and with it the round, may have passed since the save was taken.
+    private static (FightRefusal, FightChanged?) DecideCountDeathSave(FightState state, FightCaller caller, CountDeathSave c)
+    {
+        if (Find(state, c.FighterId) is not { } f) return (Unknown(caller), null);
+        if (!MayChangeHp(caller, f)) return (FightRefusal.NotAllowed, null);
+        var reserved = f.DeathSavePending && f.DeathSaveRound is { } round && state.Round - round is 0 or 1;
+        if (!reserved || !IsDying(f) || c.Face is < 1 or > 20) return (FightRefusal.Invalid, null);
+
+        if (c.Face == 20) return Changed(f, WithoutDeathSaves(f with { CurrentHp = 1 }));
+
+        var success = c.Face != 1 && c.Total >= 10;
+        var successes = f.DeathSuccesses + (success ? 1 : 0);
+        var failures = Math.Min(DeathSaveLimit, f.DeathFailures + (success ? 0 : c.Face == 1 ? 2 : 1));
+        return Changed(f, f with
+        {
+            DeathSuccesses = successes,
+            DeathFailures = successes >= DeathSaveLimit ? 0 : failures,
+            DeathSavePending = false,
+        });
+    }
+
+    private static (FightRefusal, FightChanged?) DecideSetDeathSaves(FightState state, SetDeathSaves c)
+    {
+        if (Find(state, c.FighterId) is not { } f
+            || !HasDeathSaves(f) || f.CurrentHp != 0
+            || c.Successes is < 0 or > DeathSaveLimit || c.Failures is < 0 or > DeathSaveLimit
+            || c is { Successes: DeathSaveLimit, Failures: DeathSaveLimit })
+            return (FightRefusal.Invalid, null);
+        return Changed(f, f with
+        {
+            DeathSuccesses = c.Successes,
+            DeathFailures = c.Successes == DeathSaveLimit ? 0 : c.Failures,
         });
     }
 
@@ -180,14 +275,19 @@ public static class FightRules
     {
         var was = before.Fighters.First(f => f.Id == command.FighterId);
         var now = change.Set!.First(f => f.Id == command.FighterId);
-        return new HpStep(was.Id, was.CurrentHp, now.CurrentHp, was.Concentration, was.TempHp, now.TempHp);
+        return new HpStep(
+            was.Id, was.CurrentHp, now.CurrentHp, was.Concentration, was.TempHp, now.TempHp,
+            was.DeathSuccesses, was.DeathFailures, now.DeathSuccesses, now.DeathFailures, was.DeathSaveRound,
+            now.Conditions.Any(t => t.Condition == Condition.Prone) && !was.Conditions.Any(t => t.Condition == Condition.Prone));
     }
 
     private static (FightRefusal, FightChanged?) DecideUndoHp(FightState state, HpStep step)
     {
         if (Find(state, step.FighterId) is not { } f) return (FightRefusal.Invalid, null);
         // Someone else's later hit or heal is never wiped out.
-        if (f.CurrentHp != step.After || f.TempHp != step.TempAfter) return (FightRefusal.HpChanged, null);
+        if (f.CurrentHp != step.After || f.TempHp != step.TempAfter
+            || f.DeathSuccesses != step.DeathSuccessesAfter || f.DeathFailures != step.DeathFailuresAfter)
+            return (FightRefusal.HpChanged, null);
 
         var hp = Math.Max(0, step.Before);
         if (f.MaxHp > 0) hp = Math.Min(hp, f.MaxHp); // lowered since the hit
@@ -201,6 +301,11 @@ public static class FightRules
             CurrentHp = hp,
             TempHp = Math.Max(0, step.TempBefore),
             Concentration = hp == 0 ? null : concentration,
+            DeathSuccesses = step.DeathSuccessesBefore,
+            DeathFailures = step.DeathFailuresBefore,
+            // A heal from 0 taken back: the turn's save stays used.
+            DeathSaveRound = step is { Before: 0, After: > 0 } ? step.DeathSaveRoundBefore : f.DeathSaveRound,
+            Conditions = step.ProneAdded ? f.Conditions.Where(t => t.Condition != Condition.Prone).ToList() : f.Conditions,
         });
     }
 
@@ -211,7 +316,9 @@ public static class FightRules
         // A freshly drafted fighter (max 0) starts at full; otherwise the current HP never stays above the new maximum.
         var current = f.MaxHp == 0 ? max : Math.Min(f.CurrentHp, max);
         // From here the maximum is the DM's: exhaustion no longer changes it.
-        return Changed(f, f with { MaxHp = max, CurrentHp = current, HeroMaxHp = null });
+        var after = f with { MaxHp = max, CurrentHp = current, HeroMaxHp = null };
+        // Above 0, or without a maximum, there are no death saves.
+        return Changed(f, current > 0 || max == 0 ? WithoutDeathSaves(after) : after);
     }
 
     // The change says whether the touched condition is now on the fighter; one that ends concentration then ends it.
@@ -304,8 +411,11 @@ public static class FightRules
         return Advance(state) is { } change ? (FightRefusal.None, change) : Unchanged;
     }
 
-    /// <summary>A monster at 0 HP gets no turn. A player does (death saves), and so does a monster whose HP was never set.</summary>
-    private static bool SkipsTurn(Fighter f) => f is { IsPlayer: false, MaxHp: > 0, CurrentHp: 0 };
+    /// <summary>A monster at 0 HP gets no turn, nor a hero with three failed death saves. A player at 0 does (death
+    /// saves), and so does a monster whose HP was never set.</summary>
+    private static bool SkipsTurn(Fighter f) =>
+        f is { IsPlayer: false, MaxHp: > 0, CurrentHp: 0 }
+        || (HasDeathSaves(f) && f is { CurrentHp: 0, DeathFailures: >= DeathSaveLimit });
 
     // The first fighter after "at" (-1: from the top) who takes a turn, going round once and back to "at" itself last;
     // Wrapped says the end of the order was passed. When nobody takes one, it is simply the next in order.

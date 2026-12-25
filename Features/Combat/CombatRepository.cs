@@ -73,7 +73,10 @@ public sealed class CombatRepository(
                         .SetProperty(x => x.AddedOrder, fighter.AddedOrder)
                         .SetProperty(x => x.PlayerName, fighter.PlayerName)
                         .SetProperty(x => x.Hidden, fighter.Hidden)
-                        .SetProperty(x => x.Concentration, fighter.Concentration), ct);
+                        .SetProperty(x => x.Concentration, fighter.Concentration)
+                        .SetProperty(x => x.DeathSuccesses, fighter.DeathSuccesses)
+                        .SetProperty(x => x.DeathFailures, fighter.DeathFailures)
+                        .SetProperty(x => x.DeathSaveRound, fighter.DeathSaveRound), ct);
             }
 
             var removed = state.RemovedIds.Where(dirtyIds.Contains).ToArray();
@@ -116,7 +119,8 @@ public sealed class CombatRepository(
                 r.Row.Id, r.Row.HeroId, r.OwnerId, r.Row.Name,
                 string.IsNullOrWhiteSpace(r.Row.PlayerName) ? null : r.Row.PlayerName, r.Row.Hidden, r.Row.IsPlayer,
                 r.Row.InitiativeRoll, r.Row.InitiativeModifier, r.Row.MaxHp, r.Row.CurrentHp, r.Row.Ac,
-                r.Row.Conditions, r.Row.AddedOrder, r.Row.Concentration, r.Row.TempHp, r.Row.HeroMaxHp))
+                r.Row.Conditions, r.Row.AddedOrder, r.Row.Concentration, r.Row.TempHp, r.Row.HeroMaxHp,
+                r.Row.DeathSuccesses, r.Row.DeathFailures, r.Row.DeathSaveRound))
             .ToList();
         return new FightState(
             combat.Id, combat.CampaignId, combat.Name, combat.Edition, combat.Round, combat.CurrentTurnCombatantId,

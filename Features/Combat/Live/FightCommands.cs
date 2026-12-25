@@ -38,3 +38,12 @@ public sealed record SetHidden(long FighterId, bool Hidden) : FightCommand;
 public sealed record SetConcentration(long FighterId, string? Spell) : FightCommand;
 
 public sealed record SetShowAll(bool On) : FightCommand;
+
+/// <summary>Reserves this turn's death save of a hero at 0 hit points (the DM, or its player). No dice here.</summary>
+public sealed record TakeDeathSave(long FighterId) : FightCommand;
+
+/// <summary>Applies what the server rolled for the reserved death save: the die's face and the total with bonuses.</summary>
+public sealed record CountDeathSave(long FighterId, int Face, int Total) : FightCommand;
+
+/// <summary>The DM corrects a hero's death saves; three successes are stable.</summary>
+public sealed record SetDeathSaves(long FighterId, int Successes, int Failures) : FightCommand;

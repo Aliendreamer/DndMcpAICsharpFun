@@ -7,7 +7,10 @@ public sealed record Fighter(
     long Id, long? HeroId, long? HeroOwnerId, string Name, string? PlayerName, bool Hidden, bool IsPlayer,
     int? InitiativeRoll, int InitiativeModifier, int MaxHp, int CurrentHp, int? Ac,
     IReadOnlyList<ConditionTimer> Conditions, int AddedOrder, string? Concentration = null, int TempHp = 0,
-    int? HeroMaxHp = null);
+    int? HeroMaxHp = null, int DeathSuccesses = 0, int DeathFailures = 0, int? DeathSaveRound = null,
+    // A save taken in DeathSaveRound that is not counted yet. No column: it is journaled, and a fight that comes back
+    // from its rows has lost the roll (the DM corrects the counts).
+    bool DeathSavePending = false);
 
 /// <summary>
 /// The whole running fight. The collections do not compare by content under record equality, so compare their contents.
@@ -35,7 +38,9 @@ public enum FightRefusal { None, NoFight, NotAllowed, NotYourTurn, Invalid, Alre
 
 /// <summary>What one hit or heal changed, enough to take it back: <see cref="UndoHp"/>.</summary>
 public sealed record HpStep(
-    long FighterId, int Before, int After, string? ConcentrationBefore, int TempBefore = 0, int TempAfter = 0);
+    long FighterId, int Before, int After, string? ConcentrationBefore, int TempBefore = 0, int TempAfter = 0,
+    int DeathSuccessesBefore = 0, int DeathFailuresBefore = 0, int DeathSuccessesAfter = 0, int DeathFailuresAfter = 0,
+    int? DeathSaveRoundBefore = null, bool ProneAdded = false);
 
 /// <summary>The outcome of a hit or heal; <see cref="Step"/> is null when nothing changed.</summary>
 public sealed record HpAdjusted(FightRefusal Refusal, HpStep? Step);

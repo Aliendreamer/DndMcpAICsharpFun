@@ -5,7 +5,11 @@ namespace DndMcpAICsharpFun.Features.Combat.Live;
 
 /// <summary>A hero's hit points in the running fight. <paramref name="MaxHalved"/>: the maximum is the one exhaustion
 /// halved, not one the DM typed.</summary>
-public sealed record FightHp(int Current, int Max, int Temp = 0, bool MaxHalved = false);
+public sealed record FightHp(int Current, int Max, int Temp = 0, bool MaxHalved = false)
+{
+    /// <summary>The conditions the fighter has now.</summary>
+    public IReadOnlyList<Condition> Conditions { get; init; } = [];
+}
 
 /// <summary>
 /// The hit points of a campaign's heroes in its running fight, for the pages that show a hero: the hero's own row follows

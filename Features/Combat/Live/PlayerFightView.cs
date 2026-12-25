@@ -7,7 +7,9 @@ public enum HealthState { Unhurt, Hurt, Bloodied, Down }
 public sealed record PlayerFighter(
     long Id, string Name, bool IsMine, bool IsPlayer, bool IsCurrent, int? Initiative, int? CurrentHp, int? MaxHp,
     int? Ac, HealthState? State, IReadOnlyList<ConditionTimer> Conditions, bool CanSetInitiative, bool CanChangeHp, bool CanEndTurn,
-    string? Concentration = null, int TempHp = 0, int Exhaustion = 0);
+    string? Concentration = null, int TempHp = 0, int Exhaustion = 0,
+    // Heroes only; null for monsters and typed fighters.
+    int? DeathSuccesses = null, int? DeathFailures = null, bool CanRollDeathSave = false);
 
 public sealed record PlayerFightView(string FightName, int Round, bool DmIsActing, IReadOnlyList<PlayerFighter> Fighters);
 
@@ -51,7 +53,10 @@ public static class PlayerFightViews
             FightRules.MayEndTurn(state, caller, f),
             f.IsPlayer ? f.Concentration : null,
             showNumbers ? f.TempHp : 0,
-            exhaustion);
+            exhaustion,
+            FightRules.HasDeathSaves(f) ? f.DeathSuccesses : null,
+            FightRules.HasDeathSaves(f) ? f.DeathFailures : null,
+            mine && FightRules.MayTakeDeathSave(state, f));
     }
 
     private static HealthState? StateOf(int currentHp, int maxHp) =>

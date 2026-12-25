@@ -383,13 +383,18 @@ public sealed class FightRecoveryTests(PostgresFixture pg) : IAsyncLifetime
         var serializer = new FightSerializer((Akka.Actor.ExtendedActorSystem)system);
         var saved = """
             {"CombatId":1,"CampaignId":2,"Name":"Ambush","Edition":"Edition2014","Round":3,"CurrentTurnId":null,
-             "FirstTurnPassed":false,"ShowAll":false,"Fighters":[],"RemovedIds":[]}
+             "FirstTurnPassed":false,"ShowAll":false,"RemovedIds":[],"Fighters":[
+               {"Id":4,"HeroId":9,"HeroOwnerId":7,"Name":"Mira","PlayerName":null,"Hidden":false,"IsPlayer":true,
+                "InitiativeRoll":12,"InitiativeModifier":1,"MaxHp":30,"CurrentHp":0,"Ac":15,"Conditions":[],"AddedOrder":0}]}
             """u8.ToArray();
 
         var state = (FightState)serializer.FromBinary(saved, FightSerializer.StateManifest);
 
         state.Round.Should().Be(3);
         state.CampaignEncounterId.Should().BeNull();
+        var mira = state.Fighters.Single();
+        (mira.DeathSuccesses, mira.DeathFailures, mira.DeathSaveRound, mira.DeathSavePending)
+            .Should().Be((0, 0, (int?)null, false));
     }
 
     // A field renamed in an update must not come back as an empty value: the fight then starts from its rows instead.

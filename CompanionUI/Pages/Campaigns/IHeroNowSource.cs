@@ -35,7 +35,13 @@ public class HeroNowSource(HeroStateRepository states, IFightHeroHp fightHp, Her
         return (await _fightHp.ReadAsync(campaignId, userId)).TryGetValue(heroId, out var hp)
             ? read with
             {
-                Now = read.Now with { CurrentHp = hp.Current, MaxHp = hp.Max, TempHp = hp.Temp },
+                Now = read.Now with
+                {
+                    CurrentHp = hp.Current,
+                    MaxHp = hp.Max,
+                    TempHp = hp.Temp,
+                    Conditions = hp.Conditions,
+                },
                 HpFromFight = true,
                 FightMaxHalved = hp.MaxHalved,
             }

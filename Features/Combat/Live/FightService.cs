@@ -88,7 +88,13 @@ public sealed class FightService(
 
             // A typed maximum (and a fight from before this was kept) has no HeroMaxHp.
             var halved = f.HeroMaxHp is { } own && f.MaxHp < own && f.MaxHp == ExhaustionRules.Half(own);
-            hp[hero] = new FightHp(f.CurrentHp, f.MaxHp, f.TempHp, halved);
+            hp[hero] = new FightHp(f.CurrentHp, f.MaxHp, f.TempHp, halved)
+            {
+                // The one empty list, so two reads without conditions stay equal.
+                Conditions = f.Conditions.Count == 0
+                    ? []
+                    : (IReadOnlyList<Condition>)f.Conditions.Select(t => t.Condition).ToList(),
+            };
         }
 
         return hp;
@@ -245,6 +251,9 @@ public sealed class FightService(
             AddedOrder = f.AddedOrder,
             Concentration = f.Concentration,
             TempHp = f.TempHp,
+            DeathSuccesses = f.DeathSuccesses,
+            DeathFailures = f.DeathFailures,
+            DeathSaveRound = f.DeathSaveRound,
         }).ToList();
         return new DmFight(combat, combatants, exhaustion);
     }
