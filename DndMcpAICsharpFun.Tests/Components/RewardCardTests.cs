@@ -5,6 +5,7 @@ using Bunit;
 
 using DndMcpAICsharpFun.CompanionUI.Components;
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.Encounters;
@@ -56,7 +57,8 @@ public sealed class RewardCardTests(PostgresFixture pg) : IAsyncLifetime
 
     private sealed record World(long Campaign, long Encounter, long Aria, long Bran);
 
-    private async Task<World> SeedAsync(EncounterReward? reward, bool defeated = true)
+    /// <param name="stillActive">False: the only hero who fought is a former one now.</param>
+    private async Task<World> SeedAsync(EncounterReward? reward, bool defeated = true, bool stillActive = true)
     {
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
         var aria = await ComponentWorld.HeroAsync(pg, c, PlayerId, "Aria", ComponentWorld.PlainSheet());
@@ -65,7 +67,16 @@ public sealed class RewardCardTests(PostgresFixture pg) : IAsyncLifetime
         await StoreAsync(encounter, reward);
         var fight = await pg.FightOfAsync(c, encounter, defeated: defeated);
         await using var db = pg.NewContext();
-        foreach (var hero in new[] { aria, bran })
+        List<long> fought = [aria, bran];
+        if (!stillActive)
+        {
+            var former = new Hero(0, c, "Dora", DateTime.UtcNow) { UserId = PlayerId, Standing = HeroStanding.Former };
+            db.Heroes.Add(former);
+            await db.SaveChangesAsync(Ct);
+            fought = [former.Id];
+        }
+
+        foreach (var hero in fought)
             db.Combatants.Add(new Combatant { CombatId = fight, HeroId = hero, Name = "x", MaxHp = 10, CurrentHp = 10 });
         await db.SaveChangesAsync(Ct);
         return new World(c, encounter, aria, bran);
@@ -215,6 +226,41 @@ public sealed class RewardCardTests(PostgresFixture pg) : IAsyncLifetime
 
         cut.WaitForAssertion(() => cut.Find(".camp-enc-fighting"), Wait);
         cut.FindAll(".camp-enc-open button, .camp-enc-open select, .camp-enc-open input").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task On_the_tab_what_was_typed_to_give_is_still_there_after_the_reward_is_changed()
+    {
+        var w = await SeedAsync(Reward());
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = RenderTab(w.Campaign);
+        cut.Do(() => cut.Find("button.camp-enc-reward").Click());
+        cut.WaitForAssertion(() => cut.Find("button.reward-give"), Wait);
+        cut.Do(() => cut.Find("input[aria-label='Gold for Aria']").Change("7"));
+        cut.Do(() => cut.Find($"select[aria-label='Who gets {Cloak}']").Change(w.Bran.ToString()));
+
+        cut.Do(() => cut.Find("button[aria-label='Remove Quartz from the reward']").Click());
+        cut.FindAll("button.reward-give").Should().BeEmpty("what is shown is not stored yet");
+        cut.Do(() => cut.Find("button.reward-save").Click());
+
+        cut.WaitForAssertion(() => cut.FindAll(".reward-valuables, button.reward-save").Should().BeEmpty(), Wait);
+        cut.WaitForAssertion(() => cut.Find("button.reward-give"), Wait);
+        using var _ = new AssertionScope();
+        Gold(cut, "Aria").Should().Be("7");
+        cut.Find($"select[aria-label='Who gets {Cloak}']").GetAttribute("value").Should().Be(w.Bran.ToString());
+    }
+
+    [Fact]
+    public async Task With_no_hero_of_the_fight_active_any_more_nothing_can_be_given()
+    {
+        var w = await SeedAsync(Reward(), stillActive: false);
+        using var user = pg.Session.RunAsUser(OwnerId);
+
+        var cut = RenderPending(w.Campaign);
+
+        using var _ = new AssertionScope();
+        cut.Find("button.reward-give").HasAttribute("disabled").Should().BeTrue();
+        cut.FindAll(".reward-card select, .reward-card input").Should().BeEmpty();
     }
 
     [Fact]

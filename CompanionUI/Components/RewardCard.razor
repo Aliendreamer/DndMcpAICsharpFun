@@ -133,6 +133,8 @@
     [Parameter] public EventCallback OnChanged { get; set; }
     [Parameter] public EventCallback OnGiven { get; set; }
     [Parameter] public EventCallback OnLookOnly { get; set; }
+    /// <summary>A parent that takes the card away for a while keeps what was typed here.</summary>
+    [Parameter] public RewardGiveModel? Model { get; set; }
 
     private readonly UiAction _act = new();
     private readonly CancellationTokenSource _cts = new();
@@ -143,7 +145,7 @@
 
     protected override void OnInitialized()
     {
-        _model = new RewardGiveModel(Offer);
+        _model = Model ?? new RewardGiveModel(Offer);
         _picker = new RewardItemPicker(Treasure, Equipment, Log);
     }
 

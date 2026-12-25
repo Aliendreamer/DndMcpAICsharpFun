@@ -86,7 +86,51 @@ public sealed class RewardGiveModelTests
     }
 
     [Fact]
-    public void A_reload_keeps_what_was_typed_unless_the_reward_or_the_heroes_changed()
+    public void Typed_coins_stay_over_a_changed_reward_and_too_many_is_said()
+    {
+        var start = Reward with { Coins = new Coins(Gold: 101, Silver: 10) };
+        var model = new RewardGiveModel(Offer(start));
+        model.SetCoins(Aria, Coin.Gold, 7);
+
+        model.Update(Offer(start with { Coins = new Coins(Gold: 10, Silver: 30) }));
+
+        using var _ = new AssertionScope();
+        (model.CoinsOf(Aria, Coin.Gold), model.CoinsOf(Bran, Coin.Gold)).Should().Be((7, 50), "the DM divided the gold");
+        (model.CoinsOf(Aria, Coin.Silver), model.CoinsOf(Bran, Coin.Silver)).Should().Be((15, 15), "untouched coins follow");
+        model.Problem.Should().NotBeNull();
+
+        model.Update(Offer(start with { Coins = new Coins(Silver: 30) }));
+        model.Kinds.Should().Contain(Coin.Gold, "typed gold the reward no longer holds is shown, not dropped");
+        model.Problem.Should().NotBeNull();
+    }
+
+    [Fact]
+    public void A_chosen_hero_stays_with_the_item_and_equal_items_do_not_swap()
+    {
+        RewardItem cloak = new("Cloak of Protection", true), potion = new("Potion of Healing", true);
+        var model = new RewardGiveModel(Offer(Reward with { Items = [cloak, potion, potion] }));
+        model.Give(0, Aria);
+        model.Give(1, Aria);
+        model.Give(2, Bran);
+        model.SetSecret(2, true);
+
+        using var _ = new AssertionScope();
+        model.Update(Offer(Reward with { Items = [potion, potion, cloak] }));
+        (model.HolderOf(0), model.HolderOf(1), model.HolderOf(2)).Should().Be((Aria, Bran, Aria));
+        (model.IsSecret(0), model.IsSecret(1)).Should().Be((false, true));
+
+        model.Update(Offer(Reward with { Items = [potion, potion] }));
+        (model.HolderOf(0), model.HolderOf(1)).Should().Be((Aria, Bran), "the cloak is gone");
+
+        // An open line in front is picked as the same item as a later one.
+        model.Update(Offer(Reward with { Items = [new("+1 Weapon", false), cloak] }));
+        model.Give(1, Bran);
+        model.Update(Offer(Reward with { Items = [cloak, cloak] }));
+        (model.HolderOf(0), model.HolderOf(1)).Should().Be(((long?)null, Bran));
+    }
+
+    [Fact]
+    public void A_reload_keeps_what_was_typed_unless_what_it_was_typed_about_is_gone()
     {
         var model = new RewardGiveModel(Offer());
         model.SetCoins(Aria, Coin.Gold, 7);
@@ -101,11 +145,8 @@ public sealed class RewardGiveModelTests
         model.Update(Offer(Reward with { Items = [Reward.Items[0], new("Longsword +1", true)] }));
         (model.CoinsOf(Aria, Coin.Gold), model.HolderOf(0)).Should().Be((7, Bran));
 
-        model.Update(Offer(Reward with { Coins = new Coins(Gold: 10) }));
-        model.CoinsOf(Aria, Coin.Gold).Should().Be(5, "other coins are split anew");
-
         model.Give(0, Bran);
         model.Update(Offer(null, new RewardHero(Aria, "Aria")));
-        (model.CoinsOf(Aria, Coin.Gold), model.HolderOf(0)).Should().Be((101, (long?)null), "Bran is gone");
+        (model.CoinsOf(Aria, Coin.Gold), model.HolderOf(0)).Should().Be((7, (long?)null), "Bran is gone");
     }
 }

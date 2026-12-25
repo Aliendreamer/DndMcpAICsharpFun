@@ -48,7 +48,7 @@
         <ActionMessage Of="_save" />
         @if (!Unsaved && _offer is { Reward.IsUnreadable: false } offer)
         {
-            <RewardCard Offer="offer" OnChanged="OnChanged" OnLookOnly="OnLookOnly" />
+            <RewardCard Offer="offer" Model="_give" OnChanged="OnChanged" OnLookOnly="OnLookOnly" />
         }
         else if (!Unsaved && _read && _offer is null && Item.Reward is { IsEmpty: false, IsUnreadable: false })
         {
@@ -72,6 +72,8 @@
     private string? _stored;
     private bool _loadedOnce;
     private RewardOffer? _offer;
+    // Kept while the card is away, so that what was typed to give survives an edit of the reward.
+    private RewardGiveModel? _give;
     private bool _read;
 
     private bool Unsaved => _model.ToSave is { } shown && RewardJson.Write(shown) != _stored;
@@ -96,6 +98,7 @@
             var offer = Item.Fighting ? null : await Gifts.ReadAsync(Item.Id, _cts.Token);
             if (!_reads.Accept(ticket)) return;
             (_offer, _read) = (offer, true);
+            if (offer is not null) _give ??= new RewardGiveModel(offer);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
