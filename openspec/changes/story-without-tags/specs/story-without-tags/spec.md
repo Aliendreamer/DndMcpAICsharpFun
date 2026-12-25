@@ -41,6 +41,11 @@ item stand in the paragraph it comes from. A date SHALL come only from the text.
 - **WHEN** the model reports a roll of 18 and the paragraph has no 18
 - **THEN** no roll line is made and the page says that something was not clear
 
+#### Scenario: A roll in a private paragraph
+
+- **WHEN** a paragraph becomes a private note and holds a roll
+- **THEN** no roll line is made from it and the page says that something was left out
+
 #### Scenario: No date
 
 - **WHEN** the text names no date

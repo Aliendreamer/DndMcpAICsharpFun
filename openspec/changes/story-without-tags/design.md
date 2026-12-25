@@ -19,7 +19,8 @@ only the DM reads a `#note`. The page says that some paragraphs were not sorted.
 
 **D3. A fact must stand in its paragraph.** `#roll`, `#hp`, `#spent`, `#use`, `#xp` and `#treasure` lines are made only when
 the hero is one of the campaign's and named in that paragraph (or, for `#xp` and party treasure, nobody is needed), and the
-number or the item's name stands there. Otherwise the fact is dropped and counted: "3 things were not clear". A line from a
+number or the item's name stands there. Otherwise the fact is dropped and counted: "3 things were not clear". So is a fact
+of a paragraph that is a `#note`, because everyone reads rolls, experience and treasure in the log. A line from a
 fact stands right after its part. `#xp` is always `#xp 300`, so the preview asks for "each" or "shared" unless the text says it.
 
 **D4. The date is not guessed.** Only a date written as year-month-day in the text is used. Otherwise the line is
