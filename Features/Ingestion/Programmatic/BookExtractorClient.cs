@@ -53,7 +53,7 @@ public interface IBookExtractorClient
     Task<ExtractorJobStatus> GetStatusAsync(string jobId, CancellationToken ct);
     Task<ExtractorResult> GetResultAsync(string jobId, CancellationToken ct);
 
-    /// <summary>Starts a prose-blocks job for the PDF (path relative to the books dir); a 409 throws <see cref="BookExtractorBusyException"/>.</summary>
+    /// <summary>Starts a prose-blocks job for the PDF (path relative to the books dir). Either job: a 409 throws <see cref="BookExtractorBusyException"/>.</summary>
     Task<string> SubmitBlocksAsync(string pdfPath, CancellationToken ct);
 
     Task<ExtractorBlocksResult> GetBlocksResultAsync(string jobId, CancellationToken ct);
@@ -83,15 +83,18 @@ public sealed class BookExtractorClient(HttpClient http) : IBookExtractorClient
     public async Task<string> SubmitAsync(string pdfPath, string bookSlug, CancellationToken ct)
     {
         using var response = await http.PostAsJsonAsync("/jobs", new { pdfPath, bookSlug }, Json, ct);
-        response.EnsureSuccessStatusCode();
-        var body = await response.Content.ReadFromJsonAsync<SubmitResponse>(Json, ct);
-        return body?.JobId ?? throw new InvalidOperationException("Extractor returned no jobId.");
+        return await JobIdAsync(response, ct);
     }
 
     public async Task<string> SubmitBlocksAsync(string pdfPath, CancellationToken ct)
     {
         var bookSlug = Path.GetFileNameWithoutExtension(pdfPath);
         using var response = await http.PostAsJsonAsync("/jobs", new { pdfPath, bookSlug, kind = "blocks" }, Json, ct);
+        return await JobIdAsync(response, ct);
+    }
+
+    private static async Task<string> JobIdAsync(HttpResponseMessage response, CancellationToken ct)
+    {
         if (response.StatusCode == System.Net.HttpStatusCode.Conflict)
             throw new BookExtractorBusyException();
         response.EnsureSuccessStatusCode();

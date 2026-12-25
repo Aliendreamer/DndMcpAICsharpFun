@@ -207,6 +207,7 @@ public sealed class RestRepository(
             foreach (var row in rows)
             {
                 var hero = (await HeroStateAccess.HeroAsync(db, row.HeroId, ct))!;
+                if (hero.Standing != HeroStanding.Active) continue; // died or was replaced while this waited for its row
                 var found = books.GetValueOrDefault(hero.Id) ?? NoBooks(hero.Edition);
                 var refusal = fight || await HeroStateAccess.InFightAsync(db, row.HeroId, ct) ? RestRefusal.InFight
                     : row.UpdatedAt != seen[hero.Id] ? RestRefusal.Changed
@@ -251,6 +252,7 @@ public sealed class RestRepository(
             foreach (var row in rows)
             {
                 var hero = (await HeroStateAccess.HeroAsync(db, row.HeroId, ct))!;
+                if (hero.Standing != HeroStanding.Active) continue; // died or was replaced while this waited for its row
                 var refusal = fight || await HeroStateAccess.InFightAsync(db, row.HeroId, ct) ? RestRefusal.InFight
                     : row.ShortRest is not null ? RestRefusal.None
                     : RestRules.CanStart(

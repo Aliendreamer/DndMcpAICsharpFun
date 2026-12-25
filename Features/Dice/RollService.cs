@@ -180,7 +180,15 @@ public sealed class RollService(
         if (info.IsArchived) return new TableRolls(history, new HashSet<long>(), new HashSet<long>());
 
         var reply = await AskAsync<RerollsReply>(new GetRerolls(campaignId));
-        return new TableRolls(history, reply.Allowed, reply.Allowable);
+        if (reply.Allowed.Count == 0 && reply.Allowable.Count == 0)
+            return new TableRolls(history, reply.Allowed, reply.Allowable);
+
+        // No reroll is offered for a hero that has died or been replaced since it rolled.
+        var party = (await heroes.GetPartyAsync(campaignId, userId)).Select(h => h.Id).ToHashSet();
+        var gone = history
+            .Where(e => PayloadOf(e)?.HeroId is { } heroId && !party.Contains(heroId))
+            .Select(e => e.Id).ToHashSet();
+        return new TableRolls(history, reply.Allowed.Except(gone).ToHashSet(), reply.Allowable.Except(gone).ToHashSet());
     }
 
     private sealed record Prepared(

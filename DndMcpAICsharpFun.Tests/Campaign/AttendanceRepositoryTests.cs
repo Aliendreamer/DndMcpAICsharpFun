@@ -123,7 +123,7 @@ public sealed class AttendanceRepositoryTests(PostgresFixture pg) : IAsyncLifeti
     }
 
     [Fact]
-    public async Task A_player_joins_with_the_heroes_they_choose_and_no_others()
+    public async Task A_player_joins_only_with_their_own_active_hero()
     {
         var c = await _w.CampaignAsync();
         var elsewhere = await _w.CampaignAsync();

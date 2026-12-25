@@ -27,10 +27,10 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
         return ValueTask.CompletedTask;
     }
 
-    private DndChatService NewService() =>
+    private DndChatService NewService(long user = 1) =>
         _factory.CreateService(
             _client,
-            httpContextAccessor: DndChatServiceTests.AuthenticatedAs(1),
+            httpContextAccessor: DndChatServiceTests.AuthenticatedAs(user),
             notesWriter: new ConversationNotesWriter(_writerClient),
             chatRepository: _repo);
 
@@ -176,7 +176,9 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
     [Fact]
     public async Task Notes_are_saved_for_the_user_and_get_their_own_trace()
     {
-        using var _ = pg.Session.RunAsUser(1);
+        // The source is the whole process's and other classes write notes too: a user of this test's own tells them apart.
+        const long user = 4711;
+        using var _ = pg.Session.RunAsUser(user);
         var started = new List<System.Diagnostics.Activity>();
         using var listener = new System.Diagnostics.ActivityListener
         {
@@ -186,15 +188,18 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
             ActivityStarted = a => { lock (started) started.Add(a); },
         };
         System.Diagnostics.ActivitySource.AddActivityListener(listener);
-        var svc = NewService();
+        var svc = NewService(user);
         for (var i = 1; i <= 5; i++)
             await svc.SendAsync($"note p{i}", false, CancellationToken.None);
 
         await svc.NotesTask!.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
-        (await _repo.GetNotesAsync(1)).Should().NotBeNull();
-        var turnIds = started.Where(a => a.OperationName == "chat turn").Select(a => a.TraceId).ToList();
-        var notes = started.Single(a => a.OperationName == "conversation notes");
+        (await _repo.GetNotesAsync(user)).Should().NotBeNull();
+        List<System.Diagnostics.Activity> own;
+        lock (started)
+            own = [.. started.Where(a => a.GetTagItem(DndMcpAICsharpFun.Infrastructure.Telemetry.TurnTracing.UserKey) as string == "4711")];
+        var turnIds = own.Where(a => a.OperationName == "chat turn").Select(a => a.TraceId).ToList();
+        var notes = own.Single(a => a.OperationName == "conversation notes");
         turnIds.Should().NotBeEmpty().And.NotContain(notes.TraceId);
         notes.Parent.Should().BeNull();
     }

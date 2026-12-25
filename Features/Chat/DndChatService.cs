@@ -115,9 +115,8 @@ public sealed class DndChatService(
         var idClaim = httpContextAccessor.HttpContext?.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         if (!long.TryParse(idClaim, out var userId)) return;
 
-        var turns = await chatRepository.GetHistoryAsync(userId);
-        var loaded = turns.TakeLast(maxTurns).ToList();
-        foreach (var t in loaded)
+        var recent = await chatRepository.GetRecentHistoryAsync(userId, maxTurns);
+        foreach (var t in recent.Turns)
         {
             var message = new ChatMessage(
                 t.Role == "user" ? ChatRole.User : ChatRole.Assistant, t.Content);
@@ -131,9 +130,8 @@ public sealed class DndChatService(
         }
 
         // Turns older than the cap are in the notes' coverage count but not in History.
-        var notLoaded = turns.Count - loaded.Count;
-        _notLoadedMessages = notLoaded;
-        _notLoadedUserPrompts = turns.Take(notLoaded).Count(t => t.Role == "user");
+        _notLoadedMessages = recent.Older;
+        _notLoadedUserPrompts = recent.OlderUserTurns;
 
         try
         {

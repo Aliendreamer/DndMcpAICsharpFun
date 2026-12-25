@@ -451,6 +451,33 @@ public sealed class RollsActorTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task No_reroll_is_offered_for_a_hero_that_is_dead_or_former()
+    {
+        var campaign = await CampaignAsync();
+        await using var fight = await FightHarness.StartAsync(pg, campaign);
+        var hero = await fight.HeroAsync("Aria", 10, 10, userId: Player);
+        var entry = await RollAsPlayerAsync(fight, campaign, D20(hero, new RollPurpose(RollPurposeKind.Skill, "Athletics")));
+
+        async Task<TableRolls> ReadAsync(long user)
+        {
+            using var _ = fight.AsUser(user);
+            return (await fight.Rolls.GetAsync(campaign, user))!;
+        }
+
+        (await ReadAsync(Owner)).AllowableIds.Should().Contain(entry);
+        (await AllowAsync(fight, campaign, entry)).Should().Be(RollRefusal.None);
+        (await ReadAsync(Player)).RerollAllowedFor.Should().Contain(entry);
+
+        foreach (var standing in new[] { HeroStanding.Dead, HeroStanding.Former })
+        {
+            await fight.ExecuteAsync($"UPDATE \"Heroes\" SET \"Standing\" = '{standing}' WHERE \"Id\" = {hero}");
+
+            (await ReadAsync(Player)).RerollAllowedFor.Should().NotContain(entry, $"the hero is {standing}");
+            (await ReadAsync(Owner)).AllowableIds.Should().NotContain(entry, $"the hero is {standing}");
+        }
+    }
+
+    [Fact]
     public async Task A_restart_forgets_the_allowance_and_only_the_latest_tracked_roll_can_be_allowed()
     {
         var campaign = await CampaignAsync();
@@ -519,10 +546,11 @@ public sealed class RollsActorTests(PostgresFixture pg) : IAsyncLifetime
 
         await fight.TellAsync(new RollDice(
             campaign, FightHarness.Player, pool, payload, "Free roll", DateTimeOffset.UtcNow.AddSeconds(-1)));
-        await Task.Delay(700, TestContext.Current.CancellationToken);
+        // One roll at a time: once a later one is answered, the expired one is done with.
+        await RollAsPlayerAsync(fight, campaign);
 
-        (await RowCountAsync(fight, campaign)).Should().Be(0);
-        fight.Announcer.Items.Where(i => i.Part == CampaignPart.Rolls).Should().BeEmpty();
+        (await RowCountAsync(fight, campaign)).Should().Be(1);
+        fight.Announcer.Items.Where(i => i.Part == CampaignPart.Rolls).Should().ContainSingle();
     }
 
     [Fact]

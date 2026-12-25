@@ -610,6 +610,29 @@ public sealed class RestRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         (await StoredAsync(hero)).ShortRest.Should().BeNull();
     }
 
+    [Fact]
+    public async Task A_hero_that_dies_while_the_party_rest_waits_is_left_out_and_the_others_rest()
+    {
+        var c = await _w.CampaignAsync();
+        var alda = await HeroAsync(c);
+        var bren = await HeroAsync(c, OwnerId, "Bren");
+
+        // The death is not committed yet when the rest asks for Alda's row.
+        await using var dying = pg.NewContext();
+        await using var tx = await dying.Database.BeginTransactionAsync(Ct);
+        await dying.Database.ExecuteSqlAsync(
+            $"""UPDATE "Heroes" SET "Standing" = 'Dead' WHERE "Id" = {alda}""", Ct);
+        await dying.Database.ExecuteSqlAsync(
+            $"""UPDATE "HeroStates" SET "UpdatedAt" = clock_timestamp() WHERE "HeroId" = {alda}""", Ct);
+        var rest = Task.Run(() => AsAsync(OwnerId, () => Rests().PartyShortAsync(c, [alda, bren], Ct)), Ct);
+        await WaitForLockedAsync(1);
+        await tx.CommitAsync(Ct);
+
+        var result = await rest;
+        result.Rested.Should().Equal(bren);
+        (await StoredAsync(bren)).ShortRest.Should().NotBeNull();
+    }
+
     // ---- the party ----
 
     [Fact]

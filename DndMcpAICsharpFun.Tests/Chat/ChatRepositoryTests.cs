@@ -46,6 +46,26 @@ public sealed class ChatRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_recent_history_is_the_newest_turns_in_order_and_counts_the_older_ones()
+    {
+        using var _ = pg.Session.RunAsUser(1);
+        var start = DateTimeOffset.UtcNow;
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(start);
+        var repo = new ChatRepository(new TestDb(pg), clock);
+        for (var i = 1; i <= 7; i++)
+        {
+            await repo.AddAsync(new ChatTurn { UserId = 1, Role = i % 2 == 1 ? "user" : "assistant", Content = $"m{i}" });
+            clock.Advance(TimeSpan.FromSeconds(1));
+        }
+        await repo.AddAsync(new ChatTurn { UserId = 1, CampaignId = 5, Role = "user", Content = "scoped" });
+
+        var recent = await repo.GetRecentHistoryAsync(1, 3);
+
+        recent.Turns.Select(t => t.Content).Should().Equal("m5", "m6", "m7");
+        (recent.Older, recent.OlderUserTurns).Should().Be((4, 2));
+    }
+
+    [Fact]
     public async Task Saving_notes_twice_keeps_one_row_with_the_newest_text()
     {
         using var _ = pg.Session.RunAsUser(1);

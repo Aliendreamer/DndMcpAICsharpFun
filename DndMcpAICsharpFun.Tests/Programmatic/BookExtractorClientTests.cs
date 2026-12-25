@@ -128,13 +128,17 @@ public class BookExtractorClientTests
     }
 
     [Fact]
-    public async Task SubmitBlocks_409_throws_busy()
+    public async Task Either_job_refused_with_409_says_the_extractor_is_busy()
     {
         var handler = new StubHandler(_ => Json(HttpStatusCode.Conflict, "{\"detail\":\"a job is already running\"}"));
+        var client = Client(handler);
 
-        var act = () => Client(handler).SubmitBlocksAsync("xge.pdf", CancellationToken.None);
-
-        await act.Should().ThrowAsync<BookExtractorBusyException>();
+        foreach (var submit in new Func<Task<string>>[]
+                 {
+                     () => client.SubmitBlocksAsync("xge.pdf", CancellationToken.None),
+                     () => client.SubmitAsync("xge.pdf", "xge", CancellationToken.None),
+                 })
+            await submit.Should().ThrowAsync<BookExtractorBusyException>();
     }
 
     [Fact]

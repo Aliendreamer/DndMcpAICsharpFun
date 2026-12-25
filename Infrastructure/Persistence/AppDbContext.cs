@@ -515,7 +515,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(x => x.Kind).HasConversion<string>();
             e.Property(x => x.PayloadJson).HasColumnType("text");
             e.Property(x => x.Label);
-            e.HasIndex(x => new { x.CampaignId, x.UserId, x.CreatedAt });
+            // The newest entries (and rolls) of a campaign, read in this order.
+            e.HasIndex(x => new { x.CampaignId, x.CreatedAt, x.Id }).IsDescending(false, true, true);
             e.HasIndex(x => new { x.CampaignId, x.SessionId });
         });
 

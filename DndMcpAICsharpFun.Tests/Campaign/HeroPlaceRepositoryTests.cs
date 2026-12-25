@@ -686,6 +686,26 @@ public sealed class HeroPlaceRepositoryTests(PostgresFixture pg) : IAsyncLifetim
     }
 
     [Fact]
+    public async Task A_replaced_hero_has_its_open_short_rest_closed()
+    {
+        var aria = await HeroAsync(PlayerId);
+        var borin = await HeroAsync(PlayerId, practice: true, name: "Borin");
+        await using (var db = pg.NewContext())
+            await db.HeroStates.Where(s => s.HeroId == aria).ExecuteUpdateAsync(u => u
+                .SetProperty(s => s.ShortRest, new OpenShortRest(DateTime.UtcNow, [], null)), Ct);
+        var before = await pg.HeroStateAsync(aria);
+
+        (await ChangeAsync(PlayerId, borin)).Should().Be(HeroChangeResult.Asked);
+        (await pg.HeroStateAsync(aria)).ShortRest.Should().NotBeNull("asking changes nothing");
+        (await AnswerAsync(OwnerId, PlayerId, true)).Should().Be(HeroChangeResult.Changed);
+
+        (await StandingAsync(aria)).Should().Be(HeroStanding.Former);
+        var after = await pg.HeroStateAsync(aria);
+        after.ShortRest.Should().BeNull();
+        after.UpdatedAt.Should().BeAfter(before.UpdatedAt, "a page that showed the rest must not act on it");
+    }
+
+    [Fact]
     public async Task The_migration_keeps_the_hero_saved_last_active_and_makes_the_others_former()
     {
         var name = $"test_migration_{Guid.NewGuid():N}";

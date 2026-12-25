@@ -76,6 +76,31 @@ public sealed class FightRecoveryTests(PostgresFixture pg) : IAsyncLifetime
         (await second.FightAsync()).Fighters.Select(f => f.Name).Should().Equal("Goblin");
     }
 
+    // Exhaustion changes only a maximum that came from the hero; one the DM typed must stay the DM's in the rows too.
+    [Fact]
+    public async Task A_maximum_the_DM_typed_stays_the_DMs_after_a_restart_from_the_rows()
+    {
+        long combatId;
+        var hero = 0L;
+        await using (var first = await FightHarness.StartAsync(pg, _campaign, FightHarness.Quick))
+        {
+            hero = await first.HeroAsync("Mira", 30, 30);
+            combatId = (await first.StartFightAsync()).State!.CombatId;
+            using (first.AsUser(CampaignAccessWorld.OwnerId))
+                (await first.Service.AddPartyAsync(_campaign, CampaignAccessWorld.OwnerId)).Should().Be(FightRefusal.None);
+            var mira = (await first.FightAsync()).Fighters.Single();
+            mira.HeroMaxHp.Should().Be(30);
+            (await first.DoAsync(FightHarness.Dm, new SetMaxHp(mira.Id, 35))).Refusal.Should().Be(FightRefusal.None);
+            await Wait.UntilAsync(async () => (await first.RowsAsync(combatId)).Single().MaxHp == 35, "the row to follow");
+            await first.StopAsync();
+            await first.ExecuteAsync($"DELETE FROM akka.journal WHERE persistence_id = 'fight-{combatId}'");
+        }
+
+        await using var second = await FightHarness.StartAsync(pg, _campaign, FightHarness.Quick);
+        var back = (await second.FightAsync()).Fighters.Single();
+        (back.HeroId, back.MaxHp, back.HeroMaxHp).Should().Be((hero, 35, (int?)null));
+    }
+
     // The end writes the hit points and the death in one call, also when the fight came back from its journal.
     [Fact]
     public async Task A_hero_that_ends_the_fight_at_0_hit_points_is_dead()

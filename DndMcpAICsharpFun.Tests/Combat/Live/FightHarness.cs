@@ -254,6 +254,7 @@ public sealed class FightHarness : IAsyncDisposable
         CampaignId = campaignId;
         var builder = Host.CreateApplicationBuilder();
         builder.Logging.ClearProviders();
+        builder.Logging.SetMinimumLevel(LogLevel.Trace); // a test that says nothing is logged means at any level
         builder.Logging.AddProvider(Logs);
         var services = builder.Services;
         services.AddSingleton(Options.Create(pg.OptionsFor(PostgresFixture.AppRole, PostgresFixture.AppRole)));

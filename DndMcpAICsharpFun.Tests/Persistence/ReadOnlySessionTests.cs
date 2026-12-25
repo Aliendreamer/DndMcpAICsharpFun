@@ -146,10 +146,42 @@ public sealed class ReadOnlySessionTests(PostgresFixture pg) : IAsyncLifetime
         var hits = Directory.EnumerateFiles(root!, "*.cs", SearchOption.AllDirectories)
             .Where(f => !f.Split(Path.DirectorySeparatorChar).Any(p =>
                 p is "bin" or "obj" or "DndMcpAICsharpFun.Tests"))
-            .Where(f => File.ReadAllText(f).Contains("allowWrite: true", StringComparison.Ordinal))
+            .Where(f => AsksToWrite(File.ReadAllText(f)))
             .Select(f => Path.GetRelativePath(root!, f).Replace('\\', '/'))
             .ToList();
 
         hits.Should().Equal("Features/Auth/ViewAs/ViewAsRepository.cs");
     }
+
+    [Fact]
+    public void The_allowWrite_guard_sees_every_way_of_passing_it()
+    {
+        using var _ = new AwesomeAssertions.Execution.AssertionScope();
+        foreach (var call in new[]
+                 {
+                     "session.EnterSystemMode(\"x\", allowWrite: true);",
+                     "session.EnterSystemMode(\"x\", allowWrite:true);",
+                     "session.EnterSystemMode(\"x\", false, true);",
+                     "session.EnterSystemMode(Reason(a, b), allowWrite: write);",
+                     "session\n    .EnterSystemMode(\n        \"x\", quiet: true,\n        allowWrite: true);",
+                 })
+            AsksToWrite(call).Should().BeTrue(call);
+        foreach (var call in new[]
+                 {
+                     "using (session.EnterSystemMode(\"x\")) { Do(a, b, c); }",
+                     "session.EnterSystemMode(\"x\", quiet: true);",
+                     "session.EnterSystemMode(Reason(a, b, c), true);",
+                     "public IDisposable EnterSystemMode(string reason, bool quiet = false, bool allowWrite = false)",
+                 })
+            AsksToWrite(call).Should().BeFalse(call);
+    }
+
+    // A call (the declaration has no dot before it) that names allowWrite or passes a third argument. The arguments
+    // may hold parentheses; commas inside those do not count.
+    private static bool AsksToWrite(string text) =>
+        System.Text.RegularExpressions.Regex
+            .Matches(text, @"\.\s*EnterSystemMode\s*\((?<args>(?>[^()]+|\((?<depth>)|\)(?<-depth>))*)\)")
+            .Select(m => System.Text.RegularExpressions.Regex.Replace(
+                m.Groups["args"].Value, @"\((?>[^()]+|\((?<depth>)|\)(?<-depth>))*\)", ""))
+            .Any(args => args.Contains("allowWrite", StringComparison.Ordinal) || args.Count(c => c == ',') >= 2);
 }

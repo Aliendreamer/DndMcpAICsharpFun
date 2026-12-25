@@ -216,8 +216,13 @@ public partial class _20261224231045_OneActiveHero : Migration
                 owner_id bigint;
             BEGIN
                 SELECT h."UserId" INTO owner_id FROM public."Heroes" h WHERE h."Id" = hid;
-                UPDATE public."Heroes" SET "Standing" = 'Former'
-                 WHERE "CampaignId" = cid AND "UserId" = owner_id AND "Standing" = 'Active' AND "Id" <> hid;
+                -- A replaced hero's short rest is over, as a dead one's is.
+                WITH replaced AS (
+                    UPDATE public."Heroes" SET "Standing" = 'Former'
+                     WHERE "CampaignId" = cid AND "UserId" = owner_id AND "Standing" = 'Active' AND "Id" <> hid
+                    RETURNING "Id")
+                UPDATE public."HeroStates" s SET "ShortRest" = NULL, "UpdatedAt" = clock_timestamp()
+                  FROM replaced r WHERE s."HeroId" = r."Id" AND s."ShortRest" IS NOT NULL;
                 UPDATE public."Heroes" SET "CampaignId" = cid, "PracticeEdition" = NULL, "Standing" = 'Active'
                  WHERE "Id" = hid;
                 UPDATE public."CampaignMembers" SET "HeroNeedsYes" = false
