@@ -88,12 +88,14 @@ public sealed class HandOverFunctionTests(PostgresFixture pg) : IAsyncLifetime
              """).ToListAsync(Ct)).Single();
     }
 
-    private async Task<List<EquipmentLine>> LinesAsync(long hero)
+    private async Task<CharacterSheet> NewestSheetAsync(long hero)
     {
         await using var db = pg.NewContext();
         return (await db.HeroSnapshots.AsNoTracking().Where(s => s.HeroId == hero).OrderByDescending(s => s.CreatedAt)
-            .FirstAsync(Ct)).Sheet.Equipment;
+            .FirstAsync(Ct)).Sheet;
     }
+
+    private async Task<List<EquipmentLine>> LinesAsync(long hero) => (await NewestSheetAsync(hero)).Equipment;
 
     private async Task<HeroState> StateAsync(long hero)
     {
@@ -417,6 +419,34 @@ public sealed class HandOverFunctionTests(PostgresFixture pg) : IAsyncLifetime
                 .FirstAsync(Ct)).SessionLabel.Should().BeEmpty();
         var entry = (await LogAsync()).Single();
         (entry.Hidden, entry.ForHeroId).Should().Be((true, (long?)bo));
+    }
+
+    [Fact]
+    public async Task A_secret_items_name_leaves_the_givers_worked_out_texts_with_its_last_piece()
+    {
+        const string Tome = "Tome of Thought";
+        await SheetAsync(_aria, """
+            {"Equipment":[{"Name":"Tome of Thought","Quantity":2,"Secret":true},"Manual of Golems"],
+             "Derived":{"Breakdowns":{"INT":"10 + 2 (TOME of thought)","STR":"10 base","CON":"10 + 2 (Manual of Golems)"}}}
+            """);
+
+        async Task<Dictionary<string, string>> TextsAsync() =>
+            (await NewestSheetAsync(_aria)).Derived!.Breakdowns;
+
+        (await GiveAsync(PlayerId, _aria, _tom, Tome, secret: true)).Should().Be("Given");
+        (await TextsAsync()).Should().ContainKey("INT", "a piece is still there, and hides the text");
+        (await GiveAsync(PlayerId, _aria, _tom, Tome, secret: true)).Should().Be("Given");
+        (await GiveAsync(PlayerId, _aria, _tom, "Manual of Golems")).Should().Be("Given");
+
+        using var scope = new AssertionScope();
+        (await TextsAsync()).Keys.Should().BeEquivalentTo(["STR", "CON"], "an open item's text stays");
+        using var _ = pg.Session.RunAsUser(ViewerId);
+        var heroes = new HeroRepository(new TestDb(pg), TimeProvider.System, pg.Gate);
+        foreach (var hero in new[] { _aria, _tom })
+        {
+            var seen = (await heroes.GetVisibleAsync(hero, ViewerId))!.Value.Hero.LatestSnapshot!.Sheet;
+            JsonSerializer.Serialize(seen).ToLowerInvariant().Should().NotContain(Tome.ToLowerInvariant());
+        }
     }
 
     [Fact]

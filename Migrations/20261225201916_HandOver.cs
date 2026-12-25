@@ -169,6 +169,17 @@ public partial class _20261225201916_HandOver : Migration
                 END LOOP;
                 IF quantity < 1 OR rest > 0 THEN RETURN 'NotEnough'; END IF;
 
+                -- A worked-out text that names a secret item is hidden from others only while the sheet has a line of that
+                -- name, so it goes with the last one.
+                IF secret AND jsonb_typeof(mine_sheet #> '{Derived,Breakdowns}') = 'object'
+                   AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(kept) e
+                                    WHERE lower(public.app_equipment_line(e.value) ->> 'Name') = wanted) THEN
+                    mine_sheet := jsonb_set(mine_sheet, '{Derived,Breakdowns}', COALESCE(
+                        (SELECT jsonb_object_agg(b.key, b.value) FROM jsonb_each(mine_sheet #> '{Derived,Breakdowns}') b
+                          WHERE COALESCE(strpos(lower(b.value #>> '{}'), wanted), 0) = 0),
+                        '{}'::jsonb));
+                END IF;
+
                 SELECT s."Level", s."CreatedAt", s."CharacterJson" INTO theirs
                   FROM public."HeroSnapshots" s WHERE s."HeroId" = taker ORDER BY s."CreatedAt" DESC LIMIT 1;
                 IF NOT FOUND OR NOT theirs."CharacterJson" IS JSON OBJECT THEN RETURN 'CannotTake'; END IF;
