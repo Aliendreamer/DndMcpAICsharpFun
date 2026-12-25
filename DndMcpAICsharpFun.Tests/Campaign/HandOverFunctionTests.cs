@@ -130,14 +130,98 @@ public sealed class HandOverFunctionTests(PostgresFixture pg) : IAsyncLifetime
 
     private async Task<string> GiveAsync(
         long user, long giver, long taker, string item = "Arrow", int quantity = 1, long? seen = null,
-        bool carried = true, decimal? weight = null, bool secret = false)
+        bool carried = true, decimal? weight = null, bool secret = false, int?[]? copies = null)
     {
         var version = seen ?? await NewestAsync(giver);
         return await CallAsync(user, $"""
             SELECT app_hero_hand_over_item({giver}, {taker}, {version}, {item}, {carried}, {weight}::numeric, {secret},
-                {quantity}) AS "Value"
+                {quantity}, {copies}::integer[]) AS "Value"
             """);
     }
+
+    /// <summary>Writes a new version with that equipment and then what its copies have used, as play would.</summary>
+    private async Task HoldsAsync(long hero, string equipment, params ItemChargeState[] items)
+    {
+        await using var db = pg.NewContext();
+        var row = await db.HeroStates.AsTracking().SingleAsync(s => s.HeroId == hero, Ct);
+        row.ItemCharges = [];
+        await db.SaveChangesAsync(Ct);
+        db.HeroSnapshots.Add(new HeroSnapshot(0, hero, 0, "L", 3, DateTime.UtcNow, new CharacterSheet()));
+        await db.SaveChangesAsync(Ct);
+        await SheetAsync(hero, $$"""{"MaxHitPoints":20,"Equipment":{{equipment}}}""");
+        row.ItemCharges = [.. items];
+        await db.SaveChangesAsync(Ct);
+    }
+
+    /// <summary>Such as "Wand: 3 gone 0"; "secret " marks a secret entry.</summary>
+    private async Task<string> ChargesAsync(long hero) => string.Join("; ", (await StateAsync(hero)).ItemCharges
+        .OrderBy(i => i.Name).ThenBy(i => i.Secret).Select(i =>
+            $"{(i.Secret ? "secret " : "")}{i.Name}: {string.Join(' ', i.Copies.Select(c => c.Gone ? "gone" : $"{c.Spent}"))}"));
+
+    private static ItemChargeState Used(params int[] spent) =>
+        new("Wand", false, [.. spent.Select(s => new CopyCharges(s))]);
+
+    [Fact]
+    public async Task The_given_copies_take_their_charges_with_them()
+    {
+        const string one = """["Wand"]""", two = """[{"Name":"Wand","Quantity":2}]""", none = "[]";
+        var gone = new ItemChargeState("wand", false, [new(), new(7, true)]);
+        var secretWand = new ItemChargeState("Wand", true, [new(5)]);
+
+        (string Row, string Has, ItemChargeState[] Used, string Holds, ItemChargeState[] Had, int Quantity,
+            int?[]? Copies, bool Secret, string Left, string Got)[] rows =
+        [
+            ("a used one arrives used", one, [Used(5)], none, [], 1, null, false, "", "Wand: 5"),
+            ("one of two by position", two, [Used(5, 2)], one, [], 1, [0], false, "Wand: 2", "Wand: 0 5"),
+            ("without positions the last", two, [Used(5, 2)], one, [Used(3)], 1, null, false, "Wand: 5", "Wand: 3 2"),
+            ("a full one, the used one stays", two, [Used(5, 0)], one, [], 1, [1], false, "Wand: 5", ""),
+            ("both, in any order", two, [Used(5, 2)], none, [], 2, [1, 0], false, "", "Wand: 5 2"),
+            ("a destroyed one stays destroyed", two, [gone], none, [], 1, [1], false, "", "Wand: gone"),
+            ("a secret one apart from the open ones",
+                """["Wand",{"Name":"Wand","Secret":true}]""", [Used(2), secretWand], one, [Used(1)], 1, null, true,
+                "Wand: 2", "Wand: 1; secret Wand: 5"),
+            // Only 20 copies are counted: what lies beyond them is full, and the used one stays counted.
+            ("beyond the counted copies", """[{"Name":"Wand","Quantity":25}]""",
+                [new("Wand", false, [new(4), .. Enumerable.Repeat(new CopyCharges(), 19)])], none, [], 5, null, false,
+                "Wand: 4" + string.Concat(Enumerable.Repeat(" 0", 19)), ""),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var row in rows)
+        {
+            await HoldsAsync(_aria, row.Has, row.Used);
+            await HoldsAsync(_tom, row.Holds, row.Had);
+
+            (await GiveAsync(PlayerId, _aria, _tom, "Wand", row.Quantity, secret: row.Secret, copies: row.Copies))
+                .Should().Be("Given", row.Row);
+
+            (await ChargesAsync(_aria)).Should().Be(row.Left, "that stays with the giver, {0}", row.Row);
+            (await ChargesAsync(_tom)).Should().Be(row.Got, "that arrives, {0}", row.Row);
+        }
+    }
+
+    [Fact]
+    public async Task Positions_that_do_not_name_the_given_copies_change_nothing()
+    {
+        await HoldsAsync(_aria, """[{"Name":"Wand","Quantity":3}]""", Used(5, 2, 0));
+        await HoldsAsync(_tom, "[]");
+
+        (string Row, int?[] Copies)[] rows =
+        [
+            ("none", []), ("too few", [0]), ("too many", [0, 1, 2]), ("the same twice", [1, 1]),
+            ("below", [-1, 0]), ("above", [0, 3]), ("an empty place", [0, null]),
+        ];
+
+        using var _ = new AssertionScope();
+        var before = await EverythingAsync();
+        foreach (var (row, copies) in rows)
+            (await GiveAsync(PlayerId, _aria, _tom, "Wand", 2, copies: copies)).Should().Be("Changed", row);
+        (await EverythingAsync()).Should().Be(before);
+        (await ChargesAsync(_aria)).Should().Be("Wand: 5 2 0");
+        (await ChargesAsync(_tom)).Should().BeEmpty();
+    }
+
+
 
     private Task<string> CoinsAsync(long user, long giver, long taker, int amount = 1, string coin = "Gold") =>
         CallAsync(user, $"""SELECT app_hero_hand_over_coins({giver}, {taker}, {coin}, {amount}) AS "Value" """);

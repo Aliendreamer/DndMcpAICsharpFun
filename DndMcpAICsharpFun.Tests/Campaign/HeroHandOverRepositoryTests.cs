@@ -124,6 +124,56 @@ public sealed class HeroHandOverRepositoryTests(PostgresFixture pg) : IAsyncLife
         }, "a line");
     }
 
+    /// <summary>Two used wands for Aria, the first attuned to when <paramref name="attuned"/>.</summary>
+    private async Task<HeroSnapshot> WandsAsync(bool attuned)
+    {
+        await using var db = pg.NewContext();
+        var sheet = new CharacterSheet { Equipment = [new EquipmentLine("Wand", 2)] };
+        if (attuned) sheet.AttunedItems.Add("Wand");
+        db.HeroSnapshots.Add(new HeroSnapshot(0, _aria, 1, "Wands", 3, DateTime.UtcNow, sheet));
+        await db.SaveChangesAsync(Ct);
+        var row = await db.HeroStates.AsTracking().SingleAsync(s => s.HeroId == _aria, Ct);
+        row.ItemCharges = [new("Wand", false, [new(5), new(2)])];
+        await db.SaveChangesAsync(Ct);
+        return await NewestAsync(_aria);
+    }
+
+    private async Task<string> SpentAsync(long hero)
+    {
+        await using var db = pg.NewContext();
+        var state = await db.HeroStates.AsNoTracking().SingleAsync(s => s.HeroId == hero, Ct);
+        return string.Join(' ', state.ItemCharges.SelectMany(i => i.Copies).Select(c => c.Spent));
+    }
+
+    [Fact]
+    public async Task A_gift_of_an_attuned_item_is_rolled_back_with_its_charges()
+    {
+        var version = await WandsAsync(attuned: true);
+
+        using (pg.Session.RunAsUser(PlayerId))
+            (await Repo().GiveItemAsync(_aria, _tom, version.Id, version.Sheet.Equipment[0], 2, Ct, [0, 1]))
+                .Should().Be(HandOverResult.Attuned);
+
+        using var _ = new AssertionScope();
+        (await SpentAsync(_aria)).Should().Be("5 2");
+        (await SpentAsync(_tom)).Should().BeEmpty();
+        (await NewestAsync(_aria)).Id.Should().Be(version.Id);
+    }
+
+    [Fact]
+    public async Task Two_gifts_of_the_chosen_copy_at_once_move_its_charges_once()
+    {
+        var version = await WandsAsync(attuned: false);
+
+        using var _ = pg.Session.RunAsUser(PlayerId);
+        var both = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ =>
+            Repo().GiveItemAsync(_aria, _tom, version.Id, version.Sheet.Equipment[0], 1, Ct, [0])));
+
+        both.Should().BeEquivalentTo([HandOverResult.Given, HandOverResult.Changed]);
+        (await SpentAsync(_aria)).Should().Be("2");
+        (await SpentAsync(_tom)).Should().Be("5");
+    }
+
     [Fact]
     public async Task A_look_only_view_gives_nothing()
     {

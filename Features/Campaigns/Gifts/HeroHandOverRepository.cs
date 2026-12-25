@@ -18,20 +18,24 @@ public sealed class HeroHandOverRepository(IDbContextFactory<AppDbContext> dbf, 
 
     /// <param name="seen">The giver's version the page showed; only that one is acted on.</param>
     /// <param name="line">The equipment line as that version shows it.</param>
+    /// <param name="copies">Which copies of a charged item go, 0 for the first of the name among the secret, or among
+    /// the open, items; as many as <paramref name="quantity"/>. Null: the last ones.</param>
     public async Task<HandOverResult> GiveItemAsync(
-        long giver, long taker, long seen, EquipmentLine line, int quantity, CancellationToken ct)
+        long giver, long taker, long seen, EquipmentLine line, int quantity, CancellationToken ct,
+        IReadOnlyList<int>? copies = null)
     {
         await using var read = await dbf.CreateDbContextAsync(ct);
         var version = await read.HeroSnapshots.AsNoTracking()
             .FirstOrDefaultAsync(s => s.Id == seen && s.HeroId == giver, ct);
         if (version is null) return HandOverResult.NotAllowed;
 
+        var positions = copies?.ToArray();
         return await GiveAsync(giver, taker, async db =>
         {
             var answer = await AskAsync(db.Database.SqlQuery<string>(
                 $"""
                  SELECT app_hero_hand_over_item({giver}, {taker}, {seen}, {line.Name}, {line.Carried},
-                     {line.Weight}::numeric, {line.Secret}, {quantity}) AS "Value"
+                     {line.Weight}::numeric, {line.Secret}, {quantity}, {positions}::integer[]) AS "Value"
                  """), ct);
             // The rule speaks only after the database said yes, so who may not give from this hero learns nothing about
             // what it wears. A refusal here rolls the move back.
