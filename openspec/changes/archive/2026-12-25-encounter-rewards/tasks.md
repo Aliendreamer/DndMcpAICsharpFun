@@ -18,9 +18,9 @@
 ## 4. Pages
 
 - [x] 4.1 Reward in the Encounter builder: kind, theme, edit, roll again, no reward
-- [ ] 4.2 Reward on the campaign's Encounters tab; the card after a fight and on that tab
+- [x] 4.2 Reward on the campaign's Encounters tab; the card after a fight and on that tab
 
 ## 5. Finish
 
-- [ ] 5.1 README, CLAUDE.md; live check in the browser at desktop and phone width; owner told
-- [ ] 5.2 Whole suite, commit, archive
+- [x] 5.1 README, CLAUDE.md; live check in the browser at desktop and phone width; owner told
+- [x] 5.2 Whole suite, commit, archive

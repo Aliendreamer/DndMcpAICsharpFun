@@ -247,7 +247,8 @@ decisions — what a role sees, switches and buttons, refusal and look-only hand
 edits — are only checked by hand in the browser. Add bUnit to the test stack (Directory.Packages.props +
 Directory.Build.targets) and cover the pages with the most rules first: DiceBox (Dueling tick box), AuraPanel,
 CampaignTable, the fight tracker, Campaign members/invites. Found during roadmap 14.
-45. ENCOUNTER TREASURE / REWARDS (owner, 2026-12-21): the Encounter builder also gives the reward for an encounter,
+45. DONE 2026-12-25 (archived `2026-12-25-encounter-rewards`, live, suite 3577), with secret items for the DM and the hero's owner.
+ENCOUNTER TREASURE / REWARDS (owner, 2026-12-21): the Encounter builder also gives the reward for an encounter,
 reusing as much as possible. Found 2026-12-21, what exists: 5etools `5etools/loot.json` has every treasure table for
 both editions (DMG + XDMG): individual treasure and hoards by challenge band (0-4, 5-10, 11-16, 17+), gemstones, art
 objects, Magic Item Tables A-I (2014) and the 2024 tables by rarity/theme, plus FTD dragon hoards. In Qdrant the
