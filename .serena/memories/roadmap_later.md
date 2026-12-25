@@ -335,12 +335,9 @@ a real address, so that belongs to the production setup.
 or say "Not today"; the DM takes people and heroes out and puts them in; one campaign at a time; avatars with a green or grey dot on the
 Game table; fights, "+ Party" and the party rest take the session's heroes; who joins late joins the running fight. Left for 50:
 experience and treasure go only to the heroes in the session (`CampaignSessionPlayers` / `CampaignSessionHeroes` stay after it ends).
-54. SHOW THE STATE OF A HERO (owner, 2026-12-24: "show state of hero dead poisoned ect"). Not started, discuss before a spec. Found
-2026-12-24: the conditions (Poisoned, Prone, Unconscious ...) exist only on a fighter in a running fight and are gone when the fight
-ends; the hero keeps only hit points and exhaustion. "Dead" exists only as exhaustion 6: there are no death saves, and a hero at 0 HP is
-just at 0. So conditions and dead would be new data on the hero's current state, shown on the hero page, the hero cards and the Party
-tab, and carried into and out of a fight. Open: who sets and clears them (the player, the DM or both), whether a rest or the end of a
-fight ends some, whether death saves are counted, and how a dead hero comes back.
+54. SHOW THE STATE OF A HERO: DONE 2026-12-25 (change hero-conditions). Conditions on the hero, set by the DMs in and outside a fight and
+applied to rolls and speed; death saves counted in the fight, a stable hero stays alive; the hero page's Simulate tab; no dice on the
+Encounter builder page.
 55. WEIGHT OF EQUIPMENT AND THINGS (owner, 2026-12-24: "weight for equipment and thing we dont handle it"). Not started, discuss before a
 spec. Found 2026-12-24: the books on file have the weight of nearly all weapons and all armor, and of 126 of 207 items in phb14 and 124
 of 236 in phb24 (not checked why the others have none); of the magic items in dmg14, dmg24 and phb24 none has one. An entry card shows
@@ -349,6 +346,9 @@ on file: `phb14.rule.lifting-and-carrying`, `phb14.rule.encumbrance` (optional i
 a quantity per item first, which 50 (treasure and coins) needs too. OWNER 2026-12-24: show the carried weight and the limit AND slow the
 hero down when over it (speed then has two causes, this and exhaustion from 47); the 2014 variant "Encumbrance" is a choice per campaign;
 coins count as weight. A thing without a known weight is named, never guessed.
+OWNER 2026-12-25: agreed as proposed, with a "not carried" mark per item; first look for more information on the weights of magic items,
+then the spec, then its own go. Found 2026-12-25: 50 coins weigh 1 lb in both editions; most phb24 items without a weight are doubles whose
+twin has one; a "+1" item can use the weight of its base item.
 To settle in the spec: how a hero gets its coins (see 50), and the 2024 tools without a weight on file.
 56. TRY THE COMMUNITY .NET SKILLS (owner, 2026-12-24: `https://github.com/Aaronontheweb/dotnet-skills`, "i think we use only official
 skills"). Not started. This is about the tools Claude Code works with, not about the app. Found 2026-12-24: correct, all our .NET skills

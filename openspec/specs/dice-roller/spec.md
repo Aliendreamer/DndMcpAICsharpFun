@@ -91,40 +91,22 @@ individual (and, for adv/dis, kept) dice, the modifier, and the total.
 - **WHEN** a d20 advantage roll produces 18 and 7
 - **THEN** the breakdown SHALL read like `"d20 (adv) → [18,7] → 18"`
 
-### Requirement: Dice roller component on the campaign page with ephemeral recent rolls
+### Requirement: Dice off the table are the same dice box
 
-The system SHALL provide a reusable Blazor `DiceRoller` component that lets the user compose an expression (quick-die
-buttons for d4…d100, a count, a `+/-` modifier, and an advantage/disadvantage toggle enabled for d20, or a free-text
-expression), roll it via the in-process core, and see the result with its breakdown. The component SHALL be used on the
-Scratchpad. It SHALL NOT be on the Game table, where the shared dice box (`table-dice-box`) takes its place. The
-component SHALL keep a session-local list of the recent rolls (most recent first) in component state only.
+Dice rolled off the table, on the hero page's Simulate tab (`hero-simulate`), SHALL use the same dice box as the Game table (`table-dice-box`): dice are picked, then rolled, and
+the result shows its breakdown. Their rolls SHALL be kept only in the open page and never in the database or the campaign's log.
 
-#### Scenario: Rolling shows the result and adds to recent rolls
+#### Scenario: Rolling shows the result
 
-- **WHEN** the user composes an expression and clicks Roll
-- **THEN** the component SHALL display the result and breakdown and prepend it to the session recent-rolls list
+- **WHEN** a player picks dice on the Simulate tab and presses Roll
+- **THEN** the result and its breakdown are shown, and the newest roll is first in the list
 
-#### Scenario: Invalid input shows an error, not a crash
+#### Scenario: Nothing picked
 
-- **WHEN** the user submits an unparseable/invalid expression
-- **THEN** the component SHALL show the validation error and SHALL NOT roll or throw
+- **WHEN** no die is picked
+- **THEN** Roll can't be pressed
 
-#### Scenario: Rolls are not persisted in this slice
+#### Scenario: Rolls are not kept
 
-- **WHEN** the user rolls dice with this component
-- **THEN** no roll SHALL be written to the database or any persistent store by the component itself (recent rolls are in-memory only)
-
-#### Scenario: Not on the Game table
-
-- **WHEN** a member opens the Game table
-- **THEN** the dice box and its picker are shown and the old dice roller is not
-
-### Requirement: Tapping a die rolls it
-
-Tapping a die SHALL roll it at once with the chosen number of dice, modifier and, for a single d20, advantage or
-disadvantage. A typed roll SHALL remain available.
-
-#### Scenario: One tap
-
-- **WHEN** two dice and a modifier of 3 are chosen and d6 is tapped
-- **THEN** 2d6+3 is rolled and shown
+- **WHEN** the player leaves the page after rolling on the Simulate tab
+- **THEN** the rolls are gone, and the campaign's log has none of them

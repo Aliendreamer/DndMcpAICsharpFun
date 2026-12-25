@@ -95,7 +95,7 @@ most 5. It SHALL be active when its player's place is free, and former otherwise
 #### Scenario: While a fight runs
 
 - **WHEN** a hero is in a running fight and the DM opens its page
-- **THEN** "Mark dead" can't be pressed and the page says that a hero at 0 hit points is marked dead when the fight ends
+- **THEN** "Mark dead" can't be pressed and the page says that a hero at 0 hit points is marked dead when the fight ends unless it is stable
 
 #### Scenario: Raised
 

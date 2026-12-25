@@ -7,26 +7,14 @@ The Scratchpad: dice and encounters outside a campaign.
 
 ### Requirement: Global scratch page for off-campaign dice and encounters
 
-The system SHALL provide an authorized page at `/scratch`, reached from the sidebar, that lets the
-signed-in user roll dice and build encounters without opening a campaign. The page SHALL host the
-dice roller and an encounter builder only — it SHALL NOT host the initiative tracker or any
-combat/campaign-log surface.
+The system SHALL provide an authorized page "Encounter builder" at `/encounter-builder` (also `/scratch`), reached from the sidebar, that lets the signed-in
+user build encounters without opening a campaign. It SHALL NOT host dice, the initiative tracker or any combat or campaign-log surface. Dice off the table are on
+the hero page's Simulate tab.
 
 #### Scenario: The scratch page is reachable and campaign-free
 
-- **WHEN** a signed-in user navigates to `/scratch`
-- **THEN** the page SHALL render the dice roller and the encounter builder, and SHALL NOT require or reference any campaign
-
-### Requirement: Scratch dice rolls are ephemeral
-
-Dice rolled on the scratch page SHALL behave exactly like the campaign dice roller for computing and
-displaying results, but SHALL NOT be persisted anywhere (no campaign-log entry) — they appear only in
-the session's recent-rolls list.
-
-#### Scenario: A scratch roll is not persisted
-
-- **WHEN** the user rolls dice on the scratch page
-- **THEN** the result and breakdown SHALL be shown, and no log entry SHALL be written to any store
+- **WHEN** a signed-in user navigates to `/encounter-builder`
+- **THEN** the page SHALL render the encounter builder without dice, and SHALL NOT require or reference any campaign
 
 ### Requirement: Scratch encounters build against a typed party
 
@@ -45,15 +33,6 @@ log).
 
 - **WHEN** an encounter is built on the scratch page
 - **THEN** there SHALL be no "save to log" action (nothing is persisted)
-
-### Requirement: Scratchpad shows dice and encounter together
-
-The Scratchpad SHALL show dice and encounter side by side on a wide screen and stacked at 820 px or narrower.
-
-#### Scenario: Wide screen
-
-- **WHEN** the Scratchpad is opened at 1280 px
-- **THEN** both are visible without scrolling
 
 ### Requirement: Built encounters show cards and can be rerolled
 

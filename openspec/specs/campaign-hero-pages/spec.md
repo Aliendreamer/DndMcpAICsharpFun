@@ -25,8 +25,8 @@ loads. A warning that no rulebooks are selected SHALL be visible on every tab.
 
 ### Requirement: The hero page puts the character sheet first
 
-The hero page SHALL show the hero's name and class line at the top, followed by tabs for Sheet, Level up, Build review
-and History. The Sheet tab SHALL be open when the page loads. While the sheet is being edited the tabs SHALL be hidden
+The hero page SHALL show the hero's name and class line at the top, followed by tabs for Sheet, Summary, Level up,
+Simulate (only for the hero's owner) and History. The Sheet tab SHALL be open when the page loads. While the sheet is being edited the tabs SHALL be hidden
 and the save and cancel buttons SHALL stay in view.
 
 #### Scenario: Opening a hero
