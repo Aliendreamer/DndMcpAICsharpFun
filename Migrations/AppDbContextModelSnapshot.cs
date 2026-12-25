@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225201916_HandOver";
+    public override string LastMigrationId => "20261225211517_SessionFromStory";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -475,6 +475,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime?>("EndedAt")
                     .HasColumnType("timestamp with time zone");
 
+                b.Property<bool>("FromStory")
+                    .HasColumnType("boolean");
+
                 b.Property<DateTime>("StartedAt")
                     .HasColumnType("timestamp with time zone");
 
@@ -579,6 +582,23 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("CampaignId", "SessionId");
 
                 b.ToTable("CampaignSessionPlayers");
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.CampaignStoryPaste", b =>
+            {
+                b.Property<long>("CampaignId")
+                    .HasColumnType("bigint");
+
+                b.Property<string>("Hash")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
+
+                b.Property<DateTime>("PastedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("CampaignId", "Hash");
+
+                b.ToTable("CampaignStoryPastes");
             });
 
         modelBuilder.Entity("DndMcpAICsharpFun.Domain.ChatNotes", b =>
@@ -2125,6 +2145,15 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("DndMcpAICsharpFun.Domain.User", null)
                     .WithMany()
                     .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.CampaignStoryPaste", b =>
+            {
+                b.HasOne("DndMcpAICsharpFun.Domain.Campaign", null)
+                    .WithMany()
+                    .HasForeignKey("CampaignId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });

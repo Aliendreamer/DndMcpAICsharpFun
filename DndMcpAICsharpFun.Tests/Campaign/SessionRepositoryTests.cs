@@ -393,7 +393,7 @@ public sealed class SessionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
 
         var page = await PageAsync(c);
         page.Sessions.Should().Equal(
-            tonight with { Number = 2 }, new SessionView(past!.Value, 1, "The broken bridge", lastWeek, lastWeek));
+            tonight with { Number = 2 }, new SessionView(past!.Value, 1, "The broken bridge", lastWeek, lastWeek, FromStory: false));
 
         (await DmAsync(s => s.DeleteAsync(c, past.Value, Ct))).Should().BeTrue();
         (await PageAsync(c)).Sessions.Should().Equal(tonight);

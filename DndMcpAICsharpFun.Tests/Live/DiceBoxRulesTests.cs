@@ -119,6 +119,10 @@ public sealed class DiceBoxRulesTests
         DiceBoxRules.Summary(entry).Should().Be("2d6+1 → [3,4]+1 = 8");
         DiceBoxRules.HistoryLine(entry).Should().Be("A player · Attack · 2d6+1 → [3,4]+1 = 8");
         DiceBoxRules.DrawnDice(entry).Should().BeEmpty();
+
+        // Typed into a pasted story: no dice and no breakdown, so the total is what there is.
+        var typed = new RollLogPayload("", "", 17, [], [], "Normal", Roller: "Mira", FromStory: true);
+        DiceBoxRules.HistoryLine(Entry(1, 10, typed, "Perception")).Should().Be("Mira · Perception · 17");
     }
 
     [Fact]

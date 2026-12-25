@@ -632,6 +632,42 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Theory]
+    [MemberData(nameof(Viewers))]
+    public Task Story_paste_policy_matches_oracle(MatrixViewer who) => EachCellAsync(SessionCases().Where(x => x.who == who), Story_paste_policy_cell);
+
+    /// <summary>Which texts were pasted is the DMs' alone, and a row is never changed or taken away.</summary>
+    private async Task Story_paste_policy_cell((MatrixViewer, CampaignAction, bool) cell)
+    {
+        var (who, action, archived) = cell;
+        var c = CampaignOf(who, archived);
+        var now = Now;
+
+        Func<AppDbContext, Task<int>> run = action switch
+        {
+            CampaignAction.Read => async db => await db.CampaignStoryPastes.AnyAsync(x => x.CampaignId == c, Ct) ? 1 : 0,
+            CampaignAction.Create => async db =>
+            {
+                db.CampaignStoryPastes.Add(new CampaignStoryPaste { CampaignId = c, Hash = "new", PastedAt = now });
+                return await db.SaveChangesAsync(Ct);
+            }
+            ,
+            CampaignAction.Change => db => db.CampaignStoryPastes.Where(x => x.CampaignId == c)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.PastedAt, now), Ct),
+            _ => db => db.CampaignStoryPastes.Where(x => x.CampaignId == c).ExecuteDeleteAsync(Ct),
+        };
+
+        var v = ViewerOf(who);
+        var expected = action switch
+        {
+            CampaignAction.Read => v.Role is CampaignRole.Owner or CampaignRole.CoDm,
+            CampaignAction.Create => CampaignPermissions.CanWriteSessions(v, archived),
+            _ => false,
+        };
+
+        (await RunAsync(who, run)).Should().Be(expected, $"{who} {action} story paste, archived={archived}");
+    }
+
+    [Theory]
     [InlineData(MatrixViewer.Owner)]
     [InlineData(MatrixViewer.CoDm)]
     public async Task A_session_is_added_in_the_callers_own_name(MatrixViewer who)
@@ -961,6 +997,7 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
                 // Ended, so that the rows the cases add are not linked to it by the trigger.
                 var session = new CampaignSession { CampaignId = c, StartedAt = now, EndedAt = now, CreatedAt = now, UpdatedAt = now };
                 db.CampaignSessions.Add(session);
+                db.CampaignStoryPastes.Add(new CampaignStoryPaste { CampaignId = c, Hash = "seed", PastedAt = now });
                 var linked = new CampaignEncounter { CampaignId = c, Name = "Ambush", AddedAt = now };
                 var free = new CampaignEncounter { CampaignId = c, Name = "Lair", AddedAt = now };
                 db.CampaignEncounters.AddRange(linked, free);

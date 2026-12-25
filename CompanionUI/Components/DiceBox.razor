@@ -151,6 +151,10 @@
             var line = DiceBoxRules.HistoryLine(e);
             <li @key="e.Id" class="dice-history-item">
                 <span class="dice-history-text">@line</span>
+                @if (DiceBoxRules.FromStory(e))
+                {
+                    <span class="badge">@SessionText.FromStory</span>
+                }
                 @if (Mode == DiceBoxMode.Table && _state.Allowed.Contains(e.Id))
                 {
                     <span class="dice-allowed">reroll allowed</span>

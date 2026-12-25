@@ -27,6 +27,7 @@ public static class SessionText
     public const string End = "End session";
     public const string EndConfirm = "End this session?";
     public const string EndFailed = "Could not end the session.";
+    public const string FromStory = "From a story";
 
     /// <summary>A session in a list: "3 · The broken bridge", or "Session 3" without a title.</summary>
     public static string Title(SessionView s) => s.Title.Length == 0 ? $"Session {s.Number}" : $"{s.Number} · {s.Title}";

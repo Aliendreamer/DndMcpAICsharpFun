@@ -57,6 +57,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<CampaignSessionEncounter> CampaignSessionEncounters => Set<CampaignSessionEncounter>();
     public DbSet<CampaignSessionPlayer> CampaignSessionPlayers => Set<CampaignSessionPlayer>();
     public DbSet<CampaignSessionHero> CampaignSessionHeroes => Set<CampaignSessionHero>();
+    public DbSet<CampaignStoryPaste> CampaignStoryPastes => Set<CampaignStoryPaste>();
     public DbSet<LibraryMap> LibraryMaps => Set<LibraryMap>();
     public DbSet<CampaignMap> CampaignMaps => Set<CampaignMap>();
     public DbSet<BastionTurn> BastionTurns => Set<BastionTurn>();
@@ -432,6 +433,13 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.HasIndex(x => new { x.CampaignId, x.SessionId });
             e.HasIndex(x => x.HeroId);
             e.HasOne<Hero>().WithMany().HasForeignKey(x => x.HeroId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<CampaignStoryPaste>(e =>
+        {
+            e.HasKey(x => new { x.CampaignId, x.Hash });
+            e.Property(x => x.Hash).HasMaxLength(64);
+            e.HasOne<Campaign>().WithMany().HasForeignKey(x => x.CampaignId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<CampaignHistoryEntry>(e =>

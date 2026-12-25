@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 namespace DndMcpAICsharpFun.Features.Campaigns.Sessions;
 
 /// <summary>A session as the pages show it. <paramref name="Number"/> is its place in the order of the start times.</summary>
-public sealed record SessionView(long Id, int Number, string Title, DateTime StartedAt, DateTime? EndedAt);
+public sealed record SessionView(long Id, int Number, string Title, DateTime StartedAt, DateTime? EndedAt, bool FromStory);
 
 /// <summary>One page of sessions, newest first; <paramref name="HasOlder"/> says another page follows.</summary>
 public sealed record SessionPage(IReadOnlyList<SessionView> Sessions, bool HasOlder);
@@ -271,7 +271,7 @@ public sealed class SessionRepository(
             s.Id,
             db.CampaignSessions.Count(o => o.CampaignId == s.CampaignId
                 && (o.StartedAt < s.StartedAt || (o.StartedAt == s.StartedAt && o.Id <= s.Id))),
-            s.Title, s.StartedAt, s.EndedAt));
+            s.Title, s.StartedAt, s.EndedAt, s.FromStory));
 
     private static IReadOnlyList<LiveSignal> Changed(long campaignId) =>
         [LiveSignal.Campaign(campaignId, CampaignPart.Sessions)];

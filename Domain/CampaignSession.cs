@@ -16,4 +16,6 @@ public sealed class CampaignSession
     public long? CreatedByUserId { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
+    /// <summary>Set when a pasted story made the session.</summary>
+    public bool FromStory { get; set; }
 }

@@ -146,6 +146,10 @@ public static class DiceBoxRules
     public static bool IsDmRoll(CampaignLogEntry entry) =>
         PayloadOf(entry) is { HeroId: null, Roller: RollService.DmName };
 
+    /// <summary>A roll typed into a pasted story, which carries the "From a story" badge.</summary>
+    public static bool FromStory(CampaignLogEntry entry) =>
+        entry.Kind == CampaignLogKind.Roll && PayloadOf(entry) is { FromStory: true };
+
     /// <summary>The DM may allow a reroll on the entries the table's rolls actor still tracks (<paramref name="allowableIds"/>)
     /// that have no allowance yet; a roll the actor forgot (restart, idle stop) can no longer be allowed.</summary>
     public static bool CanAllow(CampaignRole? role, CampaignLogEntry entry, IReadOnlySet<long> allowableIds, IReadOnlySet<long> allowedIds) =>
@@ -170,7 +174,9 @@ public static class DiceBoxRules
     public static string Summary(CampaignLogEntry entry)
     {
         if (PayloadOf(entry) is not { } payload) return string.Empty;
-        if (payload.Pool is not { Count: > 0 } pool) return payload.Breakdown;
+        // A roll typed into a story may have neither dice nor breakdown: its total is all there is.
+        if (payload.Pool is not { Count: > 0 } pool)
+            return string.IsNullOrWhiteSpace(payload.Breakdown) ? payload.Total.ToString() : payload.Breakdown;
 
         var parts = pool.GroupBy(d => d.Size)
             .OrderBy(g => g.Key != DicePool.D20).ThenBy(g => g.Key)

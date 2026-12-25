@@ -32,7 +32,9 @@ public sealed record RollLogPayload(
     [property: JsonConverter(typeof(ConditionNamesConverter))] IReadOnlyList<Condition>? FailsFrom = null,
     bool ConditionsUnknown = false,
     // The 2014 variant Encumbrance gave this roll disadvantage.
-    bool HeavyLoad = false);
+    bool HeavyLoad = false,
+    // Typed into a pasted story: a total with no dice behind it.
+    bool FromStory = false);
 
 /// <summary>One die of a table roll in the log; <c>Kept</c> is false for the d20 that advantage or disadvantage dropped.</summary>
 public sealed record RolledDieLog(int Size, int Face, bool Kept);

@@ -15,7 +15,8 @@ public enum JournalKind { History, Note, Encounter, Fight, Roll, SavedEncounterR
 /// One row of a session's journal. <paramref name="Id"/> is the id of the original (for an encounter, the campaign's
 /// copy) and <paramref name="At"/> when it was made (for an encounter, when it was put into the session).
 /// </summary>
-public sealed record JournalItem(JournalKind Kind, long Id, DateTime At, string Title, string? Detail);
+public sealed record JournalItem(
+    JournalKind Kind, long Id, DateTime At, string Title, string? Detail, bool FromStory = false);
 
 /// <summary>
 /// What happened in a session, in order. Every source is read as the caller, so each keeps its own rule, and nothing
@@ -74,6 +75,6 @@ public sealed class SessionJournal(IDbContextFactory<AppDbContext> dbf, Campaign
             CampaignLogKind.HandOver => JournalKind.HandOver,
             _ => JournalKind.SavedEncounterRating,
         };
-        return new JournalItem(kind, e.Id, e.CreatedAt, text.Title, text.Detail);
+        return new JournalItem(kind, e.Id, e.CreatedAt, text.Title, text.Detail, DiceBoxRules.FromStory(e));
     }
 }

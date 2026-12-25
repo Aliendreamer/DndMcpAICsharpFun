@@ -28,6 +28,10 @@
                 {
                     <li class="log-entry @(e.Hidden ? "log-entry-hidden" : "")">
                         <span class="log-line">@line</span>
+                        @if (DiceBoxRules.FromStory(e))
+                        {
+                            <span class="badge">@SessionText.FromStory</span>
+                        }
                         @if (e.Hidden)
                         {
                             <span class="badge">hidden</span>

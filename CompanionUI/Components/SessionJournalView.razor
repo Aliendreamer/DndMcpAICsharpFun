@@ -44,6 +44,10 @@
                         <span class="journal-kind">@SessionText.Kind(JournalKind.Roll)</span>
                         <button type="button" class="btn btn--ghost journal-fold-open" aria-expanded="@(open ? "true" : "false")"
                                 @onclick="() => Fold(first.Item.Id)">@SessionText.Rolls(group.Count)</button>
+                        @if (group.Any(l => l.Item.FromStory))
+                        {
+                            <span class="badge">@SessionText.FromStory</span>
+                        }
                     </li>
                     if (open)
                     {
@@ -94,6 +98,10 @@
             @if (!string.IsNullOrEmpty(item.Detail))
             {
                 <span class="journal-detail muted">@item.Detail</span>
+            }
+            @if (item.FromStory)
+            {
+                <span class="badge">@SessionText.FromStory</span>
             }
             <span class="journal-actions">
                 @if (tab is null)
