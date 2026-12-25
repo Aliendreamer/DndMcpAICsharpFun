@@ -4,6 +4,11 @@
 .env
 .env.*
 !.env.example
+# Settings and keys: docker-compose mounts ./Config, the image never holds them.
+Config/appsettings*.json
+*.insomnia.json
+*.http
+.mcp.json
 openspec/
 .claude/
 **/*.user

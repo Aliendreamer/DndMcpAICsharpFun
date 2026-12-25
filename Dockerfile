@@ -9,7 +9,7 @@ COPY DndMcpAICsharpFun.csproj .
 COPY Directory.Build.props Directory.Build.targets Directory.Packages.props ./
 COPY Build/ Build/
 RUN --mount=type=cache,target=/root/.nuget/packages \
-    dotnet restore DndMcpAICsharpFun.csproj
+    dotnet restore DndMcpAICsharpFun.csproj -r linux-x64
 
 COPY . .
 # NOT --no-restore: the csproj-only restore above evaluates the project before wwwroot/
@@ -18,8 +18,11 @@ COPY . .
 # assets (notably _framework/blazor.web.js — Blazor interactivity dies with a 404). Letting
 # publish re-restore regenerates the manifest with all files present; it's cache-mount-fast so
 # the earlier restore layer still pays off (warm NuGet cache, no re-download).
+# One platform only: without it the image carries the native libraries of every platform (about 800 MB).
+# The schema files are committed; generating them here would restore the project again without the platform.
 RUN --mount=type=cache,target=/root/.nuget/packages \
-    dotnet publish DndMcpAICsharpFun.csproj -c Release -o /app/publish
+    dotnet publish DndMcpAICsharpFun.csproj -c Release -r linux-x64 --no-self-contained \
+        -p:SkipCanonicalSchemaGen=true -o /app/publish
 
 FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 WORKDIR /app
@@ -29,13 +32,12 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/*
 
-RUN mkdir -p /books /data /dp-keys
-
-COPY --from=build /app/publish .
-
 # Run unprivileged (COR-12): the aspnet image ships a non-root 'app' user. Give it ownership of the
-# writable paths so ingestion and model caches can be written.
-RUN chown -R app:app /app /books /data /dp-keys
+# writable paths so ingestion and model caches can be written. The copy sets the owner itself: a chown
+# afterwards would store every file a second time.
+RUN mkdir -p /books /data /dp-keys && chown app:app /app /books /data /dp-keys
+
+COPY --from=build --chown=app:app /app/publish .
 USER app
 
 EXPOSE 5101
