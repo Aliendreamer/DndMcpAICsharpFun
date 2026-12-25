@@ -13,7 +13,7 @@ namespace DndMcpAICsharpFun.Tests.Campaign;
 public sealed class ItemChargeRulesTests
 {
     internal const string Wand = "Wand of Testing", Staff = "Staff of Testing", Gem = "Gem of Testing",
-        Rod = "Rod of Testing";
+        Rod = "Rod of Testing", Cane = "Cane of Testing";
 
     /// <summary>A made-up wand (d20, a 1 destroys), staff (a 20 gives back), gem (no die) and a rod only 2024 has.</summary>
     internal static ItemChargeBook Book() => new(
@@ -30,6 +30,8 @@ public sealed class ItemChargeRulesTests
         Row(Gem, "Edition2014", 3, new LastCharge(null, [new ChargeResult(ChargeOutcome.Changes)]),
             ["The gem has 3 charges.", "The last charge turns it to glass."]),
         Row(Rod, "Edition2024", 4, null, ["The rod has 4 charges."]),
+        Row(Cane, "Edition2014", 5, new LastCharge(20, [new ChargeResult(ChargeOutcome.Regains, 20, "1d3")]),
+            ["The cane has 5 charges.", "On a 20, the cane regains 1d3."]),
     ]);
 
     private static ItemChargeRow Row(
@@ -131,6 +133,7 @@ public sealed class ItemChargeRulesTests
             (Wand, 7, [5], "0/7", new(5, null, 0, "On a 1, the wand crumbles.")),
             (Staff, 10, [1], "0/10 gone", new(1, ChargeOutcome.LosesMagic, 0, "On a 1, the staff is a stick.")),
             (Staff, 10, [20, 6], "8/10", new(20, ChargeOutcome.Regains, 8, "On a 20, the staff regains 1d8 + 2.")),
+            (Cane, 5, [20, 3], "3/5", new(20, ChargeOutcome.Regains, 3, "On a 20, the cane regains 1d3.")),
             (Gem, 3, [], "0/3 gone", new(0, ChargeOutcome.Changes, 0, "The last charge turns it to glass.")),
         ];
 

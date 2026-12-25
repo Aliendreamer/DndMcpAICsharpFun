@@ -17,12 +17,30 @@ public readonly partial record struct DiceExpression(int Count, int Die, int Mod
 
     public static readonly int[] Dice = { 4, 6, 8, 10, 12, 20, 100 };
 
+    // Knows the d3 of item charges too; only TryParseCharge lets it through.
     [GeneratedRegex(
-        @"^\s*(\d+)?d(4|6|8|10|12|20|100)\s*([+-]\s*\d+)?\s*(adv|dis|advantage|disadvantage)?\s*$",
+        @"^\s*(\d+)?d(3|4|6|8|10|12|20|100)\s*([+-]\s*\d+)?\s*(adv|dis|advantage|disadvantage)?\s*$",
         RegexOptions.IgnoreCase)]
     private static partial Regex ExpressionPattern();
 
+    // The die that books name for item charges ("1d3") and nobody rolls at the table.
+    private const int ChargeOnlyDie = 3;
+
     public static bool TryParse(string input, out DiceExpression expr, out string? error)
+    {
+        if (!TryParseAny(input, out expr, out error)) return false;
+        if (expr.Die != ChargeOnlyDie) return true;
+
+        expr = default;
+        error = $"Could not parse dice expression '{input}'. There is no d{ChargeOnlyDie}.";
+        return false;
+    }
+
+    /// <summary>The dice of an item's charges, as the books print them: a d3 too, no advantage.</summary>
+    public static bool TryParseCharge(string input, out DiceExpression expr) =>
+        TryParseAny(input, out expr, out _) && expr.Mode == RollMode.Normal;
+
+    private static bool TryParseAny(string input, out DiceExpression expr, out string? error)
     {
         expr = default;
         error = null;

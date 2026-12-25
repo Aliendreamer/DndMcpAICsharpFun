@@ -216,12 +216,13 @@ public sealed class CanonicalJsonLoader
                     throw Refused("have an outcome whose face does not fit the die");
                 if (outcome.Result == ChargeOutcome.Regains && (outcome.Regain is null || !IsDice(outcome.Regain)))
                     throw Refused("regain at the last charge without dice");
+                if (outcome.Result == ChargeOutcome.Regains && last.Die is null)
+                    throw Refused("regain at the last charge without a die to roll");
             }
         }
     }
 
-    private static bool IsDice(string text) =>
-        DiceExpression.TryParse(text, out var dice, out _) && dice.Mode == RollMode.Normal;
+    private static bool IsDice(string text) => DiceExpression.TryParseCharge(text, out _);
 
     private static void CheckStartingEquipment(CanonicalJsonFile file, string path)
     {

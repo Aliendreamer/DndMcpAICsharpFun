@@ -94,7 +94,8 @@ public static class ItemChargeRules
     /// <summary>The sum of the dice of <paramref name="text"/>, such as "1d6+1".</summary>
     internal static int Roll(string text, Func<int, int> die)
     {
-        var dice = DiceExpression.Parse(text);
+        if (!DiceExpression.TryParseCharge(text, out var dice))
+            throw new FormatException($"'{text}' is not the dice of an item's charges.");
         return Math.Max(0, Enumerable.Range(0, dice.Count).Sum(_ => die(dice.Die)) + dice.Modifier);
     }
 

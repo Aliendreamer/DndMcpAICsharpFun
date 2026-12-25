@@ -39,6 +39,7 @@ public sealed class DiceExpressionTests
         string[] rows =
         [
             "1d7",       // unsupported die
+            "1d3",       // a die only an item's charges have
             "2d20 adv",  // adv on multiple
             "1d6 adv",   // adv on non-d20
             "999d100",   // over MaxCount

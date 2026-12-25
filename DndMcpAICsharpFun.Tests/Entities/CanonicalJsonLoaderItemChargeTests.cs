@@ -19,7 +19,7 @@ public sealed class CanonicalJsonLoaderItemChargeTests : IDisposable
     public void Dispose() => File.Delete(_path);
 
     private const string Wand =
-        """{"entityId":"tb.magicitem.wand","charges":7,"sentences":["It has 7 charges."],"regain":"1d6+1","when":"Dawn","lastCharge":{"die":20,"outcomes":[{"result":"Destroyed","on":1},{"result":"Regains","on":20,"regain":"1d8+2"}]}}""";
+        """{"entityId":"tb.magicitem.wand","charges":7,"sentences":["It has 7 charges."],"regain":"1d3+1","when":"Dawn","lastCharge":{"die":20,"outcomes":[{"result":"Destroyed","on":1},{"result":"Regains","on":20,"regain":"1d8+2"}]}}""";
 
     private const string Gem =
         """{"entityId":"tb.magicitem.gem","charges":50,"sentences":["It has 50 charges."],"lastCharge":{"outcomes":[{"result":"LosesMagic"}]}}""";
@@ -79,6 +79,9 @@ public sealed class CanonicalJsonLoaderItemChargeTests : IDisposable
             ("a face that is neither 1 nor 20", Book(Outcome(0, o => o["on"] = 7))),
             ("regains without dice", Book(Outcome(1, o => o.Remove("regain")))),
             ("regains a number", Book(Outcome(1, o => o["regain"] = "3"))),
+            // Without a die nothing is rolled, so nothing would come back.
+            ("regains without a die", Book(With(w => w["lastCharge"] = JsonNode.Parse(
+                """{"outcomes":[{"result":"Regains","regain":"1d6"}]}""")))),
         })
         {
             var refused = await FluentActions.Awaiting(() => LoadAsync(json)).Should().ThrowAsync<CanonicalJsonSchemaException>(row);
@@ -101,7 +104,7 @@ public sealed class CanonicalJsonLoaderItemChargeTests : IDisposable
 
         again.ItemCharges.Should().BeEquivalentTo(new[]
         {
-            new CanonicalItemCharge("tb.magicitem.wand", 7, ["It has 7 charges."], "1d6+1", ChargeTime.Dawn,
+            new CanonicalItemCharge("tb.magicitem.wand", 7, ["It has 7 charges."], "1d3+1", ChargeTime.Dawn,
                 new LastCharge(20, [new(ChargeOutcome.Destroyed, 1), new(ChargeOutcome.Regains, 20, "1d8+2")])),
             new CanonicalItemCharge("tb.magicitem.gem", 50, ["It has 50 charges."],
                 LastCharge: new LastCharge(null, [new(ChargeOutcome.LosesMagic)])),
