@@ -2914,6 +2914,9 @@ button:focus-visible, .btn.btn--primary:focus-visible { outline: 2px solid var(-
     /* 16px: an iPhone zooms in on a smaller field. :not(#_) beats every component's own rule */
     input:not(#_):not(.c-init), select:not(#_), textarea:not(#_) { font-size: 16px; }
     .die-count input:not(#_) { font-size: 18px; }
+    /* what the browser sizes under 14px by itself: a button's own text, code and small */
+    .builds-item { font-size: var(--fs-sm); }
+    code, small { font-size: var(--fs-xs); }
 }
 
 /* ============ touch: controls for fingers ============ */
@@ -2921,7 +2924,7 @@ button:focus-visible, .btn.btn--primary:focus-visible { outline: 2px solid var(-
 @media (pointer: coarse) {
     .btn, button:not(.info-tip-btn, .chip-x, .chip-text--button, .chip-attune, .num-arrows button, .die-arrows button),
     .page-tab, summary, select, textarea,
-    input[type=text], input[type=number], input[type=password], input[type=email], input[type=search], input[type=date], input:not([type]),
+    input[type=text], input[type=number], input[type=password], input[type=email], input[type=search], input[type=date], input[type=file], input:not([type]),
     .pick-row, .source-chip, .log-delete, label:has(> input[type=checkbox], > input[type=radio]) {
         min-height: 44px !important; min-width: 44px !important;
     }
@@ -2943,6 +2946,7 @@ button:focus-visible, .btn.btn--primary:focus-visible { outline: 2px solid var(-
     :is(.enc-field, .counter-form) .num-field:not(#_) { max-width: 10rem; }
     :is(.enc-field, .counter-form) .num-field > input:not(#_) { width: 100%; }
     .die-count { min-width: 140px; }
+    .hero-create-scores { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); } /* a score with its arrows needs 140px */
     .pf-act .num-field { width: 150px; }
     .c-line:has(.num-field) { grid-template-columns: 140px minmax(0, 1fr); }
     .pf-row:has(.num-field--compact) { grid-template-columns: 16px 140px minmax(0, 1fr) minmax(84px, auto); }
