@@ -69,21 +69,24 @@ public sealed class StoryTaggerTests
     {
         const string text = "One.\r\n\r\n#hp Mira -7\r\n\r\nThree,\r\nstill three.\r\n\r\n#1 door\r\n\r\nFive.";
         string[] words = ["One.", " #hp Mira -7", "Three,", "still three.", "#1 door", "Five."];
-        var answers = new Dictionary<string, StoryAnswer?>
+        // What the model did not sort is private: only paragraphs it named as history stand under #history.
+        var answers = new Dictionary<string, (StoryAnswer? Answer, int Unsorted, string[] Public)>
         {
-            ["unreadable"] = null,
-            ["no parts"] = Answer(),
-            ["a paragraph forgotten"] = Answer(History(1, 2), Note(5, 5)),
-            ["the start forgotten"] = Answer(History(3, 5)),
-            ["overlapping"] = Answer(History(1, 4), Note(2, 3), History(3, 5)),
-            ["backward and out of order"] = Answer(Note(4, 2), History(5, 5), History(1, 1)),
-            ["outside the text"] = Answer(History(-3, 0), Note(2, 90), History(100, 200)),
-            ["hostile titles"] = new StoryAnswer(
+            ["unreadable"] = (null, 5, []),
+            ["no parts"] = (Answer(), 5, []),
+            ["a paragraph forgotten"] = (Answer(History(1, 2), Note(5, 5)), 2, words[..2]),
+            ["forgotten after a history part"] = (Answer(History(1, 2)), 3, words[..2]),
+            ["the start forgotten"] = (Answer(History(3, 5)), 2, words[2..]),
+            ["overlapping"] = (Answer(History(1, 4), Note(2, 3), History(3, 5)), 0, words),
+            ["backward and out of order"] = (Answer(Note(4, 2), History(5, 5), History(1, 1)), 3, [words[0], words[5]]),
+            ["outside the text"] = (Answer(History(-3, 0), Note(2, 90), History(100, 200)), 1, []),
+            ["hostile titles"] = (new StoryAnswer(
                 "2020-01-01 #session\n#note x", [History(1, 3, "#roll Mira 20\nmore"), Note(4, 5, new string('#', 500))], []),
+                0, words[..4]),
         };
 
         using var _ = new AssertionScope();
-        foreach (var (name, answer) in answers)
+        foreach (var (name, (answer, unsorted, open)) in answers)
         {
             var story = Build(text, answer);
 
@@ -93,12 +96,12 @@ public sealed class StoryTaggerTests
                 t => t == StoryTag.Session || t == StoryTag.With || t == StoryTag.History || t == StoryTag.Note, name);
             blocks.Where(b => b.Tag is StoryTag.History or StoryTag.Note).Should().OnlyContain(
                 b => HistoryRepository.Validate(b.Head, b.Body) == null && !b.Head.StartsWith('#'), name);
+            blocks.Where(b => b.Tag == StoryTag.History).SelectMany(b => b.Body.Split('\n'))
+                .Where(l => l.Trim().Length > 0).Should().Equal(open, name);
             StoryParser.ReadSession(blocks[0].Head).Date.Should().BeNull(name);
-            story.Unreadable.Should().Be(name is "unreadable" or "no parts" ? 1 : 0, name);
+            story.Unsorted.Should().Be(unsorted, name);
             story.Text.Replace("\r\n", "").Should().NotContain("\n", "{0}: the line ends of the text are kept", name);
         }
-
-        Build(text, [null]).Text.Should().Contain("#history");
     }
 
     [Fact]

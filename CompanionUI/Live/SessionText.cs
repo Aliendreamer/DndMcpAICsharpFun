@@ -54,8 +54,9 @@ public static class SessionText
 
     public static string Unclear(int count) => count == 1 ? "1 thing was not clear." : $"{count} things were not clear.";
 
-    public static string Unsorted(int count) =>
-        count == 1 ? "1 part could not be sorted and is one #history." : $"{count} parts could not be sorted and are #history.";
+    public static string Unsorted(int count) => count == 1
+        ? "1 paragraph was not sorted and is a private note."
+        : $"{count} paragraphs were not sorted and are private notes.";
 
     public static string IntoOpen(SessionView open) => $"Goes into the open session: {Title(open)}";
 

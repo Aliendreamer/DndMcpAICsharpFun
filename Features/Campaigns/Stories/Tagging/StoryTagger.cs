@@ -8,9 +8,9 @@ using DndMcpAICsharpFun.Features.Dice;
 
 namespace DndMcpAICsharpFun.Features.Campaigns.Stories.Tagging;
 
-/// <summary><paramref name="Unclear"/> facts were left out; <paramref name="Unreadable"/> pieces had no usable
-/// parts and became one history entry each.</summary>
-public sealed record TaggedStory(string Text, int Unclear, int Unreadable);
+/// <summary><paramref name="Unclear"/> facts were left out; <paramref name="Unsorted"/> paragraphs were in no part of the
+/// model's answer and are private notes.</summary>
+public sealed record TaggedStory(string Text, int Unclear, int Unsorted);
 
 /// <summary>
 /// Writes the tagged story from the text's own paragraphs. The model only points: every paragraph ends up once, unchanged
@@ -22,6 +22,7 @@ public static partial class StoryTagger
     private const string SessionPart = "#session";
     private const string HistoryTitle = "The story";
     private const string NoteTitle = "Note";
+    private const string UnsortedTitle = "Not sorted";
 
     private static readonly Dictionary<string, (Coin Coin, string Short)> CoinWords =
         new(StringComparer.OrdinalIgnoreCase)
@@ -60,16 +61,12 @@ public static partial class StoryTagger
         if (with.Count > 0) Tag($"#with {string.Join(", ", with)}");
 
         var unclear = 0;
-        var unreadable = 0;
+        var unsorted = 0;
         foreach (var (piece, answer) in answers)
         {
             var last = piece.First + piece.Paragraphs.Count - 1;
-            var parts = Fit(answer?.Parts ?? [], piece.First, last);
-            if (parts.Count == 0)
-            {
-                unreadable++;
-                parts = [new AnswerPart(StoryPart.History, HistoryTitle, piece.First, last)];
-            }
+            var (parts, left) = Fit(answer?.Parts ?? [], piece.First, last);
+            unsorted += left;
 
             var facts = new List<(int Paragraph, string Line)>();
             foreach (var fact in answer?.Facts ?? [])
@@ -97,34 +94,37 @@ public static partial class StoryTagger
             }
         }
 
-        return new TaggedStory(story.ToString(), unclear, unreadable);
+        return new TaggedStory(story.ToString(), unclear, unsorted);
     }
 
-    /// <summary>The parts as ranges that follow each other from the first paragraph to the last: what no part named
-    /// joins the part before it, the start joins the first, and a range that overlaps or runs backwards is cut.</summary>
-    private static List<AnswerPart> Fit(IReadOnlyList<AnswerPart> parts, int first, int last)
+    /// <summary>The parts as ranges that follow each other from the first paragraph to the last; a range that overlaps
+    /// or runs backwards is cut. Paragraphs no part named are notes of their own, so nothing the model did not sort is
+    /// read by others. <c>Unsorted</c> counts them.</summary>
+    private static (List<AnswerPart> Parts, int Unsorted) Fit(IReadOnlyList<AnswerPart> parts, int first, int last)
     {
         var kept = new List<AnswerPart>();
         var next = first;
+        var unsorted = 0;
+
+        void NotSorted(int upTo)
+        {
+            if (upTo < next) return;
+            kept.Add(new AnswerPart(StoryPart.Note, UnsortedTitle, next, upTo));
+            unsorted += upTo - next + 1;
+        }
+
         foreach (var part in parts.OrderBy(p => p.From))
         {
             var from = Math.Max(part.From, next);
             var to = Math.Min(part.To, last);
             if (from > to) continue;
-            kept.Add(part with { From = from });
+            NotSorted(from - 1);
+            kept.Add(part with { From = from, To = to });
             next = to + 1;
         }
 
-        for (var i = 0; i < kept.Count; i++)
-        {
-            kept[i] = kept[i] with
-            {
-                From = i == 0 ? first : kept[i].From,
-                To = i + 1 < kept.Count ? kept[i + 1].From - 1 : last,
-            };
-        }
-
-        return kept;
+        NotSorted(last);
+        return (kept, unsorted);
     }
 
     /// <summary>One line of the model's words without a '#' in front, no longer than a title may be.</summary>
@@ -156,7 +156,7 @@ public static partial class StoryTagger
             v, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _)) ?? "";
 
     /// <summary>The heroes a text names as whole words, in the order it names them; the longest name wins a place.</summary>
-    private static List<string> Named(string text, List<string> heroes)
+    internal static List<string> Named(string text, IReadOnlyList<string> heroes)
     {
         var taken = new List<(int From, int To, string Name)>();
         foreach (var name in heroes.OrderByDescending(h => h.Length))
