@@ -20,7 +20,7 @@ public sealed class ItemChargeRulesTests
     [
         Row(Wand, "Edition2014", 7, new LastCharge(20, [new ChargeResult(ChargeOutcome.Destroyed, 1)]),
             ["The wand has 7 charges.", "If you expend the last charge, roll a d20.", "On a 1, the wand crumbles."],
-            attunement: true),
+            attunement: true, regain: "1d6+1"),
         Row(Staff, "Edition2014", 10, new LastCharge(20,
             [
                 new ChargeResult(ChargeOutcome.LosesMagic, 1),
@@ -33,14 +33,15 @@ public sealed class ItemChargeRulesTests
     ]);
 
     private static ItemChargeRow Row(
-        string name, string edition, int charges, LastCharge? last, string[] sentences, bool attunement = false) => new()
+        string name, string edition, int charges, LastCharge? last, string[] sentences, bool attunement = false,
+        string? regain = null) => new()
     {
         Name = name,
         Edition = edition,
         SourceBook = "DMG",
         NeedsAttunement = attunement,
         RuleJson = JsonSerializer.Serialize(
-            new CanonicalItemCharge("x", charges, sentences, LastCharge: last)),
+            new CanonicalItemCharge("x", charges, sentences, regain, LastCharge: last)),
     };
 
     private static readonly HeroBooks Books =

@@ -128,7 +128,7 @@ public sealed class RestRepository(
         ChangeAsync(heroId, RestKind.Long, (hero, row, books) =>
         {
             if (row.UpdatedAt != seenStamp) return Step.Refused(row, RestRefusal.Changed);
-            var outcome = RestRules.Long(hero.Sheet, row, books, hero.Edition, options);
+            var outcome = RestRules.Long(hero.Sheet, row, books, hero.Edition, options, Roll);
             if (outcome.Refusal != RestRefusal.None) return Step.Refused(row, outcome.Refusal);
             outcome.Next.LastLongRestAt = Now();
             return new Step(outcome.Next, Gains: outcome.Gains);
@@ -216,7 +216,7 @@ public sealed class RestRepository(
                     : row.UpdatedAt != seen[hero.Id] ? RestRefusal.Changed
                     : RestRefusal.None;
                 var outcome = refusal == RestRefusal.None
-                    ? RestRules.Long(hero.Sheet, row, found, hero.Edition, new LongRestOptions())
+                    ? RestRules.Long(hero.Sheet, row, found, hero.Edition, new LongRestOptions(), Roll)
                     : null;
                 if (outcome is null || outcome.Refusal != RestRefusal.None)
                 {
@@ -358,6 +358,9 @@ public sealed class RestRepository(
     private sealed record Told(long? CampaignId, bool Log);
 
     private DateTime Now() => time.GetUtcNow().UtcDateTime;
+
+    /// <summary>Item charges are rolled here, by the server.</summary>
+    private int Roll(string dice) => ItemChargeRules.Roll(dice, size => random.Next(1, size + 1));
 
     private static IReadOnlyList<LiveSignal> Signals(long campaignId, IReadOnlyList<long> heroIds, bool log)
     {

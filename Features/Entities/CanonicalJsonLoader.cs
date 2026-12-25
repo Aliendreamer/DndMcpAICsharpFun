@@ -179,8 +179,6 @@ public sealed class CanonicalJsonLoader
         }
     }
 
-    private const string AllCharges = "all";
-
     private static void CheckItemCharges(CanonicalJsonFile file, string path)
     {
         if (file.ItemCharges.Count == 0) return;
@@ -201,9 +199,9 @@ public sealed class CanonicalJsonLoader
                 throw Refused("are fewer than one");
             if (item.Sentences is not { Count: > 0 } || item.Sentences.Any(string.IsNullOrWhiteSpace))
                 throw Refused("have no sentence");
-            if (item.Regain is { } regain && regain != AllCharges && !IsDice(regain)
+            if (item.Regain is { } regain && regain != CanonicalItemCharge.All && !IsDice(regain)
                 && !(int.TryParse(regain, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number > 0))
-                throw Refused($"give back '{regain}', which is not dice, \"{AllCharges}\" or a number");
+                throw Refused($"give back '{regain}', which is not dice, \"{CanonicalItemCharge.All}\" or a number");
             if (item.Regain is null != item.When is null)
                 throw Refused("give back without saying when, or say when without giving back");
             if (item.LastCharge is not { } last) continue;

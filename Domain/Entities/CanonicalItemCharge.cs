@@ -31,4 +31,8 @@ public sealed record CanonicalItemCharge(
     IReadOnlyList<string> Sentences,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Regain = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ChargeTime? When = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LastCharge? LastCharge = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LastCharge? LastCharge = null)
+{
+    /// <summary>The <see cref="Regain"/> that gives every spent charge back.</summary>
+    public const string All = "all";
+}

@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Campaigns.State;
@@ -18,6 +20,10 @@ public enum RestRefusal
 /// <summary>Uses a rest gives back to one counter.</summary>
 public sealed record CounterBack(string Key, string Name, int Back);
 
+/// <summary>Charges a long rest gives back to one copy of an item. <see cref="Back"/> is null while the dice of
+/// <see cref="Regain"/> are not rolled, as in a preview.</summary>
+public sealed record ItemBack(string Name, bool Secret, int Copy, int? Back, string Regain);
+
 /// <summary>What a rest gives. <see cref="Slots"/> holds, per level, the slots given back (as
 /// <see cref="SlotsLeft.Left"/>) of the total; <see cref="HitDice"/> the dice given back per size;
 /// <see cref="ExtraHp"/> the hit points of the extra die, not part of <see cref="Hp"/>.</summary>
@@ -25,9 +31,11 @@ public sealed record RestGains(
     int Hp, int TempHpLost, IReadOnlyList<SlotsLeft> Slots, int PactSlots, IReadOnlyDictionary<int, int> HitDice,
     int Exhaustion, IReadOnlyList<CounterBack> Uses, int ExtraHp)
 {
+    public IReadOnlyList<ItemBack> Items { get; init; } = [];
+
     public bool Nothing =>
         Hp == 0 && TempHpLost == 0 && Slots.Count == 0 && PactSlots == 0 && HitDice.Values.All(n => n == 0)
-        && Exhaustion == 0 && Uses.Count == 0 && ExtraHp == 0;
+        && Exhaustion == 0 && Uses.Count == 0 && ExtraHp == 0 && Items.Count == 0;
 }
 
 /// <summary>What the player decides at the end of a short rest. <see cref="Slots"/> is, per key of a recovery counter,
@@ -145,8 +153,12 @@ public static class RestRules
         return edition == DndVersion.Edition2024 ? spent : Math.Min(spent, Math.Max(1, sheet.Level / 2));
     }
 
+    /// <summary>A long rest is the next dawn for the charges of items.</summary>
+    /// <param name="roll">The sum of the dice of a text such as "1d6+1". Without it nothing is rolled: what takes dice
+    /// is named and not given.</param>
     public static RestOutcome Long(
-        CharacterSheet sheet, HeroState state, HeroBooks books, DndVersion edition, LongRestOptions options)
+        CharacterSheet sheet, HeroState state, HeroBooks books, DndVersion edition, LongRestOptions options,
+        Func<string, int>? roll = null)
     {
         var now = HeroStateRules.Read(sheet, state, books);
         var refusal = CanStart(RestKind.Long, now, edition);
@@ -175,6 +187,7 @@ public static class RestRules
         next.ShortRest = null;
         var uses = new List<CounterBack>();
         LongRestCounters(next, now.Features.Counters, uses);
+        var items = ItemsBack(sheet, next, books, roll);
 
         var gains = new RestGains(
             maxHp - now.CurrentHp,
@@ -184,8 +197,35 @@ public static class RestRules
             given,
             exhaustion,
             uses,
-            0);
+            0)
+        { Items = items };
         return new RestOutcome(next, gains, RestRefusal.None);
+    }
+
+    /// <summary>Gives every copy that is not destroyed what its book rule says, and lists those copies.</summary>
+    private static List<ItemBack> ItemsBack(
+        CharacterSheet sheet, HeroState next, HeroBooks books, Func<string, int>? roll)
+    {
+        var items = new List<ItemBack>();
+        foreach (var copy in ItemChargeRules.Read(sheet, next, books))
+        {
+            var spent = copy.Max - copy.Left;
+            if (copy.Gone || spent == 0 || copy.Regain is not { } regain) continue;
+
+            int? back = regain == CanonicalItemCharge.All ? spent
+                : int.TryParse(regain, NumberStyles.None, CultureInfo.InvariantCulture, out var number)
+                    ? Math.Min(number, spent)
+                : roll is null ? null
+                : Math.Min(roll(regain), spent);
+            if (back is <= 0) continue;
+
+            if (back is { } given)
+                ItemChargeRules.Apply(
+                    sheet, next, new HeroStep.RestoreCharge(copy.Name, copy.Secret, copy.Copy, given), books);
+            items.Add(new ItemBack(copy.Name, copy.Secret, copy.Copy, back, regain));
+        }
+
+        return items;
     }
 
     /// <summary>Spends one die of an open short rest; <paramref name="face"/> is what the server rolled.</summary>

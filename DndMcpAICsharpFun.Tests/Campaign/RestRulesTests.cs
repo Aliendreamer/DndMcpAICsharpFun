@@ -1,9 +1,13 @@
+using System.Text.Json;
+
 using AwesomeAssertions;
 using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Campaigns.Rests;
 using DndMcpAICsharpFun.Features.Campaigns.State;
+using DndMcpAICsharpFun.Features.Resolution;
 
 using Xunit;
 
@@ -88,6 +92,67 @@ public sealed class RestRulesTests
         outcome.Gains.Nothing.Should().BeTrue();
         outcome.Next.Should().BeEquivalentTo(state);
         Long(Sheet(), State(exhaustion: 6), New).Refusal.Should().Be(RestRefusal.Dead);
+    }
+
+    [Fact]
+    public void A_long_rest_gives_item_charges_back_as_the_book_says_and_a_short_rest_none()
+    {
+        // item, maximum, what comes back, spent, gone; what the rest gives (null: nothing) and leaves spent
+        (string Item, int Max, string? Regain, int Spent, bool Gone, int? Back, int After)[] rows =
+        [
+            ("Wand", 7, "1d6+1", 6, false, 5, 1),
+            ("Cape", 5, "all", 4, false, 4, 0),
+            ("Horn", 3, "2", 3, false, 2, 1),
+            ("Drum", 3, "2", 1, false, 1, 0), // never above the maximum
+            ("Staff", 9, "1d6+1", 2, false, 2, 0), // nor with dice
+            ("Ring", 3, null, 2, false, null, 2), // never
+            ("Orb", 3, "all", 3, true, null, 3), // destroyed
+            ("Flute", 3, "all", 0, false, null, 0), // full
+        ];
+        var books = Dice with
+        {
+            Items = new ItemChargeBook(rows.Select(r => new ItemChargeRow
+            {
+                Name = r.Item, Edition = "Edition2014", SourceBook = "DMG",
+                RuleJson = JsonSerializer.Serialize(new CanonicalItemCharge("x", r.Max, ["It has charges."], r.Regain)),
+            })),
+        };
+        var sheet = Sheet();
+        sheet.Equipment = [.. rows.Select(r => new EquipmentLine(r.Item))];
+        var state = State();
+        state.ItemCharges =
+            [.. rows.Where(r => r.Spent > 0).Select(r => new ItemChargeState(r.Item, false, [new(r.Spent, r.Gone)]))];
+        string Spent(HeroState s, string item) =>
+            $"{s.ItemCharges.SingleOrDefault(e => e.Name == item)?.Copies[0].Spent ?? 0}";
+
+        var preview = RestRules.Long(sheet, state, books, Old, new LongRestOptions());
+        var rest = RestRules.Long(sheet, state, books, Old, new LongRestOptions(), dice => dice == "1d6+1" ? 5 : 99);
+        var shortRest = Finish(sheet, Open(HeroStateRules.Copy(state)));
+
+        using var _ = new AssertionScope();
+        foreach (var row in rows)
+        {
+            var given = rest.Gains.Items.SingleOrDefault(i => i.Name == row.Item);
+            var named = preview.Gains.Items.SingleOrDefault(i => i.Name == row.Item);
+            given?.Back.Should().Be(row.Back, row.Item);
+            (given is null).Should().Be(row.Back is null, row.Item);
+            Spent(rest.Next, row.Item).Should().Be($"{row.After}", row.Item);
+            // A preview has the same items; what takes dice has no number and stays spent.
+            (named is null).Should().Be(row.Back is null, row.Item);
+            if (row.Regain?.Contains('d') == true)
+            {
+                named!.Back.Should().BeNull(row.Item);
+                Spent(preview.Next, row.Item).Should().Be($"{row.Spent}", row.Item);
+            }
+            else
+            {
+                named?.Back.Should().Be(row.Back, row.Item);
+            }
+        }
+
+        rest.Gains.Nothing.Should().BeFalse();
+        shortRest.Gains.Items.Should().BeEmpty();
+        shortRest.Next.ItemCharges.Should().BeEquivalentTo(state.ItemCharges);
     }
 
     [Fact]

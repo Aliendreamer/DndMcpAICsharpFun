@@ -4,6 +4,7 @@ using AwesomeAssertions.Execution;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Gifts;
+using DndMcpAICsharpFun.Features.Campaigns.Rests;
 using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Dice;
@@ -41,6 +42,8 @@ public sealed class ItemChargeStateTests(PostgresFixture pg) : IAsyncLifetime
         private int _rolls;
 
         public int Rolls => _rolls;
+
+        public void Reset() => _rolls = 0;
 
         public int Next(int minInclusive, int maxExclusive)
         {
@@ -312,6 +315,73 @@ public sealed class ItemChargeStateTests(PostgresFixture pg) : IAsyncLifetime
             dead.Refusal.Should().Be(StepRefusal.Dead);
             dead.Now!.Items.Select(i => i.Name).Should().Equal(Staff);
         }
+    }
+
+    private RestRepository Rests() => new(
+        new TestDb(pg), Substitute.For<IClassDataSource>(), new FixedFeatureUses(), _dice, TimeProvider.System,
+        charges: Charges());
+
+    [Fact]
+    public async Task A_refused_long_rest_keeps_charges_spent_and_a_taken_one_rolls_them_back_on_the_server()
+    {
+        var (campaign, hero) = await WorldAsync(Wand);
+        await StoreAsync(hero, Open(Wand, new CopyCharges(7)));
+
+        using var _ = new AssertionScope();
+        using var as_ = As(PlayerId);
+        var seen = (await Rests().ReadAsync(hero, new LongRestOptions(), Ct))!;
+        seen.LongPreview.Items.Should().ContainSingle().Which.Back.Should().BeNull("a preview rolls nothing");
+        _dice.Rolls.Should().Be(0);
+
+        // Changed since the page showed it: a charge was given back and spent again.
+        await Repo().StepAsync(hero, new HeroStep.RestoreCharge(Wand, false, 1), Ct);
+        await Repo().StepAsync(hero, new HeroStep.SpendCharge(Wand, false, 1), Ct);
+        _dice.Reset();
+        (await Rests().LongAsync(hero, new LongRestOptions(), seen.StateStamp, Ct)).Refusal
+            .Should().Be(RestRefusal.Changed);
+        (await ChargesAsync(hero)).Should().Be($"{Wand}: 7");
+        _dice.Rolls.Should().Be(0);
+
+        var now = (await Rests().ReadAsync(hero, new LongRestOptions(), Ct))!;
+        var rested = await Rests().LongAsync(hero, new LongRestOptions(), now.StateStamp, Ct);
+
+        rested.Gains!.Items.Should().ContainSingle().Which.Back.Should().Be(6, "the d6 shows 5");
+        rested.Now!.Items.Single().Left.Should().Be(6);
+        (await ChargesAsync(hero)).Should().Be($"{Wand}: 1");
+        await using var read = pg.NewContext();
+        RestLog.Read((await read.CampaignLogEntries.SingleAsync(e => e.CampaignId == campaign, Ct)).PayloadJson)!
+            .Heroes.Single().Gains!.Charges.Should().Be(6);
+    }
+
+    [Fact]
+    public async Task A_party_rest_says_nothing_of_a_secret_items_charges_and_no_other_player_reads_them()
+    {
+        var (campaign, hero) = await WorldAsync(new(Wand, Secret: true), "Rope");
+        await StoreAsync(hero, Secret(Wand, new CopyCharges(7)));
+
+        using var _ = new AssertionScope();
+        using (As(OtherPlayer))
+        {
+            var theirs = (await Rests().ReadAsync(hero, new LongRestOptions(), Ct))!;
+            theirs.LongPreview.Items.Should().BeEmpty();
+            (await Rests().PartyReadAsync(campaign, Ct)).Single(p => p.HeroId == hero).Rest.LongPreview.Items
+                .Should().BeEmpty();
+        }
+
+        using (As(OwnerId))
+        {
+            var card = (await Rests().PartyReadAsync(campaign, Ct)).Single(p => p.HeroId == hero);
+            card.Rest.LongPreview.Items.Should().ContainSingle();
+            var rested = await Rests().PartyLongAsync(
+                campaign, new Dictionary<long, DateTime> { [hero] = card.Rest.StateStamp }, Ct);
+            rested.Rested.Should().Equal(hero);
+        }
+
+        (await ChargesAsync(hero)).Should().Be($"secret {Wand}: 1");
+        await using var read = pg.NewContext();
+        var payload = (await read.CampaignLogEntries.SingleAsync(e => e.CampaignId == campaign, Ct)).PayloadJson;
+        payload.Should().NotContain(Wand);
+        RestLog.Read(payload)!.Heroes.Single().Gains!.Charges.Should().Be(0);
     }
 
     [Fact]
