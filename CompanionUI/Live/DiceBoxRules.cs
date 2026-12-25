@@ -44,6 +44,9 @@ public static class DiceBoxRules
     private const string NotYourHeroText = "That hero isn't yours.";
     private const string NoRerollText = "It isn't allowed any more.";
     private const string InvalidText = "Pick at least one die.";
+    private const string NotYourTurnText = "A death save is made once, on the hero's own turn.";
+    private const string NoDeathSaveText = "That hero has no death save to make.";
+    private const string NotCountedText = "Rolled, but the fight did not count it.";
     private const string DroppedText = "dropped";
     private const string Separator = " · ";
 
@@ -76,6 +79,9 @@ public static class DiceBoxRules
         RollRefusal.NoReroll => NoRerollText,
         RollRefusal.Invalid => InvalidText,
         RollRefusal.LookOnly => LookOnlyException.Text,
+        RollRefusal.NotYourTurn => NotYourTurnText,
+        RollRefusal.NoDeathSave => NoDeathSaveText,
+        RollRefusal.NotCounted => NotCountedText,
         _ => string.Empty,
     };
 
@@ -90,6 +96,7 @@ public static class DiceBoxRules
         RollPurposeKind.WeaponAttack => $"{purpose.Name} attack",
         RollPurposeKind.WeaponDamage => $"{purpose.Name} damage",
         RollPurposeKind.Dm => RollService.DmName,
+        RollPurposeKind.DeathSave => RollService.DeathSaveLabel,
         _ => RollService.FreeRollLabel,
     };
 
@@ -125,6 +132,10 @@ public static class DiceBoxRules
 
     public static int TotalOf(CampaignLogEntry entry) => PayloadOf(entry)?.Total ?? 0;
 
+    /// <summary>The total to show large (the box, the tab's badge); null for an automatic failure, which has none.</summary>
+    public static int? TotalShown(CampaignLogEntry entry) =>
+        PayloadOf(entry)?.FailsFrom is { Count: > 0 } ? null : TotalOf(entry);
+
     /// <summary>"d20 12 + 5 = 17"; sizes grouped, a dropped die named, the bonus as its own part. An old entry shows its stored breakdown.</summary>
     public static string Summary(CampaignLogEntry entry)
     {
@@ -142,6 +153,10 @@ public static class DiceBoxRules
         text += $" = {payload.Total}";
         if (payload.Exhaustion is { } level)
             text += $", {ExhaustionRules.RollText(level, payload.ExhaustionPenalty, payload.AdvantageCancelled)}";
+        var conditions = ConditionRules.RollText(
+            payload.AdvantageFrom, payload.DisadvantageFrom, payload.FailsFrom, payload.ConditionsUnknown);
+        if (conditions.Length > 0)
+            text += $", {conditions}";
         return payload.BonusUnknown ? $"{text}, {BonusUnknownText}" : text;
     }
 

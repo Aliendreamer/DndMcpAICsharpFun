@@ -23,7 +23,7 @@ public sealed class ExhaustionRulesTests
         [RollPurposeKind.Skill, RollPurposeKind.Ability, RollPurposeKind.Initiative];
 
     private static readonly RollPurposeKind[] AttacksAndSaves =
-        [RollPurposeKind.Save, RollPurposeKind.SpellAttack, RollPurposeKind.WeaponAttack];
+        [RollPurposeKind.Save, RollPurposeKind.DeathSave, RollPurposeKind.SpellAttack, RollPurposeKind.WeaponAttack];
 
     [Fact]
     public void Each_kind_of_roll_gets_what_the_level_gives()

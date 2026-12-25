@@ -39,7 +39,8 @@ public static class ExhaustionRules
     public static ExhaustionOnRoll? ForRoll(DndVersion edition, int level, RollPurposeKind kind)
     {
         var check = kind is RollPurposeKind.Skill or RollPurposeKind.Ability or RollPurposeKind.Initiative;
-        var attackOrSave = kind is RollPurposeKind.Save or RollPurposeKind.SpellAttack or RollPurposeKind.WeaponAttack;
+        var attackOrSave = kind is RollPurposeKind.Save or RollPurposeKind.DeathSave
+            or RollPurposeKind.SpellAttack or RollPurposeKind.WeaponAttack;
         if (level <= 0 || !(check || attackOrSave)) return null;
         if (edition == DndVersion.Edition2024) return new ExhaustionOnRoll(level, false, 2 * level);
         return check || level >= 3 ? new ExhaustionOnRoll(level, true, 0) : null;

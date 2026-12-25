@@ -28,9 +28,11 @@ public sealed class CampaignLogRepository(
 
     // ---- table rolls: written by the table actor for no user, in quiet system mode; the actor checked the role ----
 
-    /// <summary>Adds a table roll's final result as a revealed <c>Roll</c> entry written for <paramref name="userId"/>;
-    /// for the table actor only (system mode). Does not announce: the actor does, after this commits.</summary>
-    public async Task<long> AddTableRollAsync(long campaignId, long userId, PoolResult result, RollLogPayload payload, string label)
+    /// <summary>Adds a table roll's final result as a <c>Roll</c> entry written for <paramref name="userId"/>, revealed
+    /// unless <paramref name="hidden"/>; for the table actor only (system mode). Does not announce: the actor does, after
+    /// this commits.</summary>
+    public async Task<long> AddTableRollAsync(
+        long campaignId, long userId, PoolResult result, RollLogPayload payload, string label, bool hidden = false)
     {
         using var _ = SystemMode();
         await using var db = await dbf.CreateDbContextAsync();
@@ -40,7 +42,7 @@ public sealed class CampaignLogRepository(
             UserId = userId,
             Kind = CampaignLogKind.Roll,
             Label = label,
-            Hidden = false,
+            Hidden = hidden,
             CreatedAt = time.GetUtcNow().UtcDateTime,
             PayloadJson = JsonSerializer.Serialize(PayloadWithResult(payload, result, rerolled: false)),
         };
@@ -85,6 +87,24 @@ public sealed class CampaignLogRepository(
     /// readers that know only those keep working.</summary>
     public static RollLogPayload PayloadWithResult(RollLogPayload payload, PoolResult result, bool rerolled)
     {
+        var conditions = ConditionRules.RollText(
+            payload.AdvantageFrom, payload.DisadvantageFrom, payload.FailsFrom, payload.ConditionsUnknown);
+        // An automatic failure: no dice, so no total either.
+        if (payload.FailsFrom is { Count: > 0 })
+            return payload with
+            {
+                Expression = string.Empty,
+                Breakdown = conditions,
+                Total = 0,
+                Dice = [],
+                Kept = [],
+                Pool = [],
+                Bonus = null,
+                BonusUnknown = false,
+                Rerolled = rerolled,
+                Buffs = null,
+            };
+
         // The pool's bonus holds exhaustion's penalty; the roll shows the hero's own bonus and names the penalty.
         var own = result.Bonus + payload.ExhaustionPenalty;
         var bonus = own switch { 0 => string.Empty, > 0 => $"+{own}", _ => own.ToString() };
@@ -96,10 +116,11 @@ public sealed class CampaignLogRepository(
         var exhaustion = payload.Exhaustion is { } level
             ? $", {ExhaustionRules.RollText(level, payload.ExhaustionPenalty, payload.AdvantageCancelled)}"
             : string.Empty;
+        var named = conditions.Length == 0 ? string.Empty : $", {conditions}";
         return payload with
         {
             Expression = expression,
-            Breakdown = $"{expression} → [{faces}]{bonus}{BuffText(result)} = {result.Total}{exhaustion}",
+            Breakdown = $"{expression} → [{faces}]{bonus}{BuffText(result)} = {result.Total}{exhaustion}{named}",
             Total = result.Total,
             Dice = result.Dice.Select(d => d.Face).ToList(),
             Kept = result.Dice.Where(d => d.Kept).Select(d => d.Face).ToList(),

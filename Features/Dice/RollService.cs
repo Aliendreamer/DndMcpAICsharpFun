@@ -6,13 +6,23 @@ using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
 using DndMcpAICsharpFun.Features.Campaigns.State;
+using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Combat.Live;
 using DndMcpAICsharpFun.Features.LevelUp;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
 namespace DndMcpAICsharpFun.Features.Dice;
 
-public enum RollRefusal { None, NotAllowed, NotYourHero, NoReroll, Invalid, LookOnly }
+/// <summary><c>NotCounted</c>: a death save was rolled and logged, but the fight did not take it.</summary>
+public enum RollRefusal { None, NotAllowed, NotYourHero, NoReroll, Invalid, LookOnly, NotYourTurn, NoDeathSave, NotCounted }
+
+/// <summary>What the Simulate tab rolls with in place of the hero's own conditions and exhaustion.</summary>
+public sealed record SimulatedHero(IReadOnlySet<Condition> Conditions, int Exhaustion);
+
+/// <summary>What a roll would be, without rolling it: the hero's bonus (null = unknown; exhaustion's penalty is not in
+/// it), the mode, what the conditions and exhaustion do, and the rules the app cannot apply itself.</summary>
+public sealed record RollPreview(
+    int? Bonus, RollMode Mode, ConditionsOnRoll Conditions, ExhaustionOnRoll? Exhaustion, IReadOnlyList<string> Reminders);
 
 /// <summary>What a page asks for. It holds no faces and no total: only the server rolls.</summary>
 public sealed record RollRequest(IReadOnlyDictionary<int, int> Counts, RollMode Mode, RollPurpose Purpose, long? HeroId, bool? OneWeaponInHand = null, IReadOnlySet<RollBuff>? Buffs = null);
@@ -41,6 +51,9 @@ public sealed class RollService(
 
     public const string DmName = "DM";
     public const string FreeRollLabel = "Free roll";
+    public const string DeathSaveLabel = "Death save";
+
+    private static readonly ConditionsOnRoll NoConditions = new([], [], []);
 
     private const int HistoryLookup = 200;
     private const string UnknownAuraName = "Aura";
@@ -67,6 +80,10 @@ public sealed class RollService(
         var prepared = isDm ? PrepareDm(request) : await PreparePlayerAsync(info, userId, request);
         if (prepared.Refusal != RollRefusal.None) return Refused(prepared.Refusal);
 
+        // Read now, on the server: the request has no way to say what the hero's conditions are.
+        if (prepared.Hero is { } hero && TakesConditions(request, purpose))
+            prepared = await WithConditionsAsync(prepared, hero, info, userId, purpose, deadline);
+
         if (!TryPool(request, prepared, out var pool, out var payload))
             return Refused(RollRefusal.Invalid);
 
@@ -75,9 +92,102 @@ public sealed class RollService(
             ? RollBuffs.Applicable(request.Buffs, purpose.Kind)
             : [];
         var reply = await AskAsync<RollReply>(
-            new RollDice(campaignId, new FightCaller(userId, info.Role), pool, payload, prepared.Label, deadline, buffs), deadline);
+            new RollDice(
+                campaignId, new FightCaller(userId, info.Role), pool, payload, prepared.Label, deadline, buffs,
+                NoDice: payload.FailsFrom is { Count: > 0 }),
+            deadline);
         return new RollOutcome(reply.Refusal, reply.EntryId);
     }
+
+    /// <summary>
+    /// The death save of a hero in the running fight, rolled for its player or a DM. The fight takes the turn's save
+    /// first (refused: nothing is rolled), then the server rolls, then the fight counts the kept d20 and the total. When it
+    /// does not, the roll stays in the history and the outcome is <see cref="RollRefusal.NotCounted"/>. Never rerollable.
+    /// </summary>
+    public async Task<RollOutcome> RollDeathSaveAsync(long campaignId, long userId, long fighterId, IReadOnlySet<RollBuff>? buffs)
+    {
+        if (session.IsReadOnly) return Refused(RollRefusal.LookOnly);
+        var deadline = Deadline();
+        var info = await LiveAsync(campaignId, userId);
+        if (info?.Role is not (CampaignRole.Owner or CampaignRole.CoDm or CampaignRole.Player))
+            return Refused(RollRefusal.NotAllowed);
+        var caller = new FightCaller(userId, info.Role);
+
+        var fight = (await AskAsync<FightReply>(new GetFight(campaignId), deadline)).State;
+        var fighter = fight?.Fighters.FirstOrDefault(f => f.Id == fighterId);
+        if (fighter?.HeroId is not { } heroId) return Refused(RollRefusal.NoDeathSave);
+        var hero = (await heroes.GetPartyAsync(campaignId, userId)).FirstOrDefault(h => h.Id == heroId);
+        if (hero is null) return Refused(RollRefusal.NoDeathSave);
+        if (!FightRules.IsDm(caller) && hero.UserId != userId) return Refused(RollRefusal.NotYourHero);
+
+        // Everything the roll needs is read before the fight takes the save.
+        var purpose = new RollPurpose(RollPurposeKind.DeathSave, null);
+        var request = new RollRequest(
+            new Dictionary<int, int> { [DicePool.D20] = 1 }, RollMode.Normal, purpose, heroId, Buffs: buffs);
+        var prepared = new Prepared(
+            RollRefusal.None, await BonusAsync(hero, info.Edition, info, purpose, null), hero.Name, DeathSaveLabel,
+            DeathSaveLabel, ExhaustionOf(hero, info.Edition, purpose.Kind));
+        if (!TryPool(request, prepared, out var pool, out var payload)) return Refused(RollRefusal.Invalid);
+
+        var taken = await AskAsync<FightReply>(
+            new ChangeFight(campaignId, caller, new TakeDeathSave(fighterId), deadline), deadline);
+        if (taken.Refusal != FightRefusal.None) return Refused(DeathSaveRefusal(taken.Refusal));
+
+        // A hidden fighter's save is the DMs' own: players must not learn of it.
+        var reply = await AskAsync<RollReply>(
+            new RollDice(
+                campaignId, caller, pool, payload, DeathSaveLabel, deadline,
+                RollBuffs.Applicable(buffs, purpose.Kind), Final: true, Hidden: fighter.Hidden),
+            deadline);
+        if (reply is not { Refusal: RollRefusal.None, Result: { } result }) return new RollOutcome(reply.Refusal, reply.EntryId);
+
+        var face = result.Dice.First(d => d.Size == DicePool.D20 && d.Kept).Face;
+        try
+        {
+            // Its own deadline: the roll is made, so the count gets its full time.
+            var countBy = Deadline();
+            var counted = await AskAsync<FightReply>(
+                new ChangeFight(campaignId, caller, new CountDeathSave(fighterId, face, result.Total), countBy), countBy);
+            return new RollOutcome(counted.Refusal == FightRefusal.None ? RollRefusal.None : RollRefusal.NotCounted, reply.EntryId);
+        }
+        catch (Exception ex) when (ex is TimeoutException or InvalidOperationException)
+        {
+            return new RollOutcome(RollRefusal.NotCounted, reply.EntryId);
+        }
+    }
+
+    private static RollRefusal DeathSaveRefusal(FightRefusal refusal) => refusal switch
+    {
+        FightRefusal.NotAllowed => RollRefusal.NotAllowed,
+        FightRefusal.NotYourTurn => RollRefusal.NotYourTurn,
+        FightRefusal.LookOnly => RollRefusal.LookOnly,
+        _ => RollRefusal.NoDeathSave,
+    };
+
+    /// <summary>What a roll would be for the caller's own hero, without rolling or saving anything; null for any other
+    /// hero or a request that names nothing real. Without <paramref name="simulated"/> the hero's own stored state.</summary>
+    public async Task<RollPreview?> PreviewAsync(long userId, RollRequest request, DndVersion edition, SimulatedHero? simulated)
+    {
+        var purpose = request.Purpose;
+        if (request.HeroId is not { } heroId || purpose.Name is { Length: > MaxPurposeLength }) return null;
+        if (await SimulatedOwnHeroAsync(userId, heroId) is not { } hero) return null;
+        if (purpose.Kind != RollPurposeKind.Free && !RollBonuses.HasKnownName(purpose)) return null;
+
+        var marked = simulated?.Conditions ?? StoredConditions(hero, edition);
+        // Nothing picked yet counts as the one d20 the purpose asks for.
+        var oneD20 = request.Counts.Values.Sum() == 0 || request.Counts.GetValueOrDefault(DicePool.D20) == 1;
+        var conditions = oneD20 ? ConditionRules.ForRoll(edition, marked, purpose.Kind, SaveOf(purpose)) : NoConditions;
+        var exhaustion = oneD20 ? ExhaustionOf(hero, edition, purpose.Kind, simulated) : null;
+        var bonus = purpose.Kind == RollPurposeKind.Free
+            ? 0
+            : await BonusAsync(hero, edition, null, purpose, request.OneWeaponInHand);
+        return new RollPreview(
+            bonus, ModeOf(request.Mode, conditions, exhaustion).Mode, conditions, exhaustion,
+            ConditionRules.RollReminders(edition, marked, purpose.Kind));
+    }
+
+    private async Task<Hero?> SimulatedOwnHeroAsync(long userId, long heroId) =>
+        (await heroes.GetAllByUserAsync(userId)).Select(h => h.Hero).FirstOrDefault(h => h.Id == heroId && h.UserId == userId);
 
 
     /// <summary>
@@ -85,7 +195,8 @@ public sealed class RollService(
     /// <paramref name="edition"/>. The faces come from the server's random source; nothing is saved, no actor is asked and
     /// nothing is announced. The entry returned is only for the page to show; its id is 0 and it exists nowhere else.
     /// </summary>
-    public async Task<UnsavedRollOutcome> RollUnsavedAsync(long userId, RollRequest request, DndVersion edition, CampaignLogEntry? again = null)
+    public async Task<UnsavedRollOutcome> RollUnsavedAsync(
+        long userId, RollRequest request, DndVersion edition, CampaignLogEntry? again = null, SimulatedHero? simulated = null)
     {
         var rerolled = again is not null;
         var purpose = request.Purpose;
@@ -100,7 +211,7 @@ public sealed class RollService(
         }
         else
         {
-            hero = (await heroes.GetAllByUserAsync(userId)).Select(h => h.Hero).FirstOrDefault(h => h.Id == heroId && h.UserId == userId);
+            hero = await SimulatedOwnHeroAsync(userId, heroId);
             if (hero is null) return new(RollRefusal.NotYourHero, null);
             if (purpose.Kind == RollPurposeKind.Free) prepared = new Prepared(RollRefusal.None, 0, hero.Name, null, FreeRollLabel);
             else if (!RollBonuses.HasKnownName(purpose)) return new(RollRefusal.Invalid, null);
@@ -108,12 +219,28 @@ public sealed class RollService(
             {
                 var text = PurposeText(purpose);
                 prepared = new Prepared(RollRefusal.None, await BonusAsync(hero, edition, null, purpose, request.OneWeaponInHand), hero.Name, text, text,
-                    ExhaustionOf(hero, edition, purpose.Kind));
+                    ExhaustionOf(hero, edition, purpose.Kind, simulated));
+                if (again is null && TakesConditions(request, purpose))
+                    prepared = prepared with
+                    {
+                        Conditions = ConditionRules.ForRoll(
+                            edition, simulated?.Conditions ?? StoredConditions(hero, edition), purpose.Kind, SaveOf(purpose)),
+                    };
             }
         }
 
-        // A reroll keeps what the first roll had, whatever the hero's level is now.
-        if (again is not null) prepared = prepared with { Exhaustion = KeptExhaustion(PayloadOf(again)) };
+        // A reroll keeps what the first roll had, whatever the hero's level and conditions are now; a failure is final.
+        if (again is not null)
+        {
+            var first = PayloadOf(again);
+            if (first?.FailsFrom is { Count: > 0 }) return new(RollRefusal.NoReroll, null);
+            prepared = prepared with
+            {
+                Exhaustion = KeptExhaustion(first),
+                Conditions = new ConditionsOnRoll(first?.AdvantageFrom ?? [], first?.DisadvantageFrom ?? [], []),
+                ConditionsUnknown = first?.ConditionsUnknown ?? false,
+            };
+        }
 
         if (!TryPool(request, prepared, out var pool, out var payload))
             return new(RollRefusal.Invalid, null);
@@ -121,8 +248,13 @@ public sealed class RollService(
         var buffs = hero is not null ? RollBuffs.Applicable(request.Buffs, purpose.Kind) : [];
 
         PoolResult result;
-        using (var scope = scopes.CreateScope())
+        if (payload.FailsFrom is { Count: > 0 })
+            result = new PoolResult(pool, [], pool.Bonus, 0);
+        else
+        {
+            using var scope = scopes.CreateScope();
             result = scope.ServiceProvider.GetRequiredService<DiceRoller>().Roll(pool, buffs);
+        }
 
         var entry = new CampaignLogEntry
         {
@@ -192,37 +324,107 @@ public sealed class RollService(
     }
 
     private sealed record Prepared(
-        RollRefusal Refusal, int? Bonus, string? Roller, string? Purpose, string Label, ExhaustionOnRoll? Exhaustion = null);
+        RollRefusal Refusal, int? Bonus, string? Roller, string? Purpose, string Label, ExhaustionOnRoll? Exhaustion = null,
+        Hero? Hero = null, ConditionsOnRoll? Conditions = null, bool ConditionsUnknown = false);
 
     /// <summary>What the hero's exhaustion does to this roll. The level is the one read with the hero just now, as the
-    /// user, never a page's; a hero without a state row has used nothing up.</summary>
-    private static ExhaustionOnRoll? ExhaustionOf(Hero hero, DndVersion edition, RollPurposeKind kind) =>
-        ExhaustionRules.ForRoll(edition, hero.State?.Exhaustion ?? 0, kind);
+    /// user, never a page's (only an unsaved roll may simulate one); a hero without a state row has used nothing up.</summary>
+    private static ExhaustionOnRoll? ExhaustionOf(Hero hero, DndVersion edition, RollPurposeKind kind, SimulatedHero? simulated = null) =>
+        ExhaustionRules.ForRoll(edition, simulated?.Exhaustion ?? hero.State?.Exhaustion ?? 0, kind);
+
+    private static Ability? SaveOf(RollPurpose purpose) =>
+        purpose.Kind == RollPurposeKind.Save && Enum.TryParse<Ability>(purpose.Name, ignoreCase: true, out var ability)
+            ? ability
+            : null;
+
+    /// <summary>Only a roll with exactly one d20 takes conditions, and only one they can change.</summary>
+    private static bool TakesConditions(RollRequest request, RollPurpose purpose) =>
+        request.Counts.GetValueOrDefault(DicePool.D20) == 1 && ConditionRules.CanChange(purpose.Kind, SaveOf(purpose));
+
+    /// <summary>The marked conditions, with Unconscious at 0 hit points of a maximum above 0.</summary>
+    private static IReadOnlySet<Condition> Marked(IEnumerable<Condition> conditions, int currentHp, int maxHp)
+    {
+        var marked = new HashSet<Condition>(conditions);
+        if (currentHp == 0 && maxHp > 0) marked.Add(Condition.Unconscious);
+        return marked;
+    }
+
+    private static IReadOnlySet<Condition> StoredConditions(Hero hero, DndVersion edition) =>
+        hero.State is not { } state
+            ? new HashSet<Condition>()
+            : Marked(state.Conditions, state.CurrentHp,
+                ExhaustionRules.MaxHp(edition, state.Exhaustion, hero.LatestSnapshot?.Sheet.MaxHitPoints ?? 0));
+
+    /// <summary>
+    /// The conditions of the hero now: its fighter's while it is in the running fight and not hidden, else the stored ones
+    /// (nothing about a hidden fighter reaches a player). The fight gets at most half of the time left, so that a silent one
+    /// still leaves time for the roll, which then says that the conditions are unknown.
+    /// </summary>
+    private async Task<Prepared> WithConditionsAsync(
+        Prepared prepared, Hero hero, CampaignAccessInfo info, long userId, RollPurpose purpose, DateTimeOffset deadline)
+    {
+        FightState? fight;
+        try
+        {
+            var now = clock.GetUtcNow();
+            fight = (await AskAsync<FightReply>(new GetFight(info.CampaignId), now + (deadline - now) / 2)).State;
+        }
+        catch (Exception ex) when (ex is TimeoutException or InvalidOperationException)
+        {
+            return prepared with { ConditionsUnknown = true };
+        }
+
+        var fighter = fight?.Fighters.FirstOrDefault(f => f.HeroId == hero.Id && !f.Hidden);
+        var marked = fighter is null
+            ? StoredConditions(hero, info.Edition)
+            : Marked(fighter.Conditions.Select(t => t.Condition), fighter.CurrentHp, fighter.MaxHp);
+        return prepared with { Conditions = ConditionRules.ForRoll(info.Edition, marked, purpose.Kind, SaveOf(purpose)) };
+    }
 
     private static ExhaustionOnRoll? KeptExhaustion(RollLogPayload? first) =>
         first?.Exhaustion is { } level
             ? new ExhaustionOnRoll(level, first.ExhaustionPenalty == 0, first.ExhaustionPenalty)
             : null;
 
+    /// <summary>Advantage from anywhere (picked, conditions) meets disadvantage from anywhere (picked, conditions, 2014
+    /// exhaustion): both present give one die. <c>CancelsAdvantage</c>: exhaustion took an advantage away.</summary>
+    private static (RollMode Mode, bool CancelsAdvantage) ModeOf(
+        RollMode picked, ConditionsOnRoll conditions, ExhaustionOnRoll? exhaustion)
+    {
+        var tired = exhaustion is { Disadvantage: true };
+        var advantage = picked == RollMode.Advantage || conditions.Advantage.Count > 0;
+        var disadvantage = picked == RollMode.Disadvantage || conditions.Disadvantage.Count > 0 || tired;
+        var mode = advantage == disadvantage ? RollMode.Normal
+            : advantage ? RollMode.Advantage : RollMode.Disadvantage;
+        return (mode, tired && advantage);
+    }
+
     /// <summary>The pool and the log payload of a roll. Only a roll with exactly one d20 is a check, attack or save, so
-    /// only that one takes exhaustion: the penalty joins the bonus, and disadvantage meets the chosen mode.</summary>
+    /// only that one takes exhaustion and conditions: the penalty joins the bonus, and advantage and disadvantage meet the
+    /// chosen mode. An automatic failure has nothing else to name.</summary>
     private static bool TryPool(RollRequest request, Prepared prepared, out DicePool pool, out RollLogPayload payload)
     {
-        var exhaustion = request.Counts.GetValueOrDefault(DicePool.D20) == 1 ? prepared.Exhaustion : null;
-        var mode = request.Mode;
-        var cancels = false;
-        if (exhaustion is { Disadvantage: true })
-        {
-            cancels = mode == RollMode.Advantage;
-            mode = cancels ? RollMode.Normal : RollMode.Disadvantage;
-        }
+        var oneD20 = request.Counts.GetValueOrDefault(DicePool.D20) == 1;
+        var conditions = oneD20 ? prepared.Conditions ?? NoConditions : NoConditions;
+        var fails = conditions.Fails.Count > 0;
+        var exhaustion = oneD20 && !fails ? prepared.Exhaustion : null;
+        var (mode, cancels) = ModeOf(request.Mode, conditions, exhaustion);
+        // A mode picked for other than one d20 is left for the pool to refuse.
+        if (!oneD20) mode = request.Mode;
         var penalty = exhaustion?.Penalty ?? 0;
         payload = new RollLogPayload(
             string.Empty, string.Empty, 0, [], [], mode.ToString(),
             Roller: prepared.Roller, Purpose: prepared.Purpose, BonusUnknown: prepared.Bonus is null, HeroId: request.HeroId,
-            Exhaustion: exhaustion?.Level, ExhaustionPenalty: penalty, AdvantageCancelled: cancels);
+            Exhaustion: exhaustion?.Level, ExhaustionPenalty: penalty, AdvantageCancelled: cancels,
+            AdvantageFrom: fails ? null : Names(conditions.Advantage),
+            DisadvantageFrom: fails ? null : Names(conditions.Disadvantage),
+            FailsFrom: Names(conditions.Fails),
+            ConditionsUnknown: oneD20 && prepared.ConditionsUnknown);
         return DicePool.TryCreate(request.Counts, mode, (prepared.Bonus ?? 0) - penalty, out pool, out _);
     }
+
+    private static IReadOnlyList<Condition>? Names(IReadOnlyList<Condition> conditions) =>
+        conditions.Count > 0 ? conditions : null;
 
     private static Prepared PrepareDm(RollRequest request)
     {
@@ -252,7 +454,7 @@ public sealed class RollService(
 
         var text = PurposeText(purpose);
         var bonus = await BonusAsync(hero, info.Edition, info, purpose, request.OneWeaponInHand);
-        return new Prepared(RollRefusal.None, bonus, hero.Name, text, text, ExhaustionOf(hero, info.Edition, purpose.Kind));
+        return new Prepared(RollRefusal.None, bonus, hero.Name, text, text, ExhaustionOf(hero, info.Edition, purpose.Kind), hero);
     }
 
     /// <summary>The caller's own active hero in this campaign, with its latest sheet; null when it is someone else's,
@@ -282,7 +484,8 @@ public sealed class RollService(
     private async Task<int?> BonusAsync(Hero hero, DndVersion edition, CampaignAccessInfo? info, RollPurpose purpose, bool? oneWeaponInHand)
     {
         if (hero.LatestSnapshot?.Sheet is not { } sheet) return null;
-        var aura = purpose.Kind == RollPurposeKind.Save && info is not null ? await AuraAsync(info, hero.UserId, hero) : null;
+        var save = purpose.Kind is RollPurposeKind.Save or RollPurposeKind.DeathSave;
+        var aura = save && info is not null ? await AuraAsync(info, hero.UserId, hero) : null;
 
         WeaponInfo? weapon = null;
         if (purpose.Kind is RollPurposeKind.WeaponAttack or RollPurposeKind.WeaponDamage)
@@ -294,7 +497,7 @@ public sealed class RollService(
                 weapon = known.FirstOrDefault(w => string.Equals(w.Name, purpose.Name, StringComparison.OrdinalIgnoreCase));
             }
         }
-        var items = purpose.Kind is RollPurposeKind.Save or RollPurposeKind.Skill or RollPurposeKind.Ability
+        var items = save || purpose.Kind is RollPurposeKind.Skill or RollPurposeKind.Ability
             ? await RollItemsAsync(sheet, edition)
             : [];
         return RollBonuses.For(sheet, edition, purpose, weapon, items, aura, oneWeaponInHand).Value;
@@ -335,6 +538,7 @@ public sealed class RollService(
         RollPurposeKind.Save => $"{purpose.Name} save",
         RollPurposeKind.Ability => $"{purpose.Name} check",
         RollPurposeKind.Initiative => "Initiative",
+        RollPurposeKind.DeathSave => DeathSaveLabel,
         RollPurposeKind.SpellAttack => "Spell attack",
         RollPurposeKind.WeaponAttack => $"{purpose.Name} attack",
         RollPurposeKind.WeaponDamage => $"{purpose.Name} damage",

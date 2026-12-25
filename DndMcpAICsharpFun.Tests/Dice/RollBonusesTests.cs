@@ -2,6 +2,7 @@ using AwesomeAssertions;
 using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.LevelUp;
 
@@ -382,6 +383,28 @@ public sealed class RollBonusesTests
 
         RollBonuses.For(Attuned("Flame Tongue"), DndVersion.Edition2014, Save("Wisdom"), null, [])
             .Value.Should().Be(0, "item data with no save items");
+    }
+
+    [Fact]
+    public void A_death_save_takes_what_every_save_takes_and_nothing_of_an_ability()
+    {
+        var sheet = Sheet(); // Rogue 5: proficient in Dexterity and Intelligence saves
+        sheet.AttunedItems.Add("Cloak of Protection");
+        var cloak = new ItemBonus("Cloak of Protection", 1, 0);
+        var death = new RollPurpose(RollPurposeKind.DeathSave, null);
+
+        using var _ = new AssertionScope();
+        RollBonuses.For(sheet, DndVersion.Edition2024, death, null, [cloak], new AuraSource("Pala", 3)).Value
+            .Should().Be(4, "the cloak and the aura");
+        RollBonuses.For(sheet, DndVersion.Edition2024, death, null).Value.Should().BeNull("an attuned item without its data");
+        RollBonuses.For(Sheet(), DndVersion.Edition2024, death, null, [], new AuraSource("Pala", null)).Value
+            .Should().BeNull("an aura that cannot be read");
+        RollBuffs.Applicable(new HashSet<RollBuff>(Enum.GetValues<RollBuff>()), RollPurposeKind.DeathSave)
+            .Should().Equal(RollBuff.Bless, RollBuff.Bane);
+        ExhaustionRules.ForRoll(DndVersion.Edition2024, 1, RollPurposeKind.DeathSave)!.Penalty.Should().Be(2);
+        ExhaustionRules.ForRoll(DndVersion.Edition2014, 2, RollPurposeKind.DeathSave).Should().BeNull();
+        ExhaustionRules.ForRoll(DndVersion.Edition2014, 3, RollPurposeKind.DeathSave)!.Disadvantage.Should().BeTrue();
+        RollBonuses.HasKnownName(death).Should().BeFalse("no page asks for one as an ordinary roll");
     }
 
     [Fact]

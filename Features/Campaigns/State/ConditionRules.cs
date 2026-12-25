@@ -61,6 +61,30 @@ public static class ConditionRules
         return new ConditionsOnRoll([.. advantage], [.. disadvantage], [.. fails]);
     }
 
+    /// <summary>Whether any condition can change such a roll, so that asking for a hero's conditions is worth it.</summary>
+    public static bool CanChange(RollPurposeKind kind, Ability? save) =>
+        IsAttack(kind) || IsCheck(kind)
+        || kind == RollPurposeKind.Save && save is Ability.Strength or Ability.Dexterity;
+
+    /// <summary>How a roll names what conditions did: "disadvantage: Poisoned", "fails: Paralyzed", "conditions
+    /// unknown"; empty when they did nothing.</summary>
+    public static string RollText(
+        IReadOnlyList<Condition>? advantage, IReadOnlyList<Condition>? disadvantage, IReadOnlyList<Condition>? fails,
+        bool unknown)
+    {
+        var parts = new List<string>();
+        Add("fails", fails);
+        Add("advantage", advantage);
+        Add("disadvantage", disadvantage);
+        if (unknown) parts.Add("conditions unknown");
+        return string.Join(", ", parts);
+
+        void Add(string what, IReadOnlyList<Condition>? names)
+        {
+            if (names is { Count: > 0 }) parts.Add($"{what}: {string.Join(" and ", names)}");
+        }
+    }
+
     public static int Speed(IReadOnlySet<Condition> on, DndVersion edition, int speed) =>
         SpeedStopper(on, edition) is null ? speed : 0;
 

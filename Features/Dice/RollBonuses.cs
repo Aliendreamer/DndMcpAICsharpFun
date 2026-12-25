@@ -58,13 +58,14 @@ public static class RollBonuses
         AuraSource? aura = null, bool? oneWeaponInHand = null)
     {
         // Without the item data an attuned item may add to the roll (Cloak of Protection, Luckstone): unknown, not a wrong number.
-        if (purpose.Kind is RollPurposeKind.Save or RollPurposeKind.Skill or RollPurposeKind.Ability
+        if (purpose.Kind is RollPurposeKind.Save or RollPurposeKind.DeathSave or RollPurposeKind.Skill or RollPurposeKind.Ability
             && items is null && sheet.AttunedItems.Count > 0)
             return Unknown;
         return purpose.Kind switch
         {
             RollPurposeKind.Skill => WithItems(SkillBonus(sheet, edition, purpose.Name), items, i => i.Check),
             RollPurposeKind.Save => WithItems(SaveBonus(sheet, edition, purpose.Name, aura), items, i => i.Save),
+            RollPurposeKind.DeathSave => WithItems(DeathSaveBonus(aura), items, i => i.Save),
             RollPurposeKind.Ability => WithItems(AbilityCheck(sheet, purpose.Name, edition), items, i => i.Check),
             RollPurposeKind.Initiative => new RollBonus(sheet.Initiative, [Signed("Initiative", sheet.Initiative)]),
             RollPurposeKind.SpellAttack => SpellAttack(sheet),
@@ -134,8 +135,12 @@ public static class RollBonuses
     private const string FeatPrefix = "feat:";
     private static readonly Dictionary<string, Ability> AbilityKeys = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["STR"] = Ability.Strength, ["DEX"] = Ability.Dexterity, ["CON"] = Ability.Constitution,
-        ["INT"] = Ability.Intelligence, ["WIS"] = Ability.Wisdom, ["CHA"] = Ability.Charisma,
+        ["STR"] = Ability.Strength,
+        ["DEX"] = Ability.Dexterity,
+        ["CON"] = Ability.Constitution,
+        ["INT"] = Ability.Intelligence,
+        ["WIS"] = Ability.Wisdom,
+        ["CHA"] = Ability.Charisma,
     };
     private const string Archery = "Archery";
     private const int ArcheryBonus = 2;
@@ -188,13 +193,28 @@ public static class RollBonuses
             total += sheet.ProficiencyBonus;
             parts.Add(Signed("Proficiency", sheet.ProficiencyBonus));
         }
-        if (aura?.ChaMod is { } cha)
-        {
-            var bonus = Math.Max(AuraMinimum, cha);
-            total += bonus;
-            parts.Add(Signed($"Aura ({aura.PaladinName})", bonus));
-        }
+        AddAura(aura, parts, ref total);
         return new RollBonus(total, parts);
+    }
+
+    /// <summary>A saving throw without an ability: no modifier and no proficiency, only what is added to every save.</summary>
+    private static RollBonus DeathSaveBonus(AuraSource? aura)
+    {
+        if (aura is { ChaMod: null })
+            return Unknown;
+        var parts = new List<string>();
+        var total = 0;
+        AddAura(aura, parts, ref total);
+        return new RollBonus(total, parts);
+    }
+
+    private static void AddAura(AuraSource? aura, List<string> parts, ref int total)
+    {
+        if (aura?.ChaMod is not { } cha)
+            return;
+        var bonus = Math.Max(AuraMinimum, cha);
+        total += bonus;
+        parts.Add(Signed($"Aura ({aura.PaladinName})", bonus));
     }
 
     private static bool SlipperyMindGives(CharacterSheet sheet, DndVersion edition, Ability ability) =>

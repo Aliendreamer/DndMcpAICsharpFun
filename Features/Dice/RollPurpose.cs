@@ -1,6 +1,7 @@
 namespace DndMcpAICsharpFun.Features.Dice;
 
-public enum RollPurposeKind { Free, Skill, Save, Ability, Initiative, SpellAttack, WeaponAttack, WeaponDamage, Dm }
+/// <summary><c>DeathSave</c> is a saving throw without an ability; only <see cref="RollService.RollDeathSaveAsync"/> makes one.</summary>
+public enum RollPurposeKind { Free, Skill, Save, Ability, Initiative, SpellAttack, WeaponAttack, WeaponDamage, Dm, DeathSave }
 
 public enum Ability { Strength, Dexterity, Constitution, Intelligence, Wisdom, Charisma }
 

@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 
+using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Dice;
 
 namespace DndMcpAICsharpFun.Features.Campaigns;
@@ -23,7 +24,13 @@ public sealed record RollLogPayload(
     // whether 2014's disadvantage cancelled the player's advantage.
     int? Exhaustion = null,
     int ExhaustionPenalty = 0,
-    bool AdvantageCancelled = false);
+    bool AdvantageCancelled = false,
+    // The hero's conditions that changed this roll, by what they did; any in FailsFrom means no dice were rolled.
+    // ConditionsUnknown: the hero's fight did not answer, so the roll was made without them.
+    [property: JsonConverter(typeof(ConditionNamesConverter))] IReadOnlyList<Condition>? AdvantageFrom = null,
+    [property: JsonConverter(typeof(ConditionNamesConverter))] IReadOnlyList<Condition>? DisadvantageFrom = null,
+    [property: JsonConverter(typeof(ConditionNamesConverter))] IReadOnlyList<Condition>? FailsFrom = null,
+    bool ConditionsUnknown = false);
 
 /// <summary>One die of a table roll in the log; <c>Kept</c> is false for the d20 that advantage or disadvantage dropped.</summary>
 public sealed record RolledDieLog(int Size, int Face, bool Kept);

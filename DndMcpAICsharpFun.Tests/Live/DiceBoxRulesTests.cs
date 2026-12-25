@@ -7,6 +7,7 @@ using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Dice;
 
 namespace DndMcpAICsharpFun.Tests.Live;
@@ -316,6 +317,36 @@ public sealed class DiceBoxRulesTests
         DiceBoxRules.PayloadOf(entry)!.Exhaustion.Should().BeNull();
         DiceBoxRules.HistoryLine(entry).Should().Be("Mira · Stealth · d20 12 + 5 = 17");
         CampaignLogTexts.Read(entry)!.Line.Should().Be("Stealth · d20+5 → [12]+5 = 17");
+    }
+
+    [Fact]
+    public void Condition_names_in_the_log_are_written_as_names_and_unknown_ones_are_skipped()
+    {
+        var written = JsonSerializer.Serialize(Payload() with { DisadvantageFrom = [Condition.Poisoned] });
+        var odd = """{"Total":3,"Mode":"Normal","FailsFrom":["Paralyzed","Dazed",7,"1"],"AdvantageFrom":"Invisible","DisadvantageFrom":null}""";
+
+        var read = DiceBoxRules.PayloadOf(new CampaignLogEntry { PayloadJson = odd })!;
+
+        written.Should().Contain("\"DisadvantageFrom\":[\"Poisoned\"]");
+        read.FailsFrom.Should().Equal(Condition.Paralyzed);
+        read.AdvantageFrom.Should().BeEmpty();
+        read.DisadvantageFrom.Should().BeNull();
+        read.Total.Should().Be(3);
+    }
+
+    [Fact]
+    public void A_failed_save_has_no_total_and_no_dice_to_draw()
+    {
+        var failed = Entry(2, 10, Payload() with { Pool = [], Total = 0, Breakdown = "fails: Stunned", FailsFrom = [Condition.Stunned] });
+        var state = new DiceBoxState();
+        state.ApplyReload(new TableRolls([Entry(1, 10)], new HashSet<long>(), new HashSet<long>()));
+
+        var played = state.ApplyReload(new TableRolls([failed, Entry(1, 10)], new HashSet<long>(), new HashSet<long>()));
+
+        played.Should().BeTrue();
+        DiceBoxRules.DrawnDice(failed).Should().BeEmpty();
+        DiceBoxRules.TotalShown(failed).Should().BeNull();
+        DiceBoxRules.TotalShown(Entry(1, 10)).Should().Be(17);
     }
 
     [Fact]

@@ -13,7 +13,8 @@ public static class RollBuffs
 
     public static bool AppliesTo(RollBuff buff, RollPurposeKind kind) => buff switch
     {
-        RollBuff.Bless or RollBuff.Bane => kind is RollPurposeKind.WeaponAttack or RollPurposeKind.SpellAttack or RollPurposeKind.Save,
+        RollBuff.Bless or RollBuff.Bane => kind is RollPurposeKind.WeaponAttack or RollPurposeKind.SpellAttack or RollPurposeKind.Save
+            or RollPurposeKind.DeathSave,
         RollBuff.Hex or RollBuff.HuntersMark => kind == RollPurposeKind.WeaponDamage,
         _ => false,
     };

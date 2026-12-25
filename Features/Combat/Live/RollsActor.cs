@@ -49,9 +49,11 @@ public sealed partial class RollsActor : ReceiveActor
                 return;
             }
 
-            var result = _svc.Dice.Roll(message.Pool, message.Buffs);
-            var id = await ActorWork.RunAsync(() =>
-                _svc.Logs.AddTableRollAsync(_campaignId, message.Caller.UserId, result, message.Payload, message.Label));
+            var result = message.NoDice
+                ? new PoolResult(message.Pool, [], message.Pool.Bonus, 0)
+                : _svc.Dice.Roll(message.Pool, message.Buffs);
+            var id = await ActorWork.RunAsync(() => _svc.Logs.AddTableRollAsync(
+                _campaignId, message.Caller.UserId, result, message.Payload, message.Label, message.Hidden));
 
             // Only a player's roll can be rerolled; their newer roll takes the place of the older one. A user who now
             // rolls as a DM has rolled again too, so the old allowance ends.
@@ -60,14 +62,14 @@ public sealed partial class RollsActor : ReceiveActor
                 _allowed.Remove(older);
                 _again.Remove(older);
             }
-            if (message.Caller.Role == CampaignRole.Player)
+            if (message.Caller.Role == CampaignRole.Player && !message.NoDice && !message.Final)
             {
                 _latest[message.Caller.UserId] = id;
                 _again[id] = (message.Pool, message.Payload, message.Buffs);
             }
 
             _svc.Live.CampaignChanged(_campaignId, CampaignPart.Rolls, id);
-            sender.Tell(new RollReply(RollRefusal.None, id));
+            sender.Tell(new RollReply(RollRefusal.None, id, result));
         }
         catch (Exception ex)
         {
