@@ -77,7 +77,8 @@ public sealed class StoryTaggerTests
             ["a paragraph forgotten"] = (Answer(History(1, 2), Note(5, 5)), 2, words[..2]),
             ["forgotten after a history part"] = (Answer(History(1, 2)), 3, words[..2]),
             ["the start forgotten"] = (Answer(History(3, 5)), 2, words[2..]),
-            ["overlapping"] = (Answer(History(1, 4), Note(2, 3), History(3, 5)), 0, words),
+            // A paragraph in both kinds is a note; the history part goes on after it.
+            ["overlapping"] = (Answer(History(1, 4), Note(2, 3), History(3, 5)), 0, [words[0], words[4], words[5]]),
             ["backward and out of order"] = (Answer(Note(4, 2), History(5, 5), History(1, 1)), 3, [words[0], words[5]]),
             ["outside the text"] = (Answer(History(-3, 0), Note(2, 90), History(100, 200)), 1, []),
             ["hostile titles"] = (new StoryAnswer(
@@ -127,7 +128,7 @@ public sealed class StoryTaggerTests
             new(6, StoryTag.Treasure, "party", 120, "gp"),
         };
 
-        var story = Build(text, new StoryAnswer(null, [History(1, 3), Note(4, 6)], facts));
+        var story = Build(text, new StoryAnswer(null, [History(1, 3), History(4, 6)], facts));
 
         story.Unclear.Should().Be(0);
         var blocks = StoryParser.Parse(story.Text).Blocks;
@@ -140,7 +141,8 @@ public sealed class StoryTaggerTests
                 "#use Borin Second Wind x2",
                 "#xp each 1200",
                 "#treasure Red: 50 gp", "#treasure Red: Potion of Healing x2", "#treasure party: 120 gp");
-        blocks.Select(b => b.Tag).ToList().IndexOf(StoryTag.Note).Should().BeGreaterThan(
+        // A line stands right after its part.
+        blocks.Select(b => b.Tag).ToList().LastIndexOf(StoryTag.History).Should().BeGreaterThan(
             blocks.Select(b => b.Tag).ToList().IndexOf(StoryTag.Use));
 
         using var _ = new AssertionScope();
@@ -194,6 +196,19 @@ public sealed class StoryTaggerTests
             story.Unclear.Should().Be(1, name);
             StoryParser.Parse(story.Text).Blocks.Select(b => b.Tag).Should().OnlyContain(
                 t => t == StoryTag.Session || t == StoryTag.With || t == StoryTag.History, name);
+        }
+
+        // A line of a fact is read by everyone, so a paragraph that is a note gives none, though it says the fact.
+        foreach (var (name, parts) in new Dictionary<string, AnswerPart[]>
+                 {
+                     ["a note part"] = [Note(1, 1)],
+                     ["an unsorted paragraph"] = [],
+                 })
+        {
+            var story = Build(text, new StoryAnswer(null, parts, [new(1, StoryTag.Roll, "Mira the Red", 170, "")]));
+
+            story.Unclear.Should().Be(1, name);
+            StoryParser.Parse(story.Text).Blocks.Should().NotContain(b => b.Tag == StoryTag.Roll, name);
         }
 
         // "each" is kept only when the text says it.

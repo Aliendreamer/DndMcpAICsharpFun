@@ -71,7 +71,8 @@ public static partial class StoryTagger
             var facts = new List<(int Paragraph, string Line)>();
             foreach (var fact in answer?.Facts ?? [])
             {
-                var line = fact.Paragraph >= piece.First && fact.Paragraph <= last
+                // A line becomes a log entry everyone reads, so a note's paragraph gives none; the DM can write it.
+                var line = parts.Any(p => p.Kind == StoryPart.History && p.From <= fact.Paragraph && fact.Paragraph <= p.To)
                     ? Line(fact, piece.Paragraphs[fact.Paragraph - piece.First], names)
                     : null;
                 if (line is null) unclear++;
@@ -97,33 +98,31 @@ public static partial class StoryTagger
         return new TaggedStory(story.ToString(), unclear, unsorted);
     }
 
-    /// <summary>The parts as ranges that follow each other from the first paragraph to the last; a range that overlaps
-    /// or runs backwards is cut. Paragraphs no part named are notes of their own, so nothing the model did not sort is
-    /// read by others. <c>Unsorted</c> counts them.</summary>
+    /// <summary>The parts as ranges that follow each other from the first paragraph to the last. A paragraph in a note
+    /// and a history part is the note's; else the part that starts first has it. Paragraphs no part named are notes of
+    /// their own, so nothing the model did not sort is read by others. <c>Unsorted</c> counts them.</summary>
     private static (List<AnswerPart> Parts, int Unsorted) Fit(IReadOnlyList<AnswerPart> parts, int first, int last)
     {
+        var ordered = parts.OrderBy(p => p.From).ToList();
         var kept = new List<AnswerPart>();
-        var next = first;
         var unsorted = 0;
-
-        void NotSorted(int upTo)
+        var before = 0;
+        for (var paragraph = first; paragraph <= last; paragraph++)
         {
-            if (upTo < next) return;
-            kept.Add(new AnswerPart(StoryPart.Note, UnsortedTitle, next, upTo));
-            unsorted += upTo - next + 1;
+            bool Names(AnswerPart p) => p.From <= paragraph && paragraph <= p.To;
+            var owner = ordered.FindIndex(p => p.Kind == StoryPart.Note && Names(p));
+            if (owner < 0) owner = ordered.FindIndex(Names);
+            if (owner < 0) unsorted++;
+
+            if (kept.Count > 0 && owner == before)
+                kept[^1] = kept[^1] with { To = paragraph };
+            else
+                kept.Add(owner < 0
+                    ? new AnswerPart(StoryPart.Note, UnsortedTitle, paragraph, paragraph)
+                    : ordered[owner] with { From = paragraph, To = paragraph });
+            before = owner;
         }
 
-        foreach (var part in parts.OrderBy(p => p.From))
-        {
-            var from = Math.Max(part.From, next);
-            var to = Math.Min(part.To, last);
-            if (from > to) continue;
-            NotSorted(from - 1);
-            kept.Add(part with { From = from, To = to });
-            next = to + 1;
-        }
-
-        NotSorted(last);
         return (kept, unsorted);
     }
 
