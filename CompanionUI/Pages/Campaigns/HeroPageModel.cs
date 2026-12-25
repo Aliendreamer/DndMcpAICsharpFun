@@ -340,6 +340,11 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
         return CarryingRules.For(sheet, current ? read.Now.Coins : new Coins(), weights, Edition, variant);
     }
 
+    /// <summary>The load whose total the page may show: it counts the coins, so only who sees those gets it. The speed
+    /// and its reason stay visible to everyone (<see cref="LoadFor"/>).</summary>
+    public CarriedLoad? CarriedShown(CharacterSheet sheet, bool current = true) =>
+        CanSeeCoins ? LoadFor(sheet, current) : null;
+
     /// <summary>What the books give for one piece; null when they don't say.</summary>
     public decimal? BookWeight(string name) => Now?.Weights?.Of(name, Edition);
 

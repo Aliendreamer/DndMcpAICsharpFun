@@ -28,6 +28,7 @@ public sealed class WeightBookTests
             Row(E14, "PHB", "Plate Armor", 65), Row(E14, "DMG", "Feather", 0),
             Row(E14, "DMG", "Plate Armor +3", null),
             Row(E24, "XPHB", "Shield", 6),
+            Row(E14, "GGR", "Spyglass", 2), Row(E14, "PHB", "Spyglass", 1),
         ]);
 
         using var _ = new AssertionScope();
@@ -41,6 +42,8 @@ public sealed class WeightBookTests
             ("Demon Armor", DndVersion.Edition2014, 65),
             ("Cloak", DndVersion.Edition2014, 3),
             ("Belt", DndVersion.Edition2014, 1),
+            // Two books that disagree: the core book, whatever order the rows come in.
+            ("Spyglass", DndVersion.Edition2014, 1),
             ("Feather", DndVersion.Edition2014, 0),
             ("Plate Armor +1", DndVersion.Edition2014, 65),
             ("plate armor +2", DndVersion.Edition2024, 65),

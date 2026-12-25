@@ -81,8 +81,9 @@ public sealed class HeroNowPanelTests : IAsyncDisposable
 
         cut.FindAll("button").Should().BeEmpty();
         cut.FindAll("input").Should().BeEmpty();
-        cut.FindAll(".now-coins").Should().ContainSingle("the coins are read by everyone");
+        cut.FindAll(".now-coins").Should().ContainSingle("a viewer reads the coins");
         cut.FindAll(".now-coins select").Should().BeEmpty();
+        (await RenderAsync(reader: Player)).Item1.FindAll(".now-coins").Should().BeEmpty("another player doesn't");
         cut.Find("[aria-label='Level 1 slot, 3 of 4 left']").TextContent.Should().Be("●●●○");
         cut.Markup.Should().Contain("21 / 44").And.Contain("d10 4 of 5");
     }

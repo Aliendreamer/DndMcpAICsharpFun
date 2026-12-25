@@ -128,6 +128,11 @@ public abstract class HeroNowModel(IHeroNowSource source, long userId, ILogger l
 
     // ----- coins ------------------------------------------------------------------------------------------------------
 
+    /// <summary>What a hero has in its purse is a secret from the other players: its owner, the campaign's Owner and
+    /// Co-DMs and its viewers see it, also when nothing can be changed (an archived campaign, a dead hero).</summary>
+    public bool CanSeeCoins => Shown is { } hero
+        && (hero.UserId == userId || _rights is { CanSee: true, Role: not CampaignRole.Player });
+
     /// <summary>What is typed beside the coins, and the kind picked.</summary>
     public string CoinAmount { get; set; } = "";
 

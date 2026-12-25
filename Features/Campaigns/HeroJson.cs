@@ -108,8 +108,12 @@ public static class HeroJson
 
         state = new HeroState
         {
-            CurrentHp = WithinMaximum(sheet.CurrentHitPoints, sheet), TempHp = file.TempHp, UsedSlots = slots,
-            UsedPactSlots = file.UsedPactSlots, SpentHitDice = dice, Exhaustion = file.Exhaustion,
+            CurrentHp = WithinMaximum(sheet.CurrentHitPoints, sheet),
+            TempHp = file.TempHp,
+            UsedSlots = slots,
+            UsedPactSlots = file.UsedPactSlots,
+            SpentHitDice = dice,
+            Exhaustion = file.Exhaustion,
             UsedFeatures = used,
             Coins = coins,
             // New ids: one from a file could be the key of a counter of the books.
@@ -186,10 +190,14 @@ public static class HeroJson
         foreach (var line in lines.EnumerateArray())
         {
             if (line.ValueKind == JsonValueKind.Null) return BrokenListError + nameof(CharacterSheet.Equipment);
-            if (line.ValueKind != JsonValueKind.Object) continue;
+            if (line.ValueKind == JsonValueKind.String) continue;
+            if (line.ValueKind != JsonValueKind.Object) return EquipmentError;
+            var named = false;
             foreach (var p in line.EnumerateObject())
             {
                 var v = p.Value;
+                if (string.Equals(p.Name, nameof(EquipmentLine.Name), StringComparison.OrdinalIgnoreCase))
+                    named = v.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(v.GetString());
                 if (string.Equals(p.Name, nameof(EquipmentLine.Quantity), StringComparison.OrdinalIgnoreCase)
                     && !(v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var quantity)
                          && quantity is >= 1 and <= EquipmentLine.MaxQuantity))
@@ -200,6 +208,7 @@ public static class HeroJson
                          && weight >= 0 && weight <= EquipmentLine.MaxWeight))
                     return EquipmentError;
             }
+            if (!named) return EquipmentError;
         }
         return null;
     }

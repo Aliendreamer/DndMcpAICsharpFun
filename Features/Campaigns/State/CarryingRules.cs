@@ -10,7 +10,11 @@ public enum LoadBand { Free, Encumbered, HeavilyEncumbered, OverLimit, OverDrag 
 
 /// <summary>What a hero carries: the known weight, the limit, the items without a known weight and how heavy that is.
 /// <see cref="Variant"/> says that the 2014 variant Encumbrance counted.</summary>
-public sealed record CarriedLoad(decimal Pounds, int Limit, IReadOnlyList<string> Unknown, LoadBand Band, bool Variant);
+public sealed record CarriedLoad(decimal Pounds, int Limit, IReadOnlyList<string> Unknown, LoadBand Band, bool Variant)
+{
+    /// <summary>The hero has Aspect of the Beast and the sheet doesn't say which animal, so the limit may be too low.</summary>
+    public bool AnimalUnnamed { get; init; }
+}
 
 /// <summary>
 /// The carrying rules of both editions, pure: at most Strength times 15 pounds, above that a speed of at most 5 feet, and
@@ -34,6 +38,10 @@ public static partial class CarryingRules
 
     [GeneratedRegex(@"\bbear\b", RegexOptions.IgnoreCase)]
     private static partial Regex Bear();
+
+    // The animals of the Player's Handbook and the Sword Coast Adventurer's Guide.
+    [GeneratedRegex(@"\b(bear|eagle|wolf|elk|tiger)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex Animal();
 
     /// <summary>Null without a Strength: then there is no limit. <paramref name="variant"/> counts only in 2014.</summary>
     public static CarriedLoad? For(
@@ -59,7 +67,10 @@ public static partial class CarryingRules
             : counted && pounds > strength * HeavyPerStrength ? LoadBand.HeavilyEncumbered
             : counted && pounds > strength * EncumberedPerStrength ? LoadBand.Encumbered
             : LoadBand.Free;
-        return new CarriedLoad(pounds, limit, unknown, band, counted);
+        return new CarriedLoad(pounds, limit, unknown, band, counted)
+        {
+            AnimalUnnamed = sheet.Features.Any(f => IsAspect(f) && !Names(f, Animal())),
+        };
     }
 
     /// <summary>The sheet's speed less the variant, then what exhaustion leaves, and at most 5 feet over the limit.
@@ -82,11 +93,14 @@ public static partial class CarryingRules
         load is { Variant: true, Band: >= LoadBand.HeavilyEncumbered }
         && ability is Ability.Strength or Ability.Dexterity or Ability.Constitution;
 
-    private static bool Doubles(CharacterFeature feature)
-    {
-        var name = feature.Name?.Trim() ?? "";
-        if (name.StartsWith(AspectOfTheBeast, StringComparison.OrdinalIgnoreCase))
-            return Bear().IsMatch(name) || Bear().IsMatch(feature.Description ?? "");
-        return DoublingTraits.Contains(name, StringComparer.OrdinalIgnoreCase);
-    }
+    private static bool Doubles(CharacterFeature feature) =>
+        IsAspect(feature)
+            ? Names(feature, Bear())
+            : DoublingTraits.Contains(feature.Name?.Trim() ?? "", StringComparer.OrdinalIgnoreCase);
+
+    private static bool IsAspect(CharacterFeature feature) =>
+        feature.Name?.Trim().StartsWith(AspectOfTheBeast, StringComparison.OrdinalIgnoreCase) == true;
+
+    private static bool Names(CharacterFeature feature, Regex animal) =>
+        animal.IsMatch(feature.Name ?? "") || animal.IsMatch(feature.Description ?? "");
 }

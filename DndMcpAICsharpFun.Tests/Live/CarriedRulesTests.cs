@@ -65,6 +65,18 @@ public sealed class CarriedRulesTests
     }
 
     [Fact]
+    public void Over_the_limit_the_reason_says_all_that_the_weight_does()
+    {
+        static string? Reason(LoadBand band, bool variant) => CarriedRules.Reason(new CarriedLoad(400, 150, [], band, variant));
+
+        using var scope = new AssertionScope();
+        Reason(LoadBand.OverLimit, variant: false).Should().Contain("5 ft").And.NotContain("disadvantage");
+        Reason(LoadBand.OverLimit, variant: true).Should().Contain("5 ft").And.Contain("disadvantage");
+        Reason(LoadBand.OverDrag, variant: false).Should().Contain("5 ft").And.Contain("drag").And.NotContain("disadvantage");
+        Reason(LoadBand.OverDrag, variant: true).Should().Contain("5 ft").And.Contain("drag").And.Contain("disadvantage");
+    }
+
+    [Fact]
     public void The_dice_box_names_a_heavy_load_only_when_it_hinders_the_picked_roll()
     {
         var heavy = new CarriedLoad(110, 150, [], LoadBand.HeavilyEncumbered, Variant: true);

@@ -85,6 +85,37 @@ public sealed class HeroPageModelLoadTests
     }
 
     [Fact]
+    public async Task Another_player_sees_neither_the_coins_nor_the_total_that_gives_them_away()
+    {
+        (long HeroOwner, long Reader, bool Archived, bool Sees)[] rows =
+        [
+            (Player, Player, false, true),
+            (Player, Player, true, true),
+            (Player, Owner, false, true),
+            (Player, CoDm, true, true),
+            (Owner, Player, false, false),
+            (Player, Viewer, false, true),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var (heroOwner, reader, archived, sees) in rows)
+        {
+            var access = AccessFor(reader, archived);
+            _source.Access = access;
+            var read = Read(HeroId, heroOwner, access);
+            read.Hero.LatestSnapshot = Hero(HeroId, variant: false).Hero.LatestSnapshot;
+            _source.Reads[HeroId] = Task.FromResult<HeroRead?>(read);
+            _source.Nows[HeroId] = Task.FromResult<HeroNowRead?>(State(gold: 50));
+            var model = new HeroPageModel(_source, _panels, reader, new ListLogger());
+            await model.OpenAsync(HeroId, Ct);
+
+            var sheet = model.Hero!.LatestSnapshot!.Sheet;
+            (model.CanSeeCoins, model.CarriedShown(sheet) is not null).Should().Be((sees, sees), $"hero of {heroOwner}, read by {reader}");
+            model.LoadFor(sheet)!.Pounds.Should().Be(21, "the speed still counts the coins for everyone");
+        }
+    }
+
+    [Fact]
     public async Task Coins_are_refused_with_the_reason_and_the_typed_amount_stays()
     {
         var model = await OpenedAsync(gold: 3);

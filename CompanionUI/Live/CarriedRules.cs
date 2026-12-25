@@ -12,6 +12,7 @@ public static class CarriedRules
     public const string WeightText = "Weight: a number from 0 to 100000 pounds, or empty for the book's.";
     public const string UnknownWeightText = "weight unknown";
     public const string NotCarriedText = "not carried";
+    public const string AnimalText = "Aspect of the Beast: write the animal in the feature's description. A bear doubles the limit.";
 
     /// <summary>A number out of range is moved into it, unreadable text changes nothing; both are said.</summary>
     public static (int Quantity, string? Message) TypedQuantity(string? typed, int current)
@@ -49,13 +50,17 @@ public static class CarriedRules
         _ => null,
     };
 
-    public static string? Reason(CarriedLoad load) => load.Band switch
+    public static string? Reason(CarriedLoad load)
     {
-        LoadBand.Encumbered => "Encumbered: speed 10 ft slower.",
-        LoadBand.HeavilyEncumbered =>
-            $"{CarryingRules.HeavyText}: speed 20 ft slower, disadvantage on Strength, Dexterity and Constitution rolls.",
-        LoadBand.OverLimit => $"Over the carrying limit: speed at most {CarryingRules.OverLimitSpeed} ft.",
-        LoadBand.OverDrag => "Too heavy to move: more than the hero can drag.",
-        _ => null,
-    };
+        const string worse = "disadvantage on Strength, Dexterity and Constitution rolls";
+        var over = $"Over the carrying limit: speed at most {CarryingRules.OverLimitSpeed} ft{(load.Variant ? $", {worse}" : "")}.";
+        return load.Band switch
+        {
+            LoadBand.Encumbered => $"Encumbered: speed {CarryingRules.EncumberedSlow} ft slower.",
+            LoadBand.HeavilyEncumbered => $"{CarryingRules.HeavyText}: speed {CarryingRules.HeavySlow} ft slower, {worse}.",
+            LoadBand.OverLimit => over,
+            LoadBand.OverDrag => $"{over} It is even more than the hero can drag.",
+            _ => null,
+        };
+    }
 }

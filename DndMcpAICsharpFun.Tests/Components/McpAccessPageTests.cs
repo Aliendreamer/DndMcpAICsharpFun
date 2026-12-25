@@ -105,6 +105,8 @@ public sealed class McpAccessPageTests(PostgresFixture pg) : IAsyncLifetime
         cut.Do(() => cut.Find(".mcp-create input").Change("Desktop"));
         cut.Do(() => Create(cut).Click());
         cut.WaitForAssertion(() => cut.Find(".mcp-secret-key"), Wait);
+        // The key shows while the list is still read again, and until that is done a press is ignored.
+        cut.WaitForAssertion(() => Create(cut).HasAttribute("disabled").Should().BeFalse(), Wait);
         var shown = cut.Find(".mcp-secret-key").TextContent;
         cut.Do(() => cut.Find(".mcp-create input").Change("Laptop"));
         _db.Fail();

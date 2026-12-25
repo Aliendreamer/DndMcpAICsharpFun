@@ -19,7 +19,7 @@
                                aria-label="@($"Quantity of {line.Name}")"
                                @bind:get="line.Quantity.ToString(CultureInfo.InvariantCulture)"
                                @bind:set="typed => TypeQuantity(idx, typed)" />
-                        <NumberArrows />
+                        <NumberArrows Label="@($"quantity of {line.Name}")" />
                     </span>
                 </span>
                 <label class="equip-field equip-carried">

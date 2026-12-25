@@ -119,33 +119,36 @@
             <span class="muted">@HeroNowPanelRules.ConditionsInFightText</span>
         }
     </div>
-    <div class="now-row now-coins">
-        <b class="now-label">@HeroNowPanelRules.CoinsLabel</b>
-        @foreach (var coin in Enum.GetValues<Coin>())
-        {
-            <span class="data" @key="coin">@now.Coins.Of(coin) @coin.ToString().ToLowerInvariant()</span>
-        }
-        @if (can)
-        {
-            <span class="now-group now-coin-change">
-                <span class="num-field">
-                    <input type="number" min="1" max="@Coins.Max" class="now-coin-amount" aria-label="Coin amount"
-                           @bind="Model.CoinAmount" @bind:event="oninput" />
-                    <NumberArrows />
+    @if (Model.CanSeeCoins)
+    {
+        <div class="now-row now-coins">
+            <b class="now-label">@HeroNowPanelRules.CoinsLabel</b>
+            @foreach (var coin in Enum.GetValues<Coin>())
+            {
+                <span class="data" @key="coin">@now.Coins.Of(coin) @coin.ToString().ToLowerInvariant()</span>
+            }
+            @if (can)
+            {
+                <span class="now-group now-coin-change">
+                    <span class="num-field">
+                        <input type="number" min="1" max="@Coins.Max" class="now-coin-amount" aria-label="Coin amount"
+                               @bind="Model.CoinAmount" @bind:event="oninput" />
+                        <NumberArrows Label="coin amount" />
+                    </span>
+                    <select aria-label="Coin kind" @bind="Model.CoinKind">
+                        @foreach (var coin in Enum.GetValues<Coin>())
+                        {
+                            <option value="@coin">@coin</option>
+                        }
+                    </select>
+                    <button type="button" class="btn" disabled="@busy"
+                            @onclick="() => Run.InvokeAsync(Model.AddCoinsAsync)">@HeroNowPanelRules.AddCoinsText</button>
+                    <button type="button" class="btn" disabled="@busy"
+                            @onclick="() => Run.InvokeAsync(Model.TakeCoinsAsync)">@HeroNowPanelRules.TakeCoinsText</button>
                 </span>
-                <select aria-label="Coin kind" @bind="Model.CoinKind">
-                    @foreach (var coin in Enum.GetValues<Coin>())
-                    {
-                        <option value="@coin">@coin</option>
-                    }
-                </select>
-                <button type="button" class="btn" disabled="@busy"
-                        @onclick="() => Run.InvokeAsync(Model.AddCoinsAsync)">@HeroNowPanelRules.AddCoinsText</button>
-                <button type="button" class="btn" disabled="@busy"
-                        @onclick="() => Run.InvokeAsync(Model.TakeCoinsAsync)">@HeroNowPanelRules.TakeCoinsText</button>
-            </span>
-        }
-    </div>
+            }
+        </div>
+    }
     <HeroCounters Model="Model" Changed="() => Run.InvokeAsync(() => Task.CompletedTask)" EditOwn="EditOwn" />
 }
 

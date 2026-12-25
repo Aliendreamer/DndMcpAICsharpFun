@@ -717,7 +717,11 @@ svg.icon { width: 1.25em; height: 1.25em; flex: 0 0 auto; }
 .equip-field > input[type=number] { width: 5.5rem; min-height: 36px; font-family: var(--font-data); -moz-appearance: textfield; appearance: textfield; }
 .equip-field > input[type=number]::-webkit-outer-spin-button, .equip-field > input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .sheet-section ul li.equip-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s2); }
-.carried { display: flex; flex-direction: column; gap: var(--s1); overflow-wrap: anywhere; }
+.equip-rows + .picker-row, .equip-rows + .error + .picker-row { margin-top: var(--s2); }
+.sheet-section .carried { display: flex; flex-direction: column; gap: var(--s1); overflow-wrap: anywhere; }
+.sheet-section .carried b { color: var(--text); }
+.sheet-section .carried .muted { color: var(--muted); }
+.sheet-section .carried .error, .sheet-section .picker .error { color: var(--hp-text); }
 .encumbrance-switch { display: flex; flex-direction: column; gap: var(--s1); }
 .encumbrance-switch label { display: flex; align-items: center; gap: var(--s2); }
 .picker-row { display: flex; gap: var(--s2); align-items: center; min-width: 0; }
@@ -2736,9 +2740,9 @@ polyline.quality-line { fill: none; }
 .now-change .now-amount { flex: 1 1 60px; max-width: 110px; min-width: 0; height: 36px; padding: 0 var(--s2); -moz-appearance: textfield; appearance: textfield; }
 .now-amount::-webkit-outer-spin-button, .now-amount::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .now-change .btn { height: 36px; }
-.now-coin-change { gap: var(--s2); }
+.now-coin-change { gap: var(--s1); }
 .now-coin-change .btn, .now-coin-change select, .now-coin-change .num-field > input { height: 36px; }
-.now-coin-change .num-field > input { width: 7rem; }
+.now-coin-change .num-field > input { width: 5.5rem; }
 @media (max-width: 480px) { .now-change .btn { padding: 0 var(--s3); } }
 .now-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s1); min-width: 0; }
 .now-level { color: var(--muted); font-family: var(--font-data); margin-right: var(--s1); }

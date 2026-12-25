@@ -15,8 +15,17 @@ public sealed class HeroJsonTests
     {
         var s = new CharacterSheet
         {
-            Race = "Elf", Strength = 10, Dexterity = 14, Constitution = 12, Intelligence = 8, Wisdom = 13, Charisma = 15,
-            MaxHitPoints = 20, CurrentHitPoints = 20, ArmorClass = 15, SpellsKnown = ["Shield"],
+            Race = "Elf",
+            Strength = 10,
+            Dexterity = 14,
+            Constitution = 12,
+            Intelligence = 8,
+            Wisdom = 13,
+            Charisma = 15,
+            MaxHitPoints = 20,
+            CurrentHitPoints = 20,
+            ArmorClass = 15,
+            SpellsKnown = ["Shield"],
         };
         s.SetSingleClass("Wizard", "", 3);
         return s;
@@ -45,8 +54,13 @@ public sealed class HeroJsonTests
 
     private static HeroState State() => new()
     {
-        CurrentHp = 7, TempHp = 5, UsedSlots = [2, 1, 0, 0, 0, 0, 0, 0, 0], UsedPactSlots = 1,
-        SpentHitDice = new Dictionary<int, int> { [6] = 2 }, Exhaustion = 3, Coins = new Coins(1, 2, 3, 4, 5),
+        CurrentHp = 7,
+        TempHp = 5,
+        UsedSlots = [2, 1, 0, 0, 0, 0, 0, 0, 0],
+        UsedPactSlots = 1,
+        SpentHitDice = new Dictionary<int, int> { [6] = 2 },
+        Exhaustion = 3,
+        Coins = new Coins(1, 2, 3, 4, 5),
         UsedFeatures = new() { ["wizard.arcane-recovery"] = new(1), ["cleric.divine-intervention"] = new(1, 5) },
         OwnCounters = [new OwnCounter("a1", "Moon Blessing", 2, new(), new(All: true), 1)],
     };
@@ -270,6 +284,11 @@ public sealed class HeroJsonTests
             ("weight -1", """{"Name":"A","Weight":-1}"""),
             ("weight 100001", """{"Name":"A","Weight":100001}"""),
             ("weight text", """{"Name":"A","weight":"1"}"""),
+            ("a number", "5"),
+            ("a list", "[]"),
+            ("no name", """{"Quantity":2}"""),
+            ("empty name", """{"Name":" "}"""),
+            ("name not text", """{"Name":7}"""),
         ];
 
         using var _ = new AssertionScope();

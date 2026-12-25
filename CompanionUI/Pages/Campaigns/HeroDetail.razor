@@ -701,13 +701,17 @@ else
                         <p class="attune-error" role="alert">@_model.Editor.AttuneError</p>
                     }
                 }
-                @if (_model.LoadFor(readOnly ? sheet : EditSheet, current: !readOnly || _model.ViewingSnapshot is null) is { } load)
+                @if (_model.CarriedShown(readOnly ? sheet : EditSheet, current: !readOnly || _model.ViewingSnapshot is null) is { } load)
                 {
                     <div class="carried" role="status">
                         <p><b>@CarriedRules.Total(load)</b></p>
                         @if (CarriedRules.Unknown(load) is { } without)
                         {
                             <p class="muted">@without</p>
+                        }
+                        @if (load.AnimalUnnamed)
+                        {
+                            <p class="muted">@CarriedRules.AnimalText</p>
                         }
                         @if ((readOnly && _model.ViewingSnapshot is not null ? null : CarriedRules.Reason(load)) is { } tooHeavy)
                         {

@@ -68,11 +68,11 @@ public sealed class RollService(
 
     private DateTimeOffset Deadline() => clock.GetUtcNow() + Timeout;
 
-    /// <summary>Rolls the pool as the caller. Owner and Co-DM roll as the DM; a Player rolls for their own hero or freely.</summary>
     /// <summary>The books' weights, for what a page says before a roll; null where they aren't to be had.</summary>
     public async Task<WeightBook?> WeightsAsync(CancellationToken ct) =>
         weights is null ? null : await weights.GetAsync(ct);
 
+    /// <summary>Rolls the pool as the caller. Owner and Co-DM roll as the DM; a Player rolls for their own hero or freely.</summary>
     public async Task<RollOutcome> RollAsync(long campaignId, long userId, RollRequest request)
     {
         if (session.IsReadOnly) return Refused(RollRefusal.LookOnly);

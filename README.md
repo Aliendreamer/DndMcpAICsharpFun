@@ -283,6 +283,10 @@ The **Dice** tab of the Game table holds one dice box that everybody at the tabl
 
 A hero's exhaustion counts in checks, attack rolls and saves with exactly one d20: in 2024 each level takes 2 off the total, in 2014 checks have disadvantage from level 1 and attack rolls and saves from level 3. The picker says so before the roll, and the result names it ("Exhaustion 2: -4").
 
+### Weight and coins
+
+Each item of a hero's equipment has a quantity, a weight and a **Carried** tick box. The hero page adds up what the hero carries, with its coins (50 weigh a pound), and shows the limit: 15 pounds for each point of Strength, twice that with a trait such as a Goliath's. Over the limit the speed is at most 5 feet; nothing is refused. Items without a known weight are named, and you can type a weight yourself. The coins are on the **Now** box and on the Game table's **Hero** tab; the hero's player, the Owner and Co-DMs change them, viewers can read them, and the other players see neither the coins nor the total weight. In a 2014 campaign the Owner can switch on the variant **Encumbrance**: heroes are slower above 5 times their Strength in pounds, and above 10 times they also roll Strength, Dexterity and Constitution with disadvantage.
+
 ### Conditions
 
 The Owner and Co-DMs set a hero's conditions (Poisoned, Grappled, Prone and so on) with **+ Condition**: on the hero page's **Now** box or the Game table's **Hero** tab outside a fight, and on the fighter while a fight runs. Players see them but can't change them. The app applies what it can: advantage and disadvantage, saves that fail by themselves, and speed. What depends on things the app doesn't know, such as distance, is shown as a reminder. The conditions also show on the hero cards. When a fight ends, the review asks which ones each hero keeps.
@@ -408,4 +412,4 @@ Grafana admin access in the infra stack is set via `GRAFANA_ADMIN_PASSWORD`. See
 
 ## Credits
 
-How often a hero's features can be used, and what a rest gives back, was compared with the item data of the [Foundry VTT dnd5e system](https://github.com/foundryvtt/dnd5e) (System Reference Document content, [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/)). Only the numbers were compared; each entry quotes the sentence of the book it comes from.
+How often a hero's features can be used, and what a rest gives back, was compared with the item data of the [Foundry VTT dnd5e system](https://github.com/foundryvtt/dnd5e) (System Reference Document content, [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/)). Only the numbers were compared; each entry quotes the sentence of the book it comes from. The weights of about 160 items that the books print without one come from the same data.

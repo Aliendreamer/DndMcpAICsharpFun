@@ -60,6 +60,21 @@ and take coins without making a new version of the hero. Fifty coins of any kind
 - **WHEN** a player looks at another player's hero
 - **THEN** they can't change its coins, and the database refuses it too
 
+### Requirement: Another player does not see a hero's coins
+
+The hero's owner, the campaign's Owner and Co-DMs and its viewers SHALL see a hero's coins. Another player SHALL see neither the coins nor the carried total, which would give them away.
+The hero's speed and the reason for it SHALL stay visible to everyone who can open the hero.
+
+#### Scenario: Another player
+
+- **WHEN** a player opens another player's hero
+- **THEN** the page shows no coins and no carried total, and the speed as it is
+
+#### Scenario: A viewer reads the coins
+
+- **WHEN** a viewer opens a hero of the campaign
+- **THEN** the page shows its coins and its carried total, with nothing to change
+
 ### Requirement: The hero page shows the carried weight and the limit
 
 The Equipment section SHALL show each line's weight, the carried total with the coins, and the limit. The limit SHALL be the hero's Strength times 15 pounds, doubled when a trait of the

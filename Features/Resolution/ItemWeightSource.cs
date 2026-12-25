@@ -18,7 +18,12 @@ public sealed partial class WeightBook
     public WeightBook(IEnumerable<ItemWeightRow> rows) =>
         _weights = rows
             .GroupBy(r => (r.Edition, Name: r.Name.Trim().ToUpperInvariant()))
-            .ToDictionary(g => g.Key, g => g.Where(r => r.Pounds is not null).OrderBy(r => r.Origin).FirstOrDefault()?.Pounds);
+            .ToDictionary(g => g.Key, g => g.Where(r => r.Pounds is not null)
+                // Books that disagree: the Player's Handbook, then by key, so the answer never depends on the rows' order.
+                .OrderBy(r => r.Origin).ThenBy(r => !PlayersHandbooks.Contains(r.SourceBook)).ThenBy(r => r.SourceBook, StringComparer.Ordinal)
+                .FirstOrDefault()?.Pounds);
+
+    private static readonly string[] PlayersHandbooks = ["PHB", "XPHB"];
 
     [GeneratedRegex(@"^(.*\S) \+\d$")]
     private static partial Regex Enchanted();

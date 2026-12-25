@@ -83,6 +83,23 @@ public sealed class CarryingRulesTests
     }
 
     [Fact]
+    public void A_beast_whose_animal_the_sheet_does_not_name_is_told()
+    {
+        (string Name, string Description, bool Unnamed)[] rows =
+        [
+            ("Aspect of the Beast", "Path of the Totem Warrior, Barbarian 6", true),
+            ("Aspect of the Beast", "Bear", false),
+            ("Aspect of the Beast (Eagle)", "", false),
+            ("Aspect of the Beast", "the wolf", false),
+            ("Darkvision", "", false),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var (name, description, unnamed) in rows)
+            Load(Sheet(10, 0, (name, description))).AnimalUnnamed.Should().Be(unnamed, $"'{name}' ({description})");
+    }
+
+    [Fact]
     public void Carried_lines_and_coins_count_and_an_unknown_weight_is_named()
     {
         var sheet = Sheet(10);
