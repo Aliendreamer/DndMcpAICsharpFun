@@ -40,6 +40,7 @@ internal static class Program
     private static SourceRead Read(SourceId source, string directory) => source switch
     {
         SourceId.Foundry => FoundrySource.Read(directory),
+        SourceId.Aurora => AuroraSource.Read(directory),
         _ => throw new ArgumentException($"{source} is not read yet"),
     };
 }
