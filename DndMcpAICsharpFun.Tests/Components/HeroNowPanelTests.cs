@@ -7,6 +7,7 @@ using DndMcpAICsharpFun.CompanionUI.Components;
 using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.State;
+using DndMcpAICsharpFun.Features.Combat;
 
 using static DndMcpAICsharpFun.Tests.Components.HeroPageData;
 
@@ -100,6 +101,29 @@ public sealed class HeroNowPanelTests : IAsyncDisposable
         var (before, _) = await RenderAsync(inFight: true);
 
         before.Markup.Should().Contain("In a fight: this is the HP from before it. HP changes on the Game table.");
+    }
+
+    [Fact]
+    public async Task Only_a_dm_outside_a_fight_changes_conditions_and_a_toggle_sends_the_whole_set()
+    {
+        var poisoned = Full() with { Conditions = [Condition.Poisoned] };
+        static IEnumerable<AngleSharp.Dom.IElement> Add(IRenderedComponent<HeroNowPanel> cut) =>
+            cut.FindAll("button.now-add-cond");
+
+        var (player, _) = await RenderAsync(poisoned, reader: Player);
+        Add(player).Should().BeEmpty("the player only reads the conditions");
+        player.Find(".now-conditions").TextContent.Should().Contain("Poisoned");
+
+        var (fighting, _) = await RenderAsync(poisoned, reader: CoDm, inFight: true, hpFromFight: true);
+        Add(fighting).Should().BeEmpty("a running fight holds the conditions");
+
+        var (cut, _) = await RenderAsync(poisoned, reader: CoDm);
+        await Add(cut).Single().ClickAsync(new());
+        cut.FindAll(".now-conditions .cond").Should().HaveCount(14);
+        await cut.FindAll(".now-conditions .cond").Single(b => b.TextContent.Trim() == "Prone").ClickAsync(new());
+
+        _source.Steps.Select(s => s.Step).OfType<HeroStep.SetConditions>().Single().Conditions
+            .Should().BeEquivalentTo([Condition.Poisoned, Condition.Prone]);
     }
 
 }

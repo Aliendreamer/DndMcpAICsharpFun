@@ -4,6 +4,7 @@
 @using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns
 @using DndMcpAICsharpFun.Domain
 @using DndMcpAICsharpFun.Features.Campaigns.State
+@using DndMcpAICsharpFun.Features.Combat
 
 @if (Model.Now is { Now: var now } read)
 {
@@ -79,6 +80,43 @@
         @if (now.Exhaustion >= HeroStateRules.MaxExhaustion)
         {
             <span class="error">@HeroNowPanelRules.DeathText</span>
+        }
+    </div>
+    <div class="now-row now-conditions">
+        <b class="now-label">Conditions</b>
+        @foreach (var condition in now.Conditions)
+        {
+            <span class="chip" @key="condition">@condition</span>
+        }
+        @if (now.Conditions.Count == 0)
+        {
+            <span class="muted">@HeroNowPanelRules.NoConditionsText</span>
+        }
+        @if (Model.CanSetConditions)
+        {
+            <button type="button" class="btn now-add-cond" aria-expanded="@(Model.ConditionMenuOpen ? "true" : "false")"
+                    @onclick="Model.ToggleConditionMenu">@HeroNowPanelRules.AddConditionText</button>
+            @if (Model.ConditionMenuOpen)
+            {
+                <div class="c-conds" role="group" aria-label="Conditions">
+                    @foreach (var condition in Enum.GetValues<Condition>().Where(c => c != Condition.Exhaustion))
+                    {
+                        var picked = condition;
+                        var on = now.Conditions.Contains(condition);
+                        <button type="button" class="@(on ? "btn cond on" : "btn cond")" @key="condition" disabled="@busy"
+                                aria-pressed="@(on ? "true" : "false")"
+                                @onclick="() => Run.InvokeAsync(() => Model.ToggleConditionAsync(picked))">@condition</button>
+                    }
+                </div>
+            }
+        }
+        @foreach (var line in HeroNowPanelRules.ConditionLines(Edition, now.Conditions, now.CurrentHp, now.MaxHp))
+        {
+            <span class="muted now-cond-line">@line</span>
+        }
+        @if (read.InFight && Model.CanChangeNow)
+        {
+            <span class="muted">@HeroNowPanelRules.ConditionsInFightText</span>
         }
     </div>
     <HeroCounters Model="Model" Changed="() => Run.InvokeAsync(() => Task.CompletedTask)" EditOwn="EditOwn" />

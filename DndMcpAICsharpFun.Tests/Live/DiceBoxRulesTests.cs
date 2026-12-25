@@ -142,6 +142,29 @@ public sealed class DiceBoxRulesTests
     }
 
     [Fact]
+    public void The_conditions_lines_follow_the_picked_roll()
+    {
+        static IReadOnlyList<string> Lines(RollPurpose purpose, int hp, long? hero = 1, int d6 = 0)
+        {
+            var picker = new DicePicker { HeroId = hero, Purpose = purpose };
+            picker.Add(6, d6);
+            return DiceBoxRules.ConditionLines(
+                DndVersion.Edition2014, [Condition.Poisoned, Condition.Frightened], hp, 20, picker);
+        }
+
+        var skill = new RollPurpose(RollPurposeKind.Skill, "Stealth");
+        var dexterity = new RollPurpose(RollPurposeKind.Save, "Dexterity");
+
+        using var scope = new AssertionScope();
+        Lines(skill, 20).Should().Equal(
+            "disadvantage: Poisoned", "Frightened: disadvantage while the source of the fear is in sight.");
+        Lines(dexterity, 20).Should().BeEmpty();
+        Lines(dexterity, 0).Should().Equal("fails: Unconscious");
+        Lines(skill, 20, hero: null).Should().BeEmpty();
+        Lines(skill, 20, d6: 1).Should().BeEmpty("only a roll with one d20 takes conditions");
+    }
+
+    [Fact]
     public void Only_a_roll_newer_than_the_one_shown_is_animated()
     {
         var shown = DiceBoxRules.Signature(Entry(1, 10));

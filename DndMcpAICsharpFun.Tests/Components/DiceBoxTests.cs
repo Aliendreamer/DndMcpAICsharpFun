@@ -12,6 +12,7 @@ using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Domain.Entities.Fields;
 using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Combat.Live;
 using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
@@ -105,6 +106,8 @@ public sealed class DiceBoxTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(new HeroRepository(new TestDb(pg), TimeProvider.System, pg.Gate));
         _ctx.Services.AddSingleton(weapons);
         _ctx.Services.AddSingleton(fight.Rolls);
+        _ctx.Services.AddSingleton<IFightHeroHp>(
+            new FightHeroHp(fight.Service, Microsoft.Extensions.Logging.Abstractions.NullLogger<FightHeroHp>.Instance));
 
         var box = _ctx.Render<DiceBox>(p => p
             .Add(c => c.CampaignId, campaign)
@@ -156,6 +159,25 @@ public sealed class DiceBoxTests(PostgresFixture pg) : IAsyncLifetime
         await Task.WhenAll(first, second);
 
         (await fight.Rolls.GetAsync(campaign, PlayerId))!.History.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task A_hero_in_a_fight_shows_the_fights_conditions_before_the_roll()
+    {
+        using var user = pg.Session.RunAsUser(PlayerId);
+        var (fight, campaign, box) = await OpenAsync();
+        Pick(box, $"{Longsword} attack");
+        (await fight.StartFightAsync("Ambush")).Refusal.Should().Be(FightRefusal.None);
+        using (fight.AsUser(OwnerId))
+            (await fight.Service.AddPartyAsync(campaign, OwnerId)).Should().Be(FightRefusal.None);
+        var mira = (await fight.FightAsync()).Fighters.Single(f => f.Name == "Mira");
+        await fight.DoAsync(FightHarness.Dm, new ToggleCondition(mira.Id, Condition.Poisoned));
+
+        await box.InvokeAsync(() => box.Instance.ReloadFightAsync());
+
+        box.WaitForAssertion(
+            () => box.FindAll(".dice-conditions").Select(e => e.TextContent.Trim()).Should().Equal("disadvantage: Poisoned"),
+            TimeSpan.FromSeconds(10));
     }
 
     [Fact]
@@ -312,6 +334,8 @@ public sealed class DiceBoxTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(new HeroRepository(new TestDb(pg), TimeProvider.System, pg.Gate));
         _ctx.Services.AddSingleton(weapons);
         _ctx.Services.AddSingleton(fight.Rolls);
+        _ctx.Services.AddSingleton<IFightHeroHp>(
+            new FightHeroHp(fight.Service, Microsoft.Extensions.Logging.Abstractions.NullLogger<FightHeroHp>.Instance));
 
         var box = _ctx.Render<DiceBox>(p => p
             .Add(c => c.Mode, DiceBoxMode.Scratch)

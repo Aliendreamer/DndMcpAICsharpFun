@@ -5,11 +5,14 @@
 @using DndMcpAICsharpFun.CompanionUI.Live
 @using DndMcpAICsharpFun.Domain
 @using DndMcpAICsharpFun.Features.Campaigns
+@using DndMcpAICsharpFun.Features.Campaigns.State
+@using DndMcpAICsharpFun.Features.Combat.Live
 @using DndMcpAICsharpFun.Features.Dice
 @implements IAsyncDisposable
 @inject RollService Rolls
 @inject HeroRepository HeroRepo
 @inject WeaponLookup Weapons
+@inject DndMcpAICsharpFun.Features.Combat.Live.IFightHeroHp FightHp
 @inject IJSRuntime JS
 @inject ILogger<DiceBox> Log
 
@@ -21,7 +24,14 @@
         <div class="dice-result" role="status" aria-live="polite">
             @if (_state.Newest is { } newest)
             {
-                <span class="dice-total" aria-label="Total @DiceBoxRules.TotalOf(newest)">@DiceBoxRules.TotalOf(newest)</span>
+                @if (DiceBoxRules.TotalShown(newest) is { } total)
+                {
+                    <span class="dice-total" aria-label="Total @total">@total</span>
+                }
+                else
+                {
+                    <span class="dice-total" role="img" aria-label="@FailedRollText">✕</span>
+                }
                 <span class="dice-breakdown">@DiceBoxRules.HistoryLine(newest)</span>
                 @if (DiceBoxRules.MoreText(newest) is { } more)
                 {
@@ -187,6 +197,10 @@
             {
                 <p class="dice-hero dice-exhaustion">@exhaustion</p>
             }
+            @foreach (var line in ConditionLines)
+            {
+                <p class="dice-hero dice-conditions">@line</p>
+            }
             <div class="dice-picker dice-go" role="group" aria-label="Roll">
                 <button type="button" class="dice-roll" disabled="@(!_state.Picker.CanSubmit(_roll.Busy))"
                         @onclick="RollAsync">@DiceBoxRules.RollLabel(_state.Picker)</button>
@@ -199,6 +213,7 @@
 
 @code {
     private const string UnreachableText = "The table could not be reached.";
+    private const string FailedRollText = "Automatic failure";
     private const string ModulePath = "./dice-box.js";
     private const string PlayCall = "play";
     private const string ReducedMotionCall = "prefersReducedMotion";
@@ -256,6 +271,38 @@
     private string? ExhaustionLine =>
         DiceBoxRules.ExhaustionLine(
             Edition, _heroes.FirstOrDefault(h => h.Id == _state.Picker.HeroId)?.State?.Exhaustion ?? 0, _state.Picker);
+
+    // The fight's own conditions and hit points of the heroes in it; what the player may not see is not in it.
+    private IReadOnlyDictionary<long, FightHp> _fighting = new Dictionary<long, FightHp>();
+
+    // Like the exhaustion line: from what was last read. The roll takes what the server reads then.
+    private IReadOnlyList<string> ConditionLines
+    {
+        get
+        {
+            if (_heroes.FirstOrDefault(h => h.Id == _state.Picker.HeroId) is not { State: { } state } hero) return [];
+            if (_fighting.TryGetValue(hero.Id, out var fight))
+                return DiceBoxRules.ConditionLines(Edition, fight.Conditions, fight.Current, fight.Max, _state.Picker);
+            var max = ExhaustionRules.MaxHp(Edition, state.Exhaustion, hero.LatestSnapshot?.Sheet.MaxHitPoints ?? 0);
+            return DiceBoxRules.ConditionLines(Edition, state.Conditions, state.CurrentHp, max, _state.Picker);
+        }
+    }
+
+    /// <summary>The running fight changed: its conditions are read again. Heroes and picker stay.</summary>
+    public async Task ReloadFightAsync()
+    {
+        if (_disposed) return;
+        await ReadFightAsync();
+        StateHasChanged();
+    }
+
+    // The scratchpad rolls with the stored state, so it does not ask the fight.
+    private async Task ReadFightAsync()
+    {
+        _fighting = Mode == DiceBoxMode.Table && _heroes.Count > 0
+            ? await FightHp.ReadAsync(CampaignId, UserId)
+            : new Dictionary<long, FightHp>();
+    }
 
     private IReadOnlyList<RollPurpose> CurrentChoices =>
         _state.Picker.HeroId is { } id && _choices.TryGetValue(id, out var list) ? list : FreeOnly;
@@ -412,6 +459,7 @@
                 _choices[hero.Id] = RollBonuses.Choices(sheet, known);
                 _sheets[hero.Id] = (sheet, known);
             }
+            await ReadFightAsync();
             _heroesError = null;
         }
         catch (Exception ex) when (ex is not JSDisconnectedException)

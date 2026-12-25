@@ -1,6 +1,7 @@
 @inject DndMcpAICsharpFun.Features.Combat.CombatRepository CombatRepo
 @inject DndMcpAICsharpFun.Features.Combat.Live.FightService Fights
 @inject DndMcpAICsharpFun.Features.Campaigns.State.HeroStateRepository Heroes
+@inject DndMcpAICsharpFun.Features.Dice.RollService Rolls
 @inject Microsoft.JSInterop.IJSRuntime JS
 @inject ILogger<InitiativeTracker> Log
 @using DndMcpAICsharpFun.CompanionUI.Live
@@ -8,6 +9,7 @@
 @using DndMcpAICsharpFun.Features.Campaigns.State
 @using DndMcpAICsharpFun.Features.Combat
 @using DndMcpAICsharpFun.Features.Combat.Live
+@using DndMcpAICsharpFun.Features.Dice
 @using DndMcpAICsharpFun.Features.Encounters
 
 <div class="initiative-tracker">
@@ -95,6 +97,10 @@
                                 {
                                     <span class="chip c-tag c-conc-mark">Concentrating</span>
                                 }
+                                @if (FightTrackerRules.ShowsDeathSaves(c))
+                                {
+                                    <DeathSaveMarks Successes="c.DeathSuccesses" Failures="c.DeathFailures" />
+                                }
                             </span>
                             <span class="hp-bar" aria-hidden="true"><span style="width:@(HpPercent(c))%;background:@(HpColor(c))"></span></span>
                             <span class="c-hp-text">
@@ -107,9 +113,59 @@
                         </button>
                     </div>
 
+                    @{ var mayRoll = FightTrackerRules.MayRollDeathSave(c, currentTurnId, _combat.Round); }
+                    @if (mayRoll || _saveFor == c.Id)
+                    {
+                        <div class="c-saves">
+                            @if (mayRoll)
+                            {
+                                <DeathSaveRoll Name="@c.Name" Busy="_save.Busy" Roll="buffs => RollDeathSaveAsync(combatant.Id, buffs)" />
+                            }
+                            @if (_saveFor == c.Id)
+                            {
+                                <ActionMessage Of="_save" />
+                            }
+                        </div>
+                    }
+
                     @if (isOpen)
                     {
                         <div class="c-detail">
+                            @if (FightTrackerRules.ShowsDeathSaves(c))
+                            {
+                                <div class="c-death">
+                                    <label class="c-more-field">
+                                        Successes
+                                        <select class="c-successes" aria-label="Death save successes of @(c.Name)"
+                                                @onchange="e => SetSuccessesAsync(combatant, e.Value?.ToString())">
+                                            @for (var i = 0; i <= FightRules.DeathSaveLimit; i++)
+                                            {
+                                                <option value="@i" selected="@(i == c.DeathSuccesses)">@i</option>
+                                            }
+                                        </select>
+                                    </label>
+                                    <label class="c-more-field">
+                                        Failures
+                                        <select class="c-failures" aria-label="Death save failures of @(c.Name)"
+                                                @onchange="e => SetFailuresAsync(combatant, e.Value?.ToString())">
+                                            @for (var i = 0; i <= FightRules.DeathSaveLimit; i++)
+                                            {
+                                                <option value="@i" selected="@(i == c.DeathFailures)">@i</option>
+                                            }
+                                        </select>
+                                    </label>
+                                    @if (c.DeathFailures < FightRules.DeathSaveLimit)
+                                    {
+                                        <button type="button" class="btn c-plus-failure" disabled="@_act.Busy"
+                                                aria-label="@FightTrackerRules.PlusFailureText for @(c.Name)"
+                                                @onclick="() => PlusFailureAsync(combatant)">@FightTrackerRules.PlusFailureText</button>
+                                    }
+                                </div>
+                            }
+                            @foreach (var line in AgainstLines(c))
+                            {
+                                <span class="c-against muted">@line</span>
+                            }
                             <span class="num-field num-field--compact c-amount-field"><input type="number" class="c-amount" min="1" value="@HpAmount(c)" aria-label="Amount for @(c.Name)"
                                    @oninput="() => BeginTyping(combatant.Id)" @onblur="EndTypingAsync"
                                    @onchange="e => SetHpAmount(combatant, e.Value?.ToString())" /><NumberArrows /></span>
@@ -277,6 +333,29 @@
                                 @if (_review.WillDie(c))
                                 {
                                     <span class="error hp-review-dies" role="status">@c.Name @HeroPlaceTexts.WillDieText</span>
+                                }
+                                else
+                                {
+                                    @if (_review.StaysAlive(c))
+                                    {
+                                        <span class="muted hp-review-dies" role="status">@c.Name: @FightTrackerRules.StaysAliveText</span>
+                                    }
+                                    @if (FightEndReview.ConditionsOf(c).Count > 0)
+                                    {
+                                        <div class="hp-review-conditions" role="group" aria-label="@FightTrackerRules.KeepConditionsText on @(c.Name)">
+                                            <span class="muted">@FightTrackerRules.KeepConditionsText</span>
+                                            @foreach (var timer in FightEndReview.ConditionsOf(c))
+                                            {
+                                                var kept = timer.Condition;
+                                                <label class="dice-check" @key="kept">
+                                                    <input type="checkbox" class="hp-review-keep" aria-label="Keep @(kept) on @(c.Name)"
+                                                           checked="@_review.IsKept(c, timer)"
+                                                           @onchange="e => _review.SetKept(reviewed.Id, kept, e.Value is true)" />
+                                                    @PlayerFightPanelRules.ConditionText(timer)
+                                                </label>
+                                            }
+                                        </div>
+                                    }
                                 }
                             </div>
                         }
@@ -627,6 +706,11 @@
             if (_undo is { } undo && combatants.All(x => x.Id != undo.Step.FighterId)) _undo = null;
             // The tracked turn, not the row shown open: before the first turn an initiative typed moves the top of the order.
             var turn = combat?.CurrentTurnCombatantId;
+            if (turn != _shownTurnId)
+            {
+                _saveFor = null;
+                _save.Clear();
+            }
             if (turn is not null && turn != _shownTurnId && !_typingNumber && !_typingText) _scrollCurrent = true;
             _shownTurnId = turn;
             if (FightTrackerRules.ClosesReview(_ending, _reviewCombatId, combat?.Id))
@@ -687,6 +771,45 @@
             if (fighterId is { } id) _dc.Remove(id);
             Apply(await Fights.SendAsync(CampaignId, UserId, command));
         });
+
+    // ----- death saves ----------------------------------------------------------------------------------------------
+
+    // The roll's button and message; the message stays beside the fighter it was about until the turn moves.
+    private readonly UiAction _save = new();
+    private long? _saveFor;
+
+    private async Task RollDeathSaveAsync(long fighterId, IReadOnlySet<RollBuff> buffs)
+    {
+        if (_save.Busy) return;
+        _saveFor = fighterId;
+        await _save.RunAsync(async () =>
+        {
+            var outcome = await Rolls.RollDeathSaveAsync(CampaignId, UserId, fighterId, buffs);
+            return outcome.Refusal == RollRefusal.None ? null : DiceBoxRules.Text(outcome.Refusal);
+        }, new UiActionOptions(
+            ex => ex is TimeoutException ? DiceBoxRules.TimeoutText : FightTrackerRules.WriteFailureText(ex),
+            ex => LogFailure("a death save in", ex))
+        {
+            After = () => ReloadAsync(),
+        });
+    }
+
+    private Task SetSuccessesAsync(Combatant c, string? raw) =>
+        int.TryParse(raw, out var n) ? ChangeAsync(FightTrackerRules.WithSuccesses(c, n), c.Id) : Task.CompletedTask;
+
+    private Task SetFailuresAsync(Combatant c, string? raw) =>
+        int.TryParse(raw, out var n) ? ChangeAsync(FightTrackerRules.WithFailures(c, n), c.Id) : Task.CompletedTask;
+
+    private Task PlusFailureAsync(Combatant c) => GuardedAsync(async () =>
+    {
+        if (FightTrackerRules.PlusFailure(c) is { } command) Apply(await Fights.SendAsync(CampaignId, UserId, command));
+    });
+
+    // What attackers of the fighter get; only a hero at 0 is Unconscious by its hit points.
+    private IReadOnlyList<string> AgainstLines(Combatant c) =>
+        ConditionRules.AgainstReminders(
+            _combat?.Edition ?? Edition,
+            ConditionRules.With(c.Conditions.Select(t => t.Condition), FightTrackerRules.ShowsDeathSaves(c)));
 
     private Task DraftPartyAsync() => GuardedAsync(async () =>
     {
@@ -842,7 +965,8 @@
             return;
         }
         var defeated = fight.Combat.CampaignEncounterId is not null && _review.Defeated;
-        var ended = await Fights.EndAsync(CampaignId, UserId, _review.ApprovedFor(fresh), defeated);
+        var ended = await Fights.EndAsync(
+            CampaignId, UserId, _review.ApprovedFor(fresh), defeated, _review.KeptFor(fresh));
         if (ended.Refusal != FightRefusal.NoFight && !Apply(ended.Refusal)) return;
         _reviewNotice = null;
         _notSaved = FightTrackerRules.NotSavedText(ended.NotSaved);

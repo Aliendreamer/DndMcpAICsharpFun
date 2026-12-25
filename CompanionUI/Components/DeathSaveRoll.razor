@@ -1,0 +1,34 @@
+@* The "Death save" button with the spell effects that can change that roll. The ticks stay through a live reload. *@
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Features.Dice
+
+<span class="death-roll">
+    <button type="button" class="btn btn--primary death-save" disabled="@Busy"
+            aria-label="@FightTrackerRules.DeathSaveText for @Name"
+            @onclick="() => Roll.InvokeAsync(_buffs.ToHashSet())">@FightTrackerRules.DeathSaveText</button>
+    @foreach (var buff in Buffs)
+    {
+        var picked = buff;
+        <label class="dice-check">
+            <input type="checkbox" checked="@_buffs.Contains(picked)" @onchange="e => Set(picked, e.Value is true)" />
+            @RollBuffs.Label(picked)
+        </label>
+    }
+</span>
+
+@code {
+    private static readonly IReadOnlyList<RollBuff> Buffs =
+        [.. Enum.GetValues<RollBuff>().Where(b => RollBuffs.AppliesTo(b, RollPurposeKind.DeathSave))];
+
+    private readonly HashSet<RollBuff> _buffs = [];
+
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+    [Parameter] public bool Busy { get; set; }
+    [Parameter, EditorRequired] public EventCallback<IReadOnlySet<RollBuff>> Roll { get; set; }
+
+    private void Set(RollBuff buff, bool on)
+    {
+        if (on) _buffs.Add(buff);
+        else _buffs.Remove(buff);
+    }
+}

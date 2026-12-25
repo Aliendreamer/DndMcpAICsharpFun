@@ -36,6 +36,45 @@ public sealed class FightTrackerRulesTests
         FightNames.ForEncounter("   ", hidden: false).Should().Be(FightNames.Default);
     }
 
+    [Fact]
+    public void Death_saves_are_offered_and_corrected_by_the_counts()
+    {
+        static Combatant Down(int successes = 0, int failures = 0, int? saved = null, int hp = 0, long? hero = 7) =>
+            new()
+            {
+                Id = 1,
+                Name = "Aria",
+                HeroId = hero,
+                MaxHp = 20,
+                CurrentHp = hp,
+                DeathSuccesses = successes,
+                DeathFailures = failures,
+                DeathSaveRound = saved,
+            };
+
+        using var scope = new AssertionScope();
+        FightTrackerRules.ShowsDeathSaves(Down()).Should().BeTrue();
+        FightTrackerRules.ShowsDeathSaves(Down(hp: 1)).Should().BeFalse();
+        FightTrackerRules.ShowsDeathSaves(Down(hero: null)).Should().BeFalse("only a hero makes death saves");
+
+        FightTrackerRules.MayRollDeathSave(Down(), currentTurnId: 1, round: 2).Should().BeTrue();
+        FightTrackerRules.MayRollDeathSave(Down(saved: 1), 1, 2).Should().BeTrue("the save of an earlier round");
+        FightTrackerRules.MayRollDeathSave(Down(saved: 2), 1, 2).Should().BeFalse();
+        FightTrackerRules.MayRollDeathSave(Down(), 9, 2).Should().BeFalse("another fighter's turn");
+        FightTrackerRules.MayRollDeathSave(Down(successes: 3), 1, 2).Should().BeFalse();
+        FightTrackerRules.MayRollDeathSave(Down(failures: 3), 1, 2).Should().BeFalse();
+
+        FightTrackerRules.PlusFailure(Down(1, 1)).Should().Be(new SetDeathSaves(1, 1, 2));
+        FightTrackerRules.PlusFailure(Down(successes: 3)).Should().Be(new SetDeathSaves(1, 0, 1), "stable ends, as with damage");
+        FightTrackerRules.PlusFailure(Down(failures: 3)).Should().BeNull();
+
+        FightTrackerRules.WithSuccesses(Down(failures: 2), 3).Should().Be(new SetDeathSaves(1, 3, 0));
+        FightTrackerRules.WithSuccesses(Down(1, 2), 2).Should().Be(new SetDeathSaves(1, 2, 2));
+        FightTrackerRules.WithFailures(Down(successes: 3), 1).Should().Be(new SetDeathSaves(1, 0, 1));
+        FightTrackerRules.WithFailures(Down(successes: 3), 0).Should().Be(new SetDeathSaves(1, 3, 0));
+        FightTrackerRules.WithFailures(Down(successes: 2), 3).Should().Be(new SetDeathSaves(1, 2, 3));
+    }
+
     // ----- I2: a change that timed out may still have landed ------------------------------------------------------------
 
     [Fact]

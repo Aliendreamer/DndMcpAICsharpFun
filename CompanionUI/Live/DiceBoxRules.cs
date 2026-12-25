@@ -4,6 +4,7 @@ using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.State;
+using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
@@ -66,6 +67,25 @@ public static class DiceBoxRules
         return ExhaustionRules.ForRoll(edition, level, picker.Purpose.Kind) is { } effect
             ? ExhaustionRules.RollText(effect.Level, effect.Penalty, picker.Mode == RollMode.Advantage)
             : null;
+    }
+
+    /// <summary>What the picker says before the roll about the chosen hero's conditions: what they do to it, and the
+    /// rules that depend on what the app does not know. Empty once the picked dice hold other than one d20.</summary>
+    public static IReadOnlyList<string> ConditionLines(
+        DndVersion edition, IReadOnlyList<Condition> marked, int currentHp, int maxHp, DicePicker picker)
+    {
+        if (picker.HeroId is null || picker.TotalDice > 0 && !picker.CanUseMode) return [];
+
+        var on = new HashSet<Condition>(marked);
+        if (currentHp == 0 && maxHp > 0) on.Add(Condition.Unconscious);
+        var save = picker.Purpose.Kind == RollPurposeKind.Save
+                   && Enum.TryParse<Ability>(picker.Purpose.Name, ignoreCase: true, out var ability)
+            ? ability
+            : (Ability?)null;
+        var roll = ConditionRules.ForRoll(edition, on, picker.Purpose.Kind, save);
+        var effect = ConditionRules.RollText(roll.Advantage, roll.Disadvantage, roll.Fails, unknown: false);
+        var reminders = ConditionRules.RollReminders(edition, on, picker.Purpose.Kind);
+        return effect.Length == 0 ? reminders : [effect, .. reminders];
     }
 
     public static bool CanRoll(CampaignRole? role) => role is CampaignRole.Owner or CampaignRole.CoDm or CampaignRole.Player;

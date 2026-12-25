@@ -1,4 +1,6 @@
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.State;
+using DndMcpAICsharpFun.Features.Combat;
 
 namespace DndMcpAICsharpFun.CompanionUI.Live;
 
@@ -19,6 +21,9 @@ public static class HeroNowPanelRules
     /// <summary>When the fight's own numbers can't be had: it did not answer, or the DM hid the hero.</summary>
     public const string InFightOldHpText = "In a fight: this is the HP from before it. HP changes on the Game table.";
     public const string GameTableText = "Open the Game table";
+    public const string ConditionsInFightText = "In a fight: conditions change on the Game table.";
+    public const string AddConditionText = "+ Condition";
+    public const string NoConditionsText = "None";
     public const string UnreadText = "The hit points and slots couldn't be read.";
     public const string FailedText = "That couldn't be saved. Try again.";
     public const string FightNotToldText =
@@ -49,4 +54,15 @@ public static class HeroNowPanelRules
         StepRefusal.BadName => $"Give a name of 1 to {FeatureUseRules.MaxOwnName} characters.",
         _ => FailedText,
     };
+
+    /// <summary>The muted lines under a hero's conditions: what attackers get, and speed 0 with the condition that
+    /// sets it. 0 hit points count as Unconscious.</summary>
+    public static IReadOnlyList<string> ConditionLines(
+        DndVersion edition, IReadOnlyList<Condition> marked, int currentHp, int maxHp)
+    {
+        var on = ConditionRules.With(marked, atZeroHp: currentHp == 0 && maxHp > 0);
+        var lines = new List<string>(ConditionRules.AgainstReminders(edition, on));
+        if (ConditionRules.SpeedStopper(on, edition) is { } stopper) lines.Add($"Speed 0: {stopper}");
+        return lines;
+    }
 }

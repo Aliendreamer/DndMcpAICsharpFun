@@ -1866,6 +1866,17 @@ button.person:hover, button.person[aria-expanded="true"] { border-color: var(--a
 .c-conds .cond.on { background: rgba(139,124,246,.18); border-color: var(--arcane); color: #c3b8ff; }
 .c-levels .cond { min-width: 40px; }
 .c-title .error.c-exhaustion, .pf-chips .error { font-size: var(--fs-sm); }
+.death-marks, .death-roll { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); min-width: 0; }
+.death-marks { font-family: var(--font-data); font-size: var(--fs-sm); }
+.death-marks .error { font-family: inherit; }
+.c-saves { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); }
+.death-roll .death-save { min-height: 40px; }
+.pf-saves { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.c-death { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.c-death select { min-height: 40px; }
+.c-against, .now-cond-line, .hp-review-conditions { flex: 1 1 100%; font-size: var(--fs-sm); }
+.hp-review-conditions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); }
+.hp-review-conditions .dice-check { min-height: 36px; }
 
 .c-chips { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: var(--s1); min-width: 0; }
 .cond-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 5px 2px 9px; }

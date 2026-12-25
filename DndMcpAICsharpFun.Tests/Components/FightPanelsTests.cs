@@ -48,10 +48,10 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         if (_fight is not null) await _fight.DisposeAsync();
     }
 
-    private async Task<(FightHarness Fight, long Campaign)> FightAsync()
+    private async Task<(FightHarness Fight, long Campaign)> FightAsync(IRandomSource? random = null)
     {
         var campaign = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        var fight = _fight = await FightHarness.StartAsync(pg, campaign);
+        var fight = _fight = await FightHarness.StartAsync(pg, campaign, random: random);
         (await fight.StartFightAsync("Ambush")).Refusal.Should().Be(FightRefusal.None);
         (await fight.AddFighterAsync(RealName, SecretHp, playerName: PlayerName)).Refusal.Should().Be(FightRefusal.None);
         (await fight.AddFighterAsync(HiddenName, 99, hidden: true)).Refusal.Should().Be(FightRefusal.None);
@@ -78,6 +78,7 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         _ctx.Services.AddLogging();
         _ctx.Services.AddSingleton(fight.Service);
+        _ctx.Services.AddSingleton(fight.Rolls);
         _ctx.Services.AddSingleton(new CombatRepository(new TestDb(pg), TimeProvider.System, pg.Gate, null, pg.Session));
         _ctx.Services.AddSingleton(new HeroStateRepository(
             new ProbeDb(pg, fight.Probe), PartyRestCardTests.Classes(), new TestDoubles.FixedFeatureUses(),
@@ -713,9 +714,9 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         cut.Do(() => TrackerRow(cut, name).QuerySelectorAll("button.c-level")
             .Single(b => b.TextContent.Trim() == level.ToString()).Click());
 
-    private async Task<(FightHarness Fight, long Campaign)> PartyFightAsync()
+    private async Task<(FightHarness Fight, long Campaign)> PartyFightAsync(IRandomSource? random = null)
     {
-        var (fight, campaign) = await FightAsync();
+        var (fight, campaign) = await FightAsync(random);
         await AddPartyAsync(fight, campaign);
         return (fight, campaign);
     }
@@ -855,5 +856,81 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
 
         cut.WaitForAssertion(() => cut.Find(".fight-empty"), TimeSpan.FromSeconds(10));
         (await fight.CombatRowAsync(combat))!.Defeated.Should().BeTrue();
+    }
+
+    // ---- death saves and conditions ----
+
+    private static async Task<Fighter> FighterAsync(FightHarness fight, string name) =>
+        (await fight.FightAsync()).Fighters.Single(f => f.Name == name);
+
+    /// <summary>Mira (the Player's) and Brom (the Co-DM's) both at 0 hit points, Mira first in the order.</summary>
+    private async Task<(FightHarness Fight, long Campaign)> DownedPartyAsync()
+    {
+        // Every die rolls 14, so that a death save is one success.
+        var (fight, campaign) = await PartyFightAsync(new ScriptedRandom([.. Enumerable.Repeat(14, 8)]));
+        await InitiativeAsync(fight, "Mira", 30);
+        await fight.DoAsync(FightHarness.Dm, new AdjustHp((await FighterAsync(fight, "Mira")).Id, -20));
+        await fight.DoAsync(FightHarness.Dm, new AdjustHp((await FighterAsync(fight, "Brom")).Id, -30));
+        return (fight, campaign);
+    }
+
+    [Fact]
+    public async Task A_player_rolls_one_death_save_for_their_own_hero_on_its_turn()
+    {
+        var (fight, campaign) = await DownedPartyAsync();
+        using var user = fight.AsUser(PlayerId);
+        var cut = RenderPlayerPanel(fight, campaign, PlayerId);
+
+        PanelRow(cut, "Brom").QuerySelectorAll("button.death-save").Should().BeEmpty();
+        await cut.InvokeAsync(() => PanelRow(cut, "Mira").QuerySelector("button.death-save")!.ClickAsync(new()));
+
+        cut.WaitForAssertion(() => cut.FindAll("button.death-save").Should().BeEmpty(), TimeSpan.FromSeconds(10));
+        cut.WaitForAssertion(
+            () => PanelRow(cut, "Mira").QuerySelectorAll("[aria-label='Successes 1 of 3']").Should().ContainSingle(),
+            TimeSpan.FromSeconds(10));
+        (await FighterAsync(fight, "Mira")).DeathSaveRound.Should().Be(1);
+        (await fight.Rolls.GetAsync(campaign, PlayerId))!.History.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task A_dm_adds_a_failure_and_may_roll_the_current_heros_save()
+    {
+        var (fight, campaign) = await DownedPartyAsync();
+        using var user = fight.AsUser(OwnerId);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        WaitForRows(cut, 4);
+
+        TrackerRow(cut, "Mira").QuerySelectorAll("button.death-save").Should().ContainSingle();
+        TrackerRow(cut, "Brom").QuerySelectorAll("button.death-save").Should().BeEmpty("it isn't its turn");
+        Open(cut, "Brom");
+        cut.Do(() => TrackerRow(cut, "Brom").QuerySelector("button.c-plus-failure")!.Click());
+
+        cut.WaitForAssertion(
+            () => TrackerRow(cut, "Brom").QuerySelectorAll("[aria-label='Failures 1 of 3']").Should().NotBeEmpty(),
+            TimeSpan.FromSeconds(10));
+        (await FighterAsync(fight, "Brom")).DeathFailures.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task The_end_review_keeps_the_ticked_conditions_only()
+    {
+        var (fight, campaign) = await PartyFightAsync();
+        var mira = await FighterAsync(fight, "Mira");
+        await fight.DoAsync(FightHarness.Dm, new ToggleCondition(mira.Id, Condition.Poisoned));
+        await fight.DoAsync(FightHarness.Dm, new ToggleCondition(mira.Id, Condition.Prone));
+        using var user = fight.AsUser(OwnerId);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        WaitForRows(cut, 4);
+
+        cut.Do(() => cut.Find("button.fight-end").Click());
+        cut.WaitForAssertion(() => cut.Find("input[aria-label='Keep Prone on Mira']"), TimeSpan.FromSeconds(10));
+        cut.Do(() => cut.Find("input[aria-label='Keep Prone on Mira']").Change(false));
+        cut.Do(() => cut.Find(".end-review-actions .btn--primary").Click());
+
+        cut.WaitForAssertion(() => cut.Find(".fight-empty"), TimeSpan.FromSeconds(10));
+        await using var db = pg.NewContext();
+        var state = await db.HeroStates.AsNoTracking()
+            .SingleAsync(s => s.HeroId == mira.HeroId, Xunit.TestContext.Current.CancellationToken);
+        state.Conditions.Should().Equal(Condition.Poisoned);
     }
 }

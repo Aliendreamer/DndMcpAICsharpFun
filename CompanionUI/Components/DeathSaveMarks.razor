@@ -1,0 +1,28 @@
+@* The successes and failures of a hero at 0 hit points, as marks with their text for a screen reader. Filled and
+   hollow differ in shape, not only in colour. *@
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Features.Combat.Live
+
+<span class="death-marks">
+    <span role="img" aria-label="@FightTrackerRules.SuccessesText(Successes)">✓ @Marks(Successes)</span>
+    <span role="img" aria-label="@FightTrackerRules.FailuresText(Failures)">✕ @Marks(Failures)</span>
+    @if (Successes >= FightRules.DeathSaveLimit)
+    {
+        <span class="chip">@FightTrackerRules.StableText</span>
+    }
+    @if (Failures >= FightRules.DeathSaveLimit)
+    {
+        <span class="error">@FightTrackerRules.DeadAtEndText</span>
+    }
+</span>
+
+@code {
+    [Parameter, EditorRequired] public int Successes { get; set; }
+    [Parameter, EditorRequired] public int Failures { get; set; }
+
+    private static string Marks(int count)
+    {
+        var full = Math.Clamp(count, 0, FightRules.DeathSaveLimit);
+        return new string('●', full) + new string('○', FightRules.DeathSaveLimit - full);
+    }
+}

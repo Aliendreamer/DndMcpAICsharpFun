@@ -116,7 +116,10 @@ public static class FightTrackerRules
     public const string AlreadyRunningText = "A fight is already running for this campaign.";
     public const string EncounterGoneText = "That encounter is no longer in this campaign.";
     public const string HpChangedSinceText = "Someone changed these hit points since. Nothing was undone.";
-    public const string HpChangedDuringReviewText = "Someone changed HP while you were reviewing. Check the numbers and approve again.";
+    public const string HpChangedDuringReviewText =
+        "Someone changed HP or conditions while you were reviewing. Check them and approve again.";
+    public const string StaysAliveText = "stable, stays alive";
+    public const string KeepConditionsText = "Keep conditions";
     public const string ConcentrationPlaceholder = "Concentrating on…";
     public const string ConcentrationLabel = "Concentration";
     public const string ReviewHpText = "End fight: review player HP";
@@ -193,6 +196,42 @@ public static class FightTrackerRules
     /// <summary>Every fighter that is no player is down (or gone): how "Encounter defeated" starts.</summary>
     public static bool LooksDefeated(IEnumerable<Combatant> fighters) => fighters.Where(f => !f.IsPlayer).All(IsDown);
 
+    // ----- death saves ------------------------------------------------------------------------------------------------
+
+    public const string DeathSaveText = "Death save";
+    public const string PlusFailureText = "+1 failure";
+    public const string StableText = "Stable";
+    public const string DeadAtEndText = "3 failures: dead at the end of the fight";
+
+    /// <summary>A hero at 0 hit points of a known maximum: its marks are shown.</summary>
+    public static bool ShowsDeathSaves(Combatant c) => c is { HeroId: not null, MaxHp: > 0, CurrentHp: 0 };
+
+    /// <summary>This turn's save of the fighter is still to be made (the fight checks it again).</summary>
+    public static bool MayRollDeathSave(Combatant c, long? currentTurnId, int round) =>
+        ShowsDeathSaves(c)
+        && c.DeathSuccesses < FightRules.DeathSaveLimit && c.DeathFailures < FightRules.DeathSaveLimit
+        && c.Id == currentTurnId && c.DeathSaveRound != round;
+
+    /// <summary>One failure more, as a hit gives it; null when there are three already.</summary>
+    public static SetDeathSaves? PlusFailure(Combatant c)
+    {
+        if (c.DeathFailures >= FightRules.DeathSaveLimit) return null;
+        return WithFailures(c, (c.DeathSuccesses >= FightRules.DeathSaveLimit ? 0 : c.DeathFailures) + 1);
+    }
+
+    /// <summary>The DM's corrected successes: three make the hero stable, which has no failures.</summary>
+    public static SetDeathSaves WithSuccesses(Combatant c, int successes) =>
+        new(c.Id, successes, successes >= FightRules.DeathSaveLimit ? 0 : c.DeathFailures);
+
+    /// <summary>The DM's corrected failures: a stable hero that gets one is not stable any more.</summary>
+    public static SetDeathSaves WithFailures(Combatant c, int failures) =>
+        new(c.Id, failures > 0 && c.DeathSuccesses >= FightRules.DeathSaveLimit ? 0 : c.DeathSuccesses, failures);
+
+    /// <summary>"Successes 2 of 3".</summary>
+    public static string SuccessesText(int count) => $"Successes {count} of {FightRules.DeathSaveLimit}";
+
+    public static string FailuresText(int count) => $"Failures {count} of {FightRules.DeathSaveLimit}";
+
     /// <summary>The line above Undo. A hit that found temporary hit points also says how many are left.</summary>
     public static string UndoText(string name, int delta, int after, int tempBefore = 0, int tempAfter = 0) =>
         $"{name}: {(delta < 0 ? HitText : HealText)} {Math.Abs((long)delta)}, now {after} HP"
@@ -216,6 +255,13 @@ public static class FightTrackerRules
         if (fighter.Concentration is not null) parts.Add("concentrating");
         parts.Add(fighter.MaxHp > 0 ? $"{fighter.CurrentHp} of {fighter.MaxHp} HP" : $"{fighter.CurrentHp} HP");
         if (fighter.TempHp > 0) parts.Add($"{fighter.TempHp} temporary HP");
+        if (ShowsDeathSaves(fighter))
+        {
+            // The line's button hides what is inside it, so the marks are said here.
+            parts.Add(SuccessesText(fighter.DeathSuccesses));
+            parts.Add(FailuresText(fighter.DeathFailures));
+            if (fighter.DeathSuccesses >= FightRules.DeathSaveLimit) parts.Add(StableText);
+        }
         return string.Join(", ", parts);
     }
 
@@ -239,9 +285,18 @@ public static class FightTrackerRules
 public sealed class FightEndReview
 {
     private readonly Dictionary<long, int> _approved = new();
-    // The HP each player had when the review opened (or was last refreshed), and the numbers the DM typed themselves.
-    private readonly Dictionary<long, (int Hp, int Temp)> _opened = new();
+    // What each player had when the review opened (or was last refreshed), and the numbers the DM typed themselves.
+    private readonly Dictionary<long, Seen> _opened = new();
     private readonly HashSet<long> _typed = new();
+    // Only the ticks the DM set themselves; every other follows the condition's round count.
+    private readonly Dictionary<(long Fighter, Condition Condition), bool> _ticks = new();
+
+    private sealed record Seen(int Hp, int Temp, bool Stable, string Conditions);
+
+    private static Seen See(Combatant c) =>
+        new(c.CurrentHp, c.TempHp, IsStable(c), string.Join(",", ConditionsOf(c).Select(t => t.Condition).Order()));
+
+    private static bool IsStable(Combatant c) => c.DeathSuccesses >= FightRules.DeathSaveLimit;
 
     public IReadOnlyDictionary<long, int> Approved => _approved;
 
@@ -262,6 +317,7 @@ public sealed class FightEndReview
         _approved.Clear();
         _opened.Clear();
         _typed.Clear();
+        _ticks.Clear();
         Defeated = false;
         _defeatedTouched = false;
     }
@@ -274,7 +330,7 @@ public sealed class FightEndReview
         foreach (var c in fighters.Where(c => c is { IsPlayer: true, HeroId: not null }))
         {
             _approved[c.Id] = c.CurrentHp;
-            _opened[c.Id] = (c.CurrentHp, c.TempHp);
+            _opened[c.Id] = See(c);
         }
     }
 
@@ -282,12 +338,13 @@ public sealed class FightEndReview
     public bool DefeatedIsStale(IEnumerable<Combatant> now) =>
         !_defeatedTouched && Defeated != FightTrackerRules.LooksDefeated(now);
 
-    /// <summary>True when a player's HP differs from what the review opened with, or a player joined or left the fight.</summary>
+    /// <summary>True when a player's HP, stability or conditions differ from what the review opened with, or a player
+    /// joined or left the fight.</summary>
     public bool ChangedSinceOpened(IEnumerable<Combatant> now)
     {
         var players = now.Where(c => c is { IsPlayer: true, HeroId: not null }).ToList();
         return players.Count != _opened.Count
-            || players.Any(c => !_opened.TryGetValue(c.Id, out var seen) || seen != (c.CurrentHp, c.TempHp));
+            || players.Any(c => !_opened.TryGetValue(c.Id, out var seen) || seen != See(c));
     }
 
     /// <summary>
@@ -305,7 +362,7 @@ public sealed class FightEndReview
         _opened.Clear();
         foreach (var c in players)
         {
-            _opened[c.Id] = (c.CurrentHp, c.TempHp);
+            _opened[c.Id] = See(c);
             if (!_typed.Contains(c.Id)) _approved[c.Id] = c.CurrentHp;
         }
     }
@@ -314,8 +371,31 @@ public sealed class FightEndReview
     public Dictionary<long, int> ApprovedFor(IEnumerable<Combatant> combatants) =>
         combatants.Where(c => c is { IsPlayer: true, HeroId: not null }).ToDictionary(c => c.Id, HpFor);
 
-    /// <summary>Approving marks this hero dead; one whose hit points were never set does not die.</summary>
-    public bool WillDie(Combatant c) => c.MaxHp > 0 && HpFor(c) <= 0;
+    /// <summary>Approving marks this hero dead; a stable one stays alive, and one whose hit points were never set does
+    /// not die.</summary>
+    public bool WillDie(Combatant c) => c.MaxHp > 0 && HpFor(c) <= 0 && !IsStable(c);
+
+    /// <summary>At 0 hit points and stable: said instead of the death note.</summary>
+    public bool StaysAlive(Combatant c) => c.MaxHp > 0 && HpFor(c) <= 0 && IsStable(c);
+
+    /// <summary>The conditions left on a fighter, each once; exhaustion is a level on the hero, not one of them.</summary>
+    public static IReadOnlyList<ConditionTimer> ConditionsOf(Combatant c) =>
+        [.. c.Conditions.Where(t => t.Condition != Condition.Exhaustion).DistinctBy(t => t.Condition)];
+
+    /// <summary>The DM's tick; untouched, a condition without a round count is kept.</summary>
+    public bool IsKept(Combatant c, ConditionTimer timer) =>
+        _ticks.TryGetValue((c.Id, timer.Condition), out var kept) ? kept : timer.RoundsRemaining is null or <= 0;
+
+    public void SetKept(long combatantId, Condition condition, bool kept) => _ticks[(combatantId, condition)] = kept;
+
+    /// <summary>The conditions each hero keeps, by fighter id; a hero that will be marked dead has no ticks and keeps
+    /// none.</summary>
+    public Dictionary<long, IReadOnlyList<Condition>> KeptFor(IEnumerable<Combatant> combatants) =>
+        combatants.Where(c => c is { IsPlayer: true, HeroId: not null }).ToDictionary(
+            c => c.Id,
+            c => (IReadOnlyList<Condition>)(WillDie(c)
+                ? []
+                : [.. ConditionsOf(c).Where(t => IsKept(c, t)).Select(t => t.Condition)]));
 
     public int HpFor(Combatant c) => _approved.TryGetValue(c.Id, out var hp) ? hp : c.CurrentHp;
 

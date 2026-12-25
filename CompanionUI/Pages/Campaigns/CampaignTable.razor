@@ -133,8 +133,10 @@ else
 
     // The newest total on the Dice tab while another tab is open; opening the tab marks the roll as seen.
     private IReadOnlyDictionary<string, int>? DiceBadge =>
+        // An automatic failure has no number to badge.
         DiceBoxRules.ShowsBadge(ActiveTab, _newestRoll?.Id, _seenRollId) && _newestRoll is { } roll
-            ? new Dictionary<string, int> { [CampaignTableModel.DiceTab] = DiceBoxRules.TotalOf(roll) }
+        && DiceBoxRules.TotalShown(roll) is { } total
+            ? new Dictionary<string, int> { [CampaignTableModel.DiceTab] = total }
             : null;
 
     private void OnNewestRoll(CampaignLogEntry? roll)
@@ -253,6 +255,8 @@ else
         if (plan.Log && _model.ShowLog) await RefreshLog();
         // A roll reads only the rolls; a role, hero or edition change reads the picker's heroes again. The picker itself stays.
         if (plan.Rolls && _model.ShowDice && _diceBox is not null) await _diceBox.ReloadFromLiveAsync(heroes: change.Part is null or CampaignPart.Party);
+        // The fight holds the conditions of its heroes; the box names them before a roll.
+        if (change.Part == CampaignPart.Combat && _model.ShowDice && _diceBox is not null) await _diceBox.ReloadFightAsync();
         // The aura switches follow a party change (and a catch-up); other parts do not touch them.
         if (plan.Rolls && _model.ShowDice && _auraPanel is not null && (change.Part is null or CampaignPart.Party)) await _auraPanel.ReloadFromLiveAsync();
         if (plan.Tracker && _model.ShowFight && _tracker is not null) await _tracker.ReloadFromLiveAsync();

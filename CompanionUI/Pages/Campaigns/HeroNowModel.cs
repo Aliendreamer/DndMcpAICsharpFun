@@ -6,6 +6,7 @@ using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
 using DndMcpAICsharpFun.Features.Campaigns.Rests;
 using DndMcpAICsharpFun.Features.Campaigns.State;
+using DndMcpAICsharpFun.Features.Combat;
 
 namespace DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 
@@ -125,6 +126,28 @@ public abstract class HeroNowModel(IHeroNowSource source, long userId, ILogger l
 
     public Task StepAsync(HeroStep step) => TakeAsync(step, null);
 
+    // ----- conditions -----------------------------------------------------------------------------------------------
+
+    /// <summary>The Owner and Co-DMs set the conditions of an active hero of a live campaign, outside a fight; a
+    /// running fight holds them. The database decides, this only hides the buttons.</summary>
+    public bool CanSetConditions =>
+        Shown is { Standing: HeroStanding.Active, CampaignId: not null }
+        && _rights is { IsArchived: false, CanRunSessionPrep: true }
+        && Now is { InFight: false };
+
+    /// <summary>The list of conditions to tick is open; a live reload leaves it so.</summary>
+    public bool ConditionMenuOpen { get; private set; }
+
+    public void ToggleConditionMenu() => ConditionMenuOpen = !ConditionMenuOpen;
+
+    /// <summary>Sets or clears one condition; the step carries the whole set.</summary>
+    public Task ToggleConditionAsync(Condition condition)
+    {
+        if (!CanSetConditions || Now is not { Now.Conditions: var on } || _now.Busy) return Task.CompletedTask;
+        return StepAsync(new HeroStep.SetConditions(
+            on.Contains(condition) ? [.. on.Where(c => c != condition)] : [.. on, condition]));
+    }
+
     private async Task TakeAsync(HeroStep step, Action? saved, Func<StepRefusal, string?>? words = null)
     {
         var heroId = _heroId;
@@ -201,6 +224,7 @@ public abstract class HeroNowModel(IHeroNowSource source, long userId, ILogger l
         _now = new();
         _mark = new();
         MarkAsked = false;
+        ConditionMenuOpen = false;
         FightRuns = false;
         _nowReads.Supersede();
         Now = null;

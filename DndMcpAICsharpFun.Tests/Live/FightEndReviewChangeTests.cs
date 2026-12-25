@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 
 using DndMcpAICsharpFun.CompanionUI.Live;
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Combat;
 
 namespace DndMcpAICsharpFun.Tests.Live;
@@ -25,6 +26,63 @@ public sealed class FightEndReviewChangeTests
 
         var unset = Player(2, 0, max: 0);
         review.WillDie(unset).Should().BeFalse("its hit points were never set");
+    }
+
+    [Fact]
+    public void A_stable_hero_at_0_stays_alive()
+    {
+        var review = new FightEndReview();
+        var stable = Player(1, 0);
+        stable.DeathSuccesses = 3;
+        review.Begin([stable]);
+
+        review.WillDie(stable).Should().BeFalse();
+        review.StaysAlive(stable).Should().BeTrue();
+        review.Set(1, 2);
+        review.StaysAlive(stable).Should().BeFalse("an HP above 0 needs no note");
+    }
+
+    [Fact]
+    public void Conditions_without_a_round_count_are_ticked_and_a_change_keeps_the_dms_ticks()
+    {
+        static Combatant With(params ConditionTimer[] conditions)
+        {
+            var hero = Player(1, 9);
+            hero.Conditions = [.. conditions];
+            return hero;
+        }
+
+        var review = new FightEndReview();
+        var first = With(new(Condition.Poisoned), new(Condition.Prone, 2));
+        review.Begin([first]);
+        review.KeptFor([first])[1].Should().Equal(Condition.Poisoned);
+        review.SetKept(1, Condition.Poisoned, false);
+        review.SetKept(1, Condition.Prone, true);
+
+        var changed = With(new(Condition.Poisoned), new(Condition.Prone, 1), new(Condition.Blinded));
+        review.ChangedSinceOpened([changed]).Should().BeTrue("a condition the DM has not seen");
+        review.Refresh([changed]);
+
+        review.ChangedSinceOpened([changed]).Should().BeFalse();
+        review.KeptFor([changed])[1].Should().BeEquivalentTo([Condition.Prone, Condition.Blinded]);
+    }
+
+    [Fact]
+    public void A_hero_no_longer_stable_is_a_change_and_one_that_will_die_keeps_nothing()
+    {
+        var review = new FightEndReview();
+        var hero = Player(1, 0);
+        hero.DeathSuccesses = 3;
+        hero.Conditions = [new(Condition.Prone)];
+        review.Begin([hero]);
+
+        var hit = Player(1, 0);
+        hit.DeathFailures = 1;
+        hit.Conditions = [new(Condition.Prone)];
+
+        review.ChangedSinceOpened([hit]).Should().BeTrue();
+        review.Refresh([hit]);
+        review.KeptFor([hit])[1].Should().BeEmpty();
     }
 
     [Fact]

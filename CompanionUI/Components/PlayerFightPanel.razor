@@ -1,10 +1,12 @@
 @implements IDisposable
 @inject DndMcpAICsharpFun.Features.Combat.Live.FightService Fights
+@inject DndMcpAICsharpFun.Features.Dice.RollService Rolls
 @inject Microsoft.JSInterop.IJSRuntime JS
 @inject ILogger<PlayerFightPanel> Log
 @using DndMcpAICsharpFun.CompanionUI.Live
 @using DndMcpAICsharpFun.Features.Campaigns.State
 @using DndMcpAICsharpFun.Features.Combat.Live
+@using DndMcpAICsharpFun.Features.Dice
 
 <div class="initiative-tracker player-fight">
     @if (_view is null)
@@ -105,6 +107,25 @@
                             <span class="hp-bar" aria-hidden="true"><span style="width:@(PlayerFightPanelRules.HpPercent(f))%;background:@(PlayerFightPanelRules.HpColor(f))"></span></span>
                         }
                     </div>
+
+                    @{ var marks = f is { DeathSuccesses: not null, DeathFailures: not null, CurrentHp: 0, MaxHp: > 0 }; }
+                    @if (marks || f.CanRollDeathSave || _saveFor == f.Id)
+                    {
+                        <div class="pf-saves">
+                            @if (marks)
+                            {
+                                <DeathSaveMarks Successes="f.DeathSuccesses!.Value" Failures="f.DeathFailures!.Value" />
+                            }
+                            @if (f.CanRollDeathSave)
+                            {
+                                <DeathSaveRoll Name="@f.Name" Busy="_save.Busy || _act.Busy" Roll="buffs => RollDeathSaveAsync(fighter.Id, buffs)" />
+                            }
+                            @if (_saveFor == f.Id)
+                            {
+                                <ActionMessage Of="_save" />
+                            }
+                        </div>
+                    }
 
                     @if (f.Conditions.Count > 0 || f.Exhaustion > 0)
                     {
@@ -256,7 +277,12 @@
                 _gate.Request(blocked: true);
                 return;
             }
-            if (PlayerFightPanelRules.TurnMoved(_view, view)) _scrollCurrent = true;
+            if (PlayerFightPanelRules.TurnMoved(_view, view))
+            {
+                _scrollCurrent = true;
+                _saveFor = null;
+                _save.Clear();
+            }
             _view = view;
             _loaded = true; // a live read may be done before the first one
             PlayerFightPanelRules.ForgetOldFight(_amounts, view);
@@ -316,6 +342,28 @@
     {
         _amounts[f.Id] = PlayerFightPanelRules.AmountFrom(raw);
         return EndTypingAsync();
+    }
+
+    // The roll's button and message; the message stays beside the fighter it was about until the turn moves.
+    private readonly UiAction _save = new();
+    private long? _saveFor;
+
+    private async Task RollDeathSaveAsync(long fighterId, IReadOnlySet<RollBuff> buffs)
+    {
+        if (_save.Busy || _act.Busy) return;
+        _saveFor = fighterId;
+        _readError = null;
+        _act.Clear();
+        await _save.RunAsync(async () =>
+        {
+            var outcome = await Rolls.RollDeathSaveAsync(CampaignId, UserId, fighterId, buffs);
+            return outcome.Refusal == RollRefusal.None ? null : DiceBoxRules.Text(outcome.Refusal);
+        }, new UiActionOptions(
+            ex => ex is TimeoutException ? DiceBoxRules.TimeoutText : FightTrackerRules.WriteFailureText(ex),
+            ex => LogFailure("a death save in", ex))
+        {
+            After = () => ReloadAsync(),
+        });
     }
 
     // Text that is not a valid number changes nothing; the read that follows shows the saved value again.
