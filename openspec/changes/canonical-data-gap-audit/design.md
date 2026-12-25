@@ -2,35 +2,41 @@
 
 ## Context
 
-`books/canonical/<book>.json` is the source of truth for entities (Class, Monster, Spell, MagicItem, …), each with typed `fields`. We filled it from
-5etools and hand corrections. Three other open projects hold overlapping data in different formats and licences (found 2026-12-23). Earlier spot checks:
-Foundry had 65 of 280 missing magic-item weights, Aurora and MPMB about 25 more; feature use counts were taken for the rest feature. This change makes that
-comparison whole and repeatable, and stops at the report — the owner decides what to fill.
-
-## Approaches
-
-1. **One-off manual diff per field.** What we did for weights and uses; does not scale to every type and field, and is not repeatable. Rejected as the whole
-   job.
-2. **A `Tools/` console that parses each source and reports gaps.** Repeatable, re-runnable when a source updates, and it stops at a report the owner triages.
-   Chosen.
-3. **Import everything automatically into `books/canonical`.** Rejected: licences differ (Aurora states none), quality varies, and the owner wants to pick
-   field by field — a bulk import would launder unlicensed or wrong data into our source of truth.
+`books/canonical/<book>.json` is the source of truth for entities, each with typed `fields`; some values sit in file-level lists instead (`itemWeights`,
+`startingEquipment`, `featureUses`). Other open projects hold overlapping facts in other formats and under other licences.
 
 ## Decisions
 
-1. **A `Tools/` console, not an endpoint** (a one-off/periodic data job is a console, never a permanent HTTP surface). It reads the sources from a git-ignored
-   scratch area; the operator clones or downloads them there first (the console does not commit source data into the repo).
-2. **Parse per source format**: Foundry YAML (`packs/_source`), Aurora XML (`elements`), MPMB JS (exported to JSON). Match entities to ours by edition and
-   normalised name; report unmatched names separately rather than guessing.
-3. **Compare field-by-field** within an entity type: for each field, classify as *we have it*, *source adds it* (we are empty), or *disagree* (both have it,
-   different value). Group the output by type → field, with the count, the source, and a short sample, so the owner can accept or skip a whole field.
-4. **Record each source's licence** beside its data in the report (Foundry CC-BY-4.0 credit-required, Aurora none-stated, MPMB per its repo), so a use
-   decision carries its licence. If we later use Foundry content, the credit requirement is noted for the attribution the owner agreed to.
-5. **The report is the deliverable**, written under `docs/` (committed). This change changes no entity. Filling a gap is a later change, decided per field.
-6. **Re-runnable**: the console takes the scratch paths and the types/fields to compare as arguments, so a later run against updated sources is one command.
+1. **A `Tools/` console, not an endpoint.** A one-off data job is a console. A manual diff per field does not repeat; a bulk import would put unlicensed or wrong
+   data into our source of truth.
+2. **The operator downloads, the console reads.** Sources live in a git-ignored `scratch/gap-sources/`. The console never clones, downloads or runs anything.
+3. **One reader per format**: Foundry YAML, Aurora XML, MPMB JavaScript. JavaScript is parsed to a syntax tree and only literal values are read; it is never
+   executed or exported by running it.
+4. **Matching** uses entity type, normalised name and edition; a subrace also needs its race name, and a book tag decides between reprints when the source gives
+   one. More than one candidate is listed as ambiguous, no candidate as unmatched. Nothing is force-matched.
+5. **What is not a gap**: declined entities are not compared; a field a review removed (`<slug>.overrides.json`, `value: null`) is not offered again; a value we
+   hold in a file list or under another field counts as held.
+6. **Only mapped fields are compared.** Each reader maps the source's keys to our field names; the report counts the keys it read but did not compare. Prose is
+   never compared.
+7. **Licences and facts only.** The report records each source's licence beside its data. The repository is public: for Aurora and both MPMB sources it shows only
+   entity names and scalar facts, never their text or code.
+8. **The report is the deliverable**, committed under `docs/audits/`. Filling a gap is a later change, decided per field.
+
+## Out of scope
+
+Feature use counts: ours are a file list per class feature, not an entity field, so this comparison does not cover them, and the report says so.
 
 ## Risks
 
-- Licence: Aurora states no licence and MPMB's import repo mixes sources; the report must flag these so the owner does not use them unknowingly. The console
-  only reads and reports — it never writes source data into `books/canonical`.
-- Name matching across projects is imperfect; unmatched entities are listed, not force-matched, so a mismatch is visible rather than a wrong gap.
+- Licence: two sources state none and one is GPL-3.0. Only facts are taken, and the report marks each source.
+- Name matching across projects is imperfect; unmatched and ambiguous names are listed so a mismatch is visible.
+- The MPMB and Aurora formats are hand-written; what a reader can't read is counted, not guessed.
+
+## Seen on the way, for the owner
+
+Unverified results of a throwaway probe against **5etools** (not a source of this change), made on the committed book files of 2026-12-25:
+
+- 5etools has structured fields we do not: derived monster and spell tags (`damageTags` about 1,700 monsters, `miscTags`, `areaTags` about 590 spells), and on
+  magic items `tier` (about 260), `attachedSpells` (about 200), `charges` / `recharge` (about 150).
+- Values that differ from ours, for example Vine Blight `hp`, Banshee `save`, Mass Cure Wounds `school`, Crusader's Mantle `range`. Which side is right was not
+  checked against the books.

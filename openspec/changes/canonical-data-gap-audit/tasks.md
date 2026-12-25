@@ -1,14 +1,16 @@
-## 1. Source readers
+## 1. Corpus, matching, comparison
 
-- [ ] 1.1 Read the three sources from a git-ignored scratch area: Foundry YAML (`packs/_source`), Aurora XML (`elements`), MPMB JS→JSON. Parse each into a common shape (edition, type, name, fields). Tests over a small committed fixture per source.
-- [ ] 1.2 Match source entities to our `books/canonical` entities by edition and normalised name; collect unmatched names separately.
+- [ ] 1.1 Console project; load `books/canonical` without declined entities, with review removals and file-list values. Match by type, name, edition (and race,
+  book tag); list unmatched and ambiguous. Tests.
+- [ ] 1.2 Field classifier: agree / added / disagree / held elsewhere / removed by review. Tests with one of each.
 
-## 2. Field comparison and report
+## 2. Readers and report, one source at a time
 
-- [ ] 2.1 Field-by-field classifier per type: held / added-by-source / disagree; group by type→field with count, source and a sample. Tests over a fixture with one of each class.
-- [ ] 2.2 Record each source's licence beside its data; the report carries it. The console takes scratch paths and the types/fields as arguments; it never writes into `books/canonical` or commits source data.
+- [ ] 2.1 Report writer and Foundry reader; arguments for folders, types and fields; licence per source; samples; read-only test. First report.
+- [ ] 2.2 Aurora reader (names and scalar facts only). Report again.
+- [ ] 2.3 Reader for both MPMB sources, from the syntax tree, nothing executed. Report again.
 
-## 3. Run and deliver
+## 3. Deliver
 
-- [ ] 3.1 Run the console against the three sources; write the gap report under `docs/`. Spot-check a few known gaps (magic-item weights, feature uses) appear as expected.
-- [ ] 3.2 Commit the console and the report; archive. Filling any gap is a separate later change per the owner's picks.
+- [ ] 3.1 Commit the report under `docs/audits/`. Spot-check known facts: Wand of Fireballs weight and price, Bag of Holding weight.
+- [ ] 3.2 Commit and archive. Filling any gap is a separate later change per the owner's picks.

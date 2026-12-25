@@ -1,30 +1,28 @@
 ## Why
 
-We filled our corpus from 5etools, but other open D&D projects carry fields and values 5etools does not, and we have only spot-checked them (feature use
-counts for the rest feature, magic-item weights for starting equipment). The owner wants a proper, repeatable comparison: line up `books/canonical`
-field-by-field against the other projects, list every gap, and let the owner pick what to fill. The deliverable is the gap list; filling each gap is a
-separate per-field decision, because licences and quality differ by source.
+We filled our book files from 5etools. Other open D&D projects hold facts that 5etools or our fill left out, and we have only spot-checked them (feature use
+counts for the rest feature, magic-item weights for starting equipment). The owner wants a repeatable comparison (roadmap 49): line up `books/canonical` field by
+field against those projects, list the gaps, and pick what to fill. The deliverable is the gap list; filling is a later decision per field.
 
 ## What Changes
 
-- A `Tools/` console (no new HTTP surface) that downloads or reads the three sources into a scratch area, parses each, and compares them field-by-field with
-  our `books/canonical` entities of the matching edition.
-- It emits a **gap report**: per entity type and field, where each source has a value we lack (or disagree on), with the source and a short sample, grouped so
-  the owner can decide a whole field at once.
-- Sources (found 2026-12-23): (a) `github.com/foundryvtt/dnd5e` `packs/_source` (YAML; free-rules only, both editions; code MIT, **content CC-BY-4.0 — credit
-  required if we use it**); (b) `github.com/AuroraLegacy/elements` (XML; both PHBs with subclasses, plus Xanathar/Tasha and more; **no licence stated**); (c)
-  `github.com/safety-orange/Imports-for-MPMB-s-Character-Sheet` (JS; both PHBs without the free-rules part, plus most books).
-- The report records each source's licence beside its data, so the owner weighs use against licence. Nothing in `books/canonical` is changed by this change —
-  filling a gap is a later, separate edit the owner approves field by field.
+- A `Tools/` console (no new HTTP surface) that reads source files the operator has downloaded to a git-ignored scratch folder and compares them field by field
+  with our `books/canonical` entities of the same edition. It never downloads or clones.
+- It writes a gap report: per source, entity type and field, what we lack or hold differently, with counts and samples.
+- Sources: (a) `foundryvtt/dnd5e` `packs/_source` (YAML; content CC-BY-4.0, **credit required**; code MIT); (b) `AuroraLegacy/elements` (XML; no licence
+  stated); (c) `safety-orange/Imports-for-MPMB-s-Character-Sheet` (JavaScript; no licence stated); (d) `morepurplemorebetter/MPMBs-Character-Record-Sheet`
+  (JavaScript, free-rules part; GPL-3.0). 5etools is our existing fill source and is not compared.
+- From (b), (c) and (d) only facts such as numbers are taken, never text or code. Source files are read as data and never run.
+- Nothing in `books/canonical` changes.
 
 ## Capabilities
 
 ### New Capabilities
 
-- `canonical-data-gap-audit`: a repeatable field-by-field comparison of `books/canonical` against the other open projects, emitting a gap report for the
-  owner to triage, with each source's licence recorded.
+- `canonical-data-gap-audit`: a repeatable field-by-field comparison of `books/canonical` against other open projects, emitting a gap report with each source's
+  licence.
 
 ## Impact
 
-A new `Tools/` console and a scratch download area (git-ignored); the gap report committed under `docs/`. No change to `books/canonical`, to the app, to
-Postgres or to Qdrant. Filling any gap is out of scope and happens later per the owner's picks.
+A new `Tools/` console, a git-ignored `scratch/` folder, two parser packages (YAML, JavaScript syntax tree) and a report under `docs/audits/`. No change to
+`books/canonical`, the app, Postgres or Qdrant.
