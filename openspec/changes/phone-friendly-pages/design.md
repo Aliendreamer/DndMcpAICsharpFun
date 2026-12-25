@@ -29,8 +29,8 @@ Non-goals: a mobile app, offline use, gestures such as swipe, a new look, the si
 ### 1. One compact-screen query
 
 `@media (max-width: 820px), (max-height: 500px)` for layout; `@media (pointer: coarse)` for sizes. Every existing `max-width: 820px` block moves
-to the first one (CSS has no variables in media queries, so a short comment at the top of `app.css` names it and a script test can check that no
-other layout width is used). The `min-width: 821px` blocks get the matching `and (min-height: 501px)`.
+to the first one (CSS has no variables in media queries, so a short comment at the top of `app.css` names it; the last task checks by hand that no
+other layout width was added). The `min-width: 821px` blocks get the matching `and (min-height: 501px)`.
 
 ### 2. The page scrolls as one
 
@@ -38,7 +38,7 @@ On a compact screen the fit-to-screen containers (`.hero-detail`, `.sheet-column
 `.hero-create-layout`, `.builds-layout`, `.builds-list`, `.scratch-*`, `.campaign-maps`, `.admin-page`, `.admin-body`, `.quality-page`,
 `.campaign-detail` tabs) become `flex: none; overflow: visible; max-height: none`. `.main-content` is then the one scroller and the tab row is
 `position: sticky`. Kept as they are: chat messages, the book reader, and pickers with hundreds of rows (monsters, items, spells), which keep a
-list of at most 50dvh under their search box. This also lets the browser bring a focused field above the keyboard.
+list of half the screen, but at least 200 px, under their search box. This also lets the browser bring a focused field above the keyboard.
 
 Alternative rejected: keep fit-to-screen and shrink every header. It still leaves nothing on a phone on its side.
 
@@ -50,7 +50,7 @@ screen is low, the page scrolls and the tab row and "Next turn" stick. The Dice 
 "Roll" are in one screen.
 
 Hero page: Edit stays; "Delete hero", "Copy to campaign", "Move to campaign", "Give magic item", "Mark dead" and "Link a build" go into one
-"More" disclosure (`<details>`, no script), so the tabs and "Now" start in the first screen.
+"More" button that shows and hides them (not `<details>`: closed, it would hide them on the desktop too), so the tabs and "Now" start in the first screen.
 
 ### 4. Sizes
 
