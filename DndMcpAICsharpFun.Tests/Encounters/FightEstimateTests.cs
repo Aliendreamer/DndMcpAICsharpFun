@@ -95,6 +95,37 @@ public sealed class FightEstimateTests
         MonsterOffenceParser.Parse(modern)!.Attacks.Should().HaveCount(2);
     }
 
+    // The text of our own book files, which has no tags: every monster fell back to the CR table before.
+    [Fact]
+    public void An_attack_reads_the_way_the_books_print_it()
+    {
+        var toad = Fields("""
+            {"action":[
+              {"name":"Bite","entries":["Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 7 (1d10 + 2) piercing damage plus 5 (1d10) poison damage, and the target is grappled (escape DC 13)."]},
+              {"name":"Swallow","entries":["The toad makes one bite attack. The target takes 10 (3d6) acid damage at the start of each of the toad's turns."]}]}
+            """);
+        var knight = Fields("""
+            {"action":[
+              {"name":"Multiattack","entries":["The knight makes two Longsword attacks."]},
+              {"name":"Longsword","entries":["Melee Weapon Attack: +5 to hit, reach 5 ft., one target. Hit: 7 (1d8 + 3) slashing damage, or 8 (1d10 + 3) slashing damage if used with two hands."]}]}
+            """);
+        var yuanTi = Fields("""
+            {"action":[
+              {"name":"Multiattack","entries":["The yuan-ti makes two melee attacks."]},
+              {"name":"Scimitar","entries":["Melee Weapon Attack: +3 to hit, reach 5 ft., one target. Hit: 4 (1d6 + 1) slashing damage."]},
+              {"name":"Shortbow","entries":["Ranged Weapon Attack: +3 to hit, range 80/320 ft., one target. Hit: 4 (1d6 + 1) piercing damage plus 7 (2d6) poison damage."]}]}
+            """);
+        var modern = Fields("""
+            {"action":[{"name":"Claw","entries":["Melee Attack Roll: +6, reach 5 ft. Hit: 8 (1d8 + 4) Slashing damage."]}]}
+            """);
+
+        using var _ = new AssertionScope();
+        MonsterOffenceParser.Parse(toad)!.Attacks.Should().Equal(new MonsterAttack(4, 13, "1d10 + 2 + 1d10"));
+        MonsterOffenceParser.Parse(knight)!.Attacks.Should().Equal(Enumerable.Repeat(new MonsterAttack(5, 7.5, "1d8 + 3"), 2));
+        MonsterOffenceParser.Parse(yuanTi)!.Attacks.Should().Equal(Enumerable.Repeat(new MonsterAttack(3, 4.5, "1d6 + 1"), 2));
+        MonsterOffenceParser.Parse(modern)!.Attacks.Should().Equal(new MonsterAttack(6, 8.5, "1d8 + 4"));
+    }
+
     [Fact]
     public void A_stat_block_with_no_attack_roll_is_not_read()
     {
