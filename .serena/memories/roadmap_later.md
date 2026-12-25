@@ -163,9 +163,11 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
 
 17. ✅ DONE 2026-12-19 — realm profile username+email, dnd Keycloak theme, Change password link, app also at dnd.pcc.localhost (archive: 2026-12-19-keycloak-profile-theme-devinfra, dnd-app-on-traefik)
 
-18. RUN SESSION PAGE + CAMPAIGN HANDLING REDESIGN (owner, 2026-12-13): owner wants to redesign the "▶ Run session" page
-(opened from a campaign) and how campaigns are handled overall; owner will explain what bothers them after 20 is done.
-Start with a full brainstorm (likely ties in with 19 campaign members). OWNER 2026-12-21: discuss later.
+18. RUN SESSION PAGE + CAMPAIGN HANDLING REDESIGN: CLOSED by owner 2026-12-25 ("we can close this one we did a lot of job").
+The campaign/session redesign was covered across many changes: 19 campaign members (roles/invites/RLS), 53 session attendance
+(who is online + "not participating", start session), the Sessions tab/journal, the Game table layout, party rest in the session,
+history/notes tabs, and the many run-session/Game-table UI fixes through 2026-12-25. No separate brainstorm needed.
+(original: owner wanted to redesign the "Run session" page and overall campaign handling, 2026-12-13.)
 
 19. ✅ DONE 2026-12-15 — campaign members: Co-DM/Player/Viewer roles, invite by exact email, Postgres RLS (archive: campaign-members)
 
@@ -197,10 +199,10 @@ Start with a full brainstorm (likely ties in with 19 campaign members). OWNER 20
 23. ✅ DONE 2026-12-21 — Magic Items by Rarity registered (book 22, 2014, no 5etools key) and its text ingested (14 chunks); the other PDFs skipped by owner. Was: UNREGISTERED PDFs IN books/ (owner, 2026-12-05): five PDFs sit in books/ but were never registered/ingested — Mythic Odysseys of Theros + Magic Items by Rarity (owner: "probably yes", likely worth registering + extracting; Theros 5etools key MOT), Player's Basic Rules + Dungeon Master's Basic Rules + System Reference Document (owner: "mostly noise" — overlap the PHB/DMG; decide, probably skip). Review each, then use the book-ingestion skill for the keepers. (Same day: 25 duplicate PDF copies + dead Marker caches deleted.)
     OWNER 2026-12-21: register only Magic Items by Rarity; skip Basic Rules, SRD and both Theros files.
 
-24. Standalone desktop app — a separate desktop client (owner, 2026-11-08); brainstorm together with the mobile app (shared client? MAUI covers both).
+24. Standalone desktop app: PARKED (owner 2026-12-25, "we park they are not relevant"). Was: a separate desktop client (owner, 2026-11-08); brainstorm with the mobile app (shared MAUI client?).
     OWNER 2026-12-21: later (with 25).
 
-25. Standalone mobile app — a separate mobile client for the companion (not just the responsive Blazor UI). Needs brainstorming: platform (.NET MAUI vs PWA vs native), offline needs, which features (chat, heroes, campaigns, review?), auth against this host.
+25. Standalone mobile app: PARKED (owner 2026-12-25, "we park they are not relevant"). Was: a separate mobile client (not just the responsive Blazor UI); platform (MAUI vs PWA vs native), offline, features, auth. Note: 52 (mobile-friendly responsive) is separate and stays.
 26. MCP OAUTH + MCP EVENTS (owner, 2026-12-05; LATER, after the personal-key parity work): (i) ✅ DONE as roadmap 3 (2026-12-08, MCP clients sign in through Keycloak, `/.well-known/oauth-protected-resource`); only (ii) is open — replace/augment personal MCP keys with the MCP spec's OAuth authorization flow (client opens a browser login); (ii) "MCP events" — owner pointed at https://github.com/dotnet/extensions. A 2026-12-05 check found NO MCP-events feature in that repo's README/src top level (not exhaustive: Libraries/ + Microsoft.Extensions.AI not opened); the C# MCP SDK (modelcontextprotocol/csharp-sdk) has ModelContextProtocol.Extensions.Tasks (long-running tool calls with status polling) and an identity-assertion auth grant. Confirm with the owner what "events" means (server→client notifications? Tasks?) before designing. RECON 2026-12-21: the likely match is the MCP Tasks extension (SEP-2663,
 https://modelcontextprotocol.io/seps/2663-tasks-extension), C# package `ModelContextProtocol.Extensions.Tasks`
 (`WithTasks()` on the server builder; tasks/get, tasks/update, tasks/cancel; server pushes `notifications/tasks`
@@ -342,8 +344,10 @@ Encounter builder page.
 55. WEIGHT OF EQUIPMENT AND COINS: DONE 2026-12-25 (change carried-weight). Quantity, weight and "carried" per item, coins, the limit and
 what being over it does, the 2014 variant Encumbrance as the Owner's switch; another player never sees a hero's coins. Not built: Boots of
 Striding and Springing ignoring the slowdown; containers, mounts, buying and selling.
-56. TRY THE COMMUNITY .NET SKILLS (owner, 2026-12-24: `https://github.com/Aaronontheweb/dotnet-skills`, "i think we use only official
-skills"). Not started. This is about the tools Claude Code works with, not about the app. Found 2026-12-24: correct, all our .NET skills
+56. TRY THE COMMUNITY .NET SKILLS: DONE 2026-12-25. Both plugin sets enabled; adoption decided and recorded in memory
+feedback_dotnet_skill_adoption (go-to: Akka set + specialist, concurrency + specialist, unions, testcontainers, playwright-blazor,
+docfx; overlaps EF Core / performance = take BOTH Microsoft + community and discuss; mjml/verify-email, aot-trimming, csharp-unsafe-code
+kept available but no near-term use; aspire-* and others skipped). Original note: This is about the tools Claude Code works with, not about the app. Found 2026-12-24: correct, all our .NET skills
 come from Microsoft's `dotnet/skills` (10 plugins in `.claude/settings.json`). The community repo has 41 skills and 6 agents (MIT, 1,303
 stars, last push 2026-12-23). What fits us and was not compared with the official ones yet: Akka.NET (best practices, hosting, testing,
 and an Akka specialist agent; the running fight and the table rolls are Akka actors), EF Core and database performance, Testcontainers,
@@ -357,8 +361,12 @@ browser: it can't see the layout, our scripts (`wwwroot/live.js`), the real live
 checked by hand after a change. The skill `playwright-blazor-testing` is installed (56). Fits with 52 (mobile friendly: the same pages at phone
 width). To settle: which few paths (for example sign in, open a campaign, run a fight with two users, roll dice); their own program and
 database, never the owner's data; browser tests are slow, so not part of the normal test run (the owner wants that one fast).
-58. SECURITY AUDIT AGAINST THE OWASP TOP 10 (owner, 2026-12-25: "make and security audit for top 50 owasp", then "top 10 my mistake").
-Not started. OWNER 2026-12-25, both questions settled: REAL ATTACKS, not only reading ("real attacks"), and all three lists ("for api fe and
+58. SECURITY AUDIT AGAINST THE OWASP TOP 10: DONE 2026-12-25. Ran real attacks against the running dev app (backup first, no rows changed).
+FIXED: no security headers -> NetEscapades.AspNetCore.SecurityHeaders (41c86ea7, Blazor-tuned CSP, HSTS https-only). PASS: injection,
+access control, rate-limit, MCP+admin 401, secrets, open redirect, no sensitive files, OIDC PKCE, Keycloak password-grant off. OWNER-ACCEPTED
+low-risk limit: the 8B chat model reveals its prompt / obeys injection under direct pressure despite persona hardening (88b73a28) — no secrets
+in the prompt, tools read-only. ZAP alerts were Keycloak's (devinfra). Skills committed 6a99c255. Report kept OUTSIDE the public repo:
+/tmp/.../scratchpad/owasp/REPORT.md (public repo names open holes). The original request text follows. OWNER 2026-12-25, both questions settled: REAL ATTACKS, not only reading ("real attacks"), and all three lists ("for api fe and
 ai chat full deep against our stack"): the OWASP Top 10 for web applications (our pages), for APIs, and for LLM applications (the chat and
 its tools). Look up the newest version of each first. Full depth against our own stack: the app, the MCP server, sign-in (Keycloak) and
 the parts behind them (Postgres and its row-level security, Qdrant, Ollama, ComfyUI, SeaweedFS). Only our own dev copy, with temporary
@@ -368,3 +376,16 @@ but not point by point. Before it starts: a short plan for the owner's go, with 
 the graphics card for the chat attacks) and when.
 59. STARTING EQUIPMENT FOR A CERTAIN PRICE: DONE 2026-12-25 (cfb74d62, archived `starting-equipment`): package or gold on New hero, shop,
 "Give magic item" for the Owner and Co-DMs with the books' guide. By decision: extra gold above level 1 is the DM's, no magic items in the shop.
+
+60. GENERATE DOCUMENTATION (DocFX, .NET) (owner, 2026-12-25: "put in the roadmap to generate docs etc", "in .net").
+Not started, discuss before a spec. Use DocFX (the .NET documentation generator) to build an API + conceptual docs site from our
+~7,600 XML doc comments plus conceptual pages. Caveat: DocFX has its own markdown flavour and build — keep it OUT of the markdownlint
+scope (`.markdownlint-cli2.jsonc`), it is a separate pipeline. To settle before a spec: output/hosting, which conceptual pages
+(README/CLAUDE.md/docs already carry a lot), and whether it runs in CI. Skill: community `docfx-specialist` / docfx (adoption in
+feedback_dotnet_skill_adoption, roadmap 56).
+61. GIVE ITEMS AND COINS TO ANOTHER HERO (owner, 2026-12-25: "can we move items between heroes or we will make new spec for this").
+Not started, own spec, suggested right after 45. Not possible today: one player deletes the item by hand and the other types it in; no
+log entry, a secret item loses its mark. Idea: "Give to…" on an item of the hero page, to another active hero of the same campaign, in
+one transaction with a log entry (who gave what to whom), refused in a fight. Reuse from 45: the give in one transaction, the `Gift` log
+entry, `EquipmentLine.Secret`. The owner decides before a spec: who may (suggested: a player with their own hero, the DM between any
+two); whether the other player accepts first (suggested: no); a secret item stays secret (suggested: yes); coins too (suggested: yes).
