@@ -191,6 +191,37 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
         (await LatestAsync(id)).LevelHistory.Should().HaveCount(3);
     }
 
+    [Fact]
+    public async Task A_level_up_keeps_a_secret_item_secret()
+    {
+        using var _ = pg.Session.RunAsUser(1);
+        var sheet = CampaignFighter(1);
+        sheet.Equipment = [new EquipmentLine("Rope"), new EquipmentLine("Ring of Mind Shielding", Secret: true)];
+        var id = await CampaignHeroAsync(sheet);
+
+        await Service().CommitStepAsync(id, 1, 1, Fighter(), Ct);
+
+        (await LatestAsync(id)).Equipment.Should().Equal(
+            new EquipmentLine("Rope"), new EquipmentLine("Ring of Mind Shielding", Secret: true));
+    }
+
+    [Fact]
+    public async Task No_level_is_worked_out_from_a_sheet_read_without_its_secrets()
+    {
+        var (_, hero) = await PartyHeroAsync(heroUser: 3);
+        using (pg.Session.RunAsUser(3))
+        {
+            var sheet = CampaignFighter(5);
+            sheet.Equipment = [new EquipmentLine("Ring of Mind Shielding", Secret: true)];
+            await _heroes.SaveSnapshotAsync(3, hero, 2, "Ring", sheet);
+        }
+
+        using var _ = pg.Session.RunAsUser(4);
+        var plan = () => Service().NextAsync(hero, 4, Ct);
+
+        await plan.Should().ThrowAsync<UnauthorizedAccessException>();
+    }
+
     // The new level is worked out from the sheet read at the start: saved over a newer one, it would drop that edit.
     [Fact]
     public async Task A_level_worked_out_while_someone_edited_the_hero_is_refused_and_the_edit_stays()

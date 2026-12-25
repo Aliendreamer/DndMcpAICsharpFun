@@ -389,6 +389,27 @@ public sealed class RewardGiftTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_give_of_secret_items_only_leaves_no_trace_but_the_hidden_gifts()
+    {
+        var w = await SeedAsync();
+        var reward = new EncounterReward(RewardKind.Hoard, new Coins(), [], [new(Cloak, true)], null);
+        await using (var db = pg.NewContext())
+        {
+            var row = await db.CampaignEncounters.SingleAsync(e => e.Id == w.Encounter, Ct);
+            row.Reward = reward;
+            await db.SaveChangesAsync(Ct);
+        }
+
+        (await GiveAsync(OwnerId, w.Encounter, [Share(w.Aria, 0, 0, 0) with { SecretItems = [0] }], reward))
+            .Refusal.Should().Be(RewardRefusal.None);
+
+        using var _ = new AssertionScope();
+        (await LogAsync(w.Campaign)).Should().ContainSingle().Which.Should()
+            .Match<CampaignLogEntry>(e => e.Hidden && e.Kind == CampaignLogKind.Gift && e.ForHeroId == w.Aria);
+        (await GivenAtAsync(w.Encounter)).Should().NotBeNull();
+    }
+
+    [Fact]
     public async Task Two_DMs_who_give_at_once_give_once()
     {
         var w = await SeedAsync();

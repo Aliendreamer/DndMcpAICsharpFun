@@ -333,26 +333,6 @@ public sealed class HeroStateRepositoryTests(PostgresFixture pg) : IAsyncLifetim
     }
 
     [Fact]
-    public async Task The_read_gives_the_load_with_the_coins_and_the_campaigns_switch()
-    {
-        var sheet = Sheet();
-        sheet.Strength = 10;
-        sheet.Equipment = [new EquipmentLine("Anvil", Weight: 59m), new EquipmentLine("Broom")];
-        var (c, hero) = await WorldAsync(sheet: sheet);
-        using var _ = pg.Session.RunAsUser(PlayerId);
-        await Repo().StepAsync(hero, new HeroStep.AddCoins(Coin.Copper, 100), Ct);
-
-        var plain = (await Repo().ReadAsync(hero, Ct))!.Load!;
-        await using (var db = pg.NewContext())
-            await db.Database.ExecuteSqlAsync($"""UPDATE "Campaigns" SET "UsesEncumbrance" = true WHERE "Id" = {c}""", Ct);
-        var variant = (await Repo().ReadAsync(hero, Ct))!.Load!;
-
-        (plain.Pounds, plain.Limit, plain.Band).Should().Be((61m, 150, LoadBand.Free));
-        plain.Unknown.Should().Equal("Broom");
-        variant.Band.Should().Be(LoadBand.Encumbered);
-    }
-
-    [Fact]
     public async Task Members_read_the_state_and_a_stranger_reads_nothing()
     {
         var (_, hero) = await WorldAsync();

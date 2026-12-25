@@ -305,4 +305,37 @@ public sealed class SecretGiftTests(PostgresFixture pg) : IAsyncLifetime
 
         (await VersionsAsync(w.Aria)).Should().HaveCount(2);
     }
+
+    [Fact]
+    public async Task The_owner_of_a_hero_that_left_the_campaign_no_longer_reads_its_secret_entry()
+    {
+        var w = await SeedAsync();
+        await GiveAsync(w.Aria, Ring, secret: true);
+
+        async Task<string> LogAsync()
+        {
+            using var _ = As(PlayerId);
+            var log = await Logs().GetByCampaignAsync(w.Campaign, PlayerId);
+            return string.Join(';', log.Select(e => CampaignLogTexts.Read(e)!.Line));
+        }
+
+        (await LogAsync()).Should().Contain(Ring);
+        using (As(PlayerId)) (await Heroes().MoveOutAsync(w.Aria, PlayerId)).Should().Be(MoveResult.Moved);
+
+        (await LogAsync()).Should().NotContain(Ring, "the hero is not in that campaign any more");
+    }
+
+    [Fact]
+    public async Task Nothing_is_revealed_in_an_archived_campaign()
+    {
+        var w = await SeedAsync();
+        await GiveAsync(w.Aria, Ring, secret: true);
+        await using (var db = pg.NewContext())
+            await db.Database.ExecuteSqlAsync($"""UPDATE "Campaigns" SET "ArchivedAt" = now() WHERE "Id" = {w.Campaign}""", Ct);
+
+        using var _ = new AssertionScope();
+        foreach (var user in new[] { PlayerId, OwnerId, CoDmId })
+            (await RevealAsync(user, w.Aria, Ring)).Should().Be(GiftResult.NotAllowed, $"user {user}");
+        (await VersionsAsync(w.Aria)).Should().HaveCount(2);
+    }
 }

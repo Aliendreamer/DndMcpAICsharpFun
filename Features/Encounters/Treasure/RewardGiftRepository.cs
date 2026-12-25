@@ -247,6 +247,11 @@ public sealed class RewardGiftRepository(
                 .Select(h => new RewardLogHero(h.Hero.Id, h.Hero.Name, h.Share.Coins))],
             reward.Valuables,
             [.. reward.Items.Where((_, i) => !items.Contains(i)).Select(i => i.Name)]);
+        // When the give was secret items and nothing else, an entry without content would hint at them.
+        var onlySecrets = items.Count > 0 && receiving.Sum(s => s.SecretItems?.Count ?? 0) == items.Count
+            && payload is { Heroes.Count: 0, Valuables.Count: 0, NotGiven.Count: 0 };
+        if (onlySecrets) return new(RewardRefusal.None);
+
         db.CampaignLogEntries.Add(new CampaignLogEntry
         {
             CampaignId = campaignId,

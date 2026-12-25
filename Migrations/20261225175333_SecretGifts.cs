@@ -22,6 +22,9 @@ public partial class _20261225175333_SecretGifts : Migration
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
     {
+        // Never queue behind a running query for long: every later query of the table would wait behind this one.
+        migrationBuilder.Sql("SET LOCAL lock_timeout = '3s';");
+
         migrationBuilder.AddColumn<long>(
             name: "ForHeroId",
             table: "CampaignLogEntries",
