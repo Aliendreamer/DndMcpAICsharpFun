@@ -74,6 +74,9 @@ public sealed class ItemChargeRulesTests
 
         sheet.AttunedItems.Add(Wand.ToLowerInvariant());
         ItemChargeRules.Read(sheet, state, Books).Should().NotContain(c => c.NotAttuned);
+        // Quantities are typed: an item has a limited number of counters, however many lines and however large.
+        var hoard = Sheet(new(Rod, 2_000_000_000), new(Rod, 2_000_000_000));
+        ItemChargeRules.Read(hoard, State(), Books).Should().HaveCount(ItemChargeRules.MostCopies);
     }
 
     [Fact]

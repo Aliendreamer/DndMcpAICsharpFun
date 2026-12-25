@@ -24,6 +24,9 @@ public sealed record ChargeRoll(int Face, ChargeOutcome? Outcome, int Regained, 
 /// </summary>
 public static class ItemChargeRules
 {
+    /// <summary>The most copies of one item that get a counter; a line's quantity can be typed as anything.</summary>
+    public const int MostCopies = 20;
+
     public static IReadOnlyList<ItemCounter> Read(CharacterSheet sheet, HeroState state, HeroBooks books) =>
     [
         .. Items(sheet, books).SelectMany(item => Enumerable.Range(1, item.Count).Select(copy =>
@@ -174,7 +177,7 @@ public static class ItemChargeRules
         {
             var name = lines.First().Name.Trim();
             if (book.Find(name, books.Edition) is { } rule)
-                yield return new Item(name, lines.Key.Secret, lines.Sum(l => l.Quantity), rule);
+                yield return new Item(name, lines.Key.Secret, Counted(lines), rule);
         }
     }
 
@@ -208,7 +211,11 @@ public static class ItemChargeRules
     }
 
     private static int Count(CharacterSheet sheet, string name, bool secret) =>
-        sheet.Equipment.Where(l => l.Secret == secret && Same(l.Name, name)).Sum(l => l.Quantity);
+        Counted(sheet.Equipment.Where(l => l.Secret == secret && Same(l.Name, name)));
+
+    /// <summary>The copies of those lines that have a counter. <c>app_sheet_item_counts</c> counts the same way.</summary>
+    private static int Counted(IEnumerable<EquipmentLine> lines) =>
+        (int)Math.Clamp(lines.Sum(l => (long)l.Quantity), 0, MostCopies);
 
     private static bool Same(string written, string name) =>
         string.Equals(written.Trim(), name.Trim(), StringComparison.OrdinalIgnoreCase);

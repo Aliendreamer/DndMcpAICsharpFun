@@ -27,8 +27,8 @@ public partial class _20261225214118_HeroItemCharges : Migration
             nullable: false,
             defaultValueSql: "'[]'::jsonb");
 
-        // How many of each item a sheet holds, by the secret mark ('0' open, '1' secret) and the lower-case name;
-        // null for a sheet whose equipment can't be read.
+        // How many of each item a sheet holds, by the secret mark ('0' open, '1' secret) and the lower-case name, at
+        // most ItemChargeRules.MostCopies (20); null for a sheet whose equipment can't be read.
         migrationBuilder.Sql("""
             CREATE FUNCTION app_sheet_item_counts(sheet text) RETURNS jsonb
             LANGUAGE plpgsql IMMUTABLE SET search_path = public, pg_temp AS $fn$
@@ -42,7 +42,7 @@ public partial class _20261225214118_HeroItemCharges : Migration
                     SELECT COALESCE(jsonb_object_agg(k.item, k.quantity), '{}'::jsonb) FROM (
                         SELECT CASE WHEN (l.line ->> 'Secret')::boolean THEN '1' ELSE '0' END
                                    || lower(l.line ->> 'Name') AS item,
-                               sum((l.line ->> 'Quantity')::integer) AS quantity
+                               LEAST(sum((l.line ->> 'Quantity')::integer), 20) AS quantity
                           FROM (SELECT public.app_equipment_line(e.value) AS line
                                   FROM jsonb_array_elements(CASE WHEN jsonb_typeof(doc -> 'Equipment') = 'array'
                                            THEN doc -> 'Equipment' ELSE '[]'::jsonb END) e) l
