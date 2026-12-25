@@ -14,12 +14,12 @@ public static class TreasureRules
     /// <summary>Rolls a reward on the edition's tables: what each monster carries, or a hoard of the strongest one.</summary>
     public static RewardRoll Roll(
         TreasureBook book, DndVersion edition, RewardKind kind, TreasureTheme? theme,
-        IReadOnlyList<EncounterMonster> monsters, IReadOnlySet<string> giftNames, IRandomSource random)
+        IReadOnlyList<EncounterMonster> monsters, ItemNames names, IRandomSource random)
     {
         if (kind == RewardKind.None) return new(EncounterReward.Empty, null);
         if (!book.Has(edition)) return new(null, $"There are no treasure tables for {Year(edition)}.");
 
-        var roller = new Roller(book, edition, theme, giftNames, random);
+        var roller = new Roller(book, edition, theme, names, random);
         if (kind == RewardKind.Individual)
         {
             foreach (var line in monsters) roller.Carried(line.Cr, line.Count);
@@ -38,18 +38,48 @@ public static class TreasureRules
             : new(roller.Reward(kind, Key(edition, monsters)), null);
     }
 
-    /// <summary>A printed item name as a reward's item: under the name "Give magic item" offers it by, when it does.</summary>
-    public static RewardItem Item(string printed, IReadOnlySet<string> giftNames)
+    /// <summary>
+    /// A printed item name as a reward's item, known when it can be given as it is: under the name "Give magic item" offers
+    /// it by, when it does, else under the name a treasure table prints. An open one (<see cref="Open"/>) and a name no table
+    /// prints are not.
+    /// </summary>
+    public static RewardItem Item(string printed, ItemNames names)
     {
-        // The books print "+1 shield"; the gift list composes "Shield +1".
-        var name = printed;
-        var space = printed.IndexOf(' ');
-        if (printed.StartsWith('+') && space > 0 && MagicVariantName.Split($"x {printed[..space]}").Bonus is > 0 and var bonus)
-            name = MagicVariantName.Compose(printed[(space + 1)..], bonus);
+        if (Gift(printed, names) is { } gift) return new(gift, true);
+        if (Open(printed, names) is not null) return new(printed, false);
+        return names.Printed.TryGetValue(printed, out var book) ? new(book, true) : new(printed, false);
+    }
 
-        var gift = giftNames.FirstOrDefault(g => string.Equals(g, printed, StringComparison.OrdinalIgnoreCase))
-            ?? giftNames.FirstOrDefault(g => string.Equals(g, name, StringComparison.OrdinalIgnoreCase));
-        return gift is null ? new(printed, false) : new(gift, true);
+    /// <summary>The kind and bonus of an item the DM still has to pick ("+1 Weapon"); null for every other name.</summary>
+    public static OpenItem? Open(string printed, ItemNames names) =>
+        Gift(printed, names) is null && Plus(printed) is var (bonus, rest) && names.Kinds.TryGetValue(rest, out var kind)
+            ? new(kind, bonus)
+            : null;
+
+    /// <summary>The name of the gift list that is the printed one; null when there is none.</summary>
+    private static string? Gift(string printed, ItemNames names)
+    {
+        if (names.Gifts.TryGetValue(printed, out var gift)) return gift;
+        // The books print "+1 shield"; the gift list composes "Shield +1".
+        if (Plus(printed) is not var (bonus, rest)) return null;
+        if (names.Gifts.TryGetValue(MagicVariantName.Compose(rest, bonus), out gift)) return gift;
+
+        // The books print "+1 leather armor"; the item is "Leather".
+        const string word = " armor";
+        return rest.EndsWith(word, StringComparison.OrdinalIgnoreCase)
+            && names.Armours.TryGetValue(rest[..^word.Length].TrimEnd(), out var armour)
+            && names.Gifts.TryGetValue(MagicVariantName.Compose(armour, bonus), out gift)
+                ? gift
+                : null;
+    }
+
+    /// <summary>"+1 shield" as its bonus and the rest; null for a name that does not start with a bonus.</summary>
+    private static (int Bonus, string Name)? Plus(string printed)
+    {
+        var space = printed.IndexOf(' ');
+        return printed.StartsWith('+') && space > 0 && MagicVariantName.Split($"x {printed[..space]}").Bonus is > 0 and var bonus
+            ? (bonus, printed[(space + 1)..].Trim())
+            : null;
     }
 
     /// <summary>Stands for the monsters and edition a reward was rolled for; the order of the lines doesn't matter.</summary>
@@ -90,7 +120,7 @@ public static class TreasureRules
 
     /// <summary>One reward being rolled. What the tables don't answer ends up in <see cref="Missing"/>.</summary>
     private sealed class Roller(
-        TreasureBook book, DndVersion edition, TreasureTheme? theme, IReadOnlySet<string> giftNames, IRandomSource random)
+        TreasureBook book, DndVersion edition, TreasureTheme? theme, ItemNames names, IRandomSource random)
     {
         private readonly Dictionary<Coin, long> _coins = [];
         private readonly List<RewardValuable> _valuables = [];
@@ -196,7 +226,7 @@ public static class TreasureRules
                 // 2024: the row gives a rarity, and the item comes from a theme's table of it.
                 if (row.Rarity is { } rarity) row = Themed(rarity)!;
                 if (row is null) return;
-                if (Name(row) is { } name) _items.Add(Item(name, giftNames));
+                if (Name(row) is { } name) _items.Add(Item(name, names));
             }
         }
 

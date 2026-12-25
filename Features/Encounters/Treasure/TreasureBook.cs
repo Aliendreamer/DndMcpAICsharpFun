@@ -29,6 +29,11 @@ public sealed class TreasureBook(IReadOnlyList<TreasureTableDbRow> rows)
         _tables[edition.ToString()].FirstOrDefault(t =>
             t.Kind == kind && t.FromCr is { } from && from <= cr && (t.ToCr is not { } to || cr < to + 1));
 
+    /// <summary>Every name the edition's magic item tables print.</summary>
+    public IEnumerable<string> PrintedItems(DndVersion edition) =>
+        _tables[edition.ToString()].Where(t => t.Kind == TreasureTableKind.MagicItems)
+            .SelectMany(t => t.Rows).SelectMany(r => r.Names ?? []);
+
     /// <summary>The magic item tables of a rarity, of one theme or of every theme.</summary>
     public IReadOnlyList<CanonicalTreasureTable> Items(DndVersion edition, string rarity, TreasureTheme? theme) =>
     [

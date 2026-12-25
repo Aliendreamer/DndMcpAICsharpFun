@@ -10,7 +10,8 @@ public enum RewardKind { None, Individual, Hoard }
 /// <summary>Gemstones or art objects of one name, each worth <paramref name="Worth"/> gold pieces.</summary>
 public sealed record RewardValuable(string Name, int Worth, int Count);
 
-/// <param name="Known">The DM can give it; otherwise the name is the book's and is in none of our books.</param>
+/// <param name="Known">It can be given as it is (<see cref="TreasureRules.Item"/>); otherwise it is open ("+1 Weapon") or
+/// a name neither our books nor the treasure tables have.</param>
 public sealed record RewardItem(string Name, bool Known);
 
 /// <summary>An encounter's reward.</summary>

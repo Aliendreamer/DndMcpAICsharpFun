@@ -22,8 +22,17 @@ public sealed class TreasureRulesTests
     private const DndVersion Old = DndVersion.Edition2014;
     private const DndVersion New = DndVersion.Edition2024;
 
-    private static readonly IReadOnlySet<string> Gifts =
-        new HashSet<string> { "Cloak of Protection", "Shield +1", "Potion of Healing", "Wand of Web", "Driftglobe" };
+    private static readonly IReadOnlyList<CatalogItem> Catalog =
+    [
+        Magic("Cloak of Protection"), Magic("Potion of Healing"), Magic("Wand of Web"), Magic("Driftglobe"),
+        new("Shield", "Shield", "Mundane", "PHB"), new("Leather", "Light Armor", "Mundane", "PHB"),
+        new("Longsword", "Martial Melee Weapon", "Mundane", "PHB"),
+        Magic("Shield, +1, +2, or +3") with { Bonuses = [1, 2, 3] },
+        Magic("Armor, +1, +2, or +3") with { Bonuses = [1, 2, 3] },
+        Magic("Weapon, +1, +2, or +3") with { Bonuses = [1, 2, 3] },
+    ];
+
+    private static CatalogItem Magic(string name) => new(name, "Wondrous Item", "Rare", "DMG", Magic: true);
 
     private static EncounterMonster Monster(string id, double cr, int count = 1) => new(id, id, count, cr, 0);
 
@@ -54,7 +63,7 @@ public sealed class TreasureRulesTests
             5, 10, coins: [new(2, 6, 10, Coin.Gold)]),
         Table("gems", TreasureTableKind.Gemstones, [Named(1, 6, "Azurite", "Quartz"), Named(7, 12, "Pearl")], worth: 50),
         Table("items-a", TreasureTableKind.MagicItems,
-            [Named(1, 50, "+1 shield"), Named(51, 90, "cloak of protection", "Wand of Web"), Named(91, 100, "Orb of Nowhere")]));
+            [Named(1, 50, "+1 shield"), Named(51, 90, "cloak of protection", "Wand of Web"), Named(91, 100, "+1 Weapon")]));
 
     private static readonly TreasureBook Hoard2024 = Book(New,
         Table("hoard-0-4", TreasureTableKind.Hoard, [new(1, 100, Items: [new("rarity-0-4", new(2, 1, 1))])], 0, 4),
@@ -65,7 +74,38 @@ public sealed class TreasureRulesTests
     private static RewardRoll Roll(
         TreasureBook book, DndVersion edition, RewardKind kind, EncounterMonster[] monsters, TreasureTheme? theme = null,
         params int[] faces) =>
-        TreasureRules.Roll(book, edition, kind, theme, monsters, Gifts, new ScriptedRandom(faces));
+        TreasureRules.Roll(book, edition, kind, theme, monsters, ItemNames.Of(Catalog, book, edition), new ScriptedRandom(faces));
+
+    [Fact]
+    public void A_rolled_name_is_given_as_the_gift_list_has_it_else_as_the_book_prints_it_and_an_open_one_is_not()
+    {
+        var book = Book(Old,
+            Table("items", TreasureTableKind.MagicItems,
+                [Named(1, 100, "+1 weapon", "+2 Armor", "Belt of Fire Giant Strength", "+1 Ammunition")]),
+            Table("gems", TreasureTableKind.Gemstones, [Named(1, 6, "Azurite")], worth: 10));
+        var names = ItemNames.Of(Catalog, book, Old);
+        (string Printed, string Name, bool Known, OpenItem? Open)[] rows =
+        [
+            ("cloak of protection", "Cloak of Protection", true, null),
+            ("+1 shield", "Shield +1", true, null),
+            ("Shield +1", "Shield +1", true, null),
+            ("+1 longsword", "Longsword +1", true, null),
+            ("+2 leather armor", "Leather +2", true, null),
+            ("+1 weapon", "+1 weapon", false, new("Weapon", 1)),
+            ("+2 Armor", "+2 Armor", false, new("Armor", 2)),
+            ("belt of fire giant strength", "Belt of Fire Giant Strength", true, null),
+            ("+1 Ammunition", "+1 Ammunition", true, null),
+            ("Azurite", "Azurite", false, null),
+            ("Orb of Nowhere", "Orb of Nowhere", false, null),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var row in rows)
+        {
+            TreasureRules.Item(row.Printed, names).Should().Be(new RewardItem(row.Name, row.Known), row.Printed);
+            TreasureRules.Open(row.Printed, names).Should().Be(row.Open, row.Printed);
+        }
+    }
 
     [Fact]
     public void Individual_treasure_is_one_roll_a_line_times_its_count()
@@ -111,7 +151,7 @@ public sealed class TreasureRulesTests
         reward.Valuables.Should().BeEquivalentTo([new RewardValuable("Quartz", 50, 2), new RewardValuable("Pearl", 50, 1)]);
         reward.Items.Should().Equal(
             new RewardItem("Shield +1", true), new RewardItem("Cloak of Protection", true),
-            new RewardItem("Wand of Web", true), new RewardItem("Orb of Nowhere", false));
+            new RewardItem("Wand of Web", true), new RewardItem("+1 Weapon", false));
     }
 
     [Fact]
@@ -209,7 +249,7 @@ public sealed class TreasureRulesTests
         foreach (var (why, reward) in bad) TreasureRules.Check(reward).Should().NotBeNull(why);
     }
 
-    // The names of the books' item tables that "Give magic item" does not offer, over the real book files, so a new gap
+    // The names of the books' item tables that can't be given as they are, over the real book files, so a new gap
     // shows in the diff. To record again, after a change that is meant: UPDATE_RECORDING=1.
     [Fact]
     public async Task The_names_of_the_item_tables_that_cannot_be_given_are_as_recorded()
@@ -234,14 +274,14 @@ public sealed class TreasureRulesTests
                 .ToDictionary(r => r.Cells[0].Value, r => r.Cells[1].Value, StringComparer.OrdinalIgnoreCase);
             var items = files.SelectMany(f => f.Entities).Where(e => e.Edition == ed && e.Type
                 is EntityType.Item or EntityType.MagicItem or EntityType.Weapon or EntityType.Armor);
-            var gifts = MagicItemGifts.Of(EquipmentCatalog.Build(items, codes)).Select(g => g.Name)
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-            gifts.Should().NotBeEmpty();
+            var tables = files.SelectMany(f => f.TreasureTables.Where(_ => f.Book.Edition == ed)).ToList();
+            var names = ItemNames.Of(EquipmentCatalog.Build(items, codes), Book(edition, [.. tables]), edition);
+            names.Gifts.Should().NotBeEmpty();
 
-            var unmatched = files.SelectMany(f => f.TreasureTables.Where(_ => f.Book.Edition == ed))
+            var unmatched = tables
                 .Where(t => t.Kind == TreasureTableKind.MagicItems)
                 .SelectMany(t => t.Rows).SelectMany(r => r.Names ?? [])
-                .Where(n => !TreasureRules.Item(n, gifts).Known)
+                .Where(n => !TreasureRules.Item(n, names).Known)
                 .Distinct().Order(StringComparer.Ordinal);
             foreach (var n in unmatched) text.Append($"{ed} {n}\n");
         }
