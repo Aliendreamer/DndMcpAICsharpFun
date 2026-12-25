@@ -325,8 +325,8 @@ OWNER 2026-12-23: the DM may correct the WHOLE sheet ("all, as errors happen"); 
 corrections are possible only outside a session (read as: while the campaign has no open session). Damage, healing and spending during
 play are not corrections and write no event. To settle in the spec: a session someone forgot to end blocks corrections, so the page
 must say so and offer to end it. Used by 50 when a pasted story got something wrong.
-52. PHONE SCREENS: BUILT AND LIVE 2026-12-25 (change phone-friendly-pages). The sidebar behind one "Menu" button, the page scrolls as one, sizes
-for fingers, cards for the admin tables, "More" on the hero page. Left: the owner tries it on a real phone, then archive.
+52. PHONE SCREENS: DONE 2026-12-26 (change phone-friendly-pages). The sidebar behind one "Menu" button, the page scrolls as one, sizes
+for fingers, cards for the admin tables, "More" on the hero page. Closed by the owner; not seen on a real phone by us.
 53. WHO IS ONLINE, AND "NOT PARTICIPATING": DONE 2026-12-24 (change session-attendance). Players join tonight's session with their heroes
 or say "Not today"; the DM takes people and heroes out and puts them in; one campaign at a time; avatars with a green or grey dot on the
 Game table; fights, "+ Party" and the party rest take the session's heroes; who joins late joins the running fight. Left for 50:
