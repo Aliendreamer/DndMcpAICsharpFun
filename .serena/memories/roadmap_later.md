@@ -299,7 +299,7 @@ answers in the eval. To check first: does our Ollama version serve such a model,
 the 8 GB card; a change to the chat needs an eval run the owner agreed to. Related: 35 (dropped).
 49. CHECK OTHER PROJECTS' DATA: DONE 2026-12-25 (archived). Our book files were compared with four other projects, as facts only; the mistakes
 found were corrected in `books/canonical`, and the charges of magic items became 62.
-50. A SESSION FROM ITS STORY. PART 1 BUILT 2026-12-25 (change session-from-story): session, history, notes and rolls from a tagged text, with a
+50. A SESSION FROM ITS STORY. PART 1 LIVE 2026-12-26 (change session-from-story): session, history, notes and rolls from a tagged text, with a
 preview and the badge "From a story". Parts 2 to 4 (fights with rounds, hit points and spent things, treasure and experience, text without
 tags) are open; the owner's decisions are under "Later" in `openspec/changes/archive/2026-12-26-session-from-story/design.md`. The original request (owner, 2026-12-23: "if text is given with rounds story our model should be able to reproduce campaign
 session, we will expect tags like fight round history rolls some template and we … should be able to create the objects"). The owner
@@ -370,5 +370,5 @@ the graphics card for the chat attacks) and when.
 is published.
 61. GIVE ITEMS AND COINS TO ANOTHER HERO: BUILT AND LIVE 2026-12-25 (change give-between-heroes). "Give to…" on the hero page, with a log entry;
 left: one look with two users, then archive.
-62. CHARGES OF MAGIC ITEMS (owner, 2026-12-25). In progress (change magic-item-charges): the maximums, recharge rules and last-charge rolls come
+62. CHARGES OF MAGIC ITEMS: BUILT AND LIVE 2026-12-26 (change magic-item-charges); left: one look at the pages, then archive. 160 items in ten books: the maximums, recharge rules and last-charge rolls come
 from the book files, a rest gives charges back, a used item changes hands as used. Fourteen items have no clear number and get none.
