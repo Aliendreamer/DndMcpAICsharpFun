@@ -19,6 +19,9 @@ public sealed record HeroNow(
     public IReadOnlyList<Condition> Conditions { get; init; } = [];
 
     public Coins Coins { get; init; } = new();
+
+    /// <summary>One counter for each copy of each charged item.</summary>
+    public IReadOnlyList<ItemCounter> Items { get; init; } = [];
 }
 
 /// <summary>
@@ -58,6 +61,7 @@ public static class HeroStateRules
         {
             Conditions = [.. state.Conditions],
             Coins = state.Coins,
+            Items = ItemChargeRules.Read(sheet, state, books),
         };
     }
 
@@ -96,6 +100,7 @@ public static class HeroStateRules
         HeroStep.SetCondition c => SetCondition(next, c.Condition, c.On),
         HeroStep.SpendUse or HeroStep.RestoreUse or HeroStep.StartWait or HeroStep.AddOwnCounter
             or HeroStep.ChangeOwnCounter or HeroStep.RemoveOwnCounter => FeatureUseRules.Apply(sheet, next, step, books.Uses),
+        HeroStep.SpendCharge or HeroStep.RestoreCharge => ItemChargeRules.Apply(sheet, next, step, books),
         HeroStep.AddCoins c => AddCoins(next, c.Coin, c.Amount),
         HeroStep.TakeCoins c => TakeCoins(next, c.Coin, c.Amount),
     };
@@ -285,6 +290,7 @@ public static class HeroStateRules
             UsedFeatures = new Dictionary<string, FeatureSpent>(s.UsedFeatures),
             OwnCounters = [.. s.OwnCounters],
             Coins = s.Coins,
+            ItemCharges = [.. s.ItemCharges.Select(i => i with { Copies = [.. i.Copies] })],
             // Both are never changed in place, so they can be shared.
             ShortRest = s.ShortRest,
             LastLongRestAt = s.LastLongRestAt,

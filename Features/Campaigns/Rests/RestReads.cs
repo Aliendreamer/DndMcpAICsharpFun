@@ -15,13 +15,15 @@ internal static class RestReads
         HeroInfo hero, HeroState state, HeroBooks books, bool inFight, LongRestOptions options,
         ExtraDieChoice? extraDie)
     {
-        var longRest = RestRules.Long(hero.Sheet, state, books, hero.Edition, options);
+        // Everything here is shown to the caller, so it is worked out from the sheet the caller may see.
+        var sheet = hero.Seen;
+        var longRest = RestRules.Long(sheet, state, books, hero.Edition, options);
         // What finishing would give, also before a rest is started.
         var open = HeroStateRules.Copy(state);
         open.ShortRest ??= new OpenShortRest(default, [], null);
-        var shortRest = RestRules.FinishShort(hero.Sheet, open, books, hero.Edition, new ShortRestOptions(), 0, 0);
+        var shortRest = RestRules.FinishShort(sheet, open, books, hero.Edition, new ShortRestOptions(), 0, 0);
         var shortRefusal = state.ShortRest is null
-            ? RestRules.CanStart(RestKind.Short, HeroStateRules.Read(hero.Sheet, state, books), hero.Edition)
+            ? RestRules.CanStart(RestKind.Short, HeroStateRules.Read(sheet, state, books), hero.Edition)
             : shortRest.Refusal;
 
         // Why no rest at all, whatever the rules would give.
@@ -31,10 +33,10 @@ internal static class RestReads
 
         return new HeroRestRead(
             state.ShortRest, state.LastLongRestAt, state.UpdatedAt,
-            RestRules.HitDiceBack(hero.Sheet, state, books, hero.Edition), hero.Edition,
+            RestRules.HitDiceBack(sheet, state, books, hero.Edition), hero.Edition,
             longRest.Gains, shortRest.Gains,
             closed ?? longRest.Refusal,
             closed ?? shortRefusal,
-            RestRules.SlotChoices(hero.Sheet, state, books), RestRules.PointChoices(hero.Sheet, state, books), extraDie);
+            RestRules.SlotChoices(sheet, state, books), RestRules.PointChoices(sheet, state, books), extraDie);
     }
 }

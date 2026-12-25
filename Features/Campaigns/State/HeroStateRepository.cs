@@ -23,7 +23,9 @@ public sealed record HeroNowRead(
 
 /// <summary>The outcome of a step. <see cref="Now"/> is null only when the change is not allowed.</summary>
 /// <param name="FightNotTold">The step is saved, but the running fight did not take the changed hit point maximum.</param>
-public sealed record HeroStepResult(HeroNow? Now, StepRefusal Refusal, bool FightNotTold = false);
+/// <param name="Charge">What the last charge of an item did, when the step spent it.</param>
+public sealed record HeroStepResult(
+    HeroNow? Now, StepRefusal Refusal, bool FightNotTold = false, ChargeRoll? Charge = null);
 
 /// <summary>
 /// Reads and changes a hero's state. Row-level security decides who may do either; a step holds the hero's row while the
@@ -32,7 +34,7 @@ public sealed record HeroStepResult(HeroNow? Now, StepRefusal Refusal, bool Figh
 public sealed class HeroStateRepository(
     IDbContextFactory<AppDbContext> dbf, IClassDataSource classes, IFeatureUseSource uses, IRandomSource random,
     TimeProvider time, ILiveAnnouncer? live = null, ILogger<HeroStateRepository>? logger = null,
-    IFightHeroMax? fights = null, IItemWeightSource? weights = null)
+    IFightHeroMax? fights = null, IItemWeightSource? weights = null, IItemChargeSource? charges = null)
 {
     private readonly CampaignWriter _write = new(dbf, live);
     private readonly IFightHeroMax? _fights = fights;
@@ -51,12 +53,12 @@ public sealed class HeroStateRepository(
             inFight = await HeroStateAccess.InFightAsync(db, heroId, ct);
         }
 
-        var books = await HeroStateAccess.BooksAsync(classes, uses, logger, hero, ct);
+        var books = await HeroStateAccess.BooksAsync(classes, uses, logger, hero, ct, charges);
         ExtraDieChoice? extraDie;
         await using (var db = await dbf.CreateDbContextAsync(ct))
             extraDie = await HeroStateAccess.ExtraDieAsync(db, hero, books.Uses, ct);
         var book = weights is null ? null : await weights.GetAsync(ct);
-        return new HeroNowRead(HeroStateRules.Read(hero.Sheet, state, books), inFight, hero.CampaignId,
+        return new HeroNowRead(HeroStateRules.Read(hero.Seen, state, books), inFight, hero.CampaignId,
             Rest: RestReads.Of(hero, state, books, inFight, new LongRestOptions(), extraDie), Weights: book);
     }
 
@@ -69,7 +71,7 @@ public sealed class HeroStateRepository(
         {
             var hero = await HeroStateAccess.HeroAsync(db, heroId, ct);
             if (hero is null) return new HeroStepResult(null, StepRefusal.NotAllowed);
-            books = await HeroStateAccess.BooksAsync(classes, uses, logger, hero, ct);
+            books = await HeroStateAccess.BooksAsync(classes, uses, logger, hero, ct, charges);
         }
 
         var result = new HeroStepResult(null, StepRefusal.NotAllowed);
@@ -87,7 +89,7 @@ public sealed class HeroStateRepository(
                 if (hero is { Standing: HeroStanding.Dead })
                 {
                     var stored = await HeroStateAccess.StateAsync(db, heroId, ct);
-                    result = new HeroStepResult(HeroStateRules.Read(hero.Sheet, stored, books), StepRefusal.Dead);
+                    result = new HeroStepResult(HeroStateRules.Read(hero.Seen, stored, books), StepRefusal.Dead);
                     return Change.Nothing<long?>();
                 }
 
@@ -95,15 +97,28 @@ public sealed class HeroStateRepository(
 
                 if (step.WaitsForFight && await HeroStateAccess.InFightAsync(db, heroId, ct))
                 {
-                    result = new HeroStepResult(HeroStateRules.Read(hero.Sheet, row, books), StepRefusal.InFight);
+                    result = new HeroStepResult(HeroStateRules.Read(hero.Seen, row, books), StepRefusal.InFight);
                     return Change.Nothing<long?>();
                 }
 
-                var taken = step is HeroStep.StartWait wait
-                    ? wait with { Rests = Roll(FeatureUseRules.WaitDice(hero.Sheet, books.Uses, wait.Key)) }
-                    : step;
+                // Dice are the server's, rolled while the row is held, so two presses never both roll for one thing.
+                var taken = step switch
+                {
+                    HeroStep.StartWait wait => wait with
+                    {
+                        Rests = Roll(FeatureUseRules.WaitDice(hero.Sheet, books.Uses, wait.Key)),
+                    },
+                    HeroStep.SpendCharge spend => ItemChargeRules.WithDice(
+                        hero.Sheet, row, books, spend, size => random.Next(1, size + 1)),
+                    _ => step,
+                };
                 var (next, refusal) = HeroStateRules.Apply(hero.Sheet, row, taken, books);
-                result = new HeroStepResult(HeroStateRules.Read(hero.Sheet, next, books), refusal);
+                // Read before the save, which changes the row.
+                var charge = refusal == StepRefusal.None && taken is HeroStep.SpendCharge last
+                    ? ItemChargeRules.LastRoll(hero.Sheet, row, books, last)
+                    : null;
+                result = new HeroStepResult(
+                    HeroStateRules.Read(hero.Seen, next, books), refusal, Charge: charge);
                 if (refusal != StepRefusal.None) return Change.Nothing<long?>();
 
                 var saved = await HeroStateAccess.SaveAsync(db, row, next, time, ct);

@@ -1,5 +1,6 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
+using DndMcpAICsharpFun.Features.Campaigns.Gifts;
 using DndMcpAICsharpFun.Features.Campaigns.Rests;
 using DndMcpAICsharpFun.Features.LevelUp;
 using DndMcpAICsharpFun.Features.Resolution;
@@ -12,7 +13,12 @@ namespace DndMcpAICsharpFun.Features.Campaigns.State;
 /// <summary>A hero with its newest sheet.</summary>
 internal sealed record HeroInfo(
     long Id, long? CampaignId, DndVersion Edition, string Name, CharacterSheet Sheet,
-    HeroStanding Standing = HeroStanding.Active, bool UsesEncumbrance = false);
+    HeroStanding Standing = HeroStanding.Active, bool UsesEncumbrance = false, bool SeesSecrets = false)
+{
+    /// <summary>The sheet as the current user may see it. What is returned is built from this, what is saved from
+    /// <see cref="Sheet"/>.</summary>
+    public CharacterSheet Seen => SecretItems.For(Sheet, SeesSecrets);
+}
 
 /// <summary>The reads and the locked read-change-save of a hero's state, shared by its steps and its rests.</summary>
 internal static partial class HeroStateAccess
@@ -33,8 +39,19 @@ internal static partial class HeroStateAccess
             .Select(s => s.Sheet).FirstOrDefaultAsync(ct);
         return new HeroInfo(
             hero.Id, hero.CampaignId, edition ?? DndVersion.Edition2014, hero.Name, sheet ?? new CharacterSheet(),
-            hero.Standing, campaign?.UsesEncumbrance ?? false);
+            hero.Standing, campaign?.UsesEncumbrance ?? false,
+            (await SeesSecretsAsync(db, [hero.Id], ct)).Contains(hero.Id));
     }
+
+    /// <summary>The heroes among <paramref name="heroIds"/> whose secret items the current user sees: their own, those
+    /// of a campaign they run, and for an admin all. The database is asked who the user is.</summary>
+    public static async Task<HashSet<long>> SeesSecretsAsync(AppDbContext db, long[] heroIds, CancellationToken ct) =>
+        [.. await db.Database.SqlQuery<long>($"""
+            SELECT h."Id" AS "Value" FROM "Heroes" h
+             WHERE h."Id" = ANY({heroIds})
+               AND (app_is_system() OR app_is_admin() OR h."UserId" = app_user_id()
+                    OR COALESCE(app_campaign_role(h."CampaignId") IN ('Owner','CoDm'), false))
+            """).ToListAsync(ct)];
 
     /// <summary>The extra die of a short rest: the largest among the campaign's active heroes and the hero itself.
     /// Whoever reads one hero of a campaign reads them all.</summary>
@@ -92,6 +109,7 @@ internal static partial class HeroStateAccess
         row.UsedFeatures = next.UsedFeatures;
         row.OwnCounters = next.OwnCounters;
         row.Coins = next.Coins;
+        row.ItemCharges = next.ItemCharges;
         row.ShortRest = next.ShortRest;
         row.LastLongRestAt = next.LastLongRestAt;
         db.ChangeTracker.DetectChanges();
@@ -104,8 +122,10 @@ internal static partial class HeroStateAccess
 
     /// <summary>The Hit Dice and the use counts that hold for the hero.</summary>
     public static async Task<HeroBooks> BooksAsync(
-        IClassDataSource classes, IFeatureUseSource uses, ILogger? logger, HeroInfo hero, CancellationToken ct) =>
-        new(await HitDiceAsync(classes, logger, hero, ct), await uses.ListAsync(hero.Edition, ct), hero.Edition);
+        IClassDataSource classes, IFeatureUseSource uses, ILogger? logger, HeroInfo hero, CancellationToken ct,
+        IItemChargeSource? charges = null) =>
+        new(await HitDiceAsync(classes, logger, hero, ct), await uses.ListAsync(hero.Edition, ct), hero.Edition,
+            charges is null ? null : await charges.GetAsync(ct));
 
     /// <summary>The Hit Die of each of the hero's classes, from the class entry; null where the books give none.</summary>
     private static async Task<IReadOnlyDictionary<string, int?>> HitDiceAsync(

@@ -56,6 +56,14 @@ public closed record HeroStep
 
     public sealed record TakeCoins(Coin Coin, int Amount) : HeroStep;
 
+    /// <summary>Spends charges of one copy (1 is the first) of an item. <paramref name="Face"/> and
+    /// <paramref name="Regained"/> are the d20 and the dice of the last charge, rolled by the server: what a caller puts
+    /// there is replaced.</summary>
+    public sealed record SpendCharge(string Name, bool Secret, int Copy, int Amount = 1, int Face = 0, int Regained = 0)
+        : HeroStep;
+
+    public sealed record RestoreCharge(string Name, bool Secret, int Copy, int Amount = 1) : HeroStep;
+
     /// <summary>A running fight holds the hit points and the conditions, and nothing it does not use up itself changes
     /// during it, so these steps wait for its end.</summary>
     public bool WaitsForFight => this is Damage or Heal or GainTempHp or SetCondition

@@ -265,6 +265,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             JsonColumn(e.Property(s => s.SpentHitDice), () => new Dictionary<int, int>());
             JsonColumn(e.Property(s => s.UsedFeatures), () => new Dictionary<string, FeatureSpent>());
             JsonColumn(e.Property(s => s.OwnCounters), () => new List<OwnCounter>());
+            JsonColumn(e.Property(s => s.ItemCharges), () => new List<ItemChargeState>());
+            e.Property(s => s.ItemCharges).HasDefaultValueSql("'[]'::jsonb").ValueGeneratedNever();
             // Columns "Coins_Copper" and so on: a FromSql read asks for these names whatever a column name says.
             e.ComplexProperty(s => s.Coins);
             // Null stays a database null: the converter is not asked for one.

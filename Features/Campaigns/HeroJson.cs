@@ -53,7 +53,7 @@ public static class HeroJson
     /// <summary>The die sizes a state may have spent.</summary>
     private static readonly int[] HitDieSizes = [4, 6, 8, 10, 12, 20];
 
-    private const int MaxUsedFeatures = 200, MaxKeyLength = 100;
+    private const int MaxUsedFeatures = 200, MaxKeyLength = 100, MaxItemCharges = 200;
 
     private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true };
 
@@ -61,6 +61,8 @@ public static class HeroJson
     /// and the rest goes into the optional <c>state</c> object, so the format reads both ways.</summary>
     public static string Write(string name, DndVersion edition, CharacterSheet sheet, HeroState? state = null)
     {
+        // Only the charges of items the file holds go into it.
+        var charges = state is null ? [] : ItemChargeRules.Fit(state.ItemCharges, sheet);
         if (state is not null)
         {
             sheet = JsonSerializer.Deserialize<CharacterSheet>(JsonSerializer.Serialize(sheet))!;
@@ -74,7 +76,8 @@ public static class HeroJson
                 : new StateFile(state.TempHp, state.UsedSlots, state.UsedPactSlots, state.SpentHitDice, state.Exhaustion,
                     state.UsedFeatures.Count > 0 ? state.UsedFeatures : null,
                     state.OwnCounters.Count > 0 ? state.OwnCounters : null,
-                    state.Coins.Total > 0 ? state.Coins : null));
+                    state.Coins.Total > 0 ? state.Coins : null,
+                    charges.Count > 0 ? charges : null));
         return JsonSerializer.Serialize(file, WriteOptions);
     }
 
@@ -97,7 +100,8 @@ public static class HeroJson
         var used = file.UsedFeatures ?? [];
         var own = file.OwnCounters ?? [];
         var coins = file.Coins ?? new Coins();
-        if (HasNul(el) || !CountersOk(used, own)
+        var charges = file.ItemCharges ?? [];
+        if (HasNul(el) || !CountersOk(used, own) || !ChargesOk(charges)
             || Enum.GetValues<Coin>().Any(c => coins.Of(c) is < 0 or > Coins.Max)
             || file.TempHp is < 0 or > HeroStateRules.MaxAmount
             || !SlotsOk(slots, 0)
@@ -116,11 +120,18 @@ public static class HeroJson
             Exhaustion = file.Exhaustion,
             UsedFeatures = used,
             Coins = coins,
+            ItemCharges = ItemChargeRules.Fit(charges, sheet),
             // New ids: one from a file could be the key of a counter of the books.
             OwnCounters = [.. own.Select(c => c with { Id = FeatureUseRules.NewOwnId() })],
         };
         return true;
     }
+
+    private static bool ChargesOk(List<ItemChargeState> charges) =>
+        charges.Count <= MaxItemCharges
+        && charges.All(i => i is { Name: not null, Copies: not null }
+                            && i.Copies.Count <= EquipmentLine.MaxQuantity
+                            && i.Copies.All(c => c is { Spent: >= 0 and <= HeroStateRules.MaxAmount }));
 
     private static bool CountersOk(Dictionary<string, FeatureSpent> used, List<OwnCounter> own) =>
         used.Count <= MaxUsedFeatures
@@ -319,5 +330,7 @@ public static class HeroJson
         [property: JsonPropertyName("ownCounters"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         List<OwnCounter>? OwnCounters,
         [property: JsonPropertyName("coins"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        Coins? Coins);
+        Coins? Coins,
+        [property: JsonPropertyName("itemCharges"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        List<ItemChargeState>? ItemCharges);
 }

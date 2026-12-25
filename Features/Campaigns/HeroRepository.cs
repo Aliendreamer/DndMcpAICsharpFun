@@ -45,11 +45,11 @@ public sealed class HeroRepository(
     /// <summary>Takes the secret items off a hero read for someone who may not see them (<see cref="SecretItems"/>).</summary>
     private static void HideSecrets(Hero hero, CampaignViewer? viewer, long userId)
     {
+        var sees = CampaignPermissions.SeesSecrets(viewer, hero.UserId == userId);
         if (hero.LatestSnapshot is { } latest)
-            hero.LatestSnapshot = latest with
-            {
-                Sheet = SecretItems.For(latest.Sheet, CampaignPermissions.SeesSecrets(viewer, hero.UserId == userId)),
-            };
+            hero.LatestSnapshot = latest with { Sheet = SecretItems.For(latest.Sheet, sees) };
+        // The state was read for this call alone, so it is changed in place.
+        if (!sees) hero.State?.ItemCharges.RemoveAll(i => i.Secret);
     }
 
     /// <summary>The party: the active heroes of <see cref="GetByCampaignAsync"/>.</summary>
@@ -180,6 +180,7 @@ public sealed class HeroRepository(
                 row.UsedFeatures = state.UsedFeatures;
                 row.OwnCounters = state.OwnCounters;
                 row.Coins = state.Coins;
+                row.ItemCharges = state.ItemCharges;
                 await db.SaveChangesAsync();
             }
             await tx.CommitAsync();

@@ -35,7 +35,8 @@ public sealed record PartyRestRead(long HeroId, string Name, HeroRestRead Rest);
 /// </summary>
 public sealed class RestRepository(
     IDbContextFactory<AppDbContext> dbf, IClassDataSource classes, IFeatureUseSource uses, IRandomSource random,
-    TimeProvider time, ILiveAnnouncer? live = null, ILogger<RestRepository>? logger = null)
+    TimeProvider time, ILiveAnnouncer? live = null, ILogger<RestRepository>? logger = null,
+    IItemChargeSource? charges = null)
 {
     private readonly CampaignWriter _write = new(dbf, live);
 
@@ -59,7 +60,7 @@ public sealed class RestRepository(
             inFight = await HeroStateAccess.InFightAsync(db, heroId, ct);
         }
 
-        var books = await HeroStateAccess.BooksAsync(classes, uses, logger, hero, ct);
+        var books = await HeroStateAccess.BooksAsync(classes, uses, logger, hero, ct, charges);
         ExtraDieChoice? extraDie;
         await using (var db = await dbf.CreateDbContextAsync(ct))
             extraDie = await HeroStateAccess.ExtraDieAsync(db, hero, books.Uses, ct);
@@ -166,8 +167,10 @@ public sealed class RestRepository(
             // The party card shows what a party rest would answer.
             if (await FightRunsAsync(db, campaignId, ct)) fighting.UnionWith(ids);
 
+            var seesSecrets = await HeroStateAccess.SeesSecretsAsync(db, ids, ct);
             heroes.AddRange(found.Select(h => (
-                new HeroInfo(h.Id, campaignId, edition, h.Name, sheets.GetValueOrDefault(h.Id) ?? new CharacterSheet()),
+                new HeroInfo(h.Id, campaignId, edition, h.Name, sheets.GetValueOrDefault(h.Id) ?? new CharacterSheet(),
+                    SeesSecrets: seesSecrets.Contains(h.Id)),
                 states.GetValueOrDefault(h.Id) ?? new HeroState { HeroId = h.Id },
                 fighting.Contains(h.Id))));
         }
@@ -177,7 +180,7 @@ public sealed class RestRepository(
         ExtraDieChoice? extraDie = null;
         foreach (var (hero, state, inFight) in heroes)
         {
-            var books = await HeroStateAccess.BooksAsync(classes, uses, logger, hero, ct);
+            var books = await HeroStateAccess.BooksAsync(classes, uses, logger, hero, ct, charges);
             // One campaign, one edition: the same die for everyone.
             if (party.Count == 0) extraDie = RestRules.ExtraDie(sheetsOfParty, books.Uses);
             party.Add(new PartyRestRead(
@@ -376,7 +379,7 @@ public sealed class RestRepository(
         {
             var hero = await HeroStateAccess.HeroAsync(db, heroId, ct);
             if (hero is null) return notAllowed;
-            books = await HeroStateAccess.BooksAsync(classes, uses, logger, hero, ct);
+            books = await HeroStateAccess.BooksAsync(classes, uses, logger, hero, ct, charges);
         }
 
         var result = notAllowed;
@@ -392,7 +395,7 @@ public sealed class RestRepository(
                 if (hero is { Standing: HeroStanding.Dead })
                 {
                     var stored = await HeroStateAccess.StateAsync(db, heroId, ct);
-                    result = new RestResult(HeroStateRules.Read(hero.Sheet, stored, books), RestRefusal.MarkedDead);
+                    result = new RestResult(HeroStateRules.Read(hero.Seen, stored, books), RestRefusal.MarkedDead);
                     return Change.Nothing<Told>();
                 }
 
@@ -400,7 +403,7 @@ public sealed class RestRepository(
 
                 if (await HeroStateAccess.InFightAsync(db, heroId, ct))
                 {
-                    result = new RestResult(HeroStateRules.Read(hero.Sheet, row, books), RestRefusal.InFight);
+                    result = new RestResult(HeroStateRules.Read(hero.Seen, row, books), RestRefusal.InFight);
                     return Change.Nothing<Told>();
                 }
 
@@ -408,7 +411,7 @@ public sealed class RestRepository(
                 var entry = row.ShortRest?.LogEntryId;
                 var step = rule(hero, row, books);
                 result = new RestResult(
-                    HeroStateRules.Read(hero.Sheet, step.Next, books), step.Refusal, step.Roll, step.Gains);
+                    HeroStateRules.Read(hero.Seen, step.Next, books), step.Refusal, step.Roll, step.Gains);
                 if (step.Refusal != RestRefusal.None) return Change.Nothing<Told>();
 
                 if (!await HeroStateAccess.SaveAsync(db, row, step.Next, time, ct)) return Change.Nothing<Told>();
@@ -505,7 +508,7 @@ public sealed class RestRepository(
 
         var books = new Dictionary<long, HeroBooks>();
         foreach (var hero in heroes)
-            books[hero.Id] = await HeroStateAccess.BooksAsync(classes, uses, logger, hero, ct);
+            books[hero.Id] = await HeroStateAccess.BooksAsync(classes, uses, logger, hero, ct, charges);
         return books;
     }
 
