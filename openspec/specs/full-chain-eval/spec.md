@@ -1,7 +1,7 @@
 # full-chain-eval Specification
 
 ## Purpose
-TBD - created by archiving change full-chain-eval. Update Purpose after archive.
+Measuring chat quality through the same path a player's question takes.
 
 ## Requirements
 

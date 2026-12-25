@@ -1,7 +1,7 @@
 # searxng-search-tool Specification
 
 ## Purpose
-TBD - created by archiving change brave-search-tool. Update Purpose after archive.
+The web search tool and the search service behind it.
 ## Requirements
 ### Requirement: search_web MCP tool queries SearXNG
 The MCP server SHALL expose a `search_web` tool that accepts a `query` string and returns up to `SearXNG:MaxResults` (default 5) results, each containing `title`, `url`, and `snippet`, by calling the local SearXNG instance at `GET /search?q=<query>&format=json`.

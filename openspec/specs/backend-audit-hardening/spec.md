@@ -1,7 +1,7 @@
 # backend-audit-hardening Specification
 
 ## Purpose
-TBD - created by archiving change audit-fixes. Update Purpose after archive.
+Backend safeguards found by an audit: unclear tables, book-list drift and double ingestion requests fail safely and visibly.
 
 ## Requirements
 

@@ -1,7 +1,7 @@
 # full-coverage-block-toc Specification
 
 ## Purpose
-TBD - created by archiving change bookmarkless-block-fallback. Update Purpose after archive.
+Every page of a book belongs to a section, also in books without bookmarks.
 ## Requirements
 ### Requirement: The block extractor SHALL surface section-header items alongside blocks
 

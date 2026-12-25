@@ -1,7 +1,7 @@
 # extraction-layout-strategies Specification
 
 ## Purpose
-TBD - created by archiving change extractor-layout-strategies. Update Purpose after archive.
+One reader per entry type and game system, with the same output shape for all of them.
 
 ## Requirements
 

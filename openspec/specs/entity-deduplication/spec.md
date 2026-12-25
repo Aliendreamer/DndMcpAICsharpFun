@@ -1,7 +1,7 @@
 # entity-deduplication Specification
 
 ## Purpose
-TBD - created by archiving change corpus-wide-entity-dedup. Update Purpose after archive.
+Finding and removing entries that are stored more than once.
 ## Requirements
 ### Requirement: Entity dedup key
 

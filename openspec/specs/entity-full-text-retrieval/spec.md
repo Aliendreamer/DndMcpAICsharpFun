@@ -1,7 +1,7 @@
 # entity-full-text-retrieval Specification
 
 ## Purpose
-TBD - created by archiving change entity-full-text-multivector. Update Purpose after archive.
+Entries carry their whole printed text, and searches return the part that answers the question.
 
 ## Requirements
 

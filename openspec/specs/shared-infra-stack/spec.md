@@ -1,7 +1,7 @@
 # shared-infra-stack Specification
 
 ## Purpose
-TBD - created by archiving change keycloak-profile-theme-devinfra. Update Purpose after archive.
+The app uses the shared devinfra services for its database, sign-in and routing.
 
 ## Requirements
 

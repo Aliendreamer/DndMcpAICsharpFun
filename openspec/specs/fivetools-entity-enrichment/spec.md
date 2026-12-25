@@ -1,7 +1,7 @@
 # fivetools-entity-enrichment Specification
 
 ## Purpose
-TBD - created by archiving change fivetools-entity-enrichment. Update Purpose after archive.
+Extra data that entries get from the 5etools files when they are loaded.
 ## Requirements
 ### Requirement: Entities are enriched from 5etools source files at ingest
 

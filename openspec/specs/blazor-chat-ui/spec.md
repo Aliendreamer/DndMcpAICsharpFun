@@ -1,7 +1,7 @@
 # blazor-chat-ui Specification
 
 ## Purpose
-TBD - created by archiving change companion-auth-ratelimit. Update Purpose after archive.
+The chat page: who may use it, how a conversation is shown, kept and cleared, and what happens when an answer fails.
 
 ## Requirements
 

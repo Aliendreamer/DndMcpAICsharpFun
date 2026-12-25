@@ -1,7 +1,7 @@
 # crafting-calculator Specification
 
 ## Purpose
-TBD - created by archiving change crafting-calculator. Update Purpose after archive.
+Time and cost of crafting mundane and magic items, worked out without a language model.
 ## Requirements
 ### Requirement: Deterministic nonmagical crafting math
 

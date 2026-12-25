@@ -1,7 +1,7 @@
 # monster-name-normalization Specification
 
 ## Purpose
-TBD - created by archiving change mm-monster-name-and-precision. Update Purpose after archive.
+Matching monster names that carry leftovers of the stat block.
 ## Requirements
 ### Requirement: Stat-line suffix stripping for monster name matching
 

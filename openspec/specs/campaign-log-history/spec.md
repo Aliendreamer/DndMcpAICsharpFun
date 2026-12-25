@@ -1,7 +1,7 @@
 # campaign-log-history Specification
 
 ## Purpose
-TBD - created by archiving change campaign-log-history. Update Purpose after archive.
+The campaign log: one timeline of rolls, encounters and fights, and who sees which entry.
 
 ## Requirements
 

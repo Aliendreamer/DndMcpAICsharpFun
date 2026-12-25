@@ -1,7 +1,7 @@
 # hero-multiclass-editing Specification
 
 ## Purpose
-TBD - created by archiving change hero-multiclass-editing. Update Purpose after archive.
+Editing a hero with several classes in the hero editor.
 ## Requirements
 ### Requirement: The class-name list is a single public source
 

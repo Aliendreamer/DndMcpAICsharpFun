@@ -1,7 +1,7 @@
 # programmatic-equipment-extraction Specification
 
 ## Purpose
-TBD - created by archiving change programmatic-extraction-phase2b. Update Purpose after archive.
+Reading weapons, armor, gear, vehicles, traps, diseases, poisons and conditions by fixed rules.
 ## Requirements
 ### Requirement: Table-row entities
 

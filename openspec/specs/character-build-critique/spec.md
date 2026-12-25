@@ -1,7 +1,7 @@
 # character-build-critique Specification
 
 ## Purpose
-TBD - created by archiving change character-build-critique. Update Purpose after archive.
+A grounded critique of a saved hero's build: untaken choices, inconsistent numbers and poorly matched abilities.
 
 ## Requirements
 

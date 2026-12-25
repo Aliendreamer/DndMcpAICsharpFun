@@ -1,7 +1,7 @@
 # block-ingestion Specification
 
 ## Purpose
-TBD - created by archiving change block-direct-embedding. Update Purpose after archive.
+How a registered book's text blocks are embedded and stored for search without a language model.
 ## Requirements
 ### Requirement: A registered book can be ingested directly as embedded blocks
 The system SHALL expose `POST /admin/books/{id}/ingest-blocks` that enqueues a no-LLM ingestion run for the given book. The handler SHALL return HTTP 202 with the record's URL on a successful enqueue, HTTP 404 if the record does not exist, and HTTP 409 if the record's status is `Processing`.

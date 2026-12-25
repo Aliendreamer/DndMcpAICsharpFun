@@ -1,7 +1,7 @@
 # multiclass-character Specification
 
 ## Purpose
-TBD - created by archiving change multiclass-character. Update Purpose after archive.
+Heroes with several classes: levels, prerequisites and shared spell slots.
 ## Requirements
 ### Requirement: Character sheet models per-class levels
 

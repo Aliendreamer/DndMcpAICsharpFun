@@ -1,7 +1,7 @@
 # filter-degenerate-tables Specification
 
 ## Purpose
-TBD - created by archiving change filter-degenerate-tables. Update Purpose after archive.
+Tables without useful content are not kept among the extracted tables.
 ## Requirements
 ### Requirement: Degenerate tables SHALL not be emitted
 The table collector SHALL NOT emit a table that has no data rows (header-only), nor a single-row grid whose cells are stat-block ability-score tokens (e.g. "STR 22 (+6)"). Genuine tables (at least two columns and at least one data row) SHALL be emitted unchanged.

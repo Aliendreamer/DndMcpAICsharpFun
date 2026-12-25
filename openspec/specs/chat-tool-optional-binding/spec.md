@@ -1,7 +1,7 @@
 # chat-tool-optional-binding Specification
 
 ## Purpose
-TBD - created by archiving change chat-tool-binding-fixes. Update Purpose after archive.
+Optional parameters of chat tools stay optional in the schema the model sees.
 
 ## Requirements
 

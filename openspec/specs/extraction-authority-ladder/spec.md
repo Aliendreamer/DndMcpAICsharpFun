@@ -1,7 +1,7 @@
 # extraction-authority-ladder Specification
 
 ## Purpose
-TBD - created by archiving change extraction-authority-ladder. Update Purpose after archive.
+The label that says how far an extracted entry can be trusted.
 
 ## Requirements
 

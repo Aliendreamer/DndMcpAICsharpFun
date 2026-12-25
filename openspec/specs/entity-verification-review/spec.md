@@ -1,7 +1,7 @@
 # entity-verification-review Specification
 
 ## Purpose
-TBD - created by archiving change programmatic-extraction-phase1. Update Purpose after archive.
+How extracted entries are checked, corrected and approved by an admin.
 
 ## Requirements
 

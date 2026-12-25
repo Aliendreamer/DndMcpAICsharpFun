@@ -1,7 +1,7 @@
 # section-boundary-trim Specification
 
 ## Purpose
-TBD - created by archiving change section-boundary-trim. Update Purpose after archive.
+Where a section of a book ends, and how text that belongs to a neighbour is removed.
 ## Requirements
 ### Requirement: Heading cut ends a section at a sibling heading
 The extractor SHALL end a world or rule section at the first later line that is a heading at least 0.9 times the height of the section's own heading line and at least 1.15 times the median body line height, in the same column or on a later page, but only when that line name-matches (normalized similarity ≥ 0.85) the title of another section or candidate produced by the same parse, excluding the section's own title. The section's own heading MUST be found exactly once on the section's first page; otherwise no heading cut SHALL be made. A line the extractor already treats as a sub-heading of the section SHALL NOT be a cut point. A cut that would keep fewer than 50% of the section's tokens SHALL NOT be applied. Extraction never approves an entity.

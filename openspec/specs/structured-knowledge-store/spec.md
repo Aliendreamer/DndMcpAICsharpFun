@@ -1,7 +1,7 @@
 # structured-knowledge-store Specification
 
 ## Purpose
-TBD - created by archiving change character-fact-resolution. Update Purpose after archive.
+Tables and choices from the books, stored so that the app can calculate with them.
 ## Requirements
 ### Requirement: First-class Table and ChoiceSet canonical shapes
 

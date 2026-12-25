@@ -1,7 +1,7 @@
 # sign-in-pages Specification
 
 ## Purpose
-TBD - created by archiving change keycloak-profile-theme-devinfra. Update Purpose after archive.
+The look and flow of the Keycloak pages and emails.
 
 ## Requirements
 

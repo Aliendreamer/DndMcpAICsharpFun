@@ -1,7 +1,7 @@
 # stable-book-key-retrieval Specification
 
 ## Purpose
-TBD - created by archiving change stable-book-key-retrieval. Update Purpose after archive.
+Search limited to a book works by a stable key and warns when a book is missing.
 ## Requirements
 ### Requirement: Blocks carry a stable source key
 

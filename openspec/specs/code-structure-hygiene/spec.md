@@ -1,7 +1,7 @@
 # code-structure-hygiene Specification
 
 ## Purpose
-TBD - created by archiving change code-simplification-and-structure-cleanup. Update Purpose after archive.
+Rules for the structure of the code: one source for shared logic, no dead code, consistent layers.
 
 ## Requirements
 

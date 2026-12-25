@@ -1,7 +1,7 @@
 # mcp-server Specification
 
 ## Purpose
-TBD - created by archiving change mcp-retrieval-tools. Update Purpose after archive.
+The MCP endpoint: who may use it and which tools each caller gets.
 
 ## Requirements
 

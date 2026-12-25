@@ -1,7 +1,7 @@
 # rules-adjudication Specification
 
 ## Purpose
-TBD - created by archiving change rules-adjudication. Update Purpose after archive.
+Grounded and cited answers to rules questions, from the core rulebooks only.
 
 ## Requirements
 

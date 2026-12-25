@@ -1,7 +1,7 @@
 # character-build-recommender Specification
 
 ## Purpose
-TBD - created by archiving change character-build-recommender. Update Purpose after archive.
+Suggesting a build for a concept, made only of options that are in our books.
 
 ## Requirements
 

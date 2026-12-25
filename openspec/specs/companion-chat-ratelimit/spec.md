@@ -1,7 +1,7 @@
 # companion-chat-ratelimit Specification
 
 ## Purpose
-TBD - created by archiving change companion-auth-ratelimit. Update Purpose after archive.
+The limit on how many chat messages may be sent in a minute.
 ## Requirements
 ### Requirement: Chat messages are rate-limited per IP
 The companion SHALL enforce a per-IP sliding-window rate limit on chat message sends. The limit SHALL be configurable via `RateLimit:MessagesPerMinute` (default 10). When the limit is exceeded, a user-visible error message SHALL appear in the chat instead of sending the message.

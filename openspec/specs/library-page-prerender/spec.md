@@ -1,7 +1,7 @@
 # library-page-prerender Specification
 
 ## Purpose
-TBD - created by archiving change library-page-prerender. Update Purpose after archive.
+Drawing the page images of the Library once, ahead of the first reader.
 
 ## Requirements
 

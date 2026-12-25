@@ -1,7 +1,7 @@
 # race-ability-filter Specification
 
 ## Purpose
-TBD - created by archiving change race-ability-filter. Update Purpose after archive.
+Finding races by the abilities they raise, fixed or chosen by the player.
 ## Requirements
 ### Requirement: Parse a race's boosted abilities from fixed and choosable bonuses
 

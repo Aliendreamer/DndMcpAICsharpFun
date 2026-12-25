@@ -1,7 +1,7 @@
 # sqlite-to-postgres-migration Specification
 
 ## Purpose
-TBD - created by archiving change sqlite-to-postgres. Update Purpose after archive.
+The one-time move of the old SQLite data into PostgreSQL.
 ## Requirements
 ### Requirement: Existing SQLite rows are migrated into Postgres once
 The system SHALL provide a one-off migrator that copies all existing rows (ingestion records and any companion rows) from the legacy SQLite database into Postgres, so prior registrations are preserved without re-ingestion. The migrator SHALL be runnable at cutover and SHALL NOT be part of normal application startup.

@@ -1,7 +1,7 @@
 # unified-persistence Specification
 
 ## Purpose
-TBD - created by archiving change merge-companion-into-main. Update Purpose after archive.
+One EF Core database context owns all stored data of the app.
 ## Requirements
 ### Requirement: A single EF Core DbContext owns all persistence
 The system SHALL persist all relational data through one EF Core `AppDbContext` containing `DbSet`s for ingestion records and the user/campaign/hero/snapshot (and chat, if persisted) entities. The standalone `IngestionDbContext` SHALL be replaced by this unified context. Persistence SHALL remain on SQLite in this change.

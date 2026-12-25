@@ -1,7 +1,7 @@
 # programmatic-character-extraction Specification
 
 ## Purpose
-TBD - created by archiving change programmatic-extraction-phase2a. Update Purpose after archive.
+Reading classes, subclasses, races, feats and backgrounds by fixed rules.
 ## Requirements
 ### Requirement: Class parsing
 

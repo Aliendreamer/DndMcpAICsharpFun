@@ -1,7 +1,7 @@
 # programmatic-book-extraction Specification
 
 ## Purpose
-TBD - created by archiving change programmatic-extraction-phase1. Update Purpose after archive.
+Reading monsters, spells and magic items from a PDF by fixed rules, with checks and page references.
 
 ## Requirements
 

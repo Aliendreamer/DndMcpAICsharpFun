@@ -1,7 +1,7 @@
 # structured-logging Specification
 
 ## Purpose
-TBD - created by archiving change serilog-structured-logging. Update Purpose after archive.
+What the app logs, in which form and where the log files are kept.
 
 ## Requirements
 

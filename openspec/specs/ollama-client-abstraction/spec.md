@@ -1,7 +1,7 @@
 # ollama-client-abstraction Specification
 
 ## Purpose
-TBD - created by archiving change test-coverage-wave-2. Update Purpose after archive.
+Code that talks to Ollama depends on an interface.
 ## Requirements
 ### Requirement: OllamaEmbeddingService depends on IOllamaApiClient
 `OllamaEmbeddingService` SHALL accept `IOllamaApiClient` in its constructor instead of `OllamaApiClient`.

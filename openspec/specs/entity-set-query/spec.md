@@ -1,7 +1,7 @@
 # entity-set-query Specification
 
 ## Purpose
-TBD - created by archiving change entity-set-query. Update Purpose after archive.
+Complete lists of all entries that match a filter, with an honest total.
 ## Requirements
 ### Requirement: A filter query SHALL return the complete matching set, not a similarity-ranked top-K
 

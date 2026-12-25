@@ -1,7 +1,7 @@
 # pdf-text-extractor-tests Specification
 
 ## Purpose
-TBD - created by archiving change test-coverage-wave-2. Update Purpose after archive.
+What the tests of the PDF text reader must cover, sparse pages included.
 ## Requirements
 ### Requirement: PdfPigTextExtractor yields pages from a PDF
 `PdfPigTextExtractor.ExtractPages` SHALL return an `IEnumerable<(int PageNumber, string Text)>` with one entry per page in the document.

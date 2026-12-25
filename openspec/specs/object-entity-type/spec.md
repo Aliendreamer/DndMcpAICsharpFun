@@ -1,7 +1,7 @@
 # object-entity-type Specification
 
 ## Purpose
-TBD - created by archiving change object-entity-type-and-decline-leak. Update Purpose after archive.
+Things with Armor Class and hit points that are not creatures, as entries of their own.
 
 ## Requirements
 

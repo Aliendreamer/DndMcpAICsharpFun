@@ -1,7 +1,7 @@
 # hero-sheet-rendering Specification
 
 ## Purpose
-TBD - created by archiving change hero-sheet-rendering. Update Purpose after archive.
+How the hero page shows and edits the character sheet and its versions.
 ## Requirements
 ### Requirement: Hero detail renders the full character sheet
 The hero detail page SHALL render the hero's current `CharacterSheet` organized into sections: identity (race, class/subclass, level, background, alignment, XP), ability scores, combat (HP, AC, speed, initiative, proficiency bonus), proficiencies & languages, features & traits, and equipment. Populated list fields (proficiencies, languages, skills, features, equipment) SHALL be displayed; empty optional groups MAY be omitted.

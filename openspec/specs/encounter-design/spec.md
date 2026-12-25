@@ -1,7 +1,7 @@
 # encounter-design Specification
 
 ## Purpose
-TBD - created by archiving change encounter-design. Update Purpose after archive.
+Rating and generating encounters by the rules of both editions.
 
 ## Requirements
 

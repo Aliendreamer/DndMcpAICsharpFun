@@ -1,7 +1,7 @@
 # extraction-disposition Specification
 
 ## Purpose
-TBD - created by archiving change extraction-honesty. Update Purpose after archive.
+The verdict every extracted candidate carries, so that nothing is dropped unseen.
 
 ## Requirements
 

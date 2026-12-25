@@ -1,7 +1,7 @@
 # data-and-async-correctness Specification
 
 ## Purpose
-TBD - created by archiving change dotnet-correctness-and-ef-hygiene. Update Purpose after archive.
+Rules for correct data access and asynchronous code: atomic writes, no repeated queries, cancellation and clean-up.
 ## Requirements
 ### Requirement: Multi-step writes are atomic
 

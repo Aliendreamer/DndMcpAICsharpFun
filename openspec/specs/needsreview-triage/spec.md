@@ -1,7 +1,7 @@
 # needsreview-triage Specification
 
 ## Purpose
-TBD - created by archiving change needsreview-triage. Update Purpose after archive.
+Working through the entries that are flagged for review.
 ## Requirements
 ### Requirement: List needsReview entities with derived reason
 

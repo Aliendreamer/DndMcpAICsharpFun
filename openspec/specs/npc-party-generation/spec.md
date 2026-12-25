@@ -1,7 +1,7 @@
 # npc-party-generation Specification
 
 ## Purpose
-TBD - created by archiving change npc-party-generation. Update Purpose after archive.
+Making a group of NPCs for a theme, each with a real stat block.
 ## Requirements
 ### Requirement: Deterministic theme→ensemble templates
 

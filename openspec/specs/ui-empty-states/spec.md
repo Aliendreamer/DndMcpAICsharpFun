@@ -1,7 +1,7 @@
 # ui-empty-states Specification
 
 ## Purpose
-TBD - created by archiving change list-empty-states. Update Purpose after archive.
+What the lists and the chat show when there is nothing yet.
 ## Requirements
 ### Requirement: Campaigns list shows an empty state
 When the signed-in user has no campaigns and the create form is not open, the Campaigns page SHALL show a friendly empty-state message prompting them to create their first campaign.

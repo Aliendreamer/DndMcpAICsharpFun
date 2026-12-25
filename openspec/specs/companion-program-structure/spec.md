@@ -1,7 +1,7 @@
 # companion-program-structure Specification
 
 ## Purpose
-TBD - created by archiving change program-cs-extensions. Update Purpose after archive.
+The composition root stays short: each group of services is registered by its own extension method.
 
 ## Requirements
 

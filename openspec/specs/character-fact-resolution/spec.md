@@ -1,7 +1,7 @@
 # character-fact-resolution Specification
 
 ## Purpose
-TBD - created by archiving change character-fact-resolution. Update Purpose after archive.
+Working out facts about a character from its sheet and the class tables, without a language model.
 ## Requirements
 ### Requirement: Resolved-choices slot on the character sheet
 

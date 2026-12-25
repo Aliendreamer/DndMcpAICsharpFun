@@ -1,7 +1,7 @@
 # session-prep Specification
 
 ## Purpose
-TBD - created by archiving change session-prep. Update Purpose after archive.
+Preparing the next session from what the campaign and the books hold.
 
 ## Requirements
 

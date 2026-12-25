@@ -1,7 +1,7 @@
 # qdrant-vector-quantization Specification
 
 ## Purpose
-TBD - created by archiving change qdrant-scalar-quantization. Update Purpose after archive.
+Smaller vectors in the search index without losing results.
 ## Requirements
 ### Requirement: Dense vectors use configurable scalar int8 quantization
 

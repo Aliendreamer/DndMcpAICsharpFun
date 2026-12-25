@@ -1,7 +1,7 @@
 # live-fight-view Specification
 
 ## Purpose
-TBD - created by archiving change live-fight-view. Update Purpose after archive.
+What players and viewers see of a running fight, and what stays with the DM.
 
 ## Requirements
 

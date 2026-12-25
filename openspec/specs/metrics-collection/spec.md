@@ -1,7 +1,7 @@
 # metrics-collection Specification
 
 ## Purpose
-TBD - created by archiving change observability-stack. Update Purpose after archive.
+The metrics the app publishes and how they are collected.
 ## Requirements
 ### Requirement: .NET app exposes Prometheus metrics endpoint
 The system SHALL register OpenTelemetry with ASP.NET Core, runtime, and HttpClient instrumentation, and expose a `/metrics` HTTP endpoint in Prometheus text format via `OpenTelemetry.Exporter.Prometheus.AspNetCore`.

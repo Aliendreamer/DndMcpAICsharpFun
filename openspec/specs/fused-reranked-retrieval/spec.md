@@ -1,7 +1,7 @@
 # fused-reranked-retrieval Specification
 
 ## Purpose
-TBD - created by archiving change fused-reranked-retrieval. Update Purpose after archive.
+One search over text and entries, ordered again by a shared service.
 
 ## Requirements
 

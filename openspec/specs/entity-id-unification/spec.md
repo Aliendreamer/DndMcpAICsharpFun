@@ -1,7 +1,7 @@
 # entity-id-unification Specification
 
 ## Purpose
-TBD - created by archiving change entity-data-unification. Update Purpose after archive.
+One stable id for an entry, whichever source it comes from.
 ## Requirements
 ### Requirement: Source key aliases in BookOverrides
 `EntityIdSlug.BookOverrides` SHALL contain entries for both display names AND 5etools source keys, mapping to the same slug. Source key entries use the lowercase source key as both key and — where needed — a year-suffixed slug to distinguish editions.

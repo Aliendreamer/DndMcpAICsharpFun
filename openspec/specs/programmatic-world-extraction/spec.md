@@ -1,7 +1,7 @@
 # programmatic-world-extraction Specification
 
 ## Purpose
-TBD - created by archiving change programmatic-extraction-phase2c. Update Purpose after archive.
+Reading gods, rules and world sections by fixed rules.
 ## Requirements
 ### Requirement: God parsing
 

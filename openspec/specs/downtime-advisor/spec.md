@@ -1,7 +1,7 @@
 # downtime-advisor Specification
 
 ## Purpose
-TBD - created by archiving change downtime-advisor. Update Purpose after archive.
+Grounded and cited advice on what heroes can do in their downtime.
 
 ## Requirements
 

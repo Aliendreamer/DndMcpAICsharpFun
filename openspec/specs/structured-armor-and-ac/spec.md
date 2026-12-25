@@ -1,7 +1,7 @@
 # structured-armor-and-ac Specification
 
 ## Purpose
-TBD - created by archiving change structured-armor-and-ac. Update Purpose after archive.
+Armor Class worked out from the worn armor and the abilities.
 ## Requirements
 ### Requirement: Characters carry a structured worn-armor selection
 

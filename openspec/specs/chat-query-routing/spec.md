@@ -1,7 +1,7 @@
 # chat-query-routing Specification
 
 ## Purpose
-TBD - created by archiving change chat-query-router. Update Purpose after archive.
+How the app narrows the tools offered to the chat model, and the fallbacks when the model finds nothing by itself.
 
 ## Requirements
 

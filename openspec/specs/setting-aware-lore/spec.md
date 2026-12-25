@@ -1,7 +1,7 @@
 # setting-aware-lore Specification
 
 ## Purpose
-TBD - created by archiving change setting-aware-lore. Update Purpose after archive.
+A campaign's setting decides which books its lore answers come from.
 
 ## Requirements
 

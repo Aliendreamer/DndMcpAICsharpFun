@@ -1,7 +1,7 @@
 # test-suite Specification
 
 ## Purpose
-TBD - created by archiving change test-coverage. Update Purpose after archive.
+What the test project covers and how much of the code it must reach.
 ## Requirements
 ### Requirement: An xUnit test project exists and builds cleanly
 The system SHALL include a `DndMcpAICsharpFun.Tests` project targeting `net10.0`, referenced in the solution file, with xUnit, NSubstitute, and coverlet.collector as NuGet dependencies.

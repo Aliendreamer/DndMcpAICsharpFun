@@ -1,7 +1,7 @@
 # canonical-name-normalization Specification
 
 ## Purpose
-TBD - created by archiving change canonical-name-quality. Update Purpose after archive.
+The clean-up of all-capital entity names into title case with D&D naming conventions.
 ## Requirements
 ### Requirement: One-time normalization script converts all-caps entity names to title case
 A script at `scripts/normalize_canonical_names.py` SHALL process canonical JSON files and:

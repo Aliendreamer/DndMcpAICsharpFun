@@ -1,7 +1,7 @@
 # popular-builds Specification
 
 ## Purpose
-TBD - created by archiving change popular-builds. Update Purpose after archive.
+The Builds page: popular builds, who manages them and making a hero from one.
 
 ## Requirements
 

@@ -1,7 +1,7 @@
 # bastion-facility-entities Specification
 
 ## Purpose
-TBD - created by archiving change extractor-dmg-2025. Update Purpose after archive.
+How the Bastion facilities of the 2024 Dungeon Master's Guide are read from the book and offered in the app.
 
 ## Requirements
 

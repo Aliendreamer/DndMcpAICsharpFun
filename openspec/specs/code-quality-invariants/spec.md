@@ -1,7 +1,7 @@
 # code-quality-invariants Specification
 
 ## Purpose
-TBD - created by archiving change code-simplification-audit-cleanup. Update Purpose after archive.
+Rules the code always keeps: one canonical JSON writer, a valid service container and tested admin endpoints.
 ## Requirements
 ### Requirement: Canonical JSON is written through a single serializer
 

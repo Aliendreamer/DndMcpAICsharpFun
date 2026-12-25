@@ -1,7 +1,7 @@
 # game-table-page Specification
 
 ## Purpose
-TBD - created by archiving change game-table-scratchpad. Update Purpose after archive.
+The Game table: the fight first, quick fighter rows, the map on the table and undo.
 
 ## Requirements
 

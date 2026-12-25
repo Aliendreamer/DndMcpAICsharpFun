@@ -1,7 +1,7 @@
 # postgres-test-isolation Specification
 
 ## Purpose
-TBD - created by archiving change sqlite-to-postgres. Update Purpose after archive.
+Database tests run against a real PostgreSQL and don't influence each other.
 
 ## Requirements
 

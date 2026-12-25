@@ -1,7 +1,7 @@
 # entity-merge Specification
 
 ## Purpose
-TBD - created by archiving change entity-data-unification. Update Purpose after archive.
+How two sources of the same entry are merged field by field.
 ## Requirements
 ### Requirement: Per-field merge during canonical ingest
 When `ingest-entities` runs and a 5etools enrichment record (or existing Qdrant point) exists for an entity ID, the system SHALL merge the canonical and existing data using per-field priority rules before upserting.

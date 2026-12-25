@@ -1,7 +1,7 @@
 # monster-formula-stats Specification
 
 ## Purpose
-TBD - created by archiving change small-leftovers-dec05. Update Purpose after archive.
+Hit points and Armor Class printed as a formula are served as printed.
 
 ## Requirements
 

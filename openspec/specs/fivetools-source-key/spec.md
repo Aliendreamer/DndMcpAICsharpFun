@@ -1,7 +1,7 @@
 # fivetools-source-key Specification
 
 ## Purpose
-TBD - created by archiving change fivetools-source-binding. Update Purpose after archive.
+The 5etools key of a registered book and how the right one is suggested.
 ## Requirements
 ### Requirement: IngestionRecord stores optional FivetoolsSourceKey
 The system SHALL add a nullable `FivetoolsSourceKey` column (max 20 chars) to `IngestionRecords`. Existing rows SHALL default to `null`.

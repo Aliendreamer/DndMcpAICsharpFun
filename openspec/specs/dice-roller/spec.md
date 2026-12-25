@@ -1,7 +1,7 @@
 # dice-roller Specification
 
 ## Purpose
-TBD - created by archiving change dice-roller. Update Purpose after archive.
+Dice notation, rolls, advantage and the dice shown on the pages.
 
 ## Requirements
 

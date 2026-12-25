@@ -1,7 +1,7 @@
 # coverage-exclusions Specification
 
 ## Purpose
-TBD - created by archiving change test-coverage-wave-2. Update Purpose after archive.
+Which classes are left out of the test coverage figure.
 ## Requirements
 ### Requirement: Qdrant infrastructure classes are excluded from coverage
 Qdrant classes SHALL have `[ExcludeFromCodeCoverage]` applied so they do not lower the reported coverage percentage.

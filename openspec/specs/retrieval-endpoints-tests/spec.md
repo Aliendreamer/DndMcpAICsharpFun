@@ -1,7 +1,7 @@
 # retrieval-endpoints-tests Specification
 
 ## Purpose
-TBD - created by archiving change test-coverage-wave-2. Update Purpose after archive.
+What the tests of the search endpoints must cover.
 ## Requirements
 ### Requirement: Public search endpoint validates required query parameter
 `GET /retrieval/search` SHALL return 400 Bad Request when the `q` parameter is missing or whitespace-only.

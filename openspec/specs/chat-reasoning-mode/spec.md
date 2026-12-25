@@ -1,7 +1,7 @@
 # chat-reasoning-mode Specification
 
 ## Purpose
-TBD - created by archiving change chat-think-on-reasoning. Update Purpose after archive.
+How the chat uses a model's reasoning mode, hides its trace and limits the history it sends.
 ## Requirements
 ### Requirement: The chat invokes the model in native reasoning (think-on) mode
 

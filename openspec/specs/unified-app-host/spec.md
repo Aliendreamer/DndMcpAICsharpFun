@@ -1,7 +1,7 @@
 # unified-app-host Specification
 
 ## Purpose
-TBD - created by archiving change merge-companion-into-main. Update Purpose after archive.
+One host serves the API, the MCP server and the pages.
 ## Requirements
 ### Requirement: A single host serves the API, MCP server, and Blazor UI
 The system SHALL run as one ASP.NET Core host that simultaneously exposes the ingestion/RAG/admin API, the MCP server endpoint (`/mcp`), and the Blazor companion UI, on a single port (5101). There SHALL be exactly one deployable application project; the `DndMcpAICompanion` project SHALL NOT exist.

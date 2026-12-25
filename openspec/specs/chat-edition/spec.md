@@ -1,7 +1,7 @@
 # chat-edition Specification
 
 ## Purpose
-TBD - created by archiving change chat-edition-aware. Update Purpose after archive.
+How the chat picks the 2014 or 2024 rules and keeps to them in searches and answers.
 
 ## Requirements
 

@@ -1,7 +1,7 @@
 # extraction-coverage Specification
 
 ## Purpose
-TBD - created by archiving change extractor-coverage. Update Purpose after archive.
+How much of a book's printed text the extracted entries hold, and the gate that keeps it from falling.
 
 ## Requirements
 

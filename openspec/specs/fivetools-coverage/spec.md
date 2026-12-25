@@ -1,7 +1,7 @@
 # fivetools-coverage Specification
 
 ## Purpose
-TBD - created by archiving change fivetools-complete-coverage. Update Purpose after archive.
+How completely our entries cover the 5etools lists, per book and type.
 ## Requirements
 ### Requirement: Every modeled catalog type SHALL be backfillable from 5etools
 

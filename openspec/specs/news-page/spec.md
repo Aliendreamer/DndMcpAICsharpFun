@@ -1,7 +1,7 @@
 # news-page Specification
 
 ## Purpose
-TBD - created by archiving change news-page. Update Purpose after archive.
+The News page with official D&D headlines, also when the feed is down.
 
 ## Requirements
 

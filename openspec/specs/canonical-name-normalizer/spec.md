@@ -1,7 +1,7 @@
 # canonical-name-normalizer Specification
 
 ## Purpose
-TBD - created by archiving change canonical-name-normalizer-csharp. Update Purpose after archive.
+The title-case algorithm for D&D names in C#, which replaced the script.
 
 ## Requirements
 

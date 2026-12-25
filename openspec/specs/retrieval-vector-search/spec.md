@@ -1,7 +1,7 @@
 # retrieval-vector-search Specification
 
 ## Purpose
-TBD - created by archiving change bm25-corpus-statistics. Update Purpose after archive.
+How word search is indexed and scored over the whole collection.
 ## Requirements
 ### Requirement: BM25 term statistics are corpus-global and persisted
 

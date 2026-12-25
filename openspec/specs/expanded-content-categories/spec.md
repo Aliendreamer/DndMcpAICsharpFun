@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD — defines the six additional prose-only `ContentCategory` values (`God`, `Combat`, `Adventuring`, `Condition`, `Plane`, `Race`) and how the TOC classifier and entity extractor handle them.
+The six additional prose categories: God, Combat, Adventuring, Condition, Plane and Race.
 
 ## Requirements
 

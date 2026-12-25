@@ -1,7 +1,7 @@
 # stack-launcher Specification
 
 ## Purpose
-TBD - created by archiving change readme-and-start-script. Update Purpose after archive.
+The script that starts the containers for a chosen environment.
 ## Requirements
 ### Requirement: start.sh launches the Docker stack with environment selection
 The system SHALL provide an executable `start.sh` at the project root that accepts exactly one argument (`Development` or `Production`), exports it as `ASPNETCORE_ENVIRONMENT`, and runs `docker compose up --build -d`.

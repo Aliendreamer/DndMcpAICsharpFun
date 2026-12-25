@@ -1,7 +1,7 @@
 # full-repo-audit Specification
 
 ## Purpose
-TBD - created by archiving change full-repo-audit. Update Purpose after archive.
+How a full audit of the repository is done and reported.
 ## Requirements
 ### Requirement: Audit coverage is complete and proven
 

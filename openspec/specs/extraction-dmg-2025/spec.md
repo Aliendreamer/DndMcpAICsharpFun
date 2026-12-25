@@ -1,7 +1,7 @@
 # extraction-dmg-2025 Specification
 
 ## Purpose
-TBD - created by archiving change extractor-dmg-2025. Update Purpose after archive.
+Reading the 2024 Dungeon Master's Guide without changing other books' output.
 
 ## Requirements
 

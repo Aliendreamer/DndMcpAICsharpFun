@@ -1,7 +1,7 @@
 # race-damage-defense-filter Specification
 
 ## Purpose
-TBD - created by archiving change race-damage-defense-filter. Update Purpose after archive.
+Finding races by the damage they resist or are immune to.
 ## Requirements
 ### Requirement: Parse a race's resisted/immune damage types from strings and choose-blocks
 

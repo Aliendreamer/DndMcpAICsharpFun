@@ -1,7 +1,7 @@
 # fivetools-entity-backfill Specification
 
 ## Purpose
-TBD - created by archiving change dmg-generic-backfill. Update Purpose after archive.
+Comparing our entries with 5etools and filling the gaps.
 
 ## Requirements
 

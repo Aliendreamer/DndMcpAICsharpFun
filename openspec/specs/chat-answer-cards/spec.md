@@ -1,7 +1,7 @@
 # chat-answer-cards Specification
 
 ## Purpose
-TBD - created by archiving change chat-answer-cards. Update Purpose after archive.
+The entry cards the app shows below a chat answer, with values from the stored entry.
 
 ## Requirements
 

@@ -1,7 +1,7 @@
 # ollama-health-check-tests Specification
 
 ## Purpose
-TBD - created by archiving change test-coverage-wave-2. Update Purpose after archive.
+What the tests of the Ollama health check must cover.
 
 ## Requirements
 

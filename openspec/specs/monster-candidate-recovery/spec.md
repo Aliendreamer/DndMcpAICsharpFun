@@ -1,7 +1,7 @@
 # monster-candidate-recovery Specification
 
 ## Purpose
-TBD - created by archiving change mm-monster-recall. Update Purpose after archive.
+Checking the monsters found in a book against the 5etools list.
 
 ## Requirements
 

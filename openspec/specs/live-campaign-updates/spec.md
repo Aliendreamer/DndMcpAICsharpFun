@@ -1,7 +1,7 @@
 # live-campaign-updates Specification
 
 ## Purpose
-TBD - created by archiving change live-campaign-pages. Update Purpose after archive.
+Open campaign pages follow other people's changes without a reload and without losing typed text.
 
 ## Requirements
 

@@ -1,7 +1,7 @@
 # campaign-hero-pages Specification
 
 ## Purpose
-TBD - created by archiving change campaign-hero-pages. Update Purpose after archive.
+The layout and behaviour of the campaign and hero pages, and what each reader is offered there.
 
 ## Requirements
 

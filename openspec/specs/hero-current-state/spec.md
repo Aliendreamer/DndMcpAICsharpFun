@@ -1,7 +1,7 @@
 # hero-current-state Specification
 
 ## Purpose
-TBD - created by archiving change hero-current-state. Update Purpose after archive.
+What a hero has used up: hit points, slots, Hit Dice and exhaustion, apart from the sheet.
 
 ## Requirements
 

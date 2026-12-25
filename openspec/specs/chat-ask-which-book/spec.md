@@ -1,7 +1,7 @@
 # chat-ask-which-book Specification
 
 ## Purpose
-TBD - created by archiving change chat-ask-which-book. Update Purpose after archive.
+How the chat asks which book is meant when the versions of an entry differ.
 
 ## Requirements
 

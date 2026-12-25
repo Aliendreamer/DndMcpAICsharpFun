@@ -1,7 +1,7 @@
 # extraction-monster-2025 Specification
 
 ## Purpose
-TBD - created by archiving change extractor-monster-2025-layout. Update Purpose after archive.
+Reading the stat blocks of the 2025 Monster Manual and the 2024 summoned creatures.
 
 ## Requirements
 

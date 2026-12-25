@@ -1,7 +1,7 @@
 # character-level-up-advice Specification
 
 ## Purpose
-TBD - created by archiving change character-level-up-advice. Update Purpose after archive.
+Advice for the next level of a hero, grounded in the rules and limited to real options.
 
 ## Requirements
 

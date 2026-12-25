@@ -1,7 +1,7 @@
 # postgres-persistence Specification
 
 ## Purpose
-TBD - created by archiving change sqlite-to-postgres. Update Purpose after archive.
+The app's relational data lives in PostgreSQL, reached through EF Core.
 
 ## Requirements
 

@@ -1,7 +1,7 @@
 # cross-encoder-reranker Specification
 
 ## Purpose
-TBD - created by archiving change reranker. Update Purpose after archive.
+The model that orders search results again by how well they answer the question.
 ## Requirements
 ### Requirement: ONNX cross-encoder model downloaded at startup
 The system SHALL check for the ONNX model file at `{Reranker:ModelPath}/model.onnx` on startup. If the file does not exist and `Reranker:Enabled` is true, the system SHALL download it from the configured `Reranker:ModelUrl` using `HttpClient`, logging progress. If the download fails, the system SHALL log a warning, set reranking to disabled for the session, and continue startup normally. The system SHALL never fail startup due to a missing or undownloadable model.

@@ -1,7 +1,7 @@
 # block-extraction Specification
 
 ## Purpose
-TBD - created by archiving change block-direct-embedding. Update Purpose after archive.
+How a book's pages become ordered text blocks that can be searched.
 
 ## Requirements
 

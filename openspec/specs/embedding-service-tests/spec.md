@@ -1,7 +1,7 @@
 # embedding-service-tests Specification
 
 ## Purpose
-TBD - created by archiving change test-coverage-wave-2. Update Purpose after archive.
+What the tests of the embedding service must cover.
 ## Requirements
 ### Requirement: OllamaEmbeddingService returns embeddings on success
 `OllamaEmbeddingService.EmbedAsync` SHALL return the `Embeddings` array from the Ollama response when the client call succeeds.

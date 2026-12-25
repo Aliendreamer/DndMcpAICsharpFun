@@ -1,7 +1,7 @@
 # companion-user-auth Specification
 
 ## Purpose
-TBD - created by archiving change companion-auth-ratelimit. Update Purpose after archive.
+Signing in and out through Keycloak, and how accounts lose access.
 
 ## Requirements
 

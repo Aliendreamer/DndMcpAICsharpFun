@@ -1,7 +1,7 @@
 # data-browsers Specification
 
 ## Purpose
-TBD - created by archiving change observability-stack. Update Purpose after archive.
+The web pages for looking into the stored data during development.
 ## Requirements
 ### Requirement: SQLite Web UI is accessible via browser
 The system SHALL run a `dpage/pgadmin4` (pgAdmin) container, accessible at `http://localhost:8080`, connected to the Postgres database, allowing developers to browse and query the application's tables. (Replaces the former `coleifer/sqlite-web` container, which cannot read PostgreSQL.)

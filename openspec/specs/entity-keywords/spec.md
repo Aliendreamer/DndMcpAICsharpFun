@@ -1,7 +1,7 @@
 # entity-keywords Specification
 
 ## Purpose
-TBD - created by archiving change entity-keywords. Update Purpose after archive.
+Where an entry's keywords come from and how searches filter by them.
 ## Requirements
 ### Requirement: Entity keywords SHALL be populated from 5etools traitTags for Monster entities
 

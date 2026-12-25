@@ -1,7 +1,7 @@
 # book-source-registry Specification
 
 ## Purpose
-TBD - created by archiving change fivetools-source-binding. Update Purpose after archive.
+The registry of known books: source keys, groups, aliases and short names.
 
 ## Requirements
 

@@ -1,7 +1,7 @@
 # model-eval-harness Specification
 
 ## Purpose
-TBD - created by archiving change model-eval-harness. Update Purpose after archive.
+The tool that measures how well a chat model picks tools and keeps to the persona.
 ## Requirements
 ### Requirement: Eval harness runs tool scenarios through the real MEAI stack
 

@@ -1,7 +1,7 @@
 # security-hardening Specification
 
 ## Purpose
-TBD - created by archiving change security-vps-hardening. Update Purpose after archive.
+Protection of the app: access by the caller's identity, rate limits, cookies and secrets.
 
 ## Requirements
 

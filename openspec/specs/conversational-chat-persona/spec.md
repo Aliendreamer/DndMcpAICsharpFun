@@ -1,7 +1,7 @@
 # conversational-chat-persona Specification
 
 ## Purpose
-TBD - created by archiving change conversational-chat-persona. Update Purpose after archive.
+The system prompt that gives the chat its voice and tells it how to use tools and numbers.
 
 ## Requirements
 

@@ -1,7 +1,7 @@
 # mcp-client-integration Specification
 
 ## Purpose
-TBD - created by archiving change blazor-companion. Update Purpose after archive.
+How the chat finds and uses the tools of the app's own MCP server.
 ## Requirements
 ### Requirement: MCP client discovers and registers server tools at startup
 The companion SHALL connect to the D&D MCP server at startup and make its tools (`search_lore`, `search_entities`, `get_entity`) available to the AI chat client as callable functions.

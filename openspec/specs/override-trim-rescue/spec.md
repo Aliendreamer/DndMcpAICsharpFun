@@ -1,7 +1,7 @@
 # override-trim-rescue Specification
 
 ## Purpose
-TBD - created by archiving change override-trim-rescue. Update Purpose after archive.
+Printed text cut from an entry by a correction is kept in an entry of its own.
 
 ## Requirements
 

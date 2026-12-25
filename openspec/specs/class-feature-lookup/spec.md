@@ -1,7 +1,7 @@
 # class-feature-lookup Specification
 
 ## Purpose
-TBD - created by archiving change class-feature-lookup. Update Purpose after archive.
+Finding a class feature by its name and giving the model the right section of a long class entry.
 
 ## Requirements
 

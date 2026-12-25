@@ -1,7 +1,7 @@
 # scratch-surface Specification
 
 ## Purpose
-TBD - created by archiving change scratch-surface. Update Purpose after archive.
+The Scratchpad: dice and encounters outside a campaign.
 
 ## Requirements
 

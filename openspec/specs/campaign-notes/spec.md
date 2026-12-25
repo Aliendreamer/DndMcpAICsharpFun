@@ -1,7 +1,7 @@
 # campaign-notes Specification
 
 ## Purpose
-TBD - created by archiving change campaign-notes. Update Purpose after archive.
+Private notes in a campaign, read only by the person who wrote them.
 
 ## Requirements
 

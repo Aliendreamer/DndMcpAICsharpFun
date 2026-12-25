@@ -1,7 +1,7 @@
 # developer-onboarding Specification
 
 ## Purpose
-TBD - created by archiving change readme-and-start-script. Update Purpose after archive.
+What the README and CLAUDE.md must tell a new developer.
 ## Requirements
 ### Requirement: README provides complete developer onboarding
 The system SHALL provide a `README.md` at the project root that enables a new developer to understand, set up, and run the project without any additional context. The README SHALL NOT contain secrets, API keys, or credentials.

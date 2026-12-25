@@ -1,7 +1,7 @@
 # combat-initiative-tracker Specification
 
 ## Purpose
-TBD - created by archiving change combat-initiative-tracker. Update Purpose after archive.
+Fights in a campaign: fighters, initiative, turns, conditions and the end review.
 
 ## Requirements
 

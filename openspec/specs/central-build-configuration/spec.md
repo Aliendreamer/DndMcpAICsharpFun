@@ -1,7 +1,7 @@
 # central-build-configuration Specification
 
 ## Purpose
-TBD - created by archiving change centralize-build-configuration. Update Purpose after archive.
+Build settings, package versions and the shared test stack, kept in one place at the repository root.
 
 ## Requirements
 

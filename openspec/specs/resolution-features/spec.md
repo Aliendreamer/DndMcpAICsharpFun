@@ -1,7 +1,7 @@
 # resolution-features Specification
 
 ## Purpose
-TBD - created by archiving change resolution-features. Update Purpose after archive.
+Class resources, saving throws and spell counts of a character by level.
 ## Requirements
 ### Requirement: Resolve class resources by level from the projected class tables
 

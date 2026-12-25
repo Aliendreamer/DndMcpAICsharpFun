@@ -1,7 +1,7 @@
 # practice-heroes Specification
 
 ## Purpose
-TBD - created by archiving change practice-heroes. Update Purpose after archive.
+Heroes without a campaign: creating, levelling, exporting and importing them.
 
 ## Requirements
 

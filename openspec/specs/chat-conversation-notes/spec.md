@@ -1,7 +1,7 @@
 # chat-conversation-notes Specification
 
 ## Purpose
-TBD - created by archiving change chat-conversation-notes. Update Purpose after archive.
+Short notes that keep the older part of a long conversation available to the chat model.
 ## Requirements
 ### Requirement: The chat folds older turns into conversation notes every 5 prompts
 

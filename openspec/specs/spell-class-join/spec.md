@@ -1,7 +1,7 @@
 # spell-class-join Specification
 
 ## Purpose
-TBD - created by archiving change spell-class-join. Update Purpose after archive.
+Which classes can cast a spell, and complete spell lists by class.
 ## Requirements
 ### Requirement: The system SHALL resolve the spell↔class relationship from the 5etools source index
 

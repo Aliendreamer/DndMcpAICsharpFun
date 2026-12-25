@@ -1,7 +1,7 @@
 # bastions Specification
 
 ## Purpose
-TBD - created by archiving change bastions. Update Purpose after archive.
+Bastions of heroes: their records, facilities, prices, turns and stores.
 
 ## Requirements
 

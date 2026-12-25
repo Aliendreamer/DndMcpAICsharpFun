@@ -1,7 +1,7 @@
 # hybrid-retrieval Specification
 
 ## Purpose
-TBD - created by archiving change hybrid-search. Update Purpose after archive.
+Search that combines the meaning of a question with its exact words.
 ## Requirements
 ### Requirement: BM25 sparse vectors computed at ingestion time
 The system SHALL compute a BM25 sparse vector for every ingested block using term-frequency / inverse-document-frequency weighting over the block's text. Terms SHALL be lowercased and split on whitespace and punctuation. IDF SHALL be computed over all blocks in the current ingestion batch. The resulting sparse vector SHALL be stored as `{ indices: int[], values: float[] }` using a vocabulary hash (`abs(term.GetHashCode()) % 30000`) to map terms to indices.

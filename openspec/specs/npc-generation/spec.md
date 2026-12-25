@@ -1,7 +1,7 @@
 # npc-generation Specification
 
 ## Purpose
-TBD - created by archiving change npc-generation. Update Purpose after archive.
+Making an NPC from a real stat block, where only the flavour is invented.
 ## Requirements
 ### Requirement: NPC generation anchors to a real corpus stat block
 

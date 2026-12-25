@@ -1,7 +1,7 @@
 # deployment-infra Specification
 
 ## Purpose
-TBD - created by archiving change docker-compose-infra-hygiene. Update Purpose after archive.
+How the app is built and run in containers: user, health checks, build cache and mounted data.
 
 ## Requirements
 

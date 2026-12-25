@@ -1,7 +1,7 @@
 # fivetools-field-fill Specification
 
 ## Purpose
-TBD - created by archiving change fivetools-field-fill. Update Purpose after archive.
+Filling missing structured fields from 5etools without overwriting what was extracted or corrected.
 
 ## Requirements
 

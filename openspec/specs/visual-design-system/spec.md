@@ -1,7 +1,7 @@
 # visual-design-system Specification
 
 ## Purpose
-TBD - created by archiving change visual-design-system. Update Purpose after archive.
+Colours, type, shared controls and the quality floor of all pages.
 
 ## Requirements
 

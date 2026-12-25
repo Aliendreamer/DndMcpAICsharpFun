@@ -1,7 +1,7 @@
 # srd-availability-flags Specification
 
 ## Purpose
-TBD - created by archiving change fivetools-source-binding. Update Purpose after archive.
+Marking which entries are in the free System Reference Document and filtering by it.
 ## Requirements
 ### Requirement: Entity schema carries SRD availability flags
 Canonical JSON entity objects SHALL support three optional boolean top-level fields: `srd` (SRD 5.1), `srd52` (SRD 5.2.1), `basicRules2024` (Basic Rules 5.5e/2024). Absent fields SHALL be treated as `false`.

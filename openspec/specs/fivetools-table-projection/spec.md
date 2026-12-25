@@ -1,7 +1,7 @@
 # fivetools-table-projection Specification
 
 ## Purpose
-TBD - created by archiving change project-tables-from-5etools. Update Purpose after archive.
+Tables taken from 5etools into our book files, such as class progressions.
 ## Requirements
 ### Requirement: Project captioned 5etools tables into canonical
 

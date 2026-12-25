@@ -1,7 +1,7 @@
 # sidebar-navigation Specification
 
 ## Purpose
-TBD - created by archiving change nav-active-highlight. Update Purpose after archive.
+The sidebar: the active page, the signed-in user and the links for admins.
 
 ## Requirements
 

@@ -1,7 +1,7 @@
 # observability-dashboards Specification
 
 ## Purpose
-TBD - created by archiving change observability-stack. Update Purpose after archive.
+The dashboards and stored measurements for the app and its services.
 ## Requirements
 ### Requirement: Grafana is provisioned with Prometheus datasource at startup
 The system SHALL run a Grafana container that auto-provisions a Prometheus datasource pointing to `http://prometheus:9090` via a bind-mounted provisioning YAML, requiring no manual UI configuration.

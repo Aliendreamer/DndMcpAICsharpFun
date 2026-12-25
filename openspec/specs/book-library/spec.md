@@ -1,7 +1,7 @@
 # book-library Specification
 
 ## Purpose
-TBD - created by archiving change book-library-reader. Update Purpose after archive.
+The Library: the list of readable books and the reader that shows their original pages.
 
 ## Requirements
 

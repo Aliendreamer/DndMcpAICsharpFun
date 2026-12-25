@@ -1,7 +1,7 @@
 # mcp-retrieval-tools Specification
 
 ## Purpose
-TBD - created by archiving change mcp-retrieval-tools. Update Purpose after archive.
+The MCP tools that search and read rules, entries and lore.
 
 ## Requirements
 

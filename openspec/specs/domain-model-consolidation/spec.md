@@ -1,7 +1,7 @@
 # domain-model-consolidation Specification
 
 ## Purpose
-TBD - created by archiving change merge-companion-into-main. Update Purpose after archive.
+All domain types live in one folder and know nothing about storage or pages.
 ## Requirements
 ### Requirement: All domain model types live in one Domain folder
 The system SHALL define every domain model type (`User`, `Campaign`, `Hero`, `HeroSnapshot`, `CharacterSheet`, chat message types, `IngestionRecord`, and the existing entity/book types) under the single `Domain/` folder. Repositories, services, and UI components SHALL NOT define their own domain model types.
