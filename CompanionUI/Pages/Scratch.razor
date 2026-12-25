@@ -8,7 +8,7 @@
 @using DndMcpAICsharpFun.CompanionUI.Live
 @using DndMcpAICsharpFun.Features.Encounters
 @using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession
-@inject ScratchEditionMemory Memory
+@inject ScratchTabMemory Memory
 @attribute [Authorize]
 
 <PageTitle>Encounter builder</PageTitle>
@@ -17,18 +17,14 @@
 <div class="scratch-page">
     <div class="scratch-head">
         <h1>Encounter builder</h1>
-        <p class="muted">Quick rolls and encounter building. Rolls are not saved; encounters are only kept when you Save them.</p>
+        <p class="muted">Encounters without a campaign. They are only kept when you Save them.</p>
     </div>
 
     <ScratchTabs @bind-Selected="Memory.Tab" />
 
-    @* Both tabs stay mounted (the inactive one is hidden), so a tab switch keeps the dice and the half-built encounter. *@
+    @* Both tabs stay mounted (the inactive one is hidden), so a tab switch keeps the half-built encounter. *@
     <div role="tabpanel" id="panel-build" aria-labelledby="tab-build" class="scratch-tabpanel" hidden="@(Memory.Tab != ScratchTab.Build)">
         <div class="scratch-layout scratch-layout--build">
-            <section class="scratch-card scratch-dice">
-                <DiceBox Mode="DiceBoxMode.Scratch" UserId="_userId" CanRoll="true" Edition="Memory.Edition" EditionChanged="e => Memory.Edition = e" />
-            </section>
-
             <section class="scratch-card scratch-encounter">
                 <EncounterPanel @ref="_panel" UserId="_userId" PartyLevels="_party.Levels" PartyEntries="_party.Entries" @bind-Theme="_theme">
                     <Actions>

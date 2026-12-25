@@ -193,7 +193,7 @@ public sealed class RollService(
 
 
     /// <summary>
-    /// A roll off the table (the scratchpad): the caller's own hero (any campaign or none) or a free roll, bonuses by
+    /// A roll off the table (the hero page's Simulate tab): the caller's own hero (any campaign or none) or a free roll, bonuses by
     /// <paramref name="edition"/>. The faces come from the server's random source; nothing is saved, no actor is asked and
     /// nothing is announced. The entry returned is only for the page to show; its id is 0 and it exists nowhere else.
     /// </summary>
@@ -482,7 +482,7 @@ public sealed class RollService(
         }
     }
 
-    // info is null off the table (the scratchpad): there is no campaign, so no paladin's aura covers the hero.
+    // info is null off the table (the Simulate tab): there is no campaign, so no paladin's aura covers the hero.
     private async Task<int?> BonusAsync(Hero hero, DndVersion edition, CampaignAccessInfo? info, RollPurpose purpose, bool? oneWeaponInHand)
     {
         if (hero.LatestSnapshot?.Sheet is not { } sheet) return null;

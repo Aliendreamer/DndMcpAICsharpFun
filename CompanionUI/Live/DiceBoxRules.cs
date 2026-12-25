@@ -330,7 +330,8 @@ public sealed class DicePicker
     }
 }
 
-/// <summary>Where the dice box is: a campaign's table (shared, logged) or the scratchpad (own heroes, nothing saved).</summary>
+/// <summary>Where the dice box is: a campaign's table (shared, logged) or off it, on the hero page's Simulate tab (one
+/// own hero, nothing saved).</summary>
 public enum DiceBoxMode { Table, Scratch }
 
 /// <summary>What the box shows (read as the user) next to the picker. <see cref="ApplyReload"/> replaces the first only.</summary>
@@ -349,7 +350,7 @@ public sealed class DiceBoxState
 
     public CampaignLogEntry? Newest => History.Count > 0 ? History[0] : null;
 
-    /// <summary>The scratchpad's own rolls (newest first), kept only in this page; the same play rule as a table read.</summary>
+    /// <summary>The rolls made off the table (newest first), kept only in this page; the same play rule as a table read.</summary>
     public bool ApplyLocal(IReadOnlyList<CampaignLogEntry> history) =>
         ApplyReload(new TableRolls(history, new HashSet<long>(), new HashSet<long>()));
 

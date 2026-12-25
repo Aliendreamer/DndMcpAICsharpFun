@@ -55,6 +55,17 @@ public static class HeroNowPanelRules
         _ => FailedText,
     };
 
+    /// <summary>The speed the sheet shows: a condition that stops the hero sets 0 and is named, else exhaustion is
+    /// named when it took something off. 0 hit points count as Unconscious. The sheet's own number never changes.</summary>
+    public static (int Speed, string? Reason) Speed(
+        DndVersion edition, int sheetSpeed, int exhaustion, IEnumerable<Condition> marked, bool atZeroHp)
+    {
+        if (ConditionRules.SpeedStopper(ConditionRules.With(marked, atZeroHp), edition) is { } stopper)
+            return (0, stopper.ToString());
+        var speed = ExhaustionRules.Speed(edition, exhaustion, sheetSpeed);
+        return (speed, speed == sheetSpeed ? null : ExhaustionNote(exhaustion));
+    }
+
     /// <summary>The muted lines under a hero's conditions: what attackers get, and speed 0 with the condition that
     /// sets it. 0 hit points count as Unconscious.</summary>
     public static IReadOnlyList<string> ConditionLines(

@@ -22,7 +22,7 @@ internal static class BlazorExtensions
         services.AddCascadingAuthenticationState();
         // Open circuits re-check once a minute that the user is still Active (disabled/deleted users are signed out).
         services.AddScoped<AuthenticationStateProvider, UserStatusRevalidatingStateProvider>();
-        services.AddScoped<DndMcpAICsharpFun.CompanionUI.Live.ScratchEditionMemory>();
+        services.AddScoped<DndMcpAICsharpFun.CompanionUI.Live.ScratchTabMemory>();
         services.AddScoped<DndMcpAICsharpFun.CompanionUI.Pages.Campaigns.IHeroPageSource,
             DndMcpAICsharpFun.CompanionUI.Pages.Campaigns.HeroPageSource>();
         // Circuit events skip the HTTP middleware, so each inbound activity re-establishes the database identity.

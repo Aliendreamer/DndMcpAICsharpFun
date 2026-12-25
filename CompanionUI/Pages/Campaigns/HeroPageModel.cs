@@ -54,9 +54,8 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
     public const string SummaryTab = "Summary";
     public const string LevelUpTab = "Level up";
     public const string HistoryTab = "History";
+    public const string SimulateTab = "Simulate";
 
-    private static readonly string[] FullTabs = [SheetTab, SummaryTab, LevelUpTab, HistoryTab];
-    private static readonly string[] ReadOnlyTabs = [SheetTab, SummaryTab, HistoryTab];
     private static readonly string[] NoSheetTabs = [SheetTab, HistoryTab];
 
     private readonly LatestRead _heroReads = new();
@@ -239,7 +238,14 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
         }, options);
     }
 
-    public string[] Tabs => Hero?.LatestSnapshot is null ? NoSheetTabs : CanEdit && !SheetUnreadable ? FullTabs : ReadOnlyTabs;
+    public string[] Tabs => Hero?.LatestSnapshot is null
+        ? NoSheetTabs
+        : [SheetTab, SummaryTab, .. CanEdit && !SheetUnreadable ? [LevelUpTab] : Array.Empty<string>(),
+            .. CanSimulate ? [SimulateTab] : Array.Empty<string>(), HistoryTab];
+
+    /// <summary>Only the hero's own player tries rolls out, also with a dead or former hero; never from a sheet that
+    /// can't be read.</summary>
+    public bool CanSimulate => Hero?.LatestSnapshot is not null && Hero.UserId == userId && !SheetUnreadable;
 
     /// <summary>The newest saved sheet can't be read: the page says so, and nothing may be edited or levelled from it.</summary>
     public bool SheetUnreadable => Hero?.LatestSnapshot?.Sheet.Unreadable == true;

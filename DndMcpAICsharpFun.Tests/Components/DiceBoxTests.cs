@@ -12,6 +12,7 @@ using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Domain.Entities.Fields;
 using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Combat.Live;
 using DndMcpAICsharpFun.Features.Dice;
@@ -296,7 +297,7 @@ public sealed class DiceBoxTests(PostgresFixture pg) : IAsyncLifetime
         using var user = pg.Session.RunAsUser(PlayerId);
         var (_, box) = await OpenScratchAsync();
         await ExhaustAsync(1);
-        Pick2(box, "Initiative");
+        Pick(box, "Initiative");
         Press(box, 20);
         await box.Find("button.dice-roll").ClickAsync(new());
         box.WaitForAssertion(
@@ -310,22 +311,33 @@ public sealed class DiceBoxTests(PostgresFixture pg) : IAsyncLifetime
             TimeSpan.FromSeconds(10));
     }
 
-    // The scratchpad has a hero picker in front of "For".
-    private static void Pick2(IRenderedComponent<DiceBox> box, string label)
+    [Fact]
+    public async Task Changing_a_choice_on_the_Simulate_tab_shows_what_the_roll_would_be_and_rolls_nothing()
     {
-        IElement For() => box.FindAll("label.dice-field").Single(l => l.TextContent.Trim().StartsWith("For")).QuerySelector("select")!;
-        box.WaitForAssertion(
-            () => For().QuerySelectorAll("option").Should().Contain(o => o.TextContent.Trim() == label), TimeSpan.FromSeconds(10));
-        box.Do(() => For().Change(For().QuerySelectorAll("option").Single(o => o.TextContent.Trim() == label).GetAttribute("value")));
+        using var user = pg.Session.RunAsUser(PlayerId);
+        var (fight, hero) = await ScratchWorldAsync();
+        fight.Announcer.Clear();
+        var panel = _ctx.Render<SimulatePanel>(p => p
+            .Add(c => c.HeroId, hero).Add(c => c.UserId, PlayerId).Add(c => c.Edition, DndVersion.Edition2014)
+            .Add(c => c.Sheet, DuelistSheet())
+            .Add(c => c.Now, new HeroNow(10, 10, 0, [], null, [], [], 0, new HeroFeatures([], []))));
+        var box = panel.FindComponent<DiceBox>();
+        box.WaitForAssertion(() => box.FindAll("select option").Should().Contain(o => o.TextContent.Trim() == $"{Longsword} attack"),
+            TimeSpan.FromSeconds(10));
+        Pick(box, $"{Longsword} attack");
+
+        panel.Do(() => panel.FindAll(".sim-choices .cond").Single(b => b.TextContent.Trim() == "Poisoned").Click());
+
+        panel.WaitForAssertion(
+            () => panel.Find(".sim-preview").TextContent.Should().Contain("disadvantage: Poisoned"), TimeSpan.FromSeconds(10));
+        panel.FindAll("li.dice-history-item").Should().BeEmpty();
+        fight.Announcer.Items.Should().BeEmpty();
     }
 
-    private async Task<(FightHarness Fight, IRenderedComponent<DiceBox> Box)> OpenScratchAsync()
+    private async Task<(FightHarness Fight, long Hero)> ScratchWorldAsync()
     {
-        // The user has a hero in a campaign and a second one in another; the box lists both, no campaign is involved.
         var campaign = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        await HeroAsync(pg, campaign, PlayerId, "Mira", DuelistSheet());
-        var other = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        await HeroAsync(pg, other, PlayerId, "Tolk", PlainSheet());
+        var hero = await HeroAsync(pg, campaign, PlayerId, "Mira", DuelistSheet());
         var weapons = Weapons();
         var fight = _fight = await FightHarness.StartAsync(pg, campaign, random: new ScriptedRandom(4, 9), weapons: weapons);
 
@@ -336,9 +348,15 @@ public sealed class DiceBoxTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(fight.Rolls);
         _ctx.Services.AddSingleton<IFightHeroHp>(
             new FightHeroHp(fight.Service, Microsoft.Extensions.Logging.Abstractions.NullLogger<FightHeroHp>.Instance));
+        return (fight, hero);
+    }
 
+    private async Task<(FightHarness Fight, IRenderedComponent<DiceBox> Box)> OpenScratchAsync()
+    {
+        var (fight, hero) = await ScratchWorldAsync();
         var box = _ctx.Render<DiceBox>(p => p
             .Add(c => c.Mode, DiceBoxMode.Scratch)
+            .Add(c => c.HeroId, hero)
             .Add(c => c.UserId, PlayerId)
             .Add(c => c.CanRoll, true)
             .Add(c => c.Edition, DndVersion.Edition2014));

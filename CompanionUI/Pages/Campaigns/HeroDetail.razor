@@ -465,11 +465,14 @@ else
                     @* Exhaustion is the hero's of now, so an old sheet shows its own numbers. *@
                     var exhaustion = _model.ViewingSnapshot is null ? _model.Now?.Now.Exhaustion ?? 0 : 0;
                     var maxHp = ExhaustionRules.MaxHp(_model.Edition, exhaustion, sheet.MaxHitPoints);
-                    var speed = ExhaustionRules.Speed(_model.Edition, exhaustion, sheet.Speed);
+                    var state = _model.ViewingSnapshot is null ? _model.Now?.Now : null;
+                    var (speed, speedReason) = HeroNowPanelRules.Speed(
+                        _model.Edition, sheet.Speed, exhaustion, state?.Conditions ?? [],
+                        atZeroHp: state is { CurrentHp: 0, MaxHp: > 0 });
                     <div class="combat-stats">
                         <span><b>Max HP</b> @maxHp<span class="muted">@ExhaustedNote(maxHp, sheet.MaxHitPoints, exhaustion)</span>@(HandEditNote(sheet.MaxHpAdjustment))</span>
                         <span><b>AC</b> @sheet.ArmorClass@(HandEditNote(sheet.ArmorClassAdjustment))</span>
-                        <span><b>Speed</b> @speed ft<span class="muted">@ExhaustedNote(speed, sheet.Speed, exhaustion)</span>@(HandEditNote(sheet.SpeedAdjustment))</span>
+                        <span><b>Speed</b> @speed ft<span class="muted">@(speedReason is null ? "" : " " + speedReason)</span>@(HandEditNote(sheet.SpeedAdjustment))</span>
                         <span><b>Initiative</b> @(sheet.Initiative >= 0 ? $"+{sheet.Initiative}" : $"{sheet.Initiative}")@(HandEditNote(sheet.InitiativeAdjustment))</span>
                         <span><b>Prof. Bonus</b> +@sheet.ProficiencyBonus</span>
                     </div>
@@ -691,6 +694,12 @@ else
                     <a class="btn btn--ghost" href="@($"/?prompt={Uri.EscapeDataString($"Plan my level-up for hero snapshot {_model.Hero!.LatestSnapshot!.Id} ({_model.Hero.Name}). Recommend a pick and explain why.")}")">Ask the assistant to recommend →</a>
                 </Footer>
             </LevelUpWizard>
+        }
+        else if (_model.Tab == HeroPageModel.SimulateTab && _model.CanSimulate)
+        {
+            <SimulatePanel @key="_model.Hero.Id" HeroId="_model.Hero.Id" UserId="_userId" Edition="_model.Edition"
+                           Sheet="_model.Hero.LatestSnapshot!.Sheet" SheetVersion="_model.Hero.LatestSnapshot.Id"
+                           Now="_model.Now?.Now" />
         }
         else if (_model.Tab == HeroPageModel.SummaryTab && _model.Hero.LatestSnapshot is not null)
         {

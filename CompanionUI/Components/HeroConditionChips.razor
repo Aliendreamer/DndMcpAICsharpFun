@@ -1,0 +1,19 @@
+@* The condition chips of a hero card; nothing for a hero with none. *@
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Features.Combat.Live
+
+@if (HeroCardHp.Conditions(Hero, Fight) is { Count: > 0 } conditions)
+{
+    <span class="card-conds" role="group" aria-label="Conditions">
+        @foreach (var condition in conditions)
+        {
+            <span class="chip" @key="condition">@condition</span>
+        }
+    </span>
+}
+
+@code {
+    [Parameter, EditorRequired] public Hero Hero { get; set; } = default!;
+    [Parameter, EditorRequired] public IReadOnlyDictionary<long, FightHp> Fight { get; set; } = default!;
+}

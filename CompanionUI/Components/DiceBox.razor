@@ -2,6 +2,7 @@
    roll, and the Rolls history keeps the final results. Rolls go only through RollService; the browser sends counts,
    mode, hero and purpose and the server rolls the faces. A live reload (ReloadFromLiveAsync) replaces the box and the
    history and never the picker: its state lives in DiceBoxState.Picker. *@
+@using System.Text.Json
 @using DndMcpAICsharpFun.CompanionUI.Live
 @using DndMcpAICsharpFun.Domain
 @using DndMcpAICsharpFun.Features.Campaigns
@@ -56,17 +57,6 @@
 
     @if (CanRoll)
     {
-        @if (Mode == DiceBoxMode.Scratch)
-        {
-            <label class="dice-field dice-edition">
-                Rules
-                <select @onchange="OnEditionAsync">
-                    <option value="@DndVersion.Edition2014" selected="@(Edition != DndVersion.Edition2024)">2014</option>
-                    <option value="@DndVersion.Edition2024" selected="@(Edition == DndVersion.Edition2024)">2024</option>
-                </select>
-            </label>
-        }
-
         <div class="dice-picker dice-buttons" role="group" aria-label="Pick dice">
             @foreach (var size in DiceExpression.Dice)
             {
@@ -107,14 +97,14 @@
                     <select @onchange="OnHero">
                         @foreach (var hero in _heroes)
                         {
-                            <option value="@hero.Id" selected="@(hero.Id == _state.Picker.HeroId)">@HeroLabel(hero)</option>
+                            <option value="@hero.Id" selected="@(hero.Id == _state.Picker.HeroId)">@hero.Name</option>
                         }
                     </select>
                 </label>
             }
-            else if (_heroes.Count == 1)
+            else if (_heroes.Count == 1 && Mode == DiceBoxMode.Table)
             {
-                <p class="dice-hero">Rolling for @HeroLabel(_heroes[0])</p>
+                <p class="dice-hero">Rolling for @_heroes[0].Name</p>
             }
             <label class="dice-field">
                 For
@@ -201,6 +191,7 @@
             {
                 <p class="dice-hero dice-conditions">@line</p>
             }
+            @BeforeRoll
             <div class="dice-picker dice-go" role="group" aria-label="Roll">
                 <button type="button" class="dice-roll" disabled="@(!_state.Picker.CanSubmit(_roll.Busy))"
                         @onclick="RollAsync">@DiceBoxRules.RollLabel(_state.Picker)</button>
@@ -228,7 +219,7 @@
     private Draw _draw;
     private string? _drawnSignature;
     private long? _announcedId;
-    private (CampaignRole?, bool, DndVersion)? _paramKey;
+    private (CampaignRole?, bool, DndVersion, long?, long)? _paramKey;
     private readonly UiAction _roll = new();
     private UiActionOptions _rollOptions = default!;
     // A read that failed, apart from the message of the last roll; each goes away with the next good read of its own.
@@ -240,23 +231,29 @@
     private const int ScratchHistoryCap = 20;
     private readonly List<CampaignLogEntry> _local = [];
     private RollRequest? _lastRequest;
-    private Dictionary<long, string> _campaignNames = [];
-
-    private string HeroLabel(Hero hero) =>
-        Mode == DiceBoxMode.Scratch && _campaignNames.TryGetValue(hero.Id, out var campaign) ? $"{hero.Name} ({campaign})" : hero.Name;
+    private string? _reported;
 
     private static readonly IReadOnlyList<RollPurpose> FreeOnly = [new RollPurpose(RollPurposeKind.Free, null)];
 
-    /// <summary>Table: the campaign's shared box. Scratch: the user's own heroes, rolls kept only in this page, nothing saved.</summary>
+    /// <summary>Table: the campaign's shared box. Scratch: one hero of the user's own (<see cref="HeroId"/>), rolls kept
+    /// only in this page, nothing saved.</summary>
     [Parameter] public DiceBoxMode Mode { get; set; }
+    /// <summary>Scratch mode: the one hero rolled for.</summary>
+    [Parameter] public long? HeroId { get; set; }
+    /// <summary>Scratch mode: the hero's newest saved sheet; another one is read again.</summary>
+    [Parameter] public long SheetVersion { get; set; }
+    /// <summary>Scratch mode: the conditions and exhaustion rolled with, instead of the hero's own.</summary>
+    [Parameter] public SimulatedHero? Simulated { get; set; }
+    /// <summary>The picked roll is another one than before.</summary>
+    [Parameter] public EventCallback<RollRequest> OnPicked { get; set; }
+    /// <summary>Shown above the Roll button.</summary>
+    [Parameter] public RenderFragment? BeforeRoll { get; set; }
     [Parameter] public long CampaignId { get; set; }
     [Parameter, EditorRequired] public long UserId { get; set; }
     [Parameter] public CampaignRole? Role { get; set; }
     /// <summary>Owner, Co-DM and Player have the picker; a Viewer sees the box and the history only.</summary>
     [Parameter] public bool CanRoll { get; set; }
     [Parameter] public DndVersion Edition { get; set; }
-    /// <summary>Scratch mode: the user picked another rules edition.</summary>
-    [Parameter] public EventCallback<DndVersion> EditionChanged { get; set; }
     /// <summary>The newest roll changed (also on the first read); the table page shows its total on the Dice tab.</summary>
     [Parameter] public EventCallback<CampaignLogEntry?> OnNewest { get; set; }
 
@@ -267,8 +264,9 @@
         _state.Picker.HeroId is { } id && _sheets.TryGetValue(id, out var h)
         && DiceBoxRules.AsksDueling(h.Sheet, h.Weapons, _state.Picker.Purpose);
 
-    // Shown from the heroes as last read; the roll itself takes the level the server reads then.
-    private string? ExhaustionLine =>
+    // Shown from the heroes as last read; the roll itself takes the level the server reads then. Off the table the page
+    // says what the roll would be with its own choices, so the hero's lines stay away.
+    private string? ExhaustionLine => Mode != DiceBoxMode.Table ? null :
         DiceBoxRules.ExhaustionLine(
             Edition, _heroes.FirstOrDefault(h => h.Id == _state.Picker.HeroId)?.State?.Exhaustion ?? 0, _state.Picker);
 
@@ -280,6 +278,7 @@
     {
         get
         {
+            if (Mode != DiceBoxMode.Table) return [];
             if (_heroes.FirstOrDefault(h => h.Id == _state.Picker.HeroId) is not { State: { } state } hero) return [];
             if (_fighting.TryGetValue(hero.Id, out var fight))
                 return DiceBoxRules.ConditionLines(Edition, fight.Conditions, fight.Current, fight.Max, _state.Picker);
@@ -296,7 +295,7 @@
         StateHasChanged();
     }
 
-    // The scratchpad rolls with the stored state, so it does not ask the fight.
+    // Off the table the roll takes the page's choices, so the fight is not asked.
     private async Task ReadFightAsync()
     {
         _fighting = Mode == DiceBoxMode.Table && _heroes.Count > 0
@@ -329,16 +328,30 @@
 
     private bool _loaded;
 
-    // A role or edition swap (seen by the page after a live access read) changes the picker's heroes and weapons.
+    // A role or edition swap (seen by the page after a live access read), or a newer sheet, changes the picker's heroes
+    // and weapons.
     protected override async Task OnParametersSetAsync()
     {
-        var key = (Role, CanRoll, Edition);
+        var key = (Role, CanRoll, Edition, HeroId, SheetVersion);
         if (_paramKey is { } previous && previous != key) await LoadHeroesAsync();
         _paramKey = key;
     }
 
+    // Every change of the picker is a render of this box, so the page hears of it from here.
+    private async Task ReportPickAsync()
+    {
+        if (!OnPicked.HasDelegate || !_loaded || _state.Picker.HeroId is null) return;
+        var request = _state.Picker.ToRequest(false, AsksDueling);
+        var signature = JsonSerializer.Serialize(request);
+        if (signature == _reported) return;
+        _reported = signature;
+        await OnPicked.InvokeAsync(request);
+    }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (_disposed) return;
+        await ReportPickAsync();
         if (_draw == Draw.None || _disposed) return;
         var mode = _draw;
         _draw = Draw.None;
@@ -429,7 +442,6 @@
         _heroes = [];
         _choices = [];
         _sheets = [];
-        _campaignNames = [];
         if (!CanRoll || Mode == DiceBoxMode.Table && DiceBoxRules.IsDm(Role))
         {
             _heroesError = null;
@@ -440,9 +452,8 @@
         {
             if (Mode == DiceBoxMode.Scratch)
             {
-                var own = (await HeroRepo.GetAllByUserAsync(UserId)).Where(h => h.Hero.UserId == UserId).ToList();
-                _heroes = [.. own.Select(h => h.Hero)];
-                _campaignNames = own.Where(h => h.CampaignName is not null).ToDictionary(h => h.Hero.Id, h => h.CampaignName!);
+                _heroes = [.. (await HeroRepo.GetAllByUserAsync(UserId)).Select(h => h.Hero)
+                    .Where(h => h.Id == HeroId && h.UserId == UserId)];
             }
             else
             {
@@ -499,12 +510,13 @@
             ? await RollLocalAsync(again, reroll: true)
             : (await Rolls.RerollAsync(CampaignId, UserId, entryId)).Refusal);
 
-    // The scratchpad's roll: the server rolls the faces, the page keeps the result (newest first) and nothing else.
+    // A roll off the table: the server rolls the faces, the page keeps the result (newest first) and nothing else.
     private long _localIds;
 
     private async Task<RollRefusal> RollLocalAsync(RollRequest request, bool reroll)
     {
-        var outcome = await Rolls.RollUnsavedAsync(UserId, request, Edition, reroll && _local.Count > 0 ? _local[0] : null);
+        var outcome = await Rolls.RollUnsavedAsync(
+            UserId, request, Edition, reroll && _local.Count > 0 ? _local[0] : null, Simulated);
         if (outcome.Entry is not { } entry) return outcome.Refusal;
         // Unsaved rolls have no database id; each gets its own negative one so the history's @key stays unique
         // (a reroll keeps the id of the roll it replaces).
@@ -521,16 +533,6 @@
         if (_local.Count > ScratchHistoryCap) _local.RemoveRange(ScratchHistoryCap, _local.Count - ScratchHistoryCap);
         _lastRequest = request;
         return RollRefusal.None;
-    }
-
-    private async Task OnEditionAsync(ChangeEventArgs e)
-    {
-        var edition = e.Value?.ToString() == nameof(DndVersion.Edition2024) ? DndVersion.Edition2024 : DndVersion.Edition2014;
-        if (edition == Edition) return;
-        Edition = edition;
-        _paramKey = (Role, CanRoll, Edition);
-        await LoadHeroesAsync();
-        await EditionChanged.InvokeAsync(edition);
     }
 
     private Task AllowAsync(long entryId) => RunAsync(() => Rolls.AllowRerollAsync(CampaignId, UserId, entryId));

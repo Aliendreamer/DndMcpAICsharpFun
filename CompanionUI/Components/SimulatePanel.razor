@@ -1,0 +1,87 @@
+@* The hero page's Simulate tab: the hero's conditions and exhaustion to try out, what the picked roll would be, and a
+   dice box that keeps its rolls on this page only. The rules are in SimulateModel; changing a choice never rolls. The
+   page keys this by the hero, so another hero gets another panel. *@
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns
+@using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Features.Campaigns.State
+@using DndMcpAICsharpFun.Features.Dice
+@inject RollService Rolls
+@inject ILogger<SimulatePanel> Log
+
+@if (_model is { } model)
+{
+    var (speed, reason) = HeroNowPanelRules.Speed(Edition, Sheet.Speed, model.Exhaustion, model.Conditions, atZeroHp: false);
+    <div class="sim-layout">
+        <section class="sheet-section sim-choices" aria-label="Choices">
+            <p class="muted">@NothingSavedText</p>
+            <button type="button" class="btn sim-now" @onclick="model.AsNowAsync">@AsNowText</button>
+            <h3>Conditions</h3>
+            <div class="c-conds" role="group" aria-label="Conditions">
+                @foreach (var condition in SimulateModel.Toggles)
+                {
+                    var picked = condition;
+                    var on = model.Conditions.Contains(condition);
+                    <button type="button" @key="condition" class="@(on ? "btn cond on" : "btn cond")" aria-pressed="@(on ? "true" : "false")"
+                            @onclick="() => model.ToggleAsync(picked)">@condition</button>
+                }
+            </div>
+            <h3>Exhaustion</h3>
+            <div class="c-conds c-levels" role="group" aria-label="Exhaustion level">
+                @for (var i = 0; i <= HeroStateRules.MaxExhaustion; i++)
+                {
+                    var level = i;
+                    var on = model.Exhaustion == level;
+                    <button type="button" class="@(on ? "btn cond on" : "btn cond")" aria-pressed="@(on ? "true" : "false")"
+                            @onclick="() => model.SetExhaustionAsync(level)">@level</button>
+                }
+            </div>
+            <p class="sim-speed"><b>Speed</b> @speed ft@(reason is null ? "" : $": {reason}")</p>
+        </section>
+        <section class="sheet-section sim-dice" aria-label="Rolls">
+            <DiceBox Mode="DiceBoxMode.Scratch" UserId="UserId" HeroId="HeroId" CanRoll="true" Edition="Edition"
+                     SheetVersion="SheetVersion" Simulated="model.Simulated" OnPicked="model.PickedAsync">
+                <BeforeRoll>
+                    <div class="sim-preview" role="status" aria-live="polite">
+                        @foreach (var line in model.Lines)
+                        {
+                            <p class="dice-hero">@line</p>
+                        }
+                    </div>
+                </BeforeRoll>
+            </DiceBox>
+        </section>
+    </div>
+}
+
+@code {
+    private const string NothingSavedText = "Try conditions and rolls here. Nothing is saved or shown to anyone.";
+    private const string AsNowText = "As the hero is now";
+
+    [Parameter, EditorRequired] public long HeroId { get; set; }
+    [Parameter, EditorRequired] public long UserId { get; set; }
+    [Parameter, EditorRequired] public DndVersion Edition { get; set; }
+    /// <summary>The newest saved sheet; <see cref="SheetVersion"/> says when it is another one.</summary>
+    [Parameter, EditorRequired] public CharacterSheet Sheet { get; set; } = default!;
+    [Parameter] public long SheetVersion { get; set; }
+    /// <summary>The hero's state as last read (the fight's while it is in one); null while unread.</summary>
+    [Parameter] public HeroNow? Now { get; set; }
+
+    private SimulateModel? _model;
+    private (HeroNow?, long, DndVersion)? _seen;
+
+    protected override void OnInitialized() =>
+        _model = new SimulateModel(
+            (request, hero) => Rolls.PreviewAsync(UserId, request, Edition, hero),
+            ex => Log.LogWarning(ex, "Simulating for hero {HeroId} failed", HeroId));
+
+    // A live reload brings a newer state or sheet: the choices stay, the line is worked out again.
+    protected override async Task OnParametersSetAsync()
+    {
+        _model!.Follow(Now);
+        var seen = (Now, SheetVersion, Edition);
+        if (_seen is { } before && before == seen) return;
+        _seen = seen;
+        await _model.RefreshAsync();
+    }
+}

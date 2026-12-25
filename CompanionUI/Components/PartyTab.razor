@@ -153,6 +153,7 @@
         {
             <span class="entity-card-stats">HP @HeroCardHp.Text(hero, Edition, FightHp) · AC @sheet.ArmorClass</span>
         }
+        <HeroConditionChips Hero="hero" Fight="FightHp" />
         @if (hero.State?.ShortRest is not null)
         {
             <span class="entity-card-meta">@RestTexts.OpenOnCard</span>

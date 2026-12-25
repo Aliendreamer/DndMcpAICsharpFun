@@ -29,16 +29,41 @@ public sealed class HeroPageModelTests
     private HeroPageModel Model(long userId) => new(_source, _panels, userId, _log);
 
     [Fact]
+    public async Task The_owner_simulates_a_dead_hero_too_but_not_one_whose_sheet_cannot_be_read()
+    {
+        var dead = Read(HeroId, Player, AccessFor(Player));
+        var broken = Read(HeroId, Player, AccessFor(Player));
+        broken.Hero.LatestSnapshot = Sheet(1) with { Sheet = new CharacterSheet { Unreadable = true } };
+        var rows = new (string What, HeroRead Read, bool Offered)[]
+        {
+            ("dead", dead with { Hero = dead.Hero with { Standing = HeroStanding.Dead } }, true),
+            ("unreadable", broken, false),
+            ("practice", Practice(HeroId, Player), true),
+        };
+
+        using var _ = new AssertionScope();
+        foreach (var (what, read, offered) in rows)
+        {
+            _source.Reads[HeroId] = Task.FromResult<HeroRead?>(read);
+            var model = Model(Player);
+
+            await model.OpenAsync(HeroId, Ct);
+
+            model.Tabs.Contains(HeroPageModel.SimulateTab).Should().Be(offered, what);
+        }
+    }
+
+    [Fact]
     public async Task A_campaign_hero_offers_what_the_readers_role_allows()
     {
         var rows = new (long Reader, long HeroOwner, bool Archived, bool Edit, bool OldSheets, bool OwnerButtons, string Tabs)[]
         {
-            (Owner, Owner, false, true, true, true, "Sheet,Summary,Level up,History"),
+            (Owner, Owner, false, true, true, true, "Sheet,Summary,Level up,Simulate,History"),
             (CoDm, Owner, false, true, true, false, "Sheet,Summary,Level up,History"),
             (Player, Owner, false, false, false, false, "Sheet,Summary,History"),
-            (Player, Player, false, true, true, true, "Sheet,Summary,Level up,History"),
+            (Player, Player, false, true, true, true, "Sheet,Summary,Level up,Simulate,History"),
             (Viewer, Owner, false, false, false, false, "Sheet,Summary,History"),
-            (Owner, Owner, true, false, true, false, "Sheet,Summary,History"),
+            (Owner, Owner, true, false, true, false, "Sheet,Summary,Simulate,History"),
         };
 
         using var _ = new AssertionScope();
