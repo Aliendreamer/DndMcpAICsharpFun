@@ -845,6 +845,8 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
                         db => db.CampaignStashes.Where(x => x.CampaignId == c).ExecuteDeleteAsync(Ct)),
                     ("read the items", reads,
                         async db => await db.CampaignStashItems.AnyAsync(x => x.CampaignId == c, Ct) ? 1 : 0),
+                    ("read what the log tells of it", reads, async db => await db.CampaignLogEntries
+                        .AnyAsync(x => x.CampaignId == c && x.Kind == CampaignLogKind.Stash, Ct) ? 1 : 0),
                     ("add an item", writes, async db =>
                     {
                         db.CampaignStashItems.Add(
@@ -1040,6 +1042,14 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
                 db.CampaignStashes.Add(new CampaignStash { CampaignId = c, UpdatedAt = now });
                 db.CampaignStashItems.Add(
                     new CampaignStashItem { CampaignId = c, Name = "Seed", Quantity = 1, AddedAt = now });
+                db.CampaignLogEntries.Add(new CampaignLogEntry
+                {
+                    CampaignId = c,
+                    UserId = OwnerId,
+                    Kind = CampaignLogKind.Stash,
+                    CreatedAt = now,
+                    PayloadJson = "{}",
+                });
                 var linked = new CampaignEncounter { CampaignId = c, Name = "Ambush", AddedAt = now };
                 var free = new CampaignEncounter { CampaignId = c, Name = "Lair", AddedAt = now };
                 db.CampaignEncounters.AddRange(linked, free);

@@ -98,6 +98,14 @@ public partial class _20261225224607_PartyStash : Migration
         migrationBuilder.Sql(
             $"""CREATE POLICY "CampaignStashItems_delete" ON "CampaignStashItems" FOR DELETE USING ({write});""");
 
+        // The log tells what goes in and out, so its stash entries are read by whoever reads the stash: this narrows the
+        // log's own policy, which lets a watcher of a public campaign read. Never queue long behind a running query.
+        migrationBuilder.Sql("SET LOCAL lock_timeout = '3s';");
+        migrationBuilder.Sql($"""
+            CREATE POLICY "CampaignLogEntries_select_stash" ON "CampaignLogEntries" AS RESTRICTIVE FOR SELECT
+                USING ("Kind" <> 'Stash' OR {read});
+            """);
+
         migrationBuilder.Sql($$"""
             CREATE FUNCTION app_hero_receive(hid bigint, seen bigint, items jsonb, xp integer) RETURNS text
             LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $fn$
@@ -188,6 +196,9 @@ public partial class _20261225224607_PartyStash : Migration
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.Sql($"DROP FUNCTION {Receive};");
+        migrationBuilder.Sql("""DROP POLICY "CampaignLogEntries_select_stash" ON "CampaignLogEntries";""");
+        // The older app does not know these kinds.
+        migrationBuilder.Sql("""DELETE FROM "CampaignLogEntries" WHERE "Kind" IN ('Stash', 'Experience');""");
 
         // The policies go with their tables.
         migrationBuilder.DropTable(
