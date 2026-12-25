@@ -271,6 +271,25 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task More_opens_and_closes_the_rare_actions()
+    {
+        var (c, hero) = await SeedAsync();
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render(c, hero, OwnerId);
+
+        foreach (var open in new[] { true, false })
+        {
+            Press(cut, ".hero-toolbar button", "More");
+
+            cut.WaitForAssertion(() =>
+            {
+                cut.Find(".hero-more").GetAttribute("aria-expanded").Should().Be(open ? "true" : "false");
+                cut.Find(".hero-detail").ClassList.Contains("more-open").Should().Be(open);
+            }, Wait);
+        }
+    }
+
+    [Fact]
     public async Task The_edit_address_opens_no_editor_for_someone_who_may_not_edit()
     {
         var (c, hero) = await SeedAsync();

@@ -40,7 +40,7 @@ else
 {
     var sheet = EditMode ? EditSheet : (_model.ViewingSnapshot?.Sheet ?? _model.Hero.LatestSnapshot?.Sheet ?? new CharacterSheet());
     var readOnly = !EditMode;
-    <div class="hero-detail">
+    <div class="hero-detail @(_moreOpen ? "more-open" : null)">
         <Breadcrumbs Items="Crumbs()" />
         @if (HeroNotices.TextFor(Notice) is { } heroNotice)
         {
@@ -97,7 +97,7 @@ else
                 }
                 else
                 {
-                    <button type="button" class="btn btn--ghost" disabled="@_model.OwnerActionRunning" @onclick="_model.OpenBuildLink">Link a build</button>
+                    <button type="button" class="btn btn--ghost hero-more-item" disabled="@_model.OwnerActionRunning" @onclick="_model.OpenBuildLink">Link a build</button>
                 }
                 @if (_model.BuildLinkError is not null)
                 {
@@ -143,11 +143,11 @@ else
                 }
                 @if (OwnerButtons && !_model.DeleteAsked)
                 {
-                    <button type="button" class="btn btn--danger" disabled="@_model.OwnerActionRunning" @onclick="_model.StartDelete">Delete hero</button>
+                    <button type="button" class="btn btn--danger hero-more-item" disabled="@_model.OwnerActionRunning" @onclick="_model.StartDelete">Delete hero</button>
                 }
                 @if (OwnerButtons && _model.Hero.CampaignId is null)
                 {
-                    <div class="hero-move">
+                    <div class="hero-move hero-more-item">
                         @if (_model.Picker.Targets.Count == 0)
                         {
                             <span class="muted">No @(_model.Edition == DndVersion.Edition2024 ? "2024" : "2014") campaign to move this hero into yet.</span>
@@ -173,17 +173,23 @@ else
                     </div>
                 }
             }
+            @if (_model.HasMoreActions)
+            {
+                <button type="button" class="btn btn--ghost hero-more" aria-expanded="@(_moreOpen ? "true" : "false")" @onclick="() => _moreOpen = !_moreOpen">More</button>
+            }
             @if (!EditMode && _model.CanCopy && _model.CopyForm is null && !_model.DeleteAsked)
             {
-                <button type="button" class="btn btn--ghost" disabled="@_model.OwnerActionRunning" @onclick="_model.StartCopyAsync">Copy to campaign</button>
+                <button type="button" class="btn btn--ghost hero-more-item" disabled="@_model.OwnerActionRunning" @onclick="_model.StartCopyAsync">Copy to campaign</button>
             }
             @if (!EditMode && _model.CanGive && _model.GiftForm is null)
             {
-                <button type="button" class="btn btn--ghost" disabled="@_model.GiveAction.Busy" @onclick="_model.StartGiftAsync">@HeroGiftForm.OpenText</button>
+                <button type="button" class="btn btn--ghost hero-more-item" disabled="@_model.GiveAction.Busy" @onclick="_model.StartGiftAsync">@HeroGiftForm.OpenText</button>
             }
             @if (!EditMode)
             {
-                <HeroMarkButtons Model="_model" Name="@_model.Hero.Name" Changed="StateHasChanged" />
+                <div class="hero-more-item hero-more-wrap">
+                    <HeroMarkButtons Model="_model" Name="@_model.Hero.Name" Changed="StateHasChanged" />
+                </div>
             }
         </div>
         @if (!EditMode && _model.CanGive && _model.GiftForm is { } gift)
@@ -880,6 +886,9 @@ else
     private HeroPageModel _model = null!;
     private long _userId;
 
+    // "More" on a small screen: the rare actions are shown. Closed again for another hero.
+    private bool _moreOpen;
+
     // Read by the markup only once the model is there.
     private bool EditMode => _model.Editing;
     private CharacterSheet EditSheet => _model.Editor.Sheet;
@@ -980,6 +989,7 @@ else
         if (!_model.Shows(HeroId))
         {
             _prepared = [];
+            _moreOpen = false;
             Go(await _model.OpenAsync(HeroId, CancellationToken.None));
         }
         await _model.SyncEditorAsync(Edit);

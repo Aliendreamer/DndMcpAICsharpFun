@@ -54,6 +54,23 @@ public sealed class HeroPageModelTests
     }
 
     [Fact]
+    public async Task Only_a_reader_who_may_do_something_rare_with_the_hero_is_offered_more()
+    {
+        var rows = new (long Reader, bool More)[] { (Viewer, false), (Owner, true) };
+
+        using var _ = new AssertionScope();
+        foreach (var (reader, more) in rows)
+        {
+            _source.Reads[HeroId] = Task.FromResult<HeroRead?>(Read(HeroId, Owner, AccessFor(reader)));
+            var model = Model(reader);
+
+            await model.OpenAsync(HeroId, Ct);
+
+            model.HasMoreActions.Should().Be(more, $"reader {reader}");
+        }
+    }
+
+    [Fact]
     public async Task A_campaign_hero_offers_what_the_readers_role_allows()
     {
         var rows = new (long Reader, long HeroOwner, bool Archived, bool Edit, bool OldSheets, bool OwnerButtons, string Tabs)[]

@@ -294,6 +294,9 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
     // Delete, move, copy and unlink wait for each other.
     public bool OwnerActionRunning => _delete.Busy || _move.Busy || _copy.Busy || _unlink.Busy || _repair.Busy;
 
+    /// <summary>A rare action is offered, so a small screen shows "More" for them.</summary>
+    public bool HasMoreActions => !Editing && (OwnerButtons || CanCopy || CanMark);
+
     /// <summary>The open "Copy to campaign" form, or null.</summary>
     public HeroCopyForm? CopyForm { get; private set; }
 

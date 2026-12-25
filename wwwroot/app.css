@@ -3034,3 +3034,17 @@ button:focus-visible, .btn.btn--primary:focus-visible { outline: 2px solid var(-
     .c-line:has(.num-field) { grid-template-columns: 140px minmax(0, 1fr); }
     .pf-row:has(.num-field--compact) { grid-template-columns: 16px 140px minmax(0, 1fr) minmax(84px, auto); }
 }
+
+/* ============ hero page: rare actions behind "More" on a compact screen ============ */
+.btn.hero-more { display: none; } /* plain .hero-more loses to button.btn */
+.hero-more-wrap { display: contents; }
+@media (max-width: 820px), (max-height: 500px) {
+    .btn.hero-more { display: inline-flex; }
+    .hero-detail:not(.more-open) .hero-more-item { display: none; }
+    /* what "More" opens comes after it */
+    .hero-toolbar .hero-more-item, .hero-more-wrap > * { order: 1; }
+    /* five tabs in one row, and four slot dots beside their level */
+    .hero-detail > .page-tabs .page-tab { padding-left: var(--s2); padding-right: var(--s2); }
+    .hero-detail .now-row:has(.now-dot) { padding-left: 0; }
+    .hero-detail .now-row:has(.now-dot) > .now-label { flex-basis: 100%; margin-left: 0; }
+}
