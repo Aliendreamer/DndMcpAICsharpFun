@@ -173,13 +173,17 @@ public sealed class CampaignLogRepository(
         await using var db = await dbf.CreateDbContextAsync();
         // A secret gift whose hero is still in the campaign; a hero who left has no line here to open.
         var secret = await db.CampaignLogEntries.AsNoTracking()
-            .Where(x => x.Id == id && x.CampaignId == campaignId && x.Kind == CampaignLogKind.Gift
+            .Where(x => x.Id == id && x.CampaignId == campaignId
+                        && (x.Kind == CampaignLogKind.Gift || x.Kind == CampaignLogKind.HandOver)
                         && db.Heroes.Any(h => h.Id == x.ForHeroId && h.CampaignId == campaignId))
-            .Select(x => new { HeroId = x.ForHeroId!.Value, x.PayloadJson })
+            .Select(x => new { HeroId = x.ForHeroId!.Value, x.Kind, x.PayloadJson })
             .FirstOrDefaultAsync();
         if (secret is not null)
         {
-            var item = JsonSerializer.Deserialize<GiftLogPayload>(secret.PayloadJson)!.Item;
+            // Only an item is ever hidden: a hand-over of coins has no hero to open it for.
+            var item = secret.Kind == CampaignLogKind.Gift
+                ? JsonSerializer.Deserialize<GiftLogPayload>(secret.PayloadJson)!.Item
+                : JsonSerializer.Deserialize<HandOverLogPayload>(secret.PayloadJson)!.Item!;
             var answer = GiftResult.NotAllowed;
             var written = await _write.RunInTransactionAsync(
                 async write =>

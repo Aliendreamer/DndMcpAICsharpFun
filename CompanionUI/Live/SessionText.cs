@@ -34,7 +34,12 @@ public static class SessionText
     /// <summary>A session named by itself, as on the Game table: "Session 3 · The broken bridge".</summary>
     public static string Heading(SessionView s) => s.Title.Length == 0 ? Title(s) : $"Session {Title(s)}";
 
-    public static string Kind(JournalKind kind) => kind == JournalKind.SavedEncounterRating ? "Rating" : kind.ToString();
+    public static string Kind(JournalKind kind) => kind switch
+    {
+        JournalKind.SavedEncounterRating => "Rating",
+        JournalKind.HandOver => "Hand-over",
+        _ => kind.ToString(),
+    };
 
     public static string Rolls(int count) => $"{count} rolls";
 }

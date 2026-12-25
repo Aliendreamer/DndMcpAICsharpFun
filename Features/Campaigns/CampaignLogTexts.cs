@@ -54,6 +54,8 @@ public static class CampaignLogTexts
 
             if (e.Kind == CampaignLogKind.Reward) return RewardLog.Read(e.PayloadJson);
 
+            if (e.Kind == CampaignLogKind.HandOver) return HandOverLog.Read(e.PayloadJson);
+
             var encounter = JsonSerializer.Deserialize<EncounterLogPayload>(e.PayloadJson);
             if (encounter is null || encounter.Monsters is null) return null;
             var names = string.Join(", ", encounter.Monsters.Select(m => m?.Name ?? "?"));
