@@ -8,6 +8,7 @@ Commit the finished work on `main` (single-dev, no branches — `mem:workflow/wo
 ## 2. Archive the active spec
 - Check for an active openspec change: `openspec list`.
 - Archive it: `openspec archive <name> -y` (or the `opsx:archive` / `openspec-archive-change` skill) — natively syncs the delta specs into `openspec/specs/`. MODIFIED deltas must match main-spec headers verbatim.
+- Add `--skip-specs` for a design-only change. When several changes touch one capability, archive them oldest first. A change name that already starts with a date gets a second date prefix: rename it.
 - Commit the archive.
 
 ## 3. Optimize skills

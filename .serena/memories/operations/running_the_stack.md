@@ -48,10 +48,10 @@ docker compose -f docker-compose.yml up -d --build app
   mechanism of the phantom `${ADMIN_API_KEY}` interpolation on the bare command was never fully pinned;
   the reliable workaround is the explicit `-f`.)
 - `--build` recreates the container so code changes take effect (image otherwise lags `main`). Startup
-  applies EF migrations to `dnd` + seeds a `test` user (login `test`/`test`). App = `http://localhost:5101`;
+  applies EF migrations to `dnd`; sign-in is Keycloak only (CLAUDE.md "Sign-in"). App = `http://localhost:5101`;
   `/health` -> `Healthy`. **A container recreate DROPS the auth cookie — re-login in the browser after every rebuild.**
-- **Driving the chat with Playwright (2026-12-02):** the chat is at `/` (not `/chat`). The dev login form comes
-  pre-filled with `test`/`test`; just click "Sign In". Right after load, `fill` + Enter did not send (the Blazor
+- **Driving the chat with Playwright (2026-12-02):** the chat is at `/` (not `/chat`). Sign in through Keycloak.
+  Right after load, `fill` + Enter did not send (the Blazor
   circuit was not ready), so type into the "Ask about D&D rules…" box and click **Send**. The first answer after a
   rebuild can take 2–4 min while the model loads. Source chips: `.source-chip`; reader panel: `.with-reader`.
 - To hit ADMIN routes (`X-Admin-Api-Key` header) you need the real key from `appsettings.Development.json`,
@@ -106,5 +106,4 @@ once more after the last lands. `POST /admin/retrieval/bm25/rebuild-stats` recom
 aggregates from the per-book contribution rows (recovery net; does NOT re-vectorize Qdrant). As of
 2026-07-02 only PHB (id=2) + MM (id=1) blocks ingested; DMG pending.
 
-Related: `mem:project_companion_roadmap` (audit remediation Item 7), `mem:extraction/mm_recall_root_cause`,
-the dev-flow skill (the EnableRetryOnFailure transaction gotcha caught during the live run).
+Related: `mem:operations/gotchas`, the dev-flow skill (the EnableRetryOnFailure transaction gotcha caught during the live run).

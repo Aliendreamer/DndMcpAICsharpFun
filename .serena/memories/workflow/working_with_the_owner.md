@@ -1,0 +1,28 @@
+# Working with the owner
+
+Agents, tests and UI checks: `mem:workflow/fast_work`. The feature chain: `mem:workflow/skill_chain`.
+
+## Approvals
+
+- "ok", "yeah", "fine" agree with the topic; "go", "do it", "implement", "commit" are directives. Spec and implementation each need their own go. Commits inside an approved phase need no question.
+- A go approves the goal, not the design decisions made on the way. Before dispatching, show a short table (decision, options, my pick); after implementers report, list their rulings before the closing commit. Reason: the owner wants visible decision points. Mechanical fixes the owner asked for are committed directly.
+- At the start of each task ask whether to use many agents, say what they would do and recommend; the answer holds for that task only (token spend is decided per task, a doubled usage limit is not a yes). Models stay cheap: sonnet or haiku, the top model only for one final review (details in the `dev-flow` skill).
+
+## GPU
+
+- The 8 GB card is shared with the owner's games. Before anything that holds a model on it for minutes (full eval, extraction, re-embedding, drawing a map, starting the shared Ollama for such a run) say what it takes (about 5-6 GB for N minutes) and get a yes. Reason: a ~15 min eval once froze a running game. Ollama unloads about 4 minutes after the last request.
+
+## Roadmap and release
+
+- Never add an item to `mem:roadmap_later` unasked: fix a small finding inside the current item, or name it in one line and let the owner decide. The goal is to finish the roadmap, not to grow it. When asked to add a batch (old ideas), check each against the code first and add only what still applies.
+- Items have plain numbers (1, 2, 3 ...), never labels like 0w or 9b, and are referred to by number. A new one takes the next number not used in `mem:roadmap_later` or in `openspec/`.
+- No 1.0.0 work (version, changelog, tag, production list) and no suggestion of it until the roadmap is finished: 1.0.0 is the release of the finished roadmap. The production list is at the end of the choices in `docs/audits/2026-12-25-audit.md`.
+
+## Other habits
+
+- `.claude/settings.json` (sandbox, permissions): show the exact change, ask, then edit the file directly; do not use the `update-config` skill. Validate the JSON afterwards (`failIfUnavailable` is true, so a broken file can lock the harness) and leave `sandbox.enabled` as set.
+- Never create `.superpowers/` in the repo and never run the SDD scripts with their default output paths (`sdd-workspace`, `task-brief`, `review-package`). Ledger, briefs, reports and review diffs go in the session scratchpad. Reason: the folder had to be deleted by hand.
+- When the owner names a skill or repo, look in `~/projects` before any web search. The owner's skill store is `~/projects/ai.skills` (the owner may write "a1.skills"); its README says how to install one skill into a project.
+- The owner pushes; do not push unasked.
+- Commit tool-made changes such as `.serena/project.yml` with the next commit, do not leave them lying.
+- Explain AI/ML terms in plain words.

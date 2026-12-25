@@ -1,13 +1,13 @@
-# Work on main — no branches (single-dev)
+# Work lands on main, no branches (single developer)
 
-User instruction (2026-06-28): "we always work on master / main it is single dev project / i don't have time for branches etc."
+The owner has no time for branches (2026-06-28).
 
-## Rules
-- **Work DIRECTLY on `main`.** Do NOT create feature branches or worktrees for changes.
-- **Commit autonomy granted** (also "i let you work without observation" / "don't ask me for each commit"). Commit reviewed work straight to main; don't gate behind a branch diff or ask per-commit.
-- Still run the quality workflow `mem:workflow/skill_chain` (brainstorming → opsx:propose → writing-plans → subagent-driven-development with per-task TDD + reviewer subagents) — it caught a critical design bug (dead allowlist gate) — but EXECUTE IT ON main, committing each reviewed task to main instead of a branch.
-- Destructive git stays denied (`git push --force/-f`, `git reset --hard`, `git branch -D`, `rm -rf`). Don't push to a remote unless asked.
-- Keep only `main`: delete stray merged branches with `git branch -d`.
+- No feature branches. Work directly on `main`; delete stray merged branches with `git branch -d`.
+- Worktrees are allowed since 2026-12-25 when they are removed afterwards: they live in `.wt/`, git-crypt files are encrypted there, and the work still lands on `main`. See `mem:workflow/fast_work`.
+- Commit reviewed work straight to `main` without asking per commit; what needs a go is in `mem:workflow/working_with_the_owner`. The owner pushes.
+- Still run the quality chain `mem:workflow/skill_chain`, with per-task tests and reviewers, committing each reviewed task.
+- Destructive git stays denied (`git push --force`, `git reset --hard`, `git branch -D`, `rm -rf`).
 
-## Memory storage preference
-**Write project memories with Serena (`write_memory`), here under `.serena/memories/`** — NOT the `~/.claude/.../memory/*.md` file system. Use the existing `workflow/<name>` topic convention. (The user corrected this explicitly 2026-06-28.)
+## Memory storage
+
+Write project memories with Serena, here under `.serena/memories/`, never in Claude Code's own memory folder or a global file.

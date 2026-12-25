@@ -9,6 +9,10 @@ Every feature or change MUST follow this exact sequence — no shortcuts:
 
 Never collapse to just opsx:propose. Never skip brainstorming dialogue.
 
+- OpenSpec commands are pre-authorized: never ask to run them. Never save specs or plans under `docs/superpowers/`. A requirement body needs SHALL or MUST on its first line; run `openspec validate <name>`.
+- After the plan, start subagent-driven development directly; do not offer "option 1 or 2".
+- Ledger and briefs go in the session scratchpad; approvals between phases: `mem:workflow/working_with_the_owner`.
+
 **Execute on `main` directly — no feature branches** (single-dev; `mem:workflow/work_on_main`). Commit each reviewed task straight to main; commit autonomy is granted.
 
 **Finish step** (user says "commit" on a done spec): commit → `openspec archive <name> -y` → run `skill-optimizer`. Detail: `mem:workflow/finishing_a_spec`. The canonical, always-loaded version of all this is the **`dev-flow` SKILL** (`.claude/skills/dev-flow/SKILL.md`) — keep it and these memories in sync.

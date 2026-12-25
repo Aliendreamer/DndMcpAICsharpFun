@@ -347,7 +347,7 @@ Encounter builder page.
 what being over it does, the 2014 variant Encumbrance as the Owner's switch; another player never sees a hero's coins. Not built: Boots of
 Striding and Springing ignoring the slowdown; containers, mounts, buying and selling.
 56. TRY THE COMMUNITY .NET SKILLS: DONE 2026-12-25. Both plugin sets enabled; adoption decided and recorded in memory
-feedback_dotnet_skill_adoption (go-to: Akka set + specialist, concurrency + specialist, unions, testcontainers, playwright-blazor,
+`mem:code/conventions` (go-to: Akka set + specialist, concurrency + specialist, unions, testcontainers, playwright-blazor,
 docfx; overlaps EF Core / performance = take BOTH Microsoft + community and discuss; mjml/verify-email, aot-trimming, csharp-unsafe-code
 kept available but no near-term use; aspire-* and others skipped). Original note: This is about the tools Claude Code works with, not about the app. Found 2026-12-24: correct, all our .NET skills
 come from Microsoft's `dotnet/skills` (10 plugins in `.claude/settings.json`). The community repo has 41 skills and 6 agents (MIT, 1,303
@@ -384,7 +384,7 @@ Not started, discuss before a spec. Use DocFX (the .NET documentation generator)
 ~7,600 XML doc comments plus conceptual pages. Caveat: DocFX has its own markdown flavour and build — keep it OUT of the markdownlint
 scope (`.markdownlint-cli2.jsonc`), it is a separate pipeline. To settle before a spec: output/hosting, which conceptual pages
 (README/CLAUDE.md/docs already carry a lot), and whether it runs in CI. Skill: community `docfx-specialist` / docfx (adoption in
-feedback_dotnet_skill_adoption, roadmap 56).
+`mem:code/conventions`, roadmap 56).
 61. GIVE ITEMS AND COINS TO ANOTHER HERO (owner, 2026-12-25: "can we move items between heroes or we will make new spec for this").
 Not started, own spec, suggested right after 45. Not possible today: one player deletes the item by hand and the other types it in; no
 log entry, a secret item loses its mark. Idea: "Give to…" on an item of the hero page, to another active hero of the same campaign, in
