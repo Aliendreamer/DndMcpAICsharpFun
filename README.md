@@ -291,6 +291,14 @@ A hero's exhaustion counts in checks, attack rolls and saves with exactly one d2
 
 The Owner and Co-DMs have **Give magic item** on the page of an active hero. It shows how many magic items the books suggest for the hero's level, as a guide only, and a list to search. The item is added to the hero's equipment, not attuned, and the campaign log names it. A hero in a fight gets nothing until the fight is over.
 
+With **Only for the DM and this hero** the item is secret: other players and viewers see it neither on the hero page nor in the log or the session journal, and a roll with it says only "Weapon attack". Numbers it changes, such as armour class, still show. The DMs or the hero's player can press **Reveal** later. If the hero has left the campaign, **Reveal** in the log opens only the log entry.
+
+### Encounter rewards
+
+The **Encounter builder** rolls a reward from the treasure tables of the campaign's edition: what the monsters carry, a hoard, or no reward. You can roll again, pick a theme for a 2024 hoard, change the coins, take things out and add an item. A reward you changed is never replaced by itself. It is saved with the encounter and goes with it into a campaign, where the Owner and Co-DMs can still change it on the **Encounters** tab, except while a fight of that encounter runs.
+
+After the fight, **Give to party** hands it out in one step: coins per hero and a hero for each item. An open item such as "+1 Weapon" asks for the exact one first. Gemstones and art objects are listed with their worth for you to divide yourselves. A reward can be given once. The campaign log says which encounter it came from, what each hero got and what was not handed out; secret items are left out.
+
 ### Weight and coins
 
 Each item of a hero's equipment has a quantity, a weight and a **Carried** tick box. The hero page adds up what the hero carries, with its coins (50 weigh a pound), and shows the limit: 15 pounds for each point of Strength, twice that with a trait such as a Goliath's. Over the limit the speed is at most 5 feet; nothing is refused. Items without a known weight are named, and you can type a weight yourself. The coins are on the **Now** box and on the Game table's **Hero** tab; the hero's player, the Owner and Co-DMs change them, viewers can read them, and the other players see neither the coins nor the total weight. In a 2014 campaign the Owner can switch on the variant **Encumbrance**: heroes are slower above 5 times their Strength in pounds, and above 10 times they also roll Strength, Dexterity and Constitution with disadvantage.
