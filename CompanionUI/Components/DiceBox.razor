@@ -159,7 +159,7 @@
                     <button type="button" class="dice-history-btn" aria-label="@(DiceBoxRules.AllowRerollText): @line" disabled="@_roll.Busy"
                             @onclick="() => AllowAsync(e.Id)">@DiceBoxRules.AllowRerollText</button>
                 }
-                @if (CanRoll && (Mode == DiceBoxMode.Scratch ? ReferenceEquals(e, _state.Newest) && _lastRequest is not null : DiceBoxRules.CanReroll(UserId, e, _state.Allowed)))
+                @if (CanRoll && (Mode == DiceBoxMode.Scratch ? ReferenceEquals(e, _state.Newest) && _lastRequest is not null && DiceBoxRules.TotalShown(e) is not null : DiceBoxRules.CanReroll(UserId, e, _state.Allowed)))
                 {
                     <button type="button" class="dice-history-btn" aria-label="@(DiceBoxRules.RerollText): @line" disabled="@_roll.Busy"
                             @onclick="() => RerollAsync(e.Id)">@DiceBoxRules.RerollText</button>

@@ -58,6 +58,20 @@ public sealed class AuraRulesTests
     }
 
     [Fact]
+    public void An_incapacitated_paladin_covers_nobody_and_the_next_one_counts()
+    {
+        var party = new[]
+        {
+            new AuraMember(1, "Down", Paladin(18), Incapacitated: true), new AuraMember(2, "Up", Paladin(14)),
+            new AuraMember(3, "Fig", Fighter()),
+        };
+        var states = new Dictionary<long, AuraState> { [3] = new(true, true) };
+
+        AuraRules.Covering(3, party, states).Should().Be(new AuraSource("Up", 2));
+        AuraRules.Covering(1, party, NoStates).Should().BeNull("not even itself");
+    }
+
+    [Fact]
     public void Two_paladins_take_highest()
     {
         var party = new[]

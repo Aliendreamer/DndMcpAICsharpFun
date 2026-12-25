@@ -45,5 +45,8 @@ public sealed record TakeDeathSave(long FighterId) : FightCommand;
 /// <summary>Applies what the server rolled for the reserved death save: the die's face and the total with bonuses.</summary>
 public sealed record CountDeathSave(long FighterId, int Face, int Total) : FightCommand;
 
-/// <summary>The DM corrects a hero's death saves; three successes are stable.</summary>
-public sealed record SetDeathSaves(long FighterId, int Successes, int Failures) : FightCommand;
+/// <summary>The DM corrects a hero's death saves; three successes are stable. A null count stays as the fight holds it.</summary>
+public sealed record SetDeathSaves(long FighterId, int? Successes, int? Failures) : FightCommand;
+
+/// <summary>The DM adds one failure to what the fight holds now.</summary>
+public sealed record AddDeathFailure(long FighterId) : FightCommand;

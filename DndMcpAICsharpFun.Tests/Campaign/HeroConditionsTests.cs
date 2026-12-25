@@ -56,10 +56,10 @@ public sealed class HeroConditionsTests(PostgresFixture pg) : IAsyncLifetime
         return hero.Id;
     }
 
-    private async Task<HeroStepResult> SetAsync(long userId, long heroId, params Condition[] conditions)
+    private async Task<HeroStepResult> SetAsync(long userId, long heroId, Condition condition, bool on = true)
     {
         using var _ = pg.Session.RunAsUser(userId);
-        return await States().StepAsync(heroId, new HeroStep.SetConditions(conditions), Ct);
+        return await States().StepAsync(heroId, new HeroStep.SetCondition(condition, on), Ct);
     }
 
     private async Task<List<Condition>> ConditionsAsync(long heroId) => (await pg.HeroStateAsync(heroId)).Conditions;
@@ -78,11 +78,13 @@ public sealed class HeroConditionsTests(PostgresFixture pg) : IAsyncLifetime
         var c = await CampaignAsync();
         var hero = await HeroAsync(c, PlayerId);
 
-        (await SetAsync(OwnerId, hero, Condition.Poisoned, Condition.Prone, Condition.Poisoned)).Now!.Conditions
+        // Two DMs, each one change: neither undoes the other's, whatever their pages showed.
+        await SetAsync(OwnerId, hero, Condition.Prone);
+        (await SetAsync(CoDmId, hero, Condition.Poisoned)).Now!.Conditions
             .Should().Equal(Condition.Poisoned, Condition.Prone);
-        (await SetAsync(CoDmId, hero, Condition.Poisoned)).Refusal.Should().Be(StepRefusal.None);
+        (await SetAsync(CoDmId, hero, Condition.Prone, on: false)).Now!.Conditions.Should().Equal(Condition.Poisoned);
         (await SetAsync(OwnerId, hero, Condition.Exhaustion)).Refusal.Should().Be(StepRefusal.InvalidAmount);
-        (await SetAsync(PlayerId, hero)).Now.Should().BeNull("the player may not clear it");
+        (await SetAsync(PlayerId, hero, Condition.Poisoned, on: false)).Now.Should().BeNull("the player may not clear it");
 
         var raw = () => RawAsync(PlayerId, hero, "[]");
         (await raw.Should().ThrowAsync<PostgresException>()).Which.SqlState
@@ -133,6 +135,59 @@ public sealed class HeroConditionsTests(PostgresFixture pg) : IAsyncLifetime
 
         using (pg.Session.RunAsUser(PlayerId))
             (await _heroes.MoveOutAsync(hero, PlayerId)).Should().Be(MoveResult.Moved);
+
+        (await ConditionsAsync(hero)).Should().BeEmpty();
+    }
+
+    private async Task SqlAsync(long userId, FormattableString sql)
+    {
+        using var _ = pg.Session.RunAsUser(userId);
+        await using var db = new TestDb(pg).CreateDbContext();
+        await db.Database.ExecuteSqlAsync(sql, Ct);
+    }
+
+    [Fact]
+    public async Task The_player_cannot_get_rid_of_conditions_by_sql_and_can_still_delete_the_hero()
+    {
+        var c = await CampaignAsync();
+        var hero = await HeroAsync(c, PlayerId);
+        await SetAsync(OwnerId, hero, Condition.Poisoned);
+        // An own hero without a state row, to move the row to.
+        long spare;
+        await using (var db = pg.NewContext())
+        {
+            var other = new Hero(0, null, "Spare", DateTime.UtcNow) { UserId = PlayerId };
+            db.Heroes.Add(other);
+            await db.SaveChangesAsync(Ct);
+            spare = other.Id;
+        }
+
+        var delete = () => SqlAsync(PlayerId, $"""DELETE FROM "HeroStates" WHERE "HeroId" = {hero}""");
+        var move = () => SqlAsync(PlayerId, $"""UPDATE "HeroStates" SET "HeroId" = {spare} WHERE "HeroId" = {hero}""");
+
+        (await delete.Should().ThrowAsync<PostgresException>()).Which.SqlState
+            .Should().Be(PostgresErrorCodes.InsufficientPrivilege);
+        (await move.Should().ThrowAsync<PostgresException>()).Which.SqlState
+            .Should().Be(PostgresErrorCodes.InsufficientPrivilege);
+        (await ConditionsAsync(hero)).Should().Equal(Condition.Poisoned);
+
+        // The hero itself is the player's to delete, conditions and all.
+        using (pg.Session.RunAsUser(PlayerId))
+            (await _heroes.DeleteAsync(hero, PlayerId)).Should().Be(HeroDeleteResult.Done);
+        await using var check = pg.NewContext();
+        (await check.HeroStates.CountAsync(s => s.HeroId == hero, Ct)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task A_hero_marked_dead_has_no_conditions()
+    {
+        var c = await CampaignAsync();
+        var hero = await HeroAsync(c, PlayerId);
+        await SetAsync(OwnerId, hero, Condition.Poisoned);
+
+        using (pg.Session.RunAsUser(OwnerId))
+            (await new HeroPlaceRepository(new TestDb(pg)).MarkAsync(c, hero, false, Ct))
+                .Should().Be(HeroChangeResult.Changed);
 
         (await ConditionsAsync(hero)).Should().BeEmpty();
     }

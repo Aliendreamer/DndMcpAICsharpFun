@@ -6,8 +6,9 @@ namespace DndMcpAICsharpFun.Features.Dice;
 /// <paramref name="ChaMod"/> means the paladin's sheet could not be read.</summary>
 public sealed record AuraSource(string PaladinName, int? ChaMod);
 
-/// <summary>A hero of the party as the aura rules see it; <paramref name="Sheet"/> is null when it cannot be read.</summary>
-public sealed record AuraMember(long HeroId, string Name, CharacterSheet? Sheet);
+/// <summary>A hero of the party as the aura rules see it; <paramref name="Sheet"/> is null when it cannot be read.
+/// An <paramref name="Incapacitated"/> paladin (also one at 0 hit points) gives no aura.</summary>
+public sealed record AuraMember(long HeroId, string Name, CharacterSheet? Sheet, bool Incapacitated = false);
 
 /// <summary>A hero's aura state on the table: standing in a paladin's aura, and (for a paladin) the aura switched on.</summary>
 public sealed record AuraState(bool InAura, bool AuraOn)
@@ -46,7 +47,7 @@ public static class AuraRules
         AuraSource? best = null;
         foreach (var p in party)
         {
-            if (p.Sheet is null || !HasAura(p.Sheet) || !State(p.HeroId).AuraOn) continue;
+            if (p.Sheet is null || p.Incapacitated || !HasAura(p.Sheet) || !State(p.HeroId).AuraOn) continue;
             if (p.HeroId != heroId && !covered) continue;
             var source = new AuraSource(p.Name, CharacterSheet.Modifier(p.Sheet.Charisma));
             if (best is null || source.ChaMod > best.ChaMod) best = source;

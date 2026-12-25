@@ -119,16 +119,19 @@ public class ConditionRulesTests
         Named(ConditionRules.RollReminders(Edition2024, mine, Initiative)).Should().BeEquivalentTo([Blinded, Deafened, Frightened]);
         Named(ConditionRules.RollReminders(Edition2014, mine, WeaponAttack)).Should().BeEquivalentTo([Frightened]);
         Named(ConditionRules.RollReminders(Edition2024, mine, SpellAttack)).Should().BeEquivalentTo([Frightened, Grappled]);
+        Named(ConditionRules.RollReminders(Edition2014, Set(Charmed), WeaponAttack)).Should().BeEquivalentTo([Charmed]);
+        Named(ConditionRules.RollReminders(Edition2024, Set(Charmed), SpellAttack)).Should().BeEquivalentTo([Charmed]);
+        ConditionRules.RollReminders(Edition2024, Set(Charmed), Skill).Should().BeEmpty();
         foreach (var none in new[] { Save, Free, Dm, WeaponDamage })
             ConditionRules.RollReminders(Edition2024, mine, none).Should().BeEmpty($"{none}");
 
         foreach (var edition in Both)
         {
-            foreach (var condition in new[] { Blinded, Restrained, Paralyzed, Petrified, Stunned, Unconscious, Invisible, Prone })
+            foreach (var condition in new[] { Blinded, Restrained, Paralyzed, Petrified, Stunned, Unconscious, Invisible, Prone, Charmed })
                 Named(ConditionRules.AgainstReminders(edition, Set(condition))).Should().Contain(condition, $"{edition}");
             // Unconscious is prone too, so both lines apply to whoever attacks it.
             Named(ConditionRules.AgainstReminders(edition, Set(Unconscious))).Should().Contain(Prone);
-            ConditionRules.AgainstReminders(edition, Set(Poisoned, Deafened, Frightened, Grappled, Charmed, Incapacitated))
+            ConditionRules.AgainstReminders(edition, Set(Poisoned, Deafened, Frightened, Grappled, Incapacitated))
                 .Should().BeEmpty($"{edition}");
         }
     }

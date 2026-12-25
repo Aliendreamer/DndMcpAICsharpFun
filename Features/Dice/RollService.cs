@@ -13,8 +13,9 @@ using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
 namespace DndMcpAICsharpFun.Features.Dice;
 
-/// <summary><c>NotCounted</c>: a death save was rolled and logged, but the fight did not take it.</summary>
-public enum RollRefusal { None, NotAllowed, NotYourHero, NoReroll, Invalid, LookOnly, NotYourTurn, NoDeathSave, NotCounted }
+/// <summary><c>NotCounted</c>: a death save was rolled and logged, but the fight did not take it. <c>SaveLost</c>: the
+/// fight took the turn's death save, but the roll did not come through.</summary>
+public enum RollRefusal { None, NotAllowed, NotYourHero, NoReroll, Invalid, LookOnly, NotYourTurn, NoDeathSave, NotCounted, SaveLost }
 
 /// <summary>What the Simulate tab rolls with in place of the hero's own conditions and exhaustion.</summary>
 public sealed record SimulatedHero(IReadOnlySet<Condition> Conditions, int Exhaustion);
@@ -77,12 +78,14 @@ public sealed class RollService(
         var purpose = request.Purpose;
         if (purpose.Name is { Length: > MaxPurposeLength }) return Refused(RollRefusal.Invalid);
 
-        var prepared = isDm ? PrepareDm(request) : await PreparePlayerAsync(info, userId, request);
+        // The running fight is asked at most once, for the aura and the conditions alike.
+        var fight = FightFor(campaignId, deadline);
+        var prepared = isDm ? PrepareDm(request) : await PreparePlayerAsync(info, userId, request, fight);
         if (prepared.Refusal != RollRefusal.None) return Refused(prepared.Refusal);
 
         // Read now, on the server: the request has no way to say what the hero's conditions are.
         if (prepared.Hero is { } hero && TakesConditions(request, purpose))
-            prepared = await WithConditionsAsync(prepared, hero, info, userId, purpose, deadline);
+            prepared = await WithConditionsAsync(prepared, hero, info.Edition, purpose, fight);
 
         if (!TryPool(request, prepared, out var pool, out var payload))
             return Refused(RollRefusal.Invalid);
@@ -124,8 +127,12 @@ public sealed class RollService(
         var purpose = new RollPurpose(RollPurposeKind.DeathSave, null);
         var request = new RollRequest(
             new Dictionary<int, int> { [DicePool.D20] = 1 }, RollMode.Normal, purpose, heroId, Buffs: buffs);
+        // Who makes a death save is at 0 hit points: its own aura is off, whatever the stored state says.
+        var bonus = await BonusAsync(
+            hero, info.Edition, info, purpose, null, new FightOnce(() => Task.FromResult(fight)),
+            new HashSet<Condition> { Condition.Unconscious });
         var prepared = new Prepared(
-            RollRefusal.None, await BonusAsync(hero, info.Edition, info, purpose, null), hero.Name, DeathSaveLabel,
+            RollRefusal.None, bonus, hero.Name, DeathSaveLabel,
             DeathSaveLabel, ExhaustionOf(hero, info.Edition, purpose.Kind));
         if (!TryPool(request, prepared, out var pool, out var payload)) return Refused(RollRefusal.Invalid);
 
@@ -136,12 +143,23 @@ public sealed class RollService(
         // A hidden fighter's save is the DMs' own: players must not learn of it. Asked of the fight as it is now, because
         // a DM may have hidden the fighter since the first read; not known counts as hidden.
         var hidden = taken.State?.Fighters.FirstOrDefault(f => f.Id == fighterId)?.Hidden ?? true;
-        var reply = await AskAsync<RollReply>(
-            new RollDice(
-                campaignId, caller, pool, payload, DeathSaveLabel, deadline,
-                RollBuffs.Applicable(buffs, purpose.Kind), Final: true, Hidden: hidden),
-            deadline);
-        if (reply is not { Refusal: RollRefusal.None, Result: { } result }) return new RollOutcome(reply.Refusal, reply.EntryId);
+        // From here the turn's save is used up: whatever goes wrong, the DM has to set the counts.
+        RollReply reply;
+        try
+        {
+            reply = await AskAsync<RollReply>(
+                new RollDice(
+                    campaignId, caller, pool, payload, DeathSaveLabel, deadline,
+                    RollBuffs.Applicable(buffs, purpose.Kind), Final: true, Hidden: hidden),
+                deadline);
+        }
+        catch (Exception ex) when (ex is TimeoutException or InvalidOperationException)
+        {
+            return Refused(RollRefusal.SaveLost);
+        }
+
+        if (reply is not { Refusal: RollRefusal.None, Result: { } result })
+            return new RollOutcome(RollRefusal.SaveLost, reply.EntryId);
 
         var face = result.Dice.First(d => d.Size == DicePool.D20 && d.Kept).Face;
         try
@@ -182,7 +200,7 @@ public sealed class RollService(
         var exhaustion = oneD20 ? ExhaustionOf(hero, edition, purpose.Kind, simulated) : null;
         var bonus = purpose.Kind == RollPurposeKind.Free
             ? 0
-            : await BonusAsync(hero, edition, null, purpose, request.OneWeaponInHand);
+            : await SimulatedBonusAsync(hero, userId, edition, purpose, request.OneWeaponInHand, simulated);
         return new RollPreview(
             bonus, ModeOf(request.Mode, conditions, exhaustion).Mode, conditions, exhaustion,
             ConditionRules.RollReminders(edition, marked, purpose.Kind));
@@ -220,7 +238,8 @@ public sealed class RollService(
             else
             {
                 var text = PurposeText(purpose);
-                prepared = new Prepared(RollRefusal.None, await BonusAsync(hero, edition, null, purpose, request.OneWeaponInHand), hero.Name, text, text,
+                var bonus = await SimulatedBonusAsync(hero, userId, edition, purpose, request.OneWeaponInHand, simulated);
+                prepared = new Prepared(RollRefusal.None, bonus, hero.Name, text, text,
                     ExhaustionOf(hero, edition, purpose.Kind, simulated));
                 if (again is null && TakesConditions(request, purpose))
                     prepared = prepared with
@@ -357,30 +376,49 @@ public sealed class RollService(
             : Marked(state.Conditions, state.CurrentHp,
                 ExhaustionRules.MaxHp(edition, state.Exhaustion, hero.LatestSnapshot?.Sheet.MaxHitPoints ?? 0));
 
-    /// <summary>
-    /// The conditions of the hero now: its fighter's while it is in the running fight and not hidden, else the stored ones
-    /// (nothing about a hidden fighter reaches a player). The fight gets at most half of the time left, so that a silent one
-    /// still leaves time for the roll, which then says that the conditions are unknown.
-    /// </summary>
-    private async Task<Prepared> WithConditionsAsync(
-        Prepared prepared, Hero hero, CampaignAccessInfo info, long userId, RollPurpose purpose, DateTimeOffset deadline)
+    /// <summary>The running fight, asked when first needed and only once.</summary>
+    private sealed class FightOnce(Func<Task<FightState?>> ask)
     {
-        FightState? fight;
+        private Task<FightState?>? _asked;
+
+        public Task<FightState?> GetAsync() => _asked ??= ask();
+    }
+
+    /// <summary>The fight gets at most half of the time left, so that a silent one still leaves time for the roll.</summary>
+    private FightOnce FightFor(long campaignId, DateTimeOffset deadline) => new(async () =>
+    {
+        var now = clock.GetUtcNow();
+        return (await AskAsync<FightReply>(new GetFight(campaignId), now + (deadline - now) / 2)).State;
+    });
+
+    /// <summary>The conditions of the hero now: its fighter's while it is in the running fight and not hidden, else the
+    /// stored ones (nothing about a hidden fighter reaches a player).</summary>
+    private static IReadOnlySet<Condition> ConditionsNow(Hero hero, DndVersion edition, FightState? fight)
+    {
+        var fighter = fight?.Fighters.FirstOrDefault(f => f.HeroId == hero.Id && !f.Hidden);
+        return fighter is null
+            ? StoredConditions(hero, edition)
+            : Marked(fighter.Conditions.Select(t => t.Condition), fighter.CurrentHp, fighter.MaxHp);
+    }
+
+    /// <summary>A silent fight leaves the roll to say that the conditions are unknown.</summary>
+    private static async Task<Prepared> WithConditionsAsync(
+        Prepared prepared, Hero hero, DndVersion edition, RollPurpose purpose, FightOnce fight)
+    {
+        FightState? state;
         try
         {
-            var now = clock.GetUtcNow();
-            fight = (await AskAsync<FightReply>(new GetFight(info.CampaignId), now + (deadline - now) / 2)).State;
+            state = await fight.GetAsync();
         }
         catch (Exception ex) when (ex is TimeoutException or InvalidOperationException)
         {
             return prepared with { ConditionsUnknown = true };
         }
 
-        var fighter = fight?.Fighters.FirstOrDefault(f => f.HeroId == hero.Id && !f.Hidden);
-        var marked = fighter is null
-            ? StoredConditions(hero, info.Edition)
-            : Marked(fighter.Conditions.Select(t => t.Condition), fighter.CurrentHp, fighter.MaxHp);
-        return prepared with { Conditions = ConditionRules.ForRoll(info.Edition, marked, purpose.Kind, SaveOf(purpose)) };
+        return prepared with
+        {
+            Conditions = ConditionRules.ForRoll(edition, ConditionsNow(hero, edition, state), purpose.Kind, SaveOf(purpose)),
+        };
     }
 
     private static ExhaustionOnRoll? KeptExhaustion(RollLogPayload? first) =>
@@ -438,7 +476,8 @@ public sealed class RollService(
         return new Prepared(RollRefusal.None, 0, DmName, shown, shown ?? DmName);
     }
 
-    private async Task<Prepared> PreparePlayerAsync(CampaignAccessInfo info, long userId, RollRequest request)
+    private async Task<Prepared> PreparePlayerAsync(
+        CampaignAccessInfo info, long userId, RollRequest request, FightOnce fight)
     {
         var purpose = request.Purpose;
         if (purpose.Kind == RollPurposeKind.Dm) return Fail(RollRefusal.Invalid);
@@ -455,7 +494,7 @@ public sealed class RollService(
         if (!RollBonuses.HasKnownName(purpose)) return Fail(RollRefusal.Invalid); // only the DM writes free text
 
         var text = PurposeText(purpose);
-        var bonus = await BonusAsync(hero, info.Edition, info, purpose, request.OneWeaponInHand);
+        var bonus = await BonusAsync(hero, info.Edition, info, purpose, request.OneWeaponInHand, fight);
         return new Prepared(RollRefusal.None, bonus, hero.Name, text, text, ExhaustionOf(hero, info.Edition, purpose.Kind), hero);
     }
 
@@ -464,16 +503,37 @@ public sealed class RollService(
     private async Task<Hero?> OwnHeroAsync(long campaignId, long userId, long heroId) =>
         (await heroes.GetPartyAsync(campaignId, userId)).FirstOrDefault(h => h.Id == heroId && h.UserId == userId);
 
-    /// <summary>The paladin whose aura covers the hero, read as the roller: the party's sheets and the table's aura states.
-    /// When either cannot be read the source has no modifier, so the save shows "bonus unknown" and the roll is still made.</summary>
-    private async Task<AuraSource?> AuraAsync(CampaignAccessInfo info, long userId, Hero hero)
+    /// <summary>The paladin whose aura covers the hero, read as the roller: the party's sheets, the table's aura states
+    /// and each paladin's conditions (its fighter's, or the stored ones when the fight does not answer).
+    /// <paramref name="own"/> stands for the hero's own conditions where the roll knows better. When the party or the
+    /// states cannot be read the source has no modifier, so the save shows "bonus unknown" and the roll is still made.</summary>
+    private async Task<AuraSource?> AuraAsync(
+        CampaignAccessInfo info, long userId, Hero hero, DndVersion edition, FightOnce fight, IReadOnlySet<Condition>? own)
     {
         try
         {
-            var party = (await heroes.GetPartyAsync(info.CampaignId, userId))
-                .Select(h => new AuraMember(h.Id, h.Name, h.LatestSnapshot?.Sheet)).ToList();
+            var party = (await heroes.GetPartyAsync(info.CampaignId, userId)).ToList();
+            // Only Simulate reaches here with a hero that is not at the table now: it still has its own aura.
+            if (party.All(h => h.Id != hero.Id)) party.Add(hero);
             var states = await auras.ForCampaignAsync(info.CampaignId, CancellationToken.None);
-            return AuraRules.Covering(hero.Id, party, states);
+
+            FightState? state = null;
+            if (party.Any(h => h.LatestSnapshot?.Sheet is { } s && AuraRules.HasAura(s)))
+            {
+                try
+                {
+                    state = await fight.GetAsync();
+                }
+                catch (Exception ex) when (ex is TimeoutException or InvalidOperationException)
+                {
+                    // The stored state then.
+                }
+            }
+
+            var members = party.Select(h => new AuraMember(
+                h.Id, h.Name, h.LatestSnapshot?.Sheet,
+                Incapacitated(h.Id == hero.Id && own is not null ? own : ConditionsNow(h, edition, state)))).ToList();
+            return AuraRules.Covering(hero.Id, members, states);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -482,12 +542,37 @@ public sealed class RollService(
         }
     }
 
-    // info is null off the table (the Simulate tab): there is no campaign, so no paladin's aura covers the hero.
-    private async Task<int?> BonusAsync(Hero hero, DndVersion edition, CampaignAccessInfo? info, RollPurpose purpose, bool? oneWeaponInHand)
+    private static bool Incapacitated(IReadOnlySet<Condition> marked) =>
+        ConditionRules.With(marked, atZeroHp: false).Contains(Condition.Incapacitated);
+
+    /// <summary>Simulate's bonus, with the aura as the table counts it: in the hero's campaign when the caller can see
+    /// it, else the hero's own. The simulated conditions say whether that own one is on.</summary>
+    private async Task<int?> SimulatedBonusAsync(
+        Hero hero, long userId, DndVersion edition, RollPurpose purpose, bool? oneWeaponInHand, SimulatedHero? simulated)
+    {
+        CampaignAccessInfo? info = null;
+        if (purpose.Kind == RollPurposeKind.Save && hero.CampaignId is { } campaignId
+            && await access.ForAsync(campaignId, userId) is { CanSee: true } seen)
+            info = seen;
+        var fight = info is null
+            ? new FightOnce(() => Task.FromResult<FightState?>(null))
+            : FightFor(info.CampaignId, Deadline());
+        return await BonusAsync(hero, edition, info, purpose, oneWeaponInHand, fight, simulated?.Conditions);
+    }
+
+    // info is null for a hero in no campaign the caller sees (Simulate): then only its own aura can cover it.
+    private async Task<int?> BonusAsync(
+        Hero hero, DndVersion edition, CampaignAccessInfo? info, RollPurpose purpose, bool? oneWeaponInHand, FightOnce fight,
+        IReadOnlySet<Condition>? own = null)
     {
         if (hero.LatestSnapshot?.Sheet is not { } sheet) return null;
         var save = purpose.Kind is RollPurposeKind.Save or RollPurposeKind.DeathSave;
-        var aura = save && info is not null ? await AuraAsync(info, hero.UserId, hero) : null;
+        var aura = !save ? null
+            : info is not null ? await AuraAsync(info, hero.UserId, hero, edition, fight, own)
+            : AuraRules.Covering(
+                hero.Id,
+                [new AuraMember(hero.Id, hero.Name, sheet, Incapacitated(own ?? StoredConditions(hero, edition)))],
+                new Dictionary<long, AuraState>());
 
         WeaponInfo? weapon = null;
         if (purpose.Kind is RollPurposeKind.WeaponAttack or RollPurposeKind.WeaponDamage)

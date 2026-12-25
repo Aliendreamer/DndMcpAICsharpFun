@@ -251,18 +251,20 @@ public sealed class HeroStateRulesTests
     }
 
     [Fact]
-    public void Conditions_are_set_as_a_whole_each_once_and_without_exhaustion()
+public void One_condition_is_set_or_cleared_and_the_others_stay_and_exhaustion_is_not_one()
     {
         var state = State();
         state.Conditions = [Condition.Prone];
 
-        var (next, set) = Apply(Sheet(), state,
-            new HeroStep.SetConditions([Condition.Stunned, Condition.Blinded, Condition.Stunned]));
-        var (same, refused) = Apply(Sheet(), state, new HeroStep.SetConditions([Condition.Exhaustion]));
+        var (next, set) = Apply(Sheet(), state, new HeroStep.SetCondition(Condition.Blinded, true));
+        var (twice, _) = Apply(Sheet(), next, new HeroStep.SetCondition(Condition.Blinded, true));
+        var (cleared, _) = Apply(Sheet(), next, new HeroStep.SetCondition(Condition.Prone, false));
+        var (same, refused) = Apply(Sheet(), state, new HeroStep.SetCondition(Condition.Exhaustion, true));
 
         using var scope = new AssertionScope();
         set.Should().Be(StepRefusal.None);
-        next.Conditions.Should().Equal(Condition.Blinded, Condition.Stunned);
+        twice.Conditions.Should().Equal(Condition.Blinded, Condition.Prone);
+        cleared.Conditions.Should().Equal(Condition.Blinded);
         state.Conditions.Should().Equal(Condition.Prone);
         refused.Should().Be(StepRefusal.InvalidAmount);
         same.Conditions.Should().Equal(Condition.Prone);

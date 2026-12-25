@@ -140,12 +140,11 @@ public abstract class HeroNowModel(IHeroNowSource source, long userId, ILogger l
 
     public void ToggleConditionMenu() => ConditionMenuOpen = !ConditionMenuOpen;
 
-    /// <summary>Sets or clears one condition; the step carries the whole set.</summary>
+    /// <summary>Sets or clears one condition; the others stay as the database holds them.</summary>
     public Task ToggleConditionAsync(Condition condition)
     {
         if (!CanSetConditions || Now is not { Now.Conditions: var on } || _now.Busy) return Task.CompletedTask;
-        return StepAsync(new HeroStep.SetConditions(
-            on.Contains(condition) ? [.. on.Where(c => c != condition)] : [.. on, condition]));
+        return StepAsync(new HeroStep.SetCondition(condition, !on.Contains(condition)));
     }
 
     private async Task TakeAsync(HeroStep step, Action? saved, Func<StepRefusal, string?>? words = null)

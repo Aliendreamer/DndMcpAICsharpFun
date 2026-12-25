@@ -20,7 +20,7 @@ public static class HeroPlaceTexts
     public const string AfterFightLine = "You can add a new hero when the fight is over.";
     public const string DeadHeroText = "This hero is dead. The DM can mark it alive.";
     public const string WillDieText = "will be marked dead";
-    public const string DeadInFightText = "A fight is running. A hero at 0 hit points is marked dead when it ends.";
+    public const string DeadInFightText = "A fight is running. A hero at 0 hit points is marked dead when it ends, unless it is stable.";
     public const string AliveInFightText = "A fight is running. Mark the hero alive when it is over.";
     public const string DeleteNeedsYesText = "The DM has to allow your next hero in this campaign.";
     public const string FailedText = "That couldn't be saved. Try again.";

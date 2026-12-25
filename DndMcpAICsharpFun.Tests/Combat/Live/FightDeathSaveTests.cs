@@ -32,12 +32,21 @@ public sealed class FightDeathSaveTests(PostgresFixture pg) : IAsyncLifetime
             (mira, combat) = (state.Fighters.Single().Id, state.CombatId);
 
             await first.DoAsync(FightHarness.Dm, new AdjustHp(mira, -25));
+            // Only the server's roll takes and counts a save.
             using (first.AsUser(PlayerId))
             {
-                (await first.Service.SendAsync(campaign, PlayerId, new TakeDeathSave(mira))).Should().Be(FightRefusal.None);
-                (await first.Service.SendAsync(campaign, PlayerId, new CountDeathSave(mira, 14, 14)))
-                    .Should().Be(FightRefusal.None);
+                (await first.Service.SendAsync(campaign, PlayerId, new TakeDeathSave(mira)))
+                    .Should().Be(FightRefusal.NotAllowed);
             }
+            (await first.DoAsync(FightHarness.Player, new TakeDeathSave(mira))).Refusal.Should().Be(FightRefusal.None);
+            using (first.AsUser(PlayerId))
+            {
+                (await first.Service.SendAsync(campaign, PlayerId, new CountDeathSave(mira, 20, 20)))
+                    .Should().Be(FightRefusal.NotAllowed);
+            }
+            (await first.DoAsync(FightHarness.Player, new CountDeathSave(mira, 14, 14))).Refusal.Should().Be(FightRefusal.None);
+            // Exhaustion is a level on the hero, not a condition a page shows.
+            await first.DoAsync(FightHarness.Dm, new ToggleCondition(mira, Condition.Exhaustion));
             await first.DoAsync(FightHarness.Dm, new AdjustHp(mira, -1));
             await first.DoAsync(FightHarness.Dm, new AdjustHp(mira, -1));
 

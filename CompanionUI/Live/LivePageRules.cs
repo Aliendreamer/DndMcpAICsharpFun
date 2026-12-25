@@ -212,20 +212,9 @@ public static class FightTrackerRules
         && c.DeathSuccesses < FightRules.DeathSaveLimit && c.DeathFailures < FightRules.DeathSaveLimit
         && c.Id == currentTurnId && c.DeathSaveRound != round;
 
-    /// <summary>One failure more, as a hit gives it; null when there are three already.</summary>
-    public static SetDeathSaves? PlusFailure(Combatant c)
-    {
-        if (c.DeathFailures >= FightRules.DeathSaveLimit) return null;
-        return WithFailures(c, (c.DeathSuccesses >= FightRules.DeathSaveLimit ? 0 : c.DeathFailures) + 1);
-    }
-
-    /// <summary>The DM's corrected successes: three make the hero stable, which has no failures.</summary>
-    public static SetDeathSaves WithSuccesses(Combatant c, int successes) =>
-        new(c.Id, successes, successes >= FightRules.DeathSaveLimit ? 0 : c.DeathFailures);
-
-    /// <summary>The DM's corrected failures: a stable hero that gets one is not stable any more.</summary>
-    public static SetDeathSaves WithFailures(Combatant c, int failures) =>
-        new(c.Id, failures > 0 && c.DeathSuccesses >= FightRules.DeathSaveLimit ? 0 : c.DeathSuccesses, failures);
+    /// <summary>A name is struck through once its fighter is out for good: a hero at three failures, anyone else at 0.</summary>
+    public static bool StrikesName(Combatant c) =>
+        IsDown(c) && (c.HeroId is null || c.DeathFailures >= FightRules.DeathSaveLimit);
 
     /// <summary>"Successes 2 of 3".</summary>
     public static string SuccessesText(int count) => $"Successes {count} of {FightRules.DeathSaveLimit}";
@@ -381,6 +370,10 @@ public sealed class FightEndReview
     /// <summary>The conditions left on a fighter, each once; exhaustion is a level on the hero, not one of them.</summary>
     public static IReadOnlyList<ConditionTimer> ConditionsOf(Combatant c) =>
         [.. c.Conditions.Where(t => t.Condition != Condition.Exhaustion).DistinctBy(t => t.Condition)];
+
+    /// <summary>Nothing is saved for a hero without a hit point maximum, unless the DM approves hit points for it, so
+    /// no condition is offered to keep.</summary>
+    public bool OffersConditions(Combatant c) => c.MaxHp > 0 || HpFor(c) > 0;
 
     /// <summary>The DM's tick; untouched, a condition without a round count is kept.</summary>
     public bool IsKept(Combatant c, ConditionTimer timer) =>

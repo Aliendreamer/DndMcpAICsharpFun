@@ -31,13 +31,15 @@ public sealed class DeathSaveRollTests(PostgresFixture pg) : IAsyncLifetime
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     // A fight with one hero at 0 hit points, whose turn it is.
-    private async Task<(FightHarness Fight, long Campaign, long Hero, long Fighter)> DyingAsync(params int[] faces)
+    private Task<(FightHarness Fight, long Campaign, long Hero, long Fighter)> DyingAsync(params int[] faces) =>
+        DyingAsync(PlainSheet(), faces);
+
+    private async Task<(FightHarness Fight, long Campaign, long Hero, long Fighter)> DyingAsync(CharacterSheet sheet, params int[] faces)
     {
         var campaign = await CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: false);
         await using (var db = pg.NewContext())
             await db.Campaigns.Where(c => c.Id == campaign)
                 .ExecuteUpdateAsync(s => s.SetProperty(c => c.Edition, DndVersion.Edition2024), Ct);
-        var sheet = PlainSheet();
         sheet.MaxHitPoints = 30;
         sheet.CurrentHitPoints = 30;
         var hero = await HeroAsync(pg, campaign, Player, "Mira", sheet);
@@ -136,6 +138,31 @@ public sealed class DeathSaveRollTests(PostgresFixture pg) : IAsyncLifetime
 
         outcome.Refusal.Should().Be(RollRefusal.NotCounted);
         (await HistoryAsync(fight, campaign)).Single().Id.Should().Be(outcome.EntryId!.Value);
+    }
+
+    [Fact]
+    public async Task A_dying_paladin_gets_nothing_from_its_own_aura()
+    {
+        var (fight, campaign, _, mira) = await DyingAsync(PaladinSheet(), 7);
+        await using var _f = fight;
+
+        await SaveAsync(fight, campaign, Player, mira);
+
+        PayloadOf((await HistoryAsync(fight, campaign)).Single()).Total.Should().Be(7);
+        var fighter = (await fight.FightAsync()).Fighters.Single();
+        (fighter.DeathSuccesses, fighter.DeathFailures).Should().Be((0, 1));
+    }
+
+    [Fact]
+    public async Task A_save_whose_roll_fails_after_the_fight_took_it_says_so()
+    {
+        var (fight, campaign, _, mira) = await DyingAsync(14);
+        await using var _f = fight;
+        fight.Probe.RefuseWhen = sql => sql.StartsWith("INSERT INTO \"CampaignLogEntries\"", StringComparison.Ordinal);
+
+        var outcome = await SaveAsync(fight, campaign, Player, mira);
+
+        outcome.Refusal.Should().Be(RollRefusal.SaveLost);
     }
 
     [Fact]

@@ -312,6 +312,21 @@ public sealed class DiceBoxTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_scratchpad_automatic_failure_offers_no_reroll()
+    {
+        using var user = pg.Session.RunAsUser(PlayerId);
+        var (_, box) = await OpenScratchAsync();
+        box.Render(p => p.Add(c => c.Simulated, new SimulatedHero(new HashSet<Condition> { Condition.Stunned }, 0)));
+        Pick(box, "Strength save");
+        Press(box, 20);
+
+        await box.Find("button.dice-roll").ClickAsync(new());
+
+        box.WaitForAssertion(() => box.FindAll("li.dice-history-item").Should().HaveCount(1), TimeSpan.FromSeconds(10));
+        box.FindAll("button.dice-history-btn").Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Changing_a_choice_on_the_Simulate_tab_shows_what_the_roll_would_be_and_rolls_nothing()
     {
         using var user = pg.Session.RunAsUser(PlayerId);

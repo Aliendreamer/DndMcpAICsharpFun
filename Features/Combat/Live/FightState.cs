@@ -40,7 +40,7 @@ public enum FightRefusal { None, NoFight, NotAllowed, NotYourTurn, Invalid, Alre
 public sealed record HpStep(
     long FighterId, int Before, int After, string? ConcentrationBefore, int TempBefore = 0, int TempAfter = 0,
     int DeathSuccessesBefore = 0, int DeathFailuresBefore = 0, int DeathSuccessesAfter = 0, int DeathFailuresAfter = 0,
-    int? DeathSaveRoundBefore = null, bool ProneAdded = false);
+    bool ProneAdded = false);
 
 /// <summary>The outcome of a hit or heal; <see cref="Step"/> is null when nothing changed.</summary>
 public sealed record HpAdjusted(FightRefusal Refusal, HpStep? Step);

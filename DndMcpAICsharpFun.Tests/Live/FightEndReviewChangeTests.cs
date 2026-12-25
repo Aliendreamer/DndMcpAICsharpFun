@@ -29,6 +29,20 @@ public sealed class FightEndReviewChangeTests
     }
 
     [Fact]
+    public void No_condition_is_offered_to_keep_where_nothing_is_saved()
+    {
+        var review = new FightEndReview();
+        var unset = Player(2, 0, max: 0);
+        var down = Player(1, 0);
+        review.Begin([unset, down]);
+
+        review.OffersConditions(unset).Should().BeFalse("its hit points were never set");
+        review.OffersConditions(down).Should().BeTrue();
+        review.Set(2, 4);
+        review.OffersConditions(unset).Should().BeTrue("the typed hit points are saved, with the conditions");
+    }
+
+    [Fact]
     public void A_stable_hero_at_0_stays_alive()
     {
         var review = new FightEndReview();

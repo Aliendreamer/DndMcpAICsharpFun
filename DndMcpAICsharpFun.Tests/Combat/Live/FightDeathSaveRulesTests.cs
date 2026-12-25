@@ -71,7 +71,8 @@ public sealed class FightDeathSaveRulesTests
 
             (after.CurrentHp, after.DeathSuccesses, after.DeathFailures, Prone(after))
                 .Should().Be((r.Hp, r.Successes, r.Failures, r.Prone), r.Name);
-            if (after.CurrentHp > 0) (after.DeathSaveRound, after.DeathSavePending).Should().Be(((int?)null, false), r.Name);
+            if (after.CurrentHp > 0)
+                (after.DeathSaveRound, after.DeathSavePending).Should().Be((r.Hero.DeathSaveRound, false), r.Name);
         }
 
         var down = First(Run(S(Hero(hp: 6)), Dm, new AdjustHp(1, -6)));
@@ -80,6 +81,45 @@ public sealed class FightDeathSaveRulesTests
         marked.Conditions.Should().Equal(new ConditionTimer(Condition.Prone, 2));
         var monster = Run(S(Ogre()), Dm, new AdjustHp(2, -999)).Fighters.Single();
         (monster.DeathFailures, Prone(monster)).Should().Be((0, false), "a monster makes no death saves");
+    }
+
+    [Fact]
+    public void A_DMs_change_of_the_counts_starts_from_what_the_fight_holds()
+    {
+        (string Name, Fighter Hero, FightCommand Command, int Successes, int Failures)[] rows =
+        [
+            ("one failure more", Hero(successes: 1, failures: 1), new AddDeathFailure(1), 1, 2),
+            ("a stable hero starts again", Hero(successes: 3), new AddDeathFailure(1), 0, 1),
+            ("successes alone leave the failures", Hero(successes: 1, failures: 2), new SetDeathSaves(1, 2, null), 2, 2),
+            ("three successes leave none", Hero(failures: 2), new SetDeathSaves(1, 3, null), 3, 0),
+            ("failures alone leave the successes", Hero(successes: 2), new SetDeathSaves(1, null, 3), 2, 3),
+            ("a failure ends stable", Hero(successes: 3), new SetDeathSaves(1, null, 1), 0, 1),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var r in rows) Counts(First(Run(S(r.Hero), CoDm, r.Command))).Should().Be((r.Successes, r.Failures), r.Name);
+        FightRules.Decide(S(Hero(successes: 3)), Dm, new SetDeathSaves(1, null, 0)).Change.Should().BeNull("still stable");
+        FightRules.Decide(S(Hero(failures: 3)), Dm, new AddDeathFailure(1)).Refusal.Should().Be(FightRefusal.Invalid);
+        FightRules.Decide(S(Hero()), Mira, new AddDeathFailure(1)).Refusal.Should().Be(FightRefusal.NotAllowed);
+    }
+
+    [Fact]
+    public void Healing_does_not_give_the_turns_death_save_back()
+    {
+        var taken = S(Hero(saved: 3, pending: true), Ogre());
+        (string Name, FightState Up)[] rows =
+        [
+            ("healed", Run(taken, Dm, new AdjustHp(1, 4))),
+            ("a 20 on the save", Run(taken, Mira, new CountDeathSave(1, 20, 20))),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var (name, up) in rows)
+        {
+            var downAgain = Run(up, Dm, new AdjustHp(1, -40));
+            var again = Run(downAgain, Dm, new SetDeathSaves(1, 0, 0));
+            FightRules.Decide(again, Mira, new TakeDeathSave(1)).Refusal.Should().Be(FightRefusal.NotYourTurn, name);
+        }
     }
 
     [Fact]

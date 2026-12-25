@@ -18,6 +18,15 @@ public sealed class PlayerFightPanelRulesTests
     private static PlayerFightView View(params PlayerFighter[] fighters) => new("Ambush", 3, false, fighters);
 
     [Fact]
+    public void A_name_is_struck_for_a_hero_at_three_failures_and_for_anyone_else_when_down()
+    {
+        using var scope = new AssertionScope();
+        PlayerFightPanelRules.StrikesName(Fighter(state: HealthState.Down)).Should().BeTrue("a monster");
+        PlayerFightPanelRules.StrikesName(Fighter(hp: 0, max: 20) with { DeathFailures = 2 }).Should().BeFalse("dying");
+        PlayerFightPanelRules.StrikesName(Fighter(hp: 0, max: 20) with { DeathFailures = 3 }).Should().BeTrue("dead");
+    }
+
+    [Fact]
     public void The_status_is_numbers_or_a_state_word_and_the_bar_needs_both_numbers()
     {
         (PlayerFighter Fighter, string Text, bool Bar)[] rows =

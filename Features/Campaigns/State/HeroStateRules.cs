@@ -90,7 +90,7 @@ public static class HeroStateRules
         HeroStep.RaiseExhaustion => RaiseExhaustion(next),
         HeroStep.LowerExhaustion => LowerExhaustion(next),
         HeroStep.SetExhaustion e => SetExhaustion(next, e.Level),
-        HeroStep.SetConditions c => SetConditions(next, c.Conditions),
+        HeroStep.SetCondition c => SetCondition(next, c.Condition, c.On),
         HeroStep.SpendUse or HeroStep.RestoreUse or HeroStep.StartWait or HeroStep.AddOwnCounter
             or HeroStep.ChangeOwnCounter or HeroStep.RemoveOwnCounter => FeatureUseRules.Apply(sheet, next, step, books.Uses),
     };
@@ -186,10 +186,12 @@ public static class HeroStateRules
         return StepRefusal.None;
     }
 
-    private static StepRefusal SetConditions(HeroState next, IReadOnlyList<Condition> conditions)
+    private static StepRefusal SetCondition(HeroState next, Condition condition, bool on)
     {
-        if (conditions.Any(c => c == Condition.Exhaustion || !Enum.IsDefined(c))) return StepRefusal.InvalidAmount;
-        next.Conditions = [.. conditions.Distinct().Order()];
+        if (condition == Condition.Exhaustion || !Enum.IsDefined(condition)) return StepRefusal.InvalidAmount;
+        next.Conditions = on
+            ? [.. next.Conditions.Append(condition).Distinct().Order()]
+            : [.. next.Conditions.Where(c => c != condition)];
         return StepRefusal.None;
     }
 

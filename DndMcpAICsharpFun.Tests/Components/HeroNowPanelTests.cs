@@ -122,8 +122,8 @@ public sealed class HeroNowPanelTests : IAsyncDisposable
         cut.FindAll(".now-conditions .cond").Should().HaveCount(14);
         await cut.FindAll(".now-conditions .cond").Single(b => b.TextContent.Trim() == "Prone").ClickAsync(new());
 
-        _source.Steps.Select(s => s.Step).OfType<HeroStep.SetConditions>().Single().Conditions
-            .Should().BeEquivalentTo([Condition.Poisoned, Condition.Prone]);
+        _source.Steps.Select(s => s.Step).OfType<HeroStep.SetCondition>().Single()
+            .Should().Be(new HeroStep.SetCondition(Condition.Prone, true));
     }
 
 }

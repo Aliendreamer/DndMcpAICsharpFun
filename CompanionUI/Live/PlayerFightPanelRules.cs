@@ -110,7 +110,12 @@ public static class PlayerFightPanelRules
     }
 
     public static string RowClass(PlayerFighter f) =>
-        "pf-row" + (f.IsCurrent ? " current" : "") + (f.State == HealthState.Down ? " down" : "");
+        "pf-row" + (f.IsCurrent ? " current" : "") + (f.State == HealthState.Down ? " down" : "")
+        + (StrikesName(f) ? " struck" : "");
+
+    /// <summary>As the DM's tracker: a hero (it has death save counts) at three failures, anyone else when it is down.</summary>
+    public static bool StrikesName(PlayerFighter f) =>
+        f.DeathFailures is { } failures ? failures >= FightRules.DeathSaveLimit : f.State == HealthState.Down;
 
     /// <summary>Said before the name of the fighter whose turn it is: the turn is never shown by colour alone.</summary>
     public static string CurrentWord(PlayerFighter f) => f.IsCurrent ? "Current turn: " : "";

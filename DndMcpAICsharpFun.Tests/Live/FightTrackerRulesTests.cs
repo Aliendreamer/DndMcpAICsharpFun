@@ -64,15 +64,11 @@ public sealed class FightTrackerRulesTests
         FightTrackerRules.MayRollDeathSave(Down(successes: 3), 1, 2).Should().BeFalse();
         FightTrackerRules.MayRollDeathSave(Down(failures: 3), 1, 2).Should().BeFalse();
 
-        FightTrackerRules.PlusFailure(Down(1, 1)).Should().Be(new SetDeathSaves(1, 1, 2));
-        FightTrackerRules.PlusFailure(Down(successes: 3)).Should().Be(new SetDeathSaves(1, 0, 1), "stable ends, as with damage");
-        FightTrackerRules.PlusFailure(Down(failures: 3)).Should().BeNull();
-
-        FightTrackerRules.WithSuccesses(Down(failures: 2), 3).Should().Be(new SetDeathSaves(1, 3, 0));
-        FightTrackerRules.WithSuccesses(Down(1, 2), 2).Should().Be(new SetDeathSaves(1, 2, 2));
-        FightTrackerRules.WithFailures(Down(successes: 3), 1).Should().Be(new SetDeathSaves(1, 0, 1));
-        FightTrackerRules.WithFailures(Down(successes: 3), 0).Should().Be(new SetDeathSaves(1, 3, 0));
-        FightTrackerRules.WithFailures(Down(successes: 2), 3).Should().Be(new SetDeathSaves(1, 2, 3));
+        FightTrackerRules.StrikesName(Down()).Should().BeFalse("a dying hero stays readable");
+        FightTrackerRules.StrikesName(Down(successes: 3)).Should().BeFalse("stable");
+        FightTrackerRules.StrikesName(Down(failures: 3)).Should().BeTrue();
+        FightTrackerRules.StrikesName(Down(hero: null)).Should().BeTrue("anyone else is out at 0");
+        FightTrackerRules.StrikesName(Down(hp: 1, hero: null)).Should().BeFalse();
     }
 
     // ----- I2: a change that timed out may still have landed ------------------------------------------------------------

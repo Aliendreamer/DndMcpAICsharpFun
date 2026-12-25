@@ -91,17 +91,22 @@ public sealed class FightService(
             hp[hero] = new FightHp(f.CurrentHp, f.MaxHp, f.TempHp, halved)
             {
                 // The one empty list, so two reads without conditions stay equal.
-                Conditions = f.Conditions.Count == 0
+                // Exhaustion is a level on the hero, not one of these.
+                Conditions = f.Conditions.All(t => t.Condition == Condition.Exhaustion)
                     ? []
-                    : (IReadOnlyList<Condition>)f.Conditions.Select(t => t.Condition).ToList(),
+                    : (IReadOnlyList<Condition>)f.Conditions.Select(t => t.Condition)
+                        .Where(c => c != Condition.Exhaustion).ToList(),
             };
         }
 
         return hp;
     }
 
+    /// <summary>A death save is taken and counted only by <c>RollService</c>, with the server's dice.</summary>
     public async Task<FightRefusal> SendAsync(long campaignId, long userId, FightCommand command) =>
-        (await ChangeAsync(campaignId, userId, command)).Refusal;
+        command is TakeDeathSave or CountDeathSave
+            ? FightRefusal.NotAllowed
+            : (await ChangeAsync(campaignId, userId, command)).Refusal;
 
     /// <summary>A hit (negative) or heal, with what it changed so that the DM can take it back with <see cref="UndoHp"/>.</summary>
     public async Task<HpAdjusted> AdjustHpAsync(long campaignId, long userId, long fighterId, int delta)

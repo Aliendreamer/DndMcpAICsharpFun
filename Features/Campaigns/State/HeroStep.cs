@@ -47,12 +47,12 @@ public closed record HeroStep
 
     public sealed record RemoveOwnCounter(string Id) : HeroStep;
 
-    /// <summary>All of the hero's conditions from now on; only the campaign's Owner and Co-DMs may (the database refuses
-    /// anyone else). Exhaustion is not one of them.</summary>
-    public sealed record SetConditions(IReadOnlyList<Condition> Conditions) : HeroStep;
+    /// <summary>One condition on or off; only the campaign's Owner and Co-DMs may (the database refuses anyone else).
+    /// Exhaustion is not one of them.</summary>
+    public sealed record SetCondition(Condition Condition, bool On) : HeroStep;
 
     /// <summary>A running fight holds the hit points and the conditions, so these steps wait for its end.</summary>
-    public bool WaitsForFight => this is Damage or Heal or GainTempHp or SetConditions;
+    public bool WaitsForFight => this is Damage or Heal or GainTempHp or SetCondition;
 }
 
 /// <summary>Why a step was not taken; <see cref="None"/> when it was.</summary>

@@ -42,12 +42,12 @@ public sealed class ConditionRollTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     private async Task<(FightHarness Fight, long Campaign, long Hero)> WorldAsync(
-        int[] faces, FightTimings? timings = null, DndVersion edition = DndVersion.Edition2024)
+        int[] faces, FightTimings? timings = null, DndVersion edition = DndVersion.Edition2024, CharacterSheet? sheet = null)
     {
         var campaign = await CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: false);
         await using (var db = pg.NewContext())
             await db.Campaigns.Where(c => c.Id == campaign).ExecuteUpdateAsync(s => s.SetProperty(c => c.Edition, edition), Ct);
-        var hero = await HeroAsync(pg, campaign, Player, "Mira", Sheet());
+        var hero = await HeroAsync(pg, campaign, Player, "Mira", sheet ?? Sheet());
         var fight = await FightHarness.StartAsync(pg, campaign, timings, random: new ScriptedRandom(faces));
         return (fight, campaign, hero);
     }
@@ -269,6 +269,84 @@ public sealed class ConditionRollTests(PostgresFixture pg) : IAsyncLifetime
         var state = await pg.HeroStateAsync(hero);
         state.Conditions.Should().Equal(Condition.Poisoned);
         state.Exhaustion.Should().Be(3);
+    }
+
+    private static CharacterSheet Paladin()
+    {
+        var sheet = PaladinSheet();
+        sheet.MaxHitPoints = 30;
+        sheet.CurrentHitPoints = 30;
+        return sheet;
+    }
+
+    [Fact]
+    public async Task A_paladin_that_is_incapacitated_gives_no_aura_by_its_fighter_or_its_stored_state()
+    {
+        var (fight, campaign, hero) = await WorldAsync([10, 10, 10, 10, 10]);
+        await using var _f = fight;
+        var paladin = await HeroAsync(pg, campaign, CampaignAccessWorld.CoDmId, "Pal", Paladin());
+        using (fight.AsUser(Owner))
+            (await new HeroAuraRepository(new TestDb(pg)).SetAsync(campaign, hero, true, null, Ct)).Should().BeTrue();
+        var request = Request(hero, RollPurposeKind.Save, "Wisdom");
+        async Task<int> TotalAsync() => PayloadOf(await RollAsync(fight, campaign, request)).Total;
+        async Task<int?> PreviewedAsync()
+        {
+            using var _ = fight.AsUser(Player);
+            return (await fight.Rolls.PreviewAsync(Player, request, DndVersion.Edition2024, null))!.Bonus;
+        }
+
+        var covered = (await TotalAsync(), await PreviewedAsync());
+        await MarkAsync(fight, paladin, Condition.Incapacitated);
+        var stored = (await TotalAsync(), await PreviewedAsync());
+        await MarkAsync(fight, paladin);
+
+        await fight.StartFightAsync();
+        using (fight.AsUser(Owner))
+            await fight.Service.AddPartyAsync(campaign, Owner);
+        var fighter = (await fight.FightAsync()).Fighters.Single(f => f.HeroId == paladin).Id;
+        await fight.DoAsync(FightHarness.Dm, new ToggleCondition(fighter, Condition.Stunned));
+        var inFight = (await TotalAsync(), await PreviewedAsync());
+        // A hidden fighter's state is not the player's to learn: the stored state counts.
+        await fight.DoAsync(FightHarness.Dm, new SetHidden(fighter, true));
+        var hidden = (await TotalAsync(), await PreviewedAsync());
+
+        using var scope = new AssertionScope();
+        covered.Should().Be((13, (int?)3));
+        stored.Should().Be((10, (int?)0));
+        inFight.Should().Be((10, (int?)0));
+        hidden.Should().Be((13, (int?)3));
+    }
+
+    [Fact]
+    public async Task Simulate_counts_a_paladins_own_aura_by_the_simulated_conditions()
+    {
+        var (fight, _, hero) = await WorldAsync([10], sheet: Paladin());
+        await using var _f = fight;
+        long practice;
+        await using (var db = pg.NewContext())
+        {
+            var solo = new Hero(0, null, "Solo", DateTime.UtcNow) { UserId = Player };
+            db.Heroes.Add(solo);
+            await db.SaveChangesAsync(Ct);
+            db.HeroSnapshots.Add(new HeroSnapshot(0, solo.Id, 0, "Created", 1, DateTime.UtcNow, Paladin()));
+            await db.SaveChangesAsync(Ct);
+            practice = solo.Id;
+        }
+        using var user = fight.AsUser(Player);
+        async Task<int?> BonusAsync(long id, SimulatedHero? simulated) => (await fight.Rolls.PreviewAsync(
+            Player, Request(id, RollPurposeKind.Save, "Wisdom"), DndVersion.Edition2024, simulated))!.Bonus;
+        var none = new SimulatedHero(new HashSet<Condition>(), 0);
+        var out_ = new SimulatedHero(new HashSet<Condition> { Condition.Unconscious }, 0);
+
+        var rolled = (await fight.Rolls.RollUnsavedAsync(
+            Player, Request(hero, RollPurposeKind.Save, "Wisdom"), DndVersion.Edition2024, simulated: none)).Entry!;
+
+        using var scope = new AssertionScope();
+        (await BonusAsync(hero, none)).Should().Be(3);
+        (await BonusAsync(hero, out_)).Should().Be(0);
+        (await BonusAsync(practice, none)).Should().Be(3);
+        (await BonusAsync(practice, out_)).Should().Be(0);
+        PayloadOf(rolled).Total.Should().Be(13);
     }
 
     [Fact]

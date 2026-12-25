@@ -48,6 +48,7 @@ public static class DiceBoxRules
     private const string NotYourTurnText = "A death save is made once, on the hero's own turn.";
     private const string NoDeathSaveText = "That hero has no death save to make.";
     private const string NotCountedText = "Rolled, but the fight did not count it.";
+    private const string SaveLostText = "The death save could not be counted. The DM can set the counts by hand.";
     private const string DroppedText = "dropped";
     private const string Separator = " · ";
 
@@ -102,6 +103,7 @@ public static class DiceBoxRules
         RollRefusal.NotYourTurn => NotYourTurnText,
         RollRefusal.NoDeathSave => NoDeathSaveText,
         RollRefusal.NotCounted => NotCountedText,
+        RollRefusal.SaveLost => SaveLostText,
         _ => string.Empty,
     };
 

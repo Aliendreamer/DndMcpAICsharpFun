@@ -40,6 +40,7 @@ public static class FightRules
             CountDeathSave c => DecideCountDeathSave(state, caller, c),
             _ when !IsDm(caller) => (FightRefusal.NotAllowed, null),
             SetDeathSaves c => DecideSetDeathSaves(state, c),
+            AddDeathFailure c => DecideAddDeathFailure(state, c),
             UndoHp c => DecideUndoHp(state, c.Step),
             SetMaxHp c => DecideSetMaxHp(state, c),
             ToggleCondition c => DecideConditions(state, c.FighterId, c.Condition, timers =>
@@ -174,8 +175,9 @@ public static class FightRules
     private static bool IsDying(Fighter f) =>
         HasDeathSaves(f) && f is { CurrentHp: 0, DeathSuccesses: < DeathSaveLimit, DeathFailures: < DeathSaveLimit };
 
+    // The round of the last save stays: a hero healed and down again in the same turn has made this turn's save.
     private static Fighter WithoutDeathSaves(Fighter f) =>
-        f with { DeathSuccesses = 0, DeathFailures = 0, DeathSaveRound = null, DeathSavePending = false };
+        f with { DeathSuccesses = 0, DeathFailures = 0, DeathSavePending = false };
 
     // "past" is the damage beyond the temporary hit points; what is left over of it at least the maximum kills.
     private static Fighter DeathSavesAfterHp(Fighter before, Fighter after, long past)
@@ -245,10 +247,26 @@ public static class FightRules
             || c.Successes is < 0 or > DeathSaveLimit || c.Failures is < 0 or > DeathSaveLimit
             || c is { Successes: DeathSaveLimit, Failures: DeathSaveLimit })
             return (FightRefusal.Invalid, null);
+        // A stable hero that gets a failure is not stable any more; three successes leave no failures.
+        var successes = c.Successes ?? (c.Failures > 0 && f.DeathSuccesses >= DeathSaveLimit ? 0 : f.DeathSuccesses);
         return Changed(f, f with
         {
-            DeathSuccesses = c.Successes,
-            DeathFailures = c.Successes == DeathSaveLimit ? 0 : c.Failures,
+            DeathSuccesses = successes,
+            DeathFailures = successes >= DeathSaveLimit ? 0 : c.Failures ?? f.DeathFailures,
+        });
+    }
+
+    // As a hit at 0 counts it: a stable hero starts again with its first failure.
+    private static (FightRefusal, FightChanged?) DecideAddDeathFailure(FightState state, AddDeathFailure c)
+    {
+        if (Find(state, c.FighterId) is not { } f
+            || !HasDeathSaves(f) || f.CurrentHp != 0 || f.DeathFailures >= DeathSaveLimit)
+            return (FightRefusal.Invalid, null);
+        var stable = f.DeathSuccesses >= DeathSaveLimit;
+        return Changed(f, f with
+        {
+            DeathSuccesses = stable ? 0 : f.DeathSuccesses,
+            DeathFailures = stable ? 1 : f.DeathFailures + 1,
         });
     }
 
@@ -277,7 +295,7 @@ public static class FightRules
         var now = change.Set!.First(f => f.Id == command.FighterId);
         return new HpStep(
             was.Id, was.CurrentHp, now.CurrentHp, was.Concentration, was.TempHp, now.TempHp,
-            was.DeathSuccesses, was.DeathFailures, now.DeathSuccesses, now.DeathFailures, was.DeathSaveRound,
+            was.DeathSuccesses, was.DeathFailures, now.DeathSuccesses, now.DeathFailures,
             now.Conditions.Any(t => t.Condition == Condition.Prone) && !was.Conditions.Any(t => t.Condition == Condition.Prone));
     }
 
@@ -303,8 +321,6 @@ public static class FightRules
             Concentration = hp == 0 ? null : concentration,
             DeathSuccesses = step.DeathSuccessesBefore,
             DeathFailures = step.DeathFailuresBefore,
-            // A heal from 0 taken back: the turn's save stays used.
-            DeathSaveRound = step is { Before: 0, After: > 0 } ? step.DeathSaveRoundBefore : f.DeathSaveRound,
             Conditions = step.ProneAdded ? f.Conditions.Where(t => t.Condition != Condition.Prone).ToList() : f.Conditions,
         });
     }

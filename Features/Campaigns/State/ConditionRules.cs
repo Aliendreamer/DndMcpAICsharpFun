@@ -114,6 +114,8 @@ public static class ConditionRules
             reminders.Add("Deafened: a check that needs hearing fails.");
         if ((check || attack) && on.Contains(Condition.Frightened))
             reminders.Add("Frightened: disadvantage while the source of the fear is in sight.");
+        if (attack && on.Contains(Condition.Charmed))
+            reminders.Add("Charmed: can't attack the charmer.");
         if (attack && edition == DndVersion.Edition2024 && on.Contains(Condition.Grappled))
             reminders.Add("Grappled: disadvantage against anyone but the grappler.");
         return reminders;
@@ -135,6 +137,7 @@ public static class ConditionRules
                 Condition.Paralyzed or Condition.Unconscious =>
                     "attacks against it have advantage; a hit from within 5 feet is a critical hit.",
                 Condition.Invisible => "attacks against it have disadvantage.",
+                Condition.Charmed => "the charmer has advantage on social checks against it.",
                 Condition.Prone => "attacks within 5 feet have advantage, others disadvantage.",
                 _ => null,
             };
