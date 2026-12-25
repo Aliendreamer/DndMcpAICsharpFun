@@ -81,13 +81,14 @@ it. The database SHALL enforce both.
 
 ### Requirement: A running fight holds the hit points
 
-While a hero is in a running fight, its hit points SHALL be changed only there. The panel and the hero cards SHALL show the fight's hit points as they are
-now, and the panel SHALL say so and link to the Game table. When the fight's numbers can't be had, the panel SHALL say that the hit points are from before it.
+While a hero is in a running fight, its state SHALL be changed only on the Game table. The panel and the hero cards SHALL show the fight's hit points
+as they are now, and the panel SHALL say so, link to the Game table and offer no buttons. When the fight's numbers can't be had, the panel SHALL say
+that the hit points are from before it.
 
 #### Scenario: Hero in a fight
 
 - **WHEN** the owner opens the hero page during the fight
-- **THEN** hit points are locked with a link to the Game table, and slots can still be spent
+- **THEN** nothing of the hero's state can be changed there, with a link to the Game table, where slots and uses can still be spent
 
 #### Scenario: The hero is hit while its page is open
 
