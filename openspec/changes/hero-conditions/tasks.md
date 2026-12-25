@@ -3,8 +3,8 @@
 ## 1. Conditions and their effects
 
 - [ ] 1.1 `ConditionRules` (pure): rolls, automatic failure, speed, reminders, both editions, together with exhaustion; one table test per edition from the books
-- [ ] 1.2 Migration: `HeroStates.Conditions`, `app_hero_conditions_set`, the trigger that refuses other writes, cleared on leaving a campaign
-- [ ] 1.3 `HeroStateRepository`: set conditions through the function, announce; tests for who may and who may not
+- [ ] 1.2 Migration: `HeroStates.Conditions`, the trigger that refuses writes of anyone but the DMs, cleared on leaving a campaign
+- [ ] 1.3 `HeroStateRepository`: `HeroStep.SetConditions`; tests for who may and who may not
 - [ ] 1.4 `RollService`: the hero's conditions at the moment of the roll, from the fight or the state; results name them
 - [ ] 1.5 Fight: a hero brings its conditions in; the end review keeps or clears them
 

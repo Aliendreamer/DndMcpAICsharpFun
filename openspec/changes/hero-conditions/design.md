@@ -12,8 +12,9 @@ roll on the server. The rules come from the Condition and death save entries of 
    disadvantage, automatic failure, and the names behind it; also speed and the reminders. Rolls, pages and Simulate ask the same functions.
 2. **Where they are kept.** `HeroStates.Conditions` (JSON list) outside a fight; the fighter in a fight. While a fight runs the hero page shows the fight's list,
    and the DM changes it only there, as with hit points. Exhaustion stays a level and is never in the list.
-3. **Only the DMs write.** The column changes through `app_hero_conditions_set` (SECURITY DEFINER: Owner or Co-DM, live campaign, hero not dead, not in a
-   fight). A trigger refuses any other change, so the hero's owner can't write it with the rest of the row. It announces `HeroState` after the commit.
+3. **Only the DMs write.** Setting conditions is one `HeroStep` through `HeroStateRepository` (row lock, refused in a fight and for a dead hero, announced as
+   the other steps). A trigger on `HeroStates` refuses a change of the column by anyone but the campaign's Owner and Co-DMs, because the hero's owner may write
+   the rest of the row.
 4. **Conditions belong to the campaign.** A hero that leaves its campaign, and a copy, starts without them.
 5. **Rolls.** The server reads the conditions at the moment of the roll, from the fight when the hero is in one. Advantage and disadvantage from any source
    (picked, condition, exhaustion) cancel to one d20, however many there are. Only a roll with exactly one d20 takes them, as with exhaustion. If the fight does

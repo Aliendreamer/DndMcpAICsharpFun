@@ -36,6 +36,7 @@ is named "Simulate". Death saves in a fight: "yes".
 
 ## Impact
 
-- Database: conditions on `HeroStates`, death saves on `Combatants`, one checked function for the conditions, a new version of `app_save_fight_hp`.
+- Database: conditions on `HeroStates`, death saves on `Combatants`, a trigger that lets only the DMs change
+  conditions, a new version of `app_save_fight_hp`.
 - `RollService`, `FightRules`, `PlayerFightViews`, the end review, the hero page, the Game table, the Encounter builder page, CLAUDE.md, README.
 - No chat tool, no endpoint, no graphics card.
