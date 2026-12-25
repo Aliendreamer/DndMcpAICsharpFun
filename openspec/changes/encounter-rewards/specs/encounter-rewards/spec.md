@@ -13,33 +13,43 @@ encounter when it is added to a campaign, like the monster lines. An empty rewar
 #### Scenario: No reward
 
 - **WHEN** the DM clears every line of an encounter's reward and saves
-- **THEN** the encounter keeps an empty reward and the end review shows nothing to give
+- **THEN** the encounter keeps an empty reward and nothing is offered after the fight
 
-### Requirement: The reward is rolled from the treasure tables
+### Requirement: A reward is individual treasure or a hoard
 
-Building or saving an encounter SHALL roll a reward from the edition's treasure tables for the encounter's challenge band, with the server's dice: coins,
-gemstones, art objects, and magic items rolled from the band's table and matched to `MagicItem` entities of the edition. An unmatched item SHALL be kept by
-its printed name as unresolved; a band or table missing from the source SHALL be named, never guessed.
+The DM SHALL pick the kind of reward, and a new encounter SHALL start with individual treasure. Individual treasure SHALL be coins rolled for each monster line by
+that monster's challenge rating, times its count. A hoard SHALL be rolled on the table of the highest challenge rating in the encounter. The server SHALL
+roll, on the tables of the encounter's edition.
 
-#### Scenario: A hoard for a mid-tier fight
+#### Scenario: Individual treasure
 
-- **WHEN** an encounter rated in the 5-10 band is built in a 2014 campaign
-- **THEN** its reward has coins, may have gemstones or art objects, and the magic items rolled from the band's table, each either an entity link or a shown name
+- **WHEN** an encounter of 4 goblins and 1 ogre is built
+- **THEN** its reward is coins only: one roll for the goblins times 4 and one for the ogre
+
+#### Scenario: A hoard
+
+- **WHEN** the DM picks "Hoard" for an encounter led by a challenge 8 monster in 2014
+- **THEN** the 5-10 hoard table is rolled, with its coins and whatever valuables and magic items the roll gives
+
+#### Scenario: A 2024 hoard
+
+- **WHEN** a 2024 hoard is rolled with the theme "Any"
+- **THEN** each magic item's rarity is rolled for the band and the item comes from one of the four themes of the 2024 book
+
+### Requirement: What the books don't answer is named
+
+A rolled magic item the app does not hold SHALL be kept by its printed name, marked as not in our books, and SHALL NOT be given until the DM swaps it. Missing
+treasure tables SHALL be named, and no number SHALL be invented.
 
 #### Scenario: An item we do not hold
 
-- **WHEN** a rolled magic-item entry has no matching entity
-- **THEN** the reward keeps the entry by its printed name, marked unresolved, and the DM can replace it
+- **WHEN** a rolled item has no match among the items the DM can give
+- **THEN** the reward shows its printed name as not in our books
 
-#### Scenario: Edition decides the tables
+#### Scenario: No tables
 
-- **WHEN** the same encounter is built in a 2024 campaign
-- **THEN** the magic items are rolled from the 2024 tables, not the 2014 Tables A-I
-
-#### Scenario: A table is missing from the source
-
-- **WHEN** the treasure tables hold no row for a band
-- **THEN** the page says the band's table is missing and rolls nothing for it, and no number is invented
+- **WHEN** the rule tables of an edition are not loaded
+- **THEN** the page says that there are no treasure tables, and the encounter can still be saved
 
 ### Requirement: The DM edits and rerolls the reward
 
@@ -61,31 +71,46 @@ with the server's dice, while it has not been given. Editing or rerolling a rewa
 - **WHEN** the DM tries to edit or reroll a reward that was already given
 - **THEN** it is refused and the reward is unchanged
 
-### Requirement: The reward is given at the fight's end
+### Requirement: The reward is given after the fight
 
-A fight's end review SHALL show the ended encounter's reward with a one-click "Give to party". Giving SHALL add the coins to the party and each magic item to
-the hero the DM assigned it to, log each gift, mark the reward given, and offer no second give afterwards. Gemstones and art objects SHALL be listed for the
-DM to divide, not moved by the app.
+When a fight has ended with its encounter defeated and the reward was not given, the Fight area SHALL offer the Owner and Co-DMs "Give to party"; the Encounters
+tab SHALL offer it too. Coins SHALL be split evenly across the heroes of that fight who are active, and magic items SHALL go to the heroes the DM picks. The
+DM SHALL be able to change the split. Gemstones and art objects SHALL be listed and not moved.
 
 #### Scenario: Give to party
 
-- **WHEN** the DM presses "Give to party" with 300 gp and a Cloak of Protection assigned to Aria, with three heroes in the fight
-- **THEN** each hero gains 100 gp, Aria's sheet gains the Cloak as a gift logged in the campaign, and the reward is marked given
-
-#### Scenario: Gems are listed, not moved
-
-- **WHEN** a reward has two 50 gp gemstones
-- **THEN** the end review lists them with their 100 gp total and the app adds nothing to any hero for them
-
-#### Scenario: Already given
-
-- **WHEN** a second fight of the same encounter ends
-- **THEN** its end review shows the reward as already given and offers no give
+- **WHEN** the DM gives 300 gp and a Cloak of Protection for Aria after a fight with three heroes
+- **THEN** each hero has 100 gp more and Aria has the cloak
 
 #### Scenario: Uneven split
 
-- **WHEN** 101 gp is given to two heroes
-- **THEN** one hero gains 51 gp and the other 50 gp
+- **WHEN** 101 gp is split between two heroes
+- **THEN** the page proposes 51 gp and 50 gp
+
+#### Scenario: Too much
+
+- **WHEN** the DM types more coins than the reward holds
+- **THEN** the give is refused and says so
+
+#### Scenario: The page was closed
+
+- **WHEN** the DM closes the page after the fight without giving
+- **THEN** the reward can still be given from the Encounters tab
+
+### Requirement: A reward is given once, all of it or nothing
+
+Giving SHALL save the coins, the items and the log together. When any part is refused, nothing SHALL be saved and the page SHALL name the hero and the reason. A
+given reward SHALL NOT be given again, also when the encounter is fought again.
+
+#### Scenario: One hero can't take it
+
+- **WHEN** the sheet of the hero who gets an item can't be read
+- **THEN** nobody gets anything, the reward is still not given, and the page names the hero
+
+#### Scenario: Two DMs at once
+
+- **WHEN** the Owner and a Co-DM press "Give to party" at the same time
+- **THEN** the party gets the reward once
 
 ### Requirement: The give is recorded in the campaign's story
 
@@ -121,17 +146,16 @@ hide its reward as it hides its monsters.
 #### Scenario: After the give
 
 - **WHEN** the reward has been given
-- **THEN** a player sees the result on their own hero (coins and any item they received), never the whole encounter reward
+- **THEN** a player finds in the log what each hero received, and still can't open the encounter or another hero's purse
 
 ### Requirement: The treasure tables come from the book data
 
-The treasure tables SHALL reach Postgres from `5etools/loot.json` through "Rebuild rule tables", like the item weights and starting equipment; each row
-SHALL note its origin. No treasure amount, gem value or magic-item count SHALL be written in code.
+The treasure tables SHALL reach Postgres from the two Dungeon Master's Guide book files through "Rebuild rule tables", like the item weights and starting equipment. No treasure amount, gem value or magic-item count SHALL be written in code.
 
 #### Scenario: Rebuild
 
 - **WHEN** "Rebuild rule tables" runs
-- **THEN** the treasure tables for both editions are loaded from `loot.json` and are available to the reward roller
+- **THEN** the treasure tables of that book are loaded from its book file and are available to the reward roller
 
 #### Scenario: No numbers in code
 
