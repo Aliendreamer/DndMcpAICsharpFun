@@ -8,10 +8,12 @@ namespace DndMcpAICsharpFun.Features.Encounters.Treasure;
 
 /// <summary>
 /// What the items of an edition are called, which <see cref="TreasureRules.Item"/> reads: the names "Give magic item" offers,
-/// the kinds a +N goes on, the armours and the names the treasure tables print. All are compared without case.
+/// the kinds a +N goes on, the armours, the names the treasure tables print and every name of the catalog. All are compared
+/// without case.
 /// </summary>
 public sealed record ItemNames(
-    FrozenSet<string> Gifts, FrozenSet<string> Kinds, FrozenSet<string> Armours, FrozenSet<string> Printed)
+    FrozenSet<string> Gifts, FrozenSet<string> Kinds, FrozenSet<string> Armours, FrozenSet<string> Printed,
+    FrozenSet<string> Catalog)
 {
     /// <summary>The catalog's <see cref="CatalogItem.PlusKind"/> of armour.</summary>
     private const string ArmourKind = "Armor";
@@ -20,7 +22,8 @@ public sealed record ItemNames(
         Set(MagicItemGifts.Of(catalog).Select(g => g.Name)),
         Set(catalog.Select(i => i.PlusKind).OfType<string>()),
         Set(catalog.Where(i => i.PlusKind == ArmourKind).Select(i => i.Name)),
-        Set(book.PrintedItems(edition)));
+        Set(book.PrintedItems(edition)),
+        Set(catalog.Select(i => i.Name)));
 
     private static FrozenSet<string> Set(IEnumerable<string> names) => names.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 }
