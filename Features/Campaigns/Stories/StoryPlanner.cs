@@ -21,8 +21,9 @@ public sealed record StoryRoll(long HeroId, string Hero, string Label, int Total
 /// <summary>A history entry, note or roll to be made.</summary>
 public sealed record StoryEntry(StoryTag Tag, string Title, string Body, StoryRoll? Roll);
 
-public sealed record StoryPlan(DateOnly? Date, string Title, bool IntoOpenSession, IReadOnlyList<long> HeroIds,
-    IReadOnlyList<StoryEntry> Entries, IReadOnlyList<StoryLine> Lines)
+/// <summary><paramref name="Today"/> is the day of whoever pasted the story, which is not always the server's.</summary>
+public sealed record StoryPlan(DateOnly Today, DateOnly? Date, string Title, bool IntoOpenSession,
+    IReadOnlyList<long> HeroIds, IReadOnlyList<StoryEntry> Entries, IReadOnlyList<StoryLine> Lines)
 {
     public bool CanSave => Date is not null && Lines.All(l => l.State != StoryLineState.Asks);
 }
@@ -84,7 +85,8 @@ public static class StoryPlanner
             });
         }
 
-        return new StoryPlan(head.Date, head.Title, into, heroIds.Distinct().ToList(), entries, lines);
+        return new StoryPlan(
+            context.Today, head.Date, head.Title, into, heroIds.Distinct().ToList(), entries, lines);
     }
 
     private static StoryLine Line(StoryBlock block, StoryLineState state, string text, string? problem) =>

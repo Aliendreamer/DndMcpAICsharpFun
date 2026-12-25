@@ -105,7 +105,7 @@ public sealed class StoryRepository(
                 {
                     // Noon of the day, or now for today (and for a noon that has not come yet).
                     var noon = date.ToDateTime(new TimeOnly(12, 0), DateTimeKind.Utc);
-                    if (date < DateOnly.FromDateTime(now) && noon <= now) at = noon;
+                    if (date < plan.Today && noon <= now) at = noon;
                     var session = new CampaignSession
                     {
                         CampaignId = campaignId, Title = plan.Title, StartedAt = at,

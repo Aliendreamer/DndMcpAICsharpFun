@@ -54,13 +54,13 @@ public sealed class StoryRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     /// <summary>What the page does: read, plan, save, all as <paramref name="user"/>.</summary>
     private Task<StorySaved> SaveAsync(
         long campaign, string text, long user = OwnerId, bool again = false, Func<StoryPlan, StoryPlan>? change = null,
-        Func<Task>? between = null) =>
+        Func<Task>? between = null, DateOnly? today = null) =>
         _w.AsAsync(user, async () =>
         {
             var source = await Stories.ReadAsync(user, campaign, Ct);
             DateOnly? open = source?.Open is { } session ? DateOnly.FromDateTime(session.StartedAt) : null;
             var plan = StoryPlanner.Plan(
-                StoryParser.Parse(text), new StoryContext(Today, source?.Heroes ?? [], open), newSession: false);
+                StoryParser.Parse(text), new StoryContext(today ?? Today, source?.Heroes ?? [], open), newSession: false);
             if (change is not null) plan = change(plan);
             if (between is not null) await between();
             return await Stories.SaveAsync(
@@ -157,6 +157,18 @@ public sealed class StoryRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         var session = await db.CampaignSessions.SingleAsync(s => s.Id == saved.SessionId, Ct);
         session.StartedAt.Should().Be(_w.Now);
         session.EndedAt.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task Yesterday_s_story_keeps_its_day_when_the_server_is_still_on_it()
+    {
+        var (c, _, _) = await WorldAsync();
+
+        var saved = await SaveAsync(c, Text(Today), today: Today.AddDays(1));
+
+        await using var db = pg.NewContext();
+        (await db.CampaignSessions.SingleAsync(s => s.Id == saved.SessionId, Ct)).StartedAt
+            .Should().Be(Today.ToDateTime(new TimeOnly(12, 0), DateTimeKind.Utc));
     }
 
     [Fact]
