@@ -99,14 +99,25 @@ Follow `magicItemGuide` / `MagicItemGuideRow` / `StartingGearSource` at every pl
 ### Task 3b: Secret gifts
 
 **Files:** modify `Domain/{EquipmentLine,CampaignLogEntry}.cs`, `Features/Campaigns/Gifts/{HeroGiftRepository,MagicItemGifts}.cs`, `Features/Encounters/Treasure/RewardGiftRepository.cs`, `CampaignLogRepository.cs`, `SessionJournal.cs`,
-`CampaignPermissions.cs`, `HeroPageModel.cs`, `HeroDetail.razor`; a migration `SecretGifts`. Tests: `Campaign/SecretGiftTests.cs`, `Components/HeroPageModelGiftTests.cs`, `Persistence/RlsPolicyMatrixTests.cs`.
+`CampaignPermissions.cs`, `HeroRepository.cs`, `HeroJson.cs`, `EquipmentLinesConverter.cs`, `RollService.cs`, `HeroPageModel.cs`, `HeroDetail.razor`; a migration `SecretGifts`. Tests: `Campaign/SecretGiftTests.cs`, `Components/HeroPageModelGiftTests.cs`, `Persistence/RlsPolicyMatrixTests.cs`.
 
 **Produces:** `EquipmentLine.Secret` (`bool`, false when missing in old sheets); `CampaignLogEntry.ForHeroId` (`long?`, only with `Hidden`); `HeroShare` gains `IReadOnlyList<int> SecretItems`; `GiveAsync(heroId, item, bool secret, ct)`;
 `HeroGiftRepository.RevealAsync(long heroId, string item, CancellationToken ct) -> GiftResult`; pure `SecretItems.For(CharacterSheet sheet, bool seesSecrets) -> CharacterSheet`.
 
-- [ ] Step 1: read every place that shows a sheet, a version's name or a log entry to someone who is neither the hero's owner nor a DM (hero page and its older versions, comparisons, `AttunedItems`, attacks, print or export, the chat's tools, Copy to campaign) and list them in the report.
-- [ ] Step 2: failing tests: each role reads log, journal and sheet with an open and a secret item; a secret item doesn't join an open line of that name; the version's name doesn't tell it; saving the sheet and a level-up keep the mark; revealing by DM and hero's owner works, by another player it is refused; a reveal in a running fight is refused like every sheet change.
-- [ ] Step 3: implement; the tick box "Only for the DM and this hero" in "Give magic item". Run, build, format, commit.
+Places found by a search of the code on 2026-12-25 (file and line in the ledger's report); all of them are in this task:
+
+- `EquipmentLinesConverter` reads and writes the properties by hand: without `Secret` there, every save drops the mark. Do this first. `EquipmentLines.Add` matches on `Secret` too. `HeroJson` checks its type on import.
+- `SecretItems.For` is applied in `HeroRepository.GetByCampaignAsync` and `GetVisibleAsync`: it takes out the line, its name in `AttunedItems` and `WornArmor`, and breakdown texts that name it, line by line, so an open line of the same name stays. That covers the
+  hero page, weights, attuned count, party cards, `PartyService` and the advisor. Sees secrets: the hero's owner, Owner, Co-DM, admin. A filtered sheet is never saved.
+- `app_hero_give` gets the flag, writes the line as an object with `Secret`, and names the saved version like an ordinary save, without the item.
+- The log's select policy and both reads (`CampaignLogRepository`, `SessionJournal`) let the owner of `ForHeroId` read that entry. Hidden entries without it stay DM only.
+- `RollService`: a roll with a secret weapon is saved and shown as "Weapon attack" or "Weapon damage", without its name.
+- `RevealAsync` changes the sheet's mark and the log entry in one transaction. The log's own "Reveal" button does the same for such an entry.
+
+- [ ] Step 1: failing tests: a sheet with a secret line survives saving, a level-up, export and import, and Copy to campaign; a secret item doesn't join an open line of that name, nor the other way round.
+- [ ] Step 2: failing tests: Owner, Co-DM, admin, hero's owner, another player, viewer and watcher read hero page, party list, log and journal with an open and a secret item; the version's name and the live message don't tell it; another player's Encounter builder and a roll with a secret weapon don't name it.
+- [ ] Step 3: failing tests: revealing by DM and hero's owner opens sheet and log together; another player is refused; in a running fight it is refused like every sheet change; no path saves a filtered sheet.
+- [ ] Step 4: implement; the tick box "Only for the DM and this hero" in "Give magic item", with the sentence that armour class and bonuses still show. Run, build, format, commit.
 
 ### Task 4: The reward in the Encounter builder
 

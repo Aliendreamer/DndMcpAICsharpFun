@@ -21,6 +21,11 @@ hero's saved versions. Everyone else SHALL NOT be told that something is hidden.
 - **WHEN** a viewer or a watcher of a public campaign opens Aria's page
 - **THEN** the ring is not shown
 
+#### Scenario: A secret weapon is used
+
+- **WHEN** Aria's owner rolls an attack with a secret weapon at the Game table
+- **THEN** the others see the roll as "Weapon attack", without the weapon's name
+
 #### Scenario: Secret item in a reward
 
 - **WHEN** the DM gives a reward with one open and one secret item
