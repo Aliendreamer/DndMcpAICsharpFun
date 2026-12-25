@@ -23,6 +23,7 @@ logs/
 
 # Test project + tooling not needed to publish DndMcpAICsharpFun.csproj.
 DndMcpAICsharpFun.Tests/
+DndMcpAICsharpFun.BrowserTests/
 TestResults/
 node_modules/
 docs/

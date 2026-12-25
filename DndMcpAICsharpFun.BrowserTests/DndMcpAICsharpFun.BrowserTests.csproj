@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Run by hand: dotnet run (with this project). Both switches keep "dotnet test" from starting it. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsTestProject>false</IsTestProject>
+    <IsTestingPlatformApplication>false</IsTestingPlatformApplication>
+    <IsPackable>false</IsPackable>
+    <!-- The linked fixture files define the test project's collections, which no test here uses. -->
+    <NoWarn>$(NoWarn);xUnit1073</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AwesomeAssertions" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.Playwright" />
+    <PackageReference Include="Testcontainers.Keycloak" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="Testcontainers.Qdrant" />
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DndMcpAICsharpFun.csproj" />
+  </ItemGroup>
+
+  <!-- Postgres and Keycloak are started by the test project's own fixtures. -->
+  <ItemGroup>
+    <Compile Include="..\DndMcpAICsharpFun.Tests\Persistence\PostgresServer.cs" Link="Shared\PostgresServer.cs" />
+    <Compile Include="..\DndMcpAICsharpFun.Tests\Persistence\PostgresFixture.cs" Link="Shared\PostgresFixture.cs" />
+    <Compile Include="..\DndMcpAICsharpFun.Tests\Persistence\TestDb.cs" Link="Shared\TestDb.cs" />
+    <Compile Include="..\DndMcpAICsharpFun.Tests\Infrastructure\KeptContainers.cs" Link="Shared\KeptContainers.cs" />
+    <Compile Include="..\DndMcpAICsharpFun.Tests\Infrastructure\KeycloakFixture.cs" Link="Shared\KeycloakFixture.cs" />
+    <Compile Include="..\DndMcpAICsharpFun.Tests\TestPaths.cs" Link="Shared\TestPaths.cs" />
+    <None Include="..\DndMcpAICsharpFun.Tests\Fixtures\keycloak\*.json" Link="Fixtures\keycloak\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

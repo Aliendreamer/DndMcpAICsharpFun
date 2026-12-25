@@ -5,6 +5,7 @@
     <Project Path="Tools/ProjectTables/ProjectTables.csproj" />
     <Project Path="Tools/SchemaGenerator/SchemaGenerator.csproj" />
   </Folder>
+  <Project Path="DndMcpAICsharpFun.BrowserTests/DndMcpAICsharpFun.BrowserTests.csproj" />
   <Project Path="DndMcpAICsharpFun.csproj" />
   <Project Path="DndMcpAICsharpFun.Tests/DndMcpAICsharpFun.Tests.csproj" />
 </Solution>

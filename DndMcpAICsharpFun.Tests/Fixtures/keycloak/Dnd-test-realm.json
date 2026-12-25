@@ -334,15 +334,11 @@
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
-      "redirectUris": [
-        "http://localhost:5101/signin-oidc"
-      ],
-      "webOrigins": [
-        "http://localhost:5101"
-      ],
+      "redirectUris": ["http://localhost:5101/signin-oidc", "http://localhost:5199/signin-oidc"],
+      "webOrigins": ["http://localhost:5101", "http://localhost:5199"],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "http://localhost:5101/signout-callback-oidc##http://localhost:5101/"
+        "post.logout.redirect.uris": "http://localhost:5101/signout-callback-oidc##http://localhost:5101/##http://localhost:5199/signout-callback-oidc##http://localhost:5199/"
       },
       "protocolMappers": [
         {
@@ -483,6 +479,42 @@
       ],
       "realmRoles": [
         "dnd-admin",
+        "offline_access"
+      ]
+    },
+    {
+      "username": "browser-dm",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "browser-dm@example.test",
+      "firstName": "Browser",
+      "lastName": "Dm",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "browser-dm",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "offline_access"
+      ]
+    },
+    {
+      "username": "browser-player",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "browser-player@example.test",
+      "firstName": "Browser",
+      "lastName": "Player",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "browser-player",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
         "offline_access"
       ]
     },

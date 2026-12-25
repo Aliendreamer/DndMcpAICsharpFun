@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
-    <DefaultItemExcludes>$(DefaultItemExcludes);DndMcpAICsharpFun.Tests/**;DndMcpAICompanion/**;DndMcpAICompanion.Tests/**;.worktrees/**;Tools/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);DndMcpAICsharpFun.Tests/**;DndMcpAICsharpFun.BrowserTests/**;DndMcpAICompanion/**;DndMcpAICompanion.Tests/**;.worktrees/**;Tools/**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
@@ -13,6 +13,7 @@
     </Content>
     <InternalsVisibleTo Include="DndMcpAICsharpFun.Tests" />
     <InternalsVisibleTo Include="ModelEval" />
+    <InternalsVisibleTo Include="DndMcpAICsharpFun.BrowserTests" />
   </ItemGroup>
 
   <ItemGroup>
