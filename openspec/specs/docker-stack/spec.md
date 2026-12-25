@@ -4,34 +4,29 @@
 
 Defines the containerisation and Docker Compose requirements for running the full application stack locally and in production.
 ## Requirements
-### Requirement: Docker Compose defines app, Qdrant, and Ollama services
-The system SHALL provide a `docker-compose.yml` that defines six services: `app` (ASP.NET Core), `qdrant` (vector store), `ollama` (embedding model host), `prometheus` (metrics collection), `grafana` (dashboards), and `sqlite-web` (database browser), all on a shared internal network.
+### Requirement: Docker Compose defines the app and the book extractor
+The system SHALL provide a `docker-compose.yml` that defines the services `app` (ASP.NET Core) and `book-extractor`, both joined to the external `devinfra` network, where Postgres, Qdrant, Ollama and SearXNG are provided.
 
 #### Scenario: Stack starts cleanly
 
-- **WHEN** `docker compose up` is run from the project root
-- **THEN** all six services start and reach a healthy state
+- **WHEN** the devinfra services are up and `docker compose up` is run from the project root
+- **THEN** `app` and `book-extractor` start and reach a healthy state
 
-#### Scenario: App waits for dependencies
+#### Scenario: Development health follows readiness
 
-- **WHEN** Qdrant or Ollama has not yet passed its health check
-- **THEN** the `app` service does not report healthy until both dependencies are ready
+- **WHEN** Postgres or Qdrant is not reachable
+- **THEN** the `app` service of `docker-compose.yml` does not report healthy
 
-### Requirement: Persistent volumes for books and Qdrant data
-The system SHALL define named Docker volumes: one for the PDF books directory (mounted into `app`) and one for Qdrant storage data.
+### Requirement: Books are kept outside the app image
+The system SHALL mount the PDF books directory into `app`: the host directory `./books` in `docker-compose.yml`, the named volume `books_data` in `docker-compose.prod.yml`.
 
-#### Scenario: Books volume is mounted in app container
+#### Scenario: Books are mounted in app container
 
 - **WHEN** the `app` container starts
-- **THEN** the books volume is accessible at the configured `Ingestion:BooksPath`
-
-#### Scenario: Qdrant data survives container restart
-
-- **WHEN** the `qdrant` container is restarted
-- **THEN** previously stored collections and vectors are still present
+- **THEN** the books are accessible at the configured `Ingestion:BooksPath`
 
 ### Requirement: Dockerfile uses multi-stage build
-The system SHALL provide a `Dockerfile` with a build stage (`sdk:10.0`) and a runtime stage (`aspnet:10.0`), producing a minimal final image.
+The system SHALL provide a `Dockerfile` with a build stage (`sdk:11.0`) and a runtime stage (`aspnet:11.0`), producing a minimal final image.
 
 #### Scenario: Image builds successfully
 
@@ -46,52 +41,8 @@ The system SHALL read the admin API key from the encrypted `Config/appsettings.P
 - **WHEN** the `app` container starts with git-crypt-decrypted config files present
 - **THEN** the app reads `Admin:ApiKey` from `Config/appsettings.Production.json` without any environment variable override
 
-### Requirement: Prometheus and Grafana services are defined in Docker Compose
-The system SHALL define `prometheus` (prom/prometheus:latest) and `grafana` (grafana/grafana:latest) services in `docker-compose.yml` on the `dnd_net` network, with named volumes for persistent storage and bind-mounted config from the `infra/` directory.
-
-#### Scenario: Prometheus is reachable on host port 9090
-
-- **WHEN** `docker compose up` is run
-- **THEN** `http://localhost:9090` serves the Prometheus UI
-
-#### Scenario: Grafana is reachable on host port 3000
-
-- **WHEN** `docker compose up` is run
-- **THEN** `http://localhost:3000` serves the Grafana UI
-
-### Requirement: sqlite-web service is defined in Docker Compose
-The system SHALL define a `postgres` service (`postgres:18-alpine`, with `POSTGRES_DB`/`POSTGRES_USER`/`POSTGRES_PASSWORD`, a named `postgres_data` volume, and a `pg_isready` healthcheck) and a `pgadmin` service (`dpage/pgadmin4`) exposed on host port `8080`. The `app` service SHALL depend on `postgres` being healthy. The former `sqlite-web` service and the `./data` database mount SHALL be removed.
-
-#### Scenario: Postgres is healthy and the app connects
-
-- **WHEN** `docker compose up` is run
-- **THEN** the `postgres` service reports healthy (`pg_isready`) and the `app` starts, applies migrations, and serves requests
-
-#### Scenario: pgAdmin is reachable on host port 8080
-
-- **WHEN** the stack is up
-- **THEN** `http://localhost:8080` serves the pgAdmin UI, from which the Postgres tables (including `IngestionRecords`) can be browsed
-
-#### Scenario: sqlite-web is gone
-
-- **WHEN** the compose files are inspected
-- **THEN** there is no `sqlite-web` service and no `./data` SQLite database mount
-
-### Requirement: Named volumes include prometheus and grafana storage
-The system SHALL define named volumes `prometheus_data` and `grafana_data` in `docker-compose.yml` in addition to the existing `books_data`, `qdrant_data`, `app_data`, and `ollama_data` volumes.
-
-#### Scenario: Prometheus volume persists data
-
-- **WHEN** the `prometheus` container is restarted
-- **THEN** previously scraped metrics remain queryable
-
-#### Scenario: Grafana volume persists settings
-
-- **WHEN** the `grafana` container is restarted
-- **THEN** provisioned datasources and dashboards are still present
-
-### Requirement: ASPNETCORE_ENVIRONMENT is sourced dynamically from the shell
-The system SHALL configure the `app` service in `docker-compose.yml` to read `ASPNETCORE_ENVIRONMENT` from the host shell environment via `${ASPNETCORE_ENVIRONMENT}`, allowing the value to be controlled by `start.sh` without hardcoding.
+### Requirement: Each compose file sets its own environment
+`docker-compose.yml` SHALL set `ASPNETCORE_ENVIRONMENT=Development` and `docker-compose.prod.yml` SHALL set `ASPNETCORE_ENVIRONMENT=Production`; `start.sh` SHALL choose the file, and no shell variable or `.env` file takes part.
 
 #### Scenario: Development environment is set via start.sh
 

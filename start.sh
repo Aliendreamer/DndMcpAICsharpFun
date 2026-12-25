@@ -8,5 +8,8 @@ if [[ "$ENV" != "Development" && "$ENV" != "Production" ]]; then
   exit 1
 fi
 
-export ASPNETCORE_ENVIRONMENT="$ENV"
-docker compose up --build -d
+# Each compose file names its own environment and book storage.
+if [[ "$ENV" == "Production" ]]; then
+  exec docker compose -f docker-compose.prod.yml up --build -d
+fi
+exec docker compose up --build -d

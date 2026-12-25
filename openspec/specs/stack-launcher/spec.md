@@ -4,17 +4,17 @@
 The script that starts the containers for a chosen environment.
 ## Requirements
 ### Requirement: start.sh launches the Docker stack with environment selection
-The system SHALL provide an executable `start.sh` at the project root that accepts exactly one argument (`Development` or `Production`), exports it as `ASPNETCORE_ENVIRONMENT`, and runs `docker compose up --build -d`.
+The system SHALL provide an executable `start.sh` at the project root that accepts exactly one argument (`Development` or `Production`) and starts that environment's compose file in the background, building the images first: `docker-compose.yml` for Development, `docker-compose.prod.yml` for Production. The compose file, not the shell, SHALL set `ASPNETCORE_ENVIRONMENT`.
 
 #### Scenario: Script launches stack in Development mode
 
 - **WHEN** `./start.sh Development` is executed
-- **THEN** `docker compose up --build -d` runs with `ASPNETCORE_ENVIRONMENT=Development` exported to the environment
+- **THEN** `docker compose up --build -d` runs and the app starts with `ASPNETCORE_ENVIRONMENT=Development`
 
 #### Scenario: Script launches stack in Production mode
 
 - **WHEN** `./start.sh Production` is executed
-- **THEN** `docker compose up --build -d` runs with `ASPNETCORE_ENVIRONMENT=Production` exported to the environment
+- **THEN** `docker compose -f docker-compose.prod.yml up --build -d` runs and the app starts with `ASPNETCORE_ENVIRONMENT=Production`
 
 #### Scenario: Script fails with no argument
 
