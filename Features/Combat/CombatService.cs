@@ -139,12 +139,14 @@ public sealed partial class CombatService(
     /// left; then marks the combat ended and
     /// drops a Combat breadcrumb in the campaign log. Callers invoke this only after the DM approves
     /// the end-combat review — nothing here re-prompts; the approval gate lives in the UI.
+    /// The hero also gets the conditions of <paramref name="keptConditions"/> (by fighter id) that its fighter has; a
+    /// fighter that is not in it keeps those without a round count.
     /// The Owner and Co-DM set the HP of every hero in the fight, other players' heroes too. Returns the names of
     /// heroes whose HP was not saved (the hero left the fight or the campaign meanwhile).
     /// </summary>
     public async Task<IReadOnlyList<string>> EndCombatAsync(
         long combatId, long campaignId, long userId, IReadOnlyDictionary<long, int> approvedHpByCombatantId,
-        bool defeated = false)
+        bool defeated = false, IReadOnlyDictionary<long, IReadOnlyList<Condition>>? keptConditions = null)
     {
         var combat = await combats.GetByIdAsync(combatId, campaignId, userId);
         if (combat is null) return [];
@@ -163,7 +165,7 @@ public sealed partial class CombatService(
 
             var approvedHp = ApprovedHp(c);
             if (approvedHp <= 0 && c.MaxHp <= 0) continue; // its hit points were never set: that is not dead
-            if (!await heroes.SaveFightHpAsync(c.Id, approvedHp, c.TempHp))
+            if (!await heroes.SaveFightHpAsync(c.Id, approvedHp, c.TempHp, Kept(c, keptConditions)))
             {
                 // The hero left the fight or the campaign meanwhile: say so instead of skipping it silently.
                 notSaved.Add(hero.Name);
@@ -195,6 +197,18 @@ public sealed partial class CombatService(
             throw new CombatLogFailedException(notSaved, ex);
         }
         return notSaved;
+    }
+
+    private static List<Condition> Kept(
+        Combatant fighter, IReadOnlyDictionary<long, IReadOnlyList<Condition>>? picked)
+    {
+        var chosen = picked?.GetValueOrDefault(fighter.Id);
+        return [.. fighter.Conditions
+            .Where(t => chosen?.Contains(t.Condition) ?? t.RoundsRemaining is null)
+            .Select(t => t.Condition)
+            .Where(c => c != Condition.Exhaustion)
+            .Distinct()
+            .Order()];
     }
 
     [LoggerMessage(Level = LogLevel.Information,

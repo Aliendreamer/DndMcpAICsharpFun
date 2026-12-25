@@ -92,7 +92,7 @@ public sealed class HeroStateRepository(
 
                 if (row is null || hero is null) return Change.Nothing<long?>();
 
-                if (step.ChangesHp && await HeroStateAccess.InFightAsync(db, heroId, ct))
+                if (step.WaitsForFight && await HeroStateAccess.InFightAsync(db, heroId, ct))
                 {
                     result = new HeroStepResult(HeroStateRules.Read(hero.Sheet, row, books), StepRefusal.InFight);
                     return Change.Nothing<long?>();

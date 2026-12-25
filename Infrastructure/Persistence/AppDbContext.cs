@@ -260,6 +260,12 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             JsonColumn(e.Property(s => s.OwnCounters), () => new List<OwnCounter>());
             // Null stays a database null: the converter is not asked for one.
             JsonColumn(e.Property(s => s.ShortRest!), () => (OpenShortRest)null!);
+            // By name, so a name this version does not know is skipped instead of breaking the read.
+            e.Property(s => s.Conditions)
+                .HasColumnType("jsonb")
+                .HasDefaultValueSql("'[]'::jsonb")
+                .HasConversion(v => SerializeConditions(v), v => DeserializeConditions(v))
+                .Metadata.SetValueComparer(ListComparer<Condition>());
             e.ToTable(t =>
             {
                 t.HasCheckConstraint("CK_HeroStates_NotNegative",
@@ -551,6 +557,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(x => x.Hidden).HasDefaultValue(false);
             e.Property(x => x.Concentration).HasMaxLength(100);
             e.Ignore(x => x.Conditions);
+            e.Property(x => x.DeathSuccesses).HasDefaultValue(0);
+            e.Property(x => x.DeathFailures).HasDefaultValue(0);
+            e.ToTable(t => t.HasCheckConstraint("CK_Combatants_DeathSaves",
+                "\"DeathSuccesses\" BETWEEN 0 AND 3 AND \"DeathFailures\" BETWEEN 0 AND 3"));
             e.HasIndex(x => x.CombatId);
             e.HasOne<Combat>()
                 .WithMany()
@@ -586,6 +596,27 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     }
 
     /// <summary>Reads a popular build's progression JSON; malformed JSON or null rows yield an empty/clean list.</summary>
+    private static string SerializeConditions(List<Condition> conditions) =>
+        JsonSerializer.Serialize(conditions.Select(c => c.ToString()), (JsonSerializerOptions?)null);
+
+    /// <summary>Only the names of conditions are taken: anything else in the array, or no array at all, is left out.</summary>
+    private static List<Condition> DeserializeConditions(string v)
+    {
+        using var doc = JsonDocument.Parse(v);
+        if (doc.RootElement.ValueKind != JsonValueKind.Array) return [];
+
+        var conditions = new List<Condition>();
+        foreach (var element in doc.RootElement.EnumerateArray())
+        {
+            if (element.ValueKind == JsonValueKind.String
+                && Enum.TryParse<Condition>(element.GetString(), out var condition)
+                && string.Equals(condition.ToString(), element.GetString(), StringComparison.Ordinal))
+                conditions.Add(condition);
+        }
+
+        return conditions;
+    }
+
     private static List<ProgressionStep> DeserializeProgression(string v)
     {
         try

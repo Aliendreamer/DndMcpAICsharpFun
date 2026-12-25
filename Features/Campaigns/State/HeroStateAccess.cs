@@ -87,6 +87,7 @@ internal static partial class HeroStateAccess
         row.UsedPactSlots = next.UsedPactSlots;
         row.SpentHitDice = next.SpentHitDice;
         row.Exhaustion = next.Exhaustion;
+        row.Conditions = next.Conditions;
         row.UsedFeatures = next.UsedFeatures;
         row.OwnCounters = next.OwnCounters;
         row.ShortRest = next.ShortRest;

@@ -5,6 +5,7 @@ using DndMcpAICsharpFun.Features.Campaigns.Access;
 using DndMcpAICsharpFun.Features.Campaigns.Sessions;
 using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.Campaigns.Writes;
+using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Combat.Live;
 using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
@@ -545,13 +546,19 @@ public sealed class HeroRepository(
     }
 
     /// <summary>Writes the HP the DM approved at the end of an active fight onto the combatant's hero, whoever plays it.
-    /// The database checks the caller (Owner or Co-DM) and changes only the hero's current and temporary hit points;
-    /// false when it refused.</summary>
-    public async Task<bool> SaveFightHpAsync(long combatantId, int hp, int tempHp)
+    /// The database checks the caller (Owner or Co-DM) and changes only the hero's current and temporary hit points and
+    /// <paramref name="conditions"/> (null: left as they are); false when it refused. At 0 hit points a hero that is not
+    /// stable is marked dead and has no conditions.</summary>
+    public async Task<bool> SaveFightHpAsync(
+        long combatantId, int hp, int tempHp, IReadOnlyList<Condition>? conditions = null)
     {
         await using var db = await dbf.CreateDbContextAsync();
         var target = await FightHeroAsync(db, combatantId);
-        var saved = await db.Database.SqlQuery<bool>($"SELECT app_save_fight_hp({combatantId}, {hp}, {tempHp}) AS \"Value\"").SingleAsync();
+        // Without a list the database leaves the hero's conditions as they are.
+        var json = conditions is null ? null : JsonSerializer.Serialize(conditions.Select(c => c.ToString()));
+        var saved = await db.Database
+            .SqlQuery<bool>($"SELECT app_save_fight_hp({combatantId}, {hp}, {tempHp}, {json}::jsonb) AS \"Value\"")
+            .SingleAsync();
         if (saved && target is { } t) live?.CampaignChanged(t.CampaignId, CampaignPart.Party, t.HeroId);
         return saved;
     }

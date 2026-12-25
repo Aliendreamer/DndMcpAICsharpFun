@@ -56,7 +56,7 @@ public sealed record AddFighter(
 /// <summary>Saves the fight to the tables, ends it and forgets its journal (DM only). Answers <see cref="FightEnded"/>.</summary>
 public sealed record EndFight(
     long CampaignId, FightCaller Caller, IReadOnlyDictionary<long, int> ApprovedHp, DateTimeOffset? Deadline = null,
-    bool Defeated = false) : IExpiring;
+    bool Defeated = false, IReadOnlyDictionary<long, IReadOnlyList<Condition>>? KeptConditions = null) : IExpiring;
 
 /// <summary>A hero's hit point maximum changed outside the fight. Not a <see cref="FightCommand"/>: no page sends it,
 /// whoever saved the change does. It never expires: the change is saved already. Answers <see cref="FightReply"/>.

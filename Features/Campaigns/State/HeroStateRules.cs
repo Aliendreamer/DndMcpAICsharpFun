@@ -1,4 +1,5 @@
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Resolution;
 
 namespace DndMcpAICsharpFun.Features.Campaigns.State;
@@ -12,7 +13,11 @@ public sealed record HitDiceLeft(int Size, int Left, int Total);
 /// <summary>A hero as it is now: the sheet's limits with what the state says is used.</summary>
 public sealed record HeroNow(
     int CurrentHp, int MaxHp, int TempHp, IReadOnlyList<SlotsLeft> Slots, SlotsLeft? Pact,
-    IReadOnlyList<HitDiceLeft> HitDice, IReadOnlyList<string> ClassesWithoutHitDie, int Exhaustion, HeroFeatures Features);
+    IReadOnlyList<HitDiceLeft> HitDice, IReadOnlyList<string> ClassesWithoutHitDie, int Exhaustion, HeroFeatures Features)
+{
+    /// <summary>The marked conditions.</summary>
+    public IReadOnlyList<Condition> Conditions { get; init; } = [];
+}
 
 /// <summary>
 /// The rules of a hero's state, pure. Maximums come from the sheet and are never stored; a stored value above its
@@ -47,7 +52,10 @@ public static class HeroStateRules
             dice.Select(d => new HitDiceLeft(d.Key, Left(d.Value, state.SpentHitDice.GetValueOrDefault(d.Key)), d.Value)).ToList(),
             unknown,
             Math.Clamp(state.Exhaustion, 0, MaxExhaustion),
-            FeatureUseRules.Read(sheet, state, books.Uses));
+            FeatureUseRules.Read(sheet, state, books.Uses))
+        {
+            Conditions = [.. state.Conditions],
+        };
     }
 
     /// <summary>The state after one step, or why it was not taken (then the state is as it was). Only the value the step
@@ -82,6 +90,7 @@ public static class HeroStateRules
         HeroStep.RaiseExhaustion => RaiseExhaustion(next),
         HeroStep.LowerExhaustion => LowerExhaustion(next),
         HeroStep.SetExhaustion e => SetExhaustion(next, e.Level),
+        HeroStep.SetConditions c => SetConditions(next, c.Conditions),
         HeroStep.SpendUse or HeroStep.RestoreUse or HeroStep.StartWait or HeroStep.AddOwnCounter
             or HeroStep.ChangeOwnCounter or HeroStep.RemoveOwnCounter => FeatureUseRules.Apply(sheet, next, step, books.Uses),
     };
@@ -177,6 +186,13 @@ public static class HeroStateRules
         return StepRefusal.None;
     }
 
+    private static StepRefusal SetConditions(HeroState next, IReadOnlyList<Condition> conditions)
+    {
+        if (conditions.Any(c => c == Condition.Exhaustion || !Enum.IsDefined(c))) return StepRefusal.InvalidAmount;
+        next.Conditions = [.. conditions.Distinct().Order()];
+        return StepRefusal.None;
+    }
+
     private static StepRefusal RaiseExhaustion(HeroState next)
     {
         if (next.Exhaustion >= MaxExhaustion) return StepRefusal.AlreadyFull;
@@ -240,6 +256,7 @@ public static class HeroStateRules
             UsedPactSlots = s.UsedPactSlots,
             SpentHitDice = new Dictionary<int, int>(s.SpentHitDice),
             Exhaustion = s.Exhaustion,
+            Conditions = [.. s.Conditions],
             UpdatedAt = s.UpdatedAt,
             UsedFeatures = new Dictionary<string, FeatureSpent>(s.UsedFeatures),
             OwnCounters = [.. s.OwnCounters],

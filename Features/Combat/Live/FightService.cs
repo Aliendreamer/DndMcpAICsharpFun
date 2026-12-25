@@ -136,15 +136,21 @@ public sealed class FightService(
         DmChangeAsync(campaignId, userId, (caller, deadline) =>
             new AddFighter(campaignId, caller, name, maxHp, isPlayer, playerName, hidden, deadline));
 
-    /// <summary><paramref name="defeated"/> counts only for a fight started from an encounter.</summary>
-    public async Task<FightEnded> EndAsync(long campaignId, long userId, IReadOnlyDictionary<long, int> approvedHp, bool defeated)
+    /// <summary><paramref name="defeated"/> counts only for a fight started from an encounter.
+    /// <paramref name="keptConditions"/> (by fighter id) are those each hero keeps; without it, those without a round
+    /// count.</summary>
+    public async Task<FightEnded> EndAsync(
+        long campaignId, long userId, IReadOnlyDictionary<long, int> approvedHp, bool defeated,
+        IReadOnlyDictionary<long, IReadOnlyList<Condition>>? keptConditions = null)
     {
         if (session.IsReadOnly) return new FightEnded(FightRefusal.LookOnly, []);
         var deadline = Deadline();
         var info = await LiveAsync(campaignId, userId);
         if (info is null || !IsDm(info.Role)) return new FightEnded(FightRefusal.NotAllowed, []);
 
-        return await AskAsync<FightEnded>(new EndFight(campaignId, new FightCaller(userId, info.Role), approvedHp, deadline, defeated), deadline);
+        var end = new EndFight(
+            campaignId, new FightCaller(userId, info.Role), approvedHp, deadline, defeated, keptConditions);
+        return await AskAsync<FightEnded>(end, deadline);
     }
 
     private async Task<FightRefusal> DmChangeAsync(long campaignId, long userId, Func<FightCaller, DateTimeOffset, ITableMessage> message)

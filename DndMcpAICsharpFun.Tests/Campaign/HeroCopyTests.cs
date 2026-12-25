@@ -78,6 +78,12 @@ public sealed class HeroCopyTests(PostgresFixture pg) : IAsyncLifetime
     {
         var (campaign, hero, _, newest) = await WoundedAsync();
         var target = await TargetAsync();
+        using (pg.Session.RunAsUser(OwnerId))
+        {
+            await using var db = new TestDb(pg).CreateDbContext();
+            await db.Database.ExecuteSqlAsync(
+                $"""UPDATE "HeroStates" SET "Conditions" = '["Poisoned"]' WHERE "HeroId" = {hero}""", Ct);
+        }
         using var user = pg.Session.RunAsUser(PlayerId);
 
         var result = await _heroes.CopyToCampaignAsync(newest, target, "  Mira  ", PlayerId);
@@ -90,6 +96,7 @@ public sealed class HeroCopyTests(PostgresFixture pg) : IAsyncLifetime
         copy.State.UsedSlots.Should().OnlyContain(used => used == 0);
         copy.State.SpentHitDice.Should().BeEmpty();
         copy.State.Exhaustion.Should().Be(0);
+        copy.State.Conditions.Should().BeEmpty();
         copy.State.UsedFeatures.Should().BeEmpty();
         copy.State.OwnCounters.Should().Equal(new OwnCounter("a1", "Moon Blessing", 2, new(), new(All: true), 0));
 

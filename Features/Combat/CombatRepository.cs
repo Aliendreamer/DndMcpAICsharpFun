@@ -292,6 +292,8 @@ public sealed class CombatRepository(
 
             combatant.CurrentHp = Math.Min(state.CurrentHp, combatant.MaxHp);
             combatant.TempHp = Math.Max(0, state.TempHp);
+            // Without a round count: they last until someone takes them off.
+            combatant.Conditions = [.. state.Conditions.Select(c => new ConditionTimer(c))];
         }
     }
 

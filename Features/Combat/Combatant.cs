@@ -41,6 +41,13 @@ public sealed class Combatant
     /// <summary>The spell this combatant concentrates on, if any (at most 100 characters).</summary>
     public string? Concentration { get; set; }
 
+    /// <summary>A hero's death saves at 0 hit points, 0 to 3 each; three successes are stable.</summary>
+    public int DeathSuccesses { get; set; }
+    public int DeathFailures { get; set; }
+
+    /// <summary>The round in which the last death save was taken; null when none was.</summary>
+    public int? DeathSaveRound { get; set; }
+
     [NotMapped]
     public IReadOnlyList<ConditionTimer> Conditions
     {

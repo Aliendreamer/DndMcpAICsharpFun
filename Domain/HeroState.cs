@@ -1,3 +1,5 @@
+using DndMcpAICsharpFun.Features.Combat;
+
 namespace DndMcpAICsharpFun.Domain;
 
 /// <summary>
@@ -21,6 +23,9 @@ public sealed class HeroState
     public Dictionary<int, int> SpentHitDice { get; set; } = [];
 
     public int Exhaustion { get; set; }
+
+    /// <summary>The marked conditions, without what they bring and never Exhaustion, which is a level of its own.</summary>
+    public List<Condition> Conditions { get; set; } = [];
 
     /// <summary>Used counters of the books, by their key; one that is full has no entry.</summary>
     public Dictionary<string, FeatureSpent> UsedFeatures { get; set; } = [];

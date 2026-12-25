@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Combat.Live;
 using DndMcpAICsharpFun.Tests.Encounters;
 using DndMcpAICsharpFun.Tests.Persistence;
@@ -69,11 +70,17 @@ public sealed class FightTempHpTests(PostgresFixture pg) : IAsyncLifetime
             async () => (await fight.RowsAsync(state.CombatId)).Single(c => c.Id == mira.Id).TempHp == 2,
             "the row follows the fight");
 
-        (await fight.Service.EndAsync(campaign, OwnerId, new Dictionary<long, int> { [mira.Id] = 18 }, false))
+        // A condition with a round count stays on the hero only because the DM keeps it.
+        await fight.DoAsync(FightHarness.Dm, new ToggleCondition(mira.Id, Condition.Poisoned));
+        await fight.DoAsync(FightHarness.Dm, new SetConditionRounds(mira.Id, Condition.Poisoned, 3));
+
+        (await fight.Service.EndAsync(campaign, OwnerId, new Dictionary<long, int> { [mira.Id] = 18 }, false,
+                new Dictionary<long, IReadOnlyList<Condition>> { [mira.Id] = [Condition.Poisoned] }))
             .Refusal.Should().Be(FightRefusal.None);
 
         var saved = await pg.HeroStateAsync(hero);
         (saved.CurrentHp, saved.TempHp).Should().Be((18, 2));
+        saved.Conditions.Should().Equal(Condition.Poisoned);
         }
     }
 

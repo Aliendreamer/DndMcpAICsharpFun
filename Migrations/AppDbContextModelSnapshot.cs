@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225002818_CampaignLogNewestIndex";
+    public override string LastMigrationId => "20261225071755_HeroConditions";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -903,6 +903,12 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<long>("HeroId")
                     .HasColumnType("bigint");
 
+                b.Property<string>("Conditions")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("jsonb")
+                    .HasDefaultValueSql("'[]'::jsonb");
+
                 b.Property<int>("CurrentHp")
                     .HasColumnType("integer");
 
@@ -1509,6 +1515,19 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("CurrentHp")
                     .HasColumnType("integer");
 
+                b.Property<int>("DeathFailures")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasDefaultValue(0);
+
+                b.Property<int?>("DeathSaveRound")
+                    .HasColumnType("integer");
+
+                b.Property<int>("DeathSuccesses")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasDefaultValue(0);
+
                 b.Property<long?>("HeroId")
                     .HasColumnType("bigint");
 
@@ -1547,7 +1566,10 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("CombatId");
 
-                b.ToTable("Combatants");
+                b.ToTable("Combatants", t =>
+                    {
+                        t.HasCheckConstraint("CK_Combatants_DeathSaves", "\"DeathSuccesses\" BETWEEN 0 AND 3 AND \"DeathFailures\" BETWEEN 0 AND 3");
+                    });
             });
 
         modelBuilder.Entity("DndMcpAICsharpFun.Features.Encounters.CampaignEncounter", b =>
