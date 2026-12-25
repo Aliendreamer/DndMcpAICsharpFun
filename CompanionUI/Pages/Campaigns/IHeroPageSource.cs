@@ -49,7 +49,10 @@ public interface IHeroPageSource : IHeroNowSource
     /// <summary>Why the hero may not attune to the item, or null when it may.</summary>
     Task<string?> AttuneErrorAsync(CharacterSheet sheet, string item, DndVersion edition, CancellationToken ct);
     Task<CharacterSheet> RecomputeAsync(CharacterSheet sheet, DndVersion edition, CancellationToken ct);
-    Task SaveSheetAsync(long userId, long heroId, int sessionNumber, string sessionLabel, CharacterSheet sheet);
+    /// <param name="editedFrom">The id of the version the editor was opened from; 0: the hero had none. Items that changed
+    /// hands since are kept, or the save is refused (<see cref="HeroItemsChangedException"/>).</param>
+    Task SaveSheetAsync(
+        long userId, long heroId, int sessionNumber, string sessionLabel, CharacterSheet sheet, long editedFrom);
     /// <summary>Null when the newest version can be read, so there is nothing to repair.</summary>
     Task<SheetRepair?> RepairSheetAsync(long userId, long heroId);
     Task<Hero?> HeroAsync(long heroId, long userId);
@@ -170,8 +173,9 @@ public sealed class HeroPageSource(
     public Task<CharacterSheet> RecomputeAsync(CharacterSheet sheet, DndVersion edition, CancellationToken ct) =>
         levelUps.RecomputeAsync(sheet, edition, ct);
 
-    public Task SaveSheetAsync(long userId, long heroId, int sessionNumber, string sessionLabel, CharacterSheet sheet) =>
-        heroes.SaveSnapshotAsync(userId, heroId, sessionNumber, sessionLabel, sheet);
+    public Task SaveSheetAsync(
+        long userId, long heroId, int sessionNumber, string sessionLabel, CharacterSheet sheet, long editedFrom) =>
+        heroes.SaveSnapshotAsync(userId, heroId, sessionNumber, sessionLabel, sheet, editedFrom: editedFrom);
 
     public Task<SheetRepair?> RepairSheetAsync(long userId, long heroId) => heroes.RepairSheetAsync(userId, heroId);
 

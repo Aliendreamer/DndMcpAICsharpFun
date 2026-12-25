@@ -442,8 +442,12 @@ public sealed class HeroRepository(
     /// <param name="basedOn">The id of the version the sheet was worked out from (0: the hero had none). When another one
     /// was saved since, <see cref="HeroChangedException"/> is thrown and nothing is saved. Null saves over whatever is there,
     /// except a sheet that can't be read (<see cref="UnreadableSheetException"/>).</param>
+    /// <param name="editedFrom">The id of the version an editor was opened from (0: the hero had none). It saves over later
+    /// versions, except that their equipment is not undone (<see cref="EquipmentEdit"/>,
+    /// <see cref="HeroItemsChangedException"/>).</param>
     public async Task SaveSnapshotAsync(
-        long userId, long heroId, int sessionNumber, string sessionLabel, CharacterSheet sheet, long? basedOn = null)
+        long userId, long heroId, int sessionNumber, string sessionLabel, CharacterSheet sheet, long? basedOn = null,
+        long? editedFrom = null)
     {
         // It lacks the secret items, so saving it would lose them.
         if (sheet.Filtered) throw new InvalidOperationException("A sheet read without its secret items is never saved.");
@@ -461,6 +465,14 @@ public sealed class HeroRepository(
                 var latest = await LatestSnapshotAsync(write, heroId);
                 if (latest?.Sheet.Unreadable == true) throw new UnreadableSheetException();
                 if (basedOn is { } read && (latest?.Id ?? 0) != read) throw new HeroChangedException();
+                if (editedFrom is { } opened && latest is not null && latest.Id != opened)
+                {
+                    var basis = await write.HeroSnapshots.AsNoTracking()
+                        .FirstOrDefaultAsync(s => s.Id == opened && s.HeroId == heroId);
+                    saved = EquipmentEdit.Over(basis?.Sheet ?? new CharacterSheet(), saved, latest.Sheet)
+                            ?? throw new HeroItemsChangedException();
+                }
+
                 write.HeroSnapshots.Add(new HeroSnapshot(0, heroId, sessionNumber, sessionLabel, saved.Level, now, saved));
                 await write.SaveChangesAsync();
                 return Change.Done(true);

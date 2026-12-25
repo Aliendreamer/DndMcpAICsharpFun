@@ -130,8 +130,13 @@ internal sealed class FakeHeroPageSource : IHeroPageSource
         return Task.FromResult(Recompute(sheet));
     }
 
-    public Task SaveSheetAsync(long userId, long heroId, int sessionNumber, string sessionLabel, CharacterSheet sheet)
+    /// <summary>The version each save says its editor was opened from.</summary>
+    public List<long> EditedFrom { get; } = [];
+
+    public Task SaveSheetAsync(
+        long userId, long heroId, int sessionNumber, string sessionLabel, CharacterSheet sheet, long editedFrom)
     {
+        EditedFrom.Add(editedFrom);
         Calls.Add("save");
         Saves.Add((heroId, sessionNumber, sessionLabel, sheet));
         return Save;

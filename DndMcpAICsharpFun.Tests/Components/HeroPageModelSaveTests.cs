@@ -3,6 +3,7 @@ using AwesomeAssertions;
 using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.CharacterAdvice;
 using DndMcpAICsharpFun.Features.Equipment;
 using DndMcpAICsharpFun.Features.LevelUp;
@@ -134,6 +135,22 @@ public sealed class HeroPageModelSaveTests
         _source.Saves.Should().BeEmpty();
         model.Editing.Should().BeTrue();
         model.Saving.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_save_refused_for_items_that_changed_hands_keeps_the_edit_open()
+    {
+        var model = await EditingAsync(Sheet(s => s.Equipment = ["Rope"]));
+        model.Editor.Sheet.Equipment.Add(new EquipmentLine("Bow"));
+        _source.Save = Task.FromException(new HeroItemsChangedException());
+
+        var step = await model.SaveAsync();
+
+        step.Should().Be(Stay);
+        _source.EditedFrom.Should().Equal(1L);
+        model.SaveError.Should().Be(HeroItemsChangedException.Text);
+        model.Editing.Should().BeTrue();
+        model.Editor.Sheet.EquipmentNames.Should().Equal("Rope", "Bow");
     }
 
     [Fact]

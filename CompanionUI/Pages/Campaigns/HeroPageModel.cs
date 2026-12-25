@@ -361,6 +361,7 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
         var open = _opens;
         var heroId = _heroId;
         var edition = Edition;
+        var editedFrom = EditBase ?? 0;
         var options = new UiActionOptions(
             SafeLive.SaveFailedText, ex => log.LogWarning(ex, "Saving hero {HeroId} failed", heroId));
         await _save.RunAsync(async () =>
@@ -374,9 +375,9 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
             try
             {
                 var sheet = await Editor.FinishAsync(saved, edition);
-                await source.SaveSheetAsync(userId, heroId, sessionNumber, sessionLabel, sheet);
+                await source.SaveSheetAsync(userId, heroId, sessionNumber, sessionLabel, sheet, editedFrom);
             }
-            catch (Exception ex) when (ex is ClassNotOnFileException or HeroInFightException)
+            catch (Exception ex) when (ex is ClassNotOnFileException or HeroInFightException or HeroItemsChangedException)
             {
                 return ex.Message;
             }
