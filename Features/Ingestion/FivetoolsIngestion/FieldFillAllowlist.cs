@@ -19,7 +19,7 @@ public static class FieldFillAllowlist
                 "cantripProgression", "spellsKnownProgression",
                 // Which optional features (maneuvers "MV:B", fighting styles) the subclass picks.
                 "optionalfeatureProgression"),
-            [EntityType.Spell] = Set("level", "school", "range", "components", "duration", "time", "classes"),
+            [EntityType.Spell] = Set("level", "school", "range", "components", "duration", "time", "classes", "damageInflict"),
             [EntityType.Monster] = Set("environment", "traitTags", "senseTags", "languageTags"),
             // Origin grants the hero creator reads (granted and open proficiencies, feat picks, speed, ability bonuses).
             [EntityType.Race] = RaceFields,
@@ -51,9 +51,12 @@ public static class FieldFillAllowlist
         // The optional features a class or subclass picks ("FS:F", "MV:B"), read by the level-up engine.
         "optionalfeatureProgression");
 
-    /// <summary>The only field filled onto a <c>programmatic</c> Monster: its environments, which the encounter
-    /// builder uses to keep a fight to one terrain.</summary>
-    private static readonly IReadOnlySet<string> MonsterProgrammaticFields = Set("environment");
+    /// <summary>The only fields filled onto a <c>programmatic</c> Monster: its environments, which the encounter
+    /// builder uses to keep a fight to one terrain, and its trait tags, which lists filter by.</summary>
+    private static readonly IReadOnlySet<string> MonsterProgrammaticFields = Set("environment", "traitTags");
+
+    /// <summary>The only field filled onto a <c>programmatic</c> Spell: the damage types it deals, which lists filter by.</summary>
+    private static readonly IReadOnlySet<string> SpellProgrammaticFields = Set("damageInflict");
 
     public static IReadOnlySet<string>? For(EntityType type) => Map.TryGetValue(type, out var s) ? s : null;
 
@@ -64,7 +67,9 @@ public static class FieldFillAllowlist
         type is EntityType.Class or EntityType.Subclass && Map.TryGetValue(type, out var s)
             ? s.Where(ProgressionSubset.Contains).ToFrozenSet()
             : type == EntityType.Monster
-                ? MonsterProgrammaticFields // only the terrain; trait/sense/language tags would change embeddings and search
+                ? MonsterProgrammaticFields
+            : type == EntityType.Spell
+                ? SpellProgrammaticFields
             : type is EntityType.Race or EntityType.Subrace or EntityType.Background or EntityType.Feat or EntityType.Lore or EntityType.MagicItem
                 ? For(type)
                 : null;

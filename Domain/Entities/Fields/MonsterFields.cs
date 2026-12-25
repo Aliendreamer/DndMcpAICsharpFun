@@ -35,4 +35,5 @@ public sealed record MonsterFields(
     IReadOnlyList<string>? LairHeader,
     IReadOnlyList<JsonElement>? Spellcasting,
     IReadOnlyList<string>? Environment,
-    IReadOnlyList<JsonElement>? Variant = null);
+    IReadOnlyList<JsonElement>? Variant = null,
+    IReadOnlyList<string>? TraitTags = null);

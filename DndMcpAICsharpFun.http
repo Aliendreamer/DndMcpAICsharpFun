@@ -96,7 +96,7 @@ X-Admin-Api-Key: {{adminKey}}
 POST {{baseUrl}}/admin/books/1/apply-overrides?reingest=false
 X-Admin-Api-Key: {{adminKey}}
 
-### Admin Books — Sync related lore (pushes each non-Lore entity's relatedLore from books/canonical/<slug>.json to its dnd_entities payload `related_lore`; payload only, never re-embeds). 200 {updated} (points actually updated); 404 unknown book; 409 no canonical file for the book.
+### Admin Books — Sync related lore and tags (pushes each non-Lore entity's relatedLore, trait tags and damage types from books/canonical/<slug>.json to its dnd_entities payload `related_lore`, `keywords` and `damage_type`; payload only, never re-embeds). 200 {updated} (points actually updated); 404 unknown book; 409 no canonical file for the book.
 POST {{baseUrl}}/admin/books/1/sync-related-lore
 X-Admin-Api-Key: {{adminKey}}
 

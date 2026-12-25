@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 
 using DndMcpAICsharpFun.Domain.Entities;
+using DndMcpAICsharpFun.Features.Entities;
 using DndMcpAICsharpFun.Features.Embedding;
 using DndMcpAICsharpFun.Features.Entities.CanonicalText;
 using DndMcpAICsharpFun.Features.Retrieval;
@@ -185,8 +186,8 @@ public sealed partial class EntityRetrievalService(
             if (e.Fields.TryGetProperty("level", out var lvlEl)
                 && lvlEl.ValueKind == JsonValueKind.Number && lvlEl.TryGetInt32(out var lv))
                 level = lv;
-            if (e.Fields.TryGetProperty("damageType", out var dEl) && dEl.ValueKind == JsonValueKind.String)
-                dmg = dEl.GetString();
+            if (EntityTags.DamageTypes(e.Type, e.Fields) is { Count: > 0 } damage)
+                dmg = string.Join(", ", damage);
         }
         return new EntitySetRow(e.Id, e.Type, e.Name, e.SourceBook, e.Page, cr, level, dmg);
     }

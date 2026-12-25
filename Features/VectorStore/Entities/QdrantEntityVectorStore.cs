@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 
 using DndMcpAICsharpFun.Domain.Entities;
+using DndMcpAICsharpFun.Features.Entities;
 using DndMcpAICsharpFun.Features.Retrieval;
 using DndMcpAICsharpFun.Infrastructure;
 using DndMcpAICsharpFun.Infrastructure.Qdrant;
@@ -39,8 +40,20 @@ public sealed class QdrantEntityVectorStore(
             await client.UpsertAsync(_collection, batch.Select(ToPoint).ToList(), cancellationToken: ct);
     }
 
-    public async Task<int> SetRelatedLoreAsync(
-        IReadOnlyDictionary<string, IReadOnlyList<string>> byEntityId, CancellationToken ct = default)
+    public Task<int> SetRelatedLoreAsync(
+        IReadOnlyDictionary<string, IReadOnlyList<string>> byEntityId, CancellationToken ct = default) =>
+        SetListAsync(EntityPayloadFields.RelatedLore, byEntityId, ct);
+
+    public async Task<int> SetTagsAsync(IReadOnlyCollection<EntityEnvelope> entities, CancellationToken ct = default)
+    {
+        await SetListAsync(EntityPayloadFields.Keywords, entities.ToDictionary(e => e.Id, e => e.Keywords), ct);
+        return await SetListAsync(
+            EntityPayloadFields.DamageType, entities.ToDictionary(e => e.Id, e => EntityTags.DamageTypes(e.Type, e.Fields)), ct);
+    }
+
+    // Writes one list of the payload; vectors stay as they are and an id without a point is skipped.
+    private async Task<int> SetListAsync(
+        string field, IReadOnlyDictionary<string, IReadOnlyList<string>> byEntityId, CancellationToken ct)
     {
         var updated = 0;
         foreach (var batch in byEntityId.Chunk(UpsertBatchSize))
@@ -49,19 +62,19 @@ public sealed class QdrantEntityVectorStore(
             var found = await client.RetrieveAsync(
                 _collection, [.. ids.Keys], withPayload: false, withVectors: false, cancellationToken: ct);
             // Points sharing one list (most have none) take a single SetPayload call between them.
-            var groups = new Dictionary<string, (IReadOnlyList<string> Lore, List<Guid> Points)>(StringComparer.Ordinal);
+            var groups = new Dictionary<string, (IReadOnlyList<string> Values, List<Guid> Points)>(StringComparer.Ordinal);
             foreach (var point in found)
             {
-                if (!Guid.TryParse(point.Id.Uuid, out var uuid) || !ids.TryGetValue(uuid, out var lore)) continue;
-                var key = string.Join('\u001f', lore);
-                if (!groups.TryGetValue(key, out var g)) groups[key] = g = (lore, []);
+                if (!Guid.TryParse(point.Id.Uuid, out var uuid) || !ids.TryGetValue(uuid, out var values)) continue;
+                var key = string.Join('\u001f', values);
+                if (!groups.TryGetValue(key, out var g)) groups[key] = g = (values, []);
                 g.Points.Add(uuid);
             }
-            foreach (var (lore, points) in groups.Values)
+            foreach (var (values, points) in groups.Values)
             {
                 await client.SetPayloadAsync(
                     _collection,
-                    new Dictionary<string, Value> { [EntityPayloadFields.RelatedLore] = StringList(lore) },
+                    new Dictionary<string, Value> { [field] = StringList(values) },
                     points,
                     cancellationToken: ct);
                 updated += points.Count;
@@ -337,16 +350,8 @@ public sealed class QdrantEntityVectorStore(
             && lvl.TryGetInt32(out var lvlInt))
             payload[EntityPayloadFields.SpellLevel] = lvlInt;
 
-        if (envelope.Type == EntityType.Spell && envelope.Fields.TryGetProperty("damageInflict", out var dt)
-            && dt.ValueKind == JsonValueKind.Array)
-        {
-            var types = dt.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()!).ToList();
-            if (types.Count > 0) payload[EntityPayloadFields.DamageType] = StringList(types);
-        }
-
-        if (envelope.Type == EntityType.Weapon && envelope.Fields.TryGetProperty("damage", out var dmg)
-            && dmg.TryGetProperty("type", out var dmgType) && dmgType.ValueKind == JsonValueKind.String)
-            payload[EntityPayloadFields.DamageType] = StringList(new[] { dmgType.GetString()! });
+        if (EntityTags.DamageTypes(envelope.Type, envelope.Fields) is { Count: > 0 } damage)
+            payload[EntityPayloadFields.DamageType] = StringList(damage);
     }
 
     private static Value StringList(IEnumerable<string> values)
@@ -456,8 +461,13 @@ public sealed class QdrantEntityVectorStore(
             must.Add(new Condition { Field = new FieldCondition { Key = EntityPayloadFields.SourceBook, Match = new Match { Keywords = names } } });
         }
         if (!string.IsNullOrEmpty(f.Edition)) must.Add(KW(EntityPayloadFields.Edition, f.Edition));
-        if (!string.IsNullOrEmpty(f.Keyword)) must.Add(KW(EntityPayloadFields.Keywords, f.Keyword));
-        if (!string.IsNullOrEmpty(f.DamageType)) must.Add(KW(EntityPayloadFields.DamageType, f.DamageType));
+        if (!string.IsNullOrWhiteSpace(f.Keyword))
+        {
+            var forms = new RepeatedStrings();
+            forms.Strings.AddRange(EntityTags.KeywordForms(f.Keyword));
+            must.Add(new Condition { Field = new FieldCondition { Key = EntityPayloadFields.Keywords, Match = new Match { Keywords = forms } } });
+        }
+        if (!string.IsNullOrWhiteSpace(f.DamageType)) must.Add(KW(EntityPayloadFields.DamageType, EntityTags.DamageTypeKey(f.DamageType)));
         if (f.SpellLevel is { } sl)
             must.Add(new Condition { Field = new FieldCondition { Key = EntityPayloadFields.SpellLevel, Match = new Match { Integer = sl } } });
         if (f.CrNumericLte is not null || f.CrNumericGte is not null)

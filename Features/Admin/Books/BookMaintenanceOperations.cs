@@ -19,7 +19,7 @@ public readonly record struct ProjectionCounts(int Tables, int Rows, int ChoiceS
 /// </summary>
 public static class BookMaintenanceOperations
 {
-    /// <summary>Pushes each non-Lore entity's relatedLore from the canonical file to its vector payload (no re-embedding).</summary>
+    /// <summary>Pushes each non-Lore entity's relatedLore, trait tags and damage types from the canonical file to its vector payload (no re-embedding).</summary>
     public static async Task<CanonicalOutcome<int>> SyncRelatedLoreAsync(
         IngestionRecord record,
         string canonicalDirectory,
@@ -40,6 +40,7 @@ public static class BookMaintenanceOperations
         foreach (var e in file.Entities.Where(e => e.Type != EntityType.Lore))
             byId[e.Id] = e.RelatedLore ?? [];
 
+        await store.SetTagsAsync([.. file.Entities.Where(e => byId.ContainsKey(e.Id))], ct);
         return new CanonicalOutcome<int>(path, await store.SetRelatedLoreAsync(byId, ct));
     }
 

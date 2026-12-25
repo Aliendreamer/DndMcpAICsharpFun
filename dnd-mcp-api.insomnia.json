@@ -504,8 +504,8 @@
       "_id": "req_books_sync_related_lore",
       "_type": "request",
       "parentId": "fld_admin_books",
-      "name": "Sync related lore",
-      "description": "Pushes each non-Lore entity's relatedLore from books/canonical/<slug>.json to its dnd_entities payload related_lore (payload only, never re-embeds). 200 {updated}; 404 unknown book; 409 no canonical file.",
+      "name": "Sync related lore and tags",
+      "description": "Pushes each non-Lore entity's relatedLore, trait tags and damage types from books/canonical/<slug>.json to its dnd_entities payload related_lore, keywords and damage_type (payload only, never re-embeds). 200 {updated}; 404 unknown book; 409 no canonical file.",
       "method": "POST",
       "url": "{{ _.baseUrl }}/admin/books/1/sync-related-lore",
       "headers": [

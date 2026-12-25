@@ -85,6 +85,9 @@ public sealed class RecordingEntityVectorStore : IEntityVectorStore
     public Task<EntityEnvelope?> GetByIdAsync(string id, CancellationToken ct = default)
         => Task.FromResult(_store.TryGetValue(id, out var v) ? v.Env : (EntityEnvelope?)null);
 
+    public Task<int> SetTagsAsync(IReadOnlyCollection<EntityEnvelope> entities, CancellationToken ct = default) =>
+        Task.FromResult(entities.Count(e => _store.ContainsKey(e.Id)));
+
     public Task<int> SetRelatedLoreAsync(
         IReadOnlyDictionary<string, IReadOnlyList<string>> byEntityId, CancellationToken ct = default)
     {

@@ -2,27 +2,12 @@ using System.Collections.Frozen;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
+using DndMcpAICsharpFun.Features.Entities;
+
 namespace DndMcpAICsharpFun.Features.Chat;
 
 public static partial class EntryCardBuilder
 {
-    private static readonly FrozenDictionary<string, string> DamageTypes = new Dictionary<string, string>
-    {
-        ["A"] = "acid",
-        ["B"] = "bludgeoning",
-        ["C"] = "cold",
-        ["F"] = "fire",
-        ["I"] = "poison",
-        ["L"] = "lightning",
-        ["N"] = "necrotic",
-        ["O"] = "force",
-        ["P"] = "piercing",
-        ["R"] = "radiant",
-        ["S"] = "slashing",
-        ["T"] = "thunder",
-        ["Y"] = "psychic",
-    }.ToFrozenDictionary();
-
     private static readonly FrozenDictionary<string, string> WeaponProperties = new Dictionary<string, string>
     {
         ["A"] = "Ammunition",
@@ -96,7 +81,7 @@ public static partial class EntryCardBuilder
         words.Add("weapon");
         var parts = new Parts(Capital(string.Join(' ', words)));
 
-        var damageType = Str(f, "dmgType") is { } d && DamageTypes.TryGetValue(Code(d).ToUpperInvariant(), out var named) ? named : null;
+        var damageType = EntityTags.DamageTypeName(Str(f, "dmgType"));
         parts.Fact("Damage", Text(f, "dmg1") is { } dice ? (damageType is null ? dice : $"{dice} {damageType}") : null);
 
         parts.Detail("Range", Str(f, "range") is { } range ? (RangeForm.IsMatch(range) ? range + " ft." : range) : null);

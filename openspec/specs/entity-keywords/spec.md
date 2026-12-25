@@ -24,7 +24,7 @@ When 5etools JSON is imported, the system SHALL map the `traitTags` array from e
 
 ### Requirement: Entity keywords SHALL be populated from the `keywords` field in canonical JSON
 
-When a canonical JSON file is ingested, each entity record's `fields.keywords` array (if present) SHALL be read and stored as the entity's `keywords`. If the field is absent, the entity SHALL have `keywords = []`.
+When a canonical JSON file is ingested, each entity record's `fields.keywords` array (if present) SHALL be read and stored as the entity's `keywords`, with a monster's `fields.traitTags` added. If both are absent, the entity SHALL have `keywords = []`.
 
 #### Scenario: Canonical JSON entity with keywords field is ingested
 
@@ -36,9 +36,18 @@ When a canonical JSON file is ingested, each entity record's `fields.keywords` a
 - **WHEN** a canonical JSON entity has no `keywords` key under `fields`
 - **THEN** the ingested entity has `keywords = []` without error
 
+### Requirement: Extracted entries SHALL carry the tags lists filter by
+
+Filling fields from 5etools SHALL give an extracted monster its `traitTags` and an extracted spell its `damageInflict`; a weapon's damage type comes from its own `dmgType`. "Sync related lore and tags" SHALL write a book's trait tags and damage types to the entries' index payload without embedding anything again, replacing the tags that were there.
+
+#### Scenario: Tags reach an index that already holds the book
+
+- **WHEN** a book's fields are filled and its related lore and tags are synced
+- **THEN** a list by `damageType=fire` returns its fire spells, a list by `keyword=Amphibious` its amphibious monsters, and no vector has changed
+
 ### Requirement: Entity search SHALL filter by keyword using exact match
 
-The `GET /retrieval/entities/search` and `GET /admin/retrieval/entities/search` endpoints SHALL support a `?keyword=<value>` query parameter that restricts results to entities whose `keywords` array contains an exact case-sensitive match for the supplied value.
+The `GET /retrieval/entities/search` and `GET /admin/retrieval/entities/search` endpoints SHALL support a `?keyword=<value>` query parameter that restricts results to entities whose `keywords` array contains the supplied value as typed or with each word capitalised.
 
 #### Scenario: Keyword filter returns only matching entities
 

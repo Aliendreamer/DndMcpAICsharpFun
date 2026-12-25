@@ -46,7 +46,7 @@ public static class BooksTabModel
         BookAction.ApplyOverrides => "Apply overrides",
         BookAction.FillFields => "Fill fields",
         BookAction.ReembedEntities => "Re-embed entities",
-        BookAction.SyncRelatedLore => "Sync related lore",
+        BookAction.SyncRelatedLore => "Sync related lore and tags",
         BookAction.RebuildRuleTables => "Rebuild rule tables",
         BookAction.RenderPages => "Render pages",
         BookAction.Delete => "Delete",

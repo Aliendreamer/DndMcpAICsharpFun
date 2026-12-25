@@ -89,4 +89,37 @@ public sealed class QdrantEntityRelatedLoreTests(QdrantFixture fixture) : IAsync
         (await _store.GetByIdAsync("mm14.monster.rl-g3", TestContext.Current.CancellationToken))!.RelatedLore.Should().Equal("mm14.lore.a", "mm14.lore.b");
         (await _store.GetByIdAsync("mm14.monster.rl-g4", TestContext.Current.CancellationToken))!.RelatedLore.Should().Equal("mm14.lore.a", "mm14.lore.b");
     }
+
+    [Fact]
+    public async Task Lists_find_entries_by_trait_tag_and_damage_type_also_after_a_sync_of_the_tags()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        EntityEnvelope Entry(string id, EntityType type, string fields, params string[] keywords) =>
+            TestEnvelopes.Make(id, id, type, "Edition2014", sourceBook: "TAGS") with
+            {
+                Fields = System.Text.Json.JsonDocument.Parse(fields).RootElement,
+                Keywords = keywords,
+            };
+        async Task<string[]> Found(EntityFilters f) =>
+            [.. (await _store.ListByFilterAsync(f with { SourceBook = "TAGS" }, 20, ct)).Rows.Select(r => r.Envelope.Id).Order()];
+
+        // The points as they were before the tags existed.
+        EntityEnvelope[] bare = [Entry("t.wolf", EntityType.Monster, "{}", "Old Tag"), Entry("t.bolt", EntityType.Spell, "{}"), Entry("t.axe", EntityType.Weapon, "{}")];
+        await _store.UpsertAsync([.. bare.Select(e => new EntityPoint(e, [[0.1f, 0.2f, 0.3f, 0.4f]], "hash"))], ct);
+
+        (await _store.SetTagsAsync(
+        [
+            Entry("t.wolf", EntityType.Monster, "{}", "Pack Tactics", "Devil's Sight"),
+            Entry("t.bolt", EntityType.Spell, """{"damageInflict":["fire","cold"]}"""),
+            Entry("t.axe", EntityType.Weapon, """{"dmgType":"S"}"""),
+            Entry("t.nowhere", EntityType.Monster, "{}", "Pack Tactics"),
+        ], ct)).Should().Be(3, "an entry without a point is skipped");
+
+        using var _ = new AwesomeAssertions.Execution.AssertionScope();
+        (await Found(new EntityFilters(Keyword: "pack tactics"))).Should().Equal("t.wolf");
+        (await Found(new EntityFilters(Keyword: "Devil's Sight"))).Should().Equal("t.wolf");
+        (await Found(new EntityFilters(Keyword: "Old Tag"))).Should().BeEmpty("the sync replaces the tags");
+        (await Found(new EntityFilters(DamageType: "Fire"))).Should().Equal("t.bolt");
+        (await Found(new EntityFilters(DamageType: "slashing"))).Should().Equal("t.axe");
+    }
 }

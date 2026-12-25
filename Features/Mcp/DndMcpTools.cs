@@ -26,8 +26,8 @@ public sealed class DndMcpTools(
 
     // A model reads this, not a browser: "1d6 + 4" must not arrive as "1d6 + 4".
     private const string UntaggedNote =
-        "The entries carry no damage type or trait tags, so this list can't be filtered by them. It does NOT mean there " +
-        "are none. List again without damageType and keyword, or use search_entities with the words in the query.";
+        "No entry has this damage type or trait tag together with the other filters. Some entries have no tags, so it does " +
+        "NOT mean there are none. List again without damageType and keyword, or use search_entities with the words in the query.";
 
     private static readonly JsonSerializerOptions _json = new()
     {
@@ -412,7 +412,7 @@ public sealed class DndMcpTools(
                 TopK: limit,
                 CastableByClass: castableByClass), limit, ct);
 
-        // Most entries carry no damage type or trait tag, so nothing found by them is not a count of zero.
+        // Not every entry carries its damage type or trait tags, so nothing found by them is not a count of zero.
         var unknown = result.Total == 0 && (!string.IsNullOrWhiteSpace(damageType) || !string.IsNullOrWhiteSpace(keyword));
 
         return JsonSerializer.Serialize(new

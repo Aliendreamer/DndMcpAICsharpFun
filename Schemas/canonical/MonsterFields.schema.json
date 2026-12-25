@@ -135,6 +135,7 @@
     "variant": { "type": ["array", "null"], "items": { "type": "object" } },
     "miscTags": { "type": ["array", "null"], "items": { "type": "string" } },
     "damageTags": { "type": ["array", "null"], "items": { "type": "string" } },
+    "traitTags": { "type": ["array", "null"], "items": { "type": "string" } },
     "senseTags": { "type": ["array", "null"], "items": { "type": "string" } },
     "languageTags": { "type": ["array", "null"], "items": { "type": "string" } },
     "actionTags": { "type": ["array", "null"], "items": { "type": "string" } },

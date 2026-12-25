@@ -259,7 +259,7 @@ public sealed class BookAdminService(
         var outcome = await BookMaintenanceOperations.SyncRelatedLoreAsync(
             record, entityIngestionOptions.Value.CanonicalDirectory, loader, entityStore, locks, ct);
         return outcome.Value is { } updated
-            ? new BookActionResult(true, $"Updated related lore on {updated} entities.")
+            ? new BookActionResult(true, $"Updated related lore and tags on {updated} entities.")
             : new BookActionResult(false, $"No canonical file found at {outcome.Path}.");
     }
 

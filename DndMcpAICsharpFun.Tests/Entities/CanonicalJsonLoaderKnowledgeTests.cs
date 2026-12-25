@@ -2,6 +2,7 @@ using AwesomeAssertions;
 
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Entities;
+using DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
 
 using Xunit;
 
@@ -91,6 +92,33 @@ public class CanonicalJsonLoaderKnowledgeTests
             file.ChoiceSets[0].Id.Should().Be("tb.choiceset.equipment");
             file.ChoiceSets[0].Options.Should().HaveCount(1);
             file.ChoiceSets[0].Options[0].TableId.Should().Be("tb.table.hit-dice");
+        }
+        finally
+        {
+            File.Delete(tmp);
+        }
+    }
+
+    // Bug of 2026-12-25: filling fields wrote the file again and dropped the mark of the tables typed by hand.
+    [Fact]
+    public async Task A_table_typed_by_hand_keeps_its_mark_when_the_file_is_written_again()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var tmp = Path.GetTempFileName();
+        await File.WriteAllTextAsync(tmp, MinimalJson("""
+            [
+              { "id": "tb.table.typed", "name": "Typed", "columns": ["Col"], "rows": [], "_handAdded": true },
+              { "id": "tb.table.read", "name": "Read", "columns": ["Col"], "rows": [] }
+            ]
+            """), ct);
+        try
+        {
+            await new CanonicalJsonWriter().WriteAsync(tmp, await new CanonicalJsonLoader().LoadAsync(tmp, ct), ct);
+
+            using var written = System.Text.Json.JsonDocument.Parse(await File.ReadAllTextAsync(tmp, ct));
+            var tables = written.RootElement.GetProperty("tables");
+            tables[0].GetProperty("_handAdded").GetBoolean().Should().BeTrue();
+            tables[1].TryGetProperty("_handAdded", out _).Should().BeFalse();
         }
         finally
         {

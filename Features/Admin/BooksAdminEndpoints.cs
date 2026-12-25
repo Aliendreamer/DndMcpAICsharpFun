@@ -247,7 +247,7 @@ public static partial class BooksAdminEndpoints
         }
     }
 
-    /// <summary>Pushes each non-Lore entity's relatedLore from the canonical file to its Qdrant payload (payload only, no re-embedding).</summary>
+    /// <summary>Pushes each non-Lore entity's relatedLore, trait tags and damage types from the canonical file to its Qdrant payload (payload only, no re-embedding).</summary>
     private static async Task<IResult> SyncRelatedLore(
         int id,
         [FromServices] IIngestionTracker tracker,

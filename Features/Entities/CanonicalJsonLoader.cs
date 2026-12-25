@@ -148,16 +148,15 @@ public sealed class CanonicalJsonLoader
         }
     }
 
+    // An entry's keywords are its own list, else the "keywords" of its fields, with a monster's trait tags added.
     private static EntityEnvelope PromoteKeywords(EntityEnvelope entity)
     {
-        if (entity.Keywords.Count > 0) return entity;
         if (entity.Fields.ValueKind != JsonValueKind.Object) return entity;
-        if (!entity.Fields.TryGetProperty("keywords", out var kws) || kws.ValueKind != JsonValueKind.Array) return entity;
-        var keywords = kws.EnumerateArray()
-            .Where(e => e.ValueKind == JsonValueKind.String)
-            .Select(e => e.GetString()!)
-            .ToList();
-        return keywords.Count > 0 ? entity with { Keywords = keywords } : entity;
+        IEnumerable<string> own = entity.Keywords;
+        if (entity.Keywords.Count == 0 && entity.Fields.TryGetProperty("keywords", out var kws) && kws.ValueKind == JsonValueKind.Array)
+            own = kws.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()!);
+        var keywords = own.Union(EntityTags.TraitTags(entity.Type, entity.Fields), StringComparer.OrdinalIgnoreCase).ToList();
+        return keywords.Count > entity.Keywords.Count ? entity with { Keywords = keywords } : entity;
     }
 
     public TFields DeserialiseFields<TFields>(EntityEnvelope envelope)

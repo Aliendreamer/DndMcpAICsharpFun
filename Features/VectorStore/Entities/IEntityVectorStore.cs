@@ -38,6 +38,12 @@ public interface IEntityVectorStore
     Task<int> SetRelatedLoreAsync(
         IReadOnlyDictionary<string, IReadOnlyList<string>> byEntityId, CancellationToken ct = default);
 
+    /// <summary>
+    /// Sets only the tags a list filters by (<c>keywords</c> and <c>damage_type</c>) of each entity's point, an empty list
+    /// when it has none; nothing is re-embedded. Ids with no point are skipped. Returns the number of points updated.
+    /// </summary>
+    Task<int> SetTagsAsync(IReadOnlyCollection<EntityEnvelope> entities, CancellationToken ct = default);
+
     Task<EntityEnvelope?> GetByIdAsync(string id, CancellationToken ct = default);
     Task<IList<EntitySearchHit>> SearchAsync(float[] queryVector, EntityFilters filters, int topK, CancellationToken ct = default);
     Task<IReadOnlyDictionary<string, string>> GetDataSourcesAsync(
