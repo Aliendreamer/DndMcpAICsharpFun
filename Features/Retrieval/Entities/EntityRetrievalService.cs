@@ -2,8 +2,8 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 
 using DndMcpAICsharpFun.Domain.Entities;
-using DndMcpAICsharpFun.Features.Entities;
 using DndMcpAICsharpFun.Features.Embedding;
+using DndMcpAICsharpFun.Features.Entities;
 using DndMcpAICsharpFun.Features.Entities.CanonicalText;
 using DndMcpAICsharpFun.Features.Retrieval;
 using DndMcpAICsharpFun.Features.VectorStore.Entities;
