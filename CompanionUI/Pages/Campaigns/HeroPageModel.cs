@@ -9,6 +9,7 @@ using DndMcpAICsharpFun.Features.Campaigns.Rests;
 using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.CharacterAdvice;
 using DndMcpAICsharpFun.Features.LevelUp;
+using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Features.PopularBuilds;
 
 namespace DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
@@ -773,6 +774,7 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
         RepairDone = null;
         CopyForm = null;
         ForgetGift();
+        ForgetHandOver();
         ForgetNow();
         _rest = new();
         RestForm = null;
@@ -834,6 +836,7 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
         {
             SetRights(read.Access);
         }
+        await ReadTakersAsync();
         return new HeroPageStep.Stay();
     }
 
@@ -885,7 +888,13 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
         {
             await ReadNowAsync();
         }
-        return Shows(heroId) ? step : new HeroPageStep.Stay();
+        if (!Shows(heroId)) return new HeroPageStep.Stay();
+        // Another hero of the party joining or leaving changes who can be given to.
+        if (change.Part is null or CampaignPart.Party or CampaignPart.Members or CampaignPart.Settings)
+            await ReadTakersAsync();
+        if (!Shows(heroId)) return new HeroPageStep.Stay();
+        KeepHandOver();
+        return step;
     }
 
     // "Load the new version": edits start again from the newest snapshot; the session number and label being typed stay.

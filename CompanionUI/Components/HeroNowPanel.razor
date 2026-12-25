@@ -20,6 +20,25 @@
         var busy = Model.NowAction.Busy;
 
         <HeroNowRows Model="Model" Edition="Model.Edition" Run="RunAsync">
+            <CoinActions>
+                @if (Model.CanHandOver)
+                {
+                    <button type="button" class="btn btn--ghost" aria-label="Give coins to another hero"
+                            disabled="@Model.HandOverAction.Busy" @onclick="() => HandOverAsync(Model.StartHandOverAsync(null))">@HandOverForm.OpenText</button>
+                }
+            </CoinActions>
+            <AfterCoins>
+                @if (Model.HandOverForm is { Line: null } give)
+                {
+                    <HandOverPanel Form="give" Action="Model.HandOverAction"
+                                   OnGive="() => HandOverAsync(Model.HandOverAsync())" OnCancel="CancelHandOverAsync" />
+                }
+                @if (Model.HandOverDone is { } handed && Model.HandOverDoneOfCoins)
+                {
+                    <p class="muted" role="status">@handed</p>
+                }
+            </AfterCoins>
+            <ChildContent>
             @if (read.InFight)
             {
                 <p class="muted">
@@ -43,6 +62,7 @@
                             @onclick="() => Model.ChangeHpAsync(a => new HeroStep.GainTempHp(a))">@HeroNowPanelRules.TempText</button>
                 </div>
             }
+            </ChildContent>
         </HeroNowRows>
     }
     @* A locked panel shows the fight's line already. *@
@@ -56,6 +76,22 @@
 @code {
     [Parameter, EditorRequired] public HeroPageModel Model { get; set; } = default!;
 
+    /// <summary>The page around draws again: a form opens or closes in the equipment too.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
+
     // The rows' presses run as this panel's, so it draws its message and locked buttons before and after.
     private static Task RunAsync(Func<Task> call) => call();
+
+    private async Task HandOverAsync(Task call)
+    {
+        await Changed.InvokeAsync();
+        await call;
+        await Changed.InvokeAsync();
+    }
+
+    private Task CancelHandOverAsync()
+    {
+        Model.CancelHandOver();
+        return Changed.InvokeAsync();
+    }
 }

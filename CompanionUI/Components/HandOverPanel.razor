@@ -1,0 +1,55 @@
+@* "Give to…" on the hero page, under the equipment line or the coins it is about. The rules are in HeroPageModel; the
+   database decides. *@
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns
+@using DndMcpAICsharpFun.Domain
+
+<section class="save-prompt gift-form" aria-label="@HandOverForm.OpenText">
+    <label>
+        Hero
+        <select disabled="@Action.Busy" @bind="Form.TakerId">
+            @if (Form.Taker is null)
+            {
+                <option value="0">@HandOverForm.ChooseText</option>
+            }
+            @foreach (var taker in Form.Takers)
+            {
+                <option value="@taker.Id" @key="taker.Id">@taker.Name</option>
+            }
+        </select>
+    </label>
+    <label>
+        @(Form.Line is { } line ? $"How many {line.Name}" : "How many coins")
+        <input type="number" min="1" max="@(Form.Line?.Quantity ?? Coins.Max)" disabled="@Action.Busy"
+               @bind="Form.Quantity" @bind:event="oninput" />
+    </label>
+    @if (Form.Line is null)
+    {
+        <label>
+            Coin kind
+            <select disabled="@Action.Busy" @bind="Form.Coin">
+                @foreach (var coin in Enum.GetValues<Coin>())
+                {
+                    <option value="@coin">@coin</option>
+                }
+            </select>
+        </label>
+    }
+    @if (SecretWarning)
+    {
+        <p class="muted">@HandOverForm.SecretNote</p>
+    }
+    <ActionMessage Of="Action" />
+    <div class="save-prompt-buttons">
+        <button type="button" class="btn-primary" disabled="@(Action.Busy || Form.Taker is null)" @onclick="OnGive">@HandOverForm.GiveText</button>
+        <button type="button" disabled="@Action.Busy" @onclick="OnCancel">Cancel</button>
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public HandOverForm Form { get; set; } = default!;
+    [Parameter, EditorRequired] public UiAction Action { get; set; } = default!;
+    [Parameter] public bool SecretWarning { get; set; }
+    [Parameter] public EventCallback OnGive { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+}

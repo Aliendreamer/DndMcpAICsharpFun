@@ -310,7 +310,7 @@ else
             <div class="sheet-col">
             @if (!EditMode && _model.ViewingSnapshot is null && _model.Hero.LatestSnapshot is not null)
             {
-                <HeroNowPanel @key="_model.Hero.Id" Model="_model" />
+                <HeroNowPanel @key="_model.Hero.Id" Model="_model" Changed="() => { }" />
             }
             @* Identity *@
             <div class="sheet-section identity-section">
@@ -700,8 +700,11 @@ else
                     }
                     else
                     {
+                        var givingAt = _model.HandOverForm is { } open && _model.ViewingSnapshot is null
+                            ? sheet.Equipment.FindIndex(open.Shows)
+                            : -1;
                         <ul>
-                            @foreach (var e in sheet.Equipment)
+                            @foreach (var (at, e) in sheet.Equipment.Index())
                             {
                                 var each = e.Weight ?? _model.BookWeight(e.Name);
                                 <li class="equip-line">
@@ -727,10 +730,30 @@ else
                                                     disabled="@_model.RevealAction.Busy" @onclick="() => _model.RevealAsync(e.Name)">@HeroGiftForm.RevealText</button>
                                         }
                                     }
+                                    @if (_model.CanHandOver)
+                                    {
+                                        <button type="button" class="btn btn--ghost" aria-label="@($"Give {e.Name} to another hero")"
+                                                disabled="@_model.HandOverAction.Busy" @onclick="() => _model.StartHandOverAsync(e)">@HandOverForm.OpenText</button>
+                                    }
                                 </li>
+                                @if (at == givingAt)
+                                {
+                                    <li>
+                                        <HandOverPanel Form="_model.HandOverForm!" Action="_model.HandOverAction" SecretWarning="_model.WarnsOfSecret"
+                                                       OnGive="_model.HandOverAsync" OnCancel="_model.CancelHandOver" />
+                                    </li>
+                                }
                             }
                         </ul>
                         <ActionMessage Of="_model.RevealAction" />
+                    }
+                    @if (_model.HandOverForm is null)
+                    {
+                        <ActionMessage Of="_model.HandOverAction" />
+                    }
+                    @if (_model.HandOverDone is { } handed && !_model.HandOverDoneOfCoins)
+                    {
+                        <p class="muted" role="status">@handed</p>
                     }
                 }
                 else

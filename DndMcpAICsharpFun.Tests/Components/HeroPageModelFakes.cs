@@ -253,6 +253,32 @@ internal sealed class FakeHeroPageSource : IHeroPageSource
         return Task.FromResult(GiftResult);
     }
 
+    // ----- giving between heroes
+
+    /// <summary>The other heroes of the party.</summary>
+    public IReadOnlyList<HandOverTaker> Takers { get; set; } = [new(HeroPageData.OtherHeroId, "Tom")];
+
+    /// <summary>What a hand-over answers; given by default.</summary>
+    public Task<HandOverResult> HandOver { get; set; } = Task.FromResult(HandOverResult.Given);
+    public List<(long Giver, long Taker, long Seen, EquipmentLine Line, int Quantity)> HandedItems { get; } = [];
+    public List<(long Giver, long Taker, Coin Coin, int Amount)> HandedCoins { get; } = [];
+
+    public Task<IReadOnlyList<HandOverTaker>> TakersAsync(long heroId, long campaignId, long userId, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<HandOverTaker>>([.. Takers.Where(t => t.Id != heroId)]);
+
+    public Task<HandOverResult> HandOverItemAsync(
+        long giver, long taker, long seen, EquipmentLine line, int quantity, CancellationToken ct)
+    {
+        HandedItems.Add((giver, taker, seen, line, quantity));
+        return HandOver;
+    }
+
+    public Task<HandOverResult> HandOverCoinsAsync(long giver, long taker, Coin coin, int amount, CancellationToken ct)
+    {
+        HandedCoins.Add((giver, taker, coin, amount));
+        return HandOver;
+    }
+
     // ----- rests
 
     /// <summary>What a read of the rest answers, by the food box; none when not set.</summary>

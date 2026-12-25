@@ -147,7 +147,9 @@
                             @onclick="() => Run.InvokeAsync(Model.TakeCoinsAsync)">@HeroNowPanelRules.TakeCoinsText</button>
                 </span>
             }
+            @CoinActions
         </div>
+        @AfterCoins
     }
     <HeroCounters Model="Model" Changed="() => Run.InvokeAsync(() => Task.CompletedTask)" EditOwn="EditOwn" />
 }
@@ -160,6 +162,10 @@
 
     /// <summary>Between the hit points and the rest.</summary>
     [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>At the end of the coins' row, and under it.</summary>
+    [Parameter] public RenderFragment? CoinActions { get; set; }
+    [Parameter] public RenderFragment? AfterCoins { get; set; }
 
     /// <summary>Own counters can be added, changed and removed here.</summary>
     [Parameter] public bool EditOwn { get; set; } = true;

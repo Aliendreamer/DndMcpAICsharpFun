@@ -68,6 +68,14 @@ public interface IHeroPageSource : IHeroNowSource
     Task<GiftResult> GiveAsync(long heroId, string item, bool secret, CancellationToken ct);
     Task<GiftResult> RevealAsync(long heroId, string item, CancellationToken ct);
 
+    // ----- giving between heroes
+
+    /// <summary>The party without this hero.</summary>
+    Task<IReadOnlyList<HandOverTaker>> TakersAsync(long heroId, long campaignId, long userId, CancellationToken ct);
+    Task<HandOverResult> HandOverItemAsync(
+        long giver, long taker, long seen, EquipmentLine line, int quantity, CancellationToken ct);
+    Task<HandOverResult> HandOverCoinsAsync(long giver, long taker, Coin coin, int amount, CancellationToken ct);
+
     // ----- rests
 
     /// <summary>The rest as it would be with these choices. Null: hidden or gone.</summary>
@@ -84,10 +92,23 @@ public sealed class HeroPageSource(
     BastionService bastions, BuildFollowService builds, ISpellInfoService spells, IClassDataSource classData,
     LevelUpEngine engine, HeroLevelUpService levelUps, IEquipmentCatalog equipment, ILanguageCatalog languages,
     BuildCritiqueService critiques, HeroStateRepository states, IFightHeroHp fightHp, RestRepository rests,
-    HeroPlaceRepository places, HeroGiftRepository gifts, IStartingGearSource gearBooks, ILogger<HeroPageSource> log)
+    HeroPlaceRepository places, HeroGiftRepository gifts, HeroHandOverRepository handOvers, IStartingGearSource gearBooks,
+    ILogger<HeroPageSource> log)
     : HeroNowSource(states, fightHp, places), IHeroPageSource
 {
     private readonly HeroPlaceRepository _places = places;
+
+    public async Task<IReadOnlyList<HandOverTaker>> TakersAsync(
+        long heroId, long campaignId, long userId, CancellationToken ct) =>
+        [.. (await heroes.GetPartyAsync(campaignId, userId)).Where(h => h.Id != heroId)
+            .Select(h => new HandOverTaker(h.Id, h.Name))];
+
+    public Task<HandOverResult> HandOverItemAsync(
+        long giver, long taker, long seen, EquipmentLine line, int quantity, CancellationToken ct) =>
+        handOvers.GiveItemAsync(giver, taker, seen, line, quantity, ct);
+
+    public Task<HandOverResult> HandOverCoinsAsync(long giver, long taker, Coin coin, int amount, CancellationToken ct) =>
+        handOvers.GiveCoinsAsync(giver, taker, coin, amount, ct);
 
     public async Task<GiftRead> GiftsAsync(DndVersion edition, int level, CancellationToken ct)
     {
