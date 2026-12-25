@@ -276,7 +276,7 @@ public sealed class StashRepository(
         long campaignId, long? heroId, Func<AppDbContext, Task<StashResult>> move, CancellationToken ct)
     {
         var refused = StashResult.NotAllowed;
-        var written = await _write.RunInTransactionAsync(async db =>
+        var written = await _write.RunOnceInTransactionAsync(async db =>
         {
             refused = await move(db);
             return refused == StashResult.Done ? Change.Done(true) : Change.Nothing<bool>();

@@ -9,6 +9,7 @@ using DndMcpAICsharpFun.Features.Campaigns.Stash;
 using DndMcpAICsharpFun.Features.Campaigns.Stories;
 using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Tests.Persistence;
+using DndMcpAICsharpFun.Tests.TestDoubles;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -220,6 +221,26 @@ public sealed class StashRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         entry.Kind.Should().Be(CampaignLogKind.Stash);
         Told(entry).Should().Be("Party stash · Aria got 30 gp, 2 × Potion");
         JsonSerializer.Deserialize<StashLogPayload>(entry.PayloadJson)!.Move.Should().Be(StashMove.ToHero);
+    }
+
+    [Fact]
+    public async Task A_hand_out_whose_commit_answer_was_lost_is_not_made_again()
+    {
+        await PutAsync(OwnerId, new Coins(Gold: 40), new StashItem("Potion", 3));
+        var potion = await ItemAsync("Potion");
+        _live.Campaigns.Clear();
+        var lost = new StashRepository(new LostCommitDb(pg), TimeProvider.System, _live);
+
+        StashResult result;
+        using (pg.Session.RunAsUser(OwnerId))
+            result = await lost.HandOutAsync(_campaign, _aria, new Coins(Gold: 10), potion, 1, Ct);
+
+        using var _ = new AssertionScope();
+        result.Should().Be(StashResult.Done);
+        (await StashAsync()).Should().Be("gp 30; Potion x2");
+        (await HeroNowAsync()).Gold.Should().Be(10);
+        (await LogAsync()).Should().HaveCount(2, "what was put in and one hand-out");
+        _live.Campaigns.Should().HaveCount(3);
     }
 
     [Fact]

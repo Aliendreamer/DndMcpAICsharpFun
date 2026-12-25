@@ -32,24 +32,60 @@ public sealed class CampaignWriter(IDbContextFactory<AppDbContext> dbf, ILiveAnn
     /// lost connection <paramref name="change"/> runs again from the start (with an empty change tracker), so it must not
     /// keep state from an earlier try.
     /// </summary>
-    public async Task<WriteResult<T>> RunInTransactionAsync<T>(
-        Func<AppDbContext, Task<Change<T>>> change, Func<T, IReadOnlyList<LiveSignal>> announce, CancellationToken ct)
+    public Task<WriteResult<T>> RunInTransactionAsync<T>(
+        Func<AppDbContext, Task<Change<T>>> change, Func<T, IReadOnlyList<LiveSignal>> announce, CancellationToken ct) =>
+        InTransactionAsync(change, announce, once: false, ct);
+
+    /// <summary>
+    /// <see cref="RunInTransactionAsync{T}"/> for a change that must not be made twice, such as one that moves things. A
+    /// connection that drops during the commit can lose only the answer: the next try then asks the database about the
+    /// earlier transaction and, when that is stored, answers as it did without running <paramref name="change"/> again.
+    /// </summary>
+    public Task<WriteResult<T>> RunOnceInTransactionAsync<T>(
+        Func<AppDbContext, Task<Change<T>>> change, Func<T, IReadOnlyList<LiveSignal>> announce, CancellationToken ct) =>
+        InTransactionAsync(change, announce, once: true, ct);
+
+    private async Task<WriteResult<T>> InTransactionAsync<T>(
+        Func<AppDbContext, Task<Change<T>>> change, Func<T, IReadOnlyList<LiveSignal>> announce, bool once,
+        CancellationToken ct)
     {
         var result = await RefusalsAsResultsAsync(async () =>
         {
+            // The transaction a try was about to commit, and what it made.
+            (string Id, Change<T> Made)? committing = null;
             await using var db = await dbf.CreateDbContextAsync(ct);
             return await db.Database.CreateExecutionStrategy().ExecuteAsync(async token =>
             {
                 db.ChangeTracker.Clear();
+                if (committing is { } earlier && await StoredAsync(db, earlier.Id, token)) return earlier.Made;
                 await using var tx = await db.Database.BeginTransactionAsync(token);
                 var made = await change(db);
                 // Not committed: disposing the transaction rolls back whatever the change already wrote.
-                if (made.Kind == ChangeKind.Done) await tx.CommitAsync(token);
+                if (made.Kind != ChangeKind.Done) return made;
+                if (once)
+                {
+                    var id = await db.Database
+                        .SqlQuery<string>($"""SELECT pg_current_xact_id()::text AS "Value" """)
+                        .SingleAsync(token);
+                    committing = (id, made);
+                }
+
+                await tx.CommitAsync(token);
                 return made;
             }, ct);
         });
         await TellAsync(result, announce);
         return result;
+    }
+
+    private static async Task<bool> StoredAsync(AppDbContext db, string transaction, CancellationToken ct)
+    {
+        var status = await db.Database
+            .SqlQuery<string?>($"""SELECT pg_xact_status({transaction}::xid8) AS "Value" """)
+            .SingleAsync(ct);
+        // The server has not finished the commit yet: the execution strategy asks again after a while.
+        if (status == "in progress") throw new TimeoutException("An earlier commit is still being stored.");
+        return status == "committed";
     }
 
     private static async Task<WriteResult<T>> RefusalsAsResultsAsync<T>(Func<Task<Change<T>>> write)
