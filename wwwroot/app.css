@@ -2919,6 +2919,68 @@ button:focus-visible, .btn.btn--primary:focus-visible { outline: 2px solid var(-
     code, small { font-size: var(--fs-xs); }
 }
 
+/* ============ compact screen: the Game table ============ */
+@media (max-width: 820px), (max-height: 500px) {
+    /* a short head: title, session, "End session" and the avatars wrap as one line */
+    .table-head { align-items: center; column-gap: var(--s3); }
+    .table-head > .breadcrumbs { display: none; }
+    .table-head > .join-session, .table-head > .attendance { flex: 0 1 auto; }
+    /* name, round and "Next turn" in the first row; "Show players everything" may wrap below */
+    .fight-head { gap: var(--s2); padding-top: var(--s2); padding-bottom: var(--s2); }
+    .fight-name { flex: 1 1 6rem; font-size: var(--fs-lg); }
+    .fight-showall { order: 1; }
+    .pane-dice .dice-felt { height: 140px; }
+}
+
+/* The page scrolls instead of the table's lists. On a low screen always; on an upright phone unless a running fight is
+   open, whose list stays the one scroller (it lets go too while something under the list is open). The two blocks hold
+   the same rules. */
+@media (max-height: 500px) {
+    .campaign-table,
+    .campaign-table :is(.table-layout, .table-main, .table-side, .table-fight, .table-map, .table-map-panel, .initiative-tracker,
+        .combatant-list, .pf-list, .fight-empty, .fight-empty > .start-enc, .start-enc-list, .table-pane, .dice-section,
+        .dice-scroll, .dice-section .dice-history, .end-review, .end-review-list, .fight-history-list) {
+        flex: none; min-height: 0; max-height: none; overflow: visible;
+    }
+    .campaign-table .table-map-view { flex: none; height: 60dvh; }
+    .campaign-table .dice-dock { position: sticky; bottom: 0; z-index: 3; background: var(--surface); padding-bottom: var(--s2); }
+}
+@media (max-width: 820px) and (min-height: 501px) {
+    :is(.campaign-table:not(:has(.table-layout[data-tab="Fight"] :is(.combatant-list, .pf-list))), .campaign-table:has(.end-review, .fight-add, .fight-history[open])),
+    :is(.campaign-table:not(:has(.table-layout[data-tab="Fight"] :is(.combatant-list, .pf-list))), .campaign-table:has(.end-review, .fight-add, .fight-history[open]))
+        :is(.table-layout, .table-main, .table-side, .table-fight, .table-map, .table-map-panel, .initiative-tracker,
+        .combatant-list, .pf-list, .fight-empty, .fight-empty > .start-enc, .start-enc-list, .table-pane, .dice-section,
+        .dice-scroll, .dice-section .dice-history, .end-review, .end-review-list, .fight-history-list) {
+        flex: none; min-height: 0; max-height: none; overflow: visible;
+    }
+    .campaign-table:not(:has(.table-layout[data-tab="Fight"] :is(.combatant-list, .pf-list))) .table-map-view { flex: none; height: 60dvh; }
+    /* "Roll" stays in view while the pane above it scrolls with the page */
+    .campaign-table:not(:has(.table-layout[data-tab="Fight"] :is(.combatant-list, .pf-list))) .dice-dock { position: sticky; bottom: 0; z-index: 3; background: var(--surface); padding-bottom: var(--s2); }
+}
+
+/* a running fight on an upright phone fits the screen, but its list never gets under 200px: on a small phone with the
+   "Undo" bar up, the page scrolls the rest */
+@media (max-width: 820px) and (min-height: 501px) {
+    .campaign-table:has(.table-layout[data-tab="Fight"] :is(.combatant-list, .pf-list)):not(:has(.end-review, .fight-add, .fight-history[open])),
+    .campaign-table:has(.table-layout[data-tab="Fight"] :is(.combatant-list, .pf-list)):not(:has(.end-review, .fight-add, .fight-history[open]))
+        :is(.table-layout, .table-main, .table-fight, .initiative-tracker) {
+        min-height: auto;
+    }
+    .campaign-table .initiative-tracker { overflow: clip; } /* "hidden" would let it shrink below its content */
+    .campaign-table:has(.table-layout[data-tab="Fight"]):not(:has(.end-review, .fight-add, .fight-history[open])) :is(.combatant-list, .pf-list) { min-height: 200px; }
+}
+
+/* low screen: the tabs and the fight's head stick while the page scrolls */
+@media (max-height: 500px) {
+    .table-side { display: contents; } /* its box held only the tabs: they could not stick inside it */
+    .table-side .page-tabs { order: -1; position: sticky; top: 0; z-index: 5; background: var(--surface); }
+    .table-side .page-tab { min-height: 44px; }
+    .table-pane { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); }
+    .fight-head { position: sticky; top: 44px; z-index: 4; background: var(--surface); }
+    /* the fighter brought into view after "Next turn" stays below what is stuck */
+    .combatant, .pf-row { scroll-margin-top: 130px; }
+}
+
 /* ============ touch: controls for fingers ============ */
 /* !important: a floor that no component rule may lower */
 @media (pointer: coarse) {
