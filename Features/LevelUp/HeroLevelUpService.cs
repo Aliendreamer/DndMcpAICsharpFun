@@ -19,7 +19,7 @@ public sealed class HeroLevelUpService(
     public async Task<StepPlan?> NextAsync(
         long heroId, long userId, CancellationToken ct, string? className = null, string? subclass = null)
     {
-        var (sheet, edition) = await LoadAsync(heroId, userId);
+        var (sheet, edition, _) = await LoadAsync(heroId, userId);
         if (sheet.Level >= LevelUpEngine.MaxLevel) return null;
         var cls = string.IsNullOrWhiteSpace(className) ? sheet.Classes.LastOrDefault()?.Class ?? "" : className.Trim();
         return await engine.PlanStepAsync(await PrepareAsync(sheet, edition, ct), cls, edition, ct, subclass);
@@ -32,7 +32,7 @@ public sealed class HeroLevelUpService(
     public async Task<ReplayResult> CommitStepAsync(
         long heroId, long userId, int expectedLevel, LevelStep step, CancellationToken ct)
     {
-        var (sheet, edition) = await LoadAsync(heroId, userId);
+        var (sheet, edition, version) = await LoadAsync(heroId, userId);
         if (sheet.Level != expectedLevel)
             throw new ArgumentException(
                 $"The hero is now level {sheet.Level}, not {expectedLevel} (it changed in another tab). Reload the page to continue.");
@@ -51,7 +51,7 @@ public sealed class HeroLevelUpService(
         var taken = result.Sheet.LevelHistory.LastOrDefault();
         var classLevel = result.Sheet.Classes
             .FirstOrDefault(c => string.Equals(c.Class, taken?.Class, StringComparison.OrdinalIgnoreCase))?.Level ?? taken?.ClassLevel ?? 0;
-        await heroes.SaveSnapshotAsync(userId, heroId, 0, $"Level {result.Sheet.Level} ({taken?.Class} {classLevel})", result.Sheet);
+        await heroes.SaveSnapshotAsync(userId, heroId, 0, $"Level {result.Sheet.Level} ({taken?.Class} {classLevel})", result.Sheet, version);
         return result;
     }
 
@@ -63,7 +63,7 @@ public sealed class HeroLevelUpService(
     /// <summary>The classes the hero may take its next level in, with the reason a closed one is closed.</summary>
     public async Task<IReadOnlyList<ClassOption>> ClassOptionsAsync(long heroId, long userId, CancellationToken ct)
     {
-        var (sheet, edition) = await LoadAsync(heroId, userId);
+        var (sheet, edition, _) = await LoadAsync(heroId, userId);
         return await engine.ClassOptionsAsync(sheet, edition, ct);
     }
 
@@ -72,10 +72,10 @@ public sealed class HeroLevelUpService(
     public async Task<ReplayResult> ChangeStepClassAsync(
         long heroId, long userId, int level, string newClass, int expectedLevel, CancellationToken ct)
     {
-        var (sheet, edition) = await LoadAsync(heroId, userId);
+        var (sheet, edition, version) = await LoadAsync(heroId, userId);
         EnsureCurrent(sheet, expectedLevel);
         var result = await engine.ChangeStepClassAsync(await PrepareAsync(sheet, edition, ct), level, newClass, edition, ct);
-        await SaveEditedAsync(heroId, userId, result);
+        await SaveEditedAsync(heroId, userId, version, result);
         return result;
     }
 
@@ -88,11 +88,11 @@ public sealed class HeroLevelUpService(
     public async Task<ReplayResult> SetHpRollAsync(
         long heroId, long userId, int level, bool rolled, int expectedLevel, CancellationToken ct)
     {
-        var (sheet, edition) = await LoadAsync(heroId, userId);
+        var (sheet, edition, version) = await LoadAsync(heroId, userId);
         EnsureCurrent(sheet, expectedLevel);
         var result = await engine.SetHpRollAsync(
             await PrepareAsync(sheet, edition, ct), level, rolled ? RollHitDie : null, edition, ct);
-        await SaveEditedAsync(heroId, userId, result, "Edited HP roll");
+        await SaveEditedAsync(heroId, userId, version, result, "Edited HP roll");
         return result;
     }
 
@@ -101,17 +101,17 @@ public sealed class HeroLevelUpService(
     public async Task<ReplayResult> RemoveClassAsync(
         long heroId, long userId, string removed, string reassignTo, int expectedLevel, CancellationToken ct)
     {
-        var (sheet, edition) = await LoadAsync(heroId, userId);
+        var (sheet, edition, version) = await LoadAsync(heroId, userId);
         EnsureCurrent(sheet, expectedLevel);
         var result = await engine.RemoveClassAsync(await PrepareAsync(sheet, edition, ct), removed, reassignTo, edition, ct);
-        await SaveEditedAsync(heroId, userId, result);
+        await SaveEditedAsync(heroId, userId, version, result);
         return result;
     }
 
     /// <summary>The choices the hero's saved steps still owe an answer for (after a class edit, for instance).</summary>
     public async Task<IReadOnlyList<PendingChoice>> PendingAsync(long heroId, long userId, CancellationToken ct)
     {
-        var (sheet, edition) = await LoadAsync(heroId, userId);
+        var (sheet, edition, _) = await LoadAsync(heroId, userId);
         if (sheet.LevelHistory.Count == 0) return [];
         var prepared = await PrepareAsync(sheet, edition, ct);
         var pending = (await engine.ReplayAsync(prepared, edition, ct)).Pending;
@@ -129,7 +129,7 @@ public sealed class HeroLevelUpService(
     /// before that level (not the next-level reasons of <see cref="ClassOptionsAsync"/>).</summary>
     public async Task<IReadOnlyList<ClassOption>> ClassOptionsAtAsync(long heroId, long userId, int level, CancellationToken ct)
     {
-        var (sheet, edition) = await LoadAsync(heroId, userId);
+        var (sheet, edition, _) = await LoadAsync(heroId, userId);
         return await engine.ClassOptionsAtAsync(await PrepareAsync(sheet, edition, ct), level, edition, ct);
     }
 
@@ -144,7 +144,7 @@ public sealed class HeroLevelUpService(
     public async Task<StepPlan> PlanPendingAsync(
         long heroId, long userId, int level, CancellationToken ct, string? subclass = null)
     {
-        var (sheet, edition) = await LoadAsync(heroId, userId);
+        var (sheet, edition, _) = await LoadAsync(heroId, userId);
         return await engine.PlanExistingStepAsync(await PrepareAsync(sheet, edition, ct), level, edition, ct, subclass);
     }
 
@@ -153,28 +153,32 @@ public sealed class HeroLevelUpService(
     public async Task<ReplayResult> AnswerStepAsync(
         long heroId, long userId, int level, IReadOnlyDictionary<string, string> answers, int expectedLevel, CancellationToken ct)
     {
-        var (sheet, edition) = await LoadAsync(heroId, userId);
+        var (sheet, edition, version) = await LoadAsync(heroId, userId);
         EnsureCurrent(sheet, expectedLevel);
         var result = await engine.AnswerStepAsync(await PrepareAsync(sheet, edition, ct), level, answers, edition, ct);
-        await SaveEditedAsync(heroId, userId, result, $"Answered level {level}");
+        await SaveEditedAsync(heroId, userId, version, result, $"Answered level {level}");
         return result;
     }
 
-    private async Task SaveEditedAsync(long heroId, long userId, ReplayResult result, string label = "Edited classes")
+    private async Task SaveEditedAsync(
+        long heroId, long userId, long version, ReplayResult result, string label = "Edited classes")
     {
         Complete(result);
-        await heroes.SaveSnapshotAsync(userId, heroId, 0, label, result.Sheet);
+        await heroes.SaveSnapshotAsync(userId, heroId, 0, label, result.Sheet, version);
     }
 
     /// <summary>A replay that skipped the levels of a class is refused before anything is saved.</summary>
     private static ReplayResult Complete(ReplayResult result) =>
         result.MissingClasses is [var missing, ..] ? throw new ClassNotOnFileException(missing) : result;
 
-    private async Task<(CharacterSheet Sheet, DndVersion Edition)> LoadAsync(long heroId, long userId)
+    /// <summary>The newest sheet with its version's id (0: none yet), so a save can tell that nothing came in between.</summary>
+    private async Task<(CharacterSheet Sheet, DndVersion Edition, long Version)> LoadAsync(long heroId, long userId)
     {
         var found = await heroes.GetVisibleAsync(heroId, userId)
             ?? throw new UnauthorizedAccessException("Hero not found");
-        return (found.Hero.LatestSnapshot?.Sheet ?? new CharacterSheet(), found.Edition);
+        var latest = found.Hero.LatestSnapshot;
+        if (latest?.Sheet.Unreadable == true) throw new UnreadableSheetException();
+        return (latest?.Sheet ?? new CharacterSheet(), found.Edition, latest?.Id ?? 0);
     }
 
     private async Task<CharacterSheet> PrepareAsync(CharacterSheet sheet, DndVersion edition, CancellationToken ct) =>

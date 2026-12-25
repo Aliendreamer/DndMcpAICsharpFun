@@ -29,6 +29,9 @@ builder.Host.UseSerilog((ctx, cfg) =>
 
 builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 500 * 1024 * 1024);
 
+// A running fight writes its rows and open requests finish before the app stops. Below the 90 s compose waits before it kills.
+builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(80));
+
 builder.AddDndConfiguration();
 
 // Options

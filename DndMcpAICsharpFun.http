@@ -136,6 +136,7 @@ GET {{baseUrl}}/admin/books/1/entity-recall?type=Plane
 X-Admin-Api-Key: {{adminKey}}
 
 ### Admin — needsReview triage — List flagged entities (all books, all reasons, first 50)
+# Response: { "items": [...], "total": n, "unreadable": ["slug"] } — unreadable names the book files that could not be read.
 GET {{baseUrl}}/admin/entities/needs-review
 X-Admin-Api-Key: {{adminKey}}
 

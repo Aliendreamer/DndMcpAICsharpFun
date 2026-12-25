@@ -21,6 +21,17 @@ The system SHALL register OpenTelemetry with ASP.NET Core, runtime, and HttpClie
 - **WHEN** the app has been running for at least one GC cycle
 - **THEN** the `/metrics` output contains `process_runtime_dotnet_gc_collections_count` or equivalent runtime metric
 
+### Requirement: The fight system has its own metrics
+
+`/metrics` SHALL show how many fights run, how long the requests to the fight system take and how they end, and how often
+its background work (saving, loading, cleaning up) failed. The metrics SHALL NOT carry a campaign, a user or anything a
+fight holds.
+
+#### Scenario: A running fight is counted
+
+- **WHEN** one fight runs
+- **THEN** `/metrics` shows one running fight
+
 ### Requirement: OTel configuration is driven by appsettings
 The system SHALL read an `OpenTelemetry` section from `appsettings.json` with at minimum a `ServiceName` string and an `Enabled` boolean; when `Enabled` is `false` the metrics endpoint SHALL NOT be registered.
 

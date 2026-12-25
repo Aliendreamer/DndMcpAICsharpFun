@@ -74,9 +74,20 @@ public sealed class BastionContext
 
     internal static Bastion Clone(Bastion b) => new()
     {
-        Id = b.Id, UserId = b.UserId, Name = b.Name, CampaignId = b.CampaignId, FunLevel = b.FunLevel,
-        FunTicks = b.FunTicks, TurnDays = b.TurnDays, Version = b.Version, Day = b.Day, Layout = CloneLayout(b.Layout),
-        Stores = [.. b.Stores], StoreGold = b.StoreGold, History = [.. b.History], CreatedAt = b.CreatedAt,
+        Id = b.Id,
+        UserId = b.UserId,
+        Name = b.Name,
+        CampaignId = b.CampaignId,
+        FunLevel = b.FunLevel,
+        FunTicks = b.FunTicks,
+        TurnDays = b.TurnDays,
+        Version = b.Version,
+        Day = b.Day,
+        Layout = CloneLayout(b.Layout),
+        Stores = [.. b.Stores],
+        StoreGold = b.StoreGold,
+        History = [.. b.History],
+        CreatedAt = b.CreatedAt,
     };
 
     internal static BastionLayout CloneLayout(BastionLayout l) =>
@@ -409,7 +420,9 @@ public sealed class BastionService(
         var pick = list[i];
         var without = new BastionLayout
         {
-            Special = list.Where((_, k) => k != i).ToList(), Basic = ctx.Draft.Layout.Basic, Pending = ctx.Draft.Layout.Pending,
+            Special = list.Where((_, k) => k != i).ToList(),
+            Basic = ctx.Draft.Layout.Basic,
+            Pending = ctx.Draft.Layout.Pending,
         };
         var reason = BastionEngine.CanAdd(without, ctx.Contributors, ctx.Facilities, ctx.Rules, toHeroId, facility);
         if (reason is not null) return reason;
@@ -582,6 +595,7 @@ public sealed class BastionService(
         var hero = await heroes.GetForUserAsync(heroId, userId);
         if (hero is null) return "Hero not found.";
         if (hero.Value.Hero.LatestSnapshot is not { } latest) return "That hero has no character sheet yet.";
+        if (latest.Sheet.Unreadable) return UnreadableSheetException.Text;
 
         var take = await bastions.TakeFromStoresAsync(ctx.Saved.Id, itemName, userId, ctx.Saved.Version);
         if (take.Error is not null) return take.Error;
@@ -591,19 +605,24 @@ public sealed class BastionService(
             sheet.Equipment = [.. sheet.Equipment, itemName];
             var label = $"Bastion: received {itemName}";
             if (SaveSnapshot is { } save) await save(userId, heroId, latest.SessionNumber, label, sheet);
-            else await heroes.SaveSnapshotAsync(userId, heroId, latest.SessionNumber, label, sheet);
+            else await heroes.SaveSnapshotAsync(userId, heroId, latest.SessionNumber, label, sheet, latest.Id);
         }
-        catch
+        catch (Exception e)
         {
+            uint? version = null;
             try
             {
-                await bastions.ReturnToStoresAsync(ctx.Saved.Id, itemName, userId);
+                version = await bastions.ReturnToStoresAsync(ctx.Saved.Id, itemName, userId);
             }
             catch (Exception undo)
             {
                 log?.LogError(undo, "Could not put {Item} back into the Stores of Bastion {Bastion} after a failed give", itemName, ctx.Saved.Id);
             }
-            throw;
+            if (version is not { } now || e is not HeroChangedException) throw;
+            // The item is back in the Stores, which moved the version: the next press must not be refused as stale.
+            ctx.Saved.Version = now;
+            ctx.Draft.Version = now;
+            return e.Message;
         }
         ctx.Saved.Stores = [.. take.Stores!];
         ctx.Draft.Stores = [.. take.Stores!];

@@ -158,11 +158,13 @@ public sealed partial class CampaignRepository(
 
         await using var db = await dbf.CreateDbContextAsync();
         var now = time.GetUtcNow().UtcDateTime;
-        var campaign = new Campaign(0, userId, name, description, now, setting, edition, books);
         // Campaign and its Owner membership land together; the retrying strategy forbids a bare transaction.
         var strategy = db.Database.CreateExecutionStrategy();
-        await strategy.ExecuteAsync(async () =>
+        return await strategy.ExecuteAsync(async () =>
         {
+            // A second try after a dropped connection starts clean: the first one's rows are gone, their ids too.
+            db.ChangeTracker.Clear();
+            var campaign = new Campaign(0, userId, name, description, now, setting, edition, books);
             await using var tx = await db.Database.BeginTransactionAsync();
             db.Campaigns.Add(campaign);
             await db.SaveChangesAsync();
@@ -177,8 +179,8 @@ public sealed partial class CampaignRepository(
             });
             await db.SaveChangesAsync();
             await tx.CommitAsync();
+            return campaign.Id;
         });
-        return campaign.Id;
     }
 
     /// <summary>Sets the edition and books. Owner of a live campaign only; the edition cannot change while other

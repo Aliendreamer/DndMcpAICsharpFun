@@ -12,17 +12,13 @@ namespace DndMcpAICsharpFun.Tests.Encounters;
 
 public sealed class EntitySearchMonsterSourceTests
 {
-    private static EntityDiagnosticResult DiagnosticHit(string id, string name, string fieldsJson) =>
-        new(id, EntityType.Monster, name, "MM", "Edition2014", null,
-            Array.Empty<string>(), $"point-{id}", JsonDocument.Parse(fieldsJson).RootElement, 0.9f);
-
     [Fact]
     public async Task FindAsync_maps_a_fractional_cr_string_to_the_right_xp()
     {
         var search = Substitute.For<IEntityRetrievalService>();
-        var hit = DiagnosticHit("mm.monster.rat", "Giant Rat", """{"cr":"1/8"}""");
-        search.SearchDiagnosticAsync(Arg.Any<EntitySearchQuery>(), Arg.Any<CancellationToken>())
-            .Returns(new List<EntityDiagnosticResult> { hit });
+        var hit = Envelope("mm.monster.rat", "Giant Rat", """{"cr":"1/8"}""");
+        search.ListFullAsync(Arg.Any<EntitySearchQuery>(), Arg.Any<CancellationToken>())
+            .Returns(new List<EntityEnvelope> { hit });
 
         var source = new EntitySearchMonsterSource(search);
 
@@ -38,9 +34,9 @@ public sealed class EntitySearchMonsterSourceTests
     public async Task FindAsync_skips_results_with_no_usable_cr()
     {
         var search = Substitute.For<IEntityRetrievalService>();
-        var hit = DiagnosticHit("mm.monster.mystery", "Mystery", "{}"); // no "cr" property at all
-        search.SearchDiagnosticAsync(Arg.Any<EntitySearchQuery>(), Arg.Any<CancellationToken>())
-            .Returns(new List<EntityDiagnosticResult> { hit });
+        var hit = Envelope("mm.monster.mystery", "Mystery", "{}"); // no "cr" property at all
+        search.ListFullAsync(Arg.Any<EntitySearchQuery>(), Arg.Any<CancellationToken>())
+            .Returns(new List<EntityEnvelope> { hit });
 
         var source = new EntitySearchMonsterSource(search);
 
@@ -54,25 +50,25 @@ public sealed class EntitySearchMonsterSourceTests
     public async Task FindAsync_forwards_the_monster_filters_into_the_query()
     {
         var search = Substitute.For<IEntityRetrievalService>();
-        search.SearchDiagnosticAsync(Arg.Any<EntitySearchQuery>(), Arg.Any<CancellationToken>())
-            .Returns(new List<EntityDiagnosticResult>());
+        search.ListFullAsync(Arg.Any<EntitySearchQuery>(), Arg.Any<CancellationToken>())
+            .Returns(new List<EntityEnvelope>());
 
         var source = new EntitySearchMonsterSource(search);
 
         await source.FindAsync(
             DndVersion.Edition2024, crGte: 1.5, crLte: 6, theme: null, srdOnly: true, limit: 25, CancellationToken.None);
 
-        await search.Received(1).SearchDiagnosticAsync(
+        await search.Received(1).ListFullAsync(
             Arg.Is<EntitySearchQuery>(q =>
                 q.Type == EntityType.Monster &&
                 q.Edition == "Edition2024" &&
                 q.Keyword == null &&
-                q.QueryText == "monster" &&
                 q.CrNumericGte == 1.5 &&
                 q.CrNumericLte == 6 &&
-                q.Srd == true &&
-                q.TopK == 25),
+                q.Srd == true),
             Arg.Any<CancellationToken>());
+        // A semantic search returns at most twenty and ranks them for seconds.
+        await search.DidNotReceiveWithAnyArgs().SearchDiagnosticAsync(default!, TestContext.Current.CancellationToken);
     }
 
     [Fact]

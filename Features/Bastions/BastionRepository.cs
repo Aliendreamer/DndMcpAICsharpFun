@@ -448,16 +448,16 @@ public sealed class BastionRepository(
             .ToListAsync()).FirstOrDefault();
 
     /// <summary>Puts one unit back into the Stores (used when a give-away could not be completed).</summary>
-    public async Task ReturnToStoresAsync(long id, string itemName, long userId)
+    public async Task<uint?> ReturnToStoresAsync(long id, string itemName, long userId)
     {
         await using var db = await dbf.CreateDbContextAsync();
         var strategy = db.Database.CreateExecutionStrategy();
-        await strategy.ExecuteAsync(async () =>
+        return await strategy.ExecuteAsync(async () =>
         {
             db.ChangeTracker.Clear();
             await using var tx = await db.Database.BeginTransactionAsync();
             var row = await LockAsync(db, id, userId);
-            if (row is null) return;
+            if (row is null) return (uint?)null;
             var stores = row.Stores.ToList();
             var i = stores.FindIndex(s => s.Name.Equals(itemName, StringComparison.OrdinalIgnoreCase));
             if (i < 0) stores.Add(new StoreItem(itemName, 1));
@@ -466,6 +466,7 @@ public sealed class BastionRepository(
             await db.SaveChangesAsync();
             await tx.CommitAsync();
             Announce(row.CampaignId, id);
+            return row.Version;
         });
     }
 

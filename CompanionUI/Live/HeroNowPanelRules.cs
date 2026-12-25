@@ -21,6 +21,8 @@ public static class HeroNowPanelRules
     public const string GameTableText = "Open the Game table";
     public const string UnreadText = "The hit points and slots couldn't be read.";
     public const string FailedText = "That couldn't be saved. Try again.";
+    public const string FightNotToldText =
+        "Saved, but the running fight did not answer. The DM can set the hero's maximum HP there.";
     public const string InvalidAmountText = "Enter a number from 1 to 9999.";
     public const string DeathText = "dies at exhaustion 6";
 

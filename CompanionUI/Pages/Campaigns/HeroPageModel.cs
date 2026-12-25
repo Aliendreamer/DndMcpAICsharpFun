@@ -238,7 +238,10 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
         }, options);
     }
 
-    public string[] Tabs => Hero?.LatestSnapshot is null ? NoSheetTabs : CanEdit ? FullTabs : ReadOnlyTabs;
+    public string[] Tabs => Hero?.LatestSnapshot is null ? NoSheetTabs : CanEdit && !SheetUnreadable ? FullTabs : ReadOnlyTabs;
+
+    /// <summary>The newest saved sheet can't be read: the page says so, and nothing may be edited or levelled from it.</summary>
+    public bool SheetUnreadable => Hero?.LatestSnapshot?.Sheet.Unreadable == true;
 
     public string Tab { get; private set; } = SheetTab;
 
@@ -585,7 +588,7 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
 
     private async Task OpenEditorAsync()
     {
-        if (Editor.Opening || !CanEdit) return;
+        if (Editor.Opening || !CanEdit || SheetUnreadable) return;
         var mine = _opening = new object();
         try
         {

@@ -1,3 +1,6 @@
+using System.ClientModel;
+using System.ClientModel.Primitives;
+
 using DndMcpAICsharpFun.Features.CharacterAdvice;
 using DndMcpAICsharpFun.Features.Chat;
 using DndMcpAICsharpFun.Features.Chat.Tools;
@@ -12,15 +15,12 @@ using DndMcpAICsharpFun.Infrastructure.Http;
 
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-
 using Microsoft.Extensions.Options;
 
 using OllamaSharp;
 using OllamaSharp.Models;
-using OpenAI;
 
-using System.ClientModel;
-using System.ClientModel.Primitives;
+using OpenAI;
 
 namespace DndMcpAICsharpFun.Extensions;
 
@@ -42,6 +42,10 @@ internal static class ChatExtensions
 
         services.AddOptions<McpClientOptions>()
             .BindConfiguration("McpClient")
+            // The chat calls this app's own MCP server: with another key every tool would fail, one question at a time.
+            .Validate<IOptions<Features.Mcp.McpOptions>>(
+                static (client, server) => client.ApiKey == server.Value.ApiKey,
+                "McpClient:ApiKey and Mcp:ApiKey must be the same key.")
             .ValidateOnStart();
 
         // The chat provider (Ollama by default, or any OpenAI-compatible server) and model come from "ChatModel", falling

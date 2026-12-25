@@ -130,8 +130,11 @@ public abstract class HeroNowModel(IHeroNowSource source, long userId, ILogger l
         var heroId = _heroId;
         var options = NowOptions();
         if (await _now.RunAsync(async () =>
-                (words ?? HeroNowPanelRules.RefusalText)((await source.StepAsync(heroId, step, CancellationToken.None)).Refusal),
-                options))
+            {
+                var result = await source.StepAsync(heroId, step, CancellationToken.None);
+                return (words ?? HeroNowPanelRules.RefusalText)(result.Refusal)
+                       ?? (result.FightNotTold ? HeroNowPanelRules.FightNotToldText : null);
+            }, options))
         {
             saved?.Invoke();
         }

@@ -302,8 +302,9 @@ public sealed class FightHarness : IAsyncDisposable
     /// <summary>Runs the code as the given signed-in user, the way a page call does.</summary>
     public IDisposable AsUser(long userId, bool isAdmin = false) => _pg.Session.RunAsUser(userId, isAdmin);
 
-    private async Task<IActorRef> TablesAsync() =>
-        await _host.Services.GetRequiredService<IRequiredActor<TablesActor>>().GetAsync(TestContext.Current.CancellationToken);
+    public IRequiredActor<TablesActor> Tables => _host.Services.GetRequiredService<IRequiredActor<TablesActor>>();
+
+    private async Task<IActorRef> TablesAsync() => await Tables.GetAsync(TestContext.Current.CancellationToken);
 
     public async Task<T> AskAsync<T>(object message, TimeSpan? timeout = null) =>
         await (await TablesAsync()).Ask<T>(message, timeout ?? TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);

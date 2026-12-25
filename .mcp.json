@@ -7,7 +7,7 @@
                 "-i",
                 "devinfra-postgres-mcp-1",
                 "postgres-mcp",
-                "--access-mode=unrestricted"
+                "--access-mode=restricted"
             ]
         },
         "langfuse": {

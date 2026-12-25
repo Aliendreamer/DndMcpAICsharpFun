@@ -122,6 +122,23 @@ public sealed class BastionGiveToHeroTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Give_to_a_hero_that_was_just_changed_is_refused_and_the_next_press_works()
+    {
+        using var _ = pg.Session.RunAsUser(1);
+        var hero = await Hero(1);
+        var ctx = await SetUpAsync(hero, new StoreItem("Potion", 1));
+        var svc = Svc();
+        svc.SaveSnapshot = (_, _, _, _, _) => throw new HeroChangedException();
+
+        (await svc.GiveToHeroAsync(ctx, "Potion", hero, 1)).Should().Be(HeroChangedException.Text);
+        (await Repo().GetAsync(ctx.Saved.Id, 1))!.Stores.Should().Equal(new StoreItem("Potion", 1));
+
+        svc.SaveSnapshot = null;
+        (await svc.GiveToHeroAsync(ctx, "Potion", hero, 1)).Should().BeNull();
+        (await EquipmentOf(hero, 1)).Should().Equal("Dagger", "Potion");
+    }
+
+    [Fact]
     public async Task Give_WhenTheHeroSaveFails_PutsTheUnitBack_AndRethrowsTheOriginalException()
     {
         using var _ = pg.Session.RunAsUser(1);

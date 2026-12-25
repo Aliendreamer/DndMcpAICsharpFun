@@ -135,6 +135,8 @@ public sealed class BookJobTrackerTests(PostgresFixture pg) : IAsyncLifetime
         using var worker = new ReviewReindexWorker(queue, sp.GetRequiredService<IServiceScopeFactory>(),
             new CanonicalBookLocks(), jobs, NullLogger<ReviewReindexWorker>.Instance);
 
+        var deleted = id + 1000; // deleted after its review: skipped, with no failure on a book that is gone
+        queue.Enqueue(new ReviewReindexJob("gone", deleted, "gone.monster.orc", "Orc"));
         queue.Enqueue(new ReviewReindexJob("x", id, "x.monster.goblin", "Goblin"));
         await worker.StartAsync(TestContext.Current.CancellationToken);
         await ended.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
@@ -144,6 +146,7 @@ public sealed class BookJobTrackerTests(PostgresFixture pg) : IAsyncLifetime
         row.LastAction.Should().Be(BookAction.UpdateSearch);
         row.LastActionOk.Should().BeFalse();
         row.LastActionMessage.Should().Contain("Goblin").And.Contain("Ollama is down.");
+        await ingestion.DidNotReceive().ReindexEntityAsync(deleted, Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 
     private async Task Outcome_of_another_action_does_not_release_the_held_job()

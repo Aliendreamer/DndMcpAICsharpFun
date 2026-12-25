@@ -26,6 +26,11 @@
         <div class="toast @(_toastIsError ? "toast--error" : "")" role="@(_toastIsError ? "alert" : "status")">@_toast</div>
     }
 
+    @if (_unreadable.Count > 0)
+    {
+        <p class="error" role="alert">These book files can't be read, so their entries are missing here: @string.Join(", ", _unreadable)</p>
+    }
+
     <div class="review-layout">
         <aside class="review-list card">
             <div class="review-filters">
@@ -219,6 +224,7 @@
 
 @code {
     private List<string> _books = [];
+    private IReadOnlyList<string> _unreadable = [];
     private string _book = "";
     private bool _flaggedOnly = true;
     // Lore is reviewed last: its text also reaches the chat as book passages (search_lore), so a flagged Lore entry costs
@@ -271,7 +277,9 @@
 
     protected override async Task OnInitializedAsync()
     {
-        _books = (await ReviewSvc.ListBooksAsync(default)).ToList();
+        var books = await ReviewSvc.ListBooksAsync(default);
+        _books = [.. books.Slugs];
+        _unreadable = books.Unreadable;
         await ReloadListAsync();
         await SelectFirstAsync();
     }

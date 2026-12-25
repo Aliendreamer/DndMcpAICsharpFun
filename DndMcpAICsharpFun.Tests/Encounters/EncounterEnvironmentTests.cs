@@ -12,16 +12,14 @@ public sealed class EncounterEnvironmentTests
 {
     private static readonly IReadOnlyList<int> Party = [5, 5, 5, 5];
 
-    /// <summary>Like the real source: filters by environment first, then cuts to the limit; records what it was asked.</summary>
+    /// <summary>Like the real source: filters by environment first, then cuts to the limit; records the environment it was asked for.</summary>
     private sealed class FakeSource(IReadOnlyList<MonsterRef> pool) : IEncounterMonsterSource
     {
-        public int? LastLimit { get; private set; }
         public string? LastEnvironment { get; private set; }
 
         public Task<IReadOnlyList<MonsterRef>> FindAsync(
             DndVersion ed, double crGte, double crLte, string? theme, bool srdOnly, int limit, CancellationToken ct, string? environment = null)
         {
-            LastLimit = limit;
             LastEnvironment = environment;
             IReadOnlyList<MonsterRef> found = [.. pool
                 .Where(m => environment is null
@@ -59,7 +57,6 @@ public sealed class EncounterEnvironmentTests
         var result = await Build(new EncounterGenerator(source, new EncounterAssessor(), new FixedRandom(true)), variety: false);
 
         result.Environment.Should().BeNull();
-        source.LastLimit.Should().Be(50);
         source.LastEnvironment.Should().BeNull();
         // Original order, last-slot random never consulted: the first candidate is the anchor.
         result.Assessment.Monsters[0].Name.Should().Be("Wolf");
@@ -79,16 +76,15 @@ public sealed class EncounterEnvironmentTests
     }
 
     [Fact]
-    public async Task The_automatic_pick_looks_past_the_first_fifty_candidates_then_cuts_back()
+    public async Task The_automatic_pick_chooses_from_every_monster_however_far_down_the_list()
     {
-        IReadOnlyList<MonsterRef> pool = [.. Filler(2), .. Enumerable.Range(0, 60).Select(i => M($"Mid{i}")),
+        IReadOnlyList<MonsterRef> pool = [.. Filler(2), .. Enumerable.Range(0, 500).Select(i => M($"Mid{i}")),
             M("Polar1", "arctic"), M("Polar2", "arctic"), M("Polar3", "arctic")];
         var source = new FakeSource(pool);
 
         var result = await Build(new EncounterGenerator(source, new EncounterAssessor(), new FixedRandom(true)));
 
-        source.LastLimit.Should().Be(200);
-        result.Environment.Should().Be("arctic"); // only arctic has 3; desert has 2 (past-50 candidates counted)
+        result.Environment.Should().Be("arctic"); // only arctic has 3; desert has 2
         result.Assessment.Monsters.Should().OnlyContain(m => m.Name.StartsWith("Polar"));
     }
 

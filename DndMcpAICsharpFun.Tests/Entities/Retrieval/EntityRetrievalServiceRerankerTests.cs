@@ -124,6 +124,31 @@ public sealed class EntityRetrievalServiceRerankerTests
             CancellationToken.None);
     }
 
+    // Ranking a text is the slow step, so what cannot come back is dropped before it.
+    [Fact]
+    public async Task Another_type_that_the_query_does_not_name_is_never_ranked()
+    {
+        var spell = Named("Shield", "a spell text", EntityType.Spell);
+        var unnamed = Named("Ram", "a ram text");
+        var named = Named("Tarrasque", "a tarrasque text");
+        var store = Substitute.For<IEntityVectorStore>();
+        store.SearchAsync(Arg.Any<float[]>(), Arg.Any<EntityFilters>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(ci => Task.FromResult<IList<EntitySearchHit>>(
+                ci.Arg<EntityFilters>().Type is null ? [unnamed, named, spell] : [spell]));
+        var ranked = new List<string>();
+        var reranker = Substitute.For<IReranker>();
+        reranker.Enabled.Returns(true);
+        reranker.RerankAsync(Arg.Any<string>(), Arg.Do<IReadOnlyList<string>>(ranked.AddRange), Arg.Any<CancellationToken>())
+            .Returns(ci => Task.FromResult(new float[ci.Arg<IReadOnlyList<string>>().Count]));
+
+        var results = await BuildSut(store, reranker).SearchAsync(
+            new EntitySearchQuery("tarrasque", EntityType.Spell, null, null, null, null, null, null, null, TopK: 5),
+            CancellationToken.None);
+
+        results.Select(r => r.Id).Should().Equal("Tarrasque", "Shield");
+        ranked.Should().BeEquivalentTo("a tarrasque text", "a spell text");
+    }
+
     [Fact]
     public async Task A_result_named_in_the_query_comes_first()
     {

@@ -31,6 +31,6 @@ public sealed class AppDbContextSmokeTests(PostgresFixture pg) : IAsyncLifetime
         var act = async () => await read.HeroSnapshots.SingleAsync();
 
         var result = await act.Should().NotThrowAsync();
-        result.Subject.Sheet.Should().BeEquivalentTo(new CharacterSheet());
+        result.Subject.Sheet.Should().BeEquivalentTo(new CharacterSheet { Unreadable = true });
     }
 }

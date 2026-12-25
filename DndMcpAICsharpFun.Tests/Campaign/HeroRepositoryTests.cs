@@ -45,6 +45,25 @@ public sealed class HeroRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         (await _repo.GetSnapshotsAsync(1, id)).Should().ContainSingle(); // only the blank one from creation
     }
 
+    // It is read as an empty sheet, so the hero list still opens; that empty one must never become the next version.
+    [Fact]
+    public async Task A_sheet_that_cannot_be_read_is_not_saved_over_or_copied()
+    {
+        using var _ = pg.Session.RunAsUser(1);
+        var id = await _repo.CreateAsync(_campaignId, "Boromir");
+        await using (var db = pg.NewContext())
+            await db.Database.ExecuteSqlAsync(
+                $"""UPDATE "HeroSnapshots" SET "CharacterJson" = '[]' WHERE "HeroId" = {id}""", TestContext.Current.CancellationToken);
+
+        var latest = (await _repo.GetByIdAsync(id))!.LatestSnapshot!;
+        var save = () => _repo.SaveSnapshotAsync(1, id, 1, "Edited", new CharacterSheet { MaxHitPoints = 10 });
+
+        latest.Sheet.Unreadable.Should().BeTrue();
+        await save.Should().ThrowAsync<UnreadableSheetException>();
+        (await _repo.GetSnapshotsAsync(1, id)).Should().ContainSingle();
+        (await _repo.CopyToCampaignAsync(latest.Id, _campaignId, "Copy", 1)).Refusal.Should().Be(HeroCopyRefusal.Unreadable);
+    }
+
     [Fact]
     public async Task Move_out_cleans_combatants_and_foreign_bastion_links()
     {

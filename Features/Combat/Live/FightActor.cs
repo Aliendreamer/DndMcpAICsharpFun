@@ -88,19 +88,23 @@ public sealed partial class FightActor : ReceivePersistentActor
         CommandAsync<EndFight>(EndAsync);
 
         Command<DeleteMessagesSuccess>(_ => OneDeleted());
-        Command<DeleteMessagesFailure>(_ => { LogDeleteFailed(_log, _combatId); OneDeleted(); });
+        Command<DeleteMessagesFailure>(_ => { CleanupFailed(); OneDeleted(); });
         Command<DeleteSnapshotsSuccess>(_ => OneDeleted());
-        Command<DeleteSnapshotsFailure>(_ => { LogDeleteFailed(_log, _combatId); OneDeleted(); });
+        Command<DeleteSnapshotsFailure>(_ => { CleanupFailed(); OneDeleted(); });
         Command<DeleteTimeout>(_ =>
         {
             if (_deleteWait == 0) return;
-            LogDeleteFailed(_log, _combatId);
+            CleanupFailed();
             _deleteWait = 0;
             Finished();
         });
         Command<Purged>(AfterPurge);
         Command<SaveSnapshotSuccess>(_ => { });
-        Command<SaveSnapshotFailure>(_ => LogSnapshotFailed(_log, _combatId));
+        Command<SaveSnapshotFailure>(_ =>
+        {
+            LogSnapshotFailed(_log, _combatId);
+            FightMetrics.WorkFailed(FightWork.Snapshot);
+        });
     }
 
     public override string PersistenceId { get; }
@@ -132,18 +136,21 @@ public sealed partial class FightActor : ReceivePersistentActor
         var unreadable = JournalFailure.IsUnreadableData(reason);
         if (unreadable) LogJournalUnreadable(_log, _combatId, reason);
         else LogJournalReadFailed(_log, _combatId, reason);
+        FightMetrics.WorkFailed(FightWork.JournalRead);
         _parent.Tell(new FightRecoveryFailed(_combatId, unreadable));
     }
 
     protected override void OnPersistFailure(Exception cause, object @event, long sequenceNr)
     {
         LogPersistFailed(_log, _combatId, cause);
+        FightMetrics.WorkFailed(FightWork.JournalWrite);
         Refused(cause);
     }
 
     protected override void OnPersistRejected(Exception cause, object @event, long sequenceNr)
     {
         LogPersistFailed(_log, _combatId, cause);
+        FightMetrics.WorkFailed(FightWork.JournalWrite);
         Refused(cause);
     }
 
@@ -205,6 +212,7 @@ public sealed partial class FightActor : ReceivePersistentActor
         catch (Exception ex) when (!_cts.IsCancellationRequested)
         {
             LogLoadFailed(_log, _combatId, ex);
+            FightMetrics.WorkFailed(FightWork.Load);
             _parent.Tell(new FightLoadFailed(_combatId));
             Context.Stop(Self);
             return;
@@ -346,6 +354,7 @@ public sealed partial class FightActor : ReceivePersistentActor
         catch (Exception ex) when (!_cts.IsCancellationRequested)
         {
             LogSyncFailed(_log, _combatId, ex);
+            FightMetrics.WorkFailed(FightWork.Sync);
             ScheduleSync(_svc.Timings.RetryDelay);
             return false;
         }
@@ -374,6 +383,7 @@ public sealed partial class FightActor : ReceivePersistentActor
         catch (Exception ex) when (!_cts.IsCancellationRequested)
         {
             LogReconcileFailed(_log, _combatId, ex);
+            FightMetrics.WorkFailed(FightWork.Compare);
             _reconcilePending = true;
             ScheduleSync(_svc.Timings.RetryDelay);
             return (Outcome.Failed, null);
@@ -444,6 +454,7 @@ public sealed partial class FightActor : ReceivePersistentActor
         catch (Exception ex) when (!_cts.IsCancellationRequested)
         {
             LogAddFailed(_log, _combatId, ex);
+            FightMetrics.WorkFailed(FightWork.Add);
             sender.Tell(new Status.Failure(ex));
             return;
         }
@@ -493,6 +504,7 @@ public sealed partial class FightActor : ReceivePersistentActor
         catch (Exception ex) when (!_cts.IsCancellationRequested)
         {
             LogAddFailed(_log, _combatId, ex);
+            FightMetrics.WorkFailed(FightWork.Add);
             _reconcilePending = true; // some rows may exist already
             ScheduleSync(_svc.Timings.RetryDelay);
             sender.Tell(new Status.Failure(ex));
@@ -575,21 +587,20 @@ public sealed partial class FightActor : ReceivePersistentActor
         catch (Exception ex) when (!_cts.IsCancellationRequested)
         {
             LogEndFailed(_log, _combatId, ex);
+            FightMetrics.WorkFailed(FightWork.End);
             sender.Tell(new Status.Failure(ex));
             return;
         }
 
+        // Everything is saved, so the DM is answered now: clearing the journal can take seconds and concerns nobody.
         Ended();
-        StartDeleting(() =>
-        {
-            sender.Tell(new FightEnded(FightRefusal.None, notSaved));
-            Context.Stop(Self);
-        });
+        sender.Tell(new FightEnded(FightRefusal.None, notSaved));
+        StartDeleting(() => Context.Stop(Self));
     }
 
     private async Task StopIdleAsync()
     {
-        // A fight that is ending stops itself when its journal is gone, after the reply to the end has been sent.
+        // A fight that is ending stops itself when its journal is gone.
         if (_ended) return;
         await SyncAsync();
         Context.Stop(Self);
@@ -624,6 +635,12 @@ public sealed partial class FightActor : ReceivePersistentActor
         DeleteSnapshots(new SnapshotSelectionCriteria(long.MaxValue));
     }
 
+    private void CleanupFailed()
+    {
+        LogDeleteFailed(_log, _combatId);
+        FightMetrics.WorkFailed(FightWork.Cleanup);
+    }
+
     private void OneDeleted()
     {
         if (_deleteWait == 0) return;
@@ -641,7 +658,7 @@ public sealed partial class FightActor : ReceivePersistentActor
 
     private void AfterPurge(Purged purged)
     {
-        if (purged.Failure is not null) LogDeleteFailed(_log, _combatId);
+        if (purged.Failure is not null) CleanupFailed();
         var next = _afterDelete;
         _afterDelete = null;
         next?.Invoke();

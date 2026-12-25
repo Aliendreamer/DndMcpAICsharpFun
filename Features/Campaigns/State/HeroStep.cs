@@ -2,13 +2,10 @@ using DndMcpAICsharpFun.Domain.Entities;
 
 namespace DndMcpAICsharpFun.Features.Campaigns.State;
 
-/// <summary>One change of a hero's state, such as "spend one level 3 slot".</summary>
-public abstract record HeroStep
+/// <summary>One change of a hero's state, such as "spend one level 3 slot". Closed: a new one does not build until
+/// <see cref="HeroStateRules"/> takes it.</summary>
+public closed record HeroStep
 {
-    private HeroStep()
-    {
-    }
-
     public sealed record Damage(int Amount) : HeroStep;
 
     public sealed record Heal(int Amount) : HeroStep;

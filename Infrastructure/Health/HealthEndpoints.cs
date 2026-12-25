@@ -1,5 +1,6 @@
 using System.Text.Json;
 
+using DndMcpAICsharpFun.Features.Combat.Live;
 using DndMcpAICsharpFun.Infrastructure.Ollama;
 using DndMcpAICsharpFun.Infrastructure.Qdrant;
 
@@ -20,6 +21,7 @@ public static class HealthEndpoints
         services.AddHealthChecks()
             .AddCheck<PostgresHealthCheck>("postgres", HealthStatus.Unhealthy, [ReadyTag], CheckTimeout)
             .AddCheck<QdrantHealthCheck>("qdrant", HealthStatus.Unhealthy, [ReadyTag], CheckTimeout)
+            .AddCheck<FightSystemHealthCheck>("fights", HealthStatus.Unhealthy, [ReadyTag], CheckTimeout)
             .AddCheck<OllamaHealthCheck>("ollama", HealthStatus.Degraded, [ReadyTag], CheckTimeout);
 
     public static IEndpointRouteBuilder MapDndHealthEndpoints(this IEndpointRouteBuilder app)

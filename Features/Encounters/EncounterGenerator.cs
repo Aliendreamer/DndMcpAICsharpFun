@@ -57,9 +57,9 @@ public sealed class EncounterGenerator(
     /// <summary>How many candidates to request from the source per build.</summary>
     private const int CandidateLimit = 50;
 
-    /// <summary>The larger pool fetched when an environment is to be picked automatically (cut back to
-    /// <see cref="CandidateLimit"/> afterwards).</summary>
-    private const int AutoPoolLimit = 200;
+    /// <summary>With variety every monster that fits is fetched and shuffled, then cut back to
+    /// <see cref="CandidateLimit"/>: cut before the shuffle, the same first ones would come up every time.</summary>
+    private const int WholePool = int.MaxValue;
 
     /// <summary>
     /// Builds an encounter for <paramref name="partyLevels"/> toward <paramref name="target"/>.
@@ -143,10 +143,9 @@ public sealed class EncounterGenerator(
             }
         }
 
-        // The environment is passed to the source so it filters before its own cut. With variety (the panel) and no
-        // asked environment, a larger pool is fetched so an automatic environment has candidates to group.
+        // The environment is passed to the source so it filters before its own cut.
         var askedEnvironment = string.IsNullOrWhiteSpace(environment) ? null : environment.Trim();
-        var fetchLimit = variety && askedEnvironment is null ? AutoPoolLimit : CandidateLimit;
+        var fetchLimit = variety ? WholePool : CandidateLimit;
         IReadOnlyList<MonsterRef> candidates = await source.FindAsync(
             ed, effectiveCrGte, effectiveCrLte, theme, srdOnly: false, fetchLimit, ct, askedEnvironment);
 

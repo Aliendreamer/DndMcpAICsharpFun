@@ -31,6 +31,11 @@ public sealed record FightServices(
         new DiceRoller(sp.GetRequiredService<IRandomSource>()));
 }
 
+/// <summary>The health check's question. Answers <see cref="TablesAlive"/>.</summary>
+public sealed record AreTablesAlive;
+
+public sealed record TablesAlive;
+
 /// <summary>The one door to the fights: routes each message to the table actor of its campaign, starting it when needed.</summary>
 public sealed class TablesActor : ReceiveActor
 {
@@ -47,6 +52,8 @@ public sealed class TablesActor : ReceiveActor
     public TablesActor(IServiceProvider sp)
     {
         _sp = sp;
+
+        Receive<AreTablesAlive>(_ => Sender.Tell(new TablesAlive()));
 
         Receive<ITableMessage>(message =>
         {

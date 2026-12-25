@@ -1,7 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
 
-using Microsoft.Extensions.DependencyInjection.Extensions;
-
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.Embedding;
@@ -29,6 +27,7 @@ using DndMcpAICsharpFun.Infrastructure.Qdrant;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
 using OllamaSharp;
@@ -389,6 +388,7 @@ internal static class ServiceCollectionExtensions
                     .AddHttpClientInstrumentation()
                     .AddRuntimeInstrumentation()
                     .AddMeter(AiTelemetry.SourceName)
+                    .AddMeter(DndMcpAICsharpFun.Features.Combat.Live.FightMetrics.MeterName)
                     .AddMeter("Polly")
                     .AddFusionCacheInstrumentation()
                     .AddPrometheusExporter();
@@ -402,6 +402,7 @@ internal static class ServiceCollectionExtensions
                         && !ctx.Request.Path.StartsWithSegments("/metrics"))
                     .AddHttpClientInstrumentation()
                     .AddSource(AiTelemetry.SourceName)
+                    .AddSource(DndMcpAICsharpFun.Infrastructure.Telemetry.TraceGroupingProcessor.QuerySource)
                     .AddProcessor<DndMcpAICsharpFun.Infrastructure.Telemetry.TraceGroupingProcessor>();
                 if (otlp is not null) tracing.AddOtlpExporter(o => o.Endpoint = otlp);
             });

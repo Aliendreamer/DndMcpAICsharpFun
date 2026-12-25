@@ -318,34 +318,8 @@
                     a.SetPick(slot, v);
                 break;
         }
-        string? value = null;
-        if (a.Mode == AsiValue.ModeAbilities2 && a.First.Length > 0)
-            value = $"{a.First}+2";
-        else if (a.Mode == AsiValue.ModeAbilities11 && a.First.Length > 0 && a.Second.Length > 0 && a.First != a.Second)
-            value = $"{a.First}+1,{a.Second}+1";
-        else if (a.Mode == AsiValue.ModeFeat && a.Feat.Trim().Length > 0)
-        {
-            var known = c.Options.FirstOrDefault(o => string.Equals(o.Name, a.Feat.Trim(), StringComparison.OrdinalIgnoreCase));
-            var name = a.Feat.Trim();
-            string? payload = "";
-            if (known?.Abilities is { Count: > 0 } alternatives)
-            {
-                // The chosen alternative's picks must all be made (different, from its list) before the pick is answered.
-                var altIndex = alternatives.Count > 1 ? Math.Clamp(a.FeatAlt, 1, alternatives.Count) : 1;
-                var fa = alternatives[altIndex - 1];
-                var picks = fa.ChooseFrom.Count == 0 ? [] : a.Picks.Take(fa.ChooseCount)
-                    .Where(p => fa.ChooseFrom.Contains(p, StringComparer.OrdinalIgnoreCase)).Distinct().ToList();
-                payload = fa.ChooseFrom.Count > 0 && picks.Count != fa.ChooseCount
-                    ? null
-                    : (alternatives.Count > 1 ? $"#{altIndex}:" : "") + string.Join(",", picks.Select(p => $"{p}+{fa.ChooseAmount}"));
-            }
-            else if (a.FeatAbility.Length > 0) payload = $"{a.FeatAbility}+1";
-            if (payload is not null)
-            {
-                var bump = payload.Length > 0 ? $"|{payload}" : "";
-                value = c.Key == ChoiceKeys.EpicBoon ? $"{name}{bump}" : $"feat:{name}{bump}";
-            }
-        }
+        var value = AsiAnswer.Of(
+            c.Key, new AsiFields(a.Mode, a.First, a.Second, a.Feat, a.FeatAbility, a.FeatAlt, a.Picks), c.Options);
         if (value is null) Answers.Remove(c.Key);
         else Answers[c.Key] = value;
         await OnChanged.InvokeAsync(c.Key);

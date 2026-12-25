@@ -210,7 +210,6 @@ public sealed partial class EntityRetrievalService(
         var vector = vectors[0];
         var filters = BuildFilters(q);
 
-        IReadOnlyList<(EntitySearchHit Hit, TextPiece Best)> ranked;
         bool shouldRerank = _rerankerOpts.Enabled && _rerankerOpts.RerankEntities;
         var poolSize = shouldRerank ? Math.Min(_rerankerOpts.CandidatePoolSize, _retrieval.MaxTopK) : topK;
         var pool = (IReadOnlyList<EntitySearchHit>)await store.SearchAsync(vector, filters, poolSize, ct);
@@ -236,27 +235,26 @@ public sealed partial class EntityRetrievalService(
             var found = await store.GetByIdsAsync(missing, ct);
             pool = [.. pool, .. missing.Where(found.ContainsKey).Select(id => new EntitySearchHit(found[id], 0f, id))];
         }
-        if (shouldRerank)
-        {
-            // The whole pool is ranked: a named entity may stand below topK.
-            ranked = await rerankingService.RerankByPieceAsync(
-                q.QueryText, pool, h => h.Envelope.CanonicalText, pool.Count, ct);
-        }
-        else
-        {
-            ranked = pool.Select(h => (h, EntityTextPieces.Split(h.Envelope.CanonicalText)[0])).ToList();
-        }
-
-        return ranked
-            .Select(r =>
+        // Another type stays only when the query names it. Dropped before the ranking, which is the slow step.
+        var candidates = pool
+            .Select(h =>
             {
                 // The entity's own name outranks one of its features ("Devour Intellect" names the Intellect Devourer).
-                var rank = IsNamedIn(q.QueryText, r.Hit.Envelope) ? 1000 + r.Hit.Envelope.Name.Length
-                    : NamedFeatureLength(q.QueryText, r.Hit.Envelope);
-                rank = Math.Max(rank, namedRank.GetValueOrDefault(r.Hit.Envelope.Id));
-                return new RankedHit(r.Hit, r.Best, rank > 0, rank, vector);
+                var rank = IsNamedIn(q.QueryText, h.Envelope) ? 1000 + h.Envelope.Name.Length
+                    : NamedFeatureLength(q.QueryText, h.Envelope);
+                return (Hit: h, NameRank: Math.Max(rank, namedRank.GetValueOrDefault(h.Envelope.Id)));
             })
-            .Where(r => ofType is null || r.Named || ofType.Contains(r.Hit.Envelope.Id))
+            .Where(c => ofType is null || c.NameRank > 0 || ofType.Contains(c.Hit.Envelope.Id))
+            .ToList();
+
+        // Every candidate is ranked: a named entity may stand below topK.
+        var ranked = shouldRerank
+            ? await rerankingService.RerankByPieceAsync(
+                q.QueryText, candidates, c => c.Hit.Envelope.CanonicalText, candidates.Count, ct)
+            : candidates.Select(c => (Candidate: c, Best: EntityTextPieces.Split(c.Hit.Envelope.CanonicalText)[0])).ToList();
+
+        return ranked
+            .Select(r => new RankedHit(r.Candidate.Hit, r.Best, r.Candidate.NameRank > 0, r.Candidate.NameRank, vector))
             .OrderByDescending(r => r.NameRank)
             // On a tie the asked type wins: "banshee" as a Monster is the stat block, not the Banshee lore.
             .ThenByDescending(r => ofType is not null && ofType.Contains(r.Hit.Envelope.Id))

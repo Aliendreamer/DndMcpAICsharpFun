@@ -35,7 +35,7 @@ public sealed class FeatureUseRecordingTests
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             await File.WriteAllTextAsync(path, text.ToString(), TestContext.Current.CancellationToken);
-            return;
+            Assert.Skip("Recorded again; nothing was compared. Read the file's diff.");
         }
 
         var recorded = (await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken)).ReplaceLineEndings("\n");
@@ -132,7 +132,12 @@ public sealed class FeatureUseRecordingTests
 
     private static CharacterSheet Sheet(string className, int level, string subclass) => new()
     {
-        Strength = 16, Dexterity = 16, Constitution = 16, Intelligence = 16, Wisdom = 16, Charisma = 16,
+        Strength = 16,
+        Dexterity = 16,
+        Constitution = 16,
+        Intelligence = 16,
+        Wisdom = 16,
+        Charisma = 16,
         Classes = [new ClassLevel { Class = className, Level = level, Subclass = subclass }],
     };
 

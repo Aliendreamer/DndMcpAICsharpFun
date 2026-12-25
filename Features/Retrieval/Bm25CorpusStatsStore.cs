@@ -65,11 +65,30 @@ public sealed class Bm25CorpusStatsStore(IDbContextFactory<AppDbContext> dbf) : 
     public async Task ApplyBookAsync(string fileHash, IReadOnlyDictionary<string, int> termDocFrequencies,
         long documentCount, long totalTokenLength, CancellationToken ct = default)
     {
-        // A single SaveChangesAsync at the end is already atomic (EF wraps it in its own transaction),
-        // so no explicit user-initiated transaction is needed — which would also be incompatible with the
-        // context's retrying execution strategy (EnableRetryOnFailure).
-        await using var db = await dbf.CreateDbContextAsync(ct);
+        await InTurnAsync(db => ApplyBookAsync(db, fileHash, termDocFrequencies, documentCount, totalTokenLength, ct), ct);
+    }
 
+    // Every change of the totals reads them and writes them back, so two books saved at the same moment would lose one
+    // of the changes: they take turns on one lock, held until the commit. The strategy wrap is required because the
+    // context retries lost connections; a fresh context per try keeps the change tracker clean.
+    private async Task InTurnAsync(Func<AppDbContext, Task> change, CancellationToken ct)
+    {
+        await using var outer = await dbf.CreateDbContextAsync(ct);
+        await outer.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            await using var db = await dbf.CreateDbContextAsync(ct);
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(7008, {CorpusSingletonId})", ct);
+            await change(db);
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+        });
+    }
+
+    private static async Task ApplyBookAsync(
+        AppDbContext db, string fileHash, IReadOnlyDictionary<string, int> termDocFrequencies,
+        long documentCount, long totalTokenLength, CancellationToken ct)
+    {
         var existing = await db.Bm25BookStats.FirstOrDefaultAsync(b => b.FileHash == fileHash, ct);
 
         // Compute the NET per-term delta (new contribution minus any prior contribution recorded for this
@@ -137,38 +156,22 @@ public sealed class Bm25CorpusStatsStore(IDbContextFactory<AppDbContext> dbf) : 
             existing.TotalTokenLength = totalTokenLength;
             existing.TermDfJson = newJson;
         }
-
-        await db.SaveChangesAsync(ct);
     }
 
-    public async Task RemoveBookAsync(string fileHash, CancellationToken ct = default)
-    {
-        // Single atomic SaveChangesAsync — no explicit transaction (see ApplyBookAsync).
-        await using var db = await dbf.CreateDbContextAsync(ct);
-
-        var existing = await db.Bm25BookStats.FirstOrDefaultAsync(b => b.FileHash == fileHash, ct);
-        if (existing is null) return; // no-op if absent
-
-        var oldTermDf = Deserialize(existing.TermDfJson);
-        await SubtractTermsAsync(db, oldTermDf, ct);
-        await AdjustCorpusAsync(db, -existing.DocumentCount, -existing.TotalTokenLength, ct);
-        db.Bm25BookStats.Remove(existing);
-
-        await db.SaveChangesAsync(ct);
-    }
-
-    public async Task RebuildAsync(CancellationToken ct = default)
-    {
-        // A fresh context per execution-strategy attempt keeps the change tracker clean on retry (this
-        // method Adds tracked rows), and the strategy wrap is required because the context is configured
-        // with EnableRetryOnFailure, which forbids a raw user-initiated BeginTransactionAsync.
-        await using var outer = await dbf.CreateDbContextAsync(ct);
-        var strategy = outer.Database.CreateExecutionStrategy();
-        await strategy.ExecuteAsync(async () =>
+    public Task RemoveBookAsync(string fileHash, CancellationToken ct = default) =>
+        InTurnAsync(async db =>
         {
-            await using var db = await dbf.CreateDbContextAsync(ct);
-            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            var existing = await db.Bm25BookStats.FirstOrDefaultAsync(b => b.FileHash == fileHash, ct);
+            if (existing is null) return; // no-op if absent
 
+            await SubtractTermsAsync(db, Deserialize(existing.TermDfJson), ct);
+            await AdjustCorpusAsync(db, -existing.DocumentCount, -existing.TotalTokenLength, ct);
+            db.Bm25BookStats.Remove(existing);
+        }, ct);
+
+    public Task RebuildAsync(CancellationToken ct = default) =>
+        InTurnAsync(async db =>
+        {
             // Clear the derived global aggregates; the per-book rows remain the source of truth.
             await db.Bm25TermStats.ExecuteDeleteAsync(ct);
             await db.Bm25CorpusStats.ExecuteDeleteAsync(ct);
@@ -201,11 +204,7 @@ public sealed class Bm25CorpusStatsStore(IDbContextFactory<AppDbContext> dbf) : 
                 DocumentCount = documentCount,
                 TotalTokenLength = totalTokenLength,
             });
-
-            await db.SaveChangesAsync(ct);
-            await tx.CommitAsync(ct);
-        });
-    }
+        }, ct);
 
     private static async Task SubtractTermsAsync(
         AppDbContext db, IReadOnlyDictionary<string, int> termDf, CancellationToken ct)

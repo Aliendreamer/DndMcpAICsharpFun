@@ -5,7 +5,12 @@ Working through the entries that are flagged for review.
 ## Requirements
 ### Requirement: List needsReview entities with derived reason
 
-`GET /admin/entities/needs-review` SHALL return the entities with `needsReview == true`, read from the canonical files, with optional `book` (slug) and `reason` filters and `offset`/`limit` paging. Each item SHALL include `id`, `name`, `book`, `type`, `page`, and a derived `reason` that is `"ocr-artifact"` when `ExtractionNeedsReview.HasOcrArtifacts(name)` is true, otherwise `"low-confidence"`. The response SHALL include the total count for the filter.
+`GET /admin/entities/needs-review` SHALL return the entities with `needsReview == true`, read from the canonical files, with optional `book` (slug) and `reason` filters and `offset`/`limit` paging. Each item SHALL include `id`, `name`, `book`, `type`, `page`, and a derived `reason` that is `"ocr-artifact"` when `ExtractionNeedsReview.HasOcrArtifacts(name)` is true, otherwise `"low-confidence"`. The response SHALL include the total count for the filter and, in `unreadable`, the slugs of the book files that could not be read, so a broken file is never taken for a finished book. The review page SHALL name those books too.
+
+#### Scenario: A book file is broken
+
+- **WHEN** the list is asked for and one canonical file cannot be read
+- **THEN** the entities of the other books are returned and `unreadable` names the broken one
 
 #### Scenario: List returns flagged entities with reason
 

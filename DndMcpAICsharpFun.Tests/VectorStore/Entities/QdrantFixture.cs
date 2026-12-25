@@ -13,7 +13,7 @@ namespace DndMcpAICsharpFun.Tests.VectorStore.Entities;
 public sealed class QdrantFixture : IAsyncLifetime
 {
     public QdrantContainer Container { get; } =
-        new QdrantBuilder("qdrant/qdrant:v1.18.2").Build();
+        new QdrantBuilder("qdrant/qdrant:v1.20.4").Build();
 
     public async ValueTask InitializeAsync() => await Container.StartAsync();
 

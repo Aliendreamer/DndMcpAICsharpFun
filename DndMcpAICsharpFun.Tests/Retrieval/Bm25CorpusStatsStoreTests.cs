@@ -93,6 +93,23 @@ public sealed class Bm25CorpusStatsStoreTests(PostgresFixture pg) : IAsyncLifeti
         books.Sum(b => b.DocumentCount).Should().Be(rebuilt.DocumentCount);
     }
 
+    [Fact]
+    public async Task Books_saved_at_the_same_moment_all_count()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await _store.ApplyBookAsync("gone", new Dictionary<string, int> { ["fire"] = 7 }, 7, 70, ct);
+
+        await Task.WhenAll(Enumerable.Range(1, 6)
+            .Select(i => Task.Run(() => _store.ApplyBookAsync(
+                $"hash{i}", new Dictionary<string, int> { ["fire"] = 1, [$"only{i}"] = 1 }, 1, 10, ct), ct))
+            .Append(Task.Run(() => _store.RemoveBookAsync("gone", ct), ct)));
+
+        var stats = await _store.ReadAsync(ct);
+        stats.DocFrequencies["fire"].Should().Be(6);
+        stats.DocumentCount.Should().Be(6);
+        stats.AvgDocLength.Should().Be(10);
+    }
+
     // Regression for the production-only bug where the transactional store methods threw
     // "NpgsqlRetryingExecutionStrategy does not support user-initiated transactions": the app's context is
     // registered with EnableRetryOnFailure, but the default test context is not, so 856 tests stayed green

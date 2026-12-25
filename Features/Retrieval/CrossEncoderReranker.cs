@@ -10,6 +10,7 @@ public sealed class CrossEncoderReranker(
     ILogger<CrossEncoderReranker> logger) : IReranker, IDisposable
 {
     private const int MaxTokens = 512;
+    private const int BatchSize = 8;
 
     private InferenceSession? _session;
     private BertTokenizer? _tokenizer;
@@ -50,10 +51,13 @@ public sealed class CrossEncoderReranker(
             return Task.FromResult(new float[passages.Count]);
 
         var scores = new float[passages.Count];
-        for (var i = 0; i < passages.Count; i++)
+        var encoded = passages.Select(p => Encode(_tokenizer, query, p)).ToArray();
+        // Passages of about the same length go together: each group is padded to its longest one.
+        foreach (var group in Enumerable.Range(0, passages.Count).OrderBy(i => encoded[i].InputIds.Length).Chunk(BatchSize))
         {
             ct.ThrowIfCancellationRequested();
-            scores[i] = ScorePair(query, passages[i]);
+            var result = ScoreGroup([.. group.Select(i => encoded[i])]);
+            for (var j = 0; j < group.Length; j++) scores[group[j]] = result[j];
         }
         return Task.FromResult(scores);
     }
@@ -90,40 +94,36 @@ public sealed class CrossEncoderReranker(
         return (combined, typeIds, attentionMask);
     }
 
-    private float ScorePair(string query, string passage)
+    // One run of the model for several pairs. A shorter pair is filled up with [PAD] (id 0) that the attention mask hides,
+    // so its score is the one it has alone.
+    private float[] ScoreGroup((int[] InputIds, int[] TypeIds, long[] AttentionMask)[] pairs)
     {
-        var (combined, typeIds, mask) = Encode(_tokenizer!, query, passage);
+        var width = pairs.Max(p => p.InputIds.Length);
+        int[] shape = [pairs.Length, width];
+        var inputIds = new DenseTensor<long>(shape);
+        var attentionMask = new DenseTensor<long>(shape);
+        var tokenTypeIds = new DenseTensor<long>(shape);
 
-        var seq = combined.Length;
-        var inputIds = new DenseTensor<long>(seq);
-        var attentionMask = new DenseTensor<long>(seq);
-        var tokenTypeIds = new DenseTensor<long>(seq);
-
-        for (var j = 0; j < seq; j++)
+        for (var i = 0; i < pairs.Length; i++)
         {
-            inputIds[j] = combined[j];
-            attentionMask[j] = mask[j];
-            tokenTypeIds[j] = typeIds[j];
+            for (var j = 0; j < pairs[i].InputIds.Length; j++)
+            {
+                inputIds[i, j] = pairs[i].InputIds[j];
+                attentionMask[i, j] = pairs[i].AttentionMask[j];
+                tokenTypeIds[i, j] = pairs[i].TypeIds[j];
+            }
         }
 
-        var inputs = new List<NamedOnnxValue>
-        {
-            NamedOnnxValue.CreateFromTensor("input_ids",
-                inputIds.Reshape([1, seq])),
-            NamedOnnxValue.CreateFromTensor("attention_mask",
-                attentionMask.Reshape([1, seq])),
-            NamedOnnxValue.CreateFromTensor("token_type_ids",
-                tokenTypeIds.Reshape([1, seq]))
-        };
-
-        using var results = _session!.Run(inputs);
-        var outputList = results.ToList();
-        if (outputList.Count == 0)
-            throw new InvalidOperationException("ONNX reranker returned no output tensors.");
-        var tensor = outputList[0].AsTensor<float>();
-        var scores = tensor.ToArray();
-        if (scores.Length == 0)
-            throw new InvalidOperationException("ONNX reranker output tensor is empty.");
-        return scores[0];
+        using var results = _session!.Run(
+        [
+            NamedOnnxValue.CreateFromTensor("input_ids", inputIds),
+            NamedOnnxValue.CreateFromTensor("attention_mask", attentionMask),
+            NamedOnnxValue.CreateFromTensor("token_type_ids", tokenTypeIds),
+        ]);
+        var scores = results.FirstOrDefault()?.AsTensor<float>().ToArray()
+            ?? throw new InvalidOperationException("ONNX reranker returned no output tensors.");
+        return scores.Length == pairs.Length
+            ? scores
+            : throw new InvalidOperationException($"ONNX reranker returned {scores.Length} scores for {pairs.Length} passages.");
     }
 }

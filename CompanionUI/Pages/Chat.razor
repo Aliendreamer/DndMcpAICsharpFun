@@ -241,6 +241,8 @@
     private async Task ClearConversation()
     {
         _confirmingClear = false;
+        if (_loading) return;
+        _loading = true; // a question sent while the chat is being cleared would be cleared with it
         try
         {
             await ChatService.ClearAsync();
@@ -249,6 +251,10 @@
         {
             _sendError = LookOnlyText.For(ex, ex.Message);
             return;
+        }
+        finally
+        {
+            _loading = false;
         }
         _sendError = null;
         ChatService.AddGreeting();

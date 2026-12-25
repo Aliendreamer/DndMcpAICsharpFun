@@ -84,7 +84,6 @@ public static class HeroStateRules
         HeroStep.SetExhaustion e => SetExhaustion(next, e.Level),
         HeroStep.SpendUse or HeroStep.RestoreUse or HeroStep.StartWait or HeroStep.AddOwnCounter
             or HeroStep.ChangeOwnCounter or HeroStep.RemoveOwnCounter => FeatureUseRules.Apply(sheet, next, step, books.Uses),
-        _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Unknown step."),
     };
 
     private static bool Valid(int amount) => amount is > 0 and <= MaxAmount;
@@ -234,12 +233,19 @@ public static class HeroStateRules
         Array.Copy(s.UsedSlots, slots, Math.Min(s.UsedSlots.Length, slots.Length));
         return new HeroState
         {
-            HeroId = s.HeroId, CurrentHp = s.CurrentHp, TempHp = s.TempHp, UsedSlots = slots,
-            UsedPactSlots = s.UsedPactSlots, SpentHitDice = new Dictionary<int, int>(s.SpentHitDice),
-            Exhaustion = s.Exhaustion, UpdatedAt = s.UpdatedAt,
-            UsedFeatures = new Dictionary<string, FeatureSpent>(s.UsedFeatures), OwnCounters = [.. s.OwnCounters],
+            HeroId = s.HeroId,
+            CurrentHp = s.CurrentHp,
+            TempHp = s.TempHp,
+            UsedSlots = slots,
+            UsedPactSlots = s.UsedPactSlots,
+            SpentHitDice = new Dictionary<int, int>(s.SpentHitDice),
+            Exhaustion = s.Exhaustion,
+            UpdatedAt = s.UpdatedAt,
+            UsedFeatures = new Dictionary<string, FeatureSpent>(s.UsedFeatures),
+            OwnCounters = [.. s.OwnCounters],
             // Both are never changed in place, so they can be shared.
-            ShortRest = s.ShortRest, LastLongRestAt = s.LastLongRestAt,
+            ShortRest = s.ShortRest,
+            LastLongRestAt = s.LastLongRestAt,
         };
     }
 }

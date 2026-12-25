@@ -603,7 +603,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     // Contains corrupted/truncated CharacterJson to the single affected row instead of throwing out of
     // EF's materialization — AttachLatestSnapshotsAsync batches ALL heroes' latest snapshots in one query,
     // so an unguarded throw here would take down an entire campaign's hero list for one bad row (audit P3,
-    // persistence.md §7). A malformed row surfaces as an empty CharacterSheet rather than an exception.
+    // persistence.md §7). A malformed row surfaces as an empty CharacterSheet marked Unreadable rather than an exception.
     /// <summary>Same containment rule as <see cref="DeserializeCharacterSheet"/>: a corrupted row
     /// surfaces as an empty allowlist rather than throwing out of EF's materialization and taking down
     /// the caller's whole campaign list. A parse failure is logged loudly (this is a value-converter
@@ -634,11 +634,13 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     {
         try
         {
-            return JsonSerializer.Deserialize<CharacterSheet>(v, (JsonSerializerOptions?)null) ?? new CharacterSheet();
+            return JsonSerializer.Deserialize<CharacterSheet>(v, (JsonSerializerOptions?)null)
+                   ?? new CharacterSheet { Unreadable = true };
         }
-        catch (JsonException)
+        catch (JsonException ex)
         {
-            return new CharacterSheet();
+            Serilog.Log.Warning(ex, "A stored hero sheet (HeroSnapshots.CharacterJson) can't be read; the hero shows as unreadable");
+            return new CharacterSheet { Unreadable = true };
         }
     }
 }

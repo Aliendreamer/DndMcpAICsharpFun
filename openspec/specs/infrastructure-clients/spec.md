@@ -46,9 +46,10 @@ The system SHALL provide `QdrantOptions`, `OllamaOptions`, and `IngestionOptions
 ### Requirement: Health checks report Qdrant and Ollama reachability
 
 The system SHALL expose `GET /health` as liveness, which runs no dependency check and returns HTTP 200 while the process
-serves requests. The system SHALL expose `GET /ready` and `GET /health/ready` as readiness, which check Postgres, Qdrant
-and Ollama, each with a timeout below the container healthcheck timeout. Postgres or Qdrant unreachable SHALL make
-readiness `Unhealthy` (HTTP 503); Ollama unreachable SHALL make it `Degraded` (HTTP 200). Readiness SHALL answer with a
+serves requests. The system SHALL expose `GET /ready` and `GET /health/ready` as readiness, which check Postgres, Qdrant,
+Ollama and the system that runs the fights, each with a timeout below the container healthcheck timeout. Postgres or
+Qdrant unreachable, or a fight system that does not answer, SHALL make readiness `Unhealthy` (HTTP 503); Ollama
+unreachable SHALL make it `Degraded` (HTTP 200). Readiness SHALL answer with a
 JSON body naming the overall status and each check's name, status, duration and description, and SHALL NOT include
 exception text or connection strings.
 
@@ -66,6 +67,11 @@ exception text or connection strings.
 
 - **WHEN** Postgres or Qdrant is not reachable
 - **THEN** `GET /ready` returns HTTP 503 with overall status `Unhealthy` and names the failed check
+
+#### Scenario: The fight system has stopped
+
+- **WHEN** the fight system does not answer and every other dependency is reachable
+- **THEN** `GET /ready` returns HTTP 503 and names the `fights` entry as failed
 
 #### Scenario: Liveness ignores dependencies
 

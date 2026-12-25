@@ -191,6 +191,35 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
         (await LatestAsync(id)).LevelHistory.Should().HaveCount(3);
     }
 
+    // The new level is worked out from the sheet read at the start: saved over a newer one, it would drop that edit.
+    [Fact]
+    public async Task A_level_worked_out_while_someone_edited_the_hero_is_refused_and_the_edit_stays()
+    {
+        using var _ = pg.Session.RunAsUser(1);
+        var id = await CampaignHeroAsync(CampaignFighter(1));
+        var edited = false;
+        var classes = Substitute.For<IClassDataSource>();
+        classes.GetClassAsync(default!, default, Ct).ReturnsForAnyArgs(async call =>
+        {
+            if (!edited)
+            {
+                edited = true;
+                await EditByHandAsync(id, s => s.Equipment = ["Rope"]);
+            }
+            return await _data.GetClassAsync(call.Arg<string>(), call.Arg<DndVersion>(), Ct);
+        });
+        var service = new HeroLevelUpService(new LevelUpEngine(_data, new LevelUpPlanner()), classes, _heroes);
+
+        var commit = () => service.CommitStepAsync(id, 1, 1, Fighter(), Ct);
+
+        await commit.Should().ThrowAsync<HeroChangedException>();
+        (await LatestAsync(id)).Level.Should().Be(1);
+        await commit();
+        var sheet = await LatestAsync(id);
+        sheet.Level.Should().Be(2);
+        sheet.Equipment.Should().Equal("Rope");
+    }
+
     [Fact]
     public async Task Commit_that_the_engine_cannot_make_is_refused_and_nothing_saved()
     {

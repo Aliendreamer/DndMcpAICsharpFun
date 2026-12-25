@@ -21,6 +21,8 @@ public sealed class EntityBookDeletionTests : IDisposable
     private readonly IIngestionQueue _ingestion = Substitute.For<IIngestionQueue>();
     private readonly IProgrammaticExtractionQueue _extraction = Substitute.For<IProgrammaticExtractionQueue>();
 
+    private readonly CanonicalBookLocks _locks = new();
+
     private string Canonical => Path.Combine(_dir, "test-book.json");
     private string Pdf => Path.Combine(_dir, "test-book.pdf");
 
@@ -43,7 +45,22 @@ public sealed class EntityBookDeletionTests : IDisposable
         return new BookDeletionService(
             _tracker, _blocks, _entities, Substitute.For<IBm25CorpusStats>(),
             Options.Create(new EntityIngestionOptions { CanonicalDirectory = _dir }),
-            _ingestion, _extraction, NullLogger<BookDeletionService>.Instance);
+            _ingestion, _extraction, _locks, NullLogger<BookDeletionService>.Instance);
+    }
+
+    // A review save writes the book's file and search entries again: half way through a deletion they would stay for good.
+    [Fact]
+    public async Task A_deletion_waits_for_a_review_save_of_the_same_book()
+    {
+        var svc = await ServiceAsync("deadbeef");
+        var save = await _locks.AcquireAsync("test-book", TestContext.Current.CancellationToken);
+
+        var deletion = svc.DeleteBookAsync(7, CancellationToken.None);
+
+        deletion.IsCompleted.Should().BeFalse();
+        await _entities.DidNotReceiveWithAnyArgs().DeleteByFileHashAsync(default!, TestContext.Current.CancellationToken);
+        save.Dispose();
+        (await deletion).Should().Be(DeleteBookResult.Deleted);
     }
 
     [Fact]

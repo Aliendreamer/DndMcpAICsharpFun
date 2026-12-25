@@ -47,6 +47,7 @@ public sealed class HeroCopyForm(ICampaignDetailSource source, long userId)
         HeroCopyRefusal.BadName => $"The name must be 1 to {HeroJson.MaxNameLength} characters.",
         HeroCopyRefusal.EditionMismatch => "That campaign is for a different edition.",
         HeroCopyRefusal.Frozen => "That campaign is archived.",
+        HeroCopyRefusal.Unreadable => "That version can't be read. Pick another one.",
         HeroCopyRefusal.PlaceTaken => "You can't add a hero there now: you have one, or the DM has to allow the next one.",
         _ => "The hero or campaign could not be found.",
     };

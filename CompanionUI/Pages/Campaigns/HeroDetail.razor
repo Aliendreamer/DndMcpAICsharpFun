@@ -50,6 +50,10 @@ else
         {
             <p class="muted notice" role="status">@HeroLiveAccess.LeftCampaignText</p>
         }
+        @if (_model.SheetUnreadable)
+        {
+            <p class="error" role="alert">@DndMcpAICsharpFun.Features.Campaigns.UnreadableSheetException.Text</p>
+        }
 
         <div class="page-head">
             <h1>@_model.Hero.Name <HeroSign Standing="_model.Hero.Standing" /></h1>
@@ -107,7 +111,10 @@ else
             }
             else if (_model.CanEdit)
             {
-                <button type="button" disabled="@_model.Editor.Opening" @onclick="OpenEdit">@(_model.Editor.Opening ? "Loading…" : "Edit")</button>
+                @if (!_model.SheetUnreadable)
+                {
+                    <button type="button" disabled="@_model.Editor.Opening" @onclick="OpenEdit">@(_model.Editor.Opening ? "Loading…" : "Edit")</button>
+                }
                 @if (OwnerButtons && !_model.DeleteAsked)
                 {
                     <button type="button" class="btn btn--danger" disabled="@_model.OwnerActionRunning" @onclick="_model.StartDelete">Delete hero</button>
@@ -658,7 +665,7 @@ else
             </div>
 
         }
-        else if (_model.Tab == HeroPageModel.LevelUpTab && _model.Hero.LatestSnapshot is not null)
+        else if (_model.Tab == HeroPageModel.LevelUpTab && _model.Hero.LatestSnapshot is not null && !_model.SheetUnreadable)
         {
             var planned = _model.Hero.Id;
             <LevelUpWizard @ref="_wizard" HeroId="HeroId" UserId="_userId" Sheet="_model.Hero.LatestSnapshot.Sheet" Edition="_model.Edition"

@@ -28,6 +28,17 @@ The system SHALL store `HeroSnapshot` character-sheet data as a JSON column via 
 - **WHEN** a hero snapshot is saved and later loaded
 - **THEN** the deserialized `CharacterSheet` equals what was saved
 
+### Requirement: A sheet that cannot be read is never saved over
+
+A stored sheet that cannot be read SHALL be shown as unreadable, so lists and pages that hold its hero still open. While
+it is the hero's newest version, the hero SHALL NOT be edited, levelled up, given a Bastion's item or copied from that
+version, and the hero page SHALL say why. The hero's older versions SHALL stay readable.
+
+#### Scenario: The newest version is broken
+
+- **WHEN** the owner opens a hero whose newest sheet cannot be read
+- **THEN** the page says so and offers no edit or level-up, and the History tab shows the older versions
+
 ### Requirement: Chat history is persisted
 The system SHALL persist chat conversation turns as `ChatTurn` rows within `AppDbContext`, associated with the relevant user (and hero/campaign context where applicable), recording at least role (user/assistant), content, and timestamp. The chat flow SHALL save each turn and SHALL be able to load prior turns for a conversation.
 

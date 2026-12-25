@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 using Akka.Actor;
 using Akka.Hosting;
 
@@ -172,19 +174,35 @@ public sealed class FightService(
     private async Task<T> AskAsync<T>(ITableMessage message, DateTimeOffset? deadline = null)
     {
         var actor = await tables.GetAsync();
+        var startedAt = Stopwatch.GetTimestamp();
+        var outcome = FightMetrics.Answered;
         try
         {
             // A change is waited for only until its own deadline, the moment the actors stop acting on it.
             var wait = deadline is { } due ? due - clock.GetUtcNow() : Timeout;
-            return await actor.Ask<T>(message, wait > MinimumWait ? wait : MinimumWait);
+            var reply = await actor.Ask<T>(message, wait > MinimumWait ? wait : MinimumWait);
+            var refusal = reply switch
+            {
+                FightReply r => r.Refusal,
+                FightEnded e => e.Refusal,
+                _ => FightRefusal.None,
+            };
+            if (refusal != FightRefusal.None) outcome = refusal.ToString();
+            return reply;
         }
         catch (Exception ex) when (ex is TimeoutException or TaskCanceledException or AskTimeoutException)
         {
+            outcome = FightMetrics.NoAnswer;
             throw new TimeoutException(TimeoutText);
         }
         catch (Exception ex)
         {
+            outcome = FightMetrics.Failed;
             throw new InvalidOperationException(FailureText, ex);
+        }
+        finally
+        {
+            FightMetrics.Asked(message, outcome, startedAt);
         }
     }
 

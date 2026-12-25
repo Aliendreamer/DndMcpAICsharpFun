@@ -266,8 +266,44 @@ public sealed partial class NamedEntityLookup : IBookVersions
 
     private async Task<Snapshot> GetAsync(CancellationToken ct)
     {
-        var snap = _snapshot;
-        if (snap is not null && _time.GetUtcNow() - snap.BuiltAt < MaxAge) return snap;
+        if (_snapshot is { } ready)
+        {
+            // An old one still answers: building it takes seconds, which no question should wait for.
+            if (_time.GetUtcNow() - ready.BuiltAt >= MaxAge) StartRefresh();
+            return ready;
+        }
+        return await BuildAsync(ct);
+    }
+
+    private int _refreshing;
+
+    /// <summary>The last rebuild in the background, so a test can wait for it.</summary>
+    internal Task Refresh { get; private set; } = Task.CompletedTask;
+
+    private void StartRefresh()
+    {
+        if (Interlocked.CompareExchange(ref _refreshing, 1, 0) != 0) return;
+        // Not part of the question that happened to start it: neither its trace nor its user.
+        using (ExecutionContext.SuppressFlow())
+            Refresh = Task.Run(async () =>
+            {
+                try
+                {
+                    await BuildAsync(CancellationToken.None);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "The named-entity lookup could not be rebuilt; the old one stays in use");
+                }
+                finally
+                {
+                    Volatile.Write(ref _refreshing, 0);
+                }
+            });
+    }
+
+    private async Task<Snapshot> BuildAsync(CancellationToken ct)
+    {
         await _gate.WaitAsync(ct);
         try
         {

@@ -1,5 +1,9 @@
 using DndMcpAICsharpFun.Features.Live;
 
+// Every plan names every part, with no "_": a new CampaignPart does not build until each page says what it reads again
+// (CS8509). Only the warning about numbers that are no part at all is off.
+#pragma warning disable CS8524
+
 namespace DndMcpAICsharpFun.CompanionUI.Live;
 
 /// <summary>
@@ -11,9 +15,8 @@ public readonly record struct CampaignPagePlan(
     bool Sessions = false, bool Journal = false, bool Attendance = false)
 {
     // Attendance: a moved hero or a gone member is taken out by the database, which cannot announce, so Party and Members count.
-    public static CampaignPagePlan For(LiveChange change) => change.Part switch
+    public static CampaignPagePlan For(LiveChange change) => change.Part is not { } part ? new(true, true, true, true, true, true, true, true, true, true) : part switch
     {
-        null => new(true, true, true, true, true, true, true, true, true, true),
         CampaignPart.Members => new(true, false, true, true, true, true, true, true, true, true), // a role change may open or close History and Notes
         CampaignPart.Settings => new(true, true, false, true, false, true), // heroes: the add-hero picker follows the edition
         CampaignPart.Deleted => new(true, false, false, false, false, false),
@@ -27,7 +30,7 @@ public readonly record struct CampaignPagePlan(
         CampaignPart.Combat => new(false, false, false, true, false, false, Journal: true), // the hero cards show the fight's hit points
         CampaignPart.Log or CampaignPart.Rolls or CampaignPart.Encounters =>
             new(false, false, false, false, false, false, Journal: true),
-        _ => default,
+        CampaignPart.Maps => default,
     };
 }
 
@@ -38,9 +41,8 @@ public readonly record struct TablePlan(
 {
     // Encounters: the DM's start list of the campaign's encounters. Rolls: the box and history for a roll, and the picker's heroes and role for a settings, member or party change.
     // Attendance: the question, the avatars and the start list's names; see CampaignPagePlan for Members and Party.
-    public static TablePlan For(LiveChange change) => change.Part switch
+    public static TablePlan For(LiveChange change) => change.Part is not { } part ? new(true, true, true, true, true, true, true, true, true, true) : part switch
     {
-        null => new(true, true, true, true, true, true, true, true, true, true),
         // A role change opens or closes the hidden maps, and the heroes offered.
         CampaignPart.Members => new(true, false, true, true, true, Map: true, Session: true, Hero: true, Attendance: true),
         CampaignPart.Settings => new(true, true, false, false, true, Map: true), // the public switch opens or closes the shown map
@@ -54,35 +56,37 @@ public readonly record struct TablePlan(
         CampaignPart.Maps => new(false, false, false, false, Map: true),
         CampaignPart.Sessions => new(false, false, false, false, Session: true, Attendance: true),
         CampaignPart.Attendance => new(false, false, false, false, Attendance: true),
-        _ => default,
+        CampaignPart.Notes or CampaignPart.Bastions or CampaignPart.History => default,
     };
 }
 
 /// <summary>What the Maps tab reads again for one live change.</summary>
 public readonly record struct MapsPagePlan(bool Access, bool Maps)
 {
-    public static MapsPagePlan For(LiveChange change) => change.Part switch
+    public static MapsPagePlan For(LiveChange change) => change.Part is not { } part ? new(true, true) : part switch
     {
-        null => new(true, true),
         CampaignPart.Members => new(true, true), // a role change or an archiving changes the controls and the hidden maps
         CampaignPart.Settings => new(true, true), // the public switch opens or closes the shown maps
         CampaignPart.Deleted => new(true, false),
         CampaignPart.Maps => new(false, true),
-        _ => default,
+        CampaignPart.Party or CampaignPart.Notes or CampaignPart.Log or CampaignPart.Combat or CampaignPart.Bastions
+            or CampaignPart.Rolls or CampaignPart.Encounters or CampaignPart.History or CampaignPart.Sessions
+            or CampaignPart.Attendance => default,
     };
 }
 
 /// <summary>What the Encounters tab reads again for one live change.</summary>
 public readonly record struct EncountersTabPlan(bool Access, bool Encounters)
 {
-    public static EncountersTabPlan For(LiveChange change) => change.Part switch
+    public static EncountersTabPlan For(LiveChange change) => change.Part is not { } part ? new(true, true) : part switch
     {
-        null => new(true, true),
         CampaignPart.Members => new(true, true), // a role change opens or closes the tab, and names who added a row
         CampaignPart.Settings => new(true, false),
         CampaignPart.Deleted => new(true, false),
         CampaignPart.Encounters => new(false, true),
-        _ => default,
+        CampaignPart.Party or CampaignPart.Notes or CampaignPart.Log or CampaignPart.Combat or CampaignPart.Bastions
+            or CampaignPart.Rolls or CampaignPart.History or CampaignPart.Maps or CampaignPart.Sessions
+            or CampaignPart.Attendance => default,
     };
 }
 
@@ -92,30 +96,30 @@ public readonly record struct EncountersTabPlan(bool Access, bool Encounters)
 /// </summary>
 public readonly record struct HeroPagePlan(bool Access, bool Reload, bool Now = false)
 {
-    public static HeroPagePlan For(LiveChange change, long heroId) => change.Part switch
+    public static HeroPagePlan For(LiveChange change, long heroId) => change.Part is not { } part ? new(true, true) : part switch
     {
-        null => new(true, true),
         CampaignPart.Members => new(true, true),
         CampaignPart.Settings => new(true, true),
         CampaignPart.Deleted => new(true, false),
         CampaignPart.Party => change.ItemId is null || change.ItemId == heroId ? new(false, true) : default,
         CampaignPart.Bastions => new(false, true), // the Bastion links of the hero
         CampaignPart.Combat => new(false, false, Now: true), // a running fight holds the hit points
-        _ => default,
+        CampaignPart.Notes or CampaignPart.Log or CampaignPart.Rolls or CampaignPart.Encounters or CampaignPart.History
+            or CampaignPart.Maps or CampaignPart.Sessions or CampaignPart.Attendance => default,
     };
 }
 
 /// <summary>What a Bastion page reads again. A Bastions change counts when it names this Bastion (or none).</summary>
 public readonly record struct BastionPagePlan(bool Access, bool Reload)
 {
-    public static BastionPagePlan For(LiveChange change, long bastionId) => change.Part switch
+    public static BastionPagePlan For(LiveChange change, long bastionId) => change.Part is not { } part ? new(true, true) : part switch
     {
-        null => new(true, true),
         CampaignPart.Members => new(true, true),
         CampaignPart.Settings => new(true, true),
         CampaignPart.Deleted => new(true, false),
         CampaignPart.Bastions => change.ItemId is null || change.ItemId == bastionId ? new(false, true) : default,
         CampaignPart.Party => new(false, true), // a linked hero's level feeds the plan
-        _ => default,
+        CampaignPart.Notes or CampaignPart.Log or CampaignPart.Combat or CampaignPart.Rolls or CampaignPart.Encounters
+            or CampaignPart.History or CampaignPart.Maps or CampaignPart.Sessions or CampaignPart.Attendance => default,
     };
 }

@@ -22,6 +22,9 @@ public sealed record ReviewListItem(
     bool Flagged,
     IReadOnlyList<string> FailedReasons);
 
+/// <param name="Unreadable">Books whose file can't be read, so their entries are missing from the review.</param>
+public sealed record ReviewBooks(IReadOnlyList<string> Slugs, IReadOnlyList<string> Unreadable);
+
 /// <summary>
 /// The admin review surface for programmatically extracted entities (canonical files with schema "2").
 /// Every write follows one flow: load overrides, change them, save, re-derive the entity in the canonical file,
@@ -37,7 +40,8 @@ public sealed class EntityReviewService(
     IOptions<EntityIngestionOptions> entityOptions,
     IOptions<IngestionOptions> ingestionOptions,
     CanonicalBookLocks locks,
-    TimeProvider time)
+    TimeProvider time,
+    ILogger<EntityReviewService>? logger = null)
 {
     private const string ProgrammaticSchema = "2";
 
@@ -50,8 +54,12 @@ public sealed class EntityReviewService(
     public static IReadOnlyList<EntityCheck> VisibleChecks(EntityEnvelope e) =>
         e.Checks.Where(c => !c.Passed || !string.IsNullOrWhiteSpace(c.Reason)).ToList();
 
-    public async Task<IReadOnlyList<string>> ListBooksAsync(CancellationToken ct) =>
-        (await LoadProgrammaticAsync(null, ct)).Select(f => f.Slug).ToList();
+    public async Task<ReviewBooks> ListBooksAsync(CancellationToken ct)
+    {
+        var unreadable = new List<string>();
+        var books = await LoadProgrammaticAsync(null, ct, unreadable);
+        return new(books.Select(f => f.Slug).ToList(), unreadable);
+    }
 
     public async Task<IReadOnlyList<ReviewListItem>> ListAsync(string? bookSlug, bool flaggedOnly, CancellationToken ct)
     {
@@ -376,7 +384,7 @@ public sealed class EntityReviewService(
     }
 
     private async Task<List<(string Slug, string Path, CanonicalJsonFile File)>> LoadProgrammaticAsync(
-        string? bookSlug, CancellationToken ct)
+        string? bookSlug, CancellationToken ct, List<string>? unreadable = null)
     {
         var result = new List<(string, string, CanonicalJsonFile)>();
         var dir = entityOptions.Value.CanonicalDirectory;
@@ -390,7 +398,12 @@ public sealed class EntityReviewService(
             if (bookSlug is not null && !string.Equals(slug, bookSlug, StringComparison.OrdinalIgnoreCase)) continue;
             CanonicalJsonFile file;
             try { file = await loader.LoadAsync(path, ct); }
-            catch (Exception ex) when (ex is not OperationCanceledException) { continue; }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger?.LogWarning(ex, "The book file {Book} can't be read: its entries are missing from the review", slug);
+                unreadable?.Add(slug);
+                continue;
+            }
             if (file.SchemaVersion == ProgrammaticSchema) result.Add((slug, path, file));
         }
         return result;

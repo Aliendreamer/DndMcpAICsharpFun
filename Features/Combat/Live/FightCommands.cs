@@ -1,7 +1,7 @@
 namespace DndMcpAICsharpFun.Features.Combat.Live;
 
-/// <summary>A request to change the running fight.</summary>
-public abstract record FightCommand;
+/// <summary>A request to change the running fight. Closed: a new one does not build until <see cref="FightRules"/> decides it.</summary>
+public closed record FightCommand;
 
 public sealed record SetInitiative(long FighterId, int? Roll) : FightCommand;
 

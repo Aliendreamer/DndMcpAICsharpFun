@@ -15,6 +15,9 @@ internal static class FightActorCensus
 
     public static long Overlaps => Interlocked.Read(ref _overlaps);
 
+    /// <summary>The fight actors alive now.</summary>
+    public static int Count => Alive.Count;
+
     public static void Started(ActorSystem system, string persistenceId)
     {
         var count = Alive.AddOrUpdate((system, persistenceId), 1, (_, n) => n + 1);

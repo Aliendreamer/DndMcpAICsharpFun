@@ -69,10 +69,10 @@ public sealed class FightExhaustionTests(PostgresFixture pg) : IAsyncLifetime
     {
         public List<(long Hero, bool Halved)> Items { get; } = [];
 
-        public Task FollowAsync(long campaignId, long heroId, HeroMaxChange change)
+        public Task<bool> FollowAsync(long campaignId, long heroId, HeroMaxChange change)
         {
             Items.Add((heroId, change.Halved));
-            return Task.CompletedTask;
+            return Task.FromResult(true);
         }
     }
 
@@ -271,6 +271,21 @@ public sealed class FightExhaustionTests(PostgresFixture pg) : IAsyncLifetime
 
         await fight.HeroMax.FollowAsync(campaign, hero, new HeroMaxChange(true, saved.AddMilliseconds(1)));
         (await FighterAsync(fight, hero)).MaxHp.Should().Be(22);
+    }
+
+    [Fact]
+    public async Task A_level_the_fight_could_not_be_told_is_saved_and_says_so()
+    {
+        var campaign = await CampaignAsync();
+        await using var fight = await StartAsync(campaign, FightHarness.Quick with { RequestTimeout = TimeSpan.FromSeconds(1) });
+        var hero = await HeroAsync(fight, exhaustion: 3);
+        await JoinAsync(fight);
+        await fight.StopActorsAsync();
+
+        var result = await StepAsync(fight, hero, new HeroStep.RaiseExhaustion());
+
+        result.Refusal.Should().Be(StepRefusal.None);
+        result.FightNotTold.Should().BeTrue();
     }
 
     // Only the DM sets a fighter's maximum: a sheet the player edits during the fight stays out of it.

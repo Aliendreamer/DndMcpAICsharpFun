@@ -22,7 +22,8 @@ public sealed record HeroNowRead(
     bool FightMaxHalved = false);
 
 /// <summary>The outcome of a step. <see cref="Now"/> is null only when the change is not allowed.</summary>
-public sealed record HeroStepResult(HeroNow? Now, StepRefusal Refusal);
+/// <param name="FightNotTold">The step is saved, but the running fight did not take the changed hit point maximum.</param>
+public sealed record HeroStepResult(HeroNow? Now, StepRefusal Refusal, bool FightNotTold = false);
 
 /// <summary>
 /// Reads and changes a hero's state. Row-level security decides who may do either; a step holds the hero's row while the
@@ -123,7 +124,8 @@ public sealed class HeroStateRepository(
             ct);
 
         if (written is Refused or Conflict) return new HeroStepResult(null, StepRefusal.NotAllowed);
-        if (follow is { } f && _fights is not null) await _fights.FollowAsync(f.CampaignId, heroId, f.Change);
+        if (follow is { } f && _fights is not null && !await _fights.FollowAsync(f.CampaignId, heroId, f.Change))
+            return result with { FightNotTold = true };
         return result;
     }
 

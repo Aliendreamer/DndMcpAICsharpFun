@@ -127,7 +127,7 @@ public sealed class CompanionToolRecordingTests : IDisposable
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             await File.WriteAllTextAsync(path, now, new UTF8Encoding(false), TestContext.Current.CancellationToken);
-            return;
+            Assert.Skip("Recorded again; nothing was compared. Read the file's diff.");
         }
 
         var recorded = (await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken)).ReplaceLineEndings("\n");

@@ -25,15 +25,16 @@ public sealed record HeroMaxChange(bool Halved, DateTime SavedAt);
 public interface IFightHeroMax
 {
     /// <summary>The hero's fighter follows. Nothing happens without a fight, when the hero is not in it, when the DM typed
-    /// its fighter's maximum, or when a later change arrived first. Never throws: what was saved stays saved.</summary>
-    Task FollowAsync(long campaignId, long heroId, HeroMaxChange change);
+    /// its fighter's maximum, or when a later change arrived first. Never throws: what was saved stays saved. False when
+    /// the fight did not answer, so it may still hold the old maximum.</summary>
+    Task<bool> FollowAsync(long campaignId, long heroId, HeroMaxChange change);
 }
 
 /// <summary>Asks the table actors alone, so the state's repository can use it without a cycle.</summary>
 public sealed partial class FightHeroMax(
     IRequiredActor<TablesActor> tables, ILogger<FightHeroMax> logger, FightTimings? timings = null) : IFightHeroMax
 {
-    public async Task FollowAsync(long campaignId, long heroId, HeroMaxChange change)
+    public async Task<bool> FollowAsync(long campaignId, long heroId, HeroMaxChange change)
     {
         try
         {
@@ -41,11 +42,13 @@ public sealed partial class FightHeroMax(
             await actor.Ask<FightReply>(
                 new FollowHeroMaxHp(campaignId, heroId, change),
                 timings?.RequestTimeout ?? FightService.DefaultTimeout);
+            return true;
         }
         catch (Exception)
         {
             // Only ids: the exception behind it can name what the fight holds.
             LogNotFollowed(logger, heroId, campaignId);
+            return false;
         }
     }
 

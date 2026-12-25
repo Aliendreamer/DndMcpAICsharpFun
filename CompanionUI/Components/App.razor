@@ -13,6 +13,11 @@
 </head>
 <body>
     <Routes />
+    @* Blazor shows this when the page has crashed and stopped answering; "reload" is the class its script listens to. *@
+    <div id="blazor-error-ui" role="alert">
+        Something went wrong and this page has stopped.
+        <a href="" class="reload">Reload</a>
+    </div>
     <script src="_framework/blazor.web.js"></script>
     <script src="lib/signalr/signalr.min.js"></script>
     <script src="live.js"></script>

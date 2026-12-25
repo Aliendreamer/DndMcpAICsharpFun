@@ -4,6 +4,7 @@ using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Admin.Books;
 using DndMcpAICsharpFun.Features.Ingestion.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
+using DndMcpAICsharpFun.Features.Ingestion.Tracking;
 
 namespace DndMcpAICsharpFun.Features.Admin.Review;
 
@@ -39,6 +40,9 @@ public sealed class ReviewReindexWorker(
                 using (await locks.AcquireAsync(job.BookSlug, stoppingToken))
                 {
                     await using var scope = scopes.CreateAsyncScope();
+                    // Deleted since the review: there is nothing left to update.
+                    if (await scope.ServiceProvider.GetRequiredService<IIngestionTracker>().GetByIdAsync(job.BookId, stoppingToken) is null)
+                        continue;
                     var ingestion = scope.ServiceProvider.GetRequiredService<IEntityIngestionOrchestrator>();
                     await ingestion.ReindexEntityAsync(job.BookId, job.EntityId, stoppingToken);
                 }

@@ -5,7 +5,10 @@ using AwesomeAssertions;
 using Bunit;
 using Bunit.TestDoubles;
 
+using DndMcpAICsharpFun.CompanionUI.Components;
+using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.Features.Bastions;
+using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Tests.Persistence;
 using DndMcpAICsharpFun.Tests.TestDoubles;
 
@@ -96,6 +99,46 @@ public sealed class BastionDetailPageTests(PostgresFixture pg) : IAsyncLifetime
 
         cut.WaitForAssertion(() => cut.Find("h1").TextContent.Should().Be("Tower"), Wait);
         (await _world.RowAsync(pg, Ct)).History.Should().ContainSingle();
+    }
+
+    // Another tab renames the Bastion, and the message about it reaches this page.
+    private async Task RenamedElsewhereAsync(IRenderedComponent<BastionPage> cut, string name)
+    {
+        using (pg.Session.EnterSystemMode("test"))
+        {
+            await using var db = new TestDb(pg).CreateDbContext();
+            await db.Bastions.Where(b => b.Id == _world.Bastion).ExecuteUpdateAsync(s => s.SetProperty(b => b.Name, name), Ct);
+        }
+        var live = cut.FindComponent<LiveUpdates>().Instance;
+        await cut.InvokeAsync(() => live.OnChanged.InvokeAsync(new LiveChange(CampaignPart.Bastions, _world.Bastion)));
+    }
+
+    [Fact]
+    public async Task A_change_from_elsewhere_never_replaces_unsaved_edits()
+    {
+        using var _ = pg.Session.RunAsUser(_world.User);
+        var cut = Render();
+        cut.Do(() => cut.Find(".hero-toolbar input").Change("Tower"));
+
+        await RenamedElsewhereAsync(cut, "Fort");
+
+        cut.WaitForAssertion(() => cut.Markup.Should().Contain(EditNotice.BastionText), Wait);
+        cut.Find(".hero-toolbar input").GetAttribute("value").Should().Be("Tower");
+    }
+
+    [Fact]
+    public async Task A_change_from_elsewhere_shows_at_once_while_nothing_is_edited()
+    {
+        using var _ = pg.Session.RunAsUser(_world.User);
+        var cut = Render();
+        _ctx.Services.GetRequiredService<NavigationManager>().NavigateTo($"bastions/{_world.Bastion}");
+        cut.Render(p => p.Add(c => c.Id, _world.Bastion));
+        cut.WaitForAssertion(() => cut.FindAll(".hero-toolbar input").Should().BeEmpty(), Wait);
+
+        await RenamedElsewhereAsync(cut, "Fort");
+
+        cut.WaitForAssertion(() => cut.Find("h1").TextContent.Should().Be("Fort"), Wait);
+        cut.Markup.Should().NotContain(EditNotice.BastionText);
     }
 
     [Fact]

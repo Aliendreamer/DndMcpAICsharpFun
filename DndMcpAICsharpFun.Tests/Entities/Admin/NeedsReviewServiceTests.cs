@@ -88,9 +88,11 @@ public sealed class NeedsReviewServiceTests : IDisposable
     [Fact]
     public async Task List_returns_flagged_entities_with_a_reason_filtered_and_paged()
     {
+        await File.WriteAllTextAsync(Path.Combine(_dir, "broken-book.json"), "{ not json", TestContext.Current.CancellationToken);
         var sut = BuildSut();
         var result = await sut.ListAsync(null, null, 0, 50, CancellationToken.None);
 
+        result.Unreadable.Should().Equal("broken-book");
         result.Items.Should().HaveCount(2);
         result.Total.Should().Be(2);
         result.Items.Select(i => i.Id).Should()

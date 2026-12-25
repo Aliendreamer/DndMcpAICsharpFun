@@ -286,9 +286,9 @@ public sealed class FightRecoveryTests(PostgresFixture pg) : IAsyncLifetime
         var ended = await fight.AskAsync<FightEnded>(new EndFight(_campaign, FightHarness.Dm, new Dictionary<long, int>()));
 
         ended.Refusal.Should().Be(FightRefusal.None);
-        (await fight.CountAsync("journal", persistenceId)).Should().Be(0);
-        (await fight.CountAsync("snapshot", persistenceId)).Should().Be(0);
         (await fight.GetAsync()).Refusal.Should().Be(FightRefusal.NoFight);
+        await Wait.UntilAsync(async () => await fight.CountAsync("journal", persistenceId) == 0
+                                          && await fight.CountAsync("snapshot", persistenceId) == 0, "an empty journal");
     }
 
     // Three fights each with a journal, then the host goes away; the ended one and the missing one are the leftovers.
@@ -390,5 +390,21 @@ public sealed class FightRecoveryTests(PostgresFixture pg) : IAsyncLifetime
 
         state.Round.Should().Be(3);
         state.CampaignEncounterId.Should().BeNull();
+    }
+
+    // A field renamed in an update must not come back as an empty value: the fight then starts from its rows instead.
+    [Fact]
+    public void A_stored_fight_with_a_missing_or_unknown_field_is_unreadable()
+    {
+        using var system = Akka.Actor.ActorSystem.Create("renamed-field");
+        var serializer = new FightSerializer((Akka.Actor.ExtendedActorSystem)system);
+        const string Good = """{"Set":null,"Removed":[4],"Turn":{"Round":2,"CurrentTurnId":7,"FirstTurnPassed":true},"ShowAll":null}""";
+
+        ((FightChanged)Read(Good)).Turn!.Round.Should().Be(2);
+        FluentRead(Good.Replace("\"Round\":2,", "")).Should().Throw<System.Text.Json.JsonException>();
+        FluentRead(Good.Replace("\"Removed\"", "\"Gone\"")).Should().Throw<System.Text.Json.JsonException>();
+
+        object Read(string json) => serializer.FromBinary(System.Text.Encoding.UTF8.GetBytes(json), FightSerializer.ChangedManifest);
+        Action FluentRead(string json) => () => Read(json);
     }
 }

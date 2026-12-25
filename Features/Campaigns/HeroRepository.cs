@@ -334,6 +334,7 @@ public sealed class HeroRepository(
             select new { s.HeroId, s.Sheet, h.BuildId, CampaignEdition = (DndVersion?)c.Edition, h.PracticeEdition })
             .FirstOrDefaultAsync();
         if (source is null) return new(null, HeroCopyRefusal.NotFound);
+        if (source.Sheet.Unreadable) return new(null, HeroCopyRefusal.Unreadable);
         var target = await access.ForAsync(campaignId, userId);
         if (target is not { CanUseInChat: true }) return new(null, HeroCopyRefusal.NotFound);
         if (target.IsFrozen) return new(null, HeroCopyRefusal.Frozen);
@@ -420,7 +421,11 @@ public sealed class HeroRepository(
     /// <summary>Adds a snapshot to a hero the caller may change: their own, or (as Co-DM) the Owner's party hero. Any
     /// other hero id, or a campaign frozen or hidden from the caller, throws <see cref="UnauthorizedAccessException"/>
     /// and saves nothing.</summary>
-    public async Task SaveSnapshotAsync(long userId, long heroId, int sessionNumber, string sessionLabel, CharacterSheet sheet)
+    /// <param name="basedOn">The id of the version the sheet was worked out from (0: the hero had none). When another one
+    /// was saved since, <see cref="HeroChangedException"/> is thrown and nothing is saved. Null saves over whatever is there,
+    /// except a sheet that can't be read (<see cref="UnreadableSheetException"/>).</param>
+    public async Task SaveSnapshotAsync(
+        long userId, long heroId, int sessionNumber, string sessionLabel, CharacterSheet sheet, long? basedOn = null)
     {
         await using var db = await dbf.CreateDbContextAsync();
         var hero = await db.Heroes.AsNoTracking().Where(h => h.Id == heroId)
@@ -432,6 +437,10 @@ public sealed class HeroRepository(
             {
                 var now = time.GetUtcNow().UtcDateTime;
                 var saved = await WithCurrentHpAsync(write, heroId, hero.CampaignId is null, sheet, now);
+                // Read after the state row is held, so a save that was running at the same moment is seen here.
+                var latest = await LatestSnapshotAsync(write, heroId);
+                if (latest?.Sheet.Unreadable == true) throw new UnreadableSheetException();
+                if (basedOn is { } read && (latest?.Id ?? 0) != read) throw new HeroChangedException();
                 write.HeroSnapshots.Add(new HeroSnapshot(0, heroId, sessionNumber, sessionLabel, saved.Level, now, saved));
                 await write.SaveChangesAsync();
                 return Change.Done(true);
@@ -598,7 +607,7 @@ public sealed class HeroRepository(
 
 public enum MoveResult { Moved, NotFound, EditionMismatch, AlreadyInCampaign, Frozen, PlaceTaken }
 
-public enum HeroCopyRefusal { None, BadName, NotFound, EditionMismatch, Frozen, PlaceTaken }
+public enum HeroCopyRefusal { None, BadName, NotFound, EditionMismatch, Frozen, PlaceTaken, Unreadable }
 
 /// <summary>A dead hero is not deleted while its campaign has a running fight.</summary>
 public enum HeroDeleteResult { Done, DeadInFight }

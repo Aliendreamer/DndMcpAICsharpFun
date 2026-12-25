@@ -21,9 +21,11 @@ internal static class WebApplicationExtensions
         using var scope = app.Services.CreateScope();
         var pg = scope.ServiceProvider.GetRequiredService<IOptions<PostgresOptions>>().Value;
         DbRoleGuard.EnsureSettings(pg);
-        // Migrations run as the owner login; everything else runs as the runtime login (dnd_app).
+        // Migrations run as the owner login; everything else runs as the runtime login (dnd_app). A migration that waits
+        // for a table's lock makes everybody else wait behind it, so it gives up after 5 seconds and the start fails.
+        var ownerLogin = new Npgsql.NpgsqlConnectionStringBuilder(pg.ConnectionString()) { Options = "-c lock_timeout=5s" };
         await using (var owner = new AppDbContext(
-            new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(pg.ConnectionString()).Options))
+            new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(ownerLogin.ConnectionString).Options))
             await owner.Database.MigrateAsync();
         await DbRoleGuard.EnsureSafeAsync(pg, CancellationToken.None);
 

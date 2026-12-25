@@ -21,9 +21,11 @@ public sealed record NeedsReviewItem(
     int? Page,
     string Reason);
 
+/// <param name="Unreadable">Books whose file can't be read, so their entries are missing from the list.</param>
 public sealed record NeedsReviewListResponse(
     IReadOnlyList<NeedsReviewItem> Items,
-    int Total);
+    int Total,
+    IReadOnlyList<string> Unreadable);
 
 public sealed record ResolveRequest(
     string Action,          // "accept" | "edit"
@@ -50,7 +52,8 @@ public sealed class NeedsReviewService(
     IEntityIngestionOrchestrator orchestrator,
     IIngestionTracker tracker,
     CanonicalBookLocks locks,
-    IOptions<EntityExtractionOptions> options)
+    IOptions<EntityExtractionOptions> options,
+    ILogger<NeedsReviewService>? logger = null)
 {
     private readonly EntityExtractionOptions _opts = options.Value;
 
@@ -73,6 +76,20 @@ public sealed class NeedsReviewService(
     private static string BookSlugFromPath(string path) =>
         Path.GetFileNameWithoutExtension(path);
 
+    /// <summary>A book's file; null (and logged) when it can't be read, so one broken book does not hide the others.</summary>
+    private async Task<CanonicalJsonFile?> LoadAsync(string path, CancellationToken ct)
+    {
+        try
+        {
+            return await loader.LoadAsync(path, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger?.LogWarning(ex, "The book file {Book} can't be read: its entries are missing from the review", BookSlugFromPath(path));
+            return null;
+        }
+    }
+
     // ── List ──────────────────────────────────────────────────────────────────
 
     public async Task<NeedsReviewListResponse> ListAsync(
@@ -83,6 +100,7 @@ public sealed class NeedsReviewService(
         CancellationToken ct)
     {
         var allItems = new List<NeedsReviewItem>();
+        var unreadable = new List<string>();
 
         foreach (var path in GetCanonicalFiles())
         {
@@ -94,9 +112,11 @@ public sealed class NeedsReviewService(
                 !string.Equals(slug, bookFilter, StringComparison.OrdinalIgnoreCase))
                 continue;
 
-            CanonicalJsonFile file;
-            try { file = await loader.LoadAsync(path, ct); }
-            catch { continue; }
+            if (await LoadAsync(path, ct) is not { } file)
+            {
+                unreadable.Add(slug);
+                continue;
+            }
 
             foreach (var e in file.Entities)
             {
@@ -112,7 +132,7 @@ public sealed class NeedsReviewService(
 
         var total = allItems.Count;
         var paged = allItems.Skip(offset).Take(limit).ToList();
-        return new NeedsReviewListResponse(paged, total);
+        return new NeedsReviewListResponse(paged, total, unreadable);
     }
 
     // ── Get one ───────────────────────────────────────────────────────────────
@@ -122,9 +142,7 @@ public sealed class NeedsReviewService(
         foreach (var path in GetCanonicalFiles())
         {
             ct.ThrowIfCancellationRequested();
-            CanonicalJsonFile file;
-            try { file = await loader.LoadAsync(path, ct); }
-            catch { continue; }
+            if (await LoadAsync(path, ct) is not { } file) continue;
 
             var found = file.Entities.FirstOrDefault(e =>
                 string.Equals(e.Id, entityId, StringComparison.Ordinal));
@@ -157,9 +175,7 @@ public sealed class NeedsReviewService(
         foreach (var path in GetCanonicalFiles())
         {
             ct.ThrowIfCancellationRequested();
-            CanonicalJsonFile file;
-            try { file = await loader.LoadAsync(path, ct); }
-            catch { continue; }
+            if (await LoadAsync(path, ct) is not { } file) continue;
 
             var entity = file.Entities.FirstOrDefault(e =>
                 string.Equals(e.Id, entityId, StringComparison.Ordinal));
@@ -201,9 +217,7 @@ public sealed class NeedsReviewService(
                 !string.Equals(slug, bookFilter, StringComparison.OrdinalIgnoreCase))
                 continue;
 
-            CanonicalJsonFile file;
-            try { file = await loader.LoadAsync(path, ct); }
-            catch { continue; }
+            if (await LoadAsync(path, ct) is not { } file) continue;
 
             // Programmatic entities are reviewed only on /admin/review: never bulk-approved here.
             skipped += file.Entities.Count(e => e.NeedsReview && e.DataSource == DataSources.Programmatic);

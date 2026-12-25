@@ -56,6 +56,25 @@ public sealed class HeroPageModelNowTests
             .Which.Text.Should().Be($"Hero page: reading the current state of hero {HeroId} failed");
     }
 
+    // The empty sheet that stands in for a broken one must never become the hero's next version.
+    [Fact]
+    public async Task A_hero_whose_newest_sheet_cannot_be_read_is_not_edited_or_levelled()
+    {
+        _source.Access = AccessFor(Owner);
+        var read = Read(HeroId, Owner, AccessFor(Owner), sheet: 1);
+        read.Hero.LatestSnapshot = Sheet(1) with { Sheet = new CharacterSheet { Unreadable = true } };
+        _source.Reads[HeroId] = Task.FromResult<HeroRead?>(read);
+        Answer(Now());
+        var model = new HeroPageModel(_source, _panels, Owner, _log);
+        await model.OpenAsync(HeroId, Ct);
+
+        await model.SyncEditorAsync(true);
+
+        model.SheetUnreadable.Should().BeTrue();
+        model.Editing.Should().BeFalse();
+        model.Tabs.Should().NotContain(HeroPageModel.LevelUpTab).And.Contain(HeroPageModel.HistoryTab);
+    }
+
     [Fact]
     public async Task The_buttons_are_offered_to_who_the_database_lets_change_the_state()
     {

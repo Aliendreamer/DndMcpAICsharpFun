@@ -526,9 +526,10 @@ public sealed class DndChatService(
                 TraceId = traceId,
             });
         }
-        catch
+        catch (Exception ex)
         {
-            // Persistence of chat history must never break the chat response.
+            // Persistence of chat history must never break the chat response, but a lost message has to show somewhere.
+            logger?.LogWarning(ex, "A chat message ({Role}) could not be saved: it is missing from the user's history", role);
         }
     }
 

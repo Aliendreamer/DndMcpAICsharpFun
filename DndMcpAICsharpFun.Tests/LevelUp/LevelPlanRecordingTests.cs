@@ -82,7 +82,7 @@ public sealed partial class LevelPlanRecordingTests
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             await File.WriteAllTextAsync(path, text, TestContext.Current.CancellationToken);
-            return;
+            Assert.Skip("Recorded again; nothing was compared. Read the file's diff.");
         }
 
         var recorded = (await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken)).ReplaceLineEndings("\n");
@@ -131,7 +131,8 @@ public sealed partial class LevelPlanRecordingTests
             // Six skills, so every class has enough to take Expertise in twice.
             Origin = new HeroOrigin
             {
-                Species = "Human", Background = "Soldier",
+                Species = "Human",
+                Background = "Soldier",
                 Skills = ["Athletics", "Insight", "Arcana", "History", "Religion", "Nature"],
             },
         };
@@ -209,8 +210,12 @@ public sealed partial class LevelPlanRecordingTests
 
     private static int Score(CharacterSheet s, string ability) => ability switch
     {
-        "STR" => s.Strength, "DEX" => s.Dexterity, "CON" => s.Constitution,
-        "INT" => s.Intelligence, "WIS" => s.Wisdom, _ => s.Charisma,
+        "STR" => s.Strength,
+        "DEX" => s.Dexterity,
+        "CON" => s.Constitution,
+        "INT" => s.Intelligence,
+        "WIS" => s.Wisdom,
+        _ => s.Charisma,
     };
 
     private static IEnumerable<string> Picks(LevelStep step, params string[] keys) =>
@@ -297,7 +302,8 @@ public sealed partial class LevelPlanRecordingTests
             var rules = MulticlassFixtures.Fields(name, edition);
             var fields = onFile with
             {
-                Multiclassing = rules?.Multiclassing, PrimaryAbility = rules?.PrimaryAbility,
+                Multiclassing = rules?.Multiclassing,
+                PrimaryAbility = rules?.PrimaryAbility,
             };
             classes[(name, edition)] = new ClassData(name, edition, fields, Table(name, edition));
         }

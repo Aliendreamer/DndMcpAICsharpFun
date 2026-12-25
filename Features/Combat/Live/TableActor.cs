@@ -94,7 +94,9 @@ public sealed partial class TableActor : ReceiveActor
 
             if (_closing)
             {
-                if (message is not CampaignRowsChanged) _held.Add((message, sender));
+                // The fight is over, so who only looks need not wait until its journal is gone.
+                if (message is GetFight) Reply(message, sender, FightRefusal.NoFight);
+                else if (message is not CampaignRowsChanged) _held.Add((message, sender));
                 return;
             }
 

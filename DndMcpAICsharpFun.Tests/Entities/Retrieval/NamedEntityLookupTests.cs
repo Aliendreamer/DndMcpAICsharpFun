@@ -50,7 +50,7 @@ public sealed class NamedEntityLookupTests
         new(Store(hits), NullLogger<NamedEntityLookup>.Instance, TimeProvider.System);
 
     [Fact]
-    public async Task Lookup_ReusesTheSnapshotUntilItsMaxAgeThenRebuilds()
+    public async Task An_old_lookup_still_answers_while_the_new_one_is_built()
     {
         var clock = new FakeTimeProvider(DateTimeOffset.Parse("2026-01-02T03:04:05Z"));
         var store = Store(Corpus);
@@ -62,10 +62,28 @@ public sealed class NamedEntityLookupTests
 
         await store.Received(1).ScrollAllAsync(Arg.Any<CancellationToken>());
 
+        // Old now: the question is answered from it while the store is still being read.
+        var read = new TaskCompletionSource<IReadOnlyList<EntitySearchHit>>();
+        store.ScrollAllAsync(Arg.Any<CancellationToken>()).Returns(read.Task);
         clock.Advance(TimeSpan.FromTicks(2));
-        await lookup.ByNameAsync("monk", CancellationToken.None);
+        (await lookup.ByNameAsync("monk", CancellationToken.None)).Should().ContainSingle();
+        (await lookup.ByNameAsync("monk", CancellationToken.None)).Should().ContainSingle();
 
+        read.SetResult([.. Corpus, Hit("xphb.class.monk", "Monk", EntityType.Class, MonkText, "XPHB")]);
+        await lookup.Refresh;
+
+        (await lookup.ByNameAsync("monk", CancellationToken.None)).Should().HaveCount(2);
         await store.Received(2).ScrollAllAsync(Arg.Any<CancellationToken>());
+
+        // A failed rebuild keeps the old one, and the next question tries again.
+        clock.Advance(TimeSpan.FromMinutes(31));
+        store.ScrollAllAsync(Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<IReadOnlyList<EntitySearchHit>>(new HttpRequestException("down")));
+        (await lookup.ByNameAsync("monk", CancellationToken.None)).Should().HaveCount(2);
+        await lookup.Refresh;
+        (await lookup.ByNameAsync("monk", CancellationToken.None)).Should().HaveCount(2);
+        await lookup.Refresh;
+        await store.Received(4).ScrollAllAsync(Arg.Any<CancellationToken>());
     }
 
     [Fact]

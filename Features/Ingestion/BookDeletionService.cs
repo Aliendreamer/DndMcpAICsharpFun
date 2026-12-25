@@ -21,10 +21,17 @@ public sealed partial class BookDeletionService(
     IOptions<EntityIngestionOptions> entityIngestionOptions,
     IIngestionQueue ingestionQueue,
     IProgrammaticExtractionQueue extractionQueue,
+    CanonicalBookLocks locks,
     ILogger<BookDeletionService> logger) : IBookDeletionService
 {
     public async Task<DeleteBookResult> DeleteBookAsync(int id, CancellationToken cancellationToken = default)
     {
+        var found = await tracker.GetByIdAsync(id, cancellationToken);
+        if (found is null)
+            return DeleteBookResult.NotFound;
+
+        // A review save or its re-index that is writing this book finishes first; one that comes later finds no book.
+        using var held = await locks.AcquireAsync(CanonicalSlugOf(found), cancellationToken);
         var record = await tracker.GetByIdAsync(id, cancellationToken);
         if (record is null)
             return DeleteBookResult.NotFound;

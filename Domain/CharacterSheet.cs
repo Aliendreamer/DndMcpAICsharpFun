@@ -4,6 +4,10 @@ namespace DndMcpAICsharpFun.Domain;
 
 public sealed class CharacterSheet : IJsonOnDeserialized
 {
+    /// <summary>The stored sheet can't be read, so this empty one stands in for it. It must never be saved over the hero.
+    /// A copy made through JSON loses the mark.</summary>
+    [JsonIgnore] public bool Unreadable { get; init; }
+
     public string Race { get; set; } = "";
 
     /// <summary>Source of truth for the character's class(es). One entry per class taken.</summary>

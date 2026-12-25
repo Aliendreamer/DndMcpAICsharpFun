@@ -12,10 +12,8 @@ namespace DndMcpAICsharpFun.Features.Encounters;
 /// structured entity store via <see cref="IEntityRetrievalService"/>.
 /// </summary>
 /// <remarks>
-/// Uses <see cref="IEntityRetrievalService.SearchDiagnosticAsync"/> rather than
-/// <c>SearchAsync</c>: <see cref="EntitySearchResult"/> (the plain search result) carries no CR —
-/// only <see cref="EntityDiagnosticResult"/> exposes the entity's raw <c>Fields</c> JSON, which is
-/// where CR lives. Results with no usable CR (missing/unparseable) are skipped rather than thrown.
+/// Lists whole entities, because the challenge rating lives in their <c>Fields</c>. Entries with no usable CR
+/// (missing or unparseable) are skipped rather than thrown.
 /// </remarks>
 public sealed class EntitySearchMonsterSource(IEntityRetrievalService search) : IEncounterMonsterSource
 {
@@ -65,13 +63,9 @@ public sealed class EntitySearchMonsterSource(IEntityRetrievalService search) : 
             TopK: limit,
             Srd: srdOnly ? true : null);
 
-        // A themed search lists every monster in the CR band by payload filter (no embedding, so no semantic
-        // TopK cap) and matches the theme app-side; the unthemed search stays a semantic top-K.
-        // An asked environment is matched app-side too, so the whole CR band is listed (not a semantic top-K) and
-        // the filter runs before the limit.
-        IEnumerable<(string Id, string Name, JsonElement Fields)> candidates = themed || withEnvironment
-            ? (await search.ListFullAsync(query, ct)).Select(e => (e.Id, e.Name, e.Fields))
-            : (await search.SearchDiagnosticAsync(query, ct)).Select(h => (h.Id, h.Name, h.Fields));
+        // Every monster in the CR band is listed by payload filter: a semantic search returns at most twenty and takes
+        // seconds. Theme and environment are matched here, before the limit counts.
+        var candidates = (await search.ListFullAsync(query, ct)).Select(e => (e.Id, e.Name, e.Fields));
 
         var monsters = new List<MonsterRef>();
         foreach (var (id, name, fields) in candidates)

@@ -118,6 +118,11 @@ The hero page SHALL show the speed, and for a 2014 hero the hit point maximum, t
 - **WHEN** a 2014 hero with 44 hit points gets exhaustion 4 while in a running fight
 - **THEN** its fighter has a maximum of 22 and at most 22 current hit points
 
+#### Scenario: The fight does not answer
+
+- **WHEN** a hero in a running fight gets another level of exhaustion and the fight does not answer
+- **THEN** the level is saved, and the page says that the fight may still show the old maximum
+
 #### Scenario: Long rest at level 4
 
 - **WHEN** a 2014 hero with exhaustion 4 takes a long rest with food and drink

@@ -58,7 +58,6 @@ public static class FightRules
             SetShowAll c => c.On == state.ShowAll
                 ? Unchanged
                 : (FightRefusal.None, new FightChanged(null, null, null, c.On)),
-            _ => (FightRefusal.Invalid, null),
         };
 
     public static FightState Apply(FightState state, FightChanged change)

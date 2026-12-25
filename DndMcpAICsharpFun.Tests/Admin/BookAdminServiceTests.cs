@@ -736,12 +736,14 @@ public sealed class BookAdminServiceTests : IDisposable
     private async Task Register_creates_the_record_and_quietly_starts_the_render()
     {
         _tracker.CreateAsync(Arg.Any<IngestionRecord>(), Arg.Any<CancellationToken>()).Returns(ci => { var r = ci.Arg<IngestionRecord>(); r.Id = 7; return r; });
-        _extractor.StartRenderPagesAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>()).Returns(Render(true));
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _extractor.StartRenderPagesAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
+            .Returns(_ => { started.TrySetResult(); return Render(true); });
 
         var result = await Build().RegisterAsync(new MemoryStream([1, 2]), "my book.pdf", "My Book", "Edition2014", null, null, 1, Ct);
 
         result.Should().BeOfType<BookRegistrationResult.Success>();
-        await Task.Delay(200, Ct);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
         await _extractor.Received(1).StartRenderPagesAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>());
     }
 }

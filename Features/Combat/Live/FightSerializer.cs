@@ -29,6 +29,10 @@ public sealed class FightSerializer(ExtendedActorSystem system) : SerializerWith
     private static readonly JsonSerializerOptions Options = new()
     {
         Converters = { new JsonStringEnumConverter() },
+        // A renamed or removed field must not come back as an empty value: the data counts as unreadable instead, and
+        // the fight starts again from its rows. A new field needs a default, or running fights fall back once.
+        RespectRequiredConstructorParameters = true,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
     };
 
     public override int Identifier => SerializerId;

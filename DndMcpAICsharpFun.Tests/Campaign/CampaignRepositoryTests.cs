@@ -34,6 +34,24 @@ public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_connection_lost_while_a_campaign_is_made_is_tried_again()
+    {
+        using var _ = pg.Session.RunAsUser(1);
+        var lost = 0;
+        var probe = new Combat.Live.CommandProbe
+        {
+            RefusedWith = new Npgsql.NpgsqlException("connection lost", new IOException()),
+            RefuseWhen = sql => sql.Contains("INSERT INTO \"CampaignMembers\"") && Interlocked.Increment(ref lost) == 1,
+        };
+        var repo = new CampaignRepository(new Combat.Live.ProbeDb(pg, probe), TimeProvider.System, pg.Gate);
+
+        var id = await repo.CreateAsync(1, "Phandalin", "");
+
+        lost.Should().BeGreaterThan(1);
+        (await _repo.GetMineAsync(1)).Should().ContainSingle().Which.Id.Should().Be(id);
+    }
+
+    [Fact]
     public async Task CreateAndGetAll_ReturnsOnlyUserCampaigns()
     {
         using var _ = pg.Session.RunAsUser(1);
