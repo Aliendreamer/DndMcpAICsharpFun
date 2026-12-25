@@ -109,10 +109,12 @@ public sealed partial class ProgrammaticExtractionRunner(
                 "startingEquipment", previousFile?.StartingEquipment ?? [], p => p.EntityId, merged.Entities);
             var (magicItemGuide, guideWarning) = KeepOfEntities(
                 "magicItemGuide", previousFile?.MagicItemGuide ?? [], g => g.EntityId, merged.Entities);
+            var (treasureTables, treasureWarning) = KeepTreasureTables(previousFile?.TreasureTables ?? [], merged.Entities);
             if (unreadable)
-                featureWarning = "the old canonical file could not be read, so featureUses, itemWeights, startingEquipment and "
-                    + "magicItemGuide it may have held are not kept";
-            string[] handWritten = [.. new[] { featureWarning, weightWarning, packageWarning, guideWarning }.OfType<string>()];
+                featureWarning = "the old canonical file could not be read, so featureUses, itemWeights, startingEquipment, "
+                    + "magicItemGuide and treasureTables it may have held are not kept";
+            string[] handWritten =
+                [.. new[] { featureWarning, weightWarning, packageWarning, guideWarning, treasureWarning }.OfType<string>()];
             foreach (var warning in handWritten) LogWarning(logger, bookId, warning);
 
             var file = new CanonicalJsonFile(
@@ -122,7 +124,8 @@ public sealed partial class ProgrammaticExtractionRunner(
                 FeatureUses: featureUses,
                 ItemWeights: itemWeights,
                 StartingEquipment: startingEquipment,
-                MagicItemGuide: magicItemGuide);
+                MagicItemGuide: magicItemGuide,
+                TreasureTables: treasureTables);
             warnings = await SwapAndIngestAsync(record, bookId, slug, dir, file, result, sourceBook, reducedToSave, ct);
             warnings = [.. handWritten, .. warnings];
         }
@@ -164,6 +167,29 @@ public sealed partial class ProgrammaticExtractionRunner(
         if (kept.Count == previous.Count) return (kept, null);
         var gone = previous.Select(entityId).Where(id => !ids.Contains(id)).Distinct();
         return (kept, $"{list} dropped, entity no longer exists: {string.Join(", ", gone)}");
+    }
+
+    // Like the feature uses: a table that draws from a gone table goes too.
+    private static (IReadOnlyList<CanonicalTreasureTable> Kept, string? Warning) KeepTreasureTables(
+        IReadOnlyList<CanonicalTreasureTable> previous, IReadOnlyList<EntityEnvelope> entities)
+    {
+        var (held, warning) = KeepOfEntities("treasureTables", previous, t => t.EntityId, entities);
+        if (warning is null) return (held, null);
+
+        var kept = held.ToList();
+        var orphaned = new List<string>();
+        while (true)
+        {
+            var keys = kept.Select(t => t.Key).ToHashSet(StringComparer.Ordinal);
+            var broken = kept.Where(t => t.Rows.Any(r =>
+                (r.Items ?? []).Append(r.Valuables).OfType<TreasureDraw>().Any(d => !keys.Contains(d.Table)))).ToList();
+            if (broken.Count == 0) break;
+            orphaned.AddRange(broken.Select(t => t.Key));
+            kept.RemoveAll(broken.Contains);
+        }
+        if (orphaned.Count > 0)
+            warning += $"; dropped with them: {string.Join(", ", orphaned)}";
+        return (kept, warning);
     }
 
     // An entry goes with its entity, and an entry that changes or gives back to a gone entry goes too (the loader

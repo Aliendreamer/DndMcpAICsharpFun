@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225110751_StartingEquipment";
+    public override string LastMigrationId => "20261225164809_TreasureTables";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1468,6 +1468,38 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("StructuredTableRows");
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.TreasureTableDbRow", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<string>("Edition")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Key")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("SourceBook")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("TableJson")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("Id");
+
+                b.HasIndex("SourceBook", "Key")
+                    .IsUnique();
+
+                b.ToTable("TreasureTables");
             });
 
         modelBuilder.Entity("DndMcpAICsharpFun.Domain.User", b =>

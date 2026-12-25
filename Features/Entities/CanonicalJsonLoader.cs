@@ -101,6 +101,7 @@ public sealed class CanonicalJsonLoader
         CheckItemWeights(file, path);
         CheckStartingEquipment(file, path);
         CheckMagicItemGuide(file, path);
+        CheckTreasureTables(file, path);
 
         var promoted = file.Entities.Select(PromoteKeywords).ToList();
         var result = file with { Entities = promoted };
@@ -232,6 +233,74 @@ public sealed class CanonicalJsonLoader
                 throw Refused("has levels that don't exist");
             if (row.Common < 0 || row.Uncommon < 0 || row.Rare < 0 || row.VeryRare < 0)
                 throw Refused("has a negative number");
+        }
+    }
+
+    // The dice a printed table can be rolled with: rows that end elsewhere have lost their last ones.
+    private static readonly int[] TableDice = [4, 6, 8, 10, 12, 20, 100];
+
+    private static void CheckTreasureTables(CanonicalJsonFile file, string path)
+    {
+        if (file.TreasureTables.Count == 0) return;
+
+        var entities = file.Entities.Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var table in file.TreasureTables)
+        {
+            if (string.IsNullOrWhiteSpace(table.Key))
+                throw new CanonicalJsonSchemaException($"Treasure table with empty key in {path}");
+            if (!keys.Add(table.Key))
+                throw new CanonicalJsonSchemaException($"duplicate treasure table '{table.Key}' in {path}");
+        }
+
+        foreach (var table in file.TreasureTables)
+        {
+            CanonicalJsonSchemaException Refused(string why) => new($"Treasure table '{table.Key}' {why} in {path}");
+
+            void Check(TreasureDice? dice, bool money)
+            {
+                if (dice is null || dice.Count < 1 || dice.Size < 1 || dice.Times < 1 || dice.Minus < 0)
+                    throw Refused("has dice that can't be rolled");
+                if (money && dice.Coin is null)
+                    throw Refused("has money of no kind of coin");
+            }
+
+            void CheckDraw(TreasureDraw draw)
+            {
+                if (draw.Table is null || !keys.Contains(draw.Table))
+                    throw Refused($"draws from the unknown table '{draw.Table}'");
+                Check(draw.Amount, money: false);
+            }
+
+            if (table.EntityId is null || !entities.Contains(table.EntityId))
+                throw Refused($"names the unknown entityId '{table.EntityId}'");
+            var banded = table.Kind is TreasureTableKind.Individual or TreasureTableKind.Hoard;
+            if (banded && (table.FromCr is null or < 0 || table.ToCr < table.FromCr))
+                throw Refused("has no band of challenge ratings");
+            if (table.Kind is TreasureTableKind.Gemstones or TreasureTableKind.ArtObjects && table.Worth is null or < 1)
+                throw Refused("does not say what its pieces are worth");
+            foreach (var coin in table.Coins ?? []) Check(coin, money: true);
+            if (table.Rows is not { Count: > 0 })
+                throw Refused("has no rows");
+
+            var next = 1;
+            foreach (var row in table.Rows)
+            {
+                if (row.From != next || row.To < row.From)
+                    throw Refused($"has a gap or an overlap at {next}");
+                next = row.To + 1;
+
+                foreach (var coin in row.Coins ?? []) Check(coin, money: true);
+                if (row.Valuables is { } valuables) CheckDraw(valuables);
+                foreach (var draw in row.Items ?? []) CheckDraw(draw);
+                if (table.Kind == TreasureTableKind.Individual && row.Coins is not { Count: > 0 })
+                    throw Refused("has a row without coins");
+                if (table.Kind is TreasureTableKind.Gemstones or TreasureTableKind.ArtObjects or TreasureTableKind.MagicItems
+                    && row.Rarity is null && (row.Names is not { Count: > 0 } || row.Names.Any(string.IsNullOrWhiteSpace)))
+                    throw Refused("has a row with nothing to name");
+            }
+            if (!TableDice.Contains(next - 1))
+                throw Refused($"ends at {next - 1}, which no die has");
         }
     }
 

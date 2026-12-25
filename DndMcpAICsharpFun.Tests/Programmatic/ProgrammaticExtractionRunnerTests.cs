@@ -163,8 +163,13 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
     {
         _tracker.GetByIdAsync(1, Arg.Any<CancellationToken>()).Returns(new IngestionRecord
         {
-            Id = 1, FilePath = "/books/mm.pdf", FileName = "mm.pdf", FileHash = "hash1", Version = "Edition2014",
-            DisplayName = "Monster Manual", FivetoolsSourceKey = null,
+            Id = 1,
+            FilePath = "/books/mm.pdf",
+            FileName = "mm.pdf",
+            FileHash = "hash1",
+            Version = "Edition2014",
+            DisplayName = "Monster Manual",
+            FivetoolsSourceKey = null,
         });
         _client.SubmitAsync("mm.pdf", Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns("job1");
 
@@ -459,6 +464,33 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
         var file = await new CanonicalJsonLoader().LoadAsync(P("mm14.json"), TestContext.Current.CancellationToken);
         file.ItemWeights.Select(w => w.EntityId).Should().Equal("mm14.monster.goblin");
         r.Warnings.Should().ContainSingle(w => w.Contains("itemWeights")).Which.Should().Contain("mm14.monster.gone");
+    }
+
+    [Fact]
+    public async Task Re_extraction_keeps_the_treasure_tables_of_entities_that_still_exist()
+    {
+        await WriteOldAsync();
+        var old = await new CanonicalJsonLoader().LoadAsync(P("mm14.json"), TestContext.Current.CancellationToken);
+        static CanonicalTreasureTable Gems(string entity, string key) => new(
+            entity, TreasureTableKind.Gemstones, key, Worth: 10, Rows: [new(1, 4, Names: ["Azurite"])]);
+        await new CanonicalJsonWriter().WriteAsync(P("mm14.json"), old with
+        {
+            TreasureTables =
+            [
+                Gems("mm14.monster.goblin", "gems-10"),
+                Gems("mm14.monster.gone", "gems-50"),
+                // Draws from a table that goes, so it goes too: the loader would refuse the file.
+                new CanonicalTreasureTable("mm14.monster.goblin", TreasureTableKind.Hoard, "hoard-0-4", FromCr: 0, ToCr: 4,
+                    Rows: [new(1, 100, Valuables: new("gems-50", new(1, 4, 1)))]),
+            ],
+        }, TestContext.Current.CancellationToken);
+
+        var r = await Runner().RunAsync(1, TestContext.Current.CancellationToken);
+
+        var file = await new CanonicalJsonLoader().LoadAsync(P("mm14.json"), TestContext.Current.CancellationToken);
+        file.TreasureTables.Select(t => t.Key).Should().Equal("gems-10");
+        r.Warnings.Should().ContainSingle(w => w.Contains("treasureTables"))
+            .Which.Should().Contain("mm14.monster.gone").And.Contain("hoard-0-4");
     }
 
     [Fact]

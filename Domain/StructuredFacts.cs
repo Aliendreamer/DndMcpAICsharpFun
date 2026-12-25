@@ -135,3 +135,18 @@ public sealed class MagicItemGuideRow
 
     public int VeryRare { get; set; }
 }
+
+/// <summary>One treasure table of a book. No row-level security, like the packages.</summary>
+public sealed class TreasureTableDbRow
+{
+    public long Id { get; set; }
+
+    public string Edition { get; set; } = string.Empty;
+
+    public string SourceBook { get; set; } = string.Empty;
+
+    public string Key { get; set; } = string.Empty;
+
+    /// <summary>A <see cref="CanonicalTreasureTable"/>.</summary>
+    public string TableJson { get; set; } = string.Empty;
+}

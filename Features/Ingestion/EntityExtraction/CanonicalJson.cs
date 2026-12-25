@@ -28,6 +28,7 @@ public static class CanonicalJson
                  [
                      nameof(CanonicalJsonFile.FeatureUses), nameof(CanonicalJsonFile.ItemWeights),
                      nameof(CanonicalJsonFile.StartingEquipment), nameof(CanonicalJsonFile.MagicItemGuide),
+                     nameof(CanonicalJsonFile.TreasureTables),
                  ])
         {
             var property = type.Properties.Single(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));

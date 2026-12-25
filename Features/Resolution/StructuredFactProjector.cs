@@ -160,6 +160,7 @@ public sealed class StructuredFactProjector(
         var useCount = await ProjectFeatureUsesAsync(db, file, ct);
         var weightCount = await ProjectItemWeightsAsync(db, file, ct);
         await ProjectStartingEquipmentAsync(db, file, ct);
+        await ProjectTreasureTablesAsync(db, file, ct);
 
         foreach (var invalidator in invalidators ?? []) invalidator.Invalidate();
         return (tableCount, rowCount, file.ChoiceSets.Count, useCount, weightCount, file.StartingEquipment.Count);
@@ -200,6 +201,26 @@ public sealed class StructuredFactProjector(
             Rare = g.Rare,
             VeryRare = g.VeryRare,
         }));
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>One row per treasure table of the book, in one save.</summary>
+    private static async Task ProjectTreasureTablesAsync(AppDbContext db, CanonicalJsonFile file, CancellationToken ct)
+    {
+        var book = file.Book.SourceBook;
+        var existing = (await db.TreasureTables.Where(t => t.SourceBook == book).ToListAsync(ct))
+            .ToDictionary(t => t.Key, StringComparer.Ordinal);
+        foreach (var table in file.TreasureTables)
+        {
+            if (!existing.Remove(table.Key, out var row))
+            {
+                row = new TreasureTableDbRow { SourceBook = book, Key = table.Key };
+                db.TreasureTables.Add(row);
+            }
+            row.Edition = file.Book.Edition;
+            row.TableJson = JsonSerializer.Serialize(table);
+        }
+        db.TreasureTables.RemoveRange(existing.Values);
         await db.SaveChangesAsync(ct);
     }
 

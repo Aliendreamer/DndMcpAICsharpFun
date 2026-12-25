@@ -32,6 +32,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<ItemWeightRow> ItemWeights => Set<ItemWeightRow>();
     public DbSet<StartingEquipmentRow> StartingEquipment => Set<StartingEquipmentRow>();
     public DbSet<MagicItemGuideRow> MagicItemGuide => Set<MagicItemGuideRow>();
+    public DbSet<TreasureTableDbRow> TreasureTables => Set<TreasureTableDbRow>();
     public DbSet<Bm25TermStat> Bm25TermStats => Set<Bm25TermStat>();
     public DbSet<Bm25CorpusStat> Bm25CorpusStats => Set<Bm25CorpusStat>();
     public DbSet<Bm25BookStat> Bm25BookStats => Set<Bm25BookStat>();
@@ -517,6 +518,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.HasIndex(g => new { g.Edition, g.FromLevel });
             e.Property(g => g.Campaign).HasConversion<string>();
         });
+        modelBuilder.Entity<TreasureTableDbRow>(e => e.HasIndex(t => new { t.SourceBook, t.Key }).IsUnique());
 
         // BM25 corpus-statistics store (COR-15). Bm25CorpusStat is a fixed singleton (Id = 1), so its
         // key is never auto-generated. Bm25BookStat holds each book's contribution keyed by FileHash,
