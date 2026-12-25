@@ -22,8 +22,10 @@ none), `when` (`Dawn`, only with `regain`), `lastCharge` (`die` 20 or none; outc
 book, rule, needs attunement). A line's name finds the entry of the hero's edition, else of the other one, as `WeightBook`
 does. No "+N" fallback. *Why:* no item name or number in code, and a reviewer can check each entry against its sentence.
 
-**D2. An item without a clear number gets no entry and no counter** (9 entries: figurines, Luck Blade, Nine Lives Stealer,
-the Eye and Hand of Vecna, Teeth of Dahlver-Nar). The player can use an own counter. *Why:* nothing is guessed.
+**D2. An item without a clear number gets no entry and no counter** (14 entries: the Figurines of Wondrous Power, Luck
+Blade, Nine Lives Stealer and the Eye and Hand of Vecna, each in both guides; the Teeth of Dahlver-Nar; the Gray Bag of
+Tricks; and the artificer infusions Armor of Magical Strength, Mind Sharpener, Radiant Weapon and Repulsion Shield, which
+are class features stored as lore). The player can use an own counter. *Why:* nothing is guessed.
 
 **D3. Spent charges live in `HeroStates.ItemCharges`** (jsonb), not on the line: a list of
 `{ Name, Secret, Copies: [ { Spent, Gone } ] }`. The key is the trimmed name (ignoring case) and the secret mark. `Copies` is
