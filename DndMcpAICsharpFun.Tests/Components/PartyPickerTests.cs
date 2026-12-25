@@ -9,6 +9,7 @@ using DndMcpAICsharpFun.Features.Chat;
 using DndMcpAICsharpFun.Features.Encounters;
 using DndMcpAICsharpFun.Tests.Encounters;
 using DndMcpAICsharpFun.Tests.Persistence;
+using DndMcpAICsharpFun.Tests.TestDoubles;
 
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
@@ -170,6 +171,8 @@ public sealed class PartyPickerTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(new DndMcpAICsharpFun.Features.Encounters.MonsterOffenceLoader(null!, Microsoft.Extensions.Logging.Abstractions.NullLogger<DndMcpAICsharpFun.Features.Encounters.MonsterOffenceLoader>.Instance));
         _ctx.Services.AddSingleton<DndMcpAICsharpFun.Features.Dice.IRandomSource>(new DndMcpAICsharpFun.Features.Dice.CryptoRandomSource());
         _ctx.Services.AddSingleton(PartyTests.ServiceFor(pg));
+        _ctx.Services.AddSingleton<DndMcpAICsharpFun.Features.Encounters.Treasure.ITreasureSource>(new FakeTreasure());
+        _ctx.Services.AddSingleton(FakeTreasure.Catalog());
         return chat;
     }
 

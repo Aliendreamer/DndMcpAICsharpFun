@@ -1,0 +1,45 @@
+@* The search, rarity filter and list of magic items: "Give magic item" and an encounter's reward pick from it. *@
+@using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns
+@using Microsoft.AspNetCore.Components.Web.Virtualization
+
+@{ var shown = Form.Shown; }
+<div class="hero-copy-fields">
+    <label>Search
+        <input type="search" autocomplete="off" disabled="@Disabled" @bind="Form.Search" @bind:event="oninput" />
+    </label>
+    <label>Rarity
+        <select disabled="@Disabled" @bind="Form.Rarity">
+            <option value="">All</option>
+            @foreach (var r in Form.Rarities)
+            {
+                <option value="@r">@r</option>
+            }
+        </select>
+    </label>
+</div>
+<div class="pick-list">
+    @if (shown.Count == 0)
+    {
+        <p class="muted">No item matches.</p>
+    }
+    <Virtualize Items="[.. shown]" ItemSize="36" Context="item">
+        <button type="button" class="pick-row" aria-pressed="@(item.Name == Form.Item ? "true" : "false")" disabled="@Disabled"
+                @onclick="() => PickAsync(item.Name)">
+            <span class="pick-name">@item.Name</span>
+            <span class="muted">@item.Rarity</span>
+        </button>
+    </Virtualize>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public HeroGiftForm Form { get; set; } = default!;
+    [Parameter] public bool Disabled { get; set; }
+    /// <summary>An item was picked: the owner of the form draws its button anew.</summary>
+    [Parameter] public EventCallback OnPicked { get; set; }
+
+    private Task PickAsync(string name)
+    {
+        Form.Pick(name);
+        return OnPicked.InvokeAsync();
+    }
+}

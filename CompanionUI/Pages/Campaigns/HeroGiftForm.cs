@@ -25,6 +25,8 @@ public sealed class HeroGiftForm(GiftRead read)
 
     public string Search { get; set; } = "";
     public string Rarity { get; set; } = "";
+    /// <summary>Only items whose kind has this word in it, such as "Weapon"; empty for every kind.</summary>
+    public string Kind { get; set; } = "";
     public bool Secret { get; set; }
     public string? Item { get; private set; }
 
@@ -34,7 +36,8 @@ public sealed class HeroGiftForm(GiftRead read)
     public IReadOnlyList<GiftItem> Shown =>
     [
         .. read.Items.Where(i => i.Name.Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase)
-            && (Rarity.Length == 0 || i.Rarity == Rarity)),
+            && (Rarity.Length == 0 || i.Rarity == Rarity)
+            && i.Kind.Contains(Kind, StringComparison.OrdinalIgnoreCase)),
     ];
 
     public void Pick(string name) => Item = name;

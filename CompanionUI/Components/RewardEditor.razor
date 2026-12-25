@@ -1,0 +1,173 @@
+@* One encounter's reward: its kind, a roll, and the coins, valuables and items the DM may change. Everything is done by
+   the model; the parent is told of every change, since it saves what the model holds. *@
+@implements IDisposable
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Domain.Entities
+@using DndMcpAICsharpFun.Features.Encounters.Treasure
+
+<section class="reward" aria-label="Reward">
+    <div class="reward-head">
+        <h3 class="reward-title">Reward</h3>
+        <label class="enc-field">
+            Kind
+            <select class="reward-kind" disabled="@Off" value="@Model.Kind" @onchange="KindAsync">
+                <option value="@RewardKind.Individual">What the monsters carry</option>
+                <option value="@RewardKind.Hoard">Hoard</option>
+                <option value="@RewardKind.None">No reward</option>
+            </select>
+        </label>
+        @if (Model.Kind == RewardKind.Hoard && Model.Edition == DndVersion.Edition2024)
+        {
+            <label class="enc-field">
+                Theme
+                <select class="reward-theme" disabled="@Off" value="@Model.Theme" @onchange="ThemeAsync">
+                    <option value="">Any</option>
+                    @foreach (var theme in Enum.GetValues<TreasureTheme>())
+                    {
+                        <option value="@theme">@theme</option>
+                    }
+                </select>
+            </label>
+        }
+        @if (Model.Kind != RewardKind.None && Model.HasMonsters)
+        {
+            <button type="button" class="btn btn--ghost reward-roll" disabled="@Off" @onclick="RollAsync">@(Model.ToSave is null ? "Roll a reward" : "Roll again")</button>
+        }
+    </div>
+
+    @if (Model.Kind == RewardKind.Hoard && Model.Edition == DndVersion.Edition2024)
+    {
+        <p class="muted">The 2024 book suggests about one hoard a session.</p>
+    }
+    @if (Model.Pending)
+    {
+        <p class="muted" role="status">Rolling…</p>
+    }
+    @if (Model.Problem is { } problem)
+    {
+        <p class="error reward-problem" role="alert">@problem</p>
+    }
+    @if (Model.Reward is { IsUnreadable: true })
+    {
+        <p class="error" role="alert">@TreasureRules.Check(Model.Reward)</p>
+    }
+    @if (Model.ForOtherMonsters)
+    {
+        <p class="muted reward-stale">This reward is for other monsters.</p>
+    }
+
+    @if (Model.Kind != RewardKind.None && Model.ToSave is { } reward)
+    {
+        <div class="reward-coins">
+            @foreach (var coin in Enum.GetValues<Coin>().Reverse())
+            {
+                <label class="enc-field">
+                    @coin
+                    <span class="num-field">
+                        <input @key="(coin, _epoch)" type="number" min="0" max="@Coins.Max" inputmode="numeric" class="reward-coin-@coin.ToString().ToLowerInvariant()"
+                               disabled="@Off" value="@reward.Coins.Of(coin)" @onchange="e => CoinsAsync(coin, e)" />
+                        <NumberArrows Label="@coin.ToString()" />
+                    </span>
+                </label>
+            }
+        </div>
+
+        @if (reward.Valuables.Count > 0)
+        {
+            <ul class="reward-list reward-valuables">
+                @for (var i = 0; i < reward.Valuables.Count; i++)
+                {
+                    var at = i;
+                    var valuable = reward.Valuables[at];
+                    <li>
+                        <span class="reward-name">@(valuable.Count)× @valuable.Name <span class="muted">@valuable.Worth gp each</span></span>
+                        <button type="button" class="enc-remove" aria-label="Remove @valuable.Name from the reward" disabled="@Off" @onclick="() => ChangedAsync(() => Model.RemoveValuable(at))">✕</button>
+                    </li>
+                }
+            </ul>
+        }
+
+        @if (reward.Items.Count > 0)
+        {
+            <ul class="reward-list reward-items">
+                @for (var i = 0; i < reward.Items.Count; i++)
+                {
+                    var at = i;
+                    var item = reward.Items[at];
+                    <li>
+                        <span class="reward-name">@item.Name</span>
+                        <button type="button" class="btn btn--ghost reward-pick" disabled="@Off" @onclick="() => OpenAsync(at)">@(item.Known ? "Change" : "Pick the exact item")</button>
+                        <button type="button" class="enc-remove" aria-label="Remove @item.Name from the reward" disabled="@Off" @onclick="() => ChangedAsync(() => Model.RemoveItem(at))">✕</button>
+                    </li>
+                }
+            </ul>
+        }
+
+        @if (Model.Picker is { } picker)
+        {
+            <div class="save-prompt gift-form reward-picker">
+                <GiftPicker Form="picker" Disabled="Off" OnPicked="() => { }" />
+                <div class="save-prompt-buttons">
+                    <button type="button" class="btn btn--primary reward-take" disabled="@(Off || picker.Item is null)" @onclick="() => ChangedAsync(Model.TakePicked)">@(picker.Item is { } name ? $"Take {name}" : "Take")</button>
+                    <button type="button" class="btn btn--ghost" @onclick="() => ChangedAsync(Model.ClosePicker)">Cancel</button>
+                </div>
+            </div>
+        }
+        else
+        {
+            <button type="button" class="btn btn--ghost reward-add" disabled="@Off" @onclick="() => OpenAsync(null)">Add an item</button>
+        }
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public RewardEditModel Model { get; set; } = default!;
+    [Parameter] public bool Locked { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private readonly CancellationTokenSource _cts = new();
+    // A number out of range is put right: the box is drawn anew.
+    private int _epoch;
+
+    private bool Off => Locked || Model.Pending;
+
+    private Task KindAsync(ChangeEventArgs e) =>
+        Enum.TryParse<RewardKind>(e.Value?.ToString(), out var kind)
+            ? RunAsync(Model.SetKindAsync(kind, _cts.Token))
+            : Task.CompletedTask;
+
+    private Task ThemeAsync(ChangeEventArgs e) => RunAsync(Model.SetThemeAsync(
+        Enum.TryParse<TreasureTheme>(e.Value?.ToString(), out var theme) ? theme : null, _cts.Token));
+
+    private Task RollAsync() => RunAsync(Model.RollAsync(_cts.Token));
+
+    private Task OpenAsync(int? at) => RunAsync(Model.OpenPickerAsync(at, _cts.Token));
+
+    private Task CoinsAsync(Coin coin, ChangeEventArgs e)
+    {
+        _epoch++;
+        return ChangedAsync(() => Model.SetCoins(coin, int.TryParse(e.Value?.ToString(), out var n) ? n : 0));
+    }
+
+    private Task ChangedAsync(Action change)
+    {
+        change();
+        return OnChanged.InvokeAsync();
+    }
+
+    // The parent hears of the start too, so it stops saving while a roll runs.
+    private async Task RunAsync(Task work)
+    {
+        await OnChanged.InvokeAsync();
+        try { await work; }
+        catch (OperationCanceledException) { return; } // the page was closed
+        await OnChanged.InvokeAsync();
+    }
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+}

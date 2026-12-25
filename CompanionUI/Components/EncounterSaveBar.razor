@@ -11,7 +11,7 @@
     {
         <input type="text" class="enc-save-name" aria-label="@EncounterLibraryRules.NameLabel" placeholder="@EncounterLibraryRules.NameLabel"
                maxlength="@EncounterLibraryRepository.MaxNameLength" @bind="_name" @bind:event="oninput" />
-        <button type="button" class="btn btn--primary enc-save-ok" disabled="@_save.Busy" @onclick="SaveAsync">@EncounterLibraryRules.SaveConfirmText</button>
+        <button type="button" class="btn btn--primary enc-save-ok" disabled="@Off" @onclick="SaveAsync">@EncounterLibraryRules.SaveConfirmText</button>
         <button type="button" class="btn btn--ghost enc-save-cancel" disabled="@_save.Busy" @onclick="Close">@EncounterLibraryRules.CancelText</button>
     }
     else
@@ -19,7 +19,7 @@
         @if (Editing)
         {
             <span class="enc-save-editing muted">@EncounterLibraryRules.EditingText <strong>“@LoadedName”</strong></span>
-            <button type="button" class="btn btn--primary enc-save-update" disabled="@_save.Busy" @onclick="UpdateAsync">@EncounterLibraryRules.UpdateText(LoadedName!)</button>
+            <button type="button" class="btn btn--primary enc-save-update" disabled="@Off" @onclick="UpdateAsync">@EncounterLibraryRules.UpdateText(LoadedName!)</button>
             <button type="button" class="btn enc-save-open" disabled="@_save.Busy" @onclick="Open">@EncounterLibraryRules.SaveAsNewText</button>
             <button type="button" class="btn btn--ghost enc-save-stop" disabled="@_save.Busy" @onclick="StopEditingAsync">@EncounterLibraryRules.StopEditingText</button>
         }
@@ -58,6 +58,9 @@
         _save.Clear();
         _open = true;
     }
+
+    // A save during a roll would keep the reward that is being replaced.
+    private bool Off => _save.Busy || State.RewardPending;
 
     private bool Editing => LoadedId is not null && !string.IsNullOrEmpty(LoadedName);
 

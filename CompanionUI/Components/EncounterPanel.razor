@@ -5,6 +5,9 @@
 @inject DndMcpAICsharpFun.Features.Chat.ChatCardLoader CardLoader
 @inject DndMcpAICsharpFun.Features.Encounters.MonsterOffenceLoader OffenceLoader
 @inject DndMcpAICsharpFun.Features.Dice.IRandomSource Dice
+@inject DndMcpAICsharpFun.Features.Encounters.Treasure.ITreasureSource Treasure
+@inject DndMcpAICsharpFun.Features.Equipment.IEquipmentCatalog Equipment
+@inject ILogger<EncounterPanel> Log
 @using DndMcpAICsharpFun.Domain
 @using DndMcpAICsharpFun.Features.Chat
 @using DndMcpAICsharpFun.Features.Encounters
@@ -329,9 +332,10 @@
 
     @if (Current() is { } built)
     {
+        <RewardEditor Model="_reward" Locked="_building" OnChanged="() => { }" />
         @if (Actions is not null && Rating() is not null)
         {
-            <div class="encounter-actions">@Actions(new EncounterPanelState(built, _difficulty, EffectiveEdition, string.IsNullOrWhiteSpace(Theme) ? null : Theme, PartyEntries?.Select(e => e.Hero.HeroId).ToList()))</div>
+            <div class="encounter-actions">@Actions(new EncounterPanelState(built, _difficulty, EffectiveEdition, string.IsNullOrWhiteSpace(Theme) ? null : Theme, PartyEntries?.Select(e => e.Hero.HeroId).ToList(), _reward.ToSave, _reward.Pending))</div>
         }
     }
 </div>
@@ -352,6 +356,8 @@
     [Parameter] public EventCallback<string> ThemeChanged { get; set; }
 
     private readonly List<EncounterMonster> _lines = [];
+    // The reward of the encounter being built; it is told of the list, and the editor under the result changes it.
+    private RewardEditModel _reward = default!;
     private Difficulty _difficulty = Difficulty.Medium;
     private DndVersion _edition = DndVersion.Edition2014;
     private bool _building;
@@ -547,6 +553,8 @@
         return new BuiltEncounter(new EncounterAssessment(Difficulty.Trivial, total, total, [], flat), true, null, party, Environment());
     }
 
+    protected override void OnInitialized() => _reward = new RewardEditModel(Treasure, Equipment, Dice, Log);
+
     protected override async Task OnParametersSetAsync()
     {
         if (EffectiveEdition != _loadedEdition) await LoadCatalogAsync();
@@ -579,16 +587,23 @@
         if (_edition == DndVersion.Edition2024 && _difficulty == Difficulty.Deadly) _difficulty = Difficulty.Hard;
         if (_edition == DndVersion.Edition2024 && _aim == Difficulty.Deadly) _aim = Difficulty.Hard;
         await LoadCatalogAsync();
-        ListChanged();
+        await ListChanged();
     }
 
-    /// <summary>The monster list changed: what was advised about the old list no longer applies.</summary>
-    private void ListChanged()
+    /// <summary>The monster list changed: what was advised about the old list no longer applies, and the reward follows.</summary>
+    private Task ListChanged()
     {
         _listVersion++;
         _comment = null;
         _advisorError = null;
         _proposals = [];
+        return RewardFollowsAsync();
+    }
+
+    private async Task RewardFollowsAsync()
+    {
+        try { await _reward.SetMonstersAsync(EffectiveEdition, _lines, _cts.Token); }
+        catch (OperationCanceledException) { } // the panel was closed
     }
 
     private Task AddMonsterAsync(MonsterRef m)
@@ -599,48 +614,48 @@
         else
             _lines.Add(new EncounterMonster(m.Id, m.Name, 1, m.Cr, m.Xp, m.InitiativeModifier, m.AverageHp, m.HpFormula, m.Ac));
         _countEpoch++;
-        ListChanged();
-        return Task.CompletedTask;
+        return ListChanged();
     }
 
-    private void Change(string id, int delta)
+    private Task Change(string id, int delta)
     {
         var i = _lines.FindIndex(l => l.Id == id);
-        if (i < 0) return;
+        if (i < 0) return Task.CompletedTask;
         _lines[i] = _lines[i] with { Count = Math.Clamp(_lines[i].Count + delta, 1, ProposalResolver.MaxCount) };
         _countEpoch++;
-        ListChanged();
+        return ListChanged();
     }
 
-    private void SetCount(string id, ChangeEventArgs e)
+    private Task SetCount(string id, ChangeEventArgs e)
     {
         var i = _lines.FindIndex(l => l.Id == id);
-        if (i < 0) return;
+        if (i < 0) return Task.CompletedTask;
         // Typing is allowed; anything that is not a whole number of 1 or more falls back to 1, and the box is redrawn.
         var typed = int.TryParse(e.Value?.ToString(), out var n) ? n : 1;
         _lines[i] = _lines[i] with { Count = Math.Clamp(typed, 1, ProposalResolver.MaxCount) };
         _countEpoch++;
-        ListChanged();
+        return ListChanged();
     }
 
     /// <summary>Empties the monster list (filters, party and theme stay).</summary>
-    private void Clear()
+    private Task Clear()
     {
-        if (_lines.Count == 0) return;
+        if (_lines.Count == 0) return Task.CompletedTask;
         _lines.Clear();
         _open.Clear();
         _fillNote = null;
         _usedEnvironment = null;
         _filled = false;
         _countEpoch++;
-        ListChanged();
+        _reward.Reset();
+        return ListChanged();
     }
 
-    private void Remove(string id)
+    private Task Remove(string id)
     {
-        if (_lines.RemoveAll(l => l.Id == id) == 0) return;
+        if (_lines.RemoveAll(l => l.Id == id) == 0) return Task.CompletedTask;
         _open.Remove(id);
-        ListChanged();
+        return ListChanged();
     }
 
     private async Task ToggleAsync(string id)
@@ -692,7 +707,9 @@
         _fillNote = null;
         _open.Clear();
         _countEpoch++;
-        ListChanged();
+        // Before the list is announced, so the saved reward is what stands and nothing is rolled for it.
+        _reward.Load(saved.Reward, EffectiveEdition, _lines);
+        await ListChanged();
         if (EffectiveEdition != _loadedEdition) await LoadCatalogAsync();
         StateHasChanged();
     }
@@ -739,7 +756,8 @@
             _filled = true;
             _open.Clear();
             _countEpoch++;
-            ListChanged();
+            _reward.Reset();
+            await ListChanged();
         }
         catch (ArgumentOutOfRangeException ex) when (ex.ParamName == "levels")
         {
@@ -830,15 +848,15 @@
         }
     }
 
-    private void Apply(int index)
+    private Task Apply(int index)
     {
-        if (index < 0 || index >= _proposals.Count) return;
+        if (index < 0 || index >= _proposals.Count) return Task.CompletedTask;
         var chosen = _proposals[index];
         _lines.Clear();
         _lines.AddRange(chosen.Monsters);
         _open.RemoveWhere(id => _lines.All(l => l.Id != id));
         _countEpoch++;
-        ListChanged();
+        return ListChanged();
     }
 
     public void Dispose()

@@ -1,16 +1,19 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Encounters;
+using DndMcpAICsharpFun.Features.Encounters.Treasure;
 
 namespace DndMcpAICsharpFun.CompanionUI.Live;
 
 /// <summary>What the encounter panel shows right now, handed to the actions the page puts under the result.</summary>
 public sealed record EncounterPanelState(
-    BuiltEncounter Built, Difficulty Target, DndVersion Edition, string? Theme, IReadOnlyList<long>? PartyHeroIds = null)
+    BuiltEncounter Built, Difficulty Target, DndVersion Edition, string? Theme, IReadOnlyList<long>? PartyHeroIds = null,
+    EncounterReward? Reward = null, bool RewardPending = false)
 {
     /// <summary>The encounter as the library keeps it.</summary>
     public EncounterDraft ToDraft(string name) => new(
         name, Edition, EncounterMonster.From(Built.Assessment.Monsters), Target, Built.Assessment.Difficulty,
-        Built.Assessment.TotalMonsterXp, Built.Assessment.AdjustedXp, Built.Environment, Theme, Built.PartyLevels, PartyHeroIds);
+        Built.Assessment.TotalMonsterXp, Built.Assessment.AdjustedXp, Built.Environment, Theme, Built.PartyLevels, PartyHeroIds,
+        Reward);
 }
 
 /// <summary>The words and one-line summaries of the encounter library panels.</summary>

@@ -7,6 +7,8 @@ using AwesomeAssertions.Execution;
 using Bunit;
 
 using DndMcpAICsharpFun.CompanionUI.Components;
+using DndMcpAICsharpFun.CompanionUI.Live;
+using DndMcpAICsharpFun.Features.Encounters.Treasure;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Campaigns;
@@ -125,6 +127,52 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
 
     private readonly ScriptedChat Chat = new();
 
+    private readonly FakeTreasure _treasure = new();
+
+    private EncounterPanelState? _shown;
+
+    /// <summary>A 2014 panel whose actions remember what they were handed.</summary>
+    private IRenderedComponent<EncounterPanel> RenderForReward() =>
+        _ctx.Render<EncounterPanel>(p => p
+            .Add(c => c.UserId, OwnerId).Add(c => c.PartyLevels, [5, 5]).Add(c => c.Edition, DndVersion.Edition2014)
+            .Add(c => c.Actions, state => _ => _shown = state));
+
+    private static SavedEncounterView Kept(EncounterReward reward) => new(
+        7, "Ambush", DndVersion.Edition2014, [new EncounterMonster("goblin", "Goblin", 2, 0.25, 50)],
+        Difficulty.Medium, Difficulty.Medium, 100, 150, null, null, [5, 5], DateTime.UtcNow, DateTime.UtcNow, [], null, reward);
+
+    [Fact]
+    public async Task What_is_saved_is_the_reward_shown_and_an_edit_outlives_a_change_of_the_party()
+    {
+        Setup();
+        var cut = RenderForReward();
+        await cut.InvokeAsync(() => cut.Instance.LoadAsync(Kept(
+            new EncounterReward(RewardKind.Individual, new Coins(Gold: 7), [], [], "2014:goblin*2"))));
+        _shown!.ToDraft("x").Reward!.Coins.Gold.Should().Be(7, "the saved reward is shown, not rolled again");
+
+        cut.Do(() => cut.Find("input.reward-coin-gold").Change("40"));
+        cut.Render(p => p.Add(c => c.PartyLevels, [9]));
+
+        cut.Find("input.reward-coin-gold").GetAttribute("value").Should().Be("40");
+        _shown!.ToDraft("x").Reward!.Coins.Gold.Should().Be(40);
+    }
+
+    [Fact]
+    public async Task The_actions_learn_that_a_roll_is_still_running()
+    {
+        Setup();
+        var cut = RenderForReward();
+        await cut.InvokeAsync(() => cut.Instance.LoadAsync(Kept(EncounterReward.Empty)));
+        var gate = _treasure.Gate = new TaskCompletionSource();
+
+        cut.Do(() => cut.Find("select.reward-kind").Change(nameof(RewardKind.Hoard)));
+        cut.WaitForAssertion(() => _shown!.RewardPending.Should().BeTrue(), Wait);
+        gate.SetResult();
+
+        cut.WaitForAssertion(() => _shown!.RewardPending.Should().BeFalse(), Wait);
+        _shown!.ToDraft("x").Reward!.Coins.Gold.Should().Be(100);
+    }
+
     private (RecordingSource Source, MonsterStore Store) Setup()
     {
         var source = new RecordingSource();
@@ -139,6 +187,8 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(new ChatCardLoader(store, NullLogger<ChatCardLoader>.Instance));
         _ctx.Services.AddSingleton(new DndMcpAICsharpFun.Features.Encounters.MonsterOffenceLoader(new MonsterStore(), Microsoft.Extensions.Logging.Abstractions.NullLogger<DndMcpAICsharpFun.Features.Encounters.MonsterOffenceLoader>.Instance));
         _ctx.Services.AddSingleton<DndMcpAICsharpFun.Features.Dice.IRandomSource>(new DndMcpAICsharpFun.Features.Dice.CryptoRandomSource());
+        _ctx.Services.AddSingleton<ITreasureSource>(_treasure);
+        _ctx.Services.AddSingleton(FakeTreasure.Catalog());
         return (source, store);
     }
 

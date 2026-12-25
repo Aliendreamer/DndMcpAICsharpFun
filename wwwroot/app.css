@@ -1794,6 +1794,17 @@ button.person:hover, button.person[aria-expanded="true"] { border-color: var(--a
 .encounter-result strong { font-family: var(--font-data); color: var(--ember); }
 .encounter-result p { color: var(--text); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 
+/* ---- an encounter's reward ---- */
+.reward { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
+.reward p { margin: 0; }
+.reward-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s2) var(--s3); }
+.reward-title { margin: 0; font-size: var(--fs-md); align-self: center; }
+.reward-coins { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: var(--s2); }
+.reward-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s1); max-height: 11rem; overflow-y: auto; }
+.reward-list li { display: flex; align-items: center; gap: var(--s2); }
+.reward-name { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+.reward-add { align-self: flex-start; }
+
 /* ---- Fight panel ---- */
 .initiative-tracker {
     flex: 1 1 0; min-height: 0; min-width: 0; display: flex; flex-direction: column; overflow: hidden;
