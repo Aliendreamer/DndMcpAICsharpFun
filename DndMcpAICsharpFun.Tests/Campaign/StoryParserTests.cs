@@ -23,7 +23,7 @@ public sealed class StoryParserTests
                 new StoryBlock(StoryTag.Session, 3, "2026-12-20 The mill", ""),
                 new StoryBlock(StoryTag.With, 4, "Mira, Thorn", ""),
                 new StoryBlock(StoryTag.History, 5, "The old mill", "#1 goblin\n# Title\n\n  #note indented"),
-                new StoryBlock(StoryTag.Unknown, 10, "oops", "lost"),
+                new StoryBlock(StoryTag.Unknown, 10, "#histroy oops", "lost"),
                 new StoryBlock(StoryTag.Note, 12, "", ""),
             ], ends);
         }

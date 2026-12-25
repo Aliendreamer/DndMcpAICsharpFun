@@ -123,7 +123,7 @@ public sealed class NoteRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
             CancellationToken.None) is Saved<bool>;
 
     // A note is private, so only its writer's pages are told.
-    private static IReadOnlyList<LiveSignal> Changed(long userId, long campaignId, bool session = false) =>
+    internal static IReadOnlyList<LiveSignal> Changed(long userId, long campaignId, bool session = false) =>
         session
             ? [LiveSignal.CampaignFor(userId, campaignId, CampaignPart.Notes),
                LiveSignal.CampaignFor(userId, campaignId, CampaignPart.Sessions)]

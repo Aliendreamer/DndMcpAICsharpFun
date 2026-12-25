@@ -149,6 +149,6 @@ public sealed class StoryStorageTests(PostgresFixture pg) : IAsyncLifetime
             ViewerId, () => new SessionJournal(new TestDb(pg), pg.Gate).ReadAsync(ViewerId, c, session, Ct));
 
         sessions.Sessions.Single().FromStory.Should().BeTrue();
-        items!.Select(i => (i.Detail, i.FromStory)).Should().Equal(("17", true), ("d20 → [3] = 3", false));
+        items!.Select(i => (i.Detail, i.FromStory)).Should().Equal(("Mira's roll of 17", true), ("d20 → [3] = 3", false));
     }
 }

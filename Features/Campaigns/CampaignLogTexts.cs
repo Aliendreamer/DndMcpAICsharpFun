@@ -29,6 +29,9 @@ public static class CampaignLogTexts
             {
                 var payload = JsonSerializer.Deserialize<RollLogPayload>(e.PayloadJson);
                 if (payload is null) return null;
+                // A roll typed into a story was made for a hero, and the entry is the DM's: say whose it is.
+                if (payload is { FromStory: true, Roller: { } roller })
+                    return new LogText(e.Label ?? "", $"{roller}'s roll of {payload.Total}");
                 // The breakdown already ends with the total.
                 var roll = string.IsNullOrWhiteSpace(payload.Breakdown) ? payload.Total.ToString() : payload.Breakdown;
                 return new LogText(e.Label ?? "", roll);

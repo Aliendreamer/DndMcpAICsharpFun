@@ -6,7 +6,8 @@ namespace DndMcpAICsharpFun.Features.Campaigns.Stories;
 
 public enum StoryTag { Session, With, History, Note, Roll, Fight, Fighters, Round, End, Hp, Spent, Use, Xp, Treasure, Unknown }
 
-/// <summary>A tag line and the lines up to the next one. <paramref name="Line"/> is 1-based, <paramref name="Head"/> is the rest of the tag line.</summary>
+/// <summary>A tag line and the lines up to the next one. <paramref name="Line"/> is 1-based, <paramref name="Head"/> is the
+/// rest of the tag line (the whole line for an unknown tag).</summary>
 public sealed record StoryBlock(StoryTag Tag, int Line, string Head, string Body);
 
 /// <summary><paramref name="Before"/> is the text above the first tag.</summary>
@@ -50,10 +51,12 @@ public static class StoryParser
             var next = n + 1 < starts.Count ? starts[n + 1] : lines.Length;
             var line = lines[at][1..];
             var word = line.TakeWhile(c => !char.IsWhiteSpace(c)).Count();
+            var tag = Tags.GetValueOrDefault(line[..word], StoryTag.Unknown);
             blocks.Add(new StoryBlock(
-                Tags.GetValueOrDefault(line[..word], StoryTag.Unknown),
+                tag,
                 at + 1,
-                line[word..].Trim(),
+                // A mistyped tag is named whole, so the preview can show it.
+                tag == StoryTag.Unknown ? lines[at].TrimEnd() : line[word..].Trim(),
                 Join(lines[(at + 1)..next])));
         }
 
