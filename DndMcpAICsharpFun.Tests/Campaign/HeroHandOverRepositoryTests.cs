@@ -121,6 +121,22 @@ public sealed class HeroHandOverRepositoryTests(PostgresFixture pg) : IAsyncLife
     }
 
     [Fact]
+    public async Task A_receiver_whose_sheet_cannot_be_read_takes_nothing()
+    {
+        var broken = (await NewestAsync(_tom)).Id;
+        await using (var db = pg.NewContext())
+            await db.Database.ExecuteSqlAsync(
+                $$$"""UPDATE "HeroSnapshots" SET "CharacterJson" = '{"Strength":"x","Equipment":[]}' WHERE "Id" = {{{broken}}}""",
+                Ct);
+
+        (await GiveAsync(PlayerId, "Ring")).Should().Be(HandOverResult.CannotTake);
+
+        using var _ = new AssertionScope();
+        (await CountAsync()).Should().Be((2, 10, 0));
+        _live.Campaigns.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task A_look_only_view_gives_nothing()
     {
         var version = await NewestAsync(_aria);

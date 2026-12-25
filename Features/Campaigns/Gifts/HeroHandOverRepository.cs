@@ -37,7 +37,12 @@ public sealed class HeroHandOverRepository(IDbContextFactory<AppDbContext> dbf, 
             // what it wears. A refusal here rolls the move back.
             if (answer != HandOverResult.Given) return answer;
             if (version.Sheet.Unreadable) return HandOverResult.Unreadable;
-            return HandOverRules.Refusal(version.Sheet, line, quantity) ?? HandOverResult.Given;
+            if (HandOverRules.Refusal(version.Sheet, line, quantity) is { } held) return held;
+            // The database checks only that the receiver's sheet is JSON with a list. One the app can't read would
+            // swallow the item.
+            var theirs = await db.HeroSnapshots.AsNoTracking().Where(s => s.HeroId == taker)
+                .OrderByDescending(s => s.CreatedAt).FirstOrDefaultAsync(ct);
+            return theirs is { Sheet.Unreadable: false } ? HandOverResult.Given : HandOverResult.CannotTake;
         }, ct);
     }
 
