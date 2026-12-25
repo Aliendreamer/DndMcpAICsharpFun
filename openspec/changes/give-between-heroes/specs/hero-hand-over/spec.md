@@ -5,10 +5,9 @@
 ### Requirement: Who may give to whom
 
 A Player SHALL be able to give an item or coins from their own active hero to any other active hero of the same campaign.
-The Owner and Co-DMs SHALL be able to give from any hero of the campaign to any active hero of it. From a dead hero only
-they SHALL be able to give, for as long as it is dead; a raised hero SHALL follow the rules of a living one, and what was
-given away before SHALL stay with the others. The receiving hero's owner SHALL NOT be asked. Viewers, watchers of a public campaign, and everyone in an archived
-campaign SHALL NOT be able to give. The database SHALL decide this, not only the page.
+The Owner and Co-DMs SHALL be able to give from any living hero of the campaign to any active hero of it. The receiving
+hero's owner SHALL NOT be asked. Viewers, watchers and everyone in an archived campaign SHALL NOT be able to give. The
+database SHALL decide this, not only the page.
 
 #### Scenario: A player gives from their own hero
 
@@ -25,7 +24,17 @@ campaign SHALL NOT be able to give. The database SHALL decide this, not only the
 - **WHEN** a Co-DM gives a sword from one player's hero to another player's active hero
 - **THEN** the sword changes hands
 
-#### Scenario: A dead hero's things
+#### Scenario: Another campaign
+
+- **WHEN** the two heroes are not in the same campaign, or the receiver is not active
+- **THEN** it is refused
+
+### Requirement: A dead hero's things
+
+While a hero is dead, only the Owner and Co-DMs SHALL be able to give from it. A raised hero SHALL follow the rules of a
+living one, and what was given away before SHALL stay with the others.
+
+#### Scenario: The DM hands them out
 
 - **WHEN** the Owner gives an item from a dead hero to an active one
 - **THEN** the item changes hands, while the dead hero's own player can't give it
@@ -34,11 +43,6 @@ campaign SHALL NOT be able to give. The database SHALL decide this, not only the
 
 - **WHEN** a dead hero's sword was handed out and the hero is raised afterwards
 - **THEN** the sword stays with its new hero, and the raised hero's player can give from it again once it is active
-
-#### Scenario: Another campaign
-
-- **WHEN** the two heroes are not in the same campaign, or the receiver is not active
-- **THEN** it is refused
 
 ### Requirement: An item changes hands exactly once
 
@@ -84,8 +88,8 @@ than the giver has, zero or a negative amount SHALL be refused. Coins SHALL NOT 
 
 ### Requirement: Worn and attuned items stay until taken off
 
-The last piece of the armour a hero wears, of the shield it uses, or of an item it is attuned to SHALL NOT be given. The
-page SHALL say that it must be taken off, or its attunement ended, first.
+The last piece of the armour a hero wears, of the shield it uses, or of an item it is attuned to SHALL NOT be given,
+nor a shield whose bonus counts in its armour class. The page SHALL say that it must be taken off, or its attunement ended, first.
 
 #### Scenario: Worn armour
 

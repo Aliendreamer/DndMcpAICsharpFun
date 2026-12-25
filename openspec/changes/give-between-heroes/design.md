@@ -17,8 +17,8 @@
 
 ## Decisions
 
-**D1. Two database functions, no sheet from the app.** `app_hero_hand_over_item(from, to, seen, line, quantity)` and
-`app_hero_hand_over_coins(from, to, coin, amount)`. The app sends only which line and how many. It never sends a finished
+**D1. Two database functions, no sheet from the app.** `app_hero_hand_over_item(giver, taker, seen, item, quantity)` and
+`app_hero_hand_over_coins(giver, taker, coin, amount)`. The app sends only which item and how many. It never sends a finished
 sheet, or a player could write anything on another player's hero. *Other way:* let the app work out both sheets and check
 them in the database. That is more code and easier to get wrong.
 
@@ -27,17 +27,22 @@ hero; the caller is the Owner or a Co-DM, or a Player who owns the giving hero; 
 standing of both heroes; neither in a fight; both `HeroStates` rows locked, lower id first, so two heroes giving to each
 other at once can't block each other.
 
-**D3. The line is named by its place in the version the page showed.** `seen` is that version. If the hero was saved in
-between, the answer is "changed" and nothing moves. The receiver's newest version is read inside the function, so a
-change there never stops a gift.
+**D3. The item is named by what it is, in the version the page showed.** The app sends name, carried, typed weight and
+secret mark, never a line number: the app joins equal plain names when it reads a sheet, so its third line may be the
+fifth in the database. The function adds up the matching pieces and takes them in order; every other entry stays as it
+was. `seen` is the version shown. If the hero was saved in between, the answer is "changed" and nothing moves. The
+receiver's newest version is read inside the function, so a change there never stops a gift.
 
 **D4. Joining lines.** At the receiver the quantity joins a carried line with the same name, the same typed weight and the
 same secret mark, up to 9,999; else it becomes a line of its own. This is what `EquipmentLines.Add` does, plus the typed
 weight, which travels with the item. What is given arrives as carried.
 
-**D5. Worn and attuned items are refused.** Armour class and other numbers are worked out in C# when a hero is saved, so
-the database can't take armour off correctly. The refusal concerns the last piece with that name: whoever has two shields
-may give one. The text says what to do ("Take it off first").
+**D5. Worn and attuned items are refused, by a pure rule in C#.** Armour class and other numbers are worked out in C# when
+a hero is saved, so the database can't take armour off correctly. `HandOverRules` looks at the version `seen`, and the
+function only acts on that version, so the two can't differ. Refused: the last piece of the worn armour's name; while a
+shield is in use, the last shield or the one whose bonus counts (`MagicVariantName.ShieldBonus` takes the best); the last
+piece of an attuned item. The text says what to do ("Take it off first"). Not covered: the few items that change a number
+without attunement (the manuals and tomes). There the number follows at the hero's next save, as with a DM's gift today.
 
 **D6. The log entry is written by the function**, in the same transaction, as the new kind `HandOver`. For a secret item it
 is `Hidden` with `ForHeroId` = the receiver. Its payload names the item under `Item`, so the existing "Reveal" opens it.
