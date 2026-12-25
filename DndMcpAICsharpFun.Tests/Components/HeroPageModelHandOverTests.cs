@@ -77,35 +77,31 @@ public sealed class HeroPageModelHandOverTests
     }
 
     [Fact]
-    public async Task The_version_shown_the_line_and_the_number_are_sent_and_too_many_are_not()
+    public async Task The_version_shown_the_line_and_the_number_or_the_coins_are_sent_and_too_many_are_not()
     {
         var model = await OpenedAsync(Player);
+        using var scope = new AssertionScope();
         await model.StartHandOverAsync(Arrows);
         model.HandOverForm!.Quantity = "21";
         await model.HandOverAsync();
-        _source.HandedItems.Should().BeEmpty();
-        model.HandOverAction.Message.Should().Be(HandOverForm.NotEnoughText);
+        _source.HandedItems.Should().BeEmpty("too many are not sent");
+        model.HandOverAction.Message.Should().Be(HandOverForm.NotEnoughText, "too many");
 
-        model.HandOverForm.Quantity = "5";
+        model.HandOverForm!.Quantity = "5";
         await model.HandOverAsync();
 
-        _source.HandedItems.Should().Equal((HeroId, OtherHeroId, 1L, Arrows, 5));
-        model.HandOverForm.Should().BeNull();
-        model.HandOverDone.Should().Be("5 × Arrow went to Tom.");
+        _source.HandedItems.Should().Equal([(HeroId, OtherHeroId, 1L, Arrows, 5)], "a line");
+        model.HandOverForm.Should().BeNull("a line was sent");
+        model.HandOverDone.Should().Be("5 × Arrow went to Tom.", "a line");
         _source.Calls.Last().Should().Be("hero", "the hero is read again");
-    }
 
-    [Fact]
-    public async Task Coins_go_by_kind_and_amount()
-    {
-        var model = await OpenedAsync(Player);
         await model.StartHandOverAsync(null);
         model.HandOverForm!.Coin = Coin.Silver;
         model.HandOverForm.Quantity = "7";
         await model.HandOverAsync();
 
-        _source.HandedCoins.Should().Equal((HeroId, OtherHeroId, Coin.Silver, 7));
-        model.HandOverForm.Should().BeNull();
+        _source.HandedCoins.Should().Equal([(HeroId, OtherHeroId, Coin.Silver, 7)], "coins go by kind and amount");
+        model.HandOverForm.Should().BeNull("coins were sent");
     }
 
     [Fact]

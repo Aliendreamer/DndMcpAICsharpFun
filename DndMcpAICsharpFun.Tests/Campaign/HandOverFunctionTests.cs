@@ -477,24 +477,7 @@ public sealed class HandOverFunctionTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_same_single_item_given_twice_at_once_exists_once()
-    {
-        var mira = await HeroAsync(CoDmId, "Mira", "[\"Wand\"]");
-        var bo = await HeroAsync(OwnerId, "Bo");
-        var seen = await NewestAsync(mira);
-
-        var answers = await AtOnceAsync(
-            () => GiveAsync(CoDmId, mira, bo, "Wand", seen: seen),
-            () => GiveAsync(OwnerId, mira, _tom, "Wand", seen: seen));
-
-        answers.Should().BeEquivalentTo("Given", "Changed");
-        var wands = (await LinesAsync(mira)).Concat(await LinesAsync(bo)).Concat(await LinesAsync(_tom))
-            .Where(l => l.Name == "Wand");
-        wands.Sum(l => l.Quantity).Should().Be(1);
-    }
-
-    [Fact]
-    public async Task Two_heroes_giving_to_each_other_at_once_lose_and_double_nothing()
+    public async Task Calls_at_once_lose_and_double_nothing()
     {
         var aria = await NewestAsync(_aria);
         var tom = await NewestAsync(_tom);
@@ -506,13 +489,27 @@ public sealed class HandOverFunctionTests(PostgresFixture pg) : IAsyncLifetime
             () => CoinsAsync(PlayerId, _aria, _tom, 7),
             () => CoinsAsync(TomId, _tom, _aria, 3));
 
+        // Counted before the wand below may reach Tom.
+        var arrows = (await LinesAsync(_aria)).Concat(await LinesAsync(_tom)).Sum(l => l.Quantity);
+
+        var mira = await HeroAsync(CoDmId, "Mira", "[\"Wand\"]");
+        var bo = await HeroAsync(OwnerId, "Bo");
+        var seen = await NewestAsync(mira);
+        var answers = await AtOnceAsync(
+            () => GiveAsync(CoDmId, mira, bo, "Wand", seen: seen),
+            () => GiveAsync(OwnerId, mira, _tom, "Wand", seen: seen));
+
         using var scope = new AssertionScope();
         // The second finds its hero saved in between, by the first.
-        items.Should().BeEquivalentTo("Given", "Changed");
-        coins.Should().Equal("Given", "Given");
-        (await LinesAsync(_aria)).Concat(await LinesAsync(_tom)).Sum(l => l.Quantity).Should().Be(200);
-        (await StateAsync(_aria)).Coins.Gold.Should().Be(96);
-        (await StateAsync(_tom)).Coins.Gold.Should().Be(104);
+        items.Should().BeEquivalentTo(["Given", "Changed"], "two heroes give items to each other");
+        coins.Should().Equal(["Given", "Given"], "two heroes give coins to each other");
+        arrows.Should().Be(200, "two heroes give items to each other");
+        (await StateAsync(_aria)).Coins.Gold.Should().Be(96, "Aria's coins");
+        (await StateAsync(_tom)).Coins.Gold.Should().Be(104, "Tom's coins");
+        answers.Should().BeEquivalentTo(["Given", "Changed"], "the same single item given twice");
+        var wands = (await LinesAsync(mira)).Concat(await LinesAsync(bo)).Concat(await LinesAsync(_tom))
+            .Where(l => l.Name == "Wand");
+        wands.Sum(l => l.Quantity).Should().Be(1, "the same single item exists once");
     }
 
     /// <summary>Holds the campaign's lock until both calls wait for it, so both are under way before either finishes.</summary>
@@ -538,7 +535,7 @@ public sealed class HandOverFunctionTests(PostgresFixture pg) : IAsyncLifetime
         {
             foreach (var call in calls)
                 if (call.IsCompleted) (await call).Should().Be("it has to wait for the lock");
-            await Task.Yield();
+            await Task.Delay(20, limit.Token);
         }
 
         await tx.CommitAsync(Ct);

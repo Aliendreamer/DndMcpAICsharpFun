@@ -52,7 +52,7 @@ public sealed class ClockGuardTests
 internal static class ClockGuard
 {
     private static readonly string[] RootExcluded = ["Tools", "DndMcpAICsharpFun.Tests"];
-    private static readonly string[] AnyDepthExcluded = ["bin", "obj", "node_modules", ".git"];
+    private static readonly string[] AnyDepthExcluded = ["bin", "obj", "node_modules", ".git", ".wt"];
     private static readonly Regex Clock = new(@"\bDate(Time|TimeOffset)\.(UtcNow|Now|Today)\b|\bTimeProvider\.System\b", RegexOptions.Compiled);
 
     /// <summary>The single place allowed to name <c>TimeProvider.System</c> (the DI registration).</summary>

@@ -8,28 +8,26 @@ namespace DndMcpAICsharpFun.Tests.Campaign;
 public sealed class StoryParserTests
 {
     [Fact]
-    public void A_text_is_cut_into_blocks_at_the_tag_lines()
+    public void A_text_is_cut_into_blocks_at_the_tag_lines_and_every_tag_word_is_known()
     {
         const string lf = "Intro\n\n#Session 2026-12-20 The mill\n#WITH Mira, Thorn\n#history The old mill\n"
             + "#1 goblin\n# Title\n\n  #note indented\n#histroy oops\nlost\n#note";
 
         using var scope = new AssertionScope();
-        foreach (var text in new[] { lf, lf.Replace("\n", "\r\n") })
+        foreach (var (text, ends) in new[] { (lf, "LF line ends"), (lf.Replace("\n", "\r\n"), "CRLF line ends") })
         {
             var story = StoryParser.Parse(text);
-            story.Before.Should().Be("Intro");
+            story.Before.Should().Be("Intro", ends);
             story.Blocks.Should().Equal(
+            [
                 new StoryBlock(StoryTag.Session, 3, "2026-12-20 The mill", ""),
                 new StoryBlock(StoryTag.With, 4, "Mira, Thorn", ""),
                 new StoryBlock(StoryTag.History, 5, "The old mill", "#1 goblin\n# Title\n\n  #note indented"),
                 new StoryBlock(StoryTag.Unknown, 10, "oops", "lost"),
-                new StoryBlock(StoryTag.Note, 12, "", ""));
+                new StoryBlock(StoryTag.Note, 12, "", ""),
+            ], ends);
         }
-    }
 
-    [Fact]
-    public void Every_tag_word_is_known_and_the_later_ones_are_marked()
-    {
         (string Word, StoryTag Tag, bool Later)[] table =
         [
             ("session", StoryTag.Session, false), ("with", StoryTag.With, false), ("history", StoryTag.History, false),
@@ -39,10 +37,9 @@ public sealed class StoryParserTests
             ("xp", StoryTag.Xp, true), ("treasure", StoryTag.Treasure, true), ("unknown", StoryTag.Unknown, false),
         ];
 
-        using var scope = new AssertionScope();
         foreach (var (word, tag, later) in table)
         {
-            StoryParser.Parse("#" + word).Blocks.Should().ContainSingle().Which.Tag.Should().Be(tag, word);
+            StoryParser.Parse("#" + word).Blocks.Should().ContainSingle(word).Which.Tag.Should().Be(tag, word);
             StoryParser.IsLater(tag).Should().Be(later, word);
         }
     }

@@ -158,9 +158,10 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_actions_learn_that_a_roll_is_still_running()
+    public async Task While_a_reward_is_being_rolled_the_actions_learn_it_and_nothing_is_saved()
     {
         Setup();
+        _ctx.Services.AddSingleton(new EncounterLibraryRepository(new TestDb(pg), TimeProvider.System));
         var cut = RenderForReward();
         await cut.InvokeAsync(() => cut.Instance.LoadAsync(Kept(EncounterReward.Empty)));
         var gate = _treasure.Gate = new TaskCompletionSource();
@@ -171,6 +172,18 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
 
         cut.WaitForAssertion(() => _shown!.RewardPending.Should().BeFalse(), Wait);
         _shown!.ToDraft("x").Reward!.Coins.Gold.Should().Be(100);
+
+        // And the save bar, told that a roll is running, saves nothing.
+        var built = new BuiltEncounter(
+            new EncounterAssessment(Difficulty.Easy, 50, 50, [], []), true, null, [5], null);
+        var bar = _ctx.Render<EncounterSaveBar>(p => p
+            .Add(c => c.State, new EncounterPanelState(
+                built, Difficulty.Medium, DndVersion.Edition2014, null, RewardPending: true))
+            .Add(c => c.UserId, OwnerId).Add(c => c.LoadedId, 7).Add(c => c.LoadedName, "Ambush"));
+
+        bar.Find("button.enc-save-update").HasAttribute("disabled").Should().BeTrue("update while rolling");
+        bar.Do(() => bar.Find("button.enc-save-open").Click());
+        bar.Find("button.enc-save-ok").HasAttribute("disabled").Should().BeTrue("save as new while rolling");
     }
 
     [Fact]
@@ -187,23 +200,6 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
 
         cut.WaitForAssertion(() => _shown!.ToDraft("x").Reward!.Coins.Gold.Should().Be(5), Wait);
         _shown!.Reward!.Edited.Should().BeFalse();
-    }
-
-    [Fact]
-    public void Nothing_is_saved_while_a_reward_is_being_rolled()
-    {
-        Setup();
-        _ctx.Services.AddSingleton(new EncounterLibraryRepository(new TestDb(pg), TimeProvider.System));
-        var built = new BuiltEncounter(
-            new EncounterAssessment(Difficulty.Easy, 50, 50, [], []), true, null, [5], null);
-        var cut = _ctx.Render<EncounterSaveBar>(p => p
-            .Add(c => c.State, new EncounterPanelState(
-                built, Difficulty.Medium, DndVersion.Edition2014, null, RewardPending: true))
-            .Add(c => c.UserId, OwnerId).Add(c => c.LoadedId, 7).Add(c => c.LoadedName, "Ambush"));
-
-        cut.Find("button.enc-save-update").HasAttribute("disabled").Should().BeTrue();
-        cut.Do(() => cut.Find("button.enc-save-open").Click());
-        cut.Find("button.enc-save-ok").HasAttribute("disabled").Should().BeTrue();
     }
 
     private (RecordingSource Source, MonsterStore Store) Setup()

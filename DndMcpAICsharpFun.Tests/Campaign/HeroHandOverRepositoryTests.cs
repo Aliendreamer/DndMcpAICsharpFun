@@ -81,59 +81,47 @@ public sealed class HeroHandOverRepositoryTests(PostgresFixture pg) : IAsyncLife
     }
 
     [Fact]
-    public async Task A_worn_item_and_every_refusal_change_and_announce_nothing()
+    public async Task A_worn_item_every_refusal_and_an_unreadable_receiver_change_and_announce_nothing()
     {
         using var _ = new AssertionScope();
-        (await GiveAsync(PlayerId, "Chain Mail")).Should().Be(HandOverResult.Worn);
-        (await GiveAsync(PlayerId, "Ring", 3)).Should().Be(HandOverResult.NotEnough);
+        (await GiveAsync(PlayerId, "Chain Mail")).Should().Be(HandOverResult.Worn, "a worn item");
+        (await GiveAsync(PlayerId, "Ring", 3)).Should().Be(HandOverResult.NotEnough, "more than there are");
         // Another player is not told what that hero wears.
-        (await GiveAsync(TomId, "Chain Mail")).Should().Be(HandOverResult.NotAllowed);
+        (await GiveAsync(TomId, "Chain Mail")).Should().Be(HandOverResult.NotAllowed, "another player's hero");
 
-        (await CountAsync()).Should().Be((2, 10, 0));
-        _live.Campaigns.Should().BeEmpty();
-    }
+        (await CountAsync()).Should().Be((2, 10, 0), "refusals");
+        _live.Campaigns.Should().BeEmpty("refusals");
 
-    [Fact]
-    public async Task A_gift_moves_the_line_and_tells_both_heroes_and_the_log_once()
-    {
-        (await GiveAsync(PlayerId, "Ring", 2)).Should().Be(HandOverResult.Given);
-
-        using var _ = new AssertionScope();
-        (await NewestAsync(_tom)).Sheet.Equipment.Should()
-            .Equal(new EquipmentLine("Ring", 2, Weight: 0.5m, Secret: true));
-        _live.Campaigns.Should().BeEquivalentTo(new (long, CampaignPart, long?)[]
-        {
-            (_campaign, CampaignPart.Party, _aria),
-            (_campaign, CampaignPart.Party, _tom),
-            (_campaign, CampaignPart.Log, null),
-        });
-    }
-
-    [Fact]
-    public async Task Coins_go_over_and_tell_both_heroes_and_the_log()
-    {
-        using (pg.Session.RunAsUser(PlayerId))
-            (await Repo().GiveCoinsAsync(_aria, _tom, Coin.Gold, 4, Ct)).Should().Be(HandOverResult.Given);
-
-        using var _ = new AssertionScope();
-        (await CountAsync()).Should().Be((2, 6, 1));
-        _live.Campaigns.Should().HaveCount(3);
-    }
-
-    [Fact]
-    public async Task A_receiver_whose_sheet_cannot_be_read_takes_nothing()
-    {
         var broken = (await NewestAsync(_tom)).Id;
         await using (var db = pg.NewContext())
             await db.Database.ExecuteSqlAsync(
                 $$$"""UPDATE "HeroSnapshots" SET "CharacterJson" = '{"Strength":"x","Equipment":[]}' WHERE "Id" = {{{broken}}}""",
                 Ct);
 
-        (await GiveAsync(PlayerId, "Ring")).Should().Be(HandOverResult.CannotTake);
+        (await GiveAsync(PlayerId, "Ring")).Should().Be(HandOverResult.CannotTake, "a receiver that cannot be read");
 
+        (await CountAsync()).Should().Be((2, 10, 0), "a receiver that cannot be read");
+        _live.Campaigns.Should().BeEmpty("a receiver that cannot be read");
+    }
+
+    [Fact]
+    public async Task Coins_and_a_line_move_and_each_gift_tells_both_heroes_and_the_log_once()
+    {
         using var _ = new AssertionScope();
-        (await CountAsync()).Should().Be((2, 10, 0));
-        _live.Campaigns.Should().BeEmpty();
+        using (pg.Session.RunAsUser(PlayerId))
+            (await Repo().GiveCoinsAsync(_aria, _tom, Coin.Gold, 4, Ct)).Should().Be(HandOverResult.Given, "coins");
+        (await CountAsync()).Should().Be((2, 6, 1), "coins");
+        _live.Campaigns.Should().HaveCount(3, "coins");
+
+        (await GiveAsync(PlayerId, "Ring", 2)).Should().Be(HandOverResult.Given, "a line");
+        (await NewestAsync(_tom)).Sheet.Equipment.Should()
+            .Equal([new EquipmentLine("Ring", 2, Weight: 0.5m, Secret: true)], "a line");
+        _live.Campaigns.Skip(3).Should().BeEquivalentTo(new (long, CampaignPart, long?)[]
+        {
+            (_campaign, CampaignPart.Party, _aria),
+            (_campaign, CampaignPart.Party, _tom),
+            (_campaign, CampaignPart.Log, null),
+        }, "a line");
     }
 
     [Fact]

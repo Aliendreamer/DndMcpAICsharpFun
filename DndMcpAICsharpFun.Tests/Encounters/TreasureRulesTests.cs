@@ -105,6 +105,12 @@ public sealed class TreasureRulesTests
             TreasureRules.Item(row.Printed, names).Should().Be(new RewardItem(row.Name, row.Known), row.Printed);
             TreasureRules.Open(row.Printed, names).Should().Be(row.Open, row.Printed);
         }
+
+        // A bonus without a weapon or an armour stays open without any gift list too.
+        var bare = Book(Old, Table("items", TreasureTableKind.MagicItems, [Named(1, 100, "+1 Weapon", "+2 armor")]));
+        var noGifts = ItemNames.Of([], bare, Old);
+        foreach (var printed in new[] { "+1 Weapon", "+2 armor" })
+            TreasureRules.Item(printed, noGifts).Known.Should().BeFalse($"{printed} without a gift list");
     }
 
     [Fact]
@@ -184,12 +190,38 @@ public sealed class TreasureRulesTests
     }
 
     [Fact]
-    public void A_reward_that_cannot_be_read_is_not_no_reward_and_is_refused()
+    public void A_reward_that_cannot_be_read_or_breaks_a_rule_is_refused_and_is_not_no_reward()
     {
         using var _ = new AssertionScope();
-        EncounterReward.Unreadable.Should().NotBe(EncounterReward.Empty);
-        (EncounterReward.Empty.IsEmpty, EncounterReward.Unreadable.IsEmpty).Should().Be((true, false));
-        TreasureRules.Check(EncounterReward.Unreadable).Should().NotBeNull();
+        EncounterReward.Unreadable.Should().NotBe(EncounterReward.Empty, "unreadable is not no reward");
+        (EncounterReward.Empty.IsEmpty, EncounterReward.Unreadable.IsEmpty).Should().Be((true, false), "which is empty");
+        TreasureRules.Check(EncounterReward.Unreadable).Should().NotBeNull("an unreadable reward");
+
+        const string stored = """{"Kind":"Hoard","Coins":{"gold":1},"Valuables":[],"Items":[],"ForMonsters":null}""";
+        RewardJson.Read(stored).IsUnreadable.Should().BeFalse("a stored reward that is right");
+        RewardJson.Read(stored.Replace("\"Hoard\"", "99")).Should()
+            .Be(EncounterReward.Unreadable, "a stored number for a name");
+        RewardJson.Read(stored.Replace("\"gold\":1", "\"gold\":-1")).Should()
+            .Be(EncounterReward.Unreadable, "a stored reward the rules refuse");
+
+        var good = new EncounterReward(RewardKind.Hoard, new Coins(Gold: Coins.Max),
+            [.. Enumerable.Repeat(new RewardValuable(new string('a', 200), 0, 1), 50)],
+            [.. Enumerable.Repeat(new RewardItem("a", false), 50)], null);
+        (string Why, EncounterReward Reward)[] bad =
+        [
+            ("negative coin", good with { Coins = new Coins(Silver: -1) }),
+            ("too many coins", good with { Coins = new Coins(Silver: Coins.Max + 1) }),
+            ("negative worth", good with { Valuables = [new("a", -1, 1)] }),
+            ("no count", good with { Valuables = [new("a", 1, 0)] }),
+            ("51 valuables", good with { Valuables = [.. good.Valuables, good.Valuables[0]] }),
+            ("51 items", good with { Items = [.. good.Items, good.Items[0]] }),
+            ("an item without a name", good with { Items = [new(" ", true)] }),
+            ("a long name", good with { Valuables = [new(new string('a', 201), 1, 1)] }),
+        ];
+
+        TreasureRules.Check(good).Should().BeNull("an edited reward at the limits");
+        TreasureRules.Check(EncounterReward.Empty).Should().BeNull("no reward");
+        foreach (var (why, reward) in bad) TreasureRules.Check(reward).Should().NotBeNull(why);
     }
 
     [Fact]
@@ -223,52 +255,6 @@ public sealed class TreasureRulesTests
                 parts.Sum(p => p.Of(coin)).Should().Be(total.Of(coin), $"{coin} among {heroes}");
         }
         TreasureRules.Split(total, 0).Should().BeEmpty();
-    }
-
-    [Fact]
-    public void A_bonus_without_a_weapon_or_an_armour_is_never_given_as_it_is_even_without_a_gift_list()
-    {
-        var book = Book(Old, Table("items", TreasureTableKind.MagicItems, [Named(1, 100, "+1 Weapon", "+2 armor")]));
-        var names = ItemNames.Of([], book, Old);
-
-        using var _ = new AssertionScope();
-        TreasureRules.Item("+1 Weapon", names).Known.Should().BeFalse();
-        TreasureRules.Item("+2 armor", names).Known.Should().BeFalse();
-    }
-
-    [Fact]
-    public void A_stored_reward_with_a_number_for_a_name_or_one_the_rules_refuse_cannot_be_read()
-    {
-        const string good = """{"Kind":"Hoard","Coins":{"gold":1},"Valuables":[],"Items":[],"ForMonsters":null}""";
-
-        using var _ = new AssertionScope();
-        RewardJson.Read(good).IsUnreadable.Should().BeFalse();
-        RewardJson.Read(good.Replace("\"Hoard\"", "99")).Should().Be(EncounterReward.Unreadable);
-        RewardJson.Read(good.Replace("\"gold\":1", "\"gold\":-1")).Should().Be(EncounterReward.Unreadable);
-    }
-
-    [Fact]
-    public void A_reward_that_was_edited_is_checked()
-    {
-        var good = new EncounterReward(RewardKind.Hoard, new Coins(Gold: Coins.Max),
-            [.. Enumerable.Repeat(new RewardValuable(new string('a', 200), 0, 1), 50)],
-            [.. Enumerable.Repeat(new RewardItem("a", false), 50)], null);
-        (string Why, EncounterReward Reward)[] bad =
-        [
-            ("negative coin", good with { Coins = new Coins(Silver: -1) }),
-            ("too many coins", good with { Coins = new Coins(Silver: Coins.Max + 1) }),
-            ("negative worth", good with { Valuables = [new("a", -1, 1)] }),
-            ("no count", good with { Valuables = [new("a", 1, 0)] }),
-            ("51 valuables", good with { Valuables = [.. good.Valuables, good.Valuables[0]] }),
-            ("51 items", good with { Items = [.. good.Items, good.Items[0]] }),
-            ("an item without a name", good with { Items = [new(" ", true)] }),
-            ("a long name", good with { Valuables = [new(new string('a', 201), 1, 1)] }),
-        ];
-
-        using var _ = new AssertionScope();
-        TreasureRules.Check(good).Should().BeNull();
-        TreasureRules.Check(EncounterReward.Empty).Should().BeNull();
-        foreach (var (why, reward) in bad) TreasureRules.Check(reward).Should().NotBeNull(why);
     }
 
     // The names of the books' item tables that can't be given as they are, over the real book files, so a new gap

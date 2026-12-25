@@ -398,7 +398,8 @@ public sealed class LiveHubTests(PostgresFixture pg) : IAsyncLifetime
 
         _host.Time.Advance(LiveWorker.SweepInterval);
         await controlClosed.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
-        for (var i = 0; i < 20 && view.State == HubConnectionState.Connected; i++) await Task.Delay(50, Ct);
+        // A close may come late on a busy machine; one that must not come is given a moment only.
+        for (var i = 0; i < (stays ? 10 : 200) && view.State == HubConnectionState.Connected; i++) await Task.Delay(50, Ct);
 
         view.State.Should().Be(stays ? HubConnectionState.Connected : HubConnectionState.Disconnected);
         // the sweep only reads: ending the record is left to the cookie and circuit checks

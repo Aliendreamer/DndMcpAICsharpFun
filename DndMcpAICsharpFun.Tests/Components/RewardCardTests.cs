@@ -215,17 +215,29 @@ public sealed class RewardCardTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task On_the_tab_nothing_can_be_pressed_on_a_reward_while_its_fight_runs()
+    public async Task On_the_tab_nothing_can_be_pressed_on_a_reward_while_its_fight_runs_or_in_an_archived_campaign()
     {
         var w = await SeedAsync(Reward());
-        await pg.FightOfAsync(w.Campaign, w.Encounter, CombatStatus.Active);
+        var fight = await pg.FightOfAsync(w.Campaign, w.Encounter, CombatStatus.Active);
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = RenderTab(w.Campaign);
 
         cut.Do(() => cut.Find("button.camp-enc-reward").Click());
 
         cut.WaitForAssertion(() => cut.Find(".camp-enc-fighting"), Wait);
-        cut.FindAll(".camp-enc-open button, .camp-enc-open select, .camp-enc-open input").Should().BeEmpty();
+        cut.FindAll(".camp-enc-open button, .camp-enc-open select, .camp-enc-open input").Should()
+            .BeEmpty("its fight runs");
+
+        await using (var db = pg.NewContext())
+        {
+            await db.Database.ExecuteSqlAsync($"""DELETE FROM "Combats" WHERE "Id" = {fight}""", Ct);
+            await db.Database.ExecuteSqlAsync($"""UPDATE "Campaigns" SET "ArchivedAt" = now() WHERE "Id" = {w.Campaign}""", Ct);
+        }
+
+        var archived = _ctx.Render<CampaignEncountersPanel>(p => p.Add(c => c.CampaignId, w.Campaign).Add(c => c.UserId, OwnerId));
+        archived.WaitForAssertion(() => archived.Find("li.camp-enc-row"), Wait);
+
+        archived.FindAll("button.camp-enc-reward").Should().BeEmpty("an archived campaign");
     }
 
     [Fact]
@@ -341,18 +353,5 @@ public sealed class RewardCardTests(PostgresFixture pg) : IAsyncLifetime
 
         cut.WaitForAssertion(() => cut.Find("button[aria-label='Remove Quartz from the reward']"), Wait);
         cut.FindAll(".edit-notice, button.reward-save").Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task An_archived_campaign_has_nothing_to_press_on_a_reward()
-    {
-        var w = await SeedAsync(Reward());
-        await using (var db = pg.NewContext())
-            await db.Database.ExecuteSqlAsync($"""UPDATE "Campaigns" SET "ArchivedAt" = now() WHERE "Id" = {w.Campaign}""", Ct);
-        using var user = pg.Session.RunAsUser(OwnerId);
-
-        var cut = RenderTab(w.Campaign);
-
-        cut.FindAll("button.camp-enc-reward").Should().BeEmpty();
     }
 }

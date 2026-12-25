@@ -70,58 +70,52 @@ public sealed class EncounterRewardTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_save_keeps_the_drafts_reward_and_a_draft_without_one_leaves_it()
+    public async Task A_save_and_a_campaign_copy_keep_the_reward_and_one_that_cannot_be_read_stays_so()
     {
-        var id = await SaveAsync(Reward());
-        Same((await SavedAsync()).Reward, Reward());
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var scope = new AssertionScope();
 
-        using (pg.Session.RunAsUser(OwnerId)) (await Repo().UpdateAsync(id, Draft(null), Ct)).Error.Should().BeNull();
+        var id = await SaveAsync(Reward());
+        Same((await SavedAsync()).Reward, Reward(), "saved");
+
+        using (pg.Session.RunAsUser(OwnerId))
+            (await Repo().UseInCampaignAsync(OwnerId, id, c, Ct)).Error.Should().BeNull("copied");
+
+        using (pg.Session.RunAsUser(OwnerId)) (await Repo().UpdateAsync(id, Draft(null), Ct)).Error.Should().BeNull("no draft reward");
         Same((await SavedAsync()).Reward, Reward(), "no tables on file must not throw a reward away");
 
         using (pg.Session.RunAsUser(OwnerId))
-            (await Repo().UpdateAsync(id, Draft(EncounterReward.Empty), Ct)).Error.Should().BeNull();
+            (await Repo().UpdateAsync(id, Draft(Reward(999)), Ct)).Error.Should().BeNull("another reward");
+        Same((await CopyAsync(c)).Reward, Reward(), "the copy keeps its reward when the source changes");
+
+        using (pg.Session.RunAsUser(OwnerId))
+            (await Repo().UpdateAsync(id, Draft(EncounterReward.Empty), Ct)).Error.Should().BeNull("empty reward");
         var none = (await SavedAsync()).Reward;
         none.Should().NotBeNull("\"No reward\" is kept as such");
-        none!.IsEmpty.Should().BeTrue();
+        none?.IsEmpty.Should().BeTrue("\"No reward\" is kept as such");
 
         using (pg.Session.RunAsUser(OwnerId))
         {
             var bad = Draft(Reward() with { Coins = new Coins(Gold: -1) }, "Other");
-            (await Repo().SaveAsync(OwnerId, bad, Ct)).Error.Should().NotBeNull();
-            (await Repo().UpdateAsync(id, bad, Ct)).Error.Should().NotBeNull();
-        }
-    }
-
-    [Fact]
-    public async Task The_copy_has_the_reward_and_keeps_it_when_the_source_changes_or_goes()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        var id = await SaveAsync(Reward());
-        using (pg.Session.RunAsUser(OwnerId))
-        {
-            (await Repo().UseInCampaignAsync(OwnerId, id, c, Ct)).Error.Should().BeNull();
-            await Repo().UpdateAsync(id, Draft(Reward(999)), Ct);
+            (await Repo().SaveAsync(OwnerId, bad, Ct)).Error.Should().NotBeNull("a bad reward is not saved");
+            (await Repo().UpdateAsync(id, bad, Ct)).Error.Should().NotBeNull("a bad reward is not updated");
         }
 
-        Same((await CopyAsync(c)).Reward, Reward());
         using (pg.Session.RunAsUser(OwnerId)) await Repo().DeleteAsync(id, Ct);
-        Same((await CopyAsync(c)).Reward, Reward());
-        (await CopyAsync(c)).RewardGivenAt.Should().BeNull();
-    }
+        Same((await CopyAsync(c)).Reward, Reward(), "the copy keeps its reward when the source goes");
+        (await CopyAsync(c)).RewardGivenAt.Should().BeNull("a copy is not given");
 
-    [Fact]
-    public async Task An_encounter_from_before_has_no_reward_and_one_that_cannot_be_read_stays_so_in_its_copy()
-    {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        var id = await SaveAsync(null);
-        (await SavedAsync()).Reward.Should().BeNull();
+        // An encounter from before rewards, then one whose reward cannot be read.
+        var before = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        var oldId = await SaveAsync(null);
+        (await SavedAsync()).Reward.Should().BeNull("an encounter from before has no reward");
 
         await using (var db = pg.NewContext())
-            await db.Database.ExecuteSqlAsync($$"""UPDATE "SavedEncounters" SET "Reward" = '{"Kind":"Hoard"}' WHERE "Id" = {{id}}""", Ct);
-        (await SavedAsync()).Reward.Should().Be(EncounterReward.Unreadable);
+            await db.Database.ExecuteSqlAsync($$"""UPDATE "SavedEncounters" SET "Reward" = '{"Kind":"Hoard"}' WHERE "Id" = {{oldId}}""", Ct);
+        (await SavedAsync()).Reward.Should().Be(EncounterReward.Unreadable, "a reward that cannot be read");
 
-        using (pg.Session.RunAsUser(OwnerId)) await Repo().UseInCampaignAsync(OwnerId, id, c, Ct);
-        (await CopyAsync(c)).Reward.Should().Be(EncounterReward.Unreadable, "a copy must not turn it into \"No reward\"");
+        using (pg.Session.RunAsUser(OwnerId)) await Repo().UseInCampaignAsync(OwnerId, oldId, before, Ct);
+        (await CopyAsync(before)).Reward.Should().Be(EncounterReward.Unreadable, "a copy must not turn it into \"No reward\"");
     }
 
     [Fact]

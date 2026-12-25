@@ -325,6 +325,8 @@ public sealed class RewardGiftTests(PostgresFixture pg) : IAsyncLifetime
         ];
 
         using var _ = new AssertionScope();
+        RewardRefusalText.Of(GiftResult.Changed).Should()
+            .Be(RewardRefusal.SheetChanged, "a sheet that changed under the give is not told as a missing right");
         foreach (var (why, arrange, refusal, hero) in cases)
         {
             await pg.ResetAsync();
@@ -350,29 +352,19 @@ public sealed class RewardGiftTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Only_the_Owner_and_Co_DMs_give_and_only_what_was_fought()
+    public async Task Only_the_DMs_of_a_live_campaign_read_and_give_and_only_what_was_fought()
     {
         var w = await SeedAsync(fought: false);
 
         using var _ = new AssertionScope();
-        (await GiveAsync(OwnerId, w.Encounter, [])).Refusal.Should().Be(RewardRefusal.NotFought);
-        (await ReadAsync(OwnerId, w.Encounter)).Should().BeNull();
-        await pg.FightOfAsync(w.Campaign, w.Encounter);
+        (await GiveAsync(OwnerId, w.Encounter, [])).Refusal.Should().Be(RewardRefusal.NotFought, "not fought yet");
+        (await ReadAsync(OwnerId, w.Encounter)).Should().BeNull("not fought yet");
+
+        var fight = await pg.FightOfAsync(w.Campaign, w.Encounter, defeated: true);
+        await JoinsAsync(fight, w.Aria);
+        await JoinsAsync(fight, w.Bran);
         foreach (var user in new[] { PlayerId, ViewerId, StrangerId, AdminId })
             (await GiveAsync(user, w.Encounter, [])).Refusal.Should().Be(RewardRefusal.NotAllowed, $"user {user}");
-        (await GivenAtAsync(w.Encounter)).Should().BeNull();
-
-        await ExecuteAsync($"""UPDATE "Campaigns" SET "ArchivedAt" = now() WHERE "Id" = {w.Campaign}""");
-        (await GiveAsync(OwnerId, w.Encounter, [])).Refusal.Should().Be(RewardRefusal.NotAllowed, "an archived campaign");
-        (await GivenAtAsync(w.Encounter)).Should().BeNull();
-    }
-
-    [Fact]
-    public async Task The_offer_is_for_the_DMs_of_a_live_campaign_only_and_a_look_only_view_gives_nothing()
-    {
-        var w = await SeedAsync();
-
-        using var _ = new AssertionScope();
         using (pg.Session.RunAsUser(AdminId, isAdmin: true))
             (await Repo().ReadAsync(w.Encounter, Ct)).Should().BeNull("an admin who is no member");
         (await ReadAsync(StrangerId, w.Encounter)).Should().BeNull("an outsider");
@@ -380,63 +372,57 @@ public sealed class RewardGiftTests(PostgresFixture pg) : IAsyncLifetime
         using (pg.Session.RunAsUser(OwnerId, readOnly: true))
         {
             var give = () => Repo().GiveAsync(w.Encounter, Reward(), [Share(w.Aria, 1)], Ct);
-            await give.Should().ThrowExactlyAsync<LookOnlyException>();
+            await give.Should().ThrowExactlyAsync<LookOnlyException>("a look-only view gives nothing");
             var edit = () => new EncounterLibraryRepository(new TestDb(pg), TimeProvider.System)
                 .SetCampaignRewardAsync(w.Encounter, Reward() with { Coins = new Coins(Gold: 1) }, Ct);
-            await edit.Should().ThrowExactlyAsync<LookOnlyException>();
+            await edit.Should().ThrowExactlyAsync<LookOnlyException>("a look-only view changes no reward");
         }
 
-        (await GivenAtAsync(w.Encounter)).Should().BeNull();
+        (await GivenAtAsync(w.Encounter)).Should().BeNull("nothing was given");
 
         await ExecuteAsync($"""UPDATE "Campaigns" SET "ArchivedAt" = now() WHERE "Id" = {w.Campaign}""");
+        (await GiveAsync(OwnerId, w.Encounter, [])).Refusal.Should().Be(RewardRefusal.NotAllowed, "an archived campaign");
+        (await GivenAtAsync(w.Encounter)).Should().BeNull("an archived campaign");
         (await ReadAsync(OwnerId, w.Encounter)).Should().BeNull("an archived campaign");
     }
-
-    [Fact]
-    public void A_sheet_that_changed_under_the_give_is_not_told_as_a_missing_right() =>
-        RewardRefusalText.Of(GiftResult.Changed).Should().Be(RewardRefusal.SheetChanged);
 
     [Fact]
     public async Task A_secret_item_of_a_reward_is_not_in_the_partys_log_in_any_way()
     {
         var w = await SeedAsync();
+        using var _ = new AssertionScope();
         (await GiveAsync(OwnerId, w.Encounter, [Share(w.Aria, 0, 0, 0) with { SecretItems = [2] }]))
             .Refusal.Should().Be(RewardRefusal.BadShare, "a secret item is one of the hero's");
 
         (await GiveAsync(OwnerId, w.Encounter, [Share(w.Aria, 1, 0, 0), Share(w.Bran, 0, 0, 2) with { SecretItems = [2] }]))
-            .Refusal.Should().Be(RewardRefusal.None);
+            .Refusal.Should().Be(RewardRefusal.None, "secret and open items");
 
-        using var _ = new AssertionScope();
-        (await OwnsAsync(w.Bran)).Items.Should().Equal(new EquipmentLine(Belt, Secret: true));
+        (await OwnsAsync(w.Bran)).Items.Should().Equal([new EquipmentLine(Belt, Secret: true)], "the secret item");
         var log = await LogAsync(w.Campaign);
         var secret = log.Single(e => e.Hidden);
-        secret.ForHeroId.Should().Be(w.Bran);
-        CampaignLogTexts.Read(secret)!.Line.Should().Contain(Belt);
+        secret.ForHeroId.Should().Be(w.Bran, "the hidden entry is the hero's");
+        CampaignLogTexts.Read(secret)!.Line.Should().Contain(Belt, "the hidden entry");
         var open = log.Where(e => !e.Hidden).ToList();
-        open.Select(e => e.PayloadJson).Should().NotContain(p => p.Contains(Belt));
+        open.Select(e => e.PayloadJson).Should().NotContain(p => p.Contains(Belt), "no open entry names it");
         CampaignLogTexts.Read(open.Single(e => e.Kind == CampaignLogKind.Reward))!.Line.Should()
             .Be($"Reward · Bridge ambush · Aria 1 gp · Quartz ×2 (50 gp each) · not handed out: {Cloak}, +1 Weapon");
-    }
 
-    [Fact]
-    public async Task A_give_of_secret_items_only_leaves_no_trace_but_the_hidden_gifts()
-    {
-        var w = await SeedAsync();
+        // A give of secret items only leaves no trace but the hidden gifts.
+        var only = await SeedAsync();
         var reward = new EncounterReward(RewardKind.Hoard, new Coins(), [], [new(Cloak, true)], null);
         await using (var db = pg.NewContext())
         {
-            var row = await db.CampaignEncounters.SingleAsync(e => e.Id == w.Encounter, Ct);
+            var row = await db.CampaignEncounters.SingleAsync(e => e.Id == only.Encounter, Ct);
             row.Reward = reward;
             await db.SaveChangesAsync(Ct);
         }
 
-        (await GiveAsync(OwnerId, w.Encounter, [Share(w.Aria, 0, 0, 0) with { SecretItems = [0] }], reward))
-            .Refusal.Should().Be(RewardRefusal.None);
+        (await GiveAsync(OwnerId, only.Encounter, [Share(only.Aria, 0, 0, 0) with { SecretItems = [0] }], reward))
+            .Refusal.Should().Be(RewardRefusal.None, "secret items only");
 
-        using var _ = new AssertionScope();
-        (await LogAsync(w.Campaign)).Should().ContainSingle().Which.Should()
-            .Match<CampaignLogEntry>(e => e.Hidden && e.Kind == CampaignLogKind.Gift && e.ForHeroId == w.Aria);
-        (await GivenAtAsync(w.Encounter)).Should().NotBeNull();
+        (await LogAsync(only.Campaign)).Should().ContainSingle("secret items only").Which.Should()
+            .Match<CampaignLogEntry>(e => e.Hidden && e.Kind == CampaignLogKind.Gift && e.ForHeroId == only.Aria);
+        (await GivenAtAsync(only.Encounter)).Should().NotBeNull("secret items only");
     }
 
     [Fact]

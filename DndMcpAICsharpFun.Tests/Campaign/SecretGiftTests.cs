@@ -209,29 +209,45 @@ public sealed class SecretGiftTests(PostgresFixture pg) : IAsyncLifetime
         (await RollAsync(RollPurposeKind.WeaponAttack)).Should().StartWith($"{Blade} attack|");
     }
 
-    [Theory]
-    [InlineData(PlayerId)]
-    [InlineData(CoDmId)]
-    public async Task The_heros_owner_and_a_DM_reveal_sheet_and_log_together_and_once(long who)
+    [Fact]
+    public async Task The_heros_owner_and_a_DM_reveal_sheet_and_log_together_and_once()
     {
-        var w = await SeedAsync();
-        await GiveAsync(w.Aria, Ring, secret: true);
+        using var scope = new AssertionScope();
+        foreach (var (who, name) in new[] { (PlayerId, "the hero's owner"), (CoDmId, "a co-DM") })
+        {
+            var w = await SeedAsync();
+            await GiveAsync(w.Aria, Ring, secret: true);
 
-        (await RevealAsync(who, w.Aria, Ring)).Should().Be(GiftResult.Given);
-        (await RevealAsync(who, w.Aria, Ring)).Should().Be(GiftResult.Given, "a second press changes nothing");
+            (await RevealAsync(who, w.Aria, Ring)).Should().Be(GiftResult.Given, name);
+            (await RevealAsync(who, w.Aria, Ring)).Should().Be(GiftResult.Given, $"a second press changes nothing, {name}");
 
-        using var _ = new AssertionScope();
-        var versions = await VersionsAsync(w.Aria);
-        versions.Should().HaveCount(3);
-        versions[^1].Sheet.Equipment.Should().Equal(new EquipmentLine("Rope"), new EquipmentLine(Ring));
-        var seen = await SeesAsync(w, ViewerId);
-        seen.Listed.Should().Contain(Ring);
-        seen.Log.Should().Contain(Ring);
-        seen.Journal.Should().Contain(Ring);
+            var versions = await VersionsAsync(w.Aria);
+            versions.Should().HaveCount(3, name);
+            versions[^1].Sheet.Equipment.Should().Equal([new EquipmentLine("Rope"), new EquipmentLine(Ring)], name);
+            var seen = await SeesAsync(w, ViewerId);
+            seen.Listed.Should().Contain(Ring, name);
+            seen.Log.Should().Contain(Ring, name);
+            seen.Journal.Should().Contain(Ring, name);
+        }
+
+        // The log's own button opens the sheet too.
+        var byLog = await SeedAsync();
+        await GiveAsync(byLog.Aria, Ring, secret: true);
+        long entry;
+        await using (var db = pg.NewContext())
+            entry = (await db.CampaignLogEntries.AsNoTracking().SingleAsync(e => e.CampaignId == byLog.Campaign, Ct)).Id;
+
+        using (As(PlayerId)) await Logs().RevealAsync(entry, byLog.Campaign, PlayerId);
+        (await SeesAsync(byLog, ViewerId)).Listed.Should().NotContain(Ring, "the log's button is the DMs'");
+        using (As(OwnerId)) await Logs().RevealAsync(entry, byLog.Campaign, OwnerId);
+
+        var after = await SeesAsync(byLog, ViewerId);
+        after.Listed.Should().Contain(Ring, "the log's button");
+        after.Log.Should().Contain(Ring, "the log's button");
     }
 
     [Fact]
-    public async Task Nobody_else_reveals_and_nobody_while_the_hero_fights()
+    public async Task Nobody_else_reveals_nobody_while_the_hero_fights_and_nothing_in_an_archived_campaign()
     {
         var w = await SeedAsync();
         await GiveAsync(w.Aria, Ring, secret: true);
@@ -257,8 +273,19 @@ public sealed class SecretGiftTests(PostgresFixture pg) : IAsyncLifetime
 
         foreach (var user in new[] { PlayerId, OwnerId })
             (await RevealAsync(user, w.Aria, Ring)).Should().Be(GiftResult.InFight, $"user {user}");
-        (await VersionsAsync(w.Aria)).Should().HaveCount(2);
-        (await SeesAsync(w, ViewerId)).Log.Should().NotContain(Ring);
+        (await VersionsAsync(w.Aria)).Should().HaveCount(2, "refused and in a fight");
+        (await SeesAsync(w, ViewerId)).Log.Should().NotContain(Ring, "refused and in a fight");
+
+        var archived = await SeedAsync();
+        await GiveAsync(archived.Aria, Ring, secret: true);
+        await using (var db = pg.NewContext())
+            await db.Database.ExecuteSqlAsync(
+                $"""UPDATE "Campaigns" SET "ArchivedAt" = now() WHERE "Id" = {archived.Campaign}""", Ct);
+
+        foreach (var user in new[] { PlayerId, OwnerId, CoDmId })
+            (await RevealAsync(user, archived.Aria, Ring)).Should()
+                .Be(GiftResult.NotAllowed, $"archived campaign, user {user}");
+        (await VersionsAsync(archived.Aria)).Should().HaveCount(2, "archived campaign");
     }
 
     [Fact]
@@ -323,19 +350,5 @@ public sealed class SecretGiftTests(PostgresFixture pg) : IAsyncLifetime
         using (As(PlayerId)) (await Heroes().MoveOutAsync(w.Aria, PlayerId)).Should().Be(MoveResult.Moved);
 
         (await LogAsync()).Should().NotContain(Ring, "the hero is not in that campaign any more");
-    }
-
-    [Fact]
-    public async Task Nothing_is_revealed_in_an_archived_campaign()
-    {
-        var w = await SeedAsync();
-        await GiveAsync(w.Aria, Ring, secret: true);
-        await using (var db = pg.NewContext())
-            await db.Database.ExecuteSqlAsync($"""UPDATE "Campaigns" SET "ArchivedAt" = now() WHERE "Id" = {w.Campaign}""", Ct);
-
-        using var _ = new AssertionScope();
-        foreach (var user in new[] { PlayerId, OwnerId, CoDmId })
-            (await RevealAsync(user, w.Aria, Ring)).Should().Be(GiftResult.NotAllowed, $"user {user}");
-        (await VersionsAsync(w.Aria)).Should().HaveCount(2);
     }
 }

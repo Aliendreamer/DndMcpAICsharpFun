@@ -150,8 +150,8 @@ public sealed class ReadOnlySessionTests(PostgresFixture pg) : IAsyncLifetime
         root.Should().NotBeNull();
 
         var hits = Directory.EnumerateFiles(root!, "*.cs", SearchOption.AllDirectories)
-            .Where(f => !f.Split(Path.DirectorySeparatorChar).Any(p =>
-                p is "bin" or "obj" or "DndMcpAICsharpFun.Tests"))
+            .Where(f => !Path.GetRelativePath(root!, f).Split(Path.DirectorySeparatorChar).Any(p =>
+                p is "bin" or "obj" or ".wt" or "DndMcpAICsharpFun.Tests"))
             .Where(f => AsksToWrite(File.ReadAllText(f)))
             .Select(f => Path.GetRelativePath(root!, f).Replace('\\', '/'))
             .ToList();

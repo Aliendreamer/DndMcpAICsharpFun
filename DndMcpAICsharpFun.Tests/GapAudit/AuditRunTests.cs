@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 using AwesomeAssertions;
 using AwesomeAssertions.Execution;
 
@@ -12,48 +14,6 @@ public sealed class AuditRunTests
         {"id":"phb14.magicitem.test-wand","type":"MagicItem","name":"Test Wand","fields":{}},
         {"id":"phb14.monster.test-beast","type":"Monster","name":"Test Beast","fields":{}}
         """;
-
-    [Fact]
-    public async Task The_report_says_what_we_lack_and_under_which_licence_and_changes_no_input()
-    {
-        using var canonical = new TempFolder();
-        using var foundry = new TempFolder();
-        using var output = new TempFolder();
-        canonical.Write("phb14.json", GapData.Book(Ours));
-        FoundryFixtures.Write(foundry);
-        var inputs = Snapshot(canonical.Path, foundry.Path);
-        var report = Path.Combine(output.Path, "report.md");
-
-        var exit = await Run("--canonical", canonical.Path, "--foundry", foundry.Path, "--out", report);
-
-        exit.Should().Be(0);
-        var text = await File.ReadAllTextAsync(report, TestContext.Current.CancellationToken);
-        text.Should().Contain("CC-BY-4.0").And.Contain("| MagicItem | charges | 0 | 1 |").And.Contain("| Monster | cr | 0 | 1 |")
-            .And.Contain("Test Bolt", "an entry we have no entity for is listed");
-        text.Should().NotContain(canonical.Path).And.NotContain(foundry.Path);
-        Snapshot(canonical.Path, foundry.Path).Should().Equal(inputs);
-    }
-
-    [Fact]
-    public async Task Types_narrows_the_report_and_a_folder_without_entries_fails_without_one()
-    {
-        using var canonical = new TempFolder();
-        using var foundry = new TempFolder();
-        using var empty = new TempFolder();
-        using var output = new TempFolder();
-        canonical.Write("phb14.json", GapData.Book(Ours));
-        FoundryFixtures.Write(foundry);
-        var report = Path.Combine(output.Path, "report.md");
-
-        (await Run("--canonical", canonical.Path, "--foundry", foundry.Path, "--types", "Spell", "--out", report)).Should().Be(0);
-        var narrowed = await File.ReadAllTextAsync(report, TestContext.Current.CancellationToken);
-        narrowed.Should().Contain("Test Bolt").And.NotContain("Monster");
-
-        File.Delete(report);
-        (await Run("--canonical", canonical.Path, "--foundry", empty.Path, "--out", report)).Should().Be(1);
-        (await Run("--canonical", canonical.Path, "--foundry", Path.Combine(empty.Path, "gone"), "--out", report)).Should().Be(1);
-        File.Exists(report).Should().BeFalse();
-    }
 
     [Fact]
     public async Task The_report_is_open_about_what_it_left_out_and_shows_only_short_facts()
@@ -97,9 +57,135 @@ public sealed class AuditRunTests
 
     private static Task<int> Run(params string[] args) =>
         Tools.GapAudit.Program.RunAsync(args, TextWriter.Null, TestContext.Current.CancellationToken);
+}
 
-    private static IEnumerable<string> Snapshot(params string[] folders) =>
-        [.. folders.SelectMany(f => Directory.EnumerateFiles(f, "*", SearchOption.AllDirectories))
-            .Order(StringComparer.Ordinal)
-            .Select(p => p + "\n" + File.ReadAllText(p))];
+internal static class GapData
+{
+    public static string Book(string entities) =>
+        $$"""
+        {"schemaVersion":"2","book":{"sourceBook":"PHB","edition":"Edition2014","fileHash":"x","displayName":"Test"},
+        "entities":[{{Entities(entities)}}]}
+        """;
+
+    // Fills in the members every entity must have, so a fixture shows only what its test is about.
+    private static string Entities(string entities)
+    {
+        var rows = JsonSerializer.Deserialize<List<Dictionary<string, object>>>($"[{entities}]")!;
+        foreach (var row in rows)
+        {
+            row.TryAdd("sourceBook", "PHB");
+            row.TryAdd("edition", "Edition2014");
+            row.TryAdd("firstAppearedIn", new { book = "PHB", edition = "Edition2014" });
+            row.TryAdd("revisedIn", Array.Empty<string>());
+            row.TryAdd("settingTags", Array.Empty<string>());
+            row.TryAdd("canonicalText", "");
+        }
+
+        return string.Join(",", rows.Select(r => JsonSerializer.Serialize(r)));
+    }
+}
+
+internal sealed class TempFolder : IDisposable
+{
+    public string Path { get; } = Directory.CreateTempSubdirectory("gap-").FullName;
+
+    public string Write(string name, string content)
+    {
+        var path = System.IO.Path.Combine(Path, name);
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, content);
+        return path;
+    }
+
+    public void Dispose() => Directory.Delete(Path, recursive: true);
+}
+
+internal static class FoundryFixtures
+{
+    public static void Write(TempFolder folder)
+    {
+        folder.Write("items/wand/test-wand.yml",
+            """
+            name: Test Wand
+            type: equipment
+            system:
+              source:
+                license: CC-BY-4.0
+                rules: '2014'
+              weight:
+                value: 1
+                units: lb
+              price:
+                value: 4000
+                denomination: gp
+              description:
+                value: <p>This wand has 7 charges.</p>
+              attunement: required
+              rarity: veryRare
+              uses:
+                max: '7'
+                recovery:
+                  - period: dawn
+              type:
+                value: wand
+            """);
+        folder.Write("spells24/test-bolt.yml",
+            """
+            name: Test Bolt
+            type: spell
+            system:
+              source:
+                license: CC-BY-4.0
+                rules: '2024'
+              level: 3
+              school: evo
+              range:
+                value: '150'
+            """);
+        folder.Write("monsters/test-beast.yml",
+            """
+            name: Test Beast
+            type: npc
+            system:
+              source:
+                license: CC-BY-4.0
+                rules: '2014'
+              abilities:
+                str:
+                  value: 10
+                dex:
+                  value: 14
+              attributes:
+                ac:
+                  flat: 12
+                  calc: natural
+                hp:
+                  value: 13
+                  max: 13
+                  formula: 3d8
+              details:
+                cr: 0.25
+            """);
+        folder.Write("classes/test-class.yml",
+            """
+            name: Test Class
+            type: class
+            system:
+              source:
+                license: CC-BY-4.0
+                rules: '2014'
+              hitDice: d12
+            """);
+        folder.Write("monsters/closed.yml",
+            """
+            name: Closed Beast
+            type: npc
+            system:
+              source:
+                license: ''
+                rules: '2014'
+              details:
+                cr: 1
+            """);
+    }
 }

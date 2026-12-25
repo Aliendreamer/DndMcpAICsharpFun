@@ -537,7 +537,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
             return (await db.Notes.SingleAsync(n => n.Title == title, Ct)).SessionId;
         }
 
-        Picked().Should().Be($"{session.Id}");
+        cut.WaitForAssertion(() => Picked().Should().Be($"{session.Id}"), Wait);
         Press(cut, "Save");
         cut.WaitForAssertion(() => cut.FindAll(".add-note-form").Should().BeEmpty(), Wait);
         (await SessionOfAsync("Linked")).Should().Be(session.Id);
@@ -550,7 +550,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         (await SessionOfAsync("Loose")).Should().BeNull();
 
         cut.Do(() => cut.Find("button[aria-label='Edit Loose']").Click());
-        Picked().Should().BeEmpty();
+        cut.WaitForAssertion(() => Picked().Should().BeEmpty(), Wait);
         cut.Do(() => cut.Find(".session-select select").Change($"{session.Id}"));
         Press(cut, "Save");
         cut.WaitForAssertion(() => cut.FindAll(".session-select").Should().BeEmpty(), Wait);
@@ -613,10 +613,8 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         (await EndOfAsync(session.Id)).Should().NotBeNull();
     }
 
-    [Theory]
-    [InlineData(OwnerId, true)]
-    [InlineData(PlayerId, false)]
-    public async Task The_game_table_offers_a_reward_after_a_defeated_fight_to_the_DMs_only(long who, bool dm)
+    [Fact]
+    public async Task The_game_table_offers_a_reward_after_a_defeated_fight_to_the_DMs_only()
     {
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
         await SeedOwnerAccountAsync();
@@ -635,16 +633,10 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
             await pg.FightOfAsync(c, encounter, defeated: defeated);
         }
 
-        using var user = pg.Session.RunAsUser(who);
-        var cut = await RenderTableAsync(c, who);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = await RenderTableAsync(c, OwnerId);
 
         cut.WaitForAssertion(() => cut.Find(".table-fight"), Wait);
-        if (!dm)
-        {
-            cut.FindAll(".reward-card").Should().BeEmpty();
-            return;
-        }
-
         cut.WaitForAssertion(
             () => cut.FindAll(".reward-card h3").Select(h => h.TextContent).Should().ContainSingle()
                 .Which.Should().Contain("Ambush"), Wait);

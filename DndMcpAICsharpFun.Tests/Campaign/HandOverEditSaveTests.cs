@@ -66,25 +66,20 @@ public sealed class HandOverEditSaveTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task An_edit_elsewhere_on_the_sheet_keeps_the_gift_and_the_item_exists_once()
-    {
-        await SaveAfterGiftAsync(s => s.MaxHitPoints = 30);
-
-        using var _ = new AssertionScope();
-        var mine = (await NewestAsync(_aria)).Sheet;
-        mine.MaxHitPoints.Should().Be(30);
-        mine.EquipmentNames.Should().Equal("Torch");
-        (await NewestAsync(_tom)).Sheet.EquipmentNames.Should().Equal("Rope");
-    }
-
-    [Fact]
-    public async Task An_edit_of_the_equipment_is_refused_and_nothing_is_saved()
+    public async Task A_save_after_a_gift_is_refused_for_an_equipment_edit_and_elsewhere_keeps_the_gift()
     {
         var save = () => SaveAfterGiftAsync(s => s.Equipment.Add(new EquipmentLine("Bow")));
 
-        await save.Should().ThrowExactlyAsync<HeroItemsChangedException>();
         using var _ = new AssertionScope();
-        (await NewestAsync(_aria)).Sheet.EquipmentNames.Should().Equal("Torch");
-        (await NewestAsync(_tom)).Sheet.EquipmentNames.Should().Equal("Rope");
+        await save.Should().ThrowExactlyAsync<HeroItemsChangedException>("an edit of the equipment");
+        (await NewestAsync(_aria)).Sheet.EquipmentNames.Should().Equal(["Torch"], "refused: nothing is saved");
+        (await NewestAsync(_tom)).Sheet.EquipmentNames.Should().Equal(["Rope"], "refused: the gift stays");
+
+        await SaveAfterGiftAsync(s => s.MaxHitPoints = 30);
+
+        var mine = (await NewestAsync(_aria)).Sheet;
+        mine.MaxHitPoints.Should().Be(30, "an edit elsewhere is saved");
+        mine.EquipmentNames.Should().BeEmpty("an edit elsewhere keeps the gift");
+        (await NewestAsync(_tom)).Sheet.EquipmentNames.Should().Equal(["Rope", "Torch"], "each item exists once");
     }
 }
