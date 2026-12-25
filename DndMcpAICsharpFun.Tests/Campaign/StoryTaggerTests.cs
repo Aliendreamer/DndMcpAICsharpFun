@@ -200,10 +200,10 @@ public sealed class StoryTaggerTests
 
         // A line of a fact is read by everyone, so a paragraph that is a note gives none, though it says the fact.
         foreach (var (name, parts) in new Dictionary<string, AnswerPart[]>
-                 {
-                     ["a note part"] = [Note(1, 1)],
-                     ["an unsorted paragraph"] = [],
-                 })
+        {
+            ["a note part"] = [Note(1, 1)],
+            ["an unsorted paragraph"] = [],
+        })
         {
             var story = Build(text, new StoryAnswer(null, parts, [new(1, StoryTag.Roll, "Mira the Red", 170, "")]));
 

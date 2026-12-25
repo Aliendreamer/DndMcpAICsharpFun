@@ -277,6 +277,25 @@ He has the cellar key.
 
 The preview shows what will be made, and what is unclear or not saved, before anything is stored; then all of it is saved, or nothing. `#history` is read by everyone who can open the campaign, `#note` only by whoever pasted it. A story of today goes into today's open session, any other makes a session of its own, with the badge **From a story**; pasted rolls carry the badge too. The same text is saved a second time only when that is ticked. `#fight` is recognised but not saved yet.
 
+What the heroes got and spent goes into the same text, one thing per line:
+
+| Line | What it does |
+| --- | --- |
+| `#hp Mira -7`, `#hp Mira +5`, `#hp Mira 12` | loses 7, regains 5, has 12 now |
+| `#spent Mira slot 1 x2`, `#spent Mira pact x1`, `#spent Mira hit die d8 x2` | spell slots, Pact Magic slots and Hit Dice |
+| `#use Mira Rage x2` | uses of a feature or of an own counter |
+| `#xp each 300`, `#xp shared 1200`, `#xp Mira 300` | experience for everyone who was there, divided among them, or for one hero |
+| `#treasure Mira: 50 gp, Potion of Healing x2, Cursed Ring (secret)` | coins and items for one hero |
+| `#treasure party: 120 gp, Rope x2` | coins and items for the party's stash |
+
+The preview shows each change with the value before and after, and a tick to leave it out. The tick starts off when the hero was changed on or after the day of the story, and when the books don't know an item. A change that can't be made, such as a slot the hero no longer has, says why and is left out. Charges of magic items are spent on the hero page.
+
+**Find the tags** puts the tags into a plain text with the chat's model. The words stay yours: the model only says which paragraphs belong together and what it found in them, and a hero, number or item that does not stand in the paragraph is left out. What it could not sort becomes a private `#note`. Check the result, correct it, or go **Back to my text**; nothing is saved before **Save**.
+
+#### The party's stash
+
+The **Party** tab shows the stash: coins and items that belong to nobody yet. Every member sees it, someone who only watches a public campaign does not. The Owner and Co-DMs put things in, take them out and hand them to an active hero who is not in a fight; the log tells each of these to the members.
+
 ### Maps
 
 Every user keeps their own maps on the **Maps** page: upload pictures (PNG, JPEG or WebP, up to 10 MB each, at most 200 maps), rename and delete them. Nobody else sees your library, not even an admin. Each map names the campaigns that use it, and deleting it takes it out of all of them.

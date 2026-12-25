@@ -27,7 +27,10 @@ internal static class StoryWorld
         await db.SaveChangesAsync(ct);
         var sheet = new CharacterSheet
         {
-            MaxHitPoints = 30, CurrentHitPoints = 20, ExperiencePoints = 100, SpellSlots = [4, 0, 0, 0, 0, 0, 0, 0, 0],
+            MaxHitPoints = 30,
+            CurrentHitPoints = 20,
+            ExperiencePoints = 100,
+            SpellSlots = [4, 0, 0, 0, 0, 0, 0, 0, 0],
         };
         db.HeroSnapshots.Add(new HeroSnapshot(0, hero.Id, 0, "Created", 3, DateTime.UtcNow, sheet));
         await db.SaveChangesAsync(ct);

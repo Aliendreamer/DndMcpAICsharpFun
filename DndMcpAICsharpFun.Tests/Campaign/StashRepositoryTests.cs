@@ -112,8 +112,12 @@ public sealed class StashRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         await using var db = pg.NewContext();
         var combat = new DndMcpAICsharpFun.Features.Combat.Combat
         {
-            CampaignId = _campaign, UserId = OwnerId, Name = "Fight", Status = CombatStatus.Active,
-            Edition = DndVersion.Edition2014, CreatedAt = DateTime.UtcNow,
+            CampaignId = _campaign,
+            UserId = OwnerId,
+            Name = "Fight",
+            Status = CombatStatus.Active,
+            Edition = DndVersion.Edition2014,
+            CreatedAt = DateTime.UtcNow,
         };
         db.Combats.Add(combat);
         await db.SaveChangesAsync(Ct);
