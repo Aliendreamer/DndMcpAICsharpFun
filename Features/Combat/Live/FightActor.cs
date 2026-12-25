@@ -390,14 +390,17 @@ public sealed partial class FightActor : ReceivePersistentActor
         // Removing one at a time keeps the turn rule of a removal; the last turn marker wins.
         var step = _state;
         FightTurn? turn = null;
+        var ticked = new HashSet<long>();
         foreach (var id in gone)
         {
             var (_, change) = FightRules.Decide(step, Internal, new RemoveFighter(id));
             if (change is null) continue;
             step = FightRules.Apply(step, change);
             turn = change.Turn ?? turn;
+            if (change.Set is { } set) ticked.UnionWith(set.Select(f => f.Id)); // a removal can start a new round
         }
-        return (Outcome.Done, new FightChanged(added.Count > 0 ? added : null, gone.Count > 0 ? gone : null, turn, null));
+        var changed = step.Fighters.Where(f => ticked.Contains(f.Id)).Concat(added).ToList();
+        return (Outcome.Done, new FightChanged(changed.Count > 0 ? changed : null, gone.Count > 0 ? gone : null, turn, null));
     }
 
     private async Task ReconcileAsync()

@@ -59,7 +59,7 @@ public static partial class BooksAdminEndpoints
     {
         var records = await tracker.GetAllAsync(int.MaxValue, 0, ct);
         var paths = records
-            .Where(r => r.Status is not (IngestionStatus.Failed or IngestionStatus.Duplicate))
+            .Where(r => r.IsReadable)
             .Select(r => ExtractorPdfPath(r, options.Value.BooksPath))
             .OfType<string>()
             .Distinct()

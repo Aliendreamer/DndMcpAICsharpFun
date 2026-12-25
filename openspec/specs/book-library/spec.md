@@ -9,7 +9,13 @@ The Library: the list of readable books and the reader that shows their original
 
 The app SHALL offer signed-in users a Library page listing every catalog book that has a stored PDF, each with its
 cover (the first page of its PDF) and title. Books SHALL be grouped as 2024 rules, 2014 rules and worlds (setting
-books). A book without a stored PDF SHALL NOT be listed.
+books). A book without a stored PDF SHALL NOT be listed. A book that was loaded once SHALL stay listed when a later
+reload fails; a book whose only load failed SHALL NOT be listed.
+
+#### Scenario: A failed reload keeps the book
+
+- **WHEN** "Ingest text" fails for a book that was loaded before
+- **THEN** the Library still shows it, and Admin ▸ Books says what failed
 
 #### Scenario: Books are grouped with covers
 

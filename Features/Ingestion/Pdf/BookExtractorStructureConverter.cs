@@ -23,7 +23,7 @@ public sealed partial class BookExtractorStructureConverter(
         var opts = extractorOptions.Value;
         var relative = Path.GetRelativePath(ingestionOptions.Value.BooksPath, filePath);
 
-        var jobId = await client.SubmitBlocksAsync(relative, ct);
+        var jobId = await SubmitWhenFreeAsync(relative, opts, progress, ct);
 
         var sw = Stopwatch.StartNew();
         while (true)
@@ -46,6 +46,25 @@ public sealed partial class BookExtractorStructureConverter(
             .ToList();
         LogConverted(logger, Path.GetFileName(filePath), items.Count);
         return new PdfStructureDocument("", items);
+    }
+
+    // The extractor runs one job at a time: while another one runs this waits its turn, as long as a job may take.
+    private async Task<string> SubmitWhenFreeAsync(
+        string relative, BookExtractorOptions opts, IProgress<BookJobProgress>? progress, CancellationToken ct)
+    {
+        var waited = Stopwatch.StartNew();
+        while (true)
+        {
+            try
+            {
+                return await client.SubmitBlocksAsync(relative, ct);
+            }
+            catch (BookExtractorBusyException) when (waited.Elapsed < opts.Timeout)
+            {
+                progress?.Report(new BookJobProgress(0, 0, "waiting for the book reader"));
+            }
+            await Task.Delay(opts.PollInterval, ct);
+        }
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Book extractor produced {ItemCount} block items for {FileName}")]

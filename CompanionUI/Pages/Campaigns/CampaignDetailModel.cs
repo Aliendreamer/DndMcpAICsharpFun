@@ -193,6 +193,7 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
         if (!CanSeeMembers) Members = [];
     }
 
+    public const string DeleteNoteConfirmText = "Delete this note for good?";
     public const string NoteGoneText = "That note was removed or changed, so it couldn't be saved.";
 
     public const string AddHistoryText = "+ Add entry";

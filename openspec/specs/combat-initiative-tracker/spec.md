@@ -122,8 +122,8 @@ monsters at 0 HP (with a maximum HP above 0); a player at 0 HP SHALL keep their 
 combatant takes a turn the marker SHALL move one place. When advancing rolls the round over (increments `Round`), every combatant's timed
 conditions SHALL decrement by 1 and any that reach 0 SHALL be removed; indefinite conditions SHALL NOT
 change. Removing the combatant whose turn it currently is SHALL re-anchor the current turn to the next
-combatant in order (wrapping to the first if it was last, and clearing the current turn when it was
-the last remaining combatant), so the turn marker never points at a removed combatant. The DM SHALL be
+combatant in order (wrapping to the first if it was last, which starts a new round exactly as advancing
+does, and clearing the current turn when it was the last remaining combatant), so the turn marker never points at a removed combatant. The DM SHALL be
 able to manually reorder combatants the sort treats as tied — those equal on `InitiativeRoll`,
 `InitiativeModifier`, and side (player-before-monster) — by swapping their `AddedOrder`; such a reorder
 SHALL NOT change the relative order of combatants the sort can already distinguish, SHALL be a no-op
@@ -152,8 +152,13 @@ turn.
 
 #### Scenario: Removing the current combatant moves the turn to the next in order
 
-- **WHEN** the combatant whose turn it currently is is removed while others remain
+- **WHEN** the combatant whose turn it currently is is removed while one after it in order takes a turn
 - **THEN** the current turn SHALL become the next combatant in order (not the top), and `Round` SHALL NOT change
+
+#### Scenario: Removing the current combatant at the end of the order starts a new round
+
+- **WHEN** the combatant whose turn it currently is is removed and nobody after it in order takes a turn
+- **THEN** the current turn SHALL go to the first combatant who takes one, `Round` SHALL increment by 1, and the timed conditions of the others SHALL tick once
 
 #### Scenario: Removing the last remaining combatant clears the current turn
 

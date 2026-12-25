@@ -260,8 +260,17 @@ else
                             @if (_model.CanWriteNotes && note.UserId == _userId)
                             {
                                 <span class="note-actions">
-                                    <button class="note-edit" title="Edit" aria-label="Edit @note.Title" disabled="@_noteAct.Busy" @onclick="() => BeginEditNote(note)">✎</button>
-                                    <button class="note-del" title="Delete" aria-label="Delete @note.Title" disabled="@_noteAct.Busy" @onclick="() => DeleteNoteAsync(note.Id)">✕</button>
+                                    @if (_deleteNoteId == note.Id)
+                                    {
+                                        <span class="muted">@CampaignDetailModel.DeleteNoteConfirmText</span>
+                                        <button type="button" class="btn btn--danger" disabled="@_noteAct.Busy" @onclick="() => DeleteNoteAsync(note.Id)">Confirm delete</button>
+                                        <button type="button" class="btn btn--ghost" disabled="@_noteAct.Busy" @onclick="() => _deleteNoteId = null">Cancel</button>
+                                    }
+                                    else
+                                    {
+                                        <button type="button" class="note-edit" title="Edit" aria-label="Edit @note.Title" disabled="@_noteAct.Busy" @onclick="() => BeginEditNote(note)">✎</button>
+                                        <button type="button" class="note-del" title="Delete" aria-label="Delete @note.Title" disabled="@_noteAct.Busy" @onclick="() => _deleteNoteId = note.Id">✕</button>
+                                    }
                                 </span>
                             }
                         </div>
@@ -467,6 +476,7 @@ else
     private readonly SessionChoice _editNoteSession = new();
     private readonly LatestRead _noteSessionReads = new();
     private long? _editingNoteId;
+    private long? _deleteNoteId;
     private string _editTitle = "";
     private string _editContent = "";
 
@@ -673,6 +683,7 @@ else
         {
             CancelAddNote();
             CancelEditNote();
+            _deleteNoteId = null;
         }
         if (!_model.CanAddBastion)
         {
@@ -942,10 +953,18 @@ else
 
     private Task DeleteNoteAsync(long noteId) => ActGuardedAsync(_noteAct, "delete note", async () =>
     {
-        var deleted = await NoteRepo.DeleteAsync(noteId, Id, _userId);
-        await LoadNotesAsync();
-        if (!deleted && _notes.Any(n => n.Id == noteId)) _model!.ReportFailure(); // no form to say it in
-        return null;
+        try
+        {
+            var deleted = await NoteRepo.DeleteAsync(noteId, Id, _userId);
+            await LoadNotesAsync();
+            if (!deleted && _notes.Any(n => n.Id == noteId)) _model!.ReportFailure(); // no form to say it in
+            return null;
+        }
+        finally
+        {
+            // the question stays, disabled, while the delete runs
+            if (_deleteNoteId == noteId) _deleteNoteId = null;
+        }
     });
 
     private async Task BeginEditNote(Note note)

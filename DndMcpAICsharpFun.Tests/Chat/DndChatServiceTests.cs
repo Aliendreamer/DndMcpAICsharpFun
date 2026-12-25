@@ -231,12 +231,13 @@ public sealed class DndChatServiceTests : IDisposable
         IChatClient? clientOverride = null,
         IBookVersions? bookVersions = null,
         DndMcpAICsharpFun.Features.Campaigns.CampaignRepository? campaignRepository = null,
-        DbSessionContext? session = null) =>
+        DbSessionContext? session = null,
+        ChatRateLimiter? rateLimiter = null) =>
         new(clientOverride ?? client,
             toolsProvider ?? new FakeMcpToolsProvider(tools ?? []),
             chatRepository ?? new ChatRepository(new NoOpDbFactory(), TimeProvider.System),
             httpContextAccessor ?? new NullHttpContextAccessor(),
-            new ChatRateLimiter(1000, TimeProvider.System),
+            rateLimiter ?? new ChatRateLimiter(1000, TimeProvider.System),
             personaProvider ?? CreatePersonaProvider(),
             BuildCompanionToolset(campaignRepository, s => s
                 .AddSingleton(new DndMcpAICsharpFun.Features.Resolution.CharacterResolutionService(
@@ -408,6 +409,26 @@ public sealed class DndChatServiceTests : IDisposable
 
         client.LastMessages!.Should().NotContain(m =>
             m.Role == ChatRole.System && (m.Text ?? "").StartsWith("Notes on this conversation"));
+    }
+
+    [Fact]
+    public async Task The_message_limit_is_per_user_and_a_message_over_it_never_reaches_the_model()
+    {
+        var limiter = new ChatRateLimiter(1, TimeProvider.System);
+        var first = new FakeChatClient();
+        var one = CreateService(first, httpContextAccessor: AuthenticatedAs(1), rateLimiter: limiter);
+        await SendPromptsAsync(one, 1, 1);
+        var answered = first.LastMessages;
+
+        await SendPromptsAsync(one, 2, 2);
+
+        first.LastMessages.Should().BeSameAs(answered, "the second message was not sent");
+        one.History[^1].Text.Should().Contain("too quickly");
+
+        // Somebody else at the same table (no address in either request) still gets an answer.
+        var second = new FakeChatClient();
+        await SendPromptsAsync(CreateService(second, httpContextAccessor: AuthenticatedAs(2), rateLimiter: limiter), 1, 1);
+        second.LastMessages.Should().NotBeNull();
     }
 
     [Fact]

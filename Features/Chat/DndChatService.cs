@@ -153,17 +153,15 @@ public sealed class DndChatService(
     /// </remarks>
     public async Task<bool> SendAsync(string userMessage, bool allowWebSearch, CancellationToken ct)
     {
-        var ip = httpContextAccessor.HttpContext?.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-        if (!rateLimiter.TryAcquire(ip))
+        var idClaim = httpContextAccessor.HttpContext?.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        long? userId = long.TryParse(idClaim, out var parsedId) ? parsedId : null;
+        if (!rateLimiter.TryAcquire(userId))
         {
             const string limited = "You're sending messages too quickly. Please wait a moment.";
             AddUnsaved(ChatRole.User, userMessage);
             AddUnsaved(ChatRole.Assistant, limited);
             return true;
         }
-
-        var idClaim = httpContextAccessor.HttpContext?.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-        long? userId = long.TryParse(idClaim, out var parsedId) ? parsedId : null;
 
         await AwaitNotesAsync(ct);
 

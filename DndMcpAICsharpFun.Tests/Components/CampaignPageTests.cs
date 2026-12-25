@@ -855,6 +855,26 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Deleting_a_note_asks_first()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        await new NoteRepository(new TestDb(pg), TimeProvider.System).CreateAsync(OwnerId, c, "Doomed", "x");
+        var cut = RenderDetail(c, OwnerId);
+        OpenTab(cut, CampaignDetailModel.NotesTab);
+
+        cut.Do(() => cut.Find(".note-card button.note-del").Click());
+        Press(cut, "Cancel");
+        cut.Do(() => cut.Find(".note-card button.note-del").Click());
+        (await NotesAsync()).Should().Be(1);
+
+        Press(cut, "Confirm delete");
+
+        cut.WaitForAssertion(() => cut.FindAll(".note-card").Should().BeEmpty(), Wait);
+        (await NotesAsync()).Should().Be(0);
+    }
+
+    [Fact]
     public async Task A_book_that_could_not_be_saved_is_shown_as_the_database_has_it()
     {
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);

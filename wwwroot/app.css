@@ -1298,7 +1298,10 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 .note-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); padding: var(--s3) var(--s4); }
 .note-body { margin: var(--s2) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
 .note-actions { display: flex; gap: var(--s2); }
-.note-edit, .note-del { background: transparent; border: none; color: var(--muted); cursor: pointer; font-size: var(--fs-md); }
+.note-edit, .note-del {
+  background: transparent; border: none; color: var(--muted); cursor: pointer; font-size: var(--fs-md);
+  min-width: 36px; min-height: 36px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+}
 .note-edit:hover { color: var(--arcane); }
 .note-del:hover { color: var(--hp); }
 .note-card input, .note-card textarea { width: 100%; margin-bottom: var(--s2); }
@@ -1343,7 +1346,7 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 .journal-actions .btn, .btn.journal-fold-open { padding: 2px 10px; font-size: var(--fs-xs); }
 .campaign-history-list { display: flex; flex-direction: column; gap: 10px; margin: 8px 0 0; }
 .history-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); padding: var(--s3) var(--s4); }
-.history-head { display: flex; align-items: center; gap: var(--s3); }
+.history-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
 .history-head .note-actions { margin-left: auto; align-items: center; }
 .history-date { font-size: var(--fs-xs); color: var(--muted); }
 .history-body { margin: var(--s2) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }

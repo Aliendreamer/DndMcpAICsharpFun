@@ -39,6 +39,11 @@ converter: there is no conversion cache and no source setting.
 #### Scenario: Extractor busy
 
 - **WHEN** the extractor is running another job
+- **THEN** block ingestion waits its turn, and Admin ▸ Books shows "waiting for the book reader"
+
+#### Scenario: Extractor stays busy
+
+- **WHEN** the extractor is still busy after `BookExtractor:Timeout`
 - **THEN** block ingestion fails with "The book extractor is busy; try again when its current job ends." and the
   book's existing chunks are unchanged
 

@@ -14,14 +14,16 @@ namespace DndMcpAICsharpFun.Tests.Chat;
 public class ChatRateLimiterTests
 {
     [Fact]
-    public void TryAcquire_different_ips_have_independent_counters()
+    public void Each_user_has_their_own_counter()
     {
         var limiter = new ChatRateLimiter(1, TimeProvider.System);
 
-        limiter.TryAcquire("1.1.1.1").Should().BeTrue();
-        limiter.TryAcquire("2.2.2.2").Should().BeTrue();
-        limiter.TryAcquire("1.1.1.1").Should().BeFalse();
-        limiter.TryAcquire("2.2.2.2").Should().BeFalse();
+        limiter.TryAcquire(1).Should().BeTrue();
+        limiter.TryAcquire(2).Should().BeTrue();
+        limiter.TryAcquire(null).Should().BeTrue();
+        limiter.TryAcquire(1).Should().BeFalse();
+        limiter.TryAcquire(2).Should().BeFalse();
+        limiter.TryAcquire(null).Should().BeFalse();
     }
 
     [Fact]
@@ -35,12 +37,12 @@ public class ChatRateLimiterTests
         using var provider = services.BuildServiceProvider();
         var limiter = provider.GetRequiredService<ChatRateLimiter>();
 
-        limiter.TryAcquire("9.9.9.9").Should().BeTrue();
-        limiter.TryAcquire("9.9.9.9").Should().BeFalse();
+        limiter.TryAcquire(9).Should().BeTrue();
+        limiter.TryAcquire(9).Should().BeFalse();
 
         clock.Advance(TimeSpan.FromMinutes(1));
 
-        limiter.TryAcquire("9.9.9.9").Should().BeTrue();
+        limiter.TryAcquire(9).Should().BeTrue();
     }
 
     private static FakeTimeProvider NewClock() => new(DateTimeOffset.Parse("2026-01-02T03:04:05Z"));
@@ -54,7 +56,7 @@ public class ChatRateLimiterTests
         var limiter = new ChatRateLimiter(limit, TimeProvider.System);
 
         var tasks = Enumerable.Range(0, callers)
-            .Select(_ => Task.Run(() => limiter.TryAcquire("10.0.0.99")))
+            .Select(_ => Task.Run(() => limiter.TryAcquire(99)))
             .ToArray();
         var results = await Task.WhenAll(tasks);
 

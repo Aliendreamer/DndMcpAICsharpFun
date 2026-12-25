@@ -168,6 +168,31 @@ public sealed class FightActorTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_hero_that_leaves_on_the_last_turn_starts_a_new_round_for_the_others()
+    {
+        await using var fight = await FightHarness.StartAsync(pg, _campaign);
+        await fight.HeroAsync("Mira", 30, 30);
+        await fight.HeroAsync("Thorn", 40, 40, CampaignAccessWorld.CoDmId);
+        await fight.StartFightAsync();
+        var party = (await fight.AskAsync<FightReply>(new AddParty(_campaign, FightHarness.Dm))).State!;
+        var mira = Named(party, "Mira");
+        var thorn = Named(party, "Thorn");
+        await fight.DoAsync(FightHarness.Dm, new SetInitiative(mira.Id, 18));
+        await fight.DoAsync(FightHarness.Dm, new SetInitiative(thorn.Id, 12));
+        await fight.DoAsync(FightHarness.Dm, new ToggleCondition(mira.Id, Condition.Prone));
+        await fight.DoAsync(FightHarness.Dm, new SetConditionRounds(mira.Id, Condition.Prone, 2));
+        (await fight.DoAsync(FightHarness.Dm, new NextTurn())).State!.CurrentTurnId.Should().Be(thorn.Id);
+
+        await fight.ExecuteAsync($"DELETE FROM \"Combatants\" WHERE \"Id\" = {thorn.Id}");
+        await fight.TellAsync(new CampaignRowsChanged(_campaign));
+
+        var state = await fight.FightAsync();
+        state.CurrentTurnId.Should().Be(mira.Id);
+        state.Round.Should().Be(2);
+        Named(state, "Mira").Conditions.Should().Equal(new ConditionTimer(Condition.Prone, 1));
+    }
+
+    [Fact]
     public async Task A_deleted_campaign_answers_NoFight()
     {
         await using var fight = await FightHarness.StartAsync(pg, _campaign);

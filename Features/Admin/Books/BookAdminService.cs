@@ -313,7 +313,7 @@ public sealed class BookAdminService(
         {
             var records = await tracker.GetAllAsync(int.MaxValue, 0, ct);
             var paths = records
-                .Where(r => r.Status is not (IngestionStatus.Failed or IngestionStatus.Duplicate))
+                .Where(r => r.IsReadable)
                 .Select(r => BooksAdminEndpoints.ExtractorPdfPath(r, ingestionOptions.Value.BooksPath))
                 .OfType<string>()
                 .Distinct()

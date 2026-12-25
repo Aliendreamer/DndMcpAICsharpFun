@@ -12,9 +12,9 @@ namespace DndMcpAICsharpFun.Tests.Ingestion.Pdf;
 
 public sealed class BookExtractorStructureConverterTests
 {
-    private static BookExtractorStructureConverter Sut(IBookExtractorClient client) => new(
+    private static BookExtractorStructureConverter Sut(IBookExtractorClient client, TimeSpan? timeout = null) => new(
         client,
-        Options.Create(new BookExtractorOptions { PollInterval = TimeSpan.Zero, Timeout = TimeSpan.FromMinutes(1) }),
+        Options.Create(new BookExtractorOptions { PollInterval = TimeSpan.Zero, Timeout = timeout ?? TimeSpan.FromMinutes(1) }),
         Options.Create(new IngestionOptions { BooksPath = "/books" }),
         NullLogger<BookExtractorStructureConverter>.Instance);
 
@@ -59,7 +59,21 @@ public sealed class BookExtractorStructureConverterTests
     }
 
     [Fact]
-    public async Task A_busy_or_failed_extractor_job_is_surfaced()
+    public async Task A_busy_extractor_is_waited_for_and_the_job_says_so()
+    {
+        var client = Client(new ExtractorBlocksResult([new ExtractorBlockItem("text", "They lurk.", 3, null)]));
+        client.SubmitBlocksAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(
+            _ => throw new BookExtractorBusyException(), _ => throw new BookExtractorBusyException(), _ => "job1");
+        var progress = Substitute.For<IProgress<BookJobProgress>>();
+
+        var doc = await Sut(client).ConvertAsync("/books/xge.pdf", TestContext.Current.CancellationToken, progress);
+
+        doc.Items.Should().ContainSingle();
+        progress.Received(2).Report(new BookJobProgress(0, 0, "waiting for the book reader"));
+    }
+
+    [Fact]
+    public async Task An_extractor_busy_past_the_time_limit_or_a_failed_job_is_surfaced()
     {
         // Busy extractor gives busy message
         {
@@ -67,7 +81,7 @@ public sealed class BookExtractorStructureConverterTests
             client.SubmitBlocksAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
                 .Returns<string>(_ => throw new BookExtractorBusyException());
 
-            var act = () => Sut(client).ConvertAsync("/books/xge.pdf", TestContext.Current.CancellationToken);
+            var act = () => Sut(client, TimeSpan.Zero).ConvertAsync("/books/xge.pdf", TestContext.Current.CancellationToken);
 
             (await act.Should().ThrowAsync<InvalidOperationException>())
                 .WithMessage("The book extractor is busy; try again when its current job ends.");

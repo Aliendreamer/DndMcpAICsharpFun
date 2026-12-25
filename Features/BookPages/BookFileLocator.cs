@@ -23,9 +23,9 @@ public sealed class BookFileLocator(IIngestionTracker tracker) : IBookFileLocato
             .FirstOrDefault(p => !string.IsNullOrEmpty(p) && File.Exists(p));
     }
 
-    /// <summary>Whether a live (not failed, not duplicate) ingestion record is the book with catalog key <paramref name="key"/>.</summary>
+    /// <summary>Whether a readable ingestion record (<see cref="IngestionRecord.IsReadable"/>) is the book with catalog key <paramref name="key"/>.</summary>
     public static bool IsRecordOf(IngestionRecord r, string key) =>
-        r.Status is not (IngestionStatus.Failed or IngestionStatus.Duplicate)
+        r.IsReadable
         && (string.Equals(r.FivetoolsSourceKey, key, StringComparison.OrdinalIgnoreCase)
             || BookCatalog.ResolveKey(r.DisplayName) == key);
 }

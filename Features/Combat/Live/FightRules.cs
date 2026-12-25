@@ -253,17 +253,27 @@ public static class FightRules
         if (Find(state, c.FighterId) is null) return (FightRefusal.Invalid, null);
 
         FightTurn? turn = null;
+        List<Fighter>? ticked = null;
         if (state.CurrentTurnId == c.FighterId)
         {
-            // The turn moves to the next fighter who takes one (the first after the last); the only fighter leaves nobody.
+            // The turn moves to the next fighter who takes one; past the last one a new round starts, as when the turn is
+            // passed. The only fighter leaves nobody.
             var ordered = CombatantOrder.Sort(state.Fighters);
             var at = ordered.ToList().FindIndex(f => f.Id == c.FighterId);
             var others = ordered.Where(f => f.Id != c.FighterId).ToList();
-            // Without the removed fighter, the one after it stands at its place.
-            long? next = others.Count > 0 ? others[NextStanding(others, at - 1).Next].Id : null;
-            turn = new FightTurn(state.Round, next, state.FirstTurnPassed);
+            if (others.Count == 0)
+            {
+                turn = new FightTurn(state.Round, null, state.FirstTurnPassed);
+            }
+            else
+            {
+                // Without the removed fighter, the one after it stands at its place.
+                var (next, wrapped) = NextStanding(others, at - 1);
+                if (wrapped) ticked = TickConditions(others);
+                turn = new FightTurn(wrapped ? state.Round + 1 : state.Round, others[next].Id, wrapped || state.FirstTurnPassed);
+            }
         }
-        return (FightRefusal.None, new FightChanged(null, [c.FighterId], turn, null));
+        return (FightRefusal.None, new FightChanged(ticked is { Count: > 0 } ? ticked : null, [c.FighterId], turn, null));
     }
 
     private static (FightRefusal, FightChanged?) DecideMove(FightState state, MoveFighter c)
@@ -328,17 +338,20 @@ public static class FightRules
         if (wrapped)
         {
             round++;
-            ticked = [];
-            foreach (var f in state.Fighters)
-            {
-                if (f.Conditions.Count == 0) continue;
-                var timers = f.Conditions
-                    .Select(t => t.RoundsRemaining is int r ? t with { RoundsRemaining = r - 1 } : t)
-                    .Where(t => t.RoundsRemaining is null || t.RoundsRemaining > 0)
-                    .ToList();
-                ticked.Add(f with { Conditions = timers });
-            }
+            ticked = TickConditions(state.Fighters);
         }
         return new FightChanged(ticked is { Count: > 0 } ? ticked : null, null, new FightTurn(round, ordered[next].Id, true), null);
     }
+
+    // A new round: every timed condition loses a round, and the ones that reach 0 are gone.
+    private static List<Fighter> TickConditions(IEnumerable<Fighter> fighters) =>
+        fighters.Where(f => f.Conditions.Count > 0)
+            .Select(f => f with
+            {
+                Conditions = f.Conditions
+                    .Select(t => t.RoundsRemaining is int r ? t with { RoundsRemaining = r - 1 } : t)
+                    .Where(t => t.RoundsRemaining is null || t.RoundsRemaining > 0)
+                    .ToList(),
+            })
+            .ToList();
 }

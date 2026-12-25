@@ -48,6 +48,18 @@ public sealed class BookFileLocatorTests : IDisposable
     }
 
     [Fact]
+    public async Task A_loaded_book_is_still_found_after_a_failed_reload()
+    {
+        var f = File_("a.pdf");
+        var loaded = Rec(f, key: "PHB", status: IngestionStatus.Failed);
+        loaded.IngestedAt = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        (await Build(loaded).FindPdfAsync("PHB", TestContext.Current.CancellationToken)).Should().Be(f);
+
+        loaded.Status = IngestionStatus.Duplicate;
+        (await Build(loaded).FindPdfAsync("PHB", TestContext.Current.CancellationToken)).Should().BeNull();
+    }
+
+    [Fact]
     public async Task An_unknown_key_a_failed_record_or_a_missing_file_gives_null()
     {
         (await Build(Rec(File_("a.pdf"), key: "PHB")).FindPdfAsync("NOPE", TestContext.Current.CancellationToken)).Should().BeNull("the key is unknown");

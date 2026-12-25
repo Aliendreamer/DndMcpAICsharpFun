@@ -175,8 +175,12 @@ public sealed class FightRulesTests
                 S(2, 99, true, F(1, roll: 20), F(2, roll: 10)), Dm, new NextTurn(), 1, 2),
             ("removing the current fighter moves to the next in order",
                 S(1, 2, true, F(1, roll: 20), F(2, roll: 15), F(3, roll: 10)), Dm, new RemoveFighter(2), 3, 1),
-            ("removing the current last fighter wraps without a new round",
-                S(3, 3, true, F(1, roll: 20), F(2, roll: 10), F(3, roll: 5)), Dm, new RemoveFighter(3), 1, 3),
+            ("removing the current last fighter starts a new round",
+                S(3, 3, true, F(1, roll: 20), F(2, roll: 10), F(3, roll: 5)), Dm, new RemoveFighter(3), 1, 4),
+            ("removing the current fighter with only dead monsters after it starts a new round",
+                S(3, 2, true, F(1, roll: 20), F(2, roll: 10), F(3, roll: 5, max: 7, hp: 0)), Dm, new RemoveFighter(2), 1, 4),
+            ("removing the last fighter on another one's turn changes nothing",
+                S(3, 1, true, F(1, roll: 20), F(2, roll: 10)), Dm, new RemoveFighter(2), 1, 3),
             ("removing the only fighter clears the turn", S(1, 1, true, F(1, roll: 20)), Dm, new RemoveFighter(1), null, 1),
         };
 
@@ -198,6 +202,17 @@ public sealed class FightRulesTests
         s.CurrentTurnId.Should().Be(2); // the only one standing goes again
         s.Round.Should().Be(2);
         Of(s, 2).Conditions.Should().Equal(new ConditionTimer(Condition.Poisoned, 2));
+    }
+
+    [Fact]
+    public void A_new_round_after_a_removal_ticks_the_conditions_of_those_who_stay()
+    {
+        var s = S(1, 3, true, F(1, roll: 20, conditions: new ConditionTimer(Condition.Poisoned, 3)),
+            F(2, roll: 15, conditions: new ConditionTimer(Condition.Prone, 1)), F(3, roll: 10, conditions: new ConditionTimer(Condition.Blinded, 2)));
+        s = Run(s, Dm, new RemoveFighter(3));
+        Of(s, 1).Conditions.Should().Equal(new ConditionTimer(Condition.Poisoned, 2));
+        Of(s, 2).Conditions.Should().BeEmpty();
+        s.Fighters.Select(f => f.Id).Should().Equal(1, 2);
     }
 
     [Fact]

@@ -26,6 +26,13 @@ public sealed class IngestionRecord
 
     public DateTime? IngestedAt { get; set; }
 
+    /// <summary>
+    /// Whether readers see this book: not a duplicate, and not one whose only load failed. A loaded book stays visible when a
+    /// later reload fails, because the reload leaves what was there.
+    /// </summary>
+    [JsonIgnore]
+    public bool IsReadable => Status != IngestionStatus.Duplicate && (Status != IngestionStatus.Failed || IngestedAt is not null);
+
     public DateTime CreatedAt { get; set; }
 
     public BookType BookType { get; set; } = BookType.Unknown;

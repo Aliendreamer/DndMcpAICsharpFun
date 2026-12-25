@@ -37,11 +37,15 @@ The system SHALL persist free-form notes (title + content) associated with a cam
 - **THEN** every such note still exists and is listed only to its writer
 
 ### Requirement: Notes can be deleted
-The system SHALL allow the author of a note to delete it from its campaign; no other user SHALL delete it, and no note SHALL be deleted in an archived campaign.
+The system SHALL allow the author of a note to delete it from its campaign; no other user SHALL delete it, and no note SHALL be deleted in an archived campaign. The page SHALL ask before it deletes.
 
 #### Scenario: Delete removes the note
-- **WHEN** a user deletes a note they wrote
+- **WHEN** a user deletes a note they wrote and confirms it
 - **THEN** it no longer appears in the campaign's note list
+
+#### Scenario: Cancelling keeps the note
+- **WHEN** a user presses Delete on a note and then Cancel
+- **THEN** the note is unchanged
 
 ### Requirement: Deleting a campaign deletes its notes
 The system SHALL delete a campaign's notes when the campaign is deleted, leaving no orphaned notes.

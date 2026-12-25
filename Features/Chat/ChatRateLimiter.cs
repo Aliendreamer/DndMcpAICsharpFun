@@ -2,16 +2,19 @@ using System.Collections.Concurrent;
 
 namespace DndMcpAICsharpFun.Features.Chat;
 
+/// <summary>Counts chat messages per user, so people who share a network address don't share a limit.</summary>
 public sealed class ChatRateLimiter(int messagesPerMinute, TimeProvider time)
 {
-    private readonly ConcurrentDictionary<string, WindowCounter> _counters = new();
+    private const long NoUser = 0; // no account has this id; callers without one share a counter
+
+    private readonly ConcurrentDictionary<long, WindowCounter> _counters = new();
     private DateTimeOffset _lastSweep = DateTimeOffset.MinValue;
 
-    public bool TryAcquire(string ip)
+    public bool TryAcquire(long? userId)
     {
         var now = time.GetUtcNow();
         EvictStale(now);
-        var counter = _counters.GetOrAdd(ip, _ => new WindowCounter(now));
+        var counter = _counters.GetOrAdd(userId ?? NoUser, _ => new WindowCounter(now));
 
         lock (counter)
         {
@@ -30,7 +33,7 @@ public sealed class ChatRateLimiter(int messagesPerMinute, TimeProvider time)
     }
 
     // Bound memory growth: at most once per minute, drop counters whose window has fully expired so
-    // per-client state does not accumulate indefinitely as distinct IPs come and go.
+    // counters do not pile up as users come and go.
     private void EvictStale(DateTimeOffset now)
     {
         if (now - _lastSweep < TimeSpan.FromMinutes(1))
