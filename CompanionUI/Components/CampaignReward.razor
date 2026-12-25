@@ -39,6 +39,8 @@
     }
     else
     {
+        <EditNoticeBar Visible="_changedMeanwhile && Unsaved" Text="The saved reward was changed meanwhile." Busy="_save.Busy"
+                       OnLoad="LoadSaved" OnKeep="() => _changedMeanwhile = false" />
         <RewardEditor Model="_model" Locked="_save.Busy" OnChanged="() => { }" />
         @if (Unsaved)
         {
@@ -71,6 +73,7 @@
     // What is stored, as it was loaded into the editor.
     private string? _stored;
     private bool _loadedOnce;
+    private bool _changedMeanwhile;
     private RewardOffer? _offer;
     // Kept while the card is away, so that what was typed to give survives an edit of the reward.
     private RewardGiveModel? _give;
@@ -85,10 +88,11 @@
         if (ReferenceEquals(_seen, Item)) return;
         _seen = Item;
         var stored = Item.Reward is null ? null : RewardJson.Write(Item.Reward);
-        // Unsaved edits stay over a reload, unless the stored reward is another one now.
         if (!_loadedOnce || stored != _stored)
         {
-            _model.Load(Item.Reward, Item.Edition, Item.Monsters);
+            // Unsaved edits are never replaced: the DM loads the saved reward or saves over it. An own save is no change.
+            _changedMeanwhile = _loadedOnce && Unsaved && RewardJson.Write(_model.ToSave!) != stored;
+            if (!_changedMeanwhile) _model.Load(Item.Reward, Item.Edition, Item.Monsters);
             (_stored, _loadedOnce) = (stored, true);
         }
 
@@ -104,6 +108,12 @@
         {
             Log.LogWarning(ex, "Reading the reward of campaign encounter {EncounterId} failed", Item.Id);
         }
+    }
+
+    private void LoadSaved()
+    {
+        _model.Load(Item.Reward, Item.Edition, Item.Monsters);
+        _changedMeanwhile = false;
     }
 
     private Task SaveAsync()

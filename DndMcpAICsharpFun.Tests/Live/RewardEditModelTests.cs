@@ -166,10 +166,13 @@ public sealed class RewardEditModelTests
     public async Task A_saved_reward_that_could_not_be_replaced_is_said_to_be_kept()
     {
         _model.Load(Saved(7), Old, _lines);
-        _model.Reset();
         _treasure.Fails = new InvalidOperationException("down");
         await CountAsync(3);
         _model.SavedOneKept.Should().BeTrue();
+
+        _model.Reset();
+        await CountAsync(3);
+        _model.SavedOneKept.Should().BeFalse("a new encounter has no saved reward");
 
         _model.Load(null, Old, _lines);
         await _model.RollAsync(Ct);

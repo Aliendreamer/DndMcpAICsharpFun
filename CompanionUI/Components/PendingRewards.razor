@@ -6,12 +6,17 @@
 @inject RewardGiftRepository Gifts
 @inject ILogger<PendingRewards> Log
 
-@if (_offers.Count > 0 || _given)
+@if (_offers.Count > 0 || _given || _takenElsewhere)
 {
     <div class="pending-rewards">
         @foreach (var offer in _offers)
         {
-            <RewardCard @key="offer.CampaignEncounterId" Offer="offer" OnChanged="LoadAsync" OnLookOnly="OnLookOnly" OnGiven="() => _given = true" />
+            <RewardCard @key="offer.CampaignEncounterId" Offer="offer" OnChanged="LoadAsync" OnLookOnly="OnLookOnly"
+                        OnGiven="() => _given = true" OnGivenElsewhere="() => _takenElsewhere = true" />
+        }
+        @if (_takenElsewhere)
+        {
+            <p class="muted" role="status">That reward has already been given by someone else.</p>
         }
         @if (_given)
         {
@@ -26,6 +31,7 @@
 
     private IReadOnlyList<RewardOffer> _offers = [];
     private bool _given;
+    private bool _takenElsewhere;
     private readonly LatestRead _reads = new();
     private bool _disposed;
 

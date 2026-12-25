@@ -97,7 +97,7 @@ public sealed class RewardGiftRepository(
         await using var db = await dbf.CreateDbContextAsync(ct);
         if (await FindAsync(db, campaignEncounterId, ct) is not { ArchivedAt: null, Row: var row } found) return null;
         if (row.RewardGivenAt is not null || row.Reward is not { IsEmpty: false } stored) return null;
-        if (await OfferedAsync(db, row.CampaignId, row.Id, ct) is not { } heroes) return null;
+        if (await OfferedAsync(db, row.CampaignId, row.Id, ct) is not { Heroes: var heroes }) return null;
 
         var reward = stored.IsUnreadable ? stored : Marked(stored, await NamesAsync(found.Edition, ct));
         return new RewardOffer(
@@ -177,7 +177,7 @@ public sealed class RewardGiftRepository(
     private async Task<RewardGiveResult> TryGiveAsync(
         AppDbContext db, Found found, ItemNames names, string seen, IReadOnlyList<HeroShare> shares, CancellationToken ct)
     {
-        var (campaignId, encounterId, encounter) = (found.Row.CampaignId, found.Row.Id, found.Row.Name);
+        var (campaignId, encounterId) = (found.Row.CampaignId, found.Row.Id);
         await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(7007, {(int)campaignId})", ct);
         var taken = Enum.Parse<RewardAnswer>(await db.Database
             .SqlQuery<string>($"SELECT app_encounter_reward_take({encounterId}) AS \"Value\"").SingleAsync(ct));
@@ -212,7 +212,9 @@ public sealed class RewardGiftRepository(
         if (Enum.GetValues<Coin>().Any(c => receiving.Sum(s => (long)s.Coins.Of(c)) > reward.Coins.Of(c)))
             return new(RewardRefusal.TooManyCoins);
 
-        var offered = (await OfferedAsync(db, campaignId, encounterId, ct) ?? []).ToDictionary(h => h.HeroId, h => h.Name);
+        // The log is read by players, so it names the fight: a hidden encounter's fight does not bear its name.
+        var (encounter, fought) = await OfferedAsync(db, campaignId, encounterId, ct) ?? (FightNames.Default, []);
+        var offered = fought.ToDictionary(h => h.HeroId, h => h.Name);
         foreach (var share in receiving)
         {
             if (!offered.TryGetValue(share.HeroId, out var name))
@@ -299,22 +301,22 @@ public sealed class RewardGiftRepository(
                where e.Id == campaignEncounterId
                select new Found(e, c.Edition, c.ArchivedAt)).FirstOrDefaultAsync(ct);
 
-    /// <summary>Null when no fight of the encounter has ended.</summary>
-    private static async Task<IReadOnlyList<RewardHero>?> OfferedAsync(
+    /// <summary>The newest ended fight of the encounter: its name and the heroes offered. Null when there is none.</summary>
+    private static async Task<(string Fight, IReadOnlyList<RewardHero> Heroes)?> OfferedAsync(
         AppDbContext db, long campaignId, long encounterId, CancellationToken ct)
     {
         var fight = await db.Combats.AsNoTracking()
             .Where(c => c.CampaignId == campaignId && c.CampaignEncounterId == encounterId && c.Status == CombatStatus.Ended)
             .OrderByDescending(c => c.EndedAt).ThenByDescending(c => c.Id)
-            .Select(c => (long?)c.Id).FirstOrDefaultAsync(ct);
+            .Select(c => new { c.Id, c.Name }).FirstOrDefaultAsync(ct);
         if (fight is null) return null;
 
         var heroes = await db.Heroes.AsNoTracking()
             .Where(h => h.CampaignId == campaignId && h.Standing == HeroStanding.Active
-                        && db.Combatants.Any(x => x.CombatId == fight && x.HeroId == h.Id))
+                        && db.Combatants.Any(x => x.CombatId == fight.Id && x.HeroId == h.Id))
             .OrderBy(h => h.Name).ThenBy(h => h.Id)
             .Select(h => new { h.Id, h.Name }).ToListAsync(ct);
-        return [.. heroes.Select(h => new RewardHero(h.Id, h.Name))];
+        return (fight.Name, [.. heroes.Select(h => new RewardHero(h.Id, h.Name))]);
     }
 
     private async Task<ItemNames> NamesAsync(DndVersion edition, CancellationToken ct) =>

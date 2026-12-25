@@ -110,6 +110,9 @@ public sealed class RewardGiftTests(PostgresFixture pg) : IAsyncLifetime
         if (fought)
         {
             fight = await pg.FightOfAsync(c, encounter, defeated: true);
+            // A fight started in the open bears its encounter's name.
+            await using (var db = pg.NewContext())
+                await db.Database.ExecuteSqlAsync($"""UPDATE "Combats" SET "Name" = 'Bridge ambush' WHERE "Id" = {fight}""", Ct);
             await JoinsAsync(fight, aria);
             await JoinsAsync(fight, bran);
         }
@@ -234,6 +237,33 @@ public sealed class RewardGiftTests(PostgresFixture pg) : IAsyncLifetime
         (await GiveAsync(OwnerId, w.Encounter, [Share(w.Aria, 1)])).Refusal.Should().Be(RewardRefusal.Given);
         (await ReadAsync(OwnerId, w.Encounter)).Should().BeNull();
         (await OwnsAsync(w.Aria)).Coins.Gold.Should().Be(51);
+    }
+
+    [Fact]
+    public async Task A_fight_started_hidden_keeps_the_encounters_name_out_of_the_log_and_the_journal()
+    {
+        var w = await SeedAsync();
+        long session;
+        await using (var db = pg.NewContext())
+        {
+            await db.Database.ExecuteSqlAsync($"""UPDATE "Combats" SET "Name" = {FightNames.Default} WHERE "Id" = {w.Fight}""", Ct);
+            var now = DateTime.UtcNow;
+            var row = new CampaignSession { CampaignId = w.Campaign, StartedAt = now, CreatedAt = now, UpdatedAt = now };
+            db.CampaignSessions.Add(row);
+            await db.SaveChangesAsync(Ct);
+            session = row.Id;
+        }
+
+        (await GiveAsync(OwnerId, w.Encounter, [Share(w.Aria, 10, 0, 0)])).Refusal.Should().Be(RewardRefusal.None);
+
+        var log = await LogAsync(w.Campaign);
+        using var player = pg.Session.RunAsUser(PlayerId);
+        var journal = await new SessionJournal(new TestDb(pg), pg.Gate).ReadAsync(PlayerId, w.Campaign, session, Ct);
+        using var _ = new AssertionScope();
+        log.Select(e => e.PayloadJson).Should().HaveCount(2)
+            .And.OnlyContain(p => p.Contains(FightNames.Default) && !p.Contains("Bridge ambush"));
+        journal!.Where(i => i.Kind is JournalKind.Gift or JournalKind.Reward).Should().HaveCount(2);
+        JsonSerializer.Serialize(journal).Should().NotContain("Bridge ambush");
     }
 
     [Fact]

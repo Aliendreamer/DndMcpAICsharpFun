@@ -70,11 +70,11 @@
                         <span class="reward-name">@item.Name</span>
                         @if (!item.Known)
                         {
-                            <button type="button" class="btn btn--ghost reward-pick" aria-label="Pick the exact item for @item.Name" disabled="@_act.Busy" @onclick="() => PickAsync(at)">Pick the exact item</button>
+                            <button @ref="_pickButtons[at]" type="button" class="btn btn--ghost reward-pick" aria-label="Pick the exact item for @item.Name" disabled="@_act.Busy" @onclick="() => PickAsync(at)">Pick the exact item</button>
                         }
                         else if (Offer.Heroes.Count > 0)
                         {
-                            <select class="reward-holder" aria-label="Who gets @item.Name" disabled="@_act.Busy" value="@holder" @onchange="e => HolderChanged(at, e)">
+                            <select @ref="_holderSelects[at]" class="reward-holder" aria-label="Who gets @item.Name" disabled="@_act.Busy" value="@holder" @onchange="e => HolderChanged(at, e)">
                                 <option value="">Nobody</option>
                                 @foreach (var hero in Offer.Heroes)
                                 {
@@ -92,7 +92,7 @@
             </ul>
         }
 
-        <ItemPickerBox Picker="_picker" Disabled="_act.Busy" OnTake="TakeAsync" OnCancel="() => Change(_picker.Close)" />
+        <ItemPickerBox Picker="_picker" Disabled="_act.Busy" OnTake="TakeAsync" OnCancel="CancelPick" />
         @if (_pickProblem is not null)
         {
             <p class="error" role="alert">@_pickProblem</p>
@@ -109,6 +109,8 @@
             </ul>
         }
 
+        @* The button stays where it is and the question opens under it, so a double click can't confirm. *@
+        <button type="button" class="btn btn--primary reward-give" disabled="@(_act.Busy || _confirming)" @onclick="PressGiveAsync">Give to party</button>
         @if (_confirming && _model.Confirmation is { } question)
         {
             <div class="clear-confirm reward-confirm" role="alert">
@@ -119,10 +121,6 @@
                 </div>
             </div>
         }
-        else
-        {
-            <button type="button" class="btn btn--primary reward-give" disabled="@(_act.Busy || Offer.Heroes.Count == 0)" @onclick="PressGiveAsync">Give to party</button>
-        }
     }
     <ActionMessage Of="_act" />
 </section>
@@ -132,6 +130,8 @@
     /// <summary>Something was stored or refused: the parent reads again.</summary>
     [Parameter] public EventCallback OnChanged { get; set; }
     [Parameter] public EventCallback OnGiven { get; set; }
+    /// <summary>Someone else gave it first: the card goes with the next read, so the parent says it.</summary>
+    [Parameter] public EventCallback OnGivenElsewhere { get; set; }
     [Parameter] public EventCallback OnLookOnly { get; set; }
     /// <summary>A parent that takes the card away for a while keeps what was typed here.</summary>
     [Parameter] public RewardGiveModel? Model { get; set; }
@@ -141,6 +141,11 @@
     private RewardGiveModel _model = default!;
     private RewardItemPicker _picker = default!;
     private string? _pickProblem;
+    private readonly Dictionary<int, ElementReference> _pickButtons = [];
+    private readonly Dictionary<int, ElementReference> _holderSelects = [];
+    // The line whose picker was just closed; taken: its item was stored.
+    private int? _focusBack;
+    private bool _taken;
     private bool _confirming;
 
     protected override void OnInitialized()
@@ -152,12 +157,12 @@
     protected override void OnParametersSet()
     {
         if (ReferenceEquals(_model.Offer, Offer)) return;
+        var (old, sameItems) = (_model.Offer, _model.Offer.Reward.Items.SequenceEqual(Offer.Reward.Items));
         // The lines of a changed reward may be others than the picker was opened for.
-        if (!_model.Offer.Reward.Items.SequenceEqual(Offer.Reward.Items))
-        {
-            _picker.Close();
+        if (!sameItems) _picker.Close();
+        // A question asked about another reward or other heroes is not answered for these.
+        if (!sameItems || old.Reward.Coins != Offer.Reward.Coins || !old.Heroes.SequenceEqual(Offer.Heroes))
             _confirming = false;
-        }
         _model.Update(Offer);
     }
 
@@ -165,6 +170,25 @@
     {
         _confirming = false;
         change();
+    }
+
+    private void CancelPick()
+    {
+        (_focusBack, _taken) = (_picker.At, false);
+        Change(_picker.Close);
+    }
+
+    // After the picker closes: to the line's button, or to its hero select once the exact item is stored.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusBack is not { } at || _act.Busy || _picker.Form is not null || at >= Offer.Reward.Items.Count) return;
+        var known = Offer.Reward.Items[at].Known;
+        if (_taken && !known) return; // the stored item is not read yet
+        var target = !known ? _pickButtons.GetValueOrDefault(at)
+            : Offer.Heroes.Count > 0 ? _holderSelects.GetValueOrDefault(at)
+            : default;
+        (_focusBack, _taken) = (null, false);
+        if (target.Id is not null) await target.FocusAsync();
     }
 
     private void HolderChanged(int item, ChangeEventArgs e) =>
@@ -187,7 +211,11 @@
         return RunAsync(async () =>
         {
             var error = (await Library.SetCampaignRewardAsync(Offer.CampaignEncounterId, reward, CancellationToken.None)).Error;
-            if (error is null) _picker.Close();
+            if (error is null)
+            {
+                (_focusBack, _taken) = (at, true);
+                _picker.Close();
+            }
             return error;
         });
     }
@@ -220,6 +248,7 @@
             if (_model.Problem is { } problem) return problem;
             var result = await Gifts.GiveAsync(
                 Offer.CampaignEncounterId, Offer.Reward, _model.Shares(), CancellationToken.None);
+            if (result.Refusal == RewardRefusal.Given) await OnGivenElsewhere.InvokeAsync();
             if (result.Refusal != RewardRefusal.None) return RewardRefusalText.Of(result);
             await OnGiven.InvokeAsync();
             return null;

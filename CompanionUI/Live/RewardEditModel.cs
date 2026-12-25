@@ -83,6 +83,7 @@ public sealed class RewardEditModel(
     public void Reset()
     {
         _version++;
+        _stored = false;
         _monsters = [];
         _key = null;
         _auto = true;

@@ -5,7 +5,7 @@
 {
     <div class="save-prompt gift-form reward-picker">
         <p>@(Picker.Replaces is { } old ? $"Replaces {old}" : "Adds an item")</p>
-        <GiftPicker Form="form" Disabled="Disabled" OnPicked="() => { }" />
+        <GiftPicker Form="form" Disabled="Disabled" FocusSearch="true" OnPicked="() => { }" />
         <div class="save-prompt-buttons">
             <button type="button" class="btn btn--primary reward-take" disabled="@(Disabled || form.Item is null)" @onclick="OnTake">@(form.Item is { } name ? $"Take {name}" : "Take")</button>
             <button type="button" class="btn btn--ghost" @onclick="OnCancel">Cancel</button>

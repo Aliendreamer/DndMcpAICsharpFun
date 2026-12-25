@@ -99,7 +99,7 @@
                     var item = reward.Items[at];
                     <li>
                         <span class="reward-name">@item.Name</span>
-                        <button type="button" class="btn btn--ghost reward-pick" aria-label="@(item.Known ? $"Change {item.Name}" : $"Pick the exact item for {item.Name}")" disabled="@Off" @onclick="() => OpenAsync(at)">@(item.Known ? "Change" : "Pick the exact item")</button>
+                        <button @ref="_pickButtons[at]" type="button" class="btn btn--ghost reward-pick" aria-label="@(item.Known ? $"Change {item.Name}" : $"Pick the exact item for {item.Name}")" disabled="@Off" @onclick="() => OpenAsync(at)">@(item.Known ? "Change" : "Pick the exact item")</button>
                         <button type="button" class="enc-remove" aria-label="Remove @item.Name from the reward" disabled="@Off" @onclick="() => ChangedAsync(() => Model.RemoveItem(at))">✕</button>
                     </li>
                 }
@@ -108,11 +108,11 @@
 
         @if (Model.Picker is not null)
         {
-            <ItemPickerBox Picker="Model.ItemPicker" Disabled="Off" OnTake="() => ChangedAsync(Model.TakePicked)" OnCancel="() => ChangedAsync(Model.ClosePicker)" />
+            <ItemPickerBox Picker="Model.ItemPicker" Disabled="Off" OnTake="() => CloseAsync(Model.TakePicked)" OnCancel="() => CloseAsync(Model.ClosePicker)" />
         }
         else
         {
-            <button type="button" class="btn btn--ghost reward-add" disabled="@Off" @onclick="() => OpenAsync(null)">Add an item</button>
+            <button @ref="_addButton" type="button" class="btn btn--ghost reward-add" disabled="@Off" @onclick="() => OpenAsync(null)">Add an item</button>
         }
     }
 </section>
@@ -125,6 +125,25 @@
     private readonly CancellationTokenSource _cts = new();
 
     private bool Off => Locked || Model.Pending;
+
+    private readonly Dictionary<int, ElementReference> _pickButtons = [];
+    private ElementReference _addButton;
+    // Set when the picker closes: the focus goes back to the button of that line, or to "Add an item".
+    private (bool Due, int? Line) _focusBack;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focusBack.Due || Off || Model.Picker is not null) return;
+        var target = _focusBack.Line is { } line ? _pickButtons.GetValueOrDefault(line) : _addButton;
+        _focusBack = default;
+        if (target.Id is not null) await target.FocusAsync();
+    }
+
+    private Task CloseAsync(Action close)
+    {
+        _focusBack = (true, Model.ItemPicker.At);
+        return ChangedAsync(close);
+    }
 
     private Task KindAsync(ChangeEventArgs e) =>
         Enum.TryParse<RewardKind>(e.Value?.ToString(), out var kind)

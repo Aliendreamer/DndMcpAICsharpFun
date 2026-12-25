@@ -5,7 +5,7 @@
 @{ var shown = Form.Shown; }
 <div class="hero-copy-fields">
     <label>Search
-        <input type="search" autocomplete="off" disabled="@Disabled" @bind="Form.Search" @bind:event="oninput" />
+        <input @ref="_search" type="search" autocomplete="off" disabled="@Disabled" @bind="Form.Search" @bind:event="oninput" />
     </label>
     <label>Rarity
         <select disabled="@Disabled" @bind="Form.Rarity">
@@ -23,7 +23,7 @@
         <p class="muted">@(Form.Any ? "No item matches." : HeroGiftForm.NotLoadedText)</p>
     }
     <Virtualize Items="[.. shown]" ItemSize="36" Context="item">
-        <button type="button" class="pick-row" aria-pressed="@(item.Name == Form.Item ? "true" : "false")" disabled="@Disabled"
+        <button type="button" class="pick-row" title="@item.Name" aria-pressed="@(item.Name == Form.Item ? "true" : "false")" disabled="@Disabled"
                 @onclick="() => PickAsync(item.Name)">
             <span class="pick-name">@item.Name</span>
             <span class="muted">@item.Rarity</span>
@@ -36,6 +36,18 @@
     [Parameter] public bool Disabled { get; set; }
     /// <summary>An item was picked: the owner of the form draws its button anew.</summary>
     [Parameter] public EventCallback OnPicked { get; set; }
+    /// <summary>Each newly opened form takes the focus to its search field.</summary>
+    [Parameter] public bool FocusSearch { get; set; }
+
+    private ElementReference _search;
+    private HeroGiftForm? _focused;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!FocusSearch || Disabled || ReferenceEquals(_focused, Form)) return;
+        _focused = Form;
+        await _search.FocusAsync();
+    }
 
     private Task PickAsync(string name)
     {

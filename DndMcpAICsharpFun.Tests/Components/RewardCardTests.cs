@@ -251,16 +251,96 @@ public sealed class RewardCardTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task With_no_hero_of_the_fight_active_any_more_nothing_can_be_given()
+    public async Task With_no_hero_of_the_fight_active_any_more_the_card_is_closed_and_nobody_gets_anything()
     {
         var w = await SeedAsync(Reward(), stillActive: false);
         using var user = pg.Session.RunAsUser(OwnerId);
-
         var cut = RenderPending(w.Campaign);
-
-        using var _ = new AssertionScope();
-        cut.Find("button.reward-give").HasAttribute("disabled").Should().BeTrue();
         cut.FindAll(".reward-card select, .reward-card input").Should().BeEmpty();
+        cut.Find("button.reward-give").HasAttribute("disabled").Should().BeFalse("the card has to be closable");
+
+        cut.Do(() => cut.Find("button.reward-give").Click());
+        cut.Find(".reward-confirm").TextContent.Should().Contain("Nothing is given");
+        cut.Do(() => cut.Find("button.reward-confirm-give").Click());
+
+        cut.WaitForAssertion(() => cut.FindAll(".reward-card").Should().BeEmpty(), Wait);
+        using var _ = new AssertionScope();
+        foreach (var hero in new[] { w.Aria, w.Bran })
+        {
+            var (gold, items) = await OwnsAsync(hero);
+            gold.Should().Be(0);
+            items.Should().BeEmpty();
+        }
+
+        await using var db = pg.NewContext();
+        (await db.CampaignEncounters.AsNoTracking().SingleAsync(e => e.Id == w.Encounter, Ct)).RewardGivenAt
+            .Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task A_reward_someone_else_gave_first_says_so_when_its_card_goes()
+    {
+        var w = await SeedAsync(Reward());
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = RenderPending(w.Campaign);
+        await using (var db = pg.NewContext())
+            await db.Database.ExecuteSqlAsync(
+                $"""UPDATE "CampaignEncounters" SET "RewardGivenAt" = now() WHERE "Id" = {w.Encounter}""", Ct);
+
+        cut.Do(() => cut.Find("button.reward-give").Click());
+        cut.Do(() => cut.Find("button.reward-confirm-give").Click());
+
+        cut.WaitForAssertion(() => cut.FindAll(".reward-card").Should().BeEmpty(), Wait);
+        cut.Find(".pending-rewards").TextContent.Should().Contain("by someone else");
+    }
+
+    [Fact]
+    public async Task An_open_confirmation_closes_when_the_coins_or_the_heroes_change()
+    {
+        Services();
+        var offer = new RewardOffer(
+            5, 6, "Ambush", Reward(), [new(1, "Aria"), new(2, "Bran")], TreasureRules.Split(Reward().Coins, 2),
+            DndVersion.Edition2014, []);
+        var cut = _ctx.Render<RewardCard>(p => p.Add(c => c.Offer, offer));
+        await cut.InvokeAsync(() => { });
+
+        foreach (var changed in new[]
+                 {
+                     offer with { Reward = Reward() with { Coins = new Coins(Gold: 500) } },
+                     offer with { Heroes = [new(1, "Aria")] },
+                 })
+        {
+            cut.Do(() => cut.Find("button.reward-give").Click());
+            cut.Find(".reward-confirm");
+            cut.Render(p => p.Add(c => c.Offer, changed));
+            cut.FindAll(".reward-confirm").Should().BeEmpty();
+        }
+    }
+
+    [Fact]
+    public async Task An_unsaved_edit_stays_when_the_saved_reward_changes_elsewhere()
+    {
+        var w = await SeedAsync(Reward());
+        using var user = pg.Session.RunAsUser(OwnerId);
+        Services();
+        var library = _ctx.Services.GetRequiredService<EncounterLibraryRepository>();
+        async Task<CampaignEncounterView> ItemAsync() => (await library.ListForCampaignAsync(w.Campaign, Ct)).Single();
+        var item = await ItemAsync();
+        var cut = _ctx.Render<CampaignReward>(p => p.Add(c => c.Item, item));
+        cut.WaitForAssertion(() => cut.Find("button.reward-give"), Wait);
+        cut.Do(() => cut.Find("button[aria-label='Remove Quartz from the reward']").Click());
+
+        await StoreAsync(w.Encounter, Reward() with { Coins = new Coins(Gold: 500) });
+        var newer = await ItemAsync();
+        cut.Render(p => p.Add(c => c.Item, newer));
+
+        cut.Find(".edit-notice").TextContent.Should().Contain("changed meanwhile");
+        cut.FindAll("button[aria-label='Remove Quartz from the reward']").Should().BeEmpty("the edit stays");
+
+        cut.Do(() => cut.Find(".edit-notice button.btn--primary").Click());
+
+        cut.WaitForAssertion(() => cut.Find("button[aria-label='Remove Quartz from the reward']"), Wait);
+        cut.FindAll(".edit-notice, button.reward-save").Should().BeEmpty();
     }
 
     [Fact]
