@@ -38,6 +38,26 @@ public sealed class EquipmentEditTests
     }
 
     [Fact]
+    public void An_edit_that_wears_what_was_given_away_meanwhile_is_not_saved()
+    {
+        (string Case, string Item, WornArmor Worn, bool Saved)[] rows =
+        [
+            ("the armour is gone", "Leather Armor", new() { ArmorName = "Leather" }, false),
+            ("the shield is gone", "Shield", new() { ArmorName = "None", Shield = true }, false),
+            ("nothing of it is worn", "Leather Armor", new() { ArmorName = "None" }, true),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var row in rows)
+        {
+            var basis = Sheet(new(row.Item, Secret: true), new("Rope"));
+            var edited = Sheet(new(row.Item, Secret: true), new("Rope"));
+            edited.WornArmor = row.Worn;
+            (EquipmentEdit.Over(basis, edited, Sheet(new EquipmentLine("Rope"))) is not null).Should().Be(row.Saved, row.Case);
+        }
+    }
+
+    [Fact]
     public void A_secret_item_given_meanwhile_is_not_named_again_by_the_older_edit()
     {
         var basis = Sheet(new("Tome of Thought", Secret: true), new("Rope"));

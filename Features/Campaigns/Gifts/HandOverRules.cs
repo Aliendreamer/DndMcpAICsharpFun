@@ -27,16 +27,22 @@ public static class HandOverRules
         if (left > 0) return null;
         var before = sheet.EquipmentNames;
         var after = before.Where(n => !Same(n, name)).ToList();
-        var worn = sheet.WornArmor.ArmorName;
-        // The sheet keeps the armour catalog's name ("Leather"), so what an item stands for is asked of the editor's lists.
-        if (Same(worn, name) || Offers(before, worn) && !Offers(after, worn)) return HandOverResult.Worn;
-        // The last shield, or the one whose bonus counts in the armour class.
-        if (sheet.WornArmor.Shield
-            && (ValueBreakdown.HasShield(before) && !ValueBreakdown.HasShield(after)
-                || MagicVariantName.ShieldBonus(after) < MagicVariantName.ShieldBonus(before)))
-            return HandOverResult.Worn;
+        if (LosesWorn(sheet.WornArmor, before, after)) return HandOverResult.Worn;
 
         return sheet.AttunedItems.Any(a => Same(a, name)) ? HandOverResult.Attuned : null;
+    }
+
+    /// <summary>Whether the worn armour, or the shield in use, is among the names before and no longer after.</summary>
+    public static bool LosesWorn(WornArmor worn, IReadOnlyList<string> before, IReadOnlyList<string> after)
+    {
+        // The sheet keeps the armour catalog's name ("Leather"), so what an item stands for is asked of the editor's lists.
+        if (before.Any(n => Same(n, worn.ArmorName)) && !after.Any(n => Same(n, worn.ArmorName))
+            || Offers(before, worn.ArmorName) && !Offers(after, worn.ArmorName))
+            return true;
+        // The last shield, or the one whose bonus counts in the armour class.
+        return worn.Shield
+               && (ValueBreakdown.HasShield(before) && !ValueBreakdown.HasShield(after)
+                   || MagicVariantName.ShieldBonus(after) < MagicVariantName.ShieldBonus(before));
     }
 
     private static bool Offers(IEnumerable<string> equipment, string armor) =>

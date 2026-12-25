@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Campaigns.Gifts;
 
 namespace DndMcpAICsharpFun.Features.Campaigns;
 
@@ -13,12 +14,13 @@ public static class EquipmentEdit
 {
     /// <param name="basis">The version the editor opened from.</param>
     /// <returns>The sheet to save: the edit, or a copy of it with the newest equipment when the edit left the equipment
-    /// alone. Null when both changed it.</returns>
+    /// alone. Null when both changed it, or when the edit wears something that is gone.</returns>
     public static CharacterSheet? Over(CharacterSheet basis, CharacterSheet edited, CharacterSheet newest)
     {
         var from = Lines(basis);
         if (from.SetEquals(Lines(newest))) return edited;
         if (!from.SetEquals(Lines(edited))) return null;
+        if (HandOverRules.LosesWorn(edited.WornArmor, edited.EquipmentNames, newest.EquipmentNames)) return null;
 
         var copy = JsonSerializer.Deserialize<CharacterSheet>(JsonSerializer.Serialize(edited))!;
         copy.Equipment = [.. newest.Equipment];
