@@ -36,15 +36,24 @@ roll, on the tables of the encounter's edition.
 - **WHEN** a 2024 hoard is rolled with the theme "Any"
 - **THEN** each magic item's rarity is rolled for the band and the item comes from one of the four themes of the 2024 book
 
-### Requirement: What the books don't answer is named
+### Requirement: A rolled item is given by its book name
 
-A rolled magic item the app does not hold SHALL be kept by its printed name, marked as not in our books, and SHALL NOT be given until the DM swaps it. Missing
-treasure tables SHALL be named, and no number SHALL be invented.
+A rolled magic item SHALL be offered under the name "Give magic item" uses, or else under the name the book's table prints, and SHALL be ready to give. An open
+item ("+1 Weapon", "+2 Armor") SHALL NOT be given until the DM picks the exact one. A name that neither our items nor the tables have SHALL be refused.
 
-#### Scenario: An item we do not hold
+#### Scenario: A printed form of an item
 
-- **WHEN** a rolled item has no match among the items the DM can give
-- **THEN** the reward shows its printed name as not in our books
+- **WHEN** a hoard gives a "Belt of Fire Giant Strength" and our items only have "Belt of Giant Strength"
+- **THEN** the DM can give it at once, under the name "Belt of Fire Giant Strength"
+
+#### Scenario: An open item
+
+- **WHEN** a hoard gives a "+1 Weapon"
+- **THEN** the DM picks the weapon first, and the hero gets for example a "Longsword +1"
+
+### Requirement: Missing tables are named
+
+Missing treasure tables SHALL be named, and no number SHALL be invented.
 
 #### Scenario: No tables
 

@@ -45,8 +45,9 @@ Corrected on 2026-12-25 after checking the first version against the code and bo
    hoards of Fizban's are left out.
 3. **2024 hoards name no table**: each item's rarity is rolled by the hoard's band, then the item from a theme (Arcana, Armaments, Implements, Relics). The DM
    may pick the theme; "Any" rolls one evenly for each item. 2024 hoards have no separate gemstones or art objects.
-4. **A row of an item table gives one name or several of which one is picked evenly** (a resistance potion, a figurine, any +1 weapon). The name is matched with
-   what "Give magic item" offers. Without a match the printed name is kept, shown as "not in our books", and can't be given until the DM swaps it.
+4. **A row of an item table gives one name or several of which one is picked** (a name is repeated when the book gives it more faces of the die). (Owner,
+   2026-12-25) The name "Give magic item" uses comes first ("+1 leather armor" is our "Leather +1"), else the item is given under its printed name; the app may
+   then not know its weight or bonuses. "+N Weapon" and "+N Armor" are open: the DM picks the exact item before giving.
 5. **Pure rules** (`TreasureRules`); the server rolls.
 6. **Storage.** `Reward` (jsonb) on both tables. Null means never made (rows from before this change: the page offers to roll one), an empty reward means "No
    reward". The page's draft carries the reward the DM saw, so saving never rolls again. The campaign's copy also has `RewardGivenAt`.
