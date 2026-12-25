@@ -504,59 +504,38 @@ svg.icon { width: 1.25em; height: 1.25em; flex: 0 0 auto; }
     .sidebar-nav a { padding: var(--s2) var(--s3); }
 }
 
-/* collapse the sidebar to a horizontal top bar on narrow viewports */
+/* compact screens: no bar of links; one "Menu" button opens the sidebar over the page (wwwroot/menu.js) */
+.menu-bar, .menu-backdrop, .menu-close { display: none; }
+
 @media (max-width: 820px), (max-height: 500px) {
     .app-layout { display: flex; flex-direction: column; }
 
-    /* two rows: wordmark + logout, then the icons spread evenly */
+    .menu-bar {
+        display: flex; flex: none; align-items: center; gap: var(--s3); padding: var(--s1) var(--s3);
+        background: var(--surface); border-bottom: 1px solid var(--border);
+    }
+    .menu-button {
+        display: inline-flex; align-items: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s3);
+        font-size: var(--fs-md); font-weight: 600; color: var(--text); cursor: pointer;
+        background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md);
+    }
+    .menu-brand { font-family: var(--font-display); color: var(--ember); font-size: var(--fs-lg); letter-spacing: .3px; }
+
+    /* visibility waits for the slide out, and is there at once on the way in, so the menu can take the focus */
     .sidebar {
-        display: grid;
-        grid-template-columns: 1fr auto;
-        align-items: center;
-        column-gap: var(--s3);
-        row-gap: var(--s2);
-        border-right: none;
-        border-bottom: 1px solid var(--border);
-        padding: var(--s3) var(--s4);
+        position: fixed; inset: 0 auto 0 0; z-index: 60; width: min(280px, 85vw); overflow-y: auto; padding: var(--s3) var(--s4);
+        transform: translateX(-100%); visibility: hidden; transition: transform .2s, visibility 0s .2s;
     }
+    .menu-open .sidebar { transform: none; visibility: visible; transition: transform .2s; }
+    .menu-open .menu-backdrop { display: block; position: fixed; inset: 0; z-index: 55; background: rgba(8, 9, 14, .7); }
 
-    .sidebar-username { display: none; }
-
-    .sidebar-brand {
-        grid-column: 1; grid-row: 1;
-        border-bottom: none;
-        border-right: none;
-        padding: 0;
-        margin-bottom: 0;
-        white-space: nowrap;
+    .sidebar > * { flex-shrink: 0; }
+    .menu-close {
+        display: block; align-self: flex-end; min-height: 44px; padding: 0 var(--s3); margin-bottom: var(--s2);
+        font-size: var(--fs-sm); color: var(--muted); cursor: pointer;
+        background: transparent; border: 1px solid var(--border); border-radius: var(--r-md);
     }
-
-    .sidebar-footer {
-        grid-column: 2; grid-row: 1;
-        flex-direction: row;
-        align-items: center;
-        border-top: none;
-        padding-top: 0;
-    }
-
-    .sidebar-nav {
-        grid-column: 1 / -1; grid-row: 2;
-        flex-direction: row;
-        justify-content: space-between;
-        gap: var(--s1);
-        min-width: 0;
-    }
-
-    /* icons only on the top bar; the label stays in the DOM so each link keeps its accessible name */
-    .nav-label {
-        position: absolute; width: 1px; height: 1px; overflow: hidden;
-        clip-path: inset(50%); white-space: nowrap;
-    }
-    .sidebar-nav a { flex: 1 1 0; justify-content: center; min-width: 0; padding: var(--s2) 0; border-left: none; border-bottom: 3px solid transparent; white-space: nowrap; }
-    .sidebar-nav a.active { border-left-color: transparent; border-bottom-color: var(--ember); }
-    /* icons only: the number sits on the icon's corner instead of taking room in the row */
-    .nav-count { position: absolute; top: 0; right: 50%; transform: translateX(1.6em); margin-left: 0; padding: 0 5px; }
-    .sidebar-logout, .sidebar-account { padding: var(--s2) var(--s3); }
+    .sidebar-nav a, .sidebar-account, .sidebar-logout { min-height: 44px; flex-shrink: 0; }
 }
 
 /* surface: heroes (Heroes.razor) */

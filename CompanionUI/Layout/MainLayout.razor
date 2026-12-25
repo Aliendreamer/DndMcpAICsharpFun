@@ -6,7 +6,17 @@
 @inject IAuthorizationService AuthZ
 
 <div class="app-layout">
-    <nav class="sidebar">
+    @* Compact screens only (app.css): the sidebar below is the menu, opened by wwwroot/menu.js. *@
+    <header class="menu-bar">
+        <button type="button" class="menu-button" data-menu="open" aria-controls="app-menu" aria-expanded="false">
+            <Icon Name="menu" />Menu<InviteCount />
+        </button>
+        <span class="menu-brand">DnD Companion</span>
+    </header>
+    <div class="menu-backdrop" data-menu="close"></div>
+
+    <nav class="sidebar" id="app-menu" tabindex="-1" aria-label="Menu">
+        <button type="button" class="menu-close" data-menu="close">Close</button>
         <div class="sidebar-brand">DnD Companion</div>
 
         <div class="sidebar-nav">
