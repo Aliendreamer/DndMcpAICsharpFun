@@ -368,7 +368,13 @@ the graphics card for the chat attacks) and when.
 
 60. GENERATE DOCUMENTATION: DONE 2026-12-25. `Tools/ApiDocs/generate.sh` writes `docs/api` from the code's comments; the owner runs it, nothing
 is published.
-61. GIVE ITEMS AND COINS TO ANOTHER HERO: BUILT AND LIVE 2026-12-25 (change give-between-heroes). "Give to…" on the hero page, with a log entry;
-left: one look with two users, then archive.
-62. CHARGES OF MAGIC ITEMS: BUILT AND LIVE 2026-12-26 (change magic-item-charges); left: one look at the pages, then archive. 160 items in ten books: the maximums, recharge rules and last-charge rolls come
+61. GIVE ITEMS AND COINS TO ANOTHER HERO: DONE 2026-12-26 (archived give-between-heroes, closed by the owner).
+62. CHARGES OF MAGIC ITEMS: DONE 2026-12-26 (archived magic-item-charges, closed by the owner). 160 items in ten books: the maximums, recharge rules and last-charge rolls come
 from the book files, a rest gives charges back, a used item changes hands as used. Fourteen items have no clear number and get none.
+63. TAKE THE CHAT'S LEVEL-UP ADVICE OVER TO THE HERO (owner, 2026-12-26: "if i request help for leveling we can then pressing button back
+receive it as leveling of the character, now we can chat about but not level up automatically based on the recommendation"). Not started, no
+spec yet. Idea: ask for help with a level, talk it over in the chat, then one button brings the recommended picks back to the hero as a
+level-up. Found 2026-12-26: the chat tool `plan_level_up` returns the real options and the model recommends in words only; the level-up page
+has its own picks (`LevelUpEngine`, `LevelChoices`). Suggested: the picks come back filled in on the level-up page, checked by the same rules,
+and the player looks and saves; the hit die stays rolled by the server; a pick the rules don't allow is left open and named. To settle in the
+spec: where the button stands, whether several levels or a new class can come back at once.
