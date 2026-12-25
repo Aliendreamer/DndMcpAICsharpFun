@@ -233,14 +233,14 @@ internal static class ValueBreakdown
         if (HandEdit(s.Initiative, s.Derived?.Initiative, s.InitiativeAdjustment) is { } h)
             return $"Initiative {Signed(s.Initiative)} = {Signed(h.Worked)} worked out by the app, {Signed(h.Edit)} hand edit";
         var dex = CharacterSheet.Modifier(s.Dexterity);
-        return InitiativeText(dex, 0, 0);
+        return InitiativeText(dex, [], 0);
     }
 
     /// <summary>"Initiative +8 = Dexterity +2 + Alert +5, +1 hand edit".</summary>
-    public static string InitiativeText(int dex, int alert, int adjustment)
+    public static string InitiativeText(int dex, IReadOnlyList<(string Name, int Amount)> bonuses, int adjustment)
     {
-        var text = $"Initiative {Signed(dex + alert + adjustment)} = Dexterity {Signed(dex)}";
-        if (alert != 0) text += $" + Alert {Signed(alert)}";
+        var text = $"Initiative {Signed(dex + bonuses.Sum(b => b.Amount) + adjustment)} = Dexterity {Signed(dex)}"
+            + string.Concat(bonuses.Select(b => $" + {b.Name} {Signed(b.Amount)}"));
         return adjustment == 0 ? text : $"{text}, {Signed(adjustment)} hand edit";
     }
 

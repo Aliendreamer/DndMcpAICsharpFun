@@ -170,7 +170,12 @@ The original hero SHALL NOT change.
 ### Requirement: Armour class, speed and initiative count class features and feats
 
 For a hero whose numbers the app works out, armour class SHALL count the Defense style and Draconic Resilience, speed the Monk's Unarmored Movement, and initiative the Alert
-feat, each by the rules of the hero's edition. The explanation of each number SHALL name them.
+feat and the 2014 features Jack of All Trades and Remarkable Athlete, each by the rules of the hero's edition. The explanation of each number SHALL name them.
+
+#### Scenario: A 2014 Bard's initiative
+
+- **WHEN** a 2014 Bard reaches level 2 with proficiency bonus +2
+- **THEN** the initiative is one higher and the explanation names Jack of All Trades
 
 #### Scenario: Defense needs armour
 

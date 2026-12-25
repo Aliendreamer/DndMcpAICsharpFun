@@ -9,7 +9,6 @@ namespace DndMcpAICsharpFun.Features.Dice;
 /// <summary>Works out the bonus a hero adds to a roll from the sheet. Pure: no I/O.</summary>
 public static class RollBonuses
 {
-    private const string JackOfAllTrades = "Jack of All Trades";
     private const string ExpertisePrefix = "Expertise: ";
 
     private static readonly RollBonus Unknown = new(null, []);
@@ -64,7 +63,7 @@ public static class RollBonuses
             return Unknown;
         return purpose.Kind switch
         {
-            RollPurposeKind.Skill => WithItems(SkillBonus(sheet, purpose.Name), items, i => i.Check),
+            RollPurposeKind.Skill => WithItems(SkillBonus(sheet, edition, purpose.Name), items, i => i.Check),
             RollPurposeKind.Save => WithItems(SaveBonus(sheet, edition, purpose.Name, aura), items, i => i.Save),
             RollPurposeKind.Ability => WithItems(AbilityCheck(sheet, purpose.Name, edition), items, i => i.Check),
             RollPurposeKind.Initiative => new RollBonus(sheet.Initiative, [Signed("Initiative", sheet.Initiative)]),
@@ -96,7 +95,7 @@ public static class RollBonuses
         return list;
     }
 
-    private static RollBonus SkillBonus(CharacterSheet sheet, string? skill)
+    private static RollBonus SkillBonus(CharacterSheet sheet, DndVersion edition, string? skill)
     {
         if (skill is null || !SkillAbilities.TryGetValue(skill, out var ability))
             return Unknown;
@@ -110,8 +109,8 @@ public static class RollBonuses
             total += prof;
             parts.Add(Signed(expert ? "Expertise" : "Proficiency", prof));
         }
-        else if (HasJackOfAllTrades(sheet))
-            AddJack(sheet, parts, ref total);
+        else
+            AddHalfProficiency(sheet, edition, ability, withSkill: true, parts, ref total);
         return new RollBonus(total, parts);
     }
 
@@ -121,9 +120,7 @@ public static class RollBonuses
             return Unknown;
         var parts = new List<string> { AbilityPart(sheet, ability) };
         var total = Mod(sheet, ability);
-        // 2014 Jack of All Trades covers any ability check; the 2024 one only a check with a skill the hero lacks.
-        if (edition != DndVersion.Edition2024 && HasJackOfAllTrades(sheet))
-            AddJack(sheet, parts, ref total);
+        AddHalfProficiency(sheet, edition, ability, withSkill: false, parts, ref total);
         return new RollBonus(total, parts);
     }
 
@@ -303,14 +300,13 @@ public static class RollBonuses
         return weapon.Ranged ? Ability.Dexterity : Ability.Strength;
     }
 
-    private static bool HasJackOfAllTrades(CharacterSheet sheet)
-        => sheet.Features.Any(f => string.Equals(f.Name, JackOfAllTrades, StringComparison.OrdinalIgnoreCase));
-
-    private static void AddJack(CharacterSheet sheet, List<string> parts, ref int total)
+    private static void AddHalfProficiency(
+        CharacterSheet sheet, DndVersion edition, Ability ability, bool withSkill, List<string> parts, ref int total)
     {
-        var half = sheet.ProficiencyBonus / 2;
-        total += half;
-        parts.Add(Signed(JackOfAllTrades, half));
+        if (SheetNumberRules.HalfProficiency(sheet, edition, ability, withSkill) is not { } half)
+            return;
+        total += half.Amount;
+        parts.Add(Signed(half.Name, half.Amount));
     }
 
     private static bool TryAbility(string? name, out Ability ability)

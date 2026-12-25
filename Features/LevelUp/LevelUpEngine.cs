@@ -2,6 +2,7 @@ using System.Text.Json;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.CharacterAdvice;
+using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.LevelUp.Choices;
 using DndMcpAICsharpFun.Features.Resolution;
 
@@ -661,10 +662,13 @@ public sealed partial class LevelUpEngine(
         derived.UnarmoredMovement = ApplyItemSpeed(baseSpeed + monkMovement, items) - ApplyItemSpeed(baseSpeed, items);
 
         var dex = CharacterSheet.Modifier(w.Dexterity);
-        var alert = SheetNumberRules.AlertInitiative(w, edition);
-        w.Initiative = dex + alert + w.InitiativeAdjustment;
-        if (alert != 0 || w.InitiativeAdjustment != 0)
-            breakdowns["initiative"] = ValueBreakdown.InitiativeText(dex, alert, w.InitiativeAdjustment);
+        // Initiative is a Dexterity check without a skill, so half the proficiency bonus can count too.
+        var bonuses = new List<(string Name, int Amount)>();
+        if (SheetNumberRules.HalfProficiency(w, edition, Ability.Dexterity, withSkill: false) is { } half) bonuses.Add(half);
+        if (SheetNumberRules.AlertInitiative(w, edition) is not 0 and var alert) bonuses.Add((SheetNumberRules.AlertFeat, alert));
+        w.Initiative = dex + bonuses.Sum(b => b.Amount) + w.InitiativeAdjustment;
+        if (bonuses.Count > 0 || w.InitiativeAdjustment != 0)
+            breakdowns["initiative"] = ValueBreakdown.InitiativeText(dex, bonuses, w.InitiativeAdjustment);
         derived.Initiative = w.Initiative;
 
         // Always worked out from the worn armour; armour the catalog lacks keeps the value it had. Armour and shields that

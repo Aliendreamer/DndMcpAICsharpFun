@@ -39,7 +39,7 @@ docker compose -f docker-compose.yml up -d --build app
 ```
 
 - **Do NOT** pass `ADMIN_API_KEY=...` / `MCP_API_KEY=...` on the command line — that's the retired
-  deployment-hardening approach; it either injects a FAKE key (a bogus `Admin__ApiKey=devXXXdev` ends up
+  deployment-hardening approach; it either injects a FAKE key (a bogus `Admin__ApiKey=...` ends up
   baked in the container env, overriding the real appsettings key) or, when unset, nullifies it → crash.
   Verify the container is clean: `docker inspect dndmcpaicsharpfun-app-1 --format '{{range .Config.Env}}{{println .}}{{end}}' | grep -i admin__apikey` should return NOTHING (key comes from appsettings).
 - **Always use `-f docker-compose.yml`** for local dev. A bare `docker compose ...` (no `-f`) was observed

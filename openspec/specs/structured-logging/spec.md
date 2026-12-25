@@ -22,12 +22,17 @@ The system SHALL log one structured log entry per HTTP request via `app.UseSeril
 - **THEN** a single structured log line is emitted at Information level containing method, path, status code, and elapsed ms
 
 ### Requirement: Daily rotating file sink
-The system SHALL write logs to a daily-rolling file at `logs/service.log` using CLEF (Compact Log Event Format), retaining a maximum of 7 files, with a 1 GB per-file size limit.
+The system SHALL write logs to a daily-rolling file at `logs/service.log` using CLEF (Compact Log Event Format). A new file SHALL start each day and when a file reaches 10 MB, and at most 10 files SHALL be kept, so the log takes about 100 MB at most.
 
 #### Scenario: New day begins
 
 - **WHEN** the date changes
-- **THEN** a new log file is created and the oldest file beyond the 7-file limit is removed
+- **THEN** a new log file is created and the oldest file beyond the 10-file limit is removed
+
+#### Scenario: A busy day
+
+- **WHEN** a log file reaches 10 MB
+- **THEN** logging goes on in a new file and the oldest file beyond the 10-file limit is removed
 
 ### Requirement: Log enrichment
 All log events SHALL be enriched with `MachineName` and `ThreadId` as structured properties via `FromLogContext`, `WithMachineName`, and `WithThreadId` enrichers.

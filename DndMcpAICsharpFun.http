@@ -1,6 +1,6 @@
 @baseUrl = http://localhost:5101
-@adminKey = devXXXdev
-@mcpKey = devMcpKey
+@adminKey = REPLACE_WITH_ADMIN_APIKEY_FROM_APPSETTINGS
+@mcpKey = REPLACE_WITH_MCP_APIKEY_FROM_APPSETTINGS
 @personalMcpKey = dndmcp_REPLACE_WITH_YOUR_KEY
 @keycloakAuthority = http://localhost:8180/realms/Dnd
 @keycloakToken = REPLACE_WITH_A_KEYCLOAK_ACCESS_TOKEN
@@ -337,7 +337,7 @@ Accept: application/json
 # It speaks JSON-RPC 2.0, not REST — use an MCP client, not curl.
 # Configure AI clients with:
 #   URL:    http://localhost:5101/mcp
-#   Header: X-Mcp-Api-Key: devMcpKey
+#   Header: X-Mcp-Api-Key: <Mcp:ApiKey of your appsettings, or a personal key>
 # Shared key (Mcp:ApiKey) sees six lookup tools: search_dnd, search_entities, list_entities,
 # get_entity, search_lore, search_web.
 # Personal key (created on the /mcp-access page, format dndmcp_..., shown once, sent in the same

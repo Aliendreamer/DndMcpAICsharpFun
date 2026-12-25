@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Dice;
 
 namespace DndMcpAICsharpFun.Features.Resolution;
 
@@ -13,7 +14,9 @@ internal static class SheetNumberRules
     private const string DraconicSubclass2014 = "Draconic Bloodline";
     private const string DraconicSubclass2024 = "Draconic Sorcery";
     private const string DefenseStyle = "Defense"; // a fighting style option in 2014, a feat in 2024
-    private const string AlertFeat = "Alert";
+    public const string AlertFeat = "Alert";
+    private const string JackOfAllTrades = "Jack of All Trades";
+    private const string RemarkableAthlete = "Remarkable Athlete";
     private const string MovementColumn = "Unarmored Movement";
 
     private static bool Same(string a, string b) => string.Equals(a.Trim(), b, StringComparison.OrdinalIgnoreCase);
@@ -42,6 +45,17 @@ internal static class SheetNumberRules
 
     public static int AlertInitiative(CharacterSheet s, DndVersion edition) =>
         !HasFeature(s, AlertFeat) ? 0 : edition == DndVersion.Edition2024 ? s.ProficiencyBonus : 5;
+
+    /// <summary>Half the proficiency bonus on a check that has none: Jack of All Trades (rounded down; in 2024 only a check
+    /// with a skill) or the 2014 Champion's Remarkable Athlete (rounded up; Strength, Dexterity and Constitution). A check
+    /// takes it once, so a hero with both gets the better one; null when neither counts.</summary>
+    public static (string Name, int Amount)? HalfProficiency(CharacterSheet s, DndVersion edition, Ability ability, bool withSkill)
+    {
+        var is2024 = edition == DndVersion.Edition2024;
+        if (!is2024 && ability is Ability.Strength or Ability.Dexterity or Ability.Constitution && HasFeature(s, RemarkableAthlete))
+            return (RemarkableAthlete, (s.ProficiencyBonus + 1) / 2);
+        return (withSkill || !is2024) && HasFeature(s, JackOfAllTrades) ? (JackOfAllTrades, s.ProficiencyBonus / 2) : null;
+    }
 
     /// <summary>What Unarmored Movement adds now: nothing in armour or with a shield.</summary>
     public static int UnarmoredMovement(CharacterSheet s, int bonus) =>

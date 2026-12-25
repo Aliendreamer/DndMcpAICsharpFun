@@ -35,7 +35,7 @@ public sealed class LevelUpEngineTests
         {
             foreach (var (name, fields) in CanonicalBooks.ClassesOf(book))
             {
-                if (name is not ("Fighter" or "Wizard" or "Sorcerer" or "Rogue" or "Cleric" or "Warlock" or "Monk")) continue;
+                if (name is not ("Fighter" or "Wizard" or "Sorcerer" or "Rogue" or "Cleric" or "Warlock" or "Monk" or "Bard")) continue;
                 _classes[(name, edition)] = new ClassData(name, edition, fields, Table(name, edition));
             }
         }
@@ -345,6 +345,10 @@ public sealed class LevelUpEngineTests
             ("Defense with only a shield", Hero("Fighter", 1, shield: true, first: defense), E14, true, 12, 30, 0, null),
             ("2014 Alert", Hero("Fighter", 5, feat: "Alert"), E14, true, 10, 30, 5, "Alert"),
             ("2024 Alert adds the proficiency bonus", Hero("Fighter", 5, feat: "Alert"), E24, true, 10, 30, 3, "Alert"),
+            ("2014 Bard before Jack of All Trades", Hero("Bard", 1), E14, true, 10, 30, 0, null),
+            ("2014 Bard with Jack of All Trades", Hero("Bard", 2), E14, true, 10, 30, 1, "Jack of All Trades +1"),
+            ("2014 Bard with Alert too", Hero("Bard", 5, feat: "Alert"), E14, true, 10, 30, 6, "Jack of All Trades +1 + Alert +5"),
+            ("2024 Jack of All Trades is for skills only", Hero("Bard", 2), E24, true, 10, 30, 0, null),
             ("draconic resilience", Hero("Sorcerer", 1, first: ("subclass", "Draconic Bloodline")), E14, true, 13, 30, 0, "Draconic Resilience"),
         };
 

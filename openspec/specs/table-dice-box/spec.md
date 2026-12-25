@@ -69,7 +69,13 @@ rules of the hero's edition and show it as its own part ("d20 12 + 5 = 17"). Whe
 roll without one and say "bonus unknown", never guess. The DM's "For" SHALL be free text, shown as "DM". For the damage
 of a melee weapon that is not two-handed, a hero with the Dueling fighting style SHALL be asked "One weapon in hand"
 (ticked by default, remembered per hero on the page); ticked SHALL add +2 shown as "Dueling", unticked SHALL add
-nothing, and neither SHALL be "bonus unknown".
+nothing, and neither SHALL be "bonus unknown". Half the proficiency bonus (Jack of All Trades, or the 2014 Champion's
+Remarkable Athlete) SHALL count once on a check that has no proficiency bonus; a hero with both gets the better one.
+
+#### Scenario: A 2014 Champion's check
+
+- **WHEN** a 2014 Champion of level 7 (proficiency bonus +3) without Athletics rolls Athletics
+- **THEN** the bonus is Strength plus 2, shown as "Remarkable Athlete +2"
 
 #### Scenario: Several heroes
 

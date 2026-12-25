@@ -19,10 +19,10 @@
       "name": "Base",
       "data": {
         "baseUrl": "http://localhost:5101",
-        "adminKey": "devXXXdev",
+        "adminKey": "REPLACE_WITH_ADMIN_APIKEY_FROM_APPSETTINGS",
         "qdrantUrl": "http://localhost:6333",
         "collectionName": "dnd_blocks",
-        "mcpKey": "devMcpKey",
+        "mcpKey": "REPLACE_WITH_MCP_APIKEY_FROM_APPSETTINGS",
         "personalMcpKey": "dndmcp_REPLACE_WITH_YOUR_KEY",
         "keycloakToken": "REPLACE_WITH_A_KEYCLOAK_ACCESS_TOKEN"
       }

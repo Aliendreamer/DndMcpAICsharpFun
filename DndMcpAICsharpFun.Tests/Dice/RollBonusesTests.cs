@@ -81,6 +81,29 @@ public sealed class RollBonusesTests
         RollBonuses.For(s, DndVersion.Edition2024, Initiative, null).Value.Should().Be(3, "initiative");
     }
 
+    // 2014 Champion: half the proficiency bonus, rounded up, on Strength, Dexterity and Constitution checks without proficiency.
+    [Fact]
+    public void Remarkable_athlete_adds_only_in_2014_and_never_on_top_of_jack_of_all_trades()
+    {
+        using var _ = new AssertionScope();
+        const DndVersion e14 = DndVersion.Edition2014, e24 = DndVersion.Edition2024;
+        static int? Of(CharacterSheet s, DndVersion edition, RollPurpose purpose) => RollBonuses.For(s, edition, purpose, null).Value;
+
+        var s = With(Sheet(), "Remarkable Athlete"); // level 5: proficiency +3, Dexterity +3, the others 10
+        s.SkillProficiencies.Add("Stealth");
+        Of(s, e14, Check("Strength")).Should().Be(2, "half of 3, rounded up");
+        Of(s, e14, Check("Constitution")).Should().Be(2, "Constitution");
+        Of(s, e14, Skill("Athletics")).Should().Be(2, "a skill the hero lacks");
+        Of(s, e14, Skill("Stealth")).Should().Be(6, "proficient already");
+        Of(s, e14, Check("Wisdom")).Should().Be(0, "not a Wisdom check");
+        SaveOf(s, "Strength").Should().Be(0, "not a save");
+        Of(s, e24, Check("Strength")).Should().Be(0, "the 2024 feature gives Advantage, not a number");
+
+        With(s, "Jack of All Trades");
+        Of(s, e14, Check("Strength")).Should().Be(2, "the better of the two, once");
+        Of(s, e14, Check("Wisdom")).Should().Be(1, "Jack of All Trades covers the rest");
+    }
+
     [Fact]
     public void Save_proficiency_comes_from_the_starting_class()
     {
