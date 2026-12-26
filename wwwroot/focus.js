@@ -30,10 +30,10 @@
         if (!box || box.matches(tooWide)) return;
         const all = [...box.querySelectorAll(reachable)].filter(usable);
         const opener = openers.get(box);
-        // Where it came from; else a field to fill in; else "Cancel", never the button that confirms.
+        // Where it came from; else a field to fill in; else "Cancel" or "Keep", never the button that confirms.
         const to = all.find((el) => keyOf(el) === opener)
             ?? all.find((el) => el.matches("input, select, textarea"))
-            ?? all.find((el) => el.textContent.trim() === "Cancel")
+            ?? all.find((el) => ["Cancel", "Keep"].includes(el.textContent.trim()))
             ?? all[0];
         if (!to) return;
         openers.set(box, last.key);
