@@ -151,6 +151,14 @@ def test_the_shops_order_line_reaches_no_output():
     assert result["report"]["leftOut"]["order-line"] == 2
 
 
+def test_a_buyers_name_on_a_line_of_its_own_goes_with_the_order_line():
+    result = read(page([line(57, 60, "Words."), line(5, 782, "Made Up Buyer", "Helvetica", 6),
+                        line(57, 300, "buyer@example.org", "Helvetica", 6),
+                        line(80, 782, "Order #12345678", "Helvetica", 6)]))
+    assert texts(result) == ["Words."]
+    assert result["report"]["leftOut"]["order-line"] == 3
+
+
 def test_a_contents_line_missing_from_its_page_is_asked_about_and_changes_nothing():
     pages = [page([line(57, 60, "Real Part", HEAD, 16), line(57, 90, "Words.")], number=2)]
     plain = read(*pages)

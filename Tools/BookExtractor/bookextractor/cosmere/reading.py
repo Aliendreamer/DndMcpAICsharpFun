@@ -52,8 +52,9 @@ def assemble(pages: list[PageLines], toc: list, slug: str) -> dict:
     left_out: Counter[str] = Counter()
     for page in pages:
         lines = []
+        stamps = furniture.stamp_types(page)
         for line in page.lines:
-            reason = furniture.left_out(line, page)
+            reason = furniture.left_out(line, page, stamps)
             if reason:
                 left_out[reason] += 1
             else:
