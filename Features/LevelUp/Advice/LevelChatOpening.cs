@@ -14,9 +14,17 @@ public static class LevelChatOpening
         + (asks.Count > 0 ? $"What each level asks: {string.Join("; ", asks)}. " : "")
         + "Recommend picks and explain why.";
 
-    /// <summary>The message holds the app's opening for this hero.</summary>
-    public static bool IsIn(string message, string heroName) =>
-        Regex.IsMatch(
-            message, Regex.Escape(Start + heroName + Middle) + @"\d",
+    /// <summary>The app's opening in a message: the hero it names and the snapshot (null when the player cut that part);
+    /// null when the message holds none.</summary>
+    public static (string Hero, long? Snapshot)? Read(string message)
+    {
+        var m = Regex.Match(
+            message,
+            Regex.Escape(Start) + @"(?<hero>[^\n]+?)" + Regex.Escape(Middle)
+            + @"\d+(?: to \d+ \(hero snapshot (?<snapshot>\d+)\))?",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        if (!m.Success) return null;
+        return (m.Groups["hero"].Value,
+            long.TryParse(m.Groups["snapshot"].Value, out var snapshot) ? snapshot : null);
+    }
 }

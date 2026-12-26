@@ -16,6 +16,10 @@
         <button type="button" class="btn btn--ghost" @onclick="Cancel">Cancel</button>
     </div>
 }
+@if (Dropped)
+{
+    <p class="muted" role="status">The hero changed since the picks were read, so the rest of the list was dropped: read them again.</p>
+}
 @if (Rows.Count > 0)
 {
     <div class="level-advice">
@@ -28,6 +32,10 @@
                     @foreach (var (label, value) in row.Shown)
                     {
                         <span>@label: @value</span>
+                    }
+                    @foreach (var need in row.Needs ?? [])
+                    {
+                        <span class="muted level-prereq">Prerequisite: @need. Check that your hero meets it.</span>
                     }
                     @if (row.Open.Count > 0)
                     {
@@ -48,6 +56,10 @@
             </select>
         </label>
         <button type="button" class="btn btn--primary" disabled="@(Locked || _read.Busy || !CanTake)" @onclick="() => OnTake.InvokeAsync()">Take these levels</button>
+        @if (WhyNot is not null)
+        {
+            <p class="muted" role="status">@WhyNot</p>
+        }
     </div>
 }
 @if (Note is not null)
@@ -69,11 +81,16 @@
     [Parameter, EditorRequired] public IReadOnlyList<AdvisedLevel> Rows { get; set; } = [];
     [Parameter] public bool Locked { get; set; }
     [Parameter] public bool CanTake { get; set; }
+    /// <summary>Why "Take these levels" is off, when the player's own doing turned it off.</summary>
+    [Parameter] public string? WhyNot { get; set; }
+    /// <summary>Rows were dropped because the hero is no longer as they expect it.</summary>
+    [Parameter] public bool Dropped { get; set; }
     [Parameter] public bool RolledHp { get; set; }
     [Parameter] public EventCallback<bool> RolledHpChanged { get; set; }
     /// <summary>What the last "Take these levels" did.</summary>
     [Parameter] public string? Note { get; set; }
-    [Parameter] public EventCallback<IReadOnlyList<AdvisedLevel>> OnRead { get; set; }
+    /// <summary>The list read, with the target as it was when the reading started.</summary>
+    [Parameter] public EventCallback<(int TargetBefore, IReadOnlyList<AdvisedLevel> Levels)> OnRead { get; set; }
     [Parameter] public EventCallback OnTake { get; set; }
 
     private readonly UiAction _read = new();
@@ -101,12 +118,13 @@
             using var running = new CancellationTokenSource();
             _running = running;
             _progress = null;
+            var before = Target;
             try
             {
                 var (result, levels) = await Advice.ReadAsync(UserId, HeroId, target, new Progress(this), running.Token);
                 if (running.IsCancellationRequested) return null;
                 if (result != LevelAdviceResult.Done) return Refusal(result);
-                await OnRead.InvokeAsync(levels);
+                await OnRead.InvokeAsync((before, levels));
                 return null;
             }
             catch (OperationCanceledException) when (running.IsCancellationRequested)
@@ -127,6 +145,7 @@
     {
         LevelAdviceResult.NotAllowed => "Only the hero's player can use picks from the chat.",
         LevelAdviceResult.NotTalked => $"The chat hasn't talked about {HeroName} yet. Press \"Talk it over in the chat\" first.",
+        LevelAdviceResult.CutOff => $"The chat about {HeroName} is too far back. Press \"Talk it over in the chat\" and go over the picks again.",
         LevelAdviceResult.TooMany => "Too many messages. Wait a minute, then try again.",
         LevelAdviceResult.TooSlow => "The model took too long. Try again.",
         LevelAdviceResult.Unavailable => "The model can't be reached. Try again later.",

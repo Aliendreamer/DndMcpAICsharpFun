@@ -27,6 +27,26 @@ SHALL stay open and be named. No pick SHALL be guessed.
 - **WHEN** the model answers with a feat that is not among the options, or that nobody named in the conversation
 - **THEN** the choice stays open
 
+### Requirement: Only this hero's talk
+
+The part of the conversation read SHALL end where the app's opening for another hero begins, two heroes of one name SHALL be told apart by the opening, and when the
+length limit leaves nothing about the hero the model SHALL NOT be asked.
+
+#### Scenario: Another hero was talked over later
+
+- **WHEN** the player talked Mira's levels over and then pressed "Talk it over in the chat" for Borin
+- **THEN** only the part before Borin's opening is read for Mira
+
+### Requirement: The press saves what the list shows
+
+"Take these levels" SHALL save only listed levels, with the listed picks, while the hero is as the row expects it. A class picked by hand SHALL win over the list,
+and answers the player chose SHALL NOT be thrown away.
+
+#### Scenario: A level was changed meanwhile
+
+- **WHEN** the player takes the next level in another class than its row
+- **THEN** the rest of the list is dropped, the page says so, and nothing more of it is saved
+
 ### Requirement: Nothing is saved by itself
 
 Reading the picks SHALL save nothing. "Take these levels" SHALL save the levels in order by the same rules as the level-up page, and SHALL stop at the first level that

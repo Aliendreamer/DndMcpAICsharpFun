@@ -18,9 +18,11 @@ through the menu works too. Not chosen: passing picks from the chat page (lost w
 ### Which part of the conversation
 
 From the player's last message that holds the app's own opening for this hero (what "Talk it over in the chat" puts in the box; `LevelChatOpening` writes and
-finds it, and the player may add words). With none in the last 100 turns: from the player's first message there that names the hero (whole words). A later message
-that names the hero again cuts nothing off. The newest messages are kept up to a fixed length, whole. Neither message: the page says that the chat has not talked
-about this hero, and the model is not asked.
+reads it, and the player may add words). The opening is this hero's when the snapshot it names is one of the hero's, so a copy of the same name is another hero;
+with that part cut out, the name decides. With none in the last 100 turns: from the player's first message there that names the hero (whole words). In both cases
+the part ends where the opening for another hero begins, and after a namesake's opening the name alone no longer starts it. A later message that names the hero
+again cuts nothing off. The newest messages are kept up to a fixed length, whole. No part: the page says that the chat has not talked about this hero; a part
+whose start the length limit dropped and that no longer names the hero: the page says the talk is too far back. In both cases the model is not asked.
 
 ### Level by level, on a copy
 
@@ -31,16 +33,26 @@ request. Nothing is saved.
 - **Class.** The class last taken, unless the conversation names another class; only then the model is asked once for the class of each level. A class the hero may not
   take leaves this and the later levels to the player, with the reason.
 - **What counts as a pick** (`LevelAdvicePicks`, pure): the choice is one the level asks, the name is one of its options and not already taken, no more than asked, and
-  the **name stands in the conversation** (an ability by its name or short form). Everything else stays open and is named. A refusal of the engine opens that level's
-  picks.
+  the **name stands in the conversation**, and not only inside a longer name the books know (the feats, boons, cantrips and spells of every class of the edition:
+  `PickNamesAsync`; plus the level's own options). An ability counts by its name, or by its short form only in capitals or next to a "+N". A pick that would push a
+  score over its cap stays open. A picked feat's prerequisite stands on its row, as on the level-up page. Everything else stays open and is named. A refusal of the
+  engine opens that level's picks.
 - An option the player turned down ("no, not that one") is the model's to understand; the list is looked at before anything is saved.
 
 ### The list and "Take these levels"
 
-One row per level: class, picks, open choices. The hit points: "Fixed" or "Rolled" for all levels, rolled on the server as each level is saved, once per level. The press
-takes the levels through the wizard's own path (plan, fill in, commit), so every rule, the question about leaving a followed build and "changed in another tab" stay
-as they are. It stops at the first level with an open choice, a question or a refusal and says how many levels were taken. The rest of the list stays for the next
-levels. A level planned in another class than advised is not filled in.
+One row per level: class, class level, picks, open choices. The hit points: "Fixed" or "Rolled" for all levels, rolled on the server as each level is saved, once
+per level. **The press saves exactly what the list shows, and a row counts only while the hero is as the row expects it** (`LevelAdviceRows`, pure):
+
+- A row that no longer fits (another class or class level, a level taken otherwise, or missing) ends the list from there on, and the page says so. A level not in
+  the list is never saved by the press.
+- A level is saved without asking only when its plan takes the row's picks, all of them and nothing more, and nothing is open. A shown pick that could not be
+  filled in stops the press, and so does an open choice: a followed build fills nothing in while the press runs.
+- A class the player picked by hand wins over the list until the wanted level is reached; every planned class is checked. A level open with answers the player
+  chose turns the press off until "Next" saves them.
+
+The levels go through the wizard's own path (plan, fill in, commit), so every rule, the question about leaving a followed build and "changed in another tab" stay as
+they are. The press says how many levels it saved. Reading leaves alone a target changed meanwhile and an open plan's target.
 
 ### Never in a log
 

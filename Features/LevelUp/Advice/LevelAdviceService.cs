@@ -14,16 +14,7 @@ using Polly.Timeout;
 
 namespace DndMcpAICsharpFun.Features.LevelUp.Advice;
 
-public enum LevelAdviceResult { Done, NotAllowed, NotTalked, TooMany, TooSlow, Unavailable }
-
-/// <summary>One level of the list: the class, the picks the conversation gave and what is still open.</summary>
-/// <param name="Picks">Answers by <see cref="ChoiceKeys"/> key, as the level-up page stores them.</param>
-/// <param name="Shown">The same picks under the labels of their choices.</param>
-/// <param name="Open">The labels of the choices with nothing, or not enough, to fill in.</param>
-/// <param name="Blocked">Why this level is left to the player; null otherwise.</param>
-public sealed record AdvisedLevel(
-    int Level, string Class, IReadOnlyDictionary<string, string> Picks,
-    IReadOnlyList<(string Label, string Value)> Shown, IReadOnlyList<string> Open, string? Blocked = null);
+public enum LevelAdviceResult { Done, NotAllowed, NotTalked, CutOff, TooMany, TooSlow, Unavailable }
 
 /// <summary>
 /// Reads the picks for a hero's next levels out of its player's own chat, level by level on a copy of the sheet. Only the
@@ -68,9 +59,11 @@ public sealed partial class LevelAdviceService(
         if (await heroes.GetVisibleAsync(heroId, userId) is not { } found || found.Hero.UserId != userId)
             return (LevelAdviceResult.NotAllowed, []);
         var recent = await turns.GetRecentHistoryAsync(userId, TurnsRead);
-        var conversation = LevelAdvicePicks.Conversation(
-            [.. recent.Turns.Select(t => (t.Role, t.Content))], found.Hero.Name);
-        if (conversation is null) return (LevelAdviceResult.NotTalked, []);
+        // The app's opening names a snapshot: that tells this hero from another of the same name.
+        var snapshots = (await heroes.GetSnapshotsAsync(userId, heroId)).Select(s => s.Id).ToHashSet();
+        var (conversation, cutAway) = LevelAdvicePicks.Conversation(
+            [.. recent.Turns.Select(t => (t.Role, t.Content))], found.Hero.Name, snapshots);
+        if (conversation is null) return (cutAway ? LevelAdviceResult.CutOff : LevelAdviceResult.NotTalked, []);
         if (!limiter.TryAcquire(userId)) return (LevelAdviceResult.TooMany, []);
 
         var (sheet, edition) = await levelUp.CopyAsync(heroId, userId, ct);
@@ -81,6 +74,7 @@ public sealed partial class LevelAdviceService(
         try
         {
             var classes = await ClassesAsync(sheet, edition, conversation, from, target, ct);
+            var known = await engine.PickNamesAsync(edition, ct);
             var levels = new List<AdvisedLevel>();
             string? blocked = null;
             for (var level = from; level <= target; level++)
@@ -91,14 +85,14 @@ public sealed partial class LevelAdviceService(
                 if (blocked is null)
                 {
                     blocked = await ClosedAsync(sheet, className, edition, ct);
-                    if (blocked is null) advised = await LevelAsync(sheet, className, edition, conversation, ct);
+                    if (blocked is null) advised = await LevelAsync(sheet, className, edition, conversation, known, ct);
                     if (advised is { Sheet: null })
                         blocked = $"{className} isn't in the books on file.";
                 }
 
                 if (advised?.Sheet is not { } next)
                 {
-                    levels.Add(new AdvisedLevel(level, className, new Dictionary<string, string>(), [], [], blocked));
+                    levels.Add(new AdvisedLevel(level, className, 0, new Dictionary<string, string>(), [], [], blocked));
                     continue;
                 }
 
@@ -157,20 +151,27 @@ public sealed partial class LevelAdviceService(
 
     /// <summary>Plans one level on the copy, asks for its picks and takes it there. No sheet: the class is not on file.</summary>
     private async Task<LevelAdvicePlan> LevelAsync(
-        CharacterSheet sheet, string className, DndVersion edition, string conversation, CancellationToken ct)
+        CharacterSheet sheet, string className, DndVersion edition, string conversation, IReadOnlyList<string> known,
+        CancellationToken ct)
     {
         var plan = await engine.PlanStepAsync(sheet, className, edition, ct);
         if (LevelUpFlow.Decide(plan, LevelUpEngine.MaxLevel) == FlowAction.ClassMissing) return new(null, null);
 
         var picks = new Dictionary<string, string>();
-        await PickAsync(plan, plan.Choices, conversation, picks, ct);
+        await PickAsync(plan, plan.Choices, conversation, known, picks, ct);
         if (picks.TryGetValue(ChoiceKeys.Subclass, out var subclass))
         {
             // A subclass can bring more choices.
             var asked = plan.Choices.Select(c => c.Key).ToHashSet();
             plan = await engine.PlanStepAsync(sheet, className, edition, ct, subclass);
-            await PickAsync(plan, [.. plan.Choices.Where(c => !asked.Contains(c.Key))], conversation, picks, ct);
+            await PickAsync(plan, [.. plan.Choices.Where(c => !asked.Contains(c.Key))], conversation, known, picks, ct);
         }
+
+        // A pick that would push a score over its cap is the player's to make.
+        var scores = LevelAdvicePicks.Scores(sheet);
+        foreach (var choice in plan.Choices)
+            if (picks.TryGetValue(choice.Key, out var value) && LevelAdvicePicks.OverCap(choice, value, scores))
+                picks.Remove(choice.Key);
 
         CharacterSheet next;
         try
@@ -191,15 +192,20 @@ public sealed partial class LevelAdviceService(
             .Select(c => (c.Label, LevelAdvicePicks.Text(picks[c.Key]))).ToList();
         var open = plan.Choices.Where(c => LevelAdvicePicks.IsOpen(c, picks.GetValueOrDefault(c.Key)))
             .Select(c => c.Label).ToList();
-        return new(new AdvisedLevel(plan.Level, className, picks, shown, open), next);
+        var needs = plan.Choices
+            .Where(c => c.Key is ChoiceKeys.Asi or ChoiceKeys.EpicBoon && picks.ContainsKey(c.Key))
+            .Select(c => c.Options.FirstOrDefault(o => string.Equals(
+                o.Name, AsiAnswer.Read(c.Key, picks[c.Key]).Feat, StringComparison.OrdinalIgnoreCase))?.Prerequisite)
+            .OfType<string>().ToList();
+        return new(new AdvisedLevel(plan.Level, className, plan.ClassLevel, picks, shown, open, Needs: needs), next);
     }
 
     /// <summary>Asks for the choices the conversation names something of, and keeps only what passes the check.</summary>
     private async Task PickAsync(
-        StepPlan plan, IReadOnlyList<StepChoice> choices, string conversation, Dictionary<string, string> picks,
-        CancellationToken ct)
+        StepPlan plan, IReadOnlyList<StepChoice> choices, string conversation, IReadOnlyList<string> known,
+        Dictionary<string, string> picks, CancellationToken ct)
     {
-        var asked = choices.Where(c => LevelAdvicePicks.Askable(c, conversation)).ToList();
+        var asked = choices.Where(c => LevelAdvicePicks.Askable(c, conversation, known)).ToList();
         if (asked.Count == 0) return;
         // Only the options the conversation names: a pick must be one, and a list of spells is long.
         var list = JsonSerializer.Serialize(
@@ -208,7 +214,7 @@ public sealed partial class LevelAdviceService(
                 key = c.Key,
                 label = c.Label,
                 pick = c.Count,
-                options = LevelAdvicePicks.Candidates(c, conversation).Select(o => o.Abilities is { Count: > 0 } a
+                options = LevelAdvicePicks.Candidates(c, conversation, known).Select(o => o.Abilities is { Count: > 0 } a
                     ? $"{o.Name} ({string.Join(" or ", a.Select(x => x.Describe()))})"
                     : o.Name),
             }),
@@ -220,7 +226,7 @@ public sealed partial class LevelAdviceService(
             ct));
         foreach (var choice in asked)
             if (said.TryGetValue(choice.Key, out var names)
-                && LevelAdvicePicks.Check(choice, names, conversation) is { } value)
+                && LevelAdvicePicks.Check(choice, names, conversation, known) is { } value)
                 picks[choice.Key] = value;
     }
 

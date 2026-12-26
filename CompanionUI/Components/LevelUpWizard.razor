@@ -150,7 +150,7 @@
         @if (OwnHero)
         {
             <LevelAdvicePanel @key="HeroId" HeroId="HeroId" UserId="UserId" HeroName="@HeroName" Target="_target" ReadTarget="ReadTarget"
-                              Rows="Rows" Locked="@Locked" CanTake="@(_pending.Count == 0 && Rows.FirstOrDefault() is { Blocked: null })"
+                              Rows="Rows" Locked="@Locked" CanTake="CanTake.May" WhyNot="@CanTake.Why" Dropped="Standing.Dropped"
                               @bind-RolledHp="_rolledHp" Note="@_takeNote" OnRead="OnAdviceAsync" OnTake="TakeAdvisedAsync" />
         }
     }
@@ -411,7 +411,7 @@
         _pendingPlan = null;
         _pending = [];
         _options = [];
-        _choices.Clear();
+        ClearAnswers();
         _pendingChoices.Clear();
         _editClass.Clear();
         _levelOptions.Clear(); // judged on the old sheet
@@ -441,7 +441,7 @@
         _className = className;
         _classChosen = true;
         _classNote = null;
-        _choices.Clear();
+        ClearAnswers();
         _plan = null;
         _error = null;
         _notice = null;
@@ -476,8 +476,18 @@
     private int RollHitDie() =>
         RolledFace ?? (_rolled[(HeroId, _plan!.Level, _plan.HitDie)] = LevelUp.RollHitDie(_plan.HitDie));
 
+    // The open level holds answers the player chose (not the list's, not a build's): they are never thrown away.
+    private bool _ownAnswers;
+
+    private void ClearAnswers()
+    {
+        _choices.Clear();
+        _ownAnswers = false;
+    }
+
     private async Task OnChoiceChangedAsync(string key)
     {
+        if (key != ChoiceKeys.HpRoll) _ownAnswers = true;
         if (key == ChoiceKeys.Subclass) await ReplanAsync();
     }
 
@@ -495,11 +505,11 @@
         _warnings.Clear();
         while (true)
         {
-            if (Advised(_sheet.Level + 1) is { Blocked: null } advised && !_classChosen)
-            {
-                if (_taking && !await ClassOpenAsync(advised.Class)) return;
-                _className = advised.Class;
-            }
+            // "Take these levels" saves listed levels only; a class picked by hand wins over the list.
+            var row = Advised(_sheet.Level + 1) is { Blocked: null } listed ? listed : null;
+            if (_taking && row is null) return;
+            if (row is not null && !_classChosen) _className = row.Class;
+            if (!await ClassOpenAsync(_className)) return;
             if (!await PlanAsync(subclass: null)) return;
             // Another handler may have cleared the plan meanwhile; only a hero at the last level has no plan on purpose.
             if (_plan is null && _sheet.Level < LevelUpEngine.MaxLevel) return;
@@ -512,22 +522,23 @@
                     return;
                 case FlowAction.TargetReached:
                     _plan = null;
-                    _notice = _reachedNotice = $"The hero is at level {_sheet.Level}, the target.";
-                    _target = LevelUpFlow.NextTarget(_sheet.Level, _target);
+                    Reached($"The hero is at level {_sheet.Level}, the target.");
                     return;
                 case FlowAction.ClassMissing:
                     return;
                 case FlowAction.NeedsInput:
                     await FillAdvisedAsync();
-                    await PrefillAsync();
+                    // "Take these levels" saves what the list shows, so a build fills nothing in while it runs.
+                    if (!_taking) await PrefillAsync();
                     ChooseHp();
-                    // "Take these levels" goes on only where nothing is left to choose.
-                    if (!_taking || HasOpenChoice()) return;
-                    break;
+                    if (!_taking || MayTake(row!)) break;
+                    return;
                 default:
                     ChooseHp();
+                    if (_taking && !MayTake(row!)) return;
                     break;
             }
+            if (_action == FlowAction.NeedsInput && !_taking) return;
             // A linked hero is never taken into an off-build class without asking.
             if (BuildDiffs() is { Count: > 0 } offBuild)
             {
@@ -535,15 +546,22 @@
                 return;
             }
             if (!await CommitAsync()) return;
-            _choices.Clear();
+            ClearAnswers();
             _planVersion++;
             if (_sheet.Level >= _target)
             {
-                _notice = _reachedNotice = $"The hero reached level {_sheet.Level}.";
-                _target = LevelUpFlow.NextTarget(_sheet.Level, _target);
+                Reached($"The hero reached level {_sheet.Level}.");
                 return;
             }
         }
+    }
+
+    // The target is reached: the run is over, and the class picked by hand for it with it.
+    private void Reached(string notice)
+    {
+        _notice = _reachedNotice = notice;
+        _target = LevelUpFlow.NextTarget(_sheet.Level, _target);
+        _classChosen = false;
     }
 
     private async Task ReplanAsync()
@@ -600,13 +618,12 @@
             return;
         }
         if (!await CommitAsync()) return;
-        _choices.Clear();
+        ClearAnswers();
         _planVersion++;
         if (_sheet.Level >= _target)
         {
             _plan = null;
-            _notice = _reachedNotice = $"The hero reached level {_sheet.Level}.";
-            _target = LevelUpFlow.NextTarget(_sheet.Level, _target);
+            Reached($"The hero reached level {_sheet.Level}.");
             await RefreshOptionsAsync();
             return;
         }
@@ -641,7 +658,7 @@
             _sheet = result.Sheet;
             _plan = null;
             _warnings.AddRange(LevelUpFlow.WarningsForLevel(result.Warnings, level));
-            _classChosen = false; // the pick is used up by the saved level
+            if (_taking) _taken++;
             return null;
         },
         new UiActionOptions("The level couldn't be saved. Nothing was changed. Try again.",
@@ -761,7 +778,8 @@
             _dropped.AddRange(result.Dropped);
             _warnings.AddRange(result.Warnings);
             _plan = null;
-            _choices.Clear();
+            ClearAnswers();
+            _classChosen = false;
             _planVersion++;
             _editClass.Clear();
             _removing = null;
@@ -800,7 +818,7 @@
             var guidance = await ReadGuidanceAsync(_sheet.Level + 1);
             if (token != _loadToken) return;
             _guidance = guidance;
-            SelectBuildClass();
+            if (!_classChosen) SelectBuildClass();
             SelectAdvisedClass();
         }
         catch (Exception ex)
@@ -891,10 +909,21 @@
     private bool _rolledHp;
     private string? _takeNote;
 
-    // A level the saved hero has already passed is off the list, so an old pick is never offered again.
-    private List<AdvisedLevel> Rows => [.. _advice.Where(a => a.Level > _sheet.Level)];
+    private int _taken;
+
+    // A row counts only while the hero is as the row expects it.
+    private (IReadOnlyList<AdvisedLevel> Rows, bool Dropped) Standing => LevelAdviceRows.Standing(_advice, _sheet);
+
+    private IReadOnlyList<AdvisedLevel> Rows => Standing.Rows;
 
     private AdvisedLevel? Advised(int level) => Rows.FirstOrDefault(a => a.Level == level);
+
+    private (bool May, string? Why) CanTake => _pending.Count > 0
+        ? (false, null)
+        : LevelAdviceRows.CanStart(
+            Advised(_sheet.Level + 1), _classChosen ? _className : null, _plan is not null && _ownAnswers);
+
+    private bool MayTake(AdvisedLevel row) => _plan is not null && LevelAdviceRows.MayTake(row, _plan, _choices);
 
     private async Task TalkAsync()
     {
@@ -913,11 +942,12 @@
         Nav.NavigateTo($"/?prompt={Uri.EscapeDataString(prompt)}&levelup={HeroId}&target={target}");
     }
 
-    private async Task OnAdviceAsync(IReadOnlyList<AdvisedLevel> levels)
+    // Reading takes a while: a target changed meanwhile, or a plan that is open, is left as it is.
+    private async Task OnAdviceAsync((int TargetBefore, IReadOnlyList<AdvisedLevel> Levels) read)
     {
-        _advice = levels;
+        _advice = read.Levels;
         _takeNote = null;
-        if (levels.Count > 0) _target = levels[^1].Level;
+        if (read.Levels.Count > 0 && _plan is null && _target == read.TargetBefore) _target = read.Levels[^1].Level;
         SelectAdvisedClass();
         if (!Locked) await FillAdvisedAsync();
     }
@@ -925,17 +955,16 @@
     // Saves the listed levels one after another by the planner's own path, and stops at the first that needs the player.
     private async Task TakeAdvisedAsync()
     {
+        if (Locked || !CanTake.May) return;
         var levels = Rows.TakeWhile(a => a.Blocked is null).ToList();
-        if (Locked || _pending.Count > 0 || levels.Count == 0) return;
-        var from = _sheet.Level;
         _taking = true;
+        _taken = 0;
         _takeNote = null;
         _target = levels[^1].Level;
         _targetError = null;
         _confirmDiffs = null;
-        _classChosen = false;
         _plan = null;
-        _choices.Clear();
+        ClearAnswers();
         _planVersion++;
         try
         {
@@ -946,7 +975,7 @@
             _taking = false;
         }
 
-        _takeNote = $"Levels taken: {_sheet.Level - from}."
+        _takeNote = $"Levels taken: {_taken}."
             + (_plan is not null && HasOpenChoice()
                 ? $" Level {_plan.Level} still needs: {string.Join(", ", OpenChoices().Select(c => c.Label))}."
                 : "");
@@ -1011,7 +1040,7 @@
         foreach (var choice in _plan!.Choices)
         {
             if (_choices.ContainsKey(choice.Key) || !advised.Picks.TryGetValue(choice.Key, out var value)
-                || !LevelAdvicePicks.StillFits(choice, value)) continue;
+                || !LevelAdvicePicks.StillFits(choice, value) || LevelAdvicePicks.OverCap(choice, value, Scores())) continue;
             _choices[choice.Key] = value;
             filled = true;
         }
@@ -1045,10 +1074,11 @@
         if (diffs.Any(d => d.Kind == PickKind.Class))
         {
             // Another class means another plan: the player starts it again with the build's class selected.
-            _choices.Clear();
+            ClearAnswers();
             _plan = null;
             _planVersion++;
             SelectBuildClass();
+            _classChosen = _className.Length > 0; // the player's own pick: it wins over the list
             return;
         }
         var subclassChanged = false;
@@ -1058,6 +1088,7 @@
             var choice = _plan?.Choices.FirstOrDefault(c => c.Key == key);
             if (choice is null || BuildPrefill.FirstAllowedOption(choice, d.Allowed) is not { } pick) continue;
             _choices[key] = pick;
+            _ownAnswers = true;
             subclassChanged |= d.Kind == PickKind.Subclass;
         }
         _planVersion++;

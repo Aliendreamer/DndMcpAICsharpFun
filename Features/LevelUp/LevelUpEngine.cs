@@ -55,6 +55,25 @@ public sealed partial class LevelUpEngine(
         return (await PlanCoreAsync(sheet, className, edition, ct, chosenSubclass)).Plan;
     }
 
+    /// <summary>The names of every feat, boon, cantrip and spell the classes of the edition can pick: what a chat may
+    /// name. A short name inside a longer one of these is not the short one.</summary>
+    public async Task<IReadOnlyList<string>> PickNamesAsync(DndVersion edition, CancellationToken ct)
+    {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        async Task AddAsync(ChoiceListKind kind, string className, int spellLevel) =>
+            names.UnionWith((await data.OptionsAsync(kind, className, spellLevel, edition, ct)).Select(o => o.Name));
+
+        await AddAsync(ChoiceListKind.Feat, "", 0);
+        await AddAsync(ChoiceListKind.EpicBoon, "", 0);
+        foreach (var className in MulticlassRules.KnownClassesFor(edition))
+        {
+            await AddAsync(ChoiceListKind.Cantrip, className, 0);
+            for (var level = 1; level <= 9; level++) await AddAsync(ChoiceListKind.Spell, className, level);
+        }
+
+        return [.. names];
+    }
+
     private static string Label(DndVersion edition) => edition == DndVersion.Edition2024 ? "2024" : "2014";
 
     private async Task<PlanContext> PlanCoreAsync(

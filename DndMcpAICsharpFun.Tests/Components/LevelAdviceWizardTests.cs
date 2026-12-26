@@ -129,6 +129,7 @@ public sealed class LevelAdviceWizardTests(PostgresFixture pg) : IAsyncLifetime
         Listed(cut).Should().HaveCount(3, "level 3 is taken");
 
         await cut.Find("select[aria-label$=': first ability']").ChangeAsync(new() { Value = "STR" });
+        Button(cut, "Take these levels").HasAttribute("disabled").Should().BeTrue("it would throw the player's answer away");
         await Button(cut, "Next").ClickAsync(new());
 
         cut.WaitForAssertion(() => Answers(cut).GetValueOrDefault(ChoiceKeys.Asi).Should().Be("feat:Tough"), Wait);
@@ -148,6 +149,7 @@ public sealed class LevelAdviceWizardTests(PostgresFixture pg) : IAsyncLifetime
 
         await cut.FindAll(".levelup-class-option")
             .Single(o => o.TextContent.Trim() == "Cleric").QuerySelector("input")!.ChangeAsync(new() { Value = "on" });
+        Button(cut, "Take these levels").HasAttribute("disabled").Should().BeTrue("the class picked by hand wins");
         await Button(cut, "Plan level 3").ClickAsync(new());
 
         cut.WaitForAssertion(() => cut.FindComponent<LevelStepPanel>().Instance.Plan.Class.Should().Be("Cleric"), Wait);

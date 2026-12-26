@@ -60,6 +60,23 @@ public sealed class LevelAdvicePicksTests
         LevelAnswer.Picks("<think>x</think>```json\n{\"picks\":{\"spells\":[\"Shield\"],\"asi\":\"CON+2\"}}\n```")
             .Select(p => $"{p.Key}={string.Join('/', p.Value)}").Should().Equal("spells=Shield", "asi=CON+2");
 
+        const string longer = "Player: take Shield of Faith or Fire Shield. I con the guard, +2 to wis.";
+        string[] known = ["Shield of Faith", "Fire Shield", "Shield"];
+        LevelAdvicePicks.Check(List(1), ["Shield"], longer, known).Should().BeNull("named only inside longer names");
+        LevelAdvicePicks.Check(List(1), ["Shield"], longer + " And Shield.", known).Should().Be("Shield");
+        LevelAdvicePicks.Check(Asi, ["CON+2"], longer).Should().BeNull("'con' as a word is not the ability");
+        LevelAdvicePicks.Check(Asi, ["WIS+2"], longer).Should().Be("WIS+2", "a short form next to +2");
+
+        var scores = new Dictionary<string, int> { ["STR"] = 20, ["DEX"] = 16, ["CON"] = 19, ["WIS"] = 10 };
+        foreach (var (value, over) in new[]
+                 {
+                     ("CON+2", true), ("CON+1,DEX+1", false), ("feat:Skill Expert|STR+1", true),
+                     ("feat:Skill Expert|DEX+1", false), ("feat:Tough", false),
+                 })
+        {
+            LevelAdvicePicks.OverCap(Asi, value, scores).Should().Be(over, value);
+        }
+
         LevelAdvicePicks.IsOpen(List(2), "Shield").Should().BeTrue("one of two");
         LevelAdvicePicks.IsOpen(List(2), "Shield,Sleep").Should().BeFalse();
     }
@@ -88,15 +105,33 @@ public sealed class LevelAdvicePicksTests
             ("user", "give Mira the other one"),
         ];
 
+        // Snapshot 7 is this Mira's; 9 is another hero's, also a Mira (a copy).
+        (string, string)[] others =
+        [
+            ("user", opening), ("assistant", "Take Champion"),
+            ("user", LevelChatOpening.For("Borin", 1, 2, 3, [])), ("assistant", "Borin takes Tough"),
+        ];
+        (string, string)[] namesake =
+        [
+            ("user", LevelChatOpening.For("Mira", 2, 5, 9, [])), ("assistant", "Take Sleep"),
+            ("user", "so Mira gets sleep"),
+        ];
+        (string, string)[] far = [("user", opening), ("assistant", "Champion"), ("user", "what is a long rest? " + new string('x', 60))];
+        static string? Read((string, string)[] said, string hero = "Mira", int max = LevelAdvicePicks.ConversationMax) =>
+            LevelAdvicePicks.Conversation(said, hero, [7], max).Text;
+
         using var _ = new AssertionScope();
-        LevelAdvicePicks.Conversation(turns, "Mira").Should()
+        Read(turns).Should()
             .StartWith("Player: hey! Help me plan").And.Contain("Take Champion").And.EndWith("Then Tough");
-        LevelAdvicePicks.Conversation(unopened, "Mira").Should()
-            .StartWith("Player: level up MIRA please").And.EndWith("other one");
-        LevelAdvicePicks.Conversation(unopened, "Mir").Should().BeNull("a part of a word is not the hero");
-        LevelAdvicePicks.Conversation([("assistant", "Mira")], "Mira").Should().BeNull("only the player names the hero");
-        LevelAdvicePicks.Conversation(turns, "Mira", max: 70).Should()
+        Read(unopened).Should().StartWith("Player: level up MIRA please").And.EndWith("other one");
+        Read(unopened, "Mir").Should().BeNull("a part of a word is not the hero");
+        Read([("assistant", "Mira")]).Should().BeNull("only the player names the hero");
+        Read(turns, max: 70).Should()
             .Be("Player: give Mira the other one\nAssistant: Then Tough", "only whole messages are kept");
+        Read(others).Should().EndWith("Take Champion", "another hero's talk is not this one's");
+        Read(namesake).Should().BeNull("the other Mira's talk");
+        LevelAdvicePicks.Conversation(far, "Mira", [7], max: 90).Should()
+            .Be(((string?)null, true), "what is left says nothing about the hero");
 
         // The class last taken, unless the conversation names the one the model says.
         var classes = LevelAdvicePicks.Classes(
