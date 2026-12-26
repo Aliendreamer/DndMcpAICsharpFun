@@ -124,6 +124,12 @@ The DM sees what a rest gives each hero before taking it.
 
 ## World and tools
 
+### Chat
+
+![Chat answering a question about the Disintegrate spell, with the spell's card and links to the book pages under the answer](26-chat.png)
+
+The chat looks things up in the books and links the pages it used. A press on a link opens the page beside the chat.
+
 ### Maps
 
 ![Map library with a dungeon plan and a village map, forms to draw or upload a map](20-maps.png)
