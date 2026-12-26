@@ -410,8 +410,12 @@ Books: B1 how a Cosmere book is read at all (clean text, action symbols, the sho
 B3 Stormlight World Guide · B4 Mistborn Handbook · B5 Mistborn World Guide · B6 adventures and smaller books (which ones: decide later).
 BOOKS FIRST, starting with Mistborn: a trial extraction to see the problems, then the B1 spec.
 OWNER 2026-12-26: a separate reader per game, picked by the game; the game is an ENUM (`GameSystem`: `Dnd`, `Cosmere`). Proposed for A1: what
-differs behind it in a campaign is a C# union (`CampaignRules` = `DndRules` or `CosmereRules`). B1 spec written: change `cosmere-book-reader`,
-waits for the owner's approval.
+differs behind it in a campaign is a C# union (`CampaignRules` = `DndRules` or `CosmereRules`). B1 BUILT 2026-12-27 on branch `cosmere`
+(change `cosmere-book-reader`, all tasks ticked; not live, not in `main`): the four main books are read in 10-20 s each (28 of
+410,000 words missing), tables, talent trees, glossary and symbols checked on 20 pages of each book; uploads up to 247 MB and "Read the
+book" tried in a second copy of the app on a closed network with its own database and search index (do it that way again: the app deletes
+map pictures its database does not name, so a copy must never reach the shared bucket). Known limits: a paragraph over two pages stays two
+blocks. OPEN: are the results committed encrypted (now git-ignored)? NEXT: spec B2, on the owner's word.
 Stormlight checked too: same layout and symbol shapes (334 of 334), another style for talent names. The Stormlight copies in
 `CosmereRpg/mistborn/` have the shop's order number on every page, those in `CosmereRpg/` don't: use the clean ones.
 Known: one rules system for both worlds (same core and six heroic paths; magic, items and peoples differ).

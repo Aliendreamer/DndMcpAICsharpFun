@@ -38,10 +38,11 @@ Spec: `proposal.md`, `design.md`, `specs/`. Branch: `cosmere`. Two parts are bui
   "report": {
     "pages": 410,
     "blocks": 0,
+    "contentsLines": 0,
     "tables": 0,
     "symbols": { "1 action": 0 },
-    "leftOut": { "foot": 0, "page-number": 0, "artist": 0, "order-line": 0 },
-    "looks": [{ "page": 12, "reason": "unplaced-line | unknown-symbol | uncertain-table | contents-line", "detail": "short, no book text" }],
+    "leftOut": { "foot": 0, "page-number": 0, "artist": 0, "order-line": 0, "decoration": 0, "description": 0 },
+    "looks": [{ "page": 12, "reason": "unplaced-line | unknown-symbol | uncertain-table | contents-line | no-text", "detail": "short, no book text" }],
     "needsLook": true
   }
 }
