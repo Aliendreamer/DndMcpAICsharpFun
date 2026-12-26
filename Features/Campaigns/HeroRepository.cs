@@ -668,10 +668,12 @@ public sealed class HeroRepository(
             .AsTracking().ToListAsync();
         if (rows.SingleOrDefault() is not { } state) return sheet;
 
-        var oldMax = oldMaximum ?? (await LatestSnapshotAsync(db, heroId))?.Sheet.MaxHitPoints ?? 0;
-        var hp = HeroStateRules.HpAfterNewMaximum(state.CurrentHp, oldMax, sheet.MaxHitPoints, practice);
+        var latest = oldMaximum is null ? (await LatestSnapshotAsync(db, heroId))?.Sheet : null;
+        var oldMax = oldMaximum ?? latest?.MaxHitPoints ?? 0;
+        var hp = HeroStateRules.HpAfterNewMaximum(
+            state.CurrentHp, oldMax, sheet.MaxHitPoints, practice, levelUp: latest is not null && sheet.Level > latest.Level);
         // A practice hero that has all the hit points its exhaustion leaves keeps all of them, and no more than those: what
-        // it lost before stays lost. A campaign hero's hit points stay as they are.
+        // it lost before stays lost. A campaign hero's hit points rise only with a level.
         if (practice)
         {
             var edition = await db.Heroes.Where(h => h.Id == heroId).Select(h => h.PracticeEdition).SingleAsync()

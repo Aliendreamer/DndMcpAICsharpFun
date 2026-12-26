@@ -14,7 +14,12 @@ public sealed class HeroStateRulesTests
 {
     private static readonly HeroBooks Dice = new(new Dictionary<string, int?>
     {
-        ["Fighter"] = 10, ["Wizard"] = 6, ["Sorcerer"] = 6, ["Warlock"] = 8, ["Paladin"] = 10, ["Homebrew"] = null,
+        ["Fighter"] = 10,
+        ["Wizard"] = 6,
+        ["Sorcerer"] = 6,
+        ["Warlock"] = 8,
+        ["Paladin"] = 10,
+        ["Homebrew"] = null,
     }, [], DndVersion.Edition2014);
 
     private static CharacterSheet Sheet(int maxHp = 20, int[]? slots = null, params (string Class, int Level)[] classes) => new()
@@ -251,7 +256,7 @@ public sealed class HeroStateRulesTests
     }
 
     [Fact]
-public void One_condition_is_set_or_cleared_and_the_others_stay_and_exhaustion_is_not_one()
+    public void One_condition_is_set_or_cleared_and_the_others_stay_and_exhaustion_is_not_one()
     {
         var state = State();
         state.Conditions = [Condition.Prone];
@@ -317,18 +322,24 @@ public void One_condition_is_set_or_cleared_and_the_others_stay_and_exhaustion_i
     [Fact]
     public void Hit_points_after_a_new_maximum()
     {
-        (int Current, int OldMax, int NewMax, bool Practice, int After)[] rows =
+        (int Current, int OldMax, int NewMax, bool Practice, bool LevelUp, int After)[] rows =
         [
-            (0, 0, 20, false, 20),
-            (12, 12, 20, true, 20),
-            (12, 12, 20, false, 12),
-            (9, 12, 20, true, 9),
-            (20, 20, 12, false, 12),
+            (0, 0, 20, false, false, 20),
+            (12, 12, 20, true, false, 20),
+            (12, 12, 20, false, false, 12),
+            (9, 12, 20, true, false, 9),
+            (20, 20, 12, false, false, 12),
+            // A level adds what the maximum gained; a hero at 0 is not woken by it.
+            (12, 12, 20, false, true, 20),
+            (9, 12, 20, false, true, 17),
+            (9, 12, 20, true, true, 17),
+            (0, 12, 20, false, true, 0),
+            (9, 12, 10, false, true, 9),
         ];
 
         using var _ = new AssertionScope();
-        foreach (var (current, oldMax, newMax, practice, after) in rows)
-            HeroStateRules.HpAfterNewMaximum(current, oldMax, newMax, practice).Should()
-                .Be(after, $"that is {current} of {oldMax} with a new maximum of {newMax}, practice {practice}");
+        foreach (var (current, oldMax, newMax, practice, levelUp, after) in rows)
+            HeroStateRules.HpAfterNewMaximum(current, oldMax, newMax, practice, levelUp).Should()
+                .Be(after, $"that is {current} of {oldMax} with a new maximum of {newMax}, practice {practice}, level {levelUp}");
     }
 }

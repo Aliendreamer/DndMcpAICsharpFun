@@ -566,7 +566,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Current_hit_points_follow_a_full_practice_hero_only()
+    public async Task Current_hit_points_rise_with_the_level()
     {
         using var _ = pg.Session.RunAsUser(1);
         var full = await PracticeHeroAsync();
@@ -578,22 +578,22 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
         saved.CurrentHitPoints.Should().Be(saved.MaxHitPoints);
         (await pg.HeroStateAsync(full)).CurrentHp.Should().Be(saved.MaxHitPoints);
 
+        // A hurt hero is as hurt as before.
         var id = await PracticeHeroAsync();
-        var hurt = (await LatestAsync(id)).MaxHitPoints - 3;
-        await pg.SetHeroHpAsync(id, hurt);
+        await pg.SetHeroHpAsync(id, (await LatestAsync(id)).MaxHitPoints - 3);
         await Service().CommitStepAsync(id, 1, 1, Fighter(), Ct);
-        (await pg.HeroStateAsync(id)).CurrentHp.Should().Be(hurt);
-        (await LatestAsync(id)).CurrentHitPoints.Should().Be(hurt);
+        var hurt = await LatestAsync(id);
+        hurt.CurrentHitPoints.Should().Be(hurt.MaxHitPoints - 3);
+        (await pg.HeroStateAsync(id)).CurrentHp.Should().Be(hurt.MaxHitPoints - 3);
 
-        // A campaign hero's current hit points are never touched.
         var sheet = CampaignFighter(3);
         sheet.CurrentHitPoints = sheet.MaxHitPoints;
         var campaign = await CampaignHeroAsync(sheet);
         await Service().CommitStepAsync(campaign, 1, 3, Fighter(("asi", "STR+2")), Ct);
         var after = await LatestAsync(campaign);
         after.MaxHitPoints.Should().BeGreaterThan(44);
-        after.CurrentHitPoints.Should().Be(44);
-        (await pg.HeroStateAsync(campaign)).CurrentHp.Should().Be(44);
+        after.CurrentHitPoints.Should().Be(after.MaxHitPoints);
+        (await pg.HeroStateAsync(campaign)).CurrentHp.Should().Be(after.MaxHitPoints);
     }
 
     [Fact]

@@ -77,10 +77,14 @@ public static class HeroStateRules
 
     /// <summary>The current hit points once the maximum changes: a hero that had all of them keeps all of them when it is
     /// a practice hero or had no maximum before; otherwise they stay, at most the new maximum.</summary>
-    public static int HpAfterNewMaximum(int current, int oldMax, int newMax, bool practice)
+    /// <param name="levelUp">The hero gained a level: what the maximum gained is added, also to a hurt hero. One at 0 hit
+    /// points stays there, since a level wakes nobody.</param>
+    public static int HpAfterNewMaximum(int current, int oldMax, int newMax, bool practice, bool levelUp = false)
     {
         var max = Math.Max(0, newMax);
-        return oldMax <= 0 || (practice && current >= oldMax) ? max : Math.Clamp(current, 0, max);
+        if (oldMax <= 0 || (practice && current >= oldMax)) return max;
+        var gained = levelUp && current > 0 ? Math.Max(0, max - oldMax) : 0;
+        return Math.Clamp(current + gained, 0, max);
     }
 
     private static StepRefusal Change(CharacterSheet sheet, HeroState next, HeroStep step, HeroBooks books) => step switch

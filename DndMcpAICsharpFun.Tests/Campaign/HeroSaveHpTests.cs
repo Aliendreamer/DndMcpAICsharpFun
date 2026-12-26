@@ -95,6 +95,20 @@ public sealed class HeroSaveHpTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_level_adds_its_hit_points_to_a_hurt_campaign_hero()
+    {
+        var hero = await CampaignHeroAsync(12, 9);
+        using var _ = pg.Session.RunAsUser(PlayerId);
+        var sheet = Sheet(20);
+        sheet.Classes = [new ClassLevel { Class = "Fighter", Level = 2 }];
+
+        await _heroes.SaveSnapshotAsync(PlayerId, hero, 1, "Level 2", sheet);
+
+        var saved = (await _heroes.GetByIdAsync(hero))!;
+        (saved.State!.CurrentHp, saved.LatestSnapshot!.Sheet.CurrentHitPoints).Should().Be((17, 17));
+    }
+
+    [Fact]
     public async Task A_step_pressed_while_the_sheet_is_saved_is_not_lost()
     {
         var hero = await CampaignHeroAsync(30, 30);

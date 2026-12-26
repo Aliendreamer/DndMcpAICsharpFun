@@ -100,6 +100,22 @@ that the hit points are from before it.
 - **WHEN** a player opens the page of a hero the DM hid in the fight
 - **THEN** the panel shows the hit points from before the fight and says so
 
+### Requirement: A level raises the current hit points
+
+When a saved version of the sheet has a higher level than the one before, the current hit points SHALL rise by as much as
+the maximum did, also for a hurt hero. A hero at 0 hit points SHALL stay at 0. A new maximum without a new level SHALL NOT
+raise a campaign hero's current hit points.
+
+#### Scenario: A hurt hero gains a level
+
+- **WHEN** a campaign hero with 9 of 12 hit points gains a level that raises its maximum to 20
+- **THEN** it has 17 of 20 hit points
+
+#### Scenario: A hero at 0
+
+- **WHEN** a hero with 0 of 12 hit points gains a level
+- **THEN** it still has 0 hit points
+
 ### Requirement: Exhaustion changes speed and maximum
 
 The hero page SHALL show the speed, and for a 2014 hero the hit point maximum, that the exhaustion leaves. The sheet's own values SHALL NOT change.
