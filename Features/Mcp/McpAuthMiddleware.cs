@@ -100,7 +100,7 @@ public sealed class McpAuthMiddleware(
         var upsert = await users.UpsertByKeycloakSubjectAsync(
             sub,
             principal.FindFirstValue("preferred_username") ?? sub,
-            principal.FindFirstValue("email"),
+            KeycloakSignIn.ConfirmedEmail(principal),
             ctx.RequestAborted);
         if (upsert.Status != UserStatus.Active)
         {

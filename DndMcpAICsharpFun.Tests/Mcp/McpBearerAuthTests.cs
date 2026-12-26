@@ -130,6 +130,7 @@ public sealed class McpBearerAuthTests(PostgresFixture pg, KeycloakFixture kc) :
         var sub = Subject(token);
         var user = await db.Users.SingleAsync(u => u.KeycloakSubject == sub, TestContext.Current.CancellationToken);
         user.Username.Should().Be(KeycloakFixture.AdminUser);
+        user.Email.Should().Be("alice@example.test", "a real access token says the address is confirmed");
         (await res.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))
             .Should().Be($"User:{user.Id}:mcp-user:{user.Id}");
 

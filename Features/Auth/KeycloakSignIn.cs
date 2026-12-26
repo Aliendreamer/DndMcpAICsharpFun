@@ -64,6 +64,15 @@ public static class KeycloakSignIn
     }
 
     /// <summary>Maps a Keycloak principal to the local one; throws <see cref="AccountInactiveException"/> when the account is Disabled or Deleted.</summary>
+    /// <summary>
+    /// The token's email only when it says the address is confirmed (<c>email_verified</c>), else null: invites find a
+    /// person by exact email, so an address somebody merely typed must never be stored.
+    /// </summary>
+    public static string? ConfirmedEmail(ClaimsPrincipal keycloak) =>
+        bool.TryParse(keycloak.FindFirstValue("email_verified"), out var verified) && verified
+            ? keycloak.FindFirstValue("email")
+            : null;
+
     public static async Task<ClaimsPrincipal> ToLocalPrincipalAsync(ClaimsPrincipal keycloak, UserRepository users, CancellationToken ct)
     {
         var sub = keycloak.FindFirstValue("sub") ?? keycloak.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -72,7 +81,7 @@ public static class KeycloakSignIn
 
         var username = keycloak.FindFirstValue("preferred_username");
         if (string.IsNullOrWhiteSpace(username)) username = sub;
-        var email = keycloak.FindFirstValue("email");
+        var email = ConfirmedEmail(keycloak);
 
         var upsert = await users.UpsertByKeycloakSubjectAsync(sub, username, email, ct);
         if (upsert.Status != UserStatus.Active)

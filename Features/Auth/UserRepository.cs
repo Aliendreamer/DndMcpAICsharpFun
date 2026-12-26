@@ -38,6 +38,7 @@ public sealed class UserRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
     /// <summary>
     /// Creates the local row for a Keycloak account on first sight and refreshes its username/email after.
     /// Matches by <paramref name="subject"/> only — a same-named local user (e.g. <c>eval</c>) is never taken over.
+    /// A null <paramref name="email"/> means "no confirmed address": the stored one stays.
     /// </summary>
     public async Task<UpsertResult> UpsertByKeycloakSubjectAsync(string subject, string username, string? email, CancellationToken ct)
     {
@@ -65,6 +66,7 @@ public sealed class UserRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
         // Refused (non-Active) accounts are never stamped; active ones are written at most every SignInStampInterval
         // unless the profile changed, so a busy MCP client does not cost one UPDATE per request.
         var stale = existing.LastSignInAt is not { } last || now - last >= SignInStampInterval;
+        email ??= existing.Email;
         var profileChanged = existing.Username != username || existing.Email != email;
         if (existing.Status == UserStatus.Active && (stale || profileChanged))
         {

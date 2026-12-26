@@ -8,6 +8,7 @@ using DndMcpAICsharpFun.Extensions;
 using DndMcpAICsharpFun.Features.Admin;
 using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Auth.ViewAs;
+using DndMcpAICsharpFun.Features.Campaigns.Members;
 using DndMcpAICsharpFun.Tests.Persistence;
 using DndMcpAICsharpFun.Tests.TestDoubles;
 
@@ -43,9 +44,49 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
         var claims = new List<Claim>();
         if (sub is not null) claims.Add(new Claim("sub", sub));
         if (username is not null) claims.Add(new Claim("preferred_username", username));
-        if (email is not null) claims.Add(new Claim("email", email));
+        if (email is not null) claims.AddRange([new Claim("email", email), new Claim("email_verified", "true")]);
         claims.AddRange(roles.Select(r => new Claim(KeycloakSignIn.RolesClaim, r)));
         return new ClaimsPrincipal(new ClaimsIdentity(claims, "oidc"));
+    }
+
+    private static ClaimsPrincipal WithAddress(string sub, string email, string? verified)
+    {
+        var principal = Keycloak(sub, sub, null);
+        var identity = (ClaimsIdentity)principal.Identity!;
+        identity.AddClaim(new Claim("email", email));
+        if (verified is not null) identity.AddClaim(new Claim("email_verified", verified));
+        return principal;
+    }
+
+    [Fact]
+    public async Task An_invite_reaches_only_an_address_its_token_calls_confirmed()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var owner = await _repo.CreateLinkedAsync("s-owner", "olga", null, ct);
+        var campaign = await pg.CampaignAsync(owner);
+        var members = new CampaignMemberService(new TestDb(pg), pg.Gate);
+        async Task<InviteResult> SignInAndInviteAsync(string? verified)
+        {
+            await KeycloakSignIn.ToLocalPrincipalAsync(WithAddress("s-new", "new@example.test", verified), _repo, ct);
+            using var asOwner = pg.Session.RunAsUser(owner);
+            return await members.InviteAsync(campaign, owner, "new@example.test", CampaignRole.Player, ct);
+        }
+
+        foreach (var unconfirmed in new[] { null, "false" })
+            (await SignInAndInviteAsync(unconfirmed)).Should().Be(InviteResult.NoSuchAccount, $"email_verified is {unconfirmed ?? "missing"}");
+
+        (await SignInAndInviteAsync("true")).Should().Be(InviteResult.Invited);
+    }
+
+    [Fact]
+    public async Task A_sign_in_without_a_confirmed_address_keeps_the_stored_one()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var id = await _repo.CreateLinkedAsync("s-old", "alice", "made-by-admin@example.test", ct);
+
+        await KeycloakSignIn.ToLocalPrincipalAsync(WithAddress("s-old", "typed-later@example.test", "false"), _repo, ct);
+
+        (await _repo.GetAsync(id, ct))!.Email.Should().Be("made-by-admin@example.test");
     }
 
     private async Task EachOnItsOwnAsync(params Func<Task>[] parts)
