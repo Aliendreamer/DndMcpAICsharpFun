@@ -43,7 +43,7 @@ def test_two_columns_are_one_paragraph_and_the_foot_is_left_out():
         line(57, 700, "A sentence that starts at the foot of the left"),
         line(460, 752, "Chapter 9: Nowhere"),
         line(565, 752, "35"),
-    ]))
+    ]), toc=[(1, "starts at the foot", 1)])
     assert texts(result) == ["A sentence that starts at the foot of the left and ends in the right column."]
     assert result["report"]["leftOut"]["foot"] == 1 and result["report"]["leftOut"]["page-number"] == 1
     assert result["report"]["needsLook"] is False
@@ -108,7 +108,7 @@ def test_both_kinds_of_symbols_become_words(tmp_path):
 
 def test_an_unknown_drawing_is_marked_and_reported():
     odd = Shape((84, 61, 95, 69), filled=True, parts=17, rects=(), dark=True)
-    result = read(page([line(57, 60, "Spend ")], [odd]))
+    result = read(page([line(57, 60, "Spend ")], [odd]), toc=[(1, "Spend", 1)])
     assert texts(result) == ["Spend [?]"]
     looks = result["report"]["looks"]
     assert [(x["page"], x["reason"]) for x in looks] == [(1, "unknown-symbol")]
@@ -138,7 +138,7 @@ def test_a_table_without_a_frame_is_read_from_the_places_of_its_cells():
 
 def test_a_line_nobody_placed_is_reported_by_its_page():
     stray = line(250, 300, "slanted words in the middle", rotated=True)
-    result = read(page([stray, line(57, 60, "Normal words.")], number=7))
+    result = read(page([stray, line(57, 60, "Normal words.")], number=7), toc=[(1, "Normal words", 7)])
     assert texts(result) == ["Normal words."]
     assert [(x["page"], x["reason"]) for x in result["report"]["looks"]] == [(7, "unplaced-line")]
     assert "slanted" not in json.dumps(result)
@@ -189,3 +189,146 @@ def test_two_columns_of_prose_in_a_wide_box_are_no_table_and_a_list_item_with_a_
     result = read(page([*prose, lead, *rest], [filled(50, 90, 560, 150)]))
     assert [b["kind"] for b in result["blocks"]] == ["sidebar", "text"]
     assert result["blocks"][1]["text"] == "Acts ([1 action]). and it goes on and it goes on"
+
+
+def reasons(result):
+    return [(x["page"], x["reason"]) for x in result["report"]["looks"]]
+
+
+def test_large_print_is_no_picture_description():
+    doc = pymupdf.open()
+    p = doc.new_page(width=612, height=792)
+    p.insert_text((200, 120), "Lantern", fontsize=72)
+    assert [ln.text for ln in read_page(p).lines] == ["Lantern"]
+
+
+def test_a_picture_description_nobody_printed_is_left_out_and_counted(monkeypatch):
+    described = line(57, 60, "a picture of many made up things", size=80)
+    monkeypatch.setattr("bookextractor.cosmere.lines._extract", lambda page, more: [] if more else [described])
+    found = read_page(pymupdf.open().new_page(width=612, height=792))
+    assert found.lines == []
+    assert read(found)["report"]["leftOut"]["description"] == 1
+
+
+def test_a_box_under_a_pages_title_follows_it_and_stands_under_it():
+    first = page([line(57, 60, "Old Part", HEAD, 18), line(57, 90, "Words.")])
+    second = page([
+        line(330, 40, "Text of the right column above."),
+        line(200, 100, "New Part With A Very Long Centred Name", HEAD, 18),
+        line(64, 150, "Words inside the box.", SIDE),
+        line(330, 300, "Text of the right column below."),
+    ], [filled(57, 130, 290, 200)], number=2)
+    blocks = read(first, second)["blocks"]
+    box = next(b for b in blocks if b["kind"] == "sidebar")
+    assert box["headings"] == ["New Part With A Very Long Centred Name"]
+    assert [b["text"] for b in blocks].index(box["text"]) > [b["text"] for b in blocks].index(box["headings"][0])
+
+
+def test_a_page_with_pictures_and_no_text_and_a_book_without_blocks_are_asked_about():
+    art = PageLines(2, 612, 792, [], [], pictures=True)
+    result = read(page([line(57, 60, "Words.")]), art, toc=[(1, "Words", 1)])
+    assert reasons(result) == [(2, "no-text")] and result["report"]["needsLook"] is True
+    assert ("no-text" in [r for _, r in reasons(read(page([])))])
+
+
+def test_body_text_at_the_foot_or_in_the_artists_type_stays():
+    result = read(
+        page([line(57, 750, "The last words of a long page."), line(62, 300, "Words of a small box.", SIDE, 8),
+              line(460, 770, "Some Chapter Name"), line(3, 700, "Made Up Painter", SIDE, 8)]),
+        page([line(460, 770, "Some Chapter Name")], number=2))
+    assert sorted(texts(result)) == ["The last words of a long page.", "Words of a small box."]
+    assert result["report"]["leftOut"]["foot"] == 2 and result["report"]["leftOut"]["artist"] == 1
+
+
+def test_letters_that_reach_no_block_are_counted_by_page(monkeypatch):
+    real = assemble.__globals__["paragraphs"]
+    monkeypatch.setattr("bookextractor.cosmere.reading.paragraphs", lambda *a, **kw: real(*a, **kw)[:-1])
+    result = read(page([line(57, 60, "Kept words."), line(57, 200, "Vanishing words.")], number=3),
+                  toc=[(1, "Kept words", 3)])
+    assert reasons(result) == [(3, "unplaced-line")]
+    assert "Vanishing" not in result["report"]["looks"][0]["detail"]
+
+
+def test_a_book_without_a_table_of_contents_is_asked_about():
+    result = read(page([line(57, 60, "Words.")]))
+    assert result["report"]["contentsLines"] == 0 and reasons(result) == [(1, "contents-line")]
+
+
+def test_the_stamps_type_is_known_from_any_page_and_a_short_number_is_prose():
+    result = read(page([line(5, 782, "Made Up Buyer", "Helvetica", 6), line(57, 60, "Take order #3 first.")]),
+                  page([line(80, 782, "Order #12345678", "Helvetica", 6)], number=2))
+    assert texts(result) == ["Take order #3 first."]
+    assert result["report"]["leftOut"]["order-line"] == 2
+
+
+def test_three_columns_are_read_one_after_another_and_an_entry_is_one_block():
+    def entries(x, name):
+        out = []
+        for i in range(4):
+            y = 100 + i * 45
+            lead = f"{name} term {i} of a long kind"
+            out += [line(x, y, lead, BOLD, 9.5), line(x + 12, y + 13, "goes on (kind):", BOLD, 9.5),
+                    line(x + 12, y + 26, "and says what it is.", SIDE, 9.5)]
+        return out
+
+    result = read(page([*entries(57, "first"), *entries(227, "second"), *entries(397, "third")]))
+    found = texts(result)
+    assert len(found) == 12
+    assert [t.split()[0] for t in found] == ["first"] * 4 + ["second"] * 4 + ["third"] * 4
+    assert found[0] == "first term 0 of a long kind goes on (kind): and says what it is."
+    # a sub-entry is set in as a whole, and an entry whose first line ends a sentence still has its set-in lines
+    sub = Line((69, 126, 200, 137), (Span("sub:", BOLD, 9.5, 0, (69.0, 73.0, 77.0, 81.0)),
+                                     Span(" a part", SIDE, 9.5, 0, tuple(90 + i * 4 for i in range(7)))))
+    more = [line(57, 100, "Term: what it is", BOLD), line(69, 113, "and more.", SIDE),
+            sub, line(69, 139, "of the term", SIDE),
+            line(57, 152, "Next one. It is this.", BOLD), line(69, 165, "And this too.", SIDE)]
+    assert texts(read(page(more))) == ["Term: what it is and more.", "sub: a part of the term",
+                                       "Next one. It is this. And this too."]
+
+
+def test_boxes_joined_by_a_drawn_arrow_are_no_table_and_an_off_page_frame_joins_no_titles():
+    left, right, arrow = (60, 200, 200, 260), (215, 200, 355, 260), (120, 215, 300, 240)
+    lines = [line(64, 205, "Left box title", BOLD, 9.5), line(219, 205, "Right box title", BOLD, 9.5),
+             line(64, 245, "Left words.", SIDE), line(219, 245, "Right words.", SIDE),
+             line(70, 310, "One Tree", BOLD, 12), line(230, 310, "Two Tree", BOLD, 12)]
+    shapes = [filled(*r, [r]) for r in (left, right, arrow)]
+    shapes += [filled(-180, 300, 300, 340), filled(60, 300, 200, 700), filled(215, 300, 355, 700),
+               filled(150, 238, 240, 270)]  # a shadow across both boxes, smaller than either
+    result = read(page(lines, shapes))
+    assert result["report"]["tables"] == 0
+    assert sorted(texts(result, "sidebar")) == [
+        "Left box title\nLeft words.", "One Tree", "Right box title\nRight words.", "Two Tree"]
+
+
+def test_a_tall_last_row_belongs_to_its_table():
+    cols = (57, 130, 220)
+    rows = ((80, 96), (96, 112), (112, 210))
+    grid = [(cols[c], top, cols[c + 1], bottom) for top, bottom in rows for c in range(2)]
+    lines = [line(cols[c] + 4, top + 3, f"cell {r} {c}", SIDE, 8.5)
+             for r, (top, _) in enumerate(rows) for c in range(2)]
+    lines.append(line(61, 195, "last words", SIDE, 8.5))
+    result = read(page(lines, [filled(57, 80, 220, 210, grid)]))
+    assert [b["kind"] for b in result["blocks"]] == ["table"]
+    assert result["blocks"][0]["table"]["rows"][-1] == ["cell 2 0 last words", "cell 2 1"]
+
+
+def test_a_pull_quote_does_not_split_the_paragraph_that_goes_on_in_the_next_column():
+    result = read(page([
+        line(57, 600, "A sentence that starts in the left"),
+        line(70, 660, "Made up saying.", "EmilyAustin", 25),
+        line(318, 60, "column and ends in the right."),
+    ]))
+    assert [(b["style"], b["text"]) for b in result["blocks"]] == [
+        ("body", "A sentence that starts in the left column and ends in the right."), ("quote", "Made up saying.")]
+
+
+def test_a_list_entry_whose_bold_lead_ends_in_a_quotation_mark_stays_whole():
+    bold = "PlantinMTPro-Bold"
+
+    def entry(y, lead):
+        head = Span(lead, bold, 9.5, 0, tuple(57 + i * 4 for i in range(len(lead))))
+        rest = Span(" and words", BODY, 9.5, 0, tuple(150 + i * 4 for i in range(10)))
+        return [Line((57, y, 290, y + 11), (head, rest)), line(69, y + 13, "go on here."), ]
+
+    result = read(page([*entry(100, "Plain Lead."), *entry(126, "Foil the \u201cOnes.\u201d")]))
+    assert len(texts(result)) == 2 and texts(result)[1].endswith("and words go on here.")

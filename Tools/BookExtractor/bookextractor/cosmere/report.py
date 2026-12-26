@@ -8,6 +8,7 @@ from .furniture import REASONS
 from .symbols import WORDS
 
 _PLAIN = re.compile(r"[^0-9a-z]+")
+_SYMBOL_WORDS = re.compile("|".join(re.escape(f"[{word}]") for word in WORDS))
 
 
 def look(page: int, reason: str, detail: str) -> dict:
@@ -18,8 +19,33 @@ def at(box) -> str:
     return f"at {box[0]:.0f},{box[1]:.0f}"
 
 
+def _letters(text: str) -> Counter:
+    return Counter(c for c in text if c.isalnum())
+
+
+def check_complete(page: int, printed: list[str], reported: list[str], blocks: list[dict]) -> list[dict]:
+    """Every letter of the page's printed lines stands in one of its blocks, or in a line already reported.
+    The detail is a count, never the text."""
+    placed = " ".join(b["text"] + " " + (b["table"]["title"] if "table" in b else "") for b in blocks)
+    accounted = _SYMBOL_WORDS.sub("", placed) + "".join(reported)
+    missing = sum((_letters("".join(printed)) - _letters(accounted)).values())
+    return [look(page, "unplaced-line", f"{missing} letters are in no block")] if missing else []
+
+
+def check_textless(art: list[int], blocks: list[dict]) -> list[dict]:
+    """A page that is only art is normal, so pictures without text are one entry for the whole book."""
+    looks = []
+    if art:
+        looks.append(look(art[0], "no-text", f"{len(art)} pages have pictures and no text, the first is this one"))
+    if not blocks:
+        looks.append(look(1, "no-text", "no text was read from the book"))
+    return looks
+
+
 def check_contents(toc, blocks: list[dict]) -> list[dict]:
     """Each line of the table of contents stands on the page it names, or on the next one."""
+    if not toc:
+        return [look(1, "contents-line", "no table of contents")]
     printed: dict[int, str] = {}
     for block in blocks:
         text = block["text"] + (block["table"]["title"] if "table" in block else "")
@@ -32,12 +58,13 @@ def check_contents(toc, blocks: list[dict]) -> list[dict]:
     return looks
 
 
-def build(pages: int, blocks: list[dict], left_out: Counter, looks: list[dict]) -> dict:
+def build(pages: int, blocks: list[dict], left_out: Counter, looks: list[dict], contents: int) -> dict:
     text = "\n".join(b["text"] for b in blocks)
     symbols = {word: text.count(f"[{word}]") for word in WORDS}
     return {
         "pages": pages,
         "blocks": len(blocks),
+        "contentsLines": contents,
         "tables": sum(b["kind"] == "table" for b in blocks),
         "symbols": {word: n for word, n in symbols.items() if n},
         "leftOut": {reason: left_out[reason] for reason in REASONS},

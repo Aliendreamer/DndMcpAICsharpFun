@@ -1,36 +1,56 @@
-"""Reading order of a page's running text: full-width parts, then the left column, then the right."""
+"""Reading order of a page's running text: full-width parts divide the page, each part is read column by column."""
 from __future__ import annotations
 
-from .lines import Line, Span
+from statistics import median
 
-_OVER = 12.0  # a line reaching this far beyond the middle on both sides spans the page
+from .lines import Box, Line, Span
+
+_OVER = 12.0  # a box reaching this far beyond a gutter on both sides spans it
+_PITCH = 130.0  # the least distance between the left edges of two of three columns
+_ENOUGH = 8  # lines that start at a column's edge
+
+
+def gutters(lines: list[Line], left: float, right: float) -> list[float]:
+    """Where the columns part: the middle, unless the lines' left edges show three or more columns of equal width."""
+    edges: list[list[float]] = []
+    for x in sorted(ln.box[0] for ln in lines if not ln.rotated):
+        if edges and x - edges[-1][-1] <= 1.5:
+            edges[-1].append(x)
+        else:
+            edges.append([x])
+    starts: list[float] = []
+    for edge in edges:
+        if len(edge) >= _ENOUGH and (not starts or edge[0] - starts[-1] >= _PITCH):
+            starts.append(edge[0])
+    if len(starts) >= 3:
+        pitches = [b - a for a, b in zip(starts, starts[1:])]
+        if all(abs(p - median(pitches)) <= 20 for p in pitches):
+            return [start - 6 for start in starts[1:]]
+    return [(left + right) / 2]
+
+
+def spans_a_gutter(box: Box, marks: list[float]) -> bool:
+    return any(box[0] < mark - _OVER and box[2] > mark + _OVER for mark in marks)
+
+
+def column(box: Box, marks: list[float]) -> int:
+    return sum((box[0] + box[2]) / 2 >= mark for mark in marks)
+
+
+def place(box: Box, marks: list[float], dividers: list[float]) -> tuple[int, int, float]:
+    """Where a box stands in reading order: (part of the page, column, height). `dividers` are the tops of the
+    full-width lines and boxes; one of them comes after the columns above it."""
+    side = len(marks) + 1 if spans_a_gutter(box, marks) else column(box, marks)
+    return sum(top < box[1] - 1 for top in dividers), side, box[1]
 
 
 def in_order(lines: list[Line], left: float, right: float) -> list[tuple[Line, tuple[int, int]]]:
     """Each line with its column, as (band, side)."""
-    middle = (left + right) / 2
-    full = sorted((ln for ln in lines if ln.box[0] < middle - _OVER and ln.box[2] > middle + _OVER),
-                  key=lambda ln: ln.box[1])
-    rest = [ln for ln in lines if ln not in full]
-    out: list[tuple[Line, tuple[int, int]]] = []
-    band = 0
-
-    def columns(part: list[Line]) -> None:
-        for side in (0, 1):
-            here = [ln for ln in part if ((ln.box[0] + ln.box[2]) / 2 >= middle) == side]
-            out.extend((ln, (band, side)) for ln in sorted(here, key=lambda ln: (round(ln.box[1] / 3), ln.box[0])))
-
-    for line in full:
-        above = [ln for ln in rest if ln.box[1] < line.box[1]]
-        if above:
-            columns(above)
-            rest = [ln for ln in rest if ln not in above]
-            band += 1
-        out.append((line, (band, 2)))
-    if full:
-        band += 1
-    columns(rest)
-    return out
+    marks = gutters(lines, left, right)
+    dividers = [ln.box[1] for ln in lines if spans_a_gutter(ln.box, marks)]
+    placed = [(ln, place(ln.box, marks, dividers)) for ln in lines]
+    placed.sort(key=lambda one: (one[1][0], one[1][1], round(one[0].box[1] / 3), one[0].box[0]))
+    return [(ln, (band, side)) for ln, (band, side, _) in placed]
 
 
 def same_row(lines: list[Line]) -> list[Line]:

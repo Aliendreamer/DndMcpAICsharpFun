@@ -10,9 +10,9 @@ import pymupdf
 from . import furniture, report
 from .headings import Headings, is_chapter_number, join_letters
 from .lines import Box, Line, PageLines, Span, centre_in, read_page, union
-from .order import in_order, same_row
+from .order import gutters, in_order, place, same_row, spans_a_gutter
 from .paragraphs import Paragraph, paragraphs
-from .styles import HEADING_LEVELS, is_body_family, is_drop_cap, line_style
+from .styles import ASIDE, HEADING_LEVELS, is_body_family, is_drop_cap, is_symbol_font, line_style
 from .symbols import UNKNOWN, from_characters, place_drawings
 from .tables import Table, framed, frameless
 from .words import Vocabulary
@@ -31,7 +31,7 @@ def read_book(pdf: Path, slug: str, progress=None) -> dict:
 
 @dataclass
 class _Float:
-    """A sidebar, box, table or caption: it stands beside the running text, not inside a paragraph of it."""
+    """A sidebar, box, table, caption or quote: it stands beside the running text, not inside a paragraph of it."""
     kind: str
     box: Box
     lines: list[Line]
@@ -45,31 +45,37 @@ class _Book:
         self.blocks: list[dict] = []
         self.left_out: Counter[str] = Counter()
         self.looks: list[dict] = []
+        self.numbers: Counter[int] = Counter()  # blocks so far, by page
 
 
 def assemble(pages: list[PageLines], toc: list, slug: str) -> dict:
+    stamps = set().union(*map(furniture.stamp_types, pages))
+    feet = furniture.running_feet(pages)
     kept: list[tuple[PageLines, list[Line]]] = []
     left_out: Counter[str] = Counter()
     for page in pages:
         lines = []
-        stamps = furniture.stamp_types(page)
         for line in page.lines:
-            reason = furniture.left_out(line, page, stamps)
+            reason = furniture.left_out(line, page, stamps, feet)
             if reason:
                 left_out[reason] += 1
             else:
                 lines.append(line)
+        left_out["description"] += page.described
         kept.append((page, lines))
     book = _Book(slug, Vocabulary(ln.text for _, lines in kept for ln in lines))
     book.left_out = left_out
     for page, lines in kept:
         _read(book, page, lines)
-    book.looks += report.check_contents(toc, book.blocks)
+    art = [page.number for page in pages if page.pictures and not page.lines]
+    book.looks += report.check_textless(art, book.blocks) + report.check_contents(toc, book.blocks)
     return {"game": "cosmere", "book": slug, "blocks": book.blocks,
-            "report": report.build(len(pages), book.blocks, book.left_out, book.looks)}
+            "report": report.build(len(pages), book.blocks, book.left_out, book.looks, len(toc))}
 
 
 def _read(book: _Book, page: PageLines, lines: list[Line]) -> None:
+    printed = ["".join(s.text for s in ln.spans if not is_symbol_font(s.font)) for ln in lines]
+    before = len(book.blocks)
     turned = []
     for line in lines:
         line, unknown = from_characters(line)
@@ -81,7 +87,8 @@ def _read(book: _Book, page: PageLines, lines: list[Line]) -> None:
                                f"{s.parts} parts, {(s.box[2] - s.box[0]) / (s.box[3] - s.box[1]):.1f} wide")
                    for s in unknown]
     lines = [one for one, _ in join_letters(lines)]
-    for line in [ln for ln in lines if ln.rotated]:
+    slanted = [ln for ln in lines if ln.rotated]
+    for line in slanted:
         book.looks.append(report.look(page.number, "unplaced-line", f"line {report.at(line.box)}"))
     lines = [ln for ln in lines if not ln.rotated]
     lines = _drop_caps(lines)
@@ -110,19 +117,23 @@ def _read(book: _Book, page: PageLines, lines: list[Line]) -> None:
             if all(ln in lines for ln in table.lines):
                 floats.append(_Float("table", table.box, table.lines, table))
                 lines = [ln for ln in lines if ln not in table.lines]
-    captions = [ln for ln in lines if line_style(ln) == "caption"]
-    lines = [ln for ln in lines if ln not in captions]
-    for group in _near(captions):
-        floats.append(_Float("caption", union(ln.box for ln in group), group))
+    aside = [ln for ln in lines if line_style(ln) in ASIDE]
+    lines = [ln for ln in lines if ln not in aside]
+    for style in sorted(ASIDE):
+        for group in _near([ln for ln in aside if line_style(ln) == style]):
+            kind = "caption" if style == "caption" else "text"
+            floats.append(_Float(kind, union(ln.box for ln in group), group))
     _emit(book, page, same_row(lines), floats)
+    book.looks += report.check_complete(page.number, printed, [ln.text for ln in slanted], book.blocks[before:])
 
 
 def _sides(lines: list[Line], box: Box, page_width: float) -> list[list[Line]]:
-    """The two columns of a wide area, or the whole of a narrow one."""
+    """The columns of a wide area, or the whole of a narrow one."""
     if box[2] - box[0] <= page_width * 0.6:
         return [lines]
-    middle = (box[0] + box[2]) / 2
-    return [[ln for ln in lines if ln.box[2] <= middle + 12], [ln for ln in lines if ln.box[0] >= middle - 12]]
+    marks = gutters(lines, box[0], box[2])
+    return [[ln for ln in lines if ln.box[0] >= left - 12 and ln.box[2] <= right + 12]
+            for left, right in zip([float("-inf"), *marks], [*marks, float("inf")])]
 
 
 def _drop_caps(lines: list[Line]) -> list[Line]:
@@ -152,13 +163,16 @@ def _boxes(page: PageLines, lines: list[Line]) -> tuple[list[tuple[Box, list[Lin
     """Framed or filled areas holding text that is not the body's: sidebars and talent boxes."""
     area = page.width * page.height
     frames = sorted({s.box for s in page.shapes
-                     if s.box[2] - s.box[0] >= 80 and s.box[3] - s.box[1] >= 30
+                     if s.box[0] >= -2 and s.box[2] <= page.width + 2  # a line drawn off the page frames nothing
+                     and s.box[2] - s.box[0] >= 80 and s.box[3] - s.box[1] >= 30
                      and (s.box[2] - s.box[0]) * (s.box[3] - s.box[1]) < area * 0.7},
                     key=lambda b: (b[2] - b[0]) * (b[3] - b[1]))
     held: dict[Box, list[Line]] = {}
     rest = []
     for line in lines:
-        frame = next((f for f in frames if centre_in(line.box, f)), None)
+        # the smallest box that holds the whole line, so that a shadow lying across two boxes takes neither's text
+        frame = next((f for f in frames if _holds(f, line.box)), None) \
+            or next((f for f in frames if centre_in(line.box, f)), None)
         if frame:
             held.setdefault(frame, []).append(line)
         else:
@@ -170,6 +184,10 @@ def _boxes(page: PageLines, lines: list[Line]) -> tuple[list[tuple[Box, list[Lin
         else:
             boxes.append((frame, inside))
     return boxes, rest
+
+
+def _holds(frame: Box, box: Box) -> bool:
+    return frame[0] - 2 <= box[0] and box[2] <= frame[2] + 2 and frame[1] - 2 <= box[1] and box[3] <= frame[3] + 2
 
 
 def _near(lines: list[Line]) -> list[list[Line]]:
@@ -187,18 +205,15 @@ def _near(lines: list[Line]) -> list[list[Line]]:
 
 def _emit(book: _Book, page: PageLines, lines: list[Line], floats: list[_Float]) -> None:
     body = paragraphs(in_order(lines, 0, page.width), [f.box for f in floats])
+    marks = gutters(lines, 0, page.width)
+    # a float stands where its words are: a frame may begin well above them, over the title of the page
+    text = {id(f): union(ln.box for ln in f.lines) for f in floats}
+    tops = [box[1] for box in [ln.box for ln in lines] + list(text.values()) if spans_a_gutter(box, marks)]
+    places = [place(p.lines[0].box, marks, tops) for p in body]
     after: dict[int, list[_Float]] = {}
-    middle = page.width / 2
-
-    def side(box: Box) -> int:
-        return int((box[0] + box[2]) / 2 >= middle)
-
-    for item in sorted(floats, key=lambda f: (round(f.box[1] / 10), f.box[0])):
-        anchor = -1
-        for index, paragraph in enumerate(body):
-            first = paragraph.lines[0].box
-            if (side(first) < side(item.box)) or (side(first) == side(item.box) and first[1] < item.box[1]):
-                anchor = index
+    for item in sorted(floats, key=lambda f: place(text[id(f)], marks, tops)):
+        here = place(text[id(item)], marks, tops)
+        anchor = max((index for index, there in enumerate(places) if there < here), default=-1)
         after.setdefault(anchor, []).append(item)
     for item in after.get(-1, []):
         _float(book, page, item)
@@ -210,8 +225,8 @@ def _emit(book: _Book, page: PageLines, lines: list[Line], floats: list[_Float])
 
 def _add(book: _Book, page: PageLines, kind: str, style: str, box: Box, text: str, headings: list[str],
          table: dict | None = None) -> None:
-    number = sum(1 for b in book.blocks if b["page"] == page.number) + 1
-    block = {"id": f"{book.slug}.p{page.number}.{number}", "kind": kind, "headings": headings, "page": page.number,
+    book.numbers[page.number] += 1
+    block = {"id": f"{book.slug}.p{page.number}.{book.numbers[page.number]}", "kind": kind, "headings": headings, "page": page.number,
              "box": [round(v) for v in box], "text": text, "style": style}
     if table is not None:
         block["table"] = table
@@ -243,5 +258,5 @@ def _float(book: _Book, page: PageLines, item: _Float) -> None:
         ordered = [(ln, (0, 0)) for ln in sorted(lines, key=lambda ln: (round(ln.box[1] / 3), ln.box[0]))]
     text = "\n".join(t for t in (book.words.join([ln.text for ln in p.lines]) for p in paragraphs(ordered)) if t)
     if text:
-        style = "caption" if item.kind == "caption" else "sidebar"
+        style = {"caption": "caption", "text": "quote"}.get(item.kind, "sidebar")
         _add(book, page, item.kind, style, union(ln.box for ln in item.lines), text, headings)

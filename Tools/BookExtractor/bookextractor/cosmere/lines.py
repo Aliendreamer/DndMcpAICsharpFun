@@ -44,6 +44,8 @@ class PageLines:
     height: float
     lines: list[Line]
     shapes: list[Shape]
+    described: int = 0  # picture descriptions taken out of the lines
+    pictures: bool = False
 
 
 def union(boxes) -> Box:
@@ -58,21 +60,25 @@ def centre_in(inner: Box, outer: Box) -> bool:
 
 def read_page(page: pymupdf.Page) -> PageLines:
     area = page.rect
-    return PageLines(page.number + 1, area.width, area.height, _printed(page), _shapes(page))
+    lines, described = _printed(page)
+    return PageLines(page.number + 1, area.width, area.height, lines, _shapes(page), described,
+                     bool(page.get_image_info()))
 
 
-def _printed(page: pymupdf.Page) -> list[Line]:
-    """The page's lines. A PDF may set a passage's "actual text" in place of its glyphs: that marks soft hyphens
-    rightly, so it is read; but it also describes pictures in text nobody printed, which gives way to the glyphs."""
+def _printed(page: pymupdf.Page) -> tuple[list[Line], int]:
+    """The page's lines, and how many picture descriptions were left out. A PDF may set a passage's "actual text" in
+    place of its glyphs: that marks soft hyphens rightly, so it is read; but it also describes pictures in text nobody
+    printed. Where it looks like that, the printed glyphs are read instead, whatever their size."""
     lines = _extract(page, 0)
-    described = [ln.box for ln in lines if _is_description(ln)]
+    described = [ln for ln in lines if _is_description(ln)]
     if not described:
-        return lines
+        return lines, 0
     kept = [ln for ln in lines if not _is_description(ln)]
     under = [ln for ln in _extract(page, pymupdf.TEXT_IGNORE_ACTUALTEXT)
-             if any(centre_in(ln.box, box) for box in described) and not _is_description(ln)
+             if any(centre_in(ln.box, one.box) for one in described)
              and not any(centre_in(ln.box, other.box) for other in kept)]
-    return kept + under
+    printed = {ln.text for ln in under}
+    return kept + under, sum(ln.text not in printed for ln in described)
 
 
 def _is_description(line: Line) -> bool:

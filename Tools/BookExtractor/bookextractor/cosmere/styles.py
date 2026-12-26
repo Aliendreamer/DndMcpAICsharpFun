@@ -9,6 +9,8 @@ from .lines import Line, Span
 ENTRY_TITLE_SIZES = {"mistborn": 13.0, "stormlight": 13.5}
 HEADING_LEVELS = {"chapter": 1, "section": 2, "subsection": 3, "title": 3, "entry-title": 4, "minor-title": 5}
 FREE_PLACED = {"quote", "caption"}  # centred or ragged text: an indent means nothing
+# these stand beside the running text, even at the foot of a column in the middle of a paragraph
+ASIDE = {"quote", "caption"}
 
 
 def is_symbol_font(font: str) -> bool:
