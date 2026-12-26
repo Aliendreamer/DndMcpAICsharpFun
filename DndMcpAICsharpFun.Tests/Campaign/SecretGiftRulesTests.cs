@@ -73,6 +73,37 @@ public sealed class SecretGiftRulesTests
     }
 
     [Fact]
+    public void Worn_armour_and_shield_that_only_a_secret_line_stands_for_are_not_shown()
+    {
+        // The sheet keeps the armour catalogue's name, not the line's.
+        var rows = new (string[] Open, string[] Secret, string Worn, bool Shield, string SeenWorn, bool SeenShield)[]
+        {
+            ([], ["Plate Armor +2"], "Plate +2", false, "", false),
+            (["Plate Armor"], ["Plate Armor +2"], "Plate", false, "Plate", false),
+            (["Leather Armor"], ["Shield"], "Leather", true, "Leather", false),
+            (["Shield"], ["Shield +1"], "", true, "", true),
+            (["Rope"], ["Shield +1"], "", true, "", false),
+        };
+
+        using var _ = new AssertionScope();
+        foreach (var (open, secret, worn, shield, seenWorn, seenShield) in rows)
+        {
+            var sheet = new CharacterSheet
+            {
+                Equipment =
+                [
+                    .. open.Select(n => new EquipmentLine(n)), .. secret.Select(n => new EquipmentLine(n, Secret: true)),
+                ],
+                WornArmor = new WornArmor { ArmorName = worn, Shield = shield },
+            };
+
+            var seen = SecretItems.For(sheet, seesSecrets: false).WornArmor;
+
+            (seen.ArmorName, seen.Shield).Should().Be((seenWorn, seenShield), string.Join(", ", secret));
+        }
+    }
+
+    [Fact]
     public void Without_the_right_to_see_it_a_secret_line_and_what_names_it_are_gone_and_open_lines_stay()
     {
         var sheet = Sheet();

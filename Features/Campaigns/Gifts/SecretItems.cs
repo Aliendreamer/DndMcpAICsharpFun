@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.LevelUp;
 
 namespace DndMcpAICsharpFun.Features.Campaigns.Gifts;
 
@@ -34,9 +35,12 @@ public static class SecretItems
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var gone = sheet.Equipment.Where(l => l.Secret).Select(l => l.Name.Trim())
             .Where(n => !open.Contains(n)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var all = sheet.EquipmentNames;
         sheet.Equipment.RemoveAll(l => l.Secret);
         sheet.AttunedItems.RemoveAll(a => gone.Contains(a.Trim()));
-        if (gone.Contains(sheet.WornArmor.ArmorName.Trim())) sheet.WornArmor.ArmorName = "";
+        // Worn armour is kept under the catalogue's name, and a shield in use under none.
+        if (HandOverRules.LosesArmor(sheet.WornArmor.ArmorName, all, sheet.EquipmentNames)) sheet.WornArmor.ArmorName = "";
+        if (ValueBreakdown.HasShield(all) && !ValueBreakdown.HasShield(sheet.EquipmentNames)) sheet.WornArmor.Shield = false;
         if (sheet.Derived is not { } derived) return;
         foreach (var key in derived.Breakdowns
                      .Where(b => gone.Any(n => b.Value.Contains(n, StringComparison.OrdinalIgnoreCase)))
