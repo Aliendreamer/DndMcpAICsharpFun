@@ -38,6 +38,8 @@ public static class CosmereReading
             || !result.TryGetProperty("blocks", out var blocks) || blocks.ValueKind != JsonValueKind.Array
             || !result.TryGetProperty(Report, out var report) || report.ValueKind != JsonValueKind.Object)
             throw new InvalidOperationException("The book extractor returned no reading.");
+        if (blocks.GetArrayLength() == 0)
+            throw new InvalidOperationException("No text was found in this PDF, so nothing was saved. It may be a scanned copy.");
         var summary = Summarize(report);
 
         Directory.CreateDirectory(Path.Combine(canonicalDirectory, Folder));

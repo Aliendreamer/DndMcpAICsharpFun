@@ -212,6 +212,16 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
         await _ingestion.DidNotReceiveWithAnyArgs().IngestEntitiesAsync(default, TestContext.Current.CancellationToken);
         _store.UpsertCalls.Should().BeEmpty();
         _store.DeleteByFileHashCallCount.Should().Be(0);
+
+        // A later reading that finds no text (a scanned copy, say) must not take the good one's place.
+        _client.GetReadingResultAsync("job1", Arg.Any<CancellationToken>()).Returns(J("""
+            {"game":"cosmere","book":"some-world","blocks":[],
+             "report":{"pages":3,"blocks":0,"tables":0,"symbols":{},"looks":[],"needsLook":false}}
+            """));
+        var empty = () => Runner().RunAsync(1, TestContext.Current.CancellationToken);
+        await empty.Should().ThrowAsync<InvalidOperationException>();
+        J(File.ReadAllText(P("cosmere/some-world.json"))).GetProperty("blocks").GetArrayLength().Should().Be(1);
+        J(File.ReadAllText(P("cosmere/some-world.report.json"))).GetProperty("blocks").GetInt32().Should().Be(1);
     }
 
     [Fact]

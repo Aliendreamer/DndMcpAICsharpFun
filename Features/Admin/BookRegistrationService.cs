@@ -142,7 +142,26 @@ public sealed partial class BookRegistrationService(
         }
     }
 
+    // Between the look for a book of the same file or slug and the new row no other upload may add one.
+    private static readonly SemaphoreSlim OneAtATime = new(1, 1);
+
     private async Task<BookRegistrationResult> CreateRecordAsync(
+        string? filePath, string? originalFileName, string? displayName, GameSystem game, string? version,
+        string? bookTypeRaw, string? fivetoolsSourceKey, CancellationToken ct)
+    {
+        await OneAtATime.WaitAsync(ct);
+        try
+        {
+            return await CheckAndCreateAsync(
+                filePath, originalFileName, displayName, game, version, bookTypeRaw, fivetoolsSourceKey, ct);
+        }
+        finally
+        {
+            OneAtATime.Release();
+        }
+    }
+
+    private async Task<BookRegistrationResult> CheckAndCreateAsync(
         string? filePath, string? originalFileName, string? displayName, GameSystem game, string? version,
         string? bookTypeRaw, string? fivetoolsSourceKey, CancellationToken ct)
     {

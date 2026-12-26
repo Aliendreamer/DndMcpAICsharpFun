@@ -77,6 +77,10 @@ public sealed class BookRegistrationDuplicateTests(PostgresFixture pg) : IAsyncL
 
         (await _tracker.GetAllAsync(ct: Ct)).Should().HaveCount(2);
         Directory.GetFiles(_dir, "*.pdf").Should().HaveCount(2);
+
+        // Uploads that end at the same moment see each other too.
+        var together = await Task.WhenAll(Enumerable.Range(0, 6).Select(i => Cosmere($"together {i}", "Other World")));
+        together.OfType<BookRegistrationResult.Success>().Should().ContainSingle();
     }
 
     [Fact]
