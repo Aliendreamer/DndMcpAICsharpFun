@@ -396,8 +396,8 @@ and Bastions share, so nothing knows that 7 days have passed; (b) what a facilit
 from the book: Charms after a long rest in the Bastion (Arcane Study, Observatory, Reliquary, Sanctuary, Sanctum: 7 days or until used),
 temporary hit points per long rest (Demiplane, Sanctum), Advantage on two saves for 7 days (Meditation Chamber), Training Area for 7 days,
 benefits back per long rest (Sacristy, Workshop), Advantage on some checks (Archive); (c) an event's result is text, nothing is changed by it. The
-numbers belong in the book file, like `featureUses`. Settle first: who moves the campaign's day (the DM, a long rest, a session), and whether
-2014 campaigns get days too.
+numbers belong in the book file, like `featureUses`. OWNER 2026-12-26: "suggestion is fine but dm should control it": only the DM moves the
+day, the app suggests. Spec written the same day: `campaign-days-and-bastion-bonuses`; not started, waits for the owner's go.
 
 68. OTHER GAME SYSTEMS, COSMERE FIRST (owner, 2026-12-26: "we will handle not only dnd but cosmere and other later"). Not started: talk
 first, then a spec. The app knows one system in two editions (`DndVersion`, about 170 files), so this needs a layer above the edition.
