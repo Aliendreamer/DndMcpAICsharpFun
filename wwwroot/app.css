@@ -1411,10 +1411,8 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 .story-line .history-body { flex: 1 1 100%; min-width: 0; margin: 0; }
 .story-change { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); min-width: 0; }
 @media (pointer: coarse) { .story-change .story-tick { min-height: 44px; } }
-/* on a screen that fits, the panel scrolls inside; a phone scrolls the page */
-@media (min-width: 821px) and (min-height: 501px) {
-    .sessions-tab > .story-panel { max-height: 65vh; overflow-y: auto; }
-}
+/* with a story open, the tab scrolls the text, the preview and the sessions below as one */
+.sessions-tab:has(> .story-panel) > .session-list { flex: none; min-height: auto; overflow: visible; }
 .session-journal { margin-top: var(--s2); }
 .session-journal > p { margin: 0; }
 .journal { list-style: none; margin: 0; padding: 0; }
@@ -1810,7 +1808,7 @@ button.person:hover, button.person[aria-expanded="true"] { border-color: var(--a
 .encounter-party .enc-field { flex: 1 1 90px; }
 .encounter-controls .enc-field { flex: 1 1 110px; }
 .encounter-controls .enc-field-wide { flex: 2 1 180px; }
-.encounter-monsters { display: flex; flex-direction: column; gap: var(--s1); max-height: 14rem; overflow-y: auto; min-height: 0; }
+.encounter-monsters { display: flex; flex-direction: column; gap: var(--s1); min-height: 0; }
 .encounter-monster { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); min-width: 0; }
 .encounter-monster-head {
     display: flex; align-items: baseline; gap: var(--s2); width: 100%; text-align: left;
@@ -1833,7 +1831,7 @@ button.person:hover, button.person[aria-expanded="true"] { border-color: var(--a
 .reward-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s2) var(--s3); }
 .reward-title { margin: 0; font-size: var(--fs-md); align-self: center; }
 .reward-coins { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: var(--s2); }
-.reward-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s1); max-height: 11rem; overflow-y: auto; }
+.reward-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s1); }
 .reward-list li { display: flex; align-items: center; gap: var(--s2); }
 .reward-name { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
 .reward-add { align-self: flex-start; }
@@ -2843,7 +2841,7 @@ polyline.quality-line { fill: none; }
 @keyframes enc-spin { to { transform: rotate(360deg); } }
 .enc-advisor-row .enc-field select { width: auto; min-width: 7.5rem; min-height: 40px; }
 .enc-advisor p { margin: 0; }
-.enc-proposals { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); max-height: 14rem; overflow-y: auto; }
+.enc-proposals { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
 .enc-proposal { padding: var(--s2) var(--s3); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md); font-size: var(--fs-sm); }
 .enc-proposal-head { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); }
 @media (max-width: 820px), (max-height: 500px) {
