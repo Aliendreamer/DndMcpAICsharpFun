@@ -67,7 +67,7 @@ def test_health(client):
 
 
 def test_job_lifecycle(client):
-    r = client.post("/jobs", json={"pdfPath": "a.pdf", "bookSlug": "mm14", "types": ["Monster"]})
+    r = client.post("/jobs", json={"pdfPath": "a.pdf", "bookSlug": "mm14", "game": "dnd", "types": ["Monster"]})
     assert r.status_code == 202
     job = r.json()["jobId"]
     s = wait_done(client, job)
@@ -79,7 +79,7 @@ def test_job_lifecycle(client):
 
 def test_result_404_until_done(client):
     FakeReader.gate = threading.Event()
-    job = client.post("/jobs", json={"pdfPath": "a.pdf", "bookSlug": "mm14"}).json()["jobId"]
+    job = client.post("/jobs", json={"pdfPath": "a.pdf", "bookSlug": "mm14", "game": "dnd"}).json()["jobId"]
     assert client.get(f"/jobs/{job}/result").status_code == 404
     FakeReader.gate.set()
     wait_done(client, job)
@@ -88,26 +88,26 @@ def test_result_404_until_done(client):
 
 def test_path_traversal_rejected(client):
     for p in ("../etc/passwd", "/etc/passwd", "missing.pdf"):
-        assert client.post("/jobs", json={"pdfPath": p, "bookSlug": "x"}).status_code == 400
+        assert client.post("/jobs", json={"pdfPath": p, "bookSlug": "x", "game": "dnd"}).status_code == 400
     assert client.get("/page-image", params={"pdfPath": "../etc/passwd", "page": 1}).status_code == 400
 
 
 def test_second_job_conflict(client):
     import threading
     FakeReader.gate = threading.Event()
-    first = client.post("/jobs", json={"pdfPath": "a.pdf", "bookSlug": "mm14"})
+    first = client.post("/jobs", json={"pdfPath": "a.pdf", "bookSlug": "mm14", "game": "dnd"})
     assert first.status_code == 202
-    assert client.post("/jobs", json={"pdfPath": "a.pdf", "bookSlug": "mm14"}).status_code == 409
+    assert client.post("/jobs", json={"pdfPath": "a.pdf", "bookSlug": "mm14", "game": "dnd"}).status_code == 409
     FakeReader.gate.set()
     wait_done(client, first.json()["jobId"])
-    assert client.post("/jobs", json={"pdfPath": "a.pdf", "bookSlug": "mm14"}).status_code == 202
+    assert client.post("/jobs", json={"pdfPath": "a.pdf", "bookSlug": "mm14", "game": "dnd"}).status_code == 202
 
 
 def test_failed_job_reports_error(client, monkeypatch):
     def boom(self, progress=None):
         raise RuntimeError("bad pdf")
     monkeypatch.setattr(FakeReader, "read", boom)
-    job = client.post("/jobs", json={"pdfPath": "a.pdf", "bookSlug": "x"}).json()["jobId"]
+    job = client.post("/jobs", json={"pdfPath": "a.pdf", "bookSlug": "x", "game": "dnd"}).json()["jobId"]
     s = wait_done(client, job)
     assert s["status"] == "failed" and "bad pdf" in s["error"]
 
@@ -238,7 +238,7 @@ def test_blocks_job_returns_items(client, monkeypatch):
     items = [{"type": "section_header", "text": "Goblin", "page": 3, "level": 1},
              {"type": "text", "text": "Small humanoid.", "page": 3, "level": None}]
     monkeypatch.setattr(service, "build_blocks", lambda pages, slug: items)
-    job = client.post("/jobs", json={"pdfPath": "a.pdf", "bookSlug": "mm14", "kind": "blocks"}).json()["jobId"]
+    job = client.post("/jobs", json={"pdfPath": "a.pdf", "bookSlug": "mm14", "game": "dnd", "kind": "blocks"}).json()["jobId"]
     assert wait_done(client, job)["status"] == "done"
     body = client.get(f"/jobs/{job}/result").json()
     assert body == {"items": items}
@@ -246,22 +246,22 @@ def test_blocks_job_returns_items(client, monkeypatch):
 
 
 def test_default_kind_is_entities(client):
-    job = client.post("/jobs", json={"pdfPath": "a.pdf", "bookSlug": "mm14"}).json()["jobId"]
+    job = client.post("/jobs", json={"pdfPath": "a.pdf", "bookSlug": "mm14", "game": "dnd"}).json()["jobId"]
     wait_done(client, job)
     assert set(client.get(f"/jobs/{job}/result").json()) == {"entities", "report"}
 
 
 def test_unknown_kind_400(client):
-    r = client.post("/jobs", json={"pdfPath": "a.pdf", "bookSlug": "mm14", "kind": "chunks"})
+    r = client.post("/jobs", json={"pdfPath": "a.pdf", "bookSlug": "mm14", "game": "dnd", "kind": "chunks"})
     assert r.status_code == 400 and r.json()["detail"] == "unknown kind: chunks"
 
 
 def test_blocks_job_respects_busy_guard(client):
     FakeReader.gate = threading.Event()
     try:
-        first = client.post("/jobs", json={"pdfPath": "a.pdf", "bookSlug": "mm14"})
+        first = client.post("/jobs", json={"pdfPath": "a.pdf", "bookSlug": "mm14", "game": "dnd"})
         assert first.status_code == 202
-        r = client.post("/jobs", json={"pdfPath": "a.pdf", "bookSlug": "mm14", "kind": "blocks"})
+        r = client.post("/jobs", json={"pdfPath": "a.pdf", "bookSlug": "mm14", "game": "dnd", "kind": "blocks"})
         assert r.status_code == 409
     finally:
         FakeReader.gate.set()
@@ -276,6 +276,20 @@ def test_blocks_job_reports_pages(client, monkeypatch):
             return []
 
     monkeypatch.setattr(service, "BookReader", Counting)
-    job = client.post("/jobs", json={"pdfPath": "a.pdf", "bookSlug": "mm14", "kind": "blocks"}).json()["jobId"]
+    job = client.post("/jobs", json={"pdfPath": "a.pdf", "bookSlug": "mm14", "game": "dnd", "kind": "blocks"}).json()["jobId"]
     s = wait_done(client, job)
     assert (s["pagesDone"], s["pagesTotal"]) == (3, 5)
+
+
+# --- the game of a job -------------------------------------------------------------------------------
+
+def test_the_job_names_its_game_and_each_game_has_its_own_kinds(client):
+    base = {"pdfPath": "a.pdf", "bookSlug": "some-book"}
+    assert client.post("/jobs", json=base).status_code == 422
+    for body in ({"game": "chess"}, {"game": "cosmere", "kind": "entities"}, {"game": "cosmere", "kind": "blocks"},
+                 {"game": "cosmere", "kind": "reading", "types": ["Monster"]}, {"game": "dnd", "kind": "reading"}):
+        assert client.post("/jobs", json=base | body).status_code == 400, body
+    job = client.post("/jobs", json=base | {"game": "cosmere", "kind": "reading"}).json()["jobId"]
+    assert wait_done(client, job)["status"] == "done"
+    body = client.get(f"/jobs/{job}/result").json()
+    assert (body["game"], body["book"], body["blocks"], body["report"]["pages"]) == ("cosmere", "some-book", [], 1)
