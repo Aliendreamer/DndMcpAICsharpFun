@@ -261,6 +261,15 @@ def test_the_stamps_type_is_known_from_any_page_and_a_short_number_is_prose():
     assert result["report"]["leftOut"]["order-line"] == 2
 
 
+def test_a_short_order_number_is_a_stamp_unless_the_book_printed_it_in_its_text():
+    result = read(page([line(150, 300, "Made Up Buyer (Order #1234)", "Helvetica", 6),
+                        line(57, 60, "Take order #3 first.")]),
+                  page([line(150, 775, "Other Buyer (Order #5678)", "Helvetica", 6),
+                        line(150, 782, "Third Buyer (Order #9012)")], number=2))
+    assert texts(result) == ["Take order #3 first."]
+    assert result["report"]["leftOut"]["order-line"] == 3
+
+
 def test_three_columns_are_read_one_after_another_and_an_entry_is_one_block():
     def entries(x, name):
         out = []
@@ -284,6 +293,15 @@ def test_three_columns_are_read_one_after_another_and_an_entry_is_one_block():
             line(57, 152, "Next one. It is this.", BOLD), line(69, 165, "And this too.", SIDE)]
     assert texts(read(page(more))) == ["Term: what it is and more.", "sub: a part of the term",
                                        "Next one. It is this. And this too."]
+    # a column of sub-entries only: each one's term may run over two lines, and a page number ends no sentence
+    def led(y, lead, more):
+        xs = tuple(57 + i * 4 for i in range(len(lead) + len(more)))
+        return Line((57, y, 250, y + 11), (Span(lead, BOLD, 9.5, 0, xs[:len(lead)]),
+                                           Span(more, SIDE, 9.5, 0, xs[len(lead):])))
+
+    column = [line(57, 100, "One, Long (kind,", BOLD), led(113, "tree):", " words 12"),
+              line(57, 126, "Two, Long (kind,", BOLD), led(139, "tree):", " words 15")]
+    assert texts(read(page(column))) == ["One, Long (kind, tree): words 12", "Two, Long (kind, tree): words 15"]
 
 
 def test_boxes_joined_by_a_drawn_arrow_are_no_table_and_an_off_page_frame_joins_no_titles():

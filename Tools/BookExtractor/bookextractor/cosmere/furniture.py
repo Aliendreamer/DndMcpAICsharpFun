@@ -9,7 +9,8 @@ from .styles import is_artist, is_body_family, is_box_font, is_decoration
 
 REASONS = ("foot", "page-number", "artist", "order-line", "decoration", "description")
 # the shop's line with the buyer's name and number: it must reach no output, not even in part
-_ORDER = re.compile(r"order\s*#\s*\d{6,}|\border\s+number\s*:?\s*\d{6,}|guest customer", re.I)
+_ORDER = re.compile(r"order\s*#\s*(\d+)|\border\s+number\s*:?\s*(\d+)|guest customer", re.I)
+_LONG_NUMBER = 6  # a shorter one in the book's own type, in the middle of a page, is prose
 _CHAPTER_LINE = re.compile(r"^(chapter|appendix) \w{1,3}\b", re.I)
 _FOOT = 0.93  # share of the page's height below which the running foot stands
 _EDGE = 57.0  # the margin beside the body's text, where artists are named
@@ -20,8 +21,22 @@ Type = tuple[str, float]  # a font and its size
 
 def stamp_types(page: PageLines) -> set[Type]:
     """The type the shop's stamp is set in, never one of the book's: a name on a line of its own is known only by it."""
-    types = {_type(ln) for ln in page.lines if _ORDER.search(ln.text)}
-    return {t for t in types if not (is_body_family(t[0]) or is_box_font(t[0]))}
+    return {_type(ln) for ln in page.lines if _is_order(ln, page) and not _in_book_type(ln)}
+
+
+def _is_order(line: Line, page: PageLines) -> bool:
+    """The shop's line, with an order number of any length, unless the book itself may have printed it."""
+    found = _ORDER.search(line.text)
+    if not found:
+        return False
+    number = found[1] or found[2]
+    x0, _, x1, _ = line.box
+    aside = _at_foot(line, page) or x1 <= _EDGE or x0 >= page.width - _EDGE
+    return number is None or len(number) >= _LONG_NUMBER or aside or not _in_book_type(line)
+
+
+def _in_book_type(line: Line) -> bool:
+    return is_body_family(line.spans[0].font) or is_box_font(line.spans[0].font)
 
 
 def _type(line: Line) -> Type:
@@ -45,7 +60,7 @@ def running_feet(pages: list[PageLines]) -> set[str]:
 def left_out(line: Line, page: PageLines, stamps: set[Type], feet: set[str]) -> str | None:
     """Why a line is no text of the book. Whatever is unsure stays in the text."""
     text = line.text.strip()
-    if _ORDER.search(text) or _type(line) in stamps:
+    if _is_order(line, page) or _type(line) in stamps:
         return "order-line"
     spans = [s for s in line.spans if s.text.strip()]
     x0, _, x1, _ = line.box

@@ -27,6 +27,10 @@ def _opens_bold(line: Line) -> bool:
     return is_bold(next(s for s in line.spans if s.text.strip()))
 
 
+def _all_bold(line: Line) -> bool:
+    return all(is_bold(s) for s in line.spans if s.text.strip())
+
+
 def _run_in(line: Line) -> str:
     """The bold words that open a line, when they end like a title: "Name." or "Label:"."""
     bold, color = "", None
@@ -75,8 +79,9 @@ def _breaks(current: Paragraph, previous: Line, line: Line, style: str, indent: 
     if _starts_bullet(line):
         return True
     run_in = _run_in(line)
-    term_goes_on = indent > _INDENT and current.bold_lead and not ended and all(
-        is_bold(s) for s in previous.spans if s.text.strip())  # "Long term (kind," and "kind):" set in under it
+    # "Long term (kind," and "kind):" under it, set in or, in a box, level with it
+    glossary = style == "sidebar" and _opens_bold(current.lines[0])
+    term_goes_on = (glossary or indent > _INDENT and current.bold_lead) and not ended and _all_bold(previous)
     if not term_goes_on and (run_in.endswith(":") and len(run_in) < 40 or (run_in and ended)):
         return True
     if same_column and gap > size * 0.55:
@@ -84,17 +89,21 @@ def _breaks(current: Paragraph, previous: Line, line: Line, style: str, indent: 
                      for f in floats)
         if not jumped or ended:
             return True
-    if style in FREE_PLACED:
+    if style in FREE_PLACED or term_goes_on and _opens_bold(line):
         return False
     first = current.lines[0]
-    if style == "sidebar" and same_column and _opens_bold(first):
-        # a glossary's sub-entry is set in as a whole, so its lines stand under its first one
-        level = abs(line.box[0] - first.box[0]) <= 1.5
-        term = _opens_bold(line) and not line.text.lstrip()[:1].isdigit()  # a bold page number is none
-        if level and not term and (indent > _INDENT or not ended):
-            return False
-        if _opens_bold(line) and line.box[0] < first.box[0] - _INDENT:
-            return True  # the next entry, back at the margin
+    if style == "sidebar" and _opens_bold(first):
+        number = line.text.lstrip()[:1].isdigit()  # page numbers, bold or not, are no term
+        term = _opens_bold(line) and not number
+        if term and not _all_bold(previous) and (_all_bold(line) or _run_in(line).endswith(":")):
+            return True  # the next entry of a glossary, in this column or the next
+        if same_column:
+            # a sub-entry is set in as a whole, so its lines stand under its first one
+            level = abs(line.box[0] - first.box[0]) <= 1.5
+            if level and not term and (indent > _INDENT or not ended or number):
+                return False
+            if _opens_bold(line) and line.box[0] < first.box[0] - _INDENT:
+                return True  # back at the margin
     if indent > _INDENT:
         return not (current.hanging or (current.bold_lead and not ended))
     return current.hanging
