@@ -25,7 +25,7 @@ from ..parsers import ParseContext, Parsed, subclass
 from ..parsers.charcommon import SMALL_WORDS, squash, tidy_case, vertical
 from ..parsers.text import join_text
 from ..parsers.spell import paragraphs
-from ..systems import GameSystem
+from ..systems import DndEdition
 from . import Block, register
 from .class2024 import HEADING, HEADING_JUNK, HEADING_MIN_LETTERS, _caption, _cut_labels, _level, find_classes
 
@@ -247,7 +247,7 @@ def read_subclass(span: Subclass2024Span, ctx: ParseContext) -> Parsed:
 
 class Subclass2024Layout:
     entity_type = EntityType.SUBCLASS
-    system = GameSystem.DND5E_2024
+    system = DndEdition.DND5E_2024
     ART_LABEL = ART_LABEL
     TITLE_MAX_WORDS = TITLE_MAX_WORDS
     TITLE_FORBIDDEN = TITLE_FORBIDDEN

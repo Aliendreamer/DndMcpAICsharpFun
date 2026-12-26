@@ -91,7 +91,7 @@ from statistics import median
 
 from ..entity_types import EntityType
 from ..checks import Check
-from ..systems import GameSystem
+from ..systems import DndEdition
 from ..model import Line
 from . import ParseContext, Parsed
 from .boundary_trim import trim_own
@@ -816,7 +816,7 @@ def _scan_world(body: list[Line], ctx: ParseContext) -> list[Parsed]:
     spans = [{id(l) for l in e.lines} for e in entries]
     for i, e in enumerate(entries):
         s = e.section
-        if ctx.system == GameSystem.DND5E_2024 and _block_head(s, claimed):
+        if ctx.system == DndEdition.DND5E_2024 and _block_head(s, claimed):
             continue  # a stat block's section head: its beside-lore is unheld text, kept under the lore heading it follows
         # a section whose heading line, or whose name, an earlier entity owns is that entity's; one most of whose
         # lines are owned keeps its own unclaimed prose below (DMG "Downtime Activities": its intro over the
@@ -882,7 +882,7 @@ def _scan_world(body: list[Line], ctx: ParseContext) -> list[Parsed]:
              >= _RECURRING}
     placed = placement_doubts(sections, chapter_pages(body, ctx), claimed, ctx.cache.get("god_names", set()), body,
                             ctx.system)
-    book_line = median(l.height for l in body) if body and ctx.system == GameSystem.DND5E_2024 else None
+    book_line = median(l.height for l in body) if body and ctx.system == DndEdition.DND5E_2024 else None
     out: list[Parsed] = []
     lead_type: dict[int, str] = {}  # a container's emitted lead: its type
     for e, own, why in picked:
@@ -1040,7 +1040,7 @@ def held_siblings(s: Section, sections: list[Section], lines: list[Line] | None 
 
 def placement_doubts(sections: list[Section], chapters: dict[int, set[str]],
                      claimed: set = frozenset(), gods: set = frozenset(), body: list[Line] = (),
-                     system: GameSystem | None = None) -> dict[int, str]:
+                     system: DndEdition | None = None) -> dict[int, str]:
     """For each section (by `id`), why its place in the reader's tree, and so its parent heading, category, type and
     W11 id, is not verified ('' when it is; ruling W21, W22). Every reason names the headings involved.
 
@@ -1176,7 +1176,7 @@ def placement_doubts(sections: list[Section], chapters: dict[int, set[str]],
                 break
             after_opener.setdefault(id(o), x)
     held_by_parent = {id(c) for p in sections for c in held_siblings(p, sections)}
-    in_2024 = system == GameSystem.DND5E_2024
+    in_2024 = system == DndEdition.DND5E_2024
     all_starts = {id(x.lines[0]) for x in sections}
     # an unread display line (ERLW "RACES") over prose: the top sections after it set clearly smaller may be its
     # sub-sections; the run ends at the first top section as tall, or at another chapter

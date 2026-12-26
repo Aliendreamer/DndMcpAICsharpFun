@@ -10,7 +10,7 @@ from bookextractor.layouts.spell2024 import Spell2024Layout, _level_line_2024, _
 from bookextractor.entity_types import EntityType
 from bookextractor.model import load_ocr_page
 from bookextractor.parsers import ParseContext
-from bookextractor.systems import GameSystem
+from bookextractor.systems import DndEdition
 
 FIX = Path(__file__).parent / "fixtures" / "ocr" / "phb24"
 SCHEMAS = Path(__file__).parents[3] / "Schemas" / "canonical"
@@ -20,8 +20,8 @@ def spells(*ns):
     lines = []
     for n in ns:
         lines += reading_order(load_ocr_page(FIX / f"{n:03d}.json", n))
-    ctx = ParseContext(slug="phb24", source="XPHB", pages={}, system=GameSystem.DND5E_2024)
-    return parse_with(layout_for(EntityType.SPELL, GameSystem.DND5E_2024), lines, ctx)
+    ctx = ParseContext(slug="phb24", source="XPHB", pages={}, system=DndEdition.DND5E_2024)
+    return parse_with(layout_for(EntityType.SPELL, DndEdition.DND5E_2024), lines, ctx)
 
 
 def get(name, *ns):
@@ -37,7 +37,7 @@ def test_spell_fields_validate_against_the_canonical_schema():
 
 
 def test_layout_is_registered_for_2024():
-    assert isinstance(layout_for(EntityType.SPELL, GameSystem.DND5E_2024), Spell2024Layout)
+    assert isinstance(layout_for(EntityType.SPELL, DndEdition.DND5E_2024), Spell2024Layout)
 
 
 def test_fireball():

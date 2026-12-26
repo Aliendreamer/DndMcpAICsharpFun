@@ -10,11 +10,11 @@ from bookextractor.layouts import layout_for, parse_with
 from bookextractor.layouts.race2024 import Race2024Layout, Subrace2024Layout, _box, read_species
 from bookextractor.model import Line, load_ocr_page
 from bookextractor.parsers import ParseContext
-from bookextractor.systems import GameSystem
+from bookextractor.systems import DndEdition
 
 FIX = Path(__file__).parent / "fixtures" / "ocr" / "phb24"
 SCHEMAS = Path(__file__).parents[3] / "Schemas" / "canonical"
-CTX = ParseContext(slug="phb24", source="XPHB", pages={}, system=GameSystem.DND5E_2024)
+CTX = ParseContext(slug="phb24", source="XPHB", pages={}, system=DndEdition.DND5E_2024)
 H = 20.0
 
 
@@ -22,7 +22,7 @@ def species(*ns):
     lines = []
     for n in ns:
         lines += reading_order(load_ocr_page(FIX / f"{n:03d}.json", n))
-    return parse_with(layout_for(EntityType.RACE, GameSystem.DND5E_2024), lines, CTX)
+    return parse_with(layout_for(EntityType.RACE, DndEdition.DND5E_2024), lines, CTX)
 
 
 def line(text, y, x=100.0, page=1):
@@ -38,8 +38,8 @@ def test_species_fields_validate_against_the_canonical_schema():
 
 
 def test_layout_is_registered_for_2024():
-    assert isinstance(layout_for(EntityType.RACE, GameSystem.DND5E_2024), Race2024Layout)
-    assert isinstance(layout_for(EntityType.SUBRACE, GameSystem.DND5E_2024), Subrace2024Layout)
+    assert isinstance(layout_for(EntityType.RACE, DndEdition.DND5E_2024), Race2024Layout)
+    assert isinstance(layout_for(EntityType.SUBRACE, DndEdition.DND5E_2024), Subrace2024Layout)
     assert Race2024Layout.CREATURE_TYPE.match("Creature Type: Humanoid")
 
 
@@ -201,9 +201,9 @@ def test_last_species_stops_at_its_page_not_the_rest_of_the_book():
 
 def test_the_book_has_no_subraces():
     lines = reading_order(load_ocr_page(FIX / "187.json", 187))
-    assert parse_with(layout_for(EntityType.SUBRACE, GameSystem.DND5E_2024), lines, CTX) == []
+    assert parse_with(layout_for(EntityType.SUBRACE, DndEdition.DND5E_2024), lines, CTX) == []
 
 
 def test_2014_layout_untouched():
     from bookextractor.layouts.race import Race2014Layout
-    assert isinstance(layout_for(EntityType.RACE, GameSystem.DND5E_2014), Race2014Layout)
+    assert isinstance(layout_for(EntityType.RACE, DndEdition.DND5E_2014), Race2014Layout)

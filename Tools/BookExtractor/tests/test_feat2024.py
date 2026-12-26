@@ -11,18 +11,18 @@ from bookextractor.layouts.feat2024 import Feat2024Layout, _category, _prerequis
 from bookextractor.model import Line, load_ocr_page
 from bookextractor.parsers import ParseContext
 from bookextractor.parsers.feat import parse_prerequisite
-from bookextractor.systems import GameSystem
+from bookextractor.systems import DndEdition
 
 FIX = Path(__file__).parent / "fixtures" / "ocr" / "phb24"
 SCHEMAS = Path(__file__).parents[3] / "Schemas" / "canonical"
-CTX = ParseContext(slug="phb24", source="XPHB", pages={}, system=GameSystem.DND5E_2024)
+CTX = ParseContext(slug="phb24", source="XPHB", pages={}, system=DndEdition.DND5E_2024)
 
 
 def feats(*ns):
     lines = []
     for n in ns:
         lines += reading_order(load_ocr_page(FIX / f"{n:03d}.json", n))
-    return parse_with(layout_for(EntityType.FEAT, GameSystem.DND5E_2024), lines, CTX)
+    return parse_with(layout_for(EntityType.FEAT, DndEdition.DND5E_2024), lines, CTX)
 
 
 def get(name, *ns):
@@ -38,7 +38,7 @@ def test_feat_fields_validate_against_the_canonical_schema():
 
 
 def test_layout_is_registered_for_2024():
-    assert isinstance(layout_for(EntityType.FEAT, GameSystem.DND5E_2024), Feat2024Layout)
+    assert isinstance(layout_for(EntityType.FEAT, DndEdition.DND5E_2024), Feat2024Layout)
     assert Feat2024Layout.CATEGORIES == ("Origin Feat", "General Feat", "Fighting Style Feat", "Epic Boon Feat")
 
 

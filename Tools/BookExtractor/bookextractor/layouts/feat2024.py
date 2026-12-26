@@ -18,7 +18,7 @@ from ..parsers import ParseContext, Parsed, feat
 from ..parsers.charcommon import SENTENCE_END, indented, vertical
 from ..parsers.text import join_text
 from ..parsers.race import tidy_case
-from ..systems import GameSystem
+from ..systems import DndEdition
 from . import Block, register
 
 CATEGORIES = ("Origin Feat", "General Feat", "Fighting Style Feat", "Epic Boon Feat")
@@ -123,7 +123,7 @@ def read_feat_2024(body: list[Line], head: int, end: int) -> Parsed:
 
 class Feat2024Layout:
     entity_type = EntityType.FEAT
-    system = GameSystem.DND5E_2024
+    system = DndEdition.DND5E_2024
     CATEGORIES = CATEGORIES
     CATEGORY_CODES = CATEGORY_CODES
     CATEGORY_LINE = CATEGORY_LINE

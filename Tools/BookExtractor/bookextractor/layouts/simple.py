@@ -17,14 +17,14 @@ from ..entity_types import EntityType
 from ..model import Line
 from ..parsers import ParseContext, Parsed
 from ..parsers import god, hazard_rules, item, trap, vehicle_object
-from ..systems import GameSystem
+from ..systems import DndEdition
 from . import Block, register
 from .sections import SectionConstants
 
 
 class MagicItem2014Layout:
     entity_type = EntityType.MAGIC_ITEM
-    system = GameSystem.DND5E_2014
+    system = DndEdition.DND5E_2014
     CATEGORIES = item.CATEGORIES  # the printed item categories opening a type line
     TYPE_LINE = item._TYPE_START  # a type line: category, subtype, then a rarity
     FURNITURE = item._FURNITURE  # running heads and page numbers, dropped before finding
@@ -57,7 +57,7 @@ class _Interleaved2014Layout:
     `start`/`end` are the entry's ordinal in the run (`i`, `i + 1`), not offsets into the body: an entry's lines
     can come from page tables and rebuilt lines, which have no place in the body."""
     entity_type: EntityType
-    system = GameSystem.DND5E_2014
+    system = DndEdition.DND5E_2014
     _entries: Callable[[list[Line], ParseContext], list[Parsed]]
 
     def find(self, body: list[Line], ctx: ParseContext) -> list[Block]:

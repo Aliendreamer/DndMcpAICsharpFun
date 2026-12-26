@@ -11,13 +11,13 @@ from ..builder import EntityBuilder
 from ..entity_types import EntityType
 from ..model import Line
 from ..parsers import ParseContext, spell
-from ..systems import GameSystem
+from ..systems import DndEdition
 from . import Block, register
 
 
 class Spell2014Layout:
     entity_type = EntityType.SPELL
-    system = GameSystem.DND5E_2014
+    system = DndEdition.DND5E_2014
     SCHOOLS = spell.SCHOOLS  # printed school -> its letter code
     LABELS = spell.LABELS  # the four labelled lines below a level line
     CASTING_TIME = spell.CASTING_TIME  # anchors a level line as a spell's

@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from ..checks import Check
 from ..entity_types import EntityType
 from ..model import Line, Page
-from ..systems import GameSystem
+from ..systems import DndEdition
 
 
 @dataclass
@@ -31,4 +31,4 @@ class ParseContext:
     source: str  # 5etools source key, e.g. "PHB"
     pages: dict[int, Page]  # raw, un-ordered pages by number
     cache: dict = field(default_factory=dict)  # per-extraction results shared between types (races)
-    system: GameSystem = GameSystem.DND5E_2014  # the book's rules edition, from its source key (`system_for`)
+    system: DndEdition = DndEdition.DND5E_2014  # the book's rules edition, from its source key (`system_for`)

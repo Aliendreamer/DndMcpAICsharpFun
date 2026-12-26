@@ -20,7 +20,7 @@ from ..parsers import ParseContext, Parsed
 from ..parsers.charcommon import SENTENCE_END, indented
 from ..parsers.race import tidy_case
 from ..parsers.text import join_text
-from ..systems import GameSystem
+from ..systems import DndEdition
 from . import Block, register
 
 FACILITY_LINE = re.compile(r"^Level\s+(\d+)\s+Bastion\s+Facility$", re.I)
@@ -148,7 +148,7 @@ def read_facility(body: list[Line], head: int, end: int, level: int) -> Parsed:
 
 class BastionFacility2024Layout:
     entity_type = EntityType.BASTION_FACILITY
-    system = GameSystem.DND5E_2024
+    system = DndEdition.DND5E_2024
     FACILITY_LINE = FACILITY_LINE
     PREREQUISITE_LABEL = PREREQUISITE_LABEL
     SPACE_LABEL = SPACE_LABEL

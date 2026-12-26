@@ -6,42 +6,42 @@ from .checks import Check
 from .entity_types import EntityType
 from .model import Line
 from .parsers import Parsed
-from .systems import GameSystem
+from .systems import DndEdition
 
 # the field keys every entity of the type carries in the 2014 books (`tests/fingerprint.py field-stats`, 16 books)
-REQUIRED_FIELDS: dict[tuple[EntityType, GameSystem], frozenset[str]] = {
-    (EntityType.MONSTER, GameSystem.DND5E_2014): frozenset({'ac', 'cr', 'size', 'speed', 'type'}),
-    (EntityType.SPELL, GameSystem.DND5E_2014): frozenset({'components', 'concentration', 'duration', 'entries', 'entriesHigherLevel', 'level', 'range', 'ritual', 'school', 'time'}),
-    (EntityType.MAGIC_ITEM, GameSystem.DND5E_2014): frozenset({'entries', 'rarity', 'reqAttune', 'type', 'wondrous'}),
-    (EntityType.CLASS, GameSystem.DND5E_2014): frozenset({'classFeatures', 'entries', 'hd', 'multiclassing', 'proficiency', 'startingProficiencies', 'subclassTitle'}),
-    (EntityType.SUBCLASS, GameSystem.DND5E_2014): frozenset({'className', 'classSource', 'entries', 'shortName', 'subclassFeatures'}),
-    (EntityType.RACE, GameSystem.DND5E_2014): frozenset({'ability', 'darkvision', 'entries', 'size'}),
-    (EntityType.SUBRACE, GameSystem.DND5E_2014): frozenset({'entries', 'raceName', 'raceSource'}),
-    (EntityType.FEAT, GameSystem.DND5E_2014): frozenset({'entries'}),
-    (EntityType.BACKGROUND, GameSystem.DND5E_2014): frozenset({'entries', 'skillProficiencies'}),
-    (EntityType.WEAPON, GameSystem.DND5E_2014): frozenset({'weaponCategory'}),
-    (EntityType.ARMOR, GameSystem.DND5E_2014): frozenset({'ac', 'type', 'value', 'weight'}),
-    (EntityType.ITEM, GameSystem.DND5E_2014): frozenset(),
-    (EntityType.VEHICLE_MOUNT, GameSystem.DND5E_2014): frozenset(),
-    (EntityType.OBJECT, GameSystem.DND5E_2014): frozenset({'ac', 'description', 'hp', 'immune'}),
-    (EntityType.TRAP, GameSystem.DND5E_2014): frozenset({'entries'}),
-    (EntityType.DISEASE_POISON, GameSystem.DND5E_2014): frozenset({'entries'}),
-    (EntityType.CONDITION, GameSystem.DND5E_2014): frozenset({'entries'}),
-    (EntityType.GOD, GameSystem.DND5E_2014): frozenset({'alignment', 'domains', 'entries', 'pantheon'}),
-    (EntityType.RULE, GameSystem.DND5E_2014): frozenset({'entries'}),
-    (EntityType.PLANE, GameSystem.DND5E_2014): frozenset({'category', 'entries'}),
-    (EntityType.FACTION, GameSystem.DND5E_2014): frozenset({'entries'}),
-    (EntityType.LOCATION, GameSystem.DND5E_2014): frozenset({'category', 'entries', 'setting'}),
-    (EntityType.LORE, GameSystem.DND5E_2014): frozenset({'entries'}),
-    (EntityType.BASTION_FACILITY, GameSystem.DND5E_2024): frozenset({'level', 'orders'}),
+REQUIRED_FIELDS: dict[tuple[EntityType, DndEdition], frozenset[str]] = {
+    (EntityType.MONSTER, DndEdition.DND5E_2014): frozenset({'ac', 'cr', 'size', 'speed', 'type'}),
+    (EntityType.SPELL, DndEdition.DND5E_2014): frozenset({'components', 'concentration', 'duration', 'entries', 'entriesHigherLevel', 'level', 'range', 'ritual', 'school', 'time'}),
+    (EntityType.MAGIC_ITEM, DndEdition.DND5E_2014): frozenset({'entries', 'rarity', 'reqAttune', 'type', 'wondrous'}),
+    (EntityType.CLASS, DndEdition.DND5E_2014): frozenset({'classFeatures', 'entries', 'hd', 'multiclassing', 'proficiency', 'startingProficiencies', 'subclassTitle'}),
+    (EntityType.SUBCLASS, DndEdition.DND5E_2014): frozenset({'className', 'classSource', 'entries', 'shortName', 'subclassFeatures'}),
+    (EntityType.RACE, DndEdition.DND5E_2014): frozenset({'ability', 'darkvision', 'entries', 'size'}),
+    (EntityType.SUBRACE, DndEdition.DND5E_2014): frozenset({'entries', 'raceName', 'raceSource'}),
+    (EntityType.FEAT, DndEdition.DND5E_2014): frozenset({'entries'}),
+    (EntityType.BACKGROUND, DndEdition.DND5E_2014): frozenset({'entries', 'skillProficiencies'}),
+    (EntityType.WEAPON, DndEdition.DND5E_2014): frozenset({'weaponCategory'}),
+    (EntityType.ARMOR, DndEdition.DND5E_2014): frozenset({'ac', 'type', 'value', 'weight'}),
+    (EntityType.ITEM, DndEdition.DND5E_2014): frozenset(),
+    (EntityType.VEHICLE_MOUNT, DndEdition.DND5E_2014): frozenset(),
+    (EntityType.OBJECT, DndEdition.DND5E_2014): frozenset({'ac', 'description', 'hp', 'immune'}),
+    (EntityType.TRAP, DndEdition.DND5E_2014): frozenset({'entries'}),
+    (EntityType.DISEASE_POISON, DndEdition.DND5E_2014): frozenset({'entries'}),
+    (EntityType.CONDITION, DndEdition.DND5E_2014): frozenset({'entries'}),
+    (EntityType.GOD, DndEdition.DND5E_2014): frozenset({'alignment', 'domains', 'entries', 'pantheon'}),
+    (EntityType.RULE, DndEdition.DND5E_2014): frozenset({'entries'}),
+    (EntityType.PLANE, DndEdition.DND5E_2014): frozenset({'category', 'entries'}),
+    (EntityType.FACTION, DndEdition.DND5E_2014): frozenset({'entries'}),
+    (EntityType.LOCATION, DndEdition.DND5E_2014): frozenset({'category', 'entries', 'setting'}),
+    (EntityType.LORE, DndEdition.DND5E_2014): frozenset({'entries'}),
+    (EntityType.BASTION_FACILITY, DndEdition.DND5E_2024): frozenset({'level', 'orders'}),
 }
 
 
-def required_fields(t: EntityType, system: GameSystem) -> frozenset[str]:
+def required_fields(t: EntityType, system: DndEdition) -> frozenset[str]:
     """The fields the type always carries in the system, else in 2014; none when the type has no entry."""
     found = REQUIRED_FIELDS.get((t, system))
     if found is None:
-        found = REQUIRED_FIELDS.get((t, GameSystem.DND5E_2014), frozenset())
+        found = REQUIRED_FIELDS.get((t, DndEdition.DND5E_2014), frozenset())
     return found
 
 
@@ -111,7 +111,7 @@ class EntityBuilder:
         self._category_raw = text
         return self
 
-    def build(self, system: GameSystem = GameSystem.DND5E_2014) -> Parsed:
+    def build(self, system: DndEdition = DndEdition.DND5E_2014) -> Parsed:
         missing = required_fields(self._type, system) - self._fields.keys()
         if missing:
             raise IncompleteEntity(self._type, self._name, frozenset(missing))

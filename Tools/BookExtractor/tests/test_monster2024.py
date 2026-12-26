@@ -12,7 +12,7 @@ from bookextractor.layouts.monster2024 import (Monster2024Layout, _complete_abil
                                                   ability_table)
 from bookextractor.model import load_ocr_page
 from bookextractor.parsers import ParseContext
-from bookextractor.systems import GameSystem
+from bookextractor.systems import DndEdition
 
 FIX = Path(__file__).parent / "fixtures" / "ocr" / "mm24"
 SCHEMAS = Path(__file__).parents[3] / "Schemas" / "canonical"
@@ -22,8 +22,8 @@ def monsters(*ns):
     lines = []
     for n in ns:
         lines += reading_order(load_ocr_page(FIX / f"{n:03d}.json", n))
-    ctx = ParseContext(slug="mm24", source="XMM", pages={}, system=GameSystem.DND5E_2024)
-    return parse_with(layout_for(EntityType.MONSTER, GameSystem.DND5E_2024), lines, ctx)
+    ctx = ParseContext(slug="mm24", source="XMM", pages={}, system=DndEdition.DND5E_2024)
+    return parse_with(layout_for(EntityType.MONSTER, DndEdition.DND5E_2024), lines, ctx)
 
 
 def get(name, *ns):
@@ -31,7 +31,7 @@ def get(name, *ns):
 
 
 def test_layout_is_registered_for_2024():
-    assert isinstance(layout_for(EntityType.MONSTER, GameSystem.DND5E_2024), Monster2024Layout)
+    assert isinstance(layout_for(EntityType.MONSTER, DndEdition.DND5E_2024), Monster2024Layout)
 
 
 def test_barbed_devil():
@@ -206,8 +206,8 @@ def test_challenge_spelling_of_the_cr_line():
     spelled = [dataclasses.replace(l, text=l.text.replace("CR 5", "Challenge 5")) if l.text.startswith("CR 5") else l
                for l in lines]
     assert any(l.text.startswith("Challenge 5") for l in spelled)
-    ctx = ParseContext(slug="mm24", source="XMM", pages={}, system=GameSystem.DND5E_2024)
-    p = next(p for p in parse_with(layout_for(EntityType.MONSTER, GameSystem.DND5E_2024), spelled, ctx)
+    ctx = ParseContext(slug="mm24", source="XMM", pages={}, system=DndEdition.DND5E_2024)
+    p = next(p for p in parse_with(layout_for(EntityType.MONSTER, DndEdition.DND5E_2024), spelled, ctx)
              if p.name == "Barbed Devil")
     assert p.fields["cr"] == "5" and "Barbed Hide" in [t["name"] for t in p.fields["trait"]]
     assert "Hurl Flame" in [a["name"] for a in p.fields["action"]]
@@ -217,8 +217,8 @@ def test_last_block_does_not_swallow_what_follows():
     lore = [l for l in reading_order(load_ocr_page(FIX / "015.json", 15)) if l.box[1] < 650]  # Aboleth Lairs
     assert lore
     lines = reading_order(load_ocr_page(FIX / "259.json", 259)) + lore
-    ctx = ParseContext(slug="mm24", source="XMM", pages={}, system=GameSystem.DND5E_2024)
-    p = next(p for p in parse_with(layout_for(EntityType.MONSTER, GameSystem.DND5E_2024), lines, ctx)
+    ctx = ParseContext(slug="mm24", source="XMM", pages={}, system=DndEdition.DND5E_2024)
+    p = next(p for p in parse_with(layout_for(EntityType.MONSTER, DndEdition.DND5E_2024), lines, ctx)
              if p.name == "Ancient Red Dragon")
     assert p.text.rstrip().endswith("makes one Rend attack.")
     assert "Aboleth" not in p.text and "Foul Water" not in p.text
@@ -232,8 +232,8 @@ def phb_monsters(*ns):
     lines = []
     for n in ns:
         lines += reading_order(load_ocr_page(PHB / f"{n:03d}.json", n))
-    ctx = ParseContext(slug="phb24", source="XPHB", pages={}, system=GameSystem.DND5E_2024)
-    return parse_with(layout_for(EntityType.MONSTER, GameSystem.DND5E_2024), lines, ctx)
+    ctx = ParseContext(slug="phb24", source="XPHB", pages={}, system=DndEdition.DND5E_2024)
+    return parse_with(layout_for(EntityType.MONSTER, DndEdition.DND5E_2024), lines, ctx)
 
 
 def test_phb24_summon_block():
@@ -290,8 +290,8 @@ def test_name_line_at_a_page_foot_with_its_size_line_on_the_next_page_aborts_not
     lines = reading_order(load_ocr_page(FIX / "033.json", 33))
     k = next(i for i, l in enumerate(lines) if l.text == "Barbed Devil")  # the name line of the block
     split = [dataclasses.replace(l, page=32) if i <= k else l for i, l in enumerate(lines)]
-    ctx = ParseContext(slug="mm24", source="XMM", pages={}, system=GameSystem.DND5E_2024)
-    got = parse_with(layout_for(EntityType.MONSTER, GameSystem.DND5E_2024), split, ctx)  # no IndexError
+    ctx = ParseContext(slug="mm24", source="XMM", pages={}, system=DndEdition.DND5E_2024)
+    got = parse_with(layout_for(EntityType.MONSTER, DndEdition.DND5E_2024), split, ctx)  # no IndexError
     assert "Barbed Devil" not in [p.name for p in got]
     assert len(got) == len(monsters(33)) - 1  # the other blocks of the page are read as before
 

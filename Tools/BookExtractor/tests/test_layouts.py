@@ -6,7 +6,7 @@ from bookextractor.builder import EntityBuilder
 from bookextractor.entity_types import EntityType
 from bookextractor.layouts import Block, layout_for, parse_with, register
 from bookextractor.parsers import ParseContext
-from bookextractor.systems import GameSystem
+from bookextractor.systems import DndEdition
 
 
 class Stub:
@@ -29,19 +29,19 @@ def fresh_registry():
 
 
 def test_exact_layout_wins():
-    stub = register(Stub(EntityType.SPELL, GameSystem.DND5E_2024))
-    assert layout_for(EntityType.SPELL, GameSystem.DND5E_2024) is stub
-    assert layout_for(EntityType.SPELL, GameSystem.DND5E_2014) is not stub
+    stub = register(Stub(EntityType.SPELL, DndEdition.DND5E_2024))
+    assert layout_for(EntityType.SPELL, DndEdition.DND5E_2024) is stub
+    assert layout_for(EntityType.SPELL, DndEdition.DND5E_2014) is not stub
 
 
 def test_fallback_to_2014():
-    assert layout_for(EntityType.BACKGROUND, GameSystem.DND5E_2024).system is GameSystem.DND5E_2014
+    assert layout_for(EntityType.BACKGROUND, DndEdition.DND5E_2024).system is DndEdition.DND5E_2014
 
 
 def test_unregistered_type_raises():
     layouts.LAYOUTS.clear()
     with pytest.raises(KeyError):
-        layout_for(EntityType.SPELL, GameSystem.DND5E_2014)
+        layout_for(EntityType.SPELL, DndEdition.DND5E_2014)
 
 
 TYPES_2024_ONLY = (EntityType.BASTION_FACILITY,)  # printed only in the 2024 books: no 2014 layout
@@ -51,12 +51,12 @@ def test_every_type_registered_for_2014():
     for t in EntityType:
         if t in TYPES_2024_ONLY:
             continue
-        assert layout_for(t, GameSystem.DND5E_2014).entity_type is t
+        assert layout_for(t, DndEdition.DND5E_2014).entity_type is t
 
 
 def test_parse_with_builds_every_block_entry():
     ctx = ParseContext(slug="x", source="PHB", pages={})
-    out = parse_with(Stub(EntityType.ITEM, GameSystem.DND5E_2014), [], ctx)
+    out = parse_with(Stub(EntityType.ITEM, DndEdition.DND5E_2014), [], ctx)
     assert [p.name for p in out] == ["S"]
 
 
@@ -64,7 +64,7 @@ def test_every_2014_layout_is_a_real_layout_module():
     for t in EntityType:
         if t in TYPES_2024_ONLY:
             continue
-        assert type(layout_for(t, GameSystem.DND5E_2014)).__module__.startswith("bookextractor.layouts.")
+        assert type(layout_for(t, DndEdition.DND5E_2014)).__module__.startswith("bookextractor.layouts.")
     assert not hasattr(layouts, "FunctionLayout")
 
 
@@ -75,7 +75,7 @@ def test_parse_with_rejects_an_incomplete_entry_and_goes_on():
                     EntityBuilder(EntityType.TRAP).named("Hollow")]
 
     ctx = ParseContext(slug="x", source="PHB", pages={})
-    out = parse_with(Two(EntityType.TRAP, GameSystem.DND5E_2014), [], ctx)
+    out = parse_with(Two(EntityType.TRAP, DndEdition.DND5E_2014), [], ctx)
     assert [p.name for p in out] == ["Whole"]
     assert ctx.cache["rejected"] == [(EntityType.TRAP, "Hollow", ["entries"])]
 

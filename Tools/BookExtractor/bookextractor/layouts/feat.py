@@ -10,13 +10,13 @@ from ..builder import EntityBuilder
 from ..entity_types import EntityType
 from ..model import Line
 from ..parsers import ParseContext, background, feat
-from ..systems import GameSystem
+from ..systems import DndEdition
 from . import Block, register
 
 
 class Feat2014Layout:
     entity_type = EntityType.FEAT
-    system = GameSystem.DND5E_2014
+    system = DndEdition.DND5E_2014
     MAX_SECTION = feat._MAX_SECTION  # lines a feats section may span
     MAX_SINGLE = feat._MAX_SINGLE  # lines a feat printed on its own may span
     ONE_REACH = feat._ONE_REACH
@@ -65,7 +65,7 @@ class Feat2014Layout:
 
 class Background2014Layout:
     entity_type = EntityType.BACKGROUND
-    system = GameSystem.DND5E_2014
+    system = DndEdition.DND5E_2014
     LABELS = background._LABELS  # squashed printed label -> its canonical label
     LABEL = background._LABEL  # a "Label: text" line
     SKILL_LABEL = background._SKILL_LABEL  # anchors a background

@@ -19,7 +19,7 @@ from ..model import Line
 from ..parsers import ParseContext, Parsed, race
 from ..parsers.charcommon import SENTENCE_END, indented, like, squash, vertical
 from ..parsers.text import join_text
-from ..systems import GameSystem
+from ..systems import DndEdition
 from . import Block, register
 
 TRAITS_BOX = race.TRAITS_HEADING  # "<Name> Traits"
@@ -156,7 +156,7 @@ def read_species(body: list[Line], head: int, end: int) -> Parsed:
 
 class Race2024Layout:
     entity_type = EntityType.RACE
-    system = GameSystem.DND5E_2024
+    system = DndEdition.DND5E_2024
     TRAITS_BOX = TRAITS_BOX
     TRAITS_MAX_WORDS = TRAITS_MAX_WORDS
     RACIAL_WORD = RACIAL_WORD
@@ -210,7 +210,7 @@ class Subrace2024Layout:
     """The 2024 book prints no subraces: a lineage is a trait of its species. Registered so that the 2014 subrace
     layout (and its shared scan of the book) is not used for a 2024 book."""
     entity_type = EntityType.SUBRACE
-    system = GameSystem.DND5E_2024
+    system = DndEdition.DND5E_2024
 
     def find(self, body: list[Line], ctx: ParseContext) -> list[Block]:
         return []
