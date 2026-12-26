@@ -60,8 +60,27 @@ chat can't answer with Cosmere rules. For the same reason "Ingest text" and the 
 The repository is public. No page, picture or sentence of a book goes into a test, a commit in plain text or a log. Tests use
 made-up pages; the check on the real books runs on this PC and reports only counts and page numbers.
 
+### 7. Only the book proves the book
+
+D&D books are compared with 5etools. For Cosmere there is no such source, and we don't look for one: the PDF is the only truth.
+Nothing is filled in from elsewhere, not from the web and not by a language model. What we compare, tried on 2026-12-26:
+
+| Check | Result of the trial |
+| --- | --- |
+| Each line of the table of contents stands on its page | Mistborn Handbook: 151 of 152 |
+| Each talent named as a prerequisite has an entry | Mistborn Handbook: all but one ("Worse Case Scenario") |
+| Defences are 10 + two attributes | 220 of 245 stat blocks; the other 25 are higher, probably a bonus |
+| Names in the index | no use for talents: it lists almost none |
+
+The first check belongs to this change. The others need entries, so they come with the books (B2 to B5), each of which names its
+own checks. Good candidates there: a talent tree's box against the talent's own text, and a stat block printed in two books.
+
+A failed check is a **question for a person, never a correction**: the book has exceptions and slips of its own. The reader shows
+the page's picture beside the text, and a correction is kept by hand, as for the D&D books.
+
 ## Risks
 
+- **A mistake that is the same in both places** is not found by any check. That is why pages are also compared by eye (task 3).
 - **A later book uses other styles.** It shows in the report as unread lines, and gets an entry in the style table.
 - **A shape could mean two things.** Shapes are compared by their number of parts and their proportions; the seven known ones
   differ clearly. An unknown one is reported.

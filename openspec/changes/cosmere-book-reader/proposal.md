@@ -13,6 +13,8 @@ Cosmere book is read by.
 - **The game picks the reader.** The D&D reader stays as it is. Cosmere gets a reader of its own, one for Stormlight and
   Mistborn.
 - **The Cosmere reader gives clean text:** the right order, headings, sidebars, tables, and the action symbols as words.
+- **The book checks itself.** There is no 5etools or other list for Cosmere, only the books. So the reader compares what a book
+  says in one place with what it says in another.
 - **It says what it could not read,** page by page, and never leaves something out silently.
 
 ## Capabilities

@@ -13,7 +13,8 @@
 - [ ] 2.2 Lines with fonts, symbols from characters and drawings, the unknown ones named.
 - [ ] 2.3 Order, foot, sidebars, split words and titles.
 - [ ] 2.4 Tables with and without a frame.
-- [ ] 2.5 Headings, page and position; the report of lines nobody placed.
+- [ ] 2.5 Headings, page and position; the report of lines nobody placed; the check against the table
+  of contents.
 
 ## 3. The real books, on this PC
 

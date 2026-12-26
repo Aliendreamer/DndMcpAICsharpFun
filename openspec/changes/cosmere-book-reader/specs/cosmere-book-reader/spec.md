@@ -87,6 +87,22 @@ other line with its page.
 - **WHEN** a line is in no block and has no reason to be left out
 - **THEN** the report lists its page, and the run is marked "needs a look"
 
+### Requirement: Only the book proves the book
+
+The Cosmere reader SHALL take every word and number from the book itself, and SHALL NOT fill in or correct anything from another
+source. It SHALL check that each line of the table of contents stands on the page it names. A failed check SHALL be shown as a
+question with its page, and SHALL NOT change the text.
+
+#### Scenario: A chapter that isn't on its page
+
+- **WHEN** the table of contents names a heading that the reader didn't find on that page
+- **THEN** the report asks for a look at that page, and the text stays as printed
+
+#### Scenario: The book has a slip of its own
+
+- **WHEN** a name is spelled in two ways in the book
+- **THEN** both stay as printed, and nothing is corrected by the reader
+
 ### Requirement: Cosmere text stays out of D&D's search
 
 The result SHALL be stored apart from the D&D entries, and nothing of a Cosmere book SHALL enter the D&D search or chat.
