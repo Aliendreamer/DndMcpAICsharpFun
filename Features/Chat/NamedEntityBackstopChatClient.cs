@@ -22,10 +22,14 @@ public sealed class NamedEntityBackstopChatClient(
     Func<string, CancellationToken, Task<IReadOnlyList<NamedMatch>>> namedEntityIds,
     int maxChars = 14000,
     ILogger<NamedEntityBackstopChatClient>? logger = null,
-    bool sensitiveData = false) : DelegatingChatClient(inner)
+    bool sensitiveData = false,
+    Func<string, DndVersion, CancellationToken, Task<string?>>? namedRuleId = null) : DelegatingChatClient(inner)
 {
     internal const string CallId = "app-backstop-get_entity";
+    internal const string RuleCallId = "app-backstop-rule";
     private const string ToolName = "get_entity";
+    // The tools that look up things; every other one brings rules, lore or numbers of its own.
+    private static readonly string[] ThingTools = ["search_entities", ToolName, "list_entities"];
     private static readonly System.Diagnostics.ActivitySource Source = new(DndMcpAICsharpFun.Infrastructure.AiTelemetry.SourceName);
 
     /// <summary>ChatOptions.AdditionalProperties key holding a List&lt;ChatMessage&gt; the client adds its pair to, for the turn trace.</summary>
@@ -86,19 +90,24 @@ public sealed class NamedEntityBackstopChatClient(
     private sealed record Fetched(string Question, string Id, string? Section, string? Text);
 
     private Fetched? _cached;
+    private Fetched? _cachedRule;
 
     public override async Task<ChatResponse> GetResponseAsync(
         IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
-        await base.GetResponseAsync(await WithNamedEntryAsync(messages, options, cancellationToken), options, cancellationToken);
+        await base.GetResponseAsync(await WithNamedAsync(messages, options, cancellationToken), options, cancellationToken);
 
     public override async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
         IEnumerable<ChatMessage> messages, ChatOptions? options = null,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        var withEntry = await WithNamedEntryAsync(messages, options, cancellationToken);
-        await foreach (var update in base.GetStreamingResponseAsync(withEntry, options, cancellationToken))
+        var withNamed = await WithNamedAsync(messages, options, cancellationToken);
+        await foreach (var update in base.GetStreamingResponseAsync(withNamed, options, cancellationToken))
             yield return update;
     }
+
+    private async Task<IReadOnlyList<ChatMessage>> WithNamedAsync(
+        IEnumerable<ChatMessage> messages, ChatOptions? options, CancellationToken ct) =>
+        await WithNamedRuleAsync(await WithNamedEntryAsync(messages, options, ct), options, ct);
 
     private async Task<IReadOnlyList<ChatMessage>> WithNamedEntryAsync(
         IEnumerable<ChatMessage> messages, ChatOptions? options, CancellationToken ct)
@@ -139,46 +148,13 @@ public sealed class NamedEntityBackstopChatClient(
                 if (list[i].Contents.OfType<FunctionResultContent>().Any(r => ids.Any(x => HoldsId(r.Result?.ToString(), x))))
                     return list;
 
-            var snapshot = _cached;
-            string? text;
-            if (snapshot is not null && snapshot.Question == question && snapshot.Id == id && snapshot.Section == section)
-                text = snapshot.Text;
-            else
-            {
-                var callArgs = CallArguments(id, section, includeLore);
-                using var span = Source.StartActivity(ToolName);
-                span?.SetTag("langfuse.observation.type", "tool");
-                span?.SetTag("gen_ai.tool.name", ToolName);
-                if (sensitiveData) span?.SetTag("gen_ai.tool.call.arguments", System.Text.Json.JsonSerializer.Serialize(callArgs));
-                string? raw;
-                try
-                {
-                    raw = (await tool.InvokeAsync(new AIFunctionArguments(callArgs), ct))?.ToString();
-                }
-                catch (Exception) when (!ct.IsCancellationRequested)
-                {
-                    span?.SetStatus(System.Diagnostics.ActivityStatusCode.Error);
-                    throw;
-                }
-                if (sensitiveData) span?.SetTag("gen_ai.tool.call.result", raw);
-                text = string.IsNullOrWhiteSpace(raw) || raw.StartsWith("Entity not found", StringComparison.OrdinalIgnoreCase)
-                    ? null
-                    : raw.Length > maxChars ? raw[..Math.Max(0, maxChars - 1)] + "…" : raw;
-                _cached = new Fetched(question, id, section, text);
-            }
+            var text = _cached is { } c && c.Question == question && c.Id == id && c.Section == section
+                ? c.Text
+                : (_cached = new Fetched(question, id, section, await FetchAsync(tool, CallArguments(id, section, includeLore), ct))).Text;
             if (text is null) return list;
 
             logger?.LogInformation("Backstop added the named entry {EntityId} to the tool results", id);
-            ChatMessage[] pair =
-            [
-                new(ChatRole.Assistant, [new FunctionCallContent(CallId, ToolName, CallArguments(id, section, includeLore))]),
-                new(ChatRole.Tool, [new FunctionResultContent(CallId, text)]),
-            ];
-            if (options?.AdditionalProperties?.TryGetValue(AddedKey, out var held) == true
-                && held is List<ChatMessage> added
-                && !added.Any(m => m.Contents.OfType<FunctionCallContent>().Any(c => c.CallId == CallId)))
-                added.AddRange(pair);
-            return [.. list, .. pair];
+            return WithPair(list, options, CallId, CallArguments(id, section, includeLore), text);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -189,6 +165,86 @@ public sealed class NamedEntityBackstopChatClient(
             logger?.LogWarning(ex, "Named-entry backstop failed; the request goes on unchanged");
             return list;
         }
+    }
+
+    /// <summary>
+    /// Adds the rule the question names when the model looked up only things: asked about "concentrating on Haste" it
+    /// read the spell, never the Concentration rule, and made the DC up. A model that asked for rules is left alone.
+    /// </summary>
+    private async Task<IReadOnlyList<ChatMessage>> WithNamedRuleAsync(
+        IReadOnlyList<ChatMessage> list, ChatOptions? options, CancellationToken ct)
+    {
+        if (namedRuleId is null || list.Count == 0 || list[^1].Role != ChatRole.Tool) return list;
+        var turn = list.Reverse().TakeWhile(m => m.Role != ChatRole.User).SelectMany(m => m.Contents).ToList();
+        if (turn.Count == 0 || turn.OfType<FunctionCallContent>().Any(c => !ThingTools.Contains(c.Name) || c.CallId == RuleCallId))
+            return list;
+        var question = list.LastOrDefault(m => m.Role == ChatRole.User)?.Text;
+        var tool = options?.Tools?.OfType<AIFunction>().FirstOrDefault(t => t.Name == ToolName);
+        if (tool is null || string.IsNullOrWhiteSpace(question)) return list;
+
+        try
+        {
+            var edition = options?.AdditionalProperties?.TryGetValue(EditionKey, out var chat) == true && chat is DndVersion e
+                ? e : DndVersion.Edition2014;
+            if (await namedRuleId(question, edition, ct) is not { } id
+                || turn.OfType<FunctionResultContent>().Any(r => HoldsId(r.Result?.ToString(), id)))
+                return list;
+            var text = _cachedRule is { } c && c.Question == question && c.Id == id
+                ? c.Text
+                : (_cachedRule = new Fetched(question, id, null, await FetchAsync(tool, CallArguments(id, null, false), ct))).Text;
+            if (text is null) return list;
+
+            logger?.LogInformation("Backstop added the named rule {EntityId} to the tool results", id);
+            return WithPair(list, options, RuleCallId, CallArguments(id, null, false), text);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger?.LogWarning(ex, "Named-rule backstop failed; the request goes on unchanged");
+            return list;
+        }
+    }
+
+    /// <summary>The tool's answer, cut to the longest one allowed; null when there is no such entry.</summary>
+    private async Task<string?> FetchAsync(AIFunction tool, Dictionary<string, object?> callArgs, CancellationToken ct)
+    {
+        using var span = Source.StartActivity(ToolName);
+        span?.SetTag("langfuse.observation.type", "tool");
+        span?.SetTag("gen_ai.tool.name", ToolName);
+        if (sensitiveData) span?.SetTag("gen_ai.tool.call.arguments", System.Text.Json.JsonSerializer.Serialize(callArgs));
+        string? raw;
+        try
+        {
+            raw = (await tool.InvokeAsync(new AIFunctionArguments(callArgs), ct))?.ToString();
+        }
+        catch (Exception) when (!ct.IsCancellationRequested)
+        {
+            span?.SetStatus(System.Diagnostics.ActivityStatusCode.Error);
+            throw;
+        }
+        if (sensitiveData) span?.SetTag("gen_ai.tool.call.result", raw);
+        return string.IsNullOrWhiteSpace(raw) || raw.StartsWith("Entity not found", StringComparison.OrdinalIgnoreCase)
+            ? null
+            : raw.Length > maxChars ? raw[..Math.Max(0, maxChars - 1)] + "…" : raw;
+    }
+
+    /// <summary>The list with the app-made call and its result; the turn's trace gets the pair once.</summary>
+    private static IReadOnlyList<ChatMessage> WithPair(
+        IReadOnlyList<ChatMessage> list, ChatOptions? options, string callId, Dictionary<string, object?> callArgs, string text)
+    {
+        ChatMessage[] pair =
+        [
+            new(ChatRole.Assistant, [new FunctionCallContent(callId, ToolName, callArgs)]),
+            new(ChatRole.Tool, [new FunctionResultContent(callId, text)]),
+        ];
+        if (options?.AdditionalProperties?.TryGetValue(AddedKey, out var held) == true
+            && held is List<ChatMessage> added
+            && !added.Any(m => m.Contents.OfType<FunctionCallContent>().Any(c => c.CallId == callId)))
+            added.AddRange(pair);
+        return [.. list, .. pair];
     }
 
     private static Dictionary<string, object?> CallArguments(string id, string? section, bool includeLore)

@@ -151,6 +151,23 @@ an edition.
 - **WHEN** the model rates an encounter from explicit party levels with no campaign in a chat whose edition is 2014
 - **THEN** the 2014 encounter math is used
 
+### Requirement: The backstop adds the rule the question names
+
+When the model looked up only things (`search_entities`, `get_entity`, `list_entities`) and the question names a rule or
+condition of the Player's Handbook of the chat's edition, in any form of its word, the backstop SHALL add the most
+specific one, unless the results already hold it. A title that is ordinary wording in the book ("attack", "target") or a
+part of the name of a thing ("Inspiration" in "Bardic Inspiration") SHALL NOT count as named.
+
+#### Scenario: A rule beside a spell
+
+- **WHEN** the player asks about concentrating on Haste while taking 34 damage and the model reads only the spell
+- **THEN** the Concentration rule of the chat's edition is added to the results
+
+#### Scenario: The model asked for rules
+
+- **WHEN** the model called `ask_rules` for the question
+- **THEN** the backstop adds no rule
+
 ### Requirement: The backstop does not cross editions past a skipped entry
 
 The named-entity backstop SHALL NOT add an entry of the other edition when the chat's edition has an entry (of any

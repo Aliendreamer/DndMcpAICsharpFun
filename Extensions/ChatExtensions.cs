@@ -121,7 +121,8 @@ internal static class ChatExtensions
                 sp.GetService<Microsoft.Extensions.Logging.ILoggerFactory>(), namedEntityId,
                 sp.GetService<Microsoft.Extensions.Options.IOptions<Features.Retrieval.RetrievalOptions>>()?.Value.EntityWholeMaxChars ?? 14000,
                 config.GetSection("OpenTelemetry").Get<Infrastructure.OpenTelemetryOptions>()?.AiSensitiveData ?? false,
-                chatOptions.Provider, chatOptions.ApiKey, chatOptions.BaseUrl, chatOptions.ReasoningEffort);
+                chatOptions.Provider, chatOptions.ApiKey, chatOptions.BaseUrl, chatOptions.ReasoningEffort,
+                lookup is null ? null : lookup.RuleIdAsync);
         });
         // chat-query-router: pre-LLM tool-set narrowing. Options bind from "ChatQueryRouter"
         // (env overrides live; appsettings git-crypt-masked). ExemplarIndex is a singleton so the
@@ -240,7 +241,7 @@ internal static class ChatExtensions
         Microsoft.Extensions.Logging.ILoggerFactory? loggerFactory = null,
         Func<string, CancellationToken, Task<IReadOnlyList<Features.Retrieval.Entities.NamedMatch>>>? namedEntityId = null, int entityMaxChars = 14000,
         bool aiSensitiveData = false, ChatProvider provider = ChatProvider.Ollama, string? apiKey = null, string? baseUrl = null,
-        string? reasoningEffort = null)
+        string? reasoningEffort = null, Func<string, Domain.DndVersion, CancellationToken, Task<string?>>? namedRuleId = null)
     {
         var s = sampling ?? new ChatSampling();
         var openAi = provider == ChatProvider.OpenAI;
@@ -279,7 +280,7 @@ internal static class ChatExtensions
             })
             // Directly outside the closing message so that message stays last on the request.
             .Use(c => namedEntityId is null ? c : new NamedEntityBackstopChatClient(
-                c, namedEntityId, entityMaxChars, loggerFactory?.CreateLogger<NamedEntityBackstopChatClient>(), aiSensitiveData))
+                c, namedEntityId, entityMaxChars, loggerFactory?.CreateLogger<NamedEntityBackstopChatClient>(), aiSensitiveData, namedRuleId))
             // Innermost, so every request that ends in tool results (each tool round) carries the closing message.
             .Use(c => new Features.Chat.AnswerFromResultsChatClient(c))
             // Beneath function invocation on purpose: FunctionInvokingChatClient finds its ActivitySource through

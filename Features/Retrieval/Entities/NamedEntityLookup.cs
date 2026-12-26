@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Chat;
 using DndMcpAICsharpFun.Features.Entities.CanonicalText;
@@ -63,7 +64,7 @@ public sealed partial class NamedEntityLookup : IBookVersions
         ILookup<string, Entry> ByName, ILookup<string, Entry> ByWordName,
         IReadOnlyDictionary<string, List<Entry>> ByPhrase, IReadOnlyDictionary<string, List<Entry>> ByHeadingWord,
         IReadOnlyList<(Entry Entry, string Text)> Holders, IReadOnlyDictionary<string, Entry> ById,
-        ILookup<string, Entry> ByAnyName, DateTimeOffset BuiltAt);
+        ILookup<string, Entry> ByAnyName, IReadOnlyDictionary<DndVersion, NamedRules> Rules, DateTimeOffset BuiltAt);
 
     // FindAsync ranks a name match 1000 plus the name's length; mentions rank below.
     private const int NameRank = 1000;
@@ -205,6 +206,19 @@ public sealed partial class NamedEntityLookup : IBookVersions
             .Select(kv => new NamedMatch(kv.Key, kv.Value.Rank, kv.Value.Heading, kv.Value.Mention))];
     }
 
+    /// <summary>The id of the most specific rule of the edition's Player's Handbook that the question names
+    /// ("concentrating": Concentration), or null. A word that belongs to the name of a thing or feature the question
+    /// names does not count.</summary>
+    public async Task<string?> RuleIdAsync(string question, DndVersion edition, CancellationToken ct)
+    {
+        var snap = await GetAsync(ct);
+        var names = Phrases(question).Where(p =>
+            snap.ByName[p].Any(e => !IsRuleTerm(e.Id) && !IsLore(e.Id))
+            || (FeatureSections.IsFeaturePhrase(p) && !snap.ByName[p].Any()
+                && snap.ByPhrase.TryGetValue(p, out var holders) && holders.Any(h => FeatureSections.Heads(h.Raw, p))));
+        return snap.Rules[edition].Find(question, names);
+    }
+
     /// <summary>The query's words written with a capital, of four letters or more, in normal form.</summary>
     internal static IReadOnlyList<string> CapitalisedWords(string query) =>
         [.. CapitalisedWord().Matches(query).Select(m => Normal(m.Value)).Distinct(StringComparer.Ordinal)];
@@ -217,6 +231,8 @@ public sealed partial class NamedEntityLookup : IBookVersions
     /// or a stat-block feature as stored, indented before a colon ("  Wail (1/Day): The banshee…").</summary>
     /// <summary>The id is a Rule's or a Condition's ("phb14.rule.hit-points").</summary>
     private static bool IsRuleTerm(string id) => id.Split('.') is [_, "rule" or "condition", ..];
+
+    private static bool IsLore(string id) => id.Split('.') is [_, "lore", ..];
 
     internal static IEnumerable<string> HeadingWords(string text) =>
         HeadingWord().Matches(text).Select(m => Normal(m.Groups["w"].Value)).Distinct(StringComparer.Ordinal);
@@ -335,9 +351,22 @@ public sealed partial class NamedEntityLookup : IBookVersions
                 if (h.Envelope.Type is not (EntityType.Rule or EntityType.Lore))
                     foreach (var word in HeadingWords(h.Envelope.CanonicalText)) Add(byHeadingWord, word, e);
             }
+            var byAnyName = byId.Values.ToLookup(e => Normal(e.Name), StringComparer.Ordinal);
+            NamedRules RulesOf(string handbook) => new(
+                [.. all.Select(h => h.Envelope)
+                    .Where(e => e.Type is EntityType.Rule or EntityType.Condition
+                        && string.Equals(e.SourceBook, handbook, StringComparison.OrdinalIgnoreCase))
+                    .Select(e => (e.Id, e.Name, e.Type, e.CanonicalText))],
+                name => byAnyName[name].Any(e => !IsRuleTerm(e.Id) && !IsLore(e.Id)));
             _snapshot = new Snapshot(byName.ToLookup(x => x.Name, x => x.Entry, StringComparer.Ordinal),
                 byWordName.ToLookup(x => x.Name, x => x.Entry, StringComparer.Ordinal), byPhrase, byHeadingWord,
-                holders, byId, byId.Values.ToLookup(e => Normal(e.Name), StringComparer.Ordinal), _time.GetUtcNow());
+                holders, byId, byAnyName,
+                new Dictionary<DndVersion, NamedRules>
+                {
+                    [DndVersion.Edition2014] = RulesOf("PHB"),
+                    [DndVersion.Edition2024] = RulesOf("XPHB"),
+                },
+                _time.GetUtcNow());
             _logger.LogInformation("Named-entity lookup built: {Count} entities, {Phrases} printed names",
                 all.Count, byPhrase.Count);
             return _snapshot;

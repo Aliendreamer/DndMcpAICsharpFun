@@ -64,6 +64,47 @@ public sealed class NamedEntityBackstopChatClientTests
     private static Func<string, CancellationToken, Task<IReadOnlyList<NamedMatch>>> Matches(params NamedMatch[] m) =>
         (_, _) => Task.FromResult<IReadOnlyList<NamedMatch>>(m);
 
+    /// <summary>"Concentrating on Haste": the model read the spell and made up the DC of the concentration save.</summary>
+    [Fact]
+    public async Task A_named_rule_is_added_only_when_the_model_looked_up_only_things()
+    {
+        const string rule = "phb14.rule.concentration";
+        const string haste = "{\"id\":\"phb14.spell.haste\"}";
+        (string Tool, string Result, string? RuleId, bool Added)[] rows =
+        [
+            ("get_entity", haste, rule, true),
+            ("search_entities", haste, rule, true),
+            ("ask_rules", "Concentration. Some spells require …", rule, false),
+            ("search_entities", $"{{\"id\":\"{rule}\"}}", rule, false),
+            ("get_entity", haste, null, false),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var (called, result, ruleId, expected) in rows)
+        {
+            var inner = new Recorder();
+            List<ChatMessage> trace = [];
+            var options = new Tool().Options;
+            options.AdditionalProperties = new() { [NamedEntityBackstopChatClient.AddedKey] = trace };
+            List<ChatMessage> messages =
+            [
+                new(ChatRole.User, "I am concentrating on Haste and take 34 damage"),
+                new(ChatRole.Assistant, [new FunctionCallContent("c1", called)]),
+                new(ChatRole.Tool, [new FunctionResultContent("c1", result)]),
+            ];
+
+            await new NamedEntityBackstopChatClient(
+                    inner, Names("phb14.spell.haste"), namedRuleId: (_, _, _) => Task.FromResult(ruleId))
+                .GetResponseAsync(messages, options, TestContext.Current.CancellationToken);
+
+            var because = $"the model called {called} and got {result}, and the question names {ruleId ?? "no rule"}";
+            static bool Holds(IEnumerable<ChatMessage> list) => list.SelectMany(m => m.Contents).OfType<FunctionResultContent>()
+                .Any(r => r.CallId == NamedEntityBackstopChatClient.RuleCallId && r.Result!.ToString()!.Contains(rule));
+            Holds(inner.Seen).Should().Be(expected, because);
+            Holds(trace).Should().Be(expected, because);
+        }
+    }
+
     [Fact]
     public async Task Backstop_CacheKeyIncludesTheSection()
     {
