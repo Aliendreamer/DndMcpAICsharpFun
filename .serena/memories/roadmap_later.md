@@ -301,9 +301,10 @@ the 8 GB card; a change to the chat needs an eval run the owner agreed to. Relat
 found were corrected in `books/canonical`, and the charges of magic items became 62.
 50. A SESSION FROM ITS STORY. PART 1 LIVE 2026-12-26 (change session-from-story): session, history, notes and rolls from a tagged text, with a
 preview and the badge "From a story". PARTS 2 AND 4 LIVE 2026-12-26 (changes story-hero-changes: hit points, spent things, uses, experience,
-treasure, the party stash; story-without-tags: "Find the tags"), archived after the owner's look; part 4 was never tried on the real model by us
-(needs the owner's go, GPU). Part 3 (fights with rounds): owner's go 2026-12-26, change `fights-by-round`. Owner's go too for
-`CampaignWriter.RunOnceInTransactionAsync` in gifts, hand-over and rewards. The owner's decisions are under "Later" in `openspec/changes/archive/2026-12-26-session-from-story/design.md`. The original request (owner, 2026-12-23: "if text is given with rounds story our model should be able to reproduce campaign
+treasure, the party stash; story-without-tags: "Find the tags"), archived after the owner's look; part 4 was tried on the real model 2026-12-26: the first
+instruction called every secret history, fixed the same day (the model lists secrets first; those stay private); a try on fresh stories waits
+for the owner's go (GPU). PART 3 LIVE 2026-12-26 (change `fights-by-round`: rounds kept at the Game table, `#fight` in a story), waits for the
+owner's look. Gifts, hand-over and rewards can no longer happen twice after a lost connection (live 2026-12-26). The owner's decisions are under "Later" in `openspec/changes/archive/2026-12-26-session-from-story/design.md`. The original request (owner, 2026-12-23: "if text is given with rounds story our model should be able to reproduce campaign
 session, we will expect tags like fight round history rolls some template and we … should be able to create the objects"). The owner
 confirmed the idea ("yes you got the idea"); not started, no spec yet, suggested after the rests (47). Idea: paste a text on the
 Sessions tab; tags such as #session, #history, #fight, #fighters, #round, #roll, #note are read by plain code, a story without tags is
@@ -374,12 +375,15 @@ is published.
 62. CHARGES OF MAGIC ITEMS: DONE 2026-12-26 (archived magic-item-charges, closed by the owner). 160 items in ten books: the maximums, recharge rules and last-charge rolls come
 from the book files, a rest gives charges back, a used item changes hands as used. Fourteen items have no clear number and get none.
 64. ACCESSIBILITY (owner, 2026-12-26: "also start in parallel accessibility, js have axe"). Change `accessible-pages`: axe through
-`Deque.AxeCore.Playwright` in the browser test project, then the fixes. Started 2026-12-26.
+`Deque.AxeCore.Playwright` in the browser test project, then the fixes. LIVE 2026-12-26: 22 faults before, 0 after; keyboard focus stays
+(`wwwroot/focus.js`). Left: inline questions don't close with Escape, no skip link, not every dialog tried. Waits for the owner's look.
 
-65. HELP PAGE AND VERSION IN THE UI (owner, 2026-12-26). Change `help-and-version`. Started 2026-12-26.
+65. HELP PAGE AND VERSION IN THE UI (owner, 2026-12-26). Change `help-and-version`. LIVE 2026-12-26 (`/help`,
+version 0.9.0 + commit), waits for the owner's look.
 
 66. CREATE AN ACCOUNT FROM THE SIGN-IN PAGE (owner, 2026-12-26: "right now you cant"). Change `create-own-account`: Keycloak's own form,
-the email must be confirmed first because invites go by exact email. Started 2026-12-26.
+the email must be confirmed first because invites go by exact email. LIVE 2026-12-26, tried once from sign-in to app, waits for the owner's
+look. Mail still goes to Mailpit, so people elsewhere need real mail first.
 
 63. TAKE THE CHAT'S LEVEL-UP ADVICE OVER TO THE HERO (owner, 2026-12-26: "if i request help for leveling we can then pressing button back
 receive it as leveling of the character, now we can chat about but not level up automatically based on the recommendation"). Not started, no

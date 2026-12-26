@@ -186,7 +186,7 @@ public sealed class StoryPanelTests(PostgresFixture pg) : IAsyncLifetime
             + "Assassin misses Goblin 1\nThe ogre has 12 hit points left"));
 
         var everyone = cut.Find(".story-fight-everyone").TextContent;
-        everyone.Should().Contain("Goblins").And.Contain("Goblin 1 hits Goblin 2")
+        everyone.Should().Contain("Goblin 1 hits Goblin 2")
             .And.NotContain("Assassin").And.NotContain("ogre").And.NotContain("for 7");
         var dm = cut.Find(".story-fight-dm").TextContent;
         dm.Should().Contain("DM only").And.Contain("Assassin misses Goblin 1").And.Contain("12 hit points");

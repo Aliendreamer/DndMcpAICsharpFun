@@ -18,4 +18,4 @@
 
 ## 4. Finish
 
-- [ ] 4.1 README, CLAUDE.md and the help page, one review, affected tests, live.
+- [x] 4.1 README, CLAUDE.md and the help page, one review, affected tests, live.
