@@ -2176,7 +2176,7 @@ button.person:hover, button.person[aria-expanded="true"] { border-color: var(--a
     /* the name and badges take the line, the HP goes under them */
     .c-line-btn { grid-template-columns: minmax(0, 1fr); gap: 0 var(--s2); }
     .c-line-btn .c-hp-text { text-align: left; }
-    .c-hidden-tag { white-space: nowrap; margin-left: 0; }
+    .c-hidden-tag { white-space: nowrap; }
     .c-line-btn .hp-bar { display: none; }
 }
 
@@ -2775,7 +2775,7 @@ polyline.quality-line { fill: none; }
 .encounter-budget-band .budget-xp { font-family: var(--font-data); }
 .encounter-budget-band.target strong { color: var(--ember); }
 .encounter-fill-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s2); }
-.encounter-monsters { max-height: 16rem; overflow-y: auto; display: flex; flex-direction: column; gap: var(--s1); container: chosen / inline-size; }
+.encounter-monsters { display: flex; flex-direction: column; gap: var(--s1); container: chosen / inline-size; }
 .encounter-monster .enc-row { display: flex; align-items: center; gap: var(--s2); }
 /* narrow: the name takes the first line, the count, XP and remove button the second */
 @container chosen (max-width: 480px) {
@@ -2822,7 +2822,7 @@ polyline.quality-line { fill: none; }
 .enc-advisor-title { margin: 0; font-size: var(--fs-md, 1rem); }
 .party-picker { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
 .party-mode { display: flex; gap: var(--s3); }
-.party-heroes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); max-height: 12rem; overflow-y: auto; }
+.party-heroes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
 .party-hero { padding: var(--s1, 4px) var(--s2); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md); font-size: var(--fs-sm); }
 .party-hero-line { font-size: var(--fs-sm); }
 .party-hero-switches { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
