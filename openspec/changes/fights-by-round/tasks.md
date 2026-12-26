@@ -8,7 +8,7 @@
 
 ## 2. A fight from a story
 
-- [ ] 2.1 The tags, the four forms, names, "DM only". Pure.
+- [x] 2.1 The tags, the four forms, names, "DM only". Pure.
 - [ ] 2.2 `StoryChange.Fight` and the save.
 
 ## 3. Pages

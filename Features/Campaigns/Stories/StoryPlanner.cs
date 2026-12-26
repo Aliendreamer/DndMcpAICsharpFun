@@ -37,7 +37,7 @@ public sealed record StoryLine(int Line, StoryTag Tag, StoryLineState State, str
 public sealed record StoryRoll(long HeroId, string Hero, string Label, int Total);
 
 /// <summary>A history entry, note or roll to be made.</summary>
-public sealed record StoryEntry(StoryTag Tag, string Title, string Body, StoryRoll? Roll);
+public sealed record StoryEntry(StoryTag Tag, string Title, string Body, StoryRoll? Roll, StoryFight? Fight = null);
 
 /// <summary><paramref name="Today"/> is the day of whoever pasted the story, which is not always the server's.</summary>
 public sealed record StoryPlan(DateOnly Today, DateOnly? Date, string Title, bool IntoOpenSession,
@@ -52,6 +52,9 @@ public sealed record StoryPlan(DateOnly Today, DateOnly? Date, string Title, boo
     public IReadOnlyList<StoryHeroResult> Results { get; init; } = [];
 
     public IReadOnlyList<StoryStashRow> Stash { get; init; } = [];
+
+    /// <summary>The fights to be made, in the order of the text.</summary>
+    public IReadOnlyList<StoryFight> Fights => [.. Entries.Select(e => e.Fight).OfType<StoryFight>()];
 }
 
 /// <summary>Says what a story would make: names are matched and limits checked, nothing is guessed or dropped.</summary>
@@ -69,7 +72,6 @@ public static class StoryPlanner
     private const string NoTotal = "End the line with the total.";
     private const string NoHero = "Start the line with a hero's name.";
     private const string WordsTooLong = "Keep the words of a roll to 100 characters.";
-    private const string NotYet = "Not saved yet.";
     private const string BeforeTags = "Text above the first tag is not saved.";
     private const string ChosenAtTable = "Into the open session: who is there is chosen on the Game table.";
 
@@ -110,6 +112,8 @@ public static class StoryPlanner
         var found = new Found(
             context, context.Heroes.Where(h => there.Contains(h.Id)).ToList(), into ? NobodyJoined : NobodyNamed);
 
+        var fights = StoryFights.Read(story, context.Heroes);
+
         foreach (var block in story.Blocks)
         {
             lines.Add(block.Tag switch
@@ -125,16 +129,18 @@ public static class StoryPlanner
                 StoryTag.Use => Use(block, found),
                 StoryTag.Xp => Xp(block, found),
                 StoryTag.Treasure => Treasure(block, found),
+                StoryTag.Fight or StoryTag.Fighters or StoryTag.Round or StoryTag.End =>
+                    Fought(block, fights, entries, found),
                 StoryTag.Unknown => Asks(block, UnknownTag),
-                _ => Line(block, StoryLineState.NotSaved, WithBody(block), NotYet),
+                _ => throw new ArgumentOutOfRangeException(nameof(story), block.Tag, "Unknown tag."),
             });
         }
 
         var (rows, results) = StoryChanges.Work(
             found.Changes, context.Now, head.Date ?? context.Today, context.Ticks, context.Names);
 
-        // A line none of whose changes can be made is not saved; its changes say why.
-        var refused = rows.GroupBy(r => r.Of.Line).Where(g => g.All(r => r.Problem is not null))
+        // A line none of whose changes can be made is not saved; its changes say why. A fight is saved all the same.
+        var refused = rows.Where(r => r.Of.Change is not StoryChange.Fight).GroupBy(r => r.Of.Line).Where(g => g.All(r => r.Problem is not null))
             .Select(g => g.Key).ToHashSet();
         return new StoryPlan(
             context.Today, head.Date, head.Title, into, heroIds.Distinct().ToList(), entries,
@@ -160,6 +166,19 @@ public static class StoryPlanner
     }
 
     private static StoryLine Ready(StoryBlock block) => Line(block, StoryLineState.Ready, WithBody(block), null);
+
+    /// <summary>A line of a fight. The #fight line makes the entry and holds its heroes' changes.</summary>
+    private static StoryLine Fought(StoryBlock block, StoryFightsRead fights, List<StoryEntry> entries, Found found)
+    {
+        if (fights.Fights.FirstOrDefault(f => f.Line == block.Line) is { } fight)
+        {
+            entries.Add(new StoryEntry(StoryTag.Fight, fight.Name, "", null, fight));
+            foreach (var hero in fight.HeroSteps)
+                found.Add(block, hero.HeroId, new StoryChange.Fight(hero.Steps));
+        }
+
+        return fights.Problems.TryGetValue(block.Line, out var problem) ? Asks(block, problem) : Ready(block);
+    }
 
     /// <summary>The hero of exactly that name, or why there is none.</summary>
     private static (StoryHero? Hero, string? Problem) Whole(string name, IReadOnlyList<StoryHero> heroes)

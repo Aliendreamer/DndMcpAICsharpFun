@@ -21,6 +21,9 @@ public closed record StoryChange
     public sealed record Experience(int Amount) : StoryChange;
 
     public sealed record Treasure(Coins Coins, IReadOnlyList<StoryItem> Items) : StoryChange;
+
+    /// <summary>The hit points of one fight, step by step, as one change.</summary>
+    public sealed record Fight(IReadOnlyList<StoryFightStep> Steps) : StoryChange;
 }
 
 public sealed record StoryItem(string Name, int Quantity, bool Secret);

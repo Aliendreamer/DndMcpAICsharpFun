@@ -1,5 +1,6 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.State;
+using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Encounters.Treasure;
 
 namespace DndMcpAICsharpFun.Features.Campaigns.Stories;
@@ -116,7 +117,30 @@ public static class StoryChanges
         StoryChange.Uses c => Uses(hero, now, c),
         StoryChange.Experience c => Experience(hero, now, c.Amount),
         StoryChange.Treasure c => Treasure(hero, now, c, names),
+        StoryChange.Fight c => Fight(hero, now, c),
     };
+
+    /// <summary>The steps one after the other, as one change; a heal at full hit points changes nothing.</summary>
+    private static Step Fight(StoryHeroNow hero, Running now, StoryChange.Fight change)
+    {
+        var before = HitPoints(Read(hero, now.State));
+        var run = now;
+        foreach (var step in change.Steps)
+        {
+            var made = Hp(hero, run, step.Kind switch
+            {
+                FightLineKind.Hurt => new StoryChange.Hp(-step.Amount, Sets: false),
+                FightLineKind.Healed => new StoryChange.Hp(step.Amount, Sets: false),
+                // A fall takes the temporary hit points too.
+                FightLineKind.Down => new StoryChange.Hp(0, Sets: true),
+                _ => throw new ArgumentOutOfRangeException(nameof(change), step.Kind, "Not a change of hit points."),
+            });
+            if (made.Next is { } next) run = next;
+            else if (made.Problem != AlreadyFull) return new(before, "", null, made.Problem);
+        }
+
+        return new(before, HitPoints(Read(hero, run.State)), run, null);
+    }
 
     private static HeroNow Read(StoryHeroNow hero, HeroState state) => HeroStateRules.Read(hero.Sheet, state, hero.Books);
 
