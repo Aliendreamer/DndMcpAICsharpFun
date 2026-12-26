@@ -17,11 +17,11 @@ are encrypted.
 
 ## Screenshots
 
-![DM's Game table in a running fight with hit points, a hidden spy, conditions and a failed death save](UI/15-game-table-dm.png)
+![DM's Game table in a running fight with hit points, a hidden spy and a hero at 0 hit points about to make a death save](UI/15-game-table-dm.png)
 
 ![Hero page with hit points, Hit Dice, exhaustion, the Poisoned condition and feature uses](UI/08-hero-conditions.png)
 
-![Encounter builder showing monsters, a Medium rating, a rough fight estimate and a gold reward](UI/07-encounter-builder.png)
+![Encounter builder showing monsters, a Moderate rating, a rough fight estimate and a gold reward](UI/07-encounter-builder.png)
 
 The pictures use an invented campaign. More of them are in the [screenshot gallery](UI/README.md).
 

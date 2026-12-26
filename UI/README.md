@@ -42,7 +42,7 @@ The DM keeps shared coins and items here and hands them to heroes.
 
 ### Encounter builder
 
-![Encounter builder showing monsters, a Medium rating, a rough fight estimate and a gold reward](07-encounter-builder.png)
+![Encounter builder showing monsters, a Moderate rating, a rough fight estimate and a gold reward](07-encounter-builder.png)
 
 The app rates the encounter against the party, estimates how the fight may go and rolls a reward from the books' tables.
 
@@ -94,7 +94,7 @@ Building a hero shows what level 1 grants and how many picks are still open.
 
 ### The DM's view of a fight
 
-![DM's Game table in round 3 with every fighter's hit points, a hidden spy, conditions and a failed death save](15-game-table-dm.png)
+![DM's Game table in round 2 with every fighter's hit points, a hidden spy and a cleric at 0 hit points about to make a death save](15-game-table-dm.png)
 
 The DM sees all numbers and hidden fighters, and can undo the last hit.
 
@@ -102,7 +102,7 @@ The DM sees all numbers and hidden fighters, and can undo the last hit.
 
 ![Player's Game table without the hidden spy, monsters shown only as Hurt or Unhurt, and an attack roll with disadvantage](16-game-table-player.png)
 
-Players see no hidden fighter and no monster numbers. The server rolls the dice and applies the Poisoned condition.
+Players see no hidden fighter and no monster numbers. The server rolls the dice and applies exhaustion and the Poisoned condition.
 
 ### Death save
 
@@ -118,7 +118,7 @@ The fight writes itself down round by round.
 
 ### Party rest
 
-![Long rest preview listing the hit points each of the three heroes gets back](19-party-rest.png)
+![Long rest preview listing the hit points, exhaustion level, spell slots, feature use and wand charges the three heroes get back](19-party-rest.png)
 
 The DM sees what a rest gives each hero before taking it.
 
@@ -149,6 +149,12 @@ The hero page fits a phone, with large buttons for use during play.
 ![Dice tab on a phone showing a greatsword attack with disadvantage](23-phone-game-table.png)
 
 A player rolls for their hero from the phone.
+
+### Fight
+
+![Running fight on a phone, with the player's own row holding conditions, the concentration field and the buttons](25-phone-fight.png)
+
+A player follows the same fight on a phone and changes only their own hero.
 
 ### Menu
 

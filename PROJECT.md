@@ -179,7 +179,7 @@ When the app cannot work out a number, it says so. It does not guess.
 In the **Encounter builder** you set the party's levels and add monsters, or press **Fill for me**. The app rates
 the difficulty. **Suggest** asks for changes and **Simulate one fight** gives a rough idea of how it may go.
 
-![Encounter builder showing monsters, a Medium rating, a rough fight estimate and a gold reward](UI/07-encounter-builder.png)
+![Encounter builder showing monsters, a Moderate rating, a rough fight estimate and a gold reward](UI/07-encounter-builder.png)
 
 - Save an encounter to your own list, then copy it into a campaign. Players never see that list.
 - **Roll a reward** from the treasure tables of the edition. You can change it.
@@ -189,7 +189,7 @@ the difficulty. **Suggest** asks for changes and **Simulate one fight** gives a 
 
 The Game table is the shared screen for a session: the fight, the map, dice, your hero and the log.
 
-![DM's Game table in round 3 with hit points, a hidden spy, conditions and a failed death save](UI/15-game-table-dm.png)
+![DM's Game table in round 2 with hit points, a hidden spy and a hero at 0 hit points about to make a death save](UI/15-game-table-dm.png)
 
 - The DM starts a fight from a prepared encounter. It moves through turns, with hits, heals, temporary hit points,
   conditions and **Undo** for the last hit or heal.

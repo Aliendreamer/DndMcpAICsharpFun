@@ -29,4 +29,5 @@ Standing rules (repeated by the owner on 2026-12-25). Put them in every agent br
 
 ## UI
 
+- **Never open a visible browser window** (owner, 2026-12-26: windows popped up and stayed open). The Playwright and Chrome DevTools tools open real windows, so agents don't use them. Use a node script with `playwright-core` and the headless shell in `~/.cache/ms-playwright`, one browser at a time, closed in a `finally`. Afterwards check with `pgrep -fc '/opt/google/chrome/chrome '` that nothing is left. A window is opened only when the owner must sign in, and closed right after.
 - Build it, look once at the changed pages (phone and desktop), fix what is visibly broken, ship. No measuring rounds over all pages and sizes: the shared media queries make pages behave the same. The owner tries the real phone.
