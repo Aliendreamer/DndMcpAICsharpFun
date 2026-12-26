@@ -33,11 +33,12 @@ public static class TargetFit
             changed = true;
         }
         if (!changed) return p;
+        var goalName = DifficultyNames.Of(goal, ed);
         var note = rating.OnTarget
-            ? $"counts set by the app to reach {goal}"
+            ? $"counts set by the app to reach {goalName}"
             : rating.Band == goal
-                ? $"counts set by the app; still {rating.XpOverTarget} XP over the {goal} budget"
-                : $"counts set by the app; still {rating.Band}";
+                ? $"counts set by the app; still {rating.XpOverTarget} XP over the {goalName} budget"
+                : $"counts set by the app; still {rating.BandName}";
         return p with { Monsters = lines, Rating = rating, ChangeTexts = [.. p.ChangeTexts, note] };
     }
 

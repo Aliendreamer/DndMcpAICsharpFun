@@ -25,9 +25,9 @@
         <label class="enc-field">
             Target
             <select @bind="_difficulty" class="encounter-target">
-                <option value="@Difficulty.Easy">Easy</option>
-                <option value="@Difficulty.Medium">Medium</option>
-                <option value="@Difficulty.Hard">Hard</option>
+                <option value="@Difficulty.Easy">@BandName(Difficulty.Easy)</option>
+                <option value="@Difficulty.Medium">@BandName(Difficulty.Medium)</option>
+                <option value="@Difficulty.Hard">@BandName(Difficulty.Hard)</option>
                 @if (EffectiveEdition == DndVersion.Edition2014)
                 {
                     <option value="@Difficulty.Deadly">Deadly</option>
@@ -219,7 +219,7 @@
                                     <button type="button" class="btn btn--primary enc-apply" @onclick="() => Apply(index)">Apply</button>
                                 </div>
                                 <div class="enc-proposal-changes">@string.Join(", ", p.ChangeTexts)</div>
-                                <div class="enc-proposal-rating"><strong>@p.Rating.Band</strong> · Adjusted XP @p.Rating.AdjustedXp · @p.Rating.RoomText</div>
+                                <div class="enc-proposal-rating"><strong>@p.Rating.BandName</strong> · @(p.Rating.Edition == DndVersion.Edition2024 ? "Total" : "Adjusted") XP @p.Rating.AdjustedXp · @p.Rating.RoomText</div>
                                 @if (p.Note.Length > 0)
                                 {
                                     <div class="muted">@p.Note</div>
@@ -234,8 +234,12 @@
         {
             <div class="encounter-rating" aria-live="polite">
                 <p class="encounter-rating-line">
-                    <strong class="encounter-band">@r.Band</strong>
-                    · Total XP @r.TotalXp · ×@r.Multiplier.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) · Adjusted XP @r.AdjustedXp
+                    <strong class="encounter-band">@r.BandName</strong>
+                    · Total XP @r.TotalXp
+                    @if (r.Edition == DndVersion.Edition2014)
+                    {
+                        <text>· ×@r.Multiplier.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) · Adjusted XP @r.AdjustedXp</text>
+                    }
                 </p>
                 <p class="encounter-room">@r.RoomText</p>
                 <p class="muted encounter-thresholds">Party thresholds: @r.BoundaryText</p>
@@ -453,10 +457,7 @@
         catch (ArgumentOutOfRangeException) { return []; }
     }
 
-    // 2024 names its bands Low, Moderate and High.
-    private string BandName(Difficulty band) => EffectiveEdition == DndVersion.Edition2024
-        ? band switch { Difficulty.Easy => "Low", Difficulty.Medium => "Moderate", Difficulty.Hard => "High", _ => band.ToString() }
-        : band.ToString();
+    private string BandName(Difficulty band) => DifficultyNames.Of(band, EffectiveEdition);
 
     // One simulated fight, kept only on this page (never saved or logged); cleared when the encounter or the party changes.
     private FightSimulation? _simulation;
@@ -763,7 +764,7 @@
             _usedEnvironment = string.IsNullOrEmpty(_environment) ? built.Environment : null;
             _fillNote = _lines.Count == 0
                 ? "No monsters fit. Try another theme, or leave it empty."
-                : !built.FullyMatched && !string.IsNullOrWhiteSpace(built.Note) ? built.Note : null;
+                : !built.FullyMatched && !string.IsNullOrWhiteSpace(built.Note) ? built.ShownNote ?? built.Note : null;
             _filled = true;
             _open.Clear();
             _countEpoch++;

@@ -105,7 +105,7 @@ public sealed class EncounterWorkbenchTests
         r.Boundaries.Select(b => (b.MinXp, b.MaxXp)).Should().Equal((null, 2000), (null, 3000), (null, 4400));
         r.Band.Should().Be(Difficulty.Medium);
         r.Target.Should().Be(Difficulty.Hard);
-        r.RoomText.Should().Be("+751 XP to Hard");
+        r.RoomText.Should().Be("+751 XP to High");
     }
 
     [Fact]

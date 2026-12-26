@@ -247,7 +247,7 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         await cut.InvokeAsync(() => cut.Instance.LoadAsync(saved));
 
         // The rating is the live one for the party shown (four level 5s in 2024: 150 XP is within the Low budget), not the saved one.
-        cut.Find(".encounter-result").TextContent.Should().Contain("Total XP 150").And.Contain("Easy");
+        cut.Find(".encounter-result").TextContent.Should().Contain("Total XP 150").And.Contain("Low");
         cut.Find(".encounter-monster-line").TextContent.Should().Contain("Goblin");
         cut.Find("input.enc-count-input").GetAttribute("value").Should().Be("3");
         cut.Find(".encounter-environment-used").TextContent.Should().Contain("Desert");
@@ -411,12 +411,12 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         PickByName(cut, "Mummy");
 
         // Four level 5 heroes, 2024: the budgets are Low 2000, Moderate 3000, High 4400. One mummy is 700.
-        cut.Find(".encounter-rating-line").TextContent.Should().Contain("Easy").And.Contain("Total XP 700").And.Contain("Adjusted XP 700");
+        cut.Find(".encounter-rating-line").TextContent.Should().Contain("Low").And.Contain("Total XP 700").And.NotContain("Adjusted XP", "2024 has no multiplier");
         cut.Find(".encounter-thresholds").TextContent.Should().Contain("2000").And.Contain("3000").And.Contain("4400");
         cut.Find("button.enc-count-down").HasAttribute("disabled").Should().BeTrue("the count stops at 1; the cross removes");
 
         cut.Do(() => cut.Find("input.enc-count-input").Change("3"));
-        cut.Find(".encounter-rating-line").TextContent.Should().Contain("Medium").And.Contain("Total XP 2100");
+        cut.Find(".encounter-rating-line").TextContent.Should().Contain("Moderate").And.Contain("Total XP 2100");
         cut.Find(".encounter-room").TextContent.Should().Contain("900 XP");
         cut.Find(".enc-xp").TextContent.Should().Be("2100 XP");
 
@@ -425,7 +425,7 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         cut.Do(() => cut.Find("button.enc-count-down").Click());
         cut.Do(() => cut.Find("button.enc-count-down").Click());
         Count(cut).Should().Be("2");
-        cut.Find(".encounter-room").TextContent.Should().Be("+601 XP to Medium");
+        cut.Find(".encounter-room").TextContent.Should().Be("+601 XP to Moderate");
 
         PickByName(cut, "Goblin");
         cut.FindAll(".encounter-monster").Should().HaveCount(2);
@@ -480,7 +480,7 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
 
         cut.Do(() => cut.Find("button.enc-suggest").Click());
 
-        cut.WaitForAssertion(() => cut.Find(".enc-proposal").TextContent.Should().Contain("counts set by the app to reach Hard"), Wait);
+        cut.WaitForAssertion(() => cut.Find(".enc-proposal").TextContent.Should().Contain("counts set by the app to reach High"), Wait);
         cut.Find("select.encounter-target").GetAttribute("value").Should().Be(Difficulty.Medium.ToString(), "the Target select is untouched");
     }
 

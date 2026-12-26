@@ -76,14 +76,14 @@ public static class EncounterLibraryRules
 
     public static string FromSource(string? sourceName) => sourceName is null ? FromDeleted : $"from encounter {sourceName}";
 
-    /// <summary>"Hard · 3× Goblin, 1× Wolf".</summary>
-    public static string Summary(Difficulty rated, IReadOnlyList<EncounterMonster> monsters) =>
-        $"{rated} · " + string.Join(", ", monsters.Select(m => $"{m.Count}× {m.Name}"));
+    /// <summary>"Hard · 3× Goblin, 1× Wolf" ("High · …" for a 2024 encounter).</summary>
+    public static string Summary(DndVersion edition, Difficulty rated, IReadOnlyList<EncounterMonster> monsters) =>
+        $"{DifficultyNames.Of(rated, edition)} · " + string.Join(", ", monsters.Select(m => $"{m.Count}× {m.Name}"));
 
     /// <summary>"Hard · 3× Goblin · 4 × level 3 · 2014 · Forest · beasts": also what the search looks at besides the name.</summary>
     public static string Details(SavedEncounterView e) => string.Join(" · ", new[]
     {
-        Summary(e.Rated, e.Monsters),
+        Summary(e.Edition, e.Rated, e.Monsters),
         PartyText(e.PartyLevels),
         e.Edition == DndVersion.Edition2024 ? "2024" : "2014",
         EnvironmentTitle(e.Environment ?? ""),

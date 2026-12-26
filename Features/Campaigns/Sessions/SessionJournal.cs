@@ -58,7 +58,7 @@ public sealed class SessionJournal(IDbContextFactory<AppDbContext> dbf, Campaign
             .Concat(encounters.Select(e => new JournalItem(
                 JournalKind.Encounter, e.Id, e.AddedAt, e.Name,
                 EncounterLibraryRules.Summary(
-                    ListedRating.Of(e.Edition, e.Rated, e.PartyLevels, e.TotalXp, e.Monsters), e.Monsters))))
+                    e.Edition, ListedRating.Of(e.Edition, e.Rated, e.PartyLevels, e.TotalXp, e.Monsters), e.Monsters))))
             .Concat(log.Select(FromLog).OfType<JournalItem>())
             .OrderBy(i => i.At).ThenBy(i => i.Kind).ThenBy(i => i.Id)
             .ToList();

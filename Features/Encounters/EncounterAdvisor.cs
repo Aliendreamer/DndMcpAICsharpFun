@@ -123,7 +123,7 @@ public sealed partial class EncounterAdvisor(IChatClient chat, ILogger<Encounter
             foreach (var line in c.PartyDetails) sb.Append("- ").Append(line).Append('\n');
         sb.Append("Environment: ").Append(string.IsNullOrWhiteSpace(c.Environment) ? "any" : c.Environment).Append('\n');
         if (!string.IsNullOrWhiteSpace(c.Theme)) sb.Append("Theme: ").Append(c.Theme.Trim()).Append('\n');
-        sb.Append("Target difficulty: ").Append(c.Target).Append('\n');
+        sb.Append("Target difficulty: ").Append(DifficultyNames.Of(c.Target, c.Edition)).Append('\n');
         if (Aim(c) is { } aim) sb.Append(aim).Append('\n');
         if (SizeText(c.Size) is { } size) sb.Append(size).Append('\n');
         sb.Append(c.Monsters.Count == 0 ? "Monsters: none yet\n" : "Monsters:\n");
@@ -141,7 +141,7 @@ public sealed partial class EncounterAdvisor(IChatClient chat, ILogger<Encounter
             sb.Append(BandsLabel(c.Edition)).Append(" for this party (computed by the app, adjusted XP): ").Append(r.BoundaryText).Append('\n');
             return sb.ToString();
         }
-        sb.Append("Rating (computed by the app): ").Append(r.Band).Append("; total ").Append(r.TotalXp).Append(" XP, multiplier ")
+        sb.Append("Rating (computed by the app): ").Append(r.BandName).Append("; total ").Append(r.TotalXp).Append(" XP, multiplier ")
             .Append(r.Multiplier.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)).Append(", adjusted ")
             .Append(r.AdjustedXp).Append(" XP; ").Append(BandsLabel(c.Edition).ToLowerInvariant()).Append(" for this party: ")
             .Append(r.BoundaryText).Append('\n');
@@ -161,7 +161,7 @@ public sealed partial class EncounterAdvisor(IChatClient chat, ILogger<Encounter
             ? i == 0 ? $"up to {bands[i].Xp}" : $"{bands[i - 1].Xp + 1} to {bands[i].Xp}"
             : $"{bands[i].Xp}" + (i + 1 < bands.Count ? $" to {bands[i + 1].Xp - 1}" : " or more");
         var sizes = bands[i].Examples.Count > 0 ? ". Sizes that fit: " + string.Join(" · ", bands[i].Examples.Select(e => e.Text)) : "";
-        return $"Aim for adjusted XP {range} ({c.Rating.Target}){sizes}. Pick monsters strong enough for that; the app sets the final counts.";
+        return $"Aim for adjusted XP {range} ({DifficultyNames.Of(c.Rating.Target, c.Edition)}){sizes}. Pick monsters strong enough for that; the app sets the final counts.";
     }
 
     private static string BandsLabel(DndVersion ed) => ed == DndVersion.Edition2024 ? "Band budgets" : "Band starts";

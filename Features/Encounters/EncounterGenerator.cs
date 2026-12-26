@@ -14,7 +14,13 @@ public sealed record BuiltEncounter(
     bool FullyMatched,
     string? Note,
     IReadOnlyList<int> PartyLevels,
-    [property: System.Text.Json.Serialization.JsonIgnore] string? Environment = null);
+    [property: System.Text.Json.Serialization.JsonIgnore] string? Environment = null)
+{
+    /// <summary><see cref="Note"/> with the edition's own band names, for the page. The tools answer with
+    /// <see cref="Note"/>, so this one is never serialized.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? ShownNote { get; init; }
+}
 
 /// <summary>
 /// Builds an encounter toward a target difficulty band by greedily adding monster candidates and
@@ -215,17 +221,20 @@ public sealed class EncounterGenerator(
         var (current, overshootBlocked, overshootBand) = build;
         var count = current.Monsters.Count;
         var fullyMatched = current.Difficulty == effectiveTarget;
-        var note = fullyMatched
+        string? NoteWith(Func<Difficulty, string> name) => fullyMatched
             ? null
             : overshootBlocked
                 ? (maxXp is not null && overshootBand <= effectiveTarget
-                      ? $"Couldn't reach {effectiveTarget} without going over the budget of {maxXp} XP; "
-                      : $"Couldn't reach {effectiveTarget} without overshooting to {overshootBand}; ") +
-                  $"best achievable is {current.Difficulty} with {count} monster(s)."
+                      ? $"Couldn't reach {name(effectiveTarget)} without going over the budget of {maxXp} XP; "
+                      : $"Couldn't reach {name(effectiveTarget)} without overshooting to {(overshootBand is { } band ? name(band) : "")}; ") +
+                  $"best achievable is {name(current.Difficulty)} with {count} monster(s)."
                 : $"Only {candidates.Count} candidate(s) in CR [{effectiveCrGte:0.###}, {effectiveCrLte:0.###}]; " +
-                  $"best achievable is {current.Difficulty} with {count} monster(s).";
+                  $"best achievable is {name(current.Difficulty)} with {count} monster(s).";
 
-        return new BuiltEncounter(current, fullyMatched, note, partyLevels, usedEnvironment);
+        return new BuiltEncounter(current, fullyMatched, NoteWith(d => d.ToString()), partyLevels, usedEnvironment)
+        {
+            ShownNote = NoteWith(d => DifficultyNames.Of(d, ed)),
+        };
     }
 
     /// <summary>One greedy build. <paramref name="overshootBlocked"/> and <paramref name="OvershootBand"/> say why it

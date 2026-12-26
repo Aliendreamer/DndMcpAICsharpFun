@@ -123,6 +123,19 @@ public sealed class EncounterGeneratorTests
     }
 
     [Fact]
+    public async Task A_2024_note_uses_the_2024_names_on_the_page_and_the_old_ones_for_the_tools()
+    {
+        var generator = new EncounterGenerator(
+            new FakeMonsterSource([new MonsterRef("big", "Big", 5, 1800)]), new EncounterAssessor());
+
+        var result = await generator.BuildAsync(
+            [3, 3, 3, 3], Difficulty.Hard, DndVersion.Edition2024, theme: null, crLte: 5, crGte: null, CancellationToken.None);
+
+        result.ShownNote.Should().Contain("High").And.NotContain("Hard");
+        result.Note.Should().Contain("Hard").And.NotContain("High");
+    }
+
+    [Fact]
     public async Task A_2024_automatic_environment_does_not_count_monsters_over_the_budget()
     {
         // 4×L3 High is 1,600: three CR 5 (1,800) monsters share a terrain, none of them can be used.

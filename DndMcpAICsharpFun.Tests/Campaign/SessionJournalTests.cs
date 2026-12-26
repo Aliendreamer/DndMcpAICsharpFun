@@ -186,6 +186,6 @@ public sealed class SessionJournalTests(PostgresFixture pg) : IAsyncLifetime
 
         var item = (await ReadAsync(OwnerId, c, session))!.Single(i => i.Kind == JournalKind.Encounter);
 
-        item.Detail.Should().StartWith("Easy");
+        item.Detail.Should().StartWith("Low");
     }
 }

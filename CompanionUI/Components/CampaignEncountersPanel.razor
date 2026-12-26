@@ -53,7 +53,7 @@ else if (CanSee)
                     <li @key="e.Id" class="camp-enc-row">
                         <b class="camp-enc-name">@e.Name</b>
                         <span class="camp-enc-badge @(e.Defeated ? "defeated" : "")">@(e.Defeated ? EncounterLibraryRules.DefeatedBadge : EncounterLibraryRules.NotUsedBadge)</span>
-                        <span class="muted camp-enc-summary">@EncounterLibraryRules.Summary(e.Rated, e.Monsters)</span>
+                        <span class="muted camp-enc-summary">@EncounterLibraryRules.Summary(e.Edition, e.Rated, e.Monsters)</span>
                         <span class="muted camp-enc-source">@EncounterLibraryRules.FromSource(e.SourceEncounterId is null ? null : e.SourceName)@(e.AddedBy is null ? "" : $" · added by {e.AddedBy}")</span>
                         @if (CanWrite && _confirmRemoveId == e.Id)
                         {

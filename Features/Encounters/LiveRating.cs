@@ -36,19 +36,21 @@ public sealed record LiveRating(
         var max = boundary?.MaxXp;
         // Over the target's own 2024 budget; always 0 in 2014.
         var overTarget = max is { } cap ? Math.Max(0, a.AdjustedXp - cap) : 0;
+        string Name(Difficulty band) => DifficultyNames.Of(band, ed);
         var reached = max is { } limit && limit > a.AdjustedXp
-            ? $"{effective} reached · room for {limit - a.AdjustedXp} XP"
-            : $"{effective} reached";
-        var over = a.XpOverBudget is { } x ? $"{x} XP over the {a.Boundaries[^1].Band} budget" : null;
+            ? $"{Name(effective)} reached · room for {limit - a.AdjustedXp} XP"
+            : $"{Name(effective)} reached";
+        var over = a.XpOverBudget is { } x ? $"{x} XP over the {Name(a.Boundaries[^1].Band)} budget" : null;
         var text = monsters.Count == 0
             ? "Add a monster to rate the encounter."
             : left > 0
-                ? $"+{left} XP to {effective}"
+                ? $"+{left} XP to {Name(effective)}"
                 : a.Difficulty > effective
-                    ? $"Above {effective}: already {a.Difficulty}" + (over is null ? "" : $", {over}")
+                    ? $"Above {Name(effective)}: already {Name(a.Difficulty)}" + (over is null ? "" : $", {over}")
                     : over ?? reached;
         return new LiveRating(a.Difficulty, a.TotalMonsterXp, multiplier, a.AdjustedXp, a.Boundaries, effective, left, text, a)
         {
+            Edition = ed,
             XpOverTarget = overTarget,
         };
     }
@@ -59,8 +61,14 @@ public sealed record LiveRating(
     /// <summary>Rated as the target band and, in 2024, within its budget.</summary>
     public bool OnTarget => Band == Target && XpOverTarget == 0;
 
+    /// <summary>The rules year the encounter was rated by.</summary>
+    public DndVersion Edition { get; init; }
+
+    /// <summary>The rating as the page says it (<see cref="DifficultyNames"/>).</summary>
+    public string BandName => DifficultyNames.Of(Band, Edition);
+
     /// <summary>"Easy 100 · Medium 200 · Hard 300 · Deadly 400": where each band starts for the party (2014), or
-    /// "Easy up to 100 · …": the most each takes (2024).</summary>
+    /// "Low up to 100 · …": the most each takes (2024).</summary>
     public string BoundaryText =>
-        string.Join(" · ", Boundaries.Select(b => b.MaxXp is { } max ? $"{b.Band} up to {max}" : $"{b.Band} {b.MinXp}"));
+        string.Join(" · ", Boundaries.Select(b => DifficultyNames.Of(b.Band, Edition) + (b.MaxXp is { } max ? $" up to {max}" : $" {b.MinXp}")));
 }

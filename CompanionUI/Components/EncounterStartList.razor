@@ -53,7 +53,7 @@
                 <li @key="e.Id" class="start-enc-row">
                     <span class="start-enc-text">
                         <b class="start-enc-name">@e.Name</b>
-                        <span class="muted start-enc-summary">@EncounterLibraryRules.Summary(e.Rated, e.Monsters)</span>
+                        <span class="muted start-enc-summary">@EncounterLibraryRules.Summary(e.Edition, e.Rated, e.Monsters)</span>
                     </span>
                     <button type="button" class="btn btn--primary" disabled="@_start.Busy" aria-label="@EncounterLibraryRules.StartText @e.Name" @onclick="() => StartAsync(e)">@EncounterLibraryRules.StartText</button>
                 </li>
