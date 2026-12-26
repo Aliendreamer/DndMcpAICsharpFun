@@ -325,8 +325,14 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         await using var db = pg.NewContext();
         var past = new DndMcpAICsharpFun.Features.Combat.Combat
         {
-            CampaignId = campaign, Name = "Old mill", Edition = DndVersion.Edition2014, Status = CombatStatus.Ended,
-            Round = 1, EndedAt = DateTime.UtcNow, FromStory = true, LinesJson = Lines("Rat"),
+            CampaignId = campaign,
+            Name = "Old mill",
+            Edition = DndVersion.Edition2014,
+            Status = CombatStatus.Ended,
+            Round = 1,
+            EndedAt = DateTime.UtcNow,
+            FromStory = true,
+            LinesJson = Lines("Rat"),
         };
         db.Combats.Add(past);
         await db.SaveChangesAsync(Xunit.TestContext.Current.CancellationToken);

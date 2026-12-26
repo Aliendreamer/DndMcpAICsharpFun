@@ -76,7 +76,10 @@ public sealed class CampaignLogTests(PostgresFixture pg) : IAsyncLifetime
         {
             db.CampaignLogEntries.Add(new CampaignLogEntry
             {
-                CampaignId = c, UserId = OwnerId, Kind = CampaignLogKind.Combat, CreatedAt = Start.AddMinutes(1),
+                CampaignId = c,
+                UserId = OwnerId,
+                Kind = CampaignLogKind.Combat,
+                CreatedAt = Start.AddMinutes(1),
                 PayloadJson = JsonSerializer.Serialize(new CombatLogPayload(
                     "Ambush", "2014", 1, [], [new CombatRoundLog(1, ["Goblin 1 is hit"])])),
             });

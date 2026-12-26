@@ -284,7 +284,7 @@ He has the cellar key.
 #roll Mira Perception 17
 ```
 
-The preview shows what will be made, and what is unclear or not saved, before anything is stored; then all of it is saved, or nothing. `#history` is read by everyone who can open the campaign, `#note` only by whoever pasted it. A story of today goes into today's open session, any other makes a session of its own, with the badge **From a story**; pasted rolls carry the badge too. The same text is saved a second time only when that is ticked. `#fight` is recognised but not saved yet.
+The preview shows what will be made, and what is unclear or not saved, before anything is stored; then all of it is saved, or nothing. `#history` is read by everyone who can open the campaign, `#note` only by whoever pasted it. A story of today goes into today's open session, any other makes a session of its own, with the badge **From a story**; pasted rolls carry the badge too. The same text is saved a second time only when that is ticked.
 
 What the heroes got and spent goes into the same text, one thing per line:
 
@@ -299,7 +299,22 @@ What the heroes got and spent goes into the same text, one thing per line:
 
 The preview shows each change with the value before and after, and a tick to leave it out. The tick starts off when the hero was changed on or after the day of the story, and when the books don't know an item. A change that can't be made, such as a slot the hero no longer has, says why and is left out. Charges of magic items are spent on the hero page.
 
-**Find the tags** puts the tags into a plain text with the chat's model. The words stay yours: the model only says which paragraphs belong together and what it found in them, and a hero, number or item that does not stand in the paragraph is left out. What it could not sort becomes a private `#note`. Check the result, correct it, or go **Back to my text**; nothing is saved before **Save**.
+A fight goes into the text with its rounds:
+
+```text
+#fight Goblins at the mill
+#fighters Mira, Thorn, Goblin x2, Assassin (hidden)
+#round 1
+Mira hits Goblin 1 for 7, Goblin 2 hits Thorn for 5
+#round 2
+Goblin 1 down
+The others flee through the window.
+#end The miller is free
+```
+
+`A hits B for N`, `A heals B N`, `A misses B` and `B down` are read, with commas between them; other words are kept as text. Each hero gets one tick for the hit points of the whole fight. What names a hidden fighter, or holds a number, is marked **DM only** in the preview, and players never read it. The help page in the app lists all tags.
+
+**Find the tags** puts the tags into a plain text with the chat's model. The words stay yours: the model only says which paragraphs belong together and what it found in them, and a hero, number or item that does not stand in the paragraph is left out. What it could not sort, and what it calls a secret, becomes a private `#note`. It can miss a secret, so check the result, correct it, or go **Back to my text**; nothing is saved before **Save**.
 
 #### The party's stash
 
@@ -393,6 +408,8 @@ The DM decides what players learn:
 - **Hidden** when adding a fighter, and **Add hidden from players** for a built encounter, start them hidden, so players learn nothing before **Show to players** is pressed.
 
 The entry written to the campaign log when a fight ends holds none of the secret numbers, names or fighters.
+
+**Rounds.** The table keeps what happens in each round: hits, heals, conditions, falls, death saves, and who came or left. During the fight only the Owner and Co-DMs see it, under **Rounds**; **Undo** takes its line back too. After the fight, everyone who reads the log opens the rounds there or in the session's journal, without monster numbers and hidden fighters. A fight keeps up to 500 lines.
 
 The fight runs in [Akka.NET](https://getakka.net) actors inside the app. Each change is stored in Postgres before it is confirmed, so a restart does not lose a running fight. This also needs one running copy of the app.
 

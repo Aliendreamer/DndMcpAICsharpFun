@@ -292,8 +292,13 @@ public sealed class SessionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         {
             db.Combats.Add(new DndMcpAICsharpFun.Features.Combat.Combat
             {
-                CampaignId = c, UserId = OwnerId, Name = "Pasted", CreatedAt = _w.Now, EndedAt = _w.Now,
-                Status = DndMcpAICsharpFun.Features.Combat.CombatStatus.Ended, FromStory = true,
+                CampaignId = c,
+                UserId = OwnerId,
+                Name = "Pasted",
+                CreatedAt = _w.Now,
+                EndedAt = _w.Now,
+                Status = DndMcpAICsharpFun.Features.Combat.CombatStatus.Ended,
+                FromStory = true,
             });
             await db.SaveChangesAsync(Ct);
         }
