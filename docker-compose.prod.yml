@@ -14,6 +14,9 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        # The commit shown at the bottom of every page; start.sh sets it.
+        GIT_REV: ${GIT_REV:-}
     ports:
       - "5101:5101"
     # Every setting, secrets included, comes from the git-crypt Config/appsettings.json and

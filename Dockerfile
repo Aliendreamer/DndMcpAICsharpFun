@@ -20,9 +20,12 @@ COPY . .
 # the earlier restore layer still pays off (warm NuGet cache, no re-download).
 # One platform only: without it the image carries the native libraries of every platform (about 800 MB).
 # The schema files are committed; generating them here would restore the project again without the platform.
+# The commit for the version line: the build context has no .git. Declared here so that a new commit
+# does not spoil the restore cache above.
+ARG GIT_REV=
 RUN --mount=type=cache,target=/root/.nuget/packages \
     dotnet publish DndMcpAICsharpFun.csproj -c Release -r linux-x64 --no-self-contained \
-        -p:SkipCanonicalSchemaGen=true -o /app/publish
+        -p:SkipCanonicalSchemaGen=true ${GIT_REV:+-p:SourceRevisionId=$GIT_REV} -o /app/publish
 
 FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 WORKDIR /app

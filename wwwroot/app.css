@@ -493,6 +493,14 @@ svg.icon { width: 1.25em; height: 1.25em; flex: 0 0 auto; }
     flex-direction: column;
 }
 
+/* the version line: in the sidebar (so on every desktop screen and in the phone's menu), and on compact screens
+   also at the end of the page, where it takes nothing from a list that fits the screen */
+.app-version { font-size: var(--fs-xs); color: var(--muted); padding: 0 var(--s1); overflow-wrap: anywhere; }
+.app-version-page { display: none; }
+@media (max-width: 820px), (max-height: 500px) {
+    .app-version-page { display: block; flex: none; margin-top: auto; padding: var(--s2); text-align: center; }
+}
+
 /* the one row is the window's height: a sidebar that is taller scrolls inside itself */
 @media (min-width: 821px) and (min-height: 501px) {
     .app-layout { grid-template-rows: minmax(0, 1fr); }

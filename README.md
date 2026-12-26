@@ -202,6 +202,8 @@ The chat's web search (only when you ask for one) asks SearXNG once per site lis
 
 Development uses `docker-compose.yml` (books in `./books`), Production uses `docker-compose.prod.yml` (books in the volume `books_data`); both run in the background and take the same port, so only one runs at a time. The app will be available at `http://localhost:5101` once all health checks pass. For the commands below, add `-f docker-compose.prod.yml` after `docker compose` in production.
 
+The bottom of every page shows the version (`Version` in `Directory.Build.props`) and the commit the image was built from. `start.sh` passes the commit; a plain `docker compose up --build` shows only the number unless `GIT_REV` is set.
+
 Each compose file runs the app and the book extractor; Postgres, Qdrant, Ollama and Keycloak come from the devinfra stack, which must be up first. The first build takes a few minutes.
 
 To follow logs:
