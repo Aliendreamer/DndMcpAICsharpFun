@@ -77,62 +77,83 @@ public sealed class SheetChangesTests
             .Except(Values.Select(v => v.Property)).Except(SheetChanges.LeftOut)
             .Should().BeEmpty("a new value of the sheet must show in a correction's entry");
 
-    private static CharacterSheet WithRing(int strength) => Sheet(s =>
+    private static CharacterSheet WithRing(Action<CharacterSheet>? change = null) => Sheet(s =>
     {
-        s.Strength = strength;
         s.Equipment.Add(new EquipmentLine("Ring of Might", Secret: true));
-        s.AttunedItems.Add("Ring of Might");
+        change?.Invoke(s);
     });
 
     [Fact]
     public void A_secret_item_and_the_reason_are_only_in_the_secret_entry()
     {
-        var removed = CorrectionTexts.Of(WithRing(15), Sheet(s => s.Strength = 16), new HpChange(9, 9, 0, 0), "the ring was Tom's");
-        // The editor may leave the attunement of a removed item behind.
-        var leftAttuned = CorrectionTexts.Of(
-            WithRing(15), Sheet(s => s.AttunedItems.Add("Ring of Might")), new HpChange(9, 14, 0, 0, HpTyped: true), "");
+        // No item can move a language, so it is open; Strength is not, whatever moved it.
+        var removed = CorrectionTexts.Of(
+            WithRing(), Sheet(s => { s.Strength = 16; s.Languages.Add("Elvish"); }), new HpChange(9, 9, 0, 0),
+            "the ring was Tom's");
+        // No secret line changed, but the reason may still speak of the ring.
+        var reasonNames = CorrectionTexts.Of(
+            WithRing(), WithRing(s => s.Equipment.Add("Shield")), new HpChange(9, 9, 0, 0), "the Ring of Might adds it");
         var open = CorrectionTexts.Of(Sheet(), Sheet(s => s.Strength = 16), new HpChange(9, 14, 0, 0, HpTyped: true), "typo");
 
-        // No secret line changed, but the reason may still speak of the ring.
-        var reasonNames = CorrectionTexts.Of(WithRing(15), WithRing(16), new HpChange(9, 9, 0, 0), "the Ring of Might adds it");
-
         using var _ = new AssertionScope();
-        reasonNames.Should().Be(new CorrectionText("Strength: 15 → 16", "Reason: the Ring of Might adds it"));
-        removed.Open.Should().Be("Strength: 15 → 16");
-        removed.Secret.Should().Contain("Ring of Might").And.Contain("Reason: the ring was Tom's").And.NotContain("Strength");
-        leftAttuned.Open.Should().Be("Current hit points: 9 → 14");
-        leftAttuned.Secret.Should().Contain("Ring of Might");
+        removed.Open.Should().Be("Languages: + Elvish");
+        removed.Secret.Should().Contain("Ring of Might").And.Contain("Strength: 15 → 16")
+            .And.Contain("Reason: the ring was Tom's").And.NotContain("Elvish");
+        reasonNames.Should().Be(new CorrectionText("Equipment: + Shield", "Reason: the Ring of Might adds it"));
         open.Should().Be(new CorrectionText("Strength: 15 → 16\nCurrent hit points: 9 → 14\nReason: typo", null));
         CorrectionTexts.Of(Sheet(), Sheet(), new HpChange(9, 9, 2, 2), "nothing").Should().Be(new CorrectionText(null, null));
     }
 
+    // With a secret item on the sheet, everyone reads a change only of what no item can move.
     [Fact]
-    public void A_number_a_secret_item_explains_is_only_in_the_secret_entry()
+    public void With_a_secret_item_only_what_no_item_can_move_is_open()
     {
-        CharacterSheet Managed(bool belt) => Sheet(s =>
-        {
-            s.Constitution = belt ? 19 : 12;
-            s.MaxHitPoints = belt ? 37 : 28;
-            s.Intelligence = belt ? 10 : 11;
-            s.Derived = new DerivedValues();
-            if (!belt) return;
-            s.Equipment.Add(new EquipmentLine("Amulet of Health", Secret: true));
-            s.Derived.Breakdowns["CON"] = "Constitution 19 = Amulet of Health (sets 19)";
-        });
-
-        // Losing the amulet lowers Constitution, the maximum and the hit points that were full; Intelligence was typed.
-        var text = CorrectionTexts.Of(Managed(true), Managed(false), new HpChange(37, 28, 0, 0), "");
+        string[] open =
+        [
+            "Race", "Classes", "Background", "Alignment", "ExperiencePoints", "SpellcastingAbility", "SpellSlots",
+            "SpellsKnown", "ArmorProficiencies", "WeaponProficiencies", "ToolProficiencies", "Languages",
+            "SkillProficiencies", "Features", "Equipment", "ResolvedChoices",
+        ];
 
         using var _ = new AssertionScope();
-        text.Open.Should().Be("Intelligence: 10 → 11");
-        text.Secret.Should().Contain("Constitution: 19 → 12").And.Contain("Maximum hit points: 37 → 28")
-            .And.Contain("Current hit points: 37 → 28").And.Contain("Amulet of Health");
+        foreach (var (property, change, line) in Values)
+        {
+            var text = CorrectionTexts.Of(WithRing(), WithRing(change), new HpChange(9, 9, 0, 0), "");
+            var shown = open.Contains(property);
+            (text.Open, text.Secret).Should().Be((shown ? line : null, shown ? null : line), property);
+        }
 
-        // A secret gift changes no number until the next save works them out: the amulet's numbers stay secret.
-        var given = Managed(false);
-        given.Equipment.Add(new EquipmentLine("Amulet of Health", Secret: true));
-        var workedOut = CorrectionTexts.Of(given, Managed(true), new HpChange(28, 37, 0, 0), "");
-        workedOut.Open.Should().Be("Intelligence: 11 → 10");
-        workedOut.Secret.Should().Contain("Constitution: 12 → 19").And.Contain("Current hit points: 28 → 37");
+        var points = CorrectionTexts.Of(WithRing(), WithRing(), new HpChange(9, 14, 0, 3, true, true), "");
+        points.Open.Should().BeNull();
+        points.Secret.Should().Contain("Current hit points: 9 → 14").And.Contain("Temporary hit points: 0 → 3");
+    }
+
+    // What a search for the item's name in the workings missed: the review's cases.
+    [Fact]
+    public void What_a_secret_item_moved_is_never_open()
+    {
+        var rows = new (string Item, Action<CharacterSheet> Before, Action<CharacterSheet> After)[]
+        {
+            ("Breastplate +1", s => (s.ArmorClass, s.Speed) = (12, 45), s => (s.ArmorClass, s.Speed) = (17, 30)),
+            ("Plate Armor +2", s => s.ArmorClass = 12, s => (s.ArmorClass, s.WornArmor.ArmorName) = (20, "Plate +2")),
+            ("Shield +1", s => s.ArmorClass = 12, s => (s.ArmorClass, s.WornArmor.Shield) = (15, true)),
+            // A Barbarian's armour class follows Constitution.
+            ("Amulet of Health", s => (s.ArmorClass, s.Constitution) = (16, 19), s => (s.ArmorClass, s.Constitution) = (13, 12)),
+            // An addition capped at 20 has no working, and hand-typed sheets have none at all.
+            ("Belt of Might", s => s.Strength = 20, s => s.Strength = 19),
+            ("Ioun Stone", s => (s.Initiative, s.ItemProficiencyBonus) = (3, 1), s => (s.Initiative, s.ItemProficiencyBonus) = (2, 0)),
+        };
+
+        using var _ = new AssertionScope();
+        foreach (var (item, before, after) in rows)
+        {
+            var had = Sheet(s => { before(s); s.Equipment.Add(new EquipmentLine(item, Secret: true)); });
+            var has = Sheet(s => { after(s); s.Equipment.Add(new EquipmentLine(item, Secret: true)); });
+
+            var text = CorrectionTexts.Of(had, has, new HpChange(30, 25, 0, 0), "");
+
+            text.Open.Should().BeNull(item);
+            text.Secret.Should().NotBeNull(item);
+        }
     }
 }

@@ -378,7 +378,8 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
                 var sheet = await Editor.FinishAsync(saved, edition);
                 await source.SaveSheetAsync(userId, heroId, sessionNumber, sessionLabel, sheet, editedFrom);
             }
-            catch (Exception ex) when (ex is ClassNotOnFileException or HeroInFightException or HeroItemsChangedException)
+            catch (Exception ex) when (ex is ClassNotOnFileException or HeroInFightException or HeroItemsChangedException
+                                           or HeroCorrectedException)
             {
                 return ex.Message;
             }

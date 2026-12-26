@@ -446,7 +446,8 @@ public sealed class HeroRepository(
     /// except a sheet that can't be read (<see cref="UnreadableSheetException"/>).</param>
     /// <param name="editedFrom">The id of the version an editor was opened from (0: the hero had none). It saves over later
     /// versions, except that their equipment is not undone (<see cref="EquipmentEdit"/>,
-    /// <see cref="HeroItemsChangedException"/>).</param>
+    /// <see cref="HeroItemsChangedException"/>), and never over a DM's correction
+    /// (<see cref="HeroCorrectedException"/>).</param>
     public async Task SaveSnapshotAsync(
         long userId, long heroId, int sessionNumber, string sessionLabel, CharacterSheet sheet, long? basedOn = null,
         long? editedFrom = null)
@@ -469,6 +470,11 @@ public sealed class HeroRepository(
                 if (basedOn is { } read && (latest?.Id ?? 0) != read) throw new HeroChangedException();
                 if (editedFrom is { } opened && latest is not null && latest.Id != opened)
                 {
+                    // Saving over the DM's correction would make the History say what is no longer true.
+                    if (await write.Database
+                            .SqlQuery<bool>($"""SELECT app_hero_corrected_since({heroId}, {opened}) AS "Value" """)
+                            .SingleAsync())
+                        throw new HeroCorrectedException();
                     var basis = await write.HeroSnapshots.AsNoTracking()
                         .FirstOrDefaultAsync(s => s.Id == opened && s.HeroId == heroId);
                     saved = EquipmentEdit.Over(basis?.Sheet ?? new CharacterSheet(), saved, latest.Sheet)
@@ -558,6 +564,10 @@ public sealed class HeroRepository(
             var hpTyped = hp.Hp != hp.SeenHp;
             var tempTyped = hp.TempHp != hp.SeenTempHp;
             var (newHp, newTemp) = (state.CurrentHp, state.TempHp);
+            // As the pages show it: exhaustion halves the maximum and leaves the stored number above it.
+            int Shown(int stored, CharacterSheet of) =>
+                Math.Clamp(stored, 0, ExhaustionRules.MaxHp(hero.Edition, state.Exhaustion, of.MaxHitPoints));
+            var shownHp = Shown(state.CurrentHp, latest.Sheet);
             if (dead)
             {
                 if (hpTyped || tempTyped) return CorrectionResult.Dead;
@@ -565,7 +575,7 @@ public sealed class HeroRepository(
             else
             {
                 // What the DM typed is over what they saw, not over damage taken since.
-                if (hpTyped && state.CurrentHp != hp.SeenHp || tempTyped && state.TempHp != hp.SeenTempHp)
+                if (hpTyped && shownHp != hp.SeenHp || tempTyped && state.TempHp != hp.SeenTempHp)
                     return CorrectionResult.Stale;
                 var maximum = ExhaustionRules.MaxHp(hero.Edition, state.Exhaustion, sheet.MaxHitPoints);
                 if (hpTyped && (hp.Hp < 0 || hp.Hp > maximum)
@@ -582,7 +592,7 @@ public sealed class HeroRepository(
             saved.CurrentHitPoints = newHp;
             var text = CorrectionTexts.Of(
                 latest.Sheet, saved,
-                new HpChange(state.CurrentHp, newHp, state.TempHp, newTemp, hpTyped, tempTyped), reason);
+                new HpChange(shownHp, Shown(newHp, saved), state.TempHp, newTemp, hpTyped, tempTyped), reason);
             if (text is { Open: null, Secret: null }) return CorrectionResult.NothingChanged;
 
             var title = $"Correction: {hero.Name}";

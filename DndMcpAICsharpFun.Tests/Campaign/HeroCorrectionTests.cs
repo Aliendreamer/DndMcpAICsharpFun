@@ -90,7 +90,9 @@ public sealed class HeroCorrectionTests(PostgresFixture pg) : IAsyncLifetime
         (await StoredAsync(hero.Hero)).Versions.Should().Be(1);
         _live.Campaigns.Should().BeEmpty();
 
-        (await CorrectAsync(OwnerId, hero, Sheet(16, ring: false))).Should().Be(CorrectionResult.Changed);
+        var sheet = Sheet(16, ring: false);
+        sheet.Languages.Add("Elvish");
+        (await CorrectAsync(OwnerId, hero, sheet)).Should().Be(CorrectionResult.Changed);
 
         using var _ = new AssertionScope();
         var (versions, hp, entries) = await StoredAsync(hero.Hero);
@@ -98,9 +100,55 @@ public sealed class HeroCorrectionTests(PostgresFixture pg) : IAsyncLifetime
         entries.Select(e => (e.Kind, e.Secret, e.HeroId, e.Title, e.SessionDate, e.CreatedByUserId)).Should().Equal(
             (HistoryKind.Correction, false, hero.Hero, "Correction: Aria", Day, OwnerId),
             (HistoryKind.Correction, true, hero.Hero, "Correction: Aria", Day, OwnerId));
-        entries[0].Body.Should().Be("Strength: 15 → 16\nCurrent hit points: 9 → 14");
-        entries[1].Body.Should().Contain("Ring of Might").And.Contain("Reason: typo");
+        entries[0].Body.Should().Be("Languages: + Elvish");
+        entries[1].Body.Should().Contain("Ring of Might").And.Contain("Strength: 15 → 16")
+            .And.Contain("Current hit points: 9 → 14").And.Contain("Reason: typo");
         _live.Campaigns.Should().Equal((c, CampaignPart.Party, hero.Hero), (c, CampaignPart.History, null));
+        (await LabelsAsync(hero.Hero)).Should().Equal("Before", "Correction");
+    }
+
+    private async Task<List<string>> LabelsAsync(long hero)
+    {
+        await using var db = pg.NewContext();
+        return await db.HeroSnapshots.Where(s => s.HeroId == hero).OrderBy(s => s.CreatedAt)
+            .Select(s => s.SessionLabel).ToListAsync(Ct);
+    }
+
+    [Fact]
+    public async Task A_players_older_editor_never_saves_over_a_correction()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        var hero = await HeroAsync(c);
+        // Only the secret ring goes: everyone sees the version, and nothing says it was a correction.
+        (await CorrectAsync(OwnerId, hero, Sheet(15, ring: false), new HpCorrection(9, 0, 9, 0))).Should().Be(CorrectionResult.Changed);
+        (await LabelsAsync(hero.Hero)).Should().Equal("Before", "");
+
+        using var _ = pg.Session.RunAsUser(PlayerId);
+        Task SaveAsync(long from) => Heroes().SaveSnapshotAsync(PlayerId, hero.Hero, 2, "", Sheet(17), editedFrom: from);
+
+        await FluentActions.Awaiting(() => SaveAsync(hero.Version)).Should().ThrowAsync<HeroCorrectedException>();
+        (await StoredAsync(hero.Hero)).Versions.Should().Be(2);
+        await using var db = new TestDb(pg).CreateDbContext();
+        var newest = await db.HeroSnapshots.Where(s => s.HeroId == hero.Hero).MaxAsync(s => s.Id, Ct);
+        await SaveAsync(newest);
+        (await StoredAsync(hero.Hero)).Versions.Should().Be(3);
+    }
+
+    [Fact]
+    public async Task The_hit_points_are_compared_as_the_page_shows_them()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        var hero = await HeroAsync(c);
+        // Exhaustion 4 (2014) halves the maximum of 20; the stored 18 stays.
+        await using (var db = pg.NewContext())
+        {
+            await db.HeroStates.Where(s => s.HeroId == hero.Hero).ExecuteUpdateAsync(
+                s => s.SetProperty(x => x.Exhaustion, 4).SetProperty(x => x.CurrentHp, 18), Ct);
+        }
+
+        (await CorrectAsync(OwnerId, hero, Sheet(15), new HpCorrection(10, 0, 8, 0))).Should().Be(CorrectionResult.Changed);
+
+        (await StoredAsync(hero.Hero)).Entries.Should().Contain(e => e.Body.Contains("Current hit points: 10 → 8"));
     }
 
     [Fact]
@@ -177,7 +225,9 @@ public sealed class HeroCorrectionTests(PostgresFixture pg) : IAsyncLifetime
     {
         var c = await SeedCampaignAsync(pg, isPublic: true, archived: false);
         var hero = await HeroAsync(c);
-        (await CorrectAsync(CoDmId, hero, Sheet(16, ring: false))).Should().Be(CorrectionResult.Changed);
+        var sheet = Sheet(16, ring: false);
+        sheet.Languages.Add("Elvish"); // something for everyone to read
+        (await CorrectAsync(CoDmId, hero, sheet)).Should().Be(CorrectionResult.Changed);
 
         async Task<List<bool>> ReadAsync(long user, bool admin = false)
         {

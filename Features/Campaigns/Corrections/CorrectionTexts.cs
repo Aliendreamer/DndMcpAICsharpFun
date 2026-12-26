@@ -1,21 +1,17 @@
-using System.Text.Json;
-
 using DndMcpAICsharpFun.Domain;
-using DndMcpAICsharpFun.Features.Campaigns.Gifts;
 
 namespace DndMcpAICsharpFun.Features.Campaigns.Corrections;
 
-/// <summary>The hit points before and after a correction. The "typed" marks say which the DM typed; the other one only
-/// followed the new maximum.</summary>
+/// <summary>The hit points before and after a correction, as the page shows them.</summary>
 public sealed record HpChange(int Hp, int NewHp, int TempHp, int NewTempHp, bool HpTyped = false, bool TempTyped = false);
 
 /// <summary>The text everyone reads and the one only the hero's owner and the DMs read; null: no such entry.</summary>
 public sealed record CorrectionText(string? Open, string? Secret);
 
 /// <summary>
-/// Writes a correction's entries for the History. Pure. The open text is the difference of the two sheets as other players
-/// see them (<see cref="SecretItems"/>); what only the whole sheets differ in goes to the secret text, and so do a number
-/// whose breakdown names a secret item and, when the hero has one, the reason.
+/// Writes a correction's entries for the History. Pure. When either sheet has a secret item, the text everyone reads is
+/// the difference of <see cref="Open"/> values only, what no item can move; all else, and the reason, goes to the secret
+/// text. Who moved a number can't be told reliably, so it is never asked.
 /// </summary>
 public static class CorrectionTexts
 {
@@ -26,18 +22,11 @@ public static class CorrectionTexts
 
     public static CorrectionText Of(CharacterSheet before, CharacterSheet after, HpChange hp, string reason)
     {
-        var secretNames = before.Equipment.Concat(after.Equipment).Where(l => l.Secret).Select(l => l.Name.Trim())
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        // Also when no secret line changed: a saved sheet works its numbers out again, and a secret item may move one
-        // then (a gift changes nothing else of the sheet until the next save).
-        var moved = secretNames.Count == 0 ? [] : Explained(before, after, secretNames);
-
+        var hidden = before.Equipment.Concat(after.Equipment).Any(l => l.Secret);
         var all = SheetChanges.Between(before, after).ToList();
-        var open = SheetChanges.Between(AsOthersSee(before, secretNames), AsOthersSee(after, secretNames))
-            .Where(line => all.Contains(line) && !moved.Any(label => line.StartsWith(label + ":", StringComparison.Ordinal)))
-            .ToList();
+        var open = hidden ? SheetChanges.Between(Open(before), Open(after)).ToList() : [.. all];
 
-        void Points(string label, int was, int now, bool hidden)
+        void Points(string label, int was, int now)
         {
             if (was == now) return;
             var line = SheetChanges.Line(label, was, now);
@@ -45,19 +34,40 @@ public static class CorrectionTexts
             if (!hidden) open.Add(line);
         }
 
-        Points(CurrentHp, hp.Hp, hp.NewHp, !hp.HpTyped && moved.Contains(SheetChanges.MaxHitPoints));
-        Points(TempHp, hp.TempHp, hp.NewTempHp, false);
+        Points(CurrentHp, hp.Hp, hp.NewHp);
+        Points(TempHp, hp.TempHp, hp.NewTempHp);
 
+        if (all.Count == 0) return new CorrectionText(null, null);
         var secret = all.ToList();
         foreach (var line in open) secret.Remove(line);
 
-        // A reason may name or describe a secret item, so with one on either sheet only the DMs and the player read it.
-        if (all.Count == 0) return new CorrectionText(null, null);
+        // A reason may name or describe a secret item, so with one only the DMs and the player read it.
         var why = reason.Trim();
         if (why.Length > ReasonMax) why = why[..ReasonMax];
-        var hidden = secretNames.Count > 0;
         return new CorrectionText(Text(open, hidden ? "" : why), Text(secret, hidden ? why : "", alone: hidden));
     }
+
+    // What no item can move, and the open items. A property added to the sheet is not copied here, so it is secret until
+    // someone lists it.
+    private static CharacterSheet Open(CharacterSheet sheet) => new()
+    {
+        Race = sheet.Race,
+        Classes = sheet.Classes,
+        Background = sheet.Background,
+        Alignment = sheet.Alignment,
+        ExperiencePoints = sheet.ExperiencePoints,
+        SpellcastingAbility = sheet.SpellcastingAbility,
+        SpellSlots = sheet.SpellSlots,
+        SpellsKnown = sheet.SpellsKnown,
+        ArmorProficiencies = sheet.ArmorProficiencies,
+        WeaponProficiencies = sheet.WeaponProficiencies,
+        ToolProficiencies = sheet.ToolProficiencies,
+        Languages = sheet.Languages,
+        SkillProficiencies = sheet.SkillProficiencies,
+        Features = sheet.Features,
+        ResolvedChoices = sheet.ResolvedChoices,
+        Equipment = [.. sheet.Equipment.Where(l => !l.Secret)],
+    };
 
     // Null: no entry. With <paramref name="alone"/>, a reason makes an entry also without a line.
     private static string? Text(List<string> lines, string reason, bool alone = false)
@@ -73,56 +83,5 @@ public static class CorrectionTexts
         for (var length = 0; kept < lines.Count && length + lines[kept].Length + 1 <= room; kept++)
             length += lines[kept].Length + 1;
         return string.Join('\n', lines.Take(kept).Append($"… and {lines.Count - kept} more lines")) + end;
-    }
-
-    private static HashSet<string> OpenNames(CharacterSheet sheet) =>
-        sheet.Equipment.Where(l => !l.Secret).Select(l => l.Name.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-    // The labels of the numbers that move with a secret item, from the engine's texts of how each is worked out.
-    private static HashSet<string> Explained(CharacterSheet before, CharacterSheet after, HashSet<string> secretNames)
-    {
-        var keys = new[] { before, after }
-            .SelectMany(s => s.Derived?.Breakdowns ?? [])
-            .Where(b => secretNames.Any(n => b.Value.Contains(n, StringComparison.OrdinalIgnoreCase)))
-            .Select(b => b.Key)
-            .ToHashSet(StringComparer.Ordinal);
-        var moved = new HashSet<string>();
-        void Add(bool when, params string[] labels)
-        {
-            if (when) moved.UnionWith(labels);
-        }
-
-        Add(keys.Contains("STR"), SheetChanges.Strength);
-        Add(keys.Contains("DEX"), SheetChanges.Dexterity, SheetChanges.ArmorClass, SheetChanges.Initiative);
-        Add(keys.Contains("CON"), SheetChanges.Constitution, SheetChanges.MaxHitPoints);
-        foreach (var (key, label) in new[]
-                 { ("INT", SheetChanges.Intelligence), ("WIS", SheetChanges.Wisdom), ("CHA", SheetChanges.Charisma) })
-            Add(keys.Contains(key), label, SheetChanges.SpellSaveDc, SheetChanges.SpellAttack);
-        Add(keys.Contains("maxHp"), SheetChanges.MaxHitPoints);
-        Add(keys.Contains("ac") || before.Derived?.ItemArmorClass != after.Derived?.ItemArmorClass, SheetChanges.ArmorClass);
-        Add(keys.Contains("speed"), SheetChanges.Speed);
-        Add(keys.Contains("initiative"), SheetChanges.Initiative);
-        Add(keys.Contains("saveDc"), SheetChanges.SpellSaveDc);
-        Add(keys.Contains("spellAttack"), SheetChanges.SpellAttack);
-        Add(before.ItemProficiencyBonus != after.ItemProficiencyBonus,
-            SheetChanges.ItemProficiency, SheetChanges.SpellSaveDc, SheetChanges.SpellAttack);
-        // A shield or a +N armour that is secret by name.
-        Add(secretNames.Any(n => n.Contains("Shield", StringComparison.OrdinalIgnoreCase)), SheetChanges.Shield);
-        Add(secretNames.Any(n => n.Contains('+')), SheetChanges.ArmorMagicBonus);
-        return moved;
-    }
-
-    // As SecretItems shows it, and without the names that are secret on the other side only: an editor may leave the
-    // attunement or the worn armour of an item it removed.
-    private static CharacterSheet AsOthersSee(CharacterSheet sheet, HashSet<string> secretNames)
-    {
-        if (secretNames.Count == 0) return sheet;
-        var open = OpenNames(sheet);
-        var seen = JsonSerializer.Deserialize<CharacterSheet>(
-            JsonSerializer.Serialize(SecretItems.For(sheet, seesSecrets: false)))!;
-        seen.AttunedItems.RemoveAll(a => secretNames.Contains(a.Trim()) && !open.Contains(a.Trim()));
-        var worn = seen.WornArmor?.ArmorName.Trim() ?? "";
-        if (secretNames.Contains(worn) && !open.Contains(worn)) seen.WornArmor!.ArmorName = "";
-        return seen;
     }
 }

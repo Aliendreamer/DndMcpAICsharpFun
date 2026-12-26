@@ -25,16 +25,22 @@ the sheet's shape changes. Nothing changed means nothing is saved, and the page 
 
 ### Secret items
 
-Everyone who opens the campaign reads the History, so an entry must not name a secret item, nor a number only that item explains. The open entry is therefore the
-difference between the two sheets **as other players see them** (`SecretItems` on both, then `SheetChanges.Between`). The lines that only the difference of the
-whole sheets has go into a second entry with `Secret = true`, in the same transaction. Its row-level read rule: the hero's owner, the campaign's Owner and Co-DMs,
-admins; after the hero is deleted the DMs and admins. Only secret changes: only the second entry.
+Everyone who opens the campaign reads the History, so an entry must not name a secret item, nor a value a secret item may have moved. What moved a number can't be
+told reliably (worn armour kept under the catalogue's name, capped additions, hand-typed sheets), so it is never asked. When either sheet, before or after, has a
+secret equipment line, the open entry holds only values no item can move: race, classes, background, alignment, experience points, spellcasting ability, spell
+slots, spells, proficiency lists, languages, features, choices and the open equipment lines. Everything else (ability scores, armour class, worn armour and shield,
+speed, initiative, spell save DC and attack, hit points, proficiency bonus, attunement) goes into a second entry with `Secret = true`, in the same transaction. The
+list is of what is open, so a value added later is secret until someone lists it. A hero without a secret line has everything in the open entry. The secret entry's
+read rule: the hero's owner, the campaign's Owner and Co-DMs, admins; after the hero is deleted the DMs and admins.
 
-The typed reason may name or describe a secret item, also when no secret line changed. So when either sheet, before or after, has a secret equipment line, the reason
-goes only into a secret entry (which then may hold the hero and the reason alone). Only a hero without secret items has its reason in the open entry, and an open
-entry without it looks the same as one saved without a reason. The page tells the DM beforehand who will read the reason. A number whose working names a secret item
-is only in the secret entry, also when no secret line changed (a gift changes nothing else of the sheet until the next save). The title holds the hero's name only.
-The answer to the DM and the live messages are the same in all cases.
+The typed reason may name or describe a secret item, so with a secret line it goes only into the secret entry (which then may hold the hero and the reason alone),
+and the open entry looks the same as one saved without a reason. The page tells the DM beforehand who will read the reason. A version whose correction is only
+secret has no label, as a secret gift's. The title holds the hero's name only. The answer to the DM and the live messages are the same in all cases.
+
+### A player's editor left open
+
+A save from an editor (`editedFrom`) is refused when a correction was saved after the version it was opened from (`app_hero_corrected_since`), or the History would
+say something that is no longer true. What was typed stays on the page. Saves that start from the newest version (level-up, gift, hand-over) are not concerned.
 
 Coins are not on the sheet and are changed in the "Now" panel, so a correction never names them.
 

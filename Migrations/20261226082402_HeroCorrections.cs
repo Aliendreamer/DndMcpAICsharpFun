@@ -26,6 +26,8 @@ public partial class _20261226082402_HeroCorrections : Migration
     private const string Correct =
         "app_correct_hero(bigint, bigint, text, integer, integer, integer, date, text, text, text)";
 
+    private const string CorrectedSince = "app_hero_corrected_since(bigint, bigint)";
+
     // Who writes a hero's rows: its owner while they play there. Before this migration a Co-DM wrote the Owner's too.
     private const string OwnHero = "hero_user = app_user_id() AND app_campaign_role(cid) IN ('Owner','CoDm','Player')";
 
@@ -131,7 +133,8 @@ public partial class _20261226082402_HeroCorrections : Migration
                 stamp := GREATEST(clock_timestamp(), newest."CreatedAt" + interval '1 millisecond');
                 INSERT INTO public."HeroSnapshots"
                        ("HeroId", "SessionNumber", "SessionLabel", "Level", "CreatedAt", "CharacterJson")
-                VALUES (hid, 0, 'Correction', level, stamp, sheet);
+                -- A version that only secret changes made says nothing of them, as a secret gift's doesn't.
+                VALUES (hid, 0, CASE WHEN body IS NULL THEN '' ELSE 'Correction' END, level, stamp, sheet);
                 UPDATE public."HeroStates"
                    SET "CurrentHp" = COALESCE(hp, "CurrentHp"), "TempHp" = COALESCE(temp, "TempHp"), "UpdatedAt" = stamp
                  WHERE "HeroId" = hid;
@@ -146,14 +149,32 @@ public partial class _20261226082402_HeroCorrections : Migration
             END
             $fn$;
             """);
-        migrationBuilder.Sql($"REVOKE ALL ON FUNCTION {Correct} FROM PUBLIC;");
-        migrationBuilder.Sql($"GRANT EXECUTE ON FUNCTION {Correct} TO dnd_app;");
+
+        // Whether a correction was saved after the version an editor was opened from. Only the hero's owner is answered,
+        // also after the hero left the campaign, whose History they then no longer read.
+        migrationBuilder.Sql("""
+            CREATE FUNCTION app_hero_corrected_since(hid bigint, seen bigint) RETURNS boolean
+            LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $fn$
+                SELECT EXISTS (
+                    SELECT 1 FROM public."CampaignHistoryEntries" e
+                      JOIN public."Heroes" h ON h."Id" = e."HeroId"
+                      JOIN public."HeroSnapshots" s ON s."HeroId" = h."Id" AND s."Id" = seen
+                     WHERE e."HeroId" = hid AND h."UserId" = app_user_id() AND e."Kind" = 'Correction'
+                       AND e."CreatedAt" > s."CreatedAt")
+            $fn$;
+            """);
+        foreach (var function in new[] { Correct, CorrectedSince })
+        {
+            migrationBuilder.Sql($"REVOKE ALL ON FUNCTION {function} FROM PUBLIC;");
+            migrationBuilder.Sql($"GRANT EXECUTE ON FUNCTION {function} TO dnd_app;");
+        }
     }
 
     /// <inheritdoc />
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.Sql($"DROP FUNCTION {Correct};");
+        migrationBuilder.Sql($"DROP FUNCTION {CorrectedSince};");
         HeroWritable(migrationBuilder, CoDmToo);
         // As CampaignHistoryAndPrivateNotes made them; the automatic entries stay as written ones.
         Policies(

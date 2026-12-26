@@ -10,6 +10,7 @@ public enum LiveEditAction { Ignore, Reload, Notify }
 public static class EditNotice
 {
     public const string HeroText = "This hero changed while you were editing. Saving replaces the newer values.";
+    public const string CorrectionText = "This hero changed while you were correcting it. Load the new version to save.";
     public const string BastionText = "This Bastion changed while you were editing. Load the new version to save.";
     public const string HistoryText = "This entry changed while you were editing, so nothing was saved.";
     public const string LoadLabel = "Load the new version";

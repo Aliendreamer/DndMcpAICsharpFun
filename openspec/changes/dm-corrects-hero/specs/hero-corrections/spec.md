@@ -62,19 +62,19 @@ with what it was before and is after, and the reason when one was given. A corre
 
 ### Requirement: A secret item stays secret
 
-What a correction changes about a secret item SHALL NOT be in the entry everyone reads, nor any value only that item explains. It SHALL be in a separate entry that
+What a correction changes about a secret item SHALL NOT be in the entry everyone reads. When the hero has a secret item before or after the correction, that entry SHALL hold only values no item can move; every other changed value SHALL be in a separate entry that
 only the hero's owner, the campaign's Owner and Co-DMs and admins can read. When the hero has a secret item before or after the correction, the reason that was typed
 SHALL be only in such an entry, and the entry everyone reads SHALL look as if no reason was typed. The page SHALL say beforehand who will read the reason.
 
 #### Scenario: A secret ring is taken off the list
 
-- **WHEN** the DM removes a secret ring and changes Strength from 15 to 16, with a reason
-- **THEN** another player reads only the change of Strength, without the reason, and the hero's owner also reads the entry about the ring
+- **WHEN** the DM removes a secret ring, adds a language and changes Strength from 15 to 16, with a reason
+- **THEN** another player reads only the new language, without the reason, and the hero's owner also reads the entry with the ring, Strength and the reason
 
 #### Scenario: The reason speaks of a ring that did not change
 
-- **WHEN** the hero has a secret ring and the DM changes only Strength, with a reason that names the ring
-- **THEN** another player reads only the change of Strength, and the reason is in an entry only the hero's owner, the DMs and admins read
+- **WHEN** the hero has a secret ring and the DM adds only an open item, with a reason that names the ring
+- **THEN** another player reads only the new item, and the reason is in an entry only the hero's owner, the DMs and admins read
 
 #### Scenario: Only a secret item changed
 
@@ -90,6 +90,11 @@ SHALL stay.
 
 - **WHEN** the player saves the hero while the DM is correcting it, and the DM saves
 - **THEN** the player's version stays the newest
+
+#### Scenario: The player's editor was open
+
+- **WHEN** the DM corrects a hero while the player is editing it, and the player saves
+- **THEN** nothing is saved, the player is told the DM corrected the hero, and what was typed stays
 
 ### Requirement: Play is not a correction
 

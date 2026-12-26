@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 
 using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
+using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Corrections;
 using DndMcpAICsharpFun.Features.Campaigns.Sessions;
 
@@ -47,6 +48,19 @@ public sealed class HeroPageModelCorrectTests
     }
 
     [Fact]
+    public async Task A_players_edit_stays_when_the_dm_corrected_the_hero_meanwhile()
+    {
+        var model = await OpenAsync(Player);
+        await model.SyncEditorAsync(true);
+        model.Editor.Sheet.Strength = 18;
+        _source.Save = Task.FromException(new HeroCorrectedException());
+
+        await model.SaveAsync();
+
+        (model.Editing, model.Editor.Sheet.Strength, model.SaveError).Should().Be((true, 18, HeroCorrectedException.Text));
+    }
+
+    [Fact]
     public async Task What_the_dm_typed_stays_after_a_refusal()
     {
         var model = await OpenAsync(Owner);
@@ -62,5 +76,12 @@ public sealed class HeroPageModelCorrectTests
         model.SaveError.Should().Be(CorrectionMessages.Of(CorrectionResult.InSession));
         model.CorrectionBlocked.Should().NotBeNull();
         (model.CorrectedHp, model.Reason, model.Editor.Sheet.Strength).Should().Be((7, "typo", 18));
+
+        // Ended from the save question: the correction goes on where it was.
+        model.AskEndSession();
+        await model.EndSessionAsync();
+
+        model.CorrectionBlocked.Should().BeNull();
+        (model.Editing, model.CorrectedHp, model.Reason, model.Editor.Sheet.Strength).Should().Be((true, 7, "typo", 18));
     }
 }
