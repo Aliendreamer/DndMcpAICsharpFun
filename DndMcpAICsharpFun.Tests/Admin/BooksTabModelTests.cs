@@ -32,6 +32,14 @@ public sealed class BooksTabModelTests
     }
 
     [Fact]
+    public void A_Cosmere_row_offers_only_reading_and_drawing_its_pages()
+    {
+        var cosmere = Row(canExtract: true) with { Game = GameSystem.Cosmere };
+
+        BooksTabModel.ActionsFor(cosmere).Should().Equal(BookAction.ExtractEntities, BookAction.RenderPages);
+    }
+
+    [Fact]
     public void Delete_confirm_needs_the_exact_name()
     {
         using var _ = new AssertionScope();

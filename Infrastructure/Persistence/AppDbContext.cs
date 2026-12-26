@@ -86,6 +86,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.HasIndex(r => r.Status);
             e.Property(r => r.Status).HasConversion<string>();
             e.Property(r => r.BookType).HasConversion<string>();
+            e.Property(r => r.GameSystem).HasConversion<string>().HasMaxLength(16).HasDefaultValue(GameSystem.Dnd);
             e.Property(r => r.FilePath).IsRequired().HasMaxLength(1024);
             e.Property(r => r.FileName).IsRequired().HasMaxLength(512);
             e.Property(r => r.FileHash).HasMaxLength(64);

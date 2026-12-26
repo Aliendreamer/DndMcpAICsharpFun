@@ -125,6 +125,8 @@ public sealed class IngestionTracker(
             var stored = edition.ToString();
             books = books.Where(r => r.Version == stored);
         }
+        if (query.Game is { } game)
+            books = books.Where(r => r.GameSystem == game);
         if (query.Search?.Trim() is { Length: > 0 } search)
         {
             var pattern = LikePattern.Contains(search);

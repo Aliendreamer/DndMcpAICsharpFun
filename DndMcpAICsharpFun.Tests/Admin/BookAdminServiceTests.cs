@@ -118,6 +118,7 @@ public sealed class BookAdminServiceTests : IDisposable
         t => t.Unknown_book_is_refused_without_starting_a_job(),
         t => t.Books_being_processed_are_refused_for_queue_actions(),
         t => t.ExtractEntities_is_refused_for_a_non_programmatic_slug(),
+        t => t.A_Cosmere_book_is_read_and_refuses_every_DnD_action(),
         t => t.A_second_action_on_a_running_book_is_refused(),
         t => t.RenderPages_without_a_pdf_is_refused(),
         t => t.Register_rejects_a_non_pdf_and_creates_nothing());
@@ -182,12 +183,34 @@ public sealed class BookAdminServiceTests : IDisposable
         (await svc.RunAsync(1, BookAction.Delete, 5, Ct)).Ok.Should().BeFalse();
         (await svc.DeleteAsync(1, 5, Ct)).Ok.Should().BeFalse();
         (await svc.RenderAllAsync(5, Ct)).Ok.Should().BeFalse();
-        (await svc.RegisterAsync(new MemoryStream([1]), "a.pdf", "A", "Edition2014", null, null, 5, Ct))
+        (await svc.RegisterAsync(new MemoryStream([1]), "a.pdf", "A", GameSystem.Dnd, "Edition2014", null, null, 5, Ct))
             .Should().BeOfType<BookRegistrationResult.BadRequest>();
 
         _queue.DidNotReceiveWithAnyArgs().TryEnqueue(default!);
         await _deletion.DidNotReceiveWithAnyArgs().DeleteBookAsync(0, Ct);
         _jobs.Snapshot().Should().BeEmpty();
+    }
+
+    private async Task A_Cosmere_book_is_read_and_refuses_every_DnD_action()
+    {
+        var book = Book(sourceKey: null);
+        book.GameSystem = GameSystem.Cosmere;
+        _extractQueue.TryEnqueue(1).Returns(true);
+        var svc = Build();
+
+        foreach (var action in new[]
+        {
+            BookAction.IngestText, BookAction.ApplyOverrides, BookAction.FillFields, BookAction.ReembedEntities,
+            BookAction.SyncRelatedLore, BookAction.RebuildRuleTables,
+        })
+            (await svc.RunAsync(1, action, 1, Ct)).Ok.Should().BeFalse(action.ToString());
+        (await svc.CoverageAsync(1, Ct)).Should().BeNull();
+        _queue.DidNotReceiveWithAnyArgs().TryEnqueue(default!);
+        _jobs.Snapshot().Should().BeEmpty();
+
+        // Its slug is not on the D&D list of books the extractor reads.
+        (await svc.RunAsync(1, BookAction.ExtractEntities, 1, Ct)).Ok.Should().BeTrue();
+        _extractQueue.Received(1).TryEnqueue(1);
     }
 
     private async Task Unknown_book_is_refused_without_starting_a_job()
@@ -666,7 +689,7 @@ public sealed class BookAdminServiceTests : IDisposable
         var service = Build();
         await service.ListPageAsync(null, null, 1, Ct);
 
-        var result = await service.RegisterAsync(new MemoryStream([0x25, 0x50, 0x44, 0x46]), "n.pdf", "New", "Edition2014", null, null, 1, Ct);
+        var result = await service.RegisterAsync(new MemoryStream([0x25, 0x50, 0x44, 0x46]), "n.pdf", "New", GameSystem.Dnd, "Edition2014", null, null, 1, Ct);
         result.Should().BeOfType<BookRegistrationResult.Success>();
         await service.ListPageAsync(null, null, 1, Ct);
 
@@ -728,7 +751,7 @@ public sealed class BookAdminServiceTests : IDisposable
 
     private async Task Register_rejects_a_non_pdf_and_creates_nothing()
     {
-        var result = await Build().RegisterAsync(new MemoryStream([1]), "notes.txt", "Notes", "Edition2014", null, null, 1, Ct);
+        var result = await Build().RegisterAsync(new MemoryStream([1]), "notes.txt", "Notes", GameSystem.Dnd, "Edition2014", null, null, 1, Ct);
         result.Should().BeOfType<BookRegistrationResult.BadRequest>();
         await _tracker.DidNotReceiveWithAnyArgs().CreateAsync(default!, Ct);
     }
@@ -740,7 +763,7 @@ public sealed class BookAdminServiceTests : IDisposable
         _extractor.StartRenderPagesAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
             .Returns(_ => { started.TrySetResult(); return Render(true); });
 
-        var result = await Build().RegisterAsync(new MemoryStream([1, 2]), "my book.pdf", "My Book", "Edition2014", null, null, 1, Ct);
+        var result = await Build().RegisterAsync(new MemoryStream([1, 2]), "my book.pdf", "My Book", GameSystem.Dnd, "Edition2014", null, null, 1, Ct);
 
         result.Should().BeOfType<BookRegistrationResult.Success>();
         await started.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);

@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
@@ -29,21 +30,49 @@ public static partial class BooksAdminEndpoints
         group.MapPost("/books/register", RegisterBook).DisableAntiforgery();
         group.MapGet("/books", GetAllBooks);
         group.MapDelete("/books/{id:int}", DeleteBook);
-        group.MapPost("/books/{id:int}/ingest-blocks", IngestBlocks).DisableAntiforgery();
-        group.MapPost("/books/{id:int}/ingest-entities", IngestEntities).DisableAntiforgery();
-        group.MapPost("/books/{id:int}/extract-programmatic", ExtractProgrammatic).DisableAntiforgery();
-        group.MapPost("/books/{id:int}/apply-overrides", ApplyOverrides).DisableAntiforgery();
-        group.MapPost("/books/{id:int}/sync-related-lore", SyncRelatedLore).DisableAntiforgery();
-        group.MapGet("/books/{id:int}/entity-recall", EntityRecall);
-        group.MapGet("/books/{id:int}/coverage", GetCoverage);
-        group.MapPost("/books/{id:int}/fill-fields", FillFields).DisableAntiforgery();
-        group.MapPost("/books/{id:int}/project-structured", ProjectStructured).DisableAntiforgery();
+        group.MapPost("/books/{id:int}/ingest-blocks", IngestBlocks).DisableAntiforgery().OnlyFor(BookAction.IngestText);
+        group.MapPost("/books/{id:int}/ingest-entities", IngestEntities).DisableAntiforgery().OnlyFor(BookAction.ReembedEntities);
+        group.MapPost("/books/{id:int}/extract-programmatic", ExtractProgrammatic).DisableAntiforgery().OnlyFor(BookAction.ExtractEntities);
+        group.MapPost("/books/{id:int}/apply-overrides", ApplyOverrides).DisableAntiforgery().OnlyFor(BookAction.ApplyOverrides);
+        group.MapPost("/books/{id:int}/sync-related-lore", SyncRelatedLore).DisableAntiforgery().OnlyFor(BookAction.SyncRelatedLore);
+        group.MapGet("/books/{id:int}/entity-recall", EntityRecall).OnlyWithFivetools();
+        group.MapGet("/books/{id:int}/coverage", GetCoverage).OnlyWithFivetools();
+        group.MapPost("/books/{id:int}/fill-fields", FillFields).DisableAntiforgery().OnlyFor(BookAction.FillFields);
+        group.MapPost("/books/{id:int}/project-structured", ProjectStructured).DisableAntiforgery().OnlyFor(BookAction.RebuildRuleTables);
         group.MapPost("/books/reconcile", Reconcile).DisableAntiforgery();
         group.MapPost("/books/render-pages", RenderAllPages).DisableAntiforgery();
         group.MapPost("/books/{id:int}/render-pages", RenderBookPages).DisableAntiforgery();
         group.MapGet("/books/render-pages/status", RenderPagesStatus);
         return group;
     }
+
+    // Refuses the route for a book whose game it does not fit; an unknown id is left to the handler.
+    private static RouteHandlerBuilder OnlyFor(this RouteHandlerBuilder route, BookAction action) =>
+        route.OnlyForGames(game => BookActions.For(game).Contains(action));
+
+    private static RouteHandlerBuilder OnlyWithFivetools(this RouteHandlerBuilder route) =>
+        route.OnlyForGames(BookActions.ComparesWithFivetools);
+
+    private static RouteHandlerBuilder OnlyForGames(this RouteHandlerBuilder route, Func<GameSystem, bool> fits) =>
+        route.AddEndpointFilter(async (context, next) =>
+        {
+            var http = context.HttpContext;
+            var id = Convert.ToInt32(http.Request.RouteValues["id"], CultureInfo.InvariantCulture);
+            var tracker = http.RequestServices.GetRequiredService<IIngestionTracker>();
+            return await tracker.GetByIdAsync(id, http.RequestAborted) is { } book && !fits(book.GameSystem)
+                ? Results.BadRequest(BookActions.Refusal(book.GameSystem))
+                : await next(context);
+        });
+
+    /// <summary>
+    /// Whether the extractor can run for this book: a D&amp;D book on the allow-list, any Cosmere book with its PDF.
+    /// </summary>
+    internal static bool CanExtract(IngestionRecord record, bool hasFile) => record.GameSystem switch
+    {
+        GameSystem.Dnd => ProgrammaticBooks.Contains(EntityIdSlug.BookSlug(record)),
+        GameSystem.Cosmere => hasFile,
+        _ => throw new ArgumentOutOfRangeException(nameof(record), record.GameSystem, "Unknown game."),
+    };
 
     /// <summary>The PDF path the extractor expects (relative to the books dir) for a record, or null when the record has no file on disk.</summary>
     internal static string? ExtractorPdfPath(IngestionRecord record, string booksPath) =>
@@ -59,7 +88,7 @@ public static partial class BooksAdminEndpoints
     {
         var records = await tracker.GetAllAsync(int.MaxValue, 0, ct);
         var paths = records
-            .Where(r => r.IsReadable)
+            .Where(r => r.IsReadable && BookActions.For(r.GameSystem).Contains(BookAction.RenderPages))
             .Select(r => ExtractorPdfPath(r, options.Value.BooksPath))
             .OfType<string>()
             .Distinct()
@@ -209,13 +238,19 @@ public static partial class BooksAdminEndpoints
             return Results.NotFound($"Book with id {id} not found");
 
         var slug = EntityIdSlug.BookSlug(record);
-        if (!ProgrammaticBooks.Contains(slug))
+        if (record.GameSystem == GameSystem.Dnd && !ProgrammaticBooks.Contains(slug))
             return Results.BadRequest(
                 $"Programmatic extraction is only enabled for {string.Join(", ", ProgrammaticBooks.Order())}; " +
                 $"book {id} has slug '{slug}'.");
 
         // Extraction is a one-time job per book: a canonical file means the book is extracted and reviewed.
-        var canonicalPath = Path.Combine(entityOptions.Value.CanonicalDirectory, slug + ".json");
+        var directory = entityOptions.Value.CanonicalDirectory;
+        var canonicalPath = record.GameSystem switch
+        {
+            GameSystem.Dnd => Path.Combine(directory, slug + ".json"),
+            GameSystem.Cosmere => CosmereReading.BookPath(directory, slug),
+            _ => throw new InvalidOperationException($"No reader for the game {record.GameSystem}."),
+        };
         if (File.Exists(canonicalPath) && force != true)
             return Results.Conflict(
                 $"Book {id} ('{slug}') is already extracted (canonical file {canonicalPath}). " +
@@ -401,16 +436,27 @@ public static partial class BooksAdminEndpoints
         string? edition = null,
         int limit = DefaultBooksLimit,
         int offset = 0,
+        string? game = null,
         CancellationToken ct = default)
     {
         if (!BookEditionFilter.TryParse(edition, out var parsedEdition))
             return Results.BadRequest($"Invalid edition '{edition}'. Use 2014 or 2024.");
+        GameSystem? parsedGame = null;
+        if (!string.IsNullOrWhiteSpace(game))
+        {
+            if (!GameSystems.TryParse(game, out var wanted))
+                return Results.BadRequest(
+                    $"Invalid game '{game}'. Use {string.Join(" or ", Enum.GetValues<GameSystem>().Select(g => g.WireName()))}.");
+            parsedGame = wanted;
+        }
+
         limit = Math.Clamp(limit, 1, MaxBooksLimit);
         offset = Math.Max(0, offset);
 
-        var page = await tracker.GetPageAsync(new BookListQuery(search, parsedEdition, 1, limit, offset), ct);
+        var query = new BookListQuery(search, parsedEdition, 1, limit, offset, parsedGame);
+        var page = await tracker.GetPageAsync(query, ct);
 
-        var etag = BooksEtag(page, search, parsedEdition, limit, offset);
+        var etag = BooksEtag(page, query);
         http.Response.Headers.CacheControl = "private, max-age=30";
         http.Response.Headers.ETag = etag;
         if (EtagMatches(http.Request.Headers.IfNoneMatch.ToString(), etag))
@@ -422,18 +468,18 @@ public static partial class BooksAdminEndpoints
     private const int MaxBooksLimit = 200;
 
     /// <summary>A weak validator over what the response says: the records' state, the total and the query.</summary>
-    private static string BooksEtag(BookRecordPage page, string? search, DndVersion? edition, int limit, int offset)
+    private static string BooksEtag(BookRecordPage page, BookListQuery query)
     {
         var text = new System.Text.StringBuilder()
-            .Append(page.Total).Append('|').Append(search?.Trim()).Append('|').Append(edition).Append('|')
-            .Append(limit).Append('|').Append(offset);
+            .Append(page.Total).Append('|').Append(query.Search?.Trim()).Append('|').Append(query.Edition).Append('|')
+            .Append(query.PageSize).Append('|').Append(query.Offset).Append('|').Append(query.Game);
         foreach (var r in page.Items)
         {
             text.Append('\n').Append(r.Id).Append('|').Append(r.DisplayName).Append('|').Append(r.Version).Append('|')
                 .Append(r.Status).Append('|').Append(r.ChunkCount).Append('|').Append(r.EntityCount).Append('|')
                 .Append(r.IngestedAt?.Ticks).Append('|').Append(r.LastAction).Append('|').Append(r.LastActionAt?.Ticks).Append('|')
                 .Append(r.LastActionOk).Append('|').Append(r.FivetoolsSourceKey).Append('|').Append(r.BookType).Append('|')
-                .Append(r.Error);
+                .Append(r.Error).Append('|').Append(r.GameSystem);
         }
         var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text.ToString()));
         return $"W/\"{Convert.ToHexString(hash, 0, 12).ToLowerInvariant()}\"";

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Admin;
 using DndMcpAICsharpFun.Features.Entities;
@@ -17,7 +18,7 @@ namespace DndMcpAICsharpFun.Features.Ingestion.Programmatic;
 
 public sealed record ProgrammaticRunResult(
     int Entities, int Accepted, int NeedsReview, IReadOnlyList<string> Orphans, JsonElement Report,
-    int Retired, IReadOnlyList<string> Moved, IReadOnlyList<string>? Warnings = null);
+    int Retired, IReadOnlyList<string> Moved, IReadOnlyList<string>? Warnings = null, string? Summary = null);
 
 /// <summary>A failure after the point of no return: existing files or points were already (partly) replaced.</summary>
 public abstract class PostSwapException(string message, Exception inner) : Exception(message, inner);
@@ -67,6 +68,16 @@ public sealed partial class ProgrammaticExtractionRunner(
         var opts = extractorOptions.Value;
 
         var pdfPath = Path.GetRelativePath(ingestionOptions.Value.BooksPath, record.FilePath);
+        switch (record.GameSystem)
+        {
+            case GameSystem.Cosmere:
+                return await ReadAsync(bookId, pdfPath, slug, dir, progress, ct);
+            case GameSystem.Dnd:
+                break;
+            default:
+                throw new InvalidOperationException($"No reader for the game {record.GameSystem}.");
+        }
+
         var jobId = await client.SubmitAsync(pdfPath, slug, ct);
         LogSubmitted(logger, bookId, jobId);
 
@@ -148,6 +159,23 @@ public sealed partial class ProgrammaticExtractionRunner(
             LogRetired(logger, bookId, string.Join("; ", merged.Retired.Select(r => $"{r.EntityId}.{r.Field}")));
         return new ProgrammaticRunResult(
             merged.Entities.Count, accepted, needsReview, migration.Orphaned, result.Report, retired, moved, warnings);
+    }
+
+    // A Cosmere book is only read: its text goes to two files of its own, never to the entries or the search.
+    private async Task<ProgrammaticRunResult> ReadAsync(
+        int bookId, string pdfPath, string slug, string dir, IProgress<BookJobProgress>? progress, CancellationToken ct)
+    {
+        var jobId = await client.SubmitReadingAsync(pdfPath, slug, ct);
+        LogSubmitted(logger, bookId, jobId);
+        await WaitForJobAsync(jobId, extractorOptions.Value, progress, ct);
+        var result = await client.GetReadingResultAsync(jobId, ct);
+
+        using (await locks.AcquireAsync(CosmereReading.LockKey(slug), ct))
+        {
+            var (summary, report) = await CosmereReading.WriteAsync(dir, slug, result, ct);
+            LogRead(logger, bookId, summary);
+            return new ProgrammaticRunResult(0, 0, 0, [], report, 0, [], Summary: summary);
+        }
     }
 
     /// <summary>The canonical file about to be replaced; none when absent or unreadable (no rename candidates then).</summary>
@@ -347,6 +375,9 @@ public sealed partial class ProgrammaticExtractionRunner(
 
     /// <summary>Failed check added when the extractor returned an entity with no checks.</summary>
     public const string ChecksMissing = "checks-missing";
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Book {BookId}: {Summary}")]
+    private static partial void LogRead(ILogger logger, int bookId, string summary);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Book {BookId}: extractor job {JobId} submitted")]
     private static partial void LogSubmitted(ILogger logger, int bookId, string jobId);

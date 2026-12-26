@@ -179,6 +179,42 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_Cosmere_reading_is_written_to_its_own_two_files_and_searched_by_nobody()
+    {
+        _tracker.GetByIdAsync(1, Arg.Any<CancellationToken>()).Returns(new IngestionRecord
+        {
+            Id = 1,
+            FilePath = "/books/w.pdf",
+            FileName = "w.pdf",
+            FileHash = "hash2",
+            DisplayName = "Some World",
+            GameSystem = GameSystem.Cosmere,
+        });
+        _client.SubmitReadingAsync("w.pdf", "some-world", Arg.Any<CancellationToken>()).Returns("job1");
+        _client.GetReadingResultAsync("job1", Arg.Any<CancellationToken>()).Returns(J("""
+            {"game":"cosmere","book":"some-world",
+             "blocks":[{"id":"some-world.p1.1","kind":"text","page":1,"text":"made up"}],
+             "report":{"pages":3,"blocks":1,"tables":2,"symbols":{"1 action":4,"reaction":1},
+                       "looks":[{"page":2,"reason":"unplaced-line","detail":"line at 1,2"}],"needsLook":true}}
+            """));
+        // A D&D book's file of the same slug is another book's.
+        await File.WriteAllTextAsync(P("some-world.json"), "DND", TestContext.Current.CancellationToken);
+
+        var result = await Runner().RunAsync(1, TestContext.Current.CancellationToken);
+
+        result.Summary.Should().Be("Read 3 pages: 1 blocks, 2 tables, 5 symbols. 1 places need a look.");
+        var book = J(File.ReadAllText(P("cosmere/some-world.json")));
+        book.GetProperty("blocks")[0].GetProperty("text").GetString().Should().Be("made up");
+        book.TryGetProperty("report", out _).Should().BeFalse();
+        J(File.ReadAllText(P("cosmere/some-world.report.json"))).GetProperty("pages").GetInt32().Should().Be(3);
+        Directory.GetFiles(P("cosmere")).Should().HaveCount(2);
+        File.ReadAllText(P("some-world.json")).Should().Be("DND");
+        await _ingestion.DidNotReceiveWithAnyArgs().IngestEntitiesAsync(default, TestContext.Current.CancellationToken);
+        _store.UpsertCalls.Should().BeEmpty();
+        _store.DeleteByFileHashCallCount.Should().Be(0);
+    }
+
+    [Fact]
     public async Task Failure_keeps_old_files()
     {
         SeedOld();

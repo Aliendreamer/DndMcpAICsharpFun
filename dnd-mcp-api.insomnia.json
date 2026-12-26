@@ -253,11 +253,89 @@
       "authentication": {}
     },
     {
+      "_id": "req_books_register_cosmere",
+      "_type": "request",
+      "parentId": "fld_admin_books",
+      "name": "Register a Cosmere book",
+      "description": "No version, bookType or fivetoolsSourceKey (400 with any of them). 409 also when a Cosmere book with the same short name (from the title) is there.",
+      "method": "POST",
+      "url": "{{ _.baseUrl }}/admin/books/register",
+      "headers": [
+        {
+          "name": "X-Admin-Api-Key",
+          "value": "{{ _.adminKey }}"
+        }
+      ],
+      "body": {
+        "mimeType": "multipart/form-data",
+        "params": [
+          {
+            "name": "file",
+            "value": "",
+            "fileName": "CosmereHandbook.pdf",
+            "type": "file"
+          },
+          {
+            "name": "game",
+            "value": "cosmere",
+            "type": "text"
+          },
+          {
+            "name": "displayName",
+            "value": "Cosmere Handbook",
+            "type": "text"
+          }
+        ]
+      },
+      "parameters": [],
+      "authentication": {}
+    },
+    {
+      "_id": "req_books_list_cosmere",
+      "_type": "request",
+      "parentId": "fld_admin_books",
+      "name": "List books of one game",
+      "description": "game is dnd or cosmere; 400 otherwise.",
+      "method": "GET",
+      "url": "{{ _.baseUrl }}/admin/books?game=cosmere",
+      "headers": [
+        {
+          "name": "X-Admin-Api-Key",
+          "value": "{{ _.adminKey }}"
+        }
+      ],
+      "body": {
+        "mimeType": ""
+      },
+      "parameters": [],
+      "authentication": {}
+    },
+    {
+      "_id": "req_books_read_cosmere",
+      "_type": "request",
+      "parentId": "fld_admin_books",
+      "name": "Read a Cosmere book",
+      "description": "The programmatic extraction route. Writes books/canonical/cosmere/<slug>.json and <slug>.report.json, nothing to the search. 202; 409 when it was read before (pass ?force=true) or is queued.",
+      "method": "POST",
+      "url": "{{ _.baseUrl }}/admin/books/2/extract-programmatic",
+      "headers": [
+        {
+          "name": "X-Admin-Api-Key",
+          "value": "{{ _.adminKey }}"
+        }
+      ],
+      "body": {
+        "mimeType": ""
+      },
+      "parameters": [],
+      "authentication": {}
+    },
+    {
       "_id": "req_books_register",
       "_type": "request",
       "parentId": "fld_admin_books",
       "name": "Register a PDF",
-      "description": "409 when the same file content is already registered (under any name); the message names that book and nothing is added.",
+      "description": "Form field game: dnd (default when missing) or cosmere; 400 for another name. 409 when the same file content is already registered (under any name); the message names that book and nothing is added. A Cosmere book can only be read (extract-programmatic), have its pages rendered and be deleted; the other book routes answer 400 for one.",
       "method": "POST",
       "url": "{{ _.baseUrl }}/admin/books/register",
       "headers": [

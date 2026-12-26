@@ -23,9 +23,10 @@ public sealed class BookFileLocator(IIngestionTracker tracker) : IBookFileLocato
             .FirstOrDefault(p => !string.IsNullOrEmpty(p) && File.Exists(p));
     }
 
-    /// <summary>Whether a readable ingestion record (<see cref="IngestionRecord.IsReadable"/>) is the book with catalog key <paramref name="key"/>.</summary>
+    /// <summary>Whether a readable ingestion record (<see cref="IngestionRecord.IsReadable"/>) is the book with catalog key <paramref name="key"/>; a book of another game never is.</summary>
     public static bool IsRecordOf(IngestionRecord r, string key) =>
         r.IsReadable
+        && r.GameSystem == GameSystem.Dnd
         && (string.Equals(r.FivetoolsSourceKey, key, StringComparison.OrdinalIgnoreCase)
             || BookCatalog.ResolveKey(r.DisplayName) == key);
 }

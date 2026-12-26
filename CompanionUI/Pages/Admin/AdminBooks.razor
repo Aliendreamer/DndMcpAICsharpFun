@@ -33,6 +33,15 @@
         <input type="text" class="admin-filter-search" placeholder="Search name or source key" aria-label="Search books"
                @bind="_searchInput" @bind:event="oninput" @onkeydown="OnSearchKey" autocomplete="off" />
         <button type="button" class="btn btn--ghost" @onclick="ApplySearch">Search</button>
+        <label>Game
+            <select value="@(_game?.WireName() ?? "")" @onchange="OnGameChanged" aria-label="Game filter">
+                <option value="">All</option>
+                @foreach (var game in Enum.GetValues<GameSystem>())
+                {
+                    <option value="@game.WireName()">@game.Title()</option>
+                }
+            </select>
+        </label>
         <label>Edition
             <select value="@BookEditionFilter.ToQueryValue(_edition)" @onchange="OnEditionChanged" aria-label="Edition filter">
                 <option value="">All</option>
@@ -65,7 +74,7 @@
         }
         else if (_rows.Count == 0)
         {
-            <p class="muted">@(_search is null && _edition is null ? "No books registered yet." : "No books match these filters.")</p>
+            <p class="muted">@(_search is null && _edition is null && _game is null ? "No books registered yet." : "No books match these filters.")</p>
         }
         else
         {
@@ -73,6 +82,7 @@
                 <thead>
                     <tr>
                         <th>Name</th>
+                        <th>Game</th>
                         <th>Key</th>
                         <th>Pages</th>
                         <th>Entities</th>
@@ -85,6 +95,7 @@
                     {
                         <tr>
                             <td data-label="Name">@row.DisplayName</td>
+                            <td data-label="Game">@row.Game.Title()</td>
                             <td data-label="Key">@(row.SourceKey ?? "")</td>
                             <td data-label="Pages">@(row.Pages?.ToString() ?? "-")</td>
                             <td data-label="Entities">@(row.Entities?.ToString() ?? "-")</td>
@@ -104,9 +115,9 @@
                                 else if (_confirmExtractId == row.Id)
                                 {
                                     <div class="clear-confirm" role="alert">
-                                        <span>Re-extract replaces the canonical file.</span>
+                                        <span>@(row.Game == GameSystem.Cosmere ? "Reading again replaces the last reading." : "Re-extract replaces the canonical file.")</span>
                                         <div class="clear-confirm-actions">
-                                            <button type="button" class="btn-danger" @onclick="() => ConfirmExtractAsync(row)">Re-extract</button>
+                                            <button type="button" class="btn-danger" @onclick="() => ConfirmExtractAsync(row)">@(row.Game == GameSystem.Cosmere ? "Read the book" : "Re-extract")</button>
                                             <button type="button" class="btn-cancel" @onclick="() => _confirmExtractId = null">Cancel</button>
                                         </div>
                                     </div>
@@ -117,11 +128,14 @@
                                         @foreach (var a in BooksTabModel.ActionsFor(row))
                                         {
                                             if (a == BookAction.RenderPages && Jobs.RenderAll is not null) continue;
-                                            <button type="button" class="btn btn--ghost" @onclick="() => RunAsync(row, a)">@BooksTabModel.Label(a)</button>
+                                            <button type="button" class="btn btn--ghost" @onclick="() => RunAsync(row, a)">@BooksTabModel.Label(a, row.Game)</button>
                                         }
                                         @if (row.Running is null)
                                         {
-                                            <button type="button" class="btn btn--ghost" @onclick="() => OpenCoverageAsync(row)">Coverage</button>
+                                            @if (BookActions.ComparesWithFivetools(row.Game))
+                                            {
+                                                <button type="button" class="btn btn--ghost" @onclick="() => OpenCoverageAsync(row)">Coverage</button>
+                                            }
                                             <button type="button" class="btn btn--danger" @onclick="() => StartDelete(row)">Delete</button>
                                         }
                                     </div>
@@ -154,13 +168,24 @@
             <div class="admin-form">
                 <label>PDF <InputFile OnChange="OnFileChosen" accept=".pdf" /></label>
                 <label>Display name <input type="text" @bind="_regName" @bind:event="oninput" autocomplete="off" /></label>
-                <label>Edition
-                    <select @bind="_regVersion">
-                        <option value="@nameof(DndVersion.Edition2014)">2014</option>
-                        <option value="@nameof(DndVersion.Edition2024)">2024</option>
+                <label>Game
+                    <select @bind="_regGame">
+                        @foreach (var game in Enum.GetValues<GameSystem>())
+                        {
+                            <option value="@game">@game.Title()</option>
+                        }
                     </select>
                 </label>
-                <label>5etools source key (optional) <input type="text" @bind="_regKey" @bind:event="oninput" autocomplete="off" /></label>
+                @if (_regGame == GameSystem.Dnd)
+                {
+                    <label>Edition
+                        <select @bind="_regVersion">
+                            <option value="@nameof(DndVersion.Edition2014)">2014</option>
+                            <option value="@nameof(DndVersion.Edition2024)">2024</option>
+                        </select>
+                    </label>
+                    <label>5etools source key (optional) <input type="text" @bind="_regKey" @bind:event="oninput" autocomplete="off" /></label>
+                }
                 @if (_regError is not null)
                 {
                     <p class="toast toast--error" role="alert">@_regError</p>
@@ -216,14 +241,16 @@
 }
 
 @code {
-    // The filters and page live in the URL (?q=&edition=&page=) so back and refresh keep them.
+    // The filters and page live in the URL (?q=&game=&edition=&page=) so back and refresh keep them.
     [SupplyParameterFromQuery(Name = "q")] public string? SearchParam { get; set; }
+    [SupplyParameterFromQuery(Name = "game")] public string? GameParam { get; set; }
     [SupplyParameterFromQuery(Name = "edition")] public string? EditionParam { get; set; }
     [SupplyParameterFromQuery(Name = "page")] public int PageParam { get; set; }
 
     private string? _search;
     private string _searchInput = "";
     private DndVersion? _edition;
+    private GameSystem? _game;
     private int _page = 1;
     private int _total;
 
@@ -253,6 +280,7 @@
     private bool _registering;
     private Microsoft.AspNetCore.Components.Forms.IBrowserFile? _regFile;
     private string _regName = "";
+    private GameSystem _regGame;
     private string _regVersion = nameof(DndVersion.Edition2014);
     private string _regKey = "";
     private string? _regError;
@@ -291,17 +319,19 @@
         _search = string.IsNullOrWhiteSpace(SearchParam) ? null : SearchParam.Trim();
         _searchInput = _search ?? "";
         _edition = BookEditionFilter.TryParse(EditionParam, out var edition) ? edition : null;
+        _game = GameSystems.TryParse(GameParam, out var game) ? game : null;
         _page = Math.Max(1, PageParam);
         await ReloadAsync();
         StateHasChanged(); // show the table before the extractor is asked
         await AdoptRenderAllOnceAsync();
     }
 
-    private async Task NavigateTo(string? search, DndVersion? edition, int page)
+    private async Task NavigateTo(string? search, GameSystem? game, DndVersion? edition, int page)
     {
         var uri = Nav.GetUriWithQueryParameters(new Dictionary<string, object?>
         {
             ["q"] = string.IsNullOrWhiteSpace(search) ? null : search.Trim(),
+            ["game"] = game?.WireName(),
             ["edition"] = edition is null ? null : BookEditionFilter.ToQueryValue(edition),
             ["page"] = page > 1 ? page : null,
         });
@@ -324,14 +354,17 @@
         StateHasChanged();
     }
 
-    private Task ApplySearch() => NavigateTo(_searchInput, _edition, 1);
+    private Task ApplySearch() => NavigateTo(_searchInput, _game, _edition, 1);
 
     private Task OnSearchKey(KeyboardEventArgs e) => e.Key == "Enter" ? ApplySearch() : Task.CompletedTask;
 
-    private Task OnEditionChanged(ChangeEventArgs e) =>
-        NavigateTo(_search, BookEditionFilter.TryParse(e.Value?.ToString(), out var edition) ? edition : null, 1);
+    private Task OnGameChanged(ChangeEventArgs e) =>
+        NavigateTo(_search, GameSystems.TryParse(e.Value?.ToString(), out var game) ? game : null, _edition, 1);
 
-    private Task GoToPage(int page) => NavigateTo(_search, _edition, Math.Max(1, page));
+    private Task OnEditionChanged(ChangeEventArgs e) =>
+        NavigateTo(_search, _game, BookEditionFilter.TryParse(e.Value?.ToString(), out var edition) ? edition : null, 1);
+
+    private Task GoToPage(int page) => NavigateTo(_search, _game, _edition, Math.Max(1, page));
 
     // Raised on the worker's thread; hop to the circuit and refresh, coalescing bursts into one reload.
     private void OnJobsChanged()
@@ -386,7 +419,7 @@
                 _loadError = null;
                 try
                 {
-                    var result = await Books.ListPageAsync(_search, _edition, _page, CancellationToken.None);
+                    var result = await Books.ListPageAsync(_search, _edition, _page, CancellationToken.None, _game);
                     _rows = result.Items;
                     _total = result.Total;
                     _page = result.Page;
@@ -448,7 +481,7 @@
             Log.LogWarning(ex, "Book action {Action} failed for book {BookId}", action, row.Id);
             result = new BookActionResult(false, "The action failed unexpectedly.");
         }
-        ShowToast($"{row.DisplayName}: {BooksTabModel.Label(action)} - {result.Message}",
+        ShowToast($"{row.DisplayName}: {BooksTabModel.Label(action, row.Game)} - {result.Message}",
             result.Ok ? ToastKind.Success : ToastKind.Error);
         await ReloadAsync();
     }
@@ -513,6 +546,7 @@
     {
         _regFile = null;
         _regName = "";
+        _regGame = GameSystem.Dnd;
         _regVersion = nameof(DndVersion.Edition2014);
         _regKey = "";
         _regError = null;
@@ -539,8 +573,11 @@
         try
         {
             await using var stream = _regFile.OpenReadStream(BooksTabModel.MaxPdfBytes);
+            // What was typed before the game was changed is not sent: a Cosmere book takes no edition and no key.
+            var dnd = _regGame == GameSystem.Dnd;
             var result = await Books.RegisterAsync(
-                stream, _regFile.Name, _regName, _regVersion, null, _regKey, await ActingUserIdAsync());
+                stream, _regFile.Name, _regName, _regGame, dnd ? _regVersion : null, null, dnd ? _regKey : null,
+                await ActingUserIdAsync());
             switch (result)
             {
                 case BookRegistrationResult.Success s:

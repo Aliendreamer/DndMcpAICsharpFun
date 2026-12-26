@@ -36,7 +36,7 @@ public sealed class BookRegistrationDuplicateTests(PostgresFixture pg) : IAsyncL
 
     private Task<BookRegistrationResult> RegisterAsync(string content, string name) =>
         _registration.RegisterFileAsync(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(content)), name + ".pdf",
-            name, "Edition2014", null, null, Ct);
+            name, GameSystem.Dnd, "Edition2014", null, null, Ct);
 
     // A row from before hashes were kept.
     private Task OldRowAsync(string name, string path) =>
@@ -58,6 +58,25 @@ public sealed class BookRegistrationDuplicateTests(PostgresFixture pg) : IAsyncL
         again.Should().BeOfType<BookRegistrationResult.Duplicate>().Which.Message.Should().Contain("First");
         (await _tracker.GetAllAsync(ct: Ct)).Should().ContainSingle();
         Directory.GetFiles(_dir, "*.pdf").Should().ContainSingle();
+    }
+
+    // The slug names the files of a Cosmere book, so two books of one slug would share them.
+    [Fact]
+    public async Task A_second_Cosmere_book_of_the_same_slug_is_refused()
+    {
+        Task<BookRegistrationResult> Cosmere(string content, string name) =>
+            _registration.RegisterFileAsync(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(content)), "a.pdf",
+                name, GameSystem.Cosmere, null, null, null, Ct);
+
+        // A D&D book of that slug keeps its files elsewhere, so it stops nothing.
+        (await RegisterAsync("dnd", "Some World")).Should().BeOfType<BookRegistrationResult.Success>();
+        (await Cosmere("one", "Some World")).Should().BeOfType<BookRegistrationResult.Success>();
+
+        (await Cosmere("two", "  some   WORLD! ")).Should().BeOfType<BookRegistrationResult.Duplicate>()
+            .Which.Message.Should().Contain("Some World");
+
+        (await _tracker.GetAllAsync(ct: Ct)).Should().HaveCount(2);
+        Directory.GetFiles(_dir, "*.pdf").Should().HaveCount(2);
     }
 
     [Fact]

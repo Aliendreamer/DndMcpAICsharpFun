@@ -64,6 +64,25 @@ public sealed class EntityBookDeletionTests : IDisposable
     }
 
     [Fact]
+    public async Task Deleting_a_Cosmere_book_removes_its_reading_and_leaves_the_DnD_file_of_its_slug()
+    {
+        var svc = await ServiceAsync("deadbeef");
+        (await _tracker.GetByIdAsync(7, TestContext.Current.CancellationToken))!.GameSystem = GameSystem.Cosmere;
+        Directory.CreateDirectory(Path.Combine(_dir, "cosmere"));
+        var reading = Path.Combine(_dir, "cosmere", "test-book.json");
+        var report = Path.Combine(_dir, "cosmere", "test-book.report.json");
+        await File.WriteAllTextAsync(reading, "{}", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(report, "{}", TestContext.Current.CancellationToken);
+
+        (await svc.DeleteBookAsync(7, CancellationToken.None)).Should().Be(DeleteBookResult.Deleted);
+
+        File.Exists(reading).Should().BeFalse();
+        File.Exists(report).Should().BeFalse();
+        File.Exists(Canonical).Should().BeTrue();
+        File.Exists(Pdf).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Delete_removes_the_blocks_the_entities_and_the_files()
     {
         var svc = await ServiceAsync("deadbeef");

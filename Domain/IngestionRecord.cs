@@ -12,7 +12,10 @@ public sealed class IngestionRecord
 
     public string FileHash { get; set; } = string.Empty;
 
+    /// <summary>The D&amp;D edition; empty for a book of another game.</summary>
     public string Version { get; set; } = string.Empty;
+
+    public GameSystem GameSystem { get; set; } = GameSystem.Dnd;
 
     public string DisplayName { get; set; } = string.Empty;
 

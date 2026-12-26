@@ -33,7 +33,8 @@ public sealed record BookRow(
     DateTime? LastActionAt,
     bool? LastActionOk,
     string? LastActionMessage,
-    BookJobState? Running);
+    BookJobState? Running,
+    GameSystem Game = GameSystem.Dnd);
 
 /// <summary>One page of the Books tab: its rows, the total matching the filters, and the 1-based page shown.</summary>
 public sealed record BookRowPage(IReadOnlyList<BookRow> Items, int Total, int Page);
@@ -93,9 +94,10 @@ public sealed class BookAdminService(
     /// dropped when a job ends or a book is registered; the live job state is always read fresh. A page past the
     /// end falls back to the last page; the returned <see cref="BookRowPage.Page"/> is the one actually shown.
     /// </summary>
-    public async Task<BookRowPage> ListPageAsync(string? search, DndVersion? edition, int page, CancellationToken ct = default)
+    public async Task<BookRowPage> ListPageAsync(
+        string? search, DndVersion? edition, int page, CancellationToken ct = default, GameSystem? game = null)
     {
-        var query = new BookListQuery(search, edition, Math.Max(1, page), PageSize);
+        var query = new BookListQuery(search, edition, Math.Max(1, page), PageSize, Game: game);
         var result = await listCache.GetOrAddAsync(query, token => tracker.GetPageAsync(query, token), ct);
         var lastPage = Math.Max(1, (result.Total + PageSize - 1) / PageSize);
         if (query.Page > lastPage)
@@ -113,12 +115,12 @@ public sealed class BookAdminService(
         return records.Select((r, i) =>
         {
             var slug = EntityIdSlug.BookSlug(r);
+            var hasFile = BooksAdminEndpoints.ExtractorPdfPath(r, ingestionOptions.Value.BooksPath) is not null;
             return new BookRow(
-                r.Id, r.DisplayName, slug, r.FivetoolsSourceKey, pages[i], r.EntityCount, r.Status,
-                BooksAdminEndpoints.ExtractorPdfPath(r, ingestionOptions.Value.BooksPath) is not null,
-                BooksAdminEndpoints.ProgrammaticBooks.Contains(slug),
+                r.Id, r.DisplayName, slug, r.FivetoolsSourceKey, pages[i], r.EntityCount, r.Status, hasFile,
+                BooksAdminEndpoints.CanExtract(r, hasFile),
                 r.LastAction, r.LastActionAt, r.LastActionOk, r.LastActionMessage,
-                running.GetValueOrDefault(r.Id));
+                running.GetValueOrDefault(r.Id), r.GameSystem);
         }).ToList();
     }
 
@@ -153,11 +155,18 @@ public sealed class BookAdminService(
         var record = await tracker.GetByIdAsync(bookId, ct);
         if (record is null) return new BookActionResult(false, "Book not found.");
 
+        if (!BookActions.For(record.GameSystem).Contains(action))
+            return new BookActionResult(false, BookActions.Refusal(record.GameSystem));
+
         var queued = action is BookAction.IngestText or BookAction.ReembedEntities or BookAction.ExtractEntities;
         if (queued && record.Status is IngestionStatus.Processing or IngestionStatus.EntitiesIngesting)
             return new BookActionResult(false, "Book is currently processing.");
-        if (action == BookAction.ExtractEntities && !BooksAdminEndpoints.ProgrammaticBooks.Contains(EntityIdSlug.BookSlug(record)))
+        var hasFile = BooksAdminEndpoints.ExtractorPdfPath(record, ingestionOptions.Value.BooksPath) is not null;
+        if (action == BookAction.ExtractEntities && record.GameSystem == GameSystem.Dnd
+            && !BooksAdminEndpoints.CanExtract(record, hasFile))
             return new BookActionResult(false, "Programmatic extraction is not enabled for this book.");
+        if (action == BookAction.ExtractEntities && record.GameSystem == GameSystem.Cosmere && !hasFile)
+            return new BookActionResult(false, "The book has no PDF file on disk.");
         if (action == BookAction.RenderPages && BooksAdminEndpoints.ExtractorPdfPath(record, ingestionOptions.Value.BooksPath) is null)
             return new BookActionResult(false, "The book has no PDF file on disk.");
 
@@ -313,7 +322,7 @@ public sealed class BookAdminService(
         {
             var records = await tracker.GetAllAsync(int.MaxValue, 0, ct);
             var paths = records
-                .Where(r => r.IsReadable)
+                .Where(r => r.IsReadable && BookActions.For(r.GameSystem).Contains(BookAction.RenderPages))
                 .Select(r => BooksAdminEndpoints.ExtractorPdfPath(r, ingestionOptions.Value.BooksPath))
                 .OfType<string>()
                 .Distinct()
@@ -449,11 +458,13 @@ public sealed class BookAdminService(
         return result;
     }
 
-    /// <summary>The 5etools coverage report, or null when the book is unknown.</summary>
+    /// <summary>The 5etools coverage report, or null when the book is unknown or of a game 5etools does not cover.</summary>
     public async Task<BookCoverage?> CoverageAsync(int bookId, CancellationToken ct = default)
     {
         var record = await tracker.GetByIdAsync(bookId, ct);
-        return record is null ? null : await coverage.ComputeAsync(record, ct);
+        return record is null || !BookActions.ComparesWithFivetools(record.GameSystem)
+            ? null
+            : await coverage.ComputeAsync(record, ct);
     }
 
     /// <summary>
@@ -461,13 +472,14 @@ public sealed class BookAdminService(
     /// its pages. <paramref name="version"/> is a <see cref="DndVersion"/> name.
     /// </summary>
     public async Task<BookRegistrationResult> RegisterAsync(
-        Stream pdf, string fileName, string displayName, string? version, string? bookType, string? sourceKey,
-        long actingUserId, CancellationToken ct = default)
+        Stream pdf, string fileName, string displayName, GameSystem game, string? version, string? bookType,
+        string? sourceKey, long actingUserId, CancellationToken ct = default)
     {
         if (!await ActorActiveAsync(actingUserId, ct))
             return new BookRegistrationResult.BadRequest(InactiveActor.Message);
         var result = await registration.RegisterFileAsync(
-            pdf, fileName, displayName.Trim(), version, bookType, string.IsNullOrWhiteSpace(sourceKey) ? null : sourceKey.Trim(), ct);
+            pdf, fileName, displayName.Trim(), game, version, bookType,
+            string.IsNullOrWhiteSpace(sourceKey) ? null : sourceKey.Trim(), ct);
         if (result is BookRegistrationResult.Success registered)
         {
             listCache.Invalidate();

@@ -64,6 +64,12 @@ public sealed partial class IngestionQueueWorker(
                 var sw = Stopwatch.StartNew();
                 string? blockFailure = null;
 
+                // The last gate before a book's text reaches the search, whoever put the work in the queue.
+                var book = await scope.ServiceProvider.GetRequiredService<IIngestionTracker>()
+                    .GetByIdAsync(item.BookId, stoppingToken);
+                if (book is not null && action is { } asked && !BookActions.For(book.GameSystem).Contains(asked))
+                    throw new InvalidOperationException(BookActions.Refusal(book.GameSystem));
+
                 switch (item.Type)
                 {
                     case IngestionWorkType.IngestBlocks:

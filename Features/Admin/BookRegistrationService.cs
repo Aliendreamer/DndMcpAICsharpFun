@@ -1,4 +1,5 @@
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Ingestion;
 using DndMcpAICsharpFun.Features.Ingestion.FivetoolsIngestion;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
@@ -47,6 +48,7 @@ public sealed partial class BookRegistrationService(
         string? version = null, displayName = null, originalFileName = null, filePath = null;
         string? bookTypeRaw = null;
         string? fivetoolsSourceKey = null;
+        string? gameRaw = null;
 
         var reader = new MultipartReader(boundary, body);
         var section = await reader.ReadNextSectionAsync(ct);
@@ -81,14 +83,21 @@ public sealed partial class BookRegistrationService(
                         case "displayName": displayName = value; break;
                         case "bookType": bookTypeRaw = value; break;
                         case "fivetoolsSourceKey": fivetoolsSourceKey = value; break;
+                        case "game": gameRaw = value; break;
                     }
                 }
 
                 section = await reader.ReadNextSectionAsync(ct);
             }
 
+            // A form without the field adds a D&D book, as before books had a game. An unknown name is never one.
+            var game = GameSystem.Dnd;
+            if (gameRaw is not null && !GameSystems.TryParse(gameRaw, out game))
+                return new BookRegistrationResult.BadRequest(
+                    $"Unknown game '{gameRaw}'. Valid values: {string.Join(", ", Enum.GetValues<GameSystem>().Select(g => g.WireName()))}");
+
             var result = await CreateRecordAsync(
-                filePath, originalFileName, displayName, version, bookTypeRaw, fivetoolsSourceKey, ct);
+                filePath, originalFileName, displayName, game, version, bookTypeRaw, fivetoolsSourceKey, ct);
             if (result is BookRegistrationResult.Success)
                 filePath = null;
             return result;
@@ -105,7 +114,7 @@ public sealed partial class BookRegistrationService(
     /// and record creation as the multipart route.
     /// </summary>
     public async Task<BookRegistrationResult> RegisterFileAsync(
-        Stream pdf, string fileName, string? displayName, string? version, string? bookTypeRaw,
+        Stream pdf, string fileName, string? displayName, GameSystem game, string? version, string? bookTypeRaw,
         string? fivetoolsSourceKey, CancellationToken ct)
     {
         var originalFileName = SanitizeDisplayFileName(fileName);
@@ -121,7 +130,7 @@ public sealed partial class BookRegistrationService(
                 await pdf.CopyToAsync(dest, ct);
 
             var result = await CreateRecordAsync(
-                filePath, originalFileName, displayName, version, bookTypeRaw, fivetoolsSourceKey, ct);
+                filePath, originalFileName, displayName, game, version, bookTypeRaw, fivetoolsSourceKey, ct);
             if (result is BookRegistrationResult.Success)
                 filePath = null;
             return result;
@@ -134,24 +143,45 @@ public sealed partial class BookRegistrationService(
     }
 
     private async Task<BookRegistrationResult> CreateRecordAsync(
-        string? filePath, string? originalFileName, string? displayName, string? version, string? bookTypeRaw,
-        string? fivetoolsSourceKey, CancellationToken ct)
+        string? filePath, string? originalFileName, string? displayName, GameSystem game, string? version,
+        string? bookTypeRaw, string? fivetoolsSourceKey, CancellationToken ct)
     {
         if (filePath is null || originalFileName is null)
             return new BookRegistrationResult.BadRequest("file is required.");
         if (string.IsNullOrEmpty(displayName))
             return new BookRegistrationResult.BadRequest("displayName is required.");
-        if (!Enum.TryParse<DndVersion>(version, ignoreCase: true, out var parsedVersion))
-            return new BookRegistrationResult.BadRequest(
-                $"Invalid version '{version}'. Valid values: {string.Join(", ", Enum.GetNames<DndVersion>())}");
-
-        var bookType = Enum.TryParse<BookType>(bookTypeRaw, ignoreCase: true, out var parsedType)
-            ? parsedType
-            : BookType.Unknown;
-
-        if (fivetoolsSourceKey is not null && registry.TryGetBook(fivetoolsSourceKey) is null)
-            return new BookRegistrationResult.Unprocessable(
-                $"Unknown fivetoolsSourceKey '{fivetoolsSourceKey}'. Call GET /admin/5etools/sources for valid values.");
+        var storedVersion = string.Empty;
+        var bookType = BookType.Unknown;
+        switch (game)
+        {
+            case GameSystem.Dnd:
+                if (!Enum.TryParse<DndVersion>(version, ignoreCase: true, out var parsedVersion))
+                    return new BookRegistrationResult.BadRequest(
+                        $"Invalid version '{version}'. Valid values: {string.Join(", ", Enum.GetNames<DndVersion>())}");
+                storedVersion = parsedVersion.ToString();
+                if (Enum.TryParse<BookType>(bookTypeRaw, ignoreCase: true, out var parsedType))
+                    bookType = parsedType;
+                if (fivetoolsSourceKey is not null && registry.TryGetBook(fivetoolsSourceKey) is null)
+                    return new BookRegistrationResult.Unprocessable(
+                        $"Unknown fivetoolsSourceKey '{fivetoolsSourceKey}'. Call GET /admin/5etools/sources for valid values.");
+                break;
+            case GameSystem.Cosmere:
+                if (!string.IsNullOrEmpty(version) || !string.IsNullOrEmpty(bookTypeRaw) || !string.IsNullOrEmpty(fivetoolsSourceKey))
+                    return new BookRegistrationResult.BadRequest(
+                        "A Cosmere book takes no edition, book type or 5etools key.");
+                fivetoolsSourceKey = null;
+                // The slug names the book's files, so it must be there and must be this book's alone.
+                var slug = EntityIdSlug.BookSlug(displayName);
+                if (slug.Length == 0)
+                    return new BookRegistrationResult.BadRequest("The title needs a letter or a number.");
+                if ((await tracker.GetAllAsync(int.MaxValue, 0, ct)).FirstOrDefault(
+                        b => b.GameSystem == GameSystem.Cosmere && EntityIdSlug.BookSlug(b) == slug) is { } taken)
+                    return new BookRegistrationResult.Duplicate(
+                        $"The book \"{taken.DisplayName}\" has the same short name. Use another title.");
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(game), game, "Unknown game.");
+        }
 
         var hash = await BookFileHash.OfAsync(filePath, ct);
         if (await FindSameFileAsync(hash, ct) is { } same)
@@ -163,7 +193,8 @@ public sealed partial class BookRegistrationService(
             FilePath = filePath,
             FileName = originalFileName,
             FileHash = hash,
-            Version = parsedVersion.ToString(),
+            Version = storedVersion,
+            GameSystem = game,
             DisplayName = displayName,
             Status = IngestionStatus.Pending,
             BookType = bookType,
@@ -172,7 +203,7 @@ public sealed partial class BookRegistrationService(
 
         var created = await tracker.CreateAsync(record, ct);
         LogBookRegistered(logger, created.DisplayName, created.Id, originalFileName);
-        var suggestions = fivetoolsSourceKey is null
+        var suggestions = game == GameSystem.Dnd && fivetoolsSourceKey is null
             ? registry.SuggestByName(displayName)
             : (IReadOnlyList<string>)Array.Empty<string>();
         return new BookRegistrationResult.Success(created, suggestions);

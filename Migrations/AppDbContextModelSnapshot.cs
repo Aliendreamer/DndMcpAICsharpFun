@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226174431_CampaignDays";
+    public override string LastMigrationId => "20261226205127_BookGameSystem";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1230,6 +1230,13 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("FivetoolsSourceKey")
                     .HasMaxLength(20)
                     .HasColumnType("character varying(20)");
+
+                b.Property<string>("GameSystem")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasDefaultValue("Dnd");
 
                 b.Property<DateTime?>("IngestedAt")
                     .HasColumnType("timestamp with time zone");

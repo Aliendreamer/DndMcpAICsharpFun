@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 
 namespace DndMcpAICsharpFun.Features.Ingestion.Programmatic;
@@ -50,6 +51,12 @@ public sealed record ExtractorResult(IReadOnlyList<ExtractedEntity> Entities, Js
 public interface IBookExtractorClient
 {
     Task<string> SubmitAsync(string pdfPath, string bookSlug, CancellationToken ct);
+    /// <summary>Starts a "reading" job: the text of a Cosmere book, block by block.</summary>
+    Task<string> SubmitReadingAsync(string pdfPath, string bookSlug, CancellationToken ct);
+
+    /// <summary>The result of a reading as the extractor sent it: game, book, blocks and report.</summary>
+    Task<JsonElement> GetReadingResultAsync(string jobId, CancellationToken ct);
+
     Task<ExtractorJobStatus> GetStatusAsync(string jobId, CancellationToken ct);
     Task<ExtractorResult> GetResultAsync(string jobId, CancellationToken ct);
 
@@ -82,14 +89,25 @@ public sealed class BookExtractorClient(HttpClient http) : IBookExtractorClient
 
     public async Task<string> SubmitAsync(string pdfPath, string bookSlug, CancellationToken ct)
     {
-        using var response = await http.PostAsJsonAsync("/jobs", new { pdfPath, bookSlug }, Json, ct);
+        using var response = await http.PostAsJsonAsync("/jobs", new { pdfPath, bookSlug, game = GameSystem.Dnd.WireName() }, Json, ct);
         return await JobIdAsync(response, ct);
     }
+
+    public async Task<string> SubmitReadingAsync(string pdfPath, string bookSlug, CancellationToken ct)
+    {
+        var game = GameSystem.Cosmere.WireName();
+        using var response = await http.PostAsJsonAsync("/jobs", new { pdfPath, bookSlug, game, kind = "reading" }, Json, ct);
+        return await JobIdAsync(response, ct);
+    }
+
+    public async Task<JsonElement> GetReadingResultAsync(string jobId, CancellationToken ct) =>
+        await GetJsonAsync<JsonElement>($"/jobs/{Uri.EscapeDataString(jobId)}/result", ct);
 
     public async Task<string> SubmitBlocksAsync(string pdfPath, CancellationToken ct)
     {
         var bookSlug = Path.GetFileNameWithoutExtension(pdfPath);
-        using var response = await http.PostAsJsonAsync("/jobs", new { pdfPath, bookSlug, kind = "blocks" }, Json, ct);
+        var game = GameSystem.Dnd.WireName();
+        using var response = await http.PostAsJsonAsync("/jobs", new { pdfPath, bookSlug, game, kind = "blocks" }, Json, ct);
         return await JobIdAsync(response, ct);
     }
 

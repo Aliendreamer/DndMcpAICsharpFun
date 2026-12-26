@@ -59,6 +59,16 @@ public sealed class BookFileLocatorTests : IDisposable
         (await Build(loaded).FindPdfAsync("PHB", TestContext.Current.CancellationToken)).Should().BeNull();
     }
 
+    // The Library shows D&D books by catalog name; a Cosmere book of the same title is not one of them.
+    [Fact]
+    public async Task A_Cosmere_book_is_never_a_Library_book()
+    {
+        var book = Rec(File_("a.pdf"), display: "PlayerHandbook 2014");
+        book.GameSystem = GameSystem.Cosmere;
+
+        (await Build(book).FindPdfAsync("PHB", TestContext.Current.CancellationToken)).Should().BeNull();
+    }
+
     [Fact]
     public async Task An_unknown_key_a_failed_record_or_a_missing_file_gives_null()
     {

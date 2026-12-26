@@ -17,7 +17,9 @@ public sealed class RegistryReconcileService(IIngestionTracker tracker, IVectorS
     public async Task<IReadOnlyList<string>> ReconcileAsync(CancellationToken ct = default)
     {
         var existing = await tracker.GetAllAsync(limit: int.MaxValue, offset: 0, ct);
+        // A book of another game with a D&D book's name does not stand for it.
         var existingDisplayNames = existing
+            .Where(r => r.GameSystem == GameSystem.Dnd)
             .Select(r => r.DisplayName)
             .ToHashSet(StringComparer.Ordinal);
 

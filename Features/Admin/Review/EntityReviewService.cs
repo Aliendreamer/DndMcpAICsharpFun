@@ -416,7 +416,8 @@ public sealed class EntityReviewService(
     private async Task<IngestionRecord?> FindRecordAsync(string slug, string? fileHash, CancellationToken ct)
     {
         var all = await tracker.GetAllAsync(1000, 0, ct);
-        var bySlug = all.Where(r => string.Equals(EntityIdSlug.BookSlug(r), slug, StringComparison.OrdinalIgnoreCase)).ToList();
+        var bySlug = all.Where(r => r.GameSystem == GameSystem.Dnd
+            && string.Equals(EntityIdSlug.BookSlug(r), slug, StringComparison.OrdinalIgnoreCase)).ToList();
         if (!string.IsNullOrEmpty(fileHash)
             && bySlug.FirstOrDefault(r => string.Equals(r.FileHash, fileHash, StringComparison.OrdinalIgnoreCase)) is { } exact)
             return exact;

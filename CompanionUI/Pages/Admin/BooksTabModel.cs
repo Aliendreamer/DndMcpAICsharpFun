@@ -25,7 +25,8 @@ public static class BooksTabModel
         actions.Add(BookAction.SyncRelatedLore);
         actions.Add(BookAction.RebuildRuleTables);
         if (row.HasFile) actions.Add(BookAction.RenderPages);
-        return actions;
+        var fitting = BookActions.For(row.Game);
+        return actions.Where(fitting.Contains).ToList();
     }
 
     /// <summary>The progress line of the server-held Render all run.</summary>
@@ -39,8 +40,9 @@ public static class BooksTabModel
     public static bool DeleteConfirmMatches(string? typed, string displayName) =>
         string.Equals(typed?.Trim(), displayName.Trim(), StringComparison.Ordinal);
 
-    public static string Label(BookAction action) => action switch
+    public static string Label(BookAction action, GameSystem game = GameSystem.Dnd) => action switch
     {
+        BookAction.ExtractEntities when game == GameSystem.Cosmere => "Read the book",
         BookAction.IngestText => "Ingest text",
         BookAction.ExtractEntities => "Extract entities",
         BookAction.ApplyOverrides => "Apply overrides",
@@ -60,10 +62,10 @@ public static class BooksTabModel
         if (row.Running is { } job)
         {
             var bareNote = job.Done == 0 && job.Total == 0 && !string.IsNullOrWhiteSpace(job.Note);
-            if (bareNote) return $"Running: {Label(job.Action)} - {job.Note}";
+            if (bareNote) return $"Running: {Label(job.Action, row.Game)} - {job.Note}";
             var progress = job.Total > 0 ? $"{job.Done}/{job.Total}" : job.Done.ToString(CultureInfo.InvariantCulture);
             var note = string.IsNullOrWhiteSpace(job.Note) ? "" : $" - {job.Note}";
-            return $"Running: {Label(job.Action)} ({progress}){note}";
+            return $"Running: {Label(job.Action, row.Game)} ({progress}){note}";
         }
 
         if (row.LastAction is not { } last) return "-";
@@ -72,6 +74,6 @@ public static class BooksTabModel
             ? " " + at.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
             : "";
         var message = string.IsNullOrWhiteSpace(row.LastActionMessage) ? "" : $" - {row.LastActionMessage}";
-        return $"{Label(last)} {outcome}{when}{message}";
+        return $"{Label(last, row.Game)} {outcome}{when}{message}";
     }
 }
