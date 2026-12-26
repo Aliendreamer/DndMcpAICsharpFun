@@ -61,4 +61,10 @@ public sealed record CombatLogPayload(
     string CombatName,
     string Edition,
     int Rounds,
-    IReadOnlyList<CombatCombatantLog> Combatants);
+    IReadOnlyList<CombatCombatantLog> Combatants,
+    // What happened, as every member may read it; null in old entries and for a fight without any.
+    IReadOnlyList<CombatRoundLog>? RoundLog = null,
+    bool FromStory = false);
+
+/// <summary>One round of an ended fight, in words that hold no secret.</summary>
+public sealed record CombatRoundLog(int Round, IReadOnlyList<string> Lines);

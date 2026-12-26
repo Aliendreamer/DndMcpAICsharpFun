@@ -429,7 +429,7 @@
     // The heroes' own levels, by hero id, read with the fight.
     private IReadOnlyDictionary<long, int> _exhaustion = new Dictionary<long, int>();
     private int ExhaustionOf(Combatant c) => c.HeroId is { } hero ? _exhaustion.GetValueOrDefault(hero) : 0;
-    private IReadOnlyList<Combat> _history = [];
+    private IReadOnlyList<PastFight> _history = [];
     private string? _error;
     private string? _notSaved;
     // Only the lock of the guarded actions: their message is _error, shared with the typed values (ChangeNowAsync).

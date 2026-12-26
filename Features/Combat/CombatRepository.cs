@@ -321,7 +321,7 @@ public sealed class CombatRepository(
             .ToListAsync();
     }
 
-    public async Task<IReadOnlyList<Combat>> GetHistoryAsync(long campaignId, long userId)
+    public async Task<IReadOnlyList<PastFight>> GetHistoryAsync(long campaignId, long userId)
     {
         if (!await CanReadAsync(campaignId, userId)) return [];
         await using var db = await dbf.CreateDbContextAsync();
@@ -329,7 +329,19 @@ public sealed class CombatRepository(
             .Where(c => c.CampaignId == campaignId && c.Status == CombatStatus.Ended)
             .OrderByDescending(c => c.EndedAt)
             .ThenByDescending(c => c.Id)
+            .Select(c => new PastFight(c.Id, c.Name, c.Round, c.EndedAt, c.FromStory))
             .ToListAsync();
+    }
+
+    /// <summary>One fight's lines with the DM's values, for who may read the fight; empty for everyone else.</summary>
+    public async Task<IReadOnlyList<FightLine>> GetLinesAsync(long combatId, long campaignId, long userId)
+    {
+        if (!await CanReadAsync(campaignId, userId)) return [];
+        await using var db = await dbf.CreateDbContextAsync();
+        return FightLineJson.Read(await db.Combats.AsNoTracking()
+            .Where(c => c.Id == combatId && c.CampaignId == campaignId)
+            .Select(c => c.LinesJson)
+            .FirstOrDefaultAsync());
     }
 
     public async Task EndAsync(long combatId, long campaignId, long userId, bool defeated = false)

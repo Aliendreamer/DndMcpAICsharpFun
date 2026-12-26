@@ -604,6 +604,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(x => x.ShowAllToPlayers).HasDefaultValue(false);
             e.Property(x => x.FirstTurnPassed).HasDefaultValue(false);
             e.Property(x => x.Defeated).HasDefaultValue(false);
+            e.Property(x => x.FromStory).HasDefaultValue(false);
             e.HasIndex(x => new { x.CampaignId, x.UserId, x.Status });
             // The migration adds the foreign key: removing an encounter clears only this column, which EF cannot write.
             e.HasIndex(x => new { x.CampaignId, x.CampaignEncounterId });

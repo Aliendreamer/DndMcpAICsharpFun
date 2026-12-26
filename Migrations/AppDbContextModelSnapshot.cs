@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225224607_PartyStash";
+    public override string LastMigrationId => "20261226060610_FightRounds";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1767,6 +1767,14 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAdd()
                     .HasColumnType("boolean")
                     .HasDefaultValue(false);
+
+                b.Property<bool>("FromStory")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("boolean")
+                    .HasDefaultValue(false);
+
+                b.Property<string>("LinesJson")
+                    .HasColumnType("text");
 
                 b.Property<string>("Name")
                     .IsRequired()

@@ -32,4 +32,13 @@ public sealed class Combat
 
     /// <summary>The DM ended the fight with its encounter defeated.</summary>
     public bool Defeated { get; set; }
+
+    /// <summary>What happened in each round (<see cref="FightLineJson"/>); the DM's values, never for players.</summary>
+    public string? LinesJson { get; set; }
+
+    /// <summary>The fight was pasted from a story.</summary>
+    public bool FromStory { get; set; }
 }
+
+/// <summary>An ended fight as a list shows it; its lines are read one fight at a time.</summary>
+public sealed record PastFight(long Id, string Name, int Round, DateTime? EndedAt, bool FromStory);
