@@ -45,8 +45,8 @@ public sealed class StructuredFactProjectorTests(PostgresFixture pg) : IAsyncLif
         var file = await loader.LoadAsync(DragonbornSlicePath, CancellationToken.None);
 
         // Act — project twice
-        var (t1, r1, c1, _, _, _, _) = await projector.ProjectAsync(file, CancellationToken.None);
-        var (t2, r2, c2, _, _, _, _) = await projector.ProjectAsync(file, CancellationToken.None);
+        var (t1, r1, c1, _, _, _, _, _) = await projector.ProjectAsync(file, CancellationToken.None);
+        var (t2, r2, c2, _, _, _, _, _) = await projector.ProjectAsync(file, CancellationToken.None);
 
         // Assert — second run returns same counts as first
         t2.Should().Be(t1, "tables count must be identical on second run (idempotent)");

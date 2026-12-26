@@ -1,5 +1,6 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.State;
+using DndMcpAICsharpFun.Features.Resolution;
 
 namespace DndMcpAICsharpFun.Features.Campaigns.Rests;
 
@@ -7,21 +8,31 @@ namespace DndMcpAICsharpFun.Features.Campaigns.Rests;
 public sealed record HeroRestRead(
     OpenShortRest? Open, DateTime? LastLongRestAt, DateTime StateStamp, int HitDiceBack, DndVersion Edition,
     RestGains LongPreview, RestGains ShortPreview, RestRefusal LongRefusal, RestRefusal ShortRefusal,
-    IReadOnlyList<SlotChoice> SlotChoices, IReadOnlyList<PointChoice> PointChoices, ExtraDieChoice? ExtraDie);
+    IReadOnlyList<SlotChoice> SlotChoices, IReadOnlyList<PointChoice> PointChoices, ExtraDieChoice? ExtraDie)
+{
+    /// <summary>Whether "Rested in the Bastion" changes anything for a long or a short rest, so is worth asking.
+    /// </summary>
+    public bool BastionGivesLong { get; init; }
+
+    public bool BastionGivesShort { get; init; }
+}
 
 internal static class RestReads
 {
     public static HeroRestRead Of(
         HeroInfo hero, HeroState state, HeroBooks books, bool inFight, LongRestOptions options,
-        ExtraDieChoice? extraDie)
+        ExtraDieChoice? extraDie, bool shortInBastion = false)
     {
+        bool Matters(RestKind kind) => BoonRules.RestingThereMatters(
+            kind, state, books.Bonuses ?? BastionBonusBook.Empty, books.Day, hero.Sheet.Level, books.Facilities);
+
         // Everything here is shown to the caller, so it is worked out from the sheet the caller may see.
         var sheet = hero.Seen;
         var longRest = RestRules.Long(sheet, state, books, hero.Edition, options);
         // What finishing would give, also before a rest is started.
         var open = HeroStateRules.Copy(state);
         open.ShortRest ??= new OpenShortRest(default, [], null);
-        var shortRest = RestRules.FinishShort(sheet, open, books, hero.Edition, new ShortRestOptions(), 0, 0);
+        var shortRest = RestRules.FinishShort(sheet, open, books, hero.Edition, new ShortRestOptions(InBastion: shortInBastion), 0, 0);
         var shortRefusal = state.ShortRest is null
             ? RestRules.CanStart(RestKind.Short, HeroStateRules.Read(sheet, state, books), hero.Edition)
             : shortRest.Refusal;
@@ -37,6 +48,10 @@ internal static class RestReads
             longRest.Gains, shortRest.Gains,
             closed ?? longRest.Refusal,
             closed ?? shortRefusal,
-            RestRules.SlotChoices(sheet, state, books), RestRules.PointChoices(sheet, state, books), extraDie);
+            RestRules.SlotChoices(sheet, state, books), RestRules.PointChoices(sheet, state, books), extraDie)
+        {
+            BastionGivesLong = Matters(RestKind.Long),
+            BastionGivesShort = Matters(RestKind.Short),
+        };
     }
 }

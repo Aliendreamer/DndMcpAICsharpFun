@@ -238,10 +238,11 @@ public sealed class FightHarness : IAsyncDisposable
     public static async Task<FightHarness> StartAsync(
         PostgresFixture pg, long campaignId, FightTimings? timings = null, Action<CommandProbe>? configure = null,
         TimeProvider? clock = null, IRandomSource? random = null, IClassDataSource? classData = null,
-        WeaponLookup? weapons = null, HeroAuraRepository? auras = null, IItemWeightSource? weights = null)
+        WeaponLookup? weapons = null, HeroAuraRepository? auras = null, IItemWeightSource? weights = null,
+        DndMcpAICsharpFun.Features.Resolution.IBastionBonusSource? bonuses = null)
     {
         var harness = new FightHarness(
-            pg, campaignId, timings ?? FightTimings.Default, clock ?? TimeProvider.System, random, classData, weapons, auras, weights);
+            pg, campaignId, timings ?? FightTimings.Default, clock ?? TimeProvider.System, random, classData, weapons, auras, weights, bonuses);
         configure?.Invoke(harness.Probe);
         await harness._host.StartAsync(TestContext.Current.CancellationToken);
         return harness;
@@ -249,7 +250,8 @@ public sealed class FightHarness : IAsyncDisposable
 
     private FightHarness(
         PostgresFixture pg, long campaignId, FightTimings timings, TimeProvider clock, IRandomSource? random, IClassDataSource? classData,
-        WeaponLookup? weapons, HeroAuraRepository? auras, IItemWeightSource? weights)
+        WeaponLookup? weapons, HeroAuraRepository? auras, IItemWeightSource? weights,
+        DndMcpAICsharpFun.Features.Resolution.IBastionBonusSource? bonuses)
     {
         _pg = pg;
         CampaignId = campaignId;
@@ -279,6 +281,7 @@ public sealed class FightHarness : IAsyncDisposable
         if (classData is not null) services.AddSingleton(classData);
         if (weapons is not null) services.AddSingleton(weapons);
         if (weights is not null) services.AddSingleton(weights);
+        if (bonuses is not null) services.AddSingleton(bonuses);
         services.AddSingleton(auras ?? new HeroAuraRepository(new ProbeDb(pg, Probe), Announcer));
         services.AddScoped<DiceRoller>();
         services.AddSingleton(sp => new AttendanceRepository(

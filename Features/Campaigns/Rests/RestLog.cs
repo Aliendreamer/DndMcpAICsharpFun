@@ -5,13 +5,15 @@ namespace DndMcpAICsharpFun.Features.Campaigns.Rests;
 
 /// <summary>What one hero got back, as counts.</summary>
 public sealed record RestLine(
-    int Hp, int Slots, int PactSlots, int HitDice, int Exhaustion, int TempHpLost, int Uses = 0, int Charges = 0)
+    int Hp, int Slots, int PactSlots, int HitDice, int Exhaustion, int TempHpLost, int Uses = 0, int Charges = 0,
+    int TempHp = 0, IReadOnlyList<string>? Boons = null)
 {
     public static RestLine From(RestGains gains) => new(
         gains.Hp + gains.ExtraHp, gains.Slots.Sum(s => s.Left), gains.PactSlots, gains.HitDice.Values.Sum(),
         gains.Exhaustion, gains.TempHpLost, gains.Uses.Sum(u => u.Back),
         // The log is read by everyone at the table, so a secret item is not counted.
-        gains.Items.Where(i => !i.Secret).Sum(i => i.Back ?? 0));
+        gains.Items.Where(i => !i.Secret).Sum(i => i.Back ?? 0),
+        gains.TempHp, gains.Boons.Count > 0 ? gains.Boons : null);
 }
 
 /// <summary>A hero of a rest's log entry; <see cref="Gains"/> is null until it finishes, and stays so when cancelled.</summary>
@@ -46,7 +48,9 @@ public static class RestLog
         if (g.PactSlots > 0) parts.Add(CampaignLogTexts.Counted(g.PactSlots, "warlock slot"));
         if (g.HitDice > 0) parts.Add(g.HitDice == 1 ? "1 Hit Die" : $"{g.HitDice} Hit Dice");
         if (g.Exhaustion > 0) parts.Add($"{CampaignLogTexts.Counted(g.Exhaustion, "level")} of exhaustion");
-        if (g.TempHpLost > 0) parts.Add("temporary HP ended");
+        if (g.TempHp > 0) parts.Add($"{g.TempHp} temporary HP");
+        else if (g.TempHpLost > 0) parts.Add("temporary HP ended");
+        parts.AddRange(g.Boons ?? []);
         if (g.Uses > 0) parts.Add(CampaignLogTexts.Counted(g.Uses, "feature use"));
         if (g.Charges > 0) parts.Add(CampaignLogTexts.Counted(g.Charges, "item charge"));
         return parts.Count == 0 ? hero.Name : $"{hero.Name} {string.Join(", ", parts)}";

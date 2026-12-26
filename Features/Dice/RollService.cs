@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 using Akka.Actor;
 using Akka.Hosting;
 
@@ -26,7 +28,11 @@ public sealed record SimulatedHero(IReadOnlySet<Condition> Conditions, int Exhau
 /// it), the mode, what the conditions, exhaustion and a heavy load do, and the rules the app cannot apply itself.</summary>
 public sealed record RollPreview(
     int? Bonus, RollMode Mode, ConditionsOnRoll Conditions, ExhaustionOnRoll? Exhaustion, IReadOnlyList<string> Reminders,
-    bool HeavyLoad = false);
+    bool HeavyLoad = false)
+{
+    /// <summary>The names of the Bastion boons that give the roll advantage.</summary>
+    public IReadOnlyList<string> BoonAdvantage { get; init; } = [];
+}
 
 /// <summary>What a page asks for. It holds no faces and no total: only the server rolls.</summary>
 public sealed record RollRequest(IReadOnlyDictionary<int, int> Counts, RollMode Mode, RollPurpose Purpose, long? HeroId, bool? OneWeaponInHand = null, IReadOnlySet<RollBuff>? Buffs = null);
@@ -50,7 +56,7 @@ public sealed record TableRolls(
 public sealed class RollService(
     IRequiredActor<TablesActor> tables, CampaignAccess access, DbSessionContext session, HeroRepository heroes, HeroAuraRepository auras, CampaignLogRepository logs, UserRepository users,
     IServiceScopeFactory scopes, TimeProvider clock, ILogger<RollService> log, FightTimings? timings = null,
-    IItemWeightSource? weights = null)
+    IItemWeightSource? weights = null, IBastionBonusSource? bonuses = null)
 {
     public const int MaxPurposeLength = 100;
 
@@ -94,6 +100,8 @@ public sealed class RollService(
         // Read now, on the server: the request has no way to say what the hero's conditions are.
         if (prepared.Hero is { } hero && TakesConditions(request, purpose))
             prepared = await WithConditionsAsync(prepared, hero, info.Edition, purpose, fight);
+        if (prepared.Hero is { } boonHolder && request.Counts.GetValueOrDefault(DicePool.D20) == 1)
+            prepared = prepared with { Boons = await BoonAdvantageAsync(boonHolder, info.Day, purpose) };
         // The sheet, the coins and the campaign's switch as they are now, too.
         if (prepared.Hero is { } carrier && request.Counts.GetValueOrDefault(DicePool.D20) == 1)
             prepared = prepared with
@@ -216,9 +224,47 @@ public sealed class RollService(
             ? 0
             : await SimulatedBonusAsync(hero, userId, edition, purpose, request.OneWeaponInHand, simulated);
         var heavy = oneD20 && await SimulatedHinderedByLoadAsync(hero, userId, edition, purpose);
+        var boons = oneD20 && conditions.Fails.Count == 0
+            ? await BoonAdvantageAsync(hero, await DayAsync(hero, userId), purpose)
+            : [];
         return new RollPreview(
-            bonus, ModeOf(request.Mode, conditions, exhaustion, heavy).Mode, conditions, exhaustion,
-            ConditionRules.RollReminders(edition, marked, purpose.Kind), heavy);
+            bonus, ModeOf(request.Mode, conditions, exhaustion, heavy, boons.Count > 0).Mode, conditions, exhaustion,
+            ConditionRules.RollReminders(edition, marked, purpose.Kind), heavy)
+        {
+            BoonAdvantage = boons,
+        };
+    }
+
+    /// <summary>The boons that give this save advantage, by the hero's state as read just now.</summary>
+    private async Task<IReadOnlyList<string>> BoonAdvantageAsync(Hero hero, int day, RollPurpose purpose)
+    {
+        if (bonuses is null || hero.State is not { } state || SaveOf(purpose) is not { } ability) return [];
+        return BoonRules.ForSave(state, await bonuses.GetAsync(CancellationToken.None), day, ability);
+    }
+
+    /// <summary>The day of the hero's campaign; 1 for a practice hero or one the caller doesn't see.</summary>
+    private async Task<int> DayAsync(Hero hero, long userId) =>
+        hero.CampaignId is { } campaignId && await access.ForAsync(campaignId, userId) is { CanSee: true } seen
+            ? seen.Day
+            : 1;
+
+    /// <summary>The sheet with the skill a boon makes the hero proficient in; else as it is.</summary>
+    private async Task<CharacterSheet> WithBoonSkillAsync(
+        CharacterSheet sheet, Hero hero, long userId, CampaignAccessInfo? info, RollPurpose purpose)
+    {
+        if (bonuses is null || hero.State is not { Boons.Count: > 0 } state
+            || purpose is not { Kind: RollPurposeKind.Skill, Name: { } skill }
+            || sheet.SkillProficiencies.Contains(skill, StringComparer.OrdinalIgnoreCase))
+            return sheet;
+
+        var day = info?.Day ?? await DayAsync(hero, userId);
+        if (BoonRules.ForSkill(state, await bonuses.GetAsync(CancellationToken.None), day, skill).Count == 0)
+            return sheet;
+
+        // A copy: the hero's sheet itself is never changed.
+        var copy = JsonSerializer.Deserialize<CharacterSheet>(JsonSerializer.Serialize(sheet))!;
+        copy.SkillProficiencies.Add(skill);
+        return copy;
     }
 
     private async Task<Hero?> SimulatedOwnHeroAsync(long userId, long heroId) =>
@@ -265,6 +311,7 @@ public sealed class RollService(
                 if (again is null && request.Counts.GetValueOrDefault(DicePool.D20) == 1)
                     prepared = prepared with
                     {
+                        Boons = await BoonAdvantageAsync(hero, await DayAsync(hero, userId), purpose),
                         HeavyLoad = await SimulatedHinderedByLoadAsync(hero, userId, edition, purpose),
                     };
             }
@@ -281,6 +328,7 @@ public sealed class RollService(
                 Conditions = new ConditionsOnRoll(first?.AdvantageFrom ?? [], first?.DisadvantageFrom ?? [], []),
                 ConditionsUnknown = first?.ConditionsUnknown ?? false,
                 HeavyLoad = first?.HeavyLoad ?? false,
+                Boons = first?.AdvantageFromBoons,
             };
         }
 
@@ -367,7 +415,8 @@ public sealed class RollService(
 
     private sealed record Prepared(
         RollRefusal Refusal, int? Bonus, string? Roller, string? Purpose, string Label, ExhaustionOnRoll? Exhaustion = null,
-        Hero? Hero = null, ConditionsOnRoll? Conditions = null, bool ConditionsUnknown = false, bool HeavyLoad = false);
+        Hero? Hero = null, ConditionsOnRoll? Conditions = null, bool ConditionsUnknown = false, bool HeavyLoad = false,
+        IReadOnlyList<string>? Boons = null);
 
     /// <summary>Whether the hero's load gives this roll disadvantage: only in a 2014 campaign with the variant on, and
     /// only when the ability of the roll is known.</summary>
@@ -480,10 +529,10 @@ public sealed class RollService(
     /// exhaustion, a heavy load): both present give one die. <c>CancelsAdvantage</c>: exhaustion took an advantage
     /// away.</summary>
     private static (RollMode Mode, bool CancelsAdvantage) ModeOf(
-        RollMode picked, ConditionsOnRoll conditions, ExhaustionOnRoll? exhaustion, bool heavyLoad)
+        RollMode picked, ConditionsOnRoll conditions, ExhaustionOnRoll? exhaustion, bool heavyLoad, bool boon)
     {
         var tired = exhaustion is { Disadvantage: true };
-        var advantage = picked == RollMode.Advantage || conditions.Advantage.Count > 0;
+        var advantage = picked == RollMode.Advantage || conditions.Advantage.Count > 0 || boon;
         var disadvantage = picked == RollMode.Disadvantage || conditions.Disadvantage.Count > 0 || tired || heavyLoad;
         var mode = advantage == disadvantage ? RollMode.Normal
             : advantage ? RollMode.Advantage : RollMode.Disadvantage;
@@ -500,7 +549,8 @@ public sealed class RollService(
         var fails = conditions.Fails.Count > 0;
         var exhaustion = oneD20 && !fails ? prepared.Exhaustion : null;
         var heavy = oneD20 && !fails && prepared.HeavyLoad;
-        var (mode, cancels) = ModeOf(request.Mode, conditions, exhaustion, heavy);
+        var boons = oneD20 && !fails && prepared.Boons is { Count: > 0 } ? prepared.Boons : null;
+        var (mode, cancels) = ModeOf(request.Mode, conditions, exhaustion, heavy, boons is not null);
         // A mode picked for other than one d20 is left for the pool to refuse.
         if (!oneD20) mode = request.Mode;
         var penalty = exhaustion?.Penalty ?? 0;
@@ -511,7 +561,7 @@ public sealed class RollService(
             AdvantageFrom: fails ? null : Names(conditions.Advantage),
             DisadvantageFrom: fails ? null : Names(conditions.Disadvantage),
             FailsFrom: Names(conditions.Fails),
-            ConditionsUnknown: oneD20 && prepared.ConditionsUnknown, HeavyLoad: heavy);
+            ConditionsUnknown: oneD20 && prepared.ConditionsUnknown, HeavyLoad: heavy, AdvantageFromBoons: boons);
         return DicePool.TryCreate(request.Counts, mode, (prepared.Bonus ?? 0) - penalty, out pool, out _);
     }
 
@@ -617,7 +667,8 @@ public sealed class RollService(
         Hero hero, DndVersion edition, CampaignAccessInfo? info, RollPurpose purpose, bool? oneWeaponInHand, FightOnce fight,
         IReadOnlySet<Condition>? own = null)
     {
-        if (hero.LatestSnapshot?.Sheet is not { } sheet) return null;
+        if (hero.LatestSnapshot?.Sheet is not { } stored) return null;
+        var sheet = await WithBoonSkillAsync(stored, hero, hero.UserId, info, purpose);
         var save = purpose.Kind is RollPurposeKind.Save or RollPurposeKind.DeathSave;
         var aura = !save ? null
             : info is not null ? await AuraAsync(info, hero.UserId, hero, edition, fight, own)

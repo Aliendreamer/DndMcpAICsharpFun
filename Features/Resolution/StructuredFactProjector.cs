@@ -16,7 +16,7 @@ namespace DndMcpAICsharpFun.Features.Resolution;
 /// <see cref="StructuredTable"/> / <see cref="StructuredTableRow"/> / <see cref="ChoiceSetRow"/>
 /// Postgres entities, <c>featureUses</c> into <see cref="FeatureUseRow"/> and the weights of the book's items into
 /// <see cref="ItemWeightRow"/>, <c>itemCharges</c> into <see cref="ItemChargeRow"/>, and the starting packages with the
-/// magic item guide.  Each call is idempotent: rows are deleted and re-inserted so a second
+/// magic item guide, and <c>bastionBonuses</c> into <see cref="BastionBonusRow"/>.  Each call is idempotent: rows are deleted and re-inserted so a second
 /// call with the same file produces the same DB state. Tables/choice-sets dropped from the file
 /// (relative to a prior projection) are removed from the DB as well, so orphans do not accumulate.
 /// </summary>
@@ -24,7 +24,7 @@ public sealed class StructuredFactProjector(
     IDbContextFactory<AppDbContext> dbf,
     IEnumerable<IBookListInvalidator>? invalidators = null)
 {
-    public async Task<(int Tables, int Rows, int ChoiceSets, int FeatureUses, int ItemWeights, int StartingEquipment, int ItemCharges)> ProjectAsync(
+    public async Task<(int Tables, int Rows, int ChoiceSets, int FeatureUses, int ItemWeights, int StartingEquipment, int ItemCharges, int BastionBonuses)> ProjectAsync(
         CanonicalJsonFile file,
         CancellationToken ct)
     {
@@ -164,9 +164,44 @@ public sealed class StructuredFactProjector(
         await ProjectStartingEquipmentAsync(db, file, ct);
         await ProjectTreasureTablesAsync(db, file, ct);
         var chargeCount = await ProjectItemChargesAsync(db, file, ct);
+        var bonusCount = await ProjectBastionBonusesAsync(db, file, ct);
 
         foreach (var invalidator in invalidators ?? []) invalidator.Invalidate();
-        return (tableCount, rowCount, file.ChoiceSets.Count, useCount, weightCount, file.StartingEquipment.Count, chargeCount);
+        return (tableCount, rowCount, file.ChoiceSets.Count, useCount, weightCount, file.StartingEquipment.Count, chargeCount,
+            bonusCount);
+    }
+
+    /// <summary>One row per listed bonus of a facility of the book, in one save. The row's text is the book's own
+    /// sentences.</summary>
+    private static async Task<int> ProjectBastionBonusesAsync(AppDbContext db, CanonicalJsonFile file, CancellationToken ct)
+    {
+        var book = file.Book.SourceBook;
+        var existing = (await db.BastionBonuses.Where(b => b.SourceBook == book).ToListAsync(ct))
+            .ToDictionary(b => b.Key, StringComparer.Ordinal);
+        var entities = file.Entities.ToDictionary(e => e.Id, StringComparer.Ordinal);
+        var count = 0;
+        foreach (var bonus in file.BastionBonuses)
+        {
+            var entity = entities[bonus.EntityId];
+            if (entity.Disposition == EntityDisposition.Declined) continue;
+            if (!existing.Remove(bonus.Key, out var row))
+            {
+                row = new BastionBonusRow { SourceBook = book, Key = bonus.Key };
+                db.BastionBonuses.Add(row);
+            }
+            row.Facility = entity.Name.Trim();
+            row.Name = bonus.Name;
+            row.When = bonus.When.ToString();
+            row.Option = bonus.Option;
+            row.Days = bonus.Days;
+            row.Uses = bonus.Uses;
+            row.EffectJson = JsonSerializer.Serialize(bonus);
+            row.Text = string.Join(' ', bonus.Sentences);
+            count++;
+        }
+        db.BastionBonuses.RemoveRange(existing.Values);
+        await db.SaveChangesAsync(ct);
+        return count;
     }
 
     /// <summary>The packages and the magic item guide of the book. Its rows are replaced in one save, so a reader never

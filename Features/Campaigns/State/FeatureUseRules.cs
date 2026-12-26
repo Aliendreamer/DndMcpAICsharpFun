@@ -11,7 +11,16 @@ namespace DndMcpAICsharpFun.Features.Campaigns.State;
 /// <summary>What the books say about one hero's limits, asked before its row is locked.</summary>
 public sealed record HeroBooks(
     IReadOnlyDictionary<string, int?> HitDice, IReadOnlyList<FeatureUse> Uses, DndVersion Edition,
-    ItemChargeBook? Items = null);
+    ItemChargeBook? Items = null)
+{
+    /// <summary>What Bastions give, and the day of the hero's campaign it is measured by.</summary>
+    public BastionBonusBook? Bonuses { get; init; }
+
+    public int Day { get; init; } = 1;
+
+    /// <summary>The names of the facilities of the hero's Bastions in its campaign; read for a rest only.</summary>
+    public IReadOnlyList<string> Facilities { get; init; } = [];
+}
 
 /// <summary>A counter as the page shows it. <see cref="Max"/> null is unlimited. The key of an own counter is its id.
 /// <see cref="WaitRests"/> long rests or <see cref="WaitDays"/> days keep it empty; <see cref="CanWait"/> says that the

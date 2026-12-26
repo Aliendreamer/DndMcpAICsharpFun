@@ -106,7 +106,7 @@ public sealed class SimulateModel(Func<RollRequest, SimulatedHero, Task<RollPrev
             line += $" {(sign < 0 ? '-' : '+')} d{size} ({RollBuffs.Label(buff)})";
         }
 
-        List<string> advantage = [.. conditions.Advantage.Select(c => c.ToString())];
+        List<string> advantage = [.. conditions.Advantage.Select(c => c.ToString()), .. preview.BoonAdvantage];
         List<string> disadvantage = [.. conditions.Disadvantage.Select(c => c.ToString())];
         if (exhaustion is { Disadvantage: true }) disadvantage.Add(ExhaustionRules.Note(exhaustion.Level));
         if (preview.HeavyLoad) disadvantage.Add(CarryingRules.HeavyText);

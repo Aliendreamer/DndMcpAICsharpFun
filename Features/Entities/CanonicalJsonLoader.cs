@@ -4,6 +4,7 @@ using System.Text.Json;
 
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Dice;
+using DndMcpAICsharpFun.Features.LevelUp;
 
 namespace DndMcpAICsharpFun.Features.Entities;
 
@@ -105,6 +106,7 @@ public sealed class CanonicalJsonLoader
         CheckStartingEquipment(file, path);
         CheckMagicItemGuide(file, path);
         CheckTreasureTables(file, path);
+        CheckBastionBonuses(file, path);
 
         var promoted = file.Entities.Select(PromoteKeywords).ToList();
         var result = file with { Entities = promoted };
@@ -223,6 +225,59 @@ public sealed class CanonicalJsonLoader
     }
 
     private static bool IsDice(string text) => DiceExpression.TryParseCharge(text, out _);
+
+    private static void CheckBastionBonuses(CanonicalJsonFile file, string path)
+    {
+        if (file.BastionBonuses.Count == 0) return;
+
+        var entities = file.Entities.ToDictionary(e => e.Id, e => e.Type, StringComparer.Ordinal);
+        // A hero's boon names its bonus by the key.
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var bonus in file.BastionBonuses)
+        {
+            CanonicalJsonSchemaException Refused(string why) => new(
+                $"Bastion bonus '{bonus.Key}' of '{bonus.EntityId}' {why} in {path}");
+
+            if (bonus.EntityId is null || !entities.TryGetValue(bonus.EntityId, out var type)
+                || type != EntityType.BastionFacility)
+                throw Refused("names no Bastion facility");
+            if (string.IsNullOrWhiteSpace(bonus.Key) || !keys.Add(bonus.Key))
+                throw Refused("has no key, or one that is there twice");
+            if (string.IsNullOrWhiteSpace(bonus.Name))
+                throw Refused("has no name");
+            if (bonus.Sentences is not { Count: > 0 } || bonus.Sentences.Any(string.IsNullOrWhiteSpace))
+                throw Refused("has no sentence");
+            if (bonus.Days is < 1 || bonus.Uses is < 1)
+                throw Refused("lasts no day or has no use");
+            if (!Enum.IsDefined(bonus.When) || bonus.Effect is null || !Enum.IsDefined(bonus.Effect.Kind))
+                throw Refused("does not say when it is given or what it does");
+            if (bonus.When == BonusWhen.Order == string.IsNullOrWhiteSpace(bonus.Option))
+                throw Refused("has an option without being an order's, or is one without an option");
+            if (bonus.OddRollOnly && bonus.When != BonusWhen.Order)
+                throw Refused("asks for a roll that only an order makes");
+            if (bonus.BackOnLongRest && bonus.Uses is null)
+                throw Refused("comes back without anything to use");
+
+            var effect = bonus.Effect;
+            var picked = effect.Kind is BonusEffectKind.Saves or BonusEffectKind.Skill;
+            // A rest asks nothing, so it cannot give what has to be picked.
+            if (picked && bonus.When is BonusWhen.LongRest or BonusWhen.ShortRest)
+                throw Refused("is given by a rest and would need picks");
+            if (picked && (effect.Count is not >= 1 || effect.From is not { } from
+                           || from.Distinct().Count() != from.Count || from.Count < effect.Count
+                           || !from.All(pick => effect.Kind == BonusEffectKind.Saves
+                               ? Enum.GetNames<Ability>().Contains(pick)
+                               : RetrievalOriginData.AllSkills.Contains(pick))))
+                throw Refused("picks from no list of abilities or skills");
+            if (effect.Kind == BonusEffectKind.Spell && string.IsNullOrWhiteSpace(effect.Spell))
+                throw Refused("names no spell");
+            if (effect.Kind == BonusEffectKind.TempHp && effect.PerLevel is not >= 1)
+                throw Refused("gives no temporary hit points");
+            if (effect.Kind == BonusEffectKind.Slot
+                && (effect.MaxSlotLevel is not (>= 1 and <= 9) || effect.Count != 1 || bonus.Uses is null))
+                throw Refused("gives back no single slot of a level from 1 to 9");
+        }
+    }
 
     private static void CheckStartingEquipment(CanonicalJsonFile file, string path)
     {

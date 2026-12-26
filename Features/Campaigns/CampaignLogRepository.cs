@@ -107,7 +107,7 @@ public sealed class CampaignLogRepository(
     {
         var conditions = ConditionRules.RollText(
             payload.AdvantageFrom, payload.DisadvantageFrom, payload.FailsFrom, payload.ConditionsUnknown,
-            payload.HeavyLoad);
+            payload.HeavyLoad, payload.AdvantageFromBoons);
         // An automatic failure: no dice, so no total either.
         if (payload.FailsFrom is { Count: > 0 })
             return payload with

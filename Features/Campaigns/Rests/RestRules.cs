@@ -33,16 +33,22 @@ public sealed record RestGains(
 {
     public IReadOnlyList<ItemBack> Items { get; init; } = [];
 
+    /// <summary>Temporary hit points a Bastion's bonus gives after this rest.</summary>
+    public int TempHp { get; init; }
+
+    /// <summary>The names of the boons the Bastion gives.</summary>
+    public IReadOnlyList<string> Boons { get; init; } = [];
+
     public bool Nothing =>
         Hp == 0 && TempHpLost == 0 && Slots.Count == 0 && PactSlots == 0 && HitDice.Values.All(n => n == 0)
-        && Exhaustion == 0 && Uses.Count == 0 && ExtraHp == 0 && Items.Count == 0;
+        && Exhaustion == 0 && Uses.Count == 0 && ExtraHp == 0 && Items.Count == 0 && TempHp == 0 && Boons.Count == 0;
 }
 
 /// <summary>What the player decides at the end of a short rest. <see cref="Slots"/> is, per key of a recovery counter,
 /// slot level to number; <see cref="Points"/> the keys of the counters that give points to another.</summary>
 public sealed record ShortRestOptions(
     IReadOnlyDictionary<string, IReadOnlyDictionary<int, int>>? Slots = null, IReadOnlyList<string>? Points = null,
-    bool ExtraDie = false);
+    bool ExtraDie = false, bool InBastion = false);
 
 /// <summary>Slots that can be chosen: together at most <see cref="Levels"/> levels, none above <see cref="UpTo"/>.
 /// </summary>
@@ -55,8 +61,10 @@ public sealed record PointChoice(string Key, string Name, string Of, int Back);
 public sealed record ExtraDieChoice(string Name, int Size);
 
 /// <summary>What the player decides about a long rest. <see cref="HitDice"/> (size to number) replaces the largest
-/// first; <see cref="AteAndDrank"/> counts in 2014 only.</summary>
-public sealed record LongRestOptions(bool AteAndDrank = true, IReadOnlyDictionary<int, int>? HitDice = null);
+/// first; <see cref="AteAndDrank"/> counts in 2014 only. <see cref="InBastion"/>: the hero rested in its Bastion.
+/// </summary>
+public sealed record LongRestOptions(
+    bool AteAndDrank = true, IReadOnlyDictionary<int, int>? HitDice = null, bool InBastion = false);
 
 /// <summary>A refused rest has the state as it was and gains nothing.</summary>
 public sealed record RestOutcome(HeroState Next, RestGains Gains, RestRefusal Refusal);
@@ -188,6 +196,8 @@ public static class RestRules
         var uses = new List<CounterBack>();
         LongRestCounters(next, now.Features.Counters, uses);
         var items = ItemsBack(sheet, next, books, roll);
+        var bastion = Bastion(RestKind.Long, sheet, next, books, options.InBastion);
+        next.TempHp = bastion.TempHp;
 
         var gains = new RestGains(
             maxHp - now.CurrentHp,
@@ -198,7 +208,7 @@ public static class RestRules
             exhaustion,
             uses,
             0)
-        { Items = items };
+        { Items = items, TempHp = bastion.TempHp, Boons = bastion.Names };
         return new RestOutcome(next, gains, RestRefusal.None);
     }
 
@@ -302,8 +312,10 @@ public static class RestRules
             if (extra > 0) next.CurrentHp = now.CurrentHp + extra;
         }
 
+        var bastion = Bastion(RestKind.Short, sheet, next, books, options.InBastion);
         var gains = NoGains with
         {
+            Boons = bastion.Names,
             Hp = rest.Rolls.Sum(r => r.Gained),
             Slots = slots.Select(s => new SlotsLeft(s.Key, s.Value, now.Slots.First(n => n.SlotLevel == s.Key).Total))
                 .ToList(),
@@ -314,6 +326,12 @@ public static class RestRules
         };
         return new RestOutcome(next, gains, RestRefusal.None);
     }
+
+    /// <summary>What the Bastion's boons do in a finished rest.</summary>
+    private static RestBoons Bastion(
+        RestKind kind, CharacterSheet sheet, HeroState next, HeroBooks books, bool inBastion) =>
+        BoonRules.AfterRest(
+            kind, next, books.Bonuses ?? BastionBonusBook.Empty, books.Day, sheet.Level, books.Facilities, inBastion);
 
     /// <summary>Gives the chosen slots back and spends each recovery used; false when a choice does not hold.</summary>
     private static bool TakeSlots(

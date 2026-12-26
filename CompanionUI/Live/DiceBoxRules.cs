@@ -211,7 +211,7 @@ public static class DiceBoxRules
             text += $", {ExhaustionRules.RollText(level, payload.ExhaustionPenalty, payload.AdvantageCancelled)}";
         var conditions = ConditionRules.RollText(
             payload.AdvantageFrom, payload.DisadvantageFrom, payload.FailsFrom, payload.ConditionsUnknown,
-            payload.HeavyLoad);
+            payload.HeavyLoad, payload.AdvantageFromBoons);
         if (conditions.Length > 0)
             text += $", {conditions}";
         return payload.BonusUnknown ? $"{text}, {BonusUnknownText}" : text;

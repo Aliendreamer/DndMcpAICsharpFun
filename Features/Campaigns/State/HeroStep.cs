@@ -73,6 +73,13 @@ public closed record HeroStep
         public int? Left { get; init; }
     }
 
+    /// <summary>One use of a Bastion's boon. A slot bonus also names the slot it gives back: its level, and whether it is
+    /// a Pact Magic slot.</summary>
+    public sealed record UseBoon(string Key, int SlotLevel = 0, bool Pact = false) : HeroStep;
+
+    /// <summary>Takes a boon away; the campaign's Owner and Co-DMs only.</summary>
+    public sealed record DropBoon(string Key) : HeroStep;
+
     /// <summary>A running fight holds the hit points and the conditions, and nothing it does not use up itself changes
     /// during it, so these steps wait for its end.</summary>
     public bool WaitsForFight => this is Damage or Heal or GainTempHp or SetCondition

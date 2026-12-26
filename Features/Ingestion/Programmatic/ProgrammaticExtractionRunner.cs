@@ -112,11 +112,13 @@ public sealed partial class ProgrammaticExtractionRunner(
             var (treasureTables, treasureWarning) = KeepTreasureTables(previousFile?.TreasureTables ?? [], merged.Entities);
             var (itemCharges, chargeWarning) = KeepOfEntities(
                 "itemCharges", previousFile?.ItemCharges ?? [], c => c.EntityId, merged.Entities);
+            var (bastionBonuses, bonusWarning) = KeepOfEntities(
+                "bastionBonuses", previousFile?.BastionBonuses ?? [], b => b.EntityId, merged.Entities);
             if (unreadable)
                 featureWarning = "the old canonical file could not be read, so featureUses, itemWeights, itemCharges, "
-                    + "startingEquipment, magicItemGuide and treasureTables it may have held are not kept";
+                    + "startingEquipment, magicItemGuide, treasureTables and bastionBonuses it may have held are not kept";
             string[] handWritten =
-                [.. new[] { featureWarning, weightWarning, chargeWarning, packageWarning, guideWarning, treasureWarning }.OfType<string>()];
+                [.. new[] { featureWarning, weightWarning, chargeWarning, packageWarning, guideWarning, treasureWarning, bonusWarning }.OfType<string>()];
             foreach (var warning in handWritten) LogWarning(logger, bookId, warning);
 
             var file = new CanonicalJsonFile(
@@ -128,7 +130,8 @@ public sealed partial class ProgrammaticExtractionRunner(
                 StartingEquipment: startingEquipment,
                 MagicItemGuide: magicItemGuide,
                 TreasureTables: treasureTables,
-                ItemCharges: itemCharges);
+                ItemCharges: itemCharges,
+                BastionBonuses: bastionBonuses);
             warnings = await SwapAndIngestAsync(record, bookId, slug, dir, file, result, sourceBook, reducedToSave, ct);
             warnings = [.. handWritten, .. warnings];
         }

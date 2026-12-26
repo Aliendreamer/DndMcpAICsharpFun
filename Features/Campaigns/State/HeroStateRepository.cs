@@ -34,7 +34,8 @@ public sealed record HeroStepResult(
 public sealed class HeroStateRepository(
     IDbContextFactory<AppDbContext> dbf, IClassDataSource classes, IFeatureUseSource uses, IRandomSource random,
     TimeProvider time, ILiveAnnouncer? live = null, ILogger<HeroStateRepository>? logger = null,
-    IFightHeroMax? fights = null, IItemWeightSource? weights = null, IItemChargeSource? charges = null)
+    IFightHeroMax? fights = null, IItemWeightSource? weights = null, IItemChargeSource? charges = null,
+    IBastionBonusSource? bonuses = null)
 {
     private readonly CampaignWriter _write = new(dbf, live);
     private readonly IFightHeroMax? _fights = fights;
@@ -53,10 +54,14 @@ public sealed class HeroStateRepository(
             inFight = await HeroStateAccess.InFightAsync(db, heroId, ct);
         }
 
-        var books = await HeroStateAccess.BooksAsync(classes, uses, logger, hero, ct, charges);
+        var books = await HeroStateAccess.BooksAsync(classes, uses, logger, hero, ct, charges, bonuses);
         ExtraDieChoice? extraDie;
         await using (var db = await dbf.CreateDbContextAsync(ct))
+        {
             extraDie = await HeroStateAccess.ExtraDieAsync(db, hero, books.Uses, ct);
+            if (books.Bonuses is not null)
+                books = books with { Facilities = await HeroStateAccess.BastionFacilitiesAsync(db, hero, ct) };
+        }
         var book = weights is null ? null : await weights.GetAsync(ct);
         return new HeroNowRead(HeroStateRules.Read(hero.Seen, state, books), inFight, hero.CampaignId,
             Rest: RestReads.Of(hero, state, books, inFight, new LongRestOptions(), extraDie), Weights: book);
@@ -71,7 +76,7 @@ public sealed class HeroStateRepository(
         {
             var hero = await HeroStateAccess.HeroAsync(db, heroId, ct);
             if (hero is null) return new HeroStepResult(null, StepRefusal.NotAllowed);
-            books = await HeroStateAccess.BooksAsync(classes, uses, logger, hero, ct, charges);
+            books = await HeroStateAccess.BooksAsync(classes, uses, logger, hero, ct, charges, bonuses);
         }
 
         var result = new HeroStepResult(null, StepRefusal.NotAllowed);
@@ -98,6 +103,13 @@ public sealed class HeroStateRepository(
                 if (step.WaitsForFight && await HeroStateAccess.InFightAsync(db, heroId, ct))
                 {
                     result = new HeroStepResult(HeroStateRules.Read(hero.Seen, row, books), StepRefusal.InFight);
+                    return Change.Nothing<long?>();
+                }
+
+                // The row is the hero's owner's to change too, but a boon is the DMs' to take away.
+                if (step is HeroStep.DropBoon && !await HeroStateAccess.RunsHeroAsync(db, hero.CampaignId, ct))
+                {
+                    result = new HeroStepResult(HeroStateRules.Read(hero.Seen, row, books), StepRefusal.NotAllowed);
                     return Change.Nothing<long?>();
                 }
 

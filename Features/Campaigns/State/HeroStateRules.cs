@@ -22,6 +22,9 @@ public sealed record HeroNow(
 
     /// <summary>One counter for each copy of each charged item.</summary>
     public IReadOnlyList<ItemCounter> Items { get; init; } = [];
+
+    /// <summary>The Bastion's boons that hold on the campaign's day.</summary>
+    public IReadOnlyList<ActiveBoon> Boons { get; init; } = [];
 }
 
 /// <summary>
@@ -62,6 +65,7 @@ public static class HeroStateRules
             Conditions = [.. state.Conditions],
             Coins = state.Coins,
             Items = ItemChargeRules.Read(sheet, state, books),
+            Boons = BoonRules.Active(state, books.Bonuses ?? BastionBonusBook.Empty, books.Day),
         };
     }
 
@@ -107,6 +111,7 @@ public static class HeroStateRules
         HeroStep.SpendCharge or HeroStep.RestoreCharge => ItemChargeRules.Apply(sheet, next, step, books),
         HeroStep.AddCoins c => AddCoins(next, c.Coin, c.Amount),
         HeroStep.TakeCoins c => TakeCoins(next, c.Coin, c.Amount),
+        HeroStep.UseBoon or HeroStep.DropBoon => BoonRules.Apply(sheet, next, step, books),
     };
 
     private static bool ValidCoins(Coin coin, int amount) => Enum.IsDefined(coin) && amount is > 0 and <= Coins.Max;

@@ -70,11 +70,12 @@ public static class ConditionRules
     /// unknown"; empty when they did nothing.</summary>
     public static string RollText(
         IReadOnlyList<Condition>? advantage, IReadOnlyList<Condition>? disadvantage, IReadOnlyList<Condition>? fails,
-        bool unknown, bool heavyLoad = false)
+        bool unknown, bool heavyLoad = false, IReadOnlyList<string>? boons = null)
     {
         var parts = new List<string>();
         Add("fails", Names(fails));
-        Add("advantage", Names(advantage));
+        // A Bastion's boon is named beside the conditions that give the same.
+        Add("advantage", Names(advantage).Concat(boons ?? []));
         List<string> worse = [.. Names(disadvantage)];
         if (heavyLoad) worse.Add(CarryingRules.HeavyText);
         Add("disadvantage", worse);

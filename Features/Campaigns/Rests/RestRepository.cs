@@ -36,7 +36,7 @@ public sealed record PartyRestRead(long HeroId, string Name, HeroRestRead Rest);
 public sealed class RestRepository(
     IDbContextFactory<AppDbContext> dbf, IClassDataSource classes, IFeatureUseSource uses, IRandomSource random,
     TimeProvider time, ILiveAnnouncer? live = null, ILogger<RestRepository>? logger = null,
-    IItemChargeSource? charges = null)
+    IItemChargeSource? charges = null, IBastionBonusSource? bonuses = null)
 {
     private readonly CampaignWriter _write = new(dbf, live);
 
@@ -47,7 +47,8 @@ public sealed class RestRepository(
 
     /// <summary>Null when the hero is hidden or gone. A hit dice choice that does not add up gives an empty long
     /// preview and <see cref="RestRefusal.WrongDice"/>.</summary>
-    public async Task<HeroRestRead?> ReadAsync(long heroId, LongRestOptions options, CancellationToken ct)
+    public async Task<HeroRestRead?> ReadAsync(
+        long heroId, LongRestOptions options, CancellationToken ct, bool shortInBastion = false)
     {
         HeroInfo? hero;
         HeroState state;
@@ -60,11 +61,20 @@ public sealed class RestRepository(
             inFight = await HeroStateAccess.InFightAsync(db, heroId, ct);
         }
 
-        var books = await HeroStateAccess.BooksAsync(classes, uses, logger, hero, ct, charges);
+        var books = await BooksAsync(hero, ct);
         ExtraDieChoice? extraDie;
         await using (var db = await dbf.CreateDbContextAsync(ct))
             extraDie = await HeroStateAccess.ExtraDieAsync(db, hero, books.Uses, ct);
-        return RestReads.Of(hero, state, books, inFight, options, extraDie);
+        return RestReads.Of(hero, state, books, inFight, options, extraDie, shortInBastion);
+    }
+
+    /// <summary>The books with what a rest asks of the hero's Bastions.</summary>
+    private async Task<HeroBooks> BooksAsync(HeroInfo hero, CancellationToken ct)
+    {
+        var books = await HeroStateAccess.BooksAsync(classes, uses, logger, hero, ct, charges, bonuses);
+        if (books.Bonuses is null) return books;
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        return books with { Facilities = await HeroStateAccess.BastionFacilitiesAsync(db, hero, ct) };
     }
 
     // ---- one hero ----
@@ -180,7 +190,7 @@ public sealed class RestRepository(
         ExtraDieChoice? extraDie = null;
         foreach (var (hero, state, inFight) in heroes)
         {
-            var books = await HeroStateAccess.BooksAsync(classes, uses, logger, hero, ct, charges);
+            var books = await BooksAsync(hero, ct);
             // One campaign, one edition: the same die for everyone.
             if (party.Count == 0) extraDie = RestRules.ExtraDie(sheetsOfParty, books.Uses);
             party.Add(new PartyRestRead(
@@ -191,9 +201,11 @@ public sealed class RestRepository(
     }
 
     /// <summary>A long rest, at once, for those of the campaign's heroes who may take one. <paramref name="seen"/> is the
-    /// <see cref="HeroRestRead.StateStamp"/> the page showed for each: a hero that changed since is left out.</summary>
+    /// <see cref="HeroRestRead.StateStamp"/> the page showed for each: a hero that changed since is left out.
+    /// <paramref name="inBastion"/> names the heroes that rested in their Bastion.</summary>
     public async Task<PartyRestResult> PartyLongAsync(
-        long campaignId, IReadOnlyDictionary<long, DateTime> seen, CancellationToken ct)
+        long campaignId, IReadOnlyDictionary<long, DateTime> seen, CancellationToken ct,
+        IReadOnlySet<long>? inBastion = null)
     {
         IReadOnlyList<long> heroIds = [.. seen.Keys];
         var books = await PartyBooksAsync(heroIds, ct);
@@ -216,7 +228,9 @@ public sealed class RestRepository(
                     : row.UpdatedAt != seen[hero.Id] ? RestRefusal.Changed
                     : RestRefusal.None;
                 var outcome = refusal == RestRefusal.None
-                    ? RestRules.Long(hero.Sheet, row, found, hero.Edition, new LongRestOptions(), Roll)
+                    ? RestRules.Long(
+                        hero.Sheet, row, found, hero.Edition,
+                        new LongRestOptions(InBastion: inBastion?.Contains(hero.Id) == true), Roll)
                     : null;
                 if (outcome is null || outcome.Refusal != RestRefusal.None)
                 {
@@ -286,7 +300,8 @@ public sealed class RestRepository(
         }, ct);
 
     /// <summary>Finishes every open short rest of the campaign's heroes; what a player may choose stays unused.</summary>
-    public async Task<PartyRestResult> FinishPartyShortAsync(long campaignId, CancellationToken ct)
+    public async Task<PartyRestResult> FinishPartyShortAsync(
+        long campaignId, CancellationToken ct, IReadOnlySet<long>? inBastion = null)
     {
         List<long> open;
         await using (var db = await dbf.CreateDbContextAsync(ct))
@@ -328,7 +343,8 @@ public sealed class RestRepository(
                 }
 
                 var outcome = RestRules.FinishShort(
-                    hero.Sheet, row, found, hero.Edition, new ShortRestOptions(), 0, 0);
+                    hero.Sheet, row, found, hero.Edition,
+                    new ShortRestOptions(InBastion: inBastion?.Contains(hero.Id) == true), 0, 0);
                 if (outcome.Refusal != RestRefusal.None)
                 {
                     notRested.Add((hero.Id, hero.Name, outcome.Refusal));
@@ -382,7 +398,7 @@ public sealed class RestRepository(
         {
             var hero = await HeroStateAccess.HeroAsync(db, heroId, ct);
             if (hero is null) return notAllowed;
-            books = await HeroStateAccess.BooksAsync(classes, uses, logger, hero, ct, charges);
+            books = await BooksAsync(hero, ct);
         }
 
         var result = notAllowed;
@@ -511,7 +527,7 @@ public sealed class RestRepository(
 
         var books = new Dictionary<long, HeroBooks>();
         foreach (var hero in heroes)
-            books[hero.Id] = await HeroStateAccess.BooksAsync(classes, uses, logger, hero, ct, charges);
+            books[hero.Id] = await BooksAsync(hero, ct);
         return books;
     }
 

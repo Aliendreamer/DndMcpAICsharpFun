@@ -30,6 +30,9 @@ public static class LevelUpServiceCollectionExtensions
         services.AddSingleton<DndMcpAICsharpFun.Features.Resolution.IItemChargeSource>(sp => new DndMcpAICsharpFun.Features.Resolution.ItemChargeSource(
             sp.GetRequiredService<IDbContextFactory<AppDbContext>>(),
             sp.GetRequiredService<IFusionCacheProvider>().GetCache(CacheName)));
+        services.AddSingleton<DndMcpAICsharpFun.Features.Resolution.IBastionBonusSource>(sp => new DndMcpAICsharpFun.Features.Resolution.BastionBonusSource(
+            sp.GetRequiredService<IDbContextFactory<AppDbContext>>(),
+            sp.GetRequiredService<IFusionCacheProvider>().GetCache(CacheName)));
         services.AddSingleton<DndMcpAICsharpFun.Features.StartingGear.IStartingGearSource>(sp => new DndMcpAICsharpFun.Features.StartingGear.StartingGearSource(
             sp.GetRequiredService<IDbContextFactory<AppDbContext>>(),
             sp.GetRequiredService<IFusionCacheProvider>().GetCache(CacheName)));

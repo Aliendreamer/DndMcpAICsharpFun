@@ -15,6 +15,9 @@ internal sealed record HeroInfo(
     long Id, long? CampaignId, DndVersion Edition, string Name, CharacterSheet Sheet,
     HeroStanding Standing = HeroStanding.Active, bool UsesEncumbrance = false, bool SeesSecrets = false)
 {
+    /// <summary>The campaign's day; 1 for a practice hero.</summary>
+    public int Day { get; init; } = 1;
+
     /// <summary>The sheet as the current user may see it. What is returned is built from this, what is saved from
     /// <see cref="Sheet"/>.</summary>
     public CharacterSheet Seen => SecretItems.For(Sheet, SeesSecrets);
@@ -31,7 +34,7 @@ internal static partial class HeroStateAccess
 
         var campaign = hero.CampaignId is { } campaignId
             ? await db.Campaigns.AsNoTracking().Where(c => c.Id == campaignId)
-                .Select(c => new { c.Edition, c.UsesEncumbrance }).FirstOrDefaultAsync(ct)
+                .Select(c => new { c.Edition, c.UsesEncumbrance, c.Day }).FirstOrDefaultAsync(ct)
             : null;
         var edition = hero.CampaignId is null ? hero.PracticeEdition : campaign?.Edition;
         var sheet = await db.HeroSnapshots.AsNoTracking().Where(s => s.HeroId == heroId)
@@ -40,7 +43,29 @@ internal static partial class HeroStateAccess
         return new HeroInfo(
             hero.Id, hero.CampaignId, edition ?? DndVersion.Edition2014, hero.Name, sheet ?? new CharacterSheet(),
             hero.Standing, campaign?.UsesEncumbrance ?? false,
-            (await SeesSecretsAsync(db, [hero.Id], ct)).Contains(hero.Id));
+            (await SeesSecretsAsync(db, [hero.Id], ct)).Contains(hero.Id))
+        {
+            Day = campaign?.Day ?? 1,
+        };
+    }
+
+    /// <summary>Whether the user is the Owner or a Co-DM of the campaign; a practice hero has none.</summary>
+    public static Task<bool> RunsHeroAsync(AppDbContext db, long? campaignId, CancellationToken ct) =>
+        db.Database.SqlQuery<bool>($"""
+            SELECT COALESCE(app_campaign_role({campaignId}) IN ('Owner','CoDm'), false) AS "Value"
+            """).SingleAsync(ct);
+
+    /// <summary>The names of the facilities of the Bastions the hero is linked to in its campaign, as far as the user
+    /// sees them.</summary>
+    public static async Task<IReadOnlyList<string>> BastionFacilitiesAsync(
+        AppDbContext db, HeroInfo hero, CancellationToken ct)
+    {
+        if (hero.CampaignId is not { } campaignId) return [];
+        var layouts = await db.Bastions.AsNoTracking()
+            .Where(b => b.CampaignId == campaignId && db.BastionHeroes.Any(l => l.BastionId == b.Id && l.HeroId == hero.Id))
+            .Select(b => b.Layout)
+            .ToListAsync(ct);
+        return [.. layouts.SelectMany(l => l.Special).Select(p => p.Facility).Distinct()];
     }
 
     /// <summary>The heroes among <paramref name="heroIds"/> whose secret items the current user sees: their own, those
@@ -124,9 +149,13 @@ internal static partial class HeroStateAccess
     /// <summary>The Hit Dice and the use counts that hold for the hero.</summary>
     public static async Task<HeroBooks> BooksAsync(
         IClassDataSource classes, IFeatureUseSource uses, ILogger? logger, HeroInfo hero, CancellationToken ct,
-        IItemChargeSource? charges = null) =>
+        IItemChargeSource? charges = null, IBastionBonusSource? bonuses = null) =>
         new(await HitDiceAsync(classes, logger, hero, ct), await uses.ListAsync(hero.Edition, ct), hero.Edition,
-            charges is null ? null : await charges.GetAsync(ct));
+            charges is null ? null : await charges.GetAsync(ct))
+        {
+            Bonuses = bonuses is null ? null : await bonuses.GetAsync(ct),
+            Day = hero.Day,
+        };
 
     /// <summary>The Hit Die of each of the hero's classes, from the class entry; null where the books give none.</summary>
     private static async Task<IReadOnlyDictionary<string, int?>> HitDiceAsync(
