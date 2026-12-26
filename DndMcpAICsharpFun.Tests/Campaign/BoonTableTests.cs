@@ -6,11 +6,14 @@ using AwesomeAssertions.Execution;
 using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
+using DndMcpAICsharpFun.Features.Bastions;
 using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.Campaigns.Rests;
 using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.LevelUp;
 using DndMcpAICsharpFun.Features.Resolution;
+using DndMcpAICsharpFun.Tests.Bastions;
 using DndMcpAICsharpFun.Tests.Combat.Live;
 using DndMcpAICsharpFun.Tests.Persistence;
 using DndMcpAICsharpFun.Tests.TestDoubles;
@@ -42,6 +45,8 @@ public sealed class BoonTableTests(PostgresFixture pg) : IAsyncLifetime
                 new BonusEffect(BonusEffectKind.Saves, Count: 1, From: ["Wisdom"]), false, false, "Calm"),
             new BastionBonus("Hall", "charm", "Charm", BonusWhen.LongRest, null, 7, 1,
                 new BonusEffect(BonusEffectKind.Spell, Spell: "Bless"), false, false, "Charm"),
+            new BastionBonus("Vault", "vault-charm", "Vault Charm", BonusWhen.LongRest, null, 7, 1,
+                new BonusEffect(BonusEffectKind.Spell, Spell: "Heal"), false, false, "Vault Charm"),
         ]);
 
         public Task<BastionBonusBook> GetAsync(CancellationToken ct) => Task.FromResult(Book);
@@ -54,7 +59,9 @@ public sealed class BoonTableTests(PostgresFixture pg) : IAsyncLifetime
     private async Task<(long Campaign, long Hero)> WorldAsync(params Boon[] boons)
     {
         var campaign = await CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: false);
-        var hero = await HeroAsync(pg, campaign, Player, "Mira", PlainSheet());
+        var sheet = PlainSheet();
+        (sheet.MaxHitPoints, sheet.CurrentHitPoints) = (30, 10);
+        var hero = await HeroAsync(pg, campaign, Player, "Mira", sheet);
         await using var db = pg.NewContext();
         var state = await db.HeroStates.AsTracking().SingleAsync(s => s.HeroId == hero, Ct);
         state.Boons = [.. boons];
@@ -105,6 +112,53 @@ public sealed class BoonTableTests(PostgresFixture pg) : IAsyncLifetime
         }
 
         (await KeysAsync(hero)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_party_rest_there_gives_what_counts_on_the_campaigns_day()
+    {
+        // Last week's Charm has ended. The Vault has no contributor, so it doesn't count.
+        var (campaign, hero) = await WorldAsync(new Boon("charm", 12, 19, 1, 5, []));
+        await using (var db = pg.NewContext())
+        {
+            await db.Campaigns.Where(c => c.Id == campaign).ExecuteUpdateAsync(
+                s => s.SetProperty(c => c.Edition, DndVersion.Edition2024).SetProperty(c => c.UsesBastions, true)
+                    .SetProperty(c => c.Day, 25), Ct);
+            var bastion = new Bastion
+            {
+                UserId = Player,
+                CampaignId = campaign,
+                Name = "Hold",
+                Layout = new BastionLayout
+                {
+                    Special = [new SpecialPick("Hall", hero, FacilitySpace.Roomy), new SpecialPick("Vault", null, FacilitySpace.Roomy)],
+                },
+            };
+            db.Bastions.Add(bastion);
+            await db.SaveChangesAsync(Ct);
+            db.BastionHeroes.Add(new BastionHero(bastion.Id, hero));
+            await db.SaveChangesAsync(Ct);
+        }
+        var rests = new RestRepository(
+            new TestDb(pg), Substitute.For<IClassDataSource>(), new FixedFeatureUses(), new CryptoRandomSource(),
+            TimeProvider.System, bonuses: new Bonuses(), bastions: new BastionBonusWorld.Data());
+        using var _ = pg.Session.RunAsUser(Owner);
+        using var scope = new AssertionScope();
+
+        var read = (await rests.PartyReadAsync(campaign, Ct)).Single().Rest;
+        read.BastionGivesLong.Should().BeTrue("the old Charm ended on day 19");
+        (await rests.PartyLongAsync(
+                campaign, new Dictionary<long, DateTime> { [hero] = read.StateStamp }, Ct, new HashSet<long> { hero }))
+            .NotRested.Should().BeEmpty();
+        (await pg.HeroStateAsync(hero)).Boons.Select(b => (b.Key, b.UntilDay)).Should().Equal(("charm", 32));
+
+        await using (var db = pg.NewContext())
+        {
+            await db.HeroStates.Where(s => s.HeroId == hero).ExecuteUpdateAsync(s => s.SetProperty(h => h.Boons, []), Ct);
+            await db.Campaigns.Where(c => c.Id == campaign).ExecuteUpdateAsync(s => s.SetProperty(c => c.UsesBastions, false), Ct);
+        }
+        (await rests.PartyReadAsync(campaign, Ct)).Single().Rest.BastionGivesLong
+            .Should().BeFalse("the campaign no longer uses Bastions");
     }
 
     [Fact]

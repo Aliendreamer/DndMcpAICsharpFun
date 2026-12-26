@@ -48,7 +48,7 @@ public sealed class PartyRestCardTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(pg.Session);
         _ctx.Services.AddSingleton(new RestRepository(
             _db, Classes(), new FixedFeatureUses(), new CryptoRandomSource(), TimeProvider.System, _live,
-            bonuses: new Bonuses()));
+            bonuses: new Bonuses(), bastions: new Bastions.BastionBonusWorld.Data()));
         _ctx.Services.AddSingleton(new AttendanceRepository(new TestDb(pg), _live));
         _ctx.Services.AddSingleton(new DndMcpAICsharpFun.Features.Campaigns.Days.CampaignDayRepository(new TestDb(pg), _live));
         _ctx.Services.AddSingleton(new HeroRepository(new TestDb(pg), TimeProvider.System, pg.Gate, _live));
@@ -310,6 +310,8 @@ public sealed class PartyRestCardTests(PostgresFixture pg) : IAsyncLifetime
     private async Task BastionAsync(long hero)
     {
         await using var db = pg.NewContext();
+        await db.Campaigns.Where(c => c.Id == _campaign).ExecuteUpdateAsync(
+            s => s.SetProperty(c => c.Edition, DndVersion.Edition2024).SetProperty(c => c.UsesBastions, true), Ct);
         var bastion = new Bastion
         {
             CampaignId = _campaign,

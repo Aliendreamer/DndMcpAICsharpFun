@@ -137,6 +137,9 @@ public sealed class BoonRulesTests
         away.Next.Boons.Select(b => b.Key).Should().Equal("runes", "rites");
 
         Long(here.Next, 12, inBastion: true).Gains.Boons.Should().BeEmpty("the Charm is still held");
+        var unused = With(new Boon("refresh", 10, null, 1, 5, []));
+        unused.CurrentHp = 10;
+        Long(unused, 12, inBastion: false).Next.Boons.Should().BeEmpty("a spell slot back is not saved up");
         Long(state, 18, inBastion: true).Next.TempHp.Should().Be(0, "both have ended");
 
         var short_ = RestRules.FinishShort(

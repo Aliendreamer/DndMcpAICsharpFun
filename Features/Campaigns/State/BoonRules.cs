@@ -88,7 +88,7 @@ public static class BoonRules
         Picked(state, book, day, BonusEffectKind.Skill, skill);
 
     /// <summary>What a finished rest does to <paramref name="next"/>'s boons, and what it gives. A long rest removes the
-    /// used ones that wait for it; then the facilities give theirs to a hero that rested there; then the temporary hit
+    /// used ones that wait for it, and an unused spell slot back, which is not saved up; then the facilities give theirs to a hero that rested there; then the temporary hit
     /// points that hold, the largest only.</summary>
     /// <param name="level">The hero's level now.</param>
     /// <param name="facilities">The names of the facilities of the hero's Bastions in this campaign.</param>
@@ -97,7 +97,8 @@ public static class BoonRules
         bool inBastion)
     {
         if (kind == RestKind.Long)
-            next.Boons.RemoveAll(b => b.UsesLeft == 0 && book.Find(b.Key) is { BackOnLongRest: true });
+            next.Boons.RemoveAll(b => book.Find(b.Key) is { BackOnLongRest: true } bonus
+                                      && (b.UsesLeft == 0 || bonus.Effect.Kind == BonusEffectKind.Slot));
         next.Boons.RemoveAll(b => LongGone(b, day));
 
         var names = new List<string>();

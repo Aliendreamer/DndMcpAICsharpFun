@@ -1,4 +1,5 @@
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Bastions;
 using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.Campaigns.Writes;
 using DndMcpAICsharpFun.Features.Combat;
@@ -36,7 +37,7 @@ public sealed record PartyRestRead(long HeroId, string Name, HeroRestRead Rest);
 public sealed class RestRepository(
     IDbContextFactory<AppDbContext> dbf, IClassDataSource classes, IFeatureUseSource uses, IRandomSource random,
     TimeProvider time, ILiveAnnouncer? live = null, ILogger<RestRepository>? logger = null,
-    IItemChargeSource? charges = null, IBastionBonusSource? bonuses = null)
+    IItemChargeSource? charges = null, IBastionBonusSource? bonuses = null, IBastionDataSource? bastions = null)
 {
     private readonly CampaignWriter _write = new(dbf, live);
 
@@ -71,9 +72,9 @@ public sealed class RestRepository(
     private async Task<HeroBooks> BooksAsync(HeroInfo hero, CancellationToken ct)
     {
         var books = await HeroStateAccess.BooksAsync(classes, uses, logger, hero, ct, charges, bonuses);
-        if (books.Bonuses is null) return books;
+        if (books.Bonuses is null || bastions is null) return books;
         await using var db = await dbf.CreateDbContextAsync(ct);
-        return books with { Facilities = await HeroStateAccess.BastionFacilitiesAsync(db, hero, ct) };
+        return books with { Facilities = await HeroStateAccess.BastionFacilitiesAsync(db, bastions, logger, hero, ct) };
     }
 
     // ---- one hero ----
@@ -158,8 +159,9 @@ public sealed class RestRepository(
             if (found.Count == 0) return [];
 
             var ids = found.Select(h => h.Id).ToArray();
-            var edition = await db.Campaigns.AsNoTracking().Where(c => c.Id == campaignId)
-                .Select(c => (DndVersion?)c.Edition).FirstOrDefaultAsync(ct) ?? DndVersion.Edition2014;
+            var campaign = await db.Campaigns.AsNoTracking().Where(c => c.Id == campaignId)
+                .Select(c => new { c.Edition, c.Day }).FirstOrDefaultAsync(ct);
+            var edition = campaign?.Edition ?? DndVersion.Edition2014;
             var sheets = (await db.HeroSnapshots
                     .FromSql($"""
                         SELECT DISTINCT ON ("HeroId") * FROM "HeroSnapshots" WHERE "HeroId" = ANY({ids})
@@ -179,7 +181,10 @@ public sealed class RestRepository(
             var seesSecrets = await HeroStateAccess.SeesSecretsAsync(db, ids, ct);
             heroes.AddRange(found.Select(h => (
                 new HeroInfo(h.Id, campaignId, edition, h.Name, sheets.GetValueOrDefault(h.Id) ?? new CharacterSheet(),
-                    SeesSecrets: seesSecrets.Contains(h.Id)),
+                    SeesSecrets: seesSecrets.Contains(h.Id))
+                {
+                    Day = campaign?.Day ?? 1,
+                },
                 states.GetValueOrDefault(h.Id) ?? new HeroState { HeroId = h.Id },
                 fighting.Contains(h.Id))));
         }

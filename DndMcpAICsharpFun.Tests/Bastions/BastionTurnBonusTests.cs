@@ -25,15 +25,6 @@ public sealed class BastionTurnBonusTests(PostgresFixture pg) : IAsyncLifetime
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private sealed class Data : IBastionDataSource
-    {
-        public Task<IReadOnlyList<FacilityData>> GetFacilitiesAsync(CancellationToken ct) =>
-            Task.FromResult(BastionBonusWorld.Facilities);
-
-        public Task<BastionRules> GetRulesAsync(CancellationToken ct) => Task.FromResult(new BastionRules(
-            [new SlotRow(5, 5)], new Dictionary<FacilitySpace, GpDays>(), [], new Dictionary<string, GpDays>(), []));
-    }
-
     /// <summary>A d6 shows <paramref name="face"/>; other dice count up from 1, so two picks differ.</summary>
     private sealed class Face(int face) : IRandomSource
     {
@@ -50,7 +41,7 @@ public sealed class BastionTurnBonusTests(PostgresFixture pg) : IAsyncLifetime
     private BastionService Svc(int face = 3) => new(
         new BastionRepository(new TestDb(pg), TimeProvider.System, pg.Gate),
         new HeroRepository(new TestDb(pg), TimeProvider.System, pg.Gate),
-        new CampaignRepository(new TestDb(pg), TimeProvider.System, pg.Gate), new Data(), TimeProvider.System,
+        new CampaignRepository(new TestDb(pg), TimeProvider.System, pg.Gate), new BastionBonusWorld.Data(), TimeProvider.System,
         new Face(face), bonuses: new BastionBonusWorld.Source());
 
     /// <summary>A Player's Bastion with a Gym, a Chamber and a Tower, and a second hero of the party (the Co-DM's).</summary>

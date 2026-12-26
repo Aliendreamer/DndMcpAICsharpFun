@@ -1,4 +1,5 @@
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Bastions;
 using DndMcpAICsharpFun.Features.Campaigns.Rests;
 using DndMcpAICsharpFun.Features.Campaigns.Writes;
 using DndMcpAICsharpFun.Features.Combat.Live;
@@ -35,7 +36,7 @@ public sealed class HeroStateRepository(
     IDbContextFactory<AppDbContext> dbf, IClassDataSource classes, IFeatureUseSource uses, IRandomSource random,
     TimeProvider time, ILiveAnnouncer? live = null, ILogger<HeroStateRepository>? logger = null,
     IFightHeroMax? fights = null, IItemWeightSource? weights = null, IItemChargeSource? charges = null,
-    IBastionBonusSource? bonuses = null)
+    IBastionBonusSource? bonuses = null, IBastionDataSource? bastions = null)
 {
     private readonly CampaignWriter _write = new(dbf, live);
     private readonly IFightHeroMax? _fights = fights;
@@ -59,8 +60,8 @@ public sealed class HeroStateRepository(
         await using (var db = await dbf.CreateDbContextAsync(ct))
         {
             extraDie = await HeroStateAccess.ExtraDieAsync(db, hero, books.Uses, ct);
-            if (books.Bonuses is not null)
-                books = books with { Facilities = await HeroStateAccess.BastionFacilitiesAsync(db, hero, ct) };
+            if (books.Bonuses is not null && bastions is not null)
+                books = books with { Facilities = await HeroStateAccess.BastionFacilitiesAsync(db, bastions, logger, hero, ct) };
         }
         var book = weights is null ? null : await weights.GetAsync(ct);
         return new HeroNowRead(HeroStateRules.Read(hero.Seen, state, books), inFight, hero.CampaignId,

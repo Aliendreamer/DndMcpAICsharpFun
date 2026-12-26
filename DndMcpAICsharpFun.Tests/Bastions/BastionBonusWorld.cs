@@ -21,7 +21,18 @@ internal static class BastionBonusWorld
         Facility("Stage", Order("Show", 14)),
         Facility("Tower", Order("Gaze")),
         Facility("Shed", Order("Tidy")),
+        Facility("Hall"),
+        Facility("Vault"),
     ];
+
+    /// <summary>The facilities above; five slots from level 5.</summary>
+    public sealed class Data : IBastionDataSource
+    {
+        public Task<IReadOnlyList<FacilityData>> GetFacilitiesAsync(CancellationToken ct) => Task.FromResult(Facilities);
+
+        public Task<BastionRules> GetRulesAsync(CancellationToken ct) => Task.FromResult(new BastionRules(
+            [new SlotRow(5, 5)], new Dictionary<FacilitySpace, GpDays>(), [], new Dictionary<string, GpDays>(), []));
+    }
 
     private static BastionBonus Bonus(
         string facility, string key, string name, BonusWhen when, string? option, BonusEffect effect, int? days = 7,

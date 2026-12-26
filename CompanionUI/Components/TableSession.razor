@@ -77,7 +77,9 @@
     {
         _act.Clear();
         _passed = 0;
-        _day = await Days.DayAsync(CampaignId, CancellationToken.None) ?? 0;
+        _day = 0; // a day that couldn't be read is no campaign's day, so an end with days asks again
+        await SafeLive.TryAsync(
+            async () => _day = await Days.DayAsync(CampaignId, CancellationToken.None) ?? 0, Log, "read the campaign's day");
         _confirming = sessionId;
     }
 

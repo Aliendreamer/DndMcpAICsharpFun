@@ -279,7 +279,9 @@
             {
                 var result = await Rests.PartyLongAsync(CampaignId, seen, CancellationToken.None, there);
                 // Only a suggestion, on the day of this rest: nothing moves until it is pressed.
-                if (result.Rested.Count > 0) _suggestFrom = await Days.DayAsync(CampaignId, CancellationToken.None);
+                if (result.Rested.Count > 0)
+                    await SafeLive.TryAsync(
+                        async () => _suggestFrom = await Days.DayAsync(CampaignId, CancellationToken.None), Log, "read the campaign's day");
                 return result;
             },
             RestTexts.NobodyText);

@@ -1,5 +1,6 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
+using DndMcpAICsharpFun.Features.Bastions;
 using DndMcpAICsharpFun.Features.Campaigns.Gifts;
 using DndMcpAICsharpFun.Features.Campaigns.Rests;
 using DndMcpAICsharpFun.Features.LevelUp;
@@ -16,7 +17,7 @@ internal sealed record HeroInfo(
     HeroStanding Standing = HeroStanding.Active, bool UsesEncumbrance = false, bool SeesSecrets = false)
 {
     /// <summary>The campaign's day; 1 for a practice hero.</summary>
-    public int Day { get; init; } = 1;
+    public required int Day { get; init; }
 
     /// <summary>The sheet as the current user may see it. What is returned is built from this, what is saved from
     /// <see cref="Sheet"/>.</summary>
@@ -55,17 +56,53 @@ internal static partial class HeroStateAccess
             SELECT COALESCE(app_campaign_role({campaignId}) IN ('Owner','CoDm'), false) AS "Value"
             """).SingleAsync(ct);
 
-    /// <summary>The names of the facilities of the Bastions the hero is linked to in its campaign, as far as the user
-    /// sees them.</summary>
+    /// <summary>The names of the special facilities that count in the Bastions the hero is linked to, as far as the user
+    /// sees them; none while the campaign doesn't use Bastions. One its contributor doesn't qualify for gives nothing on
+    /// a turn (<see cref="BastionBonusOffers"/>), so neither on a rest.</summary>
     public static async Task<IReadOnlyList<string>> BastionFacilitiesAsync(
-        AppDbContext db, HeroInfo hero, CancellationToken ct)
+        AppDbContext db, IBastionDataSource data, ILogger? logger, HeroInfo hero, CancellationToken ct)
     {
-        if (hero.CampaignId is not { } campaignId) return [];
-        var layouts = await db.Bastions.AsNoTracking()
-            .Where(b => b.CampaignId == campaignId && db.BastionHeroes.Any(l => l.BastionId == b.Id && l.HeroId == hero.Id))
-            .Select(b => b.Layout)
+        if (hero is not { CampaignId: { } campaignId, Edition: DndVersion.Edition2024 }) return [];
+        var bastions = await db.Bastions.AsNoTracking()
+            .Where(b => b.CampaignId == campaignId && db.Campaigns.Any(c => c.Id == campaignId && c.UsesBastions)
+                && db.BastionHeroes.Any(l => l.BastionId == b.Id && l.HeroId == hero.Id))
+            .Select(b => new { b.Id, b.Layout })
             .ToListAsync(ct);
-        return [.. layouts.SelectMany(l => l.Special).Select(p => p.Facility).Distinct()];
+        if (bastions.Count == 0) return [];
+
+        var ids = bastions.Select(b => b.Id).ToArray();
+        var links = await db.BastionHeroes.AsNoTracking().Where(l => ids.Contains(l.BastionId)).ToListAsync(ct);
+        var linked = links.Select(l => l.HeroId).Distinct().ToArray();
+        var facts = (await db.HeroSnapshots
+                .FromSql($"""
+                    SELECT DISTINCT ON ("HeroId") * FROM "HeroSnapshots" WHERE "HeroId" = ANY({linked})
+                     ORDER BY "HeroId", "CreatedAt" DESC, "Id" DESC
+                    """)
+                .AsNoTracking().ToListAsync(ct))
+            .ToDictionary(s => s.HeroId, s => ContributorFacts.FromSheet(s.HeroId, string.Empty, s.Sheet));
+        IReadOnlyList<FacilityData> facilities;
+        BastionRules rules;
+        try
+        {
+            facilities = await data.GetFacilitiesAsync(ct);
+            rules = await data.GetRulesAsync(ct);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            // Without the book nobody knows what counts; the hero and its rests work without the Bastion.
+            if (logger is not null) LogFacilitiesUnknown(logger, hero.Id);
+            return [];
+        }
+
+        return
+        [
+            .. bastions.SelectMany(b => BastionEngine.Plan(
+                    b.Layout,
+                    [.. links.Where(l => l.BastionId == b.Id).Select(l => facts.GetValueOrDefault(l.HeroId)).OfType<ContributorFacts>()],
+                    facilities, rules).Picks)
+                .Where(p => p is { Special: true, Unqualified: false })
+                .Select(p => p.Facility).Distinct(),
+        ];
     }
 
     /// <summary>The heroes among <paramref name="heroIds"/> whose secret items the current user sees: their own, those
@@ -185,6 +222,9 @@ internal static partial class HeroStateAccess
             return null;
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The Bastion facilities of hero {HeroId} could not be looked up")]
+    private static partial void LogFacilitiesUnknown(ILogger logger, long heroId);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "A Hit Die of hero {HeroId} could not be looked up")]
     private static partial void LogHitDieUnknown(ILogger logger, long heroId);
