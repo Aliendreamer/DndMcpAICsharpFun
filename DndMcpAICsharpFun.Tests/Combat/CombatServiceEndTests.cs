@@ -28,6 +28,35 @@ public sealed class CombatServiceEndTests(PostgresFixture pg) : IAsyncLifetime
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
+    public async Task The_log_entry_of_an_ended_fight_has_its_rounds_without_secrets()
+    {
+        var c = await Campaign.CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: false);
+        var owner = Campaign.CampaignAccessWorld.OwnerId;
+        using var _ = pg.Session.RunAsUser(owner);
+        var combatId = (await _combats.StartAsync(owner, c, "Ambush", DndVersion.Edition2014))!.Value;
+        var goblin = await _combats.AddCombatantAsync(
+            combatId, c, owner, new Combatant { Name = "Goblin", MaxHp = 7, CurrentHp = 7 });
+        var assassin = await _combats.AddCombatantAsync(
+            combatId, c, owner, new Combatant { Name = "Assassin", MaxHp = 9, CurrentHp = 9, Hidden = true });
+        var json = FightLineJson.Write(
+        [
+            new FightLine(1, 2, FightLineKind.Hurt, null, new(goblin, "Goblin", null, false, false), 3),
+            new FightLine(2, 2, FightLineKind.Hurt, null, new(assassin, "Assassin", null, true, false), 4),
+        ]);
+        await using (var db = pg.NewContext())
+            await db.Combats.Where(x => x.Id == combatId)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.LinesJson, json), TestContext.Current.CancellationToken);
+
+        await NewService().EndCombatAsync(combatId, c, owner, new Dictionary<long, int>());
+
+        await using var after = pg.NewContext();
+        var entry = await after.CampaignLogEntries.SingleAsync(TestContext.Current.CancellationToken);
+        var log = System.Text.Json.JsonSerializer.Deserialize<CombatLogPayload>(entry.PayloadJson)!;
+        log.FromStory.Should().BeFalse();
+        log.RoundLog!.Should().ContainSingle().Which.Should().BeEquivalentTo(new CombatRoundLog(2, ["Goblin is hit"]));
+    }
+
+    [Fact]
     public async Task EndCombat_saves_the_dms_hp_on_another_players_hero_and_nothing_else()
     {
         var c = await Campaign.CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: false);

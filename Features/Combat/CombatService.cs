@@ -176,6 +176,9 @@ public sealed partial class CombatService(
 
         await combats.EndAsync(combatId, campaignId, userId, defeated);
 
+        // Made here, once, with the fighters as they are at the end; the log never holds the DM's lines.
+        var rounds = FightLineTexts.ForPlayers(FightLineJson.Read(combat.LinesJson), combatants);
+
         var payload = new CombatLogPayload(
             combat.Name,
             combat.Edition.ToString(),
@@ -186,7 +189,8 @@ public sealed partial class CombatService(
                 .Select(c => new CombatCombatantLog(
                     c.PlayerName ?? c.Name, c.IsPlayer, c.InitiativeRoll,
                     c.IsPlayer ? c.CurrentHp : null, c.IsPlayer ? c.MaxHp : null))
-                .ToList());
+                .ToList(),
+            rounds.Count == 0 ? null : rounds);
         try
         {
             await _log.AddCombatAsync(userId, campaignId, payload, combat.Name);

@@ -2,9 +2,9 @@
 
 ## 1. The table keeps the rounds
 
-- [ ] 1.1 `FightLine`, the payload's new fields, the two columns.
-- [ ] 1.2 `FightLines.Of`, the fight's state, undo, limit, sync and load.
-- [ ] 1.3 `FightLineTexts` and the log entry at the end of a fight.
+- [x] 1.1 `FightLine`, the payload's new fields, the two columns.
+- [x] 1.2 `FightLines.Of`, the fight's state, undo, limit, sync and load.
+- [x] 1.3 `FightLineTexts` and the log entry at the end of a fight.
 
 ## 2. A fight from a story
 
