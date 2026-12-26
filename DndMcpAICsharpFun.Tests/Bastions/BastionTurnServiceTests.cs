@@ -4,9 +4,8 @@ using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Bastions;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Dice;
-using DndMcpAICsharpFun.Tests.Persistence;
-
 using DndMcpAICsharpFun.Tests.Campaign;
+using DndMcpAICsharpFun.Tests.Persistence;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
@@ -275,18 +274,15 @@ public sealed class BastionTurnServiceTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task TurnLength_IsSavedWithThePlan_AndMustBeOneToTwentyEight()
+    public async Task TurnLength_SetByTheDm_MustBeOneToTwentyEight_AndTheNextTurnUsesIt()
     {
         using var _ = pg.Session.RunAsUser(1);
         var ctx = await SetUpAsync(ticked: true);
         var svc = Svc();
 
-        ctx.Draft.TurnDays = 0;
-        (await svc.SaveAsync(ctx, 1)).Should().Contain("1 to 28");
-        ctx.Draft.TurnDays = 29;
-        (await svc.SaveAsync(ctx, 1)).Should().Contain("1 to 28");
-        ctx.Draft.TurnDays = 14;
-        (await svc.SaveAsync(ctx, 1)).Should().BeNull();
+        (await svc.SetTurnDaysAsync(ctx, 0, 1)).Should().Contain("1 to 28");
+        (await svc.SetTurnDaysAsync(ctx, 29, 1)).Should().Contain("1 to 28");
+        (await svc.SetTurnDaysAsync(ctx, 14, 1)).Should().BeNull();
 
         var row = (await Repo().GetAsync(ctx.Saved.Id, 1))!;
         row.TurnDays.Should().Be(14);

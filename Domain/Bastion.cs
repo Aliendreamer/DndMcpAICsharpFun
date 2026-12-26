@@ -16,7 +16,11 @@ public sealed class Bastion
     /// <summary>Level used for slots and qualification when the Bastion is not driven by linked heroes.</summary>
     public int FunLevel { get; set; }
     public FocusTicks FunTicks { get; set; } = new();
-    public int TurnDays { get; set; } = 7;
+    /// <summary>Days from one turn to the next. In a campaign only its Owner and Co-DMs change it.</summary>
+    public int TurnDays { get; set; } = DefaultTurnDays;
+
+    /// <summary>The book: a turn occurs every 7 days of in-game time.</summary>
+    public const int DefaultTurnDays = 7;
     public int Day { get; set; }
     /// <summary>The campaign's day the last turn was counted for; a turn is due <see cref="TurnDays"/> after it.</summary>
     public int LastTurnDay { get; set; } = 1;

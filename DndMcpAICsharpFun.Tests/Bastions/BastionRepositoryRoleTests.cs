@@ -35,7 +35,9 @@ public sealed class BastionRepositoryRoleTests(PostgresFixture pg) : IAsyncLifet
 
     private static BastionTurn Turn(int number) => new()
     {
-        Number = number, Day = number * 7, Record = new BastionTurnRecord { Number = number, Day = number * 7 },
+        Number = number,
+        Day = number * 7,
+        Record = new BastionTurnRecord { Number = number, Day = number * 7 },
     };
 
     private async Task SetDayAsync(long campaign, int day)
@@ -96,6 +98,35 @@ public sealed class BastionRepositoryRoleTests(PostgresFixture pg) : IAsyncLifet
         (await _repo.SetCampaignAsync(own.Id, c, PlayerId)).Should().Be(LinkResult.Ok);
 
         (await _repo.GetAsync(own.Id, PlayerId))!.LastTurnDay.Should().Be(12);
+    }
+
+    [Fact]
+    public async Task In_a_campaign_only_its_DMs_set_the_turn_length_also_not_by_leaving_and_coming_back()
+    {
+        var (c, b) = await SeedAsync();
+
+        using (pg.Session.RunAsUser(PlayerId))
+        {
+            var mine = (await _repo.GetAsync(b, PlayerId))!;
+            (await _repo.SetTurnDaysAsync(b, 1, PlayerId, mine.Version)).Error.Should().Be(BastionRepository.TurnDaysByDmMessage);
+            mine.TurnDays = 1;
+            (await _repo.SaveAsync(mine, PlayerId)).Should().Be(BastionRepository.TurnDaysByDmMessage);
+        }
+        using (pg.Session.RunAsUser(CoDmId))
+        {
+            var seen = (await _repo.GetAsync(b, CoDmId))!;
+            (await _repo.SetTurnDaysAsync(b, 14, CoDmId, seen.Version)).Error.Should().BeNull();
+            (await _repo.GetAsync(b, CoDmId))!.TurnDays.Should().Be(14);
+        }
+        using (pg.Session.RunAsUser(PlayerId))
+        {
+            (await _repo.SetCampaignAsync(b, null, PlayerId)).Should().Be(LinkResult.Ok);
+            var own = (await _repo.GetAsync(b, PlayerId))!;
+            own.TurnDays = 1;
+            (await _repo.SaveAsync(own, PlayerId)).Should().BeNull("outside a campaign it is the owner's");
+            (await _repo.SetCampaignAsync(b, c, PlayerId)).Should().Be(LinkResult.Ok);
+            (await _repo.GetAsync(b, PlayerId))!.TurnDays.Should().Be(Bastion.DefaultTurnDays);
+        }
     }
 
     [Fact]

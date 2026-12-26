@@ -10,7 +10,8 @@ Maintain for the whole Bastion, which rolls (or accepts a typed roll for) the d1
 be saved in a log with day, orders, rolls, results and gold in/out. Work longer than one turn SHALL keep the facility
 busy until it finishes. No turn SHALL be taken in an archived campaign. A turn SHALL be due when the Bastion's turn length has
 passed on the campaign's day since its last turn, one for each full length. The Bastion's owner SHALL take only turns that are
-due; the campaign's Owner and Co-DMs SHALL be able to take one at any time.
+due; the campaign's Owner and Co-DMs SHALL be able to take one at any time. In a campaign only its Owner and Co-DMs SHALL change
+the turn length, and a player's Bastion that joins a campaign SHALL start at 7 days.
 
 #### Scenario: Maintain
 
@@ -26,3 +27,8 @@ due; the campaign's Owner and Co-DMs SHALL be able to take one at any time.
 
 - **WHEN** a player opens the Turns tab 4 days after the last turn
 - **THEN** the page says when the next turn is due, and the player can't take one
+
+#### Scenario: A shorter turn length
+
+- **WHEN** a player takes their Bastion out of the campaign, sets its turn length to 1 day and brings it back
+- **THEN** its turn length in the campaign is 7 days

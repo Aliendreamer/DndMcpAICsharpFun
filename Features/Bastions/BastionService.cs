@@ -393,6 +393,9 @@ public sealed class BastionService(
         ctx.Saved = fresh;
         ctx.Draft.CampaignId = fresh.CampaignId;
         ctx.Draft.Version = fresh.Version;
+        ctx.Draft.LastTurnDay = fresh.LastTurnDay;
+        ctx.Draft.History = [.. fresh.History];
+        if (fresh.CampaignId is not null) ctx.Draft.TurnDays = fresh.TurnDays; // not part of the plan there
         var campaignsById = await CampaignMapAsync(userId);
         var campaign = fresh.CampaignId is { } cid ? campaignsById.GetValueOrDefault(cid) : null;
         ctx.CampaignName = campaign?.Name;
@@ -523,7 +526,7 @@ public sealed class BastionService(
     {
         var draft = ctx.Draft;
         if (ValidateName(draft.Name) is { } nameError) return nameError;
-        if (draft.TurnDays is < MinTurnDays or > MaxTurnDays) return $"Turn length must be {MinTurnDays} to {MaxTurnDays} days.";
+        if (ValidateTurnDays(draft.TurnDays) is { } daysError) return daysError;
         draft.Name = draft.Name.Trim();
         Prune(draft, ctx.Heroes.Select(h => h.Id).ToHashSet());
         draft.Version = ctx.Saved.Version;
@@ -544,6 +547,27 @@ public sealed class BastionService(
 
     public const int MinTurnDays = 1;
     public const int MaxTurnDays = 28;
+
+    private static string? ValidateTurnDays(int days) =>
+        days is < MinTurnDays or > MaxTurnDays ? $"Turn length must be {MinTurnDays} to {MaxTurnDays} days." : null;
+
+    /// <summary>What History says about a new turn length.</summary>
+    internal static string TurnDaysText(int from, int to) => $"Turn length {from} to {to} days";
+
+    /// <summary>Sets the turn length in a campaign, for its Owner and Co-DMs; an error string, or null when saved.</summary>
+    public async Task<string?> SetTurnDaysAsync(BastionContext ctx, int days, long userId)
+    {
+        if (ValidateTurnDays(days) is { } invalid) return invalid;
+        var set = await bastions.SetTurnDaysAsync(ctx.Saved.Id, days, userId, ctx.Saved.Version);
+        if (set.Error is not null) return set.Error;
+        foreach (var copy in new[] { ctx.Saved, ctx.Draft })
+        {
+            copy.TurnDays = set.TurnDays;
+            copy.History = [.. set.History];
+            copy.Version = set.Version;
+        }
+        return null;
+    }
 
     // ----- turns -----------------------------------------------------------------------------------------------
 
@@ -680,7 +704,7 @@ public sealed class BastionService(
         if (before.FunTicks != after.FunTicks)
             lines.Add("Focus ticks changed");
         if (before.TurnDays != after.TurnDays)
-            lines.Add($"Turn length {before.TurnDays} to {after.TurnDays} days");
+            lines.Add(TurnDaysText(before.TurnDays, after.TurnDays));
 
         foreach (var p in after.Layout.Special.Where(p => before.Layout.Special.All(q => !Same(q, p))))
             lines.Add($"Added {p.Facility} ({p.Space})");

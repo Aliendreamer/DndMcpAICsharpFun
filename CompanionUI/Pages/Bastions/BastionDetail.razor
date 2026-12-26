@@ -195,7 +195,8 @@ else
                                 </label>
                             </div>
                         }
-                        @if (_editMode)
+                        @* In a campaign the turn length is the DMs', on the Turns tab. *@
+                        @if (_editMode && ctx.Draft.CampaignId is null)
                         {
                             <div class="bastion-row">
                                 <label>Turn length (days) <span class="num-field"><input type="number" min="@BastionService.MinTurnDays" max="@BastionService.MaxTurnDays" aria-label="Turn length in days" @bind="ctx.Draft.TurnDays" /><NumberArrows Label="Turn length in days" /></span></label>

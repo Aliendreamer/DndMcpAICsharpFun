@@ -14,6 +14,9 @@ public sealed record StoreTake(List<StoreItem>? Stores, uint Version, string? Er
 /// <summary>The Stores' gold, the History and the version after a spend, or an error.</summary>
 public sealed record GoldSpend(string? Error, int StoreGold, List<BastionChange> History, uint Version);
 
+/// <summary>The turn length, the History and the version after a DM set it, or an error.</summary>
+public sealed record TurnDaysSet(string? Error, int TurnDays, List<BastionChange> History, uint Version);
+
 /// <summary>Persists Bastions, their hero links and turn log behind the campaign access gate. A Bastion's plan, links,
 /// Stores and campaign change only by its owner; turns by the owner or the campaign's Owner and Co-DM (R5). Campaign members
 /// read each other's Bastions; anything else behaves as not found.</summary>
@@ -123,6 +126,7 @@ public sealed class BastionRepository(
             var row = await LockAsync(db, bastion.Id, userId);
             if (row is null) return NotFoundMessage;
             if (row.Version != bastion.Version) return StaleMessage;
+            if (row.CampaignId is not null && row.TurnDays != bastion.TurnDays) return TurnDaysByDmMessage;
             // Only the planner's fields are written; the play state (day, pending work, busy days, stores, gold) stays as
             // the row has it.
             row.Name = bastion.Name;
@@ -151,6 +155,45 @@ public sealed class BastionRepository(
     }
 
     public const string NotFoundMessage = "Bastion not found.";
+    public const string TurnDaysByDmMessage = "In a campaign only its Owner and Co-DMs change the turn length.";
+
+    /// <summary>Sets the turn length of a Bastion in a campaign, for the campaign's Owner and Co-DMs only: the length decides
+    /// which turns are due for the Bastion's owner. Outside a campaign it is part of the plan (<see cref="SaveAsync"/>).</summary>
+    public async Task<TurnDaysSet> SetTurnDaysAsync(long id, int days, long userId, uint expectedVersion)
+    {
+        // Why nothing was written; every try that writes nothing sets it.
+        var stopped = NotFoundMessage;
+        Change<(long? CampaignId, TurnDaysSet Set)> Stop(string why)
+        {
+            stopped = why;
+            return Change.Nothing<(long? CampaignId, TurnDaysSet Set)>();
+        }
+
+        var result = await _write.RunInTransactionAsync(
+            async db =>
+            {
+                var row = await LockAnyAsync(db, id);
+                if (row?.CampaignId is not { } campaignId || !await CanTurnAsync(row.UserId, campaignId, userId))
+                    return Stop(NotFoundMessage);
+                if (await access.ForAsync(campaignId, userId) is not { CanRunSessionPrep: true }) return Stop(TurnDaysByDmMessage);
+                if (row.Version != expectedVersion) return Stop(StaleMessage);
+                if (row.TurnDays != days)
+                {
+                    row.History = [.. row.History, TurnDaysChange(row.TurnDays, days)];
+                    row.TurnDays = days;
+                    await db.SaveChangesAsync();
+                }
+                return Change.Done<(long? CampaignId, TurnDaysSet Set)>((campaignId, new(null, days, row.History, row.Version)));
+            },
+            saved => Signals(saved.CampaignId, id),
+            CancellationToken.None);
+        return result is Saved<(long? CampaignId, TurnDaysSet Set)> done
+            ? done.Value.Set
+            : new(result is NothingToChange ? stopped : NotFoundMessage, 0, [], 0);
+    }
+
+    private BastionChange TurnDaysChange(int from, int to) =>
+        new(time.GetUtcNow().UtcDateTime, BastionService.TurnDaysText(from, to));
 
     /// <summary>Deletes the Bastion with its links and turns (FK cascade). Heroes and campaigns stay.</summary>
     public async Task DeleteAsync(long id, long userId)
@@ -258,7 +301,16 @@ public sealed class BastionRepository(
                 var previousCampaignId = bastion.CampaignId;
                 // A Bastion that joins starts counting on the campaign's day: nothing is due at once.
                 if (campaignId is { } joined && joined != previousCampaignId)
+                {
                     bastion.LastTurnDay = await CampaignDayAsync(db, joined);
+                    // A length the owner chose outside does not come in with a player: here the DMs set it.
+                    if (bastion.TurnDays != Bastion.DefaultTurnDays
+                        && await access.ForAsync(joined, userId) is not { CanRunSessionPrep: true })
+                    {
+                        bastion.History = [.. bastion.History, TurnDaysChange(bastion.TurnDays, Bastion.DefaultTurnDays)];
+                        bastion.TurnDays = Bastion.DefaultTurnDays;
+                    }
+                }
                 bastion.CampaignId = campaignId;
                 return await db.SaveChangesAsync() > 0
                     ? Change.Done<(long? From, long? To)>((previousCampaignId, campaignId))

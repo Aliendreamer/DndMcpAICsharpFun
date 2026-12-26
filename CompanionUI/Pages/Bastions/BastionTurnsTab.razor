@@ -18,6 +18,13 @@
             {
                 <p class="muted">@due.Text</p>
             }
+            @if (CanAct && IsDm)
+            {
+                <div class="bastion-row">
+                    <label>Turn length (days) <span class="num-field"><input type="number" min="@BastionService.MinTurnDays" max="@BastionService.MaxTurnDays" aria-label="Turn length in days" disabled="@_act.Busy" @bind="TurnDays" /><NumberArrows Label="Turn length in days" /></span></label>
+                    <button type="button" disabled="@(_act.Busy || TurnDays == saved.TurnDays)" @onclick="SetTurnDaysAsync">Set turn length</button>
+                </div>
+            }
             <div class="bastion-row" role="group" aria-label="Turn kind">
                 <button type="button" class="page-tab @(_maintain ? "" : "active")" disabled="@_act.Busy" @onclick="() => _maintain = false">Orders</button>
                 <button type="button" class="page-tab @(_maintain ? "active" : "")" disabled="@_act.Busy" @onclick="() => _maintain = true">Maintain</button>
@@ -348,6 +355,21 @@
         {
             Done = $"Spent {BastionService.N(amount)} GP from the Stores.",
         });
+    }
+
+    // The typed length, or null: the saved one is shown, also after a live change.
+    private int? _turnDays;
+    private int TurnDays { get => _turnDays ?? Ctx.Saved.TurnDays; set => _turnDays = value; }
+
+    private Task SetTurnDaysAsync()
+    {
+        if (_act.Busy) return Task.CompletedTask;
+        return RunAsync(stores: false, async () =>
+        {
+            var refusal = await Svc.SetTurnDaysAsync(Ctx, TurnDays, UserId);
+            if (refusal is null) _turnDays = null;
+            return refusal;
+        }, Options("The turn length couldn't be saved. Try again.", "setting the turn length"));
     }
 
     protected override async Task OnInitializedAsync() => await LoadTurnsAsync();
