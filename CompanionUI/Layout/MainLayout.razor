@@ -6,6 +6,8 @@
 @inject IAuthorizationService AuthZ
 
 <div class="app-layout">
+    @* The first thing Tab reaches; off the screen until then. focus.js keeps the click on this page. *@
+    <a class="skip-link" href="#main" data-skip>Skip to content</a>
     @* Compact screens only (app.css): the sidebar below is the menu, opened by wwwroot/menu.js. *@
     <header class="menu-bar">
         <button type="button" class="menu-button" data-menu="open" aria-controls="app-menu" aria-expanded="false">
@@ -48,7 +50,7 @@
         </div>
     </nav>
 
-    <main class="main-content">
+    <main class="main-content" id="main" tabindex="-1">
         @if (_viewing)
         {
             <ViewAsBanner Username="@_username" />

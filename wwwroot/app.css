@@ -416,6 +416,14 @@ select option { background:var(--surface-2); color:var(--text); }
     flex: 1;
 }
 
+/* over the corner while it has the focus, else above the screen; out of the layout's grid either way */
+.skip-link {
+    position: fixed; top: var(--s2); left: var(--s2); z-index: 70; display: flex; align-items: center; min-height: 44px;
+    padding: 0 var(--s4); font-weight: 600; color: var(--text); background: var(--surface-2);
+    border: 1px solid var(--arcane); border-radius: var(--r-md); transform: translateY(-200%);
+}
+.skip-link:focus { transform: none; }
+
 svg.icon { width: 1.25em; height: 1.25em; flex: 0 0 auto; }
 .nav-label { white-space: nowrap; }
 

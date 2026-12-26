@@ -48,6 +48,7 @@ function dialog(...controls) {
   const box = control('dialog', {
     tabIndex: -1,
     sent,
+    getAttribute: name => (name === 'aria-modal' ? 'true' : null),
     contains: el => el === box || controls.includes(el),
     querySelectorAll: () => controls,
     dispatchEvent: e => { sent.push(e.key); },
@@ -137,6 +138,43 @@ test('a_dialog_removed_with_its_opener_leaves_the_page_free', () => {
   assert.equal(document.activeElement, document.body);
   assert.equal(press('Tab'), false);
   assert.equal(press('Escape'), false);
+});
+
+// A question that is not modal (role="alertdialog" alone): "Delete" and "Cancel".
+function question() {
+  const confirm = control('Delete', { textContent: 'Delete' });
+  const cancel = control('Cancel', { textContent: 'Cancel' });
+  const box = dialog(confirm, cancel);
+  box.getAttribute = () => null;
+  return { confirm, cancel, box };
+}
+
+test('a_question_takes_the_focus_on_cancel_leaves_tab_alone_and_gives_it_back', () => {
+  dialogs = [];
+  changed();
+  const opener = control('Clear');
+  opener.focus();
+  const { box, cancel } = question();
+  open(box);
+  assert.equal(document.activeElement, cancel);
+  assert.equal(press('Tab'), false);
+  assert.equal(press('Escape'), false);
+  close(box);
+  assert.equal(document.activeElement, opener);
+});
+
+test('a_tick_box_drawn_again_after_cancel_still_gets_the_focus', () => {
+  dialogs = [];
+  changed();
+  const drawnAgain = control('new box', { tagName: 'INPUT' });
+  const label = { isConnected: true, querySelector: () => drawnAgain };
+  const opener = control('old box', { tagName: 'INPUT', parentElement: label });
+  opener.focus();
+  const { box } = question();
+  open(box);
+  opener.isConnected = false;
+  close(box);
+  assert.equal(document.activeElement, drawnAgain);
 });
 
 test('without_a_dialog_the_keys_are_left_alone', () => {

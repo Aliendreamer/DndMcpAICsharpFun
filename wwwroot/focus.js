@@ -42,4 +42,62 @@
 
     new MutationObserver(restore).observe(document.documentElement,
         { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled"] });
+
+    // Escape with the focus inside a small question is its "Cancel" or "Keep". Never a form: nothing is closed where
+    // something can be typed or picked. Dialogs and the menu answer Escape themselves (dialog.js, menu.js).
+    const backsOut = (button) => ["Cancel", "Keep"].includes(button.textContent.trim());
+    const fields = 'input, select, textarea, [contenteditable="true"]';
+    const asks = (group, buttons) =>
+        buttons.reduce((text, button) => text.replace(button.textContent, ""), group.textContent).includes("?");
+
+    const answerTo = (from) => {
+        if (from.closest('[aria-modal="true"]')) return null;
+        for (let group = from.parentElement; group; group = group.parentElement) {
+            const cancel = [...group.querySelectorAll("button")].find(backsOut);
+            if (!cancel) continue;
+            // the nearest group: the row with "Cancel" in it, or the marked question around that row
+            const marked = cancel.closest('[role="alertdialog"], [role="alert"]');
+            const inMarked = marked?.contains(group) === true;
+            if (group !== cancel.parentElement && !inMarked) return null;
+            const question = inMarked ? marked : group;
+            const buttons = [...question.querySelectorAll("button")];
+            if (buttons.length < 2 || question.querySelector(fields)) return null;
+            // A bare row of buttons belongs to what is around it: a form's "Save" and "Cancel" drop what was typed.
+            if (!inMarked && !asks(group, buttons) && group.parentElement?.querySelector(fields)) return null;
+            return cancel;
+        }
+        return null;
+    };
+
+    document.addEventListener("keydown", (e) => {
+        if (e.key !== "Escape" || e.defaultPrevented || e.repeat) return;
+        const cancel = answerTo(e.target);
+        if (!cancel || cancel.disabled) return;
+        e.preventDefault();
+        cancel.click();
+    });
+
+    // The router focuses the heading of a loaded page (and drawing the page again drops it), so the first Tab would
+    // start in the content and never reach "Skip to content".
+    let untouched = true;
+    document.addEventListener("pointerdown", () => { untouched = false; }, true);
+    document.addEventListener("keydown", (e) => {
+        if (e.key !== "Tab") return;
+        const first = untouched;
+        untouched = false;
+        const at = document.activeElement;
+        if (!first || e.shiftKey || (at && at !== document.body && at.tagName !== "H1")) return;
+        const skip = document.querySelector("[data-skip]");
+        if (!skip) return;
+        e.preventDefault();
+        skip.focus();
+    });
+
+    // The layout's "Skip to content". A script, because <base href="/"> makes a bare "#main" the address of the chat;
+    // first in line, so that enhanced navigation finds the click already answered.
+    document.addEventListener("click", (e) => {
+        if (!e.target.closest?.("[data-skip]")) return;
+        e.preventDefault();
+        document.querySelector("#main")?.focus();
+    }, true);
 })();
