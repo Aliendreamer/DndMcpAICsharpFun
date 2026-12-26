@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 namespace DndMcpAICsharpFun.Features.Campaigns.Sessions;
 
 /// <summary>What a row of the journal is; rows of the same moment are ordered in this order.</summary>
-public enum JournalKind { History, Note, Encounter, Fight, Roll, SavedEncounterRating, Rest, Gift, Reward, HandOver, Experience, Stash }
+public enum JournalKind { History, Note, Encounter, Fight, Roll, SavedEncounterRating, Rest, Gift, Reward, HandOver, Experience, Stash, Day }
 
 /// <summary>
 /// One row of a session's journal. <paramref name="Id"/> is the id of the original (for an encounter, the campaign's
@@ -52,6 +52,9 @@ public sealed class SessionJournal(IDbContextFactory<AppDbContext> dbf, Campaign
             .Where(e => e.CampaignId == campaignId && e.SessionId == sessionId && (seesHidden || !e.Hidden
                 || db.Heroes.Any(h => h.Id == e.ForHeroId && h.UserId == userId && h.CampaignId == campaignId)))
             .ToListAsync(ct);
+        var names = log.Any(e => e.Kind == CampaignLogKind.Day)
+            ? await CampaignLogRepository.NamesAsync(db, campaignId, ct)
+            : null;
 
         return history
             .Concat(notes)
@@ -59,14 +62,14 @@ public sealed class SessionJournal(IDbContextFactory<AppDbContext> dbf, Campaign
                 JournalKind.Encounter, e.Id, e.AddedAt, e.Name,
                 EncounterLibraryRules.Summary(
                     e.Edition, ListedRating.Of(e.Edition, e.Rated, e.PartyLevels, e.TotalXp, e.Monsters), e.Monsters))))
-            .Concat(log.Select(FromLog).OfType<JournalItem>())
+            .Concat(log.Select(e => FromLog(e, names)).OfType<JournalItem>())
             .OrderBy(i => i.At).ThenBy(i => i.Kind).ThenBy(i => i.Id)
             .ToList();
     }
 
-    private static JournalItem? FromLog(CampaignLogEntry e)
+    private static JournalItem? FromLog(CampaignLogEntry e, IReadOnlyDictionary<long, string>? names)
     {
-        if (CampaignLogTexts.Read(e) is not { } text) return null;
+        if (CampaignLogTexts.Read(e, names) is not { } text) return null;
         var kind = e.Kind switch
         {
             CampaignLogKind.Combat => JournalKind.Fight,
@@ -77,6 +80,7 @@ public sealed class SessionJournal(IDbContextFactory<AppDbContext> dbf, Campaign
             CampaignLogKind.HandOver => JournalKind.HandOver,
             CampaignLogKind.Experience => JournalKind.Experience,
             CampaignLogKind.Stash => JournalKind.Stash,
+            CampaignLogKind.Day => JournalKind.Day,
             _ => JournalKind.SavedEncounterRating,
         };
         return new JournalItem(kind, e.Id, e.CreatedAt, text.Title, text.Detail, DiceBoxRules.FromStory(e), text.Rounds);

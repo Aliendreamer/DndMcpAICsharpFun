@@ -1630,6 +1630,14 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 .table-session .btn { padding: 2px 10px; font-size: var(--fs-xs); }
 .table-session p { margin: 0; }
 
+/* the campaign's day, in the head of the campaign page and the Game table */
+.campaign-day { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); font-size: var(--fs-sm); min-width: 0; }
+.campaign-day-name { font-weight: 600; }
+.campaign-day .btn { padding: 2px 10px; font-size: var(--fs-xs); }
+.campaign-day input, .days-passed input { width: 6em; }
+.campaign-day p { margin: 0; }
+.days-passed { display: inline-flex; align-items: center; gap: var(--s2); }
+
 /* who joins the session: the question (campaign page and Game table) and the Game table's line of avatars */
 .join-session { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); font-size: var(--fs-sm); min-width: 0; }
 .table-head > .join-session, .table-head > .attendance { flex: 0 0 100%; }

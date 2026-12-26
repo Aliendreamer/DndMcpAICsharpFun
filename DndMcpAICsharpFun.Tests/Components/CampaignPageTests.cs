@@ -102,6 +102,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(new SessionJournal(db, pg.Gate));
         // Its own factory: the gated one counts the calls of what is under test.
         _ctx.Services.AddSingleton(new AttendanceRepository(new TestDb(pg), _live));
+        _ctx.Services.AddSingleton(new DndMcpAICsharpFun.Features.Campaigns.Days.CampaignDayRepository(new TestDb(pg), _live));
         _ctx.Services.AddSingleton(new CampaignPresence(
             new LiveConnections(), _live, TimeProvider.System,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<CampaignPresence>.Instance));
@@ -595,6 +596,8 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
             () => cut.Find(".table-session-name").TextContent.Should().Be("Session 1 · The broken bridge"), Wait);
         cut.FindAll(".table-session button").Select(b => b.TextContent.Trim())
             .Should().Equal(dm ? [SessionText.End] : []);
+        cut.Find(".campaign-day-name").TextContent.Should().Be("Day 1");
+        cut.FindAll(".campaign-day button").Should().HaveCount(dm ? 2 : 0);
     }
 
     [Fact]
@@ -608,12 +611,15 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         cut.WaitForAssertion(() => cut.Find(".table-session-name"), Wait);
 
         await PressTextAsync(cut, ".table-session button", SessionText.End);
-        cut.Find(".table-session").TextContent.Should().Contain(SessionText.EndConfirm);
+        cut.WaitForAssertion(() => cut.Find(".table-session").TextContent.Should().Contain(SessionText.EndConfirm), Wait);
         (await EndOfAsync(session.Id)).Should().BeNull();
+        cut.Find(".days-passed input").Change("2");
         await PressTextAsync(cut, ".table-session button.btn--danger", SessionText.End);
 
         cut.WaitForAssertion(() => cut.FindAll(".table-session-name").Should().BeEmpty(), Wait);
         (await EndOfAsync(session.Id)).Should().NotBeNull();
+        await using var db = pg.NewContext();
+        (await db.Campaigns.SingleAsync(x => x.Id == c, Ct)).Day.Should().Be(3);
     }
 
     [Fact]

@@ -4,6 +4,7 @@ using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
 using DndMcpAICsharpFun.Features.Campaigns.Corrections;
 using DndMcpAICsharpFun.Features.Campaigns.Gifts;
+using DndMcpAICsharpFun.Features.Campaigns.Days;
 using DndMcpAICsharpFun.Features.Campaigns.Sessions;
 using DndMcpAICsharpFun.Features.Campaigns.Members;
 using DndMcpAICsharpFun.Features.Campaigns.Rests;
@@ -58,7 +59,9 @@ public interface IHeroPageSource : IHeroNowSource
     // ----- the DM's correction
 
     Task<SessionView?> OpenSessionAsync(long campaignId, CancellationToken ct);
-    Task<bool> EndSessionAsync(long campaignId, long sessionId, CancellationToken ct);
+    /// <summary>The campaign's day, for the question of "End session".</summary>
+    Task<int?> DayAsync(long campaignId, CancellationToken ct);
+    Task<EndResult> EndSessionAsync(long campaignId, long sessionId, int daysPassed, int expectedDay, CancellationToken ct);
     /// <param name="seen">The id of the version the editor was opened from.</param>
     Task<CorrectionResult> CorrectAsync(
         long heroId, long seen, CharacterSheet sheet, HpCorrection hp, string reason, DateOnly day, CancellationToken ct);
@@ -108,15 +111,18 @@ public sealed class HeroPageSource(
     LevelUpEngine engine, HeroLevelUpService levelUps, IEquipmentCatalog equipment, ILanguageCatalog languages,
     BuildCritiqueService critiques, HeroStateRepository states, IFightHeroHp fightHp, RestRepository rests,
     HeroPlaceRepository places, HeroGiftRepository gifts, HeroHandOverRepository handOvers, IStartingGearSource gearBooks,
-    SessionRepository sessions, ILogger<HeroPageSource> log)
+    SessionRepository sessions, CampaignDayRepository days, ILogger<HeroPageSource> log)
     : HeroNowSource(states, fightHp, places), IHeroPageSource
 {
     private readonly HeroPlaceRepository _places = places;
 
     public Task<SessionView?> OpenSessionAsync(long campaignId, CancellationToken ct) => sessions.OpenAsync(campaignId, ct);
 
-    public Task<bool> EndSessionAsync(long campaignId, long sessionId, CancellationToken ct) =>
-        sessions.EndAsync(campaignId, sessionId, ct);
+    public Task<int?> DayAsync(long campaignId, CancellationToken ct) => days.DayAsync(campaignId, ct);
+
+    public Task<EndResult> EndSessionAsync(
+        long campaignId, long sessionId, int daysPassed, int expectedDay, CancellationToken ct) =>
+        sessions.EndAsync(campaignId, sessionId, daysPassed, expectedDay, ct);
 
     public Task<CorrectionResult> CorrectAsync(
         long heroId, long seen, CharacterSheet sheet, HpCorrection hp, string reason, DateOnly day, CancellationToken ct) =>

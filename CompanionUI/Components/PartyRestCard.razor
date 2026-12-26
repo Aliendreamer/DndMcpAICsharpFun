@@ -4,11 +4,13 @@
 @using DndMcpAICsharpFun.CompanionUI.Live
 @using DndMcpAICsharpFun.Domain
 @using DndMcpAICsharpFun.Features.Campaigns
+@using DndMcpAICsharpFun.Features.Campaigns.Days
 @using DndMcpAICsharpFun.Features.Campaigns.Rests
 @using DndMcpAICsharpFun.Features.Campaigns.Sessions
 @inject HeroRepository HeroRepo
 @inject RestRepository Rests
 @inject AttendanceRepository Attendance
+@inject CampaignDayRepository Days
 @inject ILogger<PartyRestCard> Log
 
 @{
@@ -98,6 +100,17 @@
             <p class="party-rest-line" role="status">@line</p>
         }
         <ActionMessage Of="_act" Class="party-rest-line" />
+        @if (_suggestFrom is not null)
+        {
+            <div class="rest-row">
+                <button type="button" class="btn" disabled="@_dayAct.Busy" @onclick="AddDayAsync">@DayText.AddOne</button>
+            </div>
+        }
+        @if (_dayLine is not null)
+        {
+            <p class="party-rest-line" role="status">@_dayLine</p>
+        }
+        <ActionMessage Of="_dayAct" Class="party-rest-line" />
         @if (open.Count > 0)
         {
             <div class="party-rest-running">
@@ -119,6 +132,9 @@
     [Parameter, EditorRequired] public long UserId { get; set; }
 
     private readonly UiAction _act = new();
+    private readonly UiAction _dayAct = new();
+    private int? _suggestFrom; // the day "+1 day" would count from, after a long rest
+    private string? _dayLine;
     private IReadOnlyList<Hero> _heroes = [];
     private RestKind? _kind; // the rest whose form is open
     // Who is left out, not who is in: a hero that appears while the form is open is ticked.
@@ -196,6 +212,7 @@
 
         _lines = [];
         _act.Clear();
+        ForgetDay();
         _kind = kind;
         _reads = [];
         await ReadAsync();
@@ -226,8 +243,34 @@
     private Task LongAsync()
     {
         var seen = Ticked().Where(_reads.ContainsKey).ToDictionary(id => id, id => _reads[id].Rest.StateStamp);
-        return RunAsync(() => Rests.PartyLongAsync(CampaignId, seen, CancellationToken.None), RestTexts.NobodyText);
+        return RunAsync(
+            async () =>
+            {
+                var result = await Rests.PartyLongAsync(CampaignId, seen, CancellationToken.None);
+                // Only a suggestion, on the day of this rest: nothing moves until it is pressed.
+                if (result.Rested.Count > 0) _suggestFrom = await Days.DayAsync(CampaignId, CancellationToken.None);
+                return result;
+            },
+            RestTexts.NobodyText);
     }
+
+    private void ForgetDay()
+    {
+        (_suggestFrom, _dayLine) = (null, null);
+        _dayAct.Clear();
+    }
+
+    private Task AddDayAsync() => _dayAct.RunAsync(
+        async () =>
+        {
+            if (_suggestFrom is not { } day) return null;
+            var result = await Days.MoveAsync(CampaignId, day, 1, CancellationToken.None);
+            _suggestFrom = null; // one rest, one suggestion
+            if (result == DayResult.Moved) _dayLine = DayText.Day(day + 1);
+            return DayText.Refusal(result);
+        },
+        new UiActionOptions(
+            DayText.Failed, ex => Log.LogWarning(ex, "Moving the day of campaign {CampaignId} failed", CampaignId)));
 
     // Who has the rest open is the standing line, read from the heroes; only those left out are added.
     private Task ShortAsync()

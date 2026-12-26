@@ -17,6 +17,7 @@ public sealed partial class HeroPageModel
     public const string OpenReasonText = "Everyone who can open the campaign reads the reason.";
 
     private UiAction _endSession = new();
+    private int _askedDay; // the campaign's day "End session" was asked on
     private int _seenHp;
     private int _seenTempHp;
 
@@ -50,11 +51,25 @@ public sealed partial class HeroPageModel
     public bool EndSessionAsked { get; private set; }
     public UiAction EndSessionAction => _endSession;
 
-    public void AskEndSession()
+    /// <summary>The days that passed, as typed in the question.</summary>
+    public int? DaysPassed { get; set; } = 0;
+
+    // The day is read as the question opens, so an end with days never counts on top of another move.
+    public async Task AskEndSessionAsync()
     {
+        if (Hero?.CampaignId is not { } campaignId) return;
+        var open = _opens;
         _endSession.Clear();
+        DaysPassed = 0;
+        await ReadDayAsync(campaignId);
+        if (open != _opens) return;
         EndSessionAsked = true;
     }
+
+    private async Task ReadDayAsync(long campaignId) =>
+        await SafeLive.TryAsync(
+            async () => _askedDay = await source.DayAsync(campaignId, CancellationToken.None) ?? _askedDay,
+            log, "read the campaign's day");
 
     public void CancelEndSession() => EndSessionAsked = false;
 
@@ -65,11 +80,20 @@ public sealed partial class HeroPageModel
         var campaignId = Hero!.CampaignId!.Value;
         await _endSession.RunAsync(async () =>
         {
-            var ended = await source.EndSessionAsync(campaignId, session.Id, CancellationToken.None);
+            var ended = await source.EndSessionAsync(
+                campaignId, session.Id, DaysPassed ?? 0, _askedDay, CancellationToken.None);
             if (open != _opens) return null;
+            // The question stays, with what was typed; the next press counts from the day that is now.
+            if (ended == EndResult.Stale)
+            {
+                await ReadDayAsync(campaignId);
+                return DayText.Changed;
+            }
+
+            if (ended == EndResult.OutOfRange) return DayText.TypePassed;
             EndSessionAsked = false;
             await ReadSessionAsync();
-            return ended ? null : SessionText.EndFailed;
+            return ended == EndResult.Ended ? null : SessionText.EndFailed;
         }, new UiActionOptions(
             SessionText.EndFailed, ex => log.LogWarning(ex, "Ending the session of campaign {CampaignId} failed", campaignId)));
     }

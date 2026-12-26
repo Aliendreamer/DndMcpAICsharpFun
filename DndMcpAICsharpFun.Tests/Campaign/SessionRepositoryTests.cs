@@ -38,6 +38,9 @@ public sealed class SessionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     private Task<bool> DmAsync(Func<SessionRepository, Task<bool>> act, long user = OwnerId) =>
         _w.AsAsync(user, () => act(_w.Sessions));
 
+    private static async Task<bool> EndsAsync(SessionRepository sessions, long campaign, long session) =>
+        await sessions.EndAsync(campaign, session, 0, 0, Ct) == EndResult.Ended;
+
     private async Task<long?> SessionOfHistoryAsync(long id)
     {
         await using var db = pg.NewContext();
@@ -137,7 +140,7 @@ public sealed class SessionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
             var row = $"user {user} is no DM";
             (await TryRunAsync(c, user)).Should().BeNull("an open session is not theirs to continue either");
             (await PastAsync(c, "x", _w.Now, user)).Should().BeNull(row);
-            (await DmAsync(s => s.EndAsync(c, open.Id, Ct), user)).Should().BeFalse(row);
+            (await DmAsync(s => EndsAsync(s, c, open.Id), user)).Should().BeFalse(row);
             (await DmAsync(s => s.RenameAsync(c, open.Id, "x", Ct), user)).Should().BeFalse(row);
             (await DmAsync(s => s.DeleteAsync(c, open.Id, Ct), user)).Should().BeFalse(row);
             (await DmAsync(s => s.LinkHistoryAsync(c, history, null, Ct), user)).Should().BeFalse(row);
@@ -163,7 +166,7 @@ public sealed class SessionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
 
         (await TryRunAsync(c, OwnerId)).Should().BeNull();
         (await PastAsync(c, "x", _w.Now)).Should().BeNull();
-        (await DmAsync(s => s.EndAsync(c, open.Id, Ct))).Should().BeFalse();
+        (await DmAsync(s => EndsAsync(s, c, open.Id))).Should().BeFalse();
         (await DmAsync(s => s.RenameAsync(c, open.Id, "x", Ct))).Should().BeFalse();
         (await DmAsync(s => s.DeleteAsync(c, open.Id, Ct))).Should().BeFalse();
 
@@ -179,9 +182,9 @@ public sealed class SessionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         _w.Clock.Advance(TimeSpan.FromHours(3));
         var end = _w.Now;
 
-        (await DmAsync(s => s.EndAsync(c, first.Id, Ct), CoDmId)).Should().BeTrue();
+        (await DmAsync(s => EndsAsync(s, c, first.Id), CoDmId)).Should().BeTrue();
         _w.Clock.Advance(TimeSpan.FromMinutes(1));
-        (await DmAsync(s => s.EndAsync(c, first.Id, Ct))).Should().BeFalse();
+        (await DmAsync(s => EndsAsync(s, c, first.Id))).Should().BeFalse();
         var second = await _w.RunAsync(c);
 
         second.Number.Should().Be(2);
@@ -498,7 +501,7 @@ public sealed class SessionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         (await SessionOfNoteAsync(note)).Should().Be(open.Id);
         (await SessionOfHistoryAsync(quiet)).Should().BeNull("it was there before");
 
-        (await DmAsync(s => s.EndAsync(c, open.Id, Ct))).Should().BeTrue();
+        (await DmAsync(s => EndsAsync(s, c, open.Id))).Should().BeTrue();
         (await SessionOfLogAsync(await _w.RollAsync(c))).Should().BeNull();
         (await SessionOfNoteAsync(await _w.NoteAsync(c))).Should().BeNull();
     }

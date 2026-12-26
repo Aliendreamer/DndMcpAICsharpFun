@@ -33,6 +33,8 @@ public readonly record struct CampaignPagePlan(
             new(false, false, false, false, false, false, Journal: true),
         CampaignPart.Maps => default,
         CampaignPart.Stash => new(false, false, false, false, false, false, Stash: true),
+        // The head's day, the turns that are due, the open session's days and the log's line in its journal.
+        CampaignPart.Day => new(false, true, false, false, false, true, Sessions: true, Journal: true),
     };
 }
 
@@ -59,6 +61,7 @@ public readonly record struct TablePlan(
         CampaignPart.Sessions => new(false, false, false, false, Session: true, Attendance: true),
         CampaignPart.Attendance => new(false, false, false, false, Attendance: true),
         CampaignPart.Notes or CampaignPart.Bastions or CampaignPart.History or CampaignPart.Stash => default,
+        CampaignPart.Day => new(false, true, true, false), // the head's day and the log's line
     };
 }
 
@@ -73,7 +76,7 @@ public readonly record struct MapsPagePlan(bool Access, bool Maps)
         CampaignPart.Maps => new(false, true),
         CampaignPart.Party or CampaignPart.Notes or CampaignPart.Log or CampaignPart.Combat or CampaignPart.Bastions
             or CampaignPart.Rolls or CampaignPart.Encounters or CampaignPart.History or CampaignPart.Sessions
-            or CampaignPart.Attendance or CampaignPart.Stash => default,
+            or CampaignPart.Attendance or CampaignPart.Stash or CampaignPart.Day => default,
     };
 }
 
@@ -88,7 +91,8 @@ public readonly record struct EncountersTabPlan(bool Access, bool Encounters)
         // Party: who an open reward can go to. Combat: a fight that starts takes its reward's buttons away.
         CampaignPart.Encounters or CampaignPart.Party or CampaignPart.Combat => new(false, true),
         CampaignPart.Notes or CampaignPart.Log or CampaignPart.Bastions or CampaignPart.Rolls or CampaignPart.History
-            or CampaignPart.Maps or CampaignPart.Sessions or CampaignPart.Attendance or CampaignPart.Stash => default,
+            or CampaignPart.Maps or CampaignPart.Sessions or CampaignPart.Attendance or CampaignPart.Stash
+            or CampaignPart.Day => default,
     };
 }
 
@@ -106,6 +110,7 @@ public readonly record struct HeroPagePlan(bool Access, bool Reload, bool Now = 
         CampaignPart.Party => change.ItemId is null || change.ItemId == heroId ? new(false, true) : default,
         CampaignPart.Bastions => new(false, true), // the Bastion links of the hero
         CampaignPart.Combat => new(false, false, Now: true), // a running fight holds the hit points
+        CampaignPart.Day => new(false, false, Now: true), // what ends by day
         CampaignPart.Notes or CampaignPart.Log or CampaignPart.Rolls or CampaignPart.Encounters or CampaignPart.History
             or CampaignPart.Maps or CampaignPart.Sessions or CampaignPart.Attendance or CampaignPart.Stash => default,
     };
@@ -121,6 +126,7 @@ public readonly record struct BastionPagePlan(bool Access, bool Reload)
         CampaignPart.Deleted => new(true, false),
         CampaignPart.Bastions => change.ItemId is null || change.ItemId == bastionId ? new(false, true) : default,
         CampaignPart.Party => new(false, true), // a linked hero's level feeds the plan
+        CampaignPart.Day => new(false, true), // turns become due by day
         CampaignPart.Notes or CampaignPart.Log or CampaignPart.Combat or CampaignPart.Rolls or CampaignPart.Encounters
             or CampaignPart.History or CampaignPart.Maps or CampaignPart.Sessions or CampaignPart.Attendance
             or CampaignPart.Stash => default,

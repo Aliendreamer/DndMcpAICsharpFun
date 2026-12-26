@@ -69,6 +69,8 @@ else
                 }
             </p>
         </div>
+        <CampaignDayLine CampaignId="Id" Day="_campaign.Day" CanChange="CanStartSession" Changed="ApplyLiveCampaignAsync"
+                         OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
         <JoinSession @ref="_joinSession" CampaignId="Id" UserId="_userId"
                      OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
         @if (_model.ShowArchivedBanner)

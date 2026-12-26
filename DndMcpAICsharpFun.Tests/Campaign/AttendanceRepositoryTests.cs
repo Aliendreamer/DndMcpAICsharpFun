@@ -275,7 +275,7 @@ public sealed class AttendanceRepositoryTests(PostgresFixture pg) : IAsyncLifeti
         var aria = await HeroAsync(c, PlayerId, "Aria");
         var first = (await _w.RunAsync(c)).Id;
         await JoinAsync(c, first, PlayerId, aria);
-        await _w.AsAsync(OwnerId, () => _w.Sessions.EndAsync(c, first, Ct));
+        await _w.AsAsync(OwnerId, () => _w.Sessions.EndAsync(c, first, 0, 0, Ct));
 
         (await ReadAsync(c)).Should().BeNull();
         (await HeroIdsAsync(c)).Should().BeNull("without a session all heroes play");
@@ -324,10 +324,10 @@ public sealed class AttendanceRepositoryTests(PostgresFixture pg) : IAsyncLifeti
         (await RowsAsync(c)).Should().Be((1, 0));
 
         // An ended session keeps who took part.
-        await _w.AsAsync(OwnerId, () => _w.Sessions.EndAsync(c, session, Ct));
+        await _w.AsAsync(OwnerId, () => _w.Sessions.EndAsync(c, session, 0, 0, Ct));
         var aria = await HeroAsync(c, OwnerId, "Late");
         var next = (await _w.RunAsync(c)).Id;
-        await _w.AsAsync(OwnerId, () => _w.Sessions.EndAsync(c, next, Ct));
+        await _w.AsAsync(OwnerId, () => _w.Sessions.EndAsync(c, next, 0, 0, Ct));
         await _w.AsAsync(OwnerId, () => heroes.MoveOutAsync(aria, OwnerId));
         await using var after = pg.NewContext();
         (await after.CampaignSessionHeroes.CountAsync(x => x.HeroId == aria, Ct)).Should().Be(1);

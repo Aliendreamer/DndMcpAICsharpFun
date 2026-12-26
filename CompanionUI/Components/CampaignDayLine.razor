@@ -1,0 +1,70 @@
+@* The campaign's day in the head of the campaign page and the Game table: everyone sees it, the Owner and Co-DMs add one
+   or type another. The page passes the day it read and reads it again on Changed. A typed number stays over a reload. *@
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Features.Campaigns.Days
+@inject CampaignDayRepository Days
+@inject ILogger<CampaignDayLine> Log
+
+<div class="campaign-day">
+    <span class="campaign-day-name">@DayText.Day(Day)</span>
+    @if (CanChange)
+    {
+        @if (_editing)
+        {
+            <input type="number" min="1" aria-label="@DayText.Label" @bind="_typed" @bind:event="oninput" />
+            <button type="button" class="btn btn--primary" disabled="@_act.Busy" @onclick="SaveAsync">Save</button>
+            <button type="button" class="btn btn--ghost" disabled="@_act.Busy" @onclick="() => _editing = false">Cancel</button>
+        }
+        else
+        {
+            <button type="button" class="btn btn--ghost" disabled="@_act.Busy" @onclick="() => MoveAsync(Day, 1)">@DayText.AddOne</button>
+            <button type="button" class="btn btn--ghost" disabled="@_act.Busy" @onclick="BeginEdit">@DayText.Change</button>
+        }
+    }
+    <ActionMessage Of="_act" />
+</div>
+
+@code {
+    [Parameter, EditorRequired] public long CampaignId { get; set; }
+    [Parameter, EditorRequired] public int Day { get; set; }
+    [Parameter] public bool CanChange { get; set; }
+    /// <summary>The day moved, or was not the one shown: the page reads the campaign again.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
+    /// <summary>A change was refused while an admin is only looking: the page shows its Look only bar.</summary>
+    [Parameter] public EventCallback OnLookOnly { get; set; }
+
+    private readonly UiAction _act = new();
+    private bool _editing;
+    private int? _typed;
+    private int _from; // the day the typed number is a change of
+
+    private void BeginEdit()
+    {
+        _act.Clear();
+        _editing = true;
+        _typed = _from = Day;
+    }
+
+    private Task SaveAsync()
+    {
+        if (_typed is { } day && day >= 1) return MoveAsync(_from, day - _from);
+        return _act.RunAsync(() => Task.FromResult<string?>(DayText.Type), Options());
+    }
+
+    private Task MoveAsync(int from, int days) => _act.RunAsync(
+        async () =>
+        {
+            var result = await Days.MoveAsync(CampaignId, from, days, CancellationToken.None);
+            if (result is DayResult.Moved or DayResult.Unchanged) _editing = false;
+            // What was typed stays; the next Save counts from the day that is now.
+            else if (result == DayResult.Stale) _from = await Days.DayAsync(CampaignId, CancellationToken.None) ?? _from;
+            return DayText.Refusal(result);
+        },
+        Options() with { After = () => Changed.InvokeAsync() });
+
+    private UiActionOptions Options() => new(
+        DayText.Failed, ex => Log.LogWarning(ex, "Moving the day of campaign {CampaignId} failed", CampaignId))
+    {
+        OnLookOnly = () => OnLookOnly.InvokeAsync(),
+    };
+}

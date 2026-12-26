@@ -30,6 +30,8 @@ else
         <div class="table-head">
             <Breadcrumbs Items="@([("Campaigns", "/campaigns"), (_campaign.Name, $"/campaigns/{Id}"), ("Game table", null)])" />
             <h1>Game table</h1>
+            <CampaignDayLine CampaignId="Id" Day="_campaign.Day" CanChange="_model.CanWriteSessions" Changed="ReadCampaignAsync"
+                             OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
             <TableSession @ref="_tableSession" CampaignId="Id" CanEnd="_model.CanWriteSessions"
                           OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
             <JoinSession @ref="_joinSession" CampaignId="Id" UserId="_userId" CanChange="true"
@@ -249,12 +251,7 @@ else
             _diceBox = null;
             _auraPanel = null;
         }
-        if (plan.Campaign)
-        {
-            var ticket = _campaignReads.Begin();
-            var campaign = await CampaignRepo.GetByIdAsync(Id, _userId);
-            if (campaign is not null && _campaignReads.Accept(ticket)) _campaign = campaign;
-        }
+        if (plan.Campaign) await ReadCampaignAsync();
         if (plan.Session && _tableSession is not null)
         {
             StateHasChanged(); // the line's button follows the role just read
@@ -290,6 +287,13 @@ else
             StateHasChanged(); // the panel reads with the role the page has just read
             await _mapPanel.ReloadFromLiveAsync();
         }
+    }
+
+    private async Task ReadCampaignAsync()
+    {
+        var ticket = _campaignReads.Begin();
+        var campaign = await CampaignRepo.GetByIdAsync(Id, _userId);
+        if (campaign is not null && _campaignReads.Accept(ticket)) _campaign = campaign;
     }
 
     private async Task RefreshLog()

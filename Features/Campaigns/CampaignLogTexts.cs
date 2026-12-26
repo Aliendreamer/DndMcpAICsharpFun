@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Campaigns.Days;
 using DndMcpAICsharpFun.Features.Campaigns.Gifts;
 using DndMcpAICsharpFun.Features.Campaigns.Rests;
 using DndMcpAICsharpFun.Features.Campaigns.Stash;
@@ -25,11 +26,23 @@ public static class CampaignLogTexts
     /// <summary>"1 round", "2 rounds".</summary>
     public static string Counted(int n, string word) => n == 1 ? $"1 {word}" : $"{n} {word}s";
 
+    public const string DayTitle = "The day";
+
     /// <summary>Null for a malformed or partial entry: it is left out rather than allowed to break the page.</summary>
-    public static LogText? Read(CampaignLogEntry e)
+    /// <param name="movers">Who a move of the day can name; without the mover's name it names nobody.</param>
+    public static LogText? Read(CampaignLogEntry e, IReadOnlyDictionary<long, string>? movers = null)
     {
         try
         {
+            if (e.Kind == CampaignLogKind.Day)
+            {
+                var move = JsonSerializer.Deserialize<DayLogPayload>(e.PayloadJson);
+                if (move is null) return null;
+                return new LogText(DayTitle, movers?.GetValueOrDefault(e.UserId) is { } mover
+                    ? $"{mover} moved it from {move.From} to {move.To}"
+                    : $"Moved from {move.From} to {move.To}");
+            }
+
             if (e.Kind == CampaignLogKind.Roll)
             {
                 var payload = JsonSerializer.Deserialize<RollLogPayload>(e.PayloadJson);

@@ -34,7 +34,7 @@ public sealed class HeroPageModelCorrectTests
         model.CorrectionBlocked.Should().NotBeNull();
         model.Editing.Should().BeFalse();
 
-        model.AskEndSession();
+        await model.AskEndSessionAsync();
         await model.EndSessionAsync();
         await model.SyncEditorAsync(true);
         model.Correcting.Should().BeTrue();
@@ -78,7 +78,7 @@ public sealed class HeroPageModelCorrectTests
         (model.CorrectedHp, model.Reason, model.Editor.Sheet.Strength).Should().Be((7, "typo", 18));
 
         // Ended from the save question: the correction goes on where it was.
-        model.AskEndSession();
+        await model.AskEndSessionAsync();
         await model.EndSessionAsync();
 
         model.CorrectionBlocked.Should().BeNull();

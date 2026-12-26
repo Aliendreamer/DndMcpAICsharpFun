@@ -141,10 +141,13 @@ internal sealed class FakeHeroPageSource : IHeroPageSource
     public Task<DndMcpAICsharpFun.Features.Campaigns.Sessions.SessionView?> OpenSessionAsync(
         long campaignId, CancellationToken ct) => Task.FromResult(Session);
 
-    public Task<bool> EndSessionAsync(long campaignId, long sessionId, CancellationToken ct)
+    public Task<int?> DayAsync(long campaignId, CancellationToken ct) => Task.FromResult<int?>(1);
+
+    public Task<DndMcpAICsharpFun.Features.Campaigns.Sessions.EndResult> EndSessionAsync(
+        long campaignId, long sessionId, int daysPassed, int expectedDay, CancellationToken ct)
     {
         Session = null;
-        return Task.FromResult(true);
+        return Task.FromResult(DndMcpAICsharpFun.Features.Campaigns.Sessions.EndResult.Ended);
     }
 
     public Task<CorrectionResult> CorrectAsync(

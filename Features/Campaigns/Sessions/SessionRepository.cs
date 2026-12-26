@@ -1,5 +1,8 @@
+using System.Text.Json;
+
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.Campaigns.Days;
 using DndMcpAICsharpFun.Features.Campaigns.Writes;
 using DndMcpAICsharpFun.Features.Combat.Live;
 using DndMcpAICsharpFun.Features.Live;
@@ -9,8 +12,15 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DndMcpAICsharpFun.Features.Campaigns.Sessions;
 
-/// <summary>A session as the pages show it. <paramref name="Number"/> is its place in the order of the start times.</summary>
-public sealed record SessionView(long Id, int Number, string Title, DateTime StartedAt, DateTime? EndedAt, bool FromStory);
+/// <summary>A session as the pages show it. <paramref name="Number"/> is its place in the order of the start times.
+/// <paramref name="FirstDay"/> and <paramref name="LastDay"/> are the campaign's days of it (the last day of an open
+/// session is the campaign's); null for a session without days.</summary>
+public sealed record SessionView(
+    long Id, int Number, string Title, DateTime StartedAt, DateTime? EndedAt, bool FromStory,
+    int? FirstDay = null, int? LastDay = null);
+
+/// <summary>What ending a session came to. <see cref="Stale"/>: the day is no longer the one the question showed.</summary>
+public enum EndResult { Ended, Stale, OutOfRange, NotEnded }
 
 /// <summary>One page of sessions, newest first; <paramref name="HasOlder"/> says another page follows.</summary>
 public sealed record SessionPage(IReadOnlyList<SessionView> Sessions, bool HasOlder);
@@ -119,15 +129,19 @@ public sealed class SessionRepository(
                     if (now - last < QuietTime)
                         return Change.Done(new Ran(open.Id, Started: false, await HostAsync(db, campaignId, open.Id, ct)));
 
+                    var lastDay = await DayAtEndOfAsync(db, open, ct);
                     await db.CampaignSessions.Where(s => s.Id == open.Id && s.EndedAt == null)
                         .ExecuteUpdateAsync(s => s
                             .SetProperty(x => x.EndedAt, last)
+                            .SetProperty(x => x.LastDay, lastDay)
                             .SetProperty(x => x.UpdatedAt, now), ct);
                 }
 
                 var session = new CampaignSession
                 {
                     CampaignId = campaignId,
+                    FirstDay = await db.Campaigns.Where(c => c.Id == campaignId).Select(c => (int?)c.Day)
+                        .SingleOrDefaultAsync(ct),
                     StartedAt = now,
                     CreatedByUserId = userId,
                     CreatedAt = now,
@@ -151,13 +165,56 @@ public sealed class SessionRepository(
             .FirstOrDefaultAsync(ct);
     }
 
-    /// <summary>False when the session is not open, or the caller may not end it.</summary>
-    public Task<bool> EndAsync(long campaignId, long sessionId, CancellationToken ct)
+    /// <summary>
+    /// Ends the open session and moves the campaign's day by <paramref name="daysPassed"/>, both or neither. With no
+    /// days passed <paramref name="expectedDay"/> is not looked at.
+    /// </summary>
+    /// <param name="expectedDay">The day the question showed.</param>
+    public async Task<EndResult> EndAsync(
+        long campaignId, long sessionId, int daysPassed, int expectedDay, CancellationToken ct)
     {
+        if (daysPassed < 0) return EndResult.OutOfRange;
+
         var now = time.GetUtcNow().UtcDateTime;
-        return WriteAsync(campaignId, db => db.CampaignSessions
-            .Where(s => s.Id == sessionId && s.CampaignId == campaignId && s.EndedAt == null)
-            .ExecuteUpdateAsync(s => s.SetProperty(x => x.EndedAt, now).SetProperty(x => x.UpdatedAt, now), ct), ct);
+        var day = DayResult.Unchanged;
+        var result = await _write.RunInTransactionAsync(
+            async db =>
+            {
+                // The day first: its log entry is filed in the session that is still open.
+                day = daysPassed == 0
+                    ? DayResult.Unchanged
+                    : await CampaignDayRepository.MoveAsync(db, campaignId, expectedDay, daysPassed, ct);
+                if (day is not (DayResult.Moved or DayResult.Unchanged)) return Change.Nothing<DayResult>();
+
+                var rows = await db.CampaignSessions
+                    .Where(s => s.Id == sessionId && s.CampaignId == campaignId && s.EndedAt == null)
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(x => x.EndedAt, now)
+                        .SetProperty(x => x.LastDay,
+                            x => db.Campaigns.Where(c => c.Id == x.CampaignId).Select(c => (int?)c.Day).FirstOrDefault())
+                        .SetProperty(x => x.UpdatedAt, now), ct);
+                return Change.Rows(rows, day);
+            },
+            moved => moved == DayResult.Moved
+                ? [.. Changed(campaignId), .. CampaignDayRepository.Changed(campaignId)]
+                : Changed(campaignId),
+            ct);
+        return result is Saved<DayResult> ? EndResult.Ended
+            : day == DayResult.Stale ? EndResult.Stale
+            : day == DayResult.OutOfRange ? EndResult.OutOfRange
+            : EndResult.NotEnded;
+    }
+
+    // A forgotten session ended when its last entry was written: the day of its last move, not one moved to since.
+    private static async Task<int?> DayAtEndOfAsync(AppDbContext db, CampaignSession session, CancellationToken ct)
+    {
+        if (session.FirstDay is null) return null;
+        var move = await db.CampaignLogEntries.AsNoTracking()
+            .Where(e => e.CampaignId == session.CampaignId && e.SessionId == session.Id && e.Kind == CampaignLogKind.Day)
+            .OrderByDescending(e => e.Id)
+            .Select(e => e.PayloadJson)
+            .FirstOrDefaultAsync(ct);
+        return move is null ? session.FirstDay : JsonSerializer.Deserialize<DayLogPayload>(move)!.To;
     }
 
     /// <summary>
@@ -280,7 +337,9 @@ public sealed class SessionRepository(
             s.Id,
             db.CampaignSessions.Count(o => o.CampaignId == s.CampaignId
                 && (o.StartedAt < s.StartedAt || (o.StartedAt == s.StartedAt && o.Id <= s.Id))),
-            s.Title, s.StartedAt, s.EndedAt, s.FromStory));
+            s.Title, s.StartedAt, s.EndedAt, s.FromStory, s.FirstDay,
+            s.EndedAt == null ? db.Campaigns.Where(c => c.Id == s.CampaignId).Select(c => (int?)c.Day).FirstOrDefault()
+                : s.LastDay));
 
     private static IReadOnlyList<LiveSignal> Changed(long campaignId) =>
         [LiveSignal.Campaign(campaignId, CampaignPart.Sessions)];

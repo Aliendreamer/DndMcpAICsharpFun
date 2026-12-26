@@ -495,7 +495,7 @@ public sealed class StoryRepositoryTests(PostgresFixture pg) : IAsyncLifetime
 
         var source = await _w.AsAsync(OwnerId, () => Stories.ReadAsync(OwnerId, c, Ct));
         var saved = await SaveAsync(
-            c, Text(Today), between: () => _w.AsAsync(OwnerId, () => _w.Sessions.EndAsync(c, open, Ct)));
+            c, Text(Today), between: () => _w.AsAsync(OwnerId, () => _w.Sessions.EndAsync(c, open, 0, 0, Ct)));
 
         using var scope = new AssertionScope();
         source!.Heroes.Should().BeEquivalentTo(

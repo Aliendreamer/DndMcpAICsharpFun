@@ -55,6 +55,7 @@ internal static class DatabaseExtensions
         services.AddSingleton<NoteRepository>();
         services.AddSingleton<HistoryRepository>();
         services.AddSingleton<DndMcpAICsharpFun.Features.Campaigns.Sessions.SessionRepository>();
+        services.AddSingleton<DndMcpAICsharpFun.Features.Campaigns.Days.CampaignDayRepository>();
         services.AddScoped<DndMcpAICsharpFun.Features.Campaigns.Stories.StoryRepository>();
         services.AddSingleton<DndMcpAICsharpFun.Features.Campaigns.Stash.StashRepository>();
         services.AddSingleton<DndMcpAICsharpFun.Features.Campaigns.Stash.IStashSource>(

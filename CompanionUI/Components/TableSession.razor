@@ -2,8 +2,10 @@
    The page's live callback calls ReloadFromLiveAsync. *@
 @implements IDisposable
 @using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Features.Campaigns.Days
 @using DndMcpAICsharpFun.Features.Campaigns.Sessions
 @inject SessionRepository Repo
+@inject CampaignDayRepository Days
 @inject ILogger<TableSession> Log
 
 @if (_open is not null || _act.Failed)
@@ -17,12 +19,13 @@
                 @if (_confirming == session.Id)
                 {
                     <span class="muted">@SessionText.EndConfirm</span>
+                    <label class="days-passed">@DayText.Passed <input type="number" min="0" @bind="_passed" /></label>
                     <button type="button" class="btn btn--danger" disabled="@_act.Busy" @onclick="() => EndAsync(session.Id)">@SessionText.End</button>
                     <button type="button" class="btn btn--ghost" disabled="@_act.Busy" @onclick="() => _confirming = null">Cancel</button>
                 }
                 else
                 {
-                    <button type="button" class="btn btn--ghost" @onclick="() => _confirming = session.Id">@SessionText.End</button>
+                    <button type="button" class="btn btn--ghost" @onclick="() => AskAsync(session.Id)">@SessionText.End</button>
                 }
             }
         }
@@ -38,6 +41,8 @@
 
     private SessionView? _open;
     private long? _confirming; // the session the question is about
+    private int? _passed = 0; // the days that passed, as typed
+    private int _day; // the campaign's day the question was asked on
     private readonly UiAction _act = new();
     private readonly LatestRead _reads = new();
     private bool _disposed;
@@ -67,17 +72,40 @@
         }
     }
 
+    // The day is read as the question opens, so an end with days never counts on top of another move.
+    private async Task AskAsync(long sessionId)
+    {
+        _act.Clear();
+        _passed = 0;
+        _day = await Days.DayAsync(CampaignId, CancellationToken.None) ?? 0;
+        _confirming = sessionId;
+    }
+
     private Task EndAsync(long sessionId) => _act.RunAsync(
-        async () => await Repo.EndAsync(CampaignId, sessionId, CancellationToken.None) ? null : SessionText.EndFailed,
+        async () =>
+        {
+            var result = await Repo.EndAsync(CampaignId, sessionId, _passed ?? 0, _day, CancellationToken.None);
+            switch (result)
+            {
+                case EndResult.Ended:
+                    _confirming = null;
+                    return null;
+                // The question stays, with what was typed; the next press counts from the day that is now.
+                case EndResult.Stale:
+                    _day = await Days.DayAsync(CampaignId, CancellationToken.None) ?? _day;
+                    return DayText.Changed;
+                case EndResult.OutOfRange:
+                    return DayText.TypePassed;
+                default:
+                    _confirming = null;
+                    return SessionText.EndFailed;
+            }
+        },
         new UiActionOptions(
             SessionText.EndFailed,
             ex => Log.LogWarning(ex, "Ending a session of campaign {CampaignId} failed", CampaignId))
         {
-            After = async () =>
-            {
-                _confirming = null;
-                await LoadAsync();
-            },
+            After = LoadAsync,
             OnLookOnly = () => OnLookOnly.InvokeAsync(),
         });
 

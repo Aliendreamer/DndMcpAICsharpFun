@@ -79,6 +79,23 @@ public sealed class CampaignLogRepository(
             .ToListAsync();
     }
 
+    /// <summary>The names of who a <c>Day</c> entry can name, by user id; empty for someone who is not a member.</summary>
+    public async Task<IReadOnlyDictionary<long, string>> NamesAsync(long campaignId)
+    {
+        await using var db = await dbf.CreateDbContextAsync();
+        return await NamesAsync(db, campaignId, CancellationToken.None);
+    }
+
+    /// <summary>From the database function of the sessions: it gives names to members and admins only, so a watcher of
+    /// a public campaign gets none.</summary>
+    internal static async Task<IReadOnlyDictionary<long, string>> NamesAsync(
+        AppDbContext db, long campaignId, CancellationToken ct) =>
+        await db.Database
+            .SqlQuery<MemberName>($"""SELECT user_id AS "UserId", name AS "Name" FROM app_session_people({campaignId})""")
+            .ToDictionaryAsync(p => p.UserId, p => p.Name, ct);
+
+    private sealed record MemberName(long UserId, string Name);
+
     private IDisposable SystemMode() =>
         (session ?? throw new InvalidOperationException(
             $"{nameof(CampaignLogRepository)} needs a {nameof(DbSessionContext)} for table rolls"))

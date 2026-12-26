@@ -274,7 +274,7 @@ public sealed class StoryPanelTests(PostgresFixture pg) : IAsyncLifetime
         var cut = Render(c);
         await ReadAsync(cut, Story());
         cut.Find(".story-target").TextContent.Should().Contain(SessionText.Title(open));
-        await _w.AsAsync(OwnerId, () => _w.Sessions.EndAsync(c, open.Id, Ct));
+        await _w.AsAsync(OwnerId, () => _w.Sessions.EndAsync(c, open.Id, 0, 0, Ct));
 
         await PressAsync(cut, SessionText.SaveStory);
 

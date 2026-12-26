@@ -1003,11 +1003,12 @@ else
     private RenderFragment EndSessionButtons => @<text>
         @if (_model.OpenSession is not null && !_model.EndSessionAsked)
         {
-            <button type="button" class="btn btn--ghost" @onclick="_model.AskEndSession">@SessionText.End</button>
+            <button type="button" class="btn btn--ghost" @onclick="_model.AskEndSessionAsync">@SessionText.End</button>
         }
         else if (_model.OpenSession is not null)
         {
             <span class="muted">@SessionText.EndConfirm</span>
+            <label class="days-passed">@DayText.Passed <input type="number" min="0" @bind="_model.DaysPassed" /></label>
             <button type="button" class="btn btn--danger" disabled="@_model.EndSessionAction.Busy" @onclick="_model.EndSessionAsync">@SessionText.End</button>
             <button type="button" class="btn btn--ghost" disabled="@_model.EndSessionAction.Busy" @onclick="_model.CancelEndSession">Cancel</button>
         }

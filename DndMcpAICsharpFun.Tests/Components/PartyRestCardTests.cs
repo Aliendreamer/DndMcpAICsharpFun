@@ -45,6 +45,7 @@ public sealed class PartyRestCardTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(new RestRepository(
             _db, Classes(), new FixedFeatureUses(), new CryptoRandomSource(), TimeProvider.System, _live));
         _ctx.Services.AddSingleton(new AttendanceRepository(new TestDb(pg), _live));
+        _ctx.Services.AddSingleton(new DndMcpAICsharpFun.Features.Campaigns.Days.CampaignDayRepository(new TestDb(pg), _live));
         _ctx.Services.AddSingleton(new HeroRepository(new TestDb(pg), TimeProvider.System, pg.Gate, _live));
     }
 

@@ -71,6 +71,10 @@
                 <div class="history-head session-head">
                     <button type="button" class="session-open" aria-expanded="@(open ? "true" : "false")" @onclick="() => Toggle(session.Id)">@title</button>
                     <span class="history-date">@row.Date</span>
+                    @if (DayText.Days(session.FirstDay, session.LastDay) is { } days)
+                    {
+                        <span class="history-date session-days">@days</span>
+                    }
                     @if (session.EndedAt is null)
                     {
                         <span class="badge">open</span>

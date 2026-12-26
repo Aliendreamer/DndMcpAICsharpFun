@@ -23,7 +23,7 @@
         <ul class="log-entries">
             @foreach (var e in _entries)
             {
-                var text = CampaignLogTexts.Read(e);
+                var text = CampaignLogTexts.Read(e, _names);
                 if (text is not null)
                 {
                     <li class="log-entry @(e.Hidden ? "log-entry-hidden" : "")" @key="e.Id">
@@ -79,6 +79,7 @@
     private List<CampaignLogEntry> _entries = new();
     private bool _loaded;
     private bool _hasOlder;
+    private IReadOnlyDictionary<long, string>? _names; // who the moves of the day name
     private int _show = PageSize;
     private long? _confirmDeleteId;
     private readonly UiAction _save = new();
@@ -95,6 +96,13 @@
         // One more than shown says whether there are older ones.
         var entries = await LogRepo.GetByCampaignAsync(CampaignId, UserId, show + 1);
         if (!_reads.Accept(ticket)) return;
+        if (entries.Any(e => e.Kind == CampaignLogKind.Day))
+        {
+            var names = await LogRepo.NamesAsync(CampaignId);
+            if (!_reads.Accept(ticket)) return;
+            _names = names;
+        }
+
         _hasOlder = entries.Count > show;
         _entries = entries.Take(show).ToList();
         _loaded = true;
