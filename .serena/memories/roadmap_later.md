@@ -401,6 +401,23 @@ day, the app suggests. Spec written the same day: `campaign-days-and-bastion-bon
 
 68. OTHER GAME SYSTEMS, COSMERE FIRST (owner, 2026-12-26: "we will handle not only dnd but cosmere and other later"). Not started: talk
 first, then a spec. The app knows one system in two editions (`DndVersion`, about 170 files), so this needs a layer above the edition.
+OWNER 2026-12-26: one app, not two. A campaign first chooses its game (D&D or Cosmere), then its books and settings. A Cosmere campaign has
+one world (Stormlight or Mistborn) and the DM may tick books of the other. A SEPARATE SPEC FOR EACH PART, one at a time, slowly: nothing is
+built before its spec is approved. The PDFs are in `CosmereRpg/` (git-ignored, not in the image; never commit them).
+App: A1 game choice in a campaign (world, books, settings) · A2 heroes: sheet, talents, goals, level-up · A3 dice with the plot die, rests,
+injuries · A4 fights, conversations, endeavors.
+Books: B1 how a Cosmere book is read at all (clean text, action symbols, the shop's order number removed) · B2 Stormlight Handbook ·
+B3 Stormlight World Guide · B4 Mistborn Handbook · B5 Mistborn World Guide · B6 adventures and smaller books (which ones: decide later).
+BOOKS FIRST, starting with Mistborn: a trial extraction to see the problems, then the B1 spec.
+Known: one rules system for both worlds (same core and six heroic paths; magic, items and peoples differ).
+TRIAL READ OF MISTBORN 2026-12-26 (7 text PDFs, PyMuPDF from the book-extractor image, nothing stored in the app): text layer good, no OCR;
+fonts and sizes mean the same thing in every book (talent name = PlantinMTPro 13, body 9.5, sidebar LaskiSans 9.5). ACTION SYMBOLS come two
+ways: characters of the font CosmereDingbats, and tiny vector drawings the text layer doesn't have; each drawing has its own shape (number of
+path items + width/height) and handbook PDF page 140 prints the legend. 417 of 424 "Activation:" lines read that way, 7 not looked at yet.
+Handbook: 372 talent entries (332 names; the book repeats some in several paths), prerequisites are in the text, so no need to read the drawn
+trees. Stat blocks "Tier N Minion/Rival/Boss": World Guide 38, Legacy 44, GM Tools 108 (copies not compared). To solve: 52 of 288 two-column
+pages may have a mixed reading order; tables without a frame aren't found and found ones lose spaces; hyphens at line ends; decorated titles
+split into single letters. No shop order number in the Mistborn text (the Stormlight quick references have one). Not checked: Stormlight books.
 
 63. TAKE THE CHAT'S LEVEL-UP ADVICE OVER TO THE HERO (owner, 2026-12-26: "if i request help for leveling we can then pressing button back
 receive it as leveling of the character, now we can chat about but not level up automatically based on the recommendation"). Not started, no
