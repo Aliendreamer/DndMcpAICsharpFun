@@ -117,6 +117,13 @@ public sealed class BrowserSession
         await Page.WaitForURLAsync(BrowserApp.BaseUrl + returnPath);
     }
 
+    /// <summary>Opens another page; <see cref="FollowsAsync"/> then means that page.</summary>
+    public async Task GoToAsync(string path)
+    {
+        _live = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        await Page.GotoAsync(path);
+    }
+
     /// <summary>
     /// Waits until the page signed in to follows the campaign's saves. A page is drawn before it is connected, and a
     /// press in between does nothing; the live connection is opened by the connected page.
