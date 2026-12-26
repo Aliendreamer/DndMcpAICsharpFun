@@ -168,6 +168,7 @@ public sealed class DiceBoxTests(PostgresFixture pg) : IAsyncLifetime
         using var user = pg.Session.RunAsUser(PlayerId);
         var (fight, campaign, box) = await OpenAsync();
         Pick(box, $"{Longsword} attack");
+        Press(box, 20);
         (await fight.StartFightAsync("Ambush")).Refusal.Should().Be(FightRefusal.None);
         using (fight.AsUser(OwnerId))
             (await fight.Service.AddPartyAsync(campaign, OwnerId)).Should().Be(FightRefusal.None);

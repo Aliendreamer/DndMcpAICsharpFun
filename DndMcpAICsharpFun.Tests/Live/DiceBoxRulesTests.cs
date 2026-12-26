@@ -7,6 +7,7 @@ using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Dice;
 
@@ -148,10 +149,10 @@ public sealed class DiceBoxRulesTests
     [Fact]
     public void The_conditions_lines_follow_the_picked_roll()
     {
-        static IReadOnlyList<string> Lines(RollPurpose purpose, int hp, long? hero = 1, int d6 = 0)
+        static IReadOnlyList<string> Lines(RollPurpose purpose, int hp, long? hero = 1, int d20 = 1)
         {
             var picker = new DicePicker { HeroId = hero, Purpose = purpose };
-            picker.Add(6, d6);
+            picker.Add(20, d20);
             return DiceBoxRules.ConditionLines(
                 DndVersion.Edition2014, [Condition.Poisoned, Condition.Frightened], hp, 20, picker);
         }
@@ -165,7 +166,32 @@ public sealed class DiceBoxRulesTests
         Lines(dexterity, 20).Should().BeEmpty();
         Lines(dexterity, 0).Should().Equal("fails: Unconscious");
         Lines(skill, 20, hero: null).Should().BeEmpty();
-        Lines(skill, 20, d6: 1).Should().BeEmpty("only a roll with one d20 takes conditions");
+        Lines(skill, 20, d20: 2).Should().BeEmpty("only a roll with one d20 takes conditions");
+    }
+
+    [Fact]
+    public void With_no_dice_picked_the_picker_says_nothing_about_the_roll()
+    {
+        var picker = new DicePicker { HeroId = 1, Purpose = new RollPurpose(RollPurposeKind.Skill, "Stealth") };
+        var heavy = new CarriedLoad(110, 150, [], LoadBand.HeavilyEncumbered, Variant: true);
+        picker.Add(20, 1);
+        picker.Clear(); // the purpose stays picked; the dice are what make a roll
+
+        using var scope = new AssertionScope();
+        DiceBoxRules.ConditionLines(DndVersion.Edition2014, [Condition.Poisoned], 20, 20, picker).Should().BeEmpty();
+        DiceBoxRules.ExhaustionLine(DndVersion.Edition2014, 1, picker).Should().BeNull();
+        DiceBoxRules.HeavyLine(heavy, Ability.Dexterity, picker).Should().BeNull();
+    }
+
+    [Fact]
+    public void A_roll_without_dice_to_draw_has_no_empty_tray()
+    {
+        var typed = Entry(1, 10, new RollLogPayload("", "", 17, [], [], "Normal", Roller: "Mira", FromStory: true));
+
+        using var scope = new AssertionScope();
+        DiceBoxRules.ShowsTray(typed).Should().BeFalse();
+        DiceBoxRules.ShowsTray(Entry(2, 10)).Should().BeTrue();
+        DiceBoxRules.ShowsTray(null).Should().BeTrue("the box before the first roll stays as it was");
     }
 
     [Fact]

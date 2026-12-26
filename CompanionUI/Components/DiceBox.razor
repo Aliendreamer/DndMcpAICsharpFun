@@ -19,10 +19,12 @@
 @inject ILogger<DiceBox> Log
 
 <section class="dice-section" aria-label="Dice box">
-    @* Everything above the dock scrolls; the picked dice and Roll stay in view. *@
+    @* Everything above the dock is one scrolling box, what the page adds below the history too; the picked dice and
+       Roll stay in view. Nothing inside it scrolls on its own. *@
     <div class="dice-scroll">
     <div class="dice-box">
-        <div class="dice-felt" @ref="_felt" aria-hidden="true"></div>
+        @* Hidden, not left out: the dice art keeps its element. *@
+        <div class="dice-felt" @ref="_felt" aria-hidden="true" hidden="@(!DiceBoxRules.ShowsTray(_state.Newest))"></div>
         <div class="dice-result" role="status" aria-live="polite">
             @if (_state.Newest is { } newest)
             {
@@ -172,6 +174,7 @@
             </li>
         }
     </ol>
+    @BelowHistory
     </div>
 
     @if (CanRoll)
@@ -257,6 +260,8 @@
     [Parameter] public EventCallback<RollRequest> OnPicked { get; set; }
     /// <summary>Shown above the Roll button.</summary>
     [Parameter] public RenderFragment? BeforeRoll { get; set; }
+    /// <summary>Shown under the Rolls history, inside the box's one scrolling area.</summary>
+    [Parameter] public RenderFragment? BelowHistory { get; set; }
     [Parameter] public long CampaignId { get; set; }
     [Parameter, EditorRequired] public long UserId { get; set; }
     [Parameter] public CampaignRole? Role { get; set; }

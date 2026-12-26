@@ -48,6 +48,15 @@ public sealed class AuraSwitchRulesTests
     }
 
     [Fact]
+    public void The_panel_is_shown_only_when_a_hero_of_the_party_has_the_aura()
+    {
+        using var _ = new AssertionScope();
+        AuraPanelRules.ShowsPanel([Duelist(), null]).Should().BeFalse();
+        AuraPanelRules.ShowsPanel([Duelist(), Paladin()]).Should().BeTrue();
+        AuraPanelRules.ShowsPanel([]).Should().BeFalse();
+    }
+
+    [Fact]
     public void Paladin_row_shows_the_aura_with_its_range()
     {
         AuraPanelRules.PaladinText(Paladin(), AuraState.Default).Should().Be("Aura: on (10 ft)");

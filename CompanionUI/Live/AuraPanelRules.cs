@@ -13,6 +13,10 @@ public static class AuraPanelRules
     public const string PartyTitle = "Aura of Protection";
     public const string RefusedText = "That change was refused.";
 
+    /// <summary>The panel is shown only when a hero of the party has the aura. It asks the same sheets the rows are drawn
+    /// from, so showing it tells a player nothing more than its rows do.</summary>
+    public static bool ShowsPanel(IEnumerable<CharacterSheet?> party) => party.Any(IsPaladin);
+
     /// <summary>Owner and Co-DM switch any hero; a Player only their own hero; a Viewer never.</summary>
     public static bool CanSwitch(CampaignRole? role, long heroOwnerId, long userId) => role switch
     {

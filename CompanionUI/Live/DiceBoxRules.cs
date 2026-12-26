@@ -61,29 +61,29 @@ public static class DiceBoxRules
         && RollBonuses.AsksDueling(sheet, weapons.FirstOrDefault(w => string.Equals(w.Name, name, StringComparison.OrdinalIgnoreCase)));
 
     /// <summary>What the picker says before the roll: what the chosen hero's exhaustion will do to it; null when nothing,
-    /// also once the picked dice hold other than one d20.</summary>
+    /// and unless the picked dice hold exactly one d20 (with no dice picked there is no roll to speak about).</summary>
     public static string? ExhaustionLine(DndVersion edition, int level, DicePicker picker)
     {
-        if (picker.HeroId is null || picker.TotalDice > 0 && !picker.CanUseMode) return null;
+        if (picker.HeroId is null || !picker.CanUseMode) return null;
         return ExhaustionRules.ForRoll(edition, level, picker.Purpose.Kind) is { } effect
             ? ExhaustionRules.RollText(effect.Level, effect.Penalty, picker.Mode == RollMode.Advantage)
             : null;
     }
 
-    /// <summary>What the picker says before the roll when the chosen hero's load will hinder it; null when not, also
-    /// once the picked dice hold other than one d20. <paramref name="ability"/> is the one the roll uses.</summary>
+    /// <summary>What the picker says before the roll when the chosen hero's load will hinder it; null when not, and
+    /// unless the picked dice hold exactly one d20. <paramref name="ability"/> is the one the roll uses.</summary>
     public static string? HeavyLine(CarriedLoad? load, Ability? ability, DicePicker picker)
     {
-        if (picker.HeroId is null || picker.TotalDice > 0 && !picker.CanUseMode) return null;
+        if (picker.HeroId is null || !picker.CanUseMode) return null;
         return CarryingRules.Hinders(load, ability) ? $"disadvantage: {CarryingRules.HeavyText}" : null;
     }
 
     /// <summary>What the picker says before the roll about the chosen hero's conditions: what they do to it, and the
-    /// rules that depend on what the app does not know. Empty once the picked dice hold other than one d20.</summary>
+    /// rules that depend on what the app does not know. Empty unless the picked dice hold exactly one d20.</summary>
     public static IReadOnlyList<string> ConditionLines(
         DndVersion edition, IReadOnlyList<Condition> marked, int currentHp, int maxHp, DicePicker picker)
     {
-        if (picker.HeroId is null || picker.TotalDice > 0 && !picker.CanUseMode) return [];
+        if (picker.HeroId is null || !picker.CanUseMode) return [];
 
         var on = new HashSet<Condition>(marked);
         if (currentHp == 0 && maxHp > 0) on.Add(Condition.Unconscious);
@@ -242,6 +242,10 @@ public static class DiceBoxRules
         PayloadOf(entry)?.Pool is { } pool
             ? [.. pool.Take(MaxDrawn).Select(d => new DrawnDie(d.Size, d.Face))]
             : [];
+
+    /// <summary>The felt tray is shown before the first roll and for a roll with dice to draw. A roll typed into a story,
+    /// an automatic failure and an old entry have none: only their total and line are shown.</summary>
+    public static bool ShowsTray(CampaignLogEntry? newest) => newest is null || DrawnDice(newest).Count > 0;
 
     /// <summary>"+N more" for the dice the box does not draw; null when all are drawn.</summary>
     public static string? MoreText(CampaignLogEntry entry) =>

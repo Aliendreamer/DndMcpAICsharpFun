@@ -12,7 +12,7 @@
 @inject DbSessionContext Session
 @inject ILogger<AuraPanel> Log
 
-@if (_rows.Count > 0)
+@if (AuraPanelRules.ShowsPanel(_rows.Select(r => r.Hero.LatestSnapshot?.Sheet)))
 {
     <section class="aura-panel" aria-label="@AuraPanelRules.PartyTitle">
         <h3 class="aura-title">@AuraPanelRules.PartyTitle</h3>

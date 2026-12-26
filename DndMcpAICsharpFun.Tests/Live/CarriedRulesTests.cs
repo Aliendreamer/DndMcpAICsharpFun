@@ -82,6 +82,7 @@ public sealed class CarriedRulesTests
         var heavy = new CarriedLoad(110, 150, [], LoadBand.HeavilyEncumbered, Variant: true);
         var picker = new DicePicker();
         picker.ChooseHero(1);
+        picker.Add(20, 1);
 
         using var scope = new AssertionScope();
         DiceBoxRules.HeavyLine(heavy, Ability.Dexterity, picker).Should().NotBeNull();
@@ -89,7 +90,7 @@ public sealed class CarriedRulesTests
         DiceBoxRules.HeavyLine(heavy, null, picker).Should().BeNull();
         DiceBoxRules.HeavyLine(heavy with { Band = LoadBand.Encumbered }, Ability.Dexterity, picker).Should().BeNull();
         DiceBoxRules.HeavyLine(null, Ability.Dexterity, picker).Should().BeNull();
-        picker.Add(8, 1);
+        picker.Add(20, 1);
         DiceBoxRules.HeavyLine(heavy, Ability.Dexterity, picker).Should().BeNull("the dice are not one d20");
     }
 }
