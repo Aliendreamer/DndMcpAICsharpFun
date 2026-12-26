@@ -1,8 +1,8 @@
-using DndMcpAICsharpFun.Domain;
-using DndMcpAICsharpFun.Features.Encounters;
-
 using AwesomeAssertions;
 using AwesomeAssertions.Execution;
+
+using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Encounters;
 
 namespace DndMcpAICsharpFun.Tests.Encounters;
 

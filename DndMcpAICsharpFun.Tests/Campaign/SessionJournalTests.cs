@@ -136,7 +136,11 @@ public sealed class SessionJournalTests(PostgresFixture pg) : IAsyncLifetime
         {
             db.CampaignLogEntries.Add(new CampaignLogEntry
             {
-                CampaignId = c, UserId = OwnerId, Kind = CampaignLogKind.Roll, CreatedAt = _w.Now, PayloadJson = "{broken",
+                CampaignId = c,
+                UserId = OwnerId,
+                Kind = CampaignLogKind.Roll,
+                CreatedAt = _w.Now,
+                PayloadJson = "{broken",
                 SessionId = session,
             });
             await db.SaveChangesAsync(Ct);
@@ -157,7 +161,10 @@ public sealed class SessionJournalTests(PostgresFixture pg) : IAsyncLifetime
         {
             var entry = new CampaignLogEntry
             {
-                CampaignId = c, UserId = OwnerId, Kind = CampaignLogKind.Rest, CreatedAt = _w.Now,
+                CampaignId = c,
+                UserId = OwnerId,
+                Kind = CampaignLogKind.Rest,
+                CreatedAt = _w.Now,
                 PayloadJson = RestLog.Write(new RestLogPayload(RestKind.Long, [new(1, "Alda", null)])),
             };
             db.CampaignLogEntries.Add(entry);
