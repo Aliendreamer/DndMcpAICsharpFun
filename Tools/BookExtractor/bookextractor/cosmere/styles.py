@@ -1,0 +1,101 @@
+"""The only place that names a font or a size: what each means in the Mistborn and Stormlight books."""
+from __future__ import annotations
+
+from collections import Counter
+
+from .lines import Line, Span
+
+# A talent's or entry's name, which the two book lines set differently
+ENTRY_TITLE_SIZES = {"mistborn": 13.0, "stormlight": 13.5}
+HEADING_LEVELS = {"chapter": 1, "section": 2, "subsection": 3, "title": 3, "entry-title": 4, "minor-title": 5}
+FREE_PLACED = {"quote", "caption"}  # centred or ragged text: an indent means nothing
+
+
+def is_symbol_font(font: str) -> bool:
+    return font.startswith("CosmereDingbats")
+
+
+def is_bullet_font(font: str) -> bool:
+    return font.startswith("ZapfDingbats")
+
+
+def is_bold(span: Span) -> bool:
+    return "Bold" in span.font
+
+
+def is_box_font(font: str) -> bool:
+    """The family of sidebars, talent boxes and tables."""
+    return font.startswith("LaskiSans")
+
+
+def is_body_family(font: str) -> bool:
+    return font.startswith("PlantinMTPro")
+
+
+def is_decoration(span: Span) -> bool:
+    """A symbol set as large as a picture, such as the faces in the plot die's diagram."""
+    return is_symbol_font(span.font) and span.size >= 20
+
+
+def is_artist(span: Span) -> bool:
+    return is_box_font(span.font) and abs(span.size - 8.0) < 0.1
+
+
+def is_drop_cap(span: Span) -> bool:
+    return is_box_font(span.font) and span.size >= 40 and len(span.text.strip()) == 1
+
+
+def is_letter_of_a_title(span: Span) -> bool:
+    return span.size >= 6 and len(span.text.strip()) <= 2 and not is_symbol_font(span.font)
+
+
+def is_title_sized(span: Span) -> bool:
+    """Small upright letters are cells, not a title, unless some of their row are set slanted."""
+    return span.size >= 11
+
+
+def is_table_title(line: Line) -> bool:
+    return all(is_box_font(s.font) and is_bold(s) and s.size >= 9.9 for s in line.spans if s.text.strip())
+
+
+def _span_style(span: Span) -> str:
+    font, size = span.font, span.size
+    if font.startswith("Penumbra"):
+        return "chapter"
+    if font.startswith(("EmilyAustin", "Houschka")):
+        return "quote"
+    if is_body_family(font):
+        if "Italic" in font:
+            return "quote" if size >= 11.5 else "flavour"
+        if "Bold" in font or size < 12.3:
+            return "body"
+        if size >= 17:
+            return "section"
+        if size >= 15:
+            return "subsection"
+        return "entry-title" if size <= max(ENTRY_TITLE_SIZES.values()) + 0.7 else "subsection"
+    if is_box_font(font):
+        if size >= 19:
+            return "caption" if "SemiBold" in font else "title"
+        if "SemiBold" in font and size >= 11.5:
+            return "caption"
+        if "Bold" in font and size >= 15:
+            return "entry-title"
+        if "Bold" in font and size >= 9.9:
+            return "minor-title"
+        return "sidebar"
+    return "body"
+
+
+def line_style(line: Line) -> str:
+    """The style of most of a line's letters; flavour text only when the whole line is italic."""
+    weights: Counter[str] = Counter()
+    for span in line.spans:
+        letters = len(span.text.strip())
+        if letters and not (is_symbol_font(span.font) or is_bullet_font(span.font) or span.font == "symbol"):
+            weights[_span_style(span)] += letters
+    if not weights:
+        return "body"
+    if "flavour" in weights and len(weights) > 1:
+        del weights["flavour"]
+    return weights.most_common(1)[0][0]

@@ -1,0 +1,161 @@
+"""Tables as rows of cells, from the places of rectangles and words, with or without a frame."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from .lines import Box, Line, Shape, centre_in, union
+from .styles import is_box_font, is_table_title
+from .words import Vocabulary
+
+_CELL_GAP = 1.2  # characters farther apart than this many sizes are in two cells
+_COLUMN_GAP = 8.0
+_ALIGN = 5.0
+
+
+@dataclass
+class Table:
+    box: Box
+    lines: list[Line]  # every line it is made of, its title included
+    title: str
+    rows: list[list[str]]
+    certain: bool = True
+
+
+def _segments(line: Line) -> list[tuple[float, float, str]]:
+    """A line cut where the printed gap is wider than a space: (left, right, text)."""
+    chars = [(x, c, s.size) for s in line.spans for x, c in zip(s.xs, s.text)]
+    out: list[list] = []
+    last = None
+    for x, char, size in chars:
+        if char.isspace():
+            if out:
+                out[-1][2] += " "
+            continue
+        if last is None or x - last > size * _CELL_GAP:
+            out.append([x, x + size * 0.5, ""])
+        out[-1][2] += char
+        out[-1][1] = x + size * 0.5
+        last = x
+    if out:
+        out[-1][1] = line.box[2]
+    return [(a, b, t.strip()) for a, b, t in out]
+
+
+def _clusters(rects: list[Box]) -> list[list[Box]]:
+    groups: list[tuple[Box, list[Box]]] = []
+    for rect in sorted(rects, key=lambda r: (r[1], r[0])):
+        near, rest = [], []
+        for box, members in groups:
+            touching = any(rect[0] <= m[2] + 1.5 and m[0] <= rect[2] + 1.5
+                           and rect[1] <= m[3] + 1.5 and m[1] <= rect[3] + 1.5 for m in members)
+            (near if touching else rest).append((box, members))
+        members = [rect] + [m for _, ms in near for m in ms]
+        groups = rest + [(union(members), members)]
+    return [members for _, members in groups]
+
+
+def _distinct(values) -> list[float]:
+    out: list[float] = []
+    for value in sorted(values):
+        if not out or value - out[-1] > 4:
+            out.append(value)
+    return out
+
+
+def framed(lines: list[Line], shapes: list[Shape], words: Vocabulary) -> list[Table]:
+    rects = list({r for s in shapes if s.filled for r in s.rects if r[2] - r[0] >= 15 and 8 <= r[3] - r[1] <= 80})
+    tables = []
+    for group in _clusters(rects):
+        box = union(group)
+        inside = [ln for ln in lines if not ln.rotated and centre_in(ln.box, box)]
+        tops = _distinct(r[1] for r in group)
+        lefts = _distinct(r[0] for r in group)
+        if len(tops) < 2 or (len(lefts) < 2 and len(tops) < 3) or len(inside) < 2:
+            continue
+        if not all(is_box_font(s.font) or s.font == "symbol" for ln in inside for s in ln.spans[:1]):
+            continue
+        if len(lefts) < 2:  # stripes across the whole table: the words give the columns
+            starts = [a for ln in inside for a, _, _ in _segments(ln)]
+            lefts = [v for v in _distinct(starts) if sum(abs(s - v) <= _ALIGN for s in starts) >= 2] or [box[0]]
+        rows = []
+        for i, top in enumerate(tops):
+            bottom = tops[i + 1] if i + 1 < len(tops) else box[3] + 1
+            cells: list[list[str]] = [[] for _ in lefts]
+            for line in sorted(inside, key=lambda ln: (ln.box[1], ln.box[0])):
+                if not top - 1 <= (line.box[1] + line.box[3]) / 2 < bottom:
+                    continue
+                for left, _, text in _segments(line):
+                    column = max((c for c, x in enumerate(lefts) if x <= left + 3), default=0)
+                    cells[column].append(text)
+            if any(cells):
+                rows.append([words.join(c) for c in cells])
+        titles = [ln for ln in lines if ln not in inside and is_table_title(ln) and -2 <= box[1] - ln.box[3] <= 22
+                  and box[0] - 8 <= ln.box[0] < box[2]]
+        lone = sum(sum(bool(c) for c in row) < 2 for row in rows)
+        certain = len(lefts) >= 2 and len(rows) >= 2 and lone <= len(rows) * 0.4
+        title = words.join([t.text for t in titles])
+        tables.append(Table(union([box, *(t.box for t in titles)]), inside + titles, title, rows, certain))
+    return tables
+
+
+def _aligned(segment, column) -> bool:
+    return any(abs(a - b) <= _ALIGN for a, b in ((segment[0], column[0]), (segment[1], column[1]),
+                                                 (segment[0] + segment[1], column[0] + column[1])))
+
+
+def frameless(lines: list[Line], words: Vocabulary) -> list[Table]:
+    """Rows of two or more cells under each other, in the sidebar family only."""
+    cells = [ln for ln in lines if not ln.rotated and ln.spans
+             and all(is_box_font(s.font) or s.font == "symbol" for s in ln.spans if s.text.strip())]
+    rows: list[list[Line]] = []
+    for line in sorted(cells, key=lambda ln: (ln.box[1], ln.box[0])):
+        if rows and abs(rows[-1][0].box[1] - line.box[1]) < 3:
+            rows[-1].append(line)
+        else:
+            rows.append([line])
+    split = [(row, sorted(s for ln in row for s in _segments(ln))) for row in rows]
+    tables: list[Table] = []
+    run: list[tuple[list[Line], list]] = []
+    columns: list = []
+
+    def close() -> None:
+        if sum(len(segments) >= 2 for _, segments in run) >= 2:
+            members = [ln for row, _ in run for ln in row]
+            box = union(ln.box for ln in members)
+            text_rows: list[list[list[str]]] = []
+            for _, segments in run:
+                row = [[] for _ in columns]
+                for segment in segments:
+                    column = next((c for c, col in enumerate(columns) if _aligned(segment, col)), None)
+                    if column is None:
+                        column = max((c for c, col in enumerate(columns) if col[0] <= segment[0] + _ALIGN), default=0)
+                    row[column].append(segment[2])
+                if len(segments) == 1 and text_rows and not row[0]:  # a cell that goes on to the next line
+                    for c, more in enumerate(row):
+                        text_rows[-1][c].extend(more)
+                else:
+                    text_rows.append(row)
+            titles = [ln for ln in lines if ln not in members and is_table_title(ln)
+                      and -2 <= box[1] - ln.box[3] <= 14 and box[0] - 8 <= ln.box[0] < box[2]]
+            tables.append(Table(union([box, *(t.box for t in titles)]), members + titles,
+                                words.join([t.text for t in titles]),
+                                [[words.join(c) for c in row] for row in text_rows]))
+        run.clear()
+
+    for row, segments in split:
+        wide = len(segments) >= 2 and all(b[0] - a[1] >= _COLUMN_GAP for a, b in zip(segments, segments[1:]))
+        if run:
+            last = run[-1][0][0].box
+            near = row[0].box[1] - last[3] < (last[3] - last[1]) * 1.2
+            fits = all(any(_aligned(s, c) for c in columns) for s in segments)
+            goes_on = len(segments) == 1 and row[0].box[1] - last[3] < 2 and any(_aligned(segments[0], c)
+                                                                               for c in columns[1:])
+            if near and ((wide and fits) or goes_on):
+                run.append((row, segments))
+                continue
+            close()
+        if wide:
+            columns = list(segments)
+            run.append((row, segments))
+    close()
+    return tables

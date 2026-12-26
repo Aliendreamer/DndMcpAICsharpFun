@@ -1,0 +1,246 @@
+"""Reads a Cosmere book: PDF pages to blocks in reading order, and a report of what needs a look."""
+from __future__ import annotations
+
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path
+
+import pymupdf
+
+from . import furniture, report
+from .headings import Headings, is_chapter_number, join_letters
+from .lines import Box, Line, PageLines, Span, centre_in, read_page, union
+from .order import in_order, same_row
+from .paragraphs import Paragraph, paragraphs
+from .styles import HEADING_LEVELS, is_body_family, is_drop_cap, line_style
+from .symbols import UNKNOWN, from_characters, place_drawings
+from .tables import Table, framed, frameless
+from .words import Vocabulary
+
+
+def read_book(pdf: Path, slug: str, progress=None) -> dict:
+    with pymupdf.open(pdf) as document:
+        pages = []
+        for index, page in enumerate(document):
+            pages.append(read_page(page))
+            if progress:
+                progress(index + 1, len(document))
+        toc = document.get_toc()
+    return assemble(pages, toc, slug)
+
+
+@dataclass
+class _Float:
+    """A sidebar, box, table or caption: it stands beside the running text, not inside a paragraph of it."""
+    kind: str
+    box: Box
+    lines: list[Line]
+    table: Table | None = None
+
+
+class _Book:
+    def __init__(self, slug: str, words: Vocabulary) -> None:
+        self.slug, self.words = slug, words
+        self.headings = Headings()
+        self.blocks: list[dict] = []
+        self.left_out: Counter[str] = Counter()
+        self.looks: list[dict] = []
+
+
+def assemble(pages: list[PageLines], toc: list, slug: str) -> dict:
+    kept: list[tuple[PageLines, list[Line]]] = []
+    left_out: Counter[str] = Counter()
+    for page in pages:
+        lines = []
+        for line in page.lines:
+            reason = furniture.left_out(line, page)
+            if reason:
+                left_out[reason] += 1
+            else:
+                lines.append(line)
+        kept.append((page, lines))
+    book = _Book(slug, Vocabulary(ln.text for _, lines in kept for ln in lines))
+    book.left_out = left_out
+    for page, lines in kept:
+        _read(book, page, lines)
+    book.looks += report.check_contents(toc, book.blocks)
+    return {"game": "cosmere", "book": slug, "blocks": book.blocks,
+            "report": report.build(len(pages), book.blocks, book.left_out, book.looks)}
+
+
+def _read(book: _Book, page: PageLines, lines: list[Line]) -> None:
+    turned = []
+    for line in lines:
+        line, unknown = from_characters(line)
+        if line.text.strip():  # the symbol font also writes mere spacers
+            turned.append(line)
+        book.looks += [report.look(page.number, "unknown-symbol", f"character {report.at(line.box)}")] * unknown
+    lines, unknown = place_drawings(turned, page.shapes)
+    book.looks += [report.look(page.number, "unknown-symbol",
+                               f"{s.parts} parts, {(s.box[2] - s.box[0]) / (s.box[3] - s.box[1]):.1f} wide")
+                   for s in unknown]
+    lines = [one for one, _ in join_letters(lines)]
+    for line in [ln for ln in lines if ln.rotated]:
+        book.looks.append(report.look(page.number, "unplaced-line", f"line {report.at(line.box)}"))
+    lines = [ln for ln in lines if not ln.rotated]
+    lines = _drop_caps(lines)
+
+    floats: list[_Float] = []
+    for table in framed(lines, page.shapes, book.words):
+        if not table.certain:  # its lines stay text, and a person is asked
+            book.looks.append(report.look(page.number, "uncertain-table", f"table {report.at(table.box)}"))
+            continue
+        floats.append(_Float("table", table.box, table.lines, table))
+        lines = [ln for ln in lines if ln not in table.lines]
+    # a chapter's title stands on its banner and is no sidebar
+    titles = [ln for ln in lines if line_style(ln) == "chapter" or is_chapter_number(ln.text.strip())]
+    boxes, lines = _boxes(page, [ln for ln in lines if ln not in titles])
+    lines += titles
+    for box, inside in boxes:
+        # a wide box, such as a stat block, has columns of its own, which are no cells
+        tables = [t for side in _sides(inside, box, page.width) for t in frameless(side, book.words)]
+        for table in tables:
+            floats.append(_Float("table", table.box, table.lines, table))
+        rest = [ln for ln in inside if not any(ln in t.lines for t in tables)]
+        if rest:
+            floats.append(_Float("sidebar", box, rest))
+    for side in _sides(lines, (0, 0, page.width, page.height), page.width):
+        for table in frameless(side, book.words):
+            if all(ln in lines for ln in table.lines):
+                floats.append(_Float("table", table.box, table.lines, table))
+                lines = [ln for ln in lines if ln not in table.lines]
+    captions = [ln for ln in lines if line_style(ln) == "caption"]
+    lines = [ln for ln in lines if ln not in captions]
+    for group in _near(captions):
+        floats.append(_Float("caption", union(ln.box for ln in group), group))
+    _emit(book, page, same_row(lines), floats)
+
+
+def _sides(lines: list[Line], box: Box, page_width: float) -> list[list[Line]]:
+    """The two columns of a wide area, or the whole of a narrow one."""
+    if box[2] - box[0] <= page_width * 0.6:
+        return [lines]
+    middle = (box[0] + box[2]) / 2
+    return [[ln for ln in lines if ln.box[2] <= middle + 12], [ln for ln in lines if ln.box[0] >= middle - 12]]
+
+
+def _drop_caps(lines: list[Line]) -> list[Line]:
+    """A large first letter goes back in front of the word it starts."""
+    lines = list(lines)
+    for cap in [ln for ln in lines if len(ln.spans) == 1 and is_drop_cap(ln.spans[0])]:
+        beside = [ln for ln in lines if ln is not cap and cap.box[2] - 6 <= ln.box[0] <= cap.box[2] + 30
+                  and cap.box[1] - 4 <= ln.box[1] <= cap.box[3]]
+        if not beside:
+            continue
+        first = min(beside, key=lambda ln: ln.box[1])
+        head, *rest = first.spans
+        letter = cap.spans[0].text.strip()
+        word = head.text.lstrip()
+        xs = (cap.box[0],) * len(letter) + head.xs[len(head.text) - len(word):]
+        joined = Span(letter + word, head.font, head.size, head.color, xs)
+        lines[lines.index(first)] = Line(first.box, (joined, *rest))
+        lines.remove(cap)
+        # the lines set in beside the letter are not indented paragraphs
+        for i, line in enumerate(lines):
+            if cap.box[2] - 6 <= line.box[0] <= cap.box[2] + 30 and cap.box[1] - 4 <= line.box[1] <= cap.box[3] - 4:
+                lines[i] = Line((cap.box[0], *line.box[1:]), line.spans)
+    return lines
+
+
+def _boxes(page: PageLines, lines: list[Line]) -> tuple[list[tuple[Box, list[Line]]], list[Line]]:
+    """Framed or filled areas holding text that is not the body's: sidebars and talent boxes."""
+    area = page.width * page.height
+    frames = sorted({s.box for s in page.shapes
+                     if s.box[2] - s.box[0] >= 80 and s.box[3] - s.box[1] >= 30
+                     and (s.box[2] - s.box[0]) * (s.box[3] - s.box[1]) < area * 0.7},
+                    key=lambda b: (b[2] - b[0]) * (b[3] - b[1]))
+    held: dict[Box, list[Line]] = {}
+    rest = []
+    for line in lines:
+        frame = next((f for f in frames if centre_in(line.box, f)), None)
+        if frame:
+            held.setdefault(frame, []).append(line)
+        else:
+            rest.append(line)
+    boxes = []
+    for frame, inside in held.items():
+        if sum(is_body_family(ln.spans[0].font) for ln in inside) * 2 > len(inside):
+            rest += inside
+        else:
+            boxes.append((frame, inside))
+    return boxes, rest
+
+
+def _near(lines: list[Line]) -> list[list[Line]]:
+    groups: list[list[Line]] = []
+    for line in sorted(lines, key=lambda ln: (ln.box[1], ln.box[0])):
+        for group in groups:
+            box = union(ln.box for ln in group)
+            if line.box[1] - box[3] < 6 and line.box[0] < box[2] and line.box[2] > box[0]:
+                group.append(line)
+                break
+        else:
+            groups.append([line])
+    return groups
+
+
+def _emit(book: _Book, page: PageLines, lines: list[Line], floats: list[_Float]) -> None:
+    body = paragraphs(in_order(lines, 0, page.width), [f.box for f in floats])
+    after: dict[int, list[_Float]] = {}
+    middle = page.width / 2
+
+    def side(box: Box) -> int:
+        return int((box[0] + box[2]) / 2 >= middle)
+
+    for item in sorted(floats, key=lambda f: (round(f.box[1] / 10), f.box[0])):
+        anchor = -1
+        for index, paragraph in enumerate(body):
+            first = paragraph.lines[0].box
+            if (side(first) < side(item.box)) or (side(first) == side(item.box) and first[1] < item.box[1]):
+                anchor = index
+        after.setdefault(anchor, []).append(item)
+    for item in after.get(-1, []):
+        _float(book, page, item)
+    for index, paragraph in enumerate(body):
+        _paragraph(book, page, paragraph)
+        for item in after.get(index, []):
+            _float(book, page, item)
+
+
+def _add(book: _Book, page: PageLines, kind: str, style: str, box: Box, text: str, headings: list[str],
+         table: dict | None = None) -> None:
+    number = sum(1 for b in book.blocks if b["page"] == page.number) + 1
+    block = {"id": f"{book.slug}.p{page.number}.{number}", "kind": kind, "headings": headings, "page": page.number,
+             "box": [round(v) for v in box], "text": text, "style": style}
+    if table is not None:
+        block["table"] = table
+    book.blocks.append(block)
+
+
+def _paragraph(book: _Book, page: PageLines, paragraph: Paragraph) -> None:
+    text = book.words.join([ln.text for ln in paragraph.lines])
+    if not text:
+        return
+    heading = paragraph.style in HEADING_LEVELS and len(text) < 120 and text != UNKNOWN
+    headings = book.headings.add(paragraph.style, text) if heading else book.headings.current()
+    _add(book, page, "text", paragraph.style, union(ln.box for ln in paragraph.lines), text, headings)
+
+
+def _float(book: _Book, page: PageLines, item: _Float) -> None:
+    headings = book.headings.current()
+    if item.table:
+        table = item.table
+        rows = [" | ".join(row) for row in table.rows]
+        _add(book, page, "table", "table", table.box, "\n".join(rows), headings,
+             {"title": table.title, "rows": table.rows})
+        return
+    width = item.box[2] - item.box[0]
+    lines = same_row(item.lines)
+    if item.kind == "sidebar" and width > page.width * 0.6:
+        ordered = in_order(lines, item.box[0], item.box[2])
+    else:
+        ordered = [(ln, (0, 0)) for ln in sorted(lines, key=lambda ln: (round(ln.box[1] / 3), ln.box[0]))]
+    text = "\n".join(t for t in (book.words.join([ln.text for ln in p.lines]) for p in paragraphs(ordered)) if t)
+    if text:
+        style = "caption" if item.kind == "caption" else "sidebar"
+        _add(book, page, item.kind, style, union(ln.box for ln in item.lines), text, headings)
