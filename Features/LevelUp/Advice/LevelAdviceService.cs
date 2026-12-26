@@ -43,6 +43,9 @@ public sealed partial class LevelAdviceService(
         + "A choice is settled when the player agreed, or the assistant recommended one answer and the player did not "
         + "turn it down. It is not settled while the player puts it off, wants to think about it or has to ask someone, "
         + "even when the assistant named possibilities.\n"
+        // Without it a long recommendation outweighs the player's short last word (6 of 10 tries, 2026-12-26).
+        + "The later message counts: what the player decides replaces every recommendation made before it, however "
+        + "long that one is.\n"
         + "For the keys asi and epicBoon give either a feat name, followed by the ability it raises when the chat says "
         + "which (\"STR\"), or ability increases such as \"STR+2\", or \"STR+1\" and \"CON+1\".";
 
