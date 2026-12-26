@@ -8,7 +8,9 @@ using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Gifts;
 using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Equipment;
+using DndMcpAICsharpFun.Infrastructure.Persistence;
 using DndMcpAICsharpFun.Tests.Persistence;
+using DndMcpAICsharpFun.Tests.TestDoubles;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -30,7 +32,7 @@ public sealed class HeroGiftRepositoryTests(PostgresFixture pg) : IAsyncLifetime
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
-    private HeroGiftRepository Gifts()
+    private HeroGiftRepository Gifts(IDbContextFactory<AppDbContext>? db = null)
     {
         var catalog = Substitute.For<IEquipmentCatalog>();
         catalog.GetAsync(Arg.Any<DndVersion>(), Arg.Any<CancellationToken>()).Returns(
@@ -38,7 +40,7 @@ public sealed class HeroGiftRepositoryTests(PostgresFixture pg) : IAsyncLifetime
             new CatalogItem(Cloak, "Wondrous Item", "Uncommon", "DMG", Magic: true),
             new CatalogItem("Torch", "Adventuring Gear", "Mundane", "PHB"),
         ]);
-        return new HeroGiftRepository(new TestDb(pg), catalog, TimeProvider.System);
+        return new HeroGiftRepository(db ?? new TestDb(pg), catalog, TimeProvider.System);
     }
 
     private async Task<long> HeroAsync(long campaignId, HeroStanding standing = HeroStanding.Active)
@@ -148,6 +150,25 @@ public sealed class HeroGiftRepositoryTests(PostgresFixture pg) : IAsyncLifetime
 
         await db.Combats.ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, CombatStatus.Ended), Ct);
         (await GiveAsync(OwnerId, hero)).Should().Be(GiftResult.Given);
+    }
+
+    [Fact]
+    public async Task A_gift_whose_commit_answer_was_lost_is_not_made_again()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        var hero = await HeroAsync(c);
+
+        GiftResult result;
+        using (pg.Session.RunAsUser(OwnerId))
+            result = await Gifts(new LostCommitDb(pg)).GiveAsync(hero, Cloak, secret: false, Ct);
+
+        using var _ = new AssertionScope();
+        result.Should().Be(GiftResult.Given);
+        var versions = await VersionsAsync(hero);
+        versions.Should().HaveCount(2);
+        versions[^1].Sheet.Equipment.Should().Equal(new EquipmentLine("Rope", 2, false, 5m), new EquipmentLine(Cloak));
+        await using var db = pg.NewContext();
+        (await db.CampaignLogEntries.CountAsync(Ct)).Should().Be(1);
     }
 
     [Fact]

@@ -67,7 +67,7 @@ public sealed class HeroHandOverRepository(IDbContextFactory<AppDbContext> dbf, 
         if (campaign is not { } campaignId) return HandOverResult.NotAllowed;
 
         var refused = HandOverResult.NotAllowed;
-        var written = await _write.RunInTransactionAsync(async db =>
+        var written = await _write.RunOnceInTransactionAsync(async db =>
         {
             refused = await move(db);
             return refused == HandOverResult.Given ? Change.Done(true) : Change.Nothing<bool>();

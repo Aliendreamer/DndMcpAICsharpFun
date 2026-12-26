@@ -145,7 +145,7 @@ public sealed class RewardGiftRepository(
         var campaignId = found.Row.CampaignId;
 
         var result = new RewardGiveResult(RewardRefusal.NotAllowed);
-        var written = await _write.RunInTransactionAsync(
+        var written = await _write.RunOnceInTransactionAsync(
             async db =>
             {
                 // Set on every way through, so nothing is left of a try that lost its connection.

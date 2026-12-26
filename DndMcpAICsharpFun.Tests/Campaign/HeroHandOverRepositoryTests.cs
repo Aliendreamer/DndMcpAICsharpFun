@@ -6,6 +6,7 @@ using DndMcpAICsharpFun.Features.Campaigns.Gifts;
 using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 using DndMcpAICsharpFun.Tests.Persistence;
+using DndMcpAICsharpFun.Tests.TestDoubles;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -172,6 +173,39 @@ public sealed class HeroHandOverRepositoryTests(PostgresFixture pg) : IAsyncLife
         both.Should().BeEquivalentTo([HandOverResult.Given, HandOverResult.Changed]);
         (await SpentAsync(_aria)).Should().Be("2");
         (await SpentAsync(_tom)).Should().Be("5");
+    }
+
+    [Fact]
+    public async Task Coins_whose_commit_answer_was_lost_are_not_moved_again()
+    {
+        var lost = new HeroHandOverRepository(new LostCommitDb(pg), _live);
+
+        HandOverResult result;
+        using (pg.Session.RunAsUser(PlayerId))
+            result = await lost.GiveCoinsAsync(_aria, _tom, Coin.Gold, 4, Ct);
+
+        using var _ = new AssertionScope();
+        result.Should().Be(HandOverResult.Given);
+        (await CountAsync()).Should().Be((2, 6, 1));
+        _live.Campaigns.Should().HaveCount(3);
+    }
+
+    [Fact]
+    public async Task An_item_whose_commit_answer_was_lost_is_reported_as_given()
+    {
+        var lost = new HeroHandOverRepository(new LostCommitDb(pg), _live);
+        var version = await NewestAsync(_aria);
+
+        HandOverResult result;
+        using (pg.Session.RunAsUser(PlayerId))
+            result = await lost.GiveItemAsync(_aria, _tom, version.Id, version.Sheet.Equipment[1], 1, Ct);
+
+        using var _ = new AssertionScope();
+        result.Should().Be(HandOverResult.Given);
+        (await NewestAsync(_tom)).Sheet.Equipment.Should()
+            .Equal(new EquipmentLine("Ring", 1, Weight: 0.5m, Secret: true));
+        (await CountAsync()).Entries.Should().Be(1);
+        _live.Campaigns.Should().HaveCount(3);
     }
 
     [Fact]

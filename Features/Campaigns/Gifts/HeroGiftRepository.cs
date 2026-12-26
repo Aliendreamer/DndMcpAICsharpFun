@@ -35,7 +35,7 @@ public sealed class HeroGiftRepository(
         if (hero is null) return GiftResult.NotAllowed;
 
         var refused = GiftResult.NotAllowed;
-        var written = await _write.RunInTransactionAsync(async db =>
+        var written = await _write.RunOnceInTransactionAsync(async db =>
         {
             refused = await RevealInAsync(db, heroId, item, ct);
             return refused == GiftResult.Given ? Change.Done(true) : Change.Nothing<bool>();
@@ -78,7 +78,7 @@ public sealed class HeroGiftRepository(
         if (gift is null) return GiftResult.NotAnItem;
 
         var refused = GiftResult.NotAllowed;
-        var written = await _write.RunInTransactionAsync(async db =>
+        var written = await _write.RunOnceInTransactionAsync(async db =>
         {
             refused = await AddAsync(
                 db, hero.CampaignId, new GiftLogPayload(heroId, hero.Name, gift.Name), secret, clock, ct);

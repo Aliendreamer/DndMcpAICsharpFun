@@ -13,6 +13,7 @@ using DndMcpAICsharpFun.Features.Encounters;
 using DndMcpAICsharpFun.Features.Encounters.Treasure;
 using DndMcpAICsharpFun.Features.Equipment;
 using DndMcpAICsharpFun.Features.Live;
+using DndMcpAICsharpFun.Infrastructure.Persistence;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 using DndMcpAICsharpFun.Tests.Encounters;
 using DndMcpAICsharpFun.Tests.Persistence;
@@ -48,7 +49,7 @@ public sealed class RewardGiftTests(PostgresFixture pg) : IAsyncLifetime
         RewardKind.Hoard, new Coins(Silver: 5, Gold: 101), [new("Quartz", 50, 2)],
         [new(Cloak, true), new(Cloak, true), new(Belt, true), new("+1 Weapon", false)], null);
 
-    private RewardGiftRepository Repo()
+    private RewardGiftRepository Repo(IDbContextFactory<AppDbContext>? database = null)
     {
         var catalog = Substitute.For<IEquipmentCatalog>();
         catalog.GetAsync(Arg.Any<DndVersion>(), Arg.Any<CancellationToken>()).Returns(
@@ -69,7 +70,7 @@ public sealed class RewardGiftTests(PostgresFixture pg) : IAsyncLifetime
                 TableJson = JsonSerializer.Serialize(table),
             },
         ]));
-        return new RewardGiftRepository(new TestDb(pg), catalog, treasure, TimeProvider.System, _live);
+        return new RewardGiftRepository(database ?? new TestDb(pg), catalog, treasure, TimeProvider.System, _live);
     }
 
     private sealed record World(long Campaign, long Encounter, long Aria, long Bran, long Fight);
@@ -237,6 +238,25 @@ public sealed class RewardGiftTests(PostgresFixture pg) : IAsyncLifetime
         (await GiveAsync(OwnerId, w.Encounter, [Share(w.Aria, 1)])).Refusal.Should().Be(RewardRefusal.Given);
         (await ReadAsync(OwnerId, w.Encounter)).Should().BeNull();
         (await OwnsAsync(w.Aria)).Coins.Gold.Should().Be(51);
+    }
+
+    [Fact]
+    public async Task A_give_whose_commit_answer_was_lost_is_reported_as_given()
+    {
+        var w = await SeedAsync();
+
+        RewardGiveResult result;
+        using (pg.Session.RunAsUser(OwnerId))
+            result = await Repo(new LostCommitDb(pg))
+                .GiveAsync(w.Encounter, Reward(), [Share(w.Aria, 51, 3, 0)], Ct);
+
+        using var _ = new AssertionScope();
+        result.Should().Be(new RewardGiveResult(RewardRefusal.None));
+        var aria = await OwnsAsync(w.Aria);
+        aria.Coins.Should().Be(new Coins(Silver: 3, Gold: 51));
+        aria.Items.Should().Equal(new EquipmentLine(Cloak));
+        (await LogAsync(w.Campaign)).Should().HaveCount(2, "the item and the reward, once");
+        _live.Campaigns.Should().HaveCount(3);
     }
 
     [Fact]
