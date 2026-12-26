@@ -76,7 +76,7 @@ public sealed class HeroPageModelTests
         var rows = new (long Reader, long HeroOwner, bool Archived, bool Edit, bool OldSheets, bool OwnerButtons, string Tabs)[]
         {
             (Owner, Owner, false, true, true, true, "Sheet,Summary,Level up,Simulate,History"),
-            (CoDm, Owner, false, true, true, false, "Sheet,Summary,Level up,History"),
+            (CoDm, Owner, false, false, true, false, "Sheet,Summary,History"),
             (Player, Owner, false, false, false, false, "Sheet,Summary,History"),
             (Player, Player, false, true, true, true, "Sheet,Summary,Level up,Simulate,History"),
             (Viewer, Owner, false, false, false, false, "Sheet,Summary,History"),

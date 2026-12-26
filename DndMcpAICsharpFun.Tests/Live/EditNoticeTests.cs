@@ -91,7 +91,7 @@ public sealed class EditNoticeTests
         HeroPageRules.CanEditHero(Access(CampaignRole.Viewer), heroUserId: 7, viewerId: 7).Should().BeFalse();
         HeroPageRules.CanEditHero(Access(CampaignRole.Player, archived: true), 7, 7).Should().BeFalse();
         HeroPageRules.CanEditHero(Access(CampaignRole.Player), heroUserId: 8, viewerId: 7).Should().BeFalse();
-        HeroPageRules.CanEditHero(Access(CampaignRole.CoDm), heroUserId: 1, viewerId: 7).Should().BeTrue(); // the Owner's hero
+        HeroPageRules.CanEditHero(Access(CampaignRole.CoDm), heroUserId: 1, viewerId: 7).Should().BeFalse(); // "Correct hero"
         HeroPageRules.CanEditHero(null, 7, 7).Should().BeFalse();
     }
 }

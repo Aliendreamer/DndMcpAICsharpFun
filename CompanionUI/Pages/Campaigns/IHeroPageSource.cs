@@ -2,7 +2,9 @@ using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Bastions;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.Campaigns.Corrections;
 using DndMcpAICsharpFun.Features.Campaigns.Gifts;
+using DndMcpAICsharpFun.Features.Campaigns.Sessions;
 using DndMcpAICsharpFun.Features.Campaigns.Members;
 using DndMcpAICsharpFun.Features.Campaigns.Rests;
 using DndMcpAICsharpFun.Features.Campaigns.State;
@@ -53,6 +55,14 @@ public interface IHeroPageSource : IHeroNowSource
     /// hands since are kept, or the save is refused (<see cref="HeroItemsChangedException"/>).</param>
     Task SaveSheetAsync(
         long userId, long heroId, int sessionNumber, string sessionLabel, CharacterSheet sheet, long editedFrom);
+    // ----- the DM's correction
+
+    Task<SessionView?> OpenSessionAsync(long campaignId, CancellationToken ct);
+    Task<bool> EndSessionAsync(long campaignId, long sessionId, CancellationToken ct);
+    /// <param name="seen">The id of the version the editor was opened from.</param>
+    Task<CorrectionResult> CorrectAsync(
+        long heroId, long seen, CharacterSheet sheet, HpCorrection hp, string reason, DateOnly day, CancellationToken ct);
+
     /// <summary>Null when the newest version can be read, so there is nothing to repair.</summary>
     Task<SheetRepair?> RepairSheetAsync(long userId, long heroId);
     Task<Hero?> HeroAsync(long heroId, long userId);
@@ -98,10 +108,19 @@ public sealed class HeroPageSource(
     LevelUpEngine engine, HeroLevelUpService levelUps, IEquipmentCatalog equipment, ILanguageCatalog languages,
     BuildCritiqueService critiques, HeroStateRepository states, IFightHeroHp fightHp, RestRepository rests,
     HeroPlaceRepository places, HeroGiftRepository gifts, HeroHandOverRepository handOvers, IStartingGearSource gearBooks,
-    ILogger<HeroPageSource> log)
+    SessionRepository sessions, ILogger<HeroPageSource> log)
     : HeroNowSource(states, fightHp, places), IHeroPageSource
 {
     private readonly HeroPlaceRepository _places = places;
+
+    public Task<SessionView?> OpenSessionAsync(long campaignId, CancellationToken ct) => sessions.OpenAsync(campaignId, ct);
+
+    public Task<bool> EndSessionAsync(long campaignId, long sessionId, CancellationToken ct) =>
+        sessions.EndAsync(campaignId, sessionId, ct);
+
+    public Task<CorrectionResult> CorrectAsync(
+        long heroId, long seen, CharacterSheet sheet, HpCorrection hp, string reason, DateOnly day, CancellationToken ct) =>
+        heroes.CorrectAsync(heroId, seen, sheet, hp, reason, day, ct);
 
     public async Task<IReadOnlyList<HandOverTaker>> TakersAsync(
         long heroId, long campaignId, long userId, CancellationToken ct) =>

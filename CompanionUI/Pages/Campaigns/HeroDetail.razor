@@ -6,7 +6,9 @@
 @using Microsoft.AspNetCore.Authorization
 @using System.Security.Claims
 @using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Features.Campaigns.Corrections
 @using DndMcpAICsharpFun.Features.Campaigns.State
+@using Microsoft.JSInterop
 @using DndMcpAICsharpFun.Features.CharacterAdvice
 @using DndMcpAICsharpFun.Features.LevelUp
 @using DndMcpAICsharpFun.Features.PopularBuilds
@@ -19,6 +21,8 @@
 @inject ILogger<HeroDetail> Log
 @inject IHeroPageSource Source
 @inject NavigationManager Nav
+@inject IJSRuntime JS
+@inject TimeProvider Time
 
 <PageTitle>@(_model?.Hero?.Name ?? "Hero")</PageTitle>
 <LookOnlyBar Message="@LookOnlyMessage" OnDismiss="() => LookOnlyMessage = null" />
@@ -121,8 +125,30 @@ else
             {
                 @if (!_model.Editor.PromptOpen)
                 {
-                    <button type="button" class="btn-primary" @onclick="_model.Editor.ShowPrompt">Save Character</button>
+                    <button type="button" class="btn-primary" @onclick="_model.Editor.ShowPrompt">@(_model.Correcting ? "Save correction" : "Save Character")</button>
                     <button type="button" @onclick="CancelEdit">Cancel</button>
+                }
+            }
+            else if (_model.CanCorrect)
+            {
+                @if (_model.CorrectionBlocked is { } blocked)
+                {
+                    <p class="muted hero-locked">@blocked</p>
+                    @if (_model.OpenSession is not null && !_model.EndSessionAsked)
+                    {
+                        <button type="button" class="btn btn--ghost" @onclick="_model.AskEndSession">@SessionText.End</button>
+                    }
+                    else if (_model.OpenSession is not null)
+                    {
+                        <span class="muted">@SessionText.EndConfirm</span>
+                        <button type="button" class="btn btn--danger" disabled="@_model.EndSessionAction.Busy" @onclick="_model.EndSessionAsync">@SessionText.End</button>
+                        <button type="button" class="btn btn--ghost" disabled="@_model.EndSessionAction.Busy" @onclick="_model.CancelEndSession">Cancel</button>
+                    }
+                    <ActionMessage Of="_model.EndSessionAction" />
+                }
+                else
+                {
+                    <button type="button" disabled="@_model.Editor.Opening" @onclick="OpenEdit">@(_model.Editor.Opening ? "Loading…" : "Correct hero")</button>
                 }
             }
             else if (_model.CanEdit && _model.InFight)
@@ -257,7 +283,26 @@ else
         {
             <p class="error" role="alert">@_model.LiveError</p>
         }
-        @if (EditMode && _model.Editor.PromptOpen)
+        @if (EditMode && _model.Correcting && _model.Editor.PromptOpen)
+        {
+            <div class="save-prompt">
+                <label>Current hit points <input type="number" min="0" disabled="@_model.IsDead" @bind="_model.CorrectedHp" /></label>
+                <label>Temporary hit points <input type="number" min="0" disabled="@_model.IsDead" @bind="_model.CorrectedTempHp" /></label>
+                @if (_model.IsDead)
+                {
+                    <p class="muted">@CorrectionMessages.Of(CorrectionResult.Dead)</p>
+                }
+                <label>Reason (optional) <input maxlength="@CorrectionTexts.ReasonMax" @bind="_model.Reason" @bind:event="oninput" /></label>
+                <p class="muted">@_model.ReasonReaders</p>
+                @if (_model.CorrectionBlocked is { } blocked) { <p class="muted">@blocked</p> }
+                @if (!string.IsNullOrEmpty(_model.SaveError)) { <p class="error" role="alert">@_model.SaveError</p> }
+                <div class="save-prompt-buttons">
+                    <button type="button" disabled="@_model.Saving" @onclick="SaveCorrectionAsync">Save correction</button>
+                    <button type="button" @onclick="_model.Editor.HidePrompt">Cancel</button>
+                </div>
+            </div>
+        }
+        else if (EditMode && _model.Editor.PromptOpen)
         {
             <div class="save-prompt">
                 <label>Session # <span class="num-field"><input type="number" @bind="_model.Editor.SessionNumber" /><NumberArrows /></span></label>
@@ -960,6 +1005,23 @@ else
 
     private async Task ConfirmSaveAsync() => Go(await _model.SaveAsync());
 
+    private async Task SaveCorrectionAsync() => Go(await _model.SaveCorrectionAsync(await TodayAsync()));
+
+    // The DM's own day, for the History; the server's when the script can't be asked.
+    private async Task<DateOnly> TodayAsync()
+    {
+        try
+        {
+            var local = await JS.InvokeAsync<string>(HistoryTab.LocalDateFunction);
+            if (DateOnly.TryParseExact(local, "yyyy-MM-dd", out var date)) return date;
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or OperationCanceledException)
+        {
+            Log.LogDebug(ex, "The browser's date could not be read");
+        }
+        return DateOnly.FromDateTime(Time.GetLocalNow().DateTime);
+    }
+
     private async Task DeleteAsync() => Go(await _model.DeleteAsync());
 
     private async Task MoveAsync() => Go(await _model.MoveAsync());
@@ -1036,7 +1098,7 @@ else
             items.Add(("Heroes", "/heroes"));
         }
         items.Add((_model.Hero?.Name ?? "Hero", HeroPath));
-        if (EditMode) items.Add(("Edit", null));
+        if (EditMode) items.Add((_model.Correcting ? "Correct" : "Edit", null));
         return items;
     }
 

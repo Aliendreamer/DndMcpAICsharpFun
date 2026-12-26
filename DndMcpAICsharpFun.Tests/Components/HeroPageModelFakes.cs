@@ -2,6 +2,7 @@ using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.Campaigns.Corrections;
 using DndMcpAICsharpFun.Features.Campaigns.Gifts;
 using DndMcpAICsharpFun.Features.Campaigns.Rests;
 using DndMcpAICsharpFun.Features.Campaigns.State;
@@ -132,6 +133,26 @@ internal sealed class FakeHeroPageSource : IHeroPageSource
 
     /// <summary>The version each save says its editor was opened from.</summary>
     public List<long> EditedFrom { get; } = [];
+
+    public DndMcpAICsharpFun.Features.Campaigns.Sessions.SessionView? Session { get; set; }
+    public List<(long Seen, CharacterSheet Sheet, HpCorrection Hp, string Reason)> Corrections { get; } = [];
+    public CorrectionResult CorrectResult { get; set; } = CorrectionResult.Changed;
+
+    public Task<DndMcpAICsharpFun.Features.Campaigns.Sessions.SessionView?> OpenSessionAsync(
+        long campaignId, CancellationToken ct) => Task.FromResult(Session);
+
+    public Task<bool> EndSessionAsync(long campaignId, long sessionId, CancellationToken ct)
+    {
+        Session = null;
+        return Task.FromResult(true);
+    }
+
+    public Task<CorrectionResult> CorrectAsync(
+        long heroId, long seen, CharacterSheet sheet, HpCorrection hp, string reason, DateOnly day, CancellationToken ct)
+    {
+        Corrections.Add((seen, sheet, hp, reason));
+        return Task.FromResult(CorrectResult);
+    }
 
     public Task SaveSheetAsync(
         long userId, long heroId, int sessionNumber, string sessionLabel, CharacterSheet sheet, long editedFrom)

@@ -327,7 +327,7 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
     public async Task SyncEditorAsync(bool wanted)
     {
         if (Hero is null || NotFound) return;
-        if (wanted && CanEdit && !Editing) await OpenEditorAsync();
+        if (wanted && MayOpenEditor && !Editing) await OpenEditorAsync();
         else if (!wanted && (Editing || _opening is not null)) LeaveEditor();
     }
 
@@ -358,6 +358,7 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
     public async Task<HeroPageStep> SaveAsync()
     {
         HeroPageStep step = new HeroPageStep.Stay();
+        if (Correcting) return step; // saved through SaveCorrectionAsync
         var open = _opens;
         var heroId = _heroId;
         var edition = Edition;
@@ -382,27 +383,34 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
                 return ex.Message;
             }
 
-            // Saved. After every await a hop to another hero means nothing here is about the page any more.
-            if (open != _opens) return null;
-            var ticket = BeginRead();
-            var hero = await source.HeroAsync(heroId, userId);
-            if (open != _opens) return null;
-            if (hero is not null && Accept(ticket)) Hero = hero;
-            var snapshots = await source.SnapshotsAsync(heroId, userId);
-            if (open != _opens) return null;
-            Snapshots = snapshots;
-            // Where to go depends on whether the hero left its campaign; leaving the editor clears that, so ask first.
-            step = LeftCampaign
-                ? new HeroPageStep.GoTo(PracticeHref, Replace: true)
-                : new HeroPageStep.OwnPage();
-            LeaveEditor();
-            // The edits are now this version: the echo of this very save finds nothing newer.
-            EditBase = Hero?.LatestSnapshot?.Id;
-            Editor.SessionLabel = "";
-            DropReview(); // the saved sheet is new, so an earlier critique no longer describes it
-            await ReadNowAsync(); // and it may hold new limits
+            step = await AfterSaveAsync(open, heroId);
             return null;
         }, options);
+        return step;
+    }
+
+    // Saved. After every await a hop to another hero means nothing here is about the page any more.
+    private async Task<HeroPageStep> AfterSaveAsync(long open, long heroId)
+    {
+        var stay = new HeroPageStep.Stay();
+        if (open != _opens) return stay;
+        var ticket = BeginRead();
+        var hero = await source.HeroAsync(heroId, userId);
+        if (open != _opens) return stay;
+        if (hero is not null && Accept(ticket)) Hero = hero;
+        var snapshots = await source.SnapshotsAsync(heroId, userId);
+        if (open != _opens) return stay;
+        Snapshots = snapshots;
+        // Where to go depends on whether the hero left its campaign; leaving the editor clears that, so ask first.
+        HeroPageStep step = LeftCampaign
+            ? new HeroPageStep.GoTo(PracticeHref, Replace: true)
+            : new HeroPageStep.OwnPage();
+        LeaveEditor();
+        // The edits are now this version: the echo of this very save finds nothing newer.
+        EditBase = Hero?.LatestSnapshot?.Id;
+        Editor.SessionLabel = "";
+        DropReview(); // the saved sheet is new, so an earlier critique no longer describes it
+        await ReadNowAsync(); // and it may hold new limits
         return step;
     }
 
@@ -656,7 +664,7 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
     private async Task OpenEditorAsync()
     {
         // A sheet read without its secret items would lose them in a save.
-        if (Editor.Opening || !CanEdit || InFight || SheetUnreadable || Hero?.LatestSnapshot?.Sheet.Filtered == true) return;
+        if (Editor.Opening || !MayOpenEditor || InFight || SheetUnreadable || Hero?.LatestSnapshot?.Sheet.Filtered == true) return;
         RepairDone = null;
         var mine = _opening = new object();
         try
@@ -691,6 +699,8 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
         Changes.Clear();
         if (newerMeanwhile is { } newer) Changes.Raise(newer);
         Editing = true;
+        Correcting = !CanEdit;
+        if (Correcting) StartCorrectionFields();
         ShowCurrentSheet();
     }
 
@@ -702,6 +712,8 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
         EditBase = null;
         Changes.Clear();
         _opening = null; // one still loading does not open any more
+        Correcting = false;
+        Reason = "";
         Editor.EndOpening();
         Editor.Close();
         _save.Clear();
@@ -784,6 +796,7 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
         _diceChoice = null;
         _unfed = null;
         ForgetChoices();
+        ForgetCorrection();
         _rights = null;
         LeaveEditor();
         Editor.Forget();
@@ -837,6 +850,7 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
         {
             SetRights(read.Access);
         }
+        await ReadSessionAsync();
         await ReadTakersAsync();
         return new HeroPageStep.Stay();
     }
@@ -889,6 +903,8 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
         {
             await ReadNowAsync();
         }
+        if (!Shows(heroId)) return new HeroPageStep.Stay();
+        if (change.Part is null or CampaignPart.Sessions or CampaignPart.Members) await ReadSessionAsync();
         if (!Shows(heroId)) return new HeroPageStep.Stay();
         // Another hero of the party joining or leaving changes who can be given to.
         if (change.Part is null or CampaignPart.Party or CampaignPart.Members or CampaignPart.Settings)
@@ -1031,7 +1047,9 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
     {
         SetRights(access);
         if (!CanSeeSheets) ViewingSnapshot = null;
-        var closed = !CanEdit && (Editing || _opening is not null) && _life.MayNavigate;
+        // A correction's editor stays while the reader may still correct; a session or a fight only blocks its save.
+        var closed = !(CanEdit || (Correcting || _opening is not null) && CanCorrect)
+            && (Editing || _opening is not null) && _life.MayNavigate;
         // The editor closes here, not when the address changes: the reload after this must see it closed.
         if (closed) LeaveEditor();
         if (!Tabs.Contains(Tab)) Tab = SheetTab;

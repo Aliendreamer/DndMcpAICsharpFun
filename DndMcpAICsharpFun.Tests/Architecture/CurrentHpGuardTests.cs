@@ -7,10 +7,11 @@ namespace DndMcpAICsharpFun.Tests.Architecture;
 public sealed class CurrentHpGuardTests
 {
     /// <summary>The files that may name the sheet's fields: the sheet itself, the hero file and the two that write the
-    /// copy.</summary>
+    /// copy, plus the list of what a correction's entry leaves out.</summary>
     private static readonly string[] Listed =
     [
         "Domain/CharacterSheet.cs",
+        "Features/Campaigns/Corrections/SheetChanges.cs",
         "Features/Campaigns/HeroJson.cs",
         "Features/Campaigns/HeroRepository.cs",
         "Features/LevelUp/HeroCreationService.cs",
