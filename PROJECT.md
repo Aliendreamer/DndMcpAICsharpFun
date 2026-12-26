@@ -140,7 +140,7 @@ you save. A story of today goes into today's open session; any other makes its o
 - **Follow a build**: pick a build and the level-up pre-fills its choices. The hero page shows whether you are
   still on it.
 - **Versions**: every save of the sheet is kept. **Copy to campaign** makes a fresh copy of your hero elsewhere.
-  **Export JSON** and **Import JSON** save a hero to a file and read it back. **Review this build** asks for advice.
+  **Export JSON** and **Import JSON** save a hero to a file and read it back. **Check this build** asks for advice.
 - **Correct hero**: between sessions the Owner and Co-DMs can fix another player's sheet. The change is written to
   the campaign's history and nobody can delete that entry.
 

@@ -88,5 +88,5 @@ surface. Unauthenticated callers SHALL NOT be offered the tool.
 
 #### Scenario: HeroDetail shows the findings and hands off to chat
 
-- **WHEN** the owner triggers "Review this build" on HeroDetail
+- **WHEN** the owner triggers "Check this build" on HeroDetail
 - **THEN** the page SHALL render the deterministic findings and offer an action that continues the critique in chat

@@ -89,7 +89,7 @@ public sealed class LevelAdviceRowsTests
         LevelAdviceRows.CanStart(row, null, false).May.Should().BeTrue();
         LevelAdviceRows.CanStart(row, "fighter", false).May.Should().BeTrue("the list's own class");
         LevelAdviceRows.CanStart(row, "Cleric", false).Should().Match<(bool May, string? Why)>(c => !c.May && c.Why!.Contains("Cleric"));
-        LevelAdviceRows.CanStart(row, null, true).Should().Match<(bool May, string? Why)>(c => !c.May && c.Why!.Contains("Next"));
+        LevelAdviceRows.CanStart(row, null, true).Should().Match<(bool May, string? Why)>(c => !c.May && c.Why!.Contains($"Take level {row.Level}"));
         LevelAdviceRows.CanStart(null, null, false).May.Should().BeFalse("no row for the next level");
     }
 }

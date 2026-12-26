@@ -79,7 +79,7 @@ public sealed class HeroPageModelLiveTests
         model.CanEdit.Should().BeFalse();
         model.CanSeeSheets.Should().BeFalse();
         model.Tab.Should().Be(HeroPageModel.SheetTab);
-        string.Join(",", model.Tabs).Should().Be("Sheet,Summary,History");
+        string.Join(",", model.Tabs).Should().Be("Sheet,Summary,Versions");
     }
 
     [Fact]

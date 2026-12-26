@@ -37,7 +37,7 @@
     {
         <p class="muted start-enc-empty">
             @EncounterLibraryRules.NoneToStart
-            <a href="@CampaignDetailModel.TabHref(CampaignId, CampaignDetailModel.EncountersTab)">@EncounterLibraryRules.OpenEncountersText</a>
+            @WhereFrom
         </p>
     }
     else
@@ -59,10 +59,14 @@
                 </li>
             }
         </ul>
+        <p class="muted start-enc-more">Need another one? @WhereFrom</p>
     }
 </section>
 
 @code {
+    // A fight is always one of the campaign's encounters: the way to a new one.
+    private RenderFragment WhereFrom => @<text><a href="/encounter-builder">Build it</a>, then add it to the campaign on the <a href="@CampaignDetailModel.TabHref(CampaignId, CampaignDetailModel.EncountersTab)">@CampaignDetailModel.EncountersTab</a> tab.</text>;
+
     private IReadOnlyList<CampaignEncounterView> _items = [];
     private bool _hidden;
     private bool _loaded;

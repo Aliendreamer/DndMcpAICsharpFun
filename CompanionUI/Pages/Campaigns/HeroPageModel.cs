@@ -54,10 +54,10 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
     public const string SheetTab = "Sheet";
     public const string SummaryTab = "Summary";
     public const string LevelUpTab = "Level up";
-    public const string HistoryTab = "History";
+    public const string VersionsTab = "Versions";
     public const string SimulateTab = "Simulate";
 
-    private static readonly string[] NoSheetTabs = [SheetTab, HistoryTab];
+    private static readonly string[] NoSheetTabs = [SheetTab, VersionsTab];
 
     private readonly LatestRead _heroReads = new();
     // Leaving: the page is on its way elsewhere (deleted, moved, closed) and later messages change nothing. Disposed: the
@@ -243,7 +243,7 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
         ? NoSheetTabs
         // A plan that was open when a fight began stays with its picks; saving it says why it waits.
         : [SheetTab, SummaryTab, .. CanEdit && !SheetUnreadable && (!InFight || Tab == LevelUpTab) ? [LevelUpTab] : Array.Empty<string>(),
-            .. CanSimulate ? [SimulateTab] : Array.Empty<string>(), HistoryTab];
+            .. CanSimulate ? [SimulateTab] : Array.Empty<string>(), VersionsTab];
 
     /// <summary>Only the hero's own player tries rolls out, also with a dead or former hero; never from a sheet that
     /// can't be read.</summary>

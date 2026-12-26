@@ -37,7 +37,7 @@ version, and the hero page SHALL say why. The hero's older versions SHALL stay r
 #### Scenario: The newest version is broken
 
 - **WHEN** the owner opens a hero whose newest sheet cannot be read
-- **THEN** the page says so and offers no edit or level-up, and the History tab shows the older versions
+- **THEN** the page says so and offers no edit or level-up, and the Versions tab shows the older versions
 
 ### Requirement: A hero with a broken sheet is repaired in the app
 

@@ -282,7 +282,7 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
 
         var cut = Render(c, hero, ViewerId, edit: true);
 
-        Offers(cut, "Save Character").Should().BeFalse();
+        Offers(cut, "Save hero").Should().BeFalse();
     }
 
     [Fact]
@@ -291,7 +291,7 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
         var (c, hero) = await SeedAsync(PlayerId);
         using var user = pg.Session.RunAsUser(PlayerId);
         var cut = Render(c, hero, PlayerId, edit: true);
-        cut.WaitForAssertion(() => Offers(cut, "Save Character").Should().BeTrue(), Wait);
+        cut.WaitForAssertion(() => Offers(cut, "Save hero").Should().BeTrue(), Wait);
         AngleSharp.Dom.IElement ArmorClass() =>
             cut.FindAll(".edit-grid label").Single(l => l.TextContent.Trim().StartsWith("AC", StringComparison.Ordinal))
                 .QuerySelector("input")!;
@@ -304,8 +304,8 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
         cut.WaitForAssertion(() => cut.Markup.Should().Contain(HeroLiveAccess.LeftCampaignText), Wait);
         ArmorClass().GetAttribute("value").Should().Be("17");
 
-        Press(cut, "button", "Save Character");
-        Press(cut, "button", "Save Snapshot");
+        Press(cut, "button", "Save hero");
+        Press(cut, "button", "Save hero");
 
         var nav = _ctx.Services.GetRequiredService<BunitNavigationManager>();
         cut.WaitForAssertion(() => new Uri(nav.Uri).PathAndQuery.Should().Be($"/heroes/{hero}"), Wait);

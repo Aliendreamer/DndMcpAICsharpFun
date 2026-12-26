@@ -69,7 +69,7 @@ public static class LevelAdviceRows
     public static (bool May, string? Why) CanStart(AdvisedLevel? next, string? handClass, bool ownAnswers)
     {
         if (next is not { Blocked: null }) return (false, null);
-        if (ownAnswers) return (false, $"Level {next.Level} holds your own choices: press Next to save them first.");
+        if (ownAnswers) return (false, $"Level {next.Level} holds your own choices: press \"Take level {next.Level}\" to save them first.");
         if (handClass is not null && !Same(handClass, next.Class))
             return (false, $"You picked {handClass} for level {next.Level}; the list has {next.Class}.");
         return (true, null);

@@ -149,7 +149,7 @@ public sealed class AccessibilityTests(BrowserApp app)
             foreach (var tab in new[]
             {
                 HeroPageModel.SheetTab, HeroPageModel.SummaryTab, HeroPageModel.LevelUpTab, HeroPageModel.SimulateTab,
-                HeroPageModel.HistoryTab,
+                HeroPageModel.VersionsTab,
             })
                 await Check($"hero {tab}{width}", page,
                     At($"/campaigns/{seeded.CampaignId}/heroes/{seeded.HeroId}", async () =>

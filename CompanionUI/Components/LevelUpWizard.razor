@@ -133,7 +133,7 @@
                 }
                 else
                 {
-                    <button type="button" class="btn btn--primary" disabled="@Locked" @onclick="NextAsync">Next</button>
+                    <button type="button" class="btn btn--primary" disabled="@Locked" @onclick="NextAsync">Take level @_plan.Level</button>
                 }
             }
             else if (!_planning && !_loading)

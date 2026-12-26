@@ -205,7 +205,7 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
     public const string HistoryEmptyText = "No history yet.";
     public const string DeleteHistoryConfirmText = "Delete this entry for good?";
     public const string HistoryGoneText = "That entry was removed or changed, so it couldn't be saved.";
-    public const string NotesHintText = "Only you see your notes.";
+    public const string NotesHintText = "Only you see your notes. An admin looking at your account can see them too.";
 
     /// <summary>
     /// The notes read again, plus the note being edited when it is no longer there (deleted in another tab): the open form

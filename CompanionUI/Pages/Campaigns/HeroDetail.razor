@@ -125,7 +125,7 @@ else
             {
                 @if (!_model.Editor.PromptOpen)
                 {
-                    <button type="button" class="btn-primary" @onclick="_model.Editor.ShowPrompt">@(_model.Correcting ? "Save correction" : "Save Character")</button>
+                    <button type="button" class="btn-primary" @onclick="_model.Editor.ShowPrompt">@(_model.Correcting ? "Save correction" : "Save hero")</button>
                     <button type="button" @onclick="CancelEdit">Cancel</button>
                 }
             }
@@ -303,7 +303,7 @@ else
                 <label>Label <input @bind="_model.Editor.SessionLabel" placeholder="e.g. After Session 3" /></label>
                 @if (!string.IsNullOrEmpty(_model.SaveError)) { <p class="error">@_model.SaveError</p> }
                 <div class="save-prompt-buttons">
-                    <button type="button" disabled="@_model.Saving" @onclick="ConfirmSaveAsync">Save Snapshot</button>
+                    <button type="button" disabled="@_model.Saving" @onclick="ConfirmSaveAsync">Save hero</button>
                     <button type="button" @onclick="_model.Editor.HidePrompt">Cancel</button>
                 </div>
             </div>
@@ -853,7 +853,7 @@ else
                     <section class="sheet-section critique-section">
                         <h3>Build review</h3>
                         <p class="muted">Checks the build for choices that don't fit together, with book sources.</p>
-                    <button class="btn btn--primary" disabled="@_model.Reviewing" @onclick="_model.ReviewBuildAsync">Review this build</button>
+                    <button class="btn btn--primary" disabled="@_model.Reviewing" @onclick="_model.ReviewBuildAsync">Check this build</button>
                     @if (_model.Reviewing)
                     {
                         <p class="muted" role="status">Working… this can take a minute or two.</p>

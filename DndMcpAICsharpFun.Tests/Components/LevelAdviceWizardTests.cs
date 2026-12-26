@@ -130,7 +130,7 @@ public sealed class LevelAdviceWizardTests(PostgresFixture pg) : IAsyncLifetime
 
         await cut.Find("select[aria-label$=': first ability']").ChangeAsync(new() { Value = "STR" });
         Button(cut, "Take these levels").HasAttribute("disabled").Should().BeTrue("it would throw the player's answer away");
-        await Button(cut, "Next").ClickAsync(new());
+        await Button(cut, "Take level 4").ClickAsync(new());
 
         cut.WaitForAssertion(() => Answers(cut).GetValueOrDefault(ChoiceKeys.Asi).Should().Be("feat:Tough"), Wait);
         (await SavedAsync(hero)).Level.Should().Be(5, "level 5 asks nothing");

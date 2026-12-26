@@ -416,7 +416,7 @@ else
         {
             <BastionTurnsTab @ref="_turnsTab" Ctx="ctx" UserId="_userId" CanAct="_canAct" OnMutated="OnTurnMutatedAsync" />
         }
-        else if (_tab == "History")
+        else if (_tab == "Changes")
         {
             <div class="tab-grid">
                 <div class="sheet-section history-section">
@@ -447,8 +447,8 @@ else
 
 
 @code {
-    private static readonly string[] Tabs = ["Facilities", "Summary", "History"];
-    private static readonly string[] TabsWithTurns = ["Facilities", "Summary", "Turns", "History"];
+    private static readonly string[] Tabs = ["Facilities", "Summary", "Changes"];
+    private static readonly string[] TabsWithTurns = ["Facilities", "Summary", "Turns", "Changes"];
 
     [Parameter] public long Id { get; set; }
 

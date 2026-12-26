@@ -14,12 +14,12 @@
 @inject IAuthorizationService AuthZ
 @inject ILogger<Builds> Log
 
-<PageTitle>Popular builds</PageTitle>
+<PageTitle>Builds</PageTitle>
 <LookOnlyBar Message="@LookOnlyMessage" OnDismiss="() => LookOnlyMessage = null" />
 
 <div class="builds-page">
     <div class="builds-head">
-        <h1>Popular builds</h1>
+        <h1>Builds</h1>
         <p class="muted">Well-known community builds, with where to read more.</p>
         @if (_isAdmin && _all is not null && !_loadFailed && _form is null)
         {

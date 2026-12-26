@@ -92,7 +92,7 @@ public sealed class LevelWizardSaveTests(PostgresFixture pg) : IAsyncLifetime
     private async Task PlanLevelThreeAsync(IRenderedComponent<LevelUpWizard> cut)
     {
         await Button(cut, "Plan level 3").ClickAsync(new());
-        Ready(cut, "Next");
+        Ready(cut, "Take level 3");
         ((Dictionary<string, string>)cut.FindComponent<LevelStepPanel>().Instance.Answers)[ChoiceKeys.Subclass] = "Champion";
     }
 
@@ -115,11 +115,11 @@ public sealed class LevelWizardSaveTests(PostgresFixture pg) : IAsyncLifetime
         await PlanLevelThreeAsync(cut);
         var gate = _db.Hold();
 
-        var first = Button(cut, "Next").ClickAsync(new());
-        var second = Button(cut, "Next").ClickAsync(new());
+        var first = Button(cut, "Take level 3").ClickAsync(new());
+        var second = Button(cut, "Take level 3").ClickAsync(new());
         await cut.InvokeAsync(() => { });
         cut.Instance.Locked.Should().BeTrue();
-        Button(cut, "Next").HasAttribute("disabled").Should().BeTrue();
+        Button(cut, "Take level 3").HasAttribute("disabled").Should().BeTrue();
         gate.SetResult();
         await Task.WhenAll(first, second);
 
@@ -137,7 +137,7 @@ public sealed class LevelWizardSaveTests(PostgresFixture pg) : IAsyncLifetime
         await PlanLevelThreeAsync(cut);
         await _heroes.SaveSnapshotAsync(Owner, hero, 0, "Elsewhere", await FighterAsync(3));
 
-        await Button(cut, "Next").ClickAsync(new());
+        await Button(cut, "Take level 3").ClickAsync(new());
 
         Alert(cut).Should().StartWith("The hero is now level 3, not 2");
         cut.Instance.Locked.Should().BeFalse();
@@ -158,7 +158,7 @@ public sealed class LevelWizardSaveTests(PostgresFixture pg) : IAsyncLifetime
         string? Face() => cut.FindComponent<LevelStepPanel>().Instance.Answers.GetValueOrDefault(ChoiceKeys.HpRoll);
 
         await ModeAsync("rolled");
-        await Button(cut, "Next").ClickAsync(new());
+        await Button(cut, "Take level 3").ClickAsync(new());
         (await SnapshotsAsync(hero)).Should().Be(1, "the die was not rolled yet, and the fixed value is not taken instead");
 
         await Button(cut, "Roll d10").ClickAsync(new());
@@ -169,7 +169,7 @@ public sealed class LevelWizardSaveTests(PostgresFixture pg) : IAsyncLifetime
         Face().Should().Be(face.ToString());
         cut.FindAll("button").Should().NotContain(b => b.TextContent.Trim() == "Roll d10");
 
-        await Button(cut, "Next").ClickAsync(new());
+        await Button(cut, "Take level 3").ClickAsync(new());
         (await SavedAsync(hero)).LevelHistory.Single(s => s.Level == 3).HpRoll.Should().Be(face);
     }
 

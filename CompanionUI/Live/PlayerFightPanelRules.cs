@@ -16,7 +16,7 @@ public readonly record struct TypingIn(long FighterId, PlayerField Field);
 /// </summary>
 public static class PlayerFightPanelRules
 {
-    public const string NoFightText = "No fight running.";
+    public const string NoFightText = "No fight running. It shows here when the DM starts one.";
     public const string DmIsActingText = "The DM is acting.";
     public const string NotYourTurnText = "It isn't your turn any more.";
 

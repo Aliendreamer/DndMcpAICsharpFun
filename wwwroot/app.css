@@ -3017,6 +3017,10 @@ button:focus-visible, .btn.btn--primary:focus-visible { outline: 2px solid var(-
     .table-head { align-items: center; column-gap: var(--s3); }
     .table-head > .breadcrumbs { display: none; }
     .table-head > .join-session, .table-head > .attendance { flex: 0 1 auto; }
+    /* everyone fits: people wrap to a second row and a long name wraps, instead of being cut at the screen's edge */
+    .attendance-line { flex-wrap: wrap; row-gap: 0; overflow: visible; }
+    .attendance-line > li { min-width: 0; max-width: 100%; }
+    .person-name, .person-line { white-space: normal; max-width: none; overflow-wrap: anywhere; }
     /* name, round and "Next turn" in the first row; "Show players everything" may wrap below */
     .fight-head { gap: var(--s2); padding-top: var(--s2); padding-bottom: var(--s2); }
     .fight-name { flex: 1 1 6rem; font-size: var(--fs-lg); }
@@ -3113,9 +3117,9 @@ button:focus-visible, .btn.btn--primary:focus-visible { outline: 2px solid var(-
     .info-tip-btn:focus + .info-tip-text { display: block; } /* a tap shows it */
 
     /* number fields: the two arrows side by side, down left, inside the field's right edge */
-    .num-arrows:not(#_), .die-arrows:not(#_) { flex-direction: row-reverse; top: 0; right: 0; bottom: 0; width: 90px; gap: 2px; }
+    .num-arrows:not(#_), .die-arrows:not(#_) { flex-direction: row-reverse; top: 1px; right: 1px; bottom: 1px; width: 90px; gap: 2px; }
     .num-arrows button:not(#_), .die-arrows button:not(#_) { flex: none; width: 44px; height: 44px; align-self: center; font-size: 13px; }
-    .num-field > input:not(#_), .die-count input:not(#_) { padding-right: 92px; }
+    .num-field > input:not(#_), .die-count input:not(#_) { padding-right: 94px; min-height: 46px !important; } /* the 44px arrows inside its border */
     .num-field > input:not(#_) { width: calc(5.5rem + 62px); min-width: 140px !important; max-width: 100%; }
     .num-field:not(#_) { max-width: 100%; }
     /* the fields that are a box of their own width: the input fills it, so the arrows stay inside */

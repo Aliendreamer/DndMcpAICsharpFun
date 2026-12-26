@@ -62,7 +62,6 @@ public static class EncounterLibraryRules
     public const string SetNotUsedText = "Set to not used";
     public const string StartText = "Start fight";
     public const string NoneToStart = "No encounter to start.";
-    public const string OpenEncountersText = "Open the Encounters tab";
     public const string RemoveText = "Remove";
     public const string FromMineText = "Add from my encounters…";
     public const string FromDeleted = "from a deleted encounter";

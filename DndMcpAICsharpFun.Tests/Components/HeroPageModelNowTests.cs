@@ -73,7 +73,7 @@ public sealed class HeroPageModelNowTests
 
         model.SheetUnreadable.Should().BeTrue();
         model.Editing.Should().BeFalse();
-        model.Tabs.Should().NotContain(HeroPageModel.LevelUpTab).And.Contain(HeroPageModel.HistoryTab);
+        model.Tabs.Should().NotContain(HeroPageModel.LevelUpTab).And.Contain(HeroPageModel.VersionsTab);
     }
 
     [Fact]

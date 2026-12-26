@@ -75,12 +75,12 @@ public sealed class HeroPageModelTests
     {
         var rows = new (long Reader, long HeroOwner, bool Archived, bool Edit, bool OldSheets, bool OwnerButtons, string Tabs)[]
         {
-            (Owner, Owner, false, true, true, true, "Sheet,Summary,Level up,Simulate,History"),
-            (CoDm, Owner, false, false, true, false, "Sheet,Summary,History"),
-            (Player, Owner, false, false, false, false, "Sheet,Summary,History"),
-            (Player, Player, false, true, true, true, "Sheet,Summary,Level up,Simulate,History"),
-            (Viewer, Owner, false, false, false, false, "Sheet,Summary,History"),
-            (Owner, Owner, true, false, true, false, "Sheet,Summary,Simulate,History"),
+            (Owner, Owner, false, true, true, true, "Sheet,Summary,Level up,Simulate,Versions"),
+            (CoDm, Owner, false, false, true, false, "Sheet,Summary,Versions"),
+            (Player, Owner, false, false, false, false, "Sheet,Summary,Versions"),
+            (Player, Player, false, true, true, true, "Sheet,Summary,Level up,Simulate,Versions"),
+            (Viewer, Owner, false, false, false, false, "Sheet,Summary,Versions"),
+            (Owner, Owner, true, false, true, false, "Sheet,Summary,Simulate,Versions"),
         };
 
         using var _ = new AssertionScope();
@@ -191,7 +191,7 @@ public sealed class HeroPageModelTests
 
         await model.OpenAsync(HeroId, Ct);
 
-        string.Join(",", model.Tabs).Should().Be("Sheet,History");
+        string.Join(",", model.Tabs).Should().Be("Sheet,Versions");
     }
 
     [Fact]
@@ -204,12 +204,12 @@ public sealed class HeroPageModelTests
 
         var asked = model.ViewSnapshotAsync(1);
         await model.OpenAsync(OtherHeroId, Ct);
-        await model.ChangeTabAsync(HeroPageModel.HistoryTab);
+        await model.ChangeTabAsync(HeroPageModel.VersionsTab);
         late.SetResult(OldSheet(1));
         await asked;
 
         model.ViewingSnapshot.Should().BeNull();
-        model.Tab.Should().Be(HeroPageModel.HistoryTab);
+        model.Tab.Should().Be(HeroPageModel.VersionsTab);
     }
 
     [Fact]
