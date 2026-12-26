@@ -177,6 +177,8 @@ Build configuration is centralized at the repo root — edit there, not in cspro
 
 ### Structured Entity Extraction
 
+**A book's game.** `IngestionRecord.GameSystem` (`Dnd`, `Cosmere`) is chosen when a book is added and picks its reader; an unknown game is refused, never read as another. Which action fits which game is `BookActions.For` alone, asked by the page, the service, the routes and the queue. A Cosmere book is read by `Tools/BookExtractor/bookextractor/cosmere` (fonts and sizes only in `styles.py`, symbol shapes only in `symbols.py`), which imports nothing of the D&D reader, into `books/canonical/cosmere/<slug>.json` and its report. **Rule:** nothing of a Cosmere book enters `dnd_blocks`, `dnd_entities`, the Library or the chat, so a new reader of the book records asks for the game. **Rule:** only the book proves the book: nothing is filled in from elsewhere, and what the reader can't place is named in the report. No text, table or picture of a Cosmere book goes into a test, a log or a plain commit.
+
 Qdrant holds `dnd_blocks` (prose chunks) and `dnd_entities` (typed records: Class, Monster, Spell, …, each embedded from its `canonicalText`). `books/canonical/<book-slug>.json` is the hand-correctable source of truth for entities. For adding or re-ingesting a book, extraction routes, sidecars and the **always-pass-`fivetoolsSourceKey`** rule, use the `book-ingestion` skill.
 
 ## Observability
