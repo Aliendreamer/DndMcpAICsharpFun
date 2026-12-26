@@ -16,6 +16,7 @@ openspec/
 
 # Runtime data — mounted as volumes by docker-compose, never baked into the image.
 books/
+CosmereRpg/
 5etools/
 models/
 data/
