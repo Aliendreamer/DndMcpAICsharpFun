@@ -15,6 +15,7 @@ class Paragraph:
     style: str
     lines: list[Line] = field(default_factory=list)
     hanging: bool = False  # a list item or run-in title at the margin: its next lines are set in
+    bold_lead: bool = False  # opens in bold at the margin, as a glossary's entry does
 
 
 def _starts_bullet(line: Line) -> bool:
@@ -22,15 +23,22 @@ def _starts_bullet(line: Line) -> bool:
     return is_bullet_font(first.font) or first.text.lstrip().startswith(("◆", "•"))
 
 
+def _opens_bold(line: Line) -> bool:
+    return is_bold(next(s for s in line.spans if s.text.strip()))
+
+
 def _run_in(line: Line) -> str:
     """The bold words that open a line, when they end like a title: "Name." or "Label:"."""
-    bold = ""
+    bold, color = "", None
     for span in line.spans:
-        if span.text.strip() and not (is_bold(span) or span.font == "symbol" or is_symbol_font(span.font)):
-            break
+        if span.text.strip() and not (span.font == "symbol" or is_symbol_font(span.font)):
+            # bold words of another colour are no part of the title, as a page number after a glossary's term
+            if not is_bold(span) or color not in (None, span.color):
+                break
+            color = span.color
         bold += span.text
     bold = bold.strip()
-    return bold if bold.endswith((".", ":")) else ""
+    return bold if bold.rstrip("”’\"'").endswith((".", ":")) else ""
 
 
 def paragraphs(ordered: list[tuple[Line, tuple[int, int]]], floats: list[tuple] = ()) -> list[Paragraph]:
@@ -45,7 +53,11 @@ def paragraphs(ordered: list[tuple[Line, tuple[int, int]]], floats: list[tuple] 
         indent = line.box[0] - margins[column]
         if previous is None or _breaks(out[-1], previous, line, style, indent, column == previous_column, floats):
             hanging = indent <= _INDENT and style not in HEADING_LEVELS and bool(_starts_bullet(line) or _run_in(line))
-            out.append(Paragraph(style, hanging=hanging))
+            bold_lead = indent <= _INDENT and style not in HEADING_LEVELS and _opens_bold(line)
+            listed = bold_lead and bool(out) and out[-1].bold_lead and out[-1].hanging  # one entry after another
+            out.append(Paragraph(style, hanging=hanging or listed, bold_lead=bold_lead))
+        elif indent > _INDENT and out[-1].bold_lead:
+            out[-1].hanging = True
         out[-1].lines.append(line)
         previous, previous_column = line, column
     return out
@@ -63,7 +75,9 @@ def _breaks(current: Paragraph, previous: Line, line: Line, style: str, indent: 
     if _starts_bullet(line):
         return True
     run_in = _run_in(line)
-    if run_in.endswith(":") and len(run_in) < 40 or (run_in and ended):
+    term_goes_on = indent > _INDENT and current.bold_lead and not ended and all(
+        is_bold(s) for s in previous.spans if s.text.strip())  # "Long term (kind," and "kind):" set in under it
+    if not term_goes_on and (run_in.endswith(":") and len(run_in) < 40 or (run_in and ended)):
         return True
     if same_column and gap > size * 0.55:
         jumped = any(f[1] < line.box[1] and f[3] > previous.box[3] and f[0] < line.box[2] and f[2] > line.box[0]
@@ -72,6 +86,15 @@ def _breaks(current: Paragraph, previous: Line, line: Line, style: str, indent: 
             return True
     if style in FREE_PLACED:
         return False
+    first = current.lines[0]
+    if style == "sidebar" and same_column and _opens_bold(first):
+        # a glossary's sub-entry is set in as a whole, so its lines stand under its first one
+        level = abs(line.box[0] - first.box[0]) <= 1.5
+        term = _opens_bold(line) and not line.text.lstrip()[:1].isdigit()  # a bold page number is none
+        if level and not term and (indent > _INDENT or not ended):
+            return False
+        if _opens_bold(line) and line.box[0] < first.box[0] - _INDENT:
+            return True  # the next entry, back at the margin
     if indent > _INDENT:
-        return not current.hanging
+        return not (current.hanging or (current.bold_lead and not ended))
     return current.hanging

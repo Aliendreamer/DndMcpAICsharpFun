@@ -41,13 +41,32 @@ def _segments(line: Line) -> list[tuple[float, float, str]]:
     return [(a, b, t.strip()) for a, b, t in out]
 
 
+def _neighbours(a: Box, b: Box) -> bool:
+    """Two cells of one grid: they meet along a side, without lying on each other, and share an edge across it.
+    Boxes of a diagram that a drawn arrow or shadow joins are not."""
+    for along, across in ((0, 1), (1, 0)):
+        overlap = min(a[along + 2], b[along + 2]) - max(a[along], b[along])
+        gap = max(a[across], b[across]) - min(a[across + 2], b[across + 2])
+        if (-1.5 <= gap <= 1.5 and overlap > -1.5
+                and (abs(a[along] - b[along]) <= 1.5 or abs(a[along + 2] - b[along + 2]) <= 1.5)):
+            return True
+    return False
+
+
+def _cells(shapes: list[Shape]) -> list[Box]:
+    """Rectangles that can be cells. A tall one is a cell only beside another of the same height, as in a long row."""
+    rects = {r for s in shapes if s.filled for r in s.rects if r[2] - r[0] >= 15 and 8 <= r[3] - r[1] <= 200}
+    return [r for r in rects if r[3] - r[1] <= 80
+            or any(o != r and abs(o[1] - r[1]) <= 1.5 and abs(o[3] - r[3]) <= 1.5 and _neighbours(r, o)
+                   for o in rects)]
+
+
 def _clusters(rects: list[Box]) -> list[list[Box]]:
     groups: list[tuple[Box, list[Box]]] = []
     for rect in sorted(rects, key=lambda r: (r[1], r[0])):
         near, rest = [], []
         for box, members in groups:
-            touching = any(rect[0] <= m[2] + 1.5 and m[0] <= rect[2] + 1.5
-                           and rect[1] <= m[3] + 1.5 and m[1] <= rect[3] + 1.5 for m in members)
+            touching = any(_neighbours(rect, m) for m in members)
             (near if touching else rest).append((box, members))
         members = [rect] + [m for _, ms in near for m in ms]
         groups = rest + [(union(members), members)]
@@ -63,9 +82,8 @@ def _distinct(values) -> list[float]:
 
 
 def framed(lines: list[Line], shapes: list[Shape], words: Vocabulary) -> list[Table]:
-    rects = list({r for s in shapes if s.filled for r in s.rects if r[2] - r[0] >= 15 and 8 <= r[3] - r[1] <= 80})
     tables = []
-    for group in _clusters(rects):
+    for group in _clusters(_cells(shapes)):
         box = union(group)
         inside = [ln for ln in lines if not ln.rotated and centre_in(ln.box, box)]
         tops = _distinct(r[1] for r in group)
