@@ -67,6 +67,8 @@ def _span_style(span: Span) -> str:
     if font.startswith(("EmilyAustin", "Houschka")):
         return "quote"
     if is_body_family(font):
+        if "Light" in font and size >= 11.5:  # a pull quote and, upright, the name of who said it
+            return "quote"
         if "Italic" in font:
             return "quote" if size >= 11.5 else "flavour"
         if "Bold" in font or size < 12.3:

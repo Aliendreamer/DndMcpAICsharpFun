@@ -334,11 +334,13 @@ def test_a_tall_last_row_belongs_to_its_table():
 def test_a_pull_quote_does_not_split_the_paragraph_that_goes_on_in_the_next_column():
     result = read(page([
         line(57, 600, "A sentence that starts in the left"),
-        line(70, 660, "Made up saying.", "EmilyAustin", 25),
+        line(70, 660, "Made up saying.", "PlantinMTPro-LightItalic", 14),
+        line(90, 677, "\u2014Speaker", "PlantinMTPro-Light", 12),
         line(318, 60, "column and ends in the right."),
     ]))
     assert [(b["style"], b["text"]) for b in result["blocks"]] == [
-        ("body", "A sentence that starts in the left column and ends in the right."), ("quote", "Made up saying.")]
+        ("body", "A sentence that starts in the left column and ends in the right."),
+        ("quote", "Made up saying. \u2014Speaker")]
 
 
 def test_a_list_entry_whose_bold_lead_ends_in_a_quotation_mark_stays_whole():
