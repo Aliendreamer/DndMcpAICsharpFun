@@ -246,6 +246,8 @@ encounters, level-ups, builds, characters, crafting, downtime and session prepar
 - **Books** and **Review**: add books and check what was read from them.
 - **Maintenance**: one-off upkeep.
 - **Eval**: test the quality of the chat's answers and keep the history.
+- **Trace links**: open a chat answer or an eval result in Langfuse and see which tools the chat used, what it found
+  and how long it took.
 
 ## Limits
 

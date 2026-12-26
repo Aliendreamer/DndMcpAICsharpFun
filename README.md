@@ -36,6 +36,8 @@ The pictures use an invented campaign. More of them are in the [screenshot galle
 - An encounter builder with difficulty rating and treasure.
 - Maps you upload or have drawn, and Bastions (2024 rules).
 - Admin pages for users, books, review and chat-quality tests.
+- Every chat answer can be followed step by step in [Langfuse](TECHNOLOGY.md#langfuse-reading-what-the-chat-did):
+  model calls, tools, searches and scores.
 
 [PROJECT.md](PROJECT.md) describes each of these and the known limits. Inside the app, **Help** explains them by task.
 
@@ -51,6 +53,7 @@ flowchart LR
     A -->|chat and embeddings| O[Ollama]
     A -->|PDF text| E[Book extractor]
     A -->|map pictures| S[(SeaweedFS)]
+    A -.->|chat traces, eval scores| L[Langfuse]
     A -.->|optional| X[SearXNG, ComfyUI]
 ```
 

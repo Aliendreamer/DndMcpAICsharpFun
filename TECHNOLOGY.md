@@ -102,9 +102,27 @@ reads the PDF bookmarks inside the app.
 ## Observability
 
 The app sends **OpenTelemetry** data to a collector. Metrics go to **Prometheus** and **Grafana**, traces to
-**Tempo**. Chat and eval traces go to **Langfuse**, one trace per question, so an answer and its tool calls can be
-read in one place. The app also has a `/metrics` endpoint guarded by the admin key. `OpenTelemetry:Enabled: false`
-turns it off.
+**Tempo**. The app also has a `/metrics` endpoint guarded by the admin key. `OpenTelemetry:Enabled: false` turns
+it off.
+
+### Langfuse: reading what the chat did
+
+A wrong chat answer has many possible causes: the wrong tool, a bad search, or the right page read wrongly.
+**Langfuse** shows which one it was. It runs in the devinfra stack, so the data stays on your machine.
+
+- **One trace per question.** It holds every model call, tool call, embedding and lookup the app made for that
+  question, with times and token counts.
+- **Links from the app.** Admins see a trace link under a chat answer and at each eval result. Nobody else sees them.
+- **Eval runs.** Each question set is a dataset and each run is an experiment. Every graded case sends a `passed`
+  score and an `outcome` score, so two models or two prompts can be compared case by case.
+- **Privacy.** A trace names a user only by an internal number. Questions, answers and tool results are recorded only
+  when `OpenTelemetry:AiSensitiveData` is on; it is off by default. A pasted story and the conversation read for a
+  level-up are never recorded.
+- **Clean-up.** A daily job deletes traces older than 30 days (`Langfuse:RetentionDays`).
+- **From Claude Code.** `.mcp.json` has a `langfuse` server, so Claude Code can read traces and scores while a
+  problem is being looked at.
+
+Langfuse is optional: `Langfuse:Enabled: false` switches off its API use, and the chat works without it.
 
 ## Testing
 
