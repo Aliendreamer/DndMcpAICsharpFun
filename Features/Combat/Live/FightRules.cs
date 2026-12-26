@@ -92,6 +92,14 @@ public static class FightRules
         if (change.Turn is { } turn)
             next = next with { Round = turn.Round, CurrentTurnId = turn.CurrentTurnId, FirstTurnPassed = turn.FirstTurnPassed };
         if (change.ShowAll is { } showAll) next = next with { ShowAll = showAll };
+        if (change.Lines is not null || change.Dropped is not null)
+        {
+            var dropped = change.Dropped?.ToHashSet() ?? [];
+            next = next with
+            {
+                Lines = [.. (state.Lines ?? []).Where(l => !dropped.Contains(l.Seq)), .. change.Lines ?? []],
+            };
+        }
         return next;
     }
 
@@ -314,7 +322,7 @@ public static class FightRules
             ? step.ConcentrationBefore
             : f.Concentration;
         // A heal from 0 taken back leaves a fighter at 0, who concentrates on nothing.
-        return Changed(f, f with
+        var (refusal, change) = Changed(f, f with
         {
             CurrentHp = hp,
             TempHp = Math.Max(0, step.TempBefore),
@@ -323,6 +331,15 @@ public static class FightRules
             DeathFailures = step.DeathFailuresBefore,
             Conditions = step.ProneAdded ? f.Conditions.Where(t => t.Condition != Condition.Prone).ToList() : f.Conditions,
         });
+
+        // The hit's lines go too. A number is used again once dropped, so only this fighter's lines are.
+        var dropped = (state.Lines ?? [])
+            .Where(l => l.Who?.Id == f.Id && step.Lines?.Contains(l.Seq) == true)
+            .Select(l => l.Seq)
+            .ToList();
+        return dropped.Count == 0
+            ? (refusal, change)
+            : (refusal, (change ?? new FightChanged(null, null, null, null)) with { Dropped = dropped });
     }
 
     private static (FightRefusal, FightChanged?) DecideSetMaxHp(FightState state, SetMaxHp c)

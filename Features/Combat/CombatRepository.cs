@@ -48,7 +48,8 @@ public sealed class CombatRepository(
     /// Writes what changed in the live fight to the tables, in one transaction: the dirty fighters, the removed ones and the
     /// fight row. Only updates and deletes, so a removed fighter is never brought back.
     /// </summary>
-    public async Task SyncFightAsync(FightState state, IReadOnlyCollection<long> dirtyIds, CancellationToken ct)
+    public async Task SyncFightAsync(
+        FightState state, IReadOnlyCollection<long> dirtyIds, bool linesChanged, CancellationToken ct)
     {
         using var _ = SystemMode("fight-sync");
         await using var db = await dbf.CreateDbContextAsync(ct);
@@ -95,6 +96,15 @@ public sealed class CombatRepository(
                     .SetProperty(c => c.FirstTurnPassed, state.FirstTurnPassed)
                     .SetProperty(c => c.ShowAllToPlayers, state.ShowAll), ct);
 
+            // Only when they changed: most writes of a fight add no line, and the list may be long.
+            if (linesChanged)
+            {
+                var lines = FightLineJson.Write(state.Lines ?? []);
+                await db.Combats
+                    .Where(c => c.Id == combatId)
+                    .ExecuteUpdateAsync(s => s.SetProperty(c => c.LinesJson, lines), ct);
+            }
+
             await tx.CommitAsync(ct);
         });
     }
@@ -124,7 +134,8 @@ public sealed class CombatRepository(
             .ToList();
         return new FightState(
             combat.Id, combat.CampaignId, combat.Name, combat.Edition, combat.Round, combat.CurrentTurnCombatantId,
-            combat.FirstTurnPassed, combat.ShowAllToPlayers, fighters, new HashSet<long>(), combat.CampaignEncounterId);
+            combat.FirstTurnPassed, combat.ShowAllToPlayers, fighters, new HashSet<long>(), combat.CampaignEncounterId,
+            combat.LinesJson is null ? null : FightLineJson.Read(combat.LinesJson));
     }
 
     /// <summary>Who owns the campaign; the fight acts as them when nobody asked for a change.</summary>

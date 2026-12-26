@@ -375,7 +375,9 @@ public sealed class FightEncounterTests(PostgresFixture pg) : IAsyncLifetime
         await fight.StartFightAsync();
         var ogre = (await fight.AddFighterAsync("Ogre", 41)).State!.Fighters.Single().Id;
 
-        (await HitAsync(fight, ogre, -7)).Should().Be(new HpAdjusted(FightRefusal.None, new HpStep(ogre, 41, 34, null)));
+        // Line 1 says the ogre joined; the step carries the number of the hit's line, for the undo.
+        (await HitAsync(fight, ogre, -7)).Should().BeEquivalentTo(
+            new HpAdjusted(FightRefusal.None, new HpStep(ogre, 41, 34, null, Lines: [2])));
         (await HitAsync(fight, ogre, 0)).Should().Be(new HpAdjusted(FightRefusal.None, null));
         (await HitAsync(fight, ogre, -7, ViewerId)).Should().Be(new HpAdjusted(FightRefusal.NotAllowed, null));
 

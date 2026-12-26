@@ -40,6 +40,7 @@ public sealed partial class FightActor : ReceivePersistentActor
 
     private FightState? _state;
     private bool _rowDirty;
+    private bool _linesDirty; // the row's lines are behind the fight's
     private bool _reconcilePending;
     private bool _tellAfterSync;
     private bool _ended;
@@ -191,6 +192,7 @@ public sealed partial class FightActor : ReceivePersistentActor
         foreach (var f in _state.Fighters) _dirty.Add(f.Id);
         foreach (var id in _state.RemovedIds) _dirty.Add(id);
         _rowDirty = true;
+        _linesDirty = _state.Lines is not null;
         ScheduleSync(_svc.Timings.SyncDelay);
         Self.Tell(new Reconcile());
         _parent.Tell(new FightReady(_combatId));
@@ -270,7 +272,8 @@ public sealed partial class FightActor : ReceivePersistentActor
         // A hero's page asks the tables whether the hero is in the fight, so it is told again once the row is gone.
         if (change.Removed is { } removed && _state.Fighters.Any(f => f.HeroId is not null && removed.Contains(f.Id)))
             _tellAfterSync = true;
-        Store(change, Sender, step: m.Command is AdjustHp hit ? FightRules.StepOf(_state, hit, change) : null);
+        Store(change, Sender, step: m.Command is AdjustHp hit ? FightRules.StepOf(_state, hit, change) : null,
+            command: m.Command);
     }
 
     private void Follow(FollowHeroMaxHp m)
@@ -292,8 +295,14 @@ public sealed partial class FightActor : ReceivePersistentActor
     // Order: persist, apply, reply, announce, mark dirty. A journal that refuses leaves the state as it was.
     // announce is false where the pages were told already by whoever stored the rows (an add), and a read after that
     // announcement queues behind the add, so it sees the fighters.
-    private void Store(FightChanged change, IActorRef? replyTo, bool announce = true, HpStep? step = null)
+    private void Store(
+        FightChanged change, IActorRef? replyTo, bool announce = true, HpStep? step = null, FightCommand? command = null)
     {
+        // What happened is stored in the same event as the change, so neither is ever without the other.
+        var made = FightLines.Of(_state!, command, FightRules.Apply(_state!, change));
+        change = change with { Lines = FightLines.Number(_state!.Lines, made) };
+        if (step is not null) step = step with { Lines = change.Lines?.Select(l => l.Seq).ToList() };
+
         _persistSender = replyTo;
         Persist(change, stored =>
         {
@@ -311,6 +320,7 @@ public sealed partial class FightActor : ReceivePersistentActor
         if (change.Set is { } set) foreach (var f in set) _dirty.Add(f.Id);
         if (change.Removed is { } removed) foreach (var id in removed) _dirty.Add(id);
         _rowDirty = true;
+        if (change.Lines is not null || change.Dropped is not null) _linesDirty = true;
         ScheduleSync(_svc.Timings.SyncDelay);
     }
 
@@ -340,10 +350,11 @@ public sealed partial class FightActor : ReceivePersistentActor
         try
         {
             // The mailbox is held while this runs, so nothing became dirty meanwhile.
-            var (state, dirty, ct) = (_state, _dirty.ToArray(), _cts.Token);
-            await ActorWork.RunAsync(() => _svc.Combats.SyncFightAsync(state, dirty, ct));
+            var (state, dirty, lines, ct) = (_state, _dirty.ToArray(), _linesDirty, _cts.Token);
+            await ActorWork.RunAsync(() => _svc.Combats.SyncFightAsync(state, dirty, lines, ct));
             _dirty.Clear();
             _rowDirty = false;
+            _linesDirty = false;
             if (_tellAfterSync)
             {
                 _tellAfterSync = false;

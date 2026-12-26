@@ -375,6 +375,40 @@ public sealed class FightRecoveryTests(PostgresFixture pg) : IAsyncLifetime
         state.Fighters.Select(f => f.Name).Should().Equal("Goblin");
     }
 
+    [Fact]
+    public async Task The_rounds_survive_a_restart_from_the_journal_and_from_the_rows()
+    {
+        long combatId;
+        static (int, FightLineKind, string, int?)[] Lines(IEnumerable<FightLine> lines) =>
+            [.. lines.Select(l => (l.Seq, l.Kind, l.Who!.Name, l.Amount))];
+        (int, FightLineKind, string, int?)[] expected;
+        await using (var first = await FightHarness.StartAsync(pg, _campaign, NeverSyncs))
+        {
+            combatId = (await first.StartFightAsync()).State!.CombatId;
+            var goblin = Named((await first.AddFighterAsync("Goblin", 30)).State!, "Goblin").Id;
+            var ogre = Named((await first.AddFighterAsync("Ogre", 60, hidden: true)).State!, "Ogre").Id;
+            var hit = await first.DoAsync(FightHarness.Dm, new AdjustHp(goblin, -7));
+            await first.DoAsync(FightHarness.Dm, new AdjustHp(ogre, -5));
+            (await first.DoAsync(FightHarness.Dm, new UndoHp(hit.Step!))).Refusal.Should().Be(FightRefusal.None);
+            expected = [(1, FightLineKind.Joins, "Goblin", null), (2, FightLineKind.Joins, "Ogre", null), (4, FightLineKind.Hurt, "Ogre", 5)];
+            Lines((await first.FightAsync()).Lines!).Should().Equal(expected, "the hit that was taken back has no line");
+            await first.StopAsync();
+        }
+
+        await using (var second = await FightHarness.StartAsync(pg, _campaign, FightHarness.Quick))
+        {
+            Lines((await second.FightAsync()).Lines!).Should().Equal(expected, "the journal has them");
+            await Wait.UntilAsync(
+                async () => Lines(FightLineJson.Read((await second.CombatRowAsync(combatId))!.LinesJson)).SequenceEqual(expected),
+                "the lines to reach the row");
+            await second.StopAsync();
+            await second.ExecuteAsync($"DELETE FROM akka.journal WHERE persistence_id = 'fight-{combatId}'");
+        }
+
+        await using var third = await FightHarness.StartAsync(pg, _campaign, FightHarness.Quick);
+        Lines((await third.FightAsync()).Lines!).Should().Equal(expected, "the rows have them");
+    }
+
     // Every 100th change saves the whole fight; this is how such a save is read, also when it lacks a newer field.
     [Fact]
     public void A_saved_fight_state_without_a_newer_field_still_loads()
@@ -392,6 +426,7 @@ public sealed class FightRecoveryTests(PostgresFixture pg) : IAsyncLifetime
 
         state.Round.Should().Be(3);
         state.CampaignEncounterId.Should().BeNull();
+        state.Lines.Should().BeNull();
         var mira = state.Fighters.Single();
         (mira.DeathSuccesses, mira.DeathFailures, mira.DeathSaveRound, mira.DeathSavePending)
             .Should().Be((0, 0, (int?)null, false));
@@ -405,7 +440,10 @@ public sealed class FightRecoveryTests(PostgresFixture pg) : IAsyncLifetime
         var serializer = new FightSerializer((Akka.Actor.ExtendedActorSystem)system);
         const string Good = """{"Set":null,"Removed":[4],"Turn":{"Round":2,"CurrentTurnId":7,"FirstTurnPassed":true},"ShowAll":null}""";
 
-        ((FightChanged)Read(Good)).Turn!.Round.Should().Be(2);
+        // A change journaled before the rounds were kept.
+        var old = (FightChanged)Read(Good);
+        old.Turn!.Round.Should().Be(2);
+        (old.Lines, old.Dropped).Should().Be(((IReadOnlyList<FightLine>?)null, (IReadOnlyList<int>?)null));
         FluentRead(Good.Replace("\"Round\":2,", "")).Should().Throw<System.Text.Json.JsonException>();
         FluentRead(Good.Replace("\"Removed\"", "\"Gone\"")).Should().Throw<System.Text.Json.JsonException>();
 
