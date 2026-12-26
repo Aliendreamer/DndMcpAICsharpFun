@@ -409,6 +409,11 @@ injuries · A4 fights, conversations, endeavors.
 Books: B1 how a Cosmere book is read at all (clean text, action symbols, the shop's order number removed) · B2 Stormlight Handbook ·
 B3 Stormlight World Guide · B4 Mistborn Handbook · B5 Mistborn World Guide · B6 adventures and smaller books (which ones: decide later).
 BOOKS FIRST, starting with Mistborn: a trial extraction to see the problems, then the B1 spec.
+OWNER 2026-12-26: a separate reader per game, picked by the game; the game is an ENUM (`GameSystem`: `Dnd`, `Cosmere`). Proposed for A1: what
+differs behind it in a campaign is a C# union (`CampaignRules` = `DndRules` or `CosmereRules`). B1 spec written: change `cosmere-book-reader`,
+waits for the owner's approval.
+Stormlight checked too: same layout and symbol shapes (334 of 334), another style for talent names. The Stormlight copies in
+`CosmereRpg/mistborn/` have the shop's order number on every page, those in `CosmereRpg/` don't: use the clean ones.
 Known: one rules system for both worlds (same core and six heroic paths; magic, items and peoples differ).
 TRIAL READ OF MISTBORN 2026-12-26 (7 text PDFs, PyMuPDF from the book-extractor image, nothing stored in the app): text layer good, no OCR;
 fonts and sizes mean the same thing in every book (talent name = PlantinMTPro 13, body 9.5, sidebar LaskiSans 9.5). ACTION SYMBOLS come two
