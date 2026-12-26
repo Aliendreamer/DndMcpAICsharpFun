@@ -389,6 +389,19 @@ version 0.9.0 + commit), waits for the owner's look.
 the email must be confirmed first because invites go by exact email. LIVE 2026-12-26, tried once from sign-in to app, waits for the owner's
 look. Mail still goes to Mailpit, so people elsewhere need real mail first.
 
+67. BASTIONS: DAYS AND THE PERIODIC BONUSES (owner, 2026-12-26: "we have to handle days and the bonuses from bastions", "we have bastions
+but not the periodic bonuses"). Not started, no spec yet. Checked in the code: a Bastion has its own `Day`, moved only by its turns; orders,
+work that takes several turns, the event of a Maintain turn and the Stores exist. Missing: (a) a day of the campaign that rests, sessions
+and Bastions share, so nothing knows that 7 days have passed; (b) what a facility gives its hero never reaches the hero, it is only text
+from the book: Charms after a long rest in the Bastion (Arcane Study, Observatory, Reliquary, Sanctuary, Sanctum: 7 days or until used),
+temporary hit points per long rest (Demiplane, Sanctum), Advantage on two saves for 7 days (Meditation Chamber), Training Area for 7 days,
+benefits back per long rest (Sacristy, Workshop), Advantage on some checks (Archive); (c) an event's result is text, nothing is changed by it. The
+numbers belong in the book file, like `featureUses`. Settle first: who moves the campaign's day (the DM, a long rest, a session), and whether
+2014 campaigns get days too.
+
+68. OTHER GAME SYSTEMS, COSMERE FIRST (owner, 2026-12-26: "we will handle not only dnd but cosmere and other later"). Not started: talk
+first, then a spec. The app knows one system in two editions (`DndVersion`, about 170 files), so this needs a layer above the edition.
+
 63. TAKE THE CHAT'S LEVEL-UP ADVICE OVER TO THE HERO (owner, 2026-12-26: "if i request help for leveling we can then pressing button back
 receive it as leveling of the character, now we can chat about but not level up automatically based on the recommendation"). Not started, no
 spec yet. Idea: ask for help with a level, talk it over in the chat, then one button brings the recommended picks back to the hero as a
