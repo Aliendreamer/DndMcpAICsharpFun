@@ -3018,8 +3018,8 @@ button:focus-visible, .btn.btn--primary:focus-visible { outline: 2px solid var(-
     .table-head > .breadcrumbs { display: none; }
     .table-head > .join-session, .table-head > .attendance { flex: 0 1 auto; }
     /* everyone fits: people wrap to a second row and a long name wraps, instead of being cut at the screen's edge */
-    .attendance-line { flex-wrap: wrap; row-gap: 0; overflow: visible; }
-    .attendance-line > li { min-width: 0; max-width: 100%; }
+    .attendance-line { flex-wrap: wrap; row-gap: var(--s1); overflow: visible; }
+    .attendance-line > li { min-width: 0; max-width: calc(50% - var(--s1)); } /* two in a row at least */
     .person-name, .person-line { white-space: normal; max-width: none; overflow-wrap: anywhere; }
     /* name, round and "Next turn" in the first row; "Show players everything" may wrap below */
     .fight-head { gap: var(--s2); padding-top: var(--s2); padding-bottom: var(--s2); }
