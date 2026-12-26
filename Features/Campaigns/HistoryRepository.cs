@@ -62,6 +62,16 @@ public sealed class HistoryRepository(IDbContextFactory<AppDbContext> dbf, TimeP
         return new HistoryPage(rows.Take(PageSize).ToList(), rows.Count > PageSize);
     }
 
+    /// <summary>The usernames of the entries' writers, for a page that shows them to members.</summary>
+    public async Task<IReadOnlyDictionary<long, string>> WriterNamesAsync(IEnumerable<CampaignHistoryEntry> entries)
+    {
+        var ids = entries.Where(e => e.CreatedByUserId is not null).Select(e => e.CreatedByUserId!.Value).Distinct()
+            .ToList();
+        if (ids.Count == 0) return new Dictionary<long, string>();
+        await using var db = await dbf.CreateDbContextAsync();
+        return await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Username);
+    }
+
     /// <summary>The new entry's id, or null when the text is invalid or the user may not write history there.</summary>
     public async Task<long?> AddAsync(
         long userId, long campaignId, string title, DateOnly sessionDate, string body, SessionPick? session = null)

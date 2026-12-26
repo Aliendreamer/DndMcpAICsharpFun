@@ -206,7 +206,7 @@ else
         }
         else if (ActiveTab == CampaignDetailModel.HistoryTab)
         {
-            <HistoryTab @ref="_historyTab" CampaignId="Id" UserId="_userId" CanWrite="_model.CanWriteHistory" Form="_historyForm" />
+            <HistoryTab @ref="_historyTab" CampaignId="Id" UserId="_userId" CanWrite="_model.CanWriteHistory" ShowWriters="_model.ShowHistoryWriters" Form="_historyForm" />
         }
         else if (ActiveTab == CampaignDetailModel.NotesTab)
         {

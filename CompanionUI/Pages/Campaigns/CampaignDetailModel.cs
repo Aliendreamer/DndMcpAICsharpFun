@@ -253,6 +253,9 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
     /// <summary>History is written by the Owner and Co-DMs of a live campaign; everyone who sees the campaign reads it.</summary>
     public bool CanWriteHistory => CampaignPermissions.CanWriteHistory(_access.Viewer, _access.IsArchived);
 
+    /// <summary>A public campaign's readers see no names on the History's automatic entries.</summary>
+    public bool ShowHistoryWriters => _access.IsMember;
+
     public bool CanReadHistory => CampaignPermissions.CanReadHistory(_access.Viewer);
 
     /// <summary>Any member but the Owner may leave, even from an archived campaign.</summary>

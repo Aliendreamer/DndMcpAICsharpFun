@@ -67,7 +67,11 @@
                     <div class="history-head">
                         <strong>@entry.Title</strong>
                         <span class="history-date">@entry.SessionDate.ToString("yyyy-MM-dd")</span>
-                        @if (CanWrite)
+                        @if (entry.Kind == HistoryKind.Correction)
+                        {
+                            <span class="muted">Automatic@(Writer(entry))@(entry.Secret ? " · " + SecretText : "")</span>
+                        }
+                        @if (CanWrite && entry.Kind == HistoryKind.Written)
                         {
                             <span class="note-actions">
                                 @if (_deleteId == entry.Id)
@@ -105,6 +109,15 @@
     [Parameter, EditorRequired] public long CampaignId { get; set; }
     [Parameter] public bool CanWrite { get; set; }
     [Parameter] public long UserId { get; set; }
+    /// <summary>Automatic entries name who made them: for members, not for readers of a public campaign.</summary>
+    [Parameter] public bool ShowWriters { get; set; }
+
+    public const string SecretText = "only the DMs and the hero's player";
+
+    private IReadOnlyDictionary<long, string> _writers = new Dictionary<long, string>();
+
+    private string Writer(CampaignHistoryEntry entry) =>
+        ShowWriters && entry.CreatedByUserId is { } id && _writers.GetValueOrDefault(id) is { } name ? $" · {name}" : "";
 
     private List<CampaignHistoryEntry> _entries = [];
     private bool _hasOlder;
@@ -169,6 +182,7 @@
         var want = Math.Max(_entries.Count, _want);
         var list = new List<CampaignHistoryEntry>();
         var more = false;
+        IReadOnlyDictionary<long, string> writers = new Dictionary<long, string>();
         try
         {
             HistoryCursor? cursor = null;
@@ -180,6 +194,8 @@
                 cursor = list.Count > 0 ? new HistoryCursor(list[^1].SessionDate, list[^1].Id) : null;
             }
             while (more && list.Count < want);
+            if (ShowWriters)
+                writers = await Repo.WriterNamesAsync(list.Where(e => e.Kind == HistoryKind.Correction));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -199,6 +215,7 @@
             list = [.. list.OrderByDescending(e => e.SessionDate).ThenByDescending(e => e.Id)];
         }
         _entries = list;
+        _writers = writers;
         _hasOlder = more;
         _loaded = true;
         await ReadChoicesAsync();

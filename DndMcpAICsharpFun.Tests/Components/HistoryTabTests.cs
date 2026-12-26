@@ -43,6 +43,31 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
 
     private HistoryRepository Repo() => new(new TestDb(pg), TimeProvider.System, _live);
 
+    [Fact]
+    public async Task An_automatic_entry_has_no_buttons_and_names_its_writer_to_members_only()
+    {
+        var campaign = await SeedCampaignAsync(pg, isPublic: true, archived: false);
+        await using (var db = pg.NewContext())
+        {
+            db.CampaignHistoryEntries.Add(new DndMcpAICsharpFun.Domain.CampaignHistoryEntry
+            {
+                CampaignId = campaign, Title = "Correction: Aria", CreatedByUserId = OwnerId,
+                Kind = DndMcpAICsharpFun.Domain.HistoryKind.Correction,
+                CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
+            });
+            await db.SaveChangesAsync(Xunit.TestContext.Current.CancellationToken);
+        }
+
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render(campaign, OwnerId, canWrite: true);
+        cut.FindAll(".history-card button").Should().BeEmpty();
+        cut.Find(".history-head").TextContent.Should().NotContain("Gale");
+
+        cut.Render(p => p.Add(c => c.ShowWriters, true));
+        await cut.InvokeAsync(() => cut.Instance.ReloadFromLiveAsync());
+        cut.WaitForAssertion(() => cut.Find(".history-head").TextContent.Should().Contain("Automatic · Gale"));
+    }
+
     private IRenderedComponent<HistoryTab> RenderNow(long campaign, long user, bool canWrite)
     {
         _ctx.JSInterop.Mode = JSRuntimeMode.Loose;
