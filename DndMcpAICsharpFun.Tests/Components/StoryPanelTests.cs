@@ -175,6 +175,24 @@ public sealed class StoryPanelTests(PostgresFixture pg) : IAsyncLifetime
         cut.Do(() => cut.FindAll(".story-change input")[change].Change(false));
 
     [Fact]
+    public async Task A_fights_preview_keeps_what_is_dm_only_apart_from_what_everyone_reads()
+    {
+        var c = await _w.CampaignAsync();
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render(c);
+
+        await ReadAsync(cut, Story(
+            "#fight Goblins\n#fighters Goblin x2, Assassin (hidden)\n#round 1\nGoblin 1 hits Goblin 2 for 7\n"
+            + "Assassin misses Goblin 1\nThe ogre has 12 hit points left"));
+
+        var everyone = cut.Find(".story-fight-everyone").TextContent;
+        everyone.Should().Contain("Goblins").And.Contain("Goblin 1 hits Goblin 2")
+            .And.NotContain("Assassin").And.NotContain("ogre").And.NotContain("for 7");
+        var dm = cut.Find(".story-fight-dm").TextContent;
+        dm.Should().Contain("DM only").And.Contain("Assassin misses Goblin 1").And.Contain("12 hit points");
+    }
+
+    [Fact]
     public async Task An_unticked_change_is_shown_but_not_saved()
     {
         var c = await _w.CampaignAsync();

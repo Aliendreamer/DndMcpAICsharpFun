@@ -5,6 +5,7 @@
 @using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns
 @using DndMcpAICsharpFun.Features.Campaigns.Sessions
 @using DndMcpAICsharpFun.Features.Campaigns.Stories
+@using DndMcpAICsharpFun.Features.Combat.Live
 @inject StoryRepository Stories
 @inject TimeProvider Time
 @inject ILogger<StoryPanel> Log
@@ -56,6 +57,10 @@
                         <span class="@(line.State == StoryLineState.Asks ? "error" : "muted")">@line.Problem</span>
                     }
                     <span class="history-body">@line.Text</span>
+                    @if (plan.Fights.FirstOrDefault(f => f.Line == line.Line) is { } fight)
+                    {
+                        @Fight(fight)
+                    }
                     @foreach (var row in plan.Changes.Where(r => r.Of.Line == line.Line))
                     {
                         var hero = preview.Name(row.Of.HeroId);
@@ -151,6 +156,26 @@
         ];
         return Said(shown).SequenceEqual(Said(fresh));
     }
+
+    // The rounds as the log will hold them, and apart from them the lines only the DM keeps.
+    private RenderFragment Fight(StoryFight fight) => __builder =>
+    {
+        var everyone = FightLineTexts.ForPlayers(fight.Lines, []);
+        var kept = FightLineTexts.ForDm([.. fight.Lines.Where(l => l.DmOnly)]);
+        <div class="story-fight" @key="fight.Line">
+            <div class="story-fight-everyone">
+                <strong>@fight.Name</strong>
+                <FightRounds Rounds="everyone" Of="@fight.Name" StartOpen />
+            </div>
+            @if (kept.Count > 0)
+            {
+                <div class="story-fight-dm">
+                    <span class="badge">@SessionText.DmOnly</span>
+                    <FightRounds Rounds="kept" Of="@($"{fight.Name}, {SessionText.DmOnly}")" StartOpen />
+                </div>
+            }
+        </div>
+    };
 
     private static string? Target(Preview preview) => preview.Plan switch
     {

@@ -13,8 +13,8 @@
 
 ## 3. Pages
 
-- [ ] 3.1 Rounds in the log, the journal, "Past fights" and the running fight.
-- [ ] 3.2 The preview of a pasted fight.
+- [x] 3.1 Rounds in the log, the journal, "Past fights" and the running fight.
+- [x] 3.2 The preview of a pasted fight.
 
 ## 4. Finish
 
