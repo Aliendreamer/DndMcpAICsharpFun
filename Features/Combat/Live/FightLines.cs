@@ -19,13 +19,13 @@ public static class FightLines
 
         var lines = new List<FightLine>();
         var turnBefore = Turn(before);
+        // First who left, so that what the turn passing on brings, maybe a new round, comes after it.
+        foreach (var gone in before.Fighters.Where(f => after.Fighters.All(a => a.Id != f.Id)))
+            lines.Add(new FightLine(0, before.Round, FightLineKind.Leaves, turnBefore, Name(gone)));
+
         foreach (var was in before.Fighters)
         {
-            if (after.Fighters.FirstOrDefault(f => f.Id == was.Id) is not { } now)
-            {
-                lines.Add(new FightLine(0, before.Round, FightLineKind.Leaves, turnBefore, Name(was)));
-                continue;
-            }
+            if (after.Fighters.FirstOrDefault(f => f.Id == was.Id) is not { } now) continue;
 
             // What runs out with a new round belongs to that round and to whoever starts it.
             var newRound = after.Round != before.Round;

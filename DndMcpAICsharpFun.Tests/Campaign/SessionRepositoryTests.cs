@@ -281,6 +281,29 @@ public sealed class SessionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         (await PageAsync(c)).Sessions[1].EndedAt.Should().Be(last);
     }
 
+    /// <summary>A pasted fight tells of another evening, so it is no sign that the open session goes on.</summary>
+    [Fact]
+    public async Task A_fight_from_a_story_does_not_keep_a_session_open()
+    {
+        var c = await _w.CampaignAsync();
+        await _w.RunAsync(c);
+        _w.Clock.Advance(TimeSpan.FromHours(11));
+        await using (var db = pg.NewContext())
+        {
+            db.Combats.Add(new DndMcpAICsharpFun.Features.Combat.Combat
+            {
+                CampaignId = c, UserId = OwnerId, Name = "Pasted", CreatedAt = _w.Now, EndedAt = _w.Now,
+                Status = DndMcpAICsharpFun.Features.Combat.CombatStatus.Ended, FromStory = true,
+            });
+            await db.SaveChangesAsync(Ct);
+        }
+
+        _w.Clock.Advance(TimeSpan.FromHours(2));
+        var roll = await _w.RollAsync(c);
+
+        (await SessionOfLogAsync(roll)).Should().BeNull();
+    }
+
     [Fact]
     public async Task The_app_cannot_ask_for_a_sessions_activity_past_the_role_check()
     {

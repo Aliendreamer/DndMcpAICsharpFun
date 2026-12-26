@@ -44,7 +44,7 @@ public static class FightLineTexts
             Add(rounds, line.Round, Words(
                 line, Secret(line.Turn) ? null : line.Turn, Shown, line.Who?.IsPlayer == true ? line.Amount : null));
         }
-        if (rest && rounds.Count > 0) rounds[^1].Lines.Add(FightLines.RestNotKept);
+        if (rest && rounds.Count > 0) rounds.MaxBy(r => r.Round).Lines.Add(FightLines.RestNotKept);
         return Done(rounds);
 
         // A story's fighters have no id: then the name is who it is.
@@ -62,12 +62,19 @@ public static class FightLineTexts
 
     private static void Add(List<(int Round, List<string> Lines)> rounds, int round, string text)
     {
-        if (rounds.Count == 0 || rounds[^1].Round != round) rounds.Add((round, []));
-        rounds[^1].Lines.Add(text);
+        var at = rounds.FindIndex(r => r.Round == round);
+        if (at < 0)
+        {
+            rounds.Add((round, []));
+            at = rounds.Count - 1;
+        }
+
+        rounds[at].Lines.Add(text);
     }
 
+    /// <summary>One group per round, in the rounds' order: a page may key them by it.</summary>
     private static IReadOnlyList<CombatRoundLog> Done(List<(int Round, List<string> Lines)> rounds) =>
-        [.. rounds.Select(r => new CombatRoundLog(r.Round, r.Lines))];
+        [.. rounds.OrderBy(r => r.Round).Select(r => new CombatRoundLog(r.Round, r.Lines))];
 
     private static string Words(FightLine line, FightLineName? turn, Func<FightLineName, string> name, int? amount)
     {

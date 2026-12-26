@@ -32,7 +32,7 @@ see. During the fight only the Owner and Co-DMs SHALL read the rounds.
 #### Scenario: A hidden fighter
 
 - **WHEN** an assassin was hidden in round 1 and revealed in round 2
-- **THEN** players read nothing about it in round 1, not even that it was somebody's turn
+- **THEN** players read nothing about it in round 1, and the turn is not named
 
 ### Requirement: A fight from a story
 

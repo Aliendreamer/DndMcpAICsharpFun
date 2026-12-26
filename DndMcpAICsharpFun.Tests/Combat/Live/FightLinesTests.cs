@@ -100,6 +100,21 @@ public sealed class FightLinesTests
     }
 
     [Fact]
+    public void Rounds_stay_in_order_also_when_a_removal_passes_the_turn_on()
+    {
+        // The goblin is last and has the turn: removing it starts round 3, where Mira's prone runs out.
+        var state = S(Mira() with { Conditions = [Prone(1)] }, Goblin()) with { CurrentTurnId = 2 };
+        var down = new FightLineName(2, "Goblin", null, false, false);
+        FightLine At(int seq, int round) => new(seq, round, FightLineKind.Down, null, down);
+
+        using var _ = new AssertionScope();
+        After(state, new RemoveFighter(2)).Select(l => (l.Round, l.Kind)).Should().Equal(
+            (2, FightLineKind.Leaves), (3, FightLineKind.Loses));
+        FightLineTexts.ForDm([At(1, 3), At(2, 2), At(3, 3)]).Select(r => (r.Round, r.Lines.Count))
+            .Should().Equal((2, 1), (3, 2));
+    }
+
+    [Fact]
     public void Undo_drops_the_lines_of_that_hit_and_keeps_the_others()
     {
         var goblin = new FightLineName(2, "Goblin", null, false, false);
