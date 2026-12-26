@@ -25,6 +25,32 @@ public sealed class HeroLevelUpService(
         return await engine.PlanStepAsync(await PrepareAsync(sheet, edition, ct), cls, edition, ct, subclass);
     }
 
+    /// <summary>The hero as a level is planned from it, to work levels out on; nothing is saved.</summary>
+    public async Task<(CharacterSheet Sheet, DndVersion Edition)> CopyAsync(long heroId, long userId, CancellationToken ct)
+    {
+        var (sheet, edition, _) = await LoadAsync(heroId, userId);
+        return (await PrepareAsync(sheet, edition, ct), edition);
+    }
+
+    /// <summary>What each level up to <paramref name="target"/> asks, in the class last taken: "level 5 (Fighter 5):
+    /// Subclass". Worked out on a copy with nothing answered.</summary>
+    public async Task<IReadOnlyList<string>> OutlineAsync(long heroId, long userId, int target, CancellationToken ct)
+    {
+        var (sheet, edition) = await CopyAsync(heroId, userId, ct);
+        var cls = sheet.Classes.LastOrDefault()?.Class;
+        var lines = new List<string>();
+        while (cls is not null && sheet.Level < Math.Min(target, LevelUpEngine.MaxLevel))
+        {
+            var plan = await engine.PlanStepAsync(sheet, cls, edition, ct);
+            if (LevelUpFlow.Decide(plan, target) == FlowAction.ClassMissing) break;
+            var asks = plan.Choices.Count == 0 ? "no choice" : string.Join(", ", plan.Choices.Select(c => c.Label));
+            lines.Add($"level {plan.Level} ({cls} {plan.ClassLevel}): {asks}");
+            sheet = (await engine.PreviewStepAsync(sheet, new LevelStep { Class = cls }, [], edition, ct)).Sheet;
+        }
+
+        return lines;
+    }
+
     /// <summary>Applies one step through the engine, then saves one snapshot labelled "Level N (Class M)". The engine
     /// throws <see cref="ArgumentException"/> for a refused pick; in that case nothing is saved.</summary>
     /// <param name="expectedLevel">The hero's level the player planned from; a different saved level (another tab

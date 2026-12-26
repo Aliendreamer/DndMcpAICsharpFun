@@ -147,9 +147,9 @@ internal static class ChatExtensions
     internal const string StoryHttpClientName = "ollama-story";
 
     /// <summary>
-    /// Sorting a plain story into tags. The story must leave no trace, so it has an HTTP client of its own without
-    /// <see cref="ErrorBodyLoggingHandler"/> (a failed answer can quote the request) and a bare model client:
-    /// no telemetry, no logging, no tools, no persona and no name lookup.
+    /// Sorting a plain story into tags, and reading level picks out of a chat. Neither text may leave a trace, so both
+    /// use an HTTP client of their own without <see cref="ErrorBodyLoggingHandler"/> (a failed answer can quote the
+    /// request) and a bare model client: no telemetry, no logging, no tools, no persona and no name lookup.
     /// </summary>
     private static void AddStoryTagging(IServiceCollection services, ChatProvider provider, string baseUrl)
     {
@@ -165,11 +165,22 @@ internal static class ChatExtensions
         services.AddTransient(static sp => new Features.Campaigns.Stories.Tagging.StoryTaggingService(
             sp.GetRequiredService<Features.Campaigns.Stories.StoryRepository>(),
             sp.GetRequiredService<ChatRateLimiter>(),
-            BuildStoryClient(
-                sp.GetRequiredService<IHttpClientFactory>().CreateClient(StoryHttpClientName),
-                sp.GetRequiredService<IOptions<ChatModelOptions>>().Value),
+            QuietClient(sp),
             sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<Features.Campaigns.Stories.Tagging.StoryTaggingService>>()));
+        services.AddTransient(static sp => new Features.LevelUp.Advice.LevelAdviceService(
+            sp.GetRequiredService<Features.Campaigns.HeroRepository>(),
+            sp.GetRequiredService<Features.LevelUp.HeroLevelUpService>(),
+            sp.GetRequiredService<Features.LevelUp.LevelUpEngine>(),
+            sp.GetRequiredService<ChatRepository>(),
+            sp.GetRequiredService<ChatRateLimiter>(),
+            sp.GetRequiredService<Infrastructure.Persistence.DbSession.DbSessionContext>(),
+            QuietClient(sp),
+            sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<Features.LevelUp.Advice.LevelAdviceService>>()));
     }
+
+    private static IChatClient QuietClient(IServiceProvider sp) => BuildStoryClient(
+        sp.GetRequiredService<IHttpClientFactory>().CreateClient(StoryHttpClientName),
+        sp.GetRequiredService<IOptions<ChatModelOptions>>().Value);
 
     /// <summary>The model client of <see cref="AddStoryTagging"/>: JSON back, little chance, think off for Ollama.</summary>
     private static IChatClient BuildStoryClient(HttpClient http, ChatModelOptions model)

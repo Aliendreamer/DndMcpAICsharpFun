@@ -144,7 +144,16 @@ public sealed partial class LevelUpEngine(
         if (missing.Count > 0)
             throw new ArgumentException($"Missing choice(s) for this level: {string.Join(", ", missing)}.");
 
-        RefuseAnswers(plan.Choices, step.Choices);
+        return await PreviewStepAsync(sheet, step, [.. plan.Choices.Select(c => c.Key)], edition, ct);
+    }
+
+    /// <summary>Takes one step on a copy with the answers there are; what is not answered stays pending. Only the answers
+    /// to <paramref name="complete"/> are checked as new ones are. Pure: nothing is saved.</summary>
+    public async Task<ReplayResult> PreviewStepAsync(
+        CharacterSheet sheet, LevelStep step, IReadOnlyCollection<string> complete, DndVersion edition, CancellationToken ct)
+    {
+        var plan = (await PlanCoreAsync(sheet, step.Class, edition, ct, step.Choices.GetValueOrDefault(ChoiceKeys.Subclass))).Plan;
+        RefuseAnswers([.. plan.Choices.Where(c => complete.Contains(c.Key))], step.Choices);
 
         var next = Clone(sheet);
         next.LevelHistory.Add(new LevelStep

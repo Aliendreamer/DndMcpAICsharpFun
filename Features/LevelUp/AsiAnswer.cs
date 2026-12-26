@@ -25,6 +25,25 @@ public static class AsiAnswer
         _ => null,
     };
 
+    /// <summary>The fields of a stored answer, so an answer made earlier shows in the panel, the feat's own ability
+    /// picks too.</summary>
+    public static AsiFields Read(string key, string value)
+    {
+        var boon = key == ChoiceKeys.EpicBoon && AsiValue.AbilityIncreases(value) is not { Count: > 0 };
+        var state = AsiValue.ToState(boon && !value.StartsWith(AsiValue.FeatPrefix, StringComparison.OrdinalIgnoreCase)
+            ? AsiValue.FeatPrefix + value : value);
+        if (state.Mode != AsiValue.ModeFeat) return new AsiFields(state.Mode, state.First, state.Second);
+
+        var tail = value.Split('|', 2) is [_, var rest] ? rest : "";
+        var alternative = 1;
+        if (tail.StartsWith('#') && tail.IndexOf(':') is > 1 and var colon && int.TryParse(tail[1..colon], out var n))
+            (alternative, tail) = (n, tail[(colon + 1)..]);
+        var picks = tail.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(t => t.Split('+', 2)[0].Trim().ToUpperInvariant()).ToList();
+        return new AsiFields(
+            state.Mode, Feat: state.Feat, FeatAbility: picks.FirstOrDefault() ?? "", Alternative: alternative, Picks: picks);
+    }
+
     /// <summary>The feat's ability part; empty when it has none, null while its picks are not all made.</summary>
     private static string? FeatIncrease(AsiFields fields, string name, IReadOnlyList<CitedOption> options)
     {
