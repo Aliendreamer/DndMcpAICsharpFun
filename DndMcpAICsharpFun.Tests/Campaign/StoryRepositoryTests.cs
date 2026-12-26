@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 using AwesomeAssertions;
 using AwesomeAssertions.Execution;
 
@@ -120,9 +122,9 @@ public sealed class StoryRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         #history Before
         We came.
         #fight Ambush
-        #fighters Mira, Goblin x2
+        #fighters Mira, Goblin x2, Assassin (hidden)
         #round 1
-        Goblin 1 hits Mira for 7, Mira hits Goblin 2 for 4
+        Goblin 1 hits Mira for 7, Mira hits Goblin 2 for 4, The trap misses Mira, Assassin misses Mira
         #end They ran
         #history After
         We left.
@@ -155,7 +157,7 @@ public sealed class StoryRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         (fight.Name, fight.Status, fight.FromStory, fight.Round).Should().Be(("Ambush", CombatStatus.Ended, true, 1));
         fight.EndedAt.Should().NotBeNull();
         FightLineJson.Read(fight.LinesJson).Select(l => l.Kind).Should().Equal(
-            FightLineKind.Hurt, FightLineKind.Hurt, FightLineKind.Text);
+            FightLineKind.Hurt, FightLineKind.Hurt, FightLineKind.Missed, FightLineKind.Missed, FightLineKind.Text);
         (await read.Combatants.CountAsync(Ct)).Should().Be(0);
         (await ReadHeroAsync(mira)).State.CurrentHp.Should().Be(13);
         (await JournalAsync(c, saved.SessionId!.Value)).Should().HaveCount(3)
@@ -164,6 +166,11 @@ public sealed class StoryRepositoryTests(PostgresFixture pg) : IAsyncLifetime
                 second => second.Should().StartWith("Fight:Ambush").And.EndWith(":True"),
                 third => third.Should().StartWith("History:After"));
         told.Should().Contain([CampaignPart.Combat, CampaignPart.Log]);
+        var entry = await read.CampaignLogEntries.SingleAsync(e => e.Kind == CampaignLogKind.Combat, Ct);
+        // No number on a monster, nothing of the hidden one, and who is no fighter by the written name.
+        JsonSerializer.Deserialize<CombatLogPayload>(entry.PayloadJson)!.RoundLog.Should().ContainSingle()
+            .Which.Lines.Should().Equal(
+                "Goblin 1 hits Mira for 7", "Mira hits Goblin 2", "The trap misses Mira", "They ran");
     }
 
     private const string Everything =

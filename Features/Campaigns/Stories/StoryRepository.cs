@@ -8,6 +8,7 @@ using DndMcpAICsharpFun.Features.Campaigns.Stash;
 using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.Campaigns.Writes;
 using DndMcpAICsharpFun.Features.Combat;
+using DndMcpAICsharpFun.Features.Combat.Live;
 using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.Encounters.Treasure;
 using DndMcpAICsharpFun.Features.Equipment;
@@ -421,11 +422,17 @@ public sealed partial class StoryRepository(
             FromStory = true,
         };
 
-    /// <summary>What every member reads of the fight: no hidden fighter and no number on anyone.</summary>
-    private static CombatLogPayload FightLog(StoryFight fight, DndVersion edition) => new(
-        fight.Name, edition.ToString(), Rounds(fight),
-        [.. fight.Fighters.Where(f => !f.Hidden).Select(f => new CombatCombatantLog(f.Name, f.IsPlayer, null, null, null))],
-        FromStory: true);
+    /// <summary>What every member reads of the fight: no hidden fighter and no number on a monster.</summary>
+    private static CombatLogPayload FightLog(StoryFight fight, DndVersion edition)
+    {
+        var rounds = FightLineTexts.ForPlayers(fight.Lines, []);
+        return new(
+            fight.Name, edition.ToString(), Rounds(fight),
+            [.. fight.Fighters.Where(f => !f.Hidden)
+                .Select(f => new CombatCombatantLog(f.Name, f.IsPlayer, null, null, null))],
+            rounds.Count == 0 ? null : rounds,
+            FromStory: true);
+    }
 
     /// <summary>The row of one entry. It names its session, or the database would file it under the open one.</summary>
     private static object Row(
