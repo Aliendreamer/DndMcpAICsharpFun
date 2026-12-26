@@ -119,6 +119,7 @@
                             @onclick="() => RemoveAsync(item.Id)">Remove</button>
                 }
             </span>
+            <FightRounds Rounds="item.Rounds" Of="@item.Title" />
         </li>
     };
 

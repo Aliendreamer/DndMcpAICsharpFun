@@ -289,6 +289,62 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         cut.FindAll("button").Should().BeEmpty();
     }
 
+    // ---- rounds ----
+
+    [Fact]
+    public async Task Only_the_dm_reads_the_rounds_of_a_running_fight()
+    {
+        var (fight, campaign) = await FightAsync();
+        var boss = await FighterIdAsync(fight, RealName);
+        await fight.DoAsync(FightHarness.Dm, new AdjustHp(boss, -7));
+
+        using (fight.AsUser(OwnerId))
+        {
+            var dm = RenderTracker(fight, campaign, OwnerId);
+            WaitForRows(dm, 2);
+            dm.Do(() => dm.Find("button.fight-rounds-open").Click());
+            dm.Find(".fight-rounds-list").TextContent.Should().Contain($"{RealName} is hit for 7");
+        }
+
+        using var user = fight.AsUser(PlayerId);
+        var panel = _ctx.Render<PlayerFightPanel>(p => p.Add(c => c.CampaignId, campaign).Add(c => c.UserId, PlayerId));
+        panel.WaitForAssertion(() => panel.FindAll("li.pf-row").Should().HaveCount(1), TimeSpan.FromSeconds(10));
+        panel.FindAll(".fight-rounds").Should().BeEmpty();
+        var tracker = _ctx.Render<InitiativeTracker>(p => p
+            .Add(c => c.CampaignId, campaign).Add(c => c.UserId, PlayerId).Add(c => c.Edition, DndVersion.Edition2014));
+        await tracker.InvokeAsync(tracker.Instance.ReloadFromLiveAsync);
+        tracker.FindAll(".fight-rounds").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_past_fights_lines_are_read_only_when_its_rounds_are_opened()
+    {
+        var (fight, campaign) = await FightAsync();
+        static string Lines(string monster) => FightLineJson.Write(
+            [new FightLine(1, 1, FightLineKind.Down, null, new FightLineName(null, monster, null, false, false))]);
+        await using var db = pg.NewContext();
+        var past = new DndMcpAICsharpFun.Features.Combat.Combat
+        {
+            CampaignId = campaign, Name = "Old mill", Edition = DndVersion.Edition2014, Status = CombatStatus.Ended,
+            Round = 1, EndedAt = DateTime.UtcNow, FromStory = true, LinesJson = Lines("Rat"),
+        };
+        db.Combats.Add(past);
+        await db.SaveChangesAsync(Xunit.TestContext.Current.CancellationToken);
+        using var user = fight.AsUser(OwnerId);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        cut.WaitForAssertion(() => cut.Find(".fight-history .badge").TextContent.Should().Be(SessionText.FromStory),
+            TimeSpan.FromSeconds(10));
+
+        // Lines read with the list would still name the rat.
+        past.LinesJson = Lines("Wolf");
+        await db.SaveChangesAsync(Xunit.TestContext.Current.CancellationToken);
+        cut.Do(() => cut.Find(".fight-history button.fight-rounds-open").Click());
+
+        cut.WaitForAssertion(
+            () => cut.Find(".fight-history .fight-rounds-list").TextContent.Should().Contain("Wolf goes down"),
+            TimeSpan.FromSeconds(10));
+    }
+
     // ---- the players' panel ----
 
     [Fact]

@@ -12,6 +12,9 @@ namespace DndMcpAICsharpFun.Features.Campaigns;
 /// <summary>A log entry's words: its title (the label, or a fight's name; may be empty) and what happened.</summary>
 public sealed record LogText(string Title, string Detail)
 {
+    /// <summary>An ended fight's rounds, as everyone who reads the log may read them; null without any.</summary>
+    public IReadOnlyList<CombatRoundLog>? Rounds { get; init; }
+
     /// <summary>The one line the log shows.</summary>
     public string Line => string.IsNullOrWhiteSpace(Title) ? Detail : $"{Title} · {Detail}";
 }
@@ -45,7 +48,10 @@ public static class CampaignLogTexts
                 if (payload is null) return null;
                 var count = payload.Combatants?.Count ?? 0;
                 return new LogText(
-                    payload.CombatName ?? "", $"{Counted(payload.Rounds, "round")} · {Counted(count, "combatant")}");
+                    payload.CombatName ?? "", $"{Counted(payload.Rounds, "round")} · {Counted(count, "combatant")}")
+                {
+                    Rounds = payload.RoundLog?.Where(r => r?.Lines is not null).ToList(),
+                };
             }
 
             if (e.Kind == CampaignLogKind.Rest)

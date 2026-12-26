@@ -340,7 +340,7 @@ public sealed class CombatRepository(
             .Where(c => c.CampaignId == campaignId && c.Status == CombatStatus.Ended)
             .OrderByDescending(c => c.EndedAt)
             .ThenByDescending(c => c.Id)
-            .Select(c => new PastFight(c.Id, c.Name, c.Round, c.EndedAt, c.FromStory))
+            .Select(c => new PastFight(c.Id, c.Name, c.Round, c.EndedAt, c.FromStory, c.LinesJson != null))
             .ToListAsync();
     }
 

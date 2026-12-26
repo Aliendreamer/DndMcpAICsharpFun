@@ -41,4 +41,4 @@ public sealed class Combat
 }
 
 /// <summary>An ended fight as a list shows it; its lines are read one fight at a time.</summary>
-public sealed record PastFight(long Id, string Name, int Round, DateTime? EndedAt, bool FromStory);
+public sealed record PastFight(long Id, string Name, int Round, DateTime? EndedAt, bool FromStory, bool HasLines);

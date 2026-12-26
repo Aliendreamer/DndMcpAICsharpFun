@@ -1,0 +1,64 @@
+@* The rounds of one fight under a "Rounds" button. It only draws the strings it is given: FightLineTexts makes them, and
+   the caller decides which of them this reader may have. Rounds null: not read yet, OnOpen reads them. *@
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Features.Campaigns
+
+@if (Rounds is null ? OnOpen.HasDelegate : Rounds.Count > 0)
+{
+    <div class="fight-rounds">
+        <button type="button" class="btn btn--ghost fight-rounds-open" aria-expanded="@(_open ? "true" : "false")"
+                aria-controls="@_id" aria-label="@(Of is null ? null : SessionText.RoundsOf(Of))"
+                @onclick="ToggleAsync">@SessionText.Rounds</button>
+        <div id="@_id" class="fight-rounds-list" hidden="@(!_open)">
+            @if (_open)
+            {
+                @if (Rounds is null)
+                {
+                    <p class="muted">@PanelText.Loading</p>
+                }
+                else
+                {
+                    <ol>
+                        @for (var i = 0; i < Rounds.Count; i++)
+                        {
+                            var round = Rounds[i];
+                            var head = $"{_id}-{i}";
+                            <li>
+                                <strong id="@head">@SessionText.Round(round.Round)</strong>
+                                <ul aria-labelledby="@head">
+                                    @foreach (var line in round.Lines)
+                                    {
+                                        <li>@line</li>
+                                    }
+                                </ul>
+                            </li>
+                        }
+                    </ol>
+                }
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public IReadOnlyList<CombatRoundLog>? Rounds { get; set; }
+
+    /// <summary>The list was opened: a caller that reads the rounds only then does it here.</summary>
+    [Parameter] public EventCallback OnOpen { get; set; }
+
+    /// <summary>The fight's name, for a screen reader on a page with several.</summary>
+    [Parameter] public string? Of { get; set; }
+
+    [Parameter] public bool StartOpen { get; set; }
+
+    private readonly string _id = $"rounds-{Guid.NewGuid():N}";
+    private bool _open;
+
+    protected override void OnInitialized() => _open = StartOpen;
+
+    private Task ToggleAsync()
+    {
+        _open = !_open;
+        return _open ? OnOpen.InvokeAsync() : Task.CompletedTask;
+    }
+}

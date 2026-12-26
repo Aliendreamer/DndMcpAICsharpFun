@@ -60,6 +60,12 @@ public static class SessionText
         : $"{count} paragraphs were not sorted and are private notes.";
 
     public const string StashFull = "The party's stash can't hold that much.";
+    public const string Rounds = "Rounds";
+    public const string DmOnly = "DM only";
+
+    public static string RoundsOf(string fight) => $"Rounds of {fight}";
+
+    public static string Round(int round) => $"Round {round}";
 
     /// <summary>One change of a hero as its tick says it.</summary>
     public static string Change(string hero, string before, string after) =>

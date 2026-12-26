@@ -12,9 +12,10 @@ using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 namespace DndMcpAICsharpFun.Features.Combat.Live;
 
 /// <summary>The DM's view of the running fight: fresh copies, safe for a page to hold and change. The exhaustion is the
-/// heroes' own, by hero id, and no part of the fight.</summary>
+/// heroes' own, by hero id, and no part of the fight. The lines are what happened in each round, with the DM's values.</summary>
 public sealed record DmFight(
-    Combat Combat, IReadOnlyList<Combatant> Combatants, IReadOnlyDictionary<long, int> Exhaustion);
+    Combat Combat, IReadOnlyList<Combatant> Combatants, IReadOnlyDictionary<long, int> Exhaustion,
+    IReadOnlyList<FightLine> Lines);
 
 /// <summary>
 /// The only way pages reach the fight actors, so the only place that decides who may do what: every call asks
@@ -260,6 +261,6 @@ public sealed class FightService(
             DeathFailures = f.DeathFailures,
             DeathSaveRound = f.DeathSaveRound,
         }).ToList();
-        return new DmFight(combat, combatants, exhaustion);
+        return new DmFight(combat, combatants, exhaustion, state.Lines ?? []);
     }
 }

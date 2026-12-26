@@ -23,11 +23,11 @@
         <ul class="log-entries">
             @foreach (var e in _entries)
             {
-                var line = FormatEntry(e);
-                if (line is not null)
+                var text = CampaignLogTexts.Read(e);
+                if (text is not null)
                 {
-                    <li class="log-entry @(e.Hidden ? "log-entry-hidden" : "")">
-                        <span class="log-line">@line</span>
+                    <li class="log-entry @(e.Hidden ? "log-entry-hidden" : "")" @key="e.Id">
+                        <span class="log-line">@text.Line</span>
                         @if (DiceBoxRules.FromStory(e))
                         {
                             <span class="badge">@SessionText.FromStory</span>
@@ -55,6 +55,7 @@
                             <button type="button" class="log-delete" aria-label="Delete entry" title="Delete entry"
                                     @onclick="() => _confirmDeleteId = e.Id">✕</button>
                         }
+                        <FightRounds Rounds="text.Rounds" Of="@text.Title" />
                     </li>
                 }
             }

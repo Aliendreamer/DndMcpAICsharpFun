@@ -16,7 +16,9 @@ public enum JournalKind { History, Note, Encounter, Fight, Roll, SavedEncounterR
 /// copy) and <paramref name="At"/> when it was made (for an encounter, when it was put into the session).
 /// </summary>
 public sealed record JournalItem(
-    JournalKind Kind, long Id, DateTime At, string Title, string? Detail, bool FromStory = false);
+    JournalKind Kind, long Id, DateTime At, string Title, string? Detail, bool FromStory = false,
+    // A fight's rounds, as everyone who reads the log may read them.
+    IReadOnlyList<CombatRoundLog>? Rounds = null);
 
 /// <summary>
 /// What happened in a session, in order. Every source is read as the caller, so each keeps its own rule, and nothing
@@ -77,6 +79,6 @@ public sealed class SessionJournal(IDbContextFactory<AppDbContext> dbf, Campaign
             CampaignLogKind.Stash => JournalKind.Stash,
             _ => JournalKind.SavedEncounterRating,
         };
-        return new JournalItem(kind, e.Id, e.CreatedAt, text.Title, text.Detail, DiceBoxRules.FromStory(e));
+        return new JournalItem(kind, e.Id, e.CreatedAt, text.Title, text.Detail, DiceBoxRules.FromStory(e), text.Rounds);
     }
 }

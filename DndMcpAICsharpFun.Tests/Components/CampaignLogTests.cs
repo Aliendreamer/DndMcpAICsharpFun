@@ -50,12 +50,12 @@ public sealed class CampaignLogTests(PostgresFixture pg) : IAsyncLifetime
         await db.SaveChangesAsync(Ct);
     }
 
-    private IRenderedComponent<CampaignLog> Render(long campaign)
+    private IRenderedComponent<CampaignLog> Render(long campaign, long user = OwnerId)
     {
         _ctx.Services.AddLogging();
         _ctx.Services.AddSingleton(pg.Session);
         _ctx.Services.AddSingleton(new CampaignLogRepository(new TestDb(pg), TimeProvider.System, pg.Gate));
-        return _ctx.Render<CampaignLog>(p => p.Add(x => x.CampaignId, campaign).Add(x => x.UserId, OwnerId));
+        return _ctx.Render<CampaignLog>(p => p.Add(x => x.CampaignId, campaign).Add(x => x.UserId, user));
     }
 
     private static string[] Lines(IRenderedComponent<CampaignLog> cut) =>
@@ -65,6 +65,35 @@ public sealed class CampaignLogTests(PostgresFixture pg) : IAsyncLifetime
     {
         await using var db = pg.NewContext();
         return await db.CampaignLogEntries.CountAsync(Ct);
+    }
+
+    [Fact]
+    public async Task A_player_opens_the_rounds_of_an_ended_fight_and_an_older_entry_has_none()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await AddAsync(c, 0, 1);
+        await using (var db = pg.NewContext())
+        {
+            db.CampaignLogEntries.Add(new CampaignLogEntry
+            {
+                CampaignId = c, UserId = OwnerId, Kind = CampaignLogKind.Combat, CreatedAt = Start.AddMinutes(1),
+                PayloadJson = JsonSerializer.Serialize(new CombatLogPayload(
+                    "Ambush", "2014", 1, [], [new CombatRoundLog(1, ["Goblin 1 is hit"])])),
+            });
+            await db.SaveChangesAsync(Ct);
+        }
+
+        using var _ = pg.Session.RunAsUser(PlayerId);
+        var cut = Render(c, PlayerId);
+        cut.WaitForAssertion(() => Lines(cut).Should().HaveCount(2), Wait);
+
+        var button = cut.FindAll("button.fight-rounds-open").Should().ContainSingle().Subject;
+        button.GetAttribute("aria-expanded").Should().Be("false");
+        cut.Markup.Should().NotContain("Goblin 1 is hit");
+        cut.Do(() => cut.Find("button.fight-rounds-open").Click());
+
+        cut.Find("button.fight-rounds-open").GetAttribute("aria-expanded").Should().Be("true");
+        cut.Find(".fight-rounds-list").TextContent.Should().Contain("Round 1").And.Contain("Goblin 1 is hit");
     }
 
     [Fact]

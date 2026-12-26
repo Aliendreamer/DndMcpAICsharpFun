@@ -6,6 +6,7 @@
 @inject ILogger<InitiativeTracker> Log
 @using DndMcpAICsharpFun.CompanionUI.Live
 @using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Features.Campaigns
 @using DndMcpAICsharpFun.Features.Campaigns.State
 @using DndMcpAICsharpFun.Features.Combat
 @using DndMcpAICsharpFun.Features.Combat.Live
@@ -304,6 +305,8 @@
             }
         </ol>
 
+        <FightRounds @key="_combat.Id" Rounds="_rounds" />
+
         @if (_undo is { } undo)
         {
             <div class="fight-undo" role="status">
@@ -408,7 +411,18 @@
             <ul class="fight-history-list">
                 @foreach (var h in _history)
                 {
-                    <li>@h.Name · @CampaignLog.Counted(h.Round, "round") · @(h.EndedAt?.ToString("yyyy-MM-dd HH:mm"))</li>
+                    <li @key="h.Id">
+                        @h.Name · @CampaignLog.Counted(h.Round, "round") · @(h.EndedAt?.ToString("yyyy-MM-dd HH:mm"))
+                        @if (h.FromStory)
+                        {
+                            <span class="badge">@SessionText.FromStory</span>
+                        }
+                        @if (h.HasLines)
+                        {
+                            <FightRounds Rounds="_pastRounds.GetValueOrDefault(h.Id)" Of="@h.Name"
+                                         OnOpen="() => ReadPastRoundsAsync(h.Id)" />
+                        }
+                    </li>
                 }
             </ul>
         </details>
@@ -430,6 +444,9 @@
     private IReadOnlyDictionary<long, int> _exhaustion = new Dictionary<long, int>();
     private int ExhaustionOf(Combatant c) => c.HeroId is { } hero ? _exhaustion.GetValueOrDefault(hero) : 0;
     private IReadOnlyList<PastFight> _history = [];
+    // The running fight's rounds, and those of the past fights opened so far; with the DM's values.
+    private IReadOnlyList<CombatRoundLog> _rounds = [];
+    private readonly Dictionary<long, IReadOnlyList<CombatRoundLog>> _pastRounds = [];
     private string? _error;
     private string? _notSaved;
     // Only the lock of the guarded actions: their message is _error, shared with the typed values (ChangeNowAsync).
@@ -684,6 +701,7 @@
             }
             _combat = combat;
             _combatants = combatants;
+            _rounds = FightLineTexts.ForDm(fight?.Lines ?? []);
             _exhaustion = fight?.Exhaustion ?? new Dictionary<long, int>();
             _history = history;
             _loaded = true; // a live read may be done before the first one
@@ -727,6 +745,21 @@
             LogFailure("reading", ex);
             if (!_reads.Accept(ticket)) return;
             _error ??= FightTrackerRules.ReadFailedText;
+        }
+    }
+
+    // Read only when asked for: an ended fight's lines no longer change. The repository gives them to who may read fights.
+    private async Task ReadPastRoundsAsync(long combatId)
+    {
+        if (_pastRounds.ContainsKey(combatId)) return;
+        try
+        {
+            _pastRounds[combatId] = FightLineTexts.ForDm(await CombatRepo.GetLinesAsync(combatId, CampaignId, UserId));
+        }
+        catch (Exception ex)
+        {
+            LogFailure("reading the rounds of", ex);
+            _error = FightTrackerRules.ReadFailedText;
         }
     }
 
