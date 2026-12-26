@@ -1,0 +1,43 @@
+@using DndMcpAICsharpFun.Features.Bastions
+@inject BastionService Svc
+@inject ILogger<BastionDueLine> Log
+
+@* The Game table's one line: the Bastions with a turn due, for the DMs and their owners. *@
+@if (_due.Count > 0)
+{
+    <p class="muted">
+        Bastion turns:
+        @foreach (var b in _due)
+        {
+            <span @key="b.Id"><a href="/bastions/@b.Id">@b.Name</a> (@b.Due.Text) </span>
+        }
+    </p>
+}
+
+@code {
+    [Parameter, EditorRequired] public long CampaignId { get; set; }
+    [Parameter, EditorRequired] public long UserId { get; set; }
+
+    private List<DueBastion> _due = [];
+    private readonly LatestRead _reads = new();
+
+    protected override Task OnInitializedAsync() => ReadAsync();
+
+    /// <summary>The day, a Bastion or the reader's role changed.</summary>
+    public async Task ReloadFromLiveAsync()
+    {
+        await ReadAsync();
+        StateHasChanged();
+    }
+
+    private async Task ReadAsync()
+    {
+        var ticket = _reads.Begin();
+        // A failed read keeps what is shown; the next change reads again.
+        await SafeLive.TryAsync(async () =>
+        {
+            var due = await Svc.ListDueAsync(CampaignId, UserId);
+            if (_reads.Accept(ticket)) _due = due;
+        }, Log, "read the Bastion turns that are due");
+    }
+}

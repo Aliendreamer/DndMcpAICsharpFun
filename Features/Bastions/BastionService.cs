@@ -21,7 +21,8 @@ public sealed record BastionLink(long Id, string Name);
 /// <summary>One row of the Bastions list.</summary>
 public sealed record BastionSummary(
     long Id, string Name, IReadOnlyList<string> HeroNames, string? CampaignName, int SpecialUsed, int SpecialTotal,
-    int SpecialFlagged = 0, long? CampaignId = null, int Day = 0, int StoreItems = 0, uint Version = 0);
+    int SpecialFlagged = 0, long? CampaignId = null, int Day = 0, int StoreItems = 0, uint Version = 0,
+    BastionDue? Due = null);
 
 /// <summary>A Bastion that could be attached to a campaign; <see cref="Reason"/> says why it cannot (null = it can).</summary>
 public sealed record AttachableBastion(long Id, string Name, string? Reason);
@@ -43,6 +44,15 @@ public sealed class BastionContext
     public Bastion Saved { get; internal set; }
     public Bastion Draft { get; }
     public string? CampaignName { get; internal set; }
+
+    /// <summary>The campaign's day; null outside a campaign.</summary>
+    public int? CampaignDay { get; internal set; }
+
+    /// <summary>The turns due on the campaign's day; null when the Bastion takes no turns.</summary>
+    public BastionDue? Due => TurnsEnabled && CampaignDay is { } day
+        ? BastionDue.Of(day, Saved.LastTurnDay, Saved.TurnDays)
+        : null;
+
     public IReadOnlyList<LinkedHero> Heroes { get; internal set; } = [];
 
     /// <summary>True only when the Bastion has a 2024 campaign ticked "uses Bastions" and at least one linked hero that
@@ -87,6 +97,7 @@ public sealed class BastionContext
         Stores = [.. b.Stores],
         StoreGold = b.StoreGold,
         History = [.. b.History],
+        LastTurnDay = b.LastTurnDay,
         CreatedAt = b.CreatedAt,
     };
 
@@ -130,10 +141,13 @@ public sealed class BastionService(
                 b.Id, b.Name, ctx.Heroes.Select(h => h.Name).ToList(), ctx.CampaignName,
                 ctx.Plan.Slots.Sum(s => s.Used), ctx.Plan.Slots.Sum(s => s.Total),
                 ctx.Plan.Picks.Count(p => p.Special && p.Unqualified),
-                b.CampaignId, b.Day, b.Stores.Sum(s => s.Quantity), b.Version));
+                b.CampaignId, b.Day, b.Stores.Sum(s => s.Quantity), b.Version, ctx.Due));
         }
         return rows;
     }
+
+    /// <summary>The campaign's Bastions with a turn due that this user is told about; see the repository.</summary>
+    public Task<List<DueBastion>> ListDueAsync(long campaignId, long userId) => bastions.ListDueAsync(campaignId, userId);
 
     /// <summary>The list-page summaries of the user's Bastions tied to one campaign (empty when it is not the user's).</summary>
     public Task<List<BastionSummary>> ListForCampaignSummariesAsync(long campaignId, long userId, CancellationToken ct = default) =>
@@ -246,7 +260,7 @@ public sealed class BastionService(
         IReadOnlyDictionary<long, Campaign> campaignsById, IReadOnlyList<FacilityData> facilities, BastionRules rules)
     {
         var campaign = bastion.CampaignId is { } cid ? campaignsById.GetValueOrDefault(cid) : null;
-        var ctx = new BastionContext(bastion, campaign?.Name, facilities, rules);
+        var ctx = new BastionContext(bastion, campaign?.Name, facilities, rules) { CampaignDay = campaign?.Day };
         ApplyHeroes(ctx, linkedIds, allHeroes, campaignsById);
         ApplyTurns(ctx, bastion.CampaignId is not null, campaign is { UsesBastions: true, Edition: DndVersion.Edition2024 });
         return ctx;
@@ -382,6 +396,7 @@ public sealed class BastionService(
         var campaignsById = await CampaignMapAsync(userId);
         var campaign = fresh.CampaignId is { } cid ? campaignsById.GetValueOrDefault(cid) : null;
         ctx.CampaignName = campaign?.Name;
+        ctx.CampaignDay = campaign?.Day;
         ApplyHeroes(ctx, await bastions.ListHeroIdsAsync(ctx.Draft.Id, userId), await heroes.GetAllByUserAsync(userId), campaignsById);
         ApplyTurns(ctx, fresh.CampaignId is not null, campaign is { UsesBastions: true, Edition: DndVersion.Edition2024 });
     }
@@ -570,6 +585,8 @@ public sealed class BastionService(
         if (error is not null) return error;
 
         ctx.Saved = BastionContext.Clone(updated);
+        ctx.CampaignDay = fresh.CampaignDay;
+        ctx.Draft.LastTurnDay = updated.LastTurnDay;
         ctx.Draft.Day = updated.Day;
         ctx.Draft.Version = updated.Version;
         ctx.Draft.Layout = BastionContext.CloneLayout(updated.Layout);

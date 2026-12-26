@@ -143,6 +143,10 @@ else
                                 Special @b.SpecialUsed / @b.SpecialTotal@(b.SpecialFlagged > 0 ? $" · {b.SpecialFlagged} flagged" : "")
                                 · Day @b.Day · Stores @b.StoreItems
                             </span>
+                            @if (b.Due is { } due)
+                            {
+                                <span class="entity-card-meta">@due.Text</span>
+                            }
                             @if (!_model.CanAddBastion)
                             {
                             }

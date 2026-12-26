@@ -414,7 +414,7 @@ else
         }
         else if (_tab == "Turns" && ctx.TurnsEnabled)
         {
-            <BastionTurnsTab @ref="_turnsTab" Ctx="ctx" UserId="_userId" CanAct="_canAct" OnMutated="OnTurnMutatedAsync" />
+            <BastionTurnsTab @ref="_turnsTab" Ctx="ctx" UserId="_userId" CanAct="_canAct" IsDm="_isDm" OnMutated="OnTurnMutatedAsync" />
         }
         else if (_tab == "Changes")
         {
@@ -481,6 +481,7 @@ else
     private List<LinkableHero> _linkable = [];
     private List<CampaignChoice> _campaignChoices = [];
     private bool _canAct;
+    private bool _isDm; // the campaign's Owner or a Co-DM: may take a turn before it is due
     private bool _canEditPlan;
 
     protected override async Task OnInitializedAsync()
@@ -556,6 +557,7 @@ else
     {
         _canAct = BastionPageRules.CanTakeTurns(ctx.Saved.UserId, _userId, campaign)
             && (ctx.Saved.CampaignId is null || campaign is not null);
+        _isDm = campaign?.CanRunSessionPrep == true;
         _canEditPlan = BastionPageRules.CanEditPlan(ctx.Saved.UserId, _userId, campaign);
         // An open "Delete Bastion?" does not outlive the right to delete (the campaign was archived).
         _confirmDelete = BastionPageRules.KeepsDeleteQuestion(_confirmDelete, _canEditPlan);
@@ -642,6 +644,8 @@ else
 
         // Without edits open every read is applied: settings and a linked hero change what the page shows while the
         // Bastion's own version stays the same.
+        // The campaign's day moves without a new version of the Bastion, also while edits are open.
+        if (_ctx is not null) _ctx.CampaignDay = fresh.CampaignDay;
         var versionChanged = EditNotice.Changed(fresh.Saved.Version, _ctx?.Saved.Version);
         switch (EditNotice.BastionAction(_editMode, versionChanged, force))
         {

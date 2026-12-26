@@ -50,6 +50,7 @@ public sealed class BastionTurnsTabTests(PostgresFixture pg) : IAsyncLifetime
             .Add(c => c.Ctx, ctx)
             .Add(c => c.UserId, _world.User)
             .Add(c => c.CanAct, true)
+            .Add(c => c.IsDm, true) // the world's user owns the campaign, so a turn needs no due day
             .Add(c => c.OnMutated, () => _mutated++));
         cut.WaitForAssertion(() => cut.Markup.Should().Contain("No turns yet."), Wait);
         return cut;

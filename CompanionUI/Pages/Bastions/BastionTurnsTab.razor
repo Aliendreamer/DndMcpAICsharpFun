@@ -14,6 +14,10 @@
         <div class="sheet-section">
             <h2>Take a Bastion turn</h2>
             <p class="muted">Day @saved.Day · a turn every @saved.TurnDays days</p>
+            @if (Ctx.Due is { } due)
+            {
+                <p class="muted">@due.Text</p>
+            }
             <div class="bastion-row" role="group" aria-label="Turn kind">
                 <button type="button" class="page-tab @(_maintain ? "" : "active")" disabled="@_act.Busy" @onclick="() => _maintain = false">Orders</button>
                 <button type="button" class="page-tab @(_maintain ? "active" : "")" disabled="@_act.Busy" @onclick="() => _maintain = true">Maintain</button>
@@ -128,12 +132,16 @@
             @if (CanAct)
             {
                 <div class="bastion-row">
-                    <button type="button" class="btn-primary" disabled="@_act.Busy" @onclick="TakeTurnAsync">Take turn</button>
+                    <button type="button" class="btn-primary" disabled="@(_act.Busy || NotYet is not null)" @onclick="TakeTurnAsync">Take turn</button>
                     @if (TurnError == BastionRepository.StaleMessage)
                     {
                         <button type="button" @onclick="Reload">Reload</button>
                     }
                 </div>
+                @if (NotYet is not null)
+                {
+                    <p class="muted">@NotYet</p>
+                }
             }
             @if (TurnError is not null)
             {
@@ -262,6 +270,10 @@
     [Parameter, EditorRequired] public long UserId { get; set; }
     /// <summary>False hides Take turn, Spend and Give (a Viewer, another player's Bastion, an archived campaign); see BastionPageRules.</summary>
     [Parameter] public bool CanAct { get; set; } = true;
+    /// <summary>The campaign's Owner or a Co-DM takes a turn at any time; anyone else only when one is due.</summary>
+    [Parameter] public bool IsDm { get; set; }
+
+    private string? NotYet => !IsDm && Ctx.Due is { Count: 0 } due ? due.NotYetText : null;
 
     /// <summary>Raised when this tab changed the Bastion (a turn, Spend, Give): the page then knows its own change from someone else's.</summary>
     [Parameter] public EventCallback OnMutated { get; set; }

@@ -172,6 +172,8 @@ public sealed class RacedCampaignWriteTests(PostgresFixture pg) : IAsyncLifetime
     {
         var c = await CampaignAsync();
         var bastion = await BastionAsync(c);
+        await using (var db = pg.NewContext()) // a turn is due, so the Player may take it
+            await db.Campaigns.Where(x => x.Id == c).ExecuteUpdateAsync(s => s.SetProperty(x => x.Day, 8), Ct);
         // Before the row lock: once it is held, another turn of this Bastion has to wait.
         var racing = new RacingDbFactory(pg, "FOR UPDATE", async () =>
         {

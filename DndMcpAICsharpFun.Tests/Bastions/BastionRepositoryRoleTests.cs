@@ -38,6 +38,66 @@ public sealed class BastionRepositoryRoleTests(PostgresFixture pg) : IAsyncLifet
         Number = number, Day = number * 7, Record = new BastionTurnRecord { Number = number, Day = number * 7 },
     };
 
+    private async Task SetDayAsync(long campaign, int day)
+    {
+        await using var db = pg.NewContext();
+        await db.Campaigns.Where(x => x.Id == campaign).ExecuteUpdateAsync(s => s.SetProperty(x => x.Day, day), Ct);
+    }
+
+    /// <summary>A turn as <paramref name="user"/>; the error, or null, and the day the Bastion's turns are counted from.</summary>
+    private async Task<(string? Error, int LastTurnDay)> TurnAsync(long bastion, long user, int number)
+    {
+        using var _ = pg.Session.RunAsUser(user);
+        var row = (await _repo.GetAsync(bastion, user))!;
+        var error = await _repo.SaveTurnAsync(row, Turn(number), user, row.Day);
+        return (error, (await _repo.GetAsync(bastion, user))!.LastTurnDay);
+    }
+
+    [Fact]
+    public async Task Owner_takes_only_turns_that_are_due_and_a_CoDm_at_any_time()
+    {
+        var (c, b) = await SeedAsync();
+        await SetDayAsync(c, 5);
+
+        (await TurnAsync(b, PlayerId, 1)).Should().Be((BastionDue.Of(5, 1, 7).NotYetText, 1));
+        (await TurnAsync(b, CoDmId, 1)).Should().Be(((string?)null, 5), "a turn taken early counts from today");
+
+        await SetDayAsync(c, 19);
+        // Who the Game table tells: the DMs and the Bastion's owner, only while a turn is due.
+        await using (var db = pg.NewContext())
+        {
+            var hero = new Hero(0, c, "Pip", DateTime.UtcNow) { UserId = PlayerId };
+            db.Heroes.Add(hero);
+            await db.SaveChangesAsync(Ct);
+            db.BastionHeroes.Add(new BastionHero(b, hero.Id));
+            await db.SaveChangesAsync(Ct);
+        }
+        foreach (var user in new[] { OwnerId, CoDmId, PlayerId })
+        {
+            using var _ = pg.Session.RunAsUser(user);
+            (await _repo.ListDueAsync(c, user)).Should().ContainSingle().Which.Due.Count.Should().Be(2);
+        }
+        using (pg.Session.RunAsUser(ViewerId))
+            (await _repo.ListDueAsync(c, ViewerId)).Should().BeEmpty();
+
+        (await TurnAsync(b, PlayerId, 2)).Should().Be(((string?)null, 12));
+        (await TurnAsync(b, PlayerId, 3)).Should().Be(((string?)null, 19));
+        (await TurnAsync(b, PlayerId, 4)).Error.Should().Be(BastionDue.Of(19, 19, 7).NotYetText);
+    }
+
+    [Fact]
+    public async Task A_bastion_that_joins_a_campaign_counts_its_turns_from_that_day()
+    {
+        var (c, _) = await SeedAsync();
+        await SetDayAsync(c, 12);
+
+        using var session = pg.Session.RunAsUser(PlayerId);
+        var own = await _repo.CreateAsync(PlayerId, "Second");
+        (await _repo.SetCampaignAsync(own.Id, c, PlayerId)).Should().Be(LinkResult.Ok);
+
+        (await _repo.GetAsync(own.Id, PlayerId))!.LastTurnDay.Should().Be(12);
+    }
+
     [Fact]
     public async Task Members_list_every_bastion_of_the_campaign_and_a_stranger_none()
     {

@@ -256,6 +256,9 @@ public sealed class BastionRepository(
                     if (foreign) return Stop(LinkResult.OtherCampaign);
                 }
                 var previousCampaignId = bastion.CampaignId;
+                // A Bastion that joins starts counting on the campaign's day: nothing is due at once.
+                if (campaignId is { } joined && joined != previousCampaignId)
+                    bastion.LastTurnDay = await CampaignDayAsync(db, joined);
                 bastion.CampaignId = campaignId;
                 return await db.SaveChangesAsync() > 0
                     ? Change.Done<(long? From, long? To)>((previousCampaignId, campaignId))
@@ -306,7 +309,9 @@ public sealed class BastionRepository(
     }
 
     /// <summary>Saves a finished turn and the Bastion's new state (day, layout, stores, gold, history) in one
-    /// transaction. Returns an error string (null on success); a turn number that is already taken, because another
+    /// transaction. In a campaign the Bastion's owner takes only turns that are due (<see cref="BastionDue"/>), the Owner and
+    /// Co-DMs any time. A due turn moves <see cref="Bastion.LastTurnDay"/> by the turn length, an early one sets it to the
+    /// campaign's day. Returns an error string (null on success); a turn number that is already taken, because another
     /// turn was saved meanwhile, comes back as an error and nothing is changed.</summary>
     public async Task<string?> SaveTurnAsync(Bastion bastion, BastionTurn turn, long userId, int expectedDay)
     {
@@ -319,12 +324,30 @@ public sealed class BastionRepository(
                 if (row is null || !await CanTurnAsync(row.UserId, row.CampaignId, userId))
                 {
                     stopped = NotFoundMessage;
-                    return Change.Nothing<(long Id, long? CampaignId, uint Version)>();
+                    return Change.Nothing<(long Id, long? CampaignId, uint Version, int LastTurnDay)>();
                 }
                 if (row.Version != bastion.Version || row.Day != expectedDay)
                 {
                     stopped = StaleMessage;
-                    return Change.Nothing<(long Id, long? CampaignId, uint Version)>();
+                    return Change.Nothing<(long Id, long? CampaignId, uint Version, int LastTurnDay)>();
+                }
+                if (row.CampaignId is { } campaignId)
+                {
+                    var today = await CampaignDayAsync(db, campaignId);
+                    var due = BastionDue.Of(today, row.LastTurnDay, row.TurnDays);
+                    if (due.Count > 0)
+                    {
+                        row.LastTurnDay += row.TurnDays;
+                    }
+                    else if (await access.ForAsync(campaignId, userId) is { CanRunSessionPrep: true })
+                    {
+                        row.LastTurnDay = today;
+                    }
+                    else
+                    {
+                        stopped = due.NotYetText;
+                        return Change.Nothing<(long Id, long? CampaignId, uint Version, int LastTurnDay)>();
+                    }
                 }
                 row.Day = bastion.Day;
                 row.Layout = bastion.Layout;
@@ -336,14 +359,16 @@ public sealed class BastionRepository(
                 turn.CreatedAt = time.GetUtcNow().UtcDateTime;
                 db.BastionTurns.Add(turn);
                 await db.SaveChangesAsync();
-                return Change.Done<(long Id, long? CampaignId, uint Version)>((row.Id, row.CampaignId, row.Version));
+                return Change.Done<(long Id, long? CampaignId, uint Version, int LastTurnDay)>(
+                    (row.Id, row.CampaignId, row.Version, row.LastTurnDay));
             },
             saved => Signals(saved.CampaignId, saved.Id),
             CancellationToken.None);
         switch (result)
         {
-            case Saved<(long Id, long? CampaignId, uint Version)> saved:
+            case Saved<(long Id, long? CampaignId, uint Version, int LastTurnDay)> saved:
                 bastion.Version = saved.Value.Version;
+                bastion.LastTurnDay = saved.Value.LastTurnDay;
                 return null;
             case NothingToChange:
                 return stopped;
@@ -492,6 +517,28 @@ public sealed class BastionRepository(
             .ToListAsync();
         await DropOrphanPicksAsync(db, list);
         return list;
+    }
+
+    private static Task<int> CampaignDayAsync(AppDbContext db, long campaignId) =>
+        db.Campaigns.AsNoTracking().Where(c => c.Id == campaignId).Select(c => c.Day).SingleAsync();
+
+    /// <summary>The campaign's Bastions with a turn due, for the Game table: all of them for the Owner and Co-DMs, a
+    /// Player's own for that Player. A Bastion with no linked hero takes no turns and is left out.</summary>
+    public async Task<List<DueBastion>> ListDueAsync(long campaignId, long userId)
+    {
+        var info = await access.ForAsync(campaignId, userId);
+        if (info is not { CanUseInChat: true, UsesBastions: true, IsArchived: false, Edition: DndVersion.Edition2024 }) return [];
+        var all = info.CanRunSessionPrep;
+        await using var db = await dbf.CreateDbContextAsync();
+        var day = await CampaignDayAsync(db, campaignId);
+        var rows = await db.Bastions.AsNoTracking()
+            .Where(b => b.CampaignId == campaignId && (all || b.UserId == userId)
+                && db.BastionHeroes.Any(l => l.BastionId == b.Id))
+            .OrderBy(b => b.Name).ThenBy(b => b.Id)
+            .Select(b => new { b.Id, b.Name, b.LastTurnDay, b.TurnDays })
+            .ToListAsync();
+        return rows.Select(b => new DueBastion(b.Id, b.Name, BastionDue.Of(day, b.LastTurnDay, b.TurnDays)))
+            .Where(b => b.Due.Count > 0).ToList();
     }
 
     // A deleted hero's link row goes by FK cascade, but its picks sit inside the layout JSON. Hide them on read

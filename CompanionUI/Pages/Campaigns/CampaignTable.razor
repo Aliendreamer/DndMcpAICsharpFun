@@ -38,6 +38,10 @@ else
                          OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
             <AttendanceBar @ref="_attendanceBar" CampaignId="Id" CanControl="_model.CanWriteSessions"
                            OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
+            @if (_model.Access.UsesBastions)
+            {
+                <BastionDueLine @ref="_dueLine" CampaignId="Id" UserId="_userId" />
+            }
         </div>
 
         @if (_model.ArchivedNotice)
@@ -130,6 +134,7 @@ else
     private EncounterStartList? _startList;
     private PartyRestCard? _partyRest;
     private PendingRewards? _pendingRewards;
+    private BastionDueLine? _dueLine;
     private CampaignLogEntry? _newestRoll;
     private long? _seenRollId;
     private TableMapPanel? _mapPanel;
@@ -245,6 +250,7 @@ else
             _pendingRewards = null;
         }
         if (!_model.ShowPlayerFight) _playerFight = null;
+        if (!_model.Access.UsesBastions) _dueLine = null;
         if (!_model.ShowHero) _heroPanel = null;
         if (!_model.ShowDice)
         {
@@ -257,6 +263,8 @@ else
             StateHasChanged(); // the line's button follows the role just read
             await _tableSession.ReloadFromLiveAsync();
         }
+        // The turns due follow the campaign's day, a taken turn and the reader's role.
+        if ((plan.Access || plan.Campaign || change.Part == CampaignPart.Bastions) && _dueLine is not null) await _dueLine.ReloadFromLiveAsync();
         if (plan.Log && _model.ShowLog) await RefreshLog();
         // A roll reads only the rolls; a role, hero or edition change reads the picker's heroes again. The picker itself stays.
         if (plan.Rolls && _model.ShowDice && _diceBox is not null) await _diceBox.ReloadFromLiveAsync(heroes: change.Part is null or CampaignPart.Party);
