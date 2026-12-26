@@ -263,11 +263,12 @@ def test_the_stamps_type_is_known_from_any_page_and_a_short_number_is_prose():
 
 def test_a_short_order_number_is_a_stamp_unless_the_book_printed_it_in_its_text():
     result = read(page([line(150, 300, "Made Up Buyer (Order #1234)", "Helvetica", 6),
-                        line(57, 60, "Take order #3 first.")]),
+                        line(57, 60, "Take order #3 first."),
+                        line(57, 400, "Order #12 and Order #12345678")]),
                   page([line(150, 775, "Other Buyer (Order #5678)", "Helvetica", 6),
                         line(150, 782, "Third Buyer (Order #9012)")], number=2))
     assert texts(result) == ["Take order #3 first."]
-    assert result["report"]["leftOut"]["order-line"] == 3
+    assert result["report"]["leftOut"]["order-line"] == 4
 
 
 def test_three_columns_are_read_one_after_another_and_an_entry_is_one_block():

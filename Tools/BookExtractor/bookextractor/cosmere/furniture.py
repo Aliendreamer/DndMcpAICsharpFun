@@ -21,22 +21,23 @@ Type = tuple[str, float]  # a font and its size
 
 def stamp_types(page: PageLines) -> set[Type]:
     """The type the shop's stamp is set in, never one of the book's: a name on a line of its own is known only by it."""
-    return {_type(ln) for ln in page.lines if _is_order(ln, page) and not _in_book_type(ln)}
+    types = {_type(ln) for ln in page.lines if _is_order(ln, page)}
+    return {t for t in types if not _is_book_font(t[0])}
 
 
 def _is_order(line: Line, page: PageLines) -> bool:
     """The shop's line, with an order number of any length, unless the book itself may have printed it."""
-    found = _ORDER.search(line.text)
-    if not found:
+    numbers = [found[1] or found[2] for found in _ORDER.finditer(line.text)]
+    if not numbers:
         return False
-    number = found[1] or found[2]
     x0, _, x1, _ = line.box
     aside = _at_foot(line, page) or x1 <= _EDGE or x0 >= page.width - _EDGE
-    return number is None or len(number) >= _LONG_NUMBER or aside or not _in_book_type(line)
+    prose = not aside and all(_is_book_font(s.font) for s in line.spans if s.text.strip())
+    return any(number is None or len(number) >= _LONG_NUMBER or not prose for number in numbers)
 
 
-def _in_book_type(line: Line) -> bool:
-    return is_body_family(line.spans[0].font) or is_box_font(line.spans[0].font)
+def _is_book_font(font: str) -> bool:
+    return is_body_family(font) or is_box_font(font)
 
 
 def _type(line: Line) -> Type:
