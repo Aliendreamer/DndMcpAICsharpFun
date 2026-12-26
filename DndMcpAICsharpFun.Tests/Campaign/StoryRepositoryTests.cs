@@ -114,6 +114,58 @@ public sealed class StoryRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         return (await db.HeroStates.SingleAsync(s => s.HeroId == hero, Ct), versions[^1].Sheet, versions.Count);
     }
 
+    private const string Ambush =
+        """
+        #session 2026-04-24 The mill
+        #history Before
+        We came.
+        #fight Ambush
+        #fighters Mira, Goblin x2
+        #round 1
+        Goblin 1 hits Mira for 7, Mira hits Goblin 2 for 4
+        #end They ran
+        #history After
+        We left.
+        """;
+
+    [Fact]
+    public async Task A_pasted_fight_is_an_ended_fight_in_the_storys_session_all_or_nothing()
+    {
+        var (c, mira, _) = await PartyAsync();
+
+        var changed = await SaveAsync(c, Ambush, between: async () =>
+        {
+            await using var db = pg.NewContext();
+            await db.HeroStates.Where(s => s.HeroId == mira)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.UpdatedAt, _w.Now.AddMinutes(1)), Ct);
+        });
+        await using (var db = pg.NewContext())
+            (await db.Combats.CountAsync(Ct)).Should().Be(0);
+        (await CountsAsync()).Sessions.Should().Be(0);
+        _w.Live.Campaigns.Clear();
+
+        var saved = await SaveAsync(c, Ambush);
+        var told = _w.Live.Campaigns.Select(x => x.Part).ToList();
+        var twice = await SaveAsync(c, Ambush);
+
+        using var _ = new AssertionScope();
+        (changed.Result, saved.Result, twice.Result).Should().Be((StorySave.Changed, StorySave.Saved, StorySave.SameText));
+        await using var read = pg.NewContext();
+        var fight = await read.Combats.SingleAsync(Ct);
+        (fight.Name, fight.Status, fight.FromStory, fight.Round).Should().Be(("Ambush", CombatStatus.Ended, true, 1));
+        fight.EndedAt.Should().NotBeNull();
+        FightLineJson.Read(fight.LinesJson).Select(l => l.Kind).Should().Equal(
+            FightLineKind.Hurt, FightLineKind.Hurt, FightLineKind.Text);
+        (await read.Combatants.CountAsync(Ct)).Should().Be(0);
+        (await ReadHeroAsync(mira)).State.CurrentHp.Should().Be(13);
+        (await JournalAsync(c, saved.SessionId!.Value)).Should().HaveCount(3)
+            .And.SatisfyRespectively(
+                first => first.Should().StartWith("History:Before"),
+                second => second.Should().StartWith("Fight:Ambush").And.EndWith(":True"),
+                third => third.Should().StartWith("History:After"));
+        told.Should().Contain([CampaignPart.Combat, CampaignPart.Log]);
+    }
+
     private const string Everything =
         """
         #session 2026-04-24 The mill

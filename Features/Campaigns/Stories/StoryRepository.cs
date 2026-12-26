@@ -7,6 +7,7 @@ using DndMcpAICsharpFun.Features.Campaigns.Sessions;
 using DndMcpAICsharpFun.Features.Campaigns.Stash;
 using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.Campaigns.Writes;
+using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.Encounters.Treasure;
 using DndMcpAICsharpFun.Features.Equipment;
@@ -126,8 +127,9 @@ public sealed partial class StoryRepository(
             {
                 why = StorySave.Changed;
                 // The order of the locks: the campaign's fight lock, the session lock, the stash's row, the heroes' rows
-                // by id. The fight lock only when the story changes a hero or the stash.
-                if (moved.Count > 0 || stashed.Count > 0)
+                // by id. The fight lock only when the story changes a hero or the stash, or holds a fight (whose insert
+                // takes it too, so it must be taken before the session lock).
+                if (moved.Count > 0 || stashed.Count > 0 || plan.Fights.Count > 0)
                     await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(7007, {(int)campaignId})", ct);
                 // The session lock of SessionRepository.RunAsync.
                 await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(7005, {(int)campaignId})", ct);
@@ -205,7 +207,10 @@ public sealed partial class StoryRepository(
                 // One millisecond apart, so the journal reads in the order of the text. Saved one by one for that order.
                 for (var i = 0; i < plan.Entries.Count; i++)
                 {
-                    db.Add(Row(plan.Entries[i], userId, campaignId, sessionId, date, at.AddMilliseconds(i)));
+                    // An ended fight has no fighters' rows: its lines say who was in it.
+                    if (plan.Entries[i].Fight is { } fight)
+                        db.Combats.Add(Ended(fight, userId, campaignId, info.Edition, at.AddMilliseconds(i)));
+                    db.Add(Row(plan.Entries[i], userId, campaignId, sessionId, info.Edition, date, at.AddMilliseconds(i)));
                     await db.SaveChangesAsync(ct);
                 }
 
@@ -393,13 +398,50 @@ public sealed partial class StoryRepository(
         StoryTag.History => HistoryRepository.Validate(entry.Title, entry.Body),
         StoryTag.Note => NoteRepository.Validate(entry.Title, entry.Body),
         StoryTag.Roll when entry.Roll is { } roll && roll.Label.Length <= RollService.MaxPurposeLength => null,
+        StoryTag.Fight when entry.Fight is { Name.Length: > 0 and <= StoryFights.MaxName } fight
+            && fight.Lines.Count <= StoryFights.MaxLines => null,
         _ => "Not an entry.",
     };
 
+    private static int Rounds(StoryFight fight) => fight.Lines.Count > 0 ? fight.Lines.Max(l => l.Round) : 1;
+
+    /// <summary>The fight as it is over, marked as pasted.</summary>
+    private static Combat.Combat Ended(
+        StoryFight fight, long userId, long campaignId, DndVersion edition, DateTime at) => new()
+        {
+            CampaignId = campaignId,
+            UserId = userId,
+            Name = fight.Name,
+            Edition = edition,
+            Status = CombatStatus.Ended,
+            Round = Rounds(fight),
+            CreatedAt = at,
+            EndedAt = at,
+            LinesJson = FightLineJson.Write(fight.Lines),
+            FromStory = true,
+        };
+
+    /// <summary>What every member reads of the fight: no hidden fighter and no number on anyone.</summary>
+    private static CombatLogPayload FightLog(StoryFight fight, DndVersion edition) => new(
+        fight.Name, edition.ToString(), Rounds(fight),
+        [.. fight.Fighters.Where(f => !f.Hidden).Select(f => new CombatCombatantLog(f.Name, f.IsPlayer, null, null, null))],
+        FromStory: true);
+
     /// <summary>The row of one entry. It names its session, or the database would file it under the open one.</summary>
     private static object Row(
-        StoryEntry entry, long userId, long campaignId, long sessionId, DateOnly date, DateTime at) => entry.Tag switch
+        StoryEntry entry, long userId, long campaignId, long sessionId, DndVersion edition, DateOnly date,
+        DateTime at) => entry.Tag switch
         {
+            StoryTag.Fight => new CampaignLogEntry
+            {
+                CampaignId = campaignId,
+                UserId = userId,
+                Kind = CampaignLogKind.Combat,
+                Label = entry.Title,
+                CreatedAt = at,
+                SessionId = sessionId,
+                PayloadJson = JsonSerializer.Serialize(FightLog(entry.Fight!, edition)),
+            },
             StoryTag.History => new CampaignHistoryEntry
             {
                 CampaignId = campaignId,
@@ -444,7 +486,9 @@ public sealed partial class StoryRepository(
         if (plan.Entries.Any(e => e.Tag == StoryTag.History))
             signals.Add(LiveSignal.Campaign(campaignId, CampaignPart.History));
         var rolls = plan.Entries.Any(e => e.Tag == StoryTag.Roll);
-        if (rolls || logged) signals.Add(LiveSignal.Campaign(campaignId, CampaignPart.Log));
+        var fought = plan.Fights.Count > 0;
+        if (rolls || logged || fought) signals.Add(LiveSignal.Campaign(campaignId, CampaignPart.Log));
+        if (fought) signals.Add(LiveSignal.Campaign(campaignId, CampaignPart.Combat));
         if (rolls) signals.Add(LiveSignal.Campaign(campaignId, CampaignPart.Rolls));
         if (stash) signals.Add(LiveSignal.Campaign(campaignId, CampaignPart.Stash));
         signals.AddRange(moved.Select(r => LiveSignal.Campaign(campaignId, CampaignPart.Party, r.HeroId)));

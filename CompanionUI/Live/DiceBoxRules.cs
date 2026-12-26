@@ -150,7 +150,8 @@ public static class DiceBoxRules
     public static bool FromStory(CampaignLogEntry entry) => entry.Kind switch
     {
         CampaignLogKind.Roll => PayloadOf(entry) is { FromStory: true },
-        CampaignLogKind.Gift or CampaignLogKind.Reward or CampaignLogKind.Experience or CampaignLogKind.Stash =>
+        CampaignLogKind.Gift or CampaignLogKind.Reward or CampaignLogKind.Experience or CampaignLogKind.Stash
+            or CampaignLogKind.Combat =>
             Marked(entry.PayloadJson),
         _ => false,
     };
