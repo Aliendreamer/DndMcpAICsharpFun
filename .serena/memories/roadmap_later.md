@@ -302,8 +302,8 @@ found were corrected in `books/canonical`, and the charges of magic items became
 50. A SESSION FROM ITS STORY. PART 1 LIVE 2026-12-26 (change session-from-story): session, history, notes and rolls from a tagged text, with a
 preview and the badge "From a story". PARTS 2 AND 4 LIVE 2026-12-26 (changes story-hero-changes: hit points, spent things, uses, experience,
 treasure, the party stash; story-without-tags: "Find the tags"), archived after the owner's look; part 4 was tried on the real model 2026-12-26: the first
-instruction called every secret history, fixed the same day (the model lists secrets first; those stay private); a try on fresh stories waits
-for the owner's go (GPU). PART 3 LIVE 2026-12-26 (change `fights-by-round`: rounds kept at the Game table, `#fight` in a story), waits for the
+instruction called every secret history, fixed the same day (the model lists secrets first; those stay private). Three fresh stories
+2026-12-26: all 7 secrets private, 2 harmless paragraphs private too; it misses many facts (lost hit points, experience), which the DM types. PART 3 LIVE 2026-12-26 (change `fights-by-round`: rounds kept at the Game table, `#fight` in a story), waits for the
 owner's look. Gifts, hand-over and rewards can no longer happen twice after a lost connection (live 2026-12-26). The owner's decisions are under "Later" in `openspec/changes/archive/2026-12-26-session-from-story/design.md`. The original request (owner, 2026-12-23: "if text is given with rounds story our model should be able to reproduce campaign
 session, we will expect tags like fight round history rolls some template and we … should be able to create the objects"). The owner
 confirmed the idea ("yes you got the idea"); not started, no spec yet, suggested after the rests (47). Idea: paste a text on the
@@ -328,6 +328,8 @@ OWNER 2026-12-23: the DM may correct the WHOLE sheet ("all, as errors happen"); 
 corrections are possible only outside a session (read as: while the campaign has no open session). Damage, healing and spending during
 play are not corrections and write no event. To settle in the spec: a session someone forgot to end blocks corrections, so the page
 must say so and offer to end it. Used by 50 when a pasted story got something wrong.
+OWNER 2026-12-26: go, as drafted in `dm-corrects-hero`; what a correction does to a secret item goes in a second entry only the hero's owner,
+the DMs and admins read. Being built since 2026-12-26.
 52. PHONE SCREENS: DONE 2026-12-26 (change phone-friendly-pages). The sidebar behind one "Menu" button, the page scrolls as one, sizes
 for fingers, cards for the admin tables, "More" on the hero page. Closed by the owner; not seen on a real phone by us.
 53. WHO IS ONLINE, AND "NOT PARTICIPATING": DONE 2026-12-24 (change session-attendance). Players join tonight's session with their heroes
@@ -392,3 +394,5 @@ level-up. Found 2026-12-26: the chat tool `plan_level_up` returns the real optio
 has its own picks (`LevelUpEngine`, `LevelChoices`). Suggested: the picks come back filled in on the level-up page, checked by the same rules,
 and the player looks and saves; the hit die stays rolled by the server; a pick the rules don't allow is left open and named. To settle in the
 spec: where the button stands, whether several levels or a new class can come back at once.
+OWNER 2026-12-26: go, the flow as imagined, and SEVERAL levels at once ("will be annoying if only 1 level"). Change `level-up-from-chat`: the
+level-up page reads the conversation level by level, lists all levels, "Take these levels" stops at the first open choice. Being built.

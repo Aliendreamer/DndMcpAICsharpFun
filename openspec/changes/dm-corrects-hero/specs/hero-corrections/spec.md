@@ -60,6 +60,21 @@ with what it was before and is after, and the reason when one was given. A corre
 - **WHEN** the DM saves without a change
 - **THEN** there is no new version and no entry
 
+### Requirement: A secret item stays secret
+
+What a correction changes about a secret item SHALL NOT be in the entry everyone reads, nor any value only that item explains. It SHALL be in a separate entry that
+only the hero's owner, the campaign's Owner and Co-DMs and admins can read, together with the reason that was typed.
+
+#### Scenario: A secret ring is taken off the list
+
+- **WHEN** the DM removes a secret ring and changes Strength from 15 to 16, with a reason
+- **THEN** another player reads only the change of Strength, without the reason, and the hero's owner also reads the entry about the ring
+
+#### Scenario: Only a secret item changed
+
+- **WHEN** the correction changes nothing but a secret item
+- **THEN** another player sees no new entry
+
 ### Requirement: A correction never overwrites a newer version
 
 A correction SHALL be saved only over the version the DM opened. When the hero was saved in between, nothing SHALL be saved and the DM SHALL be told; what was typed

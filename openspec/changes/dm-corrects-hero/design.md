@@ -23,9 +23,19 @@ C# compares the two sheets (`SheetChanges.Between`, a pure function) and writes 
 What the app works out by itself (`Derived`, `LevelHistory`, `Baseline`) is not listed; a worked-out number that changed is. Text can be read for ever, also after
 the sheet's shape changes. Nothing changed means nothing is saved, and the page says so.
 
+### Secret items
+
+Everyone who opens the campaign reads the History, so an entry must not name a secret item, nor a number only that item explains. The open entry is therefore the
+difference between the two sheets **as other players see them** (`SecretItems` on both, then `SheetChanges.Between`). The lines that only the difference of the
+whole sheets has go into a second entry with `Secret = true`, in the same transaction. Its row-level read rule: the hero's owner, the campaign's Owner and Co-DMs,
+admins; after the hero is deleted the DMs and admins. Only secret changes: only the second entry. When there is a second entry, the typed reason goes there and
+nowhere else, since it may name the item. The answer to the DM and the live messages are the same in both cases.
+
+Coins are not on the sheet and are changed in the "Now" panel, so a correction never names them.
+
 ### Automatic entries are locked
 
-A new column `Kind` (`Written`, `Correction`) and `HeroId` (cleared when the hero is deleted). The row-level rules for insert, update and delete by a person apply to
+New columns `Kind` (`Written`, `Correction`), `Secret` and `HeroId` (cleared when the hero is deleted). The row-level rules for insert, update and delete by a person apply to
 `Written` only. The entry has no session, because none is open. The date is the DM's own day, as for a written entry.
 
 ### Who did it
@@ -38,7 +48,7 @@ Its sheet can be corrected. Its hit points can't: "Mark alive" is the way back.
 
 ### A sheet that can't be read
 
-It can't be corrected; the player repairs it on the hero's page.
+It can't be corrected; the player repairs it on the hero's page. A sheet marked `Filtered` is never the base of a correction either.
 
 ## Risks
 

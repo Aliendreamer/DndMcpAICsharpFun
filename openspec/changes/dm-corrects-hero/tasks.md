@@ -3,9 +3,11 @@
 ## 1. Database and rules
 
 - [ ] 1.1 `SheetChanges.Between`: one line per changed value. Test: one table over every kind of value (number, text, list, class, item, feature, spell).
-- [ ] 1.2 Migration: `Kind` and `HeroId` on the history, the row-level rules, `app_correct_hero`. Tests: every role; own hero; open session; running fight;
-      archived; stale version; dead hero; an automatic entry can't be changed or deleted.
-- [ ] 1.3 `HeroRepository.CorrectAsync`. Tests: version, hit points and entry together or not at all; nothing changed; announced to the party and the history.
+- [ ] 1.2 Migration: `Kind`, `Secret` and `HeroId` on the history, the row-level rules, `app_correct_hero`. Tests: every role; own hero; open session; running fight;
+      archived; stale version; dead hero; an automatic entry can't be changed or deleted; who reads a secret
+      entry (player, owner of the hero, Viewer, reader of a public campaign, Co-DM, admin).
+- [ ] 1.3 `HeroRepository.CorrectAsync`. Tests: version, hit points and entry together or not at all; nothing changed; a secret item and what it alone
+      changes are only in the secret entry; announced to the party and the history.
 
 ## 2. Pages
 
@@ -15,5 +17,5 @@
 
 ## 3. Finish
 
-- [ ] 3.1 CLAUDE.md.
-- [ ] 3.2 Rebuild the app, look at it in the browser, tell the owner; full test suite; commit; archive.
+- [ ] 3.1 CLAUDE.md, the help page (hero, history).
+- [ ] 3.2 One review, affected tests, live, one look, archive.
