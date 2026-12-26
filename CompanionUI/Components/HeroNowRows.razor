@@ -152,6 +152,7 @@
         @AfterCoins
     }
     <HeroCounters Model="Model" Changed="() => Run.InvokeAsync(() => Task.CompletedTask)" EditOwn="EditOwn" />
+    <HeroBoons Model="Model" Changed="() => Run.InvokeAsync(() => Task.CompletedTask)" OpenSpell="OpenSpell" />
     <ItemCharges Model="Model" Changed="() => Run.InvokeAsync(() => Task.CompletedTask)" />
 }
 
@@ -170,6 +171,9 @@
 
     /// <summary>Own counters can be added, changed and removed here.</summary>
     [Parameter] public bool EditOwn { get; set; } = true;
+
+    /// <summary>A bonus's spell was pressed.</summary>
+    [Parameter] public EventCallback<string> OpenSpell { get; set; }
 
     // Which dialect of exhaustion the note beside the maximum speaks.
     [Parameter, EditorRequired] public DndVersion Edition { get; set; }

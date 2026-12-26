@@ -109,6 +109,7 @@ public sealed class LiveReloadPlanTests
         TablePlan.For(Of(CampaignPart.Rolls)).Rolls.Should().BeTrue();
         TablePlan.For(Of(CampaignPart.Log)).Rolls.Should().BeTrue();
         TablePlan.For(Of(CampaignPart.Combat)).Rolls.Should().BeFalse();
+        TablePlan.For(Of(CampaignPart.Day)).Hero.Should().BeTrue("a bonus ends by day");
     }
 
     [Fact]

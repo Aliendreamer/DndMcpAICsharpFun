@@ -17,6 +17,11 @@ public sealed class TableHeroModel(IHeroNowSource source, long userId, ILogger l
 
     protected override bool AtTable => true;
 
+    /// <summary>The campaign's edition, whose books a bonus's spell is read from.</summary>
+    public DndVersion Edition { get; set; }
+
+    protected override DndVersion SpellEdition => Edition;
+
     /// <summary>Reads the heroes again after a mark: the hero's standing is on it, not on its state.</summary>
     public Func<Task>? Marked { get; set; }
 

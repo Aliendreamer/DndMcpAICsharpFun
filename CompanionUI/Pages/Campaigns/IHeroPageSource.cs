@@ -36,7 +36,6 @@ public interface IHeroPageSource : IHeroNowSource
     /// <summary>An old sheet, for the hero's owner and whoever runs the campaign. Null: not visible.</summary>
     Task<HeroSnapshot?> SnapshotAsync(long snapshotId, long userId, CancellationToken ct);
     /// <summary>The spell of that name in the edition, or null when the books on file do not have it.</summary>
-    Task<SpellInfo?> SpellAsync(string name, DndVersion edition, CancellationToken ct);
     HeroMovePicker MovePicker(long userId, DndVersion edition);
     HeroCopyForm CopyForm(long userId);
 
@@ -112,7 +111,7 @@ public sealed class HeroPageSource(
     BuildCritiqueService critiques, HeroStateRepository states, IFightHeroHp fightHp, RestRepository rests,
     HeroPlaceRepository places, HeroGiftRepository gifts, HeroHandOverRepository handOvers, IStartingGearSource gearBooks,
     SessionRepository sessions, CampaignDayRepository days, ILogger<HeroPageSource> log)
-    : HeroNowSource(states, fightHp, places), IHeroPageSource
+    : HeroNowSource(states, fightHp, places, spells), IHeroPageSource
 {
     private readonly HeroPlaceRepository _places = places;
 
@@ -211,9 +210,6 @@ public sealed class HeroPageSource(
 
     public async Task<IReadOnlyList<HeroSnapshotMeta>> SnapshotsAsync(long heroId, long userId) =>
         await heroes.GetVisibleSnapshotsAsync(heroId, userId);
-
-    public Task<SpellInfo?> SpellAsync(string name, DndVersion edition, CancellationToken ct) =>
-        spells.GetAsync(name, edition, ct);
 
     public async Task<HeroRead?> ReadAsync(long heroId, long userId, CancellationToken ct)
     {

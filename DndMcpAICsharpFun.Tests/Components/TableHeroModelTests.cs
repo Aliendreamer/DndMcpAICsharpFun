@@ -31,6 +31,10 @@ public sealed class TableHeroModelTests
 
         public Task<HeroStepResult> StepAsync(long heroId, HeroStep step, CancellationToken ct) => Step;
 
+        public Task<DndMcpAICsharpFun.Features.LevelUp.SpellInfo?> SpellAsync(
+            string name, DndVersion edition, CancellationToken ct) =>
+            Task.FromResult<DndMcpAICsharpFun.Features.LevelUp.SpellInfo?>(null);
+
         public Task<bool> FightRunsAsync(long campaignId, long userId) => Task.FromResult(false);
 
         public Task<DndMcpAICsharpFun.Features.Campaigns.HeroChangeResult> MarkAsync(

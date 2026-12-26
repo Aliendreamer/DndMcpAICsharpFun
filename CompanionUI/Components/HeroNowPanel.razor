@@ -19,7 +19,7 @@
         var can = Model.CanChangeNow;
         var busy = Model.NowAction.Busy;
 
-        <HeroNowRows Model="Model" Edition="Model.Edition" Run="RunAsync">
+        <HeroNowRows Model="Model" Edition="Model.Edition" Run="RunAsync" OpenSpell="OpenSpellAsync">
             <CoinActions>
                 @if (Model.CanHandOver)
                 {
@@ -81,6 +81,15 @@
 
     // The rows' presses run as this panel's, so it draws its message and locked buttons before and after.
     private static Task RunAsync(Func<Task> call) => call();
+
+    // The popup is the page's.
+    private async Task OpenSpellAsync(string name)
+    {
+        var call = Model.OpenSpellAsync(name);
+        await Changed.InvokeAsync();
+        await call;
+        await Changed.InvokeAsync();
+    }
 
     private async Task HandOverAsync(Task call)
     {

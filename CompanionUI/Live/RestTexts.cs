@@ -71,7 +71,9 @@ public static class RestTexts
             lines.AddRange(gains.HitDice.Where(d => d.Value > 0).OrderByDescending(d => d.Key)
                 .Select(d => $"{d.Value} {(d.Value == 1 ? "Hit Die" : "Hit Dice")} (d{d.Key})"));
         if (gains.Exhaustion > 0) lines.Add(Count(gains.Exhaustion, "level") + " of exhaustion");
-        if (gains.TempHpLost > 0) lines.Add("temporary HP end");
+        if (gains.TempHp > 0) lines.Add($"{gains.TempHp} temporary HP");
+        else if (gains.TempHpLost > 0) lines.Add("temporary HP end");
+        lines.AddRange(gains.Boons);
         return lines;
     }
 
@@ -98,17 +100,18 @@ public static class RestTexts
         number == 1 ? "Choose which Hit Die comes back" : $"Choose which {number} Hit Dice come back";
 
     /// <summary>One hero under the party's long rest question.</summary>
-    public static string PartyPreview(string name, HeroRestRead rest)
+    public static string PartyPreview(string name, HeroRestRead rest, bool inBastion = false)
     {
         if (rest.LongRefusal != RestRefusal.None) return $"{name}: {Reason(rest.LongRefusal)}, no rest";
-        var lines = Gains(rest.LongPreview, inSentence: true);
+        var lines = Gains((inBastion ? rest.LongThere : null) ?? rest.LongPreview, inSentence: true);
         return $"{name}: {(lines.Count == 0 ? "nothing to give back" : string.Join(", ", lines))}";
     }
 
     /// <summary>One hero with an open short rest, and what finishing gives; the hit points came with the rolls.</summary>
-    public static string PartyOpen(string name, HeroRestRead? rest)
+    public static string PartyOpen(string name, HeroRestRead? rest, bool inBastion = false)
     {
-        var lines = rest is null ? [] : Gains(rest.ShortPreview with { Hp = 0 }, inSentence: true);
+        var comes = (inBastion ? rest?.ShortThere : null) ?? rest?.ShortPreview;
+        var lines = comes is null ? [] : Gains(comes with { Hp = 0 }, inSentence: true);
         return lines.Count == 0 ? name : $"{name}: {string.Join(", ", lines)} when finished";
     }
 
@@ -133,6 +136,10 @@ public static class RestTexts
 
     public const string NobodyTickedText = "Tick the heroes who rest.";
     public const string ShortOpenTitle = "Short rest open:";
+    public const string InBastionText = "Rested in the Bastion";
+    /// <summary>The party card's tick of one hero.</summary>
+    public static string PartyInBastion(string name) => $"{name}: {InBastionText}";
+
     public const string FedText = "They count as having eaten and drunk.";
     public const string ShortClosedByLongText = "A short rest is open. A long rest closes it.";
     public const string UnreadText = "The rests couldn't be read. Try again.";

@@ -48,6 +48,10 @@
                         </li>
                     }
                 </ul>
+                @if (kind == RestKind.Long)
+                {
+                    @BastionTicks(_heroes.Where(h => ticked.Contains(h.Id) && GivesLong(h.Id)), _longThere, busy)
+                }
                 @if (fight)
                 {
                     <p class="party-rest-line" role="status">@RestTexts.Refusal(RestRefusal.InFight)</p>
@@ -67,11 +71,11 @@
                         <p class="party-rest-line">@RestTexts.PartyLongQuestion(ticked.Count)</p>
                     }
                     var listed = _heroes.Where(h => ticked.Contains(h.Id) && _reads.ContainsKey(h.Id))
-                        .Select(h => (h.Name, Read: _reads[h.Id].Rest)).ToList();
+                        .Select(h => (h.Name, Read: _reads[h.Id].Rest, There: _longThere.Contains(h.Id))).ToList();
                     <ul class="party-rest-list party-rest-preview">
-                        @foreach (var (name, rest) in listed)
+                        @foreach (var (name, rest, there) in listed)
                         {
-                            <li>@RestTexts.PartyPreview(name, rest)</li>
+                            <li>@RestTexts.PartyPreview(name, rest, there)</li>
                         }
                     </ul>
                     @if (listed.Any(l => l.Read is
@@ -118,9 +122,10 @@
                 <ul class="party-rest-list party-rest-open">
                     @foreach (var hero in open)
                     {
-                        <li @key="hero.Id">@RestTexts.PartyOpen(hero.Name, _reads.GetValueOrDefault(hero.Id)?.Rest)</li>
+                        <li @key="hero.Id">@RestTexts.PartyOpen(hero.Name, _reads.GetValueOrDefault(hero.Id)?.Rest, _shortThere.Contains(hero.Id))</li>
                     }
                 </ul>
+                @BastionTicks(open.Where(h => GivesShort(h.Id)), _shortThere, busy)
                 <button type="button" class="btn btn--primary" disabled="@busy" @onclick="FinishAsync">@RestTexts.FinishAllText</button>
             </div>
         }
@@ -139,6 +144,9 @@
     private RestKind? _kind; // the rest whose form is open
     // Who is left out, not who is in: a hero that appears while the form is open is ticked.
     private readonly HashSet<long> _unticked = [];
+    // Who rested in its Bastion, for the long rest's form and for the open short rests. Off at first.
+    private readonly HashSet<long> _longThere = [];
+    private readonly HashSet<long> _shortThere = [];
     private List<string> _lines = []; // what the last call did
 
     private Dictionary<long, PartyRestRead> _reads = [];
@@ -207,6 +215,7 @@
             var inSession = await InSessionAsync();
             if (!_opens.Accept(ticket)) return;
             _unticked.Clear();
+            _longThere.Clear();
             if (inSession is not null) _unticked.UnionWith(_heroes.Select(h => h.Id).Where(id => !inSession.Contains(id)));
         }
 
@@ -239,14 +248,36 @@
         else _unticked.Add(heroId);
     }
 
+    private bool GivesLong(long heroId) => _reads.GetValueOrDefault(heroId)?.Rest.BastionGivesLong == true;
+
+    private bool GivesShort(long heroId) => _reads.GetValueOrDefault(heroId)?.Rest.BastionGivesShort == true;
+
+    private RenderFragment BastionTicks(IEnumerable<Hero> heroes, HashSet<long> there, bool busy) => @<text>
+        @foreach (var hero in heroes)
+        {
+            <label class="rest-check" @key="hero.Id">
+                <input type="checkbox" checked="@there.Contains(hero.Id)" disabled="@busy"
+                       @onchange="e => RestsThere(there, hero.Id, e.Value is true)" />
+                @RestTexts.PartyInBastion(hero.Name)
+            </label>
+        }
+    </text>;
+
+    private static void RestsThere(HashSet<long> there, long heroId, bool on)
+    {
+        if (on) there.Add(heroId);
+        else there.Remove(heroId);
+    }
+
     // The stamps of what the question lists: a hero that changed since is left out.
     private Task LongAsync()
     {
         var seen = Ticked().Where(_reads.ContainsKey).ToDictionary(id => id, id => _reads[id].Rest.StateStamp);
+        var there = _longThere.Where(GivesLong).ToHashSet();
         return RunAsync(
             async () =>
             {
-                var result = await Rests.PartyLongAsync(CampaignId, seen, CancellationToken.None);
+                var result = await Rests.PartyLongAsync(CampaignId, seen, CancellationToken.None, there);
                 // Only a suggestion, on the day of this rest: nothing moves until it is pressed.
                 if (result.Rested.Count > 0) _suggestFrom = await Days.DayAsync(CampaignId, CancellationToken.None);
                 return result;
@@ -280,8 +311,18 @@
             RestTexts.NobodyText, nameRested: false);
     }
 
-    private Task FinishAsync() =>
-        RunAsync(() => Rests.FinishPartyShortAsync(CampaignId, CancellationToken.None), RestTexts.NothingFinishedText);
+    private Task FinishAsync()
+    {
+        var there = _shortThere.Where(GivesShort).ToHashSet();
+        return RunAsync(
+            async () =>
+            {
+                var result = await Rests.FinishPartyShortAsync(CampaignId, CancellationToken.None, there);
+                _shortThere.Clear(); // the next rest asks again
+                return result;
+            },
+            RestTexts.NothingFinishedText);
+    }
 
     private Task RunAsync(Func<Task<PartyRestResult>> call, string nothing, bool nameRested = true) => _act.RunAsync(
         async () =>

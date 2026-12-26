@@ -74,7 +74,7 @@ public sealed partial class HeroPageModel
             g => g.Key,
             g => (IReadOnlyDictionary<int, int>)g.ToDictionary(p => p.Key.Level, p => p.Value));
         var points = (Now?.Rest?.PointChoices ?? []).Select(c => c.Key).Where(_pointPicks.Contains).ToList();
-        return new ShortRestOptions(slots, points, UsesExtraDie);
+        return new ShortRestOptions(slots, points, UsesExtraDie, RestsThereShort);
     }
 
     // Another rest (or none) starts with nothing chosen.
@@ -90,6 +90,7 @@ public sealed partial class HeroPageModel
         _slotPicks.Clear();
         _pointPicks.Clear();
         _extraDie = false;
+        ShortInBastion = false;
     }
 
     private void ForgetChoices()

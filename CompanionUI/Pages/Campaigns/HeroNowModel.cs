@@ -15,7 +15,7 @@ namespace DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 /// is typed lives here, so a live reload, which replaces <see cref="Now"/>, leaves it alone. Its methods run only from
 /// component callbacks: the database user exists only there.
 /// </summary>
-public abstract class HeroNowModel(IHeroNowSource source, long userId, ILogger log)
+public abstract partial class HeroNowModel(IHeroNowSource source, long userId, ILogger log)
 {
     protected long _heroId = -1;
     protected long _opens; // moves when another hero is taken: what ran for the one before changes nothing
@@ -330,6 +330,8 @@ public abstract class HeroNowModel(IHeroNowSource source, long userId, ILogger l
         ChargeNotice = null;
         CounterForm = null;
         RemoveAsked = null;
+        CancelBoon();
+        CloseSpell();
     }
 
     // ----- counters -------------------------------------------------------------------------------------------------

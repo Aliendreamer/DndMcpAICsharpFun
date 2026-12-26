@@ -1,0 +1,88 @@
+@* The Bastion's bonuses in the "Now" panel. It only draws; the rules are in HeroNowModel. *@
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns
+@using DndMcpAICsharpFun.Domain.Entities
+@using DndMcpAICsharpFun.Features.Campaigns.State
+
+@if (Model.Boons.Count > 0)
+{
+    var busy = Model.NowAction.Busy;
+
+    <div class="now-counters now-boons">
+        <b class="now-label">@BoonTexts.Title</b>
+        <ul class="counter-list">
+            @foreach (var boon in Model.Boons)
+            {
+                <li class="counter-line" @key="boon.Boon.Key">
+                    <span class="counter-text">
+                        <span class="counter-name">
+                            @boon.Bonus.Name
+                            <span class="muted">@($" {boon.Bonus.Facility}")</span>
+                        </span>
+                        @if (boon.Bonus.Effect is { Kind: BonusEffectKind.Spell, Spell: { } spell })
+                        {
+                            <span class="counter-rule">@BoonTexts.CastText <Chip Text="@spell" OnOpen="() => OpenSpell.InvokeAsync(spell)" /></span>
+                        }
+                        else
+                        {
+                            <span class="counter-rule">@BoonTexts.Effect(boon)</span>
+                        }
+                        @if (string.Join(" · ", new[] { BoonTexts.Days(boon.DaysLeft), BoonTexts.Uses(boon.Boon.UsesLeft) }.OfType<string>()) is { Length: > 0 } left)
+                        {
+                            <span class="muted counter-rule">@left</span>
+                        }
+                    </span>
+                    <span class="now-group counter-controls">
+                        @if (Model.SlotAsked == boon.Boon.Key && Model.CanUseBoon(boon))
+                        {
+                            var slots = Model.BoonSlots(boon);
+                            <span>@(slots.Count > 0 ? BoonTexts.SlotQuestion : BoonTexts.NoSlot(boon.Bonus.Effect.MaxSlotLevel))</span>
+                            @foreach (var slot in slots)
+                            {
+                                <button type="button" class="btn" @key="slot" disabled="@busy"
+                                        @onclick="() => RunAsync(() => Model.UseBoonSlotAsync(slot))">@BoonTexts.SlotButton(slot)</button>
+                            }
+                            <button type="button" class="btn" disabled="@busy" @onclick="Model.CancelBoon">@BoonTexts.CancelText</button>
+                        }
+                        else if (Model.DropAsked == boon.Boon.Key && Model.CanDropBoons)
+                        {
+                            <span>@BoonTexts.DropQuestion(boon.Bonus.Name)</span>
+                            <button type="button" class="btn btn--danger" disabled="@busy"
+                                    @onclick="() => RunAsync(Model.DropBoonAsync)">@BoonTexts.DropText</button>
+                            <button type="button" class="btn" disabled="@busy" @onclick="Model.CancelBoon">@BoonTexts.KeepText</button>
+                        }
+                        else
+                        {
+                            @if (Model.CanUseBoon(boon))
+                            {
+                                <button type="button" class="btn" disabled="@busy" aria-label="@($"{BoonTexts.UseText} {boon.Bonus.Name}")"
+                                        @onclick="() => RunAsync(() => Model.UseBoonAsync(boon))">@BoonTexts.UseText</button>
+                            }
+                            @if (Model.CanDropBoons)
+                            {
+                                <button type="button" class="btn" disabled="@busy" aria-label="@($"{BoonTexts.DropText} {boon.Bonus.Name}")"
+                                        @onclick="() => Model.AskDropBoon(boon.Boon.Key)">@BoonTexts.DropText</button>
+                            }
+                        }
+                    </span>
+                </li>
+            }
+        </ul>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public HeroNowModel Model { get; set; } = default!;
+
+    /// <summary>A call changed the hero: the panel around this one draws again.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
+
+    /// <summary>A bonus's spell was pressed; the panel or page around shows its popup.</summary>
+    [Parameter] public EventCallback<string> OpenSpell { get; set; }
+
+    private async Task RunAsync(Func<Task> call)
+    {
+        await call();
+        await Changed.InvokeAsync();
+    }
+}

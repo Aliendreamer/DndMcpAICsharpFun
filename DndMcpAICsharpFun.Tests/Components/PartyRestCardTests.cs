@@ -3,8 +3,12 @@ using AwesomeAssertions;
 using Bunit;
 
 using DndMcpAICsharpFun.CompanionUI.Components;
+using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Domain.Entities.Fields;
+using DndMcpAICsharpFun.Features.Bastions;
+using DndMcpAICsharpFun.Features.Resolution;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Rests;
 using DndMcpAICsharpFun.Features.Campaigns.Sessions;
@@ -43,7 +47,8 @@ public sealed class PartyRestCardTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddLogging();
         _ctx.Services.AddSingleton(pg.Session);
         _ctx.Services.AddSingleton(new RestRepository(
-            _db, Classes(), new FixedFeatureUses(), new CryptoRandomSource(), TimeProvider.System, _live));
+            _db, Classes(), new FixedFeatureUses(), new CryptoRandomSource(), TimeProvider.System, _live,
+            bonuses: new Bonuses()));
         _ctx.Services.AddSingleton(new AttendanceRepository(new TestDb(pg), _live));
         _ctx.Services.AddSingleton(new DndMcpAICsharpFun.Features.Campaigns.Days.CampaignDayRepository(new TestDb(pg), _live));
         _ctx.Services.AddSingleton(new HeroRepository(new TestDb(pg), TimeProvider.System, pg.Gate, _live));
@@ -287,6 +292,65 @@ public sealed class PartyRestCardTests(PostgresFixture pg) : IAsyncLifetime
         Press(cut, "Start the short rest");
 
         cut.WaitForAssertion(() => Lines(cut).Should().Equal("Not rested: Alda (not allowed)."), Wait);
+    }
+
+    private sealed class Bonuses : IBastionBonusSource
+    {
+        private static readonly BastionBonusBook Book = new(
+        [
+            new BastionBonus("Hall", "charm", "Charm", BonusWhen.LongRest, null, 7, 1,
+                new BonusEffect(BonusEffectKind.Spell, Spell: "Bless"), false, false, "Charm"),
+            new BastionBonus("Hall", "calm", "Calm", BonusWhen.ShortRest, null, 7, 1,
+                new BonusEffect(BonusEffectKind.Text), false, false, "Calm"),
+        ]);
+
+        public Task<BastionBonusBook> GetAsync(CancellationToken ct) => Task.FromResult(Book);
+    }
+
+    private async Task BastionAsync(long hero)
+    {
+        await using var db = pg.NewContext();
+        var bastion = new Bastion
+        {
+            CampaignId = _campaign,
+            UserId = PlayerId,
+            Name = "Keep",
+            Layout = new BastionLayout { Special = [new SpecialPick("Hall", hero, FacilitySpace.Roomy)] },
+        };
+        db.Bastions.Add(bastion);
+        await db.SaveChangesAsync(Ct);
+        db.BastionHeroes.Add(new BastionHero(bastion.Id, hero));
+        await db.SaveChangesAsync(Ct);
+    }
+
+    [Fact]
+    public async Task Each_hero_with_a_Bastion_that_gives_something_has_its_own_tick()
+    {
+        var alda = await HeroAsync("Alda");
+        var bren = await HeroAsync("Bren");
+        await BastionAsync(alda);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = await RenderAsync();
+        var there = $"Alda: {RestTexts.InBastionText}";
+
+        Press(cut, "Long rest");
+        cut.WaitForAssertion(() => Preview(cut).Should().HaveCount(2), Wait);
+        Ticks(cut).Should().Equal(("Alda", true), ("Bren", true), (there, false));
+        Tick(cut, there, true);
+        Preview(cut)[0].Should().Contain("Charm");
+        Press(cut, "Take the long rest");
+        cut.WaitForAssertion(() => Lines(cut).Should().Equal("Rested: Alda, Bren."), Wait);
+        (await pg.HeroStateAsync(alda)).Boons.Select(b => b.Key).Should().Equal("charm");
+
+        Press(cut, "Short rest");
+        Press(cut, "Start the short rest");
+        cut.WaitForAssertion(() => Ticks(cut).Should().Equal((there, false)), Wait);
+        Tick(cut, there, true);
+        Press(cut, "Finish for everyone");
+
+        cut.WaitForAssertion(() => Lines(cut).Should().Equal("Rested: Alda, Bren."), Wait);
+        (await pg.HeroStateAsync(alda)).Boons.Select(b => b.Key).Should().Equal("charm", "calm");
+        (await pg.HeroStateAsync(bren)).Boons.Should().BeEmpty();
     }
 
     private async Task StartFightAsync()

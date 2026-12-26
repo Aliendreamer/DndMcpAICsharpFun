@@ -65,7 +65,6 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
     private readonly PageLifetime _life = new();
     private object? _opening; // the editor being loaded; leaving it or opening it again makes the earlier one stale
     private long _sheetAsks; // only the latest ask for an old sheet is taken
-    private long _spellAsks; // and for a spell's text
     private long _reviewAsks;
     // The buttons that save. Another hero gets its own, so what runs for the hero before locks and says nothing here.
     private UiAction _save = new();
@@ -174,6 +173,7 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
         RestDone = null;
         AteAndDrank = true;
         _diceChoice = null;
+        LongInBastion = false;
         RestForm = kind;
     }
 
@@ -210,7 +210,7 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
         if (!CanTakeLongRest) return Task.CompletedTask;
         // The dice shown are sent: a class lookup that fails at the press then refuses the rest, not the dice alone.
         var options = new LongRestOptions(
-            !AsksAboutFood || AteAndDrank, ChoosesDice ? DiceChoice : LongRead!.LongPreview.HitDice);
+            !AsksAboutFood || AteAndDrank, ChoosesDice ? DiceChoice : LongRead!.LongPreview.HitDice, RestsThereLong);
         var stamp = LongRead!.StateStamp;
         return RunRestAsync(id => source.LongRestAsync(id, options, stamp, CancellationToken.None), RestKind.Long);
     }
@@ -257,10 +257,7 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
     // The old sheet shown instead of the current one, or null.
     public HeroSnapshot? ViewingSnapshot { get; private set; }
 
-    // The spell whose book entry the popup shows, or null when it is closed.
-    public string? SpellOpen { get; private set; }
-    public SpellInfo? SpellInfo { get; private set; }
-    public bool SpellLoading { get; private set; }
+    protected override DndVersion SpellEdition => Edition;
 
     public bool Editing { get; private set; }
 
@@ -730,34 +727,6 @@ public sealed partial class HeroPageModel(IHeroPageSource source, IHeroPagePanel
     }
 
     public void ClearSnapshot() => ViewingSnapshot = null;
-
-    public async Task OpenSpellAsync(string name)
-    {
-        var ask = ++_spellAsks;
-        SpellOpen = name;
-        SpellInfo = null;
-        SpellLoading = true;
-        SpellInfo? info = null;
-        try
-        {
-            info = await source.SpellAsync(name, Edition, CancellationToken.None);
-        }
-        catch (Exception ex)
-        {
-            log.LogWarning(ex, "Hero page: looking up the spell {Spell} for hero {HeroId} failed", name, _heroId);
-        }
-        if (ask != _spellAsks) return; // another spell was opened, or the popup closed, while this one was looked up
-        SpellInfo = info;
-        SpellLoading = false;
-    }
-
-    public void CloseSpell()
-    {
-        _spellAsks++;
-        SpellOpen = null;
-        SpellInfo = null;
-        SpellLoading = false;
-    }
 
     public async Task<HeroPageStep> ChangeTabAsync(string tab)
     {

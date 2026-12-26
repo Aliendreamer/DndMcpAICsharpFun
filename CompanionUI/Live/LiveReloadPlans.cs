@@ -61,7 +61,8 @@ public readonly record struct TablePlan(
         CampaignPart.Sessions => new(false, false, false, false, Session: true, Attendance: true),
         CampaignPart.Attendance => new(false, false, false, false, Attendance: true),
         CampaignPart.Notes or CampaignPart.Bastions or CampaignPart.History or CampaignPart.Stash => default,
-        CampaignPart.Day => new(false, true, true, false), // the head's day and the log's line
+        // The head's day, the log's line, and on the Hero tab the bonuses that end by day.
+        CampaignPart.Day => new(false, true, true, false, Hero: true),
     };
 }
 

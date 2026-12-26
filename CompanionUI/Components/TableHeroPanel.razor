@@ -11,6 +11,7 @@
 @inject HeroPlaceRepository Places
 @inject HeroStateRepository States
 @inject IFightHeroHp FightHp
+@inject DndMcpAICsharpFun.Features.LevelUp.ISpellInfoService Spells
 @inject ILogger<TableHeroPanel> Log
 
 <section class="now-panel table-hero" aria-label="@HeroNowPanelRules.PickerLabel">
@@ -58,7 +59,8 @@
         else if (_model.Now is { } read)
         {
             @* A new set of rows for another hero: nothing half-pressed carries over. *@
-            <HeroNowRows @key="hero.Id" Model="_model" Edition="Edition" Run="RunAsync" EditOwn="false">
+            <HeroNowRows @key="hero.Id" Model="_model" Edition="Edition" Run="RunAsync" EditOwn="false"
+                         OpenSpell="_model.OpenSpellAsync">
                 @if (read.InFight && !read.HpFromFight)
                 {
                     <p class="muted">@HeroNowPanelRules.InFightOldHpText</p>
@@ -73,6 +75,10 @@
             }
         }
         <ActionMessage Of="_model.NowAction" />
+        @if (_model.SpellOpen is { } spell)
+        {
+            <SpellPopup Name="@spell" Info="_model.SpellInfo" Loading="_model.SpellLoading" OnClose="_model.CloseSpell" />
+        }
     }
 </section>
 
@@ -89,7 +95,11 @@
 
     protected override Task OnInitializedAsync()
     {
-        _model = new TableHeroModel(new HeroNowSource(States, FightHp, Places), UserId, Log) { Marked = LoadAsync };
+        _model = new TableHeroModel(new HeroNowSource(States, FightHp, Places, Spells), UserId, Log)
+        {
+            Marked = LoadAsync,
+            Edition = Edition,
+        };
         return LoadAsync();
     }
 
@@ -124,6 +134,7 @@
 
         if (!_reads.Accept(ticket)) return;
         _unread = false;
+        _model.Edition = Edition;
         await _model.TakeAsync(heroes, Access);
         _loaded = true;
     }

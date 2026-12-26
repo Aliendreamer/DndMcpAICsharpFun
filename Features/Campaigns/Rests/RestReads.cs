@@ -15,13 +15,18 @@ public sealed record HeroRestRead(
     public bool BastionGivesLong { get; init; }
 
     public bool BastionGivesShort { get; init; }
+
+    /// <summary><see cref="LongPreview"/> and <see cref="ShortPreview"/> of a hero that rests in its Bastion.</summary>
+    public RestGains? LongThere { get; init; }
+
+    public RestGains? ShortThere { get; init; }
 }
 
 internal static class RestReads
 {
     public static HeroRestRead Of(
         HeroInfo hero, HeroState state, HeroBooks books, bool inFight, LongRestOptions options,
-        ExtraDieChoice? extraDie, bool shortInBastion = false)
+        ExtraDieChoice? extraDie)
     {
         bool Matters(RestKind kind) => BoonRules.RestingThereMatters(
             kind, state, books.Bonuses ?? BastionBonusBook.Empty, books.Day, hero.Sheet.Level, books.Facilities);
@@ -32,7 +37,7 @@ internal static class RestReads
         // What finishing would give, also before a rest is started.
         var open = HeroStateRules.Copy(state);
         open.ShortRest ??= new OpenShortRest(default, [], null);
-        var shortRest = RestRules.FinishShort(sheet, open, books, hero.Edition, new ShortRestOptions(InBastion: shortInBastion), 0, 0);
+        var shortRest = RestRules.FinishShort(sheet, open, books, hero.Edition, new ShortRestOptions(), 0, 0);
         var shortRefusal = state.ShortRest is null
             ? RestRules.CanStart(RestKind.Short, HeroStateRules.Read(sheet, state, books), hero.Edition)
             : shortRest.Refusal;
@@ -52,6 +57,9 @@ internal static class RestReads
         {
             BastionGivesLong = Matters(RestKind.Long),
             BastionGivesShort = Matters(RestKind.Short),
+            LongThere = RestRules.Long(sheet, state, books, hero.Edition, options with { InBastion = true }).Gains,
+            ShortThere = RestRules.FinishShort(
+                sheet, open, books, hero.Edition, new ShortRestOptions(InBastion: true), 0, 0).Gains,
         };
     }
 }

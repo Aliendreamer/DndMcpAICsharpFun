@@ -29,7 +29,7 @@
                 else
                 {
                     var choosing = Model.ChoosesDice;
-                    var lines = RestTexts.Gains(longRest.LongPreview, withHitDice: !choosing);
+                    var lines = RestTexts.Gains(Model.LongGains!, withHitDice: !choosing);
                     @if (lines.Count > 0)
                     {
                         @List(lines)
@@ -44,6 +44,14 @@
                             <input type="checkbox" checked="@Model.AteAndDrank" disabled="@busy"
                                    @onchange="e => Model.SetAteAndDrank(e.Value is true)" />
                             @RestTexts.AteText
+                        </label>
+                    }
+                    @if (Model.AsksLongInBastion)
+                    {
+                        <label class="rest-check">
+                            <input type="checkbox" checked="@Model.LongInBastion" disabled="@busy"
+                                   @onchange="e => Model.SetLongInBastion(e.Value is true)" />
+                            @RestTexts.InBastionText
                         </label>
                     }
                     @if (choosing)
@@ -81,7 +89,7 @@
                 @if (open is not null || starting)
                 {
                     // Hit points came with the rolls, so finishing gives only the rest of it.
-                    var comes = RestTexts.Gains(rest.ShortPreview with { Hp = 0 });
+                    var comes = RestTexts.Gains(Model.ShortGains! with { Hp = 0 });
                     <b class="rest-title">@RestTexts.ShortTitle</b>
                     @if (now.HitDice.Count > 0)
                     {
@@ -116,6 +124,14 @@
                         @if (!refused)
                         {
                             @Choices(rest, busy)
+                            @if (Model.AsksShortInBastion)
+                            {
+                                <label class="rest-check">
+                                    <input type="checkbox" checked="@Model.ShortInBastion" disabled="@busy"
+                                           @onchange="e => Model.SetShortInBastion(e.Value is true)" />
+                                    @RestTexts.InBastionText
+                                </label>
+                            }
                         }
                     }
                     @if (comes.Count > 0)

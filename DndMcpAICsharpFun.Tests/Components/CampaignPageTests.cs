@@ -95,6 +95,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         // Its own factory: the gated one counts the calls of what is under test.
         _ctx.Services.AddSingleton<IStashSource>(new StashRepository(new TestDb(pg), TimeProvider.System, _live));
         _ctx.Services.AddSingleton<IFightHeroHp>(_fightHp);
+        _ctx.Services.AddSingleton(NSubstitute.Substitute.For<DndMcpAICsharpFun.Features.LevelUp.ISpellInfoService>());
         _ctx.Services.AddSingleton(new NoteRepository(db, TimeProvider.System));
         _ctx.Services.AddSingleton(new HistoryRepository(db, TimeProvider.System, _live));
         _ctx.Services.AddSingleton(new DndMcpAICsharpFun.Features.Encounters.EncounterLibraryRepository(db, TimeProvider.System, _live));

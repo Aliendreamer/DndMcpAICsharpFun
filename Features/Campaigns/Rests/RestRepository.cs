@@ -47,8 +47,7 @@ public sealed class RestRepository(
 
     /// <summary>Null when the hero is hidden or gone. A hit dice choice that does not add up gives an empty long
     /// preview and <see cref="RestRefusal.WrongDice"/>.</summary>
-    public async Task<HeroRestRead?> ReadAsync(
-        long heroId, LongRestOptions options, CancellationToken ct, bool shortInBastion = false)
+    public async Task<HeroRestRead?> ReadAsync(long heroId, LongRestOptions options, CancellationToken ct)
     {
         HeroInfo? hero;
         HeroState state;
@@ -65,7 +64,7 @@ public sealed class RestRepository(
         ExtraDieChoice? extraDie;
         await using (var db = await dbf.CreateDbContextAsync(ct))
             extraDie = await HeroStateAccess.ExtraDieAsync(db, hero, books.Uses, ct);
-        return RestReads.Of(hero, state, books, inFight, options, extraDie, shortInBastion);
+        return RestReads.Of(hero, state, books, inFight, options, extraDie);
     }
 
     /// <summary>The books with what a rest asks of the hero's Bastions.</summary>
