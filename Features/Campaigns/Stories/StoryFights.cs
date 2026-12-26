@@ -44,6 +44,10 @@ public static partial class StoryFights
     private const string AmountRange = "Give 1 to 9999 hit points.";
     private const string NoAmount = "Say how much: A heals B 3.";
     private const string TooManyLines = "A fight holds at most 500 lines.";
+    private const string OneThing = "One thing between commas, like A hits B for 5 or A heals B 3.";
+    private const string HiddenWord = "Write a hidden fighter as its name, then (hidden).";
+    private const string NameNumber =
+        "Everyone reads a fighter's name: the only number in it may be a count at its end, up to 40.";
 
     public static StoryFightsRead Read(Story story, IReadOnlyList<StoryHero> heroes)
     {
@@ -91,6 +95,9 @@ public static partial class StoryFights
 
         public bool Secret(string text) => _secrets.In(text);
 
+        /// <summary>Whether it holds a number that is no part of a fighter's name.</summary>
+        public bool Counts(string text) => _secrets.Number(text);
+
         public IReadOnlyList<StoryHeroSteps> HeroSteps => [.. _order.Select(id => new StoryHeroSteps(id, _steps[id]))];
 
         /// <summary>The whole name, ignoring case.</summary>
@@ -123,6 +130,8 @@ public static partial class StoryFights
         /// <summary>A hit, heal, miss or fall; null when it is added, else why not.</summary>
         public string? Event(FightLineKind kind, Fighter target, string by, int? amount)
         {
+            // Words before the verb that hold another one are a second thing that would be lost.
+            if (by.Length > 0 && Named(by) is null && SecondVerb().IsMatch(by)) return OneThing;
             if (by.Length > MaxName) return LongAttacker;
             var attacker = by.Length == 0 ? null : Named(by)?.Name ?? new FightLineName(null, by, null, false, false);
             var hidden = target.Name.Hidden || (by.Length > 0 && (Named(by) is { } f ? f.Name.Hidden : Secret(by)));
@@ -226,6 +235,19 @@ public static partial class StoryFights
                 continue;
             }
 
+            if (Hidden().IsMatch(name))
+            {
+                Add(problems, block, HiddenWord);
+                continue;
+            }
+
+            var isHero = heroes.Any(h => string.Equals(h.Name.Trim(), name, StringComparison.OrdinalIgnoreCase));
+            if (!isHero && name.Any(char.IsNumber) && (count is not null || !EndsInCount(name)))
+            {
+                Add(problems, block, NameNumber);
+                continue;
+            }
+
             if (count is not null
                 && heroes.Any(h => string.Equals(h.Name.Trim(), name, StringComparison.OrdinalIgnoreCase)))
             {
@@ -264,9 +286,19 @@ public static partial class StoryFights
     private static bool CutHidden(ref string name)
     {
         const string mark = "(hidden)";
-        if (!name.EndsWith(mark, StringComparison.OrdinalIgnoreCase)) return false;
-        name = name[..^mark.Length].TrimEnd();
+        var trimmed = name.TrimEnd(' ', '\t', '.');
+        if (!trimmed.EndsWith(mark, StringComparison.OrdinalIgnoreCase)) return false;
+        name = trimmed[..^mark.Length].TrimEnd();
         return true;
+    }
+
+    /// <summary>Whether the name's only number is one at its end that counts fighters, not hit points or the like.</summary>
+    private static bool EndsInCount(string name)
+    {
+        var match = CountAtEnd().Match(name);
+        return match.Success && !StatWord().IsMatch(match.Groups["rest"].Value)
+            && int.TryParse(match.Groups["n"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var n)
+            && n <= MaxFighters;
     }
 
     private static void Round(StoryBlock block, Reading reading, Dictionary<int, List<string>> problems)
@@ -287,7 +319,8 @@ public static partial class StoryFights
             var words = new List<string>();
             foreach (var part in line.Split(','))
             {
-                if (Event(part.Trim().TrimEnd('.', '!').TrimEnd(), reading) is not { } make)
+                var said = Unit().Replace(part.Trim().TrimEnd('.', '!').TrimEnd(), "");
+                if (Event(said, reading) is not { } make)
                 {
                     words.Add(part);
                     continue;
@@ -309,6 +342,8 @@ public static partial class StoryFights
         words.Clear();
         if (text.Length == 0) return;
         if (text.Length > MaxText) Add(problems, block, LongText);
+        // Words that may be a hit or a heal written another way: a hero's would be lost without a word.
+        else if (HurtWords().IsMatch(text) && reading.Counts(text)) Add(problems, block, OneThing);
         else if (!reading.Line(new FightLine(0, 0, FightLineKind.Text, null, null, Text: text, DmOnly: reading.Secret(text))))
             Add(problems, block, TooManyLines);
     }
@@ -364,12 +399,15 @@ public static partial class StoryFights
 
     /// <summary>
     /// Says whether words may tell a secret: a number that is no part of a fighter's own name, or a hidden fighter's
-    /// name, or a word of it that no other fighter's name holds.
+    /// name, or a word of it that is no word of a shown fighter's name.
     /// </summary>
     private sealed class Secrets
     {
+        private static readonly HashSet<string> SmallWords =
+            new(StringComparer.OrdinalIgnoreCase) { "of", "the", "a", "an", "and" };
+
         private readonly (string Name, bool Hidden)[] _names;
-        private readonly string[] _hidden;
+        private readonly Regex? _hidden;
 
         public Secrets(IReadOnlyList<Fighter> fighters)
         {
@@ -381,16 +419,35 @@ public static partial class StoryFights
                     // The longest first; of two as long, the hidden one.
                     .OrderByDescending(n => n.Name.Length).ThenByDescending(n => n.Hidden),
             ];
-            var shown = _names.Where(n => !n.Hidden).Select(n => n.Name).ToList();
+            var shown = _names.Where(n => !n.Hidden).SelectMany(n => Parts(n.Name))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
             var hidden = _names.Where(n => n.Hidden).Select(n => n.Name).ToList();
-            _hidden =
+            List<string> terms =
             [
-                .. hidden, .. hidden.SelectMany(n => n.Split(' ', StringSplitOptions.RemoveEmptyEntries))
-                    .Where(w => w.Length >= 4 && !shown.Any(s => s.Contains(w, StringComparison.OrdinalIgnoreCase))),
+                .. hidden, .. hidden.SelectMany(Parts)
+                    .Where(w => !SmallWords.Contains(w) && !w.All(char.IsNumber) && !shown.Contains(w)),
             ];
+            // As whole words, also in the plural.
+            if (terms.Count > 0)
+            {
+                _hidden = new Regex(
+                    $@"(?<![\p{{L}}\p{{N}}])(?:{string.Join('|', terms.Select(Regex.Escape))})(?:e?s)?(?![\p{{L}}\p{{N}}])",
+                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            }
         }
 
         public bool In(string text)
+        {
+            var rest = Without(text, hiddenToo: false);
+            return rest.Any(char.IsNumber) || _hidden?.IsMatch(rest) == true;
+        }
+
+        public bool Number(string text) => Without(text, hiddenToo: true).Any(char.IsNumber);
+
+        private static IEnumerable<string> Parts(string name) => Word().Matches(name).Select(m => m.Value);
+
+        /// <summary>The text with the whole names of fighters blanked: the shown ones, or all of them.</summary>
+        private string Without(string text, bool hiddenToo)
         {
             var left = text.ToCharArray();
             for (var i = 0; i < text.Length; i++)
@@ -398,12 +455,11 @@ public static partial class StoryFights
                 if (i > 0 && char.IsLetterOrDigit(text[i - 1])) continue;
                 var (name, hidden) = _names.FirstOrDefault(n => Stands(text, i, n.Name));
                 if (name is null) continue;
-                if (!hidden) Array.Fill(left, ' ', i, name.Length);
+                if (hiddenToo || !hidden) Array.Fill(left, ' ', i, name.Length);
                 i += name.Length - 1;
             }
 
-            var rest = new string(left);
-            return rest.Any(char.IsNumber) || _hidden.Any(h => rest.Contains(h, StringComparison.OrdinalIgnoreCase));
+            return new string(left);
         }
 
         private static bool Stands(string text, int at, string name) =>
@@ -411,6 +467,27 @@ public static partial class StoryFights
             && string.Compare(text, at, name, 0, name.Length, StringComparison.OrdinalIgnoreCase) == 0
             && (at + name.Length == text.Length || !char.IsLetterOrDigit(text[at + name.Length]));
     }
+
+    [GeneratedRegex(@"\b(?:hits|heals|misses)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SecondVerb();
+
+    [GeneratedRegex(@"\b(?:hits|heals|loses|takes|regains)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex HurtWords();
+
+    [GeneratedRegex(@"(?<=[0-9])\s*(?:damage|hp|hit\s+points)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Unit();
+
+    [GeneratedRegex(@"\bhidden\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Hidden();
+
+    [GeneratedRegex(@"^(?<rest>[^0-9]*[^0-9\s])\s+(?<n>[0-9]+)$")]
+    private static partial Regex CountAtEnd();
+
+    [GeneratedRegex(@"(?<!\p{L})(?:hp|ac|cr)[\s:.=]*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex StatWord();
+
+    [GeneratedRegex(@"[\p{L}\p{N}]+")]
+    private static partial Regex Word();
 
     [GeneratedRegex(@"^(?<name>.*?)(?:^|\s+)x(?<n>[0-9]+)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Counted();

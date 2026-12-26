@@ -37,7 +37,7 @@ and a fight that comes back from its rows has them. A list of fights never reads
 **D6. What everyone reads** is made once, at the end, by the pure `FightLineTexts.ForPlayers`, and stored in the log entry:
 `CombatLogPayload` gets `RoundLog` (a list of `CombatRoundLog(int Round, IReadOnlyList<string> Lines)`) and `FromStory`. It
 leaves out a line whose fighter was hidden then or is hidden at the end, and a `DmOnly` line; it uses the name players see at
-the end; it has no number on a monster; a turn of a hidden fighter is not named. During the fight players see no list. Once the lines reached the limit, it also leaves out what names a fighter of the table without a row, which may have been hidden later.
+the end; it has no number on a monster; a turn of a hidden fighter is not named (the line stays: the players saw at the table that something acted). During the fight players see no list. Once the lines reached the limit, it also leaves out what names a fighter of the table without a row, which may have been hidden later.
 `FightLineTexts.ForDm` writes the full words. No other code turns a line into words.
 
 **D7. The tags of a fight.**
@@ -58,10 +58,13 @@ The others flee through the window.
 A fight runs from `#fight` to `#end` or the next `#fight`; other tags may stand between. Fighters are heroes of the campaign
 by whole name, or any other name; `x3` makes Goblin 1 to 3. In a round each part between commas is read: `A hits B for N`,
 `A heals B N`, `A misses B`, `B down`. `B` must be a fighter, or the line asks; "Goblin" asks when there are three. `A` may
-be anything ("The trap"). Any other words are kept as text.
+be anything ("The trap"). Any other words are kept as text. A second "hits", "heals" or "misses" in one part, or kept words
+with "hits", "heals", "loses", "takes" or "regains" and a number, ask; a fighter's name holds no number but a count at its
+end, up to 40.
 
 **D8. What stays with the DM.** A part that names a hidden fighter, and text that holds a digit (it may tell a monster's hit
-points), are `DmOnly`. The preview marks them "DM only" and shows the rest as everyone will read it.
+points), are `DmOnly`. Each word of a hidden fighter's name counts, however short, unless a shown fighter's name has the
+same word ("of", "the", "a", "an", "and" and numbers never count). The preview marks them "DM only" and shows the rest as everyone will read it.
 
 **D9. Hit points.** The parts about one hero in one fight are one change, `StoryChange.Fight`, with one tick, before and
 after, applied in order by `HeroStateRules`: a hit is damage, a heal heals (at full it changes nothing), `down` is 0. It

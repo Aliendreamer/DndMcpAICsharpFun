@@ -63,7 +63,7 @@ public sealed class StoryFightsTests
     public void Whatever_of_a_fight_can_not_be_read_as_written_asks()
     {
         const string head = "#fight Ambush\n#fighters Mira, Goblin x3, Assassin (hidden)\n#round 1\n";
-        var many = string.Join(", ", Enumerable.Range(0, 41).Select(i => $"Rat{i}"));
+        var many = string.Join(", ", Enumerable.Range(1, 41).Select(i => "Rat" + new string('a', i)));
         var rows = string.Join("\n", Enumerable.Repeat("Goblin 1 down", 501));
         (string Name, string Text, int Line)[] table =
         [
@@ -107,6 +107,89 @@ public sealed class StoryFightsTests
         {
             var at = text.Split('\n').Take(line).Count();
             Read(text).Problems.Keys.Should().Equal([at], name);
+        }
+    }
+
+    [Fact]
+    public void A_fighters_name_and_its_words_never_slip_past_hidden_or_number()
+    {
+        // Null: the list asks. Else the fighters, and whether each line of the round is for the DM only.
+        (string Fighters, string Round, string? Read, bool[] DmOnly)[] table =
+        [
+            ("Assassin (hidden).", "Assassin misses Mira", "Assassin!", [true]),
+            ("Goblin x2 (hidden) . ", "Mira waits", "Goblin 1!, Goblin 2!", [false]),
+            ("(hidden) Assassin", "", null, []),
+            ("Assassin [hidden]", "", null, []),
+            ("hidden Assassin", "", null, []),
+            ("Green Hag (hidden)", "The hag hits Mira for 4, The green light fades", "Green Hag!", [true, true]),
+            ("Orc Spy (hidden)", "The spy slips behind Mira\nThe orcish drums stop", "Orc Spy!", [true, false]),
+            ("Night Hag (hidden), Nightmare", "Night falls, Nightmare misses Mira", "Night Hag!, Nightmare", [true, false]),
+            ("King of the Hill (hidden), Hill Giant", "A king waits, The hill shakes", "King of the Hill!, Hill Giant",
+                [true]),
+            ("Ogre (59 hp)", "", null, []),
+            ("Ogre 59", "", null, []),
+            ("Ogre hp 7", "", null, []),
+            ("Ogre AC 15", "", null, []),
+            ("Imp CR 1", "", null, []),
+            ("Unit 7 Guard", "", null, []),
+            ("Goblin 2 x3", "", null, []),
+            ("Goblin 2, Ogre 40", "Mira waits", "Goblin 2, Ogre 40", [false]),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var (fighters, round, names, dmOnly) in table)
+        {
+            var read = Read($"#fight Ambush\n#fighters Mira, {fighters}\n#round 1\n{round}");
+            if (names is null)
+            {
+                read.Problems.Keys.Should().Equal([2], fighters);
+                continue;
+            }
+
+            read.Problems.Should().BeEmpty(fighters);
+            string.Join(", ", read.Fights[0].Fighters.Skip(1).Select(f => f.Name + (f.Hidden ? "!" : "")))
+                .Should().Be(names, fighters);
+            read.Fights[0].Lines.Select(l => l.DmOnly).Should().Equal(dmOnly, fighters);
+        }
+    }
+
+    [Fact]
+    public void A_hit_is_never_lost_in_words_two_things_in_one_part_ask()
+    {
+        // Null: the round asks. Else what is read.
+        (string Round, string[]? Read)[] table =
+        [
+            ("Goblin 1 hits Mira for 5. Goblin 2 hits Thorn for 3", null),
+            ("Goblin 1 hits Mira for 5 and Goblin 2 hits Thorn for 3", null),
+            ("Goblin 1 hits Mira for 5. Goblin 1 misses Thorn", null),
+            ("Goblin 1 heals Mira 5 then heals Thorn 3", null),
+            ("Goblin 1 hits Mira for 5. She screams", null),
+            ("Goblin 1 hits Mira for 5 fire damage", null),
+            ("Thorn drinks, heals 7", null),
+            ("Mira loses 5", null),
+            ("Mira takes 5 from Goblin 1", null),
+            ("Thorn regains 7", null),
+            ("Mira hits Thorn 5", null),
+            ("Goblin 1 hits Mira for 5 damage.", ["1 Hurt Goblin 1>Mira 5"]),
+            ("Goblin 1 hits Mira for 5hp", ["1 Hurt Goblin 1>Mira 5"]),
+            ("Mira heals Thorn 3 hit points", ["1 Healed Mira>Thorn 3"]),
+            // No number but a fighter's own: words.
+            ("Mira hits Goblin 1", ["1 Text > Mira hits Goblin 1"]),
+            ("Goblin 2 takes the ring", ["1 Text > Goblin 2 takes the ring"]),
+        ];
+
+        using var _ = new AssertionScope();
+        foreach (var (round, said) in table)
+        {
+            var read = Read($"#fight Ambush\n#fighters Mira, Thorn, Goblin x2\n#round 1\n{round}");
+            if (said is null)
+            {
+                read.Problems.Keys.Should().Equal([3], round);
+                continue;
+            }
+
+            read.Problems.Should().BeEmpty(round);
+            read.Fights[0].Lines.Select(Said).Should().Equal(said, round);
         }
     }
 
