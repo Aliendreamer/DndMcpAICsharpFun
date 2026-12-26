@@ -26,15 +26,22 @@ public static partial class LevelAdvicePicks
             text, $@"(?<![\p{{L}}\p{{N}}]){Regex.Escape(name.Trim())}(?![\p{{L}}\p{{N}}])",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    /// <summary>From the last message of the player that names the hero to the end; null when none does.</summary>
+    /// <summary>From the player's last message with the app's opening for this hero to the end; without one, from the
+    /// player's first message that names the hero; null when there is neither. When too long, the oldest messages go,
+    /// whole; only a newest message that is too long by itself is cut.</summary>
     public static string? Conversation(
         IReadOnlyList<(string Role, string Text)> turns, string heroName, int max = ConversationMax)
     {
-        var from = turns.Count - 1;
-        while (from >= 0 && !(turns[from].Role == "user" && Names(turns[from].Text, heroName))) from--;
+        var said = turns.ToList();
+        var from = said.FindLastIndex(t => t.Role == "user" && LevelChatOpening.IsIn(t.Text, heroName));
+        if (from < 0) from = said.FindIndex(t => t.Role == "user" && Names(t.Text, heroName));
         if (from < 0) return null;
-        var text = string.Join(
-            '\n', turns.Skip(from).Select(t => $"{(t.Role == "user" ? "Player" : "Assistant")}: {t.Text.Trim()}"));
+
+        var lines = said.Skip(from).Select(t => $"{(t.Role == "user" ? "Player" : "Assistant")}: {t.Text.Trim()}").ToList();
+        var first = lines.Count - 1;
+        var length = lines[first].Length;
+        while (first > 0 && length + lines[first - 1].Length + 1 <= max) length += lines[--first].Length + 1;
+        var text = string.Join('\n', lines.Skip(first));
         return text.Length <= max ? text : text[^max..];
     }
 
@@ -65,7 +72,11 @@ public static partial class LevelAdvicePicks
     {
         var feats = new List<string>();
         var increases = new List<(string Ability, int? Amount)>();
-        foreach (var token in said.SelectMany(s => s.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)))
+        // The model often writes a feat as the list shows it: "Name (CON +1)". An ability in brackets counts; other
+        // words in brackets (the list's "choose 1 of …") are dropped.
+        var plain = said.Select(s => BracketRegex().Replace(
+            s, m => Increase(m.Groups["inside"].Value.Trim()) is null ? "" : "," + m.Groups["inside"].Value));
+        foreach (var token in plain.SelectMany(s => s.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)))
         {
             if (Increase(token) is { } increase) increases.Add(increase);
             else feats.Add(token.StartsWith(AsiValue.FeatPrefix, StringComparison.OrdinalIgnoreCase)
@@ -107,7 +118,7 @@ public static partial class LevelAdvicePicks
             choice.Options);
     }
 
-    /// <summary>"STR", "Strength +2" or "+1 Con"; null for anything else.</summary>
+    /// <summary>"STR", "Strength +2", "CON +1" or "+1 Con"; null for anything else.</summary>
     private static (string Ability, int? Amount)? Increase(string token)
     {
         var m = IncreaseRegex().Match(token);
@@ -180,6 +191,9 @@ public static partial class LevelAdvicePicks
 
     [GeneratedRegex(@"^(?:\+\s*(?<before>\d)\s*)?(?<ability>[A-Za-z]+)(?:\s*\+\s*(?<after>\d))?$")]
     private static partial Regex IncreaseRegex();
+
+    [GeneratedRegex(@"\s*\((?<inside>[^()]*)\)")]
+    private static partial Regex BracketRegex();
 
     [GeneratedRegex(@"#\d+:")]
     private static partial Regex AlternativeMark();

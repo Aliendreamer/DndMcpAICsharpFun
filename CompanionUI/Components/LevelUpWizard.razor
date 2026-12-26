@@ -909,9 +909,7 @@
             Log.LogError(ex, "Reading what the next levels of hero {HeroId} ask failed", HeroId);
         }
 
-        var prompt = $"Help me plan the level-up of {HeroName} from level {_sheet.Level} to {target} (hero snapshot {SnapshotId}). "
-            + (asks.Count > 0 ? $"What each level asks: {string.Join("; ", asks)}. " : "")
-            + "Recommend picks and explain why.";
+        var prompt = LevelChatOpening.For(HeroName, _sheet.Level, target, SnapshotId, asks);
         Nav.NavigateTo($"/?prompt={Uri.EscapeDataString(prompt)}&levelup={HeroId}&target={target}");
     }
 

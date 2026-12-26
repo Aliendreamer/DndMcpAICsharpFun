@@ -45,6 +45,8 @@ public sealed class LevelAdvicePicksTests
                      ("a feat", Asi, ["Tough"], "feat:Tough"),
                      ("a feat with a pick of its own", Asi, ["Skill Expert", "STR"], "feat:Skill Expert|STR+1"),
                      ("the feat's own pick missing", Asi, ["Skill Expert"], null),
+                     ("a feat as the list shows it", Asi, ["Skill Expert (STR +1)"], "feat:Skill Expert|STR+1"),
+                     ("the list's whole hint", Asi, ["Skill Expert (choose 1 of STR, DEX, CON +1)"], null),
                      ("a made-up feat", Asi, ["Great Cleaver"], null),
                      ("nothing", Asi, [], null),
                  })
@@ -71,21 +73,30 @@ public sealed class LevelAdvicePicksTests
     }
 
     [Fact]
-    public void The_conversation_counts_from_the_last_message_that_names_the_hero_and_keeps_its_newest_end()
+    public void The_conversation_counts_from_the_apps_opening_else_from_the_first_time_the_hero_is_named()
     {
+        var opening = LevelChatOpening.For("Mira", 2, 5, 7, []);
         (string, string)[] turns =
         [
-            ("user", "Level up Mira please"), ("assistant", "old advice"),
-            ("user", "And now MIRA again"), ("assistant", "Mira should take Sleep"), ("user", "ok"),
+            ("user", "Mira died last week"), ("assistant", "sorry"),
+            ("user", "hey! " + opening + " thx"), ("assistant", "Take Champion"),
+            ("user", "give Mira the other one"), ("assistant", "Then Tough"),
+        ];
+        (string, string)[] unopened =
+        [
+            ("user", "rules?"), ("assistant", "Mira?"), ("user", "level up MIRA please"), ("assistant", "Champion"),
+            ("user", "give Mira the other one"),
         ];
 
         using var _ = new AssertionScope();
-        var part = LevelAdvicePicks.Conversation(turns, "Mira")!;
-        part.Should().StartWith("Player: And now MIRA again").And.EndWith("Player: ok").And.NotContain("old advice");
-        LevelAdvicePicks.Conversation(turns, "Mir").Should().BeNull("a part of a word is not the hero");
+        LevelAdvicePicks.Conversation(turns, "Mira").Should()
+            .StartWith("Player: hey! Help me plan").And.Contain("Take Champion").And.EndWith("Then Tough");
+        LevelAdvicePicks.Conversation(unopened, "Mira").Should()
+            .StartWith("Player: level up MIRA please").And.EndWith("other one");
+        LevelAdvicePicks.Conversation(unopened, "Mir").Should().BeNull("a part of a word is not the hero");
         LevelAdvicePicks.Conversation([("assistant", "Mira")], "Mira").Should().BeNull("only the player names the hero");
-        LevelAdvicePicks.Conversation(turns, "Mira", max: 30).Should()
-            .EndWith("Player: ok").And.NotContain("And now");
+        LevelAdvicePicks.Conversation(turns, "Mira", max: 70).Should()
+            .Be("Player: give Mira the other one\nAssistant: Then Tough", "only whole messages are kept");
 
         // The class last taken, unless the conversation names the one the model says.
         var classes = LevelAdvicePicks.Classes(

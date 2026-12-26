@@ -17,8 +17,10 @@ through the menu works too. Not chosen: passing picks from the chat page (lost w
 
 ### Which part of the conversation
 
-From the last message of the player that names the hero (whole words) to the end, the newest text first up to a fixed length. No such message: the page says that the
-chat has not talked about this hero, and the model is not asked.
+From the player's last message that holds the app's own opening for this hero (what "Talk it over in the chat" puts in the box; `LevelChatOpening` writes and
+finds it, and the player may add words). With none in the last 100 turns: from the player's first message there that names the hero (whole words). A later message
+that names the hero again cuts nothing off. The newest messages are kept up to a fixed length, whole. Neither message: the page says that the chat has not talked
+about this hero, and the model is not asked.
 
 ### Level by level, on a copy
 
