@@ -48,7 +48,8 @@ facility. A facility without a clear bonus is listed with its text only.
 
 **D7. A bonus of a hero is a `Boon`** in `HeroStates.Boons` (JSON, at most 20): key, facility, the day it was given, the last
 day, uses left, picks. **Whether it has ended is worked out from the campaign's day and never stored**, so a day set back by
-the DM gives it back too. A write drops the ones that ended more than 30 days ago. The same Charm is never held twice.
+the DM gives it back too. A write drops the ones that ended more than 30 days ago. The same one is never held twice: a rest
+does not give it again, a turn's takes the place of the old one, since a weekly order ends on the last day of the week before.
 
 **D8. Where the hero rested.** The app can't know it, so the rest asks: "Rested in the Bastion", shown only when the hero is
 linked to a Bastion of this campaign that gives something for that rest. It is off by default. In a party rest the DM ticks it

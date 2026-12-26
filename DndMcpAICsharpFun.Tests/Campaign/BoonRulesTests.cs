@@ -77,6 +77,9 @@ public sealed class BoonRulesTests
         var trained = Given(Training, picks: ["Stealth"]);
         BoonRules.ForSkill(trained, Book, 12, "Stealth").Should().Equal("training");
         BoonRules.ForSkill(trained, Book, 12, "Athletics").Should().BeEmpty();
+        // Next week's order comes on the last day of this week's: a new one takes the old one's place.
+        var again = BoonRules.Give(trained, Training, 19, 5, ["Athletics"]).Next.Boons.Should().ContainSingle().Subject;
+        (again.UntilDay, string.Join("+", again.Picks)).Should().Be((26, "Athletics"));
         foreach (var wrong in new string[][] { [], ["Arcana"], ["Stealth", "Athletics"] })
             BoonRules.Give(new HeroState(), Training, 12, 5, wrong).Given.Should().BeFalse("{0} is no pick", wrong);
         BoonRules.Give(new HeroState(), Calm, 12, 5, ["Wisdom", "Wisdom"]).Given.Should().BeFalse();

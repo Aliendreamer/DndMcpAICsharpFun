@@ -162,18 +162,31 @@
                                     }
                                 </select>
                             }
-                            <select aria-label="@($"Who gets the {offer.Facility} bonus")" disabled="@_act.Busy" value="@(HeroOf(offer, draft)?.ToString() ?? "")" @onchange="e => SetHero(draft, e.Value?.ToString())">
-                                <option value="">Nobody</option>
-                                @foreach (var h in choices)
-                                {
-                                    <option value="@h.Id">@h.Name</option>
-                                }
-                            </select>
+                            @if (!offer.EveryHero)
+                            {
+                                <select aria-label="@($"Who gets the {offer.Facility} bonus")" disabled="@_act.Busy" value="@(HeroOf(offer, draft)?.ToString() ?? "")" @onchange="e => SetHero(draft, e.Value?.ToString())">
+                                    <option value="">Nobody</option>
+                                    @foreach (var h in choices)
+                                    {
+                                        <option value="@h.Id">@h.Name</option>
+                                    }
+                                </select>
+                            }
                             @if (bonus is not null)
                             {
                                 <InfoTip Label="@bonus.Name" Text="@bonus.Text" />
                             }
                         </div>
+                        @if (offer.EveryHero)
+                        {
+                            <div class="bastion-row" role="group" aria-label="@($"Who took part in {offer.Facility}")">
+                                <span>Who took part?</span>
+                                @foreach (var h in choices)
+                                {
+                                    <label class="checkbox-label" @key="h.Id">@h.Name <input type="checkbox" disabled="@_act.Busy" checked="@draft.Heroes.Contains(h.Id)" @onchange="e => TickHero(draft, h.Id, e.Value is true)" /></label>
+                                }
+                            </div>
+                        }
                         @if (bonus is { Effect.Kind: BonusEffectKind.Skill })
                         {
                             <div class="bastion-row">
@@ -449,6 +462,9 @@
         public string Skill { get; set; } = "";
         public bool HeroChosen { get; set; }
         public long? Hero { get; set; }
+
+        /// <summary>Who took part, for a bonus that each of them gets.</summary>
+        public HashSet<long> Heroes { get; } = [];
     }
 
     private readonly Dictionary<string, BonusDraft> _bonusDrafts = [];
@@ -498,6 +514,17 @@
     private static string KeyOf(BonusOffer offer, BonusDraft d) => offer.Bonuses.Count == 1 ? offer.Bonuses[0].Key : d.Key;
 
     private static long? HeroOf(BonusOffer offer, BonusDraft d) => d.HeroChosen ? d.Hero : offer.DefaultHeroId;
+
+    private static void TickHero(BonusDraft d, long hero, bool on)
+    {
+        if (on) d.Heroes.Add(hero);
+        else d.Heroes.Remove(hero);
+    }
+
+    // Who gets it: the ticked ones that can still be picked, or the one chosen.
+    private IEnumerable<long> HeroesOf(BonusOffer offer, BonusDraft d) => offer.EveryHero
+        ? Recipients().Select(r => r.Id).Where(d.Heroes.Contains)
+        : HeroOf(offer, d) is { } hero ? [hero] : [];
 
     private static void SetHero(BonusDraft d, string? value)
     {
@@ -569,11 +596,11 @@
         foreach (var offer in Offers())
         {
             var draft = BonusDraftFor(offer);
-            if (HeroOf(offer, draft) is not { } hero) continue;
             var key = KeyOf(offer, draft);
             var picks = offer.Bonuses.FirstOrDefault(b => b.Key == key) is { Effect.Kind: BonusEffectKind.Skill }
                         && draft.Skill.Length > 0 ? new[] { draft.Skill } : [];
-            bonuses.Add(new BonusChoice(offer.Facility, offer.FacilityHeroId, key, hero, picks));
+            bonuses.AddRange(HeroesOf(offer, draft)
+                .Select(hero => new BonusChoice(offer.Facility, offer.FacilityHeroId, key, hero, picks)));
         }
 
         await RunAsync(stores: false, async () =>

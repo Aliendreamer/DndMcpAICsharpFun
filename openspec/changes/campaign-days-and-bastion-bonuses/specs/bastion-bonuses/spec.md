@@ -30,7 +30,8 @@ SHALL NOT get a Charm it still has.
 
 ### Requirement: An order for a hero
 
-When an order gives a benefit to a character, the turn SHALL ask which hero gets it and save both together.
+When an order gives a benefit to a character, the turn SHALL ask which hero gets it and save both together. A benefit for
+everyone who took part SHALL go to each hero the turn names. One the hero still has from an earlier turn SHALL start anew.
 
 #### Scenario: Training
 

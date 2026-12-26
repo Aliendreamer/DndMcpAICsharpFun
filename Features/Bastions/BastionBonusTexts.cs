@@ -21,8 +21,6 @@ public static class BastionBonusTexts
 
     public static string Nothing(string facility, int face) => $"{facility}: rolled {face}, nothing gained.";
 
-    public static string AlreadyHas(string hero, BastionBonus bonus) => $"{hero} already has {bonus.Name}.";
-
     public static string Full(string hero, int max) => $"{hero} already holds {max} bonuses.";
 
     public static string CantGet(string hero) => $"{hero} can't get a bonus from this Bastion.";

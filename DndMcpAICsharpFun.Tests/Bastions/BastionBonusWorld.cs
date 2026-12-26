@@ -37,7 +37,8 @@ internal static class BastionBonusWorld
         Bonus("Gym", "gym-words", "Words", BonusWhen.Order, "Training", Words),
         Bonus("Chamber", "chamber-calm", "Calm", BonusWhen.Stay, null,
             new BonusEffect(BonusEffectKind.Saves, Count: 2, From: ["Strength", "Dexterity", "Wisdom"])),
-        Bonus("Stage", "stage-die", "Die", BonusWhen.Order, "Show", Words, days: null, uses: 1),
+        Bonus("Stage", "stage-die", "Die", BonusWhen.Order, "Show",
+            new BonusEffect(BonusEffectKind.Text, EveryHero: true), days: null, uses: 1),
         Bonus("Tower", "tower-sight", "Sight", BonusWhen.Order, "Gaze", Words, days: null, uses: 3, odd: true),
     ]);
 

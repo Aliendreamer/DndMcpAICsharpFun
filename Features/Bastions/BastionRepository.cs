@@ -487,8 +487,6 @@ public sealed class BastionRepository(
             var next = held;
             foreach (var (gift, at) in group)
             {
-                if (next.Boons.Any(b => b.Key == gift.Bonus.Key && !BoonRules.Ended(b, hero.Day)))
-                    return ([], BastionBonusTexts.AlreadyHas(name, gift.Bonus));
                 (next, var given) = BoonRules.Give(next, gift.Bonus, hero.Day, gift.Level, gift.Picks);
                 if (!given) return ([], BastionBonusTexts.Full(name, BoonRules.Max));
                 lines[at] = BastionBonusTexts.Given(gift, name, hero.Day + gift.Bonus.Days);

@@ -10,10 +10,14 @@ namespace DndMcpAICsharpFun.Features.Bastions;
 /// <param name="Level">The level of the facility's hero.</param>
 public sealed record BonusOffer(
     string Facility, long? FacilityHeroId, BonusWhen When, IReadOnlyList<BastionBonus> Bonuses, long? DefaultHeroId,
-    int Level);
+    int Level)
+{
+    /// <summary>Each hero who took part gets it, not one.</summary>
+    public bool EveryHero => Bonuses is [{ Effect.EveryHero: true }];
+}
 
 /// <summary>The user's choice for one offer: which bonus, for which hero, with which picks. Nobody is no choice at
-/// all.</summary>
+/// all; an offer for <see cref="BonusOffer.EveryHero"/> has one choice per hero.</summary>
 public sealed record BonusChoice(
     string Facility, long? FacilityHeroId, string Key, long HeroId, IReadOnlyList<string> Picks);
 

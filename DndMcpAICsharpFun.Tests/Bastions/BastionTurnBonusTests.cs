@@ -69,7 +69,7 @@ public sealed class BastionTurnBonusTests(PostgresFixture pg) : IAsyncLifetime
         var ctx = (await svc.LoadAsync(bastion.Id, Player, Ct))!;
         (await svc.SetCampaignAsync(ctx, campaign, Player)).Should().BeNull();
         (await svc.LinkHeroAsync(ctx, mine, Player)).Should().BeNull();
-        foreach (var facility in new[] { "Gym", "Chamber", "Tower" })
+        foreach (var facility in new[] { "Gym", "Chamber", "Tower", "Stage" })
             svc.AddSpecial(ctx, mine, facility, null).Should().BeNull();
         (await svc.SaveAsync(ctx, Player)).Should().BeNull();
         // The day moves after the Bastion joined, so turns are due for its owner.
@@ -78,18 +78,19 @@ public sealed class BastionTurnBonusTests(PostgresFixture pg) : IAsyncLifetime
         return (bastion.Id, mine, theirs);
     }
 
-    private async Task<string?> TurnAsync(long user, long bastion, int face, params BonusChoice[] choices)
+    private Task<string?> TurnAsync(long user, long bastion, int face, params BonusChoice[] choices) =>
+        OrderAsync(user, bastion, face, [("Gym", "Training"), ("Tower", "Gaze")], choices);
+
+    private async Task<string?> OrderAsync(
+        long user, long bastion, int face, (string Facility, string Option)[] orders, params BonusChoice[] choices)
     {
         using var _ = pg.Session.RunAsUser(user);
         var svc = Svc(face);
         var ctx = (await svc.LoadAsync(bastion, user, Ct))!;
         var mine = ctx.Heroes.Single().Id;
-        FacilityOrder[] orders =
-        [
-            new("Gym", BastionOrder.Empower, "Training", HeroId: mine),
-            new("Tower", BastionOrder.Empower, "Gaze", HeroId: mine),
-        ];
-        return await svc.TakeTurnAsync(ctx, new BastionTurnRequest(orders, false, null, choices), user);
+        return await svc.TakeTurnAsync(ctx, new BastionTurnRequest(
+            [.. orders.Select(o => new FacilityOrder(o.Facility, BastionOrder.Empower, o.Option, HeroId: mine))],
+            false, null, choices), user);
     }
 
     private async Task<List<string>> LogAsync(long bastion)
@@ -107,6 +108,13 @@ public sealed class BastionTurnBonusTests(PostgresFixture pg) : IAsyncLifetime
     public async Task The_turn_and_its_bonuses_are_saved_together()
     {
         var (bastion, mine, _) = await WorldAsync();
+        // Last week's, on its last day: this week's takes its place.
+        await using (var db = pg.NewContext())
+        {
+            var state = await db.HeroStates.AsTracking().SingleAsync(s => s.HeroId == mine, Ct);
+            state.Boons = [new Boon("chamber-calm", 12, 19, null, 5, ["Wisdom", "Strength"])];
+            await db.SaveChangesAsync(Ct);
+        }
 
         (await TurnAsync(Player, bastion, 1, Skill(mine, mine), Calm(mine, mine))).Should().BeNull();
 
@@ -121,19 +129,13 @@ public sealed class BastionTurnBonusTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task One_refused_bonus_leaves_the_turn_and_the_other_bonus_unsaved()
     {
-        var (bastion, mine, _) = await WorldAsync();
-        await using (var db = pg.NewContext())
-        {
-            var state = await db.HeroStates.AsTracking().SingleAsync(s => s.HeroId == mine, Ct);
-            state.Boons = [new Boon("chamber-calm", 19, 26, null, 5, ["Wisdom", "Strength"])];
-            await db.SaveChangesAsync(Ct);
-        }
+        var (bastion, mine, theirs) = await WorldAsync();
 
-        var error = await TurnAsync(Player, bastion, 1, Skill(mine, mine), Calm(mine, mine));
+        var error = await TurnAsync(Player, bastion, 1, Skill(mine, mine), Calm(mine, theirs));
 
         using var scope = new AssertionScope();
-        error.Should().Be("Mira already has Calm.");
-        (await pg.HeroStateAsync(mine)).Boons.Select(b => b.Key).Should().Equal("chamber-calm");
+        error.Should().NotBeNull();
+        (await pg.HeroStateAsync(mine)).Boons.Should().BeEmpty();
         (await LogAsync(bastion)).Should().BeEmpty();
         await using var check = pg.NewContext();
         (await check.Bastions.SingleAsync(b => b.Id == bastion, Ct)).Day.Should().Be(0);
@@ -151,6 +153,21 @@ public sealed class BastionTurnBonusTests(PostgresFixture pg) : IAsyncLifetime
 
         (await TurnAsync(CoDm, bastion, 1, Calm(mine, theirs))).Should().BeNull();
         (await pg.HeroStateAsync(theirs)).Boons.Select(b => b.Key).Should().Equal("chamber-calm");
+    }
+
+    [Fact]
+    public async Task A_bonus_for_all_who_took_part_goes_to_each_of_them_once()
+    {
+        var (bastion, mine, theirs) = await WorldAsync();
+        (await OrderAsync(CoDm, bastion, 1, [("Stage", "Show")])).Should().BeNull();
+        BonusChoice Die(long hero) => new("Stage", mine, "stage-die", hero, []);
+        using var scope = new AssertionScope();
+
+        (await OrderAsync(CoDm, bastion, 1, [], Die(mine), Die(mine))).Should().NotBeNull("one hero, one die");
+        (await OrderAsync(CoDm, bastion, 1, [], Die(mine), Die(theirs))).Should().BeNull();
+
+        foreach (var hero in new[] { mine, theirs })
+            (await pg.HeroStateAsync(hero)).Boons.Select(b => b.Key).Should().Equal("stage-die");
     }
 
     [Fact]

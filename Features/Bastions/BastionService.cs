@@ -653,7 +653,7 @@ public sealed class BastionService(
         IReadOnlyList<BonusOffer> offers, IReadOnlyList<BonusChoice> choices, List<BoonGift> gifts,
         BastionTurnRecord record)
     {
-        var taken = new HashSet<BonusOffer>(ReferenceEqualityComparer.Instance);
+        var taken = new HashSet<(BonusOffer Offer, long? Hero)>();
         foreach (var choice in choices)
         {
             var here = offers.Where(o => o.FacilityHeroId == choice.FacilityHeroId
@@ -663,7 +663,7 @@ public sealed class BastionService(
                 return choice.Key.Length == 0 && here.Count > 0
                     ? BastionBonusTexts.ChooseBonus(choice.Facility)
                     : BastionBonusTexts.NotOffered(choice.Facility);
-            if (!taken.Add(offer)) return BastionBonusTexts.OnlyOne(offer.Facility);
+            if (!taken.Add((offer, offer.EveryHero ? choice.HeroId : null))) return BastionBonusTexts.OnlyOne(offer.Facility);
 
             var bonus = offer.Bonuses.First(b => b.Key == choice.Key);
             var picks = choice.Picks;

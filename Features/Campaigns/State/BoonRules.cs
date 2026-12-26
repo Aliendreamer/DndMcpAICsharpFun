@@ -34,8 +34,8 @@ public static class BoonRules
             .OfType<ActiveBoon>(),
     ];
 
-    /// <summary>The state with the boon, or as it was when the hero still holds it, holds <see cref="Max"/>, or the
-    /// picks are not what the effect asks for.</summary>
+    /// <summary>The state with the boon, or as it was when the hero still holds a rest's, holds <see cref="Max"/>, or
+    /// the picks are not what the effect asks for. A turn's boon takes the place of the one held.</summary>
     /// <param name="level">The giver's level.</param>
     public static (HeroState Next, bool Given) Give(
         HeroState state, BastionBonus bonus, int day, int level, IReadOnlyList<string>? picks = null)
@@ -159,7 +159,10 @@ public static class BoonRules
     private static bool Add(
         HeroState next, BastionBonus bonus, int day, int level, IReadOnlyList<string> picks)
     {
-        if (next.Boons.Any(b => b.Key == bonus.Key && !Ended(b, day)) || !Fits(bonus.Effect, picks)) return false;
+        // Only a rest's is not had again while it is held. A turn's takes the old one's place: a weekly order's work ends
+        // on the last day of the week before.
+        var once = bonus.When is BonusWhen.LongRest or BonusWhen.ShortRest;
+        if ((once && next.Boons.Any(b => b.Key == bonus.Key && !Ended(b, day))) || !Fits(bonus.Effect, picks)) return false;
 
         next.Boons.RemoveAll(b => b.Key == bonus.Key || LongGone(b, day));
         // The ended ones are only kept for a day set back; they make room first.
