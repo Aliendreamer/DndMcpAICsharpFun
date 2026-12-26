@@ -97,7 +97,7 @@ public sealed class BastionTurnRecord
 /// <summary>One order taken on a turn. <see cref="ReadyDay"/> is the day the work finishes.</summary>
 public sealed record OrderResult(
     string Facility, BastionOrder Order, string Option, int Gp, int? Days, string? ProduceName, int ProduceQuantity,
-    int GoldIn, int ReadyDay);
+    int GoldIn, int ReadyDay, long? HeroId = null);
 
 /// <summary>The Bastion event rolled on a Maintain turn.</summary>
 public sealed record EventResult(int Roll, string Name, string Text);

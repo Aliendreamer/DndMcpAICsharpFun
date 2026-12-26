@@ -15,7 +15,8 @@ public sealed record FacilityOrder(
 
 /// <summary>A turn the user asks for: orders, or Maintain (which ignores the orders and rolls a Bastion event;
 /// <c>EventRoll</c> null = roll for me).</summary>
-public sealed record BastionTurnRequest(IReadOnlyList<FacilityOrder> Orders, bool Maintain, int? EventRoll);
+public sealed record BastionTurnRequest(
+    IReadOnlyList<FacilityOrder> Orders, bool Maintain, int? EventRoll, IReadOnlyList<BonusChoice>? Bonuses = null);
 
 /// <summary>The outcome of <see cref="BastionTurns.Resolve"/>: the turn record and the Bastion's new state, or an error
 /// (then nothing changed).</summary>
@@ -123,6 +124,16 @@ public static class BastionTurns
         static TurnResult Fail(string error) => new(null, null, error);
     }
 
+    /// <summary>The day the work of an order given on this turn is done: the turn's own day for one without days.
+    /// </summary>
+    public static int ReadyDay(Bastion bastion, OrderOption option, string? rarity, BastionRules rules)
+    {
+        var days = CraftingTable.Equals(option.CostFrom, StringComparison.OrdinalIgnoreCase)
+            ? rules.Crafting.FirstOrDefault(c => Rarity.Same(c.Key, rarity ?? "")).Value?.Days
+            : option.Days;
+        return days is > 0 ? bastion.Day + days.Value : bastion.Day + bastion.TurnDays;
+    }
+
     private static (OrderResult? Result, int Index, string? Error) Validate(
         Bastion bastion, BastionPlan plan, FacilityOrder o, BastionRules rules,
         IReadOnlyList<FacilityData> facilities, int newDay)
@@ -179,10 +190,10 @@ public static class BastionTurns
         if (o.ProduceName is { } pn && string.IsNullOrWhiteSpace(pn))
             o = o with { ProduceName = null };
 
-        var ready = days is > 0 ? bastion.Day + days.Value : newDay;
+        var ready = ReadyDay(bastion, option, o.Rarity, rules);
         var result = new OrderResult(
             pick.Facility, option.Order, option.Name, gp, days, o.ProduceName?.Trim(), o.ProduceQuantity,
-            o.GoldIn ?? 0, ready);
+            o.GoldIn ?? 0, ready, pick.HeroId);
         return (result, index, null);
 
         static (OrderResult?, int, string?) Err(string e) => (null, -1, e);

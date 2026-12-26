@@ -3,6 +3,7 @@ using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Bastions;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Dice;
+using DndMcpAICsharpFun.Features.Resolution;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 using DndMcpAICsharpFun.Tests.Persistence;
 
@@ -16,14 +17,17 @@ public sealed record BastionPageWorld(long User, long Campaign, long Hero, long 
     private static readonly BastionRules Rules = new(
         [new SlotRow(5, 2)], new Dictionary<FacilitySpace, GpDays>(), [], new Dictionary<string, GpDays>(), []);
 
-    public static BastionService Service(PostgresFixture pg, IDbContextFactory<AppDbContext> db)
+    public static BastionService Service(
+        PostgresFixture pg, IDbContextFactory<AppDbContext> db, IReadOnlyList<FacilityData>? facilities = null,
+        IBastionBonusSource? bonuses = null)
     {
         var data = Substitute.For<IBastionDataSource>();
-        data.GetFacilitiesAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<FacilityData>>([]));
+        data.GetFacilitiesAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult(facilities ?? []));
         data.GetRulesAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult(Rules));
         return new(
             new BastionRepository(db, TimeProvider.System, pg.Gate), new HeroRepository(db, TimeProvider.System, pg.Gate),
-            new CampaignRepository(db, TimeProvider.System, pg.Gate), data, TimeProvider.System, new CryptoRandomSource());
+            new CampaignRepository(db, TimeProvider.System, pg.Gate), data, TimeProvider.System, new CryptoRandomSource(),
+            bonuses: bonuses);
     }
 
     public static async Task<BastionPageWorld> SeedAsync(PostgresFixture pg, CancellationToken ct)

@@ -1,5 +1,6 @@
 @using DndMcpAICsharpFun.CompanionUI.Live
 @using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Domain.Entities
 @using DndMcpAICsharpFun.Features.Bastions
 @inject BastionService Svc
 @inject NavigationManager Nav
@@ -130,6 +131,59 @@
                                 {
                                     <label>Gold earned <span class="num-field"><input type="number" min="0" aria-label="Gold earned" disabled="@_act.Busy" @bind="d.GoldIn" /><NumberArrows Label="Gold earned" /></span></label>
                                 }
+                            </div>
+                        }
+                    </div>
+                }
+            }
+
+            @if (CanAct && Offers() is { Count: > 0 } offers)
+            {
+                <h3>Bonuses</h3>
+                var choices = Recipients();
+                @foreach (var offer in offers)
+                {
+                    var draft = BonusDraftFor(offer);
+                    var bonus = offer.Bonuses.FirstOrDefault(b => b.Key == KeyOf(offer, draft));
+                    <div class="bastion-order" @key="OfferKey(offer)">
+                        <div class="bastion-row">
+                            <b>@offer.Facility</b>
+                            @if (offer.Bonuses.Count == 1)
+                            {
+                                <span>@offer.Bonuses[0].Name</span>
+                            }
+                            else
+                            {
+                                <select aria-label="@($"Which bonus of {offer.Facility}")" disabled="@_act.Busy" value="@draft.Key" @onchange="e => draft.Key = e.Value?.ToString() ?? string.Empty">
+                                    <option value="">Choose…</option>
+                                    @foreach (var b in offer.Bonuses)
+                                    {
+                                        <option value="@b.Key">@b.Name</option>
+                                    }
+                                </select>
+                            }
+                            <select aria-label="@($"Who gets the {offer.Facility} bonus")" disabled="@_act.Busy" value="@(HeroOf(offer, draft)?.ToString() ?? "")" @onchange="e => SetHero(draft, e.Value?.ToString())">
+                                <option value="">Nobody</option>
+                                @foreach (var h in choices)
+                                {
+                                    <option value="@h.Id">@h.Name</option>
+                                }
+                            </select>
+                            @if (bonus is not null)
+                            {
+                                <InfoTip Label="@bonus.Name" Text="@bonus.Text" />
+                            }
+                        </div>
+                        @if (bonus is { Effect.Kind: BonusEffectKind.Skill })
+                        {
+                            <div class="bastion-row">
+                                <select aria-label="@($"Skill for {bonus.Name}")" disabled="@_act.Busy" value="@draft.Skill" @onchange="e => draft.Skill = e.Value?.ToString() ?? string.Empty">
+                                    <option value="">Choose a skill…</option>
+                                    @foreach (var skill in bonus.Effect.From ?? [])
+                                    {
+                                        <option value="@skill">@skill</option>
+                                    }
+                                </select>
                             </div>
                         }
                     </div>
@@ -294,6 +348,7 @@
         try
         {
             _turns = await Svc.TurnsAsync(ctx, UserId);
+            if (IsDm) _party = await Svc.PartyAsync(ctx, UserId);
         }
         catch (Exception)
         {
@@ -372,7 +427,83 @@
         }, Options("The turn length couldn't be saved. Try again.", "setting the turn length"));
     }
 
-    protected override async Task OnInitializedAsync() => await LoadTurnsAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadTurnsAsync();
+        if (!IsDm) return;
+        try
+        {
+            _party = await Svc.PartyAsync(Ctx, UserId);
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Bastion {BastionId}: reading the party failed", Ctx.Saved.Id);
+        }
+    }
+
+    // ----- bonuses ---------------------------------------------------------------------------------------------
+
+    private sealed class BonusDraft
+    {
+        public string Key { get; set; } = "";
+        public string Skill { get; set; } = "";
+        public bool HeroChosen { get; set; }
+        public long? Hero { get; set; }
+    }
+
+    private readonly Dictionary<string, BonusDraft> _bonusDrafts = [];
+    private List<(long Id, string Name)> _party = [];
+
+    private IReadOnlyList<BonusOffer> Offers() => BastionBonusOffers.For(
+        Ctx.Saved, Ctx.Plan, Orders(), _maintain, Ctx.Facilities, Ctx.Rules,
+        [.. (_turns ?? []).Select(t => t.Record)], Ctx.Bonuses);
+
+    // The orders chosen on the page.
+    private List<FacilityOrder> Orders()
+    {
+        var orders = new List<FacilityOrder>();
+        if (_maintain) return orders;
+        foreach (var pick in Ctx.Saved.Layout.Special)
+        {
+            if (!_drafts.TryGetValue(Key(pick), out var d) || d.Choice < 0) continue;
+            var data = Ctx.Facility(pick.Facility);
+            if (data is null || d.Choice >= data.Options.Count) continue;
+            var o = data.Options[d.Choice];
+            orders.Add(new FacilityOrder(
+                pick.Facility, o.Order, o.Name,
+                TypedGp: o.CostGp is null && o.CostFrom is null ? d.Gp : null,
+                Rarity: o.CostFrom is not null ? d.Rarity : null,
+                ProduceName: MakesThings(o) ? d.ProduceName : null,
+                ProduceQuantity: MakesThings(o) ? Math.Max(d.Quantity, 1) : 1,
+                GoldIn: o.Order == BastionOrder.Trade ? d.GoldIn : null,
+                HeroId: pick.HeroId));
+        }
+
+        return orders;
+    }
+
+    // The Bastion's heroes and, for the DMs, the rest of the party.
+    private List<(long Id, string Name)> Recipients() =>
+        [.. Ctx.Heroes.Select(h => (h.Id, h.Name)), .. _party.Where(p => Ctx.Heroes.All(h => h.Id != p.Id))];
+
+    private static string OfferKey(BonusOffer o) => $"{o.FacilityHeroId}|{o.Facility}|{o.When}";
+
+    private BonusDraft BonusDraftFor(BonusOffer offer)
+    {
+        var key = OfferKey(offer);
+        if (!_bonusDrafts.TryGetValue(key, out var d)) _bonusDrafts[key] = d = new BonusDraft();
+        return d;
+    }
+
+    private static string KeyOf(BonusOffer offer, BonusDraft d) => offer.Bonuses.Count == 1 ? offer.Bonuses[0].Key : d.Key;
+
+    private static long? HeroOf(BonusOffer offer, BonusDraft d) => d.HeroChosen ? d.Hero : offer.DefaultHeroId;
+
+    private static void SetHero(BonusDraft d, string? value)
+    {
+        d.HeroChosen = true;
+        d.Hero = long.TryParse(value, out var id) ? id : null;
+    }
 
     private async Task LoadTurnsAsync()
     {
@@ -433,31 +564,24 @@
             roll = typed;
         }
 
-        var orders = new List<FacilityOrder>();
-        if (!_maintain)
+        var orders = Orders();
+        var bonuses = new List<BonusChoice>();
+        foreach (var offer in Offers())
         {
-            foreach (var pick in Ctx.Saved.Layout.Special)
-            {
-                if (!_drafts.TryGetValue(Key(pick), out var d) || d.Choice < 0) continue;
-                var data = Ctx.Facility(pick.Facility);
-                if (data is null || d.Choice >= data.Options.Count) continue;
-                var o = data.Options[d.Choice];
-                orders.Add(new FacilityOrder(
-                    pick.Facility, o.Order, o.Name,
-                    TypedGp: o.CostGp is null && o.CostFrom is null ? d.Gp : null,
-                    Rarity: o.CostFrom is not null ? d.Rarity : null,
-                    ProduceName: MakesThings(o) ? d.ProduceName : null,
-                    ProduceQuantity: MakesThings(o) ? Math.Max(d.Quantity, 1) : 1,
-                    GoldIn: o.Order == BastionOrder.Trade ? d.GoldIn : null,
-                    HeroId: pick.HeroId));
-            }
+            var draft = BonusDraftFor(offer);
+            if (HeroOf(offer, draft) is not { } hero) continue;
+            var key = KeyOf(offer, draft);
+            var picks = offer.Bonuses.FirstOrDefault(b => b.Key == key) is { Effect.Kind: BonusEffectKind.Skill }
+                        && draft.Skill.Length > 0 ? new[] { draft.Skill } : [];
+            bonuses.Add(new BonusChoice(offer.Facility, offer.FacilityHeroId, key, hero, picks));
         }
 
         await RunAsync(stores: false, async () =>
         {
-            var refusal = await Svc.TakeTurnAsync(Ctx, new BastionTurnRequest(orders, _maintain, roll), UserId);
+            var refusal = await Svc.TakeTurnAsync(Ctx, new BastionTurnRequest(orders, _maintain, roll, bonuses), UserId);
             if (refusal is null)
             {
+                _bonusDrafts.Clear();
                 _drafts.Clear();
                 _rollText = "";
                 await LoadTurnsAsync();

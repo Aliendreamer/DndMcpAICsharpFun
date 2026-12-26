@@ -3,8 +3,10 @@ using AwesomeAssertions;
 using Bunit;
 
 using DndMcpAICsharpFun.CompanionUI.Pages.Bastions;
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Bastions;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
+using DndMcpAICsharpFun.Tests.Bastions;
 using DndMcpAICsharpFun.Tests.Persistence;
 using DndMcpAICsharpFun.Tests.TestDoubles;
 
@@ -80,6 +82,37 @@ public sealed class BastionTurnsTabTests(PostgresFixture pg) : IAsyncLifetime
         _db.Calls.Should().Be(before + 1);
         _db.Before = null;
         gate.SetResult();
+    }
+
+    [Fact]
+    public async Task An_offered_bonus_asks_for_the_hero_and_the_skill_and_the_turn_gives_it()
+    {
+        using var _ = pg.Session.RunAsUser(_world.User);
+        _ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        var service = BastionPageWorld.Service(
+            pg, _db, BastionBonusWorld.Facilities, new BastionBonusWorld.Source());
+        var draft = (await service.LoadAsync(_world.Bastion, _world.User, Ct))!;
+        draft.Draft.Layout.Special.Add(new SpecialPick("Gym", _world.Hero, FacilitySpace.Roomy));
+        (await service.SaveAsync(draft, _world.User)).Should().BeNull();
+        _ctx.Services.AddLogging();
+        _ctx.Services.AddSingleton(service);
+        var ctx = (await service.LoadAsync(_world.Bastion, _world.User, Ct))!;
+        var cut = _ctx.Render<BastionTurnsTab>(p => p
+            .Add(c => c.Ctx, ctx).Add(c => c.UserId, _world.User).Add(c => c.CanAct, true).Add(c => c.IsDm, true));
+        cut.WaitForAssertion(() => cut.Markup.Should().Contain("No turns yet."), Wait);
+
+        cut.Do(() => cut.Find("select[aria-label='Order for Gym']").Change("0"));
+        cut.Find("select[aria-label='Who gets the Gym bonus']").GetAttribute("value")
+            .Should().Be(_world.Hero.ToString(), "the facility's hero is filled in");
+        cut.Do(() => cut.Find("select[aria-label='Which bonus of Gym']").Change("gym-skills"));
+        cut.Do(() => cut.Find("select[aria-label='Skill for Skills']").Change("Stealth"));
+        cut.Do(() => Button(cut, "Take turn").Click());
+
+        cut.WaitForAssertion(() => cut.FindAll(".bastion-turn").Should().ContainSingle(), Wait);
+        Errors(cut).Should().BeEmpty();
+        var boon = (await pg.HeroStateAsync(_world.Hero)).Boons.Should().ContainSingle().Subject;
+        boon.Key.Should().Be("gym-skills");
+        boon.Picks.Should().Equal("Stealth");
     }
 
     [Fact]

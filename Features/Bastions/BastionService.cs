@@ -1,8 +1,11 @@
 using System.Globalization;
 
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.Dice;
+using DndMcpAICsharpFun.Features.Resolution;
 
 namespace DndMcpAICsharpFun.Features.Bastions;
 
@@ -63,6 +66,9 @@ public sealed class BastionContext
     public string? TurnsHint { get; internal set; }
     public IReadOnlyList<FacilityData> Facilities { get; }
     public BastionRules Rules { get; }
+
+    /// <summary>What the facilities give a hero.</summary>
+    public BastionBonusBook Bonuses { get; internal set; } = BastionBonusBook.Empty;
     public IReadOnlyList<ContributorFacts> Contributors { get; private set; } = [];
     public BastionPlan Plan { get; private set; } = default!;
 
@@ -114,8 +120,12 @@ public sealed class BastionService(
     IBastionDataSource data,
     TimeProvider time,
     IRandomSource rng,
-    ILogger<BastionService>? log = null)
+    ILogger<BastionService>? log = null,
+    IBastionBonusSource? bonuses = null)
 {
+    /// <summary>A turn's die for a bonus that only an odd number gives: the book says "roll a die".</summary>
+    private const int BonusDie = 6;
+
     public const int MinFunLevel = 5;
     public const int MaxFunLevel = 20;
     public const int MinHeroLevel = 5;
@@ -248,8 +258,16 @@ public sealed class BastionService(
         if (bastion.CampaignId is { } cid && !campaignsById.ContainsKey(cid)
             && await campaigns.GetByIdAsync(cid, userId) is { } own)
             campaignsById[cid] = own;
-        return Build(bastion, await bastions.ListHeroIdsAsync(bastion.Id, userId), allHeroes, campaignsById, facilities, rules);
+        var ctx = Build(bastion, await bastions.ListHeroIdsAsync(bastion.Id, userId), allHeroes, campaignsById, facilities, rules);
+        if (bonuses is not null) ctx.Bonuses = await bonuses.GetAsync(ct);
+        return ctx;
     }
+
+    /// <summary>The other active heroes a turn's bonus can go to, for the campaign's Owner and Co-DMs.</summary>
+    public async Task<List<(long Id, string Name)>> PartyAsync(BastionContext ctx, long userId) =>
+        ctx.Saved.CampaignId is { } campaign
+            ? [.. (await heroes.GetPartyAsync(campaign, userId)).Select(h => (h.Id, h.Name))]
+            : [];
 
     // The user's campaigns with their edition and "uses Bastions" tick.
     private async Task<Dictionary<long, Campaign>> CampaignMapAsync(long userId) =>
@@ -602,10 +620,18 @@ public sealed class BastionService(
 
         var record = result.Record!;
         var updated = result.Updated!;
-        updated.History = [.. updated.History, new BastionChange(
-            time.GetUtcNow().UtcDateTime, $"Turn {record.Number}: " + (record.Lines.Count > 0 ? string.Join("; ", record.Lines) : "nothing ordered"))];
+        var gifts = new List<BoonGift>();
+        if (request.Bonuses is { Count: > 0 } choices)
+        {
+            var turns = (await bastions.ListTurnsAsync(row.Id, userId)).Select(t => t.Record).ToList();
+            var offers = BastionBonusOffers.For(
+                row, plan, request.Orders, request.Maintain, fresh.Facilities, fresh.Rules, turns, fresh.Bonuses);
+            if (Choose(offers, choices, gifts, record) is { } refused) return refused;
+        }
+
         var turn = new BastionTurn { Number = record.Number, Day = record.Day, Record = record };
-        var error = await bastions.SaveTurnAsync(updated, turn, userId, row.Day);
+        var error = await bastions.SaveTurnAsync(updated, turn, userId, row.Day, gifts, r =>
+            $"Turn {r.Number}: " + (r.Lines.Count > 0 ? string.Join("; ", r.Lines) : "nothing ordered"));
         if (error is not null) return error;
 
         ctx.Saved = BastionContext.Clone(updated);
@@ -618,6 +644,52 @@ public sealed class BastionService(
         ctx.Draft.StoreGold = updated.StoreGold;
         ctx.Draft.History = [.. updated.History];
         ctx.Replan();
+        return null;
+    }
+
+    // The page sends only choices: what is offered is worked out here, and the dice are rolled here. Returns why a choice
+    // is refused.
+    private string? Choose(
+        IReadOnlyList<BonusOffer> offers, IReadOnlyList<BonusChoice> choices, List<BoonGift> gifts,
+        BastionTurnRecord record)
+    {
+        var taken = new HashSet<BonusOffer>(ReferenceEqualityComparer.Instance);
+        foreach (var choice in choices)
+        {
+            var here = offers.Where(o => o.FacilityHeroId == choice.FacilityHeroId
+                                         && o.Facility.Equals(choice.Facility, StringComparison.OrdinalIgnoreCase)).ToList();
+            var offer = here.FirstOrDefault(o => o.Bonuses.Any(b => b.Key == choice.Key));
+            if (offer is null)
+                return choice.Key.Length == 0 && here.Count > 0
+                    ? BastionBonusTexts.ChooseBonus(choice.Facility)
+                    : BastionBonusTexts.NotOffered(choice.Facility);
+            if (!taken.Add(offer)) return BastionBonusTexts.OnlyOne(offer.Facility);
+
+            var bonus = offer.Bonuses.First(b => b.Key == choice.Key);
+            var picks = choice.Picks;
+            if (bonus.Effect.Kind == BonusEffectKind.Skill)
+            {
+                if (picks.Count != bonus.Effect.Count || picks.Distinct().Count() != picks.Count
+                    || !picks.All(p => bonus.Effect.From?.Contains(p) == true))
+                    return BastionBonusTexts.ChooseSkill(bonus);
+            }
+            else if (picks.Count > 0)
+            {
+                return BastionBonusTexts.NotOffered(offer.Facility);
+            }
+
+            int? rolled = bonus.OddRollOnly ? rng.Next(1, BonusDie + 1) : null;
+            if (rolled is { } face && !BoonRules.Gives(bonus, face))
+            {
+                record.Lines.Add(BastionBonusTexts.Nothing(offer.Facility, face));
+                continue;
+            }
+
+            if (bonus.Effect.Kind == BonusEffectKind.Saves)
+                picks = BoonRules.RollPicks(bonus.Effect, size => rng.Next(1, size + 1));
+            gifts.Add(new BoonGift(offer.Facility, choice.HeroId, bonus, offer.Level, picks, rolled));
+        }
+
         return null;
     }
 

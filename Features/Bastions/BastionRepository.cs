@@ -1,5 +1,6 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.Campaigns.Writes;
 using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
@@ -364,11 +365,18 @@ public sealed class BastionRepository(
     /// transaction. In a campaign the Bastion's owner takes only turns that are due (<see cref="BastionDue"/>), the Owner and
     /// Co-DMs any time. A due turn moves <see cref="Bastion.LastTurnDay"/> by the turn length, an early one sets it to the
     /// campaign's day. Returns an error string (null on success); a turn number that is already taken, because another
-    /// turn was saved meanwhile, comes back as an error and nothing is changed.</summary>
-    public async Task<string?> SaveTurnAsync(Bastion bastion, BastionTurn turn, long userId, int expectedDay)
+    /// turn was saved meanwhile, comes back as an error and nothing is changed. The <paramref name="gifts"/> are written
+    /// on their heroes in the same transaction, all or nothing, and their lines join the turn's.</summary>
+    /// <param name="historyText">The History entry of the turn, made once its lines are all there; null keeps
+    /// <paramref name="bastion"/>'s History as it is.</param>
+    public async Task<string?> SaveTurnAsync(
+        Bastion bastion, BastionTurn turn, long userId, int expectedDay, IReadOnlyList<BoonGift>? gifts = null,
+        Func<BastionTurnRecord, string>? historyText = null)
     {
         // Why nothing was written; every try that writes nothing sets it.
         var stopped = NotFoundMessage;
+        List<string> lines = [.. turn.Record.Lines];
+        List<long> heroIds = [.. (gifts ?? []).Select(g => g.HeroId).Distinct().Order()];
         var result = await _write.RunInTransactionAsync(
             async db =>
             {
@@ -405,7 +413,26 @@ public sealed class BastionRepository(
                 row.Layout = bastion.Layout;
                 row.Stores = bastion.Stores;
                 row.StoreGold = bastion.StoreGold;
-                row.History = bastion.History;
+                turn.Record.Lines = [.. lines];
+                if (gifts is { Count: > 0 })
+                {
+                    // Only a Bastion in a campaign has a day to count a bonus from.
+                    if (row.CampaignId is not { } campaign)
+                    {
+                        stopped = NotFoundMessage;
+                        return Change.Nothing<(long Id, long? CampaignId, uint Version, int LastTurnDay)>();
+                    }
+                    var (given, refusal) = await GiveAsync(db, row.Id, campaign, userId, gifts);
+                    if (refusal is not null)
+                    {
+                        stopped = refusal;
+                        return Change.Nothing<(long Id, long? CampaignId, uint Version, int LastTurnDay)>();
+                    }
+                    turn.Record.Lines.AddRange(given);
+                }
+                row.History = historyText is null
+                    ? bastion.History
+                    : [.. bastion.History, new BastionChange(time.GetUtcNow().UtcDateTime, historyText(turn.Record))];
                 turn.Id = 0;
                 turn.BastionId = bastion.Id;
                 turn.CreatedAt = time.GetUtcNow().UtcDateTime;
@@ -414,11 +441,15 @@ public sealed class BastionRepository(
                 return Change.Done<(long Id, long? CampaignId, uint Version, int LastTurnDay)>(
                     (row.Id, row.CampaignId, row.Version, row.LastTurnDay));
             },
-            saved => Signals(saved.CampaignId, saved.Id),
+            saved => saved.CampaignId is { } campaign
+                ? [.. Signals(campaign, saved.Id), .. heroIds.Select(h => LiveSignal.Campaign(campaign, CampaignPart.Party, h))]
+                : Signals(saved.CampaignId, saved.Id),
             CancellationToken.None);
         switch (result)
         {
             case Saved<(long Id, long? CampaignId, uint Version, int LastTurnDay)> saved:
+                if (historyText is not null)
+                    bastion.History = [.. bastion.History, new BastionChange(turn.CreatedAt, historyText(turn.Record))];
                 bastion.Version = saved.Value.Version;
                 bastion.LastTurnDay = saved.Value.LastTurnDay;
                 return null;
@@ -431,6 +462,42 @@ public sealed class BastionRepository(
             default: // a foreign key
                 throw WriteRejected.By(result is Refused refused ? refused.Constraint : null);
         }
+    }
+
+    // Writes the bonuses on their heroes, inside the turn's transaction. The Bastion's row is held already; the heroes'
+    // rows are taken by id. A hero gets one when the caller may change it (row-level security) and it is linked to the
+    // Bastion, or the caller runs the campaign and it is of the party. A hero in a fight gets it too.
+    private async Task<(List<string> Lines, string? Refusal)> GiveAsync(
+        AppDbContext db, long bastionId, long campaignId, long userId, IReadOnlyList<BoonGift> gifts)
+    {
+        var runs = await access.ForAsync(campaignId, userId) is { CanRunSessionPrep: true };
+        var lines = new string[gifts.Count];
+        foreach (var group in gifts.Select((gift, at) => (Gift: gift, At: at)).GroupBy(g => g.Gift.HeroId).OrderBy(g => g.Key))
+        {
+            var heroId = group.Key;
+            var held = await HeroStateAccess.LockAsync(db, heroId, CancellationToken.None);
+            // Read after the lock: leaving the campaign waits for this row.
+            var hero = await HeroStateAccess.HeroAsync(db, heroId, CancellationToken.None);
+            var name = hero?.Name ?? "That hero";
+            if (held is null || hero is null || hero.CampaignId != campaignId
+                || !(await db.BastionHeroes.AnyAsync(l => l.BastionId == bastionId && l.HeroId == heroId)
+                     || (runs && hero.Standing == HeroStanding.Active)))
+                return ([], BastionBonusTexts.CantGet(name));
+
+            var next = held;
+            foreach (var (gift, at) in group)
+            {
+                if (next.Boons.Any(b => b.Key == gift.Bonus.Key && !BoonRules.Ended(b, hero.Day)))
+                    return ([], BastionBonusTexts.AlreadyHas(name, gift.Bonus));
+                (next, var given) = BoonRules.Give(next, gift.Bonus, hero.Day, gift.Level, gift.Picks);
+                if (!given) return ([], BastionBonusTexts.Full(name, BoonRules.Max));
+                lines[at] = BastionBonusTexts.Given(gift, name, hero.Day + gift.Bonus.Days);
+            }
+
+            await HeroStateAccess.SaveAsync(db, held, next, time, CancellationToken.None);
+        }
+
+        return ([.. lines], null);
     }
 
     public const string StaleMessage = "This Bastion changed in another tab. Reload and try again.";
