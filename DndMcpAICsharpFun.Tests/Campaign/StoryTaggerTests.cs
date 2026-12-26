@@ -244,6 +244,30 @@ public sealed class StoryTaggerTests
     }
 
     [Fact]
+    public void A_paragraph_listed_as_secret_is_a_note_at_its_place_and_tells_nothing_to_others()
+    {
+        const string text =
+            "Mira the Red reached the mill.\n\nBorin rolled 17 and is really a doppelganger.\n\nThey slept.\n\nRed waits below.";
+        // The model called everything history; only its list of secrets says otherwise.
+        var answer = StoryAnswer.Read(
+            "{\"title\":\"Borin the fake\",\"secret\":[{\"paragraph\":2,\"why\":\"not known\"},4],"
+            + "\"parts\":[{\"kind\":\"history\",\"title\":\"Borin the fake\",\"from\":1,\"to\":4}],"
+            + "\"facts\":[{\"paragraph\":2,\"kind\":\"roll\",\"hero\":\"Borin\",\"number\":17}]}");
+
+        var story = Build(text, answer);
+
+        var blocks = StoryParser.Parse(story.Text).Blocks;
+        blocks.Select(b => b.Tag).Should().Equal(
+            StoryTag.Session, StoryTag.With, StoryTag.History, StoryTag.Note, StoryTag.History, StoryTag.Note);
+        blocks.Where(b => b.Tag == StoryTag.Note).Select(b => b.Body.Trim()).Should().Equal(
+            "Borin rolled 17 and is really a doppelganger.", "Red waits below.");
+        StoryParser.ReadNames(blocks[1].Head).Should().Equal("Mira the Red");
+        StoryParser.ReadSession(blocks[0].Head).Title.Should().BeEmpty();
+        blocks.Where(b => b.Tag == StoryTag.History).Should().OnlyContain(b => !b.Head.Contains("Borin"));
+        story.Unclear.Should().Be(1);
+    }
+
+    [Fact]
     public void An_answer_is_read_around_noise_and_what_is_not_json_is_no_answer()
     {
         var read = StoryAnswer.Read(
@@ -262,7 +286,12 @@ public sealed class StoryTaggerTests
                      // Something that may be a secret, at a place that can't be told: nothing is public then.
                      history + "{\"kind\":\"note\",\"to\":3}]}", history + "{\"kind\":\"note\",\"from\":3}]}",
                      history + "{\"kind\":\"gossip\"}]}", history + "[3,4]]}",
+                     // The same for a listed secret.
+                     "{\"parts\":[],\"secret\":3}", "{\"parts\":[],\"secret\":[{\"why\":\"x\"}]}",
+                     "{\"parts\":[],\"secret\":[2,\"the last one\"]}", "{\"parts\":[],\"secret\":{\"paragraph\":2}}",
                  })
             StoryAnswer.Read(bad).Should().BeNull(bad);
+
+        StoryAnswer.Read("{\"parts\":[],\"secret\":[]}").Should().NotBeNull();
     }
 }

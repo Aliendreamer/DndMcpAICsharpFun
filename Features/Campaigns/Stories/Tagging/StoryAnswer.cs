@@ -10,7 +10,8 @@ public sealed record AnswerPart(StoryPart Kind, string Title, int From, int To);
 
 public sealed record AnswerFact(int Paragraph, StoryTag Kind, string? Hero, int? Number, string? Words);
 
-/// <summary>The model's answer about one piece: numbers, titles, names and kinds, none of it trusted yet.</summary>
+/// <summary>The model's answer about one piece: numbers, titles, names and kinds, none of it trusted yet.
+/// <paramref name="Parts"/> are the model's own parts, then a note for each paragraph it lists as secret.</summary>
 public sealed partial record StoryAnswer(string? Title, IReadOnlyList<AnswerPart> Parts, IReadOnlyList<AnswerFact> Facts)
 {
     /// <summary>Reads the JSON, also inside a code fence or after some words; null when there is none with parts.</summary>
@@ -28,7 +29,9 @@ public sealed partial record StoryAnswer(string? Title, IReadOnlyList<AnswerPart
             var facts = Prop(root, "facts") is { ValueKind: JsonValueKind.Array } list
                 ? list.EnumerateArray().Where(IsObject).Select(Fact).ToList()
                 : [];
-            return Ranges(parts) is { } ranges ? new StoryAnswer(Str(root, "title"), ranges, facts) : null;
+            return Ranges(parts) is { } ranges && Secrets(root) is { } secrets
+                ? new StoryAnswer(Str(root, "title"), [.. ranges, .. secrets], facts)
+                : null;
         }
         catch (JsonException)
         {
@@ -64,6 +67,26 @@ public sealed partial record StoryAnswer(string? Title, IReadOnlyList<AnswerPart
         return ranges;
     }
 
+    /// <summary>
+    /// The paragraphs the model lists under "secret", each as a note of its own: a note beats history, so it stays private
+    /// also when a history part names it. The list may be left out. One that is not a list, or that holds a secret whose
+    /// paragraph can't be told (no readable "paragraph", and not a bare number), means there is no answer at all, as for a
+    /// note part. Only the number is read: the model's "why" quotes the secret.
+    /// </summary>
+    private static List<AnswerPart>? Secrets(JsonElement root)
+    {
+        var secrets = new List<AnswerPart>();
+        if (Prop(root, "secret") is not { } list) return secrets;
+        if (list.ValueKind != JsonValueKind.Array) return null;
+        foreach (var e in list.EnumerateArray())
+        {
+            if ((IsObject(e) ? Int(e, "paragraph") : Int(e)) is not { } paragraph) return null;
+            secrets.Add(new AnswerPart(StoryPart.Note, "", paragraph, paragraph));
+        }
+
+        return secrets;
+    }
+
     private static AnswerFact Fact(JsonElement e) => new(
         Int(e, "paragraph") ?? 0,
         Str(e, "kind")?.Trim().ToLowerInvariant() switch
@@ -90,7 +113,9 @@ public sealed partial record StoryAnswer(string? Title, IReadOnlyList<AnswerPart
             ? v.GetString()
             : null;
 
-    private static int? Int(JsonElement o, string name) => Prop(o, name) switch
+    private static int? Int(JsonElement o, string name) => Prop(o, name) is { } v ? Int(v) : null;
+
+    private static int? Int(JsonElement value) => value switch
     {
         { ValueKind: JsonValueKind.Number } n when n.TryGetInt32(out var i) => i,
         { ValueKind: JsonValueKind.String } s
