@@ -164,7 +164,6 @@
         var kept = FightLineTexts.ForDm([.. fight.Lines.Where(l => l.DmOnly)]);
         <div class="story-fight" @key="fight.Line">
             <div class="story-fight-everyone">
-                <strong>@fight.Name</strong>
                 <FightRounds Rounds="everyone" Of="@fight.Name" StartOpen />
             </div>
             @if (kept.Count > 0)
