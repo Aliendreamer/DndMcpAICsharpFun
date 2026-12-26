@@ -35,7 +35,20 @@
     <dd>Coins are cp, sp, ep, gp, pp. Add <code>(secret)</code> after an item only the DM and that hero may see.
         <code>#treasure party: 120 gp</code> puts it in the party stash (no secret items). You can also write one thing
         per line below.</dd>
+    <dt><code>#fight Goblins at the mill</code></dt>
+    <dd>A fight starts here and runs to <code>#end</code> or the next <code>#fight</code>. Everyone reads the name.</dd>
+    <dt><code>#fighters Mira, Borin, Goblin x2, Assassin (hidden)</code></dt>
+    <dd>Who fights, once: heroes by their whole name, others by any name. <code>Goblin x2</code> makes Goblin 1 and
+        Goblin 2.</dd>
+    <dt><code>#round 1</code></dt>
+    <dd>What happened, on the lines below, with commas between. Four forms are read: <code>A hits B for 7</code>,
+        <code>A heals B 3</code>, <code>A misses B</code>, <code>B down</code>. <code>B</code> must be a fighter; write
+        <code>Goblin 1</code>, not <code>Goblin</code>. Other words are kept as text.</dd>
+    <dt><code>#end The miller is free</code></dt>
+    <dd>Ends the fight; everyone reads what you write here.</dd>
 </dl>
+<p>Hits, heals and falls change your heroes' hit points, with one tick for each hero and fight.</p>
+<p><b>DM only</b> in the preview marks what players never read: a line with a hidden fighter, and text with a number.</p>
 
 <h3>A whole example</h3>
 <p>Change the date and the names to your own.</p>
@@ -45,6 +58,15 @@
 The party found the miller tied up in the cellar.
 #note The miller
 He lies about the key.
+#fight Goblins at the mill
+#fighters Mira, Borin, Goblin x2, Assassin (hidden)
+#round 1
+Mira hits Goblin 1 for 7, Goblin 2 hits Borin for 5
+Assassin misses Mira
+#round 2
+Goblin 1 down
+The others flee through the window.
+#end The miller is free
 #roll Mira Stealth 17
 #hp Borin -7
 #spent Mira slot 1
