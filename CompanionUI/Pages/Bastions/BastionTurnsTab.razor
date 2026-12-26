@@ -14,7 +14,7 @@
     <div class="sheet-col">
         <div class="sheet-section">
             <h2>Take a Bastion turn</h2>
-            <p class="muted">Day @saved.Day · a turn every @saved.TurnDays days</p>
+            <p class="muted">Bastion day @saved.Day · a turn every @saved.TurnDays days</p>
             @if (Ctx.Due is { } due)
             {
                 <p class="muted">@due.Text</p>
@@ -70,7 +70,7 @@
                             <span class="muted">@(slot?.Label ?? "Unassigned")</span>
                             @if (busy)
                             {
-                                <span class="muted">Busy until day @pick.BusyUntilDay</span>
+                                <span class="muted">Busy until Bastion day @pick.BusyUntilDay</span>
                             }
                             @if (status is { Unqualified: true })
                             {
@@ -241,7 +241,7 @@
                 {
                     var r = t.Record;
                     <div class="bastion-turn">
-                        <b>Turn @t.Number · Day @t.Day</b>
+                        <b>Turn @t.Number · Bastion day @t.Day</b>
                         <ul>
                             @foreach (var line in r.Lines)
                             {
@@ -279,7 +279,7 @@
                     <label>Spend from Stores (GP) <span class="num-field"><input type="number" min="1" aria-label="GP to spend from the Stores" disabled="@_act.Busy" @bind="_spend" /><NumberArrows Label="GP to spend from the Stores" /></span></label>
                     <button type="button" disabled="@(_act.Busy || _spend is null)" @onclick="SpendAsync">Spend</button>
                 </div>
-                <p class="muted">A hero's sheet has no gold, so spending takes the gold out of the Stores and notes it in History.</p>
+                <p class="muted">Spending takes the gold out of the Stores and notes it in History. No hero gets it: add coins on the hero's page.</p>
             }
             @if (saved.Stores.Count == 0)
             {
@@ -322,7 +322,7 @@
                 <h3>Coming</h3>
                 @foreach (var p in saved.Layout.Pending.OrderBy(p => p.ReadyDay))
                 {
-                    <p class="muted">Coming: @(p.Quantity > 1 ? $"{p.Quantity} x " : "")@p.ProduceName on day @p.ReadyDay</p>
+                    <p class="muted">Coming: @(p.Quantity > 1 ? $"{p.Quantity} x " : "")@p.ProduceName on Bastion day @p.ReadyDay</p>
                 }
             }
         </div>

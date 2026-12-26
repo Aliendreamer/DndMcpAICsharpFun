@@ -744,7 +744,7 @@ public sealed class BastionService(
         return null;
     }
 
-    /// <summary>Takes <paramref name="amount"/> GP out of the Stores (a hero's sheet has no gold to move it to), recorded
+    /// <summary>Takes <paramref name="amount"/> GP out of the Stores (it goes to no hero), recorded
     /// in History. Refused for a stale page, an amount below 1 or more than the Stores hold.</summary>
     public async Task<string?> SpendFromStoresAsync(BastionContext ctx, int amount, long userId)
     {

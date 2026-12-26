@@ -109,7 +109,7 @@ public static class BastionTurns
             record.GoldIn += r.GoldIn;
             record.Lines.Add(
                 $"{r.Facility}: {r.Option} ({N(r.Gp)} GP, " +
-                (done ? "done this turn" : $"ready on day {r.ReadyDay}") + ")" + paidBy);
+                (done ? "done this turn" : $"ready on Bastion day {r.ReadyDay}") + ")" + paidBy);
         }
 
         gold += record.GoldIn;

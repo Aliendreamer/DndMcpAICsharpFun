@@ -389,7 +389,7 @@ version 0.9.0 + commit), waits for the owner's look.
 the email must be confirmed first because invites go by exact email. LIVE 2026-12-26, tried once from sign-in to app, waits for the owner's
 look. Mail still goes to Mailpit, so people elsewhere need real mail first.
 
-67. BASTIONS: DAYS AND THE PERIODIC BONUSES (owner, 2026-12-26: "we have to handle days and the bonuses from bastions", "we have bastions
+67. ✅ BUILT AND LIVE 2026-12-26 (OpenSpec `campaign-days-and-bastion-bonuses`, not archived: waits for the owner's look). BASTIONS: DAYS AND THE PERIODIC BONUSES (owner, 2026-12-26: "we have to handle days and the bonuses from bastions", "we have bastions
 but not the periodic bonuses"). Not started, no spec yet. Checked in the code: a Bastion has its own `Day`, moved only by its turns; orders,
 work that takes several turns, the event of a Maintain turn and the Stores exist. Missing: (a) a day of the campaign that rests, sessions
 and Bastions share, so nothing knows that 7 days have passed; (b) what a facility gives its hero never reaches the hero, it is only text

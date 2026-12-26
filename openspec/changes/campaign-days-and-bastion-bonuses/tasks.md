@@ -22,4 +22,4 @@
 
 ## 4. Finish
 
-- [ ] 4.1 Help page, CLAUDE.md, one review, affected tests, live, one look at the changed pages.
+- [x] 4.1 Help page, CLAUDE.md, one review, affected tests, live, one look at the changed pages.
