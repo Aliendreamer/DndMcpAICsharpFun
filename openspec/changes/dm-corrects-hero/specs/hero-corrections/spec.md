@@ -63,12 +63,18 @@ with what it was before and is after, and the reason when one was given. A corre
 ### Requirement: A secret item stays secret
 
 What a correction changes about a secret item SHALL NOT be in the entry everyone reads, nor any value only that item explains. It SHALL be in a separate entry that
-only the hero's owner, the campaign's Owner and Co-DMs and admins can read, together with the reason that was typed.
+only the hero's owner, the campaign's Owner and Co-DMs and admins can read. When the hero has a secret item before or after the correction, the reason that was typed
+SHALL be only in such an entry, and the entry everyone reads SHALL look as if no reason was typed. The page SHALL say beforehand who will read the reason.
 
 #### Scenario: A secret ring is taken off the list
 
 - **WHEN** the DM removes a secret ring and changes Strength from 15 to 16, with a reason
 - **THEN** another player reads only the change of Strength, without the reason, and the hero's owner also reads the entry about the ring
+
+#### Scenario: The reason speaks of a ring that did not change
+
+- **WHEN** the hero has a secret ring and the DM changes only Strength, with a reason that names the ring
+- **THEN** another player reads only the change of Strength, and the reason is in an entry only the hero's owner, the DMs and admins read
 
 #### Scenario: Only a secret item changed
 

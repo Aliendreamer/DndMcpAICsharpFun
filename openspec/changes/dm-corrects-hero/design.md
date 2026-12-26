@@ -28,8 +28,13 @@ the sheet's shape changes. Nothing changed means nothing is saved, and the page 
 Everyone who opens the campaign reads the History, so an entry must not name a secret item, nor a number only that item explains. The open entry is therefore the
 difference between the two sheets **as other players see them** (`SecretItems` on both, then `SheetChanges.Between`). The lines that only the difference of the
 whole sheets has go into a second entry with `Secret = true`, in the same transaction. Its row-level read rule: the hero's owner, the campaign's Owner and Co-DMs,
-admins; after the hero is deleted the DMs and admins. Only secret changes: only the second entry. When there is a second entry, the typed reason goes there and
-nowhere else, since it may name the item. The answer to the DM and the live messages are the same in both cases.
+admins; after the hero is deleted the DMs and admins. Only secret changes: only the second entry.
+
+The typed reason may name or describe a secret item, also when no secret line changed. So when either sheet, before or after, has a secret equipment line, the reason
+goes only into a secret entry (which then may hold the hero and the reason alone). Only a hero without secret items has its reason in the open entry, and an open
+entry without it looks the same as one saved without a reason. The page tells the DM beforehand who will read the reason. A number whose working names a secret item
+is only in the secret entry, also when no secret line changed (a gift changes nothing else of the sheet until the next save). The title holds the hero's name only.
+The answer to the DM and the live messages are the same in all cases.
 
 Coins are not on the sheet and are changed in the "Now" panel, so a correction never names them.
 

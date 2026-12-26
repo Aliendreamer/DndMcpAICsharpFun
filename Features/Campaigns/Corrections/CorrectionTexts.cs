@@ -14,11 +14,13 @@ public sealed record CorrectionText(string? Open, string? Secret);
 
 /// <summary>
 /// Writes a correction's entries for the History. Pure. The open text is the difference of the two sheets as other players
-/// see them (<see cref="SecretItems"/>); what only the whole sheets differ in goes to the secret text, and so does a number
-/// that moved while a secret item changed and whose breakdown names one.
+/// see them (<see cref="SecretItems"/>); what only the whole sheets differ in goes to the secret text, and so do a number
+/// whose breakdown names a secret item and, when the hero has one, the reason.
 /// </summary>
 public static class CorrectionTexts
 {
+    public const int ReasonMax = 500;
+
     private const string CurrentHp = "Current hit points";
     private const string TempHp = "Temporary hit points";
 
@@ -26,9 +28,9 @@ public static class CorrectionTexts
     {
         var secretNames = before.Equipment.Concat(after.Equipment).Where(l => l.Secret).Select(l => l.Name.Trim())
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var moved = SecretPart(before, secretNames).SequenceEqual(SecretPart(after, secretNames), StringComparer.Ordinal)
-            ? new HashSet<string>()
-            : Explained(before, after, secretNames);
+        // Also when no secret line changed: a saved sheet works its numbers out again, and a secret item may move one
+        // then (a gift changes nothing else of the sheet until the next save).
+        var moved = secretNames.Count == 0 ? [] : Explained(before, after, secretNames);
 
         var all = SheetChanges.Between(before, after).ToList();
         var open = SheetChanges.Between(AsOthersSee(before, secretNames), AsOthersSee(after, secretNames))
@@ -49,15 +51,18 @@ public static class CorrectionTexts
         var secret = all.ToList();
         foreach (var line in open) secret.Remove(line);
 
-        // A reason may name the item, so it goes where nobody else reads it.
+        // A reason may name or describe a secret item, so with one on either sheet only the DMs and the player read it.
+        if (all.Count == 0) return new CorrectionText(null, null);
         var why = reason.Trim();
-        return new CorrectionText(
-            Text(open, secret.Count == 0 ? why : ""), Text(secret, secret.Count == 0 ? "" : why));
+        if (why.Length > ReasonMax) why = why[..ReasonMax];
+        var hidden = secretNames.Count > 0;
+        return new CorrectionText(Text(open, hidden ? "" : why), Text(secret, hidden ? why : "", alone: hidden));
     }
 
-    private static string? Text(List<string> lines, string reason)
+    // Null: no entry. With <paramref name="alone"/>, a reason makes an entry also without a line.
+    private static string? Text(List<string> lines, string reason, bool alone = false)
     {
-        if (lines.Count == 0) return null;
+        if (lines.Count == 0) return alone && reason.Length > 0 ? $"Reason: {reason}" : null;
         var end = reason.Length == 0 ? "" : $"\nReason: {reason}";
         var text = string.Join('\n', lines) + end;
         if (text.Length <= HistoryRepository.BodyMax) return text;
@@ -68,18 +73,6 @@ public static class CorrectionTexts
         for (var length = 0; kept < lines.Count && length + lines[kept].Length + 1 <= room; kept++)
             length += lines[kept].Length + 1;
         return string.Join('\n', lines.Take(kept).Append($"… and {lines.Count - kept} more lines")) + end;
-    }
-
-    // What of a sheet only the hero's owner and the DMs see: the secret lines, and where their names are used.
-    private static IEnumerable<string> SecretPart(CharacterSheet sheet, HashSet<string> secretNames)
-    {
-        var open = OpenNames(sheet);
-        bool Hidden(string name) => secretNames.Contains(name.Trim()) && !open.Contains(name.Trim());
-
-        return sheet.Equipment.Where(l => l.Secret).Select(l => l.ToString())
-            .Concat(sheet.AttunedItems.Where(Hidden).Select(a => "attuned " + a.Trim()))
-            .Concat(Hidden(sheet.WornArmor?.ArmorName ?? "") ? ["worn " + sheet.WornArmor!.ArmorName.Trim()] : [])
-            .Order(StringComparer.Ordinal);
     }
 
     private static HashSet<string> OpenNames(CharacterSheet sheet) =>

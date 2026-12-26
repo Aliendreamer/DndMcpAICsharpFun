@@ -93,7 +93,11 @@ public sealed class SheetChangesTests
             WithRing(15), Sheet(s => s.AttunedItems.Add("Ring of Might")), new HpChange(9, 14, 0, 0, HpTyped: true), "");
         var open = CorrectionTexts.Of(Sheet(), Sheet(s => s.Strength = 16), new HpChange(9, 14, 0, 0, HpTyped: true), "typo");
 
+        // No secret line changed, but the reason may still speak of the ring.
+        var reasonNames = CorrectionTexts.Of(WithRing(15), WithRing(16), new HpChange(9, 9, 0, 0), "the Ring of Might adds it");
+
         using var _ = new AssertionScope();
+        reasonNames.Should().Be(new CorrectionText("Strength: 15 → 16", "Reason: the Ring of Might adds it"));
         removed.Open.Should().Be("Strength: 15 → 16");
         removed.Secret.Should().Contain("Ring of Might").And.Contain("Reason: the ring was Tom's").And.NotContain("Strength");
         leftAttuned.Open.Should().Be("Current hit points: 9 → 14");
@@ -123,5 +127,12 @@ public sealed class SheetChangesTests
         text.Open.Should().Be("Intelligence: 10 → 11");
         text.Secret.Should().Contain("Constitution: 19 → 12").And.Contain("Maximum hit points: 37 → 28")
             .And.Contain("Current hit points: 37 → 28").And.Contain("Amulet of Health");
+
+        // A secret gift changes no number until the next save works them out: the amulet's numbers stay secret.
+        var given = Managed(false);
+        given.Equipment.Add(new EquipmentLine("Amulet of Health", Secret: true));
+        var workedOut = CorrectionTexts.Of(given, Managed(true), new HpChange(28, 37, 0, 0), "");
+        workedOut.Open.Should().Be("Intelligence: 11 → 10");
+        workedOut.Secret.Should().Contain("Constitution: 12 → 19").And.Contain("Current hit points: 28 → 37");
     }
 }
