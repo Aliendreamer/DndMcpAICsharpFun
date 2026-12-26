@@ -11,6 +11,8 @@ public enum CampaignLogKind
     HandOver,
     Experience,
     Stash,
+    /// <summary>A move of the campaign's day, written by <c>app_campaign_move_day</c>.</summary>
+    Day,
 }
 
 public sealed class CampaignLogEntry

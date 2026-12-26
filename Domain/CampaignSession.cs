@@ -18,4 +18,8 @@ public sealed class CampaignSession
     public DateTime UpdatedAt { get; set; }
     /// <summary>Set when a pasted story made the session.</summary>
     public bool FromStory { get; set; }
+    /// <summary>The campaign's day when the session started; null for a session without days.</summary>
+    public int? FirstDay { get; set; }
+    /// <summary>The campaign's day when the session ended; null while it is open.</summary>
+    public int? LastDay { get; set; }
 }

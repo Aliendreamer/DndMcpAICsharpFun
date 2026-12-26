@@ -32,6 +32,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<FeatureUseRow> FeatureUses => Set<FeatureUseRow>();
     public DbSet<ItemWeightRow> ItemWeights => Set<ItemWeightRow>();
     public DbSet<ItemChargeRow> ItemCharges => Set<ItemChargeRow>();
+    public DbSet<BastionBonusRow> BastionBonuses => Set<BastionBonusRow>();
     public DbSet<StartingEquipmentRow> StartingEquipment => Set<StartingEquipmentRow>();
     public DbSet<MagicItemGuideRow> MagicItemGuide => Set<MagicItemGuideRow>();
     public DbSet<TreasureTableDbRow> TreasureTables => Set<TreasureTableDbRow>();
@@ -141,6 +142,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             // as a relationship/shadow-FK — the index must be declared explicitly (audit P3).
             e.HasIndex(c => c.UserId);
 
+            e.Property(c => c.Day).HasDefaultValue(1);
+            e.ToTable(t => t.HasCheckConstraint("CK_Campaigns_Day", "\"Day\" >= 1"));
+
             // AllowedBookKeys is a small value-set owned entirely by its campaign — never queried
             // across campaigns, never joined — so it persists as a JSON string column (the
             // HeroSnapshot.CharacterSheet precedent) rather than a join table. A join table would add
@@ -190,6 +194,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.HasIndex(b => b.CampaignId);
             e.Property(b => b.Name).IsRequired();
             e.Property(b => b.Version).IsRowVersion();
+            e.Property(b => b.LastTurnDay).HasDefaultValue(1);
             e.HasOne<Campaign>().WithMany().HasForeignKey(b => b.CampaignId).OnDelete(DeleteBehavior.SetNull);
             JsonColumn(e.Property(b => b.FunTicks), () => new FocusTicks());
             JsonColumn(e.Property(b => b.Layout), () => new BastionLayout());
@@ -269,6 +274,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             JsonColumn(e.Property(s => s.OwnCounters), () => new List<OwnCounter>());
             JsonColumn(e.Property(s => s.ItemCharges), () => new List<ItemChargeState>());
             e.Property(s => s.ItemCharges).HasDefaultValueSql("'[]'::jsonb").ValueGeneratedNever();
+            JsonColumn(e.Property(s => s.Boons), () => new List<Boon>());
+            e.Property(s => s.Boons).HasDefaultValueSql("'[]'::jsonb").ValueGeneratedNever();
             // Columns "Coins_Copper" and so on: a FromSql read asks for these names whatever a column name says.
             e.ComplexProperty(s => s.Coins);
             // Null stays a database null: the converter is not asked for one.
@@ -553,6 +560,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(w => w.Origin).HasConversion<string>();
         });
         modelBuilder.Entity<ItemChargeRow>(e => e.HasIndex(c => new { c.SourceBook, c.Name }).IsUnique());
+        modelBuilder.Entity<BastionBonusRow>(e => e.HasIndex(b => new { b.SourceBook, b.Key }).IsUnique());
         modelBuilder.Entity<StartingEquipmentRow>(e =>
         {
             e.HasIndex(p => new { p.SourceBook, p.EntityType, p.Name }).IsUnique();

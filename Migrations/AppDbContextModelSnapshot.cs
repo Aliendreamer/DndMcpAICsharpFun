@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226082402_HeroCorrections";
+    public override string LastMigrationId => "20261226174431_CampaignDays";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -56,6 +56,11 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("jsonb");
 
+                b.Property<int>("LastTurnDay")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasDefaultValue(1);
+
                 b.Property<string>("Layout")
                     .IsRequired()
                     .HasColumnType("jsonb");
@@ -90,6 +95,59 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("UserId");
 
                 b.ToTable("Bastions");
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.BastionBonusRow", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<int?>("Days")
+                    .HasColumnType("integer");
+
+                b.Property<string>("EffectJson")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Facility")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Key")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Option")
+                    .HasColumnType("text");
+
+                b.Property<string>("SourceBook")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Text")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<int?>("Uses")
+                    .HasColumnType("integer");
+
+                b.Property<string>("When")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("Id");
+
+                b.HasIndex("SourceBook", "Key")
+                    .IsUnique();
+
+                b.ToTable("BastionBonuses");
             });
 
         modelBuilder.Entity("DndMcpAICsharpFun.Domain.BastionHero", b =>
@@ -238,6 +296,11 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime>("CreatedAt")
                     .HasColumnType("timestamp with time zone");
 
+                b.Property<int>("Day")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasDefaultValue(1);
+
                 b.Property<string>("Description")
                     .IsRequired()
                     .HasColumnType("text");
@@ -268,7 +331,10 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("UserId");
 
-                b.ToTable("Campaigns");
+                b.ToTable("Campaigns", t =>
+                    {
+                        t.HasCheckConstraint("CK_Campaigns_Day", "\"Day\" >= 1");
+                    });
             });
 
         modelBuilder.Entity("DndMcpAICsharpFun.Domain.CampaignHistoryEntry", b =>
@@ -490,8 +556,14 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime?>("EndedAt")
                     .HasColumnType("timestamp with time zone");
 
+                b.Property<int?>("FirstDay")
+                    .HasColumnType("integer");
+
                 b.Property<bool>("FromStory")
                     .HasColumnType("boolean");
+
+                b.Property<int?>("LastDay")
+                    .HasColumnType("integer");
 
                 b.Property<DateTime>("StartedAt")
                     .HasColumnType("timestamp with time zone");
@@ -1018,6 +1090,11 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
             {
                 b.Property<long>("HeroId")
                     .HasColumnType("bigint");
+
+                b.Property<string>("Boons")
+                    .IsRequired()
+                    .HasColumnType("jsonb")
+                    .HasDefaultValueSql("'[]'::jsonb");
 
                 b.Property<string>("Conditions")
                     .IsRequired()

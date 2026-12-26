@@ -168,3 +168,30 @@ public sealed class ItemChargeRow
 
     public bool NeedsAttunement { get; set; }
 }
+
+/// <summary>One bonus a Bastion facility gives, of one book. Book data like <see cref="StructuredTable"/>: no row-level
+/// security.</summary>
+public sealed class BastionBonusRow
+{
+    public long Id { get; set; }
+
+    public string SourceBook { get; set; } = string.Empty;
+
+    public string Key { get; set; } = string.Empty;
+
+    public string Facility { get; set; } = string.Empty;
+
+    public string Name { get; set; } = string.Empty;
+
+    public string When { get; set; } = string.Empty;
+
+    public string? Option { get; set; }
+
+    public int? Days { get; set; }
+
+    public int? Uses { get; set; }
+
+    public string EffectJson { get; set; } = string.Empty;
+
+    public string Text { get; set; } = string.Empty;
+}

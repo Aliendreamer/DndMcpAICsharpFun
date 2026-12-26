@@ -295,6 +295,7 @@ public static class HeroStateRules
             OwnCounters = [.. s.OwnCounters],
             Coins = s.Coins,
             ItemCharges = [.. s.ItemCharges.Select(i => i with { Copies = [.. i.Copies] })],
+            Boons = [.. s.Boons],
             // Both are never changed in place, so they can be shared.
             ShortRest = s.ShortRest,
             LastLongRestAt = s.LastLongRestAt,

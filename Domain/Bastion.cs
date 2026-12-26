@@ -18,6 +18,8 @@ public sealed class Bastion
     public FocusTicks FunTicks { get; set; } = new();
     public int TurnDays { get; set; } = 7;
     public int Day { get; set; }
+    /// <summary>The campaign's day the last turn was counted for; a turn is due <see cref="TurnDays"/> after it.</summary>
+    public int LastTurnDay { get; set; } = 1;
     public BastionLayout Layout { get; set; } = new();
     public List<StoreItem> Stores { get; set; } = [];
     public int StoreGold { get; set; }

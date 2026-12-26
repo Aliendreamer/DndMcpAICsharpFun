@@ -37,6 +37,9 @@ public sealed class HeroState
     /// <summary>Used charges of magic items. A database trigger keeps it in step with the sheet's equipment.</summary>
     public List<ItemChargeState> ItemCharges { get; set; } = [];
 
+    /// <summary>Bonuses a Bastion gave the hero.</summary>
+    public List<Boon> Boons { get; set; } = [];
+
     /// <summary>The open short rest; null when there is none.</summary>
     public OpenShortRest? ShortRest { get; set; }
 

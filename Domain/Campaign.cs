@@ -34,6 +34,9 @@ public sealed record Campaign(
     /// <summary>Anyone signed in may read the party, heroes, Bastions and Everyone notes without joining.</summary>
     public bool IsPublic { get; init; }
 
+    /// <summary>The campaign's day, from 1. Only <c>app_campaign_move_day</c> moves it.</summary>
+    public int Day { get; init; } = 1;
+
     /// <summary>Set when the Owner archives the campaign; an archived campaign is read-only.</summary>
     public DateTime? ArchivedAt { get; init; }
 }

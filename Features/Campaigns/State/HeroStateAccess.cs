@@ -110,6 +110,7 @@ internal static partial class HeroStateAccess
         row.OwnCounters = next.OwnCounters;
         row.Coins = next.Coins;
         row.ItemCharges = next.ItemCharges;
+        row.Boons = next.Boons;
         row.ShortRest = next.ShortRest;
         row.LastLongRestAt = next.LastLongRestAt;
         db.ChangeTracker.DetectChanges();
