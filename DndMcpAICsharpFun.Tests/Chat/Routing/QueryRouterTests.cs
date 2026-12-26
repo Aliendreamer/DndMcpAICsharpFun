@@ -3,6 +3,7 @@ using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Features.Chat.Routing;
 using DndMcpAICsharpFun.Features.Embedding;
+using DndMcpAICsharpFun.Features.LevelUp.Advice;
 
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
@@ -92,6 +93,8 @@ public sealed class QueryRouterTests
             ("I play a level 2 rogue. What do I get at level 3?", true),
             ("my wizard is about to level up, what should I pick?", true),
             ("plan my next level", true),
+            // The app's own opening of "Talk it over in the chat": without the planner the model never reads the hero.
+            (LevelChatOpening.For("Torvin", 3, 6, 138, ["level 4 (Fighter 4): Ability Score Improvement or a feat"]), true),
             ("what should I choose at level 4 for my paladin", true),
             ("what is my spell save DC", false),
             ("what are my class features", false),

@@ -55,7 +55,7 @@ public static partial class QuerySignals
         !string.IsNullOrWhiteSpace(query) && LevelUpSignal().IsMatch(query);
 
     [GeneratedRegex(
-        @"\blevel(?:s|ing|led)?\s+up\b|\b(?:reach|reaching|hit|hitting|get\s+to|getting\s+to|advance\s+to)\s+level\s+\d+|\bnext\s+level\b|\b(?:take|pick|choose|get|gain)\b[^.?!]{0,40}\bat\s+level\s+\d+",
+        @"\blevel(?:s|ing|led)?[\s-]+up\b|\b(?:reach|reaching|hit|hitting|get\s+to|getting\s+to|advance\s+to)\s+level\s+\d+|\bnext\s+level\b|\b(?:take|pick|choose|get|gain)\b[^.?!]{0,40}\bat\s+level\s+\d+",
         RegexOptions.IgnoreCase, matchTimeoutMilliseconds: 1000)]
     private static partial Regex LevelUpSignal();
 
