@@ -139,17 +139,19 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Only_the_heros_owner_or_the_Owners_Co_DM_may_level_it()
+    public async Task Only_the_heros_owner_may_level_it()
     {
         var (_, owners) = await PartyHeroAsync(heroUser: 1);
         var (_, players) = await PartyHeroAsync(heroUser: 3);
         using (pg.Session.RunAsUser(2))
         {
-            await Service().CommitStepAsync(owners, 2, 5, Fighter(("asi", "STR+2")), Ct);
-            (await _heroes.GetVisibleAsync(owners, 2))!.Value.Hero.LatestSnapshot!.Sheet.Level.Should().Be(6);
+            foreach (var hero in new[] { owners, players })
+            {
+                var coDm = () => Service().CommitStepAsync(hero, 2, 5, Fighter(("asi", "STR+2")), Ct);
+                await coDm.Should().ThrowAsync<UnauthorizedAccessException>("a Co-DM corrects a hero, and never levels it");
+            }
 
-            var coDm = () => Service().CommitStepAsync(players, 2, 5, Fighter(("asi", "STR+2")), Ct);
-            await coDm.Should().ThrowAsync<UnauthorizedAccessException>("a Co-DM cannot level a Player's hero");
+            (await _heroes.GetVisibleAsync(owners, 2))!.Value.Hero.LatestSnapshot!.Sheet.Level.Should().Be(5);
         }
 
         using (pg.Session.RunAsUser(4))
