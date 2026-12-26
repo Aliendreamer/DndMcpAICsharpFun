@@ -301,9 +301,9 @@ the 8 GB card; a change to the chat needs an eval run the owner agreed to. Relat
 found were corrected in `books/canonical`, and the charges of magic items became 62.
 50. A SESSION FROM ITS STORY. PART 1 LIVE 2026-12-26 (change session-from-story): session, history, notes and rolls from a tagged text, with a
 preview and the badge "From a story". PARTS 2 AND 4 LIVE 2026-12-26 (changes story-hero-changes: hit points, spent things, uses, experience,
-treasure, the party stash; story-without-tags: "Find the tags"), not archived: they wait for the owner's look, and part 4 also for a try on the
-real model after the owner's go (GPU). Part 3 (fights with rounds) is OPEN and waits for the owner's go. Known: only the stash and the story use
-`CampaignWriter.RunOnceInTransactionAsync`; gifts, hand-over and rewards can still run twice when the connection drops during a commit. The owner's decisions are under "Later" in `openspec/changes/archive/2026-12-26-session-from-story/design.md`. The original request (owner, 2026-12-23: "if text is given with rounds story our model should be able to reproduce campaign
+treasure, the party stash; story-without-tags: "Find the tags"), archived after the owner's look; part 4 was never tried on the real model by us
+(needs the owner's go, GPU). Part 3 (fights with rounds): owner's go 2026-12-26, change `fights-by-round`. Owner's go too for
+`CampaignWriter.RunOnceInTransactionAsync` in gifts, hand-over and rewards. The owner's decisions are under "Later" in `openspec/changes/archive/2026-12-26-session-from-story/design.md`. The original request (owner, 2026-12-23: "if text is given with rounds story our model should be able to reproduce campaign
 session, we will expect tags like fight round history rolls some template and we … should be able to create the objects"). The owner
 confirmed the idea ("yes you got the idea"); not started, no spec yet, suggested after the rests (47). Idea: paste a text on the
 Sessions tab; tags such as #session, #history, #fight, #fighters, #round, #roll, #note are read by plain code, a story without tags is
@@ -373,6 +373,14 @@ is published.
 61. GIVE ITEMS AND COINS TO ANOTHER HERO: DONE 2026-12-26 (archived give-between-heroes, closed by the owner).
 62. CHARGES OF MAGIC ITEMS: DONE 2026-12-26 (archived magic-item-charges, closed by the owner). 160 items in ten books: the maximums, recharge rules and last-charge rolls come
 from the book files, a rest gives charges back, a used item changes hands as used. Fourteen items have no clear number and get none.
+64. ACCESSIBILITY (owner, 2026-12-26: "also start in parallel accessibility, js have axe"). Change `accessible-pages`: axe through
+`Deque.AxeCore.Playwright` in the browser test project, then the fixes. Started 2026-12-26.
+
+65. HELP PAGE AND VERSION IN THE UI (owner, 2026-12-26). Change `help-and-version`. Started 2026-12-26.
+
+66. CREATE AN ACCOUNT FROM THE SIGN-IN PAGE (owner, 2026-12-26: "right now you cant"). Change `create-own-account`: Keycloak's own form,
+the email must be confirmed first because invites go by exact email. Started 2026-12-26.
+
 63. TAKE THE CHAT'S LEVEL-UP ADVICE OVER TO THE HERO (owner, 2026-12-26: "if i request help for leveling we can then pressing button back
 receive it as leveling of the character, now we can chat about but not level up automatically based on the recommendation"). Not started, no
 spec yet. Idea: ask for help with a level, talk it over in the chat, then one button brings the recommended picks back to the hero as a
