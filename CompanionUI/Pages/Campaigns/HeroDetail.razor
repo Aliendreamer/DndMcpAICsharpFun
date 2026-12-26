@@ -795,11 +795,8 @@ else
             var planned = _model.Hero.Id;
             <LevelUpWizard @ref="_wizard" HeroId="HeroId" UserId="_userId" Sheet="_model.Hero.LatestSnapshot.Sheet" Edition="_model.Edition"
                                SnapshotId="_model.Hero.LatestSnapshot.Id" HeroName="@_model.Hero.Name"
-                               OnLevelTaken="() => _model.LevelTakenAsync(planned)">
-                <Footer>
-                    <a class="btn btn--ghost" href="@($"/?prompt={Uri.EscapeDataString($"Plan my level-up for hero snapshot {_model.Hero!.LatestSnapshot!.Id} ({_model.Hero.Name}). Recommend a pick and explain why.")}")">Ask the assistant to recommend →</a>
-                </Footer>
-            </LevelUpWizard>
+                               OnLevelTaken="() => _model.LevelTakenAsync(planned)"
+                               OwnHero="_model.Hero.UserId == _userId" ReadTarget="@(Picks == 1 ? Target : null)" />
         }
         else if (_model.Tab == HeroPageModel.SimulateTab && _model.CanSimulate)
         {
@@ -1004,6 +1001,10 @@ else
     // A one-line message a redirect can carry (see HeroNotices), shown at the top of the page.
     [SupplyParameterFromQuery(Name = "notice")] public string? Notice { get; set; }
 
+    // The way back from the chat (?picks=1&target=N): the level-up tab opens and reads the picks.
+    [SupplyParameterFromQuery(Name = "picks")] public int? Picks { get; set; }
+    [SupplyParameterFromQuery(Name = "target")] public int? Target { get; set; }
+
     // The hero's own page: this URL without the edit flag.
     // A hero that left its campaign while it was open goes to its practice page after Save or Cancel.
     private string HeroPath => _model.LeftCampaign ? _model.PracticeHref : Nav.GetUriWithQueryParameter("edit", (string?)null);
@@ -1017,6 +1018,9 @@ else
             Go(await _model.OpenAsync(HeroId, CancellationToken.None));
         }
         await _model.SyncEditorAsync(Edit);
+        if (Picks == 1 && _model.Tab != HeroPageModel.LevelUpTab && _model.Hero is not null
+            && _model.Tabs.Contains(HeroPageModel.LevelUpTab))
+            Go(await _model.ChangeTabAsync(HeroPageModel.LevelUpTab));
     }
 
     private List<(string Label, string? Href)> Crumbs()

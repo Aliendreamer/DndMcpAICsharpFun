@@ -1,0 +1,148 @@
+@* The picks of the hero's next levels out of the player's own chat: reading them (the model, nothing saved), the list of
+   levels and "Take these levels", which the level-up page carries out. Reading runs once per press; an address that asks
+   for it (?picks=1) is replaced first, so a reload does not ask the model again. *@
+@using DndMcpAICsharpFun.Features.LevelUp.Advice
+@implements IDisposable
+@inject LevelAdviceService Advice
+@inject NavigationManager Nav
+@inject ILogger<LevelAdvicePanel> Log
+
+<button type="button" class="btn btn--ghost" disabled="@(_read.Busy || Locked)" @onclick="() => ReadAsync(Target)">Use the picks from the chat</button>
+<ActionMessage Of="_read" />
+@if (_read.Busy)
+{
+    <div class="history-actions">
+        <span class="muted" role="status">@(_progress is var (level, of) ? $"Reading level {level} of {of}" : "Reading the chat…")</span>
+        <button type="button" class="btn btn--ghost" @onclick="Cancel">Cancel</button>
+    </div>
+}
+@if (Rows.Count > 0)
+{
+    <div class="level-advice">
+        <h4>Picks from the chat</h4>
+        <ul>
+            @foreach (var row in Rows)
+            {
+                <li @key="row.Level">
+                    <b>Level @row.Level · @row.Class</b>
+                    @foreach (var (label, value) in row.Shown)
+                    {
+                        <span>@label: @value</span>
+                    }
+                    @if (row.Open.Count > 0)
+                    {
+                        <span class="muted">Open: @string.Join(", ", row.Open)</span>
+                    }
+                    @if (row.Blocked is not null)
+                    {
+                        <span class="error">@row.Blocked</span>
+                    }
+                </li>
+            }
+        </ul>
+        <label>Hit points for these levels
+            <select value="@(RolledHp ? "rolled" : "fixed")" disabled="@Locked"
+                    @onchange="e => RolledHpChanged.InvokeAsync(e.Value?.ToString() == ToRolled)">
+                <option value="fixed">Fixed</option>
+                <option value="rolled">Rolled</option>
+            </select>
+        </label>
+        <button type="button" class="btn btn--primary" disabled="@(Locked || _read.Busy || !CanTake)" @onclick="() => OnTake.InvokeAsync()">Take these levels</button>
+    </div>
+}
+@if (Note is not null)
+{
+    <p class="muted" role="status">@Note</p>
+}
+
+@code {
+    private const string ToRolled = "rolled";
+
+    [Parameter, EditorRequired] public long HeroId { get; set; }
+    [Parameter, EditorRequired] public long UserId { get; set; }
+    [Parameter] public string HeroName { get; set; } = "";
+    /// <summary>The level the picks are read up to.</summary>
+    [Parameter] public int Target { get; set; }
+    /// <summary>The level the address asks to read up to (the way back from the chat); null otherwise.</summary>
+    [Parameter] public int? ReadTarget { get; set; }
+    /// <summary>The levels still to take.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<AdvisedLevel> Rows { get; set; } = [];
+    [Parameter] public bool Locked { get; set; }
+    [Parameter] public bool CanTake { get; set; }
+    [Parameter] public bool RolledHp { get; set; }
+    [Parameter] public EventCallback<bool> RolledHpChanged { get; set; }
+    /// <summary>What the last "Take these levels" did.</summary>
+    [Parameter] public string? Note { get; set; }
+    [Parameter] public EventCallback<IReadOnlyList<AdvisedLevel>> OnRead { get; set; }
+    [Parameter] public EventCallback OnTake { get; set; }
+
+    private readonly UiAction _read = new();
+    private CancellationTokenSource? _running;
+    private (int Level, int Of)? _progress;
+    private bool _addressRead;
+
+    // Never while prerendering: this runs only once the page is interactive.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (ReadTarget is not { } target || _addressRead) return;
+        _addressRead = true;
+        Nav.NavigateTo(
+            Nav.GetUriWithQueryParameters(new Dictionary<string, object?> { ["picks"] = null, ["target"] = null }),
+            replace: true);
+        var reading = ReadAsync(target);
+        StateHasChanged();
+        await reading;
+        StateHasChanged();
+    }
+
+    private Task ReadAsync(int target) => _read.RunAsync(
+        async () =>
+        {
+            using var running = new CancellationTokenSource();
+            _running = running;
+            _progress = null;
+            try
+            {
+                var (result, levels) = await Advice.ReadAsync(UserId, HeroId, target, new Progress(this), running.Token);
+                if (running.IsCancellationRequested) return null;
+                if (result != LevelAdviceResult.Done) return Refusal(result);
+                await OnRead.InvokeAsync(levels);
+                return null;
+            }
+            catch (OperationCanceledException) when (running.IsCancellationRequested)
+            {
+                return null;
+            }
+            finally
+            {
+                _running = null;
+            }
+        },
+        new UiActionOptions(
+            "The picks couldn't be read. Try again.",
+            // The type only: never the conversation.
+            ex => Log.LogWarning("Reading the level picks of hero {HeroId} failed ({ExceptionType})", HeroId, ex.GetType().Name)));
+
+    private string Refusal(LevelAdviceResult result) => result switch
+    {
+        LevelAdviceResult.NotAllowed => "Only the hero's player can use picks from the chat.",
+        LevelAdviceResult.NotTalked => $"The chat hasn't talked about {HeroName} yet. Press \"Talk it over in the chat\" first.",
+        LevelAdviceResult.TooMany => "Too many messages. Wait a minute, then try again.",
+        LevelAdviceResult.TooSlow => "The model took too long. Try again.",
+        LevelAdviceResult.Unavailable => "The model can't be reached. Try again later.",
+        _ => throw new ArgumentOutOfRangeException(nameof(result), result, "Not a refusal."),
+    };
+
+    private void Cancel() => _running?.Cancel();
+
+    public void Dispose() => _running?.Cancel();
+
+    private sealed class Progress(LevelAdvicePanel panel) : IProgress<(int Level, int Of)>
+    {
+        public void Report((int Level, int Of) value)
+        {
+            panel._progress = value;
+            _ = panel.InvokeAsync(panel.StateHasChanged);
+        }
+    }
+}

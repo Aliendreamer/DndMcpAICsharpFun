@@ -2447,6 +2447,12 @@ button.person:hover, button.person[aria-expanded="true"] { border-color: var(--a
 .levelup-classes ul { list-style: none; padding: 0; margin: var(--s1) 0; }
 .levelup-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .levelup-dropped ul { max-height: 120px; overflow-y: auto; }
+/* picks read from the chat: one row a level, its parts wrap on a phone */
+.level-advice { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
+.level-advice h4 { margin: 0; }
+.level-advice ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
+.level-advice li { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); overflow-wrap: anywhere; }
+.chat-levelup { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin: var(--s2) 0; }
 .level-prereq { font-size: var(--fs-sm); }
 
 @media (max-width: 820px), (max-height: 500px) {

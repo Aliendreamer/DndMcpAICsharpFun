@@ -1,10 +1,12 @@
 @using DndMcpAICsharpFun.CompanionUI.Live
 @using DndMcpAICsharpFun.Domain
 @using DndMcpAICsharpFun.Features.LevelUp
+@using DndMcpAICsharpFun.Features.LevelUp.Advice
 @using DndMcpAICsharpFun.Features.PopularBuilds
 @using DndMcpAICsharpFun.Features.Resolution
 @inject HeroLevelUpService LevelUp
 @inject BuildFollowService BuildFollow
+@inject NavigationManager Nav
 @inject ILogger<LevelUpWizard> Log
 
 @* Step-by-step level-up: plans one level at a time (LevelStepPanel), saves each finished level as a snapshot, and
@@ -142,7 +144,16 @@
         }
     }
 
-    @Footer
+    @if (_sheet.Classes.Count > 0 && _sheet.Level < LevelUpEngine.MaxLevel)
+    {
+        <button type="button" class="btn btn--ghost" disabled="@Locked" @onclick="TalkAsync">Talk it over in the chat</button>
+        @if (OwnHero)
+        {
+            <LevelAdvicePanel @key="HeroId" HeroId="HeroId" UserId="UserId" HeroName="@HeroName" Target="_target" ReadTarget="ReadTarget"
+                              Rows="Rows" Locked="@Locked" CanTake="@(_pending.Count == 0 && Rows.FirstOrDefault() is { Blocked: null })"
+                              @bind-RolledHp="_rolledHp" Note="@_takeNote" OnRead="OnAdviceAsync" OnTake="TakeAdvisedAsync" />
+        }
+    }
     </section>
     </div>
     <div class="sheet-col">
@@ -246,8 +257,11 @@
     [Parameter, EditorRequired] public long UserId { get; set; }
     [Parameter, EditorRequired] public CharacterSheet Sheet { get; set; } = default!;
     [Parameter] public DndVersion Edition { get; set; }
-    /// <summary>Shown at the bottom of the "Next level" card (the page's "ask the assistant" link).</summary>
-    [Parameter] public RenderFragment? Footer { get; set; }
+    /// <summary>The viewer is the hero's player: only they have picks read from their chat.</summary>
+    [Parameter] public bool OwnHero { get; set; }
+
+    /// <summary>The level the address asks to read the chat's picks up to (the way back from the chat).</summary>
+    [Parameter] public int? ReadTarget { get; set; }
 
     /// <summary>The latest snapshot and the hero's name, for the summary shown once the target level is reached.</summary>
     [Parameter] public long SnapshotId { get; set; }
@@ -366,7 +380,7 @@
         AnswersGiven = _choices.Count > 0 || _pendingChoices.Count > 0,
         Planning = _planning,
         Loading = _loading,
-        Busy = _save.Busy || _replanning,
+        Busy = _save.Busy || _replanning || _taking,
         ClassChosen = _classChosen,
         TargetChanged = _target != Math.Min(_sheet.Level + 1, LevelUpEngine.MaxLevel),
         EditedClasses = _editClass.Count,
@@ -390,6 +404,7 @@
     private async Task ResetAsync(CharacterSheet sheet)
     {
         var heroId = HeroId;
+        if (_loadedHeroId != heroId) (_advice, _rolledHp, _takeNote) = ([], false, null);
         _loadedHeroId = heroId;
         _sheet = sheet;
         _plan = null;
@@ -480,6 +495,11 @@
         _warnings.Clear();
         while (true)
         {
+            if (Advised(_sheet.Level + 1) is { Blocked: null } advised && !_classChosen)
+            {
+                if (_taking && !await ClassOpenAsync(advised.Class)) return;
+                _className = advised.Class;
+            }
             if (!await PlanAsync(subclass: null)) return;
             // Another handler may have cleared the plan meanwhile; only a hero at the last level has no plan on purpose.
             if (_plan is null && _sheet.Level < LevelUpEngine.MaxLevel) return;
@@ -498,8 +518,15 @@
                 case FlowAction.ClassMissing:
                     return;
                 case FlowAction.NeedsInput:
+                    await FillAdvisedAsync();
                     await PrefillAsync();
-                    return;
+                    ChooseHp();
+                    // "Take these levels" goes on only where nothing is left to choose.
+                    if (!_taking || HasOpenChoice()) return;
+                    break;
+                default:
+                    ChooseHp();
+                    break;
             }
             // A linked hero is never taken into an off-build class without asking.
             if (BuildDiffs() is { Count: > 0 } offBuild)
@@ -508,6 +535,8 @@
                 return;
             }
             if (!await CommitAsync()) return;
+            _choices.Clear();
+            _planVersion++;
             if (_sheet.Level >= _target)
             {
                 _notice = _reachedNotice = $"The hero reached level {_sheet.Level}.";
@@ -563,6 +592,7 @@
     {
         if (Locked || _plan is null || !ValidateTarget()) return;
         _error = null;
+        _takeNote = null;
         _warnings.Clear();
         if (!skipConfirm && BuildDiffs() is { Count: > 0 } diffs)
         {
@@ -771,6 +801,7 @@
             if (token != _loadToken) return;
             _guidance = guidance;
             SelectBuildClass();
+            SelectAdvisedClass();
         }
         catch (Exception ex)
         {
@@ -852,6 +883,153 @@
             _replanning = false;
         }
     }
+
+    // ---------------------------------------------------------------- the picks from the chat
+
+    private IReadOnlyList<AdvisedLevel> _advice = [];
+    private bool _taking;
+    private bool _rolledHp;
+    private string? _takeNote;
+
+    // A level the saved hero has already passed is off the list, so an old pick is never offered again.
+    private List<AdvisedLevel> Rows => [.. _advice.Where(a => a.Level > _sheet.Level)];
+
+    private AdvisedLevel? Advised(int level) => Rows.FirstOrDefault(a => a.Level == level);
+
+    private async Task TalkAsync()
+    {
+        var target = LevelUpFlow.TargetValid(_sheet.Level, _target) ? _target : _sheet.Level + 1;
+        IReadOnlyList<string> asks = [];
+        try
+        {
+            asks = await LevelUp.OutlineAsync(HeroId, UserId, target, default);
+        }
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "Reading what the next levels of hero {HeroId} ask failed", HeroId);
+        }
+
+        var prompt = $"Help me plan the level-up of {HeroName} from level {_sheet.Level} to {target} (hero snapshot {SnapshotId}). "
+            + (asks.Count > 0 ? $"What each level asks: {string.Join("; ", asks)}. " : "")
+            + "Recommend picks and explain why.";
+        Nav.NavigateTo($"/?prompt={Uri.EscapeDataString(prompt)}&levelup={HeroId}&target={target}");
+    }
+
+    private async Task OnAdviceAsync(IReadOnlyList<AdvisedLevel> levels)
+    {
+        _advice = levels;
+        _takeNote = null;
+        if (levels.Count > 0) _target = levels[^1].Level;
+        SelectAdvisedClass();
+        if (!Locked) await FillAdvisedAsync();
+    }
+
+    // Saves the listed levels one after another by the planner's own path, and stops at the first that needs the player.
+    private async Task TakeAdvisedAsync()
+    {
+        var levels = Rows.TakeWhile(a => a.Blocked is null).ToList();
+        if (Locked || _pending.Count > 0 || levels.Count == 0) return;
+        var from = _sheet.Level;
+        _taking = true;
+        _takeNote = null;
+        _target = levels[^1].Level;
+        _targetError = null;
+        _confirmDiffs = null;
+        _classChosen = false;
+        _plan = null;
+        _choices.Clear();
+        _planVersion++;
+        try
+        {
+            await RunAsync();
+        }
+        finally
+        {
+            _taking = false;
+        }
+
+        _takeNote = $"Levels taken: {_sheet.Level - from}."
+            + (_plan is not null && HasOpenChoice()
+                ? $" Level {_plan.Level} still needs: {string.Join(", ", OpenChoices().Select(c => c.Label))}."
+                : "");
+    }
+
+    private IEnumerable<StepChoice> OpenChoices() =>
+        _plan?.Choices.Where(c => LevelAdvicePicks.IsOpen(c, _choices.GetValueOrDefault(c.Key))) ?? [];
+
+    private bool HasOpenChoice() => OpenChoices().Any();
+
+    private async Task<bool> ClassOpenAsync(string className)
+    {
+        if (_sheet.Classes.Any(c => string.Equals(c.Class, className, StringComparison.OrdinalIgnoreCase))) return true;
+        try
+        {
+            var option = (await LevelUp.ClassOptionsAsync(HeroId, UserId, default))
+                .FirstOrDefault(o => string.Equals(o.Class, className, StringComparison.OrdinalIgnoreCase));
+            if (option is not { Allowed: false }) return true;
+            _error = $"{className} can't be taken: {option.Reason}.";
+        }
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "Reading the class options of hero {HeroId} failed", HeroId);
+            _error = "The class can't be checked right now. Try again.";
+        }
+
+        return false;
+    }
+
+    private void SelectAdvisedClass()
+    {
+        if (_plan is not null || _classChosen || Advised(_sheet.Level + 1) is not { Blocked: null } advised) return;
+        if (!ClassChoices().Any(o => o.Allowed && string.Equals(o.Class, advised.Class, StringComparison.OrdinalIgnoreCase))) return;
+        _className = advised.Class;
+        _classNote = null;
+    }
+
+    // Puts the chat's picks into the planned level, when it is planned in the class they were read for.
+    private async Task FillAdvisedAsync()
+    {
+        if (_plan is null || Advised(_plan.Level) is not { Blocked: null } advised
+            || !string.Equals(_plan.Class, advised.Class, StringComparison.OrdinalIgnoreCase)) return;
+        var hadSubclass = _choices.ContainsKey(ChoiceKeys.Subclass);
+        if (!Fill(advised)) return;
+        _planVersion++;
+        if (hadSubclass || !_choices.ContainsKey(ChoiceKeys.Subclass)) return;
+        _replanning = true;
+        try
+        {
+            await ReplanAsync(); // a subclass can bring more choices
+            if (_plan is not null && Fill(advised)) _planVersion++;
+        }
+        finally
+        {
+            _replanning = false;
+        }
+    }
+
+    private bool Fill(AdvisedLevel advised)
+    {
+        var filled = false;
+        foreach (var choice in _plan!.Choices)
+        {
+            if (_choices.ContainsKey(choice.Key) || !advised.Picks.TryGetValue(choice.Key, out var value)
+                || !LevelAdvicePicks.StillFits(choice, value)) continue;
+            _choices[choice.Key] = value;
+            filled = true;
+        }
+
+        return filled;
+    }
+
+    // "Rolled" for the listed levels: the app rolls each level's die once.
+    private void ChooseHp()
+    {
+        if (!_rolledHp || _plan is not { Level: > 1, HitDie: > 0 } || Advised(_plan.Level) is null) return;
+        _choices[ChoiceKeys.HpRoll] = RollHitDie().ToString();
+        _planVersion++;
+    }
+
+    // ---------------------------------------------------------------- the player's answer about the build
 
     private async Task KeepMyChoiceAsync()
     {

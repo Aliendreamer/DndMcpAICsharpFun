@@ -253,19 +253,22 @@
     private string Other(string key) => _other.GetValueOrDefault(key, "");
     private List<string> OtherItems(string key) =>
         [.. Other(key).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
-    // A fresh state starts from an answer already in Answers (a build pre-fill), so the selects show it.
+    // A fresh state starts from an answer already in Answers (a build pre-fill, a pick from the chat), so the selects show it.
     private AsiState AsiFor(StepChoice c)
     {
         if (_asi.TryGetValue(c.Key, out var a)) return a;
         a = new AsiState();
         if (c.Key == ChoiceKeys.EpicBoon) a.Mode = AsiValue.ModeFeat;
-        if (c.Key == ChoiceKeys.Asi && Answers.TryGetValue(c.Key, out var kept) && kept.Length > 0)
+        if (Answers.TryGetValue(c.Key, out var kept) && kept.Length > 0)
         {
-            var pick = AsiValue.ToState(kept);
+            var pick = AsiAnswer.Read(c.Key, kept);
             a.Mode = pick.Mode;
             a.First = pick.First;
             a.Second = pick.Second;
             a.Feat = pick.Feat;
+            a.FeatAbility = pick.FeatAbility;
+            a.FeatAlt = pick.Alternative;
+            a.Picks.AddRange(pick.Picks ?? []);
         }
         return _asi[c.Key] = a;
     }

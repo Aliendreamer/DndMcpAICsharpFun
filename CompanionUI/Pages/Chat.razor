@@ -14,6 +14,8 @@
 @inject IJSRuntime JS
 @inject Microsoft.Extensions.Options.IOptions<DndMcpAICsharpFun.Infrastructure.Langfuse.LangfuseOptions> LangfuseOpts
 @inject NavigationManager Nav
+@inject DndMcpAICsharpFun.Features.Campaigns.HeroRepository Heroes
+@using System.Security.Claims
 
 <PageTitle>Chat</PageTitle>
 <LookOnlyBar Message="@LookOnlyMessage" OnDismiss="() => LookOnlyMessage = null" />
@@ -78,6 +80,14 @@
         }
     </div>
 
+    @if (_levelUp is var (hero, name, target))
+    {
+        <p class="chat-levelup">
+            <span>Level-up of @name to level @target</span>
+            <a class="btn btn--ghost" href="@($"/heroes/{hero}?picks=1&target={target}")">Back to level-up with these picks</a>
+        </p>
+    }
+
     <div class="input-row">
         <textarea data-enter-sends
                   aria-label="Message"
@@ -114,6 +124,9 @@
 
 
 @code {
+    [CascadingParameter] private Task<AuthenticationState>? AuthState { get; set; }
+
+    private (long Hero, string Name, int Target)? _levelUp;
     private ChatSource? _openSource;
     private int _openClicks;
     private string _input = "";
@@ -177,6 +190,14 @@
         var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Nav.Uri).Query);
         if (string.IsNullOrEmpty(_input) && query.TryGetValue("prompt", out var seeded))
             _input = seeded.ToString();
+
+        // The line back to a hero's level-up, only for that hero's own player.
+        if (query.TryGetValue("levelup", out var heroText) && long.TryParse(heroText.ToString(), out var heroId)
+            && query.TryGetValue("target", out var targetText) && int.TryParse(targetText.ToString(), out var target)
+            && AuthState is not null
+            && long.TryParse((await AuthState).User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var userId)
+            && await Heroes.GetVisibleAsync(heroId, userId) is { } found && found.Hero.UserId == userId)
+            _levelUp = (heroId, found.Hero.Name, target);
 
         // Show the history first; the cards fill in when they have loaded.
         StateHasChanged();
