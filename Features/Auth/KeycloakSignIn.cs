@@ -63,7 +63,6 @@ public static class KeycloakSignIn
         }
     }
 
-    /// <summary>Maps a Keycloak principal to the local one; throws <see cref="AccountInactiveException"/> when the account is Disabled or Deleted.</summary>
     /// <summary>
     /// The token's email only when it says the address is confirmed (<c>email_verified</c>), else null: invites find a
     /// person by exact email, so an address somebody merely typed must never be stored.
@@ -73,6 +72,7 @@ public static class KeycloakSignIn
             ? keycloak.FindFirstValue("email")
             : null;
 
+    /// <summary>Maps a Keycloak principal to the local one; throws <see cref="AccountInactiveException"/> when the account is Disabled or Deleted.</summary>
     public static async Task<ClaimsPrincipal> ToLocalPrincipalAsync(ClaimsPrincipal keycloak, UserRepository users, CancellationToken ct)
     {
         var sub = keycloak.FindFirstValue("sub") ?? keycloak.FindFirstValue(ClaimTypes.NameIdentifier);
