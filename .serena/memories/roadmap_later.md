@@ -329,7 +329,8 @@ corrections are possible only outside a session (read as: while the campaign has
 play are not corrections and write no event. To settle in the spec: a session someone forgot to end blocks corrections, so the page
 must say so and offer to end it. Used by 50 when a pasted story got something wrong.
 OWNER 2026-12-26: go, as drafted in `dm-corrects-hero`; what a correction does to a secret item goes in a second entry only the hero's owner,
-the DMs and admins read. Being built since 2026-12-26.
+the DMs and admins read. LIVE since 2026-12-26 (looked at with three accounts); waits for the owner's look, then archive.
+A hero levelled in the app has its ability scores and maximum HP worked out, so nobody types them, the DM included.
 52. PHONE SCREENS: DONE 2026-12-26 (change phone-friendly-pages). The sidebar behind one "Menu" button, the page scrolls as one, sizes
 for fingers, cards for the admin tables, "More" on the hero page. Closed by the owner; not seen on a real phone by us.
 53. WHO IS ONLINE, AND "NOT PARTICIPATING": DONE 2026-12-24 (change session-attendance). Players join tonight's session with their heroes
@@ -395,4 +396,5 @@ has its own picks (`LevelUpEngine`, `LevelChoices`). Suggested: the picks come b
 and the player looks and saves; the hit die stays rolled by the server; a pick the rules don't allow is left open and named. To settle in the
 spec: where the button stands, whether several levels or a new class can come back at once.
 OWNER 2026-12-26: go, the flow as imagined, and SEVERAL levels at once ("will be annoying if only 1 level"). Change `level-up-from-chat`: the
-level-up page reads the conversation level by level, lists all levels, "Take these levels" stops at the first open choice. Being built.
+level-up page reads the conversation level by level, lists all levels, "Take these levels" stops at the first open choice. LIVE since 2026-12-26 (tried with the real model); waits for the owner's
+look, then archive. A change to the reading prompt is tried on several talks and ten seeds: one right run proves nothing.
