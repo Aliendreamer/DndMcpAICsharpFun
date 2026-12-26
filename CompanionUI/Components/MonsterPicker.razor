@@ -12,7 +12,9 @@
                aria-controls="@_listId" aria-activedescendant="@(_shown.Count > 0 ? OptionId(_active) : null)"
                placeholder="@Placeholder" value="@_query" @oninput="OnInput" @onkeydown="OnKey" />
     </div>
-    <div id="@_listId" class="monster-picker-list" role="listbox" aria-label="Monsters that match the filters">
+    @* A list box only while it has options: without one the role promises what is not there. *@
+    <div id="@_listId" class="monster-picker-list" role="@(_shown.Count > 0 ? "listbox" : null)"
+         aria-label="@(_shown.Count > 0 ? "Monsters that match the filters" : null)">
         <div class="monster-picker-cols" aria-hidden="true"><span>Name</span><span>CR</span><span>XP</span><span>AC</span><span>HP</span><span></span></div>
         @if (_shown.Count == 0)
         {

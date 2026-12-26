@@ -87,7 +87,7 @@
 
     @if (BudgetBands() is { Count: > 0 } budget)
     {
-        <div class="encounter-budget" aria-label="Party budget">
+        <div class="encounter-budget" role="group" aria-label="Party budget">
             <p class="encounter-budget-title">Party budget <span class="muted">(@(EffectiveEdition == DndVersion.Edition2024 ? "the most XP each band takes" : "XP where each band starts") · the strongest CR that fits as 1, 2 or 4 monsters)</span></p>
             <ul class="encounter-budget-list">
                 @foreach (var b in budget)

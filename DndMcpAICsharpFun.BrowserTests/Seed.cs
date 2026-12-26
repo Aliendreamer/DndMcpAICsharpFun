@@ -104,7 +104,7 @@ public static class Seed
             var sessions = services.GetRequiredService<SessionRepository>();
             var session = await sessions.RunAsync(dm, campaign, CancellationToken.None);
             var history = await services.GetRequiredService<HistoryRepository>().AddAsync(
-                dm, campaign, HistoryTitle, DateOnly.FromDateTime(DateTime.UtcNow), "The party held the bridge.");
+                dm, campaign, HistoryTitle, DateOnly.FromDateTime(services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime), "The party held the bridge.");
             var note = await services.GetRequiredService<NoteRepository>()
                 .CreateAsync(dm, campaign, NoteTitle, "He knew the password.");
 

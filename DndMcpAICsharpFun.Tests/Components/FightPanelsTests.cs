@@ -170,6 +170,30 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_fighters_line_is_read_as_it_is_shown_hidden_downed_and_stable()
+    {
+        var (fight, campaign) = await FightAsync();
+        await AddPartyAsync(fight, campaign);
+        using var user = fight.AsUser(OwnerId);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        WaitForRows(cut, 4);
+
+        Open(cut, "Mira");
+        Hit(cut, "Mira", 20);
+        WaitForHp(cut, "Mira", 0);
+        cut.Do(() => TrackerRow(cut, "Mira").QuerySelector("select.c-successes")!.Change("3"));
+        cut.WaitForAssertion(() => TrackerRow(cut, "Mira").QuerySelector("button.c-line-btn")!.TextContent
+            .Should().Contain(FightTrackerRules.StableText), TimeSpan.FromSeconds(10));
+
+        // An aria-label would replace what is inside the button, so a screen reader would miss what it doesn't repeat.
+        var line = TrackerRow(cut, "Mira").QuerySelector("button.c-line-btn")!;
+        line.HasAttribute("aria-label").Should().BeFalse();
+        line.QuerySelectorAll("[role=img]").Select(m => m.GetAttribute("aria-label"))
+            .Should().Contain(FightTrackerRules.SuccessesText(3));
+        TrackerRow(cut, HiddenName).QuerySelector("button.c-line-btn")!.TextContent.Should().Contain("Hidden");
+    }
+
+    [Fact]
     public async Task A_second_next_turn_while_the_first_runs_is_ignored()
     {
         var (fight, campaign) = await FightAsync();

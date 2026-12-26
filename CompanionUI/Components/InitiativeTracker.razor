@@ -79,8 +79,9 @@
                                aria-label="Initiative for @(c.Name)"
                                @oninput="BeginTyping" @onblur="EndTypingAsync"
                                @onchange="e => SetInitiativeAsync(combatant, e.Value?.ToString())" /><NumberArrows /></span>
+                        @* What the line shows is its name for a screen reader: no aria-label, which would hide it. *@
                         <button type="button" class="c-line-btn" aria-expanded="@(isOpen ? "true" : "false")"
-                                aria-label="@FightTrackerRules.LineLabel(c, exhaustion)" @onclick="() => PressRowAsync(combatant.Id)">
+                                @onclick="() => PressRowAsync(combatant.Id)">
                             <span class="c-title">
                                 <span class="c-name">@c.Name @if (c.Hidden) { <span class="badge c-hidden-tag">Hidden</span> }</span>
                                 @if (exhaustion > 0)

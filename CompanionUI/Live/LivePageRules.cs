@@ -233,27 +233,6 @@ public static class FightTrackerRules
     public static string NowText(Combatant fighter) =>
         fighter.TempHp > 0 ? $"now {fighter.CurrentHp}, {fighter.TempHp} temporary" : $"now {fighter.CurrentHp}";
 
-    /// <summary>What a screen reader says for a fighter's line: the name first, then what the line shows.</summary>
-    public static string LineLabel(Combatant fighter, int exhaustion = 0)
-    {
-        List<string> parts = [fighter.Name];
-        if (fighter.Hidden) parts.Add("hidden");
-        if (exhaustion > 0) parts.Add(ExhaustionRules.Note(exhaustion));
-        if (exhaustion >= HeroStateRules.MaxExhaustion) parts.Add(HeroNowPanelRules.DeathText);
-        parts.AddRange(fighter.Conditions.Select(PlayerFightPanelRules.ConditionText));
-        if (fighter.Concentration is not null) parts.Add("concentrating");
-        parts.Add(fighter.MaxHp > 0 ? $"{fighter.CurrentHp} of {fighter.MaxHp} HP" : $"{fighter.CurrentHp} HP");
-        if (fighter.TempHp > 0) parts.Add($"{fighter.TempHp} temporary HP");
-        if (ShowsDeathSaves(fighter))
-        {
-            // The line's button hides what is inside it, so the marks are said here.
-            parts.Add(SuccessesText(fighter.DeathSuccesses));
-            parts.Add(FailuresText(fighter.DeathFailures));
-            if (fighter.DeathSuccesses >= FightRules.DeathSaveLimit) parts.Add(StableText);
-        }
-        return string.Join(", ", parts);
-    }
-
     /// <summary>Open rows, the condition picker and typed amounts belong to the fight they were made on.</summary>
     public static bool ResetsRowState(long? shownFightId, long? readFightId) => shownFightId != readFightId;
 
