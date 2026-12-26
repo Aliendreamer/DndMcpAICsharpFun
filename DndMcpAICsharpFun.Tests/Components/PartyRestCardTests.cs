@@ -294,8 +294,11 @@ public sealed class PartyRestCardTests(PostgresFixture pg) : IAsyncLifetime
         await using var db = pg.NewContext();
         db.Combats.Add(new DndMcpAICsharpFun.Features.Combat.Combat
         {
-            CampaignId = _campaign, UserId = OwnerId, Name = "Ambush",
-            Status = DndMcpAICsharpFun.Features.Combat.CombatStatus.Active, CreatedAt = DateTime.UtcNow,
+            CampaignId = _campaign,
+            UserId = OwnerId,
+            Name = "Ambush",
+            Status = DndMcpAICsharpFun.Features.Combat.CombatStatus.Active,
+            CreatedAt = DateTime.UtcNow,
         });
         await db.SaveChangesAsync(Ct);
     }

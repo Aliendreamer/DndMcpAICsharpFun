@@ -56,7 +56,8 @@ public sealed class RacedCampaignWriteTests(PostgresFixture pg) : IAsyncLifetime
         await using var db = pg.NewContext();
         var hero = new Hero(0, campaign, "Pip", DateTime.UtcNow)
         {
-            UserId = user, PracticeEdition = campaign is null ? DndVersion.Edition2024 : null,
+            UserId = user,
+            PracticeEdition = campaign is null ? DndVersion.Edition2024 : null,
         };
         db.Heroes.Add(hero);
         await db.SaveChangesAsync(Ct);
@@ -221,8 +222,13 @@ public sealed class RacedCampaignWriteTests(PostgresFixture pg) : IAsyncLifetime
             await using var db = pg.NewContext();
             db.Combats.Add(new DndMcpAICsharpFun.Features.Combat.Combat
             {
-                CampaignId = c, UserId = OwnerId, Name = "First", Edition = DndVersion.Edition2024,
-                Status = CombatStatus.Active, Round = 1, CreatedAt = DateTime.UtcNow,
+                CampaignId = c,
+                UserId = OwnerId,
+                Name = "First",
+                Edition = DndVersion.Edition2024,
+                Status = CombatStatus.Active,
+                Round = 1,
+                CreatedAt = DateTime.UtcNow,
             });
             await db.SaveChangesAsync(Ct);
         });

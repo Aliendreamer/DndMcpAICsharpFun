@@ -16,7 +16,12 @@ public sealed partial class BastionBonusBookTests
     private static readonly string[] NumberWords =
         ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 
-    private static string Letters(string text) => string.Concat(text.Where(char.IsLetterOrDigit)).ToLowerInvariant();
+    // The scan reads the 0 of "d10" as a letter; the list has it right.
+    private static string Letters(string text) =>
+        MisreadZero().Replace(string.Concat(text.Where(char.IsLetterOrDigit)), "0").ToLowerInvariant();
+
+    [GeneratedRegex(@"(?<=d\d)O")]
+    private static partial Regex MisreadZero();
 
     [GeneratedRegex(@"\{@\w+ ([^}|]*)[^}]*\}")]
     private static partial Regex Tag();
@@ -52,9 +57,11 @@ public sealed partial class BastionBonusBookTests
             {
                 listed++;
                 var own = Entries(entities[bonus.EntityId]);
-                // A facility names a gift the book describes elsewhere (a charm of chapter 3): its words count too.
+                // A facility names a gift the book describes elsewhere (a charm of chapter 3): its words count too, also
+                // when they stand in the entry of the gift before it.
                 var named = file.Entities
-                    .Where(e => e.Type == EntityType.Lore && own.Contains(e.Name, StringComparison.Ordinal))
+                    .Where(e => e.Type == EntityType.Lore && own.Contains(bonus.Name, StringComparison.Ordinal))
+                    .Where(e => e.Name == bonus.Name || Entries(e).Contains(bonus.Name, StringComparison.Ordinal))
                     .Select(Entries);
                 var texts = named.Prepend(own).Select(Letters).ToList();
                 foreach (var sentence in bonus.Sentences)

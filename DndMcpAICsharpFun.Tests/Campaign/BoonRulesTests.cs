@@ -102,7 +102,9 @@ public sealed class BoonRulesTests
     private static HeroBooks Books(int day) =>
         new(new Dictionary<string, int?>(), [], DndVersion.Edition2024)
         {
-            Bonuses = Book, Day = day, Facilities = ["Hall"],
+            Bonuses = Book,
+            Day = day,
+            Facilities = ["Hall"],
         };
 
     private static RestOutcome Long(HeroState state, int day, bool inBastion) =>
