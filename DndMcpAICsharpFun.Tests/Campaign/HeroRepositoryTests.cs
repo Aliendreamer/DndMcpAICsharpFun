@@ -254,21 +254,6 @@ public sealed class HeroRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task CoDm_saves_snapshot_of_owner_party_hero()
-    {
-        var c = await CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: false);
-        var hero = await PracticeHeroAsync(CampaignAccessWorld.OwnerId, "Party NPC");
-        await MoveAsync(CampaignAccessWorld.OwnerId, hero, c);
-        var playerHero = await PracticeHeroAsync(CampaignAccessWorld.PlayerId, "Pip");
-        await MoveAsync(CampaignAccessWorld.PlayerId, playerHero, c);
-
-        using var _ = pg.Session.RunAsUser(CampaignAccessWorld.CoDmId);
-        await _repo.SaveSnapshotAsync(CampaignAccessWorld.CoDmId, hero, 1, "dm edit", new CharacterSheet());
-        var act = () => _repo.SaveSnapshotAsync(CampaignAccessWorld.CoDmId, playerHero, 1, "nope", new CharacterSheet());
-        await act.Should().ThrowAsync<UnauthorizedAccessException>();
-    }
-
-    [Fact]
     public async Task Snapshot_use_is_own_or_owner_and_codm_only()
     {
         var c = await CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: false);

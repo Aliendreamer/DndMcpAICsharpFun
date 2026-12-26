@@ -6,7 +6,7 @@ namespace DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 public enum ReviewOutcome { Show, HeroChanged, Failed }
 
 /// <summary>What the hero page shows. Delete, move and build link/unlink have owner-only server paths, so only the hero's
-/// owner sees them; a Co-DM editing the Owner's hero keeps edit and level-up only.</summary>
+/// owner sees them.</summary>
 public static class HeroPageRules
 {
     public const string ReviewHeroChangedText = "The hero changed while the review ran, so its result was dropped. Review again.";
@@ -35,8 +35,8 @@ public static class HeroPageRules
     public static bool ShowOwnerOnlyButtons(long heroUserId, long viewerId, bool canEdit) =>
         canEdit && heroUserId == viewerId;
 
-    /// <summary>May the viewer edit this hero of a campaign? The viewer's own, the Owner's (for a Co-DM) or another member's,
-    /// by the permission matrix; false when the campaign is archived or the viewer sees nothing.</summary>
+    /// <summary>May the viewer edit this hero of a campaign with the normal editor? By the permission matrix: their own;
+    /// false when the campaign is archived or the viewer sees nothing.</summary>
     public static bool CanEditHero(DndMcpAICsharpFun.Features.Campaigns.Access.CampaignAccessInfo? access, long heroUserId, long viewerId)
     {
         if (access is null) return false;

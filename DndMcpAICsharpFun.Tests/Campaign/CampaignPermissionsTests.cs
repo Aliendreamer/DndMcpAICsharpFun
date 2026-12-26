@@ -11,11 +11,11 @@ public sealed class CampaignPermissionsTests
     private static readonly CampaignViewer Admin = new(null, true);
 
     [Fact]
-    public void CoDm_changes_owner_party_hero_but_not_other_player_hero()
+    public void CoDm_changes_nobody_elses_hero()
     {
         var v = As(CampaignRole.CoDm);
 
-        CampaignPermissions.Allows(v, CampaignTable.Heroes, CampaignAction.Change, RowOwner.CampaignOwner, false).Should().BeTrue();
+        CampaignPermissions.Allows(v, CampaignTable.Heroes, CampaignAction.Change, RowOwner.CampaignOwner, false).Should().BeFalse();
         CampaignPermissions.Allows(v, CampaignTable.Heroes, CampaignAction.Change, RowOwner.OtherMember, false).Should().BeFalse();
     }
 

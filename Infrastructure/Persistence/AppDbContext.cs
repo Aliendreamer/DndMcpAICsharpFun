@@ -480,6 +480,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.HasIndex(x => new { x.CampaignId, x.SessionId });
             e.HasOne<Campaign>().WithMany().HasForeignKey(x => x.CampaignId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.SetNull);
+            e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(16)
+                .HasDefaultValue(HistoryKind.Written).HasSentinel(HistoryKind.Written);
+            e.HasOne<Hero>().WithMany().HasForeignKey(x => x.HeroId).OnDelete(DeleteBehavior.SetNull);
             e.ToTable(t =>
             {
                 t.HasCheckConstraint("CK_CampaignHistoryEntries_Title", "char_length(\"Title\") BETWEEN 1 AND 120");

@@ -58,8 +58,9 @@ public static class CampaignPermissions
 
             case CampaignTable.Heroes:
                 if (read) return member || v.IsAdmin || mine;
-                // Own heroes (as Owner, Co-DM, Player) and, for a Co-DM, the Owner's party heroes; never another player's.
-                return live && ((mine && plays) || (row == RowOwner.CampaignOwner && role == CampaignRole.CoDm));
+                // Own heroes only (as Owner, Co-DM, Player). A DM changes another's with "Correct hero", a checked
+                // database function that writes it in the History.
+                return live && mine && plays;
 
             case CampaignTable.Bastions:
                 return a switch

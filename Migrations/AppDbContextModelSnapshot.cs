@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226060610_FightRounds";
+    public override string LastMigrationId => "20261226082402_HeroCorrections";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -292,6 +292,19 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<long?>("CreatedByUserId")
                     .HasColumnType("bigint");
 
+                b.Property<long?>("HeroId")
+                    .HasColumnType("bigint");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasDefaultValue("Written");
+
+                b.Property<bool>("Secret")
+                    .HasColumnType("boolean");
+
                 b.Property<DateOnly>("SessionDate")
                     .HasColumnType("date");
 
@@ -309,6 +322,8 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.HasIndex("CreatedByUserId");
+
+                b.HasIndex("HeroId");
 
                 b.HasIndex("CampaignId", "SessionId");
 
@@ -2208,6 +2223,11 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("DndMcpAICsharpFun.Domain.User", null)
                     .WithMany()
                     .HasForeignKey("CreatedByUserId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
+                b.HasOne("DndMcpAICsharpFun.Domain.Hero", null)
+                    .WithMany()
+                    .HasForeignKey("HeroId")
                     .OnDelete(DeleteBehavior.SetNull);
             });
 

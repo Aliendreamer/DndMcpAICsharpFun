@@ -2,6 +2,7 @@ using System.Text.Json;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.Campaigns.Corrections;
 using DndMcpAICsharpFun.Features.Campaigns.Gifts;
 using DndMcpAICsharpFun.Features.Campaigns.Sessions;
 using DndMcpAICsharpFun.Features.Campaigns.State;
@@ -497,6 +498,105 @@ public sealed class HeroRepository(
     /// as the newest one, or an empty sheet when there is none. The broken version stays in the history, and what the hero
     /// has used up stays as it is. Null, and nothing saved, when the newest version can be read. Who may save the hero may
     /// repair it; anyone else gets <see cref="UnauthorizedAccessException"/>.</summary>
+    /// <summary>
+    /// The Owner or a Co-DM corrects the sheet and hit points of a hero that is not theirs: a new version, the hit points
+    /// and the History's entry, all or nothing.
+    /// </summary>
+    /// <param name="seen">The id of the version the DM opened; another newest one refuses.</param>
+    /// <param name="day">The DM's own day, the entry's date.</param>
+    public async Task<CorrectionResult> CorrectAsync(
+        long heroId, long seen, CharacterSheet sheet, HpCorrection hp, string reason, DateOnly day,
+        CancellationToken ct = default)
+    {
+        // It lacks the secret items, so saving it would lose them.
+        if (sheet.Filtered) throw new InvalidOperationException("A sheet read without its secret items is never saved.");
+        await using var read = await dbf.CreateDbContextAsync(ct);
+        var hero = await (from h in read.Heroes.AsNoTracking()
+                          join c in read.Campaigns.AsNoTracking() on h.CampaignId equals c.Id
+                          where h.Id == heroId
+                          select new { h.Name, h.Standing, CampaignId = c.Id, c.Edition }).FirstOrDefaultAsync(ct);
+        if (hero is null) return CorrectionResult.NotAllowed;
+
+        var refused = CorrectionResult.NotAllowed;
+        var result = await _write.RunOnceInTransactionAsync(
+            async db =>
+            {
+                refused = await CorrectInAsync(db);
+                return refused == CorrectionResult.Changed ? Change.Done(true) : Change.Nothing<bool>();
+            },
+            _ =>
+            [
+                LiveSignal.Campaign(hero.CampaignId, CampaignPart.Party, heroId),
+                LiveSignal.Campaign(hero.CampaignId, CampaignPart.History),
+            ],
+            ct);
+        return result switch
+        {
+            Saved<bool> => CorrectionResult.Changed,
+            NothingToChange => refused,
+            _ => CorrectionResult.NotAllowed,
+        };
+
+        async Task<CorrectionResult> CorrectInAsync(AppDbContext db)
+        {
+            // The function's own locks, taken before the state row as it takes them.
+            await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(7007, {(int)hero.CampaignId})", ct);
+            await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(7005, {(int)hero.CampaignId})", ct);
+            // Only who may change the hero's state gets the row. A dead hero's is nobody's to change: it is read as
+            // it is and stays so, and the function locks it.
+            var dead = hero.Standing == HeroStanding.Dead;
+            var state = dead
+                ? await db.HeroStates.AsNoTracking().FirstOrDefaultAsync(s => s.HeroId == heroId, ct)
+                : (await db.HeroStates
+                    .FromSql($"""SELECT * FROM "HeroStates" WHERE "HeroId" = {heroId} FOR UPDATE""")
+                    .AsNoTracking().ToListAsync(ct)).SingleOrDefault();
+            var latest = await LatestSnapshotAsync(db, heroId);
+            if (state is null || latest is null) return CorrectionResult.NotAllowed;
+            if (latest.Sheet.Unreadable) return CorrectionResult.Unreadable;
+            if (latest.Id != seen) return CorrectionResult.Stale;
+
+            var hpTyped = hp.Hp != hp.SeenHp;
+            var tempTyped = hp.TempHp != hp.SeenTempHp;
+            var (newHp, newTemp) = (state.CurrentHp, state.TempHp);
+            if (dead)
+            {
+                if (hpTyped || tempTyped) return CorrectionResult.Dead;
+            }
+            else
+            {
+                // What the DM typed is over what they saw, not over damage taken since.
+                if (hpTyped && state.CurrentHp != hp.SeenHp || tempTyped && state.TempHp != hp.SeenTempHp)
+                    return CorrectionResult.Stale;
+                var maximum = ExhaustionRules.MaxHp(hero.Edition, state.Exhaustion, sheet.MaxHitPoints);
+                if (hpTyped && (hp.Hp < 0 || hp.Hp > maximum)
+                    || tempTyped && (hp.TempHp < 0 || hp.TempHp > HeroStateRules.MaxAmount))
+                    return CorrectionResult.BadHp;
+                newHp = hpTyped
+                    ? hp.Hp
+                    : HeroStateRules.HpAfterNewMaximum(
+                        state.CurrentHp, latest.Sheet.MaxHitPoints, sheet.MaxHitPoints, practice: false);
+                if (tempTyped) newTemp = hp.TempHp;
+            }
+
+            var saved = JsonSerializer.Deserialize<CharacterSheet>(JsonSerializer.Serialize(sheet))!;
+            saved.CurrentHitPoints = newHp;
+            var text = CorrectionTexts.Of(
+                latest.Sheet, saved,
+                new HpChange(state.CurrentHp, newHp, state.TempHp, newTemp, hpTyped, tempTyped), reason);
+            if (text is { Open: null, Secret: null }) return CorrectionResult.NothingChanged;
+
+            var title = $"Correction: {hero.Name}";
+            if (title.Length > HistoryRepository.TitleMax) title = title[..HistoryRepository.TitleMax];
+            return Enum.Parse<CorrectionResult>(await db.Database
+                .SqlQuery<string>($"""
+                    SELECT app_correct_hero({heroId}, {seen}, {JsonSerializer.Serialize(saved)}, {saved.Level},
+                        {(dead ? (int?)null : newHp)}::integer, {(dead ? (int?)null : newTemp)}::integer, {day}, {title},
+                        {text.Open}::text, {text.Secret}::text) AS "Value"
+                    """)
+                .SingleAsync(ct));
+        }
+    }
+
     public async Task<SheetRepair?> RepairSheetAsync(long userId, long heroId)
     {
         await using var db = await dbf.CreateDbContextAsync();
