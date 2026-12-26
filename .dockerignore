@@ -27,6 +27,7 @@ DndMcpAICsharpFun.BrowserTests/
 TestResults/
 node_modules/
 docs/
+UI/
 .serena/
 .superpowers/
 .agents/

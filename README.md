@@ -11,6 +11,16 @@ The current repository is the **data and retrieval backbone** for that companion
 
 PDFs are read by our own **book extractor** (`Tools/BookExtractor`, a Python service that runs beside the app on the CPU). It knows the column layout of the rulebooks, so multi-column books like the PHB come out in the right reading order. There is no LLM call during ingestion — only an embedding call per chunk.
 
+## Screenshots
+
+![DM's Game table in a running fight with hit points, a hidden spy, conditions and a failed death save](UI/15-game-table-dm.png)
+
+![Hero page with hit points, Hit Dice, exhaustion, the Poisoned condition and feature uses](UI/08-hero-conditions.png)
+
+![Encounter builder showing monsters, a Medium rating, a rough fight estimate and a gold reward](UI/07-encounter-builder.png)
+
+More pictures, with a short note on each, are in the [screenshot gallery](UI/README.md).
+
 ## Roadmap toward the companion agent
 
 What exists today is **flat retrieval over book content**. Reaching the companion-agent goal needs additional layers:
