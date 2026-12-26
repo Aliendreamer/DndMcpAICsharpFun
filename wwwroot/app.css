@@ -501,6 +501,19 @@ svg.icon { width: 1.25em; height: 1.25em; flex: 0 0 auto; }
     .app-version-page { display: block; flex: none; margin-top: auto; padding: var(--s2); text-align: center; }
 }
 
+/* surface: help (Pages/Help) — a long page of text; .main-content scrolls it */
+.help-page { width: 100%; max-width: 50rem; padding: var(--s5) var(--s6); overflow-wrap: anywhere; }
+.help-page h1, .help-page h2 { font-family: var(--font-display); color: var(--ember); }
+.help-page h2 { margin-top: var(--s6); font-size: var(--fs-xl); }
+.help-page h3 { margin-top: var(--s4); font-size: var(--fs-lg); }
+.help-page p, .help-page ol, .help-page ul, .help-page dl, .help-page pre { margin-top: var(--s2); }
+.help-page ol, .help-page ul { padding-left: var(--s5); }
+.help-page dt { margin-top: var(--s3); }
+.help-page code { font-family: var(--font-data); font-size: var(--fs-sm); }
+.help-example { padding: var(--s3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); white-space: pre-wrap; }
+.help-up { font-size: var(--fs-sm); }
+@media (pointer: coarse) { .help-contents a, .help-up a { display: inline-block; min-height: 44px; padding-block: var(--s3); } }
+
 /* the one row is the window's height: a sidebar that is taller scrolls inside itself */
 @media (min-width: 821px) and (min-height: 501px) {
     .app-layout { grid-template-rows: minmax(0, 1fr); }

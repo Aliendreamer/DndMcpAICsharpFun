@@ -22,6 +22,10 @@ What exists today is **flat retrieval over book content**. Reaching the companio
 
 Each layer is its own design pass via the openspec workflow.
 
+## Help in the app
+
+`/help` (**Help** in the menu) explains the app by task for every signed-in user, with one more part for admins. Each part is a Razor file in `CompanionUI/Pages/Help/`.
+
 ## MCP access and personal keys
 
 Create and revoke personal keys on the `/mcp-access` page (nav "MCP access"). A key looks like `dndmcp_...`, is shown once, and goes in the `X-Mcp-Api-Key` header to `http://localhost:5101/mcp`; it acts as its user. The shared `Mcp:ApiKey` still sees the six lookup tools (`search_dnd`, `search_entities`, `list_entities`, `get_entity`, `search_lore`, `search_web`); a personal key sees those plus the chat's 14 companion tools (20 in all).

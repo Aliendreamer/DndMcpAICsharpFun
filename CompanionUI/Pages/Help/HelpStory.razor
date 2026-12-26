@@ -1,0 +1,54 @@
+<p>The Owner and Co-DMs can paste the story of a game and save it as a session in one step.</p>
+<ol>
+    <li>On the <b>Sessions</b> tab press <b>+ From a story</b>.</li>
+    <li>Paste your text. Without tags, press <b>Find the tags</b> and check the result: everyone who can open the campaign
+        reads the title and <code>#history</code>. <b>Back to my text</b> undoes it.</li>
+    <li>Press <b>Read</b>. The preview shows every line, what it will do, and what is wrong.</li>
+    <li>Correct the text until nothing asks, tick what you want, and press <b>Save</b>. All of it is saved, or nothing.</li>
+</ol>
+<p>If the date is that of the open session, the story goes into it. Tick <b>New session instead</b> to make a new one.
+    A text saved before needs the <b>again</b> tick.</p>
+
+<h3>The tags</h3>
+<p>A tag stands at the start of a line. Names are your heroes' names, written whole.</p>
+<dl class="help-tags">
+    <dt><code>#session 2026-12-20 The mill at night</code></dt>
+    <dd>Needed, once. Date as year-month-day (not in the future), then a title.</dd>
+    <dt><code>#with Mira, Borin</code></dt>
+    <dd>Who was there. Not used when the story goes into the open session: there you choose on the Game table.</dd>
+    <dt><code>#history The mill</code></dt>
+    <dd>A history entry. The title is on this line, the text on the lines below. Everyone who can open the campaign reads it.</dd>
+    <dt><code>#note The miller</code></dt>
+    <dd>Your private note, written the same way.</dd>
+    <dt><code>#roll Mira Stealth 17</code></dt>
+    <dd>Hero, what for, and the total at the end.</dd>
+    <dt><code>#hp Mira -7</code></dt>
+    <dd><code>-7</code> loses, <code>+5</code> regains, <code>12</code> means "has 12".</dd>
+    <dt><code>#spent Mira slot 1 x2</code></dt>
+    <dd>Spell slots (<code>slot 1</code>), Pact Magic (<code>pact</code>) or Hit Dice (<code>hit die d8</code>).
+        <code>x2</code> means two.</dd>
+    <dt><code>#use Borin Second Wind</code></dt>
+    <dd>A use of a feature. Add <code>x2</code> for two.</dd>
+    <dt><code>#xp each 100</code></dt>
+    <dd>Each gets 100. <code>#xp shared 300</code> splits 300. <code>#xp Mira 50</code> is for one hero.</dd>
+    <dt><code>#treasure Mira: 50 gp, Rope x2</code></dt>
+    <dd>Coins are cp, sp, ep, gp, pp. Add <code>(secret)</code> after an item only the DM and that hero may see.
+        <code>#treasure party: 120 gp</code> puts it in the party stash (no secret items). You can also write one thing
+        per line below.</dd>
+</dl>
+
+<h3>A whole example</h3>
+<p>Change the date and the names to your own.</p>
+<pre class="help-example"><code>#session 2026-12-20 The mill at night
+#with Mira, Borin
+#history The mill
+The party found the miller tied up in the cellar.
+#note The miller
+He lies about the key.
+#roll Mira Stealth 17
+#hp Borin -7
+#spent Mira slot 1
+#use Borin Second Wind
+#xp each 100
+#treasure Mira: Potion of Healing
+#treasure party: 25 gp</code></pre>

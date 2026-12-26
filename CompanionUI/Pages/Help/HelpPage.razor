@@ -1,0 +1,67 @@
+@page "/help"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using DndMcpAICsharpFun.Features.Auth
+@using Microsoft.AspNetCore.Authorization
+@inject IAuthorizationService AuthZ
+<SignedOutGuard />
+
+<PageTitle>Help</PageTitle>
+
+<div class="help-page">
+    <h1>Help</h1>
+
+    @* "/help#part" and never "#part": the base address is "/", so a bare "#part" would open the chat. *@
+    <nav class="help-contents" id="contents" aria-label="Help contents">
+        <ul>
+            @foreach (var part in Shown)
+            {
+                <li><a href="/help#@part.Id">@part.Title</a></li>
+            }
+        </ul>
+    </nav>
+
+    @foreach (var part in Shown)
+    {
+        <section id="@part.Id" aria-labelledby="@(part.Id)-title">
+            <h2 id="@(part.Id)-title">@part.Title</h2>
+            <DynamicComponent Type="part.Body" />
+            <p class="help-up"><a href="/help#contents">Back to contents</a></p>
+        </section>
+    }
+</div>
+
+@code {
+    private sealed record Part(string Id, string Title, Type Body, bool AdminOnly = false);
+
+    private static readonly Part[] Parts =
+    [
+        new("first-steps", "First steps", typeof(HelpFirstSteps)),
+        new("campaigns", "Campaigns and inviting people", typeof(HelpCampaigns)),
+        new("heroes", "Heroes and levelling up", typeof(HelpHeroes)),
+        new("hero-page", "The hero page during play", typeof(HelpHeroPlay)),
+        new("sessions", "Sessions and who is there", typeof(HelpSessions)),
+        new("story", "A session from a story", typeof(HelpStory)),
+        new("game-table", "The Game table, fights and dice", typeof(HelpTable)),
+        new("rests", "Rests", typeof(HelpRests)),
+        new("encounters", "Encounters, rewards and the party stash", typeof(HelpEncounters)),
+        new("giving", "Giving things and secret items", typeof(HelpGiving)),
+        new("maps", "Maps", typeof(HelpMaps)),
+        new("bastions", "Bastions", typeof(HelpBastions)),
+        new("assistant", "Chat, library and builds", typeof(HelpAssistant)),
+        new("mcp", "MCP keys", typeof(HelpMcp)),
+        new("admin", "Administration", typeof(HelpAdmin), AdminOnly: true),
+    ];
+
+    private bool _isAdmin;
+
+    private IEnumerable<Part> Shown => Parts.Where(p => !p.AdminOnly || _isAdmin);
+
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthState;
+        _isAdmin = (await AuthZ.AuthorizeAsync(state.User, AuthPolicies.Admin)).Succeeded;
+    }
+}
