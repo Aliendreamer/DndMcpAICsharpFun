@@ -77,7 +77,9 @@ public sealed class FightLinesTests
                 new SetConditionRounds(2, Condition.Prone, 3), []),
             ("a death save only taken", S(down), new TakeDeathSave(1), []),
             ("death saves corrected", S(down), new SetDeathSaves(1, 3, null), []),
-            ("a failure added by the DM", S(down with { DeathFailures = 2 }), new AddDeathFailure(1), []),
+            ("a failure added by the DM", S(down), new AddDeathFailure(1), []),
+            ("the third failure added by the DM", S(down with { DeathFailures = 2 }), new AddDeathFailure(1),
+                ["r2 Mira: Dies Mira"]),
             ("an undo, also of the prone it added", S(down with { Conditions = [Prone()] }),
                 new UndoHp(new HpStep(1, 20, 0, null, ProneAdded: true)), []),
         };

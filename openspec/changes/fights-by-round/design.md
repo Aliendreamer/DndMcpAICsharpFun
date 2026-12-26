@@ -23,7 +23,7 @@ public sealed record FightLine(
 
 **D2. Made by a pure function** `FightLines.Of(before, command, after)` from the fight before and after a change. Only a hit
 or a heal gives `Hurt` or `Healed`, with the amount as typed; a new maximum, a correction of death saves or a new name gives
-nothing. A condition that runs out gives `Loses`. A fight that starts gives nothing, a fighter that comes later `Joins`.
+nothing. A death failure the DM adds gives `Dies` when it kills; a corrected count never does. A condition that runs out gives `Loses`. A fight that starts gives nothing, a fighter that comes later `Joins`.
 
 **D3. Undo takes the lines back.** `HpStep` carries the numbers of the lines its hit made, and `UndoHp` drops them.
 
@@ -37,7 +37,7 @@ and a fight that comes back from its rows has them. A list of fights never reads
 **D6. What everyone reads** is made once, at the end, by the pure `FightLineTexts.ForPlayers`, and stored in the log entry:
 `CombatLogPayload` gets `RoundLog` (a list of `CombatRoundLog(int Round, IReadOnlyList<string> Lines)`) and `FromStory`. It
 leaves out a line whose fighter was hidden then or is hidden at the end, and a `DmOnly` line; it uses the name players see at
-the end; it has no number on a monster; a turn of a hidden fighter is not named. During the fight players see no list.
+the end; it has no number on a monster; a turn of a hidden fighter is not named. During the fight players see no list. Once the lines reached the limit, it also leaves out what names a fighter of the table without a row, which may have been hidden later.
 `FightLineTexts.ForDm` writes the full words. No other code turns a line into words.
 
 **D7. The tags of a fight.**

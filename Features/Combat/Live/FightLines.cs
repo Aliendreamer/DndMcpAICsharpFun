@@ -45,11 +45,11 @@ public static class FightLines
                 Add(save.Face == 20 || (save.Face != 1 && save.Total >= 10)
                     ? FightLineKind.SaveMade
                     : FightLineKind.SaveFailed);
-            if (command is AdjustHp or CountDeathSave)
-            {
-                if (Reached(was.DeathSuccesses, now.DeathSuccesses)) Add(FightLineKind.Stable);
-                if (Reached(was.DeathFailures, now.DeathFailures)) Add(FightLineKind.Dies);
-            }
+            if (command is AdjustHp or CountDeathSave && Reached(was.DeathSuccesses, now.DeathSuccesses))
+                Add(FightLineKind.Stable);
+            // A failure the DM adds is a thing that happens; corrected counts (SetDeathSaves) are not.
+            if (command is AdjustHp or CountDeathSave or AddDeathFailure && Reached(was.DeathFailures, now.DeathFailures))
+                Add(FightLineKind.Dies);
 
             foreach (var condition in Set(now).Except(Set(was)).Order())
                 Add(FightLineKind.Gains, condition: condition);

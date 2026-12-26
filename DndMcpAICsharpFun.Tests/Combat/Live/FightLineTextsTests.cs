@@ -96,6 +96,13 @@ public sealed class FightLineTextsTests
                     Line(FightLineKind.Text, null, text: "The others flee.")),
                 [],
                 ["1| Mira hits Goblin", "1| Mira heals Mira 3", "1| The trap misses Mira", "1| The others flee."]),
+            // Nothing says whether it was hidden after its last line.
+            ("past the limit: nothing of a fighter without a row",
+                Numbered(
+                    Line(FightLineKind.Hurt, Goblin, 1), Line(FightLineKind.Hurt, Mira, 2, by: Goblin),
+                    Line(FightLineKind.Down, Mira, turn: Goblin),
+                    Line(FightLineKind.Text, null, text: FightLines.RestNotKept)),
+                [Row(Mira)], ["1| Mira goes down", $"1| {FightLines.RestNotKept}"]),
             // A round of its own for it would say that something happened there.
             ("the rest is said under the last round that is shown",
                 Numbered(

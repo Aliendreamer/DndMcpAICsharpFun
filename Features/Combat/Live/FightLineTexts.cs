@@ -25,7 +25,12 @@ public static class FightLineTexts
         foreach (var row in combatants)
             atEnd[(row.Id, null)] = (string.IsNullOrWhiteSpace(row.PlayerName) ? row.Name : row.PlayerName, row.Hidden);
 
-        bool Secret(FightLineName? name) => name is not null && (name.Hidden || atEnd[Key(name)].Hidden);
+        // Past the limit, a fighter with no row may have been hidden after the last line that names it. A story's
+        // fighters have no id and no limit line.
+        var cut = ordered.Any(FightLines.IsRestNotKept);
+        var rows = combatants.Select(c => c.Id).ToHashSet();
+        bool Secret(FightLineName? name) => name is not null
+            && (name.Hidden || atEnd[Key(name)].Hidden || (cut && name.Id is { } id && !rows.Contains(id)));
         string Shown(FightLineName name) => atEnd[Key(name)].Shown;
 
         var rounds = new List<(int Round, List<string> Lines)>();
