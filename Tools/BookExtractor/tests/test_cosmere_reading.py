@@ -784,6 +784,14 @@ def test_a_contents_line_that_leads_back_to_the_cover_is_led_to_its_title_or_rep
         == ["contents line 3 leads to the cover"]
 
 
+def test_a_box_that_words_announce_at_a_columns_end_comes_before_the_next_column():
+    result = read(page([line(57, 600, "Say what the old ferryman tells them,"), line(57, 613, "which is this:"),
+                        line(66, 650, "The river is high tonight.", SIDE), line(320, 100, "Then they cross over.")],
+                       [filled(57, 640, 290, 700)]))
+    assert [b["text"] for b in result["blocks"]] == [
+        "Say what the old ferryman tells them, which is this:", "The river is high tonight.", "Then they cross over."]
+
+
 def test_a_small_label_in_the_chapters_type_replaces_no_chapter():
     result = read(page([line(250, 70, "Old Land", CHAPTER, 23), line(57, 140, "SAMPLE", CHAPTER, 11),
                         line(57, 300, "Words below the sample.")]))

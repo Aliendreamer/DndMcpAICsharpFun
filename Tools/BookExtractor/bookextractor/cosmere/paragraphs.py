@@ -59,6 +59,16 @@ def _heads_a_part(line: Line, beside: Line) -> bool:
         and max(s.size for s in line.spans) - max(s.size for s in beside.spans) >= 1
 
 
+def _announced(previous: Line, line: Line, floats) -> bool:
+    """Words that announce a box, with the box under them or over what comes next: they end there."""
+    def over(box, other: Line) -> bool:
+        return box[0] < other.box[2] and box[2] > other.box[0]
+
+    return previous.text.rstrip().endswith(":") and any(
+        over(f, previous) and f[1] >= previous.box[3] - 1 or over(f, line) and f[3] <= line.box[1] + 1
+        for f in floats)
+
+
 def paragraphs(ordered: list[tuple[Line, tuple[int, int]]], floats: list[tuple] = ()) -> list[Paragraph]:
     """`floats` are boxes standing in a column; a gap that one of them makes ends no paragraph."""
     margins: dict[tuple[int, int], float] = {}
@@ -87,6 +97,8 @@ def _breaks(current: Paragraph, previous: Line, line: Line, style: str, indent: 
     size = max(s.size for s in line.spans)
     gap = line.box[1] - previous.box[3]
     if _heads_a_part(line, previous) or _heads_a_part(previous, line):
+        return True
+    if not same_column and _announced(previous, line, floats):
         return True
     if current.style != style:
         return ended or not {current.style, style} <= {"body", "flavour"}
