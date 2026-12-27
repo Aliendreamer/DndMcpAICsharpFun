@@ -447,7 +447,8 @@ open; 52 evaluation questions. Run 2026-12-27 with all ten books: 48 of 52 (92%)
 `stormlight-handbook.food`, `.windrunner`, `mistborn-world-guide.inquisitor-stats` (all three twice) and `mistborn-handbook.tap-health`.
 The temporary copy for such a run: `~/.cache/cosmere-trial/up.sh` (put the `books/canonical/cosmere` files into its
 `books/canonical/cosmere` first; `t2.js` starts the run, `down.sh` removes it). When `nvidia-smi` crashes in WSL: `wsl --shutdown`.
-Before step 2 the owner decides who may see an adventure (also "The Recruit" in Chasmfiend 2, readable in the Library).
+OWNER 2026-12-27: only the ADMIN sees an adventure for now, in the Library and in the chat (later also the DM of a Cosmere campaign); the
+same for "The Recruit" in Chasmfiend 2 (pages 18-21, today readable in the Library). Step 2 needs its own spec, approved before building.
 More worlds are coming (Elantris in 2028, owner 2026-12-27): never write code or text that counts on two worlds.
 Known: one rules system for both worlds (same core and six heroic paths; magic, items and peoples differ).
 TRIAL READ OF MISTBORN 2026-12-26 (7 text PDFs, PyMuPDF from the book-extractor image, nothing stored in the app): text layer good, no OCR;
