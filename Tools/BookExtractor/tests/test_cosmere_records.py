@@ -219,8 +219,11 @@ def test_a_tree_that_differs_from_its_talents_asks_and_changes_nothing():
 def test_a_talent_named_as_prerequisite_that_has_no_record_is_asked_about():
     result = records(*talent("Tinker", "Lampwright Specialty", "Trim Wick", "Missing talent"),
                      *talent("Tinker", "Lampwright Specialty", "Lamp (Tinker Key)"),
-                     *talent("Tinker", "Lampwright Specialty", "Oil", "Lamp key talent"))
+                     *talent("Tinker", "Lampwright Specialty", "Oil", "Lamp key talent"),
+                     *talent("Tinker", "Lampwright Specialty", "Flame", "Lore 1+; Trim Wick"))
     assert checks(named(result, "Trim Wick")) == ["name"] and checks(named(result, "Oil")) == []
+    asked = named(result, "Flame")["fields"]["prerequisites"]  # a talent named without the word "talent"
+    assert asked["talents"] == [["Trim Wick"]] and asked["other"] == []
     assert named(result, "Lamp (Tinker Key)")["fields"]["keyTalent"] == "yes"
 
 
@@ -410,6 +413,18 @@ def test_a_glossary_entry_is_a_term_that_stands_on_its_pages():
     assert checks(named(result, "gale")) == ["glossary"]
 
 
+def test_a_misread_page_range_is_asked_about_and_never_counted_through():
+    def entry(text):
+        return block(("Glossary and Index",), text, page=90, kind="sidebar", style="sidebar")
+
+    result = records(
+        block(("Sailing",), "boat anchor gale keel", page=12),
+        entry("boat: Floats. 3–9999"), entry("anchor: Holds. 9–3"), entry("gale: Blows. 500"),
+        entry("keel: Steadies. 3–99999999"), pages=100)
+    assert [(r["name"], checks(r)) for r in of_kind(result, "term")] == [
+        ("boat", ["glossary"]), ("anchor", ["glossary"]), ("gale", ["glossary"]), ("keel", ["glossary"])]
+
+
 def test_a_path_an_order_and_a_surge_gather_their_chapter():
     glance = [["Path", "Theme", "Specialties", "Starting Skill", "Summary of Key Talent"],
               ["Tinker", "Makes things.", "Lampwright Ropemaker", "Lore", "Lamp: lights."]]
@@ -425,6 +440,7 @@ def test_a_path_an_order_and_a_surge_gather_their_chapter():
         head("Glow", page=20, style="chapter"), head("Glow", "Radiant Path", page=20, style="entry-title"),
         head("Glow", "The Second Ideal", page=21, style="entry-title"),
         block(("Glow", "The Second Ideal"), "I will shine.", page=21, style="flavour"),
+        head("Surges", "Heat", page=28, style="title"),  # the list of surges on the chapter's first page
         head("Surges", "Heat", page=30), head("Surges", "Heat", "speed", page=30, style="minor-title"),
         block(("Surges", "Heat", "speed"), "Heat warms.", page=30),
         *talent("Surges", "Heat", "Heat Surge", page=30))
@@ -441,3 +457,4 @@ def test_a_path_an_order_and_a_surge_gather_their_chapter():
         "ideals": [{"ideal": "The Second Ideal", "words": "I will shine."}], "talents": []}
     surge = named(result, "Heat")
     assert surge["kind"] == "surge" and surge["fields"] == {"attribute": "Speed", "talents": ["Heat Surge"]}
+    assert surge["page"] == 30

@@ -115,7 +115,12 @@ def check_names(book: Book) -> None:
     """Every talent that another one asks for has a record."""
     talents = book.of(Kind.TALENT)
     known = {plain(base_name(t.name)) for t in talents}
+    names = {plain(base_name(t.name)) for t in talents}
     for talent in talents:
+        asked = talent.fields["prerequisites"]
+        for other in [o for o in asked["other"] if plain(o) in names]:  # a talent printed without the word
+            asked["other"].remove(other)
+            asked["talents"].append([other])
         for name in (n for choice in talent.fields["prerequisites"]["talents"] for n in choice):
             if plain(name) not in known:
                 talent.ask(Check.NAME, f"no record of the talent {name}")

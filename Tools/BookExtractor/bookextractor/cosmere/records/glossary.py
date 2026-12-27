@@ -19,7 +19,9 @@ _TERM = r"(?:natural 20 and natural 1|[^:.\d(\[]{1,60}(?:\[[^\]]*\] *)?(?:\([^)]
 # where one entry ends and the next begins, when two stand in one block
 _NEXT = re.compile(rf"\x00\s*|(?<=\d)(?<!\[\d)\s+(?={_TERM} )")  # not the number in "[1 action]"
 _SEE_END = re.compile(rf"(\bSee [^.:]+\.)\s+(?={_TERM} )")
-_PAGES = re.compile(r"(?:^|\s)(\d+(?:[–-]\d+)?(?:, *\d+(?:[–-]\d+)?)*)$")
+_NUMBER = r"\d{1,4}(?:[–-]\d{1,4})?"  # a page or a range; a longer number is a misreading
+_PAGES = re.compile(rf"(?:^|\s)({_NUMBER}(?:, *{_NUMBER})*)$")
+_NO_PAGE = re.compile(r"\d{5,}\S*$")
 _SEE = re.compile(r"\bSee(?: also)? ([^.]+)\.?$")
 _DONE = re.compile(r"[\d.]$")
 _SMALL = ("a", "an", "of", "the", "and", "or", "with", "as", "to", "out")
@@ -51,6 +53,8 @@ def term(section: Section, book: Book) -> list[Record]:
         taken.update(b["id"] for b in owned)
         made.append(Record(Kind.TERM, name, [], owned, shown=[b for b in blocks if b not in owned],
                            fields=fields, text=rest))
+        if _NO_PAGE.search(rest):
+            made[-1].ask(Check.GLOSSARY, "the term's page number can't be read")
     shared = Counter(slug(r.name) for r in made)
     for record in made:  # one word for a weapon's trait and an armour's: the note tells them apart
         if shared[slug(record.name)] > 1 and "note" in record.fields:
@@ -76,6 +80,7 @@ def check(book: Book) -> None:
     offset = book.reading["pageOffset"]
     if offset is None:
         return
+    length = book.reading["report"]["pages"]
     pages: dict[int, str] = {}
     for block in book.reading["blocks"]:
         pages[block["page"]] = f"{pages.get(block['page'], '')} {plain(words(block))}"
@@ -86,9 +91,15 @@ def check(book: Book) -> None:
         spanned = []
         for entry in printed:
             first, *last = (int(n) for n in re.findall(r"\d+", entry))
-            spanned += range(first + offset, (last[0] if last else first) + offset + 1)
-        said = " ".join(pages.get(p, "") for p in spanned)
-        if not _stands(record.name, said):
+            low, high = first + offset, (last[0] if last else first) + offset
+            if not 1 <= low <= high <= length:
+                record.ask(Check.GLOSSARY, f"the pages {entry} are not pages of the book")
+                break
+            # by the pages there are, so a misread range costs no more than the book's length
+            spanned += [p for p in pages if low <= p <= high]
+        else:
+            if _stands(record.name, " ".join(pages[p] for p in spanned)):
+                continue
             record.ask(Check.GLOSSARY, f"the term is on none of its pages ({', '.join(printed)})")
 
 

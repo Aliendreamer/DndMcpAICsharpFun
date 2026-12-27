@@ -5,7 +5,7 @@ import re
 from enum import StrEnum
 
 from .book import Book
-from .model import ATTRIBUTES, Chapter, Check, Kind, Record, plain, text_of
+from .model import ATTRIBUTES, Chapter, Check, Kind, Record, is_title, plain, text_of
 from .sections import Section
 
 
@@ -82,8 +82,9 @@ def surge(section: Section, book: Book) -> list[Record]:
         return []
     found = (re.search("|".join(ATTRIBUTES), s.name, re.I) for s in section.children)
     attribute = next((m[0].capitalize() for m in found if m), None)
+    said = next((b["page"] for b in blocks if not is_title(b)), 0)  # not the list on the chapter's first page
     record = Record(Kind.SURGE, name, [section.path[0]], blocks, text=text_of(blocks, name),
-                    fields={"talents": _named(_talents(book, name))})
+                    fields={"talents": _named(_talents(book, name))}, page=said)
     if attribute:
         record.fields["attribute"] = attribute
     else:
