@@ -126,6 +126,19 @@ def test_a_banner_that_names_an_era_is_the_heading_of_a_part():
     assert [b["headings"] for b in result["blocks"]] == [["Lands of Moss ERA 2"]] * 2
 
 
+def test_words_wholly_under_something_opaque_drawn_later_are_not_read(tmp_path):
+    with pymupdf.open() as document:
+        page = document.new_page(width=400, height=300)
+        page.insert_text((60, 60), "draft words", fontsize=10, color=(1, 0, 0))
+        page.insert_text((60, 200), "kept words", fontsize=10)
+        page.draw_rect((40, 40, 300, 100), color=None, fill=(1, 1, 1))
+        page.insert_text((60, 90), "words over it", fontsize=10)
+        document.save(tmp_path / "made-up.pdf")
+    with pymupdf.open(tmp_path / "made-up.pdf") as document:
+        read_back = read_page(document[0])
+    assert sorted(ln.text for ln in read_back.lines) == ["kept words", "words over it"] and read_back.hidden == 1
+
+
 def test_a_word_split_at_the_line_end_is_joined_and_a_real_hyphen_stays():
     result = read(page([
         line(57, 60, "A well-known thing is wonder-"),

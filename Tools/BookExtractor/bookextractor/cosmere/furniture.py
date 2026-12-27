@@ -7,7 +7,7 @@ from collections import Counter
 from .lines import Line, PageLines
 from .styles import is_artist, is_body_family, is_box_font, is_decoration
 
-REASONS = ("foot", "page-number", "artist", "order-line", "decoration", "description")
+REASONS = ("foot", "page-number", "artist", "order-line", "decoration", "description", "hidden")
 # the shop's line with the buyer's name and number: it must reach no output, not even in part
 _ORDER = re.compile(r"order\s*#\s*(\d+)|\border\s+number\s*:?\s*(\d+)|guest customer", re.I)
 _LONG_NUMBER = 6  # a shorter one in the book's own type, in the middle of a page, is prose

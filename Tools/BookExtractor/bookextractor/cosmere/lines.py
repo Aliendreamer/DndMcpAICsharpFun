@@ -49,6 +49,7 @@ class PageLines:
     shapes: list[Shape]
     described: int = 0  # picture descriptions taken out of the lines
     pictures: bool = False
+    hidden: int = 0  # words under something drawn over them
 
 
 def union(boxes) -> Box:
@@ -64,8 +65,87 @@ def centre_in(inner: Box, outer: Box) -> bool:
 def read_page(page: pymupdf.Page) -> PageLines:
     area = page.rect
     lines, described = _printed(page)
+    lines, hidden = _uncovered(lines, _covered(page))
     return PageLines(page.number + 1, area.width, area.height, lines, _shapes(page), described,
-                     bool(page.get_image_info()))
+                     bool(page.get_image_info()), hidden)
+
+
+def _uncovered(lines: list[Line], covered: list[tuple[Box, int]]) -> tuple[list[Line], int]:
+    """The lines without the spans that are wholly hidden, and how many spans those were."""
+    if not covered:
+        return lines, 0
+    kept, hidden = [], 0
+    for line in lines:
+        middle = (line.box[1] + line.box[3]) / 2
+        spans = tuple(s for s in line.spans
+                      if not any(color == s.color and box[0] - 1 <= (s.xs[0] + s.xs[-1]) / 2 <= box[2] + 1
+                                 and box[1] <= middle <= box[3] for box, color in covered))
+        hidden += len(line.spans) - len(spans)
+        if "".join(s.text for s in spans).strip():
+            kept.append(line if len(spans) == len(line.spans) else Line(line.box, spans, line.rotated))
+    return kept, hidden
+
+
+def _covered(page: pymupdf.Page) -> list[tuple[Box, int]]:
+    """The places and colours of words that do not show: something opaque is drawn over the whole of them later, and
+    nothing of their colour is left there on the rendered page."""
+    log = page.get_bboxlog()
+    fills = [(at, kind, pymupdf.Rect(box)) for at, (kind, box, *_) in enumerate(log)
+             if kind in ("fill-path", "fill-image")]
+    under = []
+    for trace in page.get_texttrace():
+        box = pymupdf.Rect(trace["bbox"])
+        over = [f for f in fills if f[0] > trace["seqno"] and f[2].contains(box)]
+        if over and not box.is_empty and "".join(chr(c[0]) for c in trace["chars"]).strip():
+            under.append((box, trace["color"], over))
+    if not under:
+        return []
+    # a box's outline is a few straight lines; what has many parts is a drawing, which may have holes
+    solid = {d["seqno"] for d in page.get_drawings() if d.get("fill") is not None and d.get("fill_opacity") == 1
+             and (len(d["items"]) <= 8 or all(item[0] in ("re", "qu") for item in d["items"]))}
+    images, masks = page.get_image_info(xrefs=True), {}
+
+    def opaque(at: int, kind: str, place: pymupdf.Rect, box: pymupdf.Rect) -> bool:
+        if kind == "fill-path":
+            return at in solid
+        return any(_opaque_at(page.parent, image, masks, box) for image in images
+                   if image["xref"] and max(abs(a - b) for a, b in zip(image["bbox"], place)) < 1)
+
+    covered = []
+    for box, color, over in under:
+        rgb = [round(v * 255) for v in (color if len(color) == 3 else (color[0],) * 3)]
+        if any(opaque(*f, box) for f in over) and not _shows(page, box, rgb):
+            covered.append((tuple(box), rgb[0] << 16 | rgb[1] << 8 | rgb[2]))
+    return covered
+
+
+def _opaque_at(document: pymupdf.Document, image: dict, masks: dict, box: pymupdf.Rect) -> bool:
+    """Whether the picture lets nothing through where the box is, by the mask it is drawn with."""
+    if not image["has-mask"]:
+        return True
+    xref = image["xref"]
+    if xref not in masks:
+        mask = document.extract_image(xref)["smask"]
+        masks[xref] = pymupdf.Pixmap(document, mask) if mask else None
+    mask = masks[xref]
+    if mask is None:
+        return False
+    to_image = ~pymupdf.Matrix(image["transform"])
+    for i in range(11):
+        for j in range(1, 4):
+            at = pymupdf.Point(box.x0 + box.width * i / 10, box.y0 + box.height * j / 4) * to_image
+            if not (0 <= at.x <= 1 and 0 <= at.y <= 1):
+                return False
+            if mask.pixel(min(int(at.x * mask.width), mask.width - 1),
+                          min(int(at.y * mask.height), mask.height - 1))[0] < 250:
+                return False
+    return True
+
+
+def _shows(page: pymupdf.Page, box: pymupdf.Rect, rgb: list[int]) -> bool:
+    drawn = page.get_pixmap(clip=box, dpi=144)
+    return any(sum(abs(drawn.samples[at + i] - rgb[i]) for i in range(3)) < 60
+               for at in range(0, len(drawn.samples), drawn.n))
 
 
 def _printed(page: pymupdf.Page) -> tuple[list[Line], int]:

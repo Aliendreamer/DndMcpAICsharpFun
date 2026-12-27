@@ -75,6 +75,7 @@ def assemble(pages: list[PageLines], toc: list, slug: str) -> dict:
             else:
                 lines.append(line)
         left_out["description"] += page.described
+        left_out["hidden"] += page.hidden
         kept.append((page, lines))
     book = _Book(slug, Vocabulary(ln.text for _, lines in kept for ln in lines))
     book.left_out = left_out
