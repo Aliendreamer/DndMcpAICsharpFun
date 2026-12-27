@@ -310,6 +310,14 @@ def test_words_laid_over_other_print_are_left_out_and_an_accent_is_not(monkeypat
     assert [ln.text for ln in found.lines] == ["Móra of the lamps"]
 
 
+def test_a_page_of_names_and_drawings_lends_no_heading_to_what_follows():
+    first = page([line(57, 60, "Old Part", HEAD, 18), line(57, 90, "Words.")])
+    chart = page([line(57, 40, "Table of Lamps", "PenumbraSerifStd-SemiBold", 23),
+                  *(line(57, 90 + 40 * n, f"lamp {n}", BOLD, 11) for n in range(8))], number=2)
+    after = page([line(57, 60, "The table's words stand alone here.", SIDE, 8.5)], number=3)
+    assert read(first, chart, after)["blocks"][-1]["headings"] == ["Old Part"]
+
+
 def test_a_box_under_a_pages_title_follows_it_and_stands_under_it():
     first = page([line(57, 60, "Old Part", HEAD, 18), line(57, 90, "Words.")])
     second = page([

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from copy import copy
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -13,6 +14,7 @@ from .lines import Box, Line, PageLines, Span, centre_in, read_page, union
 from .order import gutters, in_order, place, same_row, spans_a_gutter
 from .paragraphs import Paragraph, paragraphs
 from .records.build import build_records
+from .records.sections import drawn_charts
 from .styles import ASIDE, HEADING_LEVELS, is_body_family, is_drop_cap, is_prose_font, is_symbol_font, line_style
 from .symbols import UNKNOWN, from_characters, place_drawings
 from .tables import Table, framed, frameless
@@ -83,7 +85,10 @@ def assemble(pages: list[PageLines], toc: list, slug: str) -> dict:
                 chart = [*book.headings.current()[:1], spread.title]
             _spread(book, page, spread, chart)
         first = len(book.blocks)
+        before = copy(book.headings)
         _read(book, page, lines)
+        if drawn_charts(book.blocks[first:]):  # its titles are a picture's: what was in force goes on
+            book.headings = before
         if spread and spread.chart:  # a note among the tiles is the chart's, not the text's before it
             for block in book.blocks[first:]:
                 if spread.across[0] <= (block["box"][0] + block["box"][2]) / 2 <= spread.across[1]:
