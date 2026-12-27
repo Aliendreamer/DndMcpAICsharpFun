@@ -13,6 +13,7 @@ class Book:
         self.order = {b["id"]: index for index, b in enumerate(blocks)}
         self.records: list[Record] = []
         self.holder: dict[str, Record] = {}
+        self.row_tables: set[str] = set()  # tables whose rows are records
 
     def free(self, blocks) -> list[dict]:
         return [b for b in blocks if b["id"] not in self.holder]

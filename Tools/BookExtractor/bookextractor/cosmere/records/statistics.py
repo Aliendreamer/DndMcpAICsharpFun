@@ -5,7 +5,7 @@ import re
 from enum import StrEnum
 
 from .book import Book
-from .model import ATTRIBUTES, Check, Kind, Record, text_of
+from .model import ATTRIBUTES, Check, Kind, Record, camel, text_of
 from .sections import Section
 
 
@@ -62,16 +62,11 @@ def level_table(section: Section, book: Book) -> list[Record]:
     return made
 
 
-def _key(column: str) -> str:
-    first, *rest = column.split()
-    return first + "".join(word.capitalize() for word in rest)
-
-
 def _levels(block: dict, header: list[str]) -> Record:
     rows = [dict(zip(header, row)) for row in block["table"]["rows"][1:]]
     # a cell that stands once beside several rows belongs to no one of them
     merged = Column.TIER in header and any(not row.get(Column.TIER) for row in rows)
-    levels = [{_key(c): v for c, v in row.items() if v and not (merged and c == Column.TIER)} for row in rows]
+    levels = [{camel(c): v for c, v in row.items() if v and not (merged and c == Column.TIER)} for row in rows]
     name = block["table"]["title"] or block["headings"][-1]
     record = Record(Kind.LEVEL_TABLE, name, [], [block], text=text_of([block]), fields={"levels": levels})
     if merged:

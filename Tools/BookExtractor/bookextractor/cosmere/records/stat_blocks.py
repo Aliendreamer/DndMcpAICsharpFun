@@ -1,0 +1,121 @@
+"""Stat blocks: a box of lines, with the attributes and defences in a table inside it."""
+from __future__ import annotations
+
+import re
+
+from .book import Book
+from .model import ATTRIBUTES, SYMBOL, Check, Kind, Record, text_of
+from .sections import Section
+
+_KIND_LINE = re.compile(r"^(?:Tier (?P<tier>\d+) (?P<role>Minion|Rival|Boss)|(?P<special>Special Companion))"
+                        r" [–-] (?P<size>\w+) (?P<type>.+)$")
+_SAMPLE = "Sample Stat Block: "
+_HEADER = ["str", "def", "spd", "int", "def", "wil", "awa", "def", "pre"]
+_LABEL_ABOVE = "Physical Cognitive Spiritual"
+# where each attribute stands in the table's row, and each defence with its two attributes
+_ATTRIBUTE_AT = (0, 2, 3, 5, 6, 8)
+_DEFENSES = (("Physical", 1, "Strength", "Speed"), ("Cognitive", 4, "Intellect", "Willpower"),
+             ("Spiritual", 7, "Awareness", "Presence"))
+_NUMBERS = re.compile(r" (Focus|Investiture): *(\d+)")
+_LINE = re.compile(r"^(Health|Deflect|Movement|Senses|Languages): *(.*)$")
+_SKILLS = re.compile(r"^(?:Physical|Cognitive|Spiritual) Skills: *(.*)$")
+_FEATURE_HEADS = ("Features", "Traits")
+_ACTION_HEAD = "Actions"
+_FEATURE = re.compile(r"^([A-Z][\w’'-]*(?: (?:[A-Z][\w’'-]*|of|the|on|to|and|a)){0,5})\. +(.+)$")
+_ACTION = re.compile(rf"^{SYMBOL} +(.+?)\.(?: +(.*))?$")
+
+
+def stat_block(section: Section, book: Book) -> list[Record]:
+    made = []
+    for block in book.free(section.blocks):
+        lines = block["text"].split("\n")
+        opens = block["kind"] == "sidebar" and len(lines) > 2 and _KIND_LINE.match(lines[1])
+        if opens:
+            made.append(_read(block, lines, opens, [b for b in book.free(section.blocks) if _inside(b, block)]))
+    return made
+
+
+def _inside(block: dict, box: dict) -> bool:
+    if block is box or block["page"] != box["page"]:
+        return False
+    x0, y0, x1, y1 = box["box"]
+    within = x0 - 5 <= block["box"][0] and block["box"][2] <= x1 + 5 and y0 <= block["box"][1] <= y1
+    return within and ("table" in block or block["text"] == _LABEL_ABOVE)
+
+
+def _read(block: dict, lines: list[str], opens: re.Match, inside: list[dict]) -> Record:
+    name = lines[0].removeprefix(_SAMPLE)
+    fields: dict = {"role": opens["role"] or opens["special"], "size": opens["size"], "type": opens["type"]}
+    if opens["tier"]:
+        fields["tier"] = int(opens["tier"])
+    record = Record(Kind.STAT_BLOCK, name, [], [block, *inside], fields=fields, text=text_of([block]))
+    _lines(record, lines[2:])
+    table = next((b for b in inside if "table" in b and [c.casefold() for c in b["table"]["rows"][0]] == _HEADER), None)
+    if table and len(table["table"]["rows"]) == 2:
+        _numbers(record, table["table"]["rows"][1])
+    else:
+        record.ask(Check.COMPLETE, "the table of attributes and defences was not found")
+    return record
+
+
+def _lines(record: Record, lines: list[str]) -> None:
+    part, entries = "", {"features": [], "actions": []}
+    current = None
+    for line in lines:
+        if line in (*_FEATURE_HEADS, _ACTION_HEAD):
+            part, current = "actions" if line == _ACTION_HEAD else "features", None
+            continue
+        if not part:
+            _detail(record, line)
+            continue
+        opens = (_ACTION if part == "actions" else _FEATURE).match(line)
+        if opens and part == "actions":
+            current = {"activation": opens[1], "name": opens[2], "text": opens[3] or ""}
+        elif opens:
+            current = {"name": opens[1], "text": opens[2]}
+        elif current:
+            current["text"] = f"{current['text']} {line}".strip()
+            continue
+        else:
+            record.ask(Check.COMPLETE, f"a line under {part} opens no entry")
+            continue
+        entries[part].append(current)
+    record.fields |= {key: value for key, value in entries.items() if value}
+
+
+def _detail(record: Record, line: str) -> None:
+    skills = _SKILLS.match(line)
+    if skills:
+        record.fields.setdefault("skills", []).extend(s.strip() for s in skills[1].split(",") if s.strip())
+        return
+    if line.startswith("Health:"):  # focus and investiture stand on the same line
+        for label, value in _NUMBERS.findall(line):
+            record.fields[label.lower()] = int(value)
+        line = _NUMBERS.sub("", line).strip()
+    found = _LINE.match(line)
+    if found:
+        record.fields[found[1].lower()] = found[2]
+
+
+def _numbers(record: Record, row: list[str]) -> None:
+    def read(at: int) -> int | None:
+        cell = row[at].replace("−", "-") if at < len(row) else ""
+        return int(cell) if re.fullmatch(r"-?\d+", cell) else None
+
+    attributes = {name: read(at) for name, at in zip(ATTRIBUTES, _ATTRIBUTE_AT)}
+    record.fields["attributes"] = {name.lower(): v for name, v in attributes.items() if v is not None}
+    for name, value in attributes.items():
+        if value is None:
+            record.ask(Check.COMPLETE, f"{name} can't be read")
+    record.fields["defenses"] = {}
+    for defense, at, first, second in _DEFENSES:
+        printed = read(at)
+        if printed is None:
+            record.ask(Check.COMPLETE, f"{defense} defense can't be read")
+            continue
+        record.fields["defenses"][defense.lower()] = printed
+        if attributes[first] is not None and attributes[second] is not None:
+            added = 10 + attributes[first] + attributes[second]
+            if added != printed:
+                record.ask(Check.STAT_BLOCK,
+                           f"{defense} defense is {printed}; 10 + {first} + {second} is {added}")

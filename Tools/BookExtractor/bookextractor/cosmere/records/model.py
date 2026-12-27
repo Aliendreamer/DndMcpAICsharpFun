@@ -112,6 +112,12 @@ def slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", re.sub(r"[’']", "", text.lower())).strip("-")
 
 
+def camel(label: str) -> str:
+    """A printed column or label as the name of a field."""
+    first, *rest = re.findall(r"[a-z0-9]+", label.lower()) or [""]
+    return first + "".join(word.capitalize() for word in rest)
+
+
 def is_title(block: dict) -> bool:
     return block["style"] in ("chapter", "section", "subsection", "title", "entry-title", "minor-title")
 

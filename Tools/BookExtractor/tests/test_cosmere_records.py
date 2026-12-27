@@ -269,6 +269,100 @@ def test_attributes_skills_expertises_and_the_level_table():
         ("complete", "no row for level 7")]
 
 
+def test_a_row_is_a_weapon_with_its_columns_and_its_traits_are_checked():
+    traits = ("Weapons", "Weapon Traits")
+    header = ["Type", "Damage", "Traits", "Expert Traits", "Price"]
+    result = records(
+        head(*traits, style="subsection"),
+        block(traits, "These rules apply to weapons."),
+        block(traits, "Heavy [X]. It is heavy."),
+        table(traits, "Weapons: Nets", [header,
+                                       ["Big Net*", "1d4", "Heavy [3]", "—", "5 mk"],
+                                       ["Old Net", "", "Heavy [2], Sharp", "Unique: loses Heavy trait", "[?]"]]))
+    big, old = of_kind(result, "weapon")
+    assert big["name"] == "Big Net" and big["place"] == ["Nets"] and big["blocks"] == []
+    assert big["fields"] == {"damage": "1d4", "traits": ["Heavy [3]"], "expertTraits": [], "price": "5 mk"}
+    assert big["questions"] == [] and big["page"] == 10 and len(big["marks"]) == 1
+    assert old["fields"] == {"traits": ["Heavy [2]", "Sharp"], "expertTraits": ["Unique: loses Heavy trait"]}
+    assert [q["check"] for q in old["questions"]] == ["complete", "complete", "name"]
+    (trait,) = of_kind(result, "trait")
+    assert trait["name"] == "Heavy [X]" and trait["text"] == "It is heavy." and trait["place"] == ["Weapons"]
+
+
+def test_an_item_takes_its_description_and_a_fabrial_is_checked_against_it():
+    gear, fabrials = ("Items", "Equipment"), ("Fabrials", "Standard Fabrials")
+    unique = ("Crafting", "Unique Fabrial Effects")
+    result = records(
+        head(*gear),
+        table(gear, "Equipment", [["Name", "Weight", "Price"], ["Rope (50 feet)", "5 lb.", "3 mk"],
+                                  ["Oil (weak, 1 dose)", "1 lb.", "1 mk"], ["Oil (potent, 1 dose)", "1 lb.", "9 mk"]]),
+        block(gear, "Rope. It holds."), block(gear, "It also ties."),
+        block(gear, "Oil. It burns."), block(gear, "Potent Oil. It burns long."),
+        table(fabrials, "Standard Fabrials", [["Name", "Charges", "Price"], ["Lamp (red)", "3", "5 mk"]]),
+        block(fabrials, "Lamp (red; 4 charges). It glows."),
+        table(unique, "Unique Fabrial Effects", [["Tier", "Type", "Charges"], ["1", "Ascender", "5"]]),
+        head(*unique, "Ascender", style="entry-title"),
+        block((*unique, "Ascender"), "Tier 2 Unique Fabrial Effect It lifts you.", style="flavour"),
+        block((*unique, "Ascender"), "Charges. This fabrial has 5 charges."))
+    rope = named(result, "Rope (50 feet)")
+    assert rope["kind"] == "equipment" and rope["text"] == "It holds.\nIt also ties."
+    assert rope["fields"] == {"weight": "5 lb.", "price": "3 mk"} and len(rope["blocks"]) == 2
+    assert named(result, "Oil (weak, 1 dose)")["text"] == "It burns."
+    assert named(result, "Oil (potent, 1 dose)")["text"] == "It burns.\nIt burns long."
+    lamp = named(result, "Lamp (red)")
+    assert lamp["kind"] == "fabrial" and lamp["text"] == "It glows." and checks(lamp) == ["second-print"]
+    ascender = named(result, "Ascender")
+    assert ascender["kind"] == "fabrial" and ascender["fields"] == {"tier": 2, "charges": 5}
+    assert ascender["text"] == "It lifts you." and checks(ascender) == ["second-print"]
+
+
+def test_a_starting_kit_and_a_reward_keep_their_lines_and_tiers():
+    kit = ("Starting Kits", "Fisher Kit")
+    patron = ("Reward Categories", "Patrons", "Example Patron: Old Captain")
+    result = records(
+        head(*kit, style="entry-title"), block(kit, "Weapons: One net"), block(kit, "Additional Expertise: Knots."),
+        head(*patron, style="entry-title"), block(patron, "A made up patron."),
+        table(patron, "Captain's Reach", [["PC Tier", "Bonus (pick one)"], ["1", "+1"]]),
+        table(patron, "Titles by Tier", [["PC Tier", "Examples", ""], ["1", "Mate", ""]]))
+    fisher = named(result, "Fisher Kit")
+    assert fisher["kind"] == "starting-kit"
+    assert fisher["fields"] == {"weapons": "One net", "additionalExpertise": "Knots."}
+    captain = named(result, "Old Captain")
+    assert captain["kind"] == "reward" and captain["place"] == ["Patrons"]
+    assert captain["fields"] == {"tiers": [{"pcTier": "1", "bonusPickOne": "+1"}]}
+    titles = named(result, "Titles by Tier")
+    assert titles["kind"] == "reward" and titles["fields"] == {"tiers": [{"pcTier": "1", "examples": "Mate"}]}
+
+
+def test_a_stat_block_is_read_and_its_defences_are_added_up():
+    place = ("Animals", "Tier 1")
+    head_row = ["str", "def", "spd", "int", "def", "wil", "awa", "def", "pre"]
+    sidebar = "\\n".join([
+        "Mud Crab", "Tier 1 Minion – Small Animal", "Health: 12 (9–15) Focus: 2 Investiture: 0", "Movement: 40 ft.",
+        "Physical Skills: Agility +4, Stealth +3", "Languages: none", "Traits", "Hard Shell. It is hard.", "Actions",
+        "[1 action] Strike: Pinch. Attack +4, one target. Graze:", "2 damage.",
+        "[reaction] Hide (Costs 1 Focus). It hides."]).replace("\\n", chr(10))
+    result = records(
+        block(place, sidebar, kind="sidebar", style="sidebar", box=[57, 100, 290, 500]),
+        block(place, "Physical Cognitive Spiritual", kind="sidebar", style="sidebar", box=[69, 110, 274, 120]),
+        block(place, "", rows=[head_row, ["1", "13", "2", "0", "11", "1", "3", "14", "0"]], box=[57, 120, 288, 140]))
+    (crab,) = of_kind(result, "stat-block")
+    assert crab["name"] == "Mud Crab" and len(crab["blocks"]) == 3
+    fields = crab["fields"]
+    assert (fields["tier"], fields["role"], fields["size"], fields["type"]) == (1, "Minion", "Small", "Animal")
+    assert (fields["health"], fields["focus"], fields["investiture"]) == ("12 (9–15)", 2, 0)
+    assert fields["attributes"] == {"strength": 1, "speed": 2, "intellect": 0, "willpower": 1, "awareness": 3,
+                                    "presence": 0}
+    assert fields["defenses"] == {"physical": 13, "cognitive": 11, "spiritual": 14}
+    assert fields["skills"] == ["Agility +4", "Stealth +3"]
+    assert fields["features"] == [{"name": "Hard Shell", "text": "It is hard."}]
+    assert fields["actions"] == [
+        {"activation": "1 action", "name": "Strike: Pinch", "text": "Attack +4, one target. Graze: 2 damage."},
+        {"activation": "reaction", "name": "Hide (Costs 1 Focus)", "text": "It hides."}]
+    assert [(q["check"], q["detail"]) for q in crab["questions"]] == [
+        ("stat-block", "Spiritual defense is 14; 10 + Awareness + Presence is 13")]
+
+
 def test_a_path_an_order_and_a_surge_gather_their_chapter():
     glance = [["Path", "Theme", "Specialties", "Starting Skill", "Summary of Key Talent"],
               ["Tinker", "Makes things.", "Lampwright Ropemaker", "Lore", "Lamp: lights."]]
