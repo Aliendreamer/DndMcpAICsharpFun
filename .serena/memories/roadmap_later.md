@@ -417,7 +417,9 @@ book" tried in a second copy of the app on a closed network with its own databas
 map pictures its database does not name, so a copy must never reach the shared bucket). Known limits: a paragraph over two pages stays two
 blocks. The results of the four main books are in git, encrypted (`books/canonical/cosmere/`, owner 2026-12-27: "the pure
 jsons yes. the books are too big"); the PDFs never. Book titles for the app: "Mistborn Handbook", "Mistborn World Guide",
-"Stormlight Handbook", "Stormlight World Guide" (the title makes the file name). NEXT: spec B2, on the owner's word.
+"Stormlight Handbook", "Stormlight World Guide" (the title makes the file name). B2 SPEC WRITTEN 2026-12-27 (change
+`cosmere-handbook-records`), waits for the owner's go. OWNER 2026-12-27: the WHOLE rulebook as records, not only what a hero needs; the
+deterministic way ("we can run it multiple times"); page pictures kept, "so we can read a page as we did for dnd".
 Stormlight checked too: same layout and symbol shapes (334 of 334), another style for talent names. The Stormlight copies in
 `CosmereRpg/mistborn/` have the shop's order number on every page, those in `CosmereRpg/` don't: use the clean ones.
 Known: one rules system for both worlds (same core and six heroic paths; magic, items and peoples differ).
