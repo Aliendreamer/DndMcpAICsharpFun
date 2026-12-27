@@ -201,6 +201,15 @@ def test_a_framed_table_keeps_its_cells_title_and_spaces():
     assert result["report"]["tables"] == 1
 
 
+def test_a_cell_that_is_only_a_character_of_the_symbol_font_keeps_its_table():
+    grid = [(57 + c * 90, 80 + r * 16, 147 + c * 90, 96 + r * 16) for r in range(3) for c in range(2)]
+    cells = [["Roll", "Result"], ["Blank", "Lamp"], ["O", "Oar"]]
+    lines = [line(61 + c * 90, 83 + r * 16, cells[r][c], "CosmereDingbats-Regular" if cells[r][c] == "O" else SIDE, 8.5)
+             for r in range(3) for c in range(2)]
+    result = read(page(lines, [filled(57, 80, 237, 128, grid)]))
+    assert [b["table"]["rows"][-1] for b in result["blocks"] if b["kind"] == "table"] == [["[opportunity]", "Oar"]]
+
+
 def test_a_table_without_a_frame_is_read_from_the_places_of_its_cells():
     cells = [["Icon", "Meaning"], ["One", "first of all"], ["Two", "the second one"]]
     lines = [line(x, 80 + r * 12, row[c], SIDE, 8.5) for r, row in enumerate(cells) for c, x in enumerate((60, 140))]

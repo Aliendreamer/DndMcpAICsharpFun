@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .lines import Box, Line, Shape, centre_in, union
-from .styles import is_bold, is_box_font, is_table_title
+from .styles import is_bold, is_box_font, is_symbol_font, is_table_title
 from .words import Vocabulary
 
 _CELL_GAP = 1.2  # characters farther apart than this many sizes are in two cells
@@ -90,7 +90,8 @@ def framed(lines: list[Line], shapes: list[Shape], words: Vocabulary) -> list[Ta
         lefts = _distinct(r[0] for r in group)
         if len(tops) < 2 or (len(lefts) < 2 and len(tops) < 3) or len(inside) < 2:
             continue
-        if not all(is_box_font(s.font) or s.font == "symbol" for ln in inside for s in ln.spans[:1]):
+        if not all(is_box_font(s.font) or s.font == "symbol" or is_symbol_font(s.font)  # a cell may be one symbol
+                   for ln in inside for s in ln.spans[:1]):
             continue
         if len(lefts) < 2:  # stripes across the whole table: the words give the columns
             starts = [a for ln in inside for a, _, _ in _segments(ln)]
