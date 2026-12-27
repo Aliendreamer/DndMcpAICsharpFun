@@ -34,6 +34,20 @@ public sealed class CosmereIndexTests
         _vectors.Points.Keys.Should().Equal("some-world.rule.blob");
     }
 
+    // The fill runs with no user: an adventure must reach the search, or an admin finds it by name only.
+    [Fact]
+    public async Task An_adventure_is_put_into_the_search_though_no_user_runs_the_fill()
+    {
+        using var shelf = new CosmereShelf("Some World");
+        shelf.SetAdventure("Some World");
+        await shelf.ReadAsync(Slug, Made("Blob"));
+
+        using (shelf.Session.EnterSystemMode("test"))
+            await new CosmereIndex(shelf.Catalog(), _vectors, _embeddings).FillAsync(Slug, null, _ct);
+
+        _vectors.Points.Keys.Should().Equal("some-world.rule.blob");
+    }
+
     [Fact]
     public async Task A_failure_keeps_the_batches_that_were_saved_and_the_next_fill_does_the_rest()
     {

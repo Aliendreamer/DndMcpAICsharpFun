@@ -40,7 +40,7 @@ internal sealed class CosmereShelf : IDisposable
         services.AddSingleton(Tracker);
         services.AddSingleton(Options.Create(new EntityIngestionOptions { CanonicalDirectory = Folder }));
         services.AddSingleton<CanonicalBookLocks>();
-        services.AddSingleton(new DbSessionContext(NullLogger<DbSessionContext>.Instance));
+        services.AddSingleton(Session);
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton(Substitute.For<IIngestionQueue>());
         services.AddScoped<ICosmereRecordStore, CosmereRecordStore>();
@@ -54,6 +54,7 @@ internal sealed class CosmereShelf : IDisposable
     public CosmereCatalog Catalog(ILogger<CosmereCatalog>? logger = null) => new(
         _services.GetRequiredService<IServiceScopeFactory>(),
         _services.GetRequiredService<IOptions<EntityIngestionOptions>>(),
+        Session,
         logger ?? NullLogger<CosmereCatalog>.Instance);
 
     public Task ReadAsync(string slug, params CosmereRecord[] records) =>
@@ -70,7 +71,12 @@ internal sealed class CosmereShelf : IDisposable
             "misread", ct);
     }
 
+    public DbSessionContext Session { get; } = new(NullLogger<DbSessionContext>.Instance);
+
     public void SetWorld(string title, CosmereWorld world) => _books.Single(b => b.DisplayName == title).World = world;
+
+    public void SetAdventure(string title, bool adventure = true) =>
+        _books.Single(b => b.DisplayName == title).IsAdventure = adventure;
 
     public void Remove(string title) => _books.RemoveAll(b => b.DisplayName == title);
 
@@ -95,6 +101,6 @@ internal sealed class CosmereShelf : IDisposable
         var world = slug.StartsWith("stormlight", StringComparison.Ordinal) ? "Stormlight"
             : slug.StartsWith("mistborn", StringComparison.Ordinal) ? "Mistborn" : null;
         return new(slug, slug + " book", world, null, record, whole,
-            Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(whole))), page);
+            Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(whole))), page, IsAdventure: false);
     }
 }

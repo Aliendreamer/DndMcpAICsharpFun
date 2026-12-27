@@ -12,6 +12,10 @@ public interface ICosmereVectors
     /// <param name="recordIds">Null removes the whole book.</param>
     Task DeleteAsync(string slug, IReadOnlyCollection<string>? recordIds, CancellationToken ct);
 
+    /// <param name="slugs">
+    /// The books to search in: those the asker may see, so that a hidden book takes none of the places. Never empty.
+    /// </param>
     /// <returns>Record ids, the closest first.</returns>
-    Task<IReadOnlyList<string>> SearchAsync(float[] query, string? kind, string? world, int take, CancellationToken ct);
+    Task<IReadOnlyList<string>> SearchAsync(
+        float[] query, IReadOnlyCollection<string> slugs, string? kind, string? world, int take, CancellationToken ct);
 }

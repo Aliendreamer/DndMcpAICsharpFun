@@ -7,10 +7,12 @@ internal sealed class FakeCosmereVectors : ICosmereVectors
 {
     public Dictionary<string, (string Slug, string Hash)> Points { get; } = [];
 
-    /// <summary>What a search answers, whatever it is asked.</summary>
+    /// <summary>The closest ids, whatever is asked; a search gives those of the books it names, as many as it takes.</summary>
     public List<string> Closest { get; } = [];
 
     public List<(string? Kind, string? World, int Take)> Searches { get; } = [];
+
+    public List<string> AskedSlugs { get; } = [];
 
     public bool Down { get; set; }
 
@@ -34,10 +36,12 @@ internal sealed class FakeCosmereVectors : ICosmereVectors
     }
 
     public Task<IReadOnlyList<string>> SearchAsync(
-        float[] query, string? kind, string? world, int take, CancellationToken ct)
+        float[] query, IReadOnlyCollection<string> slugs, string? kind, string? world, int take, CancellationToken ct)
     {
         Searches.Add((kind, world, take));
-        return Up<IReadOnlyList<string>>(Closest);
+        AskedSlugs.AddRange(slugs);
+        return Up<IReadOnlyList<string>>(
+            [.. Closest.Where(id => slugs.Any(s => id.StartsWith(s + ".", StringComparison.Ordinal))).Take(take)]);
     }
 
     private Task<T> Up<T>(T answer) =>

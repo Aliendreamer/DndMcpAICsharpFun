@@ -51,7 +51,7 @@ public sealed class IngestionQueueWorkerTests
         tracker.GetByIdAsync(2, Arg.Any<CancellationToken>())
             .Returns(new IngestionRecord { Id = 2, DisplayName = "Other", GameSystem = GameSystem.Dnd });
         var catalog = Substitute.For<ICosmereCatalog>();
-        catalog.AllAsync(Arg.Any<CancellationToken>()).Returns([CosmereShelf.Entry("Blob", slug: "some-world")]);
+        catalog.AllForTheFillAsync(Arg.Any<CancellationToken>()).Returns([CosmereShelf.Entry("Blob", slug: "some-world")]);
         var vectors = new FakeCosmereVectors();
         var services = new ServiceCollection();
         services.AddSingleton(tracker);
@@ -89,7 +89,7 @@ public sealed class IngestionQueueWorkerTests
         var again = new TaskCompletionSource();
         var reads = 0;
         IReadOnlyList<CosmereEntry> book = [CosmereShelf.Entry("Blob", slug: "some-world")];
-        catalog.AllAsync(Arg.Any<CancellationToken>()).Returns(async _ =>
+        catalog.AllForTheFillAsync(Arg.Any<CancellationToken>()).Returns(async _ =>
         {
             switch (Interlocked.Increment(ref reads))
             {
@@ -131,7 +131,7 @@ public sealed class IngestionQueueWorkerTests
             1, BookAction.ReembedEntities, Arg.Any<bool>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
 
         // A failure is shown, whoever asked.
-        catalog.AllAsync(Arg.Any<CancellationToken>()).Returns(Array.Empty<CosmereEntry>());
+        catalog.AllForTheFillAsync(Arg.Any<CancellationToken>()).Returns(Array.Empty<CosmereEntry>());
         var ended = new TaskCompletionSource();
         jobs.Ended += () => ended.TrySetResult();
         var next = new IngestionQueueWorker(

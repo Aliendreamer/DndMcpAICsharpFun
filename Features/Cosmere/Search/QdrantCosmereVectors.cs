@@ -77,9 +77,12 @@ public sealed class QdrantCosmereVectors(QdrantClient client, IOptions<QdrantOpt
     }
 
     public async Task<IReadOnlyList<string>> SearchAsync(
-        float[] query, string? kind, string? world, int take, CancellationToken ct)
+        float[] query, IReadOnlyCollection<string> slugs, string? kind, string? world, int take, CancellationToken ct)
     {
+        var books = new Match { Keywords = new RepeatedStrings() };
+        books.Keywords.Strings.AddRange(slugs);
         var filter = new Filter();
+        filter.Must.Add(new Condition { Field = new FieldCondition { Key = Slug, Match = books } });
         if (kind is not null) filter.Must.Add(Is(Kind, kind));
         if (world is not null)
         {

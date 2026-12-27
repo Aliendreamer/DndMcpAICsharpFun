@@ -131,16 +131,19 @@ public sealed partial class CosmereSearch(
     private async Task<IReadOnlyList<CosmereEntry>> ByMeaningAsync(
         string question, string? kind, string? world, IReadOnlyList<CosmereEntry> all, CancellationToken ct)
     {
+        // Only the books of what the asker may see: a hidden book would take places, and with none there is nothing to ask.
+        string[] slugs = [.. all.Select(e => e.Slug).Distinct()];
+        if (slugs.Length == 0) return [];
         try
         {
             var vector = (await embeddings.EmbedAsync([question], ct))[0];
             // As many candidates with a guess as without one: ranking them is the slow step.
             IReadOnlyList<string> ids = kind is null && world is null
-                ? await vectors.SearchAsync(vector, null, null, Meant, ct)
+                ? await vectors.SearchAsync(vector, slugs, null, null, Meant, ct)
                 :
                 [
-                    .. await vectors.SearchAsync(vector, kind, world, Meant / 2, ct),
-                    .. await vectors.SearchAsync(vector, null, null, Meant / 2, ct),
+                    .. await vectors.SearchAsync(vector, slugs, kind, world, Meant / 2, ct),
+                    .. await vectors.SearchAsync(vector, slugs, null, null, Meant / 2, ct),
                 ];
             var byId = all.DistinctBy(e => e.Record.Id).ToDictionary(e => e.Record.Id, StringComparer.Ordinal);
             // The vectors may be behind the books: an id the catalog doesn't know is dropped.

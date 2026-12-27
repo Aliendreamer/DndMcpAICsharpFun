@@ -7,6 +7,7 @@ using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Ingestion.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
+using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
 using Microsoft.Extensions.Options;
 
@@ -14,8 +15,16 @@ namespace DndMcpAICsharpFun.Features.Cosmere.Search;
 
 public interface ICosmereCatalog
 {
-    /// <summary>The entries of every registered Cosmere book, with the admins' corrections.</summary>
+    /// <summary>
+    /// The entries of the registered Cosmere books that the current user may see, with the admins' corrections.
+    /// Everything that answers someone takes this.
+    /// </summary>
     Task<IReadOnlyList<CosmereEntry>> AllAsync(CancellationToken ct);
+
+    /// <summary>
+    /// Every entry, adventures too, whoever asks: for filling the search only, never for an answer.
+    /// </summary>
+    Task<IReadOnlyList<CosmereEntry>> AllForTheFillAsync(CancellationToken ct);
 }
 
 /// <summary>
@@ -23,33 +32,64 @@ public interface ICosmereCatalog
 /// asked each time, so a deleted book is gone at once.
 /// </summary>
 public sealed partial class CosmereCatalog(
-    IServiceScopeFactory scopes, IOptions<EntityIngestionOptions> options, ILogger<CosmereCatalog> logger) : ICosmereCatalog
+    IServiceScopeFactory scopes, IOptions<EntityIngestionOptions> options, DbSessionContext session,
+    ILogger<CosmereCatalog> logger) : ICosmereCatalog
 {
     private sealed record Kept(
-        DateTime Records, DateTime Overrides, string Title, CosmereWorld? World, IReadOnlyList<CosmereEntry> Entries);
+        DateTime Records, DateTime Overrides, string Title, CosmereWorld? World, bool IsAdventure,
+        IReadOnlyList<CosmereEntry> Entries);
 
     private readonly ConcurrentDictionary<string, Kept> _kept = new(StringComparer.Ordinal);
 
     // A short version of a book and the full one: what both have is given from the full one only.
     private static readonly (string Short, string Full) Repeats = ("stormlight-starter-rules", "stormlight-handbook");
 
+    // The main books of each world: what an adventure prints again from them is given from them.
+    private static readonly Dictionary<string, string[]> MainBooks = new(StringComparer.Ordinal)
+    {
+        ["Stormlight"] = ["stormlight-handbook", "stormlight-world-guide"],
+        ["Mistborn"] = ["mistborn-handbook", "mistborn-world-guide"],
+    };
+
     /// <summary>
     /// The entries the search, the lists and the fill work with: those with something to find, without the short book's
-    /// entries whose kind and name the full book has too. Worked out from the entries as they are now, so a full book that
-    /// is added, corrected or deleted counts at once. The fill leaves the repeated entries out of the vectors: after the
-    /// full book is deleted the short book's entries are found by name, and by meaning after "Put into the search" for it.
+    /// entries whose kind and name the full book has too, and without an adventure's opponents, gear and the like whose
+    /// kind and name a main book of its world has (its rules texts and tables stay: they share only their headings).
+    /// Worked out from the entries as they are now, so a full book that is added, corrected or deleted counts at once.
+    /// The fill leaves the repeated entries out of the vectors: after the full book is deleted they are found by name,
+    /// and by meaning after "Put into the search" for their book.
     /// </summary>
     public static IReadOnlyList<CosmereEntry> Searchable(IReadOnlyList<CosmereEntry> all)
     {
         var searchable = all.Where(e => CosmereText.IsSearchable(e.Record)).ToList();
         var full = searchable.Where(e => e.Slug == Repeats.Full).Select(Named).ToHashSet();
         if (full.Count > 0) searchable.RemoveAll(e => e.Slug == Repeats.Short && full.Contains(Named(e)));
+
+        var main = searchable
+            .Where(e => e.World is { } world && MainBooks.TryGetValue(world, out var slugs) && slugs.Contains(e.Slug))
+            .Select(e => (e.World, Named(e)))
+            .ToHashSet();
+        searchable.RemoveAll(e =>
+            e.IsAdventure && e.Record.Kind is not ("rule" or "table") && main.Contains((e.World, Named(e))));
         return searchable;
 
         static (string, string) Named(CosmereEntry e) => (e.Record.Kind, e.Record.Name.ToUpperInvariant());
     }
 
+    // The books are kept in memory for everyone, so who sees what is decided after it, never before.
     public async Task<IReadOnlyList<CosmereEntry>> AllAsync(CancellationToken ct)
+    {
+        var all = await AllForTheFillAsync(ct);
+        return CosmereAdventures.VisibleTo(session.Current) ? all : [.. all.Where(e => !IsHidden(e))];
+    }
+
+    // An entry that runs onto a hidden page holds what stands there.
+    private static bool IsHidden(CosmereEntry entry) =>
+        entry.IsAdventure
+        || CosmereAdventures.HidesPage(entry.Slug, entry.Record.Page)
+        || entry.Record.Marks.Any(m => CosmereAdventures.HidesPage(entry.Slug, m.Page));
+
+    public async Task<IReadOnlyList<CosmereEntry>> AllForTheFillAsync(CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         var tracker = scope.ServiceProvider.GetRequiredService<IIngestionTracker>();
@@ -69,7 +109,7 @@ public sealed partial class CosmereCatalog(
         var overrides = File.GetLastWriteTimeUtc(CosmereReading.OverridesPath(directory, book.Slug));
         if (_kept.TryGetValue(book.Slug, out var kept)
             && kept.Records == records && kept.Overrides == overrides
-            && kept.Title == book.Title && kept.World == book.World)
+            && kept.Title == book.Title && kept.World == book.World && kept.IsAdventure == book.IsAdventure)
             return kept.Entries;
 
         try
@@ -78,7 +118,7 @@ public sealed partial class CosmereCatalog(
             IReadOnlyList<CosmereEntry> entries = loaded is null
                 ? []
                 : [.. loaded.Records.Select(r => Entry(book, r.Record, loaded.Read.PageOffset ?? 0))];
-            _kept[book.Slug] = new Kept(records, overrides, book.Title, book.World, entries);
+            _kept[book.Slug] = new Kept(records, overrides, book.Title, book.World, book.IsAdventure, entries);
             return entries;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -86,7 +126,7 @@ public sealed partial class CosmereCatalog(
             // The type only: the message of a parse error quotes the file.
             LogUnreadable(logger, book.Slug, ex.GetType().Name);
             // Not read again until a file is written: each question would read it anew otherwise.
-            _kept[book.Slug] = new Kept(records, overrides, book.Title, book.World, []);
+            _kept[book.Slug] = new Kept(records, overrides, book.Title, book.World, book.IsAdventure, []);
             return [];
         }
     }
@@ -99,7 +139,8 @@ public sealed partial class CosmereCatalog(
             ? number
             : null;
         return new(book.Slug, book.Title, book.World.OfEntries(), era, record, text,
-            Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text))), record.Page - pageOffset);
+            Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text))), record.Page - pageOffset,
+            book.IsAdventure);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The Cosmere book {Slug} can't be read ({Error})")]
