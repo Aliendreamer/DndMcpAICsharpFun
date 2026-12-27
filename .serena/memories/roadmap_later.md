@@ -430,7 +430,11 @@ World Guide 1,563, no question open. 40 checked evaluation questions in `books/c
 CHAT `cosmere-chat` approved and BUILT 2026-12-27 on branch `cosmere` (reviewed, fixed, tried in a second copy with a stand-in model; not
 live, not in `main`, not archived). Real runs 2026-12-27 (qwen3:8b, one run each, about 20 minutes; the four books' first fill 5 minutes): 28 of 40, then 36 of 40 after a
 wrong guess of the model (kind, world, missing words, empty list) no longer hides an entry. OWNER 2026-12-27: `cosmere` is merged into
-`main` once we are ready; no separate copy of the app is needed for that, the database is local. When `cosmere` goes into `main`: delete `Config/personas/companion.md` (the live app still reads it)
+`main` once we are ready; no separate copy of the app is needed for that, the database is local. Then: probably ALL of the 17 books, "we
+continue to work until all is done", so no merge before; go slowly, one step at a time. The 17 = the four big ones (done) + Stonewalkers, Bridge
+Nine, The First Step, The First Step Solo, Speak the Words, Stormlight Scenarios, Mistborn Legacy, Welcome to Roshar, Welcome to Scadrial,
+Starter Rules, Advanced Adversaries, Chasmfiend magazine 1 and 2; beside them GM tools, pregens, handouts, screens, maps and tokens (my count,
+from the PDFs). Open: who may see an adventure (spoilers). When `cosmere` goes into `main`: delete `Config/personas/companion.md` (the live app still reads it)
 and press "Put into the search" once per book. Owner: ONE persona: the basic text stays the same, the
 system goes with each prompt and its part is added; tools are per system. One chat page with a TAB per system (D&D, Cosmere; others such
 as Daggerheart later), each tab with its own conversation.
