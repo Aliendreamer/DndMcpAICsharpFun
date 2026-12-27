@@ -2,6 +2,7 @@
 import json
 
 from bookextractor.cosmere.records.build import build_records
+from bookextractor.cosmere.records.talents import parse_prerequisites
 
 
 def block(headings, text, page=10, style="body", kind="text", box=None, rows=None, title=""):
@@ -104,3 +105,153 @@ def test_marks_cover_each_page_and_column_of_a_record_and_a_second_run_writes_th
         {"page": 11, "box": [57, 60, 290, 90]}]
     assert json.dumps(build_records(made())) == json.dumps(first)
     assert (first["game"], first["book"], first["pageOffset"], first["pageSize"]) == ("cosmere", "some-book", 4, [612, 792])
+
+
+def test_prerequisites_are_read_into_skills_talents_and_other_words():
+    def made(skills=(), talents=(), other=()):
+        return ({"skills": [{"skill": s, "rank": r} for s, r in skills], "talents": [list(t) for t in talents],
+                 "other": list(other)}, None)
+
+    table = {
+        "Lore 2+": made(skills=[("Lore", 2)]),
+        "Lantern talent": made(talents=[["Lantern"]]),
+        "Lantern or Candle talent": made(talents=[["Lantern", "Candle"]]),
+        "either the Lantern, Candle, or Wick talent": made(talents=[["Lantern", "Candle", "Wick"]]),
+        "either Lantern talent or Candle talent": made(talents=[["Lantern", "Candle"]]),
+        "Lantern key talent": made(talents=[["Lantern"]]),
+        "Speed 3+; Lantern talent": made(skills=[("Speed", 3)], talents=[["Lantern"]]),
+        "Level 4+, Speak the Old Words": made(other=["Level 4+", "Speak the Old Words"]),
+        "none": made(),
+        "Own a boat, a cart, or both": made(other=["Own a boat, a cart, or both"]),
+    }
+    assert {text: parse_prerequisites(text) for text in table} == table
+    assert parse_prerequisites("Lore 2+ or Speed 2+")[1] == "Lore 2+ or Speed 2+"
+
+
+def talent(owner, group, name, prerequisite="", activation="[1 action]", page=10):
+    path = (owner, group, name)
+    made = [head(*path, page=page, style="entry-title")]
+    if prerequisite:
+        made.append(block(path, f"Prerequisite: {prerequisite}", page=page))
+    return made + [block(path, f"Activation: {activation}", page=page),
+                   block(path, "A made up flavour.", page=page, style="flavour"),
+                   block(path, f"What {name} does.", page=page)]
+
+
+def box(headings, name, symbol="1 action", more="", page=9):
+    return block(headings, f"[{symbol}] {name}\n{more} Words.", page=page, kind="sidebar", style="sidebar")
+
+
+def test_a_talent_takes_its_fields_from_its_entry_and_keeps_its_box():
+    tree = ("Tinker", "Lampwright")
+    result = records(head(*tree, page=9, style="title"), box(tree, "Trim Wick"),
+                     *talent("Tinker", "Lampwright Specialty", "Trim Wick", "Lore 2+"))
+    made = named(result, "Trim Wick")
+    assert made["kind"] == "talent" and made["place"] == ["Tinker", "Lampwright"] and made["page"] == 10
+    assert made["id"] == "some-book.talent.tinker.lampwright.trim-wick"
+    assert made["fields"] == {
+        "tree": "Lampwright", "activation": "1 action", "keyTalent": "no", "flavour": "A made up flavour.",
+        "prerequisites": {"skills": [{"skill": "Lore", "rank": 2}], "talents": [], "other": []}}
+    assert made["text"] == "What Trim Wick does." and made["questions"] == [
+        {"check": "second-print", "page": 9, "detail": "the tree asks for no skill, the talent for Lore 2+"}]
+    assert [mark["page"] for mark in made["marks"]] == [9, 10]
+
+
+def test_a_surge_talent_printed_in_two_trees_is_one_record_in_its_surge():
+    order = ("Glow Order", "Order Tree")
+    made = records(
+        head(*order, page=9, style="entry-title"),
+        block(order, "Heat", page=9, style="title", box=[100, 100, 200, 120]),
+        box(order, "Bright Hands"),
+        head("Surges", "Heat", "heat", page=11, style="title"),
+        box(("Surges", "Heat", "heat"), "Bright Hands", page=11),
+        *talent("Surges", "Heat", "Heat Surge", page=12),
+        *talent("Surges", "Heat Talents", "Bright Hands", page=12))
+    (found,) = [r for r in of_kind(made, "talent") if r["name"] == "Bright Hands"]
+    assert found["place"] == ["Heat"] and [mark["page"] for mark in found["marks"]] == [9, 11, 12]
+    assert checks(found) == [] and checks(named(made, "Heat Surge")) == []
+
+
+def test_a_box_finds_its_talent_by_its_column_and_with_its_key_printed():
+    order = ("Glow Order", "Order Tree")
+    made = records(
+        head(*order, page=9, style="entry-title"),
+        block(order, "Heat\n1 action", page=9, kind="sidebar", style="sidebar", box=[100, 100, 200, 120]),
+        block(order, "Cold", page=9, kind="sidebar", style="sidebar", box=[360, 100, 460, 120]),
+        box(order, "Bright Hands") | {"box": [100, 200, 200, 240]},
+        box(("Tinker", "Lampwright"), "Lamp (Tinker Key)"),
+        *talent("Tinker", "Tinker Key Talent", "Lamp (Tinker Key)"),
+        *talent("Surges", "Heat", "Heat Surge", page=12), *talent("Surges", "Cold", "Cold Surge", page=12),
+        *talent("Surges", "Heat Talents", "Bright Hands", page=12),
+        *talent("Surges", "Cold Talents", "Bright Hands", page=13),
+        head("Surges", "Heat", "heat", page=13, style="title"),
+        *talent("Surges", "Heat", "Warm Feet", page=13)[1:],
+        head("Surges", "Heat", "heat", "Cool Head", page=13, style="entry-title"),
+        block(("Surges", "Heat", "heat", "Cool Head"), "Activation: [1 action]", page=13),
+        head("Chapter 2: Origins", "Ancestry", "Folk forms", "Shape of Flow", style="entry-title"),
+        block(("Chapter 2: Origins", "Ancestry", "Folk forms", "Shape of Flow"), "Activation: [1 action]"))
+    hands = [r for r in of_kind(made, "talent") if r["name"] == "Bright Hands"]
+    assert [(r["place"], len(r["marks"]) > 1) for r in hands] == [(["Heat"], True), (["Cold"], False)]
+    assert [mark["page"] for mark in named(made, "Lamp (Tinker Key)")["marks"]] == [9, 10]
+    assert named(made, "Cool Head")["place"] == ["Heat"] and named(made, "Shape of Flow")["place"] == ["Folk"]
+
+
+def test_a_tree_that_differs_from_its_talents_asks_and_changes_nothing():
+    tree = ("Tinker", "Lampwright")
+    result = records(
+        head(*tree, page=9, style="title"),
+        box(tree, "Trim Wick", "reaction", "Prerequisite: Lore 3+"),
+        box(tree, "Banked Fires"),
+        box(tree, "Nothing Known"),
+        *talent("Tinker", "Lampwright Specialty", "Trim Wick", "Lore 2+"),
+        *talent("Tinker", "Lampwright Specialty", "Banked Fire"),
+        *talent("Tinker", "Lampwright Specialty", "No Box"))
+    wick = named(result, "Trim Wick")
+    assert wick["fields"]["activation"] == "1 action"
+    assert wick["fields"]["prerequisites"]["skills"] == [{"skill": "Lore", "rank": 2}]
+    assert [(q["check"], q["page"]) for q in wick["questions"]] == [("second-print", 9)] * 2
+    assert checks(named(result, "Banked Fire")) == ["second-print"]  # the tree spells it otherwise
+    assert checks(named(result, "No Box")) == ["second-print"]
+    loose = next(r for r in result["records"] if "Nothing Known" in r["text"])
+    assert loose["kind"] != "talent" and checks(loose) == ["second-print"]
+
+
+def test_a_talent_named_as_prerequisite_that_has_no_record_is_asked_about():
+    result = records(*talent("Tinker", "Lampwright Specialty", "Trim Wick", "Missing talent"),
+                     *talent("Tinker", "Lampwright Specialty", "Lamp (Tinker Key)"),
+                     *talent("Tinker", "Lampwright Specialty", "Oil", "Lamp key talent"))
+    assert checks(named(result, "Trim Wick")) == ["name"] and checks(named(result, "Oil")) == []
+    assert named(result, "Lamp (Tinker Key)")["fields"]["keyTalent"] == "yes"
+
+
+def test_a_path_an_order_and_a_surge_gather_their_chapter():
+    glance = [["Path", "Theme", "Specialties", "Starting Skill", "Summary of Key Talent"],
+              ["Tinker", "Makes things.", "Lampwright Ropemaker", "Lore", "Lamp: lights."]]
+    orders = [["Order", "Spren", "Surges", "Philosophy"], ["Glows", "Glowspren", "Heat and Cold", "Shine."]]
+    result = records(
+        table(("Choosing", "Paths"), "Paths at a Glance", glance, page=5),
+        table(("Orders",), "Orders", orders, page=5),
+        head("Tinker", page=8, style="chapter"), head("Tinker", "Heroic Path", page=8, style="entry-title"),
+        head("Tinker", "Lampwright", page=9, style="title"),
+        *talent("Tinker", "Tinker Key Talent", "Lamp (Tinker Key)"),
+        head("Tinker", "Lampwright Specialty"), block(("Tinker", "Lampwright Specialty"), "Intro words."),
+        *talent("Tinker", "Lampwright Specialty", "Trim Wick"),
+        head("Glow", page=20, style="chapter"), head("Glow", "Radiant Path", page=20, style="entry-title"),
+        head("Glow", "The Second Ideal", page=21, style="entry-title"),
+        block(("Glow", "The Second Ideal"), "I will shine.", page=21, style="flavour"),
+        head("Surges", "Heat", page=30), head("Surges", "Heat", "speed", page=30, style="minor-title"),
+        block(("Surges", "Heat", "speed"), "Heat warms.", page=30),
+        *talent("Surges", "Heat", "Heat Surge", page=30))
+    path = named(result, "Tinker")
+    assert path["kind"] == "path" and path["fields"] == {
+        "startingSkill": "Lore", "specialties": ["Lampwright", "Ropemaker"], "keyTalent": "Lamp (Tinker Key)",
+        "talents": ["Lamp (Tinker Key)", "Trim Wick"]}
+    specialty = named(result, "Lampwright")
+    assert specialty["kind"] == "specialty" and specialty["fields"] == {"talents": ["Trim Wick"]}
+    assert "Intro words." in specialty["text"]
+    order = named(result, "Glow")
+    assert order["kind"] == "order" and order["fields"] == {
+        "spren": "Glowspren", "surges": ["Heat", "Cold"], "philosophy": "Shine.",
+        "ideals": [{"ideal": "The Second Ideal", "words": "I will shine."}], "talents": []}
+    surge = named(result, "Heat")
+    assert surge["kind"] == "surge" and surge["fields"] == {"attribute": "Speed", "talents": ["Heat Surge"]}
