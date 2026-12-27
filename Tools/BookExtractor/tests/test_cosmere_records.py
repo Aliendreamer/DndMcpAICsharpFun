@@ -410,6 +410,14 @@ def test_a_badge_that_opens_a_description_is_no_part_of_its_words():
     assert (chair["text"], chair["fields"]["era"]) == ("It floats.", 2)
 
 
+def test_a_caption_beside_a_letter_in_a_box_is_an_aside_like_any_other():
+    result = records(block(("Scholars",), "I write these words in metal, for no reason at all.", kind="sidebar",
+                           style="sidebar"),
+                     block(("Scholars",), "A made up crab at low tide.", kind="caption", style="caption"))
+    (rule,) = of_kind(result, "rule")
+    assert rule["fields"]["asides"] == ["A made up crab at low tide."] and "low tide" not in rule["text"]
+
+
 def test_a_part_of_sheets_named_in_the_plural_is_left_out():
     contents = [{"title": "Start", "level": 1, "page": 5}, {"title": "Character Sheets", "level": 1, "page": 90}]
     result = records(block(("Start",), "Made up words."), block(("Lamps",), "Made up boxes.", page=90),

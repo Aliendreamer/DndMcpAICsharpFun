@@ -26,17 +26,23 @@ def set_apart(book: Book) -> list[dict]:
                 book.records.remove(record)
                 continue
         if not any(map(_is_body, record.owned)):
-            continue  # nothing to stand beside: these words are the record
+            # nothing to stand beside: these words are the record; but a picture's caption is never its words
+            if any(not is_title(b) and b["kind"] != "caption" for b in record.owned):
+                _set_beside(record, [b for b in record.owned if b["kind"] == "caption"])
+            continue
         if record.kind not in _OF_SIDEBARS:
             for block in [b for b in record.owned if _is_sidebar(b)]:
                 _own_rule(book, record, block)
-        beside = [b for b in record.owned if _is_aside(b)]
-        if beside:
-            record.fields[_FIELD] = [words(b) for b in beside]
-            for block in beside:
-                record.text = _without(record.text, words(block))
+        _set_beside(record, [b for b in record.owned if _is_aside(b)])
     _place_captions(book)
     return labels
+
+
+def _set_beside(record: Record, beside: list[dict]) -> None:
+    if beside:
+        record.fields[_FIELD] = [words(b) for b in beside]
+        for block in beside:
+            record.text = _without(record.text, words(block))
 
 
 def _place_captions(book: Book) -> None:

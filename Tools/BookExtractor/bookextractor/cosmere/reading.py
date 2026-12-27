@@ -330,8 +330,12 @@ def _float(book: _Book, page: PageLines, item: _Float) -> None:
         _add(book, page, "text", "section", union(ln.box for ln in item.lines), heading,
              book.headings.add("section", heading))
     elif text:
-        style = {"caption": "caption", "text": "quote"}.get(item.kind, "sidebar")
-        _add(book, page, item.kind, style, union(ln.box for ln in item.lines), text, headings)
+        # a picture may stand in a frame: what is in it is no sidebar's when all of it is set as a caption
+        # (a diagram's labels are set so too, but end no sentence)
+        captioned = item.kind == "sidebar" and text.endswith(".") and all(line_style(ln) == "caption" for ln in lines)
+        kind = "caption" if captioned else item.kind
+        style = {"caption": "caption", "text": "quote"}.get(kind, "sidebar")
+        _add(book, page, kind, style, union(ln.box for ln in item.lines), text, headings)
         if style == "sidebar" and any(is_prose_font(s.font) for ln in item.lines for s in ln.spans if s.text.strip()):
             book.blocks[-1]["prose"] = True  # words, not only a box's or a diagram's labels
         leads = [bold for p in said if (bold := run_in(p.lines[0]))]

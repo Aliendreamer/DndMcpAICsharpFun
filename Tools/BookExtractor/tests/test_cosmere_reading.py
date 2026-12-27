@@ -139,6 +139,12 @@ def test_words_wholly_under_something_opaque_drawn_later_are_not_read(tmp_path):
     assert sorted(ln.text for ln in read_back.lines) == ["kept words", "words over it"] and read_back.hidden == 1
 
 
+def test_a_box_of_nothing_but_a_pictures_caption_is_a_caption():
+    result = read(page([line(64, 110, "A crab seen at low tide.", "LaskiSans-SemiBold", 12)],
+                       [filled(57, 90, 300, 130)]))
+    assert [(b["kind"], b["style"]) for b in result["blocks"]] == [("caption", "caption")]
+
+
 def test_a_word_split_at_the_line_end_is_joined_and_a_real_hyphen_stays():
     result = read(page([
         line(57, 60, "A well-known thing is wonder-"),
