@@ -427,6 +427,10 @@ deterministic way ("we can run it multiple times"); page pictures kept, "so we c
 OWNER 2026-12-27 (after B2): do NOT merge `cosmere` into `main` yet; go on with the other books, then add an evaluation harness for
 Cosmere, "and maybe we need to adjust the persona etc". Both need Cosmere in the search and the chat first, which today's rule forbids
 (its text is never in the search or the chat): a spec of its own, after the books.
+B3 to B5 in ONE spec (owner said yes 2026-12-27): change `cosmere-other-books-records`, written, waits for the owner's approval.
+Then the chat spec, in this order: a Cosmere search of its own, a chat that knows the game, persona, evaluation. The owner said ok to
+the search, the chat and the questions, and asked why a SEPARATE persona: answered with one shared text plus a small part per game
+(open until he agrees).
 Stormlight checked too: same layout and symbol shapes (334 of 334), another style for talent names. The Stormlight copies in
 `CosmereRpg/mistborn/` have the shop's order number on every page, those in `CosmereRpg/` don't: use the clean ones.
 Known: one rules system for both worlds (same core and six heroic paths; magic, items and peoples differ).
