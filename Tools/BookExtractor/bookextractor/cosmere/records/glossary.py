@@ -27,6 +27,7 @@ _NO_PAGE = re.compile(r"\d{5,}\S*$")
 _BARE_SEE = re.compile(r"(.+?) (See [^.:]+\.)$")  # an index's entry that only points elsewhere, without a colon
 _SEE = re.compile(r"\bSee(?: also)? ([^.]+)\.?$")
 _DONE = re.compile(r"[\d.]$")
+_INDENT = (7, 25)  # how far right of an entry an index's line under it stands
 _SMALL = ("a", "an", "of", "the", "and", "or", "with", "as", "to", "out")
 
 
@@ -38,6 +39,7 @@ def term(section: Section, book: Book) -> list[Record]:
         return []
     made: list[Record] = []
     taken: set[str] = set()  # two entries in one block: the first owns it
+    above: tuple[str, dict] | None = None  # an index's last entry that is not indented
     letters = [b for b in book.within(section) if is_title(b)] if index else []
     for text, blocks in _entries([b for b in book.within(section) if not is_title(b)]):
         head, colon, rest = text.partition(": ")
@@ -60,7 +62,12 @@ def term(section: Section, book: Book) -> list[Record]:
             rest = rest[:see.start()].strip()
         owned = [b for b in blocks if b["id"] not in taken]
         taken.update(b["id"] for b in owned)
-        place = [section.path[0]] if index else []
+        place = []
+        if index:
+            if above and _indented(blocks[0], above[1]):
+                place = [section.path[0], _over(above[0], name)]
+            else:
+                above, place = (name, blocks[0]), [section.path[0]]
         made.append(Record(Kind.TERM, name, place, owned, shown=[b for b in blocks if b not in owned],
                            fields=fields, text=rest))
         for symbol in re.findall(r"\[[^\]]*\]", head):
@@ -78,6 +85,17 @@ def term(section: Section, book: Book) -> list[Record]:
         for block in letters:
             made[0].drop(Dropped.INDEX_LETTER, block["text"])
     return made
+
+
+def _indented(block: dict, above: dict) -> bool:
+    return block["page"] == above["page"] and _INDENT[0] < block["box"][0] - above["box"][0] < _INDENT[1]
+
+
+def _over(above: str, name: str) -> str:
+    """What an indented line stands under. Where it ends as the entry above does, that entry is a title with its first
+    such line run into it, so as many words are taken off its end."""
+    head, own = above.split(), name.split()
+    return " ".join(head[:-len(own)]) if len(head) > len(own) and head[-1] == own[-1] else above
 
 
 def _entries(blocks: list[dict]) -> list[tuple[str, list[dict]]]:

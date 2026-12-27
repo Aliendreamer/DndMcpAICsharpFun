@@ -348,6 +348,21 @@ def test_an_index_under_an_appendix_gives_terms_and_no_rules_of_its_letters():
     assert result["report"]["unclaimed"] == []
 
 
+def test_an_indented_line_of_an_index_stands_under_the_entry_above_it():
+    index = "Appendix B: Index of Things"
+
+    def entry(x, y, text):
+        return block((index, "H"), text, page=90, kind="sidebar", style="sidebar", box=[x, y, x + 90, y + 10])
+
+    result = records(
+        head(index, page=90), block((index,), "Made up opening: all things in order.", page=90),
+        head(index, "H", page=90), entry(57, 100, "Hook of the Iron Kind: 8"), entry(67, 112, "Tin Kind: 8"), entry(67, 124, "Gut Kind: 8"),
+        entry(57, 136, "nets: 8"), entry(69, 148, "nets, torn: 8"), entry(57, 160, "oar: 8"))
+    assert [(r["name"], r["place"][1:]) for r in of_kind(result, "term")] == [
+        ("Hook of the Iron Kind", []), ("Tin Kind", ["Hook of the"]), ("Gut Kind", ["Hook of the"]),
+        ("nets", []), ("nets, torn", ["nets"]), ("oar", [])]
+
+
 def test_tables_of_an_appendix_without_titles_are_named_by_what_their_first_column_holds():
     part = ("Appendix A: Saying Names",)
     rows = lambda *names: [["Name", "Said"], *([n, n.upper()] for n in names)]
