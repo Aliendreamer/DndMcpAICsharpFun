@@ -6,11 +6,10 @@ using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Admin;
 using DndMcpAICsharpFun.Features.Chat;
 using DndMcpAICsharpFun.Infrastructure;
-using DndMcpAICsharpFun.Infrastructure.Langfuse;
 using DndMcpAICsharpFun.Infrastructure.Chat;
-using DndMcpAICsharpFun.Infrastructure.Telemetry;
-
+using DndMcpAICsharpFun.Infrastructure.Langfuse;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
+using DndMcpAICsharpFun.Infrastructure.Telemetry;
 
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;

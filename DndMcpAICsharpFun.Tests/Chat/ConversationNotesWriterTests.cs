@@ -20,7 +20,7 @@ public sealed class ConversationNotesWriterTests
         var client = new FakeChatClient { Reply = "  Pip is level 7  " };
         var writer = new ConversationNotesWriter();
 
-        var notes = await writer.WriteAsync(Dnd(client), 
+        var notes = await writer.WriteAsync(Dnd(client),
             "Pip is a rogue",
             [new ChatMessage(ChatRole.User, "Pip reached level 7!"), new ChatMessage(ChatRole.Assistant, "Congratulations!")],
             CancellationToken.None);
@@ -42,7 +42,7 @@ public sealed class ConversationNotesWriterTests
         var client = new FakeChatClient();
         var writer = new ConversationNotesWriter();
 
-        await writer.WriteAsync(Dnd(client), 
+        await writer.WriteAsync(Dnd(client),
             null,
             [
                 new ChatMessage(ChatRole.User, "I play Tamsin."),
@@ -62,7 +62,7 @@ public sealed class ConversationNotesWriterTests
         var client = new FakeChatClient();
         var writer = new ConversationNotesWriter();
 
-        await writer.WriteAsync(Dnd(client), 
+        await writer.WriteAsync(Dnd(client),
             "Pip is a level 6 rogue",
             [
                 new ChatMessage(ChatRole.User, "How long is a short rest?"),
@@ -86,7 +86,7 @@ public sealed class ConversationNotesWriterTests
         var client = new FakeChatClient();
         var writer = new ConversationNotesWriter();
 
-        await writer.WriteAsync(Dnd(client), 
+        await writer.WriteAsync(Dnd(client),
             "Pip is a level 7 rogue",
             [new ChatMessage(ChatRole.User, "What does fireball do?"), new ChatMessage(ChatRole.Assistant, "8d6 fire damage.")],
             CancellationToken.None);

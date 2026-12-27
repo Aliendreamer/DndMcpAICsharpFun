@@ -2,10 +2,10 @@ using AwesomeAssertions;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Eval;
-using DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
 using DndMcpAICsharpFun.Features.Eval.Runner;
-using DndMcpAICsharpFun.Infrastructure.Langfuse;
+using DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
 using DndMcpAICsharpFun.Infrastructure.Chat;
+using DndMcpAICsharpFun.Infrastructure.Langfuse;
 using DndMcpAICsharpFun.Tests.Admin;
 using DndMcpAICsharpFun.Tests.Persistence;
 

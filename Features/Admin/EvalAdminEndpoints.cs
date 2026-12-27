@@ -5,8 +5,8 @@ using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Chat;
 using DndMcpAICsharpFun.Features.Eval;
-using DndMcpAICsharpFun.Infrastructure.Langfuse;
 using DndMcpAICsharpFun.Infrastructure.Chat;
+using DndMcpAICsharpFun.Infrastructure.Langfuse;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 using DndMcpAICsharpFun.Infrastructure.Telemetry;
 

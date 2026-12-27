@@ -1,9 +1,9 @@
 using System.Text.Json;
 
-using Microsoft.Extensions.AI;
-
 using DndMcpAICsharpFun.Features.Retrieval;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
+
+using Microsoft.Extensions.AI;
 
 namespace DndMcpAICsharpFun.Features.Chat;
 

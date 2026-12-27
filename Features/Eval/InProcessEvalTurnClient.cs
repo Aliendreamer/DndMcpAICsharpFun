@@ -20,7 +20,7 @@ internal sealed class InProcessEvalTurnClient(
             ?? throw new EvalInfraException("The seeded 'eval' user was not found.");
 
         var messages = history?.Select(h => new EvalMessage(h.Role, h.Text)).ToList();
-        var turn = await runner.RunAsync(prompt, _userId.Value, allowWebSearch: false, ct, messages, 
+        var turn = await runner.RunAsync(prompt, _userId.Value, allowWebSearch: false, ct, messages,
             tag is null ? null : new(tag.Session, tag.CaseId, tag.Set, tag.Expected) { Game = tag.Game });
 
         return new TurnDto(
