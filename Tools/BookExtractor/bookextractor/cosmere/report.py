@@ -42,7 +42,25 @@ def check_textless(art: list[int], blocks: list[dict]) -> list[dict]:
     return looks
 
 
-def check_contents(toc, blocks: list[dict]) -> list[dict]:
+def place_contents(toc, blocks: list[dict]) -> tuple[list, set[int]]:
+    """A line that leads back to the cover is led to the one page that has its title over an article.
+    Returns the lines, and the numbers of those no page is known for."""
+    placed, lost, further = [], set(), False
+    for number, (level, title, page) in enumerate(toc, 1):
+        if page == 1 and further:
+            wanted = _PLAIN.sub("", title.lower())
+            pages = {b["page"] for b in blocks
+                     if b["style"] in ("chapter", "section") and _PLAIN.sub("", b["text"].lower()) == wanted}
+            if len(pages) == 1:
+                page = pages.pop()
+            else:
+                lost.add(number)
+        further = further or page > 1
+        placed.append((level, title, page))
+    return placed, lost
+
+
+def check_contents(toc, blocks: list[dict], lost: set[int] = frozenset()) -> list[dict]:
     """Each line of the table of contents stands on the page it names, or on the next one."""
     if not toc:
         return [look(1, "contents-line", "no table of contents")]
@@ -53,7 +71,9 @@ def check_contents(toc, blocks: list[dict]) -> list[dict]:
     looks = []
     for number, (_, title, page) in enumerate(toc, 1):
         wanted = _PLAIN.sub("", title.lower())
-        if wanted and page >= 1 and wanted not in printed.get(page, "") + printed.get(page + 1, ""):
+        if number in lost:
+            looks.append(look(page, "contents-line", f"contents line {number} leads to the cover"))
+        elif wanted and page >= 1 and wanted not in printed.get(page, "") + printed.get(page + 1, ""):
             looks.append(look(page, "contents-line", f"contents line {number} not found"))
     return looks
 

@@ -136,7 +136,8 @@ def assemble(pages: list[PageLines], toc: list, slug: str) -> dict:
                 if spread.across[0] <= (block["box"][0] + block["box"][2]) / 2 <= spread.across[1]:
                     block["headings"] = list(chart)
     art = [page.number for page in pages if page.pictures and not page.lines]
-    book.looks += report.check_textless(art, book.blocks) + report.check_contents(toc, book.blocks)
+    toc, lost = report.place_contents(toc, book.blocks)
+    book.looks += report.check_textless(art, book.blocks) + report.check_contents(toc, book.blocks, lost)
     sizes = Counter((round(page.width), round(page.height)) for page in pages)
     return {"game": "cosmere", "book": slug,
             "pageOffset": offsets.most_common(1)[0][0] if offsets else None,

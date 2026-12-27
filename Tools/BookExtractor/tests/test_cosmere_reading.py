@@ -774,6 +774,16 @@ def test_a_box_that_lists_actions_is_no_talents_box():
     assert not is_box(listed) and is_box(talent)
 
 
+def test_a_contents_line_that_leads_back_to_the_cover_is_led_to_its_title_or_reported():
+    cover = page([line(57, 90, "Lost Piece and Made Up Tale")])
+    letter = page([line(250, 70, "A Letter", CHAPTER, 23), line(57, 140, "Words.")], number=2)
+    tale = page([line(250, 70, "Made Up Tale", CHAPTER, 23), line(57, 140, "More words.")], number=3)
+    result = read(cover, letter, tale, toc=[[1, "A Letter", 2], [1, "Made Up Tale", 1], [1, "Lost Piece", 1]])
+    assert [c["page"] for c in result["contents"]] == [2, 3, 1]
+    assert [look["detail"] for look in result["report"]["looks"] if look["reason"] == "contents-line"] \
+        == ["contents line 3 leads to the cover"]
+
+
 def test_a_small_label_in_the_chapters_type_replaces_no_chapter():
     result = read(page([line(250, 70, "Old Land", CHAPTER, 23), line(57, 140, "SAMPLE", CHAPTER, 11),
                         line(57, 300, "Words below the sample.")]))
