@@ -50,7 +50,7 @@ public sealed class CosmereRecordStoreTests : IDisposable
         await CorrectAsync("fields.price", "\"5 mk\"");
         await RemoveAsync("fields.price");
 
-        _queue.Received(2).TryEnqueue(new IngestionWorkItem(IngestionWorkType.IngestEntities, 1));
+        _queue.Received(2).TryEnqueue(new IngestionWorkItem(IngestionWorkType.IngestEntities, 1, Correction: true));
     }
 
     private Task ReadAsync(params CosmereRecord[] records) => CosmereReading.WriteAsync(_dir, Slug, Reading(records), _ct);

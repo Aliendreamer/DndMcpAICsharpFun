@@ -22,11 +22,23 @@ public sealed partial class IngestionQueueWorker(
     // only flips to a "processing" value AFTER the worker dequeues, not at enqueue time).
     private readonly System.Collections.Concurrent.ConcurrentDictionary<int, byte> _inFlight = new();
 
+    // Books a correction asked for while they were busy: each is filled once more when its work ends. The gate keeps
+    // "is it busy" and "ask again" one step, or a correction at the end of a fill would be lost.
+    private readonly HashSet<int> _again = [];
+    private readonly Lock _gate = new();
+
     public bool IsBusy(int bookId) => _inFlight.ContainsKey(bookId);
 
     public bool TryEnqueue(IngestionWorkItem item)
     {
-        if (!_inFlight.TryAdd(item.BookId, 0)) return false;
+        lock (_gate)
+        {
+            if (!_inFlight.TryAdd(item.BookId, 0))
+            {
+                if (item.Correction) _again.Add(item.BookId);
+                return false;
+            }
+        }
 
         // Recorded before the write, so the worker's "started" always comes after it.
         BookAction? waiting = item.Type switch
@@ -96,6 +108,9 @@ public sealed partial class IngestionQueueWorker(
                 {
                     if (blockFailure is not null)
                         await jobs.FailAsync(item.BookId, done, blockFailure, CancellationToken.None);
+                    // Nobody asked for a correction's fill, so it leaves the line of what was asked for.
+                    else if (item.Correction)
+                        jobs.Unrecorded();
                     else
                         await jobs.CompleteAsync(item.BookId, done,
                             $"Finished in {sw.Elapsed.TotalSeconds:F1} s", CancellationToken.None);
@@ -118,7 +133,14 @@ public sealed partial class IngestionQueueWorker(
             {
                 // Job is no longer in-flight whether it succeeded, failed, or was cancelled —
                 // release the book id so a follow-up request (e.g. a retry) can be enqueued.
-                _inFlight.TryRemove(item.BookId, out _);
+                bool again;
+                lock (_gate)
+                {
+                    _inFlight.TryRemove(item.BookId, out _);
+                    again = _again.Remove(item.BookId);
+                }
+                if (again && !stoppingToken.IsCancellationRequested)
+                    TryEnqueue(new IngestionWorkItem(IngestionWorkType.IngestEntities, item.BookId, Correction: true));
             }
         }
     }

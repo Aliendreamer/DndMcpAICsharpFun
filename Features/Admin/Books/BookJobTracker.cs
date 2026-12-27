@@ -115,6 +115,13 @@ public sealed partial class BookJobTracker(
     public Task FailAsync(int bookId, BookAction action, string error, CancellationToken ct = default) =>
         EndAsync(bookId, action, ok: false, error, ct);
 
+    /// <summary>Work ended that leaves no outcome to record: pages read the books again.</summary>
+    public void Unrecorded()
+    {
+        RaiseEnded();
+        RaiseChanged();
+    }
+
     public IReadOnlyDictionary<int, BookJobState> Snapshot()
     {
         lock (_gate)

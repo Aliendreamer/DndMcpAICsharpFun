@@ -2,7 +2,8 @@ namespace DndMcpAICsharpFun.Features.Ingestion;
 
 public enum IngestionWorkType { IngestBlocks, IngestEntities }
 
-public record IngestionWorkItem(IngestionWorkType Type, int BookId);
+/// <param name="Correction">A fill that an admin's correction asked for: nobody pressed a button for it.</param>
+public record IngestionWorkItem(IngestionWorkType Type, int BookId, bool Correction = false);
 
 public interface IIngestionQueue
 {

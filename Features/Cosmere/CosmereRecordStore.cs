@@ -74,9 +74,10 @@ public sealed class CosmereRecordStore(
             ? new([.. overrides.Corrections.Where(c => !Of(c, recordId, field))], Without(overrides.Approvals, recordId))
             : throw new ArgumentException($"No correction of '{field}' to remove.", nameof(field)), ct));
 
-    // An answer has the new words at once; only the vectors wait. A refused enqueue means the book is in the queue.
+    // An answer has the new words at once; only the vectors wait. A refused enqueue means the book has work waiting or
+    // running, and the queue fills a corrected book once more after it: that work may have read the entries already.
     private async Task IntoSearchAsync(Task<int> save) =>
-        queue.TryEnqueue(new IngestionWorkItem(IngestionWorkType.IngestEntities, await save));
+        queue.TryEnqueue(new IngestionWorkItem(IngestionWorkType.IngestEntities, await save, Correction: true));
 
     public Task ApproveAsync(string slug, string recordId, string shown, string reason, CancellationToken ct)
     {
