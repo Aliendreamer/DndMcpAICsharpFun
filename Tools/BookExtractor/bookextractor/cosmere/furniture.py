@@ -74,16 +74,20 @@ def _beside_number(line: Line, page: PageLines) -> bool:
 
 
 def _map_scales(page: PageLines) -> list[Line]:
-    """A scale stands in a small label of its own, on a picture that is a part of the page and not its ground."""
+    """A scale stands in a small label of its own, drawn and also pictured, on a picture that is a part of the page
+    and not its ground. A caption's box is only drawn."""
     def area(box) -> float:
         return (box[2] - box[0]) * (box[3] - box[1]) / (page.width * page.height)
 
     pictures = [image for image in page.images if 0.1 < area(image) < 0.9]
-    labels = [box for box in [*page.images, *(s.box for s in page.shapes if s.filled)]
-              if box[2] - box[0] <= 120 and box[3] - box[1] <= 50
-              and any(centre_in(box, picture) for picture in pictures)]
+    def labels(boxes) -> list:
+        return [box for box in boxes if box[2] - box[0] <= 120 and box[3] - box[1] <= 50
+                and any(centre_in(box, picture) for picture in pictures)]
+
+    drawn, pictured = labels(s.box for s in page.shapes if s.filled), labels(page.images)
     return [ln for ln in page.lines
-            if all(is_scale_word(s) for s in ln.spans if s.text.strip()) and any(centre_in(ln.box, box) for box in labels)]
+            if all(is_scale_word(s) for s in ln.spans if s.text.strip())
+            and all(any(centre_in(ln.box, box) for box in kind) for kind in (drawn, pictured))]
 
 
 def map_words(page: PageLines) -> list[Line]:

@@ -204,8 +204,10 @@ def test_words_on_a_named_map_are_counted_and_are_no_text():
 
 def test_a_scale_in_a_label_of_its_own_on_a_map_is_no_text_though_no_map_is_named():
     scale = white(330, 405, "1 step = 2 paces", "LaskiSans-Regular", 9)
-    result = read(PageLines(1, 612, 792, [scale, white(330, 300, "A caption on it", "LaskiSans-Regular", 9)], [
-        filled(320, 398, 440, 425)], images=[(0, 0, 612, 792), (300, 40, 600, 440)]))
+    caption = white(330, 300, "A caption on it", "LaskiSans-Regular", 9)  # on a drawn box only
+    result = read(PageLines(1, 612, 792, [scale, caption],
+                            [filled(320, 398, 440, 425), filled(320, 293, 440, 320)],
+                            images=[(0, 0, 612, 792), (300, 40, 600, 440), (322, 400, 438, 423)]))
     assert texts(result) == ["A caption on it"] and result["report"]["leftOut"]["map"] == 1
 
 
@@ -840,6 +842,13 @@ def test_the_line_under_a_title_that_says_what_adventure_it_is_heads_nothing():
     assert headings_of(result, "The lamp goes out.") == ["Old Lantern"]
     assert headings_of(result, "The crab wakes.") == ["New Lantern"]
     assert "A Tier 2 Adventure by Some One" in texts(result)
+
+
+def test_words_ending_in_a_colon_go_on_with_the_line_printed_right_under_them():
+    lines = [line(57, 400, "A long made up line that runs over both halves of the page, so here are the isles:"),
+             line(57, 413, "Reed and Sand."), line(66, 650, "A box further down.", SIDE)]
+    result = read(page(lines, [filled(57, 640, 290, 700)]))
+    assert texts(result)[0].endswith("the isles: Reed and Sand.")
 
 
 def test_a_small_label_in_the_chapters_type_replaces_no_chapter():

@@ -64,7 +64,9 @@ def _announced(previous: Line, line: Line, floats) -> bool:
     def over(box, other: Line) -> bool:
         return box[0] < other.box[2] and box[2] > other.box[0]
 
-    return previous.text.rstrip().endswith(":") and any(
+    # a line printed right under the words goes on with them, though one of the two counts as full width
+    under = -1 < line.box[1] - previous.box[3] < (previous.box[3] - previous.box[1]) * 0.8 and over(line.box, previous)
+    return not under and previous.text.rstrip().endswith(":") and any(
         over(f, previous) and f[1] >= previous.box[3] - 1 or over(f, line) and f[3] <= line.box[1] + 1
         for f in floats)
 
