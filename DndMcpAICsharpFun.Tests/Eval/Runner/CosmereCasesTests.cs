@@ -17,10 +17,21 @@ public sealed class CosmereCasesTests
             var c = CosmereCases.Load(path).Should().ContainSingle().Subject;
             c.ExpectedTools.Should().BeEquivalentTo("search_cosmere", "get_cosmere_entry", "list_cosmere_entries");
 
-            static TurnDto Turn(string found) =>
-                new("m", "no idea", [], [new ToolCallDto("search_cosmere", "{}", found, null)], 1);
-            Attribution.Score(c, Turn("a blue stone")).Reason.Should().Be("facts-found");
-            Attribution.Score(c, Turn("a red stone")).Reason.Should().Be("facts-not-found");
+            static TurnDto Turn(string found, string tool = "search_cosmere") =>
+                new("m", "no idea", [], [new ToolCallDto(tool, "{}", found, null)], 1);
+            var both = c with { AnswerFacts = [new(["blue stone"]), new(["7"])] };
+            // One entry has to hold every fact: not two entries together, and not an entry's page or id.
+            foreach (var (result, reason) in new[]
+                     {
+                         ("""[{"id":"x.7","page":7,"text":"a blue stone of 7"}]""", "facts-found"),
+                         ("""[{"page":7,"text":"a blue stone"},{"page":2,"text":"7 of them"}]""", "facts-not-found"),
+                         ("""[{"id":"x.7","page":7,"text":"a blue stone"}]""", "facts-not-found"),
+                         ("""{"total":2,"entries":[{"name":"Blue stone","page":1,"field":"7"}]}""", "facts-found"),
+                         ("""{"total":7,"entries":[{"name":"Blue stone","page":7},{"name":"Red","field":"7"}]}""", "facts-not-found"),
+                         ("a blue stone, 7", "facts-found"),
+                         ("a red stone, 7", "facts-not-found"),
+                     })
+                Attribution.Score(both, Turn(result)).Reason.Should().Be(reason, result);
             // The D&D sets give no reason for a wrong answer.
             Attribution.Score(c with { ExplainMiss = false }, Turn("a blue stone")).Reason.Should().BeNull();
 
