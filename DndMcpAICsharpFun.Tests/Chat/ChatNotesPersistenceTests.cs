@@ -31,7 +31,7 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
         _factory.CreateService(
             _client,
             httpContextAccessor: DndChatServiceTests.AuthenticatedAs(user),
-            notesWriter: new ConversationNotesWriter(_writerClient),
+            notesClient: _writerClient,
             chatRepository: _repo);
 
     private async Task PersistTurnsAsync(int count)
@@ -212,7 +212,7 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
         var svc = _factory.CreateService(
             _client,
             httpContextAccessor: DndChatServiceTests.AuthenticatedAs(1),
-            notesWriter: new ConversationNotesWriter(gated),
+            notesClient: gated,
             chatRepository: _repo);
         for (var i = 1; i <= 5; i++)
             await svc.SendAsync($"note p{i}", false, CancellationToken.None);
@@ -233,7 +233,7 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
         var svc = _factory.CreateService(
             _client,
             httpContextAccessor: DndChatServiceTests.AuthenticatedAs(1),
-            notesWriter: new ConversationNotesWriter(_writerClient),
+            notesClient: _writerClient,
             chatRepository: _repo,
             session: pg.Session);
 
@@ -263,7 +263,7 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
         var svc = _factory.CreateService(
             _client,
             httpContextAccessor: DndChatServiceTests.AuthenticatedAs(1),
-            notesWriter: new ConversationNotesWriter(_writerClient),
+            notesClient: _writerClient,
             chatRepository: _repo,
             session: pg.Session);
 

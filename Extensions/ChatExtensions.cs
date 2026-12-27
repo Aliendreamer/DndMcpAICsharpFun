@@ -89,6 +89,7 @@ internal static class ChatExtensions
                 sp.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>()
                     .CreateLogger<Infrastructure.Http.ErrorBodyLoggingHandler>()));
         AddStoryTagging(services, chat.Provider, baseUrl);
+        AddQuietChat(services, config, chat.Provider, baseUrl);
         services.AddHttpClient(McpToolsProvider.HttpClientName)
             .AddDndResilience(TimeSpan.FromSeconds(config.GetValue("McpClient:TimeoutSeconds", 600)));
         services.AddTransient<IChatClient>(sp =>
@@ -101,14 +102,7 @@ internal static class ChatExtensions
             // timeout cut long tool-calling turns (the level-up coach) off mid-answer; the per-try timeout is
             // Ollama:ChatTimeoutSeconds.
             var chatHttp = sp.GetRequiredService<IHttpClientFactory>().CreateClient(ChatHttpClientName);
-            var defaults = new ChatSampling();
-            var sampling = new ChatSampling(
-                config.GetValue("Ollama:ChatTemperature", defaults.Temperature),
-                config.GetValue("Ollama:ChatTopP", defaults.TopP),
-                config.GetValue("Ollama:ChatTopK", defaults.TopK),
-                config.GetValue("Ollama:ChatSeed", defaults.Seed),
-                config.GetValue("Ollama:ChatMaxOutputTokens", defaults.MaxOutputTokens),
-                config.GetValue("Ollama:ChatRepeatPenalty", defaults.RepeatPenalty));
+            var sampling = SamplingFrom(config);
             var lookup = sp.GetService<Features.Retrieval.Entities.NamedEntityLookup>();
             Func<string, CancellationToken, Task<IReadOnlyList<Features.Retrieval.Entities.NamedMatch>>>? namedEntityId = lookup is null ? null
                 : async (q, t) =>
@@ -146,6 +140,48 @@ internal static class ChatExtensions
     }
 
     internal const string ChatHttpClientName = "ollama-chat";
+
+    /// <summary>The key of the chat's model client that records and logs no text.</summary>
+    internal const string QuietChatKey = "quiet-chat";
+
+    internal const string QuietChatHttpClientName = "ollama-chat-quiet";
+
+    private static ChatSampling SamplingFrom(IConfiguration config)
+    {
+        var defaults = new ChatSampling();
+        return new ChatSampling(
+            config.GetValue("Ollama:ChatTemperature", defaults.Temperature),
+            config.GetValue("Ollama:ChatTopP", defaults.TopP),
+            config.GetValue("Ollama:ChatTopK", defaults.TopK),
+            config.GetValue("Ollama:ChatSeed", defaults.Seed),
+            config.GetValue("Ollama:ChatMaxOutputTokens", defaults.MaxOutputTokens),
+            config.GetValue("Ollama:ChatRepeatPenalty", defaults.RepeatPenalty));
+    }
+
+    /// <summary>
+    /// The chat's client for a game whose text may not leave a trace: the same model, sampling, tool rounds, time limit
+    /// and turn on the graphics card, over an HTTP client of its own without <see cref="ErrorBodyLoggingHandler"/>, with
+    /// no logger, no sensitive data in its spans and no name lookups.
+    /// </summary>
+    private static void AddQuietChat(IServiceCollection services, IConfiguration config, ChatProvider provider, string baseUrl)
+    {
+        var http = services.AddHttpClient(QuietChatHttpClientName, c => c.BaseAddress = new Uri(baseUrl));
+        if (provider == ChatProvider.Ollama)
+        {
+            http.AddHttpMessageHandler(static sp =>
+                new Infrastructure.Ollama.GpuTurnHandler(sp.GetRequiredService<Infrastructure.Ollama.GpuTurn>()));
+        }
+
+        http.AddDndResilience(TimeSpan.FromSeconds(config.GetValue("Ollama:ChatTimeoutSeconds", 600)));
+        services.AddKeyedTransient<IChatClient>(QuietChatKey, (sp, _) =>
+        {
+            var model = sp.GetRequiredService<IOptions<ChatModelOptions>>().Value;
+            return BuildChatClient(
+                sp.GetRequiredService<IHttpClientFactory>().CreateClient(QuietChatHttpClientName),
+                model.Model, model.ContextTokens, SamplingFrom(config), aiSensitiveData: false,
+                provider: model.Provider, apiKey: model.ApiKey, baseUrl: model.BaseUrl, reasoningEffort: model.ReasoningEffort);
+        });
+    }
 
     internal const string StoryHttpClientName = "ollama-story";
 

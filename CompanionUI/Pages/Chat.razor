@@ -31,7 +31,7 @@
         </div>
     }
     <div class="messages" id="messages-container">
-        @foreach (var msg in ChatService.History)
+        @foreach (var msg in ChatService.HistoryOf(Game))
         {
             <div class="message @(msg.Role == ChatRole.User ? "user" : "assistant")">
                 <div class="message-col">
@@ -126,6 +126,8 @@
 @code {
     [CascadingParameter] private Task<AuthenticationState>? AuthState { get; set; }
 
+    private const DndMcpAICsharpFun.Domain.GameSystem Game = DndMcpAICsharpFun.Domain.GameSystem.Dnd;
+
     private (long Hero, string Name, int Target)? _levelUp;
     private ChatSource? _openSource;
     private int _openClicks;
@@ -183,9 +185,9 @@
 
     protected override async Task OnInitializedAsync()
     {
-        await ChatService.LoadHistoryAsync();
-        if (ChatService.History.Count == 0)
-            ChatService.AddGreeting();
+        await ChatService.LoadHistoryAsync(Game);
+        if (ChatService.HistoryOf(Game).Count == 0)
+            ChatService.AddGreeting(Game);
 
         var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Nav.Uri).Query);
         if (string.IsNullOrEmpty(_input) && query.TryGetValue("prompt", out var seeded))
@@ -203,7 +205,7 @@
         StateHasChanged();
         // Not while prerendering: the page waits for this method, and a slow store would leave it blank.
         if (!RendererInfo.IsInteractive) return;
-        await LoadCardsAsync(ChatService.History);
+        await LoadCardsAsync(ChatService.HistoryOf(Game));
         // The cards made the list longer: stay at its end, where the newest answer is.
         _scrollRequired = _cards.Count > 0;
     }
@@ -241,7 +243,7 @@
         var ok = false;
         try
         {
-            ok = await ChatService.SendAsync(msg, _webSearchEnabled, _cts.Token);
+            ok = await ChatService.SendAsync(Game, msg, _webSearchEnabled, _cts.Token);
             if (!ok) _sendError = "Couldn't send message. Please try again.";
         }
         finally
@@ -250,12 +252,12 @@
             _announce = ok ? "Answer received" : ""; // a failure has its own alert
         }
 
-        if (ok && ChatService.History.Count > 0)
+        if (ok && ChatService.HistoryOf(Game).Count > 0)
         {
             // The input is free again; the new answer's cards fill in when they have loaded.
             _showAnswer = true;
             StateHasChanged();
-            await LoadCardsAsync([ChatService.History[^1]]);
+            await LoadCardsAsync([ChatService.HistoryOf(Game)[^1]]);
         }
     }
 
@@ -266,7 +268,7 @@
         _loading = true; // a question sent while the chat is being cleared would be cleared with it
         try
         {
-            await ChatService.ClearAsync();
+            await ChatService.ClearAsync(Game);
         }
         catch (Exception ex) when (LookOnlyText.IsLookOnly(ex))
         {
@@ -278,7 +280,7 @@
             _loading = false;
         }
         _sendError = null;
-        ChatService.AddGreeting();
+        ChatService.AddGreeting(Game);
         _scrollRequired = true;
     }
 

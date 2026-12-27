@@ -24,6 +24,7 @@ using DndMcpAICsharpFun.Tests.TestDoubles;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DndMcpAICsharpFun.Tests.Chat;
@@ -227,15 +228,17 @@ public sealed class DndChatServiceTests : IDisposable
         SessionPrepService? sessionPrepService = null,
         DndMcpAICsharpFun.Features.Chat.Routing.QueryRouter? queryRouter = null,
         IMcpToolsProvider? toolsProvider = null,
-        ConversationNotesWriter? notesWriter = null,
+        IChatClient? notesClient = null,
         TimeSpan? notesWaitBound = null,
         ChatRepository? chatRepository = null,
         IChatClient? clientOverride = null,
         IBookVersions? bookVersions = null,
         DndMcpAICsharpFun.Features.Campaigns.CampaignRepository? campaignRepository = null,
         DbSessionContext? session = null,
-        ChatRateLimiter? rateLimiter = null) =>
-        new(new ChatSystems([new DndChatSystem(clientOverride ?? client,
+        ChatRateLimiter? rateLimiter = null,
+        IReadOnlyList<IChatSystem>? otherSystems = null,
+        IConfiguration? configuration = null) =>
+        new(new ChatSystems([.. otherSystems ?? [], new DndChatSystem(WithNotes(clientOverride ?? client, notesClient),
             toolsProvider ?? new FakeMcpToolsProvider(tools ?? []),
             BuildCompanionToolset(campaignRepository, s => s
                 .AddSingleton(new DndMcpAICsharpFun.Features.Resolution.CharacterResolutionService(
@@ -260,8 +263,32 @@ public sealed class DndChatServiceTests : IDisposable
             personaProvider ?? CreatePersonaProvider(),
             session ?? new DbSessionContext(Microsoft.Extensions.Logging.Abstractions.NullLogger<DbSessionContext>.Instance),
             null,
-            notesWriter)
+            notesClient is null ? null : new ConversationNotesWriter(),
+            configuration)
         { NotesWaitBound = notesWaitBound ?? TimeSpan.FromSeconds(30) };
+
+    /// <summary>One client for a game, whose notes writes go to <paramref name="notes"/> and the rest to <paramref name="turns"/>.</summary>
+    private static IChatClient WithNotes(IChatClient turns, IChatClient? notes) =>
+        notes is null ? turns : new SplitClient(turns, notes);
+
+    private sealed class SplitClient(IChatClient turns, IChatClient notes) : IChatClient
+    {
+        public Task<ChatResponse> GetResponseAsync(
+            IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        {
+            var sent = messages.ToList();
+            var writesNotes = sent[0].Text == ConversationNotesWriter.NotesSystemFor(DndMcpAICsharpFun.Domain.GameSystem.Dnd);
+            return (writesNotes ? notes : turns).GetResponseAsync(sent, options, cancellationToken);
+        }
+
+        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+            IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+        public void Dispose() { }
+    }
 
     /// <summary>The companion set as the app makes it, over the given services. Without a campaign repository no
     /// campaign's edition is read.</summary>
@@ -386,7 +413,7 @@ public sealed class DndChatServiceTests : IDisposable
         var client = new FakeChatClient();
         var writerClient = new GatedChatClient("Pip is level 7");
         var svc = CreateService(client, httpContextAccessor: AuthenticatedAs(1),
-            notesWriter: new ConversationNotesWriter(writerClient));
+            notesClient: writerClient);
 
         await SendPromptsAsync(svc, 1, 5);
         writerClient.Open();
@@ -405,7 +432,7 @@ public sealed class DndChatServiceTests : IDisposable
         var client = new FakeChatClient();
         var writerClient = new GatedChatClient("x") { ShouldThrow = true };
         var svc = CreateService(client, httpContextAccessor: AuthenticatedAs(1),
-            notesWriter: new ConversationNotesWriter(writerClient));
+            notesClient: writerClient);
 
         await SendPromptsAsync(svc, 1, 6);
 
@@ -439,7 +466,7 @@ public sealed class DndChatServiceTests : IDisposable
         var client = new FakeChatClient();
         var writerClient = new GatedChatClient("never");
         var svc = CreateService(client, httpContextAccessor: AuthenticatedAs(1),
-            notesWriter: new ConversationNotesWriter(writerClient),
+            notesClient: writerClient,
             notesWaitBound: TimeSpan.FromMilliseconds(200));
 
         await SendPromptsAsync(svc, 1, 5);
@@ -455,7 +482,7 @@ public sealed class DndChatServiceTests : IDisposable
     {
         var client = new FakeChatClient();
         var writerClient = new GatedChatClient("x");
-        var svc = CreateService(client, notesWriter: new ConversationNotesWriter(writerClient));
+        var svc = CreateService(client, notesClient: writerClient);
 
         await SendPromptsAsync(svc, 1, 5);
 
@@ -482,7 +509,7 @@ public sealed class DndChatServiceTests : IDisposable
         var writerClient = new GatedChatClient("notes");
         writerClient.Open();
         var svc = CreateService(client, httpContextAccessor: AuthenticatedAs(1),
-            notesWriter: new ConversationNotesWriter(writerClient));
+            notesClient: writerClient);
 
         await SendPromptsAsync(svc, 1, 2);
         client.ShouldThrow = true;
@@ -506,7 +533,7 @@ public sealed class DndChatServiceTests : IDisposable
         var client = new FakeChatClient();
         var writerClient = new GatedChatClient("never");
         var svc = CreateService(client, httpContextAccessor: AuthenticatedAs(1),
-            notesWriter: new ConversationNotesWriter(writerClient));
+            notesClient: writerClient);
         await SendPromptsAsync(svc, 1, 5);
         var before = svc.History.Count;
 
