@@ -136,6 +136,8 @@ def is_box(block: dict) -> bool:
     under = block["text"].split("\n")[1:3]
     if under and re.fullmatch(SYMBOL, under[0]):
         under = under[1:]  # the symbol on a line of its own, under the name
+    if under and BOX.match(under[0]):
+        return False  # a list of actions, as in a flowchart
     return bool(BOX.match(block["text"])) or bool(under) and under[0].startswith(_UNSIGNED)
 
 

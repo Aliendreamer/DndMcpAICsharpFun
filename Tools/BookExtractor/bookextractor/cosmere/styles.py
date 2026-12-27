@@ -146,4 +146,7 @@ def line_style(line: Line) -> str:
     # a pull quote may open upright: nothing else on such a line is as large
     if "quote" in weights and all(s.size >= 11.5 and "Bold" not in s.font for s in line.spans if s.text.strip()):
         return "quote"
-    return weights.most_common(1)[0][0]
+    style = weights.most_common(1)[0][0]
+    if style in HEADING_LEVELS and not any(c.isalpha() for c in line.text):
+        return "body"  # figures set large, as on drawn dice, head nothing
+    return style

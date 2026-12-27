@@ -162,10 +162,19 @@ def _spread(book: _Book, page: PageLines, spread: spreads.Spread, chart: list[st
         _add(book, page, "sidebar", "sidebar", logo.box, logo.text.strip(), chart or book.headings.current())
 
 
+def _without_shadow(line: Line) -> Line:
+    """A first letter and its shadow at the same place come as one line: the letter is kept once."""
+    letters = [s for s in line.spans if s.text.strip()]
+    if len(letters) > 1 and all(is_drop_cap(s) for s in letters) and len({(s.text, s.xs[0]) for s in letters}) == 1:
+        return Line(line.box, (letters[0],), line.rotated)
+    return line
+
+
 def _drawn_once(lines: list[Line]) -> list[Line]:
     """A title is drawn twice at one place, to give it a shadow or an edge."""
     kept: list[Line] = []
     for line in lines:
+        line = _without_shadow(line)
         if not any(one.text == line.text and all(abs(a - b) <= 1.5 for a, b in zip(one.box, line.box)) for one in kept):
             kept.append(line)
     return kept
@@ -350,8 +359,10 @@ def _drop_caps(lines: list[Line]) -> list[Line]:
         head, *rest = first.spans
         letter = cap.spans[0].text.strip()
         word = head.text.lstrip()
-        xs = (cap.box[0],) * len(letter) + head.xs[len(head.text) - len(word):]
-        joined = Span(letter + word, head.font, head.size, head.color, xs)
+        # "A" and "I" with a space after them are words; other letters may have one and still start the word
+        gap = " " if letter in ("A", "I") and cap.spans[0].text.endswith(" ") else ""
+        xs = (cap.box[0],) * len(letter + gap) + head.xs[len(head.text) - len(word):]
+        joined = Span(letter + gap + word, head.font, head.size, head.color, xs)
         lines[lines.index(first)] = Line(first.box, (joined, *rest))
         lines.remove(cap)
         # the lines set in beside the letter are not indented paragraphs

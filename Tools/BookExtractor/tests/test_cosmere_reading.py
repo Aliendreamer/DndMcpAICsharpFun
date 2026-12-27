@@ -7,6 +7,7 @@ import pymupdf
 
 from bookextractor.cosmere.lines import Line, PageLines, Shape, Span, _without_false_spaces, read_page
 from bookextractor.cosmere.reading import assemble, read_book
+from bookextractor.cosmere.records.talents import is_box
 
 BODY = "PlantinMTPro-Regular"
 SIDE = "LaskiSans-Regular"
@@ -750,6 +751,27 @@ def test_a_title_drawn_twice_at_one_place_is_read_once():
     result = read(page([title, title, cap, cap, line(97, 215, "nce there was a lamp that burned all night.")]))
     assert texts(result) == ["Lantern Hall", "Once there was a lamp that burned all night."]
     assert headings_of(result, texts(result)[1]) == ["Lantern Hall"]
+
+
+def test_a_first_letter_drawn_in_two_colours_that_is_a_word_of_its_own_stays_one():
+    cap = Span("A ", BOLD, 57, 0, (57.0, 90.0))
+    both = Line((57, 204, 101, 262), (cap, Span("A ", BOLD, 57, 1, (57.0, 90.0))))
+    result = read(page([line(96, 111, "Lantern Hall", CHAPTER, 24), both,
+                        line(94, 215, "lamp burned all night in the hall.")]))
+    assert texts(result) == ["Lantern Hall", "A lamp burned all night in the hall."]
+
+
+def test_a_line_of_figures_set_in_a_headings_type_is_no_heading():
+    result = read(page([line(57, 90, "Rolling Dice", HEAD, 18), line(57, 130, "1 2 3 4", BOLD, 16),
+                        line(57, 160, "Words about the dice.")]))
+    assert headings_of(result, "Words about the dice.") == ["Rolling Dice"]
+    assert any("1 2 3 4" in text for text in texts(result))
+
+
+def test_a_box_that_lists_actions_is_no_talents_box():
+    listed = {"kind": "sidebar", "text": "[1 action] Chasing a Crab\n[1 action] Asking around (DC 10)"}
+    talent = {"kind": "sidebar", "text": "[1 action] Crab Lore\nPrerequisite: none"}
+    assert not is_box(listed) and is_box(talent)
 
 
 def test_a_small_label_in_the_chapters_type_replaces_no_chapter():
