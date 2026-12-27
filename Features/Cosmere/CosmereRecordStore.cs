@@ -50,7 +50,8 @@ public sealed class CosmereRecordStore(
         {
             var read = RecordOverlay.Value(record, field)
                        ?? throw new ArgumentException($"The record has no field '{field}'.", nameof(field));
-            RequireSameShape(field, read, right);
+            if (!SameShape(field, read, right))
+                throw new ArgumentException($"'{field}' needs a value of the same kind as the one read.", nameof(value));
             var correction = new RecordCorrection(recordId, field, read.Clone(), right, reason.Trim(), time.GetUtcNow());
             return overrides with
             {
@@ -133,16 +134,13 @@ public sealed class CosmereRecordStore(
             throw new ArgumentException("A reason is required.", nameof(reason));
     }
 
-    // A record's fields hold strings, whole numbers, lists and objects; a name is never empty.
-    private static void RequireSameShape(string field, JsonElement read, JsonElement value)
-    {
-        var same = read.ValueKind switch
+    /// <summary>A record's fields hold strings, whole numbers, lists and objects; a name is never empty.</summary>
+    public static bool SameShape(string field, JsonElement read, JsonElement value) =>
+        read.ValueKind switch
         {
             JsonValueKind.True or JsonValueKind.False => value.ValueKind is JsonValueKind.True or JsonValueKind.False,
             JsonValueKind.Number => value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out _),
             _ => value.ValueKind == read.ValueKind,
-        };
-        if (!same || field == RecordFields.Name && string.IsNullOrWhiteSpace(value.GetString()))
-            throw new ArgumentException($"'{field}' needs a value of the same kind as the one read.", nameof(value));
-    }
+        }
+        && !(field == RecordFields.Name && string.IsNullOrWhiteSpace(value.GetString()));
 }
