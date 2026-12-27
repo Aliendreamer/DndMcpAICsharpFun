@@ -272,6 +272,14 @@ def test_attributes_skills_expertises_and_the_level_table():
         ("complete", "no row for level 7")]
 
 
+def test_an_empty_cell_of_the_level_table_is_asked_about_by_level_and_column():
+    header = ["Tier", "Character Level", "Skill Ranks", "Gifts"]
+    rows = [["", str(level), "+1", "+1"] for level in range(1, 21)] + [["", "21+", "+1 rank or gift", ""]]
+    rows[2][0] = "1"
+    result = records(table(("Start", "Tiers"), "Advancement", [header, *rows]))
+    assert [q["detail"] for q in named(result, "Advancement")["questions"]][1:] == ["level 21+ has no value for Gifts"]
+
+
 def test_a_row_is_a_weapon_with_its_columns_and_its_traits_are_checked():
     traits = ("Weapons", "Weapon Traits")
     header = ["Type", "Damage", "Traits", "Expert Traits", "Price"]

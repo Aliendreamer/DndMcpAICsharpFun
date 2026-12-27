@@ -71,6 +71,10 @@ def _levels(block: dict, header: list[str]) -> Record:
     record = Record(Kind.LEVEL_TABLE, name, [], [block], text=text_of([block]), fields={"levels": levels})
     if merged:
         record.ask(Check.COMPLETE, "the tier is printed once for several levels and is in no row")
+    for row in rows:
+        for column, printed in zip(header, block["table"]["rows"][0]):
+            if column and not row.get(column) and not (merged and column == Column.TIER):
+                record.ask(Check.COMPLETE, f"level {row.get(Column.LEVEL)} has no value for {printed}")
     for level in _LEVELS:
         if level not in {row.get(Column.LEVEL) for row in rows}:
             record.ask(Check.COMPLETE, f"no row for level {level}")
