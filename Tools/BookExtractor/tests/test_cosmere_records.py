@@ -224,6 +224,51 @@ def test_a_talent_named_as_prerequisite_that_has_no_record_is_asked_about():
     assert named(result, "Lamp (Tinker Key)")["fields"]["keyTalent"] == "yes"
 
 
+def test_an_ancestry_a_culture_and_a_singer_form_keep_what_they_give():
+    chosen = ("Origins", "Ancestry", "Tall Ancestry", "Choosing Tall Ancestry")
+    culture = ("Origins", "Culture", "Lakers")
+    form = ("Origins", "Folk", "Folk forms", "Forms of Flow", "Riverform")
+    result = records(
+        head("Origins", "Ancestry", "Tall Ancestry"), head(*chosen, style="entry-title"),
+        block(chosen, "You are tall."),
+        block(chosen, "Long Arms (Level 1, 6, and 11). You reach far."),
+        block(chosen, "Deep Voice (Level 1). You are heard."),
+        head(*culture, style="entry-title"), block(culture, "They fish."),
+        block((*culture, "Lakers Names"), "Ab, Cad, Ef"), block((*culture, "Lakers Expertise"), "You know nets."),
+        head(*form, style="minor-title"), block(form, "A made up flavour.", style="flavour"),
+        block(form, "You swim."))
+    folk = named(result, "Tall")
+    assert folk["kind"] == "ancestry" and folk["fields"]["benefits"] == [
+        {"name": "Long Arms", "levels": [1, 6, 11], "text": "You reach far."},
+        {"name": "Deep Voice", "levels": [1], "text": "You are heard."}]
+    lakers = named(result, "Lakers")
+    assert lakers["kind"] == "culture" and lakers["fields"] == {"expertise": "You know nets.", "names": ["Ab", "Cad", "Ef"]}
+    river = named(result, "Riverform")
+    assert river["kind"] == "singer-form" and river["place"] == ["Folk", "Forms of Flow"]
+    assert river["fields"] == {"talent": "Forms of Flow", "flavour": "A made up flavour."} and river["text"] == "You swim."
+
+
+def test_attributes_skills_expertises_and_the_level_table():
+    header = ["Tier", "Character Level", "Health Gained"]
+    rows = [["1" if level == 3 else "", str(level), f"+{level}"] for level in range(1, 21) if level != 7]
+    result = records(
+        head("Stats", "Attributes", "Speed", style="subsection"), block(("Stats", "Attributes", "Speed"), "Fast."),
+        head("Stats", "Skills", "Net Casting (Speed)", style="subsection"),
+        block(("Stats", "Skills", "Net Casting (Speed)"), "Cast."),
+        table(("Stats", "Skills", "Net Casting (Speed)"), "Casting Examples", [["DC", "Task"], ["5", "Pond"]]),
+        head("Stats", "Expertise Categories", "Boat Expertises", style="entry-title"),
+        table(("Start", "Tiers"), "Character Advancement", [header, *rows, ["5", "21+", "+1"]]))
+    assert named(result, "Speed")["kind"] == "attribute" and named(result, "Boat Expertises")["kind"] == "expertise"
+    skill = named(result, "Net Casting")
+    assert skill["kind"] == "skill" and skill["fields"] == {"attribute": "Speed"} and "Pond" not in skill["text"]
+    levels = named(result, "Character Advancement")
+    assert levels["kind"] == "level-table" and len(levels["fields"]["levels"]) == 20
+    assert levels["fields"]["levels"][0] == {"characterLevel": "1", "healthGained": "+1"}
+    assert [(q["check"], q["detail"]) for q in levels["questions"]] == [
+        ("complete", "the tier is printed once for several levels and is in no row"),
+        ("complete", "no row for level 7")]
+
+
 def test_a_path_an_order_and_a_surge_gather_their_chapter():
     glance = [["Path", "Theme", "Specialties", "Starting Skill", "Summary of Key Talent"],
               ["Tinker", "Makes things.", "Lampwright Ropemaker", "Lore", "Lamp: lights."]]

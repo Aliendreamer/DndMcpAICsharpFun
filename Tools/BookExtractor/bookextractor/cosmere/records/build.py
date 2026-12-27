@@ -3,13 +3,15 @@ from __future__ import annotations
 
 from collections import Counter
 
-from . import paths, report, sections, talents, trees
+from . import origins, paths, report, sections, statistics, talents, trees
 from .book import Book
 from .model import Check, Record, slug
 from .rules import rule
 
 # asked in this order; the last takes what is left
-CLAIMERS = (talents.claim, trees.claim, paths.specialty, paths.surge, paths.order, paths.heroic, rule)
+CLAIMERS = (talents.claim, trees.claim, statistics.level_table, origins.ancestry, origins.singer_form,
+            origins.culture, statistics.attribute, statistics.skill, statistics.expertise,
+            paths.specialty, paths.surge, paths.order, paths.heroic, rule)
 # look at all records once they are made
 CHECKS = (trees.check, talents.check_names, paths.check_specialties)
 
