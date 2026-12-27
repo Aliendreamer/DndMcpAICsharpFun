@@ -34,7 +34,8 @@ public sealed record BookRow(
     bool? LastActionOk,
     string? LastActionMessage,
     BookJobState? Running,
-    GameSystem Game = GameSystem.Dnd);
+    GameSystem Game = GameSystem.Dnd,
+    CosmereWorld? World = null);
 
 /// <summary>One page of the Books tab: its rows, the total matching the filters, and the 1-based page shown.</summary>
 public sealed record BookRowPage(IReadOnlyList<BookRow> Items, int Total, int Page);
@@ -120,7 +121,7 @@ public sealed class BookAdminService(
                 r.Id, r.DisplayName, slug, r.FivetoolsSourceKey, pages[i], r.EntityCount, r.Status, hasFile,
                 BooksAdminEndpoints.CanExtract(r, hasFile),
                 r.LastAction, r.LastActionAt, r.LastActionOk, r.LastActionMessage,
-                running.GetValueOrDefault(r.Id), r.GameSystem);
+                running.GetValueOrDefault(r.Id), r.GameSystem, r.World);
         }).ToList();
     }
 

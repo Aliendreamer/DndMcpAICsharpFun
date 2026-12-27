@@ -6,7 +6,7 @@
 rulebooks' fonts: the reader would guess, and the adventure uses the same fonts. (c) **Chosen:** a short list of game pages per magazine
 in the reader. It is a decision, not a guess, and one line to change.
 
-**The Starter Rules.** (a) Leave the book out of the search: its 19 own entries would be missing. (b) Compare the texts: 169 entries say
+**The Starter Rules.** (a) Leave the book out of the search: its own entries would be missing. (b) Compare the texts: 169 entries say
 the same in other words. (c) **Chosen:** kind and name decide, and the full book wins. When the full book is not there, the short one
 answers.
 

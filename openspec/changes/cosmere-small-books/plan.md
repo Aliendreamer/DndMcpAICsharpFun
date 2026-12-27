@@ -19,7 +19,7 @@
 
 1. A magazine's game page whose text runs on from a page that is no game page, or into one.
 2. A stat block or weapon set in another font than in the handbooks: a value lost without a question.
-3. The Starter Rules' own entries: none of the 19 is dropped by the rule for repeated ones.
+3. The Starter Rules' own entries: none of them is dropped by the rule for repeated ones.
 4. A Cosmere book from before the migration whose title is not one of the four.
 5. The Handbook is added, corrected or deleted after the Starter Rules were put into the search.
 

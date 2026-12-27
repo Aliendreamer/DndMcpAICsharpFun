@@ -95,7 +95,7 @@
                     {
                         <tr>
                             <td data-label="Name">@row.DisplayName</td>
-                            <td data-label="Game">@row.Game.Title()</td>
+                            <td data-label="Game">@row.Game.Title()@(row.World is { } world ? $": {world.Title()}" : "")</td>
                             <td data-label="Key">@(row.SourceKey ?? "")</td>
                             <td data-label="Pages">@(row.Pages?.ToString() ?? "-")</td>
                             <td data-label="Entities">@(row.Entities?.ToString() ?? "-")</td>

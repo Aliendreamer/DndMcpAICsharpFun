@@ -81,7 +81,14 @@ public sealed class QdrantCosmereVectors(QdrantClient client, IOptions<QdrantOpt
     {
         var filter = new Filter();
         if (kind is not null) filter.Must.Add(Is(Kind, kind));
-        if (world is not null) filter.Must.Add(Is(World, world));
+        if (world is not null)
+        {
+            // An entry of a book of more than one world has no world and fits any.
+            var fits = new Filter();
+            fits.Should.Add(Is(World, world));
+            fits.Should.Add(new Condition { IsEmpty = new IsEmptyCondition { Key = World } });
+            filter.Must.Add(new Condition { Filter = fits });
+        }
         float[][] vectors = [query];
         var results = await client.QueryAsync(
             _collection, vectors, filter: filter, limit: (ulong)take, payloadSelector: true, cancellationToken: ct);

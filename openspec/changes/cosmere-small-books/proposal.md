@@ -5,7 +5,7 @@
 The four main books are read, searchable and answer in the chat. The owner wants all 17 Cosmere books in, one step at a time
 (2026-12-27). This is step 1: Stormlight Starter Rules, Advanced Adversaries, Welcome to Roshar, Welcome to Scadrial and the two
 Chasmfiend magazines. A trial with today's reader showed that the first four read well, that the Starter Rules repeat the Stormlight
-Handbook almost whole (395 of 414 entries), and that the magazines are mostly interviews, art and advertising with a few game pages.
+Handbook almost whole (all but about 15 of 400 entries), and that the magazines are mostly interviews, art and advertising with a few game pages.
 
 ## What Changes
 
