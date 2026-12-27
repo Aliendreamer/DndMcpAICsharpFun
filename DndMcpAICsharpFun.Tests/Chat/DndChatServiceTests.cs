@@ -288,7 +288,7 @@ public sealed class DndChatServiceTests : IDisposable
 
     // A router whose deterministic signal pass is always active; the embedding path is a no-op stub
     // (unused for signal queries). Disabled by default so existing chat-wiring tests see the full set.
-    private static DndMcpAICsharpFun.Features.Chat.Routing.QueryRouter BuildQueryRouter(bool enabled) =>
+    internal static DndMcpAICsharpFun.Features.Chat.Routing.QueryRouter BuildQueryRouter(bool enabled) =>
         new(new RouterNullEmbedding(), new RouterNullIndex(),
             Microsoft.Extensions.Options.Options.Create(
                 new DndMcpAICsharpFun.Features.Chat.Routing.QueryRouterOptions { Enabled = enabled }),
