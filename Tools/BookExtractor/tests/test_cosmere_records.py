@@ -388,6 +388,18 @@ def test_a_stat_block_is_read_and_its_defences_are_added_up():
         ("stat-block", "Spiritual defense is 14; 10 + Awareness + Presence is 13")]
 
 
+def test_a_stat_blocks_unknown_line_and_missing_focus_are_asked_about():
+    def stat_block(name, *lines):
+        text = "\n".join([name, "Tier 1 Minion – Small Animal", "Health: 12", *lines])
+        return block(("Animals",), text, kind="sidebar", style="sidebar")
+
+    result = records(stat_block("Mud Crab", "Focus: 2", "Fears: gulls"), stat_block("Sand Flea"))
+    crab, flea = named(result, "Mud Crab"), named(result, "Sand Flea")
+    assert crab["fields"]["focus"] == 2 and crab["fields"]["health"] == "12"
+    asked = lambda r: [q["detail"] for q in r["questions"] if "table" not in q["detail"]]
+    assert asked(crab) == ["the line Fears is in no field"] and asked(flea) == ["focus was not found"]
+
+
 def test_conditions_actions_damage_types_injuries_and_other_tables():
     types = ("Harm", "Damage", "Damage Types")
     injuries = ("Harm", "Injuries", "Injury Rolls")

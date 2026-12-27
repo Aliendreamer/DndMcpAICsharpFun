@@ -16,7 +16,9 @@ _LABEL_ABOVE = "Physical Cognitive Spiritual"
 _ATTRIBUTE_AT = (0, 2, 3, 5, 6, 8)
 _DEFENSES = (("Physical", 1, "Strength", "Speed"), ("Cognitive", 4, "Intellect", "Willpower"),
              ("Spiritual", 7, "Awareness", "Presence"))
-_NUMBERS = re.compile(r" (Focus|Investiture): *(\d+)")
+_NUMBERS = re.compile(r"(?:^| )(Focus|Investiture): *(\d+)")
+_WITH_NUMBERS = ("Health:", "Focus:", "Investiture:")
+_LABELLED = re.compile(r"^([A-Z][a-z]+(?: [A-Za-z]+){0,2}):")
 _LINE = re.compile(r"^(Health|Deflect|Movement|Senses|Languages): *(.*)$")
 _SKILLS = re.compile(r"^(?:Physical|Cognitive|Spiritual) Skills: *(.*)$")
 _FEATURE_HEADS = ("Features", "Traits")
@@ -52,6 +54,8 @@ def _read(block: dict, lines: list[str], opens: re.Match, inside: list[dict]) ->
     if lines[0] != name:
         record.drop(Dropped.PRINTED_LABEL, _SAMPLE)
     _lines(record, lines[2:])
+    if "focus" not in fields:
+        record.ask(Check.COMPLETE, "focus was not found")
     table = next((b for b in inside if "table" in b and [c.casefold() for c in b["table"]["rows"][0]] == _HEADER), None)
     for part in inside:  # the labels over the numbers, which the fields name
         label = " ".join(part["table"]["rows"][0]) if "table" in part else part["text"]
@@ -93,13 +97,15 @@ def _detail(record: Record, line: str) -> None:
     if skills:
         record.fields.setdefault("skills", []).extend(s.strip() for s in skills[1].split(",") if s.strip())
         return
-    if line.startswith("Health:"):  # focus and investiture stand on the same line
+    if line.startswith(_WITH_NUMBERS):  # focus and investiture stand on health's line or on their own
         for label, value in _NUMBERS.findall(line):
             record.fields[label.lower()] = int(value)
         line = _NUMBERS.sub("", line).strip()
     found = _LINE.match(line)
     if found:
         record.fields[found[1].lower()] = found[2]
+    elif labelled := _LABELLED.match(line):
+        record.ask(Check.COMPLETE, f"the line {labelled[1]} is in no field")
 
 
 def _numbers(record: Record, row: list[str]) -> None:
