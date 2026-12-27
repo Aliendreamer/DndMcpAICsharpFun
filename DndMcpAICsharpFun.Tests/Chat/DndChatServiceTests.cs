@@ -237,7 +237,8 @@ public sealed class DndChatServiceTests : IDisposable
         DbSessionContext? session = null,
         ChatRateLimiter? rateLimiter = null,
         IReadOnlyList<IChatSystem>? otherSystems = null,
-        IConfiguration? configuration = null) =>
+        IConfiguration? configuration = null,
+        Microsoft.Extensions.Logging.ILogger<DndChatService>? logger = null) =>
         new(new ChatSystems([.. otherSystems ?? [], new DndChatSystem(WithNotes(clientOverride ?? client, notesClient),
             toolsProvider ?? new FakeMcpToolsProvider(tools ?? []),
             BuildCompanionToolset(campaignRepository, s => s
@@ -262,7 +263,7 @@ public sealed class DndChatServiceTests : IDisposable
             rateLimiter ?? new ChatRateLimiter(1000, TimeProvider.System),
             personaProvider ?? CreatePersonaProvider(),
             session ?? new DbSessionContext(Microsoft.Extensions.Logging.Abstractions.NullLogger<DbSessionContext>.Instance),
-            null,
+            logger,
             notesClient is null ? null : new ConversationNotesWriter(),
             configuration)
         { NotesWaitBound = notesWaitBound ?? TimeSpan.FromSeconds(30) };

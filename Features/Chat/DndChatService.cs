@@ -406,7 +406,7 @@ public sealed class DndChatService(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger?.LogWarning(Loggable(system, ex), "Lookup {Tool} failed.", name);
+                logger?.LogWarning(Loggable(system, ex), "Lookup {Tool} failed ({ExceptionType}).", name, ex.GetType().Name);
             }
         }
         return messages;
@@ -487,7 +487,8 @@ public sealed class DndChatService(
         }
         catch (Exception ex)
         {
-            logger?.LogWarning(Loggable(system, ex), "Conversation notes failed; continuing without them.");
+            logger?.LogWarning(Loggable(system, ex),
+                "Conversation notes failed ({ExceptionType}); continuing without them.", ex.GetType().Name);
         }
         conversation.NotesTask = null;
     }
@@ -529,7 +530,8 @@ public sealed class DndChatService(
                 catch (Exception ex)
                 {
                     notesSpan?.SetStatus(ActivityStatusCode.Error);
-                    logger?.LogWarning(Loggable(system, ex), "Writing conversation notes failed.");
+                    logger?.LogWarning(Loggable(system, ex),
+                        "Writing conversation notes failed ({ExceptionType}).", ex.GetType().Name);
                 }
             });
 

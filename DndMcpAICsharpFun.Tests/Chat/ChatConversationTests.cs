@@ -1,8 +1,10 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
 using System.Text;
 
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Extensions;
@@ -14,6 +16,7 @@ using DndMcpAICsharpFun.Tests.TestDoubles;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace DndMcpAICsharpFun.Tests.Chat;
 
@@ -85,6 +88,104 @@ public sealed class ChatConversationTests(PostgresFixture pg) : IAsyncLifetime
                 Content = new StringContent(body + "\n", Encoding.UTF8, "application/x-ndjson"),
             });
         }
+    }
+
+    /// <summary>An Ollama that gives the answers it was handed, in order.</summary>
+    private sealed class ScriptedHandler(params (HttpStatusCode Status, string Body)[] answers) : HttpMessageHandler
+    {
+        private readonly Queue<(HttpStatusCode Status, string Body)> _answers = new(answers);
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var (status, body) = _answers.Dequeue();
+            return Task.FromResult(new HttpResponseMessage(status)
+            {
+                Content = new StringContent(body + "\n", Encoding.UTF8, "application/x-ndjson"),
+            });
+        }
+    }
+
+    /// <summary>Every log line with its exception, as a sink that writes both would have it.</summary>
+    private sealed class AllLogs : ILoggerProvider, ILogger
+    {
+        public ConcurrentQueue<string> Lines { get; } = new();
+
+        public ILogger CreateLogger(string categoryName) => this;
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Lines.Enqueue($"{formatter(state, exception)} {exception}");
+
+        public void Dispose()
+        {
+        }
+    }
+
+    [Fact]
+    public async Task No_error_text_of_a_quiet_game_is_in_a_trace_or_a_log()
+    {
+        const string marker = "quiet-marker";
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Ollama:BaseUrl"] = "http://ollama.test",
+            ["Ollama:ChatModel"] = "m",
+            ["OpenTelemetry:AiSensitiveData"] = "true",
+        }).Build();
+        var logs = new AllLogs();
+        var services = new ServiceCollection();
+        services.AddLogging(b => b.AddProvider(logs).SetMinimumLevel(LogLevel.Trace));
+        services.AddSingleton<IConfiguration>(config);
+        services.AddDndChat(config);
+        const string answer = """{"model":"m","created_at":"2026-01-01T00:00:00Z","message":{"role":"assistant","content":"fine"},"done":true}""";
+        const string toolCall = """{"model":"m","created_at":"2026-01-01T00:00:00Z","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"quiet_lookup_tool","arguments":{}}}]},"done":true}""";
+        var ollama = new ScriptedHandler(
+            (HttpStatusCode.BadRequest, $$"""{"error":"{{marker}} in the request"}"""),
+            (HttpStatusCode.OK, toolCall), (HttpStatusCode.OK, answer),
+            (HttpStatusCode.OK, answer));
+        services.AddHttpClient(ChatExtensions.QuietChatHttpClientName).ConfigurePrimaryHttpMessageHandler(() => ollama);
+        await using var provider = services.BuildServiceProvider();
+        var tool = AIFunctionFactory.Create(string () => throw new InvalidOperationException(marker), "quiet_lookup_tool");
+
+        var spans = new List<Activity>();
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = _ => true,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = a => { lock (spans) spans.Add(a); },
+        };
+        ActivitySource.AddActivityListener(listener);
+        var svc = _factory.CreateService(
+            new FakeChatClient(), configuration: config, logger: provider.GetRequiredService<ILogger<DndChatService>>(),
+            otherSystems:
+            [
+                new FakeChatSystem(
+                    GameSystem.Cosmere, provider.GetRequiredKeyedService<IChatClient>(ChatExtensions.QuietChatKey),
+                    [tool], textMayBeTraced: false, lookupTool: "quiet_lookup_tool"),
+            ]);
+
+        (await svc.SendAsync(GameSystem.Cosmere, "the model fails", false, Ct)).Should().BeFalse();
+        (await svc.SendAsync(GameSystem.Cosmere, "the model's tool fails", false, Ct)).Should().BeTrue();
+        (await svc.SendAsync(GameSystem.Cosmere, "does the app's lookup fail?", false, Ct)).Should().BeTrue();
+
+        string traced;
+        lock (spans)
+        {
+            traced = string.Join("|", spans.SelectMany(a =>
+                new[] { a.DisplayName, a.StatusDescription }
+                    .Concat(a.TagObjects.Select(t => $"{t.Key}={t.Value}"))
+                    .Concat(a.Events.SelectMany(e => e.Tags.Select(t => $"{t.Key}={t.Value}")))));
+        }
+
+        var logged = string.Join("|", logs.Lines);
+        using var scope = new AssertionScope();
+        traced.Should().Contain("quiet_lookup_tool");
+        logged.Should().Contain("A chat turn failed").And.Contain("Lookup quiet_lookup_tool failed");
+        traced.Should().NotContain(marker);
+        logged.Should().NotContain(marker);
     }
 
     [Fact]

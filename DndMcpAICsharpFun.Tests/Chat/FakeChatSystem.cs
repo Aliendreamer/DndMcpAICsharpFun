@@ -6,9 +6,13 @@ using Microsoft.Extensions.AI;
 
 namespace DndMcpAICsharpFun.Tests.Chat;
 
-/// <summary>A second game for the chat: its tools are offered and callable, and it asks no lookups of its own.</summary>
+/// <summary>
+/// A second game for the chat: its tools are offered and callable, and it asks no lookups of its own unless a test
+/// names the tool to look a question up with.
+/// </summary>
 internal sealed class FakeChatSystem(
-    GameSystem game, IChatClient client, IReadOnlyList<AITool>? tools = null, bool textMayBeTraced = true) : IChatSystem
+    GameSystem game, IChatClient client, IReadOnlyList<AITool>? tools = null, bool textMayBeTraced = true,
+    string? lookupTool = null) : IChatSystem
 {
     private readonly IReadOnlyList<AITool> _tools = tools ?? [];
 
@@ -32,7 +36,7 @@ internal sealed class FakeChatSystem(
             Offered = _tools,
             Callable = _tools,
             Properties = new Dictionary<string, object?>(),
-            Lookups = static _ => [],
+            Lookups = _ => lookupTool is null ? [] : [(lookupTool, [])],
             Cite = static (_, _) => ([], []),
         });
 

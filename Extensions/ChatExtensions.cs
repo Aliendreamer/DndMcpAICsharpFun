@@ -161,7 +161,7 @@ internal static class ChatExtensions
     /// <summary>
     /// The chat's client for a game whose text may not leave a trace: the same model, sampling, tool rounds, time limit
     /// and turn on the graphics card, over an HTTP client of its own without <see cref="ErrorBodyLoggingHandler"/>, with
-    /// no logger, no sensitive data in its spans and no name lookups.
+    /// no logger, no sensitive data in its spans, no error text and no name lookups.
     /// </summary>
     private static void AddQuietChat(IServiceCollection services, IConfiguration config, ChatProvider provider, string baseUrl)
     {
@@ -179,7 +179,8 @@ internal static class ChatExtensions
             return BuildChatClient(
                 sp.GetRequiredService<IHttpClientFactory>().CreateClient(QuietChatHttpClientName),
                 model.Model, model.ContextTokens, SamplingFrom(config), aiSensitiveData: false,
-                provider: model.Provider, apiKey: model.ApiKey, baseUrl: model.BaseUrl, reasoningEffort: model.ReasoningEffort);
+                provider: model.Provider, apiKey: model.ApiKey, baseUrl: model.BaseUrl, reasoningEffort: model.ReasoningEffort,
+                quietErrors: true);
         });
     }
 
@@ -279,7 +280,8 @@ internal static class ChatExtensions
         Microsoft.Extensions.Logging.ILoggerFactory? loggerFactory = null,
         Func<string, CancellationToken, Task<IReadOnlyList<Features.Retrieval.Entities.NamedMatch>>>? namedEntityId = null, int entityMaxChars = 14000,
         bool aiSensitiveData = false, ChatProvider provider = ChatProvider.Ollama, string? apiKey = null, string? baseUrl = null,
-        string? reasoningEffort = null, Func<string, Domain.DndVersion, CancellationToken, Task<string?>>? namedRuleId = null)
+        string? reasoningEffort = null, Func<string, Domain.DndVersion, CancellationToken, Task<string?>>? namedRuleId = null,
+        bool quietErrors = false)
     {
         var s = sampling ?? new ChatSampling();
         var openAi = provider == ChatProvider.OpenAI;
@@ -288,6 +290,7 @@ internal static class ChatExtensions
             // Outermost: FunctionInvokingChatClient invokes the functions in the options it receives, so pinning must
             // run before it for the pinned wrappers (not the raw tools) to be both offered and invoked on every round.
             .Use(c => new Features.Chat.EditionPinningChatClient(c))
+            .Use(c => quietErrors ? new Features.Chat.QuietError.ToolsClient(c) : c)
             .UseFunctionInvocation(loggerFactory, f => f.MaximumIterationsPerRequest = MaxToolRounds)
             .ConfigureOptions(o =>
             {
@@ -325,6 +328,8 @@ internal static class ChatExtensions
             // this client, which is what gives every tool call its own span. Being innermost it also records the
             // final request (sampling options, closing message) per model call.
             .UseAiTelemetry(loggerFactory, aiSensitiveData)
+            // Under the telemetry, which records the message of whatever reaches it.
+            .Use(c => quietErrors ? new Features.Chat.QuietError.ModelClient(c) : c)
             .Build();
     }
 
