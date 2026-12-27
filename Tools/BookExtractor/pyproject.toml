@@ -21,7 +21,7 @@ dependencies = [
 dev = ["pytest", "jsonschema", "httpx"]
 
 [tool.setuptools]
-packages = ["bookextractor", "bookextractor.parsers", "bookextractor.cosmere"]
+packages = ["bookextractor", "bookextractor.parsers", "bookextractor.cosmere", "bookextractor.cosmere.records"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -1,0 +1,76 @@
+"""`build_records`: each claimer takes its records from the sections, and what is left becomes rules."""
+from __future__ import annotations
+
+from collections import Counter
+
+from . import report, sections
+from .book import Book
+from .model import Check, Record, slug
+from .rules import rule
+
+# asked in this order; the last takes what is left
+CLAIMERS = (rule,)
+# look at all records once they are made
+CHECKS = ()
+
+
+def build_records(reading: dict) -> dict:
+    """The `records` object of a reading's result. The same reading always gives the same one."""
+    left: Counter = Counter()
+    kept = []
+    for block in reading["blocks"]:
+        reason = sections.left_out(block, reading)
+        if reason:
+            left[reason] += 1
+        else:
+            kept.append(block)
+    tree, loose = sections.build(kept)
+    book = Book(reading, tree, kept)
+    for claim in CLAIMERS:
+        for section in tree:
+            for record in claim(section, book):
+                book.add(record)
+    for check in CHECKS:
+        check(book)
+    records = sorted(book.records, key=lambda r: (book.order[(r.owned or r.shown)[0]["id"]], r.kind, r.name))
+    _name(book, records)
+    return {"game": reading["game"], "book": reading["book"], "pageOffset": reading["pageOffset"],
+            "pageSize": reading["pageSize"], "contents": reading["contents"],
+            "records": [_written(book, r) for r in records],
+            "report": report.build(records, left, loose)}
+
+
+def _name(book: Book, records: list[Record]) -> None:
+    """Ids of kind, place and name; records that would share one are numbered in the book's order, and ask."""
+    ids = [".".join([book.reading["book"], r.kind, *(slug(p) for p in r.place if slug(p)), slug(r.name) or "untitled"])
+           for r in records]
+    total, seen = Counter(ids), Counter()
+    for record, made in zip(records, ids):
+        record.id = made
+        if total[made] > 1:
+            seen[made] += 1
+            record.id = f"{made}-{seen[made]}"
+            record.ask(Check.NAME, f"{total[made]} records of this kind and place are named {record.name}")
+
+
+def _marks(blocks: list[dict]) -> list[dict]:
+    """One box for each page and column that the blocks cover."""
+    marks = []
+    for page in sorted({b["page"] for b in blocks}):
+        columns: list[list[int]] = []
+        for box in sorted((b["box"] for b in blocks if b["page"] == page), key=lambda x: (x[0], x[1])):
+            last = columns[-1] if columns else None
+            if last and box[0] < last[2]:
+                columns[-1] = [last[0], min(last[1], box[1]), max(last[2], box[2]), max(last[3], box[3])]
+            else:
+                columns.append(list(box))
+        marks += [{"page": page, "box": box} for box in columns]
+    return marks
+
+
+def _written(book: Book, record: Record) -> dict:
+    owned = sorted(record.owned, key=lambda b: book.order[b["id"]])
+    return {"id": record.id, "kind": record.kind.value, "name": record.name, "place": record.place,
+            "page": record.page, "marks": _marks(owned + record.shown), "blocks": [b["id"] for b in owned],
+            "fields": record.fields, "text": record.text,
+            "questions": [{"check": q.check.value, "page": q.page, "detail": q.detail} for q in record.questions]}

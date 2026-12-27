@@ -12,6 +12,7 @@ from .headings import Headings, is_chapter_number, join_letters
 from .lines import Box, Line, PageLines, Span, centre_in, read_page, union
 from .order import gutters, in_order, place, same_row, spans_a_gutter
 from .paragraphs import Paragraph, paragraphs
+from .records.build import build_records
 from .styles import ASIDE, HEADING_LEVELS, is_body_family, is_drop_cap, is_symbol_font, line_style
 from .symbols import UNKNOWN, from_characters, place_drawings
 from .tables import Table, framed, frameless
@@ -29,7 +30,9 @@ def read_book(pdf: Path, slug: str, progress=None) -> dict:
             if progress:
                 progress(index + 1, len(document))
         toc = document.get_toc()
-    return assemble(pages, toc, slug)
+    reading = assemble(pages, toc, slug)
+    reading["records"] = build_records(reading)
+    return reading
 
 
 @dataclass

@@ -1,0 +1,127 @@
+"""Records, their kinds, checks and questions, and the printed words the rules know."""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from enum import StrEnum
+
+
+class Kind(StrEnum):
+    TALENT = "talent"
+    PATH = "path"
+    SPECIALTY = "specialty"
+    ORDER = "order"
+    SURGE = "surge"
+    ANCESTRY = "ancestry"
+    SINGER_FORM = "singer-form"
+    CULTURE = "culture"
+    ATTRIBUTE = "attribute"
+    SKILL = "skill"
+    EXPERTISE = "expertise"
+    LEVEL_TABLE = "level-table"
+    WEAPON = "weapon"
+    ARMOR = "armor"
+    EQUIPMENT = "equipment"
+    VEHICLE = "vehicle"
+    LODGING = "lodging"
+    FABRIAL = "fabrial"
+    TRAIT = "trait"
+    STARTING_KIT = "starting-kit"
+    REWARD = "reward"
+    STAT_BLOCK = "stat-block"
+    CONDITION = "condition"
+    ACTION = "action"
+    DAMAGE_TYPE = "damage-type"
+    INJURY = "injury"
+    TERM = "term"
+    TABLE = "table"
+    RULE = "rule"
+
+
+class Check(StrEnum):
+    SECOND_PRINT = "second-print"
+    NAME = "name"
+    GLOSSARY = "glossary"
+    STAT_BLOCK = "stat-block"
+    COMPLETE = "complete"
+
+
+class LeftOut(StrEnum):
+    CONTENTS = "contents"
+    CREDITS = "credits"
+    ADVERTISING = "advertising"
+    CHARACTER_SHEET = "character-sheet"
+    LEGEND = "legend"  # the key to the action symbols under a tree
+
+
+class Chapter(StrEnum):
+    """Headings of a chapter, in lower case, that say what a part of the book is."""
+    CONTENTS = "contents"
+    TABLE_OF_CONTENTS = "table of contents"
+    ACKNOWLEDGMENTS = "acknowledgments"
+    CHARACTER_SHEET = "character sheet"
+    SURGES = "surges"
+    CHAPTER = "chapter "  # what a numbered chapter's heading starts with
+
+
+class Label(StrEnum):
+    PREREQUISITE = "Prerequisite:"
+    ACTIVATION = "Activation:"
+
+
+ATTRIBUTES = ("Strength", "Speed", "Intellect", "Willpower", "Awareness", "Presence")
+SYMBOL = r"\[(1 action|2 actions|3 actions|free action|reaction|special|always active)\]"
+UNREADABLE = "[?]"
+EMPTY_CELL = "—"
+
+
+@dataclass
+class Question:
+    check: Check
+    page: int
+    detail: str
+
+
+@dataclass
+class Record:
+    kind: Kind
+    name: str
+    place: list[str]
+    owned: list[dict]  # the blocks that belong to this record and to no other
+    shown: list[dict] = field(default_factory=list)  # blocks of others it also stands on, such as a shared table
+    fields: dict = field(default_factory=dict)
+    text: str = ""
+    questions: list[Question] = field(default_factory=list)
+    id: str = ""
+    page: int = 0
+
+    def __post_init__(self) -> None:
+        first = (self.owned or self.shown)[0]
+        self.page = self.page or first["page"]
+
+    def ask(self, check: Check, detail: str, page: int | None = None) -> None:
+        self.questions.append(Question(check, page or self.page, detail))
+
+
+def plain(text: str) -> str:
+    """A name as it is compared: no case, apostrophes, footnote stars or doubled spaces."""
+    return " ".join(re.sub(r"[’'*]", "", text).split()).casefold()
+
+
+def slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", re.sub(r"[’']", "", text.lower())).strip("-")
+
+
+def is_title(block: dict) -> bool:
+    return block["style"] in ("chapter", "section", "subsection", "title", "entry-title", "minor-title")
+
+
+def words(block: dict) -> str:
+    """A block as a record's text holds it: a table with its title and rows."""
+    table = block.get("table")
+    return "\n".join(t for t in (table["title"], block["text"]) if t) if table else block["text"]
+
+
+def text_of(blocks: list[dict], name: str = "") -> str:
+    """The blocks' words, without the title that is the record's own name."""
+    return "\n".join(words(b) for b in blocks if not (is_title(b) and plain(b["text"]) == plain(name)))
