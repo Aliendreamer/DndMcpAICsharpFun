@@ -191,7 +191,8 @@ def _boxes(page: PageLines, lines: list[Line]) -> tuple[list[tuple[Box, list[Lin
     frames = sorted({s.box for s in page.shapes
                      if s.box[0] >= -2 and s.box[2] <= page.width + 2  # a line drawn off the page frames nothing
                      and s.box[2] - s.box[0] >= 80 and s.box[3] - s.box[1] >= 30
-                     and (s.box[2] - s.box[0]) * (s.box[3] - s.box[1]) < area * 0.7},
+                     # the whole page's background frames nothing; a long stat block fills nearly three quarters
+                     and (s.box[2] - s.box[0]) * (s.box[3] - s.box[1]) < area * 0.75},
                     key=lambda b: (b[2] - b[0]) * (b[3] - b[1]))
     held: dict[Box, list[Line]] = {}
     rest = []

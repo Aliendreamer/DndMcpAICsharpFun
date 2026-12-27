@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 
 from .book import Book
-from .model import ATTRIBUTES, SYMBOL, Check, Dropped, Kind, Record, text_of
+from .model import ATTRIBUTES, SYMBOL, Check, Dropped, Kind, Record, text_of, unstarred
 from .sections import Section
 
 _KIND_LINE = re.compile(r"^(?:Tier (?P<tier>\d+) (?P<role>Minion|Rival|Boss)|(?P<special>Special Companion))"
@@ -23,8 +23,18 @@ _LINE = re.compile(r"^(Health|Deflect|Movement|Senses|Languages): *(.*)$")
 _SKILLS = re.compile(r"^(?:Physical|Cognitive|Spiritual) Skills: *(.*)$")
 _FEATURE_HEADS = ("Features", "Traits")
 _ACTION_HEAD = "Actions"
-_FEATURE = re.compile(r"^([A-Z][\w’'-]*(?: (?:[A-Z][\w’'-]*|of|the|on|to|and|a)){0,5})\. +(.+)$")
+_OPPORTUNITY_HEAD = "Opportunities and Complications"
+_PARTS = {**dict.fromkeys(_FEATURE_HEADS, "features"), _ACTION_HEAD: "actions", _OPPORTUNITY_HEAD: "opportunities"}
+# a feature's name may carry a count in brackets; one that ends in "!" keeps it
+_FEATURE = re.compile(r"^([A-Z][\w’'-]*(?: (?:[A-Z][\w’'-]*|of|the|on|to|and|a|for)){0,5}(?: \([^()]*\))?!?)"
+                      r"(?:(?<=!)|\.) +(.+)$")
 _ACTION = re.compile(rf"^{SYMBOL} +(.+?)\.(?: +(.*))?$")
+_OPPORTUNITY = re.compile(r"^(Opportunity|Complication)\. +(.+)$")
+_ENTRY = {"features": _FEATURE, "actions": _ACTION, "opportunities": _OPPORTUNITY}
+# lines that are lists, by their printed label
+_LISTED = {"Immunities": "immunities", "Surge Skills": "surgeSkills", "Metallic Art Skills": "metallicArtSkills"}
+_COMMA = re.compile(r",(?![^()]*\))")  # one inside brackets parts no list
+_STAR_MEANT = "marked with an asterisk"  # the block's own words for what a starred number is
 
 
 def stat_block(section: Section, book: Book) -> list[Record]:
@@ -68,16 +78,16 @@ def _read(block: dict, lines: list[str], opens: re.Match, inside: list[dict]) ->
 
 
 def _lines(record: Record, lines: list[str]) -> None:
-    part, entries = "", {"features": [], "actions": []}
+    part, entries = "", {name: [] for name in _ENTRY}
     current = None
     for line in lines:
-        if line in (*_FEATURE_HEADS, _ACTION_HEAD):
-            part, current = "actions" if line == _ACTION_HEAD else "features", None
+        if line in _PARTS:
+            part, current = _PARTS[line], None
             continue
         if not part:
             _detail(record, line)
             continue
-        opens = (_ACTION if part == "actions" else _FEATURE).match(line)
+        opens = _ENTRY[part].match(line)
         if opens and part == "actions":
             current = {"activation": opens[1], "name": opens[2], "text": opens[3] or ""}
         elif opens:
@@ -86,16 +96,21 @@ def _lines(record: Record, lines: list[str]) -> None:
             current["text"] = f"{current['text']} {line}".strip()
             continue
         else:
-            record.ask(Check.COMPLETE, f"a line under {part} opens no entry")
+            if part != "opportunities":  # its opening sentence is no entry and stays in the text
+                record.ask(Check.COMPLETE, f"a line under {part} opens no entry")
             continue
         entries[part].append(current)
     record.fields |= {key: value for key, value in entries.items() if value}
 
 
+def _listed(value: str) -> list[str]:
+    return [s.strip() for s in _COMMA.split(value) if s.strip()]
+
+
 def _detail(record: Record, line: str) -> None:
     skills = _SKILLS.match(line)
     if skills:
-        record.fields.setdefault("skills", []).extend(s.strip() for s in skills[1].split(",") if s.strip())
+        record.fields.setdefault("skills", []).extend(_listed(skills[1]))
         return
     if line.startswith(_WITH_NUMBERS):  # focus and investiture stand on health's line or on their own
         for label, value in _NUMBERS.findall(line):
@@ -105,19 +120,30 @@ def _detail(record: Record, line: str) -> None:
     if found:
         record.fields[found[1].lower()] = found[2]
     elif labelled := _LABELLED.match(line):
-        record.ask(Check.COMPLETE, f"the line {labelled[1]} is in no field")
+        if labelled[1] in _LISTED:
+            record.fields[_LISTED[labelled[1]]] = _listed(line[labelled.end():])
+        else:
+            record.ask(Check.COMPLETE, f"the line {labelled[1]} is in no field")
 
 
 def _numbers(record: Record, row: list[str]) -> None:
-    def read(at: int) -> int | None:
-        cell = row[at].replace("−", "-") if at < len(row) else ""
-        return int(cell) if re.fullmatch(r"-?\d+", cell) else None
+    def cell(at: int) -> str:
+        return row[at].replace("−", "-") if at < len(row) else ""
 
-    attributes = {name: read(at) for name, at in zip(ATTRIBUTES, _ATTRIBUTE_AT)}
+    def read(at: int) -> int | None:
+        return int(cell(at)) if re.fullmatch(r"-?\d+", cell(at)) else None
+
+    starred = [name for name, at in zip(ATTRIBUTES, _ATTRIBUTE_AT) if cell(at).endswith("*")]
+    attributes = {name: int(unstarred(cell(at))) if re.fullmatch(r"-?\d+\*?", cell(at)) else None
+                  for name, at in zip(ATTRIBUTES, _ATTRIBUTE_AT)}
     record.fields["attributes"] = {name.lower(): v for name, v in attributes.items() if v is not None}
     for name, value in attributes.items():
         if value is None:
             record.ask(Check.COMPLETE, f"{name} can't be read")
+    if starred and _STAR_MEANT in " ".join(record.text.split()):
+        record.fields["reducedWithoutArmor"] = [name.lower() for name in starred]
+    elif starred:
+        record.ask(Check.COMPLETE, f"nothing says what the star on {', '.join(starred)} means")
     record.fields["defenses"] = {}
     for defense, at, first, second in _DEFENSES:
         printed = read(at)

@@ -61,6 +61,12 @@ def test_a_sidebar_is_its_own_block_and_the_paragraph_around_it_goes_on():
     ]
 
 
+def test_a_box_over_most_of_the_page_is_still_one_box():
+    result = read(page([line(64, 110, "Mud Crab", SIDE), line(64, 300, "It waits.", SIDE),
+                        line(330, 500, "It pinches.", SIDE)], [filled(50, 54, 562, 732)]))
+    assert [b["kind"] for b in result["blocks"]] == ["sidebar"]
+
+
 def test_a_box_holding_the_books_own_type_is_marked_as_more_than_labels():
     result = read(page([line(64, 110, "Moon Kind"), line(64, 122, "Age 1", SIDE), line(64, 134, "Deck", SIDE),
                         line(330, 110, "Ebb", SIDE), line(330, 124, "Flow", SIDE)],

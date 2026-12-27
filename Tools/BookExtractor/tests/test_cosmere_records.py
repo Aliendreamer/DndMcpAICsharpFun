@@ -400,6 +400,51 @@ def test_a_stat_blocks_unknown_line_and_missing_focus_are_asked_about():
     assert asked(crab) == ["the line Fears is in no field"] and asked(flea) == ["focus was not found"]
 
 
+def stat_block(name, *lines, attributes=None):
+    """A stat block's box and, when `attributes` are given, the table inside it."""
+    text = "\n".join([name, "Tier 3 Boss – Huge Construct", "Health: 31 Focus: 2", *lines])
+    made = [block(("Animals",), text, kind="sidebar", style="sidebar", box=[57, 100, 290, 500])]
+    if attributes:
+        head_row = ["str", "def", "spd", "int", "def", "wil", "awa", "def", "pre"]
+        made.append(block(("Animals",), "", rows=[head_row, attributes], box=[57, 120, 288, 140]))
+    return made
+
+
+def test_a_stat_blocks_lists_and_a_name_with_brackets_are_read_whole():
+    result = records(*stat_block(
+        "Mud Crab", "Immunities: Soaked, Lost", "Surge Skills: Ebbing +11 (4 ranks)",
+        "Metallic Art Skills: Sinking +11 (5 ranks; mud, silt)",
+        "Features", "Tin Shell (4 Charges). It is hard.", "Shout Back! It shouts.", "Keen for Mud. It digs."))
+    fields = named(result, "Mud Crab")["fields"]
+    assert fields["immunities"] == ["Soaked", "Lost"]
+    assert fields["surgeSkills"] == ["Ebbing +11 (4 ranks)"]
+    assert fields["metallicArtSkills"] == ["Sinking +11 (5 ranks; mud, silt)"]
+    assert [f["name"] for f in fields["features"]] == ["Tin Shell (4 Charges)", "Shout Back!", "Keen for Mud"]
+
+
+def test_a_starred_attribute_is_its_number_and_asks_when_nothing_says_what_the_star_means():
+    row = ["4*", "16", "2", "0", "10", "0", "0", "10", "0"]
+    said = "Shell. While it breaks, these statistics are marked with an asterisk (*)."
+    result = records(*stat_block("Mud Crab", "Features", said, attributes=row),
+                     *stat_block("Sand Flea", attributes=row))
+    crab, flea = named(result, "Mud Crab"), named(result, "Sand Flea")
+    assert crab["fields"]["attributes"]["strength"] == 4 and crab["fields"]["reducedWithoutArmor"] == ["strength"]
+    assert checks(crab) == []
+    assert flea["fields"]["attributes"]["strength"] == 4 and "reducedWithoutArmor" not in flea["fields"]
+    assert checks(flea) == ["complete"]
+
+
+def test_a_stat_blocks_opportunities_are_entries_of_their_own_and_not_its_last_actions_words():
+    result = records(*stat_block(
+        "Mud Crab", "Actions", "[1 action] Pinch. It pinches.", "Opportunities and Complications",
+        "These may be used here:", "Opportunity. It slips", "on the mud.", "Complication. It sinks."))
+    crab = named(result, "Mud Crab")
+    assert crab["fields"]["actions"] == [{"activation": "1 action", "name": "Pinch", "text": "It pinches."}]
+    assert crab["fields"]["opportunities"] == [{"name": "Opportunity", "text": "It slips on the mud."},
+                                               {"name": "Complication", "text": "It sinks."}]
+    assert "These may be used here:" in crab["text"] and result["report"]["unclaimed"] == []
+
+
 def test_conditions_actions_damage_types_injuries_and_other_tables():
     types = ("Harm", "Damage", "Damage Types")
     injuries = ("Harm", "Injuries", "Injury Rolls")
