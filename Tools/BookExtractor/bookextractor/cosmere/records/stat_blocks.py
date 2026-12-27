@@ -24,7 +24,9 @@ _SKILLS = re.compile(r"^(?:Physical|Cognitive|Spiritual) Skills: *(.*)$")
 _FEATURE_HEADS = ("Features", "Traits")
 _ACTION_HEAD = "Actions"
 _OPPORTUNITY_HEAD = "Opportunities and Complications"
-_PARTS = {**dict.fromkeys(_FEATURE_HEADS, "features"), _ACTION_HEAD: "actions", _OPPORTUNITY_HEAD: "opportunities"}
+_PARTS = {head.casefold(): part for head, part in  # a heading in small capitals is read in either case
+          {**dict.fromkeys(_FEATURE_HEADS, "features"), _ACTION_HEAD: "actions",
+           _OPPORTUNITY_HEAD: "opportunities"}.items()}
 # a feature's name may carry a count in brackets; one that ends in "!" keeps it
 _FEATURE = re.compile(r"^([A-Z][\w’'-]*(?: (?:[A-Z][\w’'-]*|of|the|on|to|and|a|for)){0,5}(?: \([^()]*\))?!?)"
                       r"(?:(?<=!)|\.) +(.+)$")
@@ -63,7 +65,7 @@ def _read(block: dict, lines: list[str], opens: re.Match, inside: list[dict]) ->
     record = Record(Kind.STAT_BLOCK, name, [], [block, *inside], fields=fields, text=text_of([block]))
     if lines[0] != name:
         record.drop(Dropped.PRINTED_LABEL, _SAMPLE)
-    _lines(record, lines[2:])
+    _lines(record, lines[2:], block.get("leads", []))
     if "focus" not in fields:
         record.ask(Check.COMPLETE, "focus was not found")
     table = next((b for b in inside if "table" in b and [c.casefold() for c in b["table"]["rows"][0]] == _HEADER), None)
@@ -77,21 +79,33 @@ def _read(block: dict, lines: list[str], opens: re.Match, inside: list[dict]) ->
     return record
 
 
-def _lines(record: Record, lines: list[str]) -> None:
+def _opening(part: str, line: str, leads: list[str]) -> dict | None:
+    """The entry a line opens. A feature's name is what the book sets in bold, whatever words it holds."""
+    if part == "features":
+        lead = next((b for b in leads if b.endswith(".") and line.startswith(f"{b} ")), None)
+        if lead:
+            return {"name": lead.removesuffix("."), "text": line[len(lead):].strip()}
+    opens = _ENTRY[part].match(line)
+    if not opens:
+        return None
+    if part == "actions":
+        return {"activation": opens[1], "name": opens[2], "text": opens[3] or ""}
+    return {"name": opens[1], "text": opens[2]}
+
+
+def _lines(record: Record, lines: list[str], leads: list[str]) -> None:
     part, entries = "", {name: [] for name in _ENTRY}
     current = None
     for line in lines:
-        if line in _PARTS:
-            part, current = _PARTS[line], None
+        if line.casefold() in _PARTS:
+            part, current = _PARTS[line.casefold()], None
             continue
         if not part:
             _detail(record, line)
             continue
-        opens = _ENTRY[part].match(line)
-        if opens and part == "actions":
-            current = {"activation": opens[1], "name": opens[2], "text": opens[3] or ""}
-        elif opens:
-            current = {"name": opens[1], "text": opens[2]}
+        opens = _opening(part, line, leads)
+        if opens:
+            current = opens
         elif current:
             current["text"] = f"{current['text']} {line}".strip()
             continue
@@ -124,6 +138,8 @@ def _detail(record: Record, line: str) -> None:
             record.fields[_LISTED[labelled[1]]] = _listed(line[labelled.end():])
         else:
             record.ask(Check.COMPLETE, f"the line {labelled[1]} is in no field")
+    elif line:
+        record.ask(Check.COMPLETE, "a line without a label is in no field")
 
 
 def _numbers(record: Record, row: list[str]) -> None:

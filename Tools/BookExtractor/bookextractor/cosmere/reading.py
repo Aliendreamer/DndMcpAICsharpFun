@@ -12,7 +12,7 @@ from . import furniture, report, spreads
 from .headings import Headings, is_chapter_number, join_letters
 from .lines import Box, Line, PageLines, Span, centre_in, read_page, union
 from .order import gutters, in_order, place, same_row, spans_a_gutter
-from .paragraphs import Paragraph, paragraphs
+from .paragraphs import Paragraph, paragraphs, run_in
 from .records.build import build_records
 from .records.sections import drawn_charts
 from .styles import ASIDE, HEADING_LEVELS, is_body_family, is_drop_cap, is_prose_font, is_symbol_font, line_style
@@ -319,9 +319,13 @@ def _float(book: _Book, page: PageLines, item: _Float) -> None:
         ordered = in_order(lines, item.box[0], item.box[2])
     else:
         ordered = [(ln, (0, 0)) for ln in sorted(lines, key=lambda ln: (round(ln.box[1] / 3), ln.box[0]))]
-    text = "\n".join(t for t in (book.words.join([ln.text for ln in p.lines]) for p in paragraphs(ordered)) if t)
+    said = paragraphs(ordered)
+    text = "\n".join(t for t in (book.words.join([ln.text for ln in p.lines]) for p in said) if t)
     if text:
         style = {"caption": "caption", "text": "quote"}.get(item.kind, "sidebar")
         _add(book, page, item.kind, style, union(ln.box for ln in item.lines), text, headings)
         if style == "sidebar" and any(is_prose_font(s.font) for ln in item.lines for s in ln.spans if s.text.strip()):
             book.blocks[-1]["prose"] = True  # words, not only a box's or a diagram's labels
+        leads = [bold for p in said if (bold := run_in(p.lines[0]))]
+        if style == "sidebar" and leads:
+            book.blocks[-1]["leads"] = leads  # the bold words that open its lines

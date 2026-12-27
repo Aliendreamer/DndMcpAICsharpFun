@@ -607,6 +607,22 @@ def test_a_starred_attribute_is_its_number_and_asks_when_nothing_says_what_the_s
     assert checks(flea) == ["complete"]
 
 
+def test_a_part_of_a_stat_block_is_known_however_its_heading_is_cased():
+    result = records(*stat_block("Mud Crab", "features", "Hard Shell. It is hard."))
+    assert named(result, "Mud Crab")["fields"]["features"] == [{"name": "Hard Shell", "text": "It is hard."}]
+
+
+def test_a_line_without_a_label_before_the_first_part_is_asked_about():
+    result = records(*stat_block("Mud Crab", "Sharp Claws. They cut."))
+    assert any("in no field" in q["detail"] for q in named(result, "Mud Crab")["questions"])
+
+
+def test_a_features_name_is_what_the_book_opens_the_line_with_in_bold():
+    box, = stat_block("Mud Crab", "Features", "Hide in the Mud. It hides.")
+    result = records(box | {"leads": ["Hide in the Mud."]})
+    assert named(result, "Mud Crab")["fields"]["features"] == [{"name": "Hide in the Mud", "text": "It hides."}]
+
+
 def test_a_stat_blocks_opportunities_are_entries_of_their_own_and_not_its_last_actions_words():
     result = records(*stat_block(
         "Mud Crab", "Actions", "[1 action] Pinch. It pinches.", "Opportunities and Complications",

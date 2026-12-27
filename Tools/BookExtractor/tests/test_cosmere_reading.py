@@ -113,6 +113,12 @@ def test_a_box_holding_the_books_own_type_is_marked_as_more_than_labels():
     assert [b.get("prose", False) for b in result["blocks"]] == [True, False]
 
 
+def test_a_box_keeps_the_bold_words_that_open_its_lines():
+    result = read(page([line(64, 110, "Mud Crab", BOLD), line(64, 140, "Hide in the Mud.", BOLD),
+                        line(64, 170, "It waits there.", SIDE)], [filled(57, 100, 290, 200)]))
+    assert result["blocks"][0]["leads"] == ["Hide in the Mud."]
+
+
 def test_a_word_split_at_the_line_end_is_joined_and_a_real_hyphen_stays():
     result = read(page([
         line(57, 60, "A well-known thing is wonder-"),
