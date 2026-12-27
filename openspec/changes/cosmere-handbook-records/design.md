@@ -121,7 +121,10 @@ They go into `stormlight-handbook.overrides.json` as corrections and approvals. 
 | Glossary, the section is plainly on a neighbouring page | correct it, the reason names the printed page: standard fabrial 262, long and short rest 299, first- and third-person roleplaying 287, Social 320, Surgeon 112, one-shot 11 |
 | Glossary, the rest (running out of health or Investiture, passage of time) | as printed; approve |
 | Level table: the tier is printed once per group | seen on the page: 1 for levels 1 to 5, 2 to 10, 3 to 15, 4 to 20, 5 from 21; fill it in |
-| Two boxes titled "Success" on one page | both stay; approve |
+| Level table, 21+: one cell is printed over "Skill Ranks" and "Talents Gained" | not asked; its text stands in both, as printed |
+| Two boxes titled "Success" on one page | they turned out to be words of a flowchart, so they are no records; the report counts them as labels |
+
+Entered on the Review page of a second copy of the app on 2026-12-27; no question of the Stormlight Handbook is open.
 
 ## Risks
 

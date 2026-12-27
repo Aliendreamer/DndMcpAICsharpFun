@@ -417,8 +417,12 @@ book" tried in a second copy of the app on a closed network with its own databas
 map pictures its database does not name, so a copy must never reach the shared bucket). Known limits: a paragraph over two pages stays two
 blocks. The results of the four main books are in git, encrypted (`books/canonical/cosmere/`, owner 2026-12-27: "the pure
 jsons yes. the books are too big"); the PDFs never. Book titles for the app: "Mistborn Handbook", "Mistborn World Guide",
-"Stormlight Handbook", "Stormlight World Guide" (the title makes the file name). B2 SPEC WRITTEN 2026-12-27 (change
-`cosmere-handbook-records`), waits for the owner's go. OWNER 2026-12-27: the WHOLE rulebook as records, not only what a hero needs; the
+"Stormlight Handbook", "Stormlight World Guide" (the title makes the file name). B2 BUILT 2026-12-27 on branch `cosmere` (change
+`cosmere-handbook-records`, all tasks ticked; not live, not in `main`, not archived; waits for the owner's word): 2,007 records of the
+Stormlight Handbook with all its questions answered, Library and Review pages tried in a second copy. The other three books have
+records too, but nobody checked them (open questions: Stormlight World Guide 45, Mistborn Handbook 129, Mistborn World Guide 17): that
+is B3 to B5. Known for B5: "Ruin" on p85-87 is not read as a heading. B3: the "Focused One" stat block (p217) is a rule, text p246.4
+has no record. OWNER 2026-12-27: the WHOLE rulebook as records, not only what a hero needs; the
 deterministic way ("we can run it multiple times"); page pictures kept, "so we can read a page as we did for dnd".
 Stormlight checked too: same layout and symbol shapes (334 of 334), another style for talent names. The Stormlight copies in
 `CosmereRpg/mistborn/` have the shop's order number on every page, those in `CosmereRpg/` don't: use the clean ones.
