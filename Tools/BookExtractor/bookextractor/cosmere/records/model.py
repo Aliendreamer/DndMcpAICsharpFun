@@ -131,6 +131,21 @@ def unstarred(value: str) -> str:
     return value.rstrip("* ") or value
 
 
+ERA_MARK = re.compile(r"E ?RA ([12])", re.I)  # the Mistborn books' badge, as the pages give its words
+_MARKED = re.compile(r"^(.*?[^\s])((?:\s+E ?RA [12])+)$", re.I)
+_OF_AN_ERA = ("of", "in", "during", "for", "or", "and", "to")  # before "Era 1" these make it part of the words
+
+
+def unmarked(text: str) -> tuple[str, int | None]:
+    """A name or a cell without the era marks after it, and the era when there is one mark; an entry marked with
+    both is of no one era. Words about an era keep it."""
+    found = _MARKED.match(text)
+    if not found or ERA_MARK.search(found[1]) or found[1].split()[-1].casefold() in _OF_AN_ERA:
+        return text, None
+    eras = ERA_MARK.findall(found[2])
+    return found[1], int(eras[0]) if len(eras) == 1 else None
+
+
 def slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", re.sub(r"[’']", "", text.lower())).strip("-")
 

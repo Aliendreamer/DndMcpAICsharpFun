@@ -5,7 +5,7 @@ import re
 from dataclasses import dataclass, field
 
 from ..words import Vocabulary
-from .model import ASIDES, Chapter, LeftOut
+from .model import ASIDES, ERA_MARK, Chapter, LeftOut, is_title, unmarked
 
 _NUMBER = re.compile(r"^(chapter|appendix) \w{1,3}$", re.I)
 _SENTENCE_ENDS = (".", ":", "!", "?", "”", "…")  # a bracket ends no sentence that goes on in lower case
@@ -52,6 +52,35 @@ def _is_legend(block: dict) -> bool:
         symbols = all(f.startswith("[") and f.endswith("]") for f in firsts)
         return symbols or [c.casefold() for c in table["rows"][0]] == ["icon", "meaning"]
     return block["kind"] == "sidebar" and " ".join(block["text"].split()).casefold().startswith("icon meaning")
+
+
+def take_era(block: dict) -> dict:
+    """A block without the era marks of its titles and headings and without a line that is nothing but a mark.
+    `era` is the mark's: the block's own, else the one of the nearest heading over it."""
+    headings, era = [], None
+    for heading in block["headings"]:
+        heading, marked = unmarked(heading)
+        headings.append(heading)
+        era = marked or era
+    made = {**block, "headings": headings}
+    table = block.get("table")
+    if table:
+        title, marked = unmarked(table["title"])
+        made["table"], era = {**table, "title": title}, marked or era
+    elif is_title(block):
+        made["text"], marked = unmarked(block["text"])
+        era = marked or era
+    else:
+        lines = block["text"].split("\n")
+        marks = [ERA_MARK.fullmatch(line.strip()) for line in lines]
+        if any(marks):
+            made["text"] = "\n".join(line for line, mark in zip(lines, marks) if not mark)
+            era = int(next(m for m in marks if m)[1])
+            if marks[0] and len(lines) == 2:  # the badge over a part's title leaves the title alone on its line
+                made["banner"] = True
+    if era:
+        made["era"] = era
+    return made
 
 
 def join_cut(blocks: list[dict], words: Vocabulary) -> list[dict]:

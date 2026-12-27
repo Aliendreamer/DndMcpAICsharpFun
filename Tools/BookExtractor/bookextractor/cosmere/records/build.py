@@ -7,7 +7,7 @@ from ..words import Vocabulary
 from . import (beside, glossary, items, kept, origins, paths, play, report, rewards, sections, stat_blocks,
                statistics, talents, trees)
 from .book import Book
-from .model import Check, LeftOut, Record, slug
+from .model import Check, LeftOut, Record, is_title, slug
 from .rules import rule
 
 # asked in this order; the last takes what is left
@@ -29,7 +29,7 @@ def build_records(reading: dict) -> dict:
         if reason:
             left[reason] += 1
         else:
-            remaining.append(block)
+            remaining.append(sections.take_era(block))
     remaining = sections.join_cut(remaining, Vocabulary(b["text"] for b in reading["blocks"]))
     tree, loose = sections.build(remaining)
     book = Book(reading, tree, remaining)
@@ -39,6 +39,11 @@ def build_records(reading: dict) -> dict:
                 book.add(record)
     labels = beside.set_apart(book)
     left[LeftOut.LABEL] += len(labels)
+    for record in book.records:  # a record's title and its first words say its era; a row's record has its own
+        opening = record.owned[:1] + [b for b in record.owned if not is_title(b)][:1]
+        era = next((b["era"] for b in opening if b.get("era")), None)
+        if era:
+            record.fields["era"] = era
     for check in CHECKS:
         check(book)
     def stands(record: Record) -> int:  # where its own words or rows are, not a picture's caption

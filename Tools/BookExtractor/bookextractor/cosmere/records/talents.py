@@ -10,6 +10,10 @@ from .sections import Section
 BOX = re.compile(rf"^{SYMBOL}\s+")
 _KEY = re.compile(r"\s*\([^)]*\bKey\)$", re.I)
 _SKILL = re.compile(r"([A-Z][a-z]+(?: [A-Z][a-z]+)?) (\d+)\+")
+_EITHER = re.compile(rf"{_SKILL.pattern}(?:\s+or\s+{_SKILL.pattern})+")  # one requirement with several ways
+_ODD_RANK = re.compile(r"[A-Z][a-z]+(?: [A-Z][a-z]+)? \+\d+")  # a rank printed the wrong way round
+_PLAIN = ("you ", "your ")  # a requirement in plain words names no talent of its own
+_UNSIGNED = "Prerequisite:"  # what the second line of a box without a symbol opens with
 _NONE = ("", "none", "—", "-")
 _LEVEL = "Level"  # "Level 4+" is no skill
 _SPEAK = "Speak "
@@ -34,20 +38,37 @@ def parse_prerequisites(text: str) -> tuple[dict, str | None]:
     made: dict = {"skills": [], "talents": [], "other": []}
     unread = []
     for part in (p.strip() for p in text.strip().rstrip(".").split(";")):
-        pieces = [p.strip() for p in part.split(",")]
-        if not all(_SKILL.fullmatch(p) or p.startswith((_LEVEL, _SPEAK)) for p in pieces):
-            pieces = [part]  # commas inside one requirement
-        for piece in pieces:
+        for piece in _pieces(part):
             skill = _SKILL.fullmatch(piece)
             if skill and skill[1] != _LEVEL:
-                made["skills"].append({"skill": skill[1], "rank": int(skill[2])})
+                made["skills"].append(_rank(skill))
+            elif _EITHER.fullmatch(piece):
+                made["skills"].append({"anyOf": [_rank(one) for one in _SKILL.finditer(piece)]})
+            elif piece.casefold().startswith(_PLAIN):
+                made["other"].append(piece)
             elif re.search(r"\btalents?$", piece):
                 made["talents"].append(_choices(piece))
             elif piece.casefold() not in _NONE:
                 made["other"].append(piece)
-                if re.search(r"\btalent\b", piece) or (_SKILL.search(piece) and not piece.startswith(_LEVEL)):
+                if re.search(r"\btalent\b", piece) or _ODD_RANK.fullmatch(piece) \
+                        or (_SKILL.search(piece) and not piece.startswith(_LEVEL)):
                     unread.append(piece)
     return made, "; ".join(unread) or None
+
+
+def _pieces(part: str) -> list[str]:
+    """The requirements of a part between semicolons."""
+    pieces = [p.strip() for p in part.split(",")]
+    if all(_SKILL.fullmatch(p) or _EITHER.fullmatch(p) or p.startswith((_LEVEL, _SPEAK)) for p in pieces):
+        return pieces
+    ranks = []  # a comma also parts a skill from what follows it
+    while len(pieces) > 1 and _SKILL.fullmatch(pieces[0]):
+        ranks.append(pieces.pop(0))
+    return ranks + [", ".join(pieces)]  # the other commas are inside one requirement
+
+
+def _rank(skill: re.Match) -> dict:
+    return {"skill": skill[1], "rank": int(skill[2])}
 
 
 def _choices(piece: str) -> list[str]:
@@ -109,8 +130,25 @@ def claim(section: Section, book: Book) -> list[Record]:
 
 
 def is_box(block: dict) -> bool:
-    """A talent's box in a tree: it opens with the symbol of its activation."""
-    return block["kind"] == "sidebar" and bool(BOX.match(block["text"]))
+    """A talent's box in a tree: it opens with the symbol of its activation, or its name stands over what it asks."""
+    if block["kind"] != "sidebar":
+        return False
+    under = block["text"].split("\n")[1:3]
+    if under and re.fullmatch(SYMBOL, under[0]):
+        under = under[1:]  # the symbol on a line of its own, under the name
+    return bool(BOX.match(block["text"])) or bool(under) and under[0].startswith(_UNSIGNED)
+
+
+def box_name(box: dict) -> str:
+    symbol = BOX.match(box["text"])
+    return box["text"][symbol.end() if symbol else 0:].split("\n")[0]
+
+
+def box_symbol(box: dict) -> str | None:
+    """The activation the box prints; some print none."""
+    second = box["text"].split("\n")[1:2]
+    found = BOX.match(box["text"]) or second and re.fullmatch(SYMBOL, second[0])
+    return found[1] if found else None
 
 
 def check_names(book: Book) -> None:

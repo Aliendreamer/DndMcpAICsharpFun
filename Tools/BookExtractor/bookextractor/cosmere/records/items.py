@@ -5,7 +5,8 @@ import re
 from enum import StrEnum
 
 from .book import Book
-from .model import EMPTY_CELL, UNREADABLE, Check, Dropped, Kind, Record, camel, is_title, plain, text_of, unstarred
+from .model import (EMPTY_CELL, UNREADABLE, Check, Dropped, Kind, Record, camel, is_title, plain, text_of,
+                    unmarked, unstarred)
 from .sections import Section
 
 
@@ -71,8 +72,15 @@ def rows(section: Section, book: Book) -> list[Record]:
             continue
         kind, name_column, place = sort
         book.row_tables.add(block["id"])
+        group = ""
         for row in table["rows"][1:]:
-            made.append(_row(kind, block, table["rows"][0], row, header.index(name_column), place))
+            if row[0] and not any(row[1:]):  # only the first cell: it names the rows after it
+                group = row[0]
+                continue
+            record = _row(kind, block, table["rows"][0], row, header.index(name_column), place)
+            if group:
+                record.fields["group"] = group
+            made.append(record)
     return made
 
 
@@ -96,12 +104,14 @@ def _sort(header: list[str], title: str, section: Section) -> tuple[Kind, Column
 
 
 def _row(kind: Kind, block: dict, header: list[str], row: list[str], name_at: int, place: list[str]) -> Record:
-    name = row[name_at].strip(" *")
+    name, era = unmarked(row[name_at].strip(" *"))
     record = Record(kind, name, place, [], shown=[block], starred=row[name_at].strip().endswith("*"))
+    era = era or block.get("era")  # or the mark of the table's title or of a heading over it
     for at, column in enumerate(header):
         if at == name_at or not column:
             continue
-        cell = unstarred(row[at].strip()) if at < len(row) else ""
+        cell, of_cell = unmarked(unstarred(row[at].strip()) if at < len(row) else "")
+        era = era or of_cell
         listed = column.casefold() in (Column.TRAITS, Column.EXPERT_TRAITS)
         if not cell or UNREADABLE in cell:
             record.ask(Check.COMPLETE, f"the column {column} can't be read")
@@ -109,6 +119,8 @@ def _row(kind: Kind, block: dict, header: list[str], row: list[str], name_at: in
             record.fields[camel(column)] = [] if cell == EMPTY_CELL else _listed(cell)
         else:
             record.fields[camel(column)] = cell
+    if era:
+        record.fields["era"] = era
     return record
 
 

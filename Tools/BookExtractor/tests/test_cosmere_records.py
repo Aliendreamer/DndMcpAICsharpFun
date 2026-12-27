@@ -125,7 +125,7 @@ def test_prerequisites_are_read_into_skills_talents_and_other_words():
         "Own a boat, a cart, or both": made(other=["Own a boat, a cart, or both"]),
     }
     assert {text: parse_prerequisites(text) for text in table} == table
-    assert parse_prerequisites("Lore 2+ or Speed 2+")[1] == "Lore 2+ or Speed 2+"
+    assert parse_prerequisites("Lore 2+ or better")[1] == "Lore 2+ or better"
 
 
 def talent(owner, group, name, prerequisite="", activation="[1 action]", page=10):
@@ -205,7 +205,9 @@ def test_a_tree_that_differs_from_its_talents_asks_and_changes_nothing():
         box(tree, "Nothing Known"),
         *talent("Tinker", "Lampwright Specialty", "Trim Wick", "Lore 2+"),
         *talent("Tinker", "Lampwright Specialty", "Banked Fire"),
-        *talent("Tinker", "Lampwright Specialty", "No Box"))
+        *talent("Tinker", "Lampwright Specialty", "No Box", "Banked Fire talent"),
+        *talent("Tinker", "Lampwright Specialty", "Basic Power"))
+    assert checks(named(result, "Basic Power")) == []  # it asks for nothing, so no tree has to show it
     wick = named(result, "Trim Wick")
     assert wick["fields"]["activation"] == "1 action"
     assert wick["fields"]["prerequisites"]["skills"] == [{"skill": "Lore", "rank": 2}]
@@ -214,6 +216,87 @@ def test_a_tree_that_differs_from_its_talents_asks_and_changes_nothing():
     assert checks(named(result, "No Box")) == ["second-print"]
     loose = next(r for r in result["records"] if "Nothing Known" in r["text"])
     assert loose["kind"] != "talent" and checks(loose) == ["second-print"]
+
+
+def test_a_box_without_a_symbol_is_found_in_the_column_of_its_specialty():
+    order = ("Tinker",)
+    title = lambda name, x: block(order, name, page=9, kind="sidebar", style="sidebar", box=[x, 100, x + 100, 120])
+    unsigned = block(order, "Slow Burn\nPrerequisite: Lore 2+ Words.", page=9, kind="sidebar", style="sidebar",
+                     box=[360, 200, 460, 240])
+    result = records(
+        head(*order, page=9, style="title"), title("Lampwright", 100), title("Chandler", 360), unsigned,
+        *talent("Tinker", "Lampwright Specialty", "Slow Burn", "Lore 2+"),
+        *talent("Tinker", "Chandler Specialty", "Slow Burn", "Lore 2+", page=11))
+    first, second = [r for r in of_kind(result, "talent") if r["name"] == "Slow Burn"]
+    assert [m["page"] for m in first["marks"]] == [10] and checks(first) == ["second-print"]
+    assert [m["page"] for m in second["marks"]] == [9, 11] and "second-print" not in checks(second)
+
+
+def test_a_box_with_its_symbol_under_the_name_is_compared_like_any_other():
+    tree = ("Tinker", "Lampwright")
+    low = block(tree, "Slow Burn\n[2 actions]\nPrerequisite: Lore 2+ Words.", page=9, kind="sidebar",
+                style="sidebar")
+    result = records(head(*tree, page=9, style="title"), low,
+                     *talent("Tinker", "Lampwright Specialty", "Slow Burn", "Lore 2+"))
+    made = named(result, "Slow Burn")
+    assert [m["page"] for m in made["marks"]] == [9, 10]
+    assert [q["detail"] for q in made["questions"]] == ["the tree prints [2 actions]"]
+
+
+def test_a_requirement_with_two_ways_is_one_and_its_tree_says_the_same():
+    either = {"anyOf": [{"skill": "Mending", "rank": 2}, {"skill": "Lore", "rank": 2}]}
+    assert parse_prerequisites("Sewing 1+; Mending 2+ or Lore 2+") == (
+        {"skills": [{"skill": "Sewing", "rank": 1}, either], "talents": [], "other": []}, None)
+    tree = ("Tinker", "Lampwright")
+    result = records(head(*tree, page=9, style="title"),
+                     box(tree, "Trim Wick", more="Prerequisite: Lore 2+ or\nMending 2+"),
+                     *talent("Tinker", "Lampwright Specialty", "Trim Wick", "Mending 2+ or Lore 2+"))
+    assert checks(named(result, "Trim Wick")) == []
+
+
+def test_a_requirement_in_plain_words_stays_words_and_a_printing_mistake_asks():
+    words = ["you have no other Flicker or Ember talent", "your Lamp talent’s wicks match"]
+    assert parse_prerequisites("; ".join(words)) == ({"skills": [], "talents": [], "other": words}, None)
+    assert parse_prerequisites("Lore 2+, Lantern talent")[0] == {
+        "skills": [{"skill": "Lore", "rank": 2}], "talents": [["Lantern"]], "other": []}
+    assert parse_prerequisites("Lore +1")[1] == "Lore +1"
+    result = records(*talent("Tinker", "Lampwright Specialty", "Oil", "Lore 1+: Lantern talent"))
+    assert checks(named(result, "Oil")) == ["name"]
+
+
+def test_an_era_mark_is_a_field_and_no_part_of_a_name_or_a_text():
+    part = ("Tools", "Lamps")
+    result = records(
+        head("Tools", "Glow Lamp Era 2", page=10), block(("Tools", "Glow Lamp Era 2"), "It glows."),
+        head("Tools", "Wax Lamp E ra 2", page=11), block(("Tools", "Wax Lamp E ra 2"), "It drips.", page=11),
+        head("Tools", "Old Lamp", page=12),
+        block(("Tools", "Old Lamp"), "ERA 1\nIt smokes.", page=12, kind="sidebar", style="sidebar"),
+        head("Tools", "Era 1 Lamp Lore", page=13), block(("Tools", "Era 1 Lamp Lore"), "Made in Era 2", page=13),
+        head("Tools", "End of Era 1", page=14), head("Tools", "Both Lamps Era 1 Era 2", page=14),
+        head("Tools", "Halls", page=14), block(("Tools", "Halls"), "Made up words.", page=14),
+        block(("Tools", "Halls"), "ERA 2\nThe Glow Age", page=14, kind="sidebar", style="sidebar") | {"prose": True},
+        head(*part, page=15), table(part, "Weapons: Flares Era 2",
+                                    [["Type", "Damage", "Price"], ["Flare", "1d4", "2 mk"]], page=15),
+        head("Tools", "Carts", page=16),
+        table(("Tools", "Carts"), "Vehicles", [["Vehicle", "Price"], ["Cart E ra 2", "5 mk"],
+                                              ["Barge", "9 mk Era 1"], ["Raft", "1 mk Era 1 or 2 mk Era 2"]], page=16))
+    made = lambda name: (named(result, name)["fields"].get("era"), named(result, name)["text"])
+    assert made("Glow Lamp") == (2, "It glows.") and made("Wax Lamp") == (2, "It drips.")
+    assert named(result, "Glow Lamp")["id"] == "some-book.rule.tools.glow-lamp"
+    assert made("Old Lamp") == (1, "It smokes.")
+    assert made("Era 1 Lamp Lore") == (None, "Made in Era 2") and made("End of Era 1")[0] is None
+    assert made("Both Lamps")[0] is None and made("The Glow Age")[0] == 2 and made("Halls")[0] is None
+    assert made("Flare")[0] == 2 and named(result, "Flare")["place"] == ["Flares"]
+    assert made("Cart")[0] == 2 and made("Barge")[0] == 1 and named(result, "Barge")["fields"]["price"] == "9 mk"
+    assert made("Raft")[0] is None and result["report"]["unclaimed"] == []
+
+
+def test_a_row_with_only_its_first_cell_names_the_group_of_the_rows_after_it():
+    nets = ("Weapons", "Nets")
+    result = records(head(*nets), table(nets, "Weapons: Nets", [
+        ["Type", "Damage"], ["Old Net", "1d4"], ["Small Nets", ""], ["Hand Net", "1d6"], ["Cast Net", "1d8"]]))
+    assert sorted((r["name"], r["fields"].get("group", ""), len(r["questions"])) for r in of_kind(result, "weapon")) == [
+        ("Cast Net", "Small Nets", 0), ("Hand Net", "Small Nets", 0), ("Old Net", "", 0)]
 
 
 def test_a_talent_named_as_prerequisite_that_has_no_record_is_asked_about():

@@ -114,7 +114,8 @@ def _is_body(block: dict) -> bool:
 
 def _is_sidebar(block: dict) -> bool:
     """A sidebar with a title and words; one line alone is a column's title, and a tree's box is its talent."""
-    return block["kind"] == "sidebar" and not is_box(block) and "\n" in block["text"].strip()
+    return block["kind"] == "sidebar" and not is_box(block) \
+        and ("\n" in block["text"].strip() or block.get("banner", False))  # a part's title under its era's badge
 
 
 def _own_rule(book: Book, record: Record, block: dict) -> None:
