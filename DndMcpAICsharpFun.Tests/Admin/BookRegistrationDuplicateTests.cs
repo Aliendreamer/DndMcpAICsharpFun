@@ -36,7 +36,7 @@ public sealed class BookRegistrationDuplicateTests(PostgresFixture pg) : IAsyncL
 
     private Task<BookRegistrationResult> RegisterAsync(string content, string name) =>
         _registration.RegisterFileAsync(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(content)), name + ".pdf",
-            name, GameSystem.Dnd, "Edition2014", null, null, null, Ct);
+            name, GameSystem.Dnd, "Edition2014", null, null, null, null, Ct);
 
     // A row from before hashes were kept.
     private Task OldRowAsync(string name, string path) =>
@@ -66,7 +66,7 @@ public sealed class BookRegistrationDuplicateTests(PostgresFixture pg) : IAsyncL
     {
         Task<BookRegistrationResult> Cosmere(string content, string name) =>
             _registration.RegisterFileAsync(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(content)), "a.pdf",
-                name, GameSystem.Cosmere, null, null, null, "Several", Ct);
+                name, GameSystem.Cosmere, null, null, null, "Several", "false", Ct);
 
         // A D&D book of that slug keeps its files elsewhere, so it stops nothing.
         (await RegisterAsync("dnd", "Some World")).Should().BeOfType<BookRegistrationResult.Success>();

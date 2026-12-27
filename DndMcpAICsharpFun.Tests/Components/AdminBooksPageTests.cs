@@ -138,13 +138,17 @@ public sealed class AdminBooksPageTests : IDisposable
         cut.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText("%PDF", "n.pdf"));
         cut.Do(() => cut.Find(".spell-dialog select").Change(nameof(GameSystem.Cosmere)));
         cut.Do(() => cut.Find("select[data-world]").Change(nameof(CosmereWorld.Mistborn)));
+        AngleSharp.Dom.IElement Register() => cut.FindAll(".spell-dialog button").Single(b => b.TextContent.Trim() == "Register");
+        Register().HasAttribute("disabled").Should().BeTrue("it is not said yet whether this is an adventure");
+        cut.Do(() => cut.Find("select[data-adventure]").Change("true"));
         // The game is changed after the world was picked.
         cut.Do(() => cut.Find(".spell-dialog select").Change(game.ToString()));
 
-        await cut.FindAll(".spell-dialog button").Single(b => b.TextContent.Trim() == "Register").ClickAsync(new());
+        await Register().ClickAsync(new());
 
         cut.WaitForAssertion(() => added.Should().NotBeNull(), TimeSpan.FromSeconds(10));
         added!.World.Should().Be(sent);
+        added.IsAdventure.Should().Be(game == GameSystem.Cosmere);
     }
 
 }

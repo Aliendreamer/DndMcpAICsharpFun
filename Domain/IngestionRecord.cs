@@ -20,6 +20,9 @@ public sealed class IngestionRecord
     /// <summary>A Cosmere book's world, set when it is added and never changed; null for a D&amp;D book.</summary>
     public CosmereWorld? World { get; set; }
 
+    /// <summary>Whether only admins see this Cosmere book; set when it is added and never changed; false for a D&amp;D book.</summary>
+    public bool IsAdventure { get; set; }
+
     public string DisplayName { get; set; } = string.Empty;
 
     public IngestionStatus Status { get; set; } = IngestionStatus.Pending;

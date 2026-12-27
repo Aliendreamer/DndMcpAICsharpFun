@@ -183,7 +183,7 @@ public sealed class BookAdminServiceTests : IDisposable
         (await svc.RunAsync(1, BookAction.Delete, 5, Ct)).Ok.Should().BeFalse();
         (await svc.DeleteAsync(1, 5, Ct)).Ok.Should().BeFalse();
         (await svc.RenderAllAsync(5, Ct)).Ok.Should().BeFalse();
-        (await svc.RegisterAsync(new MemoryStream([1]), "a.pdf", "A", GameSystem.Dnd, "Edition2014", null, null, null, 5, Ct))
+        (await svc.RegisterAsync(new MemoryStream([1]), "a.pdf", "A", GameSystem.Dnd, "Edition2014", null, null, null, null, 5, Ct))
             .Should().BeOfType<BookRegistrationResult.BadRequest>();
 
         _queue.DidNotReceiveWithAnyArgs().TryEnqueue(default!);
@@ -689,7 +689,7 @@ public sealed class BookAdminServiceTests : IDisposable
         var service = Build();
         await service.ListPageAsync(null, null, 1, Ct);
 
-        var result = await service.RegisterAsync(new MemoryStream([0x25, 0x50, 0x44, 0x46]), "n.pdf", "New", GameSystem.Dnd, "Edition2014", null, null, null, 1, Ct);
+        var result = await service.RegisterAsync(new MemoryStream([0x25, 0x50, 0x44, 0x46]), "n.pdf", "New", GameSystem.Dnd, "Edition2014", null, null, null, null, 1, Ct);
         result.Should().BeOfType<BookRegistrationResult.Success>();
         await service.ListPageAsync(null, null, 1, Ct);
 
@@ -751,7 +751,7 @@ public sealed class BookAdminServiceTests : IDisposable
 
     private async Task Register_rejects_a_non_pdf_and_creates_nothing()
     {
-        var result = await Build().RegisterAsync(new MemoryStream([1]), "notes.txt", "Notes", GameSystem.Dnd, "Edition2014", null, null, null, 1, Ct);
+        var result = await Build().RegisterAsync(new MemoryStream([1]), "notes.txt", "Notes", GameSystem.Dnd, "Edition2014", null, null, null, null, 1, Ct);
         result.Should().BeOfType<BookRegistrationResult.BadRequest>();
         await _tracker.DidNotReceiveWithAnyArgs().CreateAsync(default!, Ct);
     }
@@ -763,7 +763,7 @@ public sealed class BookAdminServiceTests : IDisposable
         _extractor.StartRenderPagesAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
             .Returns(_ => { started.TrySetResult(); return Render(true); });
 
-        var result = await Build().RegisterAsync(new MemoryStream([1, 2]), "my book.pdf", "My Book", GameSystem.Dnd, "Edition2014", null, null, null, 1, Ct);
+        var result = await Build().RegisterAsync(new MemoryStream([1, 2]), "my book.pdf", "My Book", GameSystem.Dnd, "Edition2014", null, null, null, null, 1, Ct);
 
         result.Should().BeOfType<BookRegistrationResult.Success>();
         await started.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);

@@ -143,13 +143,16 @@ public sealed class BooksAdminEndpointsTests : IDisposable
             (await RegisterAsync(("game", "cosmere"), ("world", "Elsewhere"))).Should().Be(HttpStatusCode.BadRequest, "an unknown world");
             (await RegisterAsync(("game", "cosmere"), ("world", "1"))).Should().Be(HttpStatusCode.BadRequest, "a number");
             (await RegisterAsync(("version", "Edition2014"), ("world", "Mistborn"))).Should().Be(HttpStatusCode.BadRequest, "D&D");
+            (await RegisterAsync(("game", "cosmere"), ("world", "Mistborn"))).Should().Be(HttpStatusCode.BadRequest, "no answer on adventure");
+            (await RegisterAsync(("game", "cosmere"), ("world", "Mistborn"), ("adventure", "maybe"))).Should().Be(HttpStatusCode.BadRequest, "no such answer");
+            (await RegisterAsync(("version", "Edition2014"), ("adventure", "false"))).Should().Be(HttpStatusCode.BadRequest, "D&D takes no answer");
         }
 
         await tracker.DidNotReceiveWithAnyArgs().CreateAsync(default!, TestContext.Current.CancellationToken);
 
-        (await RegisterAsync(("game", "cosmere"), ("world", "mistborn"))).Should().Be(HttpStatusCode.Created);
+        (await RegisterAsync(("game", "cosmere"), ("world", "mistborn"), ("adventure", "TRUE"))).Should().Be(HttpStatusCode.Created);
         await tracker.Received(1).CreateAsync(
-            Arg.Is<IngestionRecord>(r => r.GameSystem == GameSystem.Cosmere && r.Version == "" && r.World == CosmereWorld.Mistborn),
+            Arg.Is<IngestionRecord>(r => r.GameSystem == GameSystem.Cosmere && r.Version == "" && r.World == CosmereWorld.Mistborn && r.IsAdventure),
             Arg.Any<CancellationToken>());
     }
 

@@ -95,7 +95,7 @@
                     {
                         <tr>
                             <td data-label="Name">@row.DisplayName</td>
-                            <td data-label="Game">@row.Game.Title()@(row.World is { } world ? $": {world.Title()}" : "")</td>
+                            <td data-label="Game">@row.Game.Title()@(row.World is { } world ? $": {world.Title()}" : "")@(row.IsAdventure ? ", adventure" : "")</td>
                             <td data-label="Key">@(row.SourceKey ?? "")</td>
                             <td data-label="Pages">@(row.Pages?.ToString() ?? "-")</td>
                             <td data-label="Entities">@(row.Entities?.ToString() ?? "-")</td>
@@ -187,6 +187,13 @@
                             }
                         </select>
                     </label>
+                    <label>Adventure
+                        <select data-adventure @bind="_regAdventure">
+                            <option value="" disabled>Pick one</option>
+                            <option value="false">No</option>
+                            <option value="true">Yes, only admins see it</option>
+                        </select>
+                    </label>
                 }
                 @if (_regGame == GameSystem.Dnd)
                 {
@@ -203,7 +210,7 @@
                     <p class="toast toast--error" role="alert">@_regError</p>
                 }
                 <div class="builds-actions">
-                    <button type="button" class="btn btn--primary" disabled="@(_registering || _regFile is null || string.IsNullOrWhiteSpace(_regName))" @onclick="RegisterAsync">
+                    <button type="button" class="btn btn--primary" disabled="@(_registering || _regFile is null || string.IsNullOrWhiteSpace(_regName) || MissesCosmereAnswer)" @onclick="RegisterAsync">
                         @(_registering ? "Uploading..." : "Register")
                     </button>
                     <button type="button" class="btn btn--ghost" disabled="@_registering" @onclick="CloseRegister">Cancel</button>
@@ -296,6 +303,10 @@
     private string _regVersion = nameof(DndVersion.Edition2014);
     private string _regKey = "";
     private string _regWorld = "";
+    private string _regAdventure = "";
+
+    // A Cosmere book is not added before both are picked.
+    private bool MissesCosmereAnswer => _regGame == GameSystem.Cosmere && (_regWorld.Length == 0 || _regAdventure.Length == 0);
     private string? _regError;
 
     private BookRow? _coverageFor;
@@ -563,6 +574,7 @@
         _regVersion = nameof(DndVersion.Edition2014);
         _regKey = "";
         _regWorld = "";
+        _regAdventure = "";
         _regError = null;
         _showRegister = true;
     }
@@ -591,7 +603,7 @@
             var dnd = _regGame == GameSystem.Dnd;
             var result = await Books.RegisterAsync(
                 stream, _regFile.Name, _regName, _regGame, dnd ? _regVersion : null, null, dnd ? _regKey : null, dnd ? null : _regWorld,
-                await ActingUserIdAsync());
+                dnd ? null : _regAdventure, await ActingUserIdAsync());
             switch (result)
             {
                 case BookRegistrationResult.Success s:

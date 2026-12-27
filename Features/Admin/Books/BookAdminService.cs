@@ -35,7 +35,8 @@ public sealed record BookRow(
     string? LastActionMessage,
     BookJobState? Running,
     GameSystem Game = GameSystem.Dnd,
-    CosmereWorld? World = null);
+    CosmereWorld? World = null,
+    bool IsAdventure = false);
 
 /// <summary>One page of the Books tab: its rows, the total matching the filters, and the 1-based page shown.</summary>
 public sealed record BookRowPage(IReadOnlyList<BookRow> Items, int Total, int Page);
@@ -121,7 +122,7 @@ public sealed class BookAdminService(
                 r.Id, r.DisplayName, slug, r.FivetoolsSourceKey, pages[i], r.EntityCount, r.Status, hasFile,
                 BooksAdminEndpoints.CanExtract(r, hasFile),
                 r.LastAction, r.LastActionAt, r.LastActionOk, r.LastActionMessage,
-                running.GetValueOrDefault(r.Id), r.GameSystem, r.World);
+                running.GetValueOrDefault(r.Id), r.GameSystem, r.World, r.IsAdventure);
         }).ToList();
     }
 
@@ -474,13 +475,13 @@ public sealed class BookAdminService(
     /// </summary>
     public async Task<BookRegistrationResult> RegisterAsync(
         Stream pdf, string fileName, string displayName, GameSystem game, string? version, string? bookType,
-        string? sourceKey, string? world, long actingUserId, CancellationToken ct = default)
+        string? sourceKey, string? world, string? adventure, long actingUserId, CancellationToken ct = default)
     {
         if (!await ActorActiveAsync(actingUserId, ct))
             return new BookRegistrationResult.BadRequest(InactiveActor.Message);
         var result = await registration.RegisterFileAsync(
             pdf, fileName, displayName.Trim(), game, version, bookType,
-            string.IsNullOrWhiteSpace(sourceKey) ? null : sourceKey.Trim(), world, ct);
+            string.IsNullOrWhiteSpace(sourceKey) ? null : sourceKey.Trim(), world, adventure, ct);
         if (result is BookRegistrationResult.Success registered)
         {
             listCache.Invalidate();
