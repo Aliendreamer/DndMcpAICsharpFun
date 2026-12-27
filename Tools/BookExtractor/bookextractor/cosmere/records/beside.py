@@ -4,11 +4,12 @@ from __future__ import annotations
 import re
 
 from .book import Book
-from .model import ASIDES, Kind, Record, is_title, words
+from .model import ASIDES, Kind, Record, is_title, plain, words
 from .talents import is_box
 
 _OF_SIDEBARS = (Kind.STAT_BLOCK, Kind.TERM)  # kinds whose sidebar is the record itself
 _FIELD = "asides"
+_OF_SECTIONS = (Kind.RULE, Kind.PATH, Kind.ORDER, Kind.SURGE, Kind.SPECIALTY)  # about a whole part, not one entry
 _SENTENCE = 40  # characters of a line of running words
 _END_MARKS = (".", "!", "?", ":", "”", ")", "]")
 
@@ -35,7 +36,57 @@ def set_apart(book: Book) -> list[dict]:
             record.fields[_FIELD] = [words(b) for b in beside]
             for block in beside:
                 record.text = _without(record.text, words(block))
+    _place_captions(book)
     return labels
+
+
+def _place_captions(book: Book) -> None:
+    """A picture's caption stands where the picture found room. It goes to the record it names, else to the record
+    of its whole section, never to the entry that happens to stand beside it."""
+    for block in [b for b in book.blocks if b["kind"] == "caption"]:
+        holder = book.holder.get(block["id"])
+        if not holder or words(block) not in holder.fields.get(_FIELD, []):
+            continue
+        target = _named_by(book, block, holder) or (None if holder.kind in _OF_SECTIONS else _of_section(book, block))
+        if target and target is not holder:
+            holder.owned.remove(block)
+            holder.fields[_FIELD].remove(words(block))
+            if not holder.fields[_FIELD]:
+                del holder.fields[_FIELD]
+            book.give(target, [block])
+            target.fields.setdefault(_FIELD, []).append(words(block))
+
+
+def _named_by(book: Book, block: dict, holder: Record) -> Record | None:
+    """The record of the same chapter whose whole name the caption holds: one of the caption's own section, or
+    of this page or the one beside it."""
+    said, chapter, page = plain(block["text"]), block["headings"][:1], block["page"]
+    found = []
+    for record in book.records:
+        name = plain(record.name)
+        stands = [b for b in (*record.owned, *record.shown) if b is not block]
+        if record.kind not in (Kind.TERM, Kind.TABLE) and len(name) > 2 \
+                and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", said) \
+                and any(b["headings"][:1] == chapter and (abs(b["page"] - page) <= 1 or b["headings"] == block["headings"])
+                        for b in stands):
+            found.append(record)
+    longest = [r for r in found if len(plain(r.name)) == max(len(plain(f.name)) for f in found)]
+    if holder in longest:
+        return holder
+    here = [r for r in longest if any(b["page"] == page for b in (*r.owned, *r.shown))]
+    best = here or longest
+    return best[0] if len(best) == 1 else None
+
+
+def _of_section(book: Book, block: dict) -> Record | None:
+    """The record of the nearest section around the caption that is about all of it."""
+    path = block["headings"]
+    for depth in range(len(path), 0, -1):
+        found = [r for r in book.records if r.kind in _OF_SECTIONS
+                 and any(b["headings"] == path[:depth] and b is not block for b in r.owned)]
+        if found:
+            return min(found, key=lambda r: r.kind != Kind.RULE)
+    return None
 
 
 def _is_label(block: dict) -> bool:

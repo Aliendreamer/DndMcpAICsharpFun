@@ -509,6 +509,25 @@ def test_a_word_of_a_diagram_is_no_rule_and_in_no_text_but_a_titles_second_line_
                                           {"page": 10, "block": "some-book.p10.4"}]
 
 
+def test_a_caption_goes_to_the_record_it_names_and_else_to_its_sections_rule():
+    def caption(headings, text, page=10):
+        return block(headings, text, page=page, kind="caption", style="caption")
+
+    part = ("Lands", "Peoples")
+    lake, hill = (*part, "Lakers"), (*part, "Hillers")
+    result = records(
+        head(*part), block(part, "Made up peoples."),
+        head(*lake), block((*lake, "Lakers Expertise"), "Nets."),
+        head(*hill), block(hill, "They climb."), caption(hill, "a young lakers child"),
+        caption(hill, "A banner of no one"), block((*hill, "Hillers Expertise"), "Ropes."),
+        head("Tools", "Gear", page=40), block(("Tools", "Gear"), "Hillers make it.", page=40),
+        caption(("Tools", "Gear"), "Hillers at work", page=40))
+    assert {r["name"]: r["fields"].get("asides") for r in result["records"]} == {
+        "Peoples": ["A banner of no one"], "Lakers": ["a young lakers child"], "Hillers": None,
+        "Gear": ["Hillers at work"]}  # a name from another chapter draws no caption there
+    assert result["report"]["unclaimed"] == []
+
+
 def test_a_quote_or_caption_beside_a_record_is_an_aside_not_its_words():
     result = records(
         *talent("Tinker", "Tinker Talents", "Trim Wick"),

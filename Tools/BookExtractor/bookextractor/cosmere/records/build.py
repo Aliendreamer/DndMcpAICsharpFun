@@ -39,7 +39,11 @@ def build_records(reading: dict) -> dict:
     left[LeftOut.LABEL] += len(labels)
     for check in CHECKS:
         check(book)
-    records = sorted(book.records, key=lambda r: (book.order[(r.owned or r.shown)[0]["id"]], r.kind, r.name))
+    def stands(record: Record) -> int:  # where its own words or rows are, not a picture's caption
+        blocks = [*record.owned, *record.shown]
+        return book.order[([b for b in blocks if b["kind"] != "caption"] or blocks)[0]["id"]]
+
+    records = sorted(book.records, key=lambda r: (stands(r), r.kind, r.name))
     _name(book, records)
     return {"game": reading["game"], "book": reading["book"], "pageOffset": reading["pageOffset"],
             "pageSize": reading["pageSize"], "contents": reading["contents"],
