@@ -1,6 +1,8 @@
 """A page as the PDF has it: lines of spans with fonts and places, and its drawings."""
 from __future__ import annotations
 
+import unicodedata
+from collections import Counter
 from dataclasses import dataclass
 
 import pymupdf
@@ -35,6 +37,7 @@ class Shape:
     parts: int  # number of drawing items
     rects: tuple[Box, ...]  # the items that are rectangles
     dark: bool
+    backwards: bool = False  # a triangle that points left, as the head of a diagram's line does
 
 
 @dataclass
@@ -68,17 +71,36 @@ def read_page(page: pymupdf.Page) -> PageLines:
 def _printed(page: pymupdf.Page) -> tuple[list[Line], int]:
     """The page's lines, and how many picture descriptions were left out. A PDF may set a passage's "actual text" in
     place of its glyphs: that marks soft hyphens rightly, so it is read; but it also describes pictures in text nobody
-    printed. Where it looks like that, the printed glyphs are read instead, whatever their size."""
+    printed. Where it looks like that by its size, the printed glyphs are read instead, whatever their size. Words
+    that merely differ from what is printed there are left out: the print under them is a picture's own labels."""
     lines = _extract(page, 0)
-    described = [ln for ln in lines if _is_description(ln)]
+    if not lines:
+        return lines, 0
+    printed = _extract(page, pymupdf.TEXT_IGNORE_ACTUALTEXT)
+    glyphs = [(x, (ln.box[1] + ln.box[3]) / 2, char) for ln in printed for s in ln.spans
+              for x, char in zip(s.xs, s.text)]
+    described = [ln for ln in lines if _is_description(ln) or _says_other(ln, glyphs)]
     if not described:
         return lines, 0
-    kept = [ln for ln in lines if not _is_description(ln)]
-    under = [ln for ln in _extract(page, pymupdf.TEXT_IGNORE_ACTUALTEXT)
-             if any(centre_in(ln.box, one.box) for one in described)
+    kept = [ln for ln in lines if ln not in described]
+    oversize = [ln for ln in described if _is_description(ln)]
+    under = [ln for ln in printed if any(centre_in(ln.box, one.box) for one in oversize)
              and not any(centre_in(ln.box, other.box) for other in kept)]
-    printed = {ln.text for ln in under}
-    return kept + under, sum(ln.text not in printed for ln in described)
+    shown = {ln.text for ln in under}
+    return kept + under, sum(ln.text not in shown for ln in described)
+
+
+def _letters(text: str) -> str:
+    plain = unicodedata.normalize("NFKD", text.casefold())
+    return "".join(c for c in plain if c.isalnum())
+
+
+def _says_other(line: Line, glyphs: list[tuple[float, float, str]]) -> bool:
+    """The line's letters are not those printed where it stands: it is the PDF's description of what is there."""
+    x0, y0, x1, y1 = line.box
+    said = Counter(_letters(line.text))
+    there = Counter(_letters("".join(char for x, y, char in glyphs if x0 - 1 <= x <= x1 and y0 <= y <= y1)))
+    return sum((said - there).values()) > sum(said.values()) * 0.2
 
 
 def _is_description(line: Line) -> bool:
@@ -116,5 +138,14 @@ def _shapes(page: pymupdf.Page) -> list[Shape]:
         rects = tuple(tuple(item[1]) for item in drawing["items"]
                       if item[0] == "re" and item[1][0] >= area[0] - 2 and item[1][2] <= area[2] + 2)
         shapes.append(Shape(box, fill is not None, len(drawing["items"]), rects,
-                            dark=fill is not None and sum(fill) / len(fill) < 0.85))
+                            dark=fill is not None and sum(fill) / len(fill) < 0.85,
+                            backwards=_points_left(drawing["items"])))
     return shapes
+
+
+def _points_left(items: list) -> bool:
+    """Three straight sides with one corner at the left and two at the right."""
+    if len(items) != 3 or any(item[0] != "l" for item in items):
+        return False
+    xs = [point[0] for item in items for point in item[1:]]
+    return sum(x - min(xs) < 0.5 for x in xs) < sum(max(xs) - x < 0.5 for x in xs)

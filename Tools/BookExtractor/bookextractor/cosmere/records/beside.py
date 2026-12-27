@@ -64,7 +64,7 @@ def _named_by(book: Book, block: dict, holder: Record) -> Record | None:
     for record in book.records:
         name = plain(record.name)
         stands = [b for b in (*record.owned, *record.shown) if b is not block]
-        if record.kind not in (Kind.TERM, Kind.TABLE) and len(name) > 2 \
+        if record.kind not in (Kind.TERM, Kind.TABLE) and len(name) > 2 and name in said \
                 and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", said) \
                 and any(b["headings"][:1] == chapter and (abs(b["page"] - page) <= 1 or b["headings"] == block["headings"])
                         for b in stands):

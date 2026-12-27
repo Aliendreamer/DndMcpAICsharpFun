@@ -158,6 +158,26 @@ def test_both_kinds_of_symbols_become_words(tmp_path):
     assert result["report"]["symbols"] == {"1 action": 1, "free action": 1}
 
 
+def test_an_arrows_head_and_a_piece_of_a_drawing_are_no_symbol():
+    doc = pymupdf.open()
+    p = doc.new_page(width=612, height=792)
+
+    def triangle(x, y, point, back):
+        shape = p.new_shape()
+        for a, b in (((back, y), (point, y + 3.5)), ((point, y + 3.5), (back, y + 7)), ((back, y + 7), (back, y))):
+            shape.draw_line(a, b)
+        shape.finish(fill=(0, 0, 0), color=None)
+        shape.commit()
+
+    for y in (100, 200, 300):
+        p.insert_text((70, y), "Lantern", fontsize=9.5)
+    triangle(57, 93, point=62.6, back=57)
+    triangle(57, 193, point=57, back=62.6)  # points back, as at the end of a diagram's line
+    triangle(57, 293, point=62.6, back=57)
+    p.draw_circle((57, 296), 2, color=None, fill=(0, 0, 0))  # a second piece touching it
+    assert texts(read(read_page(p))) == ["[1 action] Lantern", "Lantern", "Lantern"]
+
+
 def test_an_unknown_drawing_is_marked_and_reported():
     odd = Shape((84, 61, 95, 69), filled=True, parts=17, rects=(), dark=True)
     result = read(page([line(57, 60, "Spend ")], [odd]), toc=[(1, "Spend", 1)])
@@ -280,6 +300,14 @@ def test_a_picture_description_nobody_printed_is_left_out_and_counted(monkeypatc
     found = read_page(pymupdf.open().new_page(width=612, height=792))
     assert found.lines == []
     assert read(found)["report"]["leftOut"]["description"] == 1
+
+
+def test_words_laid_over_other_print_are_left_out_and_an_accent_is_not(monkeypatch):
+    over, name = line(57, 60, "a tale of a die"), line(57, 90, "Móra of the lamps")
+    under = [line(57, 60, "12 34"), line(57, 90, "Mora of the lamps")]
+    monkeypatch.setattr("bookextractor.cosmere.lines._extract", lambda page, more: under if more else [over, name])
+    found = read_page(pymupdf.open().new_page(width=612, height=792))
+    assert [ln.text for ln in found.lines] == ["Móra of the lamps"]
 
 
 def test_a_box_under_a_pages_title_follows_it_and_stands_under_it():
