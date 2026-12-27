@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from collections import Counter
 
-from . import items, origins, paths, report, rewards, sections, stat_blocks, statistics, talents, trees
+from . import (glossary, items, origins, paths, play, report, rewards, sections, stat_blocks, statistics, talents,
+               trees)
 from .book import Book
 from .model import Check, Record, slug
 from .rules import rule
@@ -12,9 +13,10 @@ from .rules import rule
 CLAIMERS = (talents.claim, trees.claim, statistics.level_table, origins.ancestry, origins.singer_form,
             origins.culture, statistics.attribute, statistics.skill, statistics.expertise,
             stat_blocks.stat_block, items.traits, items.rows, items.describe, items.mounts, items.unique_fabrials,
-            items.kits, rewards.reward, paths.specialty, paths.surge, paths.order, paths.heroic, rule)
+            items.kits, rewards.reward, glossary.term, play.condition, play.action, play.damage_type, play.injury,
+            paths.specialty, paths.surge, paths.order, paths.heroic, play.table, rule)
 # look at all records once they are made
-CHECKS = (trees.check, talents.check_names, paths.check_specialties, items.check)
+CHECKS = (trees.check, talents.check_names, paths.check_specialties, items.check, glossary.check)
 
 
 def build_records(reading: dict) -> dict:

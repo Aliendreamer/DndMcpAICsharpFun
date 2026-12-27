@@ -57,7 +57,7 @@ def test_a_section_nobody_claims_is_one_rule_with_everything_it_holds():
         block(("Weather", "Storms"), "Made up first paragraph."),
         block(("Weather", "Storms"), "A made up aside.", kind="sidebar", style="sidebar"),
         table(("Weather", "Storms"), "", [["Kind", "Force"], ["Gust", "Small"]]))
-    (rule,) = result["records"]
+    (rule,) = of_kind(result, "rule")  # the table is a record of its own too, and stays in the rule's words
     assert rule["kind"] == "rule" and rule["name"] == "Storms" and rule["place"] == ["Weather"]
     assert rule["text"] == "Made up first paragraph.\nA made up aside.\nKind | Force\nGust | Small"
     assert rule["blocks"] == ["some-book.p10.1", "some-book.p10.2", "some-book.p10.3", "some-book.p10.4"]
@@ -361,6 +361,53 @@ def test_a_stat_block_is_read_and_its_defences_are_added_up():
         {"activation": "reaction", "name": "Hide (Costs 1 Focus)", "text": "It hides."}]
     assert [(q["check"], q["detail"]) for q in crab["questions"]] == [
         ("stat-block", "Spiritual defense is 14; 10 + Awareness + Presence is 13")]
+
+
+def test_conditions_actions_damage_types_injuries_and_other_tables():
+    types = ("Harm", "Damage", "Damage Types")
+    injuries = ("Harm", "Injuries", "Injury Rolls")
+    result = records(
+        head("Harm", "Conditions", "Soaked", style="subsection"), block(("Harm", "Conditions", "Soaked"), "Wet."),
+        head("Harm", "Actions", "Row Hard ([2 actions] *)", style="entry-title"),
+        block(("Harm", "Actions", "Row Hard ([2 actions] *)"), "Pull."),
+        head(*types, style="entry-title"), block(types, "There are two."),
+        block(types, "Rope. Burns from rope."), block(types, "Water. Harm from water."),
+        table(injuries, "Injury Duration", [["Injury Roll", "Duration"], ["1–5", "Deep Cut. It lasts."]]),
+        table(injuries, "Weather", [["d4", "Sky"], ["1", "Fog"]]))
+    assert named(result, "Soaked")["kind"] == "condition" and named(result, "Soaked")["text"] == "Wet."
+    row = named(result, "Row Hard")
+    assert row["kind"] == "action" and row["fields"] == {"cost": "2 actions"}
+    assert [(r["name"], r["text"]) for r in of_kind(result, "damage-type")] == [
+        ("Rope", "Burns from rope."), ("Water", "Harm from water.")]
+    cut = named(result, "Deep Cut")
+    assert cut["kind"] == "injury" and cut["fields"] == {"injuryRoll": "1–5"} and cut["text"] == "It lasts."
+    weather = named(result, "Weather")
+    assert weather["kind"] == "table" and weather["fields"] == {"rows": [["d4", "Sky"], ["1", "Fog"]]}
+    assert len(weather["blocks"]) == 1
+
+
+def test_a_glossary_entry_is_a_term_that_stands_on_its_pages():
+    place = ("Glossary and Index",)
+
+    def entry(text):
+        return block(place, text, page=90, kind="sidebar", style="sidebar")
+
+    result = records(
+        block(("Sailing",), "Every boat has sails, and an anchor line.", page=12),
+        entry("boat (noun): A thing that floats. 8"),
+        entry("anchor, line: See line. anchor: Holds a boat. See also line. 7–9"),
+        entry("Haul [1 action] (rowing"), entry("action): Pull a line. 8"),
+        entry("gale: Strong wind. 8"), entry("keel: See boat."))
+    boat = named(result, "boat")
+    assert boat["kind"] == "term" and boat["fields"] == {"note": "noun", "pages": ["8"]}
+    assert boat["text"] == "A thing that floats." and checks(boat) == []
+    anchor = named(result, "anchor")
+    assert anchor["fields"] == {"see": "line", "pages": ["7–9"]} and anchor["text"] == "Holds a boat."
+    assert named(result, "anchor, line")["fields"] == {"see": "line"}
+    assert named(result, "keel")["fields"] == {"see": "boat"} and checks(named(result, "keel")) == []
+    assert named(result, "Haul")["text"] == "Pull a line." and len(named(result, "Haul")["blocks"]) == 2
+    assert [r["name"] for r in of_kind(result, "term") if checks(r)] == ["Haul", "gale"]
+    assert checks(named(result, "gale")) == ["glossary"]
 
 
 def test_a_path_an_order_and_a_surge_gather_their_chapter():
