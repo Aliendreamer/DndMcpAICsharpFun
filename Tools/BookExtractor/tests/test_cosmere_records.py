@@ -356,6 +356,17 @@ def test_tables_of_an_appendix_without_titles_are_named_by_what_their_first_colu
         ("Appendix A: Saying Names: Abb to Cad", []), ("Appendix A: Saying Names: Dob to Fen", [])]
 
 
+def test_a_name_cut_off_a_longer_word_or_starting_low_is_asked_about():
+    def rule(name, words="Made up words."):
+        return head("Part", name), block(("Part", name), words)
+
+    said = "A lamplighter lights a lamp and keeps allotments. Zed met Orr's lamps; lampshades vary."
+    result = records(*rule("Lamplig", said), *rule("lost lamps"),
+                     *rule("Lamp", "Made up."), *rule("Zed"), *rule("Orr's Lamp"), *rule("Allotment"))
+    assert {r["name"]: checks(r) for r in of_kind(result, "rule")} == {
+        "Lamplig": ["name"], "lost lamps": ["name"], "Lamp": [], "Zed": [], "Orr's Lamp": [], "Allotment": []}
+
+
 def test_a_talent_named_as_prerequisite_that_has_no_record_is_asked_about():
     result = records(*talent("Tinker", "Lampwright Specialty", "Trim Wick", "Missing talent"),
                      *talent("Tinker", "Lampwright Specialty", "Lamp (Tinker Key)"),

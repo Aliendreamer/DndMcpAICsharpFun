@@ -4,7 +4,7 @@ from __future__ import annotations
 from collections import Counter
 
 from ..words import Vocabulary
-from . import (beside, charts, glossary, items, kept, origins, paths, play, report, rewards, sections, stat_blocks,
+from . import (beside, charts, glossary, items, kept, names, origins, paths, play, report, rewards, sections, stat_blocks,
                statistics, talents, trees)
 from .book import Book
 from .model import Check, LeftOut, Record, is_title, slug
@@ -17,7 +17,7 @@ CLAIMERS = (charts.claim, talents.claim, trees.claim, statistics.level_table, or
             items.kits, rewards.reward, glossary.term, play.condition, play.action, play.damage_type, play.injury,
             paths.specialty, paths.surge, paths.order, paths.heroic, play.table, rule)
 # look at all records once they are made
-CHECKS = (trees.check, talents.check_names, paths.check_specialties, items.check, glossary.check)
+CHECKS = (trees.check, talents.check_names, paths.check_specialties, items.check, glossary.check, names.check)
 
 
 def build_records(reading: dict) -> dict:
