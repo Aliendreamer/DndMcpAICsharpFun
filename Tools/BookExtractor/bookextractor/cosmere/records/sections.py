@@ -53,7 +53,7 @@ def left_out(block: dict, reading: dict) -> LeftOut | None:
         return LeftOut.CONTENTS
     if parts and block["page"] < parts[0]["page"]:
         return LeftOut.CREDITS
-    if part == Chapter.CHARACTER_SHEET:
+    if part.startswith(Chapter.CHARACTER_SHEET):  # one book has a sheet, another its sheets
         return LeftOut.ADVERTISING if block["page"] == reading["report"]["pages"] else LeftOut.CHARACTER_SHEET
     if Chapter.ACKNOWLEDGMENTS in (part, chapter):
         return LeftOut.CREDITS

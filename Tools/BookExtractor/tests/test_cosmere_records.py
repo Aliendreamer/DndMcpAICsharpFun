@@ -363,6 +363,13 @@ def test_an_indented_line_of_an_index_stands_under_the_entry_above_it():
         ("nets", []), ("nets, torn", ["nets"]), ("oar", [])]
 
 
+def test_a_part_of_sheets_named_in_the_plural_is_left_out():
+    contents = [{"title": "Start", "level": 1, "page": 5}, {"title": "Character Sheets", "level": 1, "page": 90}]
+    result = records(block(("Start",), "Made up words."), block(("Lamps",), "Made up boxes.", page=90),
+                     block(("Lamps",), "Made up advertising.", page=100), contents=contents)
+    assert result["report"]["leftOut"] == {"character-sheet": 1, "advertising": 1}
+
+
 def test_tables_of_an_appendix_without_titles_are_named_by_what_their_first_column_holds():
     part = ("Appendix A: Saying Names",)
     rows = lambda *names: [["Name", "Said"], *([n, n.upper()] for n in names)]
