@@ -401,6 +401,15 @@ def test_a_framed_list_of_one_column_under_its_title_is_a_table():
     assert [b["table"]["rows"] for b in result["blocks"] if b["kind"] == "table"] == [[[w] for w in words]]
 
 
+def test_a_maps_caption_over_a_table_is_no_part_of_its_name():
+    grid = [(57 + c * 90, 80 + r * 16, 147 + c * 90, 96 + r * 16) for r in range(3) for c in range(2)]
+    lines = [line(61 + c * 90, 83 + r * 16, word, SIDE, 8.5) for r, row in enumerate(
+        [("Who", "Where"), ("Crab", "Sand"), ("Eel", "Reef")]) for c, word in enumerate(row)]
+    result = read(page([line(57, 48, "Map 1: The Sand Bar", "LaskiSans-SemiBold", 12),
+                        line(57, 62, "Made Up Dwellers", BOLD, 12), *lines], [filled(57, 80, 237, 128, grid)]))
+    assert [b["table"]["title"] for b in result["blocks"] if b["kind"] == "table"] == ["Made Up Dwellers"]
+
+
 def test_a_cell_that_is_only_a_character_of_the_symbol_font_keeps_its_table():
     grid = [(57 + c * 90, 80 + r * 16, 147 + c * 90, 96 + r * 16) for r in range(3) for c in range(2)]
     cells = [["Roll", "Result"], ["Blank", "Lamp"], ["O", "Oar"]]

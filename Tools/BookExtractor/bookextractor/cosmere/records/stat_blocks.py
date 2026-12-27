@@ -9,7 +9,7 @@ from .model import ATTRIBUTES, SYMBOL, Check, Dropped, Kind, Record, text_of, un
 from .sections import Section
 
 _KIND_LINE = re.compile(r"^(?:Tier (?P<tier>\d+) (?P<role>Minion|Rival|Boss)|(?P<special>Special Companion))"
-                        r" [–-] (?P<size>\w+) (?P<type>.+)$")
+                        r" [–-] (?P<size>\w+(?: or \w+)?) (?P<type>.+)$")
 _SAMPLE = "Sample Stat Block: "
 _HEADER = ["str", "def", "spd", "int", "def", "wil", "awa", "def", "pre"]
 _LABEL_ABOVE = "Physical Cognitive Spiritual"

@@ -728,6 +728,12 @@ def stat_block(name, *lines, attributes=None):
     return made
 
 
+def test_a_creature_of_one_of_two_sizes_keeps_both_and_its_type():
+    text = "\n".join(["Mud Crab", "Tier 3 Boss – Large or Huge Animal", "Health: 31 Focus: 2"])
+    fields = named(records(block(("Animals",), text, kind="sidebar", style="sidebar")), "Mud Crab")["fields"]
+    assert (fields["size"], fields["type"]) == ("Large or Huge", "Animal")
+
+
 def test_a_stat_blocks_lists_and_a_name_with_brackets_are_read_whole():
     result = records(*stat_block(
         "Mud Crab", "Immunities: Soaked, Lost", "Surge Skills: Ebbing +11 (4 ranks)",
