@@ -168,6 +168,16 @@ def test_a_long_book_read_by_two_processes_is_read_as_by_one(tmp_path):
     assert seen == [(number, 50) for number in range(1, 51)]
 
 
+def test_a_stat_blocks_part_heading_set_larger_and_not_bold_stands_on_a_line_of_its_own():
+    result = read(page([
+        line(64, 110, "Mud Crab", BOLD, 16), line(64, 140, "Languages: none", BOLD),
+        line(150, 154, "Features", SIDE, 11), line(64, 169, "Quick. The crab is quick.", SIDE),
+        line(150, 184, "Actions", SIDE, 11), line(64, 199, "Pinch. It pinches.", SIDE)],
+        [filled(57, 100, 290, 300)]))
+    said = "\n".join(texts(result)).split("\n")
+    assert said[1:] == ["Languages: none", "Features", "Quick. The crab is quick.", "Actions", "Pinch. It pinches."]
+
+
 def map_page(*lines, shapes=()):
     made = page(lines, shapes)
     made.images = [(0, 0, 612, 500)]

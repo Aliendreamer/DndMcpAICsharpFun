@@ -35,7 +35,10 @@ _ACTION = re.compile(rf"^{SYMBOL} +(.+?)\.(?: +(.*))?$")
 _OPPORTUNITY = re.compile(r"^(Opportunity|Complication)\. +(.+)$")
 _ENTRY = {"features": _FEATURE, "actions": _ACTION, "opportunities": _OPPORTUNITY}
 # lines that are lists, by their printed label
-_LISTED = {"Immunities": "immunities", "Surge Skills": "surgeSkills", "Metallic Art Skills": "metallicArtSkills"}
+_LISTED = {"Immunities": "immunities", "Surge Skills": "surgeSkills", "Metallic Art Skills": "metallicArtSkills",
+           "Surges": "surges"}
+_GROUPS = ("physical", "cognitive", "spiritual")  # a table's head may hold the labels printed over it
+_SUBHEAD = re.compile(r"^(?:[A-Z][\w’'-]* ){1,4}Actions$")  # a heading over some of a block's actions
 _COMMA = re.compile(r",(?![^()]*\))")  # one inside brackets parts no list
 _COST = re.compile(r"\bCosts \d")
 _STAR_MEANT = "marked with an asterisk"  # the block's own words for what a starred number is
@@ -76,7 +79,7 @@ def _read(block: dict, lines: list[str], opens: re.Match, inside: list[dict], wo
     _lines(record, lines[2:], block.get("leads", []), words)
     if "focus" not in fields:
         record.ask(Check.COMPLETE, "focus was not found")
-    table = next((b for b in inside if "table" in b and [c.casefold() for c in b["table"]["rows"][0]] == _HEADER), None)
+    table = next((b for b in inside if "table" in b and _is_header(b["table"]["rows"][0])), None)
     for part in inside:  # the labels over the numbers, which the fields name
         label = " ".join(part["table"]["rows"][0]) if "table" in part else part["text"]
         record.drop(Dropped.TABLE_HEADER, label)
@@ -85,6 +88,12 @@ def _read(block: dict, lines: list[str], opens: re.Match, inside: list[dict], wo
     else:
         record.ask(Check.COMPLETE, "the table of attributes and defences was not found")
     return record
+
+
+def _is_header(row: list[str]) -> bool:
+    cells = [cell.casefold().split() for cell in row]
+    return len(cells) == len(_HEADER) and all(
+        words and words[-1] == head and all(w in _GROUPS for w in words[:-1]) for words, head in zip(cells, _HEADER))
 
 
 def _opening(part: str, line: str, leads: list[str]) -> dict | None:
@@ -113,22 +122,29 @@ def _unmarked_action(record: Record, line: str, leads: list[str]) -> dict | None
 
 def _lines(record: Record, lines: list[str], leads: list[str], words: Vocabulary) -> None:
     part, entries = "", {name: [] for name in _ENTRY}
-    current = None
+    current, heading, said = None, "", ""
     for line in lines:
         if line.casefold() in _PARTS:
-            part, current = _PARTS[line.casefold()], None
+            part, current, heading, said = _PARTS[line.casefold()], None, "", ""
             continue
         if not part:
             _detail(record, line)
             continue
+        if part == "actions" and _SUBHEAD.match(line):
+            current, heading, said = None, line, ""
+            continue
         opens = _opening(part, line, leads) or (part == "actions" and _unmarked_action(record, line, leads))
         if opens:
             current = opens
+            if heading:
+                current["under"] = f"{heading}: {said}" if said else heading
         elif current:
             current["text"] = words.join([current["text"], line])
             continue
         else:
-            if part != "opportunities":  # its opening sentence is no entry and stays in the text
+            if heading:  # the heading's own sentence
+                said = words.join([said, line]) if said else line
+            elif part != "opportunities":  # its opening sentence is no entry and stays in the text
                 record.ask(Check.COMPLETE, f"a line under {part} opens no entry")
             continue
         entries[part].append(current)

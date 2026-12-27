@@ -8,6 +8,7 @@ from .styles import FREE_PLACED, HEADING_LEVELS, is_bold, is_bullet_font, is_sym
 
 _STOPS = (".", ":", "!", "?", "”", ")", "…", "]")
 _INDENT = 6.0
+_PART_HEADS = ("features", "traits", "actions", "opportunities and complications")
 
 
 @dataclass
@@ -52,6 +53,12 @@ def _opens_action(line: Line) -> bool:
         and said[0].text.startswith("[") and is_bold(said[1])
 
 
+def _heads_a_part(line: Line, beside: Line) -> bool:
+    """A stat block's part heading, set larger than the words next to it; one book does not set it in bold."""
+    return line.text.strip().casefold() in _PART_HEADS \
+        and max(s.size for s in line.spans) - max(s.size for s in beside.spans) >= 1
+
+
 def paragraphs(ordered: list[tuple[Line, tuple[int, int]]], floats: list[tuple] = ()) -> list[Paragraph]:
     """`floats` are boxes standing in a column; a gap that one of them makes ends no paragraph."""
     margins: dict[tuple[int, int], float] = {}
@@ -79,6 +86,8 @@ def _breaks(current: Paragraph, previous: Line, line: Line, style: str, indent: 
     ended = previous.text.rstrip().endswith(_STOPS)
     size = max(s.size for s in line.spans)
     gap = line.box[1] - previous.box[3]
+    if _heads_a_part(line, previous) or _heads_a_part(previous, line):
+        return True
     if current.style != style:
         return ended or not {current.style, style} <= {"body", "flavour"}
     if style in HEADING_LEVELS:

@@ -779,6 +779,34 @@ def test_a_stat_blocks_opportunities_are_entries_of_their_own_and_not_its_last_a
     assert "These may be used here:" in crab["text"] and result["report"]["unclaimed"] == []
 
 
+def test_a_stat_blocks_table_is_known_with_the_groups_names_in_its_head():
+    box, numbers = stat_block("Mud Crab", attributes=["2", "15", "3", "0", "11", "1", "3", "13", "0"])
+    head_row = ["STR", "Physical DEF", "SPD", "INT", "Cognitive DEF", "WIL", "AWA", "Spiritual DEF", "PRE"]
+    numbers["table"]["rows"][0] = head_row
+    crab = named(records(box, numbers), "Mud Crab")
+    assert crab["fields"]["defenses"] == {"physical": 15, "cognitive": 11, "spiritual": 13}
+    assert checks(crab) == []
+
+
+def test_a_stat_blocks_surges_are_a_list_of_their_own():
+    crab = named(records(*stat_block("Mud Crab", "Surges: Ebbing +6 (3 ranks), Sinking +5 (2 ranks)")), "Mud Crab")
+    assert crab["fields"]["surges"] == ["Ebbing +6 (3 ranks)", "Sinking +5 (2 ranks)"]
+    assert not any("Surges" in q["detail"] for q in crab["questions"])
+
+
+def test_actions_under_a_heading_of_their_own_say_what_they_stand_under():
+    result = records(*stat_block(
+        "Mud Crab", "Actions", "[1 action] Pinch. It pinches.", "High Tide Actions", "In a flood it gains these:",
+        "[1 action] Snap. It snaps.", "Opportunities and Complications", "Complication. It sinks."))
+    crab = named(result, "Mud Crab")
+    assert crab["fields"]["actions"] == [
+        {"activation": "1 action", "name": "Pinch", "text": "It pinches."},
+        {"activation": "1 action", "name": "Snap", "text": "It snaps.",
+         "under": "High Tide Actions: In a flood it gains these:"}]
+    assert crab["fields"]["opportunities"] == [{"name": "Complication", "text": "It sinks."}]
+    assert not any("opens no entry" in q["detail"] for q in crab["questions"])
+
+
 def test_only_a_magazines_game_pages_give_records():
     made = reading(head("Talk", page=2), block(("Talk",), "Made up chatter.", page=2),
                    head("Gear", page=19), block(("Gear",), "Made up rules.", page=19), offset=0)
