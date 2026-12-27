@@ -13,9 +13,9 @@ SHAPES = (
 )
 # characters of the symbol font
 CHARS = {
-    "▶": "1 action", "1": "1 action", "2": "2 actions", "3": "3 actions", "▷": "free action",
+    "▶": "1 action", "1": "1 action", "2": "2 actions", "3": "3 actions", "▷": "free action", "0": "free action",
     "↻": "reaction", "r": "reaction", "R": "reaction", "★": "special", "*": "special",
-    "∞": "always active", "O": "opportunity", "C": "complication",
+    "∞": "always active", "O": "opportunity", "o": "opportunity", "C": "complication",
 }
 SPACERS = " \t\x07\u2002\xa0"
 WORDS = tuple(dict.fromkeys(word for _, _, word in SHAPES))

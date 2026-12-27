@@ -6,7 +6,8 @@ import re
 from .lines import Line, Span, union
 from .styles import HEADING_LEVELS, is_letter_of_a_title, is_title_sized
 
-_CHAPTER_NUMBER = re.compile(r"^(chapter|appendix) \w{1,3}$", re.I)
+_CHAPTER_NUMBER = re.compile(r"^(chapter|appendix|part) \w{1,3}$", re.I)
+_LABEL = re.compile(r"^([^:]+): ")
 
 
 def _follows(previous: Line, line: Line) -> bool:
@@ -93,8 +94,17 @@ class Headings:
             else:
                 self._resume, self._before = [], []  # another chapter
         self._number = ""
+        level = self._beside(level, text)
         self._stack = [(lv, t) for lv, t in self._stack if lv < level] + [(level, text)]
         return self.current()
+
+    def _beside(self, level: int, text: str) -> int:
+        """A heading under a chapter that opens with the same word and colon as one in force stands beside it,
+        though it is set smaller to fit its line."""
+        label = level > 1 and _LABEL.match(text)
+        if not label:
+            return level
+        return next((lv for lv, t in self._stack if 1 < lv < level and t.startswith(label[0])), level)
 
     def _repeats(self, text: str) -> bool:
         if not self._stack or self._stack[0][0] != 1:

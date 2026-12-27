@@ -49,7 +49,9 @@ def is_decoration(span: Span) -> bool:
 
 
 def is_artist(span: Span) -> bool:
-    return is_box_font(span.font) and abs(span.size - 8.0) < 0.1
+    # the second is a magazine's, at the foot of its page
+    return is_box_font(span.font) and abs(span.size - 8.0) < 0.1 \
+        or span.font == "Gibson-Book" and abs(span.size - 10.0) < 0.1
 
 
 def is_drop_cap(span: Span) -> bool:
@@ -76,7 +78,11 @@ def _span_style(span: Span) -> str:
         return "chapter" if size >= CHAPTER_SIZE else "sidebar"
     if font.startswith(("EmilyAustin", "Houschka")):
         return "quote"
+    if font == "Gibson-Regular":
+        return "byline"  # a magazine's line under an article that names its writer
     if is_body_family(font):
+        if "Light" in font and size >= 20:  # a magazine's titles
+            return "chapter" if size >= 30 else "section"
         if "Light" in font and size >= 11.5:  # a pull quote and, upright, the name of who said it
             return "quote"
         if "Italic" in font:

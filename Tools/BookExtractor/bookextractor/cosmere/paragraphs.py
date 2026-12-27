@@ -45,6 +45,13 @@ def run_in(line: Line) -> str:
     return bold if bold.rstrip("”’\"'").endswith((".", ":")) else ""
 
 
+def _opens_action(line: Line) -> bool:
+    """A symbol and a bold name after it: an action, though its name may run on over the next line."""
+    said = [s for s in line.spans if s.text.strip()]
+    return len(said) > 1 and (said[0].font == "symbol" or is_symbol_font(said[0].font)) \
+        and said[0].text.startswith("[") and is_bold(said[1])
+
+
 def paragraphs(ordered: list[tuple[Line, tuple[int, int]]], floats: list[tuple] = ()) -> list[Paragraph]:
     """`floats` are boxes standing in a column; a gap that one of them makes ends no paragraph."""
     margins: dict[tuple[int, int], float] = {}
@@ -76,7 +83,7 @@ def _breaks(current: Paragraph, previous: Line, line: Line, style: str, indent: 
         return ended or not {current.style, style} <= {"body", "flavour"}
     if style in HEADING_LEVELS:
         return not same_column or gap > size * 0.6
-    if _starts_bullet(line):
+    if _starts_bullet(line) or ended and _opens_action(line):
         return True
     lead = run_in(line)
     # "Long term (kind," and "kind):" under it, set in or, in a box, level with it

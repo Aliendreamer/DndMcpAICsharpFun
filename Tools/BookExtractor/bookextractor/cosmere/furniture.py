@@ -11,7 +11,7 @@ REASONS = ("foot", "page-number", "artist", "order-line", "decoration", "descrip
 # the shop's line with the buyer's name and number: it must reach no output, not even in part
 _ORDER = re.compile(r"order\s*#\s*(\d+)|\border\s+number\s*:?\s*(\d+)|guest customer", re.I)
 _LONG_NUMBER = 6  # a shorter one in the book's own type, in the middle of a page, is prose
-_CHAPTER_LINE = re.compile(r"^(chapter|appendix) \w{1,3}\b", re.I)
+_CHAPTER_LINE = re.compile(r"^(chapter|appendix|part) \w{1,3}\b", re.I)
 _FOOT = 0.93  # share of the page's height below which the running foot stands
 _EDGE = 57.0  # the margin beside the body's text, where artists are named
 

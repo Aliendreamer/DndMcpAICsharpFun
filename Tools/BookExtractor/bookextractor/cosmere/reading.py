@@ -25,6 +25,8 @@ from .words import Vocabulary
 
 _PROSE = 40  # characters of a paragraph that is running text, not a label or a legend
 _SIGNED = re.compile(r"(?:^|\s)(—[A-Z][^—\n]{0,30})$")  # a letter's signature, at the end of its words
+# "By" and a writer's name, or two writers'
+_BYLINE = re.compile(r"(?:By|BY) [A-Z][\w’'.-]*(?: (?:and )?[A-Z][\w’'.-]*){1,4}")
 _BANNER_ERA = re.compile(r"in (E ?RA [12])", re.I)  # the second line of a part's banner
 
 
@@ -340,9 +342,10 @@ def _paragraph(book: _Book, page: PageLines, paragraph: Paragraph) -> None:
     text = book.words.join([ln.text for ln in paragraph.lines])
     if not text:
         return
-    heading = paragraph.style in HEADING_LEVELS and len(text) < 120 and text != UNKNOWN
+    byline = paragraph.style in HEADING_LEVELS and _BYLINE.fullmatch(text)
+    heading = not byline and paragraph.style in HEADING_LEVELS and len(text) < 120 and text != UNKNOWN
     headings = book.headings.add(paragraph.style, text) if heading else book.headings.current()
-    style = "chapter" if heading and is_chapter_number(text) else paragraph.style
+    style = "chapter" if heading and is_chapter_number(text) else "byline" if byline else paragraph.style
     _add(book, page, "text", style, union(ln.box for ln in paragraph.lines), text, headings)
 
 

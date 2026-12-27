@@ -240,9 +240,13 @@ def test_both_kinds_of_symbols_become_words(tmp_path):
     symbol = Span("\u25b7", "CosmereDingbats-Regular", 9.5, 0, (110.0,))
     typed = line(57, 160, "Activation: ")
     typed = Line((57, 160, 117, 171), typed.spans + (symbol,))
-    result = read(page([*drawn.lines, typed], drawn.shapes))
-    assert texts(result) == ["Activation: [1 action]", "Activation: [free action]"]
-    assert result["report"]["symbols"] == {"1 action": 1, "free action": 1}
+    other = Span("0o", "CosmereDingbats-Regular", 9.5, 0, (110.0, 118.0))
+    two = line(57, 190, "Spend: ")
+    two = Line((57, 190, 130, 201), two.spans + (other,))
+    result = read(page([*drawn.lines, typed, two], drawn.shapes))
+    assert texts(result) == ["Activation: [1 action]", "Activation: [free action]",
+                             "Spend: [free action] [opportunity]"]
+    assert result["report"]["symbols"] == {"1 action": 1, "free action": 2, "opportunity": 1}
 
 
 def test_an_arrows_head_and_a_piece_of_a_drawing_are_no_symbol():
@@ -646,6 +650,47 @@ def test_the_reading_says_how_printed_pages_run_how_large_they_are_and_what_the_
     assert result["contents"] == [{"title": "Chapter 1: New Land", "level": 1, "page": 5},
                                   {"title": "A Part", "level": 2, "page": 6}]
     assert read(page([line(57, 60, "Words.")]))["pageOffset"] is None
+
+
+def test_a_parts_number_large_light_titles_and_bylines_of_small_books_are_read():
+    light, folio = "PlantinMTPro-Light", "Gibson-Regular"
+    words = "Made up words that run on for more than forty letters of a line."
+    result = read(page([line(130, 40, "Part 2", BOLD, 13), line(130, 70, "Wading", "PenumbraSerifStd-SemiBold", 23),
+                        line(57, 130, words)], number=1),
+                  page([line(57, 40, "Deep Water", light, 40), line(57, 100, "Shallow Water", light, 24),
+                        line(57, 130, words), line(57, 700, "BY ADA LOW", folio, 10),
+                        line(500, 756, "ADA PAINTER", "Gibson-Book", 10)], number=2),
+                  page([line(57, 40, "Ripples", light, 40), line(57, 90, "By Ada Low", BOLD, 11),
+                        line(57, 130, words)], number=3))
+    assert headings_of(result, words) == ["Part 2: Wading"] and "ADA PAINTER" not in texts(result)
+    assert [b["headings"] for b in result["blocks"] if b["text"] == words][1:] == [
+        ["Deep Water", "Shallow Water"], ["Ripples"]]
+    assert [b["style"] for b in result["blocks"] if b["text"].upper() == "BY ADA LOW"] == ["byline", "byline"]
+
+
+def test_an_action_whose_bold_name_runs_over_two_lines_opens_its_own_line():
+    def of(x, y, *parts):
+        spans, at_x = [], x
+        for text, font in parts:
+            spans.append(Span(text, font, 9.5, 0, tuple(at_x + i * 4 for i in range(len(text)))))
+            at_x += len(text) * 4
+        return Line((x, y, at_x, y + 10), tuple(spans))
+
+    result = read(page([of(70, 100, ("It may rest there.", SIDE)),
+                        of(70, 112, ("3", "CosmereDingbats-Regular"), (" Great Burst (Costs ", BOLD)),
+                        of(70, 124, ("two). ", BOLD), ("It bursts.", SIDE))],
+                       [filled(60, 90, 300, 200)]))
+    assert texts(result) == ["It may rest there.\n[3 actions] Great Burst (Costs two). It bursts."]
+
+
+def test_headings_of_one_label_and_colon_stand_side_by_side():
+    words = "Made up words that run on for more than forty letters of a line."
+    result = read(page([line(57, 40, "Great Part", "PenumbraSerifStd-SemiBold", 23),
+                        line(57, 90, "Folk: Reeds", HEAD, 18), line(57, 130, words),
+                        line(57, 180, "Folk: Rushes", HEAD, 16), line(57, 220, "Habits", HEAD, 16),
+                        line(57, 260, words)]))
+    assert [b["headings"] for b in result["blocks"] if b["text"] == words][1] == ["Great Part", "Folk: Rushes",
+                                                                                  "Habits"]
 
 
 def test_a_list_entry_whose_bold_lead_ends_in_a_quotation_mark_stays_whole():
