@@ -17,10 +17,19 @@ public sealed class SearXNGClient(
 
     private readonly Lazy<string[]> _domains = new(() => NormaliseDomains(options.Value.AllowedDomains, logger));
 
-    public async Task<IReadOnlyList<SearXNGResult>> SearchAsync(
-        string query, CancellationToken ct, string? engines = null)
+    public Task<IReadOnlyList<SearXNGResult>> SearchAsync(
+        string query, CancellationToken ct, string? engines = null) =>
+        SearchSitesAsync(_domains.Value, query, ct, engines);
+
+    /// <summary>The same search over the Cosmere tab's own sites.</summary>
+    public Task<IReadOnlyList<SearXNGResult>> SearchCosmereAsync(string query, CancellationToken ct) =>
+        SearchSitesAsync(
+            NormaliseDomains(_opts.CosmereDomains ?? [.. SearXNGOptions.DefaultCosmereDomains], logger),
+            query, ct, engines: null);
+
+    private async Task<IReadOnlyList<SearXNGResult>> SearchSitesAsync(
+        string[] domains, string query, CancellationToken ct, string? engines)
     {
-        var domains = _domains.Value;
         if (domains.Length == 0)
             return await SearchUnscopedAsync(query, ct, engines);
 
