@@ -12,8 +12,8 @@ public interface IBookFileLocator
     Task<string?> FindPdfAsync(string key, CancellationToken ct);
 
     /// <summary>
-    /// Absolute path of an existing PDF of the Cosmere book with this slug, or null. Only the Library and its page route
-    /// ask this: a Cosmere book is not one of the chat's books.
+    /// Absolute path of an existing PDF of the Cosmere book with this slug, or null. Kept apart from
+    /// <see cref="FindPdfAsync"/>, so a Cosmere book is never taken for one of the D&amp;D books.
     /// </summary>
     Task<string?> FindCosmerePdfAsync(string slug, CancellationToken ct);
 }
