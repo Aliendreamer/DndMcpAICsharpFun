@@ -29,6 +29,7 @@ _PROSE = 40  # characters of a paragraph that is running text, not a label or a 
 _SIGNED = re.compile(r"(?:^|\s)(—[A-Z][^—\n]{0,30})$")  # a letter's signature, at the end of its words
 # "By" and a writer's name, or two writers'
 _BYLINE = re.compile(r"(?:By|BY) [A-Z][\w’'.-]*(?: (?:and )?[A-Z][\w’'.-]*){1,4}")
+_SUBTITLE = re.compile(r"An? (?:[\w’'™-]+ ){0,3}(?:Adventure|Scenario) (?:by|for) ")
 _BANNER_ERA = re.compile(r"in (E ?RA [12])", re.I)  # the second line of a part's banner
 _NOTE_ENDS = (".", "!", "?", "”", "…")
 _WHITE = 0xFFFFFF
@@ -86,6 +87,7 @@ class _Book:
     def __init__(self, slug: str, words: Vocabulary) -> None:
         self.slug, self.words = slug, words
         self.headings = Headings()
+        self.subtitle: dict | None = None  # the block of the last line that says what adventure a title names
         self.blocks: list[dict] = []
         self.left_out: Counter[str] = Counter()
         self.looks: list[dict] = []
@@ -469,9 +471,24 @@ def _paragraph(book: _Book, page: PageLines, paragraph: Paragraph) -> None:
         return
     byline = paragraph.style in HEADING_LEVELS and _BYLINE.fullmatch(text)
     heading = not byline and paragraph.style in HEADING_LEVELS and len(text) < 120 and text != UNKNOWN
+    subtitle = heading and _is_subtitle(book, page, paragraph.style, text)
+    heading = heading and not subtitle
     headings = book.headings.add(paragraph.style, text) if heading else book.headings.current()
-    style = "chapter" if heading and is_chapter_number(text) else "byline" if byline else paragraph.style
+    style = "chapter" if heading and is_chapter_number(text) else "byline" if byline \
+        else "body" if subtitle else paragraph.style
     _add(book, page, "text", style, union(ln.box for ln in paragraph.lines), text, headings)
+    if subtitle:
+        book.subtitle = book.blocks[-1]
+
+
+def _is_subtitle(book: _Book, page: PageLines, style: str, text: str) -> bool:
+    """The smaller line under a title that says what adventure it names, and the line it runs on to."""
+    last = book.blocks[-1] if book.blocks else None
+    if style != "minor-title" or not last or last["page"] != page.number:
+        return False
+    if last is book.subtitle:
+        return text[0].islower()
+    return last["style"] == "chapter" and bool(_SUBTITLE.match(text))
 
 
 def _float(book: _Book, page: PageLines, item: _Float) -> None:

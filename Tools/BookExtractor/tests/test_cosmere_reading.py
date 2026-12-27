@@ -810,6 +810,16 @@ def test_a_box_that_words_announce_at_a_columns_end_comes_before_the_next_column
         "Say what the old ferryman tells them, which is this:", "The river is high tonight.", "Then they cross over."]
 
 
+def test_the_line_under_a_title_that_says_what_adventure_it_is_heads_nothing():
+    result = read(page([line(250, 70, "Old Lantern", CHAPTER, 23), line(230, 90, "A Tier 2 Adventure by Some One", BOLD, 11),
+                        line(57, 140, "The lamp goes out.")]),
+                  page([line(250, 70, "New Lantern", CHAPTER, 23), line(230, 90, "An Adventure for Young Crabs", BOLD, 11),
+                        line(235, 103, "in a Made Up Setting", BOLD, 11), line(57, 140, "The crab wakes.")], number=2))
+    assert headings_of(result, "The lamp goes out.") == ["Old Lantern"]
+    assert headings_of(result, "The crab wakes.") == ["New Lantern"]
+    assert "A Tier 2 Adventure by Some One" in texts(result)
+
+
 def test_a_small_label_in_the_chapters_type_replaces_no_chapter():
     result = read(page([line(250, 70, "Old Land", CHAPTER, 23), line(57, 140, "SAMPLE", CHAPTER, 11),
                         line(57, 300, "Words below the sample.")]))
