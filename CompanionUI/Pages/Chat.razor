@@ -124,7 +124,7 @@
 </div>
     @if (Tab.OpenSource is { } open)
     {
-        <BookPagePanel @key="(Game, Tab.OpenClicks)" Book="@open.Book" Page="@open.Page" OnClose="() => Tab.OpenSource = null" />
+        <BookPagePanel @key="(Game, Tab.OpenClicks)" Book="@open.Book" Page="@open.Page" Title="@open.Title" OnClose="() => Tab.OpenSource = null" />
     }
 </div>
 

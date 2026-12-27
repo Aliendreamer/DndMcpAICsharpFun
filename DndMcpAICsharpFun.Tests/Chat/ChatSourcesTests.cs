@@ -57,7 +57,7 @@ public sealed class ChatSourcesTests
                 [Trace(Arr(Item("Counterspell", "PHB", 228)), byApp: true)], [new("PHB", 228)]),
         })
         {
-            ChatSources.Pick(answer, traces).Should().Equal(expected, name);
+            ChatSources.Pick(answer, traces, ChatSources.DndBook).Should().Equal(expected, name);
         }
     }
 
@@ -68,5 +68,10 @@ public sealed class ChatSourcesTests
         ChatSources.PdfPage(new ChatSource("PHB", 228)).Should().Be(229);
         ChatSources.PdfPage(new ChatSource("XPHB", 274)).Should().Be(273);
         ChatSources.PdfPage(new ChatSource("SRD", 10)).Should().BeNull();
+
+        // A source saved before books had titles still loads; one with a title is named by it.
+        System.Text.Json.JsonSerializer.Deserialize<List<ChatSource>>("""[{"Book":"PHB","Page":228}]""")
+            .Should().Equal(new ChatSource("PHB", 228));
+        ChatSources.Label(new ChatSource("some-world", 7, "Some World")).Should().Be("📖 Some World p. 7");
     }
 }

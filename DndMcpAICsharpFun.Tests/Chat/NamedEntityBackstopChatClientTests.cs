@@ -438,7 +438,7 @@ public sealed class NamedEntityBackstopChatClientTests
         // The trace gets the same pair, and its lore page becomes a chip through loreSources.
         var result = added.SelectMany(m => m.Contents).OfType<FunctionResultContent>().Single().Result!.ToString()!;
         ChatSources.Pick("The doppelganger wants to mimic folk.",
-            [new ToolCallTrace("get_entity", "{}", result, null)])
+            [new ToolCallTrace("get_entity", "{}", result, null)], ChatSources.DndBook)
             .Should().Contain(new ChatSource("MM", 83));
     }
 

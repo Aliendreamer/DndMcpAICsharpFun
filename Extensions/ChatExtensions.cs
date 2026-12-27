@@ -131,6 +131,9 @@ internal static class ChatExtensions
         services.AddSingleton<DndMcpAICsharpFun.Features.Mcp.McpEditionRules>();
         services.AddScoped<DndMcpAICsharpFun.Features.Mcp.McpRequestEdition>();
         services.AddScoped<Features.Chat.Systems.IChatSystem, Features.Chat.Systems.DndChatSystem>();
+        services.AddScoped<Features.Cosmere.Search.CosmereSearch>();
+        services.AddScoped<Features.Cosmere.Search.CosmereTools>();
+        services.AddScoped<Features.Chat.Systems.IChatSystem, Features.Chat.Systems.CosmereChatSystem>();
         services.AddScoped<Features.Chat.Systems.ChatSystems>();
         services.AddScoped<DndChatService>();
         services.AddScoped<Features.Chat.ConversationNotesWriter>();

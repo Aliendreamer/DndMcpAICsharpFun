@@ -56,6 +56,8 @@ public static partial class CosmereNames
         return [.. found.Take(take)];
     }
 
+    public static int WordsIn(string name) => Words(name).Count;
+
     public static IReadOnlyList<CosmereEntry> Exactly(string name, IReadOnlyList<CosmereEntry> entries)
     {
         var wanted = Words(name).Select(w => w.Value).ToList();

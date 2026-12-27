@@ -1,4 +1,5 @@
 using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
+using DndMcpAICsharpFun.Features.Library;
 using DndMcpAICsharpFun.Features.Retrieval;
 using DndMcpAICsharpFun.Infrastructure.Ingestion;
 
@@ -23,17 +24,29 @@ internal static class BookPagesEndpoints
     }
 
     private static async Task<IResult> PageImage(
-        string key, int page, HttpContext ctx, IBookFileLocator locator, IBookExtractorClient extractor,
-        IOptions<IngestionOptions> options, CancellationToken ct)
+        string key, int page, HttpContext ctx, IBookFileLocator locator, IBookLibrary library,
+        IBookExtractorClient extractor, IOptions<IngestionOptions> options, CancellationToken ct)
     {
         if (page < 1) return Results.NotFound();
-        var resolved = BookCatalog.ResolveKey(key);
-        if (resolved is null || BookCatalog.PdfPage(resolved, page) is not { } pdfPage) return Results.NotFound();
-        var path = await locator.FindPdfAsync(resolved, ct);
+        string? path;
+        Func<string, Task<byte[]>> picture;
+        if (BookCatalog.ResolveKey(key) is { } resolved)
+        {
+            if (BookCatalog.PdfPage(resolved, page) is not { } pdfPage) return Results.NotFound();
+            path = await locator.FindPdfAsync(resolved, ct);
+            picture = file => extractor.GetPageImageAsync(file, pdfPage, ct);
+        }
+        else
+        {
+            // A Cosmere book is in no catalog: its key is its slug, and the Library knows its page offset.
+            if (await library.FindAsync(key, ct) is not { Group: LibraryGroup.Cosmere } book) return Results.NotFound();
+            path = await locator.FindCosmerePdfAsync(book.Key, ct);
+            picture = file => extractor.GetPageJpegAsync(file, page + (book.PageOffset ?? 0), "page", ct);
+        }
         if (path is null) return Results.NotFound();
 
         var relative = Path.GetRelativePath(options.Value.BooksPath, path);
-        var bytes = await FetchAsync(() => extractor.GetPageImageAsync(relative, pdfPage, ct), ct);
+        var bytes = await FetchAsync(() => picture(relative), ct);
         if (bytes is null) return Results.NotFound();
 
         ctx.Response.Headers.CacheControl = "private, max-age=86400";

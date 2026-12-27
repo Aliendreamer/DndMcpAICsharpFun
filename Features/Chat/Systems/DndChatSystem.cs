@@ -62,7 +62,7 @@ public sealed class DndChatSystem(
                 ("search_entities", new Dictionary<string, object?> { ["query"] = question }),
                 (RulesTool.Name, new Dictionary<string, object?> { ["question"] = question }),
             ],
-            Cite = (text, toolCalls) => (ChatSources.Pick(text, toolCalls), ChatCards.Pick(text, toolCalls, edition)),
+            Cite = (text, toolCalls) => (ChatSources.Pick(text, toolCalls, ChatSources.DndBook), ChatCards.Pick(text, toolCalls, edition)),
         };
     }
 

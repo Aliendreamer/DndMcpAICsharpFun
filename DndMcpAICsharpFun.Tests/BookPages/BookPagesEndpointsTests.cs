@@ -6,6 +6,7 @@ using AwesomeAssertions;
 
 using DndMcpAICsharpFun.Features.BookPages;
 using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
+using DndMcpAICsharpFun.Features.Library;
 using DndMcpAICsharpFun.Infrastructure.Ingestion;
 
 using Microsoft.AspNetCore.Authentication;
@@ -22,6 +23,7 @@ public sealed class BookPagesEndpointsTests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "book-pages-" + Path.GetRandomFileName());
     private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 1, 2, 3];
+    private readonly IBookLibrary _library = Substitute.For<IBookLibrary>();
 
     public BookPagesEndpointsTests() => Directory.CreateDirectory(_dir);
     public void Dispose() => Directory.Delete(_dir, recursive: true);
@@ -44,6 +46,7 @@ public sealed class BookPagesEndpointsTests : IDisposable
         builder.WebHost.UseTestServer();
         builder.Services.AddSingleton(locator);
         builder.Services.AddSingleton(extractor);
+        builder.Services.AddSingleton(_library);
         builder.Services.Configure<IngestionOptions>(o => o.BooksPath = _dir);
         builder.Services.AddAuthentication("Test").AddScheme<AuthenticationSchemeOptions, TestAuth>("Test", _ => { });
         builder.Services.AddAuthorization();
@@ -178,9 +181,17 @@ public sealed class BookPagesEndpointsTests : IDisposable
         ex.GetPageJpegAsync(Arg.Any<string>(), Arg.Any<int>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Jpeg);
         var client = await BuildAsync(loc, ex);
 
+        _library.FindAsync("some-world", Arg.Any<CancellationToken>())
+            .Returns(new LibraryBook("some-world", "Some World", LibraryGroup.Cosmere, 4));
+
         (await client.GetAsync("/books/some-world/pdf-pages/1/image", ct)).StatusCode.Should().Be(HttpStatusCode.OK);
-        // The chat's printed-page links and the whole PDF stay D&D.
-        (await client.GetAsync("/books/some-world/pages/1/image", ct)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        // A printed page, as the chat links it: the book's offset is added.
+        var printed = await client.GetAsync("/books/some-world/pages/7/image", ct);
+        printed.StatusCode.Should().Be(HttpStatusCode.OK);
+        printed.Content.Headers.ContentType!.MediaType.Should().Be("image/jpeg");
+        await ex.Received(1).GetPageJpegAsync(Arg.Any<string>(), 11, "page", Arg.Any<CancellationToken>());
+        (await client.GetAsync("/books/other-world/pages/7/image", ct)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        // The whole PDF stays D&D.
         (await client.GetAsync("/books/some-world/pdf", ct)).StatusCode.Should().Be(HttpStatusCode.NotFound);
 
         client.DefaultRequestHeaders.Remove("X-Test-User");
