@@ -427,9 +427,8 @@ Cosmere, "and maybe we need to adjust the persona etc". Both need Cosmere in the
 B3 to B5 BUILT 2026-12-27 in one spec on branch `cosmere` (change `cosmere-other-books-records`, all tasks ticked; not live, not in `main`,
 not archived; waits for the owner's word): records Stormlight Handbook 2,000, Stormlight World Guide 1,415, Mistborn Handbook 2,432, Mistborn
 World Guide 1,563, no question open. 40 checked evaluation questions in `books/canonical/cosmere/questions.json` (encrypted).
-Then the chat spec, in this order: a Cosmere search of its own, a chat that knows the game, persona, evaluation. The owner said ok to
-the search, the chat and the questions, and asked why a SEPARATE persona: answered with one shared text plus a small part per game
-(open until he agrees).
+CHAT SPEC `cosmere-chat` written 2026-12-27, waits for the owner's approval. Owner: ONE chat and ONE persona; the basic persona stays the
+same, the system goes with each prompt and its part is added; tools are per system. Never propose a separate chat or persona again.
 Stormlight checked too: same layout and symbol shapes (334 of 334), another style for talent names. The Stormlight copies in
 `CosmereRpg/mistborn/` have the shop's order number on every page, those in `CosmereRpg/` don't: use the clean ones.
 Known: one rules system for both worlds (same core and six heroic paths; magic, items and peoples differ).
