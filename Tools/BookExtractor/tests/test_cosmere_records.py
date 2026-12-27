@@ -458,3 +458,40 @@ def test_a_path_an_order_and_a_surge_gather_their_chapter():
     surge = named(result, "Heat")
     assert surge["kind"] == "surge" and surge["fields"] == {"attribute": "Speed", "talents": ["Heat Surge"]}
     assert surge["page"] == 30
+
+
+def test_words_a_record_holds_and_says_nowhere_are_unclaimed():
+    path = ("Tinker", "Tinker Talents", "Trim Wick")
+    result = records(*talent("Tinker", "Tinker Talents", "Trim Wick", "Lore 2+; Level 4+"),
+                     block(path, "Activation: [2 actions]"))  # a second one has no place to stand
+    assert result["report"]["unclaimed"] == [{"page": 10, "block": "some-book.p10.6"}]
+
+
+def test_what_a_rule_leaves_out_and_a_title_printed_twice_are_not_unclaimed():
+    path = ("Weather", "Storms")
+    result = records(head(*path), head(*path), block(path, "Made up storms."))
+    assert result["report"]["unclaimed"] == []
+
+
+def test_a_sidebar_beside_a_talent_is_a_rule_of_its_own():
+    path = ("Tinker", "Tinker Talents", "Trim Wick")
+    result = records(*talent("Tinker", "Tinker Talents", "Trim Wick"),
+                     block(path, "Made Up Advice\nMind the flame.", kind="sidebar", style="sidebar"))
+    made = named(result, "Made Up Advice")
+    assert made["kind"] == "rule" and made["place"] == ["Tinker"] and made["text"] == "Mind the flame."
+    assert made["blocks"] == ["some-book.p10.5"]
+    assert "flame" not in named(result, "Trim Wick")["text"]
+    assert result["report"]["unclaimed"] == []
+
+
+def test_a_quote_or_caption_beside_a_record_is_an_aside_not_its_words():
+    result = records(
+        *talent("Tinker", "Tinker Talents", "Trim Wick"),
+        block(("Tinker", "Tinker Talents", "Trim Wick"), "A made up saying.", style="quote"),
+        head("Weather", "Storms", page=20),
+        block(("Weather", "Storms"), "Made up paragraph.", page=20),
+        block(("Weather", "Storms"), "A made up picture.", page=20, kind="caption", style="caption"))
+    assert [(r["name"], r["fields"].get("asides")) for r in result["records"]] == [
+        ("Trim Wick", ["A made up saying."]), ("Storms", ["A made up picture."])]
+    assert not any("made up saying" in r["text"] or "made up picture" in r["text"] for r in result["records"])
+    assert result["report"]["unclaimed"] == []

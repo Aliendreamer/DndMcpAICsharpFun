@@ -5,7 +5,7 @@ import re
 from enum import StrEnum
 
 from .book import Book
-from .model import EMPTY_CELL, Kind, Record, camel, text_of
+from .model import EMPTY_CELL, Dropped, Kind, Record, camel, text_of
 from .sections import Section
 
 
@@ -41,8 +41,9 @@ def reward(section: Section, book: Book) -> list[Record]:
         theirs = [b for b in rest if b in tables]
         fields = {"tiers": [row for b in theirs for row in _tiers(b)]} if theirs else {}
         if rest:
-            made.append(Record(Kind.REWARD, example[1], [category], rest, fields=fields,
-                               text=text_of(rest, path[-1])))
+            record = Record(Kind.REWARD, example[1], [category], rest, fields=fields, text=text_of(rest, path[-1]))
+            record.drop(Dropped.PRINTED_LABEL, path[-1].removesuffix(example[1]))
+            made.append(record)
     return made
 
 

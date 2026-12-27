@@ -69,6 +69,17 @@ class Label(StrEnum):
     ACTIVATION = "Activation:"
 
 
+class Dropped(StrEnum):
+    """Why words of a record's block stand nowhere in the record; any other such block is unclaimed."""
+    PRINTED_LABEL = "printed label"  # says what the value after it is, as the field's name does
+    PARSED_PREREQUISITE = "prerequisite read into fields"
+    NUMBER_IN_FIELD = "sentence read into a number"
+    TABLE_HEADER = "header of a stat block's table"
+    ROW_NAME = "row's name opening its description"
+    ACTION_SYMBOL = "action symbol beside a glossary term"
+
+
+ASIDES = ("caption", "quote")  # styles of what stands beside a record
 ATTRIBUTES = ("Strength", "Speed", "Intellect", "Willpower", "Awareness", "Presence")
 SYMBOL = r"\[(1 action|2 actions|3 actions|free action|reaction|special|always active)\]"
 UNREADABLE = "[?]"
@@ -94,6 +105,10 @@ class Record:
     questions: list[Question] = field(default_factory=list)
     id: str = ""
     page: int = 0
+    dropped: list[tuple[Dropped, str]] = field(default_factory=list)  # words a rule leaves out; not written
+
+    def drop(self, why: Dropped, said: str) -> None:
+        self.dropped.append((why, said))
 
     def __post_init__(self) -> None:
         first = (self.owned or self.shown)[0]

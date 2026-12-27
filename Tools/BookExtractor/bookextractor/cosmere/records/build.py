@@ -3,8 +3,8 @@ from __future__ import annotations
 
 from collections import Counter
 
-from . import (glossary, items, origins, paths, play, report, rewards, sections, stat_blocks, statistics, talents,
-               trees)
+from . import (beside, glossary, items, kept, origins, paths, play, report, rewards, sections, stat_blocks,
+               statistics, talents, trees)
 from .book import Book
 from .model import Check, Record, slug
 from .rules import rule
@@ -22,19 +22,20 @@ CHECKS = (trees.check, talents.check_names, paths.check_specialties, items.check
 def build_records(reading: dict) -> dict:
     """The `records` object of a reading's result. The same reading always gives the same one."""
     left: Counter = Counter()
-    kept = []
+    remaining = []
     for block in reading["blocks"]:
         reason = sections.left_out(block, reading)
         if reason:
             left[reason] += 1
         else:
-            kept.append(block)
-    tree, loose = sections.build(kept)
-    book = Book(reading, tree, kept)
+            remaining.append(block)
+    tree, loose = sections.build(remaining)
+    book = Book(reading, tree, remaining)
     for claim in CLAIMERS:
         for section in tree:
             for record in claim(section, book):
                 book.add(record)
+    beside.set_apart(book)
     for check in CHECKS:
         check(book)
     records = sorted(book.records, key=lambda r: (book.order[(r.owned or r.shown)[0]["id"]], r.kind, r.name))
@@ -42,7 +43,7 @@ def build_records(reading: dict) -> dict:
     return {"game": reading["game"], "book": reading["book"], "pageOffset": reading["pageOffset"],
             "pageSize": reading["pageSize"], "contents": reading["contents"],
             "records": [_written(book, r) for r in records],
-            "report": report.build(records, left, loose)}
+            "report": report.build(records, left, sorted(loose + kept.unsaid(book), key=lambda b: book.order[b["id"]]))}
 
 
 def _name(book: Book, records: list[Record]) -> None:

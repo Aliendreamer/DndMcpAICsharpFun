@@ -6,7 +6,7 @@ from collections import Counter
 from enum import StrEnum
 
 from .book import Book
-from .model import Check, Kind, Record, is_title, plain, slug, words
+from .model import Check, Dropped, Kind, Record, is_title, plain, slug, words
 from .sections import Section
 
 
@@ -53,6 +53,10 @@ def term(section: Section, book: Book) -> list[Record]:
         taken.update(b["id"] for b in owned)
         made.append(Record(Kind.TERM, name, [], owned, shown=[b for b in blocks if b not in owned],
                            fields=fields, text=rest))
+        for symbol in re.findall(r"\[[^\]]*\]", head):
+            made[-1].drop(Dropped.ACTION_SYMBOL, symbol)
+        if see:
+            made[-1].drop(Dropped.PRINTED_LABEL, see[0].removesuffix(".").removesuffix(see[1]))
         if _NO_PAGE.search(rest):
             made[-1].ask(Check.GLOSSARY, "the term's page number can't be read")
     shared = Counter(slug(r.name) for r in made)

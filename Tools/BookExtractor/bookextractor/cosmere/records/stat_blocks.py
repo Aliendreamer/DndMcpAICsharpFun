@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 
 from .book import Book
-from .model import ATTRIBUTES, SYMBOL, Check, Kind, Record, text_of
+from .model import ATTRIBUTES, SYMBOL, Check, Dropped, Kind, Record, text_of
 from .sections import Section
 
 _KIND_LINE = re.compile(r"^(?:Tier (?P<tier>\d+) (?P<role>Minion|Rival|Boss)|(?P<special>Special Companion))"
@@ -49,8 +49,13 @@ def _read(block: dict, lines: list[str], opens: re.Match, inside: list[dict]) ->
     if opens["tier"]:
         fields["tier"] = int(opens["tier"])
     record = Record(Kind.STAT_BLOCK, name, [], [block, *inside], fields=fields, text=text_of([block]))
+    if lines[0] != name:
+        record.drop(Dropped.PRINTED_LABEL, _SAMPLE)
     _lines(record, lines[2:])
     table = next((b for b in inside if "table" in b and [c.casefold() for c in b["table"]["rows"][0]] == _HEADER), None)
+    for part in inside:  # the labels over the numbers, which the fields name
+        label = " ".join(part["table"]["rows"][0]) if "table" in part else part["text"]
+        record.drop(Dropped.TABLE_HEADER, label)
     if table and len(table["table"]["rows"]) == 2:
         _numbers(record, table["table"]["rows"][1])
     else:

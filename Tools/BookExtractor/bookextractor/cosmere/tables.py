@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .lines import Box, Line, Shape, centre_in, union
-from .styles import is_box_font, is_table_title
+from .styles import is_bold, is_box_font, is_table_title
 from .words import Vocabulary
 
 _CELL_GAP = 1.2  # characters farther apart than this many sizes are in two cells
@@ -109,6 +109,8 @@ def framed(lines: list[Line], shapes: list[Shape], words: Vocabulary) -> list[Ta
                 rows.append([words.join(c) for c in cells])
         titles = [ln for ln in lines if ln not in inside and is_table_title(ln) and -2 <= box[1] - ln.box[3] <= 22
                   and box[0] - 8 <= ln.box[0] < box[2]]
+        if _lettering(rows):
+            continue
         lone = sum(sum(bool(c) for c in row) < 2 for row in rows)
         certain = len(lefts) >= 2 and len(rows) >= 2 and lone <= len(rows) * 0.4
         title = words.join([t.text for t in titles])
@@ -119,6 +121,19 @@ def framed(lines: list[Line], shapes: list[Shape], words: Vocabulary) -> list[Ta
 def _aligned(segment, column) -> bool:
     return any(abs(a - b) <= _ALIGN for a, b in ((segment[0], column[0]), (segment[1], column[1]),
                                                  (segment[0] + segment[1], column[0] + column[1])))
+
+
+def _lettering(rows: list[list[str]]) -> bool:
+    """One letter to a cell: what is written into a picture, not a table."""
+    return all(len(cell) <= 1 for row in rows for cell in row)
+
+
+def _first_line(above: tuple[list[Line], list], row: list[Line], segments: list) -> bool:
+    """The upper line of some of a bold header's cells: fewer than the line below, each over one of its cells."""
+    lines, upper = above
+    return (len(upper) < len(segments) and row[0].box[1] - max(ln.box[3] for ln in lines) < 2
+            and all(is_bold(s) for ln in (*lines, *row) for s in ln.spans if s.text.strip())
+            and all(any(_aligned(a, b) for b in segments) for a in upper))
 
 
 def frameless(lines: list[Line], words: Vocabulary) -> list[Table]:
@@ -135,10 +150,11 @@ def frameless(lines: list[Line], words: Vocabulary) -> list[Table]:
     tables: list[Table] = []
     run: list[tuple[list[Line], list]] = []
     columns: list = []
+    above: list[tuple[list[Line], list]] = []  # the first line of the header of the run, if it has two
 
     def close() -> None:
         if sum(len(segments) >= 2 for _, segments in run) >= 2:
-            members = [ln for row, _ in run for ln in row]
+            members = [ln for row, _ in (*above, *run) for ln in row]
             box = union(ln.box for ln in members)
             text_rows: list[list[list[str]]] = []
             for _, segments in run:
@@ -155,10 +171,16 @@ def frameless(lines: list[Line], words: Vocabulary) -> list[Table]:
                     text_rows.append(row)
             titles = [ln for ln in lines if ln not in members and is_table_title(ln)
                       and -2 <= box[1] - ln.box[3] <= 14 and box[0] - 8 <= ln.box[0] < box[2]]
-            tables.append(Table(union([box, *(t.box for t in titles)]), members + titles,
-                                words.join([t.text for t in titles]),
-                                [[words.join(c) for c in row] for row in text_rows]))
+            for _, segments in above:
+                for segment in segments:
+                    column = next(c for c, col in enumerate(columns) if _aligned(segment, col))
+                    text_rows[0][column].insert(0, segment[2])
+            made = [[words.join(c) for c in row] for row in text_rows]
+            if not _lettering(made):
+                tables.append(Table(union([box, *(t.box for t in titles)]), members + titles,
+                                    words.join([t.text for t in titles]), made))
         run.clear()
+        above.clear()
 
     for row, segments in split:
         wide = len(segments) >= 2 and all(b[0] - a[1] >= _COLUMN_GAP for a, b in zip(segments, segments[1:]))
@@ -169,6 +191,11 @@ def frameless(lines: list[Line], words: Vocabulary) -> list[Table]:
             goes_on = len(segments) == 1 and row[0].box[1] - last[3] < 2 and any(_aligned(segments[0], c)
                                                                                for c in columns[1:])
             if near and ((wide and fits) or goes_on):
+                run.append((row, segments))
+                continue
+            if wide and len(run) == 1 and not above and _first_line(run[0], row, segments):
+                above.append(run.pop())
+                columns = list(segments)
                 run.append((row, segments))
                 continue
             close()

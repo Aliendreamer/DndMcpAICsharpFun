@@ -136,6 +136,26 @@ def test_a_table_without_a_frame_is_read_from_the_places_of_its_cells():
     assert [b["table"]["rows"] for b in result["blocks"] if b["kind"] == "table"] == [cells]
 
 
+def test_the_first_line_of_a_headers_cells_stays_with_its_cells():
+    rows = [["Beast", "Speed", "Capacity", "Price"], ["Hound", "fast", "40 lb.", "9 mk"],
+            ["Ox", "slow", "90 lb.", "7 mk"]]
+    at = (60, 125, 185, 268)
+    lines = [line(at[2], 90, "Carrying", BOLD, 8.5), line(257, 90, "Purchase", BOLD, 8.5)]
+    lines += [line(at[c], 100 + r * 14, cell, BOLD if r == 0 else SIDE, 8.5)
+              for r, row in enumerate(rows) for c, cell in enumerate(row)]
+    result = read(page(lines))
+    rows[0][2:] = ["Carrying Capacity", "Purchase Price"]
+    assert [b["table"]["rows"] for b in result["blocks"] if b["kind"] == "table"] == [rows]
+    assert [b["kind"] for b in result["blocks"]] == ["table"]
+
+
+def test_the_lettering_of_a_picture_is_no_table():
+    grid = [(57 + c * 40, 80 + r * 40, 97 + c * 40, 120 + r * 40) for r in range(2) for c in range(3)]
+    lines = [line(57 + c * 40 + 10, 90 + r * 40, "abcdef"[r * 3 + c], BOLD, 13) for r in range(2) for c in range(3)]
+    result = read(page(lines, [filled(57, 80, 177, 160, grid)]))
+    assert [b for b in result["blocks"] if b["kind"] == "table"] == []
+
+
 def test_a_line_nobody_placed_is_reported_by_its_page():
     stray = line(250, 300, "slanted words in the middle", rotated=True)
     result = read(page([stray, line(57, 60, "Normal words.")], number=7), toc=[(1, "Normal words", 7)])

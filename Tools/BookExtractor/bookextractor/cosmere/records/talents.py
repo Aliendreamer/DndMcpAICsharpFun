@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 
 from .book import Book
-from .model import SYMBOL, UNREADABLE, Chapter, Check, Kind, Label, Record, plain, text_of
+from .model import ASIDES, SYMBOL, UNREADABLE, Chapter, Check, Dropped, Kind, Label, Record, plain, text_of
 from .sections import Section
 
 BOX = re.compile(rf"^{SYMBOL}\s+")
@@ -13,7 +13,6 @@ _SKILL = re.compile(r"([A-Z][a-z]+(?: [A-Z][a-z]+)?) (\d+)\+")
 _NONE = ("", "none", "—", "-")
 _LEVEL = "Level"  # "Level 4+" is no skill
 _SPEAK = "Speak "
-_ASIDES = ("caption", "quote")
 
 
 def is_chapter(heading: str) -> bool:
@@ -89,11 +88,14 @@ def claim(section: Section, book: Book) -> list[Record]:
     activation = activations[0]["text"].removeprefix(Label.ACTIVATION).strip().strip("[]")
     place = _place(section.path)
     body = [b for b in blocks if b not in flavour and b is not prerequisite and b not in activations
-            and b["style"] not in _ASIDES]
+            and b["style"] not in ASIDES]
     record = Record(Kind.TALENT, section.name, place, blocks, text=text_of(body, section.name), fields={
         "tree": place[-1] if place else "", "activation": activation,
         "keyTalent": "yes" if _KEY.search(section.name) else "no",
         "flavour": "\n".join(b["text"] for b in flavour), "prerequisites": prerequisites})
+    record.drop(Dropped.PRINTED_LABEL, Label.ACTIVATION)
+    if prerequisite:
+        record.drop(Dropped.PARSED_PREREQUISITE, prerequisite["text"])
     if unread:
         record.ask(Check.COMPLETE, f"the prerequisite is not understood: {unread}")
     if len(activations) > 1:

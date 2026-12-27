@@ -5,7 +5,7 @@ import re
 from enum import StrEnum
 
 from .book import Book
-from .model import EMPTY_CELL, UNREADABLE, Check, Kind, Record, camel, is_title, plain, text_of
+from .model import EMPTY_CELL, UNREADABLE, Check, Dropped, Kind, Record, camel, is_title, plain, text_of
 from .sections import Section
 
 
@@ -42,6 +42,7 @@ _OWN_TRAIT = "Unique:"  # an expert trait said in words
 _RUN_IN = re.compile(r"^([A-Z][^.:]{1,60}?)\. +(.+)$", re.S)
 _TIER = re.compile(r"^Tier (\d+) Unique Fabrial Effect\s*")
 _CHARGES = re.compile(r"^Charges\. This fabrial has (\d+) charges?\.$")
+_DRAWBACK, _UPGRADE = "Drawback. ", "Upgrade. "
 _LABELLED = re.compile(r"^([A-Z][A-Za-z, ]{2,40}): +(.+)$", re.S)
 
 
@@ -156,6 +157,8 @@ def describe(section: Section, book: Book) -> list[Record]:
                 _charges(found, opens[1], block["page"])
         if current:
             book.give(current[0], [block])
+            if found:  # the row's name, with the count the table has too
+                current[0].drop(Dropped.ROW_NAME, opens[1])
             for record in current:
                 record.text = "\n".join(t for t in (record.text, said) if t)
                 if record is not current[0]:
@@ -192,6 +195,7 @@ def unique_fabrials(section: Section, book: Book) -> list[Record]:
         return []
     fields: dict = {}
     said = []
+    dropped = []
     for block in blocks:
         if is_title(block) or block["style"] == "caption":
             continue
@@ -199,17 +203,19 @@ def unique_fabrials(section: Section, book: Book) -> list[Record]:
         tier, charges = _TIER.match(text), _CHARGES.match(text)
         if tier:
             fields["tier"] = int(tier[1])
+            dropped.append((Dropped.PRINTED_LABEL, tier[0]))
             text = text[tier.end():]
         if charges:
             fields["charges"] = int(charges[1])
-        elif text.startswith("Drawback. "):
-            fields["drawback"] = text.removeprefix("Drawback. ")
-        elif text.startswith("Upgrade. "):
-            fields["upgrade"] = text.removeprefix("Upgrade. ")
+            dropped.append((Dropped.NUMBER_IN_FIELD, text))
+        elif text.startswith((_DRAWBACK, _UPGRADE)):
+            label = _DRAWBACK if text.startswith(_DRAWBACK) else _UPGRADE
+            fields[camel(label)] = text.removeprefix(label)
+            dropped.append((Dropped.PRINTED_LABEL, label))
         elif text:
             said.append(text)
     record = Record(Kind.FABRIAL, section.name, [Heading.UNIQUE_FABRIALS], blocks, fields=fields,
-                    text="\n".join(said))
+                    text="\n".join(said), dropped=dropped)
     for key in ("tier", "charges"):
         if key not in fields:
             record.ask(Check.COMPLETE, f"the effect's {key} can't be read")
