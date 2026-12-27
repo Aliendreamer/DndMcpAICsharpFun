@@ -42,6 +42,7 @@ public sealed class EvalRunServiceTests(PostgresFixture pg) : IAsyncLifetime
         var options = Options.Create(new EvalOptions { CasesDir = _dir, ReportsDir = _dir });
         return new EvalRunService(
             repo, new EvalReportImporter(repo, options, NullLogger<EvalReportImporter>.Instance), _status, options,
+            Options.Create(new DndMcpAICsharpFun.Features.Ingestion.EntityExtraction.EntityExtractionOptions { CanonicalDirectory = _dir }),
             Options.Create(new ChatModelOptions { Model = "test-model" }), _clock, NullLogger<EvalRunService>.Instance);
     }
 

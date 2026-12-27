@@ -41,7 +41,7 @@ internal sealed record EvalReport(
         RunOutcome.WrongTool => $"wrong-tool:{s.Reason}",
         RunOutcome.BindError => "bind-error",
         RunOutcome.WrongToolData => s.Reason == "not-found" ? "wrong-tool-data:not-found" : "wrong-tool-data",
-        RunOutcome.WrongAnswer => "wrong-answer",
+        RunOutcome.WrongAnswer => s.Reason is null ? "wrong-answer" : $"wrong-answer:{s.Reason}",
         _ => "infra-error",
     };
 }

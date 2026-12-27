@@ -36,6 +36,10 @@ internal sealed record ToolTrace(string Name, string Arguments, string? Result, 
 
 internal static class Attribution
 {
+    /// <summary>Why an answer was wrong: the tools' results held its facts, or they didn't.</summary>
+    public const string FactsFound = "facts-found";
+    public const string FactsNotFound = "facts-not-found";
+
     public static RunScore Score(EvalCase c, TurnDto t) => ScoreCore(c, t) with { Detail = RunDetail.From(t) };
 
     private static RunScore ScoreCore(EvalCase c, TurnDto t)
@@ -65,7 +69,16 @@ internal static class Attribution
         }
 
         if (!FactMatcher.AllMatch(c.AnswerFacts, t.Text))
-            return new RunScore(RunOutcome.WrongAnswer, null, t.LatencyMs);
+        {
+            string? where = null;
+            if (c.ExplainMiss)
+            {
+                var results = string.Join("\n", called.Select(tc => tc.Result ?? string.Empty));
+                where = FactMatcher.AllMatch(c.AnswerFacts, results) ? FactsFound : FactsNotFound;
+            }
+
+            return new RunScore(RunOutcome.WrongAnswer, where, t.LatencyMs);
+        }
 
         return new RunScore(RunOutcome.Pass, null, t.LatencyMs);
     }

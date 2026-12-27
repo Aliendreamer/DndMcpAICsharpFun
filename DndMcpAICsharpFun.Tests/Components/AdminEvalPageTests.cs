@@ -72,7 +72,8 @@ public sealed class AdminEvalPageTests(PostgresFixture pg) : IAsyncLifetime
         var repo = new EvalRunRepository(_db);
         var options = Options.Create(new EvalOptions { CasesDir = _dir, ReportsDir = _dir });
         _service = new EvalRunService(repo, new EvalReportImporter(repo, options, NullLogger<EvalReportImporter>.Instance), _status,
-            options, Options.Create(new ChatModelOptions { Model = "test-model" }), TimeProvider.System, NullLogger<EvalRunService>.Instance);
+            options, Options.Create(new DndMcpAICsharpFun.Features.Ingestion.EntityExtraction.EntityExtractionOptions()),
+            Options.Create(new ChatModelOptions { Model = "test-model" }), TimeProvider.System, NullLogger<EvalRunService>.Instance);
         _ctx.Services.AddLogging();
         _ctx.Services.AddSingleton(_service);
         _ctx.Services.AddSingleton(repo);

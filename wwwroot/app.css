@@ -2558,8 +2558,9 @@ a.page-tab { text-decoration: none; display: inline-block; }
 .quality-set--reference { stroke: var(--arcane); background: var(--arcane); fill: var(--arcane); }
 .quality-set--crosscheck { stroke: var(--ember); background: var(--ember); fill: var(--ember); }
 .quality-set--core { stroke: var(--chart-cyan); background: var(--chart-cyan); fill: var(--chart-cyan); }
+.quality-set--cosmere { stroke: var(--heal); background: var(--heal); fill: var(--heal); }
 polyline.quality-line { fill: none; }
-.quality-dot.quality-set--reference, .quality-dot.quality-set--crosscheck, .quality-dot.quality-set--core { stroke: var(--surface); }
+.quality-dot.quality-set--reference, .quality-dot.quality-set--crosscheck, .quality-dot.quality-set--core, .quality-dot.quality-set--cosmere { stroke: var(--surface); }
 .quality-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: var(--s1); }
 .quality-swatch--goal { background: transparent; border-top: 2px dashed var(--muted); border-radius: 0; height: 0; width: 14px; }
 .quality-legend { display: flex; flex-wrap: wrap; gap: var(--s4); font-size: var(--fs-xs); color: var(--muted); }

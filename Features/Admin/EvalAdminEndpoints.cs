@@ -23,7 +23,11 @@ public sealed record EvalTurnRequest(
     string? Session = null, string? CaseId = null, string? Set = null);
 
 /// <summary>How an eval turn is grouped in Langfuse.</summary>
-public sealed record EvalTraceTag(string Session, string CaseId, string Set, string? Expected = null);
+public sealed record EvalTraceTag(string Session, string CaseId, string Set, string? Expected = null)
+{
+    /// <summary>The game whose chat answers.</summary>
+    public GameSystem Game { get; init; } = GameSystem.Dnd;
+}
 
 public sealed record EvalTurnResponse(
     string Model,
@@ -56,12 +60,15 @@ public sealed class DndChatEvalTurnRunner : IEvalTurnRunner
     private readonly LangfuseDatasetIds _datasetIds;
     private readonly IOptions<ChatModelOptions> _chatModel;
     private readonly IConfiguration? _configuration;
-    private readonly Func<IReadOnlyList<ChatMessage>, long, bool, CancellationToken, Task<ChatTurnResult>> _runTurn;
+    private readonly Func<GameSystem, IReadOnlyList<ChatMessage>, long, bool, CancellationToken, Task<ChatTurnResult>> _runTurn;
+    private readonly Func<GameSystem, bool> _mayTrace;
 
     public DndChatEvalTurnRunner(
         DndChatService chat, DbSessionContext session, LangfuseDatasetIds datasetIds, IOptions<ChatModelOptions> chatModel,
         IConfiguration? configuration = null)
-        : this(chat, session, datasetIds, chatModel, configuration, (messages, user, web, token) => chat.RunTurnAsync(GameSystem.Dnd, messages, user, web, token))
+        : this(chat, session, datasetIds, chatModel, configuration,
+            (game, messages, user, web, token) => chat.RunTurnAsync(game, messages, user, web, token),
+            game => chat.TextMayBeTraced(game))
     {
     }
 
@@ -69,8 +76,10 @@ public sealed class DndChatEvalTurnRunner : IEvalTurnRunner
     internal DndChatEvalTurnRunner(
         DndChatService chat, DbSessionContext session, LangfuseDatasetIds datasetIds, IOptions<ChatModelOptions> chatModel,
         IConfiguration? configuration,
-        Func<IReadOnlyList<ChatMessage>, long, bool, CancellationToken, Task<ChatTurnResult>> runTurn)
+        Func<GameSystem, IReadOnlyList<ChatMessage>, long, bool, CancellationToken, Task<ChatTurnResult>> runTurn,
+        Func<GameSystem, bool> mayTrace)
     {
+        _mayTrace = mayTrace;
         _chat = chat;
         _session = session;
         _datasetIds = datasetIds;
@@ -89,11 +98,16 @@ public sealed class DndChatEvalTurnRunner : IEvalTurnRunner
             messages.Add(new ChatMessage(ToRole(m.Role) ?? ChatRole.User, m.Text));
         messages.Add(new ChatMessage(ChatRole.User, prompt));
         using var scope = _session.RunAsUser(userId);
-        var includeText = _configuration?.GetSection("OpenTelemetry").GetValue<bool>("AiSensitiveData") ?? false;
+        // Untagged turns come from the D&D tool endpoints.
+        var game = tag?.Game ?? GameSystem.Dnd;
+        var mayTrace = _mayTrace(game);
+        var includeText = mayTrace
+            && (_configuration?.GetSection("OpenTelemetry").GetValue<bool>("AiSensitiveData") ?? false);
         // The await stays here: StartTurn writes AsyncLocals, which only reach the chat turn when set in this flow.
-        var experiment = await ResolveExperimentAsync(tag, ct);
-        using var span = BeginTurn(prompt, userId, tag, experiment, includeText);
-        var turn = await _runTurn(messages, userId, allowWebSearch, ct);
+        // A quiet game has no dataset in Langfuse, so its turns are no experiment items and carry no expected answer.
+        var experiment = mayTrace ? await ResolveExperimentAsync(tag, ct) : null;
+        using var span = BeginTurn(prompt, userId, mayTrace || tag is null ? tag : tag with { Expected = null }, experiment, includeText);
+        var turn = await _runTurn(game, messages, userId, allowWebSearch, ct);
         return EndTurn(span, turn, includeText);
     }
 

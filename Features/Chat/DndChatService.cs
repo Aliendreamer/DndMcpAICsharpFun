@@ -59,6 +59,8 @@ public sealed class DndChatService(
     /// <summary>The placeholder of the game's empty message box.</summary>
     public string PlaceholderOf(GameSystem game) => systems.For(game).Placeholder;
 
+    public bool TextMayBeTraced(GameSystem game) => systems.For(game).TextMayBeTraced;
+
     public List<ChatMessage> HistoryOf(GameSystem game) => Conversation(game).Messages;
 
     private ChatConversation Conversation(GameSystem game)

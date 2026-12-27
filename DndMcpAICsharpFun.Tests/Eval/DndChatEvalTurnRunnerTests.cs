@@ -2,6 +2,7 @@ using System.Diagnostics;
 
 using AwesomeAssertions;
 
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Admin;
 using DndMcpAICsharpFun.Features.Chat;
 using DndMcpAICsharpFun.Infrastructure;
@@ -12,6 +13,7 @@ using DndMcpAICsharpFun.Infrastructure.Telemetry;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
@@ -78,6 +80,33 @@ public sealed class DndChatEvalTurnRunnerTests : IDisposable
         await Result_carries_the_root_span_id();
         await Cold_async_dataset_lookup_still_leaves_the_root_span_ambient_for_the_turn();
         await RunAsync_with_a_cold_lookup_runs_the_chat_turn_inside_the_root_span();
+        await A_quiet_game_is_asked_and_leaves_no_text_and_no_dataset_item();
+    }
+
+    private async Task A_quiet_game_is_asked_and_leaves_no_text_and_no_dataset_item()
+    {
+        GameSystem? asked = null;
+        var api = new StubApi("ds-7");
+        var runner = new DndChatEvalTurnRunner(
+            null!, new DbSessionContext(NullLogger<DbSessionContext>.Instance),
+            new LangfuseDatasetIds(api, new OneCache()), Options.Create(new ChatModelOptions { Model = "qwen" }),
+            new ConfigurationBuilder().AddInMemoryCollection(
+                new Dictionary<string, string?> { ["OpenTelemetry:AiSensitiveData"] = "true" }).Build(),
+            (game, _, _, _, _) =>
+            {
+                asked = game;
+                return Task.FromResult(new ChatTurnResult("made up answer", [], [], 1));
+            },
+            game => game != GameSystem.Cosmere);
+        var before = _started.Count;
+
+        await runner.RunAsync("made up question", 5, false, Ct, null,
+            new EvalTraceTag("eval-5", "c1", "cosmere", "made up fact") { Game = GameSystem.Cosmere });
+
+        asked.Should().Be(GameSystem.Cosmere);
+        var tags = _started.Skip(before).Single(a => a.OperationName == "eval turn").TagObjects.ToList();
+        tags.Select(t => t.Value?.ToString()).Should().NotContain(v => v!.Contains("made up"));
+        tags.Select(t => t.Key).Should().NotContain(k => k.StartsWith("langfuse.experiment."));
     }
 
     private async Task Tagged_turn_is_an_experiment_item_with_text_when_sensitive_is_on()
@@ -156,13 +185,14 @@ public sealed class DndChatEvalTurnRunnerTests : IDisposable
             null!, new DbSessionContext(NullLogger<DbSessionContext>.Instance),
             new LangfuseDatasetIds(new StubApi("ds-7", yield: true), new OneCache()),
             Options.Create(new ChatModelOptions { Model = "qwen" }), null,
-            (_, _, _, _) =>
+            (_, _, _, _, _) =>
             {
                 current = Activity.Current;
                 spanName = current?.OperationName;
                 experiment = TurnTracing.Current?.Experiment;
                 return Task.FromResult(new ChatTurnResult("a", [], [], 1));
-            });
+            },
+            _ => true);
 
         var result = await runner.RunAsync("q", 5, false, Ct, null, new EvalTraceTag("eval-4", "c1", "core"));
 

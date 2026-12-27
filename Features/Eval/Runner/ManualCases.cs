@@ -28,7 +28,7 @@ internal static class ManualCases
         return result;
     }
 
-    private static void ValidateFacts(string id, string field, IReadOnlyList<Fact> facts, bool allowEmptyList)
+    internal static void ValidateFacts(string id, string field, IReadOnlyList<Fact> facts, bool allowEmptyList)
     {
         if (!allowEmptyList && facts.Count == 0)
             throw new InvalidDataException($"Manual case '{id}' has empty '{field}'");
