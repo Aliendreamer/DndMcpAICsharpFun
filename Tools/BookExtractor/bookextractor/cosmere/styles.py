@@ -7,6 +7,7 @@ from .lines import Line, Span
 
 # A talent's or entry's name, which the two book lines set differently
 ENTRY_TITLE_SIZES = {"mistborn": 13.0, "stormlight": 13.5}
+CHAPTER_SIZE = 20.0  # the least size of a chapter's title; the books set theirs at 21 and more
 HEADING_LEVELS = {"chapter": 1, "section": 2, "subsection": 3, "title": 3, "entry-title": 4, "minor-title": 5}
 FREE_PLACED = {"quote", "caption"}  # centred or ragged text: an indent means nothing
 # these stand beside the running text, even at the foot of a column in the middle of a paragraph
@@ -63,7 +64,8 @@ def is_table_title(line: Line) -> bool:
 def _span_style(span: Span) -> str:
     font, size = span.font, span.size
     if font.startswith("Penumbra"):
-        return "chapter"
+        # set small it is a label inside a diagram, a card or a sample sheet, never a chapter
+        return "chapter" if size >= CHAPTER_SIZE else "sidebar"
     if font.startswith(("EmilyAustin", "Houschka")):
         return "quote"
     if is_body_family(font):

@@ -343,6 +343,57 @@ def test_a_pull_quote_does_not_split_the_paragraph_that_goes_on_in_the_next_colu
         ("quote", "Made up saying. \u2014Speaker")]
 
 
+CHAPTER = "PenumbraSerifStd-SemiBold"
+
+
+def headings_of(result, text):
+    return next(b["headings"] for b in result["blocks"] if b["text"] == text)
+
+
+def test_a_chapter_number_opens_the_next_chapter_and_is_no_entry_of_the_one_before():
+    first = page([line(250, 70, "Old Land", CHAPTER, 23), line(57, 140, "A Part", HEAD, 18), line(57, 170, "Words.")])
+    second = page([line(274, 46, "Chapter 2", BOLD, 16), line(250, 70, "New Land", CHAPTER, 23),
+                   line(57, 140, "Other words.")], number=2)
+    result = read(first, second)
+    assert headings_of(result, "Chapter 2") == ["Chapter 2"]
+    assert headings_of(result, "Other words.") == ["Chapter 2: New Land"]
+
+
+def test_a_title_drawn_twice_at_one_place_is_read_once():
+    title = line(96, 111, "Lantern Hall", CHAPTER, 24)
+    cap = line(55, 204, "O ", BOLD, 57)
+    result = read(page([title, title, cap, cap, line(97, 215, "nce there was a lamp that burned all night.")]))
+    assert texts(result) == ["Lantern Hall", "Once there was a lamp that burned all night."]
+    assert headings_of(result, texts(result)[1]) == ["Lantern Hall"]
+
+
+def test_a_small_label_in_the_chapters_type_replaces_no_chapter():
+    result = read(page([line(250, 70, "Old Land", CHAPTER, 23), line(57, 140, "SAMPLE", CHAPTER, 11),
+                        line(57, 300, "Words below the sample.")]))
+    assert headings_of(result, "Words below the sample.") == ["Old Land"]
+
+
+def test_a_groups_title_still_stands_over_what_follows_the_chapters_tree():
+    before = page([line(250, 70, "Lantern Order", CHAPTER, 23), line(57, 140, "Order Gifts", HEAD, 16),
+                   line(57, 170, "First Gift", HEAD, 13), line(57, 200, "Words.")])
+    tree = page([line(96, 111, "Lantern Order", CHAPTER, 24), line(132, 140, "Order Tree", HEAD, 14),
+                 line(64, 250, "Box words.", SIDE)], [filled(57, 230, 290, 300)], number=2)
+    after = page([line(57, 60, "Second Gift", HEAD, 13), line(57, 90, "Other words.")], number=3)
+    result = read(before, tree, after)
+    assert headings_of(result, "Box words.")[0] == "Lantern Order" and "Order Gifts" not in headings_of(result, "Box words.")
+    assert headings_of(result, "Other words.") == ["Lantern Order", "Order Gifts", "Second Gift"]
+
+
+def test_the_reading_says_how_printed_pages_run_how_large_they_are_and_what_the_contents_list():
+    pages = [page([line(57, 60, "Words."), line(565, 752, str(number - 4))], number=number) for number in (5, 6, 7)]
+    pages.append(page([line(565, 752, "99")], number=8))
+    result = read(*pages, toc=[(1, "Chapter 1: \nNew Land ", 5), (2, "A Part", 6), (1, "Nowhere", -1)])
+    assert result["pageOffset"] == 4 and result["pageSize"] == [612, 792]
+    assert result["contents"] == [{"title": "Chapter 1: New Land", "level": 1, "page": 5},
+                                  {"title": "A Part", "level": 2, "page": 6}]
+    assert read(page([line(57, 60, "Words.")]))["pageOffset"] is None
+
+
 def test_a_list_entry_whose_bold_lead_ends_in_a_quotation_mark_stays_whole():
     bold = "PlantinMTPro-Bold"
 

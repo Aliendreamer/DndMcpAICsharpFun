@@ -18,6 +18,9 @@ from .tables import Table, framed, frameless
 from .words import Vocabulary
 
 
+_PROSE = 40  # characters of a paragraph that is running text, not a label or a legend
+
+
 def read_book(pdf: Path, slug: str, progress=None) -> dict:
     with pymupdf.open(pdf) as document:
         pages = []
@@ -53,12 +56,15 @@ def assemble(pages: list[PageLines], toc: list, slug: str) -> dict:
     feet = furniture.running_feet(pages)
     kept: list[tuple[PageLines, list[Line]]] = []
     left_out: Counter[str] = Counter()
+    offsets: Counter[int] = Counter()  # PDF page minus the page number it prints
     for page in pages:
         lines = []
         for line in page.lines:
             reason = furniture.left_out(line, page, stamps, feet)
             if reason:
                 left_out[reason] += 1
+                if reason == "page-number":
+                    offsets[page.number - int(line.text.strip())] += 1
             else:
                 lines.append(line)
         left_out["description"] += page.described
@@ -69,11 +75,27 @@ def assemble(pages: list[PageLines], toc: list, slug: str) -> dict:
         _read(book, page, lines)
     art = [page.number for page in pages if page.pictures and not page.lines]
     book.looks += report.check_textless(art, book.blocks) + report.check_contents(toc, book.blocks)
-    return {"game": "cosmere", "book": slug, "blocks": book.blocks,
+    sizes = Counter((round(page.width), round(page.height)) for page in pages)
+    return {"game": "cosmere", "book": slug,
+            "pageOffset": offsets.most_common(1)[0][0] if offsets else None,
+            "pageSize": list(sizes.most_common(1)[0][0]) if sizes else None,
+            "contents": [{"title": " ".join(title.split()), "level": level, "page": number}
+                         for level, title, number in toc if number >= 1],
+            "blocks": book.blocks,
             "report": report.build(len(pages), book.blocks, book.left_out, book.looks, len(toc))}
 
 
+def _drawn_once(lines: list[Line]) -> list[Line]:
+    """A title is drawn twice at one place, to give it a shadow or an edge."""
+    kept: list[Line] = []
+    for line in lines:
+        if not any(one.text == line.text and all(abs(a - b) <= 1.5 for a, b in zip(one.box, line.box)) for one in kept):
+            kept.append(line)
+    return kept
+
+
 def _read(book: _Book, page: PageLines, lines: list[Line]) -> None:
+    lines = _drawn_once(lines)
     printed = ["".join(s.text for s in ln.spans if not is_symbol_font(s.font)) for ln in lines]
     before = len(book.blocks)
     turned = []
@@ -140,7 +162,8 @@ def _drop_caps(lines: list[Line]) -> list[Line]:
     """A large first letter goes back in front of the word it starts."""
     lines = list(lines)
     for cap in [ln for ln in lines if len(ln.spans) == 1 and is_drop_cap(ln.spans[0])]:
-        beside = [ln for ln in lines if ln is not cap and cap.box[2] - 6 <= ln.box[0] <= cap.box[2] + 30
+        # the letter's box takes in the space after it, so the word may start a little inside it
+        beside = [ln for ln in lines if ln is not cap and cap.box[2] - 10 <= ln.box[0] <= cap.box[2] + 30
                   and cap.box[1] - 4 <= ln.box[1] <= cap.box[3]]
         if not beside:
             continue
@@ -154,7 +177,7 @@ def _drop_caps(lines: list[Line]) -> list[Line]:
         lines.remove(cap)
         # the lines set in beside the letter are not indented paragraphs
         for i, line in enumerate(lines):
-            if cap.box[2] - 6 <= line.box[0] <= cap.box[2] + 30 and cap.box[1] - 4 <= line.box[1] <= cap.box[3] - 4:
+            if cap.box[2] - 10 <= line.box[0] <= cap.box[2] + 30 and cap.box[1] - 4 <= line.box[1] <= cap.box[3] - 4:
                 lines[i] = Line((cap.box[0], *line.box[1:]), line.spans)
     return lines
 
@@ -205,6 +228,8 @@ def _near(lines: list[Line]) -> list[list[Line]]:
 
 def _emit(book: _Book, page: PageLines, lines: list[Line], floats: list[_Float]) -> None:
     body = paragraphs(in_order(lines, 0, page.width), [f.box for f in floats])
+    # a page with no running text of any length holds a diagram, such as a talent tree
+    book.headings.new_page(diagram=not any(p.style == "body" and sum(len(ln.text) for ln in p.lines) > _PROSE for p in body))
     marks = gutters(lines, 0, page.width)
     # a float stands where its words are: a frame may begin well above them, over the title of the page
     text = {id(f): union(ln.box for ln in f.lines) for f in floats}
@@ -239,7 +264,8 @@ def _paragraph(book: _Book, page: PageLines, paragraph: Paragraph) -> None:
         return
     heading = paragraph.style in HEADING_LEVELS and len(text) < 120 and text != UNKNOWN
     headings = book.headings.add(paragraph.style, text) if heading else book.headings.current()
-    _add(book, page, "text", paragraph.style, union(ln.box for ln in paragraph.lines), text, headings)
+    style = "chapter" if heading and is_chapter_number(text) else paragraph.style
+    _add(book, page, "text", style, union(ln.box for ln in paragraph.lines), text, headings)
 
 
 def _float(book: _Book, page: PageLines, item: _Float) -> None:

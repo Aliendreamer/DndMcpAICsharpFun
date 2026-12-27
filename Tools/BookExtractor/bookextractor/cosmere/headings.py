@@ -57,18 +57,43 @@ class Headings:
     def __init__(self) -> None:
         self._stack: list[tuple[int, str]] = []
         self._number = ""
+        self._resume: list[tuple[int, str]] = []  # what a chapter's diagram page interrupted
+
+        self._diagram = False
+
+    def new_page(self, diagram: bool = False) -> None:
+        """`diagram`: the page has no running text, only its titles and boxes."""
+        if self._resume:
+            self._stack, self._resume = self._resume, []
+        self._diagram = diagram
 
     def add(self, style: str, text: str) -> list[str]:
         """Take a title in and give the headings it stands under, itself included."""
         if _CHAPTER_NUMBER.match(text):
+            # the number opens its chapter; the title that follows completes it
             self._number = text
-            return [*self.current(), text]
+            self._stack, self._resume = [(1, text)], []
+            return self.current()
         level = HEADING_LEVELS[style]
-        if level == 1 and self._number:
-            text = f"{self._number}: {text}"
+        if level == 1:
+            if self._number:
+                text = f"{self._number}: {text}"
+            elif self._diagram and self._repeats(text):
+                # the chapter's title again, over a diagram: what was in force goes on after that page
+                self._resume = self._resume or self._stack
+                self._stack = self._stack[:1]
+                return self.current()
+            else:
+                self._resume = []
         self._number = ""
         self._stack = [(lv, t) for lv, t in self._stack if lv < level] + [(level, text)]
         return self.current()
+
+    def _repeats(self, text: str) -> bool:
+        if not self._stack or self._stack[0][0] != 1:
+            return False
+        title = self._stack[0][1].casefold()
+        return title == text.casefold() or title.endswith(f": {text.casefold()}")
 
     def current(self) -> list[str]:
         return [text for _, text in self._stack]
