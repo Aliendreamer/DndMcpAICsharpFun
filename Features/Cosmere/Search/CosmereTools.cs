@@ -43,14 +43,20 @@ public sealed class CosmereTools(CosmereSearch search, ICosmereCatalog catalog)
         "rule, term, talent, table, equipment, stat-block, weapon, armor, action, trait, skill, reward, condition, " +
         "culture, fabrial, specialty, injury, attribute, singer-form, vehicle, expertise, path, ancestry, order, surge";
 
-    public IReadOnlyList<AIFunction> Create() =>
+    /// <param name="question">What the player asked: a call without search words, or one that finds nothing, uses it.</param>
+    public IReadOnlyList<AIFunction> Create(string question = "") =>
     [
-        AIFunctionFactory.Create(SearchAsync, SearchName,
+        new WithSearchWords(AIFunctionFactory.Create(SearchAsync, SearchName,
             "Search the Cosmere RPG books (rules, talents, gear, creatures, worlds) with a question or a name. " +
-            "Returns the matching entries with their text, book and printed page."),
+            "Returns the matching entries with their text, book and printed page."), question),
         AIFunctionFactory.Create(GetAsync, GetName,
             "Get one Cosmere entry whole, by the id a search gave or by its exact name."),
-        AIFunctionFactory.Create(ListAsync, ListName,
+        AIFunctionFactory.Create(
+            ([Description($"The kind of entry: {Kinds}")] string kind,
+             [Description("Optional world: Stormlight or Mistborn")] string? world = null,
+             [Description("Optional field of the kind; a part of a field follows a dot")] string? field = null,
+             [Description("Optional text the field has to hold")] string? value = null,
+             CancellationToken ct = default) => ListAsync(question, kind, world, field, value, ct), ListName,
             "List all entries of one kind and say how many there are. Use it for 'which' and 'how many' questions. " +
             "With field, lists the entries that have it; with value too, those whose field holds the value. " +
             "Fields: talent: activation, prerequisites.skills, prerequisites.talents; weapon: damage, range, traits, " +
@@ -63,14 +69,30 @@ public sealed class CosmereTools(CosmereSearch search, ICosmereCatalog catalog)
         [Description("Optional world: Stormlight or Mistborn")] string? world = null,
         CancellationToken ct = default)
     {
-        var all = await catalog.AllAsync(ct);
-        if (Narrow(all, kind, world, out var askedKind, out var askedWorld) is { } refusal) return refusal;
+        // A kind or a world the books don't have is only a wrong guess: the search goes on without it.
+        Narrow(await catalog.AllAsync(ct), kind, world, out var askedKind, out var askedWorld);
         var hits = await search.SearchAsync(query, askedKind, askedWorld, ct);
-        if (hits.Count == 0) return NothingFound;
+        return hits.Count == 0 ? NothingFound : Found(hits, null);
+    }
 
+    // A model that got a list wrong seldom asks again, so a list with nothing to show is searched for at once: by the
+    // value when it names an entry, else by what the player asked.
+    private async Task<object> InsteadAsync(
+        object nothing, string note, string question, string? value, IReadOnlyList<CosmereEntry> all, string? kind,
+        string? world, CancellationToken ct)
+    {
+        var words = value is not null && CosmereNames.Find(value, all, 1).Count > 0 ? value : question;
+        if (string.IsNullOrWhiteSpace(words)) return nothing;
+        var hits = await search.SearchAsync(words, kind, world, ct);
+        return hits.Count == 0 ? nothing : Found(hits, new CosmereNote($"{note} A search found these instead."));
+    }
+
+    private static List<object> Found(IReadOnlyList<CosmereHit> hits, CosmereNote? before)
+    {
         var answers = hits.Select(h => Answer(h.Entry, h.AlsoIn, h.Shown)).ToList();
-        var fit = Fitting(answers, AnswerChars - NoteChars);
+        var fit = Fitting(answers, AnswerChars - NoteChars - (before?.Note.Length ?? 0));
         List<object> given = [.. answers.Take(fit)];
+        if (before is not null) given.Insert(0, before);
         if (fit < answers.Count)
             given.Add(new CosmereNote(
                 $"{answers.Count - fit} more entries did not fit. Get one with {GetName} by its id: " +
@@ -135,14 +157,12 @@ public sealed class CosmereTools(CosmereSearch search, ICosmereCatalog catalog)
     }
 
     private async Task<object> ListAsync(
-        [Description($"The kind of entry: {Kinds}")] string kind,
-        [Description("Optional world: Stormlight or Mistborn")] string? world = null,
-        [Description("Optional field of the kind; a part of a field follows a dot")] string? field = null,
-        [Description("Optional text the field has to hold")] string? value = null,
-        CancellationToken ct = default)
+        string question, string kind, string? world, string? field, string? value, CancellationToken ct)
     {
         var all = await SearchableAsync(ct);
-        if (Narrow(all, kind, world, out var askedKind, out var askedWorld) is { } refusal) return refusal;
+        var wanted = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        if (Narrow(all, kind, world, out var askedKind, out var askedWorld) is { } refusal)
+            return await InsteadAsync(refusal, refusal, question, wanted, all, askedKind, askedWorld, ct);
         var ofKind = all.Where(e => e.Record.Kind == askedKind).ToList();
 
         string[] path = [];
@@ -153,7 +173,10 @@ public sealed class CosmereTools(CosmereSearch search, ICosmereCatalog catalog)
                 ? field[RecordFields.Prefix.Length..]
                 : field;
             if (!fields.Contains(asked, StringComparer.OrdinalIgnoreCase))
-                return $"No field '{field}' for {askedKind}. The fields are: {string.Join(", ", fields)}.";
+            {
+                var unknown = $"No field '{field}' for {askedKind}. The fields are: {string.Join(", ", fields)}.";
+                return await InsteadAsync(unknown, unknown, question, wanted, all, askedKind, askedWorld, ct);
+            }
             path = asked.Split('.');
         }
 
@@ -164,7 +187,6 @@ public sealed class CosmereTools(CosmereSearch search, ICosmereCatalog catalog)
             .Where(x => path.Length == 0 || x.Field is { } found && IsFilled(found))
             .Select(x => (x.Entry, Text: x.Field is { } found ? CosmereText.FieldText(found) : null))
             .ToList();
-        var wanted = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
         var lines = filled
             .Where(x => wanted is null || x.Text?.Contains(wanted, StringComparison.OrdinalIgnoreCase) == true)
             .OrderBy(x => x.Entry.Record.Name, StringComparer.OrdinalIgnoreCase)
@@ -190,7 +212,22 @@ public sealed class CosmereTools(CosmereSearch search, ICosmereCatalog catalog)
                 note = $"No entry's {field} holds that. It holds: {string.Join("; ", values.Select(v => Cut(v, null)))}.";
         }
 
-        return new CosmereList(lines.Count, shown.Count, shown, note);
+        var list = new CosmereList(lines.Count, shown.Count, shown, note);
+        return lines.Count > 0
+            ? list
+            : await InsteadAsync(
+                list, note ?? "The list has 0 entries.", question, wanted, all, askedKind, askedWorld, ct);
+    }
+
+    // The model sometimes leaves out the one argument the search needs; what the player asked stands in for it.
+    private sealed class WithSearchWords(AIFunction search, string question) : DelegatingAIFunction(search)
+    {
+        protected override ValueTask<object?> InvokeCoreAsync(AIFunctionArguments arguments, CancellationToken cancellationToken)
+        {
+            if (question.Length > 0 && string.IsNullOrWhiteSpace(arguments.GetValueOrDefault("query")?.ToString()))
+                arguments["query"] = question;
+            return base.InvokeCoreAsync(arguments, cancellationToken);
+        }
     }
 
     private async Task<IReadOnlyList<CosmereEntry>> SearchableAsync(CancellationToken ct) =>
@@ -231,14 +268,15 @@ public sealed class CosmereTools(CosmereSearch search, ICosmereCatalog catalog)
     {
         askedKind = null;
         askedWorld = null;
+        string? noWorld = null;
         if (!string.IsNullOrWhiteSpace(world))
         {
             askedWorld = new[] { "Stormlight", "Mistborn" }
                 .FirstOrDefault(w => w.Equals(world.Trim(), StringComparison.OrdinalIgnoreCase));
-            if (askedWorld is null) return $"No world '{world}'. The worlds are: Stormlight, Mistborn.";
+            if (askedWorld is null) noWorld = $"No world '{world}'. The worlds are: Stormlight, Mistborn.";
         }
 
-        if (string.IsNullOrWhiteSpace(kind)) return null;
+        if (string.IsNullOrWhiteSpace(kind)) return noWorld;
         var kinds = all.Select(e => e.Record.Kind).Distinct().Order().ToList();
         var wanted = kind.Trim().ToLowerInvariant().Replace(' ', '-');
         string[] singulars =
@@ -248,7 +286,7 @@ public sealed class CosmereTools(CosmereSearch search, ICosmereCatalog catalog)
             wanted.TrimEnd('s'),
         ];
         askedKind = singulars.FirstOrDefault(kinds.Contains);
-        return askedKind is null ? $"No kind '{kind}'. The kinds are: {string.Join(", ", kinds)}." : null;
+        return askedKind is null ? $"No kind '{kind}'. The kinds are: {string.Join(", ", kinds)}." : noWorld;
     }
 
     private static string NameIn(string id)

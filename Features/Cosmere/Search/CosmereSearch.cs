@@ -24,22 +24,29 @@ public sealed partial class CosmereSearch(
 
     private sealed record Found(CosmereEntry Entry, TextPiece Best);
 
+    /// <summary>
+    /// The kind and the world are the model's guess: half of the places are for entries that fit it, and the others go to
+    /// the best of all, so that a wrong guess hides nothing.
+    /// </summary>
     public async Task<IReadOnlyList<CosmereHit>> SearchAsync(
         string question, string? kind, string? world, CancellationToken ct)
     {
+        bool Fits(CosmereEntry e) => (kind is null || e.Record.Kind == kind) && (world is null || e.World == world);
+
         var all = (await catalog.AllAsync(ct)).Where(e => CosmereText.IsSearchable(e.Record)).ToList();
-        var asked = all
-            .Where(e => (kind is null || e.Record.Kind == kind) && (world is null || e.World == world))
+        var byName = CosmereNames.Find(question, [.. all.OrderByDescending(Fits)], Named)
+            .Select(e => InWorld(e, world, all))
             .ToList();
-        // The names are looked for in every kind: the model's guess of a kind must not hide what the question names.
-        var byName = CosmereNames.Find(question, [.. all.Where(e => world is null || e.World == world)], Named);
         var candidates = byName
-            .Concat(await ByMeaningAsync(question, kind, world, asked, ct))
+            .Concat((await ByMeaningAsync(question, kind, world, all, ct)).Select(e => InWorld(e, world, all)))
             .DistinctBy(Identity)
             .ToList();
 
         var ranked = await RankAsync(question, candidates, ct);
-        var chosen = ranked.Take(Given).ToList();
+        var taken = ranked.Where(r => Fits(r.Entry)).Take(Given / 2).Concat(ranked)
+            .Distinct(ReferenceEqualityComparer.Instance).Take(Given)
+            .ToHashSet(ReferenceEqualityComparer.Instance);
+        var chosen = ranked.Where(taken.Contains).ToList();
 
         // The entry the question names with the most words is never ranked away, and stands first: what does not fit
         // an answer is left out from the end.
@@ -93,6 +100,16 @@ public sealed partial class CosmereSearch(
         entry.Record.Text,
     ]);
 
+    private static bool SameName(CosmereEntry one, CosmereEntry other) =>
+        one.Record.Kind == other.Record.Kind
+        && string.Equals(one.Record.Name, other.Record.Name, StringComparison.OrdinalIgnoreCase);
+
+    // Where both worlds have an entry of this name, the one of the asked world.
+    private static CosmereEntry InWorld(CosmereEntry entry, string? world, IReadOnlyList<CosmereEntry> all) =>
+        world is null || entry.World is null || entry.World == world
+            ? entry
+            : all.FirstOrDefault(e => e.World == world && SameName(e, entry)) ?? entry;
+
     // A rule of the same name that the other world prints differently stands beside, so neither passes for both.
     private static void AddTheOtherWorld(List<Found> chosen, IReadOnlyList<CosmereEntry> all)
     {
@@ -100,8 +117,7 @@ public sealed partial class CosmereSearch(
         {
             if (first.Entry.World is not { } own) continue;
             var other = all.FirstOrDefault(e => e.World is not null && e.World != own
-                && e.Record.Kind == first.Entry.Record.Kind
-                && string.Equals(e.Record.Name, first.Entry.Record.Name, StringComparison.OrdinalIgnoreCase)
+                && SameName(e, first.Entry)
                 && Identity(e) != Identity(first.Entry));
             if (other is null || chosen.Any(c => Identity(c.Entry) == Identity(other))) continue;
             chosen.Insert(chosen.IndexOf(first) + 1, new Found(other, new TextPiece(0, "")));
@@ -109,13 +125,20 @@ public sealed partial class CosmereSearch(
     }
 
     private async Task<IReadOnlyList<CosmereEntry>> ByMeaningAsync(
-        string question, string? kind, string? world, IReadOnlyList<CosmereEntry> asked, CancellationToken ct)
+        string question, string? kind, string? world, IReadOnlyList<CosmereEntry> all, CancellationToken ct)
     {
         try
         {
             var vector = (await embeddings.EmbedAsync([question], ct))[0];
-            var ids = await vectors.SearchAsync(vector, kind, world, Meant, ct);
-            var byId = asked.DistinctBy(e => e.Record.Id).ToDictionary(e => e.Record.Id, StringComparer.Ordinal);
+            // As many candidates with a guess as without one: ranking them is the slow step.
+            IReadOnlyList<string> ids = kind is null && world is null
+                ? await vectors.SearchAsync(vector, null, null, Meant, ct)
+                :
+                [
+                    .. await vectors.SearchAsync(vector, kind, world, Meant / 2, ct),
+                    .. await vectors.SearchAsync(vector, null, null, Meant / 2, ct),
+                ];
+            var byId = all.DistinctBy(e => e.Record.Id).ToDictionary(e => e.Record.Id, StringComparer.Ordinal);
             // The vectors may be behind the books: an id the catalog doesn't know is dropped.
             return [.. ids.Where(byId.ContainsKey).Select(id => byId[id])];
         }

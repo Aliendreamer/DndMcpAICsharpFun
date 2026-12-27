@@ -34,7 +34,7 @@ public sealed class CosmereChatSystem(
     public async Task<ChatTurnPlan> PrepareAsync(
         IReadOnlyList<ChatMessage> conversation, long? userId, bool allowWebSearch, CancellationToken ct)
     {
-        var offered = Tools(allowWebSearch);
+        var offered = Tools(allowWebSearch, conversation.LastOrDefault(m => m.Role == ChatRole.User)?.Text ?? "");
         // Results name a book by its title; the page links need its slug.
         var slugs = (await catalog.AllAsync(ct))
             .DistinctBy(e => e.Book)
@@ -56,13 +56,13 @@ public sealed class CosmereChatSystem(
     }
 
     public Task<IReadOnlyList<AITool>> ReplayToolsAsync(long? userId, DndVersion edition, CancellationToken ct) =>
-        Task.FromResult(Tools(allowWebSearch: false));
+        Task.FromResult(Tools(allowWebSearch: false, question: ""));
 
     // No router: there are three lookups, and the web search only when the player ticked it. The web search is the
     // tab's own, in this process: the MCP one is described and limited for D&D.
-    private IReadOnlyList<AITool> Tools(bool allowWebSearch)
+    private IReadOnlyList<AITool> Tools(bool allowWebSearch, string question)
     {
-        List<AITool> offered = [.. tools.Create()];
+        List<AITool> offered = [.. tools.Create(question)];
         if (allowWebSearch)
             offered.Add(AIFunctionFactory.Create(SearchWebAsync, WebSearchName,
                 "Search the live web about the Cosmere RPG and the Cosmere worlds, for what the books don't have. " +

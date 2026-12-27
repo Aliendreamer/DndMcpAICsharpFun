@@ -154,7 +154,44 @@ public sealed class CosmereSearchTests
 
         both.Select(h => h.Entry.World).Should().Equal("Stormlight", "Mistborn");
         one.Select(h => h.Entry.World).Should().Equal("Stormlight");
-        _vectors.Searches[^1].Should().Be(("rule", "Stormlight", 40));
+        // Half of the search follows the guess, half does not.
+        _vectors.Searches.Should().Equal((null, null, 40), ("rule", "Stormlight", 20), (null, null, 20));
+    }
+
+    // The model guesses the kind and the world; a wrong guess must not hide the entry that fits.
+    [Fact]
+    public async Task A_guessed_kind_and_world_prefer_and_never_hide()
+    {
+        CosmereEntry[] guessed =
+            [.. Enumerable.Range(1, 6).Select(i => Entry($"Wick {i}", "talent", "poor", slug: "stormlight-a"))];
+        CosmereEntry[] others = [.. Enumerable.Range(1, 6).Select(i => Entry($"Blob {i}", slug: "mistborn-a"))];
+        Books([.. guessed, .. others]);
+        Meant([.. guessed, .. others]);
+        Rank();
+
+        var hits = await Search().SearchAsync("humming", "talent", "Stormlight", _ct);
+
+        hits.Select(h => h.Entry.Record.Name).Should().Equal("Blob 1", "Blob 2", "Blob 3", "Wick 1", "Wick 2", "Wick 3");
+    }
+
+    [Fact]
+    public async Task A_call_the_model_got_wrong_still_finds_the_entry()
+    {
+        Books(
+            Entry("Zed", "stat-block", "Zed words.", """{"tier":"2"}"""),
+            Entry("Stone Hum", "weapon", "Humming words.", """{"damage":"1d4"}"""));
+
+        using var scope = new AssertionScope();
+        foreach (var (tool, arguments, found) in new (string, (string, object?)[], string)[]
+                 {
+                     (CosmereTools.SearchName, [("query", "stone hum"), ("kind", "creature")], "Humming words."),
+                     (CosmereTools.SearchName, [("query", "stone hum"), ("world", "Sel")], "Humming words."),
+                     (CosmereTools.SearchName, [("kind", "weapon")], "Humming words."),
+                     (CosmereTools.ListName, [("kind", "stat-block"), ("field", "name"), ("value", "zed")], "Zed words."),
+                     (CosmereTools.ListName, [("kind", "weapon"), ("field", "damage"), ("value", "stone hum")], "Humming words."),
+                     (CosmereTools.ListName, [("kind", "creature")], "Humming words."),
+                 })
+            (await CallAsync(tool, arguments)).Should().Contain(found, $"{tool} {string.Join(' ', arguments)}");
     }
 
     [Fact]
@@ -202,7 +239,7 @@ public sealed class CosmereSearchTests
 
     private async Task<string> CallAsync(string tool, params (string Name, object? Value)[] arguments)
     {
-        var function = new CosmereTools(Search(), _catalog).Create().Single(f => f.Name == tool);
+        var function = new CosmereTools(Search(), _catalog).Create("What about the stone hum?").Single(f => f.Name == tool);
         var result = await function.InvokeAsync(
             new AIFunctionArguments(arguments.ToDictionary(a => a.Name, a => a.Value)), _ct);
         return JsonSerializer.Serialize(result);

@@ -42,6 +42,11 @@ the printed page.
 - **WHEN** the two handbooks print a rule with different texts
 - **THEN** both are given, each with its world
 
+#### Scenario: A wrong guess of the model
+
+- **WHEN** the model asks for a kind or a world the entry does not have, leaves out the search words, or lists with a filter nothing fits
+- **THEN** the entry that fits the question is still among the results
+
 #### Scenario: Nothing found
 
 - **WHEN** nothing in the Cosmere books fits
