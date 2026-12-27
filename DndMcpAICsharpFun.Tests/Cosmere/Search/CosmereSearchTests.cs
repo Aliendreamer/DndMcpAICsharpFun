@@ -246,6 +246,51 @@ public sealed class CosmereSearchTests
         return JsonSerializer.Serialize(result);
     }
 
+    // The full book may come, change or go after the short one was put into the search: nothing is filled anew for it.
+    [Fact]
+    public async Task A_short_book_gives_only_what_its_full_one_lacks()
+    {
+        const string Short = "stormlight-starter-rules", Full = "stormlight-handbook";
+        using var shelf = new CosmereShelf("Stormlight Starter Rules", "Stormlight Handbook");
+        var catalog = shelf.Catalog();
+        var index = new CosmereIndex(catalog, _vectors, new FakeEmbeddings());
+        var tools = new CosmereTools(Search(catalog), catalog).Create();
+        await shelf.ReadAsync(Short,
+            Made("Blob", text: "Short blob.", slug: Short),
+            Made("Zed", "term", "Short zed.", slug: Short),
+            Made("Line", text: "Short line.", slug: Short),
+            Made("Wick", text: "Short wick.", slug: Short));
+        (await index.FillAsync(Short, null, _ct)).Should().Be(new CosmereFill(4, 4, 0));
+        _vectors.Closest.AddRange([$"{Short}.rule.blob", $"{Full}.rule.blob"]);
+
+        // The same kind and name, whatever the case. Another kind, or a line that only says where to look, hides nothing.
+        await shelf.ReadAsync(Full,
+            Made("BLOB", text: "Full blob.", slug: Full),
+            Made("Zed", text: "Full zed.", slug: Full),
+            Made("Line", text: "", fields: """{"pages":["4"]}""", slug: Full));
+
+        async Task<string> Asked(string tool, params (string Name, object? Value)[] arguments) =>
+            JsonSerializer.Serialize(await tools.Single(f => f.Name == tool).InvokeAsync(
+                new AIFunctionArguments(arguments.ToDictionary(a => a.Name, a => a.Value)), _ct));
+
+        async Task<IEnumerable<string>> FoundAsync() =>
+            (await Search(catalog).SearchAsync("what is a blob?", null, null, _ct)).Select(h => h.Entry.Text.Split('\n')[^1]);
+
+        using (new AssertionScope())
+        {
+            (await FoundAsync()).Should().Equal("Full blob.");
+            (await Asked(CosmereTools.GetName, ("id", $"{Short}.rule.blob"))).Should().Contain("Full blob.")
+                .And.NotContain("Short blob.");
+            (await Asked(CosmereTools.ListName, ("kind", "rule"))).Should().Contain("\"total\":4,");
+            (await index.FillAsync(Short, null, _ct)).Should().Be(new CosmereFill(3, 0, 1));
+        }
+
+        // The full book gone: the short one answers by name at once, by meaning after it is put into the search again.
+        shelf.Remove("Stormlight Handbook");
+        (await FoundAsync()).Should().Equal("Short blob.");
+        (await index.FillAsync(Short, null, _ct)).Should().Be(new CosmereFill(4, 1, 0));
+    }
+
     [Fact]
     public async Task An_entry_is_found_by_its_name_when_the_id_is_cut_or_wrong()
     {

@@ -13,10 +13,10 @@ public sealed class CosmereIndex(ICosmereCatalog catalog, ICosmereVectors vector
 
     public async Task<CosmereFill> FillAsync(string slug, IProgress<BookJobProgress>? progress, CancellationToken ct)
     {
-        var entries = (await catalog.AllAsync(ct)).Where(e => e.Slug == slug).ToList();
+        var all = await catalog.AllAsync(ct);
         // A book the catalog can't read has no entries: nothing of it may be removed for that.
-        if (entries.Count == 0) throw new InvalidOperationException("No records of this book could be read.");
-        var searchable = entries.Where(e => CosmereText.IsSearchable(e.Record)).ToList();
+        if (!all.Any(e => e.Slug == slug)) throw new InvalidOperationException("No records of this book could be read.");
+        var searchable = CosmereCatalog.Searchable(all).Where(e => e.Slug == slug).ToList();
 
         try
         {

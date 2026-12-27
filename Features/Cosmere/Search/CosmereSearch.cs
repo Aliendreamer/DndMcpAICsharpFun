@@ -34,7 +34,7 @@ public sealed partial class CosmereSearch(
         bool Fits(CosmereEntry e) =>
             (kind is null || e.Record.Kind == kind) && (world is null || e.World is null || e.World == world);
 
-        var all = (await catalog.AllAsync(ct)).Where(e => CosmereText.IsSearchable(e.Record)).ToList();
+        var all = CosmereCatalog.Searchable(await catalog.AllAsync(ct));
         var byName = CosmereNames.Find(question, [.. all.OrderByDescending(Fits)], Named)
             .Select(e => InWorld(e, world, all))
             .ToList();

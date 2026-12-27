@@ -30,6 +30,25 @@ public sealed partial class CosmereCatalog(
 
     private readonly ConcurrentDictionary<string, Kept> _kept = new(StringComparer.Ordinal);
 
+    // A short version of a book and the full one: what both have is given from the full one only.
+    private static readonly (string Short, string Full) Repeats = ("stormlight-starter-rules", "stormlight-handbook");
+
+    /// <summary>
+    /// The entries the search, the lists and the fill work with: those with something to find, without the short book's
+    /// entries whose kind and name the full book has too. Worked out from the entries as they are now, so a full book that
+    /// is added, corrected or deleted counts at once. The fill leaves the repeated entries out of the vectors: after the
+    /// full book is deleted the short book's entries are found by name, and by meaning after "Put into the search" for it.
+    /// </summary>
+    public static IReadOnlyList<CosmereEntry> Searchable(IReadOnlyList<CosmereEntry> all)
+    {
+        var searchable = all.Where(e => CosmereText.IsSearchable(e.Record)).ToList();
+        var full = searchable.Where(e => e.Slug == Repeats.Full).Select(Named).ToHashSet();
+        if (full.Count > 0) searchable.RemoveAll(e => e.Slug == Repeats.Short && full.Contains(Named(e)));
+        return searchable;
+
+        static (string, string) Named(CosmereEntry e) => (e.Record.Kind, e.Record.Name.ToUpperInvariant());
+    }
+
     public async Task<IReadOnlyList<CosmereEntry>> AllAsync(CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();

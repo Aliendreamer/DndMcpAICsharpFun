@@ -231,7 +231,7 @@ public sealed class CosmereTools(CosmereSearch search, ICosmereCatalog catalog)
     }
 
     private async Task<IReadOnlyList<CosmereEntry>> SearchableAsync(CancellationToken ct) =>
-        [.. (await catalog.AllAsync(ct)).Where(e => CosmereText.IsSearchable(e.Record))];
+        CosmereCatalog.Searchable(await catalog.AllAsync(ct));
 
     // How many of these, from the first, fit into so many characters of text.
     private static int Fitting<T>(IEnumerable<T> items, int room) where T : notnull =>
