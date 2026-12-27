@@ -1,5 +1,6 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace DndMcpAICsharpFun.Features.Cosmere;
 
@@ -20,9 +21,11 @@ public sealed record CosmereRecordsFile(
     string Game, string Book, int? PageOffset, IReadOnlyList<double> PageSize,
     IReadOnlyList<CosmereContent> Contents, IReadOnlyList<CosmereRecord> Records);
 
-/// <param name="Read">The value as the reader gave it when it was corrected.</param>
+/// <param name="Read">The value as the reader gave it when it was corrected; JSON null when it had left the field out.</param>
+/// <param name="Seen">For a record whose id got a twin number: SHA-256 of the record as read when it was corrected.</param>
 public sealed record RecordCorrection(
-    string RecordId, string Field, JsonElement Read, JsonElement Value, string Reason, DateTimeOffset At);
+    string RecordId, string Field, JsonElement Read, JsonElement Value, string Reason, DateTimeOffset At,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Seen = null);
 
 /// <param name="Seen">SHA-256 of the record as read when it was approved.</param>
 public sealed record RecordApproval(string RecordId, string Seen, string Reason, DateTimeOffset At);
@@ -34,7 +37,14 @@ public sealed record RecordOverrides(IReadOnlyList<RecordCorrection> Corrections
 }
 
 /// <param name="Record">The record with its corrections laid over it, and the questions still open.</param>
-public sealed record ReviewedRecord(CosmereRecord Record, IReadOnlyList<RecordCorrection> Corrections, RecordApproval? Approval);
+/// <param name="Shown">What a save says it was looking at: the record as read and its corrections.</param>
+public sealed record ReviewedRecord(
+    CosmereRecord Record, IReadOnlyList<RecordCorrection> Corrections, RecordApproval? Approval, string Shown);
+
+/// <summary>A save made over something newer than the page showed.</summary>
+public sealed class RecordChangedException() : InvalidOperationException(
+    "This record changed since you opened it: the book was read again, or someone else saved. " +
+    "It now shows the newest: look, and save once more.");
 
 /// <summary>A correction (or, without a field, an approval) whose record is no longer in the book's records.</summary>
 public sealed record GoneOverride(string RecordId, string? Field);

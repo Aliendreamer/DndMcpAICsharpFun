@@ -197,7 +197,8 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
              "records":{"game":"cosmere","book":"some-world","pageOffset":null,"pageSize":[612,792],"contents":[],
                         "records":[{"id":"some-world.rule.a","kind":"rule","name":"A","place":[],"page":1,"marks":[],
                                     "blocks":["some-world.p1.1"],"fields":{},"text":"made up","questions":[]}],
-                        "report":{"kinds":{"rule":1}}},
+                        "report":{"kinds":{"rule":1,"talent":2},"questions":{"complete":2,"name":1},
+                                  "unclaimed":[{"page":1,"block":"some-world.p1.9"}]}},
              "report":{"pages":3,"blocks":1,"tables":2,"symbols":{"1 action":4,"reaction":1},
                        "looks":[{"page":2,"reason":"unplaced-line","detail":"line at 1,2"}],"needsLook":true}}
             """));
@@ -206,7 +207,10 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
 
         var result = await Runner().RunAsync(1, TestContext.Current.CancellationToken);
 
-        result.Summary.Should().Be("Read 3 pages: 1 blocks, 2 tables, 5 symbols. 1 places need a look.");
+        // The text that no record took is one more place to look at.
+        result.Summary.Should().Be(
+            "Read 3 pages: 1 blocks, 2 tables, 5 symbols, 3 records, 3 open questions, 1 texts without a record. " +
+            "2 places need a look.");
         var book = J(File.ReadAllText(P("cosmere/some-world.json")));
         book.GetProperty("blocks")[0].GetProperty("text").GetString().Should().Be("made up");
         book.TryGetProperty("report", out _).Should().BeFalse();

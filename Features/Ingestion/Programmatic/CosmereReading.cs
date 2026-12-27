@@ -52,7 +52,7 @@ public static class CosmereReading
         if (blocks.GetArrayLength() == 0)
             throw new InvalidOperationException("No text was found in this PDF, so nothing was saved. It may be a scanned copy.");
         var (records, recordsReport) = RecordsOf(result);
-        var summary = Summarize(report);
+        var summary = Summarize(report, recordsReport);
 
         Directory.CreateDirectory(Path.Combine(canonicalDirectory, Folder));
         var bookPath = BookPath(canonicalDirectory, slug);
@@ -90,7 +90,8 @@ public static class CosmereReading
     {
         const string refused = "The book extractor returned no records, so nothing was saved.";
         if (!result.TryGetProperty(Records, out var records) || records.ValueKind != JsonValueKind.Object
-            || !records.TryGetProperty(Report, out var report) || report.ValueKind != JsonValueKind.Object)
+            || !records.TryGetProperty(Report, out var report) || report.ValueKind != JsonValueKind.Object
+            || !Counted(report))
             throw new InvalidOperationException(refused);
         try
         {
@@ -125,9 +126,22 @@ public static class CosmereReading
         await writer.FlushAsync(ct);
     }
 
-    private static string Summarize(JsonElement report) =>
-        $"Read {report.GetProperty("pages").GetInt32()} pages: {report.GetProperty("blocks").GetInt32()} blocks, " +
-        $"{report.GetProperty("tables").GetInt32()} tables, " +
-        $"{report.GetProperty("symbols").EnumerateObject().Sum(s => s.Value.GetInt32())} symbols. " +
-        $"{report.GetProperty("looks").GetArrayLength()} places need a look.";
+    // Text that no record took is a place to look at, like what the reading itself could not place.
+    private static string Summarize(JsonElement report, JsonElement records)
+    {
+        var unclaimed = records.GetProperty("unclaimed").GetArrayLength();
+        return $"Read {report.GetProperty("pages").GetInt32()} pages: {report.GetProperty("blocks").GetInt32()} blocks, " +
+               $"{report.GetProperty("tables").GetInt32()} tables, {Total(report, "symbols")} symbols, " +
+               $"{Total(records, "kinds")} records, {Total(records, "questions")} open questions, " +
+               $"{unclaimed} texts without a record. " +
+               $"{report.GetProperty("looks").GetArrayLength() + unclaimed} places need a look.";
+    }
+
+    private static int Total(JsonElement report, string counts) =>
+        report.GetProperty(counts).EnumerateObject().Sum(c => c.Value.GetInt32());
+
+    private static bool Counted(JsonElement report) =>
+        report.TryGetProperty("kinds", out var kinds) && kinds.ValueKind == JsonValueKind.Object
+        && report.TryGetProperty("questions", out var questions) && questions.ValueKind == JsonValueKind.Object
+        && report.TryGetProperty("unclaimed", out var unclaimed) && unclaimed.ValueKind == JsonValueKind.Array;
 }

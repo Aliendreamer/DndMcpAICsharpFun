@@ -49,9 +49,10 @@ public sealed class CosmereReviewPageTests : IDisposable
             new() { Id = 1, DisplayName = "Some World", GameSystem = GameSystem.Cosmere, FilePath = "/books/w.pdf" },
         });
         var store = Substitute.For<ICosmereRecordStore>();
-        var record = CosmereSample.Record(questions: [new CosmereQuestion("complete", 7, "made up")]);
+        var record = CosmereSample.Record(otherPages: [3], questions: [new CosmereQuestion("complete", 7, "made up")]);
+        var old = new RecordApproval("some-world.weapon.old", "s", "r", DateTimeOffset.UnixEpoch);
         store.LoadAsync(CosmereSample.Slug, Arg.Any<CancellationToken>())
-            .Returns(RecordOverlay.Apply(CosmereSample.File(record), RecordOverrides.None));
+            .Returns(RecordOverlay.Apply(CosmereSample.File(record), new([], [old])));
         var extractor = Substitute.For<IBookExtractorClient>();
         extractor.GetPageImageAsync("w.pdf", 7, Arg.Any<CancellationToken>()).Returns([1]);
         _ctx.Services.AddSingleton(tracker);
@@ -62,11 +63,29 @@ public sealed class CosmereReviewPageTests : IDisposable
 
         var cut = _ctx.Render<CosmereReview>();
         cut.Find("button.review-item").Click();
+        // The record's own page opens first, also when it has an earlier one.
         cut.WaitForAssertion(() => cut.FindAll(".review-image-wrap .review-box").Should().ContainSingle());
+
+        cut.Find(".review-image-wrap").Click();
+        cut.WaitForAssertion(() => _ctx.JSInterop.VerifyFocusAsyncInvoke());
+        cut.Find(".review-zoom").KeyDown("Escape");
+        cut.FindAll(".review-zoom").Should().BeEmpty();
+
         cut.Find(".review-actions input").Change("looked");
         cut.Find(".review-actions button.btn--ghost").Click();
 
+        cut.WaitForAssertion(() => store.Received(1).ApproveAsync(
+            CosmereSample.Slug, CosmereSample.Id, Arg.Any<string>(), "looked", Arg.Any<CancellationToken>()));
+
+        Button("Remove").Click();
+        Button("Keep").Click();
+        store.DidNotReceiveWithAnyArgs().RemoveGoneAsync("", "", null, Xunit.TestContext.Current.CancellationToken);
+        Button("Remove").Click();
+        Button("Remove").Click();
         cut.WaitForAssertion(() => store.Received(1)
-            .ApproveAsync(CosmereSample.Slug, CosmereSample.Id, "looked", Arg.Any<CancellationToken>()));
+            .RemoveGoneAsync(CosmereSample.Slug, "some-world.weapon.old", null, Arg.Any<CancellationToken>()));
+
+        AngleSharp.Dom.IElement Button(string text) =>
+            cut.FindAll(".review-gone button").Single(b => b.TextContent.Trim() == text);
     }
 }

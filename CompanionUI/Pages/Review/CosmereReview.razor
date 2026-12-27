@@ -1,4 +1,5 @@
 @* The Cosmere part of the Review page: it has no address of its own, so the page's admin check is its check. *@
+@using System.Text.Json
 @using DndMcpAICsharpFun.CompanionUI.Live
 @using DndMcpAICsharpFun.Features.Cosmere
 @using DndMcpAICsharpFun.Features.Ingestion.Programmatic
@@ -24,14 +25,28 @@ else if (_model.Books.Count == 0)
 }
 else
 {
+    <ActionMessage Of="_goneAct" />
     @if (_model.Gone.Count > 0)
     {
-        <details class="review-hint">
+        <details class="review-hint review-gone">
             <summary>@_model.Gone.Count saved decision(s) belong to records the last reading no longer has</summary>
             <ul>
                 @foreach (var gone in _model.Gone)
                 {
-                    <li class="data">@gone.RecordId @(gone.Field ?? "approval")</li>
+                    <li @key="gone">
+                        <span class="data">@gone.RecordId @(gone.Field ?? "approval")</span>
+                        @if (_asking == gone)
+                        {
+                            <span>Remove this decision?</span>
+                            <button type="button" class="btn btn--danger review-remove" disabled="@_goneAct.Busy"
+                                    @onclick="() => RemoveGoneAsync(gone)">Remove</button>
+                            <button type="button" class="btn btn--ghost review-remove" @onclick="() => _asking = null">Keep</button>
+                        }
+                        else
+                        {
+                            <button type="button" class="btn btn--ghost review-remove" @onclick="() => _asking = gone">Remove</button>
+                        }
+                    </li>
                 }
             </ul>
         </details>
@@ -134,7 +149,7 @@ else
                     <ActionMessage Of="_act" />
 
                     <div class="review-fields">
-                        @foreach (var field in _model.Edits.Keys.ToList())
+                        @foreach (var field in _model.Edits.Keys.Where(k => !_model.Missing.ContainsKey(k)).ToList())
                         {
                             <div class="review-field" @key="field">
                                 <label for="c-@field" class="data">
@@ -150,6 +165,19 @@ else
                                           value="@_model.Edits[field]"
                                           @onchange="e => _model.Edits[field] = e.Value?.ToString() ?? string.Empty"></textarea>
                             </div>
+                        }
+                        @if (_model.Missing.Count > 0)
+                        {
+                            <h3>Add a missing value</h3>
+                            @foreach (var (field, sample) in _model.Missing)
+                            {
+                                <div class="review-field" @key="field">
+                                    <label for="c-@field" class="data">@field</label>
+                                    <textarea id="c-@field" class="data" rows="1" placeholder="@Wanted(sample.ValueKind)"
+                                              value="@_model.Edits[field]"
+                                              @onchange="e => _model.Edits[field] = e.Value?.ToString() ?? string.Empty"></textarea>
+                                </div>
+                            }
                         }
                     </div>
 
@@ -190,17 +218,12 @@ else
 
                         @if (_zoom)
                         {
-                            <div class="review-zoom" role="dialog" aria-modal="true" aria-label="Book page @_page, full size"
-                                 tabindex="-1" @onkeydown="ZoomKey">
-                                <button type="button" class="btn review-zoom-close" @onclick="() => _zoom = false">Close</button>
-                                <div class="review-zoom-page">
-                                    <img src="@_image" alt="Book page @_page" />
-                                    @foreach (var box in _model.BoxesOn(_page))
-                                    {
-                                        <span class="review-box" style="@Style(box)"></span>
-                                    }
-                                </div>
-                            </div>
+                            <PageZoom Page="_page" Src="@_image" OnClose="() => _zoom = false">
+                                @foreach (var box in _model.BoxesOn(_page))
+                                {
+                                    <span class="review-box" style="@Style(box)"></span>
+                                }
+                            </PageZoom>
                         }
                     }
                 </div>
@@ -214,6 +237,8 @@ else
 
     private readonly CancellationTokenSource _cts = new();
     private readonly UiAction _act = new();
+    private readonly UiAction _goneAct = new();
+    private GoneOverride? _asking;
     private CosmereReviewModel? _model;
     private bool _failed;
     private int _shown = ListStep;
@@ -240,6 +265,15 @@ else
     }
 
     private static int Rows(string text) => Math.Clamp(text.Count(c => c == '\n') + 1 + text.Length / 60, 1, 14);
+
+    private static string Wanted(JsonValueKind kind) => kind switch
+    {
+        JsonValueKind.String => "text",
+        JsonValueKind.Number => "a whole number",
+        JsonValueKind.True or JsonValueKind.False => "true or false",
+        JsonValueKind.Array => "a list, written as [ ... ]",
+        _ => "an object, written as { ... }",
+    };
 
     private static string Style(CosmereBox box) => FormattableString.Invariant(
         $"left:{box.Left:0.###}%;top:{box.Top:0.###}%;width:{box.Width:0.###}%;height:{box.Height:0.###}%");
@@ -268,7 +302,7 @@ else
         _model!.Select(id);
         _act.Clear();
         _reason = "";
-        if (_model.Pages.Count > 0) await ShowPageAsync(_model.Pages[0]);
+        if (_model.Selected is { Record.Page: var page }) await ShowPageAsync(page);
     }
 
     // Each request takes a number; a picture for an older one is dropped.
@@ -291,10 +325,15 @@ else
         }
     }
 
-    private void ZoomKey(KeyboardEventArgs e)
-    {
-        if (e.Key == "Escape") _zoom = false;
-    }
+    private Task RemoveGoneAsync(GoneOverride gone) => _goneAct.RunAsync(
+        () => _model!.RemoveGoneAsync(gone, _cts.Token),
+        new UiActionOptions("That could not be saved.", ex => Log.LogWarning(
+            "Removing a gone Cosmere decision failed for {Book} {Record}: {Error}",
+            _model!.Book, gone.RecordId, ex.GetType().Name))
+        {
+            Done = "Removed.",
+            IsReadOnly = () => Session.IsReadOnly,
+        });
 
     private Task CorrectAsync() => SaveAsync(() => _model!.CorrectAsync(_reason, _cts.Token), "Correction saved.");
 

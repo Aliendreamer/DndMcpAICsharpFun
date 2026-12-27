@@ -83,11 +83,20 @@ public sealed class BookLibraryTests : IDisposable
 
         // Read and corrected: the same open library shows it.
         await CosmereReading.WriteAsync(_canonical, CosmereSample.Slug, CosmereSample.Reading(CosmereSample.Record()), ct);
-        await Records().CorrectAsync(CosmereSample.Slug, CosmereSample.Id, "name", CosmereSample.Json("\"Staff\""), "r", ct);
+        var shown = (await Records().LoadAsync(CosmereSample.Slug, ct))!.Records.Single().Shown;
+        await Records().CorrectAsync(CosmereSample.Slug, CosmereSample.Id, shown,
+            new Dictionary<string, System.Text.Json.JsonElement> { ["name"] = CosmereSample.Json("\"Staff\"") }, "r", ct);
 
         (await lib.ChaptersAsync(CosmereSample.Slug, ct)).Should().Equal(new BookChapter("Chapter 1: Made Up", 5));
         (await lib.EntriesAsync(CosmereSample.Slug, ct)).Should().Equal(new BookEntry("Staff", "weapon", 7));
         (await Build().ListAsync(ct)).Single().PageOffset.Should().Be(4);
+
+        // A file broken by hand leaves the list of all books working.
+        var overrides = CosmereReading.OverridesPath(_canonical, CosmereSample.Slug);
+        var approval = """{"recordId":"a","seen":"s","reason":"r","at":"2026-01-01T00:00:00Z"}""";
+        await File.WriteAllTextAsync(overrides, $$"""{"corrections":[],"approvals":[{{approval}},{{approval}}]}""", ct);
+        (await Build().ListAsync(ct)).Should().ContainSingle();
+        File.Delete(overrides);
 
         // Deleted: gone with its record.
         _records.Clear();

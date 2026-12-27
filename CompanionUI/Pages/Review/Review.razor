@@ -204,7 +204,7 @@
                     @if (_imageUri is not null)
                     {
                         <button type="button" class="review-image-wrap" title="Open full size"
-                                aria-label="Open page @(_imagePage) full size" @onclick="OpenZoom">
+                                aria-label="Open page @(_imagePage) full size" @onclick="() => _zoom = true">
                             <img src="@_imageUri" alt="Book page @_imagePage" />
                             @foreach (var b in _boxes)
                             {
@@ -214,17 +214,12 @@
 
                         @if (_zoom)
                         {
-                            <div class="review-zoom" role="dialog" aria-modal="true" aria-label="Book page @(_imagePage), full size"
-                                 tabindex="-1" @onkeydown="ZoomKey">
-                                <button type="button" class="btn review-zoom-close" @ref="_zoomClose" @onclick="() => _zoom = false">Close</button>
-                                <div class="review-zoom-page">
-                                    <img src="@_imageUri" alt="Book page @_imagePage" />
-                                    @foreach (var b in _boxes)
-                                    {
-                                        <span class="review-box" style="@b"></span>
-                                    }
-                                </div>
-                            </div>
+                            <PageZoom Page="_imagePage" Src="@_imageUri" OnClose="() => _zoom = false">
+                                @foreach (var b in _boxes)
+                                {
+                                    <span class="review-box" style="@b"></span>
+                                }
+                            </PageZoom>
                         }
                     }
                 </div>
@@ -267,23 +262,6 @@
     private List<string> _boxes = [];
     private string? _imageNote;
     private bool _zoom;
-    private bool _focusZoom;
-    private ElementReference _zoomClose;
-
-    // The full-size view takes the focus, so Escape reaches it (the SpellPopup pattern).
-    private void OpenZoom() => _zoom = _focusZoom = true;
-
-    private void ZoomKey(KeyboardEventArgs e)
-    {
-        if (e.Key == "Escape") _zoom = false;
-    }
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (!_focusZoom || !_zoom) return;
-        _focusZoom = false;
-        await _zoomClose.FocusAsync();
-    }
 
     private string _reason = "";
     private readonly UiAction _act = new();

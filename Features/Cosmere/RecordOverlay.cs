@@ -26,6 +26,19 @@ public static class RecordOverlay
     public static string Seen(CosmereRecord record) =>
         Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(record, CosmereJson.Options)));
 
+    /// <summary>Whether two records shared this id and got a number by their order, which a new reading may change.</summary>
+    public static bool IsTwin(string id)
+    {
+        var dash = id.LastIndexOf('-');
+        return dash >= 0 && dash < id.Length - 1 && id.AsSpan(dash + 1).IndexOfAnyExceptInRange('0', '9') < 0;
+    }
+
+    /// <summary>What a save compares: the record as read and the corrections of it.</summary>
+    public static string Shown(CosmereRecord read, IEnumerable<RecordCorrection> corrections) =>
+        Seen(read) + Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
+            corrections.Where(c => c.RecordId == read.Id).OrderBy(c => c.Field, StringComparer.Ordinal).ToList(),
+            CosmereJson.Options)));
+
     /// <summary>The value of a part that can be corrected; null when the record has no such part.</summary>
     public static JsonElement? Value(CosmereRecord record, string field)
     {
@@ -45,9 +58,12 @@ public static class RecordOverlay
         foreach (var correction in corrections)
         {
             var now = Value(read, correction.Field);
-            // Still what was read then, or already what is right: nothing to ask. Anything else is a new reading.
-            if (now is not { } value
-                || !JsonElement.DeepEquals(value, correction.Read) && !JsonElement.DeepEquals(value, correction.Value))
+            // Still what was read then (also: still left out), or already what is right: nothing to ask. Anything else
+            // is a new reading. A numbered id may name another record now, so it asks whenever the record differs.
+            var same = now is { } value
+                ? JsonElement.DeepEquals(value, correction.Read) || JsonElement.DeepEquals(value, correction.Value)
+                : correction.Read.ValueKind == JsonValueKind.Null;
+            if (!same || correction.Seen is not null && correction.Seen != Seen(read))
                 questions.Add(new CosmereQuestion(RecordChecks.Changed, read.Page, correction.Field));
             shown = With(shown, correction.Field, correction.Value);
         }
@@ -58,8 +74,24 @@ public static class RecordOverlay
             else questions.Add(new CosmereQuestion(RecordChecks.Changed, read.Page, RecordChecks.Approval));
         }
 
-        return new(shown with { Questions = questions }, corrections, approval);
+        return new(shown with { Questions = questions }, corrections, approval, Shown(read, corrections));
     }
+
+    /// <summary>
+    /// The fields the reader left out of a record that other records of its kind have, each with a value that shows its
+    /// shape. A field whose shape those records don't agree on is not offered.
+    /// </summary>
+    public static IReadOnlyDictionary<string, JsonElement> MissingFields(
+        IReadOnlyList<CosmereRecord> all, CosmereRecord record) =>
+        all.Where(r => r.Kind == record.Kind && r.Id != record.Id)
+            .SelectMany(r => r.Fields.EnumerateObject())
+            .Where(p => !record.Fields.TryGetProperty(p.Name, out _))
+            .GroupBy(p => p.Name, p => p.Value)
+            .Where(values => values.Select(v => Shape(v.ValueKind)).Distinct().Count() == 1)
+            .ToDictionary(values => RecordFields.Prefix + values.Key, values => values.First());
+
+    private static JsonValueKind Shape(JsonValueKind kind) =>
+        kind == JsonValueKind.False ? JsonValueKind.True : kind;
 
     private static CosmereRecord With(CosmereRecord record, string field, JsonElement value)
     {
