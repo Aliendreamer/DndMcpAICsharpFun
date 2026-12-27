@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pymupdf
 
-from . import furniture, report
+from . import furniture, report, spreads
 from .headings import Headings, is_chapter_number, join_letters
 from .lines import Box, Line, PageLines, Span, centre_in, read_page, union
 from .order import gutters, in_order, place, same_row, spans_a_gutter
@@ -74,8 +74,20 @@ def assemble(pages: list[PageLines], toc: list, slug: str) -> dict:
         kept.append((page, lines))
     book = _Book(slug, Vocabulary(ln.text for _, lines in kept for ln in lines))
     book.left_out = left_out
+    over = spreads.find(kept, book.words)
+    chart: list[str] = []  # the chapter and title of the chart whose left page was read last
     for page, lines in kept:
+        spread = over.get(page.number)
+        if spread:
+            if spread.title_line:
+                chart = [*book.headings.current()[:1], spread.title]
+            _spread(book, page, spread, chart)
+        first = len(book.blocks)
         _read(book, page, lines)
+        if spread and spread.chart:  # a note among the tiles is the chart's, not the text's before it
+            for block in book.blocks[first:]:
+                if spread.across[0] <= (block["box"][0] + block["box"][2]) / 2 <= spread.across[1]:
+                    block["headings"] = list(chart)
     art = [page.number for page in pages if page.pictures and not page.lines]
     book.looks += report.check_textless(art, book.blocks) + report.check_contents(toc, book.blocks)
     sizes = Counter((round(page.width), round(page.height)) for page in pages)
@@ -86,6 +98,21 @@ def assemble(pages: list[PageLines], toc: list, slug: str) -> dict:
                          for level, title, number in toc if number >= 1],
             "blocks": book.blocks,
             "report": report.build(len(pages), book.blocks, book.left_out, book.looks, len(toc))}
+
+
+def _spread(book: _Book, page: PageLines, spread: spreads.Spread, chart: list[str]) -> None:
+    """A chart's title, banners and tiles stand under the chart, and leave the headings of the text alone."""
+    if spread.title_line:
+        _add(book, page, "text", "chapter", spread.title_line.box, spread.title, chart)
+        book.blocks[-1]["chart"] = "title"
+    for banner in spread.banners:
+        _add(book, page, "text", "entry-title", banner.box, banner.text.strip(), chart)
+        book.blocks[-1]["chart"] = "group"
+    for tile in spread.tiles:
+        _add(book, page, "sidebar", "sidebar", union(ln.box for ln in tile.lines), tile.text, chart)
+        book.blocks[-1]["tile"] = {"name": tile.name, "title": tile.title, "marks": tile.marks}
+    for logo in spread.logos:
+        _add(book, page, "sidebar", "sidebar", logo.box, logo.text.strip(), chart or book.headings.current())
 
 
 def _drawn_once(lines: list[Line]) -> list[Line]:

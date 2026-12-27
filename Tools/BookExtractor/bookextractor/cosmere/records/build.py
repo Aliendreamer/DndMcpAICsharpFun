@@ -4,14 +4,14 @@ from __future__ import annotations
 from collections import Counter
 
 from ..words import Vocabulary
-from . import (beside, glossary, items, kept, origins, paths, play, report, rewards, sections, stat_blocks,
+from . import (beside, charts, glossary, items, kept, origins, paths, play, report, rewards, sections, stat_blocks,
                statistics, talents, trees)
 from .book import Book
 from .model import Check, LeftOut, Record, is_title, slug
 from .rules import rule
 
 # asked in this order; the last takes what is left
-CLAIMERS = (talents.claim, trees.claim, statistics.level_table, origins.ancestry, origins.singer_form,
+CLAIMERS = (charts.claim, talents.claim, trees.claim, statistics.level_table, origins.ancestry, origins.singer_form,
             origins.culture, statistics.attribute, statistics.skill, statistics.expertise,
             stat_blocks.stat_block, items.traits, items.rows, items.describe, items.mounts, items.unique_fabrials,
             items.kits, rewards.reward, glossary.term, play.condition, play.action, play.damage_type, play.injury,
@@ -24,8 +24,9 @@ def build_records(reading: dict) -> dict:
     """The `records` object of a reading's result. The same reading always gives the same one."""
     left: Counter = Counter()
     remaining = []
+    drawn = sections.drawn_charts(reading["blocks"])
     for block in reading["blocks"]:
-        reason = sections.left_out(block, reading)
+        reason = sections.left_out(block, reading) or (LeftOut.CHART if block["page"] in drawn else None)
         if reason:
             left[reason] += 1
         else:

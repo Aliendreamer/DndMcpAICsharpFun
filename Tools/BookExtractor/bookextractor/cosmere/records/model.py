@@ -34,6 +34,7 @@ class Kind(StrEnum):
     DAMAGE_TYPE = "damage-type"
     INJURY = "injury"
     TERM = "term"
+    CHART_ENTRY = "chart-entry"
     TABLE = "table"
     RULE = "rule"
 
@@ -53,6 +54,7 @@ class LeftOut(StrEnum):
     CHARACTER_SHEET = "character-sheet"
     LEGEND = "legend"  # the key to the action symbols under a tree
     LABEL = "label"  # a word of a diagram or a column's title, beside the words of a record
+    CHART = "chart"  # a page of names and drawings, without a sentence
 
 
 class Chapter(StrEnum):
@@ -78,6 +80,9 @@ class Dropped(StrEnum):
     TABLE_HEADER = "header of a stat block's table"
     ROW_NAME = "row's name opening its description"
     ACTION_SYMBOL = "action symbol beside a glossary term"
+    CHART_SYMBOL = "lone letter of the symbol's type in a chart's tile"
+    CHART_BANNER = "title of a chart or of a part of it without tiles"
+    INDEX_LETTER = "letter over a part of an index"
 
 
 ASIDES = ("caption", "quote")  # styles of what stands beside a record

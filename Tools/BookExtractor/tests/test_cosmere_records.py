@@ -299,6 +299,63 @@ def test_a_row_with_only_its_first_cell_names_the_group_of_the_rows_after_it():
         ("Cast Net", "Small Nets", 0), ("Hand Net", "Small Nets", 0), ("Old Net", "", 0)]
 
 
+def test_a_tile_of_a_chart_is_an_entry_of_the_group_whose_banner_is_over_it():
+    chart = ("Part", "Table of Lamps")
+
+    def banner(name, x, y, page=10):
+        return head(*chart, name, page=page, style="entry-title", box=[x, y, x + 60, y + 15]) \
+            | {"headings": list(chart), "chart": "group"}
+
+    def tile(name, x, y, title="Sinker", marks=(), page=10):
+        text = "\n".join([name, *marks, *filter(None, [title]), "Holds it."])
+        return block(chart, text, page=page, kind="sidebar", style="sidebar", box=[x, y, x + 80, y + 60]) \
+            | {"tile": {"name": name, "title": title, "marks": list(marks)}}
+
+    result = records(
+        head(*chart, style="chapter", box=[400, 50, 610, 80]) | {"chart": "title"},
+        banner("Heavy", 100, 110), banner("Light", 100, 360), banner("Odd", 100, 110, page=11),
+        tile("Mud", 60, 150, marks=["z"]), tile("Silt", 60, 400), tile("Clay", 100, 150, "", page=11))
+    made = {r["name"]: (r["place"], r["fields"], r["text"]) for r in of_kind(result, "chart-entry")}
+    assert made == {
+        "Mud": (["Table of Lamps", "Heavy"], {"group": "Heavy", "title": "Sinker"}, "Holds it."),
+        "Silt": (["Table of Lamps", "Light"], {"group": "Light", "title": "Sinker"}, "Holds it."),
+        "Clay": (["Table of Lamps", "Odd"], {"group": "Odd"}, "Holds it.")}
+    assert [r["kind"] for r in result["records"]] == ["chart-entry"] * 3 and result["report"]["unclaimed"] == []
+
+
+def test_a_page_of_names_and_drawings_without_a_sentence_is_left_out_as_a_chart():
+    names = [block(("Table of Lamps",), f"lamp {n}", page=10, kind="sidebar", style="sidebar") for n in range(8)]
+    spoken = [block(("Words",), f"word {n}", page=11, kind="sidebar", style="sidebar") for n in range(8)]
+    result = records(*names, *spoken, block(("Words",), "A made up sentence.", page=11))
+    assert result["report"]["leftOut"]["chart"] == 8
+
+
+def test_an_index_under_an_appendix_gives_terms_and_no_rules_of_its_letters():
+    index = "Appendix B: Index of Things"
+
+    def entry(letter, text):
+        return block((index, letter), text, page=90, kind="sidebar", style="sidebar")
+
+    result = records(
+        block(("Sailing",), "The mud crab is here.", page=12), block(("Sailing",), "Another.", page=51),
+        head(index, page=90), block((index,), "Made up opening: all things in order:", page=90),
+        head(index, "M", page=90), entry("M", "mud crab: 8, 47"), entry("M", "mast: 8"),
+        head(index, "N", page=90), entry("N", "net: See mast."), entry("N", "nail-fish See mast."))
+    assert [(r["name"], r["fields"], checks(r)) for r in of_kind(result, "term")] == [
+        ("mud crab", {"pages": ["8", "47"]}, []), ("mast", {"pages": ["8"]}, ["glossary"]),
+        ("net", {"see": "mast"}, []), ("nail-fish", {"see": "mast"}, [])]
+    assert [r["name"] for r in of_kind(result, "rule") if r["name"] in ("M", "N")] == []
+    assert result["report"]["unclaimed"] == []
+
+
+def test_tables_of_an_appendix_without_titles_are_named_by_what_their_first_column_holds():
+    part = ("Appendix A: Saying Names",)
+    rows = lambda *names: [["Name", "Said"], *([n, n.upper()] for n in names)]
+    result = records(head(*part), table(part, "", rows("Abb", "Cad")), table(part, "", rows("Dob", "Fen")))
+    assert [(r["name"], checks(r)) for r in of_kind(result, "table")] == [
+        ("Appendix A: Saying Names: Abb to Cad", []), ("Appendix A: Saying Names: Dob to Fen", [])]
+
+
 def test_a_talent_named_as_prerequisite_that_has_no_record_is_asked_about():
     result = records(*talent("Tinker", "Lampwright Specialty", "Trim Wick", "Missing talent"),
                      *talent("Tinker", "Lampwright Specialty", "Lamp (Tinker Key)"),

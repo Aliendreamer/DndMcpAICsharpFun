@@ -7,7 +7,7 @@ from .book import Book
 from .model import ASIDES, END_MARKS, Kind, Record, is_title, plain, words
 from .talents import is_box
 
-_OF_SIDEBARS = (Kind.STAT_BLOCK, Kind.TERM)  # kinds whose sidebar is the record itself
+_OF_SIDEBARS = (Kind.STAT_BLOCK, Kind.TERM, Kind.CHART_ENTRY)  # kinds whose sidebar is the record itself
 _FIELD = "asides"
 _OF_SECTIONS = (Kind.RULE, Kind.PATH, Kind.ORDER, Kind.SURGE, Kind.SPECIALTY)  # about a whole part, not one entry
 _SENTENCE = 40  # characters of a line of running words

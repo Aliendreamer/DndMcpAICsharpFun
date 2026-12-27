@@ -61,6 +61,45 @@ def test_a_sidebar_is_its_own_block_and_the_paragraph_around_it_goes_on():
     ]
 
 
+def chart_pages():
+    """A chart over two facing pages: a title cut by the edge between them, and tiles of one metal each."""
+    title = "PenumbraSerifStd-SemiBold"
+
+    def tile(x, name, slanted=""):
+        made = [line(x, 150, name, BOLD, 11), line(x, 165, slanted or "Holds it.", SIDE if not slanted else
+                                                   "LaskiSans-RegularItalic", 8.5)]
+        return made + ([line(x, 177, "Holds it.", SIDE, 8.5)] if slanted else []), filled(x - 6, 144, x + 74, 200)
+
+    left = [tile(60, "Mud", "Sinker"), tile(160, "Silt", "Settler")]
+    right = [tile(60, "Clay"), tile(160, "Loam")]
+    return (page([line(520, 60, "Table of Glo", title, 23), *(x for lines, _ in left for x in lines)],
+                 [shape for _, shape in left], number=1),
+            page([line(-8, 60, "ow Lamps", title, 23), *(x for lines, _ in right for x in lines)],
+                 [shape for _, shape in right], number=2))
+
+
+def test_a_title_cut_by_the_edge_between_two_pages_is_one_heading_for_both():
+    result = read(*chart_pages())
+    assert [b["text"] for b in result["blocks"] if b.get("chart") == "title"] == ["Table of Glow Lamps"]
+    assert {tuple(b["headings"]) for b in result["blocks"]} == {("Table of Glow Lamps",)}
+
+
+def test_the_tiles_of_a_chart_keep_their_name_their_slanted_line_and_their_sentences():
+    tiles = [(b["page"], b["tile"], b["text"]) for b in read(*chart_pages())["blocks"] if "tile" in b]
+    assert tiles[0] == (1, {"name": "Mud", "title": "Sinker", "marks": []}, "Mud\nSinker\nHolds it.")
+    assert tiles[2] == (2, {"name": "Clay", "title": "", "marks": []}, "Clay\nHolds it.")
+    assert len(tiles) == 4
+
+
+def test_a_charts_logo_is_no_chapter_and_its_notes_stand_under_the_chart():
+    left, right = chart_pages()
+    logo = line(100, 700, "GLOW", "PenumbraSerifStd-SemiBold", 23)
+    note = line(70, 300, "Lamps are lit by hand.", SIDE, 8.5)
+    blocks = read(left, page([*right.lines, note, logo], right.shapes, number=2))["blocks"]
+    assert next(b for b in blocks if b["text"] == "GLOW")["kind"] == "sidebar"
+    assert next(b for b in blocks if b["text"] == note.text)["headings"] == ["Table of Glow Lamps"]
+
+
 def test_a_box_over_most_of_the_page_is_still_one_box():
     result = read(page([line(64, 110, "Mud Crab", SIDE), line(64, 300, "It waits.", SIDE),
                         line(330, 500, "It pinches.", SIDE)], [filled(50, 54, 562, 732)]))

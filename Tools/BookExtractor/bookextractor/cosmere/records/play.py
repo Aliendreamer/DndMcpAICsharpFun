@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
 from enum import StrEnum
 
 from .book import Book
@@ -67,9 +68,12 @@ def table(section: Section, book: Book) -> list[Record]:
     tables = [b for b in free if "table" in b and b["id"] not in book.row_tables]
     alone = all("table" in b or is_title(b) for b in free)
     made = []
+    heads = Counter(b["table"]["rows"][0][0] for b in tables if not b["table"]["title"])
     for block in tables:
         rows = block["table"]["rows"]
         untitled = f"{section.name}: {rows[0][0]}" if len(tables) > 1 else section.name
+        if heads[rows[0][0]] > 1:  # the parts of one long list: named by where each starts and ends
+            untitled = f"{section.name}: {rows[1][0]} to {rows[-1][0]}"
         made.append(Record(Kind.TABLE, block["table"]["title"] or untitled, list(section.path),
                            [block] if alone else [], shown=[] if alone else [block], text=words(block),
                            fields={"rows": rows}))

@@ -12,6 +12,8 @@ from .sections import Section
 
 class Heading(StrEnum):
     GLOSSARY = "glossary"  # in the chapter's name
+    APPENDIX = "appendix"  # how the chapter of a world guide's index starts
+    INDEX = "index"
 
 
 # a term may hold a symbol in brackets, and one is a number
@@ -22,18 +24,25 @@ _SEE_END = re.compile(rf"(\bSee [^.:]+\.)\s+(?={_TERM} )")
 _NUMBER = r"\d{1,4}(?:[–-]\d{1,4})?"  # a page or a range; a longer number is a misreading
 _PAGES = re.compile(rf"(?:^|\s)({_NUMBER}(?:, *{_NUMBER})*)$")
 _NO_PAGE = re.compile(r"\d{5,}\S*$")
+_BARE_SEE = re.compile(r"(.+?) (See [^.:]+\.)$")  # an index's entry that only points elsewhere, without a colon
 _SEE = re.compile(r"\bSee(?: also)? ([^.]+)\.?$")
 _DONE = re.compile(r"[\d.]$")
 _SMALL = ("a", "an", "of", "the", "and", "or", "with", "as", "to", "out")
 
 
 def term(section: Section, book: Book) -> list[Record]:
-    if Heading.GLOSSARY not in section.path[0].casefold():
+    chapter = section.path[0].casefold()
+    # an appendix's index stands under its letters; what opens the index is no entry
+    index = chapter.startswith(Heading.APPENDIX) and Heading.INDEX in chapter
+    if index and len(section.path) < 2 or not index and Heading.GLOSSARY not in chapter:
         return []
     made: list[Record] = []
     taken: set[str] = set()  # two entries in one block: the first owns it
+    letters = [b for b in book.within(section) if is_title(b)] if index else []
     for text, blocks in _entries([b for b in book.within(section) if not is_title(b)]):
         head, colon, rest = text.partition(": ")
+        if not colon and index and (bare := _BARE_SEE.match(text)):
+            head, colon, rest = bare[1], ":", bare[2]
         if not colon:
             continue
         note = re.search(r"\(([^()]*(?:\([^)]*\))?[^()]*)\)\s*$", head)
@@ -51,7 +60,8 @@ def term(section: Section, book: Book) -> list[Record]:
             rest = rest[:see.start()].strip()
         owned = [b for b in blocks if b["id"] not in taken]
         taken.update(b["id"] for b in owned)
-        made.append(Record(Kind.TERM, name, [], owned, shown=[b for b in blocks if b not in owned],
+        place = [section.path[0]] if index else []
+        made.append(Record(Kind.TERM, name, place, owned, shown=[b for b in blocks if b not in owned],
                            fields=fields, text=rest))
         for symbol in re.findall(r"\[[^\]]*\]", head):
             made[-1].drop(Dropped.ACTION_SYMBOL, symbol)
@@ -62,7 +72,11 @@ def term(section: Section, book: Book) -> list[Record]:
     shared = Counter(slug(r.name) for r in made)
     for record in made:  # one word for a weapon's trait and an armour's: the note tells them apart
         if shared[slug(record.name)] > 1 and "note" in record.fields:
-            record.place = [record.fields["note"]]
+            record.place = [*record.place, record.fields["note"]]
+    if letters and made:  # the first entry holds the letter's title, which is no record
+        made[0].owned += letters
+        for block in letters:
+            made[0].drop(Dropped.INDEX_LETTER, block["text"])
     return made
 
 

@@ -11,6 +11,8 @@ _NUMBER = re.compile(r"^(chapter|appendix) \w{1,3}$", re.I)
 _SENTENCE_ENDS = (".", ":", "!", "?", "”", "…")  # a bracket ends no sentence that goes on in lower case
 _HALF = re.compile(r"([^\W\d_]+)-$")  # a word cut at its hyphen
 _FIRST = re.compile(r"[^\W\d_]*")
+_LABELS = 8  # blocks on a page before it is a chart and not a title page
+_SENTENCE = 40  # characters of a line of running words
 
 
 @dataclass
@@ -27,6 +29,19 @@ class Section:
         yield self
         for child in self.children:
             yield from child.walk()
+
+
+def drawn_charts(blocks: list[dict]) -> set[int]:
+    """The pages of names and drawings: many labels, and not one sentence or table."""
+    pages: dict[int, list[dict]] = {}
+    for block in blocks:
+        pages.setdefault(block["page"], []).append(block)
+    return {page for page, found in pages.items() if len(found) >= _LABELS and not any(map(_says, found))}
+
+
+def _says(block: dict) -> bool:
+    return "table" in block or any(len(line) >= _SENTENCE or line.rstrip().endswith(_SENTENCE_ENDS)
+                                   for line in block["text"].split("\n"))
 
 
 def left_out(block: dict, reading: dict) -> LeftOut | None:
