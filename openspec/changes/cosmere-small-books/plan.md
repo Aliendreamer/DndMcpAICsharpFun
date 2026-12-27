@@ -25,27 +25,27 @@
 
 ## Part A: the reader (`Tools/BookExtractor/bookextractor/cosmere`)
 
-- [ ] **A1. Magazines.** `records/magazines.py`: `GAME_PAGES: dict[str, tuple[range, ...]]` by slug, printed pages:
+- [x] **A1. Magazines.** `records/magazines.py`: `GAME_PAGES: dict[str, tuple[range, ...]]` by slug, printed pages:
   `chasmfiend-magazine-1` 19 and 28 to 29, `chasmfiend-magazine-2` 14 to 15; `outside(block, reading) -> bool`. `build_records` leaves blocks
   outside out under a new reason `LeftOut.ARTICLE`, before anything else claims them. A book without a line there is not touched. Test:
   a made-up reading with a page inside and one outside.
-- [ ] **A2. The magazines' game pages.** Read both, look at the pages, and make their weapons, stat block and rules complete records.
-- [ ] **A3. The other four.** Go through every line of the reports (`looks`, `unclaimed`, `questions`) and compare at least ten pages of each
+- [x] **A2. The magazines' game pages.** Read both, look at the pages, and make their weapons, stat block and rules complete records.
+- [x] **A3. The other four.** Go through every line of the reports (`looks`, `unclaimed`, `questions`) and compare at least ten pages of each
   book with its records. Fix rules, not single entries.
-- [ ] **A4. Nothing else moved.** Read the four main books before the first change and after the last, and compare the records.
+- [x] **A4. Nothing else moved.** Read the four main books before the first change and after the last, and compare the records.
 
 ## Part B: the app
 
-- [ ] **B1. The world.** `Domain/CosmereWorld.cs` (`Stormlight`, `Mistborn`, `Several`); `IngestionRecord.World` (`CosmereWorld?`, stored as text);
+- [x] **B1. The world.** `Domain/CosmereWorld.cs` (`Stormlight`, `Mistborn`, `Several`); `IngestionRecord.World` (`CosmereWorld?`, stored as text);
   migration that fills Cosmere rows by the start of `DisplayName` ("Stormlight", "Mistborn", any other: `Several`). Registration takes it from the
   form, the service and the route (form field `world`): required for Cosmere, refused for D&D, unknown refused with the names of the worlds.
   `CosmereBook` carries it, and `CosmereCatalog` takes `CosmereEntry.World` from it (`Several` gives null), never from the slug.
-- [ ] **B2. The short book.** One pair in the catalog's code: `stormlight-starter-rules` stands behind `stormlight-handbook`. One function
+- [x] **B2. The short book.** One pair in the catalog's code: `stormlight-starter-rules` stands behind `stormlight-handbook`. One function
   chooses the searchable entries (today's `IsSearchable` and this rule: same kind, same name without regard to case, the full book has
   records). `CosmereIndex`, `CosmereSearch` and `CosmereTools` all use it.
-- [ ] **B3.** `.http`, Insomnia and the help text for "Register book" in the same commit.
+- [x] **B3.** `.http`, Insomnia and the help text for "Register book" in the same commit.
 
 ## Part C: the coordinator
 
-- [ ] The six results into `books/canonical/cosmere/`, the owner's answers, twelve questions, texts, one fresh review with the pages,
+- [x] The six results into `books/canonical/cosmere/`, the owner's answers, twelve questions, texts, one fresh review with the pages,
   `dotnet format`, the tests of what changed. Then ask the owner for the graphics card.
