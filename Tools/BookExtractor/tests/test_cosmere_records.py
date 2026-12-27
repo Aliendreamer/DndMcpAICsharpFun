@@ -474,6 +474,11 @@ def test_a_footnote_right_under_a_table_is_in_its_record():
     assert shards["text"].endswith("* Broken.") and result["report"]["unclaimed"] == []
 
 
+def test_the_line_under_a_paths_banner_is_no_words_of_the_path():
+    result = records(head("Sneak"), block(("Sneak",), "Heroic Path"), block(("Sneak",), "They hide."))
+    assert named(result, "Sneak")["text"] == "They hide." and result["report"]["leftOut"] == {"label": 1}
+
+
 def test_a_part_of_sheets_named_in_the_plural_is_left_out():
     contents = [{"title": "Start", "level": 1, "page": 5}, {"title": "Character Sheets", "level": 1, "page": 90}]
     result = records(block(("Start",), "Made up words."), block(("Lamps",), "Made up boxes.", page=90),
@@ -848,6 +853,7 @@ def test_a_path_an_order_and_a_surge_gather_their_chapter():
         "talents": []}
     surge = named(result, "Heat")
     assert surge["kind"] == "surge" and surge["fields"] == {"attribute": "Speed", "talents": ["Heat Surge"]}
+    assert "speed" not in surge["text"]  # printed under the title of each tree's page
     assert surge["page"] == 30
 
 

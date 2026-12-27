@@ -5,7 +5,7 @@ import re
 from enum import StrEnum
 
 from .book import Book
-from .model import ATTRIBUTES, Chapter, Check, Kind, Record, is_title, plain, text_of, unstarred
+from .model import ATTRIBUTES, Chapter, Check, Dropped, Kind, Record, is_title, plain, text_of, unstarred
 from .sections import Section
 
 
@@ -83,8 +83,13 @@ def surge(section: Section, book: Book) -> list[Record]:
     found = (re.search("|".join(ATTRIBUTES), s.name, re.I) for s in section.children)
     attribute = next((m[0].capitalize() for m in found if m), None)
     said = next((b["page"] for b in blocks if not is_title(b)), 0)  # not the list on the chapter's first page
-    record = Record(Kind.SURGE, name, [section.path[0]], blocks, text=text_of(blocks, name),
+    # each tree's page prints the surge's attribute under its title: a field, no part of the words
+    labels = [b for b in blocks if is_title(b) and b["text"].capitalize() in ATTRIBUTES]
+    record = Record(Kind.SURGE, name, [section.path[0]], blocks,
+                    text=text_of([b for b in blocks if b not in labels], name),
                     fields={"talents": _named(_talents(book, name))}, page=said)
+    for label in labels:
+        record.drop(Dropped.PRINTED_LABEL, label["text"])
     if attribute:
         record.fields["attribute"] = attribute
     else:

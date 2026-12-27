@@ -45,6 +45,9 @@ def _says(block: dict) -> bool:
                                    for line in block["text"].split("\n"))
 
 
+_BANNER_LINES = ("heroic path", "metalborn path")
+
+
 def left_out(block: dict, reading: dict) -> LeftOut | None:
     """Why a block is no record's: the book's own front and back matter."""
     chapter = block["headings"][0].casefold() if block["headings"] else ""
@@ -59,6 +62,8 @@ def left_out(block: dict, reading: dict) -> LeftOut | None:
     if block["page"] == reading["report"]["pages"] and any(  # the back cover, under the game's own logo
             b["page"] == block["page"] and b["text"].casefold() == "roleplaying game" for b in reading["blocks"]):
         return LeftOut.ADVERTISING
+    if block["style"] == "body" and block["text"].casefold() in _BANNER_LINES:  # a path's banner under its name
+        return LeftOut.LABEL
     if Chapter.ACKNOWLEDGMENTS in (part, chapter):
         return LeftOut.CREDITS
     return LeftOut.LEGEND if _is_legend(block) else None
