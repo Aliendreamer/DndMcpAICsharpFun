@@ -1,0 +1,85 @@
+using AwesomeAssertions;
+using AwesomeAssertions.Execution;
+
+using DndMcpAICsharpFun.Features.Cosmere.Search;
+
+using static DndMcpAICsharpFun.Tests.Cosmere.Search.CosmereShelf;
+
+namespace DndMcpAICsharpFun.Tests.Cosmere.Search;
+
+public sealed class CosmereEntriesTests
+{
+    private readonly CancellationToken _ct = TestContext.Current.CancellationToken;
+
+    [Fact]
+    public void A_line_that_only_says_where_to_look_is_not_searched()
+    {
+        using var scope = new AssertionScope();
+        CosmereText.IsSearchable(Made("Blob", "term", "", """{"pages":["4"]}""")).Should().BeFalse();
+        CosmereText.IsSearchable(Made("Blob", "term", " ", """{"see":"Other"}""")).Should().BeFalse();
+        CosmereText.IsSearchable(Made("Blob", "term", "", """{"note":"a word"}""")).Should().BeTrue();
+        CosmereText.IsSearchable(Made("Blob", "rule", "Words.")).Should().BeTrue();
+    }
+
+    [Fact]
+    public void No_field_is_left_out_of_the_text_whatever_its_shape()
+    {
+        var text = CosmereText.Of(Made("Blob", "table", "Words of it.", """
+            {"purchasePrice":"2 mk","rows":[["a","b"],["c","d"]],"needs":{"skills":[{"rank":2,"skill":"Hum"}],"other":[]},
+             "odd":["one",{"two":3}]}
+            """));
+
+        using var scope = new AssertionScope();
+        foreach (var part in new[]
+                 {
+                     "Blob", "table", "Chapter", "Purchase price: 2 mk", "a | b", "c | d", "Rank: 2; Skill: Hum",
+                     "Other: none", """Odd: ["one",{"two":3}]""", "Words of it.",
+                 })
+            text.Should().Contain(part);
+    }
+
+    [Fact]
+    public void A_question_names_entries_by_their_whole_names()
+    {
+        CosmereEntry[] entries =
+            [Entry("Stone"), Entry("Stone Hum"), Entry("Grand Stone Hum"), Entry("Blob"), Entry("Zed Wick")];
+        var rows = new (string Question, string[] Found)[]
+        {
+            ("how does the grand stone hum work?", ["Grand Stone Hum"]),
+            ("Is a ZED-WICK, or a stone hum, better", ["Stone Hum", "Zed Wick"]),
+            ("zed wicks and blobs are here", ["Zed Wick"]),
+            ("what is a blob?", ["Blob"]),
+            ("tell me about blobs", ["Blob"]),
+            ("I hit the blob with my stick", []),
+            ("Blob hits me hard today", []),
+            ("I hit the Blob with my stick", ["Blob"]),
+            ("do I take the Blob or the zed wick", ["Zed Wick", "Blob"]),
+            ("hum of the stone", []),
+        };
+
+        using var scope = new AssertionScope();
+        foreach (var (question, found) in rows)
+            CosmereNames.Find(question, entries, 12).Select(e => e.Record.Name).Should().Equal(found, question);
+    }
+
+    [Fact]
+    public async Task The_catalog_gives_a_correction_at_once_and_forgets_a_deleted_book()
+    {
+        using var shelf = new CosmereShelf("Stormlight Made", "Other Made");
+        await shelf.ReadAsync("stormlight-made", Made("Blob", slug: "stormlight-made", fields: """{"cost":"2","era":1}"""));
+        await shelf.ReadAsync("other-made", Made("Wick", slug: "other-made"));
+        var catalog = shelf.Catalog();
+
+        var first = await catalog.AllAsync(_ct);
+        first.Select(e => (e.Record.Name, e.World, e.Era)).Should().BeEquivalentTo(
+            new[] { ("Blob", "Stormlight", (int?)1), ("Wick", null, null) });
+
+        await shelf.CorrectAsync("stormlight-made", "stormlight-made.rule.blob", "fields.cost", "\"5\"");
+        var corrected = (await catalog.AllAsync(_ct)).Single(e => e.Record.Name == "Blob");
+        corrected.Text.Should().Contain("Cost: 5");
+        corrected.Hash.Should().NotBe(first.Single(e => e.Record.Name == "Blob").Hash);
+
+        shelf.Remove("Other Made");
+        (await catalog.AllAsync(_ct)).Select(e => e.Record.Name).Should().Equal("Blob");
+    }
+}
