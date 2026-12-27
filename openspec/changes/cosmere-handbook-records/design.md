@@ -109,6 +109,20 @@ chat no.
 | Where the records are kept | files now, or database tables now | files; A2 knows which tables it needs |
 | Who corrects | admins on the Review page, as for D&D | the same |
 
+## The owner's answers to the book's questions (2026-12-27)
+
+They go into `stormlight-handbook.overrides.json` as corrections and approvals. Pages here are the printed ones.
+
+| Question | Answer |
+| --- | --- |
+| Slippery Target, Unleashed Entropy: "always active" in the entry, "special" in the trees | always active; approve |
+| Overwhelm With Detail, Lingering Lightweaving: spelled otherwise in the trees | the entry's spelling; approve |
+| Freechair: "unlimited charges" in the text, a dash in the table | charges are "unlimited" |
+| Glossary, the section is plainly on a neighbouring page | correct it, the reason names the printed page: standard fabrial 262, long and short rest 299, first- and third-person roleplaying 287, Social 320, Surgeon 112, one-shot 11 |
+| Glossary, the rest (running out of health or Investiture, passage of time) | as printed; approve |
+| Level table: the tier is printed once per group | seen on the page: 1 for levels 1 to 5, 2 to 10, 3 to 15, 4 to 20, 5 from 21; fill it in |
+| Two boxes titled "Success" on one page | both stay; approve |
+
 ## Risks
 
 - **A mistake that is the same in both prints** is found by nobody. So a sample of each kind is compared with its page by eye.
