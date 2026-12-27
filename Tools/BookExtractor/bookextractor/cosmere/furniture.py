@@ -6,7 +6,7 @@ from collections import Counter
 
 from .lines import Line, PageLines, centre_in
 from .styles import (HEADING_LEVELS, is_artist, is_body_family, is_box_font, is_decoration, is_map_name, is_map_word,
-                     line_style)
+                     is_scale_word, line_style)
 
 REASONS = ("foot", "page-number", "artist", "order-line", "decoration", "description", "hidden", "map")
 # the shop's line with the buyer's name and number: it must reach no output, not even in part
@@ -73,16 +73,31 @@ def _beside_number(line: Line, page: PageLines) -> bool:
                for other in page.lines)
 
 
+def _map_scales(page: PageLines) -> list[Line]:
+    """A scale stands in a small label of its own, on a picture that is a part of the page and not its ground."""
+    def area(box) -> float:
+        return (box[2] - box[0]) * (box[3] - box[1]) / (page.width * page.height)
+
+    pictures = [image for image in page.images if 0.1 < area(image) < 0.9]
+    labels = [box for box in [*page.images, *(s.box for s in page.shapes if s.filled)]
+              if box[2] - box[0] <= 120 and box[3] - box[1] <= 50
+              and any(centre_in(box, picture) for picture in pictures)]
+    return [ln for ln in page.lines
+            if all(is_scale_word(s) for s in ln.spans if s.text.strip()) and any(centre_in(ln.box, box) for box in labels)]
+
+
 def map_words(page: PageLines) -> list[Line]:
-    """What a map prints, on a page that names one: its name, where that is set as a heading and not as a caption,
-    and the white words that stand on the picture and on no ground of their own."""
+    """What a map prints: its scale, and on a page that names a map also the name, where that is set as a heading
+    and not as a caption, and the white words that stand on the picture and on no ground of their own."""
     names = [ln for ln in page.lines if is_map_name(ln)]
+    scales = _map_scales(page)
     if not names:
-        return []
+        return scales
     ground = [s.box for s in page.shapes if s.filled and not s.see_through
+              and s.box[2] <= page.width + 2  # a picture's frame drawn off the page is no ground
               and (s.box[2] - s.box[0]) * (s.box[3] - s.box[1]) < page.width * page.height * 0.3]
     return [ln for ln in page.lines
-            if ln in names and line_style(ln) in HEADING_LEVELS
+            if ln in scales or ln in names and line_style(ln) in HEADING_LEVELS
             or all(is_map_word(s) for s in ln.spans if s.text.strip())
             and any(centre_in(ln.box, image) for image in page.images)
             and not any(centre_in(ln.box, box) for box in ground)]

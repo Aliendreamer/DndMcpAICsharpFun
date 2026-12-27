@@ -70,6 +70,11 @@ def is_map_word(span: Span) -> bool:
         and span.color == 0xFFFFFF and span.size < 40  # larger is a drop cap
 
 
+def is_scale_word(span: Span) -> bool:
+    """The type of a map's scale: white and upright, not bold, set small."""
+    return span.font == "LaskiSans-Regular" and span.color == 0xFFFFFF and span.size < 12
+
+
 def is_artist(span: Span) -> bool:
     # the second is a magazine's, at the foot of its page
     return is_box_font(span.font) and abs(span.size - 8.0) < 0.1 \

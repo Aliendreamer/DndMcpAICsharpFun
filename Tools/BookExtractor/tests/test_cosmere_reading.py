@@ -202,6 +202,19 @@ def test_words_on_a_named_map_are_counted_and_are_no_text():
     assert result["report"]["leftOut"]["map"] == 4
 
 
+def test_a_scale_in_a_label_of_its_own_on_a_map_is_no_text_though_no_map_is_named():
+    scale = white(330, 405, "1 step = 2 paces", "LaskiSans-Regular", 9)
+    result = read(PageLines(1, 612, 792, [scale, white(330, 300, "A caption on it", "LaskiSans-Regular", 9)], [
+        filled(320, 398, 440, 425)], images=[(0, 0, 612, 792), (300, 40, 600, 440)]))
+    assert texts(result) == ["A caption on it"] and result["report"]["leftOut"]["map"] == 1
+
+
+def test_the_frame_of_a_maps_picture_that_runs_off_the_page_is_no_ground_of_its_words():
+    result = read(map_page(line(200, 40, "Map 2: The Sand Bar", BOLD, 12), white(330, 380, "1 step = 2 paces"),
+                           shapes=[filled(320, 370, 640, 800)]))
+    assert result["report"]["leftOut"]["map"] == 2
+
+
 def test_white_words_on_a_picture_that_names_no_map_stay():
     result = read(map_page(white(100, 200, "Reed Hut")))
     assert texts(result) == ["Reed Hut"] and "map" not in result["report"]["leftOut"]
