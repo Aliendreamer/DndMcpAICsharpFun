@@ -97,9 +97,10 @@ public sealed class DndChatEvalTurnRunner : IEvalTurnRunner
         foreach (var m in history ?? [])
             messages.Add(new ChatMessage(ToRole(m.Role) ?? ChatRole.User, m.Text));
         messages.Add(new ChatMessage(ChatRole.User, prompt));
-        using var scope = _session.RunAsUser(userId);
         // Untagged turns come from the D&D tool endpoints.
         var game = tag?.Game ?? GameSystem.Dnd;
+        // The set "Cosmere" asks about adventures too, and only admins start it and see it: its turns read as an admin.
+        using var scope = _session.RunAsUser(userId, isAdmin: game == GameSystem.Cosmere);
         var mayTrace = _mayTrace(game);
         var includeText = mayTrace
             && (_configuration?.GetSection("OpenTelemetry").GetValue<bool>("AiSensitiveData") ?? false);

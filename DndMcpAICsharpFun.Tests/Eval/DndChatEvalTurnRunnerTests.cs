@@ -5,6 +5,7 @@ using AwesomeAssertions;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Admin;
 using DndMcpAICsharpFun.Features.Chat;
+using DndMcpAICsharpFun.Features.Cosmere;
 using DndMcpAICsharpFun.Infrastructure;
 using DndMcpAICsharpFun.Infrastructure.Chat;
 using DndMcpAICsharpFun.Infrastructure.Langfuse;
@@ -80,6 +81,28 @@ public sealed class DndChatEvalTurnRunnerTests : IDisposable
         await Cold_async_dataset_lookup_still_leaves_the_root_span_ambient_for_the_turn();
         await RunAsync_with_a_cold_lookup_runs_the_chat_turn_inside_the_root_span();
         await A_quiet_game_is_asked_and_leaves_no_text_and_no_dataset_item();
+        await A_Cosmere_turn_reads_as_an_admin_and_a_DnD_turn_does_not();
+    }
+
+    // The set "Cosmere" asks about the adventures too; only admins start it and see it.
+    private async Task A_Cosmere_turn_reads_as_an_admin_and_a_DnD_turn_does_not()
+    {
+        var session = new DbSessionContext(NullLogger<DbSessionContext>.Instance);
+        var asAdmin = new List<(GameSystem, bool)>();
+        var runner = new DndChatEvalTurnRunner(
+            null!, session, new LangfuseDatasetIds(new StubApi("ds-7"), new OneCache()),
+            Options.Create(new ChatModelOptions { Model = "qwen" }), null,
+            (game, _, _, _, _) =>
+            {
+                asAdmin.Add((game, CosmereAdventures.VisibleTo(session.Current)));
+                return Task.FromResult(new ChatTurnResult("a", [], [], 1));
+            },
+            _ => false);
+
+        foreach (var game in new[] { GameSystem.Cosmere, GameSystem.Dnd })
+            await runner.RunAsync("q", 5, false, Ct, null, new EvalTraceTag("eval-6", "c1", "core") { Game = game });
+
+        asAdmin.Should().Equal((GameSystem.Cosmere, true), (GameSystem.Dnd, false));
     }
 
     private async Task A_quiet_game_is_asked_and_leaves_no_text_and_no_dataset_item()
