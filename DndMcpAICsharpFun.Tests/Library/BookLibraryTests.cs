@@ -9,8 +9,8 @@ using DndMcpAICsharpFun.Features.Ingestion.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
 using DndMcpAICsharpFun.Features.Library;
-using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 using DndMcpAICsharpFun.Infrastructure.Ingestion;
+using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 using DndMcpAICsharpFun.Tests.Cosmere;
 
 using Microsoft.Extensions.Options;
