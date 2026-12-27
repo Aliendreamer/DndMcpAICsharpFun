@@ -16,7 +16,8 @@ from .order import gutters, in_order, place, same_row, spans_a_gutter
 from .paragraphs import Paragraph, paragraphs, run_in
 from .records.build import build_records
 from .records.sections import drawn_charts
-from .styles import ASIDE, HEADING_LEVELS, is_body_family, is_drop_cap, is_prose_font, is_symbol_font, line_style
+from .styles import (ASIDE, HEADING_LEVELS, is_body_family, is_bold, is_drop_cap, is_prose_font, is_symbol_font,
+                     line_style)
 from .symbols import UNKNOWN, from_characters, place_drawings
 from .tables import Table, framed, frameless
 from .words import Vocabulary
@@ -238,6 +239,10 @@ def _boxes(page: PageLines, lines: list[Line]) -> tuple[list[tuple[Box, list[Lin
         # not one that only hangs into another, which holds the line outright: a shape that begins just over it
         if frame and not _holds(frame, line.box, 0):
             frame = next((f for f in frames if _holds(f, line.box, 0) and not _holds(f, frame)), frame)
+        # a title stays with the words right under it, where a drawing's shape holds the title alone
+        under = next((o for o in lines if abs(o.box[0] - line.box[0]) < 2 and -1 <= o.box[1] - line.box[3] < 4), None)
+        if frame and under and is_bold(line.spans[0]) and not _holds(frame, under.box):
+            frame = next((f for f in frames if _holds(f, line.box) and _holds(f, under.box)), frame)
         if frame:
             held.setdefault(frame, []).append(line)
         else:
@@ -280,9 +285,13 @@ def _emit(book: _Book, page: PageLines, lines: list[Line], floats: list[_Float])
     tops = [box[1] for box in [ln.box for ln in lines] + list(text.values()) if spans_a_gutter(box, marks)]
     places = [place(p.lines[0].box, marks, tops) for p in body]
     after: dict[int, list[_Float]] = {}
+    # what ends over all the running words is a picture's, beside no paragraph of this page
+    first = min((p.lines[0].box[1] for p in body), default=0)
     for item in sorted(floats, key=lambda f: place(text[id(f)], marks, tops)):
         here = place(text[id(item)], marks, tops)
-        anchor = max((index for index, there in enumerate(places) if there < here), default=-1)
+        over = item.kind != "caption" and text[id(item)][3] < first and not any(  # nor part of a box reaching down
+            _holds(text[id(other)], text[id(item)]) and text[id(other)][3] >= first for other in floats)
+        anchor = -1 if over else max((index for index, there in enumerate(places) if there < here), default=-1)
         after.setdefault(anchor, []).append(item)
     for item in after.get(-1, []):
         _float(book, page, item)

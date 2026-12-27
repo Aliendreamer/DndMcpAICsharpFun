@@ -159,6 +159,24 @@ def test_a_boxs_last_line_is_not_taken_by_a_smaller_shape_that_begins_just_over_
     assert [b["kind"] for b in result["blocks"]] == ["sidebar"]
 
 
+def test_a_boxs_title_stays_with_the_words_under_it_when_a_shape_holds_the_title_alone():
+    result = read(page([line(120, 182, "Take the Hill", BOLD, 10),
+                        line(120, 196, "You climb it now, with all the others.", SIDE, 8.5)],
+                       [filled(110, 176, 350, 260), filled(100, 100, 220, 222)]))
+    assert [b["text"] for b in result["blocks"]] == ["Take the Hill\nYou climb it now, with all the others."]
+
+
+def test_words_beside_a_chart_and_over_all_running_text_stand_under_the_heading_before_the_page():
+    result = read(page([line(57, 50, "Battles", HEAD, 17), line(57, 90, "A battle has many scenes, all told at length here.")],
+                       number=1),
+                  page([line(330, 60, "Escape at once, as fast as you can go from there.", SIDE),
+                        line(57, 300, "Aftermath", HEAD, 13),
+                        line(57, 320, "Scenes end in one way or another, as the story goes.")],
+                       [filled(320, 50, 560, 90)], number=2))
+    escape = next(b for b in result["blocks"] if b["text"].startswith("Escape"))
+    assert escape["headings"] == ["Battles"]
+
+
 def test_a_word_split_at_the_line_end_is_joined_and_a_real_hyphen_stays():
     result = read(page([
         line(57, 60, "A well-known thing is wonder-"),
