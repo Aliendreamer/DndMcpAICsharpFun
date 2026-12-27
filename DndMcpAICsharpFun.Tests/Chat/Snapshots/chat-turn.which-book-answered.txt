@@ -1,0 +1,35 @@
+=== request 1
+--- system
+[persona 237d26b78760b1bda2c0cae6800a4665bb6c4be50eb5a692e866a1a052ba5c97]
+--- system
+The player chose the Mordenkainen's Tome of Foes version of Shadar-kai; use it (sourceBook MTF).
+--- system
+Two editions of the D&D rules are loaded: 2014 and 2024. This chat uses the 2014 rules. Every search result starts with its edition, [2014] or [2024]. Answer from the [2014] results. If a [2024] result shows that the 2024 version of the rule you were asked about differs, add one short line saying how. Lore (places, gods, history) holds for both editions.
+--- user
+What traits do shadar-kai have?
+--- assistant
+Shadar-kai is in Mordenkainen's Tome of Foes and Mordenkainen Presents: Monsters of the Multiverse, and the versions differ. Which one do you want?
+--- user
+What traits do shadar-kai have? (Mordenkainen's Tome of Foes)
+--- tools
+search_dnd
+search_entities
+list_entities
+get_entity
+resolve_character_feature
+multiclass_prerequisites
+rate_encounter
+build_encounter
+plan_level_up
+recommend_build
+critique_build
+ask_setting_lore
+ask_rules
+plan_downtime
+calculate_crafting
+generate_npc
+generate_npc_party
+prep_session
+--- option keys
+dnd.backstop.added
+dnd.edition
