@@ -31,6 +31,8 @@ public static class ChatSources
         string answer, IReadOnlyList<ToolCallTrace> toolCalls, Func<string, (string Key, string? Title)?> book)
     {
         var items = new List<(string? Name, ChatSource Source, string? Parent)>();
+        // The lines of a list: linked only when the answer names them, or a list would link its first three names.
+        var listed = new List<(string? Name, ChatSource Source, string? Parent)>();
         foreach (var call in toolCalls)
         {
             if (call.Error is not null || string.IsNullOrWhiteSpace(call.Result)) continue;
@@ -45,6 +47,9 @@ public static class ChatSources
                 else
                 {
                     Add(items, root, book);
+                    if (root.ValueKind == JsonValueKind.Object
+                        && root.TryGetProperty("entries", out var entries) && entries.ValueKind == JsonValueKind.Array)
+                        foreach (var e in entries.EnumerateArray()) Add(listed, e, book);
                 }
             }
             catch (JsonException)
@@ -54,7 +59,7 @@ public static class ChatSources
         }
 
         var padded = $" {NamedEntityLookup.Normal(answer ?? "")} ";
-        var named = items
+        var named = items.Concat(listed)
             .Where(i => IsNamed(padded, i.Name) || IsNamed(padded, i.Parent))
             .Select(i => i.Source)
             .Distinct()

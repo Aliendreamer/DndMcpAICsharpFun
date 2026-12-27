@@ -63,6 +63,38 @@ public sealed class CosmereEntriesTests
     }
 
     [Fact]
+    public async Task An_unreadable_book_is_read_again_only_after_it_is_written()
+    {
+        using var shelf = new CosmereShelf("Some World");
+        var log = new CountingLogger<CosmereCatalog>();
+        var catalog = shelf.Catalog(log);
+        var path = DndMcpAICsharpFun.Features.Ingestion.Programmatic.CosmereReading.RecordsPath(shelf.Folder, "some-world");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, "not json");
+
+        await catalog.AllAsync(_ct);
+        await catalog.AllAsync(_ct);
+        log.Count.Should().Be(1);
+
+        await shelf.ReadAsync("some-world", Made("Blob"));
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(1));
+        (await catalog.AllAsync(_ct)).Select(e => e.Record.Name).Should().Equal("Blob");
+    }
+
+    private sealed class CountingLogger<T> : Microsoft.Extensions.Logging.ILogger<T>
+    {
+        public int Count { get; private set; }
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state,
+            Exception? exception, Func<TState, Exception?, string> formatter) => Count++;
+    }
+
+    [Fact]
     public async Task The_catalog_gives_a_correction_at_once_and_forgets_a_deleted_book()
     {
         using var shelf = new CosmereShelf("Stormlight Made", "Other Made");

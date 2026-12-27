@@ -1,6 +1,9 @@
+using System.ComponentModel;
+
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Extensions;
 using DndMcpAICsharpFun.Features.Cosmere.Search;
+using DndMcpAICsharpFun.Features.Search;
 
 using Microsoft.Extensions.AI;
 
@@ -13,7 +16,7 @@ namespace DndMcpAICsharpFun.Features.Chat.Systems;
 public sealed class CosmereChatSystem(
     [FromKeyedServices(ChatExtensions.QuietChatKey)] IChatClient chatClient,
     CosmereTools tools,
-    IMcpToolsProvider toolsProvider,
+    SearXNGClient web,
     ICosmereCatalog catalog) : IChatSystem
 {
     public const string WebSearchName = "search_web";
@@ -31,7 +34,7 @@ public sealed class CosmereChatSystem(
     public async Task<ChatTurnPlan> PrepareAsync(
         IReadOnlyList<ChatMessage> conversation, long? userId, bool allowWebSearch, CancellationToken ct)
     {
-        var offered = await ToolsAsync(allowWebSearch, ct);
+        var offered = Tools(allowWebSearch);
         // Results name a book by its title; the page links need its slug.
         var slugs = (await catalog.AllAsync(ct))
             .DistinctBy(e => e.Book)
@@ -53,14 +56,21 @@ public sealed class CosmereChatSystem(
     }
 
     public Task<IReadOnlyList<AITool>> ReplayToolsAsync(long? userId, DndVersion edition, CancellationToken ct) =>
-        ToolsAsync(allowWebSearch: false, ct);
+        Task.FromResult(Tools(allowWebSearch: false));
 
-    // No router: there are three lookups, and the web search only when the player ticked it.
-    private async Task<IReadOnlyList<AITool>> ToolsAsync(bool allowWebSearch, CancellationToken ct)
+    // No router: there are three lookups, and the web search only when the player ticked it. The web search is the
+    // tab's own, in this process: the MCP one is described and limited for D&D.
+    private IReadOnlyList<AITool> Tools(bool allowWebSearch)
     {
         List<AITool> offered = [.. tools.Create()];
         if (allowWebSearch)
-            offered.AddRange((await toolsProvider.GetToolsAsync(ct)).Where(t => t.Name == WebSearchName));
+            offered.Add(AIFunctionFactory.Create(SearchWebAsync, WebSearchName,
+                "Search the live web about the Cosmere RPG and the Cosmere worlds, for what the books don't have. " +
+                "Only call this when the user explicitly asks to search the web."));
         return offered;
     }
+
+    private async Task<string> SearchWebAsync(
+        [Description("Search query")] string query, CancellationToken ct = default) =>
+        SearchWebTool.Format(await web.SearchCosmereAsync(query, ct));
 }

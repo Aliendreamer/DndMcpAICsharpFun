@@ -55,7 +55,7 @@ public sealed partial class CosmereCatalog(
             var loaded = await store.LoadAsync(book.Slug, ct);
             IReadOnlyList<CosmereEntry> entries = loaded is null
                 ? []
-                : [.. loaded.Records.Select(r => Entry(book, r.Record))];
+                : [.. loaded.Records.Select(r => Entry(book, r.Record, loaded.Read.PageOffset ?? 0))];
             _kept[book.Slug] = new Kept(records, overrides, book.Title, entries);
             return entries;
         }
@@ -63,11 +63,13 @@ public sealed partial class CosmereCatalog(
         {
             // The type only: the message of a parse error quotes the file.
             LogUnreadable(logger, book.Slug, ex.GetType().Name);
+            // Not read again until a file is written: each question would read it anew otherwise.
+            _kept[book.Slug] = new Kept(records, overrides, book.Title, []);
             return [];
         }
     }
 
-    private static CosmereEntry Entry(CosmereBook book, CosmereRecord record)
+    private static CosmereEntry Entry(CosmereBook book, CosmereRecord record, int pageOffset)
     {
         var text = CosmereText.Of(record);
         var world = book.Slug.StartsWith("stormlight", StringComparison.Ordinal) ? "Stormlight"
@@ -78,7 +80,7 @@ public sealed partial class CosmereCatalog(
             ? number
             : null;
         return new(book.Slug, book.Title, world, era, record, text,
-            Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text))));
+            Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text))), record.Page - pageOffset);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The Cosmere book {Slug} can't be read ({Error})")]

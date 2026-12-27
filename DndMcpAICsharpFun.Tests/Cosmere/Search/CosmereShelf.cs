@@ -11,6 +11,7 @@ using DndMcpAICsharpFun.Features.Ingestion.Tracking;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace DndMcpAICsharpFun.Tests.Cosmere.Search;
 
@@ -47,10 +48,10 @@ internal sealed class CosmereShelf : IDisposable
 
     public IIngestionTracker Tracker { get; } = Substitute.For<IIngestionTracker>();
 
-    public CosmereCatalog Catalog() => new(
+    public CosmereCatalog Catalog(ILogger<CosmereCatalog>? logger = null) => new(
         _services.GetRequiredService<IServiceScopeFactory>(),
         _services.GetRequiredService<IOptions<EntityIngestionOptions>>(),
-        NullLogger<CosmereCatalog>.Instance);
+        logger ?? NullLogger<CosmereCatalog>.Instance);
 
     public Task ReadAsync(string slug, params CosmereRecord[] records) =>
         CosmereReading.WriteAsync(Folder, slug, CosmereSample.Reading(records), TestContext.Current.CancellationToken);
@@ -89,6 +90,6 @@ internal sealed class CosmereShelf : IDisposable
         var world = slug.StartsWith("stormlight", StringComparison.Ordinal) ? "Stormlight"
             : slug.StartsWith("mistborn", StringComparison.Ordinal) ? "Mistborn" : null;
         return new(slug, slug + " book", world, null, record, whole,
-            Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(whole))));
+            Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(whole))), page);
     }
 }

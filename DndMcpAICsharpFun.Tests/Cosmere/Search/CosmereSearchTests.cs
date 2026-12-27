@@ -8,6 +8,8 @@ using DndMcpAICsharpFun.Features.Chat;
 using DndMcpAICsharpFun.Features.Chat.Systems;
 using DndMcpAICsharpFun.Features.Cosmere.Search;
 using DndMcpAICsharpFun.Features.Retrieval;
+using DndMcpAICsharpFun.Features.Search;
+using DndMcpAICsharpFun.Tests.Search;
 
 using Microsoft.Extensions.AI;
 
@@ -25,8 +27,8 @@ public sealed class CosmereSearchTests
     private void Books(params CosmereEntry[] entries) =>
         _catalog.AllAsync(Arg.Any<CancellationToken>()).Returns(entries);
 
-    private CosmereSearch Search() => new(
-        _catalog, _vectors, new FakeEmbeddings(),
+    private CosmereSearch Search(ICosmereCatalog? catalog = null) => new(
+        catalog ?? _catalog, _vectors, new FakeEmbeddings(),
         new RerankingService(_reranker, Options.Create(new RerankerOptions { Enabled = true })),
         NullLogger<CosmereSearch>.Instance);
 
@@ -44,18 +46,100 @@ public sealed class CosmereSearchTests
     [Fact]
     public async Task Names_and_meaning_are_put_together_and_the_same_entry_of_two_books_is_one()
     {
-        var named = Entry("Stone Hum", slug: "stormlight-a");
-        var twin = Entry("Stone Hum", slug: "stormlight-b");
+        // The page lists differ between books and one book calls the price something else: still one rule.
+        var named = Entry("Stone Hum", slug: "stormlight-a", fields: """{"price":"2","pages":["4"],"asides":["a"]}""");
+        var twin = Entry("Stone Hum", slug: "stormlight-b", fields: """{"purchasePrice":"2","pages":["9"],"see":"Hum"}""");
         var meant = Entry("Wick", slug: "stormlight-a");
         Books(named, twin, meant);
         Meant(meant, named);
         _vectors.Closest.Add("gone.rule.blob");
 
         var hits = await Search().SearchAsync("what is a stone hum", null, null, _ct);
+        // A wrong kind doesn't hide the entry the question names.
+        _vectors.Closest.Clear();
+        var guessed = await Search().SearchAsync("what is a stone hum", "action", null, _ct);
 
         hits.Select(h => h.Entry.Record.Name).Should().Equal("Stone Hum", "Wick");
         hits[0].AlsoIn.Should().Equal("stormlight-b book");
+        guessed.Select(h => h.Entry.Record.Name).Should().Equal("Stone Hum");
     }
+
+    [Fact]
+    public async Task A_failing_reranker_keeps_the_order_and_never_runs_on_the_pages_thread()
+    {
+        CosmereEntry[] entries = [Entry("Wick"), Entry("Blob")];
+        Books(entries);
+        Meant(entries);
+        var page = new SynchronizationContext();
+        SynchronizationContext? ranOn = page;
+        _reranker.Enabled.Returns(true);
+        _reranker.RerankAsync(Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
+            .Returns<Task<float[]>>(_ =>
+            {
+                ranOn = SynchronizationContext.Current;
+                throw new InvalidOperationException("broken");
+            });
+        var search = Search();
+        var before = SynchronizationContext.Current;
+        Task<IReadOnlyList<CosmereHit>> asked;
+        SynchronizationContext.SetSynchronizationContext(page);
+        try { asked = search.SearchAsync("humming", null, null, _ct); }
+        finally { SynchronizationContext.SetSynchronizationContext(before); }
+
+        (await asked).Select(h => h.Entry.Record.Name).Should().Equal("Wick", "Blob");
+        ranOn.Should().NotBeSameAs(page);
+    }
+
+    // The model's context is small: each of the three answers stays under one limit and says what it left out.
+    [Fact]
+    public async Task No_answer_is_longer_than_the_limit_and_what_is_left_out_is_said()
+    {
+        static string Long(int length) => string.Concat(Enumerable.Repeat("word ", length / 5));
+        CosmereEntry[] listed =
+        [
+            .. Enumerable.Range(1, 90).Select(i => Entry(
+                $"Blob {i}", "talent", fields: $$"""{"effect":"{{Long(600)}}zanzibar {{Long(600)}}"}""")),
+        ];
+        CosmereEntry[] shared =
+        [
+            .. Enumerable.Range(1, 12).Select(i => Entry("Hum", text: $"{i} {Long(3000)}", slug: $"stormlight-{i}")),
+        ];
+        var named = Entry("Grand Stone Hum", text: "poor " + Long(3000));
+        CosmereEntry[] better = [.. Enumerable.Range(1, 8).Select(i => Entry($"Wick {i}", text: Long(3000)))];
+        Books([.. listed, .. shared, named, .. better]);
+        Meant(better);
+        Rank();
+
+        var list = await CallAsync(CosmereTools.ListName, ("kind", "talent"), ("field", "effect"), ("value", "zanzibar"));
+        var got = await CallAsync(CosmereTools.GetName, ("id", "Hum"));
+        var searched = await CallAsync(CosmereTools.SearchName, ("query", "the grand stone hum"));
+
+        using var scope = new AssertionScope();
+        var lines = JsonDocument.Parse(list).RootElement;
+        TextIn(lines.GetProperty("entries")).Should().BeLessThanOrEqualTo(14000);
+        lines.GetProperty("shown").GetInt32().Should().BeInRange(20, 79);
+        lines.GetProperty("note").GetString().Should().Contain($"{90 - lines.GetProperty("shown").GetInt32()} more");
+        foreach (var line in lines.GetProperty("entries").EnumerateArray())
+            line.GetProperty("field").GetString().Should().Contain("zanzibar").And.Contain("…")
+                .And.Match(f => f.Length <= 200);
+
+        var all = JsonDocument.Parse(got).RootElement;
+        TextIn(all).Should().BeLessThanOrEqualTo(14000);
+        var items = all.EnumerateArray().Where(e => e.TryGetProperty("id", out _)).ToList();
+        items.Should().HaveCount(12);
+        items.Count(e => e.TryGetProperty("text", out _)).Should().BeInRange(1, 11);
+
+        TextIn(JsonDocument.Parse(searched).RootElement).Should().BeLessThanOrEqualTo(14000);
+        searched.Should().Contain("Grand Stone Hum").And.Contain("more");
+    }
+
+    private static int TextIn(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.String => value.GetString()!.Length,
+        JsonValueKind.Array => value.EnumerateArray().Sum(TextIn),
+        JsonValueKind.Object => value.EnumerateObject().Sum(p => TextIn(p.Value)),
+        _ => 0,
+    };
 
     [Fact]
     public async Task A_rule_the_other_world_prints_differently_is_added_beside_unless_a_world_was_asked()
@@ -144,6 +228,8 @@ public sealed class CosmereSearchTests
             Entry("Hum", "talent", fields: """{"needs":{"skills":["Zed"]}}""", slug: "stormlight-b"),
             Entry("Wick", "talent", fields: """{"needs":{"skills":[]}}""", slug: "stormlight-a"),
             .. Enumerable.Range(1, 90).Select(i => Entry($"Blob {i}", slug: "stormlight-a")),
+            // A line of an index says only where to look.
+            Entry("Zed Line", text: "", fields: """{"pages":["4"]}""", slug: "stormlight-a"),
         ]);
 
         var skilled = await CallAsync(CosmereTools.ListName, ("kind", "talents"), ("field", "needs.skills"));
@@ -152,23 +238,29 @@ public sealed class CosmereSearchTests
 
         using var scope = new AssertionScope();
         skilled.Should().Contain("\"total\":1,").And.Contain("Hum").And.NotContain("Wick");
-        other.Should().Contain("\"total\":0,");
+        // Nothing holds the value: the few values the field has are named.
+        other.Should().Contain("\"total\":0,").And.Contain("Zed");
         many.Should().Contain("\"total\":90,\"shown\":80,");
+        (await CallAsync(CosmereTools.GetName, ("id", "Zed Line"))).Should().Contain("not found");
         (await CallAsync(CosmereTools.ListName, ("kind", "boats"))).Should().Contain("rule").And.Contain("talent");
         (await CallAsync(CosmereTools.ListName, ("kind", "talent"), ("field", "colour"))).Should().Contain("needs");
     }
 
     [Fact]
-    public async Task A_Cosmere_turn_offers_only_the_Cosmere_lookups_and_cites_the_book_it_used()
+    public async Task A_Cosmere_turn_offers_only_the_Cosmere_lookups_and_links_the_printed_page()
     {
-        Books(Entry("Stone Hum", page: 12));
+        // A records file with its own page offset (4): the record's page is the PDF's, the link's the printed one.
+        using var shelf = new CosmereShelf("Stormlight Made");
+        await shelf.ReadAsync("stormlight-made", Made("Stone Hum", page: 12, slug: "stormlight-made"));
+        var catalog = shelf.Catalog();
         Meant(Entry("Stone Hum"));
-        var web = AIFunctionFactory.Create(() => "", CosmereChatSystem.WebSearchName);
-        var provider = Substitute.For<IMcpToolsProvider>();
-        provider.GetToolsAsync(Arg.Any<CancellationToken>())
-            .Returns([web, AIFunctionFactory.Create(() => "", "search_dnd")]);
+        var web = new SearXNGClient(
+            new HttpClient(new FakeMessageHandler(
+                """{"results":[{"title":"Made up page","url":"https://coppermind.net/x","content":"c"}]}"""))
+            { BaseAddress = new Uri("http://searxng:8080") },
+            Options.Create(new SearXNGOptions()), NullLogger<SearXNGClient>.Instance);
         var system = new CosmereChatSystem(
-            Substitute.For<IChatClient>(), new CosmereTools(Search(), _catalog), provider, _catalog);
+            Substitute.For<IChatClient>(), new CosmereTools(Search(catalog), catalog), web, catalog);
 
         var plain = await system.PrepareAsync([new(ChatRole.User, "stone hum?")], 1, false, _ct);
         var withWeb = await system.PrepareAsync([new(ChatRole.User, "stone hum?")], 1, true, _ct);
@@ -179,9 +271,21 @@ public sealed class CosmereSearchTests
         foreach (var tools in new[] { plain.Tools, plain.Offered, plain.Callable })
             tools.Select(t => t.Name).Should().Equal(three);
         withWeb.Offered.Select(t => t.Name).Should().Equal([.. three, CosmereChatSystem.WebSearchName]);
+        var fromWeb = await withWeb.Offered.OfType<AIFunction>().Single(t => t.Name == CosmereChatSystem.WebSearchName)
+            .InvokeAsync(new AIFunctionArguments { ["query"] = "hum" }, _ct);
+        JsonSerializer.Serialize(fromWeb).Should().Contain("Made up page");
         plain.Lookups("stone hum?").Select(l => l.Name).Should().Equal(CosmereTools.SearchName);
-        var found = await CallAsync(CosmereTools.SearchName, ("query", "stone hum?"));
-        plain.Cite("The Stone Hum does it.", [new ToolCallTrace(CosmereTools.SearchName, "{}", found, null, false)])
-            .Sources.Should().Equal(new ChatSource("stormlight-made", 12, "stormlight-made book"));
+        foreach (var (tool, arguments) in new (string, (string, object?)[])[]
+                 {
+                     (CosmereTools.SearchName, [("query", "stone hum?")]),
+                     (CosmereTools.ListName, [("kind", "rule")]),
+                 })
+        {
+            var function = new CosmereTools(Search(catalog), catalog).Create().Single(f => f.Name == tool);
+            var found = JsonSerializer.Serialize(await function.InvokeAsync(
+                new AIFunctionArguments(arguments.ToDictionary(a => a.Item1, a => a.Item2)), _ct));
+            plain.Cite("The Stone Hum does it.", [new ToolCallTrace(tool, "{}", found, null, false)])
+                .Sources.Should().Equal([new ChatSource("stormlight-made", 8, "Stormlight Made")], tool);
+        }
     }
 }

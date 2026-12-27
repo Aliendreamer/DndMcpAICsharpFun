@@ -31,22 +31,24 @@ public sealed partial class CosmereSearch(
         var asked = all
             .Where(e => (kind is null || e.Record.Kind == kind) && (world is null || e.World == world))
             .ToList();
-        var byName = CosmereNames.Find(question, asked, Named);
+        // The names are looked for in every kind: the model's guess of a kind must not hide what the question names.
+        var byName = CosmereNames.Find(question, [.. all.Where(e => world is null || e.World == world)], Named);
         var candidates = byName
             .Concat(await ByMeaningAsync(question, kind, world, asked, ct))
             .DistinctBy(Identity)
             .ToList();
 
-        var ranked = await reranking.RerankByPieceAsync(question, candidates, e => e.Text, candidates.Count, ct);
-        var chosen = ranked.Take(Given).Select(r => new Found(r.Candidate, r.Best)).ToList();
+        var ranked = await RankAsync(question, candidates, ct);
+        var chosen = ranked.Take(Given).ToList();
 
-        // The entry the question names with the most words is never ranked away.
-        if (byName.Count > 0 && CosmereNames.WordsIn(byName[0].Record.Name) > 1
-            && chosen.All(c => Identity(c.Entry) != Identity(byName[0])))
+        // The entry the question names with the most words is never ranked away, and stands first: what does not fit
+        // an answer is left out from the end.
+        if (byName.Count > 0 && CosmereNames.WordsIn(byName[0].Record.Name) > 1)
         {
-            var kept = ranked.First(r => Identity(r.Candidate) == Identity(byName[0]));
+            var named = ranked.First(r => Identity(r.Entry) == Identity(byName[0]));
+            chosen.RemoveAll(c => Identity(c.Entry) == Identity(named.Entry));
             if (chosen.Count == Given) chosen.RemoveAt(Given - 1);
-            chosen.Add(new Found(kept.Candidate, kept.Best));
+            chosen.Insert(0, named);
         }
 
         if (world is null) AddTheOtherWorld(chosen, all);
@@ -58,12 +60,36 @@ public sealed partial class CosmereSearch(
             EntityTextPieces.Window(c.Entry.Text, c.Best, ShownChars)))];
     }
 
-    /// <summary>Two entries with the same identity are one rule printed twice: kind, name, fields and text.</summary>
+    // By meaning of the words, off the caller's thread: the model runs where it is asked, and the caller can be a
+    // page. A failing one leaves the candidates in the order they were found.
+    private async Task<IReadOnlyList<Found>> RankAsync(
+        string question, IReadOnlyList<CosmereEntry> candidates, CancellationToken ct)
+    {
+        try
+        {
+            var ranked = await Task.Run(
+                () => reranking.RerankByPieceAsync(question, candidates, e => e.Text, candidates.Count, ct), ct);
+            return [.. ranked.Select(r => new Found(r.Candidate, r.Best))];
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            LogNotRanked(logger, ex.GetType().Name);
+            return [.. candidates.Select(c => new Found(c, EntityTextPieces.Split(c.Text)[0]))];
+        }
+    }
+
+    /// <summary>
+    /// Two entries with the same identity are one rule printed twice: kind, name, text and fields. Where a book says
+    /// to look and what stands beside are its own, and a price is a price under either name.
+    /// </summary>
     internal static string Identity(CosmereEntry entry) => string.Join('\n',
     [
         entry.Record.Kind,
         entry.Record.Name.ToUpperInvariant(),
-        .. entry.Record.Fields.EnumerateObject().Select(f => $"{f.Name}: {CosmereText.FieldText(f.Value)}"),
+        .. entry.Record.Fields.EnumerateObject()
+            .Where(f => f.Name is not ("pages" or "see" or "asides"))
+            .Select(f => $"{(f.Name == "purchasePrice" ? "price" : f.Name)}: {CosmereText.FieldText(f.Value)}")
+            .Order(StringComparer.Ordinal),
         entry.Record.Text,
     ]);
 
@@ -99,6 +125,9 @@ public sealed partial class CosmereSearch(
             return [];
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The Cosmere results could not be ranked ({Error})")]
+    private static partial void LogNotRanked(ILogger logger, string error);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The Cosmere search by meaning failed ({Error}); names only")]
     private static partial void LogByNamesOnly(ILogger logger, string error);
