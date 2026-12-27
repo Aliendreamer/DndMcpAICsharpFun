@@ -363,8 +363,8 @@ def test_a_stat_block_is_read_and_its_defences_are_added_up():
     place = ("Animals", "Tier 1")
     head_row = ["str", "def", "spd", "int", "def", "wil", "awa", "def", "pre"]
     sidebar = "\\n".join([
-        "Mud Crab", "Tier 1 Minion – Small Animal", "Health: 12 (9–15) Focus: 2 Investiture: 0", "Movement: 40 ft.",
-        "Physical Skills: Agility +4, Stealth +3", "Languages: none", "Traits", "Hard Shell. It is hard.", "Actions",
+        "Mud Crab", "Tier 3 Boss – Huge Construct", "Health: 31 (27–35) Focus: 7 Investiture: 1", "Movement: 5 ft.",
+        "Physical Skills: Digging +7, Lurking +6", "Languages: none", "Traits", "Hard Shell. It is hard.", "Actions",
         "[1 action] Strike: Pinch. Attack +4, one target. Graze:", "2 damage.",
         "[reaction] Hide (Costs 1 Focus). It hides."]).replace("\\n", chr(10))
     result = records(
@@ -374,12 +374,12 @@ def test_a_stat_block_is_read_and_its_defences_are_added_up():
     (crab,) = of_kind(result, "stat-block")
     assert crab["name"] == "Mud Crab" and len(crab["blocks"]) == 3
     fields = crab["fields"]
-    assert (fields["tier"], fields["role"], fields["size"], fields["type"]) == (1, "Minion", "Small", "Animal")
-    assert (fields["health"], fields["focus"], fields["investiture"]) == ("12 (9–15)", 2, 0)
+    assert (fields["tier"], fields["role"], fields["size"], fields["type"]) == (3, "Boss", "Huge", "Construct")
+    assert (fields["health"], fields["focus"], fields["investiture"]) == ("31 (27–35)", 7, 1)
     assert fields["attributes"] == {"strength": 1, "speed": 2, "intellect": 0, "willpower": 1, "awareness": 3,
                                     "presence": 0}
     assert fields["defenses"] == {"physical": 13, "cognitive": 11, "spiritual": 14}
-    assert fields["skills"] == ["Agility +4", "Stealth +3"]
+    assert fields["skills"] == ["Digging +7", "Lurking +6"]
     assert fields["features"] == [{"name": "Hard Shell", "text": "It is hard."}]
     assert fields["actions"] == [
         {"activation": "1 action", "name": "Strike: Pinch", "text": "Attack +4, one target. Graze: 2 damage."},
@@ -390,12 +390,12 @@ def test_a_stat_block_is_read_and_its_defences_are_added_up():
 
 def test_a_stat_blocks_unknown_line_and_missing_focus_are_asked_about():
     def stat_block(name, *lines):
-        text = "\n".join([name, "Tier 1 Minion – Small Animal", "Health: 12", *lines])
+        text = "\n".join([name, "Tier 3 Boss – Huge Construct", "Health: 31", *lines])
         return block(("Animals",), text, kind="sidebar", style="sidebar")
 
     result = records(stat_block("Mud Crab", "Focus: 2", "Fears: gulls"), stat_block("Sand Flea"))
     crab, flea = named(result, "Mud Crab"), named(result, "Sand Flea")
-    assert crab["fields"]["focus"] == 2 and crab["fields"]["health"] == "12"
+    assert crab["fields"]["focus"] == 2 and crab["fields"]["health"] == "31"
     asked = lambda r: [q["detail"] for q in r["questions"] if "table" not in q["detail"]]
     assert asked(crab) == ["the line Fears is in no field"] and asked(flea) == ["focus was not found"]
 
@@ -460,7 +460,7 @@ def test_a_misread_page_range_is_asked_about_and_never_counted_through():
 
 
 def test_a_path_an_order_and_a_surge_gather_their_chapter():
-    glance = [["Path", "Theme", "Specialties", "Starting Skill", "Summary of Key Talent"],
+    glance = [["Path", "Notes", "Specialties", "Starting Skill", "First Gift"],
               ["Tinker", "Makes things.", "Lampwright Ropemaker", "Lore", "Lamp: lights."]]
     orders = [["Order", "Spren", "Surges", "Philosophy"], ["Glows", "Glowspren", "Heat and Cold", "Shine."]]
     result = records(
