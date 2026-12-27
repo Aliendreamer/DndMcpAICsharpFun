@@ -163,7 +163,8 @@ public sealed class CosmereSearchTests
     public async Task A_guessed_kind_and_world_prefer_and_never_hide()
     {
         CosmereEntry[] guessed =
-            [.. Enumerable.Range(1, 6).Select(i => Entry($"Wick {i}", "talent", "poor", slug: "stormlight-a"))];
+            // Every second one is of a book of both worlds, which fits either.
+            [.. Enumerable.Range(1, 6).Select(i => Entry($"Wick {i}", "talent", "poor", slug: i % 2 == 0 ? "some-a" : "stormlight-a"))];
         CosmereEntry[] others = [.. Enumerable.Range(1, 6).Select(i => Entry($"Blob {i}", slug: "mistborn-a"))];
         Books([.. guessed, .. others]);
         Meant([.. guessed, .. others]);
@@ -267,6 +268,7 @@ public sealed class CosmereSearchTests
             .. Enumerable.Range(1, 90).Select(i => Entry($"Blob {i}", slug: "stormlight-a")),
             // A line of an index says only where to look.
             Entry("Zed Line", text: "", fields: """{"pages":["4"]}""", slug: "stormlight-a"),
+            Entry("Both Blob", "term", slug: "some-a"),
         ]);
 
         var skilled = await CallAsync(CosmereTools.ListName, ("kind", "talents"), ("field", "needs.skills"));
@@ -278,6 +280,8 @@ public sealed class CosmereSearchTests
         // Nothing holds the value: the few values the field has are named.
         other.Should().Contain("\"total\":0,").And.Contain("Zed");
         many.Should().Contain("\"total\":90,\"shown\":80,");
+        // An entry of a book of both worlds is in either world's list.
+        (await CallAsync(CosmereTools.ListName, ("kind", "term"), ("world", "Mistborn"))).Should().Contain("Both Blob");
         (await CallAsync(CosmereTools.GetName, ("id", "Zed Line"))).Should().Contain("not found");
         (await CallAsync(CosmereTools.ListName, ("kind", "boats"))).Should().Contain("rule").And.Contain("talent");
         (await CallAsync(CosmereTools.ListName, ("kind", "talent"), ("field", "colour"))).Should().Contain("needs");

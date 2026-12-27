@@ -4,7 +4,7 @@ using DndMcpAICsharpFun.Features.Ingestion.Tracking;
 
 namespace DndMcpAICsharpFun.Features.Cosmere;
 
-public sealed record CosmereBook(int Id, string Slug, string Title, string PdfPath);
+public sealed record CosmereBook(int Id, string Slug, string Title, string PdfPath, CosmereWorld? World);
 
 /// <summary>
 /// The Cosmere books among the registered ones. A slug from outside reaches a file only through here, and what is then
@@ -16,7 +16,7 @@ public static class CosmereBooks
         [.. (await tracker.GetAllAsync(int.MaxValue, 0, ct))
             .Where(r => r.GameSystem == GameSystem.Cosmere && r.Status != IngestionStatus.Duplicate)
             .OrderByDescending(r => r.CreatedAt)
-            .Select(r => new CosmereBook(r.Id, EntityIdSlug.BookSlug(r), r.DisplayName, r.FilePath))
+            .Select(r => new CosmereBook(r.Id, EntityIdSlug.BookSlug(r), r.DisplayName, r.FilePath, r.World))
             .Where(b => b.Slug.Length > 0)
             .DistinctBy(b => b.Slug)];
 

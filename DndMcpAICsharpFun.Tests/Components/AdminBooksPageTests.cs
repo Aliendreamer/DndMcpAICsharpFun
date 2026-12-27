@@ -19,6 +19,7 @@ using DndMcpAICsharpFun.Infrastructure.Ingestion;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 using DndMcpAICsharpFun.Tests.Admin;
 
+using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -121,6 +122,29 @@ public sealed class AdminBooksPageTests : IDisposable
 
         cut.Find(".spell-dialog").TextContent.Should().Contain("Coverage: Book 2").And.Contain("no 5etools source key");
         cut.FindAll(".toast").Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(GameSystem.Cosmere, CosmereWorld.Mistborn)]
+    [InlineData(GameSystem.Dnd, null)]
+    public async Task The_world_picked_is_sent_only_for_a_Cosmere_book(GameSystem game, CosmereWorld? sent)
+    {
+        IngestionRecord? added = null;
+        _tracker.GetAllAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns([]);
+        _tracker.CreateAsync(Arg.Any<IngestionRecord>(), Arg.Any<CancellationToken>())
+            .Returns(call => added = call.Arg<IngestionRecord>());
+        var cut = Render(Book(1, "PHB"));
+        cut.Do(() => cut.FindAll("button").Single(b => b.TextContent.Trim() == "Register book").Click());
+        cut.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText("%PDF", "n.pdf"));
+        cut.Do(() => cut.Find(".spell-dialog select").Change(nameof(GameSystem.Cosmere)));
+        cut.Do(() => cut.Find("select[data-world]").Change(nameof(CosmereWorld.Mistborn)));
+        // The game is changed after the world was picked.
+        cut.Do(() => cut.Find(".spell-dialog select").Change(game.ToString()));
+
+        await cut.FindAll(".spell-dialog button").Single(b => b.TextContent.Trim() == "Register").ClickAsync(new());
+
+        cut.WaitForAssertion(() => added.Should().NotBeNull(), TimeSpan.FromSeconds(10));
+        added!.World.Should().Be(sent);
     }
 
 }

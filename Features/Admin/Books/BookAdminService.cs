@@ -473,13 +473,13 @@ public sealed class BookAdminService(
     /// </summary>
     public async Task<BookRegistrationResult> RegisterAsync(
         Stream pdf, string fileName, string displayName, GameSystem game, string? version, string? bookType,
-        string? sourceKey, long actingUserId, CancellationToken ct = default)
+        string? sourceKey, string? world, long actingUserId, CancellationToken ct = default)
     {
         if (!await ActorActiveAsync(actingUserId, ct))
             return new BookRegistrationResult.BadRequest(InactiveActor.Message);
         var result = await registration.RegisterFileAsync(
             pdf, fileName, displayName.Trim(), game, version, bookType,
-            string.IsNullOrWhiteSpace(sourceKey) ? null : sourceKey.Trim(), ct);
+            string.IsNullOrWhiteSpace(sourceKey) ? null : sourceKey.Trim(), world, ct);
         if (result is BookRegistrationResult.Success registered)
         {
             listCache.Invalidate();

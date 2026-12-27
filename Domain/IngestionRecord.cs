@@ -17,6 +17,9 @@ public sealed class IngestionRecord
 
     public GameSystem GameSystem { get; set; } = GameSystem.Dnd;
 
+    /// <summary>A Cosmere book's world, set when it is added and never changed; null for a D&amp;D book.</summary>
+    public CosmereWorld? World { get; set; }
+
     public string DisplayName { get; set; } = string.Empty;
 
     public IngestionStatus Status { get; set; } = IngestionStatus.Pending;

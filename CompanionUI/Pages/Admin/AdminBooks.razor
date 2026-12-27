@@ -176,6 +176,18 @@
                         }
                     </select>
                 </label>
+                @if (_regGame == GameSystem.Cosmere)
+                {
+                    <label>World
+                        <select data-world @bind="_regWorld">
+                            <option value="" disabled>Pick one</option>
+                            @foreach (var world in Enum.GetValues<CosmereWorld>())
+                            {
+                                <option value="@world">@world.Title()</option>
+                            }
+                        </select>
+                    </label>
+                }
                 @if (_regGame == GameSystem.Dnd)
                 {
                     <label>Edition
@@ -283,6 +295,7 @@
     private GameSystem _regGame;
     private string _regVersion = nameof(DndVersion.Edition2014);
     private string _regKey = "";
+    private string _regWorld = "";
     private string? _regError;
 
     private BookRow? _coverageFor;
@@ -549,6 +562,7 @@
         _regGame = GameSystem.Dnd;
         _regVersion = nameof(DndVersion.Edition2014);
         _regKey = "";
+        _regWorld = "";
         _regError = null;
         _showRegister = true;
     }
@@ -576,7 +590,7 @@
             // What was typed before the game was changed is not sent: a Cosmere book takes no edition and no key.
             var dnd = _regGame == GameSystem.Dnd;
             var result = await Books.RegisterAsync(
-                stream, _regFile.Name, _regName, _regGame, dnd ? _regVersion : null, null, dnd ? _regKey : null,
+                stream, _regFile.Name, _regName, _regGame, dnd ? _regVersion : null, null, dnd ? _regKey : null, dnd ? null : _regWorld,
                 await ActingUserIdAsync());
             switch (result)
             {

@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 using AwesomeAssertions.Execution;
 
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Cosmere.Search;
 
 using static DndMcpAICsharpFun.Tests.Cosmere.Search.CosmereShelf;
@@ -100,11 +101,14 @@ public sealed class CosmereEntriesTests
         using var shelf = new CosmereShelf("Stormlight Made", "Other Made");
         await shelf.ReadAsync("stormlight-made", Made("Blob", slug: "stormlight-made", fields: """{"cost":"2","era":1}"""));
         await shelf.ReadAsync("other-made", Made("Wick", slug: "other-made"));
+        // The world is what the admin said, never the title's; a book of both gives entries of neither.
+        shelf.SetWorld("Stormlight Made", CosmereWorld.Both);
+        shelf.SetWorld("Other Made", CosmereWorld.Mistborn);
         var catalog = shelf.Catalog();
 
         var first = await catalog.AllAsync(_ct);
         first.Select(e => (e.Record.Name, e.World, e.Era)).Should().BeEquivalentTo(
-            new[] { ("Blob", "Stormlight", (int?)1), ("Wick", null, null) });
+            new[] { ("Blob", (string?)null, (int?)1), ("Wick", "Mistborn", null) });
 
         await shelf.CorrectAsync("stormlight-made", "stormlight-made.rule.blob", "fields.cost", "\"5\"");
         var corrected = (await catalog.AllAsync(_ct)).Single(e => e.Record.Name == "Blob");

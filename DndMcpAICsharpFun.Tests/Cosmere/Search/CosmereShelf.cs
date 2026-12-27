@@ -29,6 +29,9 @@ internal sealed class CosmereShelf : IDisposable
                 Id = i + 1,
                 DisplayName = titles[i],
                 GameSystem = GameSystem.Cosmere,
+                World = titles[i].StartsWith("Stormlight", StringComparison.Ordinal) ? CosmereWorld.Stormlight
+                    : titles[i].StartsWith("Mistborn", StringComparison.Ordinal) ? CosmereWorld.Mistborn
+                    : CosmereWorld.Both,
                 FilePath = $"/books/{i}.pdf",
             });
         Tracker.GetAllAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
@@ -66,6 +69,8 @@ internal sealed class CosmereShelf : IDisposable
             slug, recordId, shown, new Dictionary<string, System.Text.Json.JsonElement> { [field] = CosmereSample.Json(json) },
             "misread", ct);
     }
+
+    public void SetWorld(string title, CosmereWorld world) => _books.Single(b => b.DisplayName == title).World = world;
 
     public void Remove(string title) => _books.RemoveAll(b => b.DisplayName == title);
 

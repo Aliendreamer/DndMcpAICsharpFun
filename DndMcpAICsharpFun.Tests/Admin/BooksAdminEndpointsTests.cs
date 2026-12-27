@@ -139,13 +139,18 @@ public sealed class BooksAdminEndpointsTests : IDisposable
             (await RegisterAsync(("game", "cosmere"), ("bookType", "Core"))).Should().Be(HttpStatusCode.BadRequest, "a book type");
             (await RegisterAsync(("game", "cosmere"), ("fivetoolsSourceKey", "PHB"))).Should().Be(HttpStatusCode.BadRequest, "a key");
             (await RegisterAsync(("game", "pathfinder"), ("version", "Edition2014"))).Should().Be(HttpStatusCode.BadRequest, "no fallback");
+            (await RegisterAsync(("game", "cosmere"))).Should().Be(HttpStatusCode.BadRequest, "no world");
+            (await RegisterAsync(("game", "cosmere"), ("world", "Elsewhere"))).Should().Be(HttpStatusCode.BadRequest, "an unknown world");
+            (await RegisterAsync(("game", "cosmere"), ("world", "1"))).Should().Be(HttpStatusCode.BadRequest, "a number");
+            (await RegisterAsync(("version", "Edition2014"), ("world", "Mistborn"))).Should().Be(HttpStatusCode.BadRequest, "D&D");
         }
 
         await tracker.DidNotReceiveWithAnyArgs().CreateAsync(default!, TestContext.Current.CancellationToken);
 
-        (await RegisterAsync(("game", "cosmere"))).Should().Be(HttpStatusCode.Created);
+        (await RegisterAsync(("game", "cosmere"), ("world", "mistborn"))).Should().Be(HttpStatusCode.Created);
         await tracker.Received(1).CreateAsync(
-            Arg.Is<IngestionRecord>(r => r.GameSystem == GameSystem.Cosmere && r.Version == ""), Arg.Any<CancellationToken>());
+            Arg.Is<IngestionRecord>(r => r.GameSystem == GameSystem.Cosmere && r.Version == "" && r.World == CosmereWorld.Mistborn),
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]

@@ -31,7 +31,8 @@ public sealed partial class CosmereSearch(
     public async Task<IReadOnlyList<CosmereHit>> SearchAsync(
         string question, string? kind, string? world, CancellationToken ct)
     {
-        bool Fits(CosmereEntry e) => (kind is null || e.Record.Kind == kind) && (world is null || e.World == world);
+        bool Fits(CosmereEntry e) =>
+            (kind is null || e.Record.Kind == kind) && (world is null || e.World is null || e.World == world);
 
         var all = (await catalog.AllAsync(ct)).Where(e => CosmereText.IsSearchable(e.Record)).ToList();
         var byName = CosmereNames.Find(question, [.. all.OrderByDescending(Fits)], Named)

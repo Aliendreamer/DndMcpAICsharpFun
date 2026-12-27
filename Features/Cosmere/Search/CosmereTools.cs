@@ -181,7 +181,7 @@ public sealed class CosmereTools(CosmereSearch search, ICosmereCatalog catalog)
         }
 
         var filled = ofKind
-            .Where(e => askedWorld is null || e.World == askedWorld)
+            .Where(e => askedWorld is null || e.World is null || e.World == askedWorld)
             .DistinctBy(CosmereSearch.Identity)
             .Select(e => (Entry: e, Field: path.Length == 0 ? null : At(e.Record.Fields, path)))
             .Where(x => path.Length == 0 || x.Field is { } found && IsFilled(found))

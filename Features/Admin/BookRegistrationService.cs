@@ -49,6 +49,7 @@ public sealed partial class BookRegistrationService(
         string? bookTypeRaw = null;
         string? fivetoolsSourceKey = null;
         string? gameRaw = null;
+        string? world = null;
 
         var reader = new MultipartReader(boundary, body);
         var section = await reader.ReadNextSectionAsync(ct);
@@ -84,6 +85,7 @@ public sealed partial class BookRegistrationService(
                         case "bookType": bookTypeRaw = value; break;
                         case "fivetoolsSourceKey": fivetoolsSourceKey = value; break;
                         case "game": gameRaw = value; break;
+                        case "world": world = value; break;
                     }
                 }
 
@@ -97,7 +99,7 @@ public sealed partial class BookRegistrationService(
                     $"Unknown game '{gameRaw}'. Valid values: {string.Join(", ", Enum.GetValues<GameSystem>().Select(g => g.WireName()))}");
 
             var result = await CreateRecordAsync(
-                filePath, originalFileName, displayName, game, version, bookTypeRaw, fivetoolsSourceKey, ct);
+                filePath, originalFileName, displayName, game, version, bookTypeRaw, fivetoolsSourceKey, world, ct);
             if (result is BookRegistrationResult.Success)
                 filePath = null;
             return result;
@@ -115,7 +117,7 @@ public sealed partial class BookRegistrationService(
     /// </summary>
     public async Task<BookRegistrationResult> RegisterFileAsync(
         Stream pdf, string fileName, string? displayName, GameSystem game, string? version, string? bookTypeRaw,
-        string? fivetoolsSourceKey, CancellationToken ct)
+        string? fivetoolsSourceKey, string? world, CancellationToken ct)
     {
         var originalFileName = SanitizeDisplayFileName(fileName);
         if (!originalFileName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
@@ -130,7 +132,7 @@ public sealed partial class BookRegistrationService(
                 await pdf.CopyToAsync(dest, ct);
 
             var result = await CreateRecordAsync(
-                filePath, originalFileName, displayName, game, version, bookTypeRaw, fivetoolsSourceKey, ct);
+                filePath, originalFileName, displayName, game, version, bookTypeRaw, fivetoolsSourceKey, world, ct);
             if (result is BookRegistrationResult.Success)
                 filePath = null;
             return result;
@@ -147,13 +149,13 @@ public sealed partial class BookRegistrationService(
 
     private async Task<BookRegistrationResult> CreateRecordAsync(
         string? filePath, string? originalFileName, string? displayName, GameSystem game, string? version,
-        string? bookTypeRaw, string? fivetoolsSourceKey, CancellationToken ct)
+        string? bookTypeRaw, string? fivetoolsSourceKey, string? world, CancellationToken ct)
     {
         await OneAtATime.WaitAsync(ct);
         try
         {
             return await CheckAndCreateAsync(
-                filePath, originalFileName, displayName, game, version, bookTypeRaw, fivetoolsSourceKey, ct);
+                filePath, originalFileName, displayName, game, version, bookTypeRaw, fivetoolsSourceKey, world, ct);
         }
         finally
         {
@@ -163,7 +165,7 @@ public sealed partial class BookRegistrationService(
 
     private async Task<BookRegistrationResult> CheckAndCreateAsync(
         string? filePath, string? originalFileName, string? displayName, GameSystem game, string? version,
-        string? bookTypeRaw, string? fivetoolsSourceKey, CancellationToken ct)
+        string? bookTypeRaw, string? fivetoolsSourceKey, string? world, CancellationToken ct)
     {
         if (filePath is null || originalFileName is null)
             return new BookRegistrationResult.BadRequest("file is required.");
@@ -171,9 +173,12 @@ public sealed partial class BookRegistrationService(
             return new BookRegistrationResult.BadRequest("displayName is required.");
         var storedVersion = string.Empty;
         var bookType = BookType.Unknown;
+        CosmereWorld? storedWorld = null;
         switch (game)
         {
             case GameSystem.Dnd:
+                if (!string.IsNullOrEmpty(world))
+                    return new BookRegistrationResult.BadRequest("A D&D book takes no world.");
                 if (!Enum.TryParse<DndVersion>(version, ignoreCase: true, out var parsedVersion))
                     return new BookRegistrationResult.BadRequest(
                         $"Invalid version '{version}'. Valid values: {string.Join(", ", Enum.GetNames<DndVersion>())}");
@@ -189,6 +194,11 @@ public sealed partial class BookRegistrationService(
                     return new BookRegistrationResult.BadRequest(
                         "A Cosmere book takes no edition, book type or 5etools key.");
                 fivetoolsSourceKey = null;
+                // Never taken from the title: the admin says it.
+                if (!CosmereWorlds.TryParse(world, out var parsedWorld))
+                    return new BookRegistrationResult.BadRequest(
+                        $"Say which world a Cosmere book is about: {CosmereWorlds.Names}.");
+                storedWorld = parsedWorld;
                 // The slug names the book's files, so it must be there and must be this book's alone.
                 var slug = EntityIdSlug.BookSlug(displayName);
                 if (slug.Length == 0)
@@ -214,6 +224,7 @@ public sealed partial class BookRegistrationService(
             FileHash = hash,
             Version = storedVersion,
             GameSystem = game,
+            World = storedWorld,
             DisplayName = displayName,
             Status = IngestionStatus.Pending,
             BookType = bookType,

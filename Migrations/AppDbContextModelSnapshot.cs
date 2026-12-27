@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227125900_ChatGameSystem";
+    public override string LastMigrationId => "20261227165542_BookWorld";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1280,6 +1280,10 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("WaitingAction")
                     .HasMaxLength(32)
                     .HasColumnType("character varying(32)");
+
+                b.Property<string>("World")
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
 
                 b.HasKey("Id");
 

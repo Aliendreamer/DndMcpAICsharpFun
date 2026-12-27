@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Ingestion.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
@@ -24,7 +25,8 @@ public interface ICosmereCatalog
 public sealed partial class CosmereCatalog(
     IServiceScopeFactory scopes, IOptions<EntityIngestionOptions> options, ILogger<CosmereCatalog> logger) : ICosmereCatalog
 {
-    private sealed record Kept(DateTime Records, DateTime Overrides, string Title, IReadOnlyList<CosmereEntry> Entries);
+    private sealed record Kept(
+        DateTime Records, DateTime Overrides, string Title, CosmereWorld? World, IReadOnlyList<CosmereEntry> Entries);
 
     private readonly ConcurrentDictionary<string, Kept> _kept = new(StringComparer.Ordinal);
 
@@ -47,7 +49,8 @@ public sealed partial class CosmereCatalog(
         var records = File.GetLastWriteTimeUtc(CosmereReading.RecordsPath(directory, book.Slug));
         var overrides = File.GetLastWriteTimeUtc(CosmereReading.OverridesPath(directory, book.Slug));
         if (_kept.TryGetValue(book.Slug, out var kept)
-            && kept.Records == records && kept.Overrides == overrides && kept.Title == book.Title)
+            && kept.Records == records && kept.Overrides == overrides
+            && kept.Title == book.Title && kept.World == book.World)
             return kept.Entries;
 
         try
@@ -56,7 +59,7 @@ public sealed partial class CosmereCatalog(
             IReadOnlyList<CosmereEntry> entries = loaded is null
                 ? []
                 : [.. loaded.Records.Select(r => Entry(book, r.Record, loaded.Read.PageOffset ?? 0))];
-            _kept[book.Slug] = new Kept(records, overrides, book.Title, entries);
+            _kept[book.Slug] = new Kept(records, overrides, book.Title, book.World, entries);
             return entries;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -64,7 +67,7 @@ public sealed partial class CosmereCatalog(
             // The type only: the message of a parse error quotes the file.
             LogUnreadable(logger, book.Slug, ex.GetType().Name);
             // Not read again until a file is written: each question would read it anew otherwise.
-            _kept[book.Slug] = new Kept(records, overrides, book.Title, []);
+            _kept[book.Slug] = new Kept(records, overrides, book.Title, book.World, []);
             return [];
         }
     }
@@ -72,14 +75,11 @@ public sealed partial class CosmereCatalog(
     private static CosmereEntry Entry(CosmereBook book, CosmereRecord record, int pageOffset)
     {
         var text = CosmereText.Of(record);
-        var world = book.Slug.StartsWith("stormlight", StringComparison.Ordinal) ? "Stormlight"
-            : book.Slug.StartsWith("mistborn", StringComparison.Ordinal) ? "Mistborn"
-            : null;
         int? era = record.Fields.TryGetProperty("era", out var value)
                    && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number)
             ? number
             : null;
-        return new(book.Slug, book.Title, world, era, record, text,
+        return new(book.Slug, book.Title, book.World.OfEntries(), era, record, text,
             Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text))), record.Page - pageOffset);
     }
 
