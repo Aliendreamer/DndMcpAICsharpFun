@@ -22,9 +22,11 @@ def _tables_apart(book: Book) -> None:
                if b["kind"] == "text" and b["style"] in ("body", "flavour") and len(b["text"]) >= _SENTENCE}
     boxes = [b for b in book.blocks if b["kind"] == "sidebar"]
     for rule in [r for r in book.records if r.kind == Kind.RULE]:
-        for block in [b for b in rule.owned if "table" in b and b["table"]["title"]]:
+        for block in [b for b in rule.owned if "table" in b]:
             # a table across both columns whose rows are records is no paragraph's either
             wide = block["id"] in book.row_tables and block["box"][2] - block["box"][0] > _WIDE
+            if not (wide or _titled_table(book, block)):
+                continue
             if block["page"] in running and not wide and not any(_hangs(block, box) for box in boxes):
                 continue
             made = next((r for r in book.of(Kind.TABLE) if block in r.shown), None)
@@ -36,6 +38,13 @@ def _tables_apart(book: Book) -> None:
             if made:
                 made.shown.remove(block)
                 book.give(made, [block])
+
+
+def _titled_table(book: Book, block: dict) -> bool:
+    """A table has a title, or is the second column of one: the same head, on the same page."""
+    return bool(block["table"]["title"]) or any(
+        "table" in other and other["table"]["title"] and other["page"] == block["page"]
+        and other["table"]["rows"][0] == block["table"]["rows"][0] for other in book.blocks)
 
 
 def _hangs(table: dict, box: dict) -> bool:
@@ -51,6 +60,12 @@ def set_apart(book: Book) -> list[dict]:
     labels = []
     for record in list(book.records):
         if record.kind not in _OF_SIDEBARS:
+            # a card on a picture is a rule of its own, whatever its part says
+            for block in [b for b in record.owned if b.get("card") and _is_sidebar(b) and _titled(b)]:
+                _own_rule(book, record, [block])
+            if not (record.owned or record.shown):
+                book.records.remove(record)
+                continue
             found = [b for b in record.owned if _is_label(b)]
             for block in found:
                 _take(book, record, block)
@@ -86,19 +101,51 @@ def _set_beside(record: Record, beside: list[dict]) -> None:
 
 def _place_captions(book: Book) -> None:
     """A picture's caption stands where the picture found room. It goes to the record it names, else to the record
-    of its whole section, never to the entry that happens to stand beside it."""
+    of its whole section, never to the entry that happens to stand beside it. A note laid on a picture has no section
+    but the chapter's, unless its pages are nothing but pictures and one card names what they show."""
     for block in [b for b in book.blocks if b["kind"] == "caption"]:
         holder = book.holder.get(block["id"])
-        if not holder or words(block) not in holder.fields.get(_FIELD, []):
+        if not holder:
             continue
-        target = _named_by(book, block, holder) or (None if holder.kind in _OF_SECTIONS else _of_section(book, block))
+        if block.get("note"):
+            target = _named_by(book, block, holder) or _card_of_spread(book, block) or _of_chapter(book, block)
+        elif words(block) in holder.fields.get(_FIELD, []):
+            target = _named_by(book, block, holder) \
+                or (None if holder.kind in _OF_SECTIONS else _of_section(book, block))
+        else:
+            continue
         if target and target is not holder:
-            holder.owned.remove(block)
-            holder.fields[_FIELD].remove(words(block))
-            if not holder.fields[_FIELD]:
-                del holder.fields[_FIELD]
-            book.give(target, [block])
-            target.fields.setdefault(_FIELD, []).append(words(block))
+            _move(book, block, holder, target)
+
+
+def _move(book: Book, block: dict, holder: Record, target: Record) -> None:
+    said = words(block)
+    holder.owned.remove(block)
+    if said in holder.fields.get(_FIELD, []):
+        holder.fields[_FIELD].remove(said)
+        if not holder.fields[_FIELD]:
+            del holder.fields[_FIELD]
+    else:
+        holder.text = _without(holder.text, said)
+    book.give(target, [block])
+    target.fields.setdefault(_FIELD, []).append(said)
+    if not (holder.owned or holder.shown):
+        book.records.remove(holder)
+
+
+def _card_of_spread(book: Book, block: dict) -> Record | None:
+    """The one card of two facing pages, for a note on a page that has no title or running words of its own."""
+    worded = {b["page"] for b in book.blocks if b["kind"] == "text"}
+    pages = {block["page"], block["page"] ^ 1} - worded
+    cards = [b for b in book.blocks if b.get("card") and b["page"] in pages]
+    return book.holder.get(cards[0]["id"]) if block["page"] in pages and len(cards) == 1 else None
+
+
+def _of_chapter(book: Book, block: dict) -> Record | None:
+    path = block["headings"][:1]
+    found = [r for r in book.records if path and r.kind in _OF_SECTIONS
+             and any(b["headings"] == path and b is not block and not b.get("card") for b in r.owned)]
+    return min(found, key=lambda r: r.kind != Kind.RULE) if found else None
 
 
 def _named_by(book: Book, block: dict, holder: Record) -> Record | None:
@@ -135,7 +182,10 @@ def _of_section(book: Book, block: dict) -> Record | None:
 
 def _is_label(block: dict) -> bool:
     """A word of a diagram, a column's title or the like: short lines that end nothing, no talent's box, and set
-    in the type of boxes. A line in the book's or a hand's type is a banner's title, a greeting or a signature."""
+    in the type of boxes. A line in the book's or a hand's type is a banner's title, a greeting or a signature.
+    Words that a line leads to from a picture are its label, however long."""
+    if block.get("callout"):
+        return True
     return block["kind"] == "sidebar" and not is_box(block) and not block.get("prose") and not any(
         len(line) >= _SENTENCE or line.endswith(END_MARKS) or _LISTED in line
         for line in map(str.strip, block["text"].split("\n")))
@@ -197,7 +247,8 @@ def _own_rule(book: Book, record: Record, blocks: list[dict]) -> None:
     for block in blocks:
         record.owned.remove(block)
         record.text = _without(record.text, words(block))
-    record.page = record.owned[0]["page"]
+    if record.owned:
+        record.page = record.owned[0]["page"]
     book.add(Record(Kind.RULE, title, place, blocks, text=said))
 
 

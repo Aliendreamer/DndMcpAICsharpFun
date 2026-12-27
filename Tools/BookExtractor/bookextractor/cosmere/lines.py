@@ -3,11 +3,13 @@ from __future__ import annotations
 
 import unicodedata
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import pymupdf
 
 Box = tuple[float, float, float, float]
+Point = tuple[float, float]
+_SIGN = 5  # times the size of the words beside it
 
 
 @dataclass(frozen=True)
@@ -50,6 +52,8 @@ class PageLines:
     described: int = 0  # picture descriptions taken out of the lines
     pictures: bool = False
     hidden: int = 0  # words under something drawn over them
+    images: list[Box] = field(default_factory=list)  # where its pictures stand
+    leaders: list[tuple[Point, Point]] = field(default_factory=list)  # the two ends of each line from a picture
 
 
 def union(boxes) -> Box:
@@ -66,8 +70,21 @@ def read_page(page: pymupdf.Page) -> PageLines:
     area = page.rect
     lines, described = _printed(page)
     lines, hidden = _uncovered(lines, _covered(page))
+    images = [tuple(image["bbox"]) for image in page.get_image_info()]
     return PageLines(page.number + 1, area.width, area.height, lines, _shapes(page), described,
-                     bool(page.get_image_info()), hidden)
+                     bool(images), hidden, images, _leaders(page))
+
+
+def _leaders(page: pymupdf.Page) -> list[tuple[Point, Point]]:
+    """A line that leads from a picture to its words is drawn twice on one path, wide in white and thin in black,
+    so that it shows on any ground. Nothing else is drawn so."""
+    drawn: dict[tuple, set] = {}
+    for path in page.get_cdrawings():
+        items, color = path["items"], path.get("color")
+        if path.get("fill") is None and color and len(items) <= 3 and all(item[0] == "l" for item in items):
+            ends = tuple((round(x, 1), round(y, 1)) for x, y in (items[0][1], items[-1][2]))
+            drawn.setdefault(ends, set()).add(tuple(round(value) for value in color))
+    return [ends for ends, colors in drawn.items() if {(0, 0, 0), (1, 1, 1)} <= colors]
 
 
 def _uncovered(lines: list[Line], covered: list[tuple[Box, int]]) -> tuple[list[Line], int]:
@@ -197,14 +214,25 @@ def _extract(page: pymupdf.Page, more: int) -> list[Line]:
     lines = []
     for block in page.get_text("rawdict", flags=flags)["blocks"]:
         for raw in block.get("lines", []):
+            parts, box = _without_signs(raw)
             spans = tuple(
                 Span("".join(c["c"] for c in chars), s["font"], round(s["size"], 1), s["color"],
                      tuple(c["bbox"][0] for c in chars))
-                for s in raw["spans"] if (chars := _without_false_spaces(s["chars"])))
-            box = tuple(raw["bbox"])
+                for s in parts if (chars := _without_false_spaces(s["chars"])))
             if "".join(s.text for s in spans).strip() and centre_in(box, area):
                 lines.append(Line(box, spans, rotated=raw["dir"][0] < 0.99))
     return lines
+
+
+def _without_signs(raw: dict) -> tuple[list[dict], Box]:
+    """A line's spans and box without a single sign set many times larger than its words: a picture beside them,
+    which would make the line as tall as itself."""
+    said = [("".join(c["c"] for c in s["chars"]).strip(), s) for s in raw["spans"]]
+    size = max((s["size"] for text, s in said if len(text) > 1), default=0)
+    if not size or not any(len(text) == 1 and s["size"] >= size * _SIGN for text, s in said):
+        return raw["spans"], tuple(raw["bbox"])
+    kept = [s for text, s in said if s["size"] < size * _SIGN]
+    return kept, union(s["bbox"] for s in kept)
 
 
 def _without_false_spaces(chars: list[dict]) -> list[dict]:

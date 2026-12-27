@@ -23,7 +23,8 @@ def check(book: Book) -> None:
             record.ask(Check.NAME, "the name starts in lower case")
         elif first not in said and any(_longer(word, first) and word.endswith(first) for word in said):
             record.ask(Check.NAME, "the name's first word is only the end of a longer word of the book")
-        elif last not in said and any(_longer(word, last) and word.startswith(last) for word in said):
+        elif last not in said and not any(last + ending in said for ending in _ENDINGS) \
+                and any(_longer(word, last) and word.startswith(last) for word in said):
             record.ask(Check.NAME, "the name's last word is only the beginning of a longer word of the book")
 
 

@@ -38,6 +38,16 @@ def is_body_family(font: str) -> bool:
     return font.startswith("PlantinMTPro")
 
 
+def is_note(span: Span) -> bool:
+    """The type of words laid on or under a picture, larger than a rule's box is set in."""
+    return is_box_font(span.font) and "Semi" not in span.font and 9.3 <= span.size <= 10.2
+
+
+def is_card_title(span: Span) -> bool:
+    """The name in the band of a card that stands on a picture."""
+    return is_box_font(span.font) and "Semi" not in span.font and 11.0 <= span.size <= 12.0
+
+
 def is_prose_font(font: str) -> bool:
     """The body's type and the handwriting of letters and quotes, which no diagram is labelled in."""
     return is_body_family(font) or font.startswith(("EmilyAustin", "Houschka"))

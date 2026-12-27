@@ -14,6 +14,7 @@ _LONG_NUMBER = 6  # a shorter one in the book's own type, in the middle of a pag
 _CHAPTER_LINE = re.compile(r"^(chapter|appendix|part) \w{1,3}\b", re.I)
 _FOOT = 0.93  # share of the page's height below which the running foot stands
 _EDGE = 57.0  # the margin beside the body's text, where artists are named
+_BESIDE = 30.0  # the most space between a page's number and its foot's words
 
 
 Type = tuple[str, float]  # a font and its size
@@ -58,7 +59,20 @@ def running_feet(pages: list[PageLines]) -> set[str]:
     return {words for words, count in seen.items() if count > 1}
 
 
-def left_out(line: Line, page: PageLines, stamps: set[Type], feet: set[str]) -> str | None:
+def foot_types(pages: list[PageLines], feet: set[str]) -> set[Type]:
+    """The type the running feet are set in."""
+    return {_type(ln) for page in pages for ln in page.lines
+            if _at_foot(ln, page) and _foot_words(ln) in feet and not ln.text.strip().isdigit()}
+
+
+def _beside_number(line: Line, page: PageLines) -> bool:
+    return any(other.text.strip().isdigit() and _at_foot(other, page)
+               and other.box[1] < line.box[3] and line.box[1] < other.box[3]
+               and max(line.box[0] - other.box[2], other.box[0] - line.box[2]) < _BESIDE
+               for other in page.lines)
+
+
+def left_out(line: Line, page: PageLines, stamps: set[Type], feet: set[str], types: set[Type]) -> str | None:
     """Why a line is no text of the book. Whatever is unsure stays in the text."""
     text = line.text.strip()
     if _is_order(line, page) or _type(line) in stamps:
@@ -73,7 +87,8 @@ def left_out(line: Line, page: PageLines, stamps: set[Type], feet: set[str]) -> 
     if _at_foot(line, page):
         if text.isdigit():
             return "page-number"
-        if _foot_words(line) in feet or _CHAPTER_LINE.match(text):
+        # a foot that only one page has is known by its type and the page's number beside it
+        if _foot_words(line) in feet or _CHAPTER_LINE.match(text) or _type(line) in types and _beside_number(line, page):
             return "foot"
     if spans and all(map(is_decoration, spans)):
         return "decoration"

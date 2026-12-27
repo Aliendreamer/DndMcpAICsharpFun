@@ -16,8 +16,8 @@ from .order import gutters, in_order, place, same_row, spans_a_gutter
 from .paragraphs import Paragraph, paragraphs, run_in
 from .records.build import build_records
 from .records.sections import drawn_charts
-from .styles import (ASIDE, HEADING_LEVELS, is_body_family, is_bold, is_drop_cap, is_prose_font, is_symbol_font,
-                     line_style)
+from .styles import (ASIDE, HEADING_LEVELS, is_body_family, is_bold, is_box_font, is_card_title, is_drop_cap,
+                     is_note, is_prose_font, is_symbol_font, line_style)
 from .symbols import UNKNOWN, from_characters, place_drawings
 from .tables import Table, framed, frameless
 from .words import Vocabulary
@@ -28,6 +28,9 @@ _SIGNED = re.compile(r"(?:^|\s)(—[A-Z][^—\n]{0,30})$")  # a letter's signatu
 # "By" and a writer's name, or two writers'
 _BYLINE = re.compile(r"(?:By|BY) [A-Z][\w’'.-]*(?: (?:and )?[A-Z][\w’'.-]*){1,4}")
 _BANNER_ERA = re.compile(r"in (E ?RA [12])", re.I)  # the second line of a part's banner
+_NOTE_ENDS = (".", "!", "?", "”", "…")
+_WHITE = 0xFFFFFF
+_AT = 10.0  # the most space between the end of a picture's line and the words it leads to
 
 
 def read_book(pdf: Path, slug: str, progress=None) -> dict:
@@ -50,6 +53,7 @@ class _Float:
     box: Box
     lines: list[Line]
     table: Table | None = None
+    mark: str = ""  # what it is to a picture: "callout" (a line leads to it), "note" (on it) or "card" (named, on it)
 
 
 class _Book:
@@ -59,19 +63,21 @@ class _Book:
         self.blocks: list[dict] = []
         self.left_out: Counter[str] = Counter()
         self.looks: list[dict] = []
+        self.pictured = False  # cards and notes stand on its pictures
         self.numbers: Counter[int] = Counter()  # blocks so far, by page
 
 
 def assemble(pages: list[PageLines], toc: list, slug: str) -> dict:
     stamps = set().union(*map(furniture.stamp_types, pages))
     feet = furniture.running_feet(pages)
+    types = furniture.foot_types(pages, feet)
     kept: list[tuple[PageLines, list[Line]]] = []
     left_out: Counter[str] = Counter()
     offsets: Counter[int] = Counter()  # PDF page minus the page number it prints
     for page in pages:
         lines = []
         for line in page.lines:
-            reason = furniture.left_out(line, page, stamps, feet)
+            reason = furniture.left_out(line, page, stamps, feet, types)
             if reason:
                 left_out[reason] += 1
                 if reason == "page-number":
@@ -83,6 +89,8 @@ def assemble(pages: list[PageLines], toc: list, slug: str) -> dict:
         kept.append((page, lines))
     book = _Book(slug, Vocabulary(ln.text for _, lines in kept for ln in lines))
     book.left_out = left_out
+    # a book that leads lines from its pictures to their words lays cards and notes on them too
+    book.pictured = any(page.leaders for page in pages)
     over = spreads.find(kept, book.words)
     chart: list[str] = []  # the chapter and title of the chart whose left page was read last
     for page, lines in kept:
@@ -167,15 +175,28 @@ def _read(book: _Book, page: PageLines, lines: list[Line]) -> None:
     # a chapter's title stands on its banner and is no sidebar
     titles = [ln for ln in lines if line_style(ln) == "chapter" or is_chapter_number(ln.text.strip())]
     boxes, lines = _boxes(page, [ln for ln in lines if ln not in titles])
+    # words outside every box that a line leads to, or that are set as a picture's note is, are the picture's
+    for group in _near([ln for ln in lines if _box_type(ln)]):
+        box = union(ln.box for ln in group)
+        if _pointed_at(box, page.leaders):
+            floats.append(_Float("sidebar", box, group, mark="callout"))
+        elif book.pictured and _is_note(group) and _on_picture(box, page.images):
+            floats.append(_Float("caption", box, group, mark="note"))
+        else:
+            continue
+        lines = [ln for ln in lines if ln not in group]
     lines += titles
-    for box, inside in boxes:
+    for box, inside in _cards(page, boxes) if book.pictured else boxes:
+        if book.pictured and _is_note(inside) and _on_picture(box, page.images):
+            floats.append(_Float("caption", box, inside, mark="note"))
+            continue
         # a wide box, such as a stat block, has columns of its own, which are no cells
         tables = [t for side in _sides(inside, box, page.width) for t in frameless(side, book.words)]
         for table in tables:
             floats.append(_Float("table", table.box, table.lines, table))
         rest = [ln for ln in inside if not any(ln in t.lines for t in tables)]
         if rest:
-            floats.append(_Float("sidebar", box, rest))
+            floats.append(_Float("sidebar", box, rest, mark="card" if book.pictured and _is_card(rest) else ""))
     for side in _sides(lines, (0, 0, page.width, page.height), page.width):
         for table in frameless(side, book.words):
             if all(ln in lines for ln in table.lines):
@@ -188,8 +209,73 @@ def _read(book: _Book, page: PageLines, lines: list[Line]) -> None:
             kind = "caption" if style == "caption" else "text"
             floats.append(_Float(kind, union(ln.box for ln in group), group))
     _emit(book, page, same_row(lines), floats)
+    _under_what_is_over_them(book.blocks[before:])
     book.looks += report.check_complete(page.number, printed, [ln.text for ln in slanted], book.blocks[before:])
     _sign(book.blocks, before)
+
+
+def _box_type(line: Line) -> bool:
+    return all(is_box_font(s.font) for s in line.spans if s.text.strip())
+
+
+def _pointed_at(box: Box, leaders: list) -> bool:
+    """Whether a line from a picture ends at these words."""
+    x0, y0, x1, y1 = box
+    return any(x0 - _AT <= x <= x1 + _AT and y0 - _AT <= y <= y1 + _AT for ends in leaders for x, y in ends)
+
+
+def _said(lines: list[Line]) -> list:
+    return [s for ln in sorted(lines, key=lambda ln: (ln.box[1], ln.box[0])) for s in ln.spans if s.text.strip()]
+
+
+def _on_picture(box: Box, images: list[Box]) -> bool:
+    """Whether a picture lies under these words or right beside them."""
+    return any(image[0] < box[2] + _AT and box[0] - _AT < image[2] and image[1] < box[3] + _AT
+               and box[1] - _AT < image[3] for image in images)
+
+
+def _is_note(lines: list[Line]) -> bool:
+    """Whole sentences in a picture note's type, under no name."""
+    spans = _said(lines)
+    # a bold start names a box, unless it is a name in colour before the note's white words
+    named = is_bold(spans[0]) and not all(s.color == _WHITE for s in spans if not is_bold(s))
+    return all(map(is_note, spans)) and not named and spans[-1].text.rstrip().endswith(_NOTE_ENDS)
+
+
+def _is_card(lines: list[Line]) -> bool:
+    """A name, and under it words in a picture note's type."""
+    spans = _said(lines)
+    under = [s for s in spans if not is_card_title(s)]
+    return bool(under) and is_card_title(spans[0]) and all(map(is_note, under))
+
+
+def _cards(page: PageLines, boxes: list[tuple[Box, list[Line]]]) -> list[tuple[Box, list[Line]]]:
+    """A card may name its thing over a picture and say what it is under it: the two boxes are one."""
+    made = list(boxes)
+    for upper, named in boxes:
+        if not _is_card(named) or any(ln.text.rstrip().endswith(_NOTE_ENDS) for ln in named):
+            continue
+        for lower, said in boxes:
+            if abs(lower[0] - upper[0]) < 3 and abs(lower[2] - upper[2]) < 3 and all(map(is_note, _said(said))) \
+                    and any(image[1] <= upper[3] + 4 and image[3] >= lower[1] - 4 and image[0] <= upper[0] + 4
+                            and image[2] >= upper[2] - 4 and lower[1] - upper[3] > 40 for image in page.images):
+                made.remove((upper, named))
+                made.remove((lower, said))
+                made.append((union([upper, lower]), named + said))
+                break
+    return made
+
+
+def _under_what_is_over_them(blocks: list[dict]) -> None:
+    """A card on a picture stands under a part's title only where that title is over it; a title beside it, or
+    printed lower, leaves it to the chapter."""
+    titles = [b for b in blocks if b["kind"] == "text" and b["style"] in HEADING_LEVELS]
+    for card in [b for b in blocks if b.get("card")]:
+        x0, top, x1, _ = card["box"]
+        if any(len(path := title["headings"]) > 1 and card["headings"][:len(path)] == path
+               and not (title["box"][3] <= top + 2 and title["box"][0] < x1 and x0 < title["box"][2])
+               for title in titles):
+            card["headings"] = card["headings"][:1]
 
 
 def _sign(blocks: list[dict], first: int) -> None:
@@ -377,6 +463,10 @@ def _float(book: _Book, page: PageLines, item: _Float) -> None:
         kind = "caption" if captioned else item.kind
         style = {"caption": "caption", "text": "quote"}.get(kind, "sidebar")
         _add(book, page, kind, style, union(ln.box for ln in item.lines), text, headings)
+        if item.mark:
+            book.blocks[-1][item.mark] = True
+        if item.mark == "callout":
+            return
         if style == "sidebar" and any(is_prose_font(s.font) for ln in item.lines for s in ln.spans if s.text.strip()):
             book.blocks[-1]["prose"] = True  # words, not only a box's or a diagram's labels
         leads = [bold for p in said if (bold := run_in(p.lines[0]))]

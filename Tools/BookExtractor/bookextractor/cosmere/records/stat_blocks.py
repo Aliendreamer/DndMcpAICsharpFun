@@ -48,7 +48,12 @@ def stat_block(section: Section, book: Book) -> list[Record]:
         opens = block["kind"] == "sidebar" and len(lines) > 2 and _KIND_LINE.match(lines[1])
         if opens:
             inside = [b for b in book.free(section.blocks) if _inside(b, block)]
-            made.append(_read(block, lines, opens, inside, book.words))
+            record = _read(block, lines, opens, inside, book.words)
+            # a box's title is set in small capitals; a part's title of the same words says how it is written
+            record.name = next((s.name for s in book.sections if s.path[0] == section.path[0]
+                                and s.name.casefold() == record.name.casefold()
+                                and sum(map(str.isupper, s.name)) > sum(map(str.isupper, record.name))), record.name)
+            made.append(record)
     return made
 
 

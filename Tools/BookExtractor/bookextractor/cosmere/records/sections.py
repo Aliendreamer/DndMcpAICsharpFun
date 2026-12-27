@@ -153,9 +153,12 @@ def join_cut(blocks: list[dict], words: Vocabulary) -> list[dict]:
     as its `parts`. It goes on where nothing ended it and the next words begin in lower case."""
     made: list[dict] = []
     last: int | None = None  # where the paragraph stands that may go on
+    tabled = {b["page"] for b in blocks if b["kind"] == "table"}
     for block in blocks:
         if block["kind"] == "table":
-            last = None
+            # a page of tables may lie between a sentence's two halves; a table beside its words ends it
+            if last is not None and parts(made[last])[-1]["page"] == block["page"]:
+                last = None
         if block["kind"] == "text" and block["style"] not in ASIDES:
             before = made[last] if last is not None else None
             if before and _goes_on(before, block):
@@ -163,7 +166,10 @@ def join_cut(blocks: list[dict], words: Vocabulary) -> list[dict]:
                 made[last] = {**before, "style": style, "text": _joined(before["text"], block["text"], words),
                               "parts": [*parts(before), block]}
                 continue
-            last = len(made)
+            # nor does such a page's footnote end it
+            if not (before and block["page"] in tabled and block["style"] not in ("body", "flavour")
+                    and parts(before)[-1]["page"] != block["page"]):
+                last = len(made)
         made.append(block)
     return made
 

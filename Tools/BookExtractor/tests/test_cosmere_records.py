@@ -450,6 +450,11 @@ def test_a_table_on_a_page_of_its_own_or_under_a_box_is_not_in_the_words_of_the_
     assert "shell" not in words["Shores"] and "shell" not in words["Tides"]
     assert [r["name"] for r in of_kind(result, "table")] == ["Shells by Chance", "Tides by Chance"]
     assert result["report"]["unclaimed"] == []
+    # the second column of a titled table has the same head and no title of its own
+    second = table(("Shores",), "", [["d20", "Found"], ["2", "weed"]], page=11)
+    halves = records(block(("Shores",), "Made up words of the shore."),
+                     table(("Shores",), "Shells by Chance", rows, page=11), second)
+    assert "weed" not in named(halves, "Shores")["text"]
 
 
 def test_the_last_page_with_the_games_logo_is_the_back_cover():
@@ -510,11 +515,13 @@ def test_a_name_cut_off_a_longer_word_or_starting_low_is_asked_about():
     def rule(name, words="Made up words."):
         return head("Part", name), block(("Part", name), words)
 
-    said = "A lamplighter lights a lamp and keeps allotments. Zed met Orr's lamps; lampshades vary."
+    said = "A lamplighter lights a lamp and keeps allotments. Zed met Orr's lamps; lampshades vary. Glows, glowworms."
     result = records(*rule("Lamplig", said), *rule("lost lamps"),
-                     *rule("Lamp", "Made up."), *rule("Zed"), *rule("Orr's Lamp"), *rule("Allotment"))
+                     *rule("Lamp", "Made up."), *rule("Zed"), *rule("Orr's Lamp"), *rule("Allotment"),
+                     *rule("Marsh Glow"))  # the word is said in another form, so it is whole
     assert {r["name"]: checks(r) for r in of_kind(result, "rule")} == {
-        "Lamplig": ["name"], "lost lamps": ["name"], "Lamp": [], "Zed": [], "Orr's Lamp": [], "Allotment": []}
+        "Lamplig": ["name"], "lost lamps": ["name"], "Lamp": [], "Zed": [], "Orr's Lamp": [], "Allotment": [],
+        "Marsh Glow": []}
 
 
 def test_a_talent_named_as_prerequisite_that_has_no_record_is_asked_about():
@@ -680,9 +687,10 @@ def test_a_stat_block_is_read_and_its_defences_are_added_up():
     result = records(
         block(place, sidebar, kind="sidebar", style="sidebar", box=[57, 100, 290, 500]),
         block(place, "Physical Cognitive Spiritual", kind="sidebar", style="sidebar", box=[69, 110, 274, 120]),
-        block(place, "", rows=[head_row, ["1", "13", "2", "0", "11", "1", "3", "14", "0"]], box=[57, 120, 288, 140]))
+        block(place, "", rows=[head_row, ["1", "13", "2", "0", "11", "1", "3", "14", "0"]], box=[57, 120, 288, 140]),
+        head("Animals", "MUD Crab"), block(("Animals", "MUD Crab"), "Made up words."))
     (crab,) = of_kind(result, "stat-block")
-    assert crab["name"] == "Mud Crab" and len(crab["blocks"]) == 3
+    assert crab["name"] == "MUD Crab" and len(crab["blocks"]) == 3  # as its part's title prints it
     fields = crab["fields"]
     assert (fields["tier"], fields["role"], fields["size"], fields["type"]) == (3, "Boss", "Huge", "Construct")
     assert (fields["health"], fields["focus"], fields["investiture"]) == ("31 (27–35)", 7, 1)
@@ -959,6 +967,28 @@ def test_a_word_of_a_diagram_is_no_rule_and_in_no_text_but_a_titles_second_line_
     assert result["report"]["leftOut"] == {"label": 2} and result["report"]["unclaimed"] == []
     assert result["report"]["labels"] == [{"page": 10, "block": "some-book.p10.3"},
                                           {"page": 10, "block": "some-book.p10.4"}]
+    pointed = block(path, "A long beak, of the bird.", kind="sidebar", style="sidebar") | {"callout": True}
+    result = records(head(*path), block(path, "Made up storms."), pointed)
+    assert named(result, "Storms")["text"] == "Made up storms." and result["report"]["leftOut"] == {"label": 1}
+
+
+def test_a_note_on_a_picture_goes_to_the_card_of_its_spread_or_to_its_chapter():
+    def note(headings, text, page):
+        return block(headings, text, page=page, kind="caption", style="caption") | {"note": True}
+
+    def card(headings, text, page):
+        return block(headings, text, page=page, kind="sidebar", style="sidebar") | {"card": True}
+
+    fen = ("Fens", "Frogs")
+    result = records(
+        head("Fens", style="chapter"), block(("Fens",), "Made up fens."),
+        head(*fen), block(fen, "Made up frogs."), note(fen, "A frog at dusk.", 10),
+        card(fen, "Old Map\nThe map is old.", 12), note(fen, "The far shore.", 13),
+        card(("Moors",), "Heron\nIt stands.", 20))  # a card keeps its own rule though its chapter says nothing
+    assert {r["name"]: (r["fields"].get("asides"), r["text"]) for r in result["records"]} == {
+        "Fens": (["A frog at dusk."], "Made up fens."), "Frogs": (None, "Made up frogs."),
+        "Old Map": (["The far shore."], "The map is old."), "Heron": (None, "It stands.")}
+    assert result["report"]["unclaimed"] == []
 
 
 def test_a_caption_goes_to_the_record_it_names_and_else_to_its_sections_rule():
@@ -999,6 +1029,11 @@ def test_a_paragraph_cut_by_a_column_or_a_picture_is_one_again():
         "A weathercock and the weather.", "Its words", "Kind | Force"]
     assert storms["text"].endswith("stay apart")
     assert named(result, "Calm")["text"] == "nothing before.\nA gust (a small one) passes by."
+    # a page of tables, with its footnote, lies between the two halves of a sentence
+    sizes = [["Kind", "Force"], ["Gust", "Small"]]
+    cut = records(head(*path), said("The wind is stronger than a"), table(path, "Winds", sizes, page=11),
+                  said("*Made up footnote.", style="sidebar", page=11), said("gust.", page=12))
+    assert named(cut, "Storms")["text"].startswith("The wind is stronger than a gust.")
     assert len(storms["blocks"]) == 11 and [m["page"] for m in storms["marks"]] == [10, 11, 12]
     assert result["report"]["unclaimed"] == []
 

@@ -208,6 +208,16 @@ def test_a_word_split_at_the_line_end_is_joined_and_a_real_hyphen_stays():
         line(57, 99, "dy."),
     ]))
     assert texts(result) == ["A well-known thing is wonderful and stays well-known to everybody."]
+    # neither form is printed elsewhere: two words of the book keep their hyphen, a syllable does not
+    result = read(page([
+        line(57, 60, "A lantern burns long and a govern of the harbour waits."),
+        line(57, 73, "Its light is lantern-"), line(57, 86, "long, says the govern-"), line(57, 99, "ment."),
+    ]))
+    assert texts(result)[0].endswith("Its light is lantern-long, says the government.")
+    # nor does a prefix that only happens to be a word
+    result = read(page([line(57, 60, "Over the hill lies a shadow."),
+                        line(57, 73, "Clouds over-"), line(57, 86, "shadow it.")]))
+    assert texts(result)[0].endswith("Clouds overshadow it.")
 
 
 def test_a_title_split_into_letters_is_one_heading():
@@ -424,11 +434,74 @@ def reasons(result):
     return [(x["page"], x["reason"]) for x in result["report"]["looks"]]
 
 
-def test_large_print_is_no_picture_description():
+def test_large_print_is_no_picture_description_and_a_large_sign_beside_words_is_no_part_of_their_line():
     doc = pymupdf.open()
     p = doc.new_page(width=612, height=792)
     p.insert_text((200, 120), "Lantern", fontsize=72)
     assert [ln.text for ln in read_page(p).lines] == ["Lantern"]
+    p = doc.new_page(width=612, height=792)
+    p.insert_text((60, 300), "choose one of these:", fontsize=10)
+    p.insert_text((150, 300), "O", fontsize=72)
+    (found,) = read_page(p).lines
+    assert found.text.strip() == "choose one of these:" and found.box[3] - found.box[1] < 20
+
+
+def test_a_foot_printed_once_beside_the_page_number_is_a_foot_like_the_others():
+    def foot(number, words):
+        return page([line(57, 60, "Made up words."), line(34, 752, str(number)), line(57, 752, words)],
+                    number=number)
+
+    result = read(foot(1, "Ferns"), foot(2, "Ferns"), foot(3, "Mosses"),
+                  page([line(34, 752, "4"), line(57, 752, "A last line of running words.", size=11)], number=4))
+    assert "Mosses" not in texts(result) and "A last line of running words." in texts(result)
+
+
+def test_a_line_drawn_from_a_picture_makes_its_words_a_label():
+    doc = pymupdf.open()
+    drawn = doc.new_page(width=612, height=792)
+    for color, width in (((1, 1, 1), 0.75), ((0, 0, 0), 0.4)):
+        drawn.draw_line((386, 100), (460, 130), color=color, width=width)
+    drawn.draw_line((40, 300), (90, 300), color=(0, 0, 0), width=0.4)  # a rule of one colour leads nowhere
+    leaders = read_page(drawn).leaders
+    assert leaders == [((386, 100), (460, 130))]
+    made = page([line(57, 90, "A sentence that the picture's words"), line(330, 92, "Long beak", SIDE),
+                 line(330, 104, "of the bird.", SIDE), line(57, 102, "do not break.")])
+    made.leaders = leaders
+    result = read(made)
+    assert texts(result) == ["A sentence that the picture's words do not break.", "Long beak of the bird."]
+    assert [b.get("callout", False) for b in result["blocks"]] == [False, True]
+
+
+def test_a_picture_card_and_the_box_under_its_picture_are_one_and_a_note_on_a_picture_is_a_caption():
+    made = page([line(64, 60, "Mud", SIDE, 11.5), line(64, 80, "Wet • Dark • Slow", SIDE, 10),
+                 line(64, 310, "It holds the shape of a foot.", SIDE, 10),
+                 line(330, 60, "A crab waits in the mud", SIDE, 10), line(330, 72, "by the river.", SIDE, 10),
+                 line(330, 400, "A box of a rule's own words.", SIDE, 8.5), line(330, 500, "A lamp at dusk.", SIDE),
+                 Line((330, 460, 480, 471), (Span("Newt ", "LaskiSans-Bold", 9.5, 0x6a1f24, (330,) * 5),
+                                             Span("in her pool.", SIDE, 9.5, 0xFFFFFF, (356,) * 12)))],
+                [filled(57, 54, 290, 100), filled(57, 300, 290, 340), filled(320, 54, 550, 100),
+                 filled(320, 390, 550, 430), filled(320, 454, 550, 476)])
+    made.images = [(57, 100, 290, 300), (320, 40, 560, 520)]
+    made.leaders = [((100, 700), (200, 720))]  # only a book whose pictures are labelled has cards and notes
+    assert [(b["kind"], b.get("card", False), b.get("note", False), b["text"]) for b in read(made)["blocks"]] == [
+        ("sidebar", True, False, "Mud\nWet • Dark • Slow\nIt holds the shape of a foot."),
+        ("caption", False, True, "A crab waits in the mud by the river."),
+        ("sidebar", False, False, "A box of a rule's own words."),
+        ("caption", False, True, "Newt in her pool."),  # a picture's note may open with a name in colour
+        ("caption", False, True, "A lamp at dusk.")]
+
+
+def test_a_card_does_not_stand_under_a_heading_that_is_not_over_it():
+    made = page([line(57, 40, "Moors", "PenumbraSerifStd-SemiBold", 25),
+                        line(330, 300, "Pools", HEAD, 18),
+                        line(330, 325, "Made up words about the pools of the moor, and more of them."),
+                        line(64, 310, "Heron", SIDE, 11.5), line(64, 330, "It stands.", SIDE, 10),
+                        line(330, 500, "Frog", SIDE, 11.5), line(330, 520, "It sits.", SIDE, 10)],
+                       [filled(57, 304, 290, 350), filled(320, 494, 550, 540)])
+    made.leaders = [((100, 700), (200, 720))]
+    result = read(made)
+    assert {b["text"].split("\n")[0]: b["headings"] for b in result["blocks"] if b.get("card")} == {
+        "Heron": ["Moors"], "Frog": ["Moors", "Pools"]}
 
 
 def test_a_picture_description_nobody_printed_is_left_out_and_counted(monkeypatch):

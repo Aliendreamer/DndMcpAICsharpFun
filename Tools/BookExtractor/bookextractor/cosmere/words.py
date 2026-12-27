@@ -8,6 +8,9 @@ _SPACE = re.compile(r"[\s\x00-\x1f\u2002\u202f]+")
 _INSIDE = re.compile(r"(?<=\() +(?=\[)|(?<=\]) +(?=[).,;:])")  # spacing left around a symbol
 _WORD = re.compile(r"[^\W\d_]+(?:[-’'][^\W\d_]+)*")
 _END = re.compile(r"([^\W\d_]+(?:-[^\W\d_]+)*)-$")
+_WORD_OF_ITS_OWN = 4  # letters
+_PREFIXES = {"over", "under", "counter"}  # written onto their word, though they are words too
+_CUT = re.compile(r"[^\W\d_]+- +[^\W\d_]*")  # both halves of a word cut inside one text
 
 
 def clean(text: str) -> str:
@@ -23,11 +26,21 @@ class Vocabulary:
 
     def __init__(self, texts) -> None:
         self.words: Counter[str] = Counter()
+        half = False
         for text in texts:
-            text = clean(text)
-            if text.endswith("-"):
+            text = _CUT.sub(" ", clean(text))  # a box keeps its printed lines, cut words and all
+            if half:  # the rest of a word cut at the line before says as little as its start
+                text = text.partition(" ")[2]
+            half = text.endswith("-")
+            if half:
                 text = text.rsplit(" ", 1)[0]  # the half word says nothing
             self.words.update(w.lower() for w in _WORD.findall(text))
+
+    def _keeps_hyphen(self, head: str, tail: str, whole: str, hyphenated: str) -> bool:
+        if self.words[hyphenated] or self.words[whole]:
+            return self.words[hyphenated] > self.words[whole]
+        # printed only here: two long words of the book make a compound, anything else is a word cut in two
+        return head not in _PREFIXES and all(len(part) >= _WORD_OF_ITS_OWN and self.words[part] for part in (head, tail))
 
     def join(self, lines: list[str]) -> str:
         out = ""
@@ -43,7 +56,7 @@ class Vocabulary:
                     out += text
                     continue
                 whole, hyphenated = head + tail[0].lower(), f"{head}-{tail[0].lower()}"
-                out = (out if self.words[hyphenated] > self.words[whole] else out[:-1]) + text
+                out = (out if self._keeps_hyphen(head, tail[0].lower(), whole, hyphenated) else out[:-1]) + text
             elif out.endswith(("—", "/")):
                 out += text
             else:
