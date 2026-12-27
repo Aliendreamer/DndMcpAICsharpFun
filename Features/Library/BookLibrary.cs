@@ -3,6 +3,7 @@ using System.Text.Json;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.BookPages;
+using DndMcpAICsharpFun.Features.Cosmere;
 using DndMcpAICsharpFun.Features.Ingestion.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
@@ -17,14 +18,14 @@ using ZiggyCreatures.Caching.Fusion;
 
 namespace DndMcpAICsharpFun.Features.Library;
 
-public enum LibraryGroup { Rules2024, Rules2014, Worlds }
+public enum LibraryGroup { Rules2024, Rules2014, Worlds, Cosmere }
 
-public sealed record LibraryBook(string Key, string Title, LibraryGroup Group);
+public sealed record LibraryBook(string Key, string Title, LibraryGroup Group, int? PageOffset = null);
 
 /// <param name="PdfPage">The chapter's PDF page (5etools' printed page plus the book's offset).</param>
 public sealed record BookChapter(string Name, int PdfPage);
 
-public sealed record BookEntry(string Name, EntityType Type, int PdfPage);
+public sealed record BookEntry(string Name, string Label, int PdfPage);
 
 public interface IBookLibrary
 {
@@ -46,6 +47,7 @@ public sealed class BookLibrary(
     IIngestionTracker tracker,
     IOptions<IngestionOptions> ingestion,
     IOptions<EntityIngestionOptions> entityIngestion,
+    ICosmereRecordStore cosmereRecords,
     IFusionCache cache) : IBookLibrary
 {
     /// <summary>The cache key of the library's book list.</summary>
@@ -64,7 +66,17 @@ public sealed class BookLibrary(
                 var group = info.IsWorld ? LibraryGroup.Worlds
                     : info.Version == DndVersion.Edition2024 ? LibraryGroup.Rules2024
                     : LibraryGroup.Rules2014;
-                books.Add(new LibraryBook(info.Key, BookCatalog.Title(info.Key) ?? info.Key, group));
+                books.Add(new LibraryBook(info.Key, BookCatalog.Title(info.Key) ?? info.Key, group, info.PageOffset));
+            }
+
+            foreach (var book in await CosmereBooks.ListAsync(tracker, ct))
+            {
+                // A slug that also names a D&D book would open that one.
+                if (BookCatalog.ResolveKey(book.Slug) is not null
+                    || await locator.FindCosmerePdfAsync(book.Slug, ct) is null) continue;
+                // Without a printed page number known, the reader counts the PDF's own pages.
+                var offset = (await CosmereAsync(book.Slug, ct))?.Read.PageOffset ?? 0;
+                books.Add(new LibraryBook(book.Slug, book.Title, LibraryGroup.Cosmere, offset));
             }
 
             return books.Count == 0 ? null : (IReadOnlyList<LibraryBook>)books;
@@ -75,11 +87,15 @@ public sealed class BookLibrary(
 
     public async Task<int?> PageCountAsync(string key, CancellationToken ct)
     {
-        if (Info(key) is not { } info) return null;
-        var cacheKey = "pages:" + info.Key;
+        var info = Info(key);
+        var bookKey = info?.Key ?? (await CosmereBooks.FindAsync(tracker, key, ct))?.Slug;
+        if (bookKey is null) return null;
+        var cacheKey = "pages:" + bookKey;
         if (await cache.TryGetAsync<int>(cacheKey, token: ct) is { HasValue: true } hit) return hit.Value;
 
-        var path = await locator.FindPdfAsync(info.Key, ct);
+        var path = info is null
+            ? await locator.FindCosmerePdfAsync(bookKey, ct)
+            : await locator.FindPdfAsync(bookKey, ct);
         if (path is null) return null;
         try
         {
@@ -96,16 +112,35 @@ public sealed class BookLibrary(
         }
     }
 
+    // A Cosmere book's contents and names are read each time: a new reading or a correction shows at once.
     public async Task<IReadOnlyList<BookChapter>> ChaptersAsync(string key, CancellationToken ct)
     {
-        if (Info(key) is not { } info) return [];
-        return await CachedAsync("chapters:" + info.Key, () => ReadChaptersAsync(info, ct), ct) ?? [];
+        if (Info(key) is { } info)
+            return await CachedAsync("chapters:" + info.Key, () => ReadChaptersAsync(info, ct), ct) ?? [];
+        return (await CosmereAsync(key, ct))?.Read.Contents.Select(c => new BookChapter(c.Title, c.Page)).ToList() ?? [];
     }
 
     public async Task<IReadOnlyList<BookEntry>> EntriesAsync(string key, CancellationToken ct)
     {
-        if (Info(key) is not { } info) return [];
-        return await CachedAsync("entries:" + info.Key, () => ReadEntriesAsync(info, ct), ct) ?? [];
+        if (Info(key) is { } info)
+            return await CachedAsync("entries:" + info.Key, () => ReadEntriesAsync(info, ct), ct) ?? [];
+        return (await CosmereAsync(key, ct))?.Records
+            .Select(r => new BookEntry(r.Record.Name, r.Record.Kind, r.Record.Page))
+            .OrderBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList() ?? [];
+    }
+
+    // An unreadable records file leaves the book its pages, and the library its other books.
+    private async Task<OverlayResult?> CosmereAsync(string slug, CancellationToken ct)
+    {
+        try
+        {
+            return await cosmereRecords.LoadAsync(slug, ct);
+        }
+        catch (Exception ex) when (ex is JsonException or IOException)
+        {
+            return null;
+        }
     }
 
     private static BookInfo? Info(string key) =>
@@ -179,7 +214,7 @@ public sealed class BookLibrary(
                 // A missing disposition reads as Accepted, the enum's default in the canonical model.
                 if (e.TryGetProperty("disposition", out var disp)
                     && !(disp.ValueKind == JsonValueKind.String && disp.GetString() == nameof(EntityDisposition.Accepted))) continue;
-                entries.Add(new BookEntry(name, type, page));
+                entries.Add(new BookEntry(name, type.ToString(), page));
             }
 
             return entries.OrderBy(e => e.Name, StringComparer.OrdinalIgnoreCase).ToList();

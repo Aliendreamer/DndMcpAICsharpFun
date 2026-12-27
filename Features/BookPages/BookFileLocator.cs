@@ -1,4 +1,5 @@
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Cosmere;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
 using DndMcpAICsharpFun.Features.Retrieval;
 
@@ -9,6 +10,12 @@ public interface IBookFileLocator
 {
     /// <summary>Absolute path of an existing PDF for <paramref name="key"/>, or null.</summary>
     Task<string?> FindPdfAsync(string key, CancellationToken ct);
+
+    /// <summary>
+    /// Absolute path of an existing PDF of the Cosmere book with this slug, or null. Only the Library and its page route
+    /// ask this: a Cosmere book is not one of the chat's books.
+    /// </summary>
+    Task<string?> FindCosmerePdfAsync(string slug, CancellationToken ct);
 }
 
 public sealed class BookFileLocator(IIngestionTracker tracker) : IBookFileLocator
@@ -22,6 +29,9 @@ public sealed class BookFileLocator(IIngestionTracker tracker) : IBookFileLocato
             .Select(r => r.FilePath)
             .FirstOrDefault(p => !string.IsNullOrEmpty(p) && File.Exists(p));
     }
+
+    public async Task<string?> FindCosmerePdfAsync(string slug, CancellationToken ct) =>
+        await CosmereBooks.FindAsync(tracker, slug, ct) is { } book && File.Exists(book.PdfPath) ? book.PdfPath : null;
 
     /// <summary>Whether a readable ingestion record (<see cref="IngestionRecord.IsReadable"/>) is the book with catalog key <paramref name="key"/>; a book of another game never is.</summary>
     public static bool IsRecordOf(IngestionRecord r, string key) =>

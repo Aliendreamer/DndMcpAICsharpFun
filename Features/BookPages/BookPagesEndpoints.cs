@@ -47,9 +47,10 @@ internal static class BookPagesEndpoints
     {
         size ??= "page";
         if (page < 1 || size is not ("page" or "cover")) return Results.NotFound();
-        var resolved = BookCatalog.ResolveKey(key);
-        if (resolved is null) return Results.NotFound();
-        var path = await locator.FindPdfAsync(resolved, ct);
+        // The Library reads Cosmere books through this route too; they are in no catalog, so their key is their slug.
+        var path = BookCatalog.ResolveKey(key) is { } resolved
+            ? await locator.FindPdfAsync(resolved, ct)
+            : await locator.FindCosmerePdfAsync(key, ct);
         if (path is null) return Results.NotFound();
 
         var relative = Path.GetRelativePath(options.Value.BooksPath, path);
