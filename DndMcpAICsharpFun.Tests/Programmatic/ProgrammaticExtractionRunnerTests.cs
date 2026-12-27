@@ -194,6 +194,10 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
         _client.GetReadingResultAsync("job1", Arg.Any<CancellationToken>()).Returns(J("""
             {"game":"cosmere","book":"some-world",
              "blocks":[{"id":"some-world.p1.1","kind":"text","page":1,"text":"made up"}],
+             "records":{"game":"cosmere","book":"some-world","pageOffset":null,"pageSize":[612,792],"contents":[],
+                        "records":[{"id":"some-world.rule.a","kind":"rule","name":"A","place":[],"page":1,"marks":[],
+                                    "blocks":["some-world.p1.1"],"fields":{},"text":"made up","questions":[]}],
+                        "report":{"kinds":{"rule":1}}},
              "report":{"pages":3,"blocks":1,"tables":2,"symbols":{"1 action":4,"reaction":1},
                        "looks":[{"page":2,"reason":"unplaced-line","detail":"line at 1,2"}],"needsLook":true}}
             """));
@@ -206,8 +210,14 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
         var book = J(File.ReadAllText(P("cosmere/some-world.json")));
         book.GetProperty("blocks")[0].GetProperty("text").GetString().Should().Be("made up");
         book.TryGetProperty("report", out _).Should().BeFalse();
-        J(File.ReadAllText(P("cosmere/some-world.report.json"))).GetProperty("pages").GetInt32().Should().Be(3);
-        Directory.GetFiles(P("cosmere")).Should().HaveCount(2);
+        var report = J(File.ReadAllText(P("cosmere/some-world.report.json")));
+        report.GetProperty("pages").GetInt32().Should().Be(3);
+        report.GetProperty("records").GetProperty("kinds").GetProperty("rule").GetInt32().Should().Be(1);
+        book.TryGetProperty("records", out _).Should().BeFalse();
+        var records = J(File.ReadAllText(P("cosmere/some-world.records.json")));
+        records.GetProperty("records").GetArrayLength().Should().Be(1);
+        records.TryGetProperty("report", out _).Should().BeFalse();
+        Directory.GetFiles(P("cosmere")).Should().HaveCount(3);
         File.ReadAllText(P("some-world.json")).Should().Be("DND");
         await _ingestion.DidNotReceiveWithAnyArgs().IngestEntitiesAsync(default, TestContext.Current.CancellationToken);
         _store.UpsertCalls.Should().BeEmpty();
@@ -220,6 +230,14 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
             """));
         var empty = () => Runner().RunAsync(1, TestContext.Current.CancellationToken);
         await empty.Should().ThrowAsync<InvalidOperationException>();
+
+        // Nor may an answer without records.
+        _client.GetReadingResultAsync("job1", Arg.Any<CancellationToken>()).Returns(J("""
+            {"game":"cosmere","book":"some-world","blocks":[{"id":"some-world.p1.1"},{"id":"some-world.p1.2"}],
+             "report":{"pages":3,"blocks":2,"tables":0,"symbols":{},"looks":[],"needsLook":false}}
+            """));
+        await empty.Should().ThrowAsync<InvalidOperationException>();
+
         J(File.ReadAllText(P("cosmere/some-world.json"))).GetProperty("blocks").GetArrayLength().Should().Be(1);
         J(File.ReadAllText(P("cosmere/some-world.report.json"))).GetProperty("blocks").GetInt32().Should().Be(1);
     }

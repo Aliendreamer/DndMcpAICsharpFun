@@ -4,11 +4,14 @@ using AwesomeAssertions.Execution;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.BookPages;
+using DndMcpAICsharpFun.Features.Cosmere;
 using DndMcpAICsharpFun.Features.Ingestion.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
 using DndMcpAICsharpFun.Features.Library;
+using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 using DndMcpAICsharpFun.Infrastructure.Ingestion;
+using DndMcpAICsharpFun.Tests.Cosmere;
 
 using Microsoft.Extensions.Options;
 
@@ -46,7 +49,51 @@ public sealed class BookLibraryTests : IDisposable
         _locator, _extractor, _tracker,
         Options.Create(new IngestionOptions { BooksPath = _books }),
         Options.Create(new EntityIngestionOptions { CanonicalDirectory = _canonical, FivetoolsDirectory = _fivetools }),
+        Records(),
         new FusionCache(new FusionCacheOptions()));
+
+    private CosmereRecordStore Records() => new(
+        Options.Create(new EntityIngestionOptions { CanonicalDirectory = _canonical }), _tracker, new CanonicalBookLocks(),
+        new DbSessionContext(NullLogger<DbSessionContext>.Instance), TimeProvider.System);
+
+    private IngestionRecord CosmereBookAdded()
+    {
+        var book = Rec(null, "Some World");
+        book.GameSystem = GameSystem.Cosmere;
+        book.Status = IngestionStatus.Pending;
+        _records.Add(book);
+        _locator.FindCosmerePdfAsync(CosmereSample.Slug, Arg.Any<CancellationToken>())
+            .Returns(Path.Combine(_books, "w.pdf"));
+        return book;
+    }
+
+    [Fact]
+    public async Task A_Cosmere_book_opens_with_its_pages_alone_and_then_with_what_was_read_and_corrected()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        CosmereBookAdded();
+        _extractor.GetPageCountAsync("w.pdf", Arg.Any<CancellationToken>()).Returns(12);
+        var lib = Build();
+
+        // Only added: listed and readable, nothing to choose or search.
+        (await lib.ListAsync(ct)).Should().Equal(new LibraryBook(CosmereSample.Slug, "Some World", LibraryGroup.Cosmere, 0));
+        (await lib.PageCountAsync(CosmereSample.Slug, ct)).Should().Be(12);
+        (await lib.ChaptersAsync(CosmereSample.Slug, ct)).Should().BeEmpty();
+        (await lib.EntriesAsync(CosmereSample.Slug, ct)).Should().BeEmpty();
+
+        // Read and corrected: the same open library shows it.
+        await CosmereReading.WriteAsync(_canonical, CosmereSample.Slug, CosmereSample.Reading(CosmereSample.Record()), ct);
+        await Records().CorrectAsync(CosmereSample.Slug, CosmereSample.Id, "name", CosmereSample.Json("\"Staff\""), "r", ct);
+
+        (await lib.ChaptersAsync(CosmereSample.Slug, ct)).Should().Equal(new BookChapter("Chapter 1: Made Up", 5));
+        (await lib.EntriesAsync(CosmereSample.Slug, ct)).Should().Equal(new BookEntry("Staff", "weapon", 7));
+        (await Build().ListAsync(ct)).Single().PageOffset.Should().Be(4);
+
+        // Deleted: gone with its record.
+        _records.Clear();
+        (await lib.EntriesAsync(CosmereSample.Slug, ct)).Should().BeEmpty();
+        (await Build().ListAsync(ct)).Should().BeEmpty();
+    }
 
     private void Stored(string key) => _pdfs[key] = Path.Combine(_books, key + ".pdf");
 
@@ -125,7 +172,7 @@ public sealed class BookLibraryTests : IDisposable
 
         var entries = await Build().EntriesAsync("PHB", TestContext.Current.CancellationToken);
 
-        entries.Should().Equal(new BookEntry("Wizard", EntityType.Class, 113));
+        entries.Should().Equal(new BookEntry("Wizard", "Class", 113));
     }
 
     [Fact]

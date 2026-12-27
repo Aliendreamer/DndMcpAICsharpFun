@@ -214,6 +214,7 @@ internal static class ServiceCollectionExtensions
             // Per try 5 min; whole-job time is bounded by BookExtractorOptions.Timeout.
             .AddDndResilience(TimeSpan.FromMinutes(5));
         services.AddScoped<DndMcpAICsharpFun.Features.BookPages.IBookFileLocator, DndMcpAICsharpFun.Features.BookPages.BookFileLocator>();
+        services.AddScoped<DndMcpAICsharpFun.Features.Cosmere.ICosmereRecordStore, DndMcpAICsharpFun.Features.Cosmere.CosmereRecordStore>();
         services.AddSingleton<DndMcpAICsharpFun.Features.Ingestion.Programmatic.OverridesStore>();
         services.AddSingleton<DndMcpAICsharpFun.Features.Ingestion.Programmatic.CanonicalBookLocks>();
         services.AddScoped<DndMcpAICsharpFun.Features.Ingestion.Programmatic.IOverridesApplier, DndMcpAICsharpFun.Features.Ingestion.Programmatic.OverridesApplier>();

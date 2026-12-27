@@ -133,7 +133,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         modelBuilder.Entity<BookReadingPosition>(e =>
         {
             e.HasIndex(p => new { p.UserId, p.BookKey }).IsUnique();
-            e.Property(p => p.BookKey).IsRequired().HasMaxLength(20);
+            // A Cosmere book's key is the slug of its title, so it is as long as a title may be.
+            e.Property(p => p.BookKey).IsRequired().HasMaxLength(200);
             e.HasOne<User>().WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 

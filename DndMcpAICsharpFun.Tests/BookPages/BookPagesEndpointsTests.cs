@@ -170,6 +170,24 @@ public sealed class BookPagesEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task A_Cosmere_book_gives_its_page_pictures_to_a_signed_in_user_and_nothing_else()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (loc, ex) = Fakes(null);
+        loc.FindCosmerePdfAsync("some-world", Arg.Any<CancellationToken>()).Returns(MakePdf());
+        ex.GetPageJpegAsync(Arg.Any<string>(), Arg.Any<int>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Jpeg);
+        var client = await BuildAsync(loc, ex);
+
+        (await client.GetAsync("/books/some-world/pdf-pages/1/image", ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+        // The chat's printed-page links and the whole PDF stay D&D.
+        (await client.GetAsync("/books/some-world/pages/1/image", ct)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await client.GetAsync("/books/some-world/pdf", ct)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        client.DefaultRequestHeaders.Remove("X-Test-User");
+        (await client.GetAsync("/books/some-world/pdf-pages/1/image", ct)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
     public async Task Not_signed_in_rejected()
     {
         var (loc, ex) = Fakes(MakePdf());

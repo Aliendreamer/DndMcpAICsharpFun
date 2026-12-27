@@ -73,11 +73,17 @@ public sealed class EntityBookDeletionTests : IDisposable
         var report = Path.Combine(_dir, "cosmere", "test-book.report.json");
         await File.WriteAllTextAsync(reading, "{}", TestContext.Current.CancellationToken);
         await File.WriteAllTextAsync(report, "{}", TestContext.Current.CancellationToken);
+        var records = Path.Combine(_dir, "cosmere", "test-book.records.json");
+        var overrides = Path.Combine(_dir, "cosmere", "test-book.overrides.json");
+        await File.WriteAllTextAsync(records, "{}", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(overrides, "{}", TestContext.Current.CancellationToken);
 
         (await svc.DeleteBookAsync(7, CancellationToken.None)).Should().Be(DeleteBookResult.Deleted);
 
         File.Exists(reading).Should().BeFalse();
         File.Exists(report).Should().BeFalse();
+        File.Exists(records).Should().BeFalse();
+        File.Exists(overrides).Should().BeTrue("what people decided stays, as a D&D book's overrides do");
         File.Exists(Canonical).Should().BeTrue();
         File.Exists(Pdf).Should().BeFalse();
     }

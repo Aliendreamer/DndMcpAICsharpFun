@@ -46,6 +46,20 @@ public sealed class ReadingPositionRepositoryTests(PostgresFixture pg) : IAsyncL
             (await repo.GetAsync(b, "phb14", TestContext.Current.CancellationToken)).Should().Be(20);
     }
 
+    // A Cosmere book's key is the slug of its title, which can be as long as the title.
+    [Fact]
+    public async Task The_place_in_a_book_with_a_long_title_is_kept()
+    {
+        var a = await NewUserAsync();
+        var key = "a-made-up-world-guide-" + new string('x', 160);
+
+        using (pg.Session.RunAsUser(a))
+        {
+            await Repo().SaveAsync(a, key, 7, TestContext.Current.CancellationToken);
+            (await Repo().GetAsync(a, key, TestContext.Current.CancellationToken)).Should().Be(7);
+        }
+    }
+
     [Fact]
     public async Task Two_saves_at_once_leave_one_row()
     {

@@ -2199,6 +2199,7 @@ button.person:hover, button.person[aria-expanded="true"] { border-color: var(--a
     letter-spacing: .3px;
     margin-bottom: var(--s5);
 }
+.review-game { align-self: flex-start; margin-bottom: var(--s4); }
 .review-layout { display: grid; grid-template-columns: minmax(240px, 300px) 1fr; gap: var(--s5);
     flex: 1; min-height: 0; }
 @media (max-width: 900px) {
