@@ -81,6 +81,7 @@ class Dropped(StrEnum):
 
 
 ASIDES = ("caption", "quote")  # styles of what stands beside a record
+END_MARKS = (".", ":", "!", "?", "”", ")", "]", "…")  # what ends a line that is no label
 ATTRIBUTES = ("Strength", "Speed", "Intellect", "Willpower", "Awareness", "Presence")
 SYMBOL = r"\[(1 action|2 actions|3 actions|free action|reaction|special|always active)\]"
 UNREADABLE = "[?]"

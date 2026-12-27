@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections import Counter
 
+from ..words import Vocabulary
 from . import (beside, glossary, items, kept, origins, paths, play, report, rewards, sections, stat_blocks,
                statistics, talents, trees)
 from .book import Book
@@ -29,6 +30,7 @@ def build_records(reading: dict) -> dict:
             left[reason] += 1
         else:
             remaining.append(block)
+    remaining = sections.join_cut(remaining, Vocabulary(b["text"] for b in reading["blocks"]))
     tree, loose = sections.build(remaining)
     book = Book(reading, tree, remaining)
     for claim in CLAIMERS:
@@ -48,7 +50,9 @@ def build_records(reading: dict) -> dict:
     return {"game": reading["game"], "book": reading["book"], "pageOffset": reading["pageOffset"],
             "pageSize": reading["pageSize"], "contents": reading["contents"],
             "records": [_written(book, r) for r in records],
-            "report": report.build(records, left, sorted(loose + kept.unsaid(book), key=lambda b: book.order[b["id"]]),
+            "report": report.build(records, left, [p for b in sorted(loose + kept.unsaid(book),
+                                                                     key=lambda b: book.order[b["id"]])
+                                                   for p in sections.parts(b)],
                                    sorted(labels, key=lambda b: book.order[b["id"]]))}
 
 
@@ -81,8 +85,10 @@ def _marks(blocks: list[dict]) -> list[dict]:
 
 
 def _written(book: Book, record: Record) -> dict:
-    owned = sorted(record.owned, key=lambda b: book.order[b["id"]])
+    at = {b["id"]: index for index, b in enumerate(book.reading["blocks"])}  # a cut paragraph's parts stand apart
+    owned = sorted((p for b in record.owned for p in sections.parts(b)), key=lambda p: at[p["id"]])
+    shown = [p for b in record.shown for p in sections.parts(b)]
     return {"id": record.id, "kind": record.kind.value, "name": record.name, "place": record.place,
-            "page": record.page, "marks": _marks(owned + record.shown), "blocks": [b["id"] for b in owned],
+            "page": record.page, "marks": _marks(owned + shown), "blocks": [b["id"] for b in owned],
             "fields": record.fields, "text": record.text,
             "questions": [{"check": q.check.value, "page": q.page, "detail": q.detail} for q in record.questions]}

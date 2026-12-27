@@ -528,6 +528,29 @@ def test_a_caption_goes_to_the_record_it_names_and_else_to_its_sections_rule():
     assert result["report"]["unclaimed"] == []
 
 
+def test_a_paragraph_cut_by_a_column_or_a_picture_is_one_again():
+    path = ("Weather", "Storms")
+    said = lambda text, **kw: block(path, text, **kw)
+    result = records(
+        head(*path), said("The wind turns the weather-"),
+        said("A made up picture.", kind="caption", style="caption"),
+        said("cock and the water-", page=11), said("wheel, then a well-", page=11),
+        said("known sail, and it", page=11), said("A made up saying.", style="quote", page=11),
+        said("goes on. A weathercock and the weather.", page=12), said("Its words", page=12),
+        table(path, "", [["Kind", "Force"], ["Gust", "Small"]], page=12), said("stay apart", page=12),
+        head("Weather", "Calm", page=13), block(("Weather", "Calm"), "nothing before.", page=13),
+        block(("Weather", "Calm"), "A gust (a small one)", page=13, style="flavour"),
+        block(("Weather", "Calm"), "passes by.", page=13))
+    storms = named(result, "Storms")
+    assert storms["text"].split("\n")[:3] == [
+        "The wind turns the weathercock and the water-wheel, then a well-known sail, and it goes on. "
+        "A weathercock and the weather.", "Its words", "Kind | Force"]
+    assert storms["text"].endswith("stay apart")
+    assert named(result, "Calm")["text"] == "nothing before.\nA gust (a small one) passes by."
+    assert len(storms["blocks"]) == 11 and [m["page"] for m in storms["marks"]] == [10, 11, 12]
+    assert result["report"]["unclaimed"] == []
+
+
 def test_a_quote_or_caption_beside_a_record_is_an_aside_not_its_words():
     result = records(
         *talent("Tinker", "Tinker Talents", "Trim Wick"),

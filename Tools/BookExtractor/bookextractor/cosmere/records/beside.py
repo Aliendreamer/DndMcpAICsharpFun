@@ -4,14 +4,13 @@ from __future__ import annotations
 import re
 
 from .book import Book
-from .model import ASIDES, Kind, Record, is_title, plain, words
+from .model import ASIDES, END_MARKS, Kind, Record, is_title, plain, words
 from .talents import is_box
 
 _OF_SIDEBARS = (Kind.STAT_BLOCK, Kind.TERM)  # kinds whose sidebar is the record itself
 _FIELD = "asides"
 _OF_SECTIONS = (Kind.RULE, Kind.PATH, Kind.ORDER, Kind.SURGE, Kind.SPECIALTY)  # about a whole part, not one entry
 _SENTENCE = 40  # characters of a line of running words
-_END_MARKS = (".", "!", "?", ":", "”", ")", "]")
 
 
 def set_apart(book: Book) -> list[dict]:
@@ -93,7 +92,7 @@ def _is_label(block: dict) -> bool:
     """A word of a diagram, a column's title or the like: short lines that end nothing, no talent's box, and set
     in the type of boxes. A line in the book's or a hand's type is a banner's title, a greeting or a signature."""
     return block["kind"] == "sidebar" and not is_box(block) and not block.get("prose") and not any(
-        len(line) >= _SENTENCE or line.endswith(_END_MARKS) for line in map(str.strip, block["text"].split("\n")))
+        len(line) >= _SENTENCE or line.endswith(END_MARKS) for line in map(str.strip, block["text"].split("\n")))
 
 
 def _take(book: Book, record: Record, block: dict) -> None:

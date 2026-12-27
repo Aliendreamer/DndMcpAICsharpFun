@@ -4,9 +4,13 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from .model import Chapter, LeftOut
+from ..words import Vocabulary
+from .model import ASIDES, Chapter, LeftOut
 
 _NUMBER = re.compile(r"^(chapter|appendix) \w{1,3}$", re.I)
+_SENTENCE_ENDS = (".", ":", "!", "?", "”", "…")  # a bracket ends no sentence that goes on in lower case
+_HALF = re.compile(r"([^\W\d_]+)-$")  # a word cut at its hyphen
+_FIRST = re.compile(r"[^\W\d_]*")
 
 
 @dataclass
@@ -48,6 +52,46 @@ def _is_legend(block: dict) -> bool:
         symbols = all(f.startswith("[") and f.endswith("]") for f in firsts)
         return symbols or [c.casefold() for c in table["rows"][0]] == ["icon", "meaning"]
     return block["kind"] == "sidebar" and " ".join(block["text"].split()).casefold().startswith("icon meaning")
+
+
+def join_cut(blocks: list[dict], words: Vocabulary) -> list[dict]:
+    """A paragraph that a column, a page or a picture cut is one block again, which keeps the blocks it is made of
+    as its `parts`. It goes on where nothing ended it and the next words begin in lower case."""
+    made: list[dict] = []
+    last: int | None = None  # where the paragraph stands that may go on
+    for block in blocks:
+        if block["kind"] == "table":
+            last = None
+        if block["kind"] == "text" and block["style"] not in ASIDES:
+            before = made[last] if last is not None else None
+            if before and _goes_on(before, block):
+                style = before["style"] if before["style"] == block["style"] else "body"
+                made[last] = {**before, "style": style, "text": _joined(before["text"], block["text"], words),
+                              "parts": [*parts(before), block]}
+                continue
+            last = len(made)
+        made.append(block)
+    return made
+
+
+def parts(block: dict) -> list[dict]:
+    """The reading's blocks that a block is made of."""
+    return block.get("parts", [block])
+
+
+def _goes_on(before: dict, block: dict) -> bool:
+    return {before["style"], block["style"]} <= {"body", "flavour"} \
+        and before["headings"] == block["headings"] and block["text"][:1].islower() \
+        and not before["text"].endswith(_SENTENCE_ENDS)
+
+
+def _joined(start: str, rest: str, words: Vocabulary) -> str:
+    half = _HALF.search(start)
+    if half:
+        tail = _FIRST.match(rest)[0]
+        whole = f"{half[1]}{tail}".lower()
+        return (start[:-1] if words.words[whole] else start) + rest
+    return start + rest if start.endswith(("—", "/")) else f"{start} {rest}"
 
 
 def build(blocks: list[dict]) -> tuple[list[Section], list[dict]]:
