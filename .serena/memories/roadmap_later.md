@@ -415,7 +415,9 @@ differs behind it in a campaign is a C# union (`CampaignRules` = `DndRules` or `
 410,000 words missing), tables, talent trees, glossary and symbols checked on 20 pages of each book; uploads up to 247 MB and "Read the
 book" tried in a second copy of the app on a closed network with its own database and search index (do it that way again: the app deletes
 map pictures its database does not name, so a copy must never reach the shared bucket). Known limits: a paragraph over two pages stays two
-blocks. OPEN: are the results committed encrypted (now git-ignored)? NEXT: spec B2, on the owner's word.
+blocks. The results of the four main books are in git, encrypted (`books/canonical/cosmere/`, owner 2026-12-27: "the pure
+jsons yes. the books are too big"); the PDFs never. Book titles for the app: "Mistborn Handbook", "Mistborn World Guide",
+"Stormlight Handbook", "Stormlight World Guide" (the title makes the file name). NEXT: spec B2, on the owner's word.
 Stormlight checked too: same layout and symbol shapes (334 of 334), another style for talent names. The Stormlight copies in
 `CosmereRpg/mistborn/` have the shop's order number on every page, those in `CosmereRpg/` don't: use the clean ones.
 Known: one rules system for both worlds (same core and six heroic paths; magic, items and peoples differ).
