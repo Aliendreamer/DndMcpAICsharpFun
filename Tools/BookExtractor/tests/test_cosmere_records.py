@@ -418,6 +418,21 @@ def test_a_caption_beside_a_letter_in_a_box_is_an_aside_like_any_other():
     assert rule["fields"]["asides"] == ["A made up crab at low tide."] and "low tide" not in rule["text"]
 
 
+def test_a_table_on_a_page_of_its_own_or_under_a_box_is_not_in_the_words_of_the_rule_before_it():
+    rows = [["d20", "Found"], ["1", "shell"]]
+    result = records(
+        block(("Shores",), "A made up paragraph that runs on long enough to be the words of a page."),
+        table(("Shores",), "Shells by Chance", rows, page=11),
+        block(("Tides",), "Another made up paragraph that runs on long enough to be the words of a page.", page=12),
+        block(("Tides",), "Finding Shells\nRoll for one.", page=12, kind="sidebar", style="sidebar",
+              box=[57, 100, 290, 200]),
+        table(("Tides",), "Tides by Chance", rows, page=12) | {"box": [57, 205, 290, 300]})
+    words = {r["name"]: r["text"] for r in of_kind(result, "rule")}
+    assert "shell" not in words["Shores"] and "shell" not in words["Tides"]
+    assert [r["name"] for r in of_kind(result, "table")] == ["Shells by Chance", "Tides by Chance"]
+    assert result["report"]["unclaimed"] == []
+
+
 def test_a_part_of_sheets_named_in_the_plural_is_left_out():
     contents = [{"title": "Start", "level": 1, "page": 5}, {"title": "Character Sheets", "level": 1, "page": 90}]
     result = records(block(("Start",), "Made up words."), block(("Lamps",), "Made up boxes.", page=90),

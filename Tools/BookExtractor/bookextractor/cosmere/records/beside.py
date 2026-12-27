@@ -11,10 +11,42 @@ _OF_SIDEBARS = (Kind.STAT_BLOCK, Kind.TERM, Kind.CHART_ENTRY)  # kinds whose sid
 _FIELD = "asides"
 _OF_SECTIONS = (Kind.RULE, Kind.PATH, Kind.ORDER, Kind.SURGE, Kind.SPECIALTY)  # about a whole part, not one entry
 _SENTENCE = 40  # characters of a line of running words
+_WIDE = 400  # points across a table that fills both columns
+
+
+def _tables_apart(book: Book) -> None:
+    """A titled table that fills a page without running words, or hangs under a box, only landed in the section
+    that was open: its words are its table's or its rows' records', not that rule's."""
+    running = {b["page"] for b in book.blocks
+               if b["kind"] == "text" and b["style"] in ("body", "flavour") and len(b["text"]) >= _SENTENCE}
+    boxes = [b for b in book.blocks if b["kind"] == "sidebar"]
+    for rule in [r for r in book.records if r.kind == Kind.RULE]:
+        for block in [b for b in rule.owned if "table" in b and b["table"]["title"]]:
+            # a table across both columns whose rows are records is no paragraph's either
+            wide = block["id"] in book.row_tables and block["box"][2] - block["box"][0] > _WIDE
+            if block["page"] in running and not wide and not any(_hangs(block, box) for box in boxes):
+                continue
+            made = next((r for r in book.of(Kind.TABLE) if block in r.shown), None)
+            if not made and block["id"] not in book.row_tables or len(rule.owned) == 1:
+                continue
+            rule.owned.remove(block)
+            del book.holder[block["id"]]
+            rule.text = _without(rule.text, words(block))
+            if made:
+                made.shown.remove(block)
+                book.give(made, [block])
+
+
+def _hangs(table: dict, box: dict) -> bool:
+    x0, y0, x1, _ = table["box"]
+    left, _, right, bottom = box["box"]
+    top = box["box"][1]  # in the box's frame, or right under its words
+    return box["page"] == table["page"] and top <= y0 < bottom + 30 and left < x1 and x0 < right
 
 
 def set_apart(book: Book) -> list[dict]:
     """Returns the words of diagrams, which are taken from their records."""
+    _tables_apart(book)
     labels = []
     for record in list(book.records):
         if record.kind not in _OF_SIDEBARS:
