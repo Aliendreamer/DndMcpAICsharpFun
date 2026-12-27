@@ -9,9 +9,11 @@ public static class BookActions
     private static readonly IReadOnlySet<BookAction> Dnd = new HashSet<BookAction>(Enum.GetValues<BookAction>());
 
     // ExtractEntities is shown as "Read the book" for a Cosmere book: it writes the reading, never entities.
+    // ReembedEntities is "Put into the search": its entries go to the Cosmere search, never to the D&D one.
     private static readonly IReadOnlySet<BookAction> Cosmere = new HashSet<BookAction>
     {
         BookAction.ExtractEntities,
+        BookAction.ReembedEntities,
         BookAction.RenderPages,
         BookAction.Delete,
     };

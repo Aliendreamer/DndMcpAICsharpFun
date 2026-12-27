@@ -43,6 +43,7 @@ public static class BooksTabModel
     public static string Label(BookAction action, GameSystem game = GameSystem.Dnd) => action switch
     {
         BookAction.ExtractEntities when game == GameSystem.Cosmere => "Read the book",
+        BookAction.ReembedEntities when game == GameSystem.Cosmere => "Put into the search",
         BookAction.IngestText => "Ingest text",
         BookAction.ExtractEntities => "Extract entities",
         BookAction.ApplyOverrides => "Apply overrides",

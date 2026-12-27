@@ -5,6 +5,7 @@ using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Cosmere;
+using DndMcpAICsharpFun.Features.Ingestion;
 using DndMcpAICsharpFun.Features.Ingestion.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
@@ -23,6 +24,7 @@ public sealed class CosmereRecordStoreTests : IDisposable
     private readonly CanonicalBookLocks _locks = new();
     private readonly DbSessionContext _session = new(NullLogger<DbSessionContext>.Instance);
     private readonly CancellationToken _ct = TestContext.Current.CancellationToken;
+    private readonly IIngestionQueue _queue = Substitute.For<IIngestionQueue>();
 
     public CosmereRecordStoreTests() =>
         _tracker.GetAllAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(new List<IngestionRecord>
@@ -34,7 +36,22 @@ public sealed class CosmereRecordStoreTests : IDisposable
     public void Dispose() => Directory.Delete(_dir, recursive: true);
 
     private CosmereRecordStore Store() => new(
-        Options.Create(new EntityIngestionOptions { CanonicalDirectory = _dir }), _tracker, _locks, _session, TimeProvider.System);
+        Options.Create(new EntityIngestionOptions { CanonicalDirectory = _dir }), _tracker, _locks, _session,
+        TimeProvider.System, _queue);
+
+    // The text of an answer is right at once; the search's vectors are worked out again in the queue.
+    [Fact]
+    public async Task A_correction_that_is_saved_or_removed_puts_the_book_in_the_queue_and_an_approval_does_not()
+    {
+        await ReadAsync(Record());
+        await ApproveAsync();
+        _queue.DidNotReceiveWithAnyArgs().TryEnqueue(default!);
+
+        await CorrectAsync("fields.price", "\"5 mk\"");
+        await RemoveAsync("fields.price");
+
+        _queue.Received(2).TryEnqueue(new IngestionWorkItem(IngestionWorkType.IngestEntities, 1));
+    }
 
     private Task ReadAsync(params CosmereRecord[] records) => CosmereReading.WriteAsync(_dir, Slug, Reading(records), _ct);
 

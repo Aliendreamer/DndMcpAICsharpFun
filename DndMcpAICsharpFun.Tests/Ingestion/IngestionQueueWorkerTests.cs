@@ -1,7 +1,10 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Admin.Books;
+using DndMcpAICsharpFun.Features.Cosmere.Search;
 using DndMcpAICsharpFun.Features.Ingestion;
+using DndMcpAICsharpFun.Features.Ingestion.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
+using DndMcpAICsharpFun.Tests.Cosmere.Search;
 
 using Microsoft.Extensions.DependencyInjection;
 
@@ -36,6 +39,42 @@ public sealed class IngestionQueueWorkerTests
         await orchestrator.DidNotReceiveWithAnyArgs().IngestBlocksAsync(default, TestContext.Current.CancellationToken);
         await tracker.Received(1).RecordLastActionAsync(
             42, BookAction.IngestText, false, Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Putting_a_book_into_the_search_goes_to_the_search_of_its_game()
+    {
+        var entities = Substitute.For<IEntityIngestionOrchestrator>();
+        var tracker = Substitute.For<IIngestionTracker>();
+        tracker.GetByIdAsync(1, Arg.Any<CancellationToken>())
+            .Returns(new IngestionRecord { Id = 1, DisplayName = "Some World", GameSystem = GameSystem.Cosmere });
+        tracker.GetByIdAsync(2, Arg.Any<CancellationToken>())
+            .Returns(new IngestionRecord { Id = 2, DisplayName = "Other", GameSystem = GameSystem.Dnd });
+        var catalog = Substitute.For<ICosmereCatalog>();
+        catalog.AllAsync(Arg.Any<CancellationToken>()).Returns([CosmereShelf.Entry("Blob", slug: "some-world")]);
+        var vectors = new FakeCosmereVectors();
+        var services = new ServiceCollection();
+        services.AddSingleton(tracker);
+        services.AddSingleton(entities);
+        services.AddSingleton(new CosmereIndex(catalog, vectors, new FakeEmbeddings()));
+        var sp = services.BuildServiceProvider();
+        var jobs = new BookJobTracker(sp.GetRequiredService<IServiceScopeFactory>(), TimeProvider.System,
+            NullLogger<BookJobTracker>.Instance);
+        var left = 2;
+        var ended = new TaskCompletionSource();
+        jobs.Ended += () => { if (Interlocked.Decrement(ref left) == 0) ended.TrySetResult(); };
+        var worker = new IngestionQueueWorker(
+            sp.GetRequiredService<IServiceScopeFactory>(), jobs, NullLogger<IngestionQueueWorker>.Instance);
+
+        Assert.True(worker.TryEnqueue(new IngestionWorkItem(IngestionWorkType.IngestEntities, 1)));
+        Assert.True(worker.TryEnqueue(new IngestionWorkItem(IngestionWorkType.IngestEntities, 2)));
+        await worker.StartAsync(TestContext.Current.CancellationToken);
+        await ended.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        await worker.StopAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal("some-world.rule.blob", Assert.Single(vectors.Points).Key);
+        await entities.Received(1).IngestEntitiesAsync(2, Arg.Any<CancellationToken>());
+        await entities.DidNotReceive().IngestEntitiesAsync(1, Arg.Any<CancellationToken>());
     }
 
     [Fact]

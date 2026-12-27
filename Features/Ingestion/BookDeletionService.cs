@@ -1,5 +1,6 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
+using DndMcpAICsharpFun.Features.Cosmere.Search;
 using DndMcpAICsharpFun.Features.Ingestion.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
@@ -22,8 +23,10 @@ public sealed partial class BookDeletionService(
     IIngestionQueue ingestionQueue,
     IProgrammaticExtractionQueue extractionQueue,
     CanonicalBookLocks locks,
+    ICosmereVectors cosmereVectors,
     ILogger<BookDeletionService> logger) : IBookDeletionService
 {
+
     public async Task<DeleteBookResult> DeleteBookAsync(int id, CancellationToken cancellationToken = default)
     {
         var found = await tracker.GetByIdAsync(id, cancellationToken);
@@ -46,6 +49,7 @@ public sealed partial class BookDeletionService(
                 await DeleteDndDataAsync(record, cancellationToken);
                 break;
             case GameSystem.Cosmere:
+                await DeleteFromSearchAsync(record, cancellationToken);
                 DeleteReading(record);
                 break;
             default:
@@ -87,7 +91,21 @@ public sealed partial class BookDeletionService(
         }
     }
 
-    // A Cosmere book has nothing in the search; what a reading made is its own, since one slug is one book. The overrides
+    // The search never shows an entry the catalog doesn't know, so points that stay behind do no harm.
+    private async Task DeleteFromSearchAsync(IngestionRecord record, CancellationToken cancellationToken)
+    {
+        var slug = CanonicalSlugOf(record);
+        try
+        {
+            await cosmereVectors.DeleteAsync(slug, null, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            LogSearchNotEmptied(logger, slug, ex.GetType().Name);
+        }
+    }
+
+    // What a reading made is the book's own, since one slug is one book. The overrides
     // hold what people decided and stay, as a D&D book's do.
     private void DeleteReading(IngestionRecord record)
     {
@@ -112,6 +130,9 @@ public sealed partial class BookDeletionService(
     private static string LockKeyOf(IngestionRecord record) => record.GameSystem == GameSystem.Cosmere
         ? CosmereReading.LockKey(CanonicalSlugOf(record))
         : CanonicalSlugOf(record);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The points of {Slug} could not be removed from the search ({Error})")]
+    private static partial void LogSearchNotEmptied(ILogger logger, string slug, string error);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Deleted book {DisplayName} (id={Id})")]
     private static partial void LogBookDeleted(ILogger logger, string displayName, int id);

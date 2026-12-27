@@ -200,7 +200,7 @@ public sealed class BookAdminServiceTests : IDisposable
 
         foreach (var action in new[]
         {
-            BookAction.IngestText, BookAction.ApplyOverrides, BookAction.FillFields, BookAction.ReembedEntities,
+            BookAction.IngestText, BookAction.ApplyOverrides, BookAction.FillFields,
             BookAction.SyncRelatedLore, BookAction.RebuildRuleTables,
         })
             (await svc.RunAsync(1, action, 1, Ct)).Ok.Should().BeFalse(action.ToString());

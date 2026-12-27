@@ -1,5 +1,6 @@
 using System.Text.Json;
 
+using DndMcpAICsharpFun.Features.Ingestion;
 using DndMcpAICsharpFun.Features.Ingestion.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
@@ -36,7 +37,8 @@ public sealed class CosmereRecordStore(
     IIngestionTracker tracker,
     CanonicalBookLocks locks,
     DbSessionContext session,
-    TimeProvider time) : ICosmereRecordStore
+    TimeProvider time,
+    IIngestionQueue queue) : ICosmereRecordStore
 {
     private string Directory => options.Value.CanonicalDirectory;
 
@@ -54,7 +56,7 @@ public sealed class CosmereRecordStore(
         RequireReason(reason);
         if (values.Count == 0) throw new ArgumentException("Nothing to correct.", nameof(values));
         var right = values.ToDictionary(v => v.Key, v => v.Value.Clone());
-        return SaveRecordAsync(slug, recordId, shown, (read, record, overrides) =>
+        return IntoSearchAsync(SaveRecordAsync(slug, recordId, shown, (read, record, overrides) =>
         {
             var seen = RecordOverlay.IsTwin(recordId) ? RecordOverlay.Seen(record) : null;
             var now = time.GetUtcNow();
@@ -64,13 +66,17 @@ public sealed class CosmereRecordStore(
             return new(
                 [.. overrides.Corrections.Where(c => c.RecordId != recordId || !right.ContainsKey(c.Field)), .. corrections],
                 Without(overrides.Approvals, recordId));
-        }, ct);
+        }, ct));
     }
 
     public Task RemoveCorrectionAsync(string slug, string recordId, string shown, string field, CancellationToken ct) =>
-        SaveRecordAsync(slug, recordId, shown, (_, _, overrides) => overrides.Corrections.Any(c => Of(c, recordId, field))
+        IntoSearchAsync(SaveRecordAsync(slug, recordId, shown, (_, _, overrides) => overrides.Corrections.Any(c => Of(c, recordId, field))
             ? new([.. overrides.Corrections.Where(c => !Of(c, recordId, field))], Without(overrides.Approvals, recordId))
-            : throw new ArgumentException($"No correction of '{field}' to remove.", nameof(field)), ct);
+            : throw new ArgumentException($"No correction of '{field}' to remove.", nameof(field)), ct));
+
+    // An answer has the new words at once; only the vectors wait. A refused enqueue means the book is in the queue.
+    private async Task IntoSearchAsync(Task<int> save) =>
+        queue.TryEnqueue(new IngestionWorkItem(IngestionWorkType.IngestEntities, await save));
 
     public Task ApproveAsync(string slug, string recordId, string shown, string reason, CancellationToken ct)
     {
@@ -118,7 +124,7 @@ public sealed class CosmereRecordStore(
     }
 
     /// <summary>A save about one record: refused unless it is still what the page showed.</summary>
-    private Task SaveRecordAsync(
+    private Task<int> SaveRecordAsync(
         string slug, string recordId, string shown,
         Func<CosmereRecordsFile, CosmereRecord, RecordOverrides, RecordOverrides> change, CancellationToken ct) =>
         SaveAsync(slug, (read, overrides) =>
@@ -130,7 +136,8 @@ public sealed class CosmereRecordStore(
                 : throw new RecordChangedException();
         }, ct);
 
-    private async Task SaveAsync(
+    /// <returns>The book's id.</returns>
+    private async Task<int> SaveAsync(
         string slug, Func<CosmereRecordsFile, RecordOverrides, RecordOverrides> change, CancellationToken ct)
     {
         if (session.IsReadOnly) throw new LookOnlyException();
@@ -144,6 +151,7 @@ public sealed class CosmereRecordStore(
             var next = change(read, await OverridesAsync(book.Slug, ct));
             await WriteAsync(CosmereReading.OverridesPath(Directory, book.Slug), next, ct);
         }
+        return book.Id;
     }
 
     private static KeyNotFoundException UnknownBook() => new("No such Cosmere book.");

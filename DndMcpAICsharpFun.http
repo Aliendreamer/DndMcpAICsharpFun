@@ -24,7 +24,7 @@ GET {{baseUrl}}/health/ready
 # budget of its own): past it every request from that address gets 429 for the rest of the minute.
 # Lifecycle: register (multipart upload) → ingest-blocks (no-LLM end-to-end) → optional delete.
 
-# Every book has a game: D&D ("dnd") or Cosmere ("cosmere"). A Cosmere book can only be read (extract-programmatic), have its pages rendered and be deleted: ingest-blocks, ingest-entities, apply-overrides, sync-related-lore, fill-fields, project-structured, coverage and entity-recall answer 400 for one.
+# Every book has a game: D&D ("dnd") or Cosmere ("cosmere"). A Cosmere book can only be read (extract-programmatic), be put into the Cosmere search (ingest-entities), have its pages rendered and be deleted: ingest-blocks, apply-overrides, sync-related-lore, fill-fields, project-structured, coverage and entity-recall answer 400 for one.
 
 ### Admin Books — Register a PDF (stays Pending; call /ingest-blocks to process). Form field game: dnd (default when missing) or cosmere; 400 for another name. 409 when the same file content is already registered (under any name); the message names that book and nothing is added.
 POST {{baseUrl}}/admin/books/register
@@ -102,7 +102,7 @@ If-None-Match: W/"0123456789abcdef01234567"
 POST {{baseUrl}}/admin/books/1/ingest-blocks
 X-Admin-Api-Key: {{adminKey}}
 
-### Admin Books — Ingest entities (reads books/canonical/<book>.json and persists structured entities; 409 if the book is already queued/processing, incl. a duplicate enqueue race)
+### Admin Books — Ingest entities (reads books/canonical/<book>.json and persists structured entities; for a Cosmere book: puts its records into the Cosmere search; 409 if the book is already queued/processing, incl. a duplicate enqueue race)
 POST {{baseUrl}}/admin/books/1/ingest-entities
 X-Admin-Api-Key: {{adminKey}}
 

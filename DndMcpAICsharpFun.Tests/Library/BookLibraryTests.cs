@@ -54,7 +54,8 @@ public sealed class BookLibraryTests : IDisposable
 
     private CosmereRecordStore Records() => new(
         Options.Create(new EntityIngestionOptions { CanonicalDirectory = _canonical }), _tracker, new CanonicalBookLocks(),
-        new DbSessionContext(NullLogger<DbSessionContext>.Instance), TimeProvider.System);
+        new DbSessionContext(NullLogger<DbSessionContext>.Instance), TimeProvider.System,
+        Substitute.For<DndMcpAICsharpFun.Features.Ingestion.IIngestionQueue>());
 
     private IngestionRecord CosmereBookAdded()
     {

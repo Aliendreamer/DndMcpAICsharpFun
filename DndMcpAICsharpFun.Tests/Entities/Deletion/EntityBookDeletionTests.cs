@@ -9,6 +9,7 @@ using DndMcpAICsharpFun.Features.Retrieval;
 using DndMcpAICsharpFun.Features.VectorStore;
 using DndMcpAICsharpFun.Features.VectorStore.Entities;
 using DndMcpAICsharpFun.Infrastructure.Ingestion;
+using DndMcpAICsharpFun.Tests.Cosmere.Search;
 
 namespace DndMcpAICsharpFun.Tests.Entities.Deletion;
 
@@ -22,6 +23,7 @@ public sealed class EntityBookDeletionTests : IDisposable
     private readonly IProgrammaticExtractionQueue _extraction = Substitute.For<IProgrammaticExtractionQueue>();
 
     private readonly CanonicalBookLocks _locks = new();
+    private readonly FakeCosmereVectors _cosmere = new();
 
     private string Canonical => Path.Combine(_dir, "test-book.json");
     private string Pdf => Path.Combine(_dir, "test-book.pdf");
@@ -45,7 +47,7 @@ public sealed class EntityBookDeletionTests : IDisposable
         return new BookDeletionService(
             _tracker, _blocks, _entities, Substitute.For<IBm25CorpusStats>(),
             Options.Create(new EntityIngestionOptions { CanonicalDirectory = _dir }),
-            _ingestion, _extraction, _locks, NullLogger<BookDeletionService>.Instance);
+            _ingestion, _extraction, _locks, _cosmere, NullLogger<BookDeletionService>.Instance);
     }
 
     // A review save writes the book's file and search entries again: half way through a deletion they would stay for good.
@@ -77,14 +79,30 @@ public sealed class EntityBookDeletionTests : IDisposable
         var overrides = Path.Combine(_dir, "cosmere", "test-book.overrides.json");
         await File.WriteAllTextAsync(records, "{}", TestContext.Current.CancellationToken);
         await File.WriteAllTextAsync(overrides, "{}", TestContext.Current.CancellationToken);
+        _cosmere.Points["test-book.rule.a"] = ("test-book", "hash");
+        _cosmere.Points["other.rule.a"] = ("other", "hash");
 
         (await svc.DeleteBookAsync(7, CancellationToken.None)).Should().Be(DeleteBookResult.Deleted);
 
+        _cosmere.Points.Keys.Should().Equal("other.rule.a");
         File.Exists(reading).Should().BeFalse();
         File.Exists(report).Should().BeFalse();
         File.Exists(records).Should().BeFalse();
         File.Exists(overrides).Should().BeTrue("what people decided stays, as a D&D book's overrides do");
         File.Exists(Canonical).Should().BeTrue();
+        File.Exists(Pdf).Should().BeFalse();
+    }
+
+    // The points left behind name no entry the catalog knows, so a search never shows them.
+    [Fact]
+    public async Task A_Cosmere_book_is_deleted_even_when_the_search_is_down()
+    {
+        var svc = await ServiceAsync("deadbeef");
+        (await _tracker.GetByIdAsync(7, TestContext.Current.CancellationToken))!.GameSystem = GameSystem.Cosmere;
+        _cosmere.Down = true;
+
+        (await svc.DeleteBookAsync(7, CancellationToken.None)).Should().Be(DeleteBookResult.Deleted);
+
         File.Exists(Pdf).Should().BeFalse();
     }
 

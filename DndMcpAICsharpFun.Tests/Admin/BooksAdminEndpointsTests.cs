@@ -173,7 +173,6 @@ public sealed class BooksAdminEndpointsTests : IDisposable
         foreach (var (method, route) in new[]
         {
             (HttpMethod.Post, "ingest-blocks"),
-            (HttpMethod.Post, "ingest-entities"),
             (HttpMethod.Post, "apply-overrides"),
             (HttpMethod.Post, "sync-related-lore"),
             (HttpMethod.Post, "fill-fields"),

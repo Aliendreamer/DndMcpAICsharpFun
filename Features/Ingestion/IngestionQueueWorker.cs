@@ -2,7 +2,9 @@ using System.Diagnostics;
 using System.Threading.Channels;
 
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Admin.Books;
+using DndMcpAICsharpFun.Features.Cosmere.Search;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
 
 namespace DndMcpAICsharpFun.Features.Ingestion;
@@ -83,8 +85,7 @@ public sealed partial class IngestionQueueWorker(
                             blockFailure = record.Error ?? "Failed";
                         break;
                     case IngestionWorkType.IngestEntities:
-                        var entityOrchestrator = scope.ServiceProvider.GetRequiredService<Entities.IEntityIngestionOrchestrator>();
-                        await entityOrchestrator.IngestEntitiesAsync(item.BookId, stoppingToken);
+                        await IngestEntitiesAsync(scope.ServiceProvider, item.BookId, book, stoppingToken);
                         break;
                     default:
                         throw new InvalidOperationException($"Unknown ingestion work type: {item.Type}");
@@ -119,6 +120,25 @@ public sealed partial class IngestionQueueWorker(
                 // release the book id so a follow-up request (e.g. a retry) can be enqueued.
                 _inFlight.TryRemove(item.BookId, out _);
             }
+        }
+    }
+
+    // Each game has a search of its own: a Cosmere book never reaches the D&D entries.
+    private async Task IngestEntitiesAsync(
+        IServiceProvider services, int bookId, IngestionRecord? book, CancellationToken ct)
+    {
+        switch (book?.GameSystem)
+        {
+            // A book that is gone: the orchestrator says so.
+            case null or GameSystem.Dnd:
+                await services.GetRequiredService<Entities.IEntityIngestionOrchestrator>().IngestEntitiesAsync(bookId, ct);
+                break;
+            case GameSystem.Cosmere:
+                await services.GetRequiredService<CosmereIndex>().FillAsync(
+                    EntityIdSlug.BookSlug(book), new BookJobProgressReporter(jobs, bookId), ct);
+                break;
+            default:
+                throw new InvalidOperationException($"No search for the game {book.GameSystem}.");
         }
     }
 

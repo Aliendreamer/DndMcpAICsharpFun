@@ -4,6 +4,7 @@ using System.Text;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Cosmere;
 using DndMcpAICsharpFun.Features.Cosmere.Search;
+using DndMcpAICsharpFun.Features.Ingestion;
 using DndMcpAICsharpFun.Features.Ingestion.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
@@ -37,6 +38,7 @@ internal sealed class CosmereShelf : IDisposable
         services.AddSingleton<CanonicalBookLocks>();
         services.AddSingleton(new DbSessionContext(NullLogger<DbSessionContext>.Instance));
         services.AddSingleton(TimeProvider.System);
+        services.AddSingleton(Substitute.For<IIngestionQueue>());
         services.AddScoped<ICosmereRecordStore, CosmereRecordStore>();
         _services = services.BuildServiceProvider();
     }

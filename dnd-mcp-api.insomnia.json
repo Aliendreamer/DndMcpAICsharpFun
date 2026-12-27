@@ -335,7 +335,7 @@
       "_type": "request",
       "parentId": "fld_admin_books",
       "name": "Register a PDF",
-      "description": "Form field game: dnd (default when missing) or cosmere; 400 for another name. 409 when the same file content is already registered (under any name); the message names that book and nothing is added. A Cosmere book can only be read (extract-programmatic), have its pages rendered and be deleted; the other book routes answer 400 for one.",
+      "description": "Form field game: dnd (default when missing) or cosmere; 400 for another name. 409 when the same file content is already registered (under any name); the message names that book and nothing is added. A Cosmere book can only be read (extract-programmatic), be put into the Cosmere search (ingest-entities), have its pages rendered and be deleted; the other book routes answer 400 for one.",
       "method": "POST",
       "url": "{{ _.baseUrl }}/admin/books/register",
       "headers": [
@@ -476,7 +476,7 @@
         "mimeType": ""
       },
       "parameters": [],
-      "description": "409 if the book is already queued/processing, including a duplicate enqueue race.",
+      "description": "For a Cosmere book: puts its records into the Cosmere search. 409 if the book is already queued/processing, including a duplicate enqueue race.",
       "authentication": {}
     },
     {
