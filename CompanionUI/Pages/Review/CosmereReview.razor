@@ -97,7 +97,7 @@ else
                                 <span class="review-item-name">@record.Name</span>
                                 <span class="review-item-meta">
                                     <span class="chip">@record.Kind</span>
-                                    <span class="muted">p. @record.Page</span>
+                                    <span class="muted">p. @_model.PageNumber(record.Page)</span>
                                     @if (record.Questions.Count > 0)
                                     {
                                         <span class="badge review-flag">question</span>
@@ -140,7 +140,7 @@ else
                             {
                                 <li class="review-check fail">
                                     <span class="review-check-name data">@question.Check</span>
-                                    <span>p. @question.Page: @question.Detail</span>
+                                    <span>p. @_model.PageNumber(question.Page): @question.Detail</span>
                                 </li>
                             }
                         </ul>
@@ -193,7 +193,7 @@ else
                         @foreach (var number in _model.Pages)
                         {
                             <button type="button" class="btn @(number == _page ? "btn--primary" : "btn--ghost")"
-                                    @onclick="() => ShowPageAsync(number)">Page @number</button>
+                                    @onclick="() => ShowPageAsync(number)">Page @_model.PageNumber(number)</button>
                         }
                     </div>
 
@@ -203,13 +203,13 @@ else
                     }
                     else if (_image is null)
                     {
-                        <div class="review-busy review-busy--inline" role="status"><span class="spinner"></span>Loading page @_page…</div>
+                        <div class="review-busy review-busy--inline" role="status"><span class="spinner"></span>Loading page @_model.PageNumber(_page)…</div>
                     }
                     else
                     {
                         <button type="button" class="review-image-wrap" title="Open full size"
-                                aria-label="Open page @_page full size" @onclick="() => _zoom = true">
-                            <img src="@_image" alt="Book page @_page" />
+                                aria-label="Open page @_model.PageNumber(_page) full size" @onclick="() => _zoom = true">
+                            <img src="@_image" alt="Book page @_model.PageNumber(_page)" />
                             @foreach (var box in _model.BoxesOn(_page))
                             {
                                 <span class="review-box" style="@Style(box)"></span>
@@ -218,7 +218,7 @@ else
 
                         @if (_zoom)
                         {
-                            <PageZoom Page="_page" Src="@_image" OnClose="() => _zoom = false">
+                            <PageZoom Page="@_model.PageNumber(_page)" Src="@_image" OnClose="() => _zoom = false">
                                 @foreach (var box in _model.BoxesOn(_page))
                                 {
                                     <span class="review-box" style="@Style(box)"></span>
@@ -321,7 +321,7 @@ else
         catch (Exception ex) when (ex is not OperationCanceledException || !_cts.IsCancellationRequested)
         {
             Log.LogWarning(ex, "Page {Page} could not be loaded for review", page);
-            if (request == _pageRequest) _imageNote = $"Page {page} could not be loaded.";
+            if (request == _pageRequest) _imageNote = $"Page {_model!.PageNumber(page)} could not be loaded.";
         }
     }
 

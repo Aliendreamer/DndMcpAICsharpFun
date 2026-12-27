@@ -4,6 +4,7 @@ using System.Text.Json;
 using DndMcpAICsharpFun.Features.Cosmere;
 using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
+using DndMcpAICsharpFun.Features.Library;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
 namespace DndMcpAICsharpFun.CompanionUI.Pages.Review;
@@ -54,6 +55,9 @@ public sealed class CosmereReviewModel(
     public IReadOnlyList<int> Pages => Selected is { Record: var r }
         ? [.. r.Marks.Select(m => m.Page).Append(r.Page).Distinct().Order()]
         : [];
+
+    /// <summary>A PDF page by the number printed on it, as in the Library and in the questions about the book.</summary>
+    public string PageNumber(int pdfPage) => BookEntryText.PageNumber(pdfPage, _loaded?.Read.PageOffset);
 
     /// <summary>The selected record's parts, by field, as typed: text as it is, anything else as JSON.</summary>
     public Dictionary<string, string> Edits { get; } = [];

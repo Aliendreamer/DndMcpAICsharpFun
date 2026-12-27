@@ -23,7 +23,7 @@
                     <button type="button" class="bookreader-contents-item" @onclick="() => Choose(entry.PdfPage)">
                         <span class="bookreader-contents-name">@entry.Name</span>
                         <span class="bookreader-contents-type">@entry.Label</span>
-                        <span class="bookreader-contents-page">@BookEntryText.PageLabel(entry.PdfPage)</span>
+                        <span class="bookreader-contents-page">@BookEntryText.PageLabel(entry.PdfPage, Offset)</span>
                     </button>
                 }
             }
@@ -45,6 +45,9 @@
 
     [Parameter, EditorRequired] public IReadOnlyList<BookChapter> Chapters { get; set; } = [];
     [Parameter, EditorRequired] public IReadOnlyList<BookEntry> Entries { get; set; } = [];
+
+    /// <summary>PDF page minus printed page; null when not known.</summary>
+    [Parameter] public int? Offset { get; set; }
     [Parameter] public EventCallback<int> OnChoose { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
 

@@ -75,7 +75,7 @@
         <div class="bookreader-body">
             @if (_contentsOpen)
             {
-                <ReaderContents @key="_key" Chapters="_chapters" Entries="_entries" OnChoose="Choose"
+                <ReaderContents @key="_key" Chapters="_chapters" Entries="_entries" Offset="_offset" OnChoose="Choose"
                                 OnClose="CloseContents" />
             }
             <div class="bookreader-view">

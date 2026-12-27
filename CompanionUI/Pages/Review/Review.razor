@@ -214,7 +214,7 @@
 
                         @if (_zoom)
                         {
-                            <PageZoom Page="_imagePage" Src="@_imageUri" OnClose="() => _zoom = false">
+                            <PageZoom Page="@($"{_imagePage}")" Src="@_imageUri" OnClose="() => _zoom = false">
                                 @foreach (var b in _boxes)
                                 {
                                     <span class="review-box" style="@b"></span>

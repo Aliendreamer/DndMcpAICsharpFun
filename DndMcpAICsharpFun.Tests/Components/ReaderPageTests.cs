@@ -27,7 +27,7 @@ public sealed class ReaderPageTests : IDisposable
             .Returns(new LibraryBook("some-world", "Some World", LibraryGroup.Cosmere, 4));
         books.PageCountAsync("some-world", Arg.Any<CancellationToken>()).Returns(20);
         books.ChaptersAsync("some-world", Arg.Any<CancellationToken>()).Returns([]);
-        books.EntriesAsync("some-world", Arg.Any<CancellationToken>()).Returns([]);
+        books.EntriesAsync("some-world", Arg.Any<CancellationToken>()).Returns([new BookEntry("Some Name", "rule", 9)]);
         _ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         var auth = _ctx.AddAuthorization();
         auth.SetAuthorized("reader");
@@ -44,5 +44,10 @@ public sealed class ReaderPageTests : IDisposable
         cut.WaitForAssertion(() => cut.Find(".bookreader-current img")
             .GetAttribute("src").Should().Be("/books/some-world/pdf-pages/7/image"), TimeSpan.FromSeconds(10));
         cut.Find(".bookreader-pagebox").GetAttribute("value").Should().Be("3");
+
+        // The search names the page as the page box will, not by the PDF's count.
+        cut.Find("button[aria-label=Contents]").Click();
+        cut.Find(".bookreader-search").Input("some");
+        cut.Find(".bookreader-contents-page").TextContent.Should().Be("p. 5");
     }
 }
