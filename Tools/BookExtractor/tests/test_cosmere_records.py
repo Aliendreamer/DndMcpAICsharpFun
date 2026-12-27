@@ -327,6 +327,20 @@ def test_an_item_takes_its_description_and_a_fabrial_is_checked_against_it():
     assert ascender["text"] == "It lifts you." and checks(ascender) == ["second-print"]
 
 
+def test_a_footnote_star_is_off_the_values_and_gives_a_bare_item_its_words():
+    gear, more = ("Items", "Equipment"), ("Items", "More")
+    result = records(
+        head(*gear),
+        table(gear, "Equipment", [["Name", "Weight", "Price"], ["Drum*", "5 lb.", "3 mk*"]]),
+        block(gear, "*Made up footnote."),
+        head(*more, page=11),
+        table(more, "Equipment", [["Name", "Weight", "Price"], ["Horn*", "1 lb.", "1 mk"]], page=11),
+        block(more, "*One note.", page=11), block(more, "*Another note.", page=11))
+    drum, horn = named(result, "Drum"), named(result, "Horn")
+    assert drum["fields"]["price"] == "3 mk" and drum["text"] == "Made up footnote." and checks(drum) == []
+    assert horn["text"] == "" and checks(horn) == ["complete"]
+
+
 def test_a_starting_kit_and_a_reward_keep_their_lines_and_tiers():
     kit = ("Starting Kits", "Fisher Kit")
     patron = ("Reward Categories", "Patrons", "Example Patron: Old Captain")

@@ -5,7 +5,7 @@ import re
 from enum import StrEnum
 
 from .book import Book
-from .model import EMPTY_CELL, UNREADABLE, Check, Dropped, Kind, Record, camel, is_title, plain, text_of
+from .model import EMPTY_CELL, UNREADABLE, Check, Dropped, Kind, Record, camel, is_title, plain, text_of, unstarred
 from .sections import Section
 
 
@@ -97,11 +97,11 @@ def _sort(header: list[str], title: str, section: Section) -> tuple[Kind, Column
 
 def _row(kind: Kind, block: dict, header: list[str], row: list[str], name_at: int, place: list[str]) -> Record:
     name = row[name_at].strip(" *")
-    record = Record(kind, name, place, [], shown=[block])
+    record = Record(kind, name, place, [], shown=[block], starred=row[name_at].strip().endswith("*"))
     for at, column in enumerate(header):
         if at == name_at or not column:
             continue
-        cell = row[at].strip() if at < len(row) else ""
+        cell = unstarred(row[at].strip()) if at < len(row) else ""
         listed = column.casefold() in (Column.TRAITS, Column.EXPERT_TRAITS)
         if not cell or UNREADABLE in cell:
             record.ask(Check.COMPLETE, f"the column {column} can't be read")
@@ -238,7 +238,9 @@ def kits(section: Section, book: Book) -> list[Record]:
 
 
 def check(book: Book) -> None:
-    """Every trait of a weapon or armour has its words, and every unique fabrial its row."""
+    """Every trait of a weapon or armour has its words, every starred item its footnote and every unique fabrial
+    its row."""
+    _footnotes(book)
     known: dict[str, set] = {}
     for trait in book.of(Kind.TRAIT):
         known.setdefault(trait.place[0], set()).add(_base(trait.name))
@@ -249,6 +251,23 @@ def check(book: Book) -> None:
                 if _base(name) not in known.get(place, set()):
                     item.ask(Check.NAME, f"no record of the trait {name}")
     _check_unique(book)
+
+
+def _footnotes(book: Book) -> None:
+    """A starred item with no words of its own says its footnote: the one note of a star on its table's page."""
+    notes: dict[int, list[dict]] = {}
+    for block in book.blocks:
+        if block["kind"] != "table" and block["text"].startswith("*"):
+            notes.setdefault(block["page"], []).append(block)
+    for item in book.of(Kind.EQUIPMENT):
+        if not item.starred or item.text:
+            continue
+        found = notes.get(item.page, [])
+        if len(found) == 1 and not any(mark in found[0]["text"][1:] for mark in "*†"):
+            item.text = found[0]["text"].lstrip("* ")
+            item.shown.append(found[0])
+        else:
+            item.ask(Check.COMPLETE, "no footnote on the page is plainly the one of this item's star")
 
 
 def _check_unique(book: Book) -> None:

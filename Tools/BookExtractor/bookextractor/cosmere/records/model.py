@@ -107,6 +107,7 @@ class Record:
     questions: list[Question] = field(default_factory=list)
     id: str = ""
     page: int = 0
+    starred: bool = False  # its row's name carries a footnote's star
     dropped: list[tuple[Dropped, str]] = field(default_factory=list)  # words a rule leaves out; not written
 
     def drop(self, why: Dropped, said: str) -> None:
@@ -123,6 +124,11 @@ class Record:
 def plain(text: str) -> str:
     """A name as it is compared: no case, apostrophes, footnote stars or doubled spaces."""
     return " ".join(re.sub(r"[’'*]", "", text).split()).casefold()
+
+
+def unstarred(value: str) -> str:
+    """A printed value without the footnote's star after it; a star alone is the value."""
+    return value.rstrip("* ") or value
 
 
 def slug(text: str) -> str:

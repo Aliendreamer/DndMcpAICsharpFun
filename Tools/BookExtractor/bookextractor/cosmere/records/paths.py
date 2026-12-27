@@ -5,7 +5,7 @@ import re
 from enum import StrEnum
 
 from .book import Book
-from .model import ATTRIBUTES, Chapter, Check, Kind, Record, is_title, plain, text_of
+from .model import ATTRIBUTES, Chapter, Check, Kind, Record, is_title, plain, text_of, unstarred
 from .sections import Section
 
 
@@ -39,7 +39,7 @@ def _row(book: Book, first: Column, needed: Column, name: str) -> dict:
         if header[0] == first and needed in header:
             for row in rows[1:]:
                 if plain(row[0]) in (plain(name), f"{plain(name)}s"):
-                    return dict(zip(header, row))
+                    return dict(zip(header, map(unstarred, row)))
     return {}
 
 
