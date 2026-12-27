@@ -1,6 +1,7 @@
 """Reads a Cosmere book: PDF pages to blocks in reading order, and a report of what needs a look."""
 from __future__ import annotations
 
+import re
 from collections import Counter
 from copy import copy
 from dataclasses import dataclass
@@ -22,6 +23,7 @@ from .words import Vocabulary
 
 
 _PROSE = 40  # characters of a paragraph that is running text, not a label or a legend
+_BANNER_ERA = re.compile(r"in (E ?RA [12])", re.I)  # the second line of a part's banner
 
 
 def read_book(pdf: Path, slug: str, progress=None) -> dict:
@@ -321,7 +323,12 @@ def _float(book: _Book, page: PageLines, item: _Float) -> None:
         ordered = [(ln, (0, 0)) for ln in sorted(lines, key=lambda ln: (round(ln.box[1] / 3), ln.box[0]))]
     said = paragraphs(ordered)
     text = "\n".join(t for t in (book.words.join([ln.text for ln in p.lines]) for p in said) if t)
-    if text:
+    title, _, under = text.partition("\n")
+    if item.kind == "sidebar" and (era := _BANNER_ERA.fullmatch(under)):
+        heading = f"{title} {era[1]}"  # the records take the mark off, and give its era to all under it
+        _add(book, page, "text", "section", union(ln.box for ln in item.lines), heading,
+             book.headings.add("section", heading))
+    elif text:
         style = {"caption": "caption", "text": "quote"}.get(item.kind, "sidebar")
         _add(book, page, item.kind, style, union(ln.box for ln in item.lines), text, headings)
         if style == "sidebar" and any(is_prose_font(s.font) for ln in item.lines for s in ln.spans if s.text.strip()):

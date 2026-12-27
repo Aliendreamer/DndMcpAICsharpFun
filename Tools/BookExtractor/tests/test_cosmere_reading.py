@@ -119,6 +119,13 @@ def test_a_box_keeps_the_bold_words_that_open_its_lines():
     assert result["blocks"][0]["leads"] == ["Hide in the Mud."]
 
 
+def test_a_banner_that_names_an_era_is_the_heading_of_a_part():
+    result = read(page([line(150, 110, "Lands of Moss", SIDE), line(160, 130, "in ERA 2", SIDE),
+                        line(57, 190, "Moss grows on every one of these made up lands, and then some more.")],
+                       [filled(57, 90, 300, 160)]))
+    assert [b["headings"] for b in result["blocks"]] == [["Lands of Moss ERA 2"]] * 2
+
+
 def test_a_word_split_at_the_line_end_is_joined_and_a_real_hyphen_stays():
     result = read(page([
         line(57, 60, "A well-known thing is wonder-"),

@@ -72,12 +72,13 @@ def _is_legend(block: dict) -> bool:
 def take_era(block: dict) -> dict:
     """A block without the era marks of its titles and headings and without a line that is nothing but a mark.
     `era` is the mark's: the block's own, else the one of the nearest heading over it."""
-    headings, era = [], None
+    headings, marks, era = [], [], None
     for heading in block["headings"]:
         heading, marked = unmarked(heading)
         headings.append(heading)
+        marks.append(marked)
         era = marked or era
-    made = {**block, "headings": headings}
+    made = {**block, "headings": headings, "marks": marks}
     table = block.get("table")
     if table:
         title, marked = unmarked(table["title"])
@@ -140,15 +141,16 @@ def _joined(start: str, rest: str, words: Vocabulary) -> str:
 
 def build(blocks: list[dict]) -> tuple[list[Section], list[dict]]:
     """Every section, parents before their children and otherwise in the book's order; and the blocks under no heading."""
-    found: dict[tuple[str, ...], Section] = {}
+    found: dict[tuple, Section] = {}
     tops: list[Section] = []
     loose: list[dict] = []
 
-    def section(path: tuple[str, ...]) -> Section:
-        if path not in found:
-            found[path] = Section(path)
-            (section(path[:-1]).children if len(path) > 1 else tops).append(found[path])
-        return found[path]
+    def section(path: tuple[str, ...], marks: tuple) -> Section:
+        key = tuple(zip(path, marks))  # two parts of one name are two where their eras differ
+        if key not in found:
+            found[key] = Section(path)
+            (section(path[:-1], marks[:-1]).children if len(path) > 1 else tops).append(found[key])
+        return found[key]
 
     for index, block in enumerate(blocks):
         path = tuple(block["headings"])
@@ -158,7 +160,8 @@ def build(blocks: list[dict]) -> tuple[list[Section], list[dict]]:
             if after and after[0].startswith(f"{path[0]}:"):
                 path = (after[0],)
         if path:
-            section(path).blocks.append(block)
+            marks = block.get("marks", [])
+            section(path, tuple(marks[i] if i < len(marks) else None for i in range(len(path)))).blocks.append(block)
         else:
             loose.append(block)
     return [s for top in tops for s in top.walk()], loose

@@ -378,6 +378,13 @@ def test_a_whole_entry_of_an_index_joins_no_other_and_its_pages_may_end_in_a_mar
         ("oar", {"see": "mast", "pages": ["8–9"]})]
 
 
+def test_two_parts_of_one_name_and_two_eras_are_two_records():
+    result = records(block(("Lands ERA 1",), "The old lands lie here."), block(("Lands ERA 2",), "The new lands."))
+    made = of_kind(result, "rule")
+    assert [(r["name"], r["fields"]["era"], checks(r)) for r in made] == [("Lands", 1, []), ("Lands", 2, [])]
+    assert made[0]["id"] != made[1]["id"]
+
+
 def test_a_part_of_sheets_named_in_the_plural_is_left_out():
     contents = [{"title": "Start", "level": 1, "page": 5}, {"title": "Character Sheets", "level": 1, "page": 90}]
     result = records(block(("Start",), "Made up words."), block(("Lamps",), "Made up boxes.", page=90),

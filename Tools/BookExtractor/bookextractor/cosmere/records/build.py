@@ -66,6 +66,12 @@ def _name(book: Book, records: list[Record]) -> None:
     """Ids of kind, place and name; records that would share one are numbered in the book's order, and ask."""
     ids = [".".join([book.reading["book"], r.kind, *(slug(p) for p in r.place if slug(p)), slug(r.name) or "untitled"])
            for r in records]
+    for made in {one for one, count in Counter(ids).items() if count > 1}:
+        same = [i for i, one in enumerate(ids) if one == made]
+        eras = [records[i].fields.get("era") for i in same]
+        if all(eras) and len(set(eras)) == len(eras):  # one of each era: the book's own two
+            for i, era in zip(same, eras):
+                ids[i] = f"{made}.era-{era}"
     total, seen = Counter(ids), Counter()
     for record, made in zip(records, ids):
         record.id = made
