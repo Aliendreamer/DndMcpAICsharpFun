@@ -2,34 +2,22 @@ using System.Diagnostics;
 using System.Security.Claims;
 
 using DndMcpAICsharpFun.Domain;
-using DndMcpAICsharpFun.Features.CharacterAdvice;
-using DndMcpAICsharpFun.Features.Chat.Tools;
-using DndMcpAICsharpFun.Features.Crafting;
-using DndMcpAICsharpFun.Features.Downtime;
-using DndMcpAICsharpFun.Features.Encounters;
-using DndMcpAICsharpFun.Features.Resolution;
-using DndMcpAICsharpFun.Features.Retrieval;
+using DndMcpAICsharpFun.Features.Chat.Systems;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
 using Microsoft.Extensions.AI;
 
-using Polly.Timeout;
-
 namespace DndMcpAICsharpFun.Features.Chat;
 
 public sealed class DndChatService(
-    IChatClient chatClient,
-    IMcpToolsProvider toolsProvider,
+    ChatSystems systems,
     ChatRepository chatRepository,
     IHttpContextAccessor httpContextAccessor,
     ChatRateLimiter rateLimiter,
     PersonaProvider personaProvider,
-    CompanionToolset companionToolset,
-    Routing.QueryRouter queryRouter,
     DbSessionContext session,
     ILogger<DndChatService>? logger = null,
     ConversationNotesWriter? notesWriter = null,
-    IBookVersions? bookVersions = null,
     IConfiguration? configuration = null,
     TimeProvider? clock = null)
 {
@@ -76,10 +64,8 @@ public sealed class DndChatService(
 
     public List<ChatMessage> History { get; } = [];
 
-    private const string Greeting = "Hello, adventurer! Ask me anything about D&D rules, spells, monsters, and lore.";
-
     /// <summary>Opens an empty conversation on screen; the greeting is never saved.</summary>
-    public void AddGreeting() => AddUnsaved(ChatRole.Assistant, Greeting);
+    public void AddGreeting() => AddUnsaved(ChatRole.Assistant, systems.For(GameSystem.Dnd).Greeting);
 
     // Shown on screen only, so it must not count towards the persisted messages the notes cover.
     private const string UnsavedKey = "unsaved";
@@ -176,7 +162,7 @@ public sealed class DndChatService(
         {
             var state = _notesState;
             var turn = await RunTurnAsync(
-                History, userId, allowWebSearch, ct,
+                GameSystem.Dnd, History, userId, allowWebSearch, ct,
                 notes: state?.Text, coveredMessages: IndexAfter((state?.CoveredMessages ?? 0) - _notLoadedMessages));
             var reply = turn.Text;
             var assistant = new ChatMessage(ChatRole.Assistant, reply);
@@ -212,35 +198,31 @@ public sealed class DndChatService(
     /// Performs no persistence, history mutation or rate limiting; throws on model failure.
     /// </summary>
     public async Task<ChatTurnResult> RunTurnAsync(
-        IReadOnlyList<ChatMessage> conversation, long? userId, bool allowWebSearch, CancellationToken ct,
+        GameSystem game, IReadOnlyList<ChatMessage> conversation, long? userId, bool allowWebSearch, CancellationToken ct,
         string? notes = null, int coveredMessages = 0)
     {
+        var system = systems.For(game);
         var askStopwatch = Stopwatch.StartNew();
-        var effective = BookChoice.WithQuestionRestored(conversation);
-        var edition = ChatEdition.Resolve(effective);
-        if (await AskWhichBookAsync(conversation, edition, ct) is { } asked)
+        var plan = await system.PrepareAsync(conversation, userId, allowWebSearch, ct);
+        if (plan.Reply is { } reply)
         {
             askStopwatch.Stop();
-            return new ChatTurnResult(asked.Question, [], [], askStopwatch.ElapsedMilliseconds, asked.Books);
+            return new ChatTurnResult(reply, [], [], askStopwatch.ElapsedMilliseconds, plan.AskedBooks);
         }
 
-        // The model path is pinned per request by EditionPinningChatClient; the app's own lookups below invoke tools directly.
-        var toolList = await BuildToolsAsync(userId, allowWebSearch, edition, ct);
-        var pinnedTools = EditionPinnedTools.Pin(toolList, edition);
+        var effective = plan.Conversation;
+        var toolList = plan.Tools;
 
-        // Per-request message list: [System(persona), System(notes)?, ...uncovered conversation window]. Not persisted.
+        // Per-request message list: [System(persona), System(notes)?, ...the game's notes, ...uncovered conversation window]. Not persisted.
         var messages = new List<ChatMessage>
         {
-            new(ChatRole.System, personaProvider.GetPersonaText()),
+            new(ChatRole.System, personaProvider.GetPersonaText(game)),
         };
         if (!string.IsNullOrWhiteSpace(notes))
             messages.Add(new ChatMessage(
                 ChatRole.System,
                 "Notes on this conversation so far (from earlier messages the player sent):\n" + notes));
-        if (BookChoice.ChoiceNote(conversation) is { } choiceNote)
-            messages.Add(new ChatMessage(ChatRole.System, choiceNote));
-        // After a book pick the last message is the question it answered plus the chosen title (model pipeline only).
-        messages.Add(new ChatMessage(ChatRole.System, ChatEdition.Note(edition)));
+        messages.AddRange(plan.Notes.Select(note => new ChatMessage(ChatRole.System, note)));
         // think-on reasoning cost grows with prompt size, so only the most recent window
         // is sent to the model; full history is still loaded/displayed/persisted.
         messages.AddRange(effective
@@ -248,18 +230,18 @@ public sealed class DndChatService(
             .TakeLast(MaxModelHistoryMessages));
 
         var lastUser = effective.LastOrDefault(m => m.Role == ChatRole.User)?.Text ?? string.Empty;
+        var offeredTools = plan.Offered;
 
-        // chat-query-router: narrow the offered tools to the query's tool group (safe full-set
-        // fallback on low confidence), so the model chooses over a smaller, on-topic surface.
-        var offeredTools = await queryRouter.RouteAsync(lastUser, toolList, ct);
-
-        // LatencyMs covers the model call only; it excludes the query router and the tool build above.
+        // LatencyMs covers the model call only; it excludes the query router and the tool build.
         var sw = Stopwatch.StartNew();
         var added = new List<ChatMessage>(); // the backstop's own lookup, filled by NamedEntityBackstopChatClient
+        Task<ChatResponse> AskAsync(IReadOnlyList<ChatMessage> request) =>
+            AskModelAsync(system.Client, request, offeredTools, added, plan.Properties, ct);
+
         ChatResponse response;
         try
         {
-            response = await AskModelAsync(messages, offeredTools, added, edition, ct);
+            response = await AskAsync(messages);
         }
         catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.InternalServerError
                                               && offeredTools.Count < toolList.Count)
@@ -272,17 +254,17 @@ public sealed class DndChatService(
                 offeredTools.Count, toolList.Count);
             offeredTools = toolList;
             added.Clear();
-            response = await AskModelAsync(messages, offeredTools, added, edition, ct);
+            response = await AskAsync(messages);
         }
         IReadOnlyList<ChatMessage> lookups = [];
         if (!CalledATool(response) && ThoughtToolCalls.Find(response) is { Count: > 0 } thoughtCalls)
         {
             // qwen3 wrote its tool call inside its thinking, where Ollama drops it: run it and ask again.
-            lookups = await RunCallsAsync(thoughtCalls, pinnedTools, ct);
+            lookups = await RunCallsAsync(thoughtCalls, plan.Callable, ct);
             if (lookups.Count > 0)
             {
                 logger?.LogInformation("Ran {Count} tool calls written in the model's thinking; asking again.", lookups.Count / 2);
-                response = await AskModelAsync([.. messages, .. lookups], offeredTools, added, edition, ct);
+                response = await AskAsync([.. messages, .. lookups]);
             }
         }
         if (string.IsNullOrWhiteSpace(response.Text))
@@ -293,87 +275,43 @@ public sealed class DndChatService(
                 "Empty chat reply with {Offered}/{Total} tools offered; asking again with all of them.",
                 offeredTools.Count, toolList.Count);
             offeredTools = toolList;
-            response = await AskModelAsync([.. messages, .. lookups], offeredTools, added, edition, ct);
+            response = await AskAsync([.. messages, .. lookups]);
         }
 
         if (lookups.Count == 0 && !CalledATool(response) && IsQuestion(lastUser))
         {
-            lookups = await LookUpAsync(LookupQuery(effective), pinnedTools, ct);
+            // qwen3 often answers a rules question from memory, whatever the persona says, and Ollama cannot force a
+            // tool call: the app looks it up itself.
+            lookups = await RunCallsAsync(plan.Lookups(LookupQuery(effective)), plan.Callable, ct);
             if (lookups.Count > 0)
             {
                 logger?.LogInformation("Question answered without a tool call; asking again with {Count} lookups.", lookups.Count / 2);
-                response = await AskModelAsync([.. messages, .. lookups], offeredTools, added, edition, ct);
+                response = await AskAsync([.. messages, .. lookups]);
             }
         }
         sw.Stop();
 
         var text = string.IsNullOrWhiteSpace(response.Text) ? EmptyReplyText : response.Text;
         var toolCalls = ChatTurnTraceBuilder.Build(response, [.. lookups, .. added]);
+        var (sources, cards) = plan.Cite(text, toolCalls);
         return new ChatTurnResult(
             text,
             offeredTools.Select(t => t.Name).ToList(),
             toolCalls,
             sw.ElapsedMilliseconds,
-            Sources: ChatSources.Pick(text, toolCalls),
-            Cards: ChatCards.Pick(text, toolCalls, edition));
+            Sources: sources,
+            Cards: cards);
     }
 
-    /// <summary>
-    /// The app's own "which book?" question when the last user message names a thing that exists in several
-    /// books with differing text and no book has been named or just asked about; otherwise null. A failed
-    /// lookup is logged and treated as nothing to ask.
-    /// </summary>
-    private async Task<(string Question, IReadOnlyList<AskedBook> Books)?> AskWhichBookAsync(
-        IReadOnlyList<ChatMessage> conversation, DndVersion edition, CancellationToken ct)
-    {
-        if (bookVersions is null || conversation.Count == 0 || conversation[^1].Role != ChatRole.User)
-            return null;
-        if (conversation.Count >= 2 && BookChoice.IsQuestion(conversation[^2].Text))
-            return null;
-
-        try
-        {
-            var versions = await bookVersions.FindAsync(conversation[^1].Text ?? string.Empty, ct);
-            if (versions.Count == 0)
-                return null;
-            // Another edition's copy is not a choice: the chat's edition already decides between PHB and XPHB.
-            versions = [.. versions.Where(v => BookCatalog.EditionOf(v.SourceBook) is not { } e || e == edition)];
-            if (versions.Count == 0)
-                return null;
-            var books = BookChoice.Books(versions);
-            if (books.Count < 2)
-                return null;
-
-            var named = books.Select(b => b.Key).ToHashSet();
-            var mentioned = conversation
-                .Where(m => m.Role == ChatRole.User)
-                .SelectMany(m => BookMentions.Find(m.Text ?? string.Empty));
-            if (mentioned.Any(b => named.Contains(b.Key)))
-                return null;
-
-            return (BookChoice.Question(versions[0].Name, books), books);
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            logger?.LogWarning(ex, "Looking up the named thing's book versions failed; answering without asking.");
-            return null;
-        }
-    }
-
-    /// <summary>Shown instead of an empty bubble when the model answers nothing twice.</summary>
     /// <summary>
     /// Runs one chat tool (MCP or in-process) as the model would call it and returns its trace with the
     /// full result; null when the chat offers no tool of that name. Used to replay saved eval turns.
     /// </summary>
     public async Task<ToolCallTrace?> RunToolAsync(
-        string name, IReadOnlyDictionary<string, object?> arguments, long? userId, CancellationToken ct,
+        GameSystem game, string name, IReadOnlyDictionary<string, object?> arguments, long? userId, CancellationToken ct,
         DndVersion edition = DndVersion.Edition2014)
     {
-        var tools = EditionPinnedTools.Pin(await BuildToolsAsync(userId, allowWebSearch: false, edition, ct), edition);
+        var tools = await systems.For(game).ReplayToolsAsync(userId, edition, ct);
         if (tools.OfType<AIFunction>().FirstOrDefault(t => t.Name == name) is not { } tool) return null;
 
         var args = new Dictionary<string, object?>(arguments);
@@ -387,6 +325,7 @@ public sealed class DndChatService(
         return ChatTurnTraceBuilder.Build(new ChatResponse([]), pair)[0] with { ByApp = false };
     }
 
+    /// <summary>Shown instead of an empty bubble when the model answers nothing twice.</summary>
     internal const string EmptyReplyText = "I couldn't put an answer together for that. Please try asking it another way.";
 
     // qwen3 think ON (default): reasoning is required for multi-rule questions to come out correct.
@@ -394,21 +333,16 @@ public sealed class DndChatService(
     // so there is no accuracy cost to leaving it on. qwen3 reasons by default when no
     // RawRepresentationFactory overrides the outgoing request's `think` field; OllamaSharp surfaces the
     // model's reasoning in a separate field, so response.Text stays answer-only.
-    private Task<ChatResponse> AskModelAsync(
-        IReadOnlyList<ChatMessage> messages, IReadOnlyList<AITool> offered, List<ChatMessage> added, DndVersion edition,
-        CancellationToken ct) =>
-        chatClient.GetResponseAsync(
-            messages,
-            new ChatOptions
-            {
-                Tools = [.. offered],
-                AdditionalProperties = new AdditionalPropertiesDictionary
-                {
-                    [NamedEntityBackstopChatClient.AddedKey] = added,
-                    [NamedEntityBackstopChatClient.EditionKey] = edition,
-                },
-            },
-            ct);
+    private static Task<ChatResponse> AskModelAsync(
+        IChatClient client, IReadOnlyList<ChatMessage> messages, IReadOnlyList<AITool> offered, List<ChatMessage> added,
+        IReadOnlyDictionary<string, object?> properties, CancellationToken ct)
+    {
+        var additional = new AdditionalPropertiesDictionary { [NamedEntityBackstopChatClient.AddedKey] = added };
+        foreach (var (key, value) in properties)
+            additional[key] = value;
+        return client.GetResponseAsync(
+            messages, new ChatOptions { Tools = [.. offered], AdditionalProperties = additional }, ct);
+    }
 
     private static bool CalledATool(ChatResponse response) =>
         response.Messages.SelectMany(m => m.Contents).Any(c => c is FunctionCallContent);
@@ -443,13 +377,6 @@ public sealed class DndChatService(
     /// and Ollama cannot force a tool call. Returns each lookup as the call and its result, as if the model had made it;
     /// a failed lookup is left out.
     /// </summary>
-    private Task<IReadOnlyList<ChatMessage>> LookUpAsync(
-        string question, IReadOnlyList<AITool> tools, CancellationToken ct) =>
-        RunCallsAsync(
-            [("search_entities", new Dictionary<string, object?> { ["query"] = question }),
-             (RulesTool.Name, new Dictionary<string, object?> { ["question"] = question })],
-            tools, ct);
-
     /// <summary>Runs each call whose tool is offered and returns the call/result message pairs; a failing call is skipped.</summary>
     private async Task<IReadOnlyList<ChatMessage>> RunCallsAsync(
         IEnumerable<(string Name, Dictionary<string, object?> Arguments)> calls, IReadOnlyList<AITool> tools, CancellationToken ct)
@@ -473,10 +400,6 @@ public sealed class DndChatService(
         }
         return messages;
     }
-
-    private async Task<List<AITool>> BuildToolsAsync(
-        long? userId, bool allowWebSearch, DndVersion edition, CancellationToken ct) =>
-        await companionToolset.BuildAsync(await toolsProvider.GetToolsAsync(ct), userId, allowWebSearch, edition, ct);
 
     /// <summary>
     /// Clears the in-memory conversation and permanently deletes the signed-in user's

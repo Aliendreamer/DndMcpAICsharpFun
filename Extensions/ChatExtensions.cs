@@ -136,6 +136,8 @@ internal static class ChatExtensions
         services.AddScoped<DndMcpAICsharpFun.Features.Mcp.ICompanionTools>(sp => sp.GetRequiredService<CompanionToolset>());
         services.AddSingleton<DndMcpAICsharpFun.Features.Mcp.McpEditionRules>();
         services.AddScoped<DndMcpAICsharpFun.Features.Mcp.McpRequestEdition>();
+        services.AddScoped<Features.Chat.Systems.IChatSystem, Features.Chat.Systems.DndChatSystem>();
+        services.AddScoped<Features.Chat.Systems.ChatSystems>();
         services.AddScoped<DndChatService>();
         services.AddScoped<Features.Chat.ConversationNotesWriter>();
         services.AddScoped<Features.Admin.IEvalTurnRunner, Features.Admin.DndChatEvalTurnRunner>();

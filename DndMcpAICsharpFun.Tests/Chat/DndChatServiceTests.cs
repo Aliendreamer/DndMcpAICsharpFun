@@ -7,6 +7,7 @@ using AwesomeAssertions.Execution;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Chat;
+using DndMcpAICsharpFun.Features.Chat.Systems;
 using DndMcpAICsharpFun.Features.Chat.Tools;
 using DndMcpAICsharpFun.Features.Downtime;
 using DndMcpAICsharpFun.Features.Encounters;
@@ -72,7 +73,8 @@ public sealed class DndChatServiceTests : IDisposable
         var tempDir = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
         Directory.CreateDirectory(tempDir);
         _tempDirs.Add(tempDir);
-        File.WriteAllText(Path.Combine(tempDir, "companion.md"), personaText);
+        Directory.CreateDirectory(Path.Combine(tempDir, "companion"));
+        File.WriteAllText(Path.Combine(tempDir, "companion", "base.md"), personaText);
         var opts = Options.Create(new ChatPersonaOptions { PersonasDirectory = tempDir });
         return new PersonaProvider(opts);
     }
@@ -233,12 +235,8 @@ public sealed class DndChatServiceTests : IDisposable
         DndMcpAICsharpFun.Features.Campaigns.CampaignRepository? campaignRepository = null,
         DbSessionContext? session = null,
         ChatRateLimiter? rateLimiter = null) =>
-        new(clientOverride ?? client,
+        new(new ChatSystems([new DndChatSystem(clientOverride ?? client,
             toolsProvider ?? new FakeMcpToolsProvider(tools ?? []),
-            chatRepository ?? new ChatRepository(new NoOpDbFactory(), TimeProvider.System),
-            httpContextAccessor ?? new NullHttpContextAccessor(),
-            rateLimiter ?? new ChatRateLimiter(1000, TimeProvider.System),
-            personaProvider ?? CreatePersonaProvider(),
             BuildCompanionToolset(campaignRepository, s => s
                 .AddSingleton(new DndMcpAICsharpFun.Features.Resolution.CharacterResolutionService(
                     new NoOpDbFactory(),
@@ -255,10 +253,14 @@ public sealed class DndChatServiceTests : IDisposable
                 .AddSingleton<DndMcpAICsharpFun.Features.LevelUp.IClassDataSource>(
                     new DndMcpAICsharpFun.Tests.Resolution.MulticlassFixtures.FixtureClassData())),
             queryRouter ?? BuildQueryRouter(enabled: false),
+            bookVersions)]),
+            chatRepository ?? new ChatRepository(new NoOpDbFactory(), TimeProvider.System),
+            httpContextAccessor ?? new NullHttpContextAccessor(),
+            rateLimiter ?? new ChatRateLimiter(1000, TimeProvider.System),
+            personaProvider ?? CreatePersonaProvider(),
             session ?? new DbSessionContext(Microsoft.Extensions.Logging.Abstractions.NullLogger<DbSessionContext>.Instance),
             null,
-            notesWriter,
-            bookVersions)
+            notesWriter)
         { NotesWaitBound = notesWaitBound ?? TimeSpan.FromSeconds(30) };
 
     /// <summary>The companion set as the app makes it, over the given services. Without a campaign repository no

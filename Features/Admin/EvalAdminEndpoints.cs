@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Chat;
 using DndMcpAICsharpFun.Features.Eval;
@@ -60,7 +61,7 @@ public sealed class DndChatEvalTurnRunner : IEvalTurnRunner
     public DndChatEvalTurnRunner(
         DndChatService chat, DbSessionContext session, LangfuseDatasetIds datasetIds, IOptions<ChatModelOptions> chatModel,
         IConfiguration? configuration = null)
-        : this(chat, session, datasetIds, chatModel, configuration, (messages, user, web, token) => chat.RunTurnAsync(messages, user, web, token))
+        : this(chat, session, datasetIds, chatModel, configuration, (messages, user, web, token) => chat.RunTurnAsync(GameSystem.Dnd, messages, user, web, token))
     {
     }
 
@@ -146,7 +147,7 @@ public sealed class DndChatEvalTurnRunner : IEvalTurnRunner
         string name, IReadOnlyDictionary<string, object?> arguments, long userId, CancellationToken ct)
     {
         using var scope = _session.RunAsUser(userId);
-        return await _chat.RunToolAsync(name, arguments, userId, ct);
+        return await _chat.RunToolAsync(GameSystem.Dnd, name, arguments, userId, ct);
     }
 }
 
