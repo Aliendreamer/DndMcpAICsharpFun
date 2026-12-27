@@ -21,17 +21,21 @@ class Table:
     certain: bool = True
 
 
-def _segments(line: Line) -> list[tuple[float, float, str]]:
-    """A line cut where the printed gap is wider than a space: (left, right, text)."""
+def _segments(line: Line, walls: tuple[float, ...] = ()) -> list[tuple[float, float, str]]:
+    """A line cut where the printed gap is wider than a space, or a space stands across a cell's frame:
+    (left, right, text)."""
     chars = [(x, c, s.size) for s in line.spans for x, c in zip(s.xs, s.text)]
     out: list[list] = []
-    last = None
+    last, spaced = None, False
     for x, char, size in chars:
         if char.isspace():
+            spaced = True
             if out:
                 out[-1][2] += " "
             continue
-        if last is None or x - last > size * _CELL_GAP:
+        parted = spaced and any(last is not None and last < wall <= x + 1 for wall in walls)
+        spaced = False
+        if last is None or parted or x - last > size * _CELL_GAP:
             out.append([x, x + size * 0.5, ""])
         out[-1][2] += char
         out[-1][1] = x + size * 0.5
@@ -101,9 +105,11 @@ def framed(lines: list[Line], shapes: list[Shape], words: Vocabulary) -> list[Ta
             bottom = tops[i + 1] if i + 1 < len(tops) else box[3] + 1
             cells: list[list[str]] = [[] for _ in lefts]
             for line in sorted(inside, key=lambda ln: (ln.box[1], ln.box[0])):
-                if not top - 1 <= (line.box[1] + line.box[3]) / 2 < bottom:
+                middle = (line.box[1] + line.box[3]) / 2
+                if not top - 1 <= middle < bottom:
                     continue
-                for left, _, text in _segments(line):
+                walls = tuple(r[0] for r in group if r[1] <= middle < r[3])  # where this row's cells begin
+                for left, _, text in _segments(line, walls):
                     column = max((c for c, x in enumerate(lefts) if x <= left + 3), default=0)
                     cells[column].append(text)
             if any(cells):

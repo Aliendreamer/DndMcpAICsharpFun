@@ -210,6 +210,17 @@ def test_a_cell_that_is_only_a_character_of_the_symbol_font_keeps_its_table():
     assert [b["table"]["rows"][-1] for b in result["blocks"] if b["kind"] == "table"] == [["[opportunity]", "Oar"]]
 
 
+def test_two_cells_printed_a_space_apart_are_parted_by_their_frames():
+    def row(y):
+        return [(57, y, 150, y + 16), (150, y, 190, y + 16), (190, y, 250, y + 16)]
+
+    lines = [line(61, 83, "Boat", SIDE, 8.5), line(154, 83, "Hire", SIDE, 8.5), line(194, 83, "Price", SIDE, 8.5),
+             line(61, 99, "Barge", SIDE, 8.5), line(154, 99, "Gift only Gift only", SIDE, 8.5)]
+    result = read(page(lines, [filled(57, 80, 250, 112, [*row(80), *row(96)])]))
+    assert [b["table"]["rows"][-1] for b in result["blocks"] if b["kind"] == "table"] == [
+        ["Barge", "Gift only", "Gift only"]]
+
+
 def test_a_table_without_a_frame_is_read_from_the_places_of_its_cells():
     cells = [["Icon", "Meaning"], ["One", "first of all"], ["Two", "the second one"]]
     lines = [line(x, 80 + r * 12, row[c], SIDE, 8.5) for r, row in enumerate(cells) for c, x in enumerate((60, 140))]
