@@ -115,4 +115,7 @@ def line_style(line: Line) -> str:
         return "body"
     if "flavour" in weights and len(weights) > 1:
         del weights["flavour"]
+    # a pull quote may open upright: nothing else on such a line is as large
+    if "quote" in weights and all(s.size >= 11.5 and "Bold" not in s.font for s in line.spans if s.text.strip()):
+        return "quote"
     return weights.most_common(1)[0][0]

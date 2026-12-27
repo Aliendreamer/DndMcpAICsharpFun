@@ -193,6 +193,13 @@ def test_the_signature_of_a_letter_stands_after_it_with_what_is_printed_under_it
     assert under["blocks"][-1]["text"].endswith("—Ada\nKeeper of Things")
 
 
+def test_a_pull_quote_that_opens_upright_is_a_quote_from_its_first_word():
+    opening = Line((121, 539, 241, 554), (Span("Oh, well now, ", BODY, 12, 0, tuple(range(121, 135))),
+                                          Span("Ada", "PlantinMTPro-Italic", 12, 0, (200, 207, 214))))
+    result = read(page([opening, line(121, 555, "thought of the crabs.", "PlantinMTPro-Italic", 12)]))
+    assert [b["style"] for b in result["blocks"]] == ["quote"]
+
+
 def test_a_word_split_at_the_line_end_is_joined_and_a_real_hyphen_stays():
     result = read(page([
         line(57, 60, "A well-known thing is wonder-"),
