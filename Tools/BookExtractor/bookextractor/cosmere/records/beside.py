@@ -62,10 +62,16 @@ def set_apart(book: Book) -> list[dict]:
             if any(not is_title(b) and b["kind"] != "caption" for b in record.owned):
                 _set_beside(record, [b for b in record.owned if b["kind"] == "caption"])
             continue
+        cards = []
         if record.kind not in _OF_SIDEBARS:
-            for block in [b for b in record.owned if _is_sidebar(b)]:
-                _own_rule(book, record, block)
-        _set_beside(record, [b for b in record.owned if _is_aside(b)])
+            cards = [b for b in record.owned if _is_card(b)]
+            sidebars = [b for b in record.owned if _is_sidebar(b) and b not in cards]
+            for block in sidebars:
+                if _titled(block):
+                    _own_rule(book, record, [block])
+            for title, body in _under_titles(record.owned):
+                _own_rule(book, record, [title, body])
+        _set_beside(record, [b for b in record.owned if _is_aside(b) or b in cards])
     _place_captions(book)
     return labels
 
@@ -143,7 +149,7 @@ def _take(book: Book, record: Record, block: dict) -> None:
 
 
 def _is_aside(block: dict) -> bool:
-    return block["kind"] == "caption" or block["style"] in ASIDES
+    return block["kind"] == "caption" or block["style"] in ASIDES and not block.get("letter")
 
 
 def _is_body(block: dict) -> bool:
@@ -156,14 +162,41 @@ def _is_sidebar(block: dict) -> bool:
         and ("\n" in block["text"].strip() or block.get("banner", False))  # a part's title under its era's badge
 
 
-def _own_rule(book: Book, record: Record, block: dict) -> None:
-    title, _, said = block["text"].strip().partition("\n")
+def _titled(block: dict) -> bool:
+    """A box's first line is its title unless it is the start of a sentence, as a quote's or a letter's is."""
+    first, _, rest = block["text"].strip().partition("\n")
+    return not first.rstrip().endswith((".", ",")) and not rest.lstrip()[:1].islower()
+
+
+def _is_card(block: dict) -> bool:
+    """A picture of a card: a line of small print and its name in a hand, which ends nothing."""
+    lines = block["text"].strip().split("\n")
+    return block["kind"] == "sidebar" and len(lines) == 2 and lines[0].endswith(".") \
+        and len(lines[1]) < _SENTENCE and not lines[1].endswith(END_MARKS)
+
+
+def _under_titles(owned: list[dict]) -> list[tuple[dict, dict]]:
+    """A box whose title is a block of its own, over the words that have none."""
+    pairs = []
+    for title, body in zip(owned, owned[1:]):
+        if title["kind"] == body["kind"] == "sidebar" and title["box"] and body["box"] \
+                and title["page"] == body["page"] and "\n" not in title["text"].strip() and _titled(title) \
+                and "\n" in body["text"].strip() and not _titled(body) \
+                and -5 <= body["box"][1] - title["box"][3] < 20 \
+                and title["box"][0] < body["box"][2] and body["box"][0] < title["box"][2]:
+            pairs.append((title, body))
+    return pairs
+
+
+def _own_rule(book: Book, record: Record, blocks: list[dict]) -> None:
+    title, _, said = "\n".join(b["text"].strip() for b in blocks).partition("\n")
     # a talent's sidebar is its group's, not the talent's
     place = list(record.place) if record.kind == Kind.TALENT else [*record.place, record.name]
-    record.owned.remove(block)
-    record.text = _without(record.text, words(block))
+    for block in blocks:
+        record.owned.remove(block)
+        record.text = _without(record.text, words(block))
     record.page = record.owned[0]["page"]
-    book.add(Record(Kind.RULE, title, place, [block], text=said))
+    book.add(Record(Kind.RULE, title, place, blocks, text=said))
 
 
 def _without(text: str, said: str) -> str:

@@ -198,13 +198,23 @@ def _extract(page: pymupdf.Page, more: int) -> list[Line]:
     for block in page.get_text("rawdict", flags=flags)["blocks"]:
         for raw in block.get("lines", []):
             spans = tuple(
-                Span("".join(c["c"] for c in s["chars"]), s["font"], round(s["size"], 1), s["color"],
-                     tuple(c["bbox"][0] for c in s["chars"]))
-                for s in raw["spans"] if s["chars"])
+                Span("".join(c["c"] for c in chars), s["font"], round(s["size"], 1), s["color"],
+                     tuple(c["bbox"][0] for c in chars))
+                for s in raw["spans"] if (chars := _without_false_spaces(s["chars"])))
             box = tuple(raw["bbox"])
             if "".join(s.text for s in spans).strip() and centre_in(box, area):
                 lines.append(Line(box, spans, rotated=raw["dir"][0] < 0.99))
     return lines
+
+
+def _without_false_spaces(chars: list[dict]) -> list[dict]:
+    """A ligature read apart ("fi") may bring a space that begins inside its own glyph: no word ends there."""
+    return [c for i, c in enumerate(chars) if not (
+        c["c"] == " " and i >= 2 and _width(chars[i - 1]) < 0.1 and c["bbox"][0] < chars[i - 1]["bbox"][0] - 0.5)]
+
+
+def _width(char: dict) -> float:
+    return char["bbox"][2] - char["bbox"][0]
 
 
 def _shapes(page: pymupdf.Page) -> list[Shape]:

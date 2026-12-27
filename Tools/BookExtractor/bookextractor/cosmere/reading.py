@@ -24,6 +24,7 @@ from .words import Vocabulary
 
 
 _PROSE = 40  # characters of a paragraph that is running text, not a label or a legend
+_SIGNED = re.compile(r"(?:^|\s)(—[A-Z][^—\n]{0,30})$")  # a letter's signature, at the end of its words
 _BANNER_ERA = re.compile(r"in (E ?RA [12])", re.I)  # the second line of a part's banner
 
 
@@ -186,6 +187,30 @@ def _read(book: _Book, page: PageLines, lines: list[Line]) -> None:
             floats.append(_Float(kind, union(ln.box for ln in group), group))
     _emit(book, page, same_row(lines), floats)
     book.looks += report.check_complete(page.number, printed, [ln.text for ln in slanted], book.blocks[before:])
+    _sign(book.blocks, before)
+
+
+def _sign(blocks: list[dict], first: int) -> None:
+    """A letter's signature stands last: after the words whose box lies inside its own, and before what is
+    printed right under it, its writer's title."""
+    for block in blocks[first:]:
+        signed = _SIGNED.search(block["text"])
+        if not signed:
+            continue
+        x0, top, x1, bottom = block["box"]
+        beside = [b for b in blocks[first:] if b is not block and b["box"][0] < x1 and x0 < b["box"][2]]
+        under = next((b for b in beside if -15 <= b["box"][1] - bottom <= 5 and "\n" not in b["text"]
+                      and len(b["text"]) < 40 and not b["text"].endswith(".")), None)
+        if under:
+            block["letter"] = True  # signed, with its writer's title: the page's words, not a remark beside them
+            block["text"] += f"\n{under['text']}"
+            blocks.remove(under)
+            continue
+        head = block["text"][:signed.start()].rstrip()
+        inside = next((b for b in beside if top <= b["box"][1] and b["box"][3] <= bottom), None)
+        if inside and head:
+            block["text"] = head
+            inside["text"] += f"\n{signed[1]}"
 
 
 def _sides(lines: list[Line], box: Box, page_width: float) -> list[list[Line]]:

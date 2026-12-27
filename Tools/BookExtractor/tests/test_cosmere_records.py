@@ -418,6 +418,23 @@ def test_a_caption_beside_a_letter_in_a_box_is_an_aside_like_any_other():
     assert rule["fields"]["asides"] == ["A made up crab at low tide."] and "low tide" not in rule["text"]
 
 
+def test_a_boxs_first_sentence_is_no_title_and_the_title_over_it_is():
+    def boxed(heading, text, y0, y1):
+        return block((heading,), text, kind="sidebar", style="sidebar", box=[300, y0, 500, y1])
+
+    result = records(block(("Scholars",), "Made up words of the section."),
+                     boxed("Scholars", "If there are crabs, then my mind\nsays that it is so.", 100, 150),
+                     boxed("Scholars", "Crabs are to be had at low tide.\nSigh.", 200, 250),
+                     boxed("Scholars", "A Word From Ada", 300, 314) | {"prose": True},
+                     boxed("Scholars", "I like crabs very much, and so\nshould you.", 316, 400),
+                     boxed("Scholars", "A card comes up when the last shell is filled.\nThe Crabs Arrive", 500, 560))
+    rules = {r["name"]: r for r in of_kind(result, "rule")}
+    assert set(rules) == {"Scholars", "A Word From Ada"}
+    assert rules["A Word From Ada"]["text"] == "I like crabs very much, and so\nshould you."
+    assert "If there are crabs" in rules["Scholars"]["text"] and "Sigh." in rules["Scholars"]["text"]
+    assert rules["Scholars"]["fields"]["asides"] == ["A card comes up when the last shell is filled.\nThe Crabs Arrive"]
+
+
 def test_a_table_on_a_page_of_its_own_or_under_a_box_is_not_in_the_words_of_the_rule_before_it():
     rows = [["d20", "Found"], ["1", "shell"]]
     result = records(

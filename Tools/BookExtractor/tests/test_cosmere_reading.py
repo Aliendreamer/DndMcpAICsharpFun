@@ -5,7 +5,7 @@ import sys
 
 import pymupdf
 
-from bookextractor.cosmere.lines import Line, PageLines, Shape, Span, read_page
+from bookextractor.cosmere.lines import Line, PageLines, Shape, Span, _without_false_spaces, read_page
 from bookextractor.cosmere.reading import assemble
 
 BODY = "PlantinMTPro-Regular"
@@ -175,6 +175,22 @@ def test_words_beside_a_chart_and_over_all_running_text_stand_under_the_heading_
                        [filled(320, 50, 560, 90)], number=2))
     escape = next(b for b in result["blocks"] if b["text"].startswith("Escape"))
     assert escape["headings"] == ["Battles"]
+
+
+def test_a_space_that_begins_inside_a_split_ligature_parts_no_word():
+    chars = [{"c": c, "bbox": (x0, 0, x1, 9)} for c, x0, x1 in
+             (("f", 0, 4), ("i", 4, 4), (" ", 2, 3), ("n", 4, 8), (" ", 8, 10), ("o", 10, 14))]
+    assert "".join(c["c"] for c in _without_false_spaces(chars)) == "fin o"
+
+
+def test_the_signature_of_a_letter_stands_after_it_with_what_is_printed_under_it():
+    around = read(page([line(150, 190, "Scholars of the world,", SIDE, 14), line(150, 215, "I write to you all.", SIDE),
+                        line(340, 390, "—Ada", SIDE, 20)],
+                       [filled(140, 180, 470, 420), filled(145, 210, 465, 370)]))
+    assert [b["text"] for b in around["blocks"]] == ["Scholars of the world,", "I write to you all.\n—Ada"]
+    under = read(page([line(130, 100, "I write to you all, and I hope you read.", "PlantinMTPro-Italic", 12),
+                       line(360, 112, "—Ada", "EmilyAustin", 20), line(340, 133, "Keeper of Things")]))
+    assert under["blocks"][-1]["text"].endswith("—Ada\nKeeper of Things")
 
 
 def test_a_word_split_at_the_line_end_is_joined_and_a_real_hyphen_stays():
