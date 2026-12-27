@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import unicodedata
+from bisect import bisect_left, bisect_right
 from collections import Counter
 from dataclasses import dataclass, field
 
@@ -10,6 +11,7 @@ import pymupdf
 Box = tuple[float, float, float, float]
 Point = tuple[float, float]
 _SIGN = 5  # times the size of the words beside it
+_DPI = 144  # of the drawing on which hidden words are looked for
 
 
 @dataclass(frozen=True)
@@ -66,10 +68,11 @@ def centre_in(inner: Box, outer: Box) -> bool:
     return outer[0] <= x <= outer[2] and outer[1] <= y <= outer[3]
 
 
-def read_page(page: pymupdf.Page) -> PageLines:
+def read_page(page: pymupdf.Page, digests: dict[int, bytes] | None = None) -> PageLines:
+    """`digests` keeps what is worked out of the document's pictures from one page to the next."""
     area = page.rect
     lines, described = _printed(page)
-    lines, hidden = _uncovered(lines, _covered(page))
+    lines, hidden = _uncovered(lines, _covered(page, digests))
     images = [tuple(image["bbox"]) for image in page.get_image_info()]
     return PageLines(page.number + 1, area.width, area.height, lines, _shapes(page), described,
                      bool(images), hidden, images, _leaders(page))
@@ -103,7 +106,7 @@ def _uncovered(lines: list[Line], covered: list[tuple[Box, int]]) -> tuple[list[
     return kept, hidden
 
 
-def _covered(page: pymupdf.Page) -> list[tuple[Box, int]]:
+def _covered(page: pymupdf.Page, digests: dict[int, bytes] | None = None) -> list[tuple[Box, int]]:
     """The places and colours of words that do not show: something opaque is drawn over the whole of them later, and
     nothing of their colour is left there on the rendered page."""
     log = page.get_bboxlog()
@@ -120,20 +123,36 @@ def _covered(page: pymupdf.Page) -> list[tuple[Box, int]]:
     # a box's outline is a few straight lines; what has many parts is a drawing, which may have holes
     solid = {d["seqno"] for d in page.get_drawings() if d.get("fill") is not None and d.get("fill_opacity") == 1
              and (len(d["items"]) <= 8 or all(item[0] in ("re", "qu") for item in d["items"]))}
-    images, masks = page.get_image_info(xrefs=True), {}
+    placed, masks, found = None, {}, {} if digests is None else digests
 
     def opaque(at: int, kind: str, place: pymupdf.Rect, box: pymupdf.Rect) -> bool:
+        nonlocal placed
         if kind == "fill-path":
             return at in solid
-        return any(_opaque_at(page.parent, image, masks, box) for image in images
+        placed = _placed_images(page, found) if placed is None else placed
+        return any(_opaque_at(page.parent, image, masks, box) for image in placed
                    if image["xref"] and max(abs(a - b) for a, b in zip(image["bbox"], place)) < 1)
 
-    covered = []
+    covered, drawn = [], None
     for box, color, over in under:
         rgb = [round(v * 255) for v in (color if len(color) == 3 else (color[0],) * 3)]
-        if any(opaque(*f, box) for f in over) and not _shows(page, box, rgb):
+        if not any(opaque(*f, box) for f in over):
+            continue
+        drawn = drawn or page.get_pixmap(dpi=_DPI)  # one drawing for all the page's places
+        if not _shows(drawn, box, rgb):
             covered.append((tuple(box), rgb[0] << 16 | rgb[1] << 8 | rgb[2]))
     return covered
+
+
+def _placed_images(page: pymupdf.Page, digests: dict[int, bytes]) -> list[dict]:
+    """What `get_image_info(xrefs=True)` gives, but each picture of the document is digested once, not once a page."""
+    placed = page.get_image_info(hashes=True)
+    by_digest = {}
+    for xref, *_ in page.get_images():
+        if xref not in digests:
+            digests[xref] = pymupdf.Pixmap(page.parent, xref).digest
+        by_digest[digests[xref]] = xref
+    return [{**image, "xref": by_digest.get(image["digest"], 0)} for image in placed]
 
 
 def _opaque_at(document: pymupdf.Document, image: dict, masks: dict, box: pymupdf.Rect) -> bool:
@@ -147,22 +166,24 @@ def _opaque_at(document: pymupdf.Document, image: dict, masks: dict, box: pymupd
     mask = masks[xref]
     if mask is None:
         return False
-    to_image = ~pymupdf.Matrix(image["transform"])
+    a, b, c, d, e, f = ~pymupdf.Matrix(image["transform"])
+    width, height = mask.width, mask.height
     for i in range(11):
         for j in range(1, 4):
-            at = pymupdf.Point(box.x0 + box.width * i / 10, box.y0 + box.height * j / 4) * to_image
-            if not (0 <= at.x <= 1 and 0 <= at.y <= 1):
+            x, y = box.x0 + box.width * i / 10, box.y0 + box.height * j / 4
+            across, down = x * a + y * c + e, x * b + y * d + f
+            if not (0 <= across <= 1 and 0 <= down <= 1):
                 return False
-            if mask.pixel(min(int(at.x * mask.width), mask.width - 1),
-                          min(int(at.y * mask.height), mask.height - 1))[0] < 250:
+            if mask.pixel(min(int(across * width), width - 1), min(int(down * height), height - 1))[0] < 250:
                 return False
     return True
 
 
-def _shows(page: pymupdf.Page, box: pymupdf.Rect, rgb: list[int]) -> bool:
-    drawn = page.get_pixmap(clip=box, dpi=144)
-    return any(sum(abs(drawn.samples[at + i] - rgb[i]) for i in range(3)) < 60
-               for at in range(0, len(drawn.samples), drawn.n))
+def _shows(drawn: pymupdf.Pixmap, box: pymupdf.Rect, rgb: list[int]) -> bool:
+    """Whether something of this colour is left in the box on the drawn page."""
+    area = (box * pymupdf.Matrix(_DPI / 72, _DPI / 72)).irect & drawn.irect
+    return not area.is_empty and any(sum(abs(pixel[i] - rgb[i]) for i in range(3)) < 60
+                                     for pixel in drawn.color_count(colors=True, clip=area))
 
 
 def _printed(page: pymupdf.Page) -> tuple[list[Line], int]:
@@ -174,8 +195,8 @@ def _printed(page: pymupdf.Page) -> tuple[list[Line], int]:
     if not lines:
         return lines, 0
     printed = _extract(page, pymupdf.TEXT_IGNORE_ACTUALTEXT)
-    glyphs = [(x, (ln.box[1] + ln.box[3]) / 2, char) for ln in printed for s in ln.spans
-              for x, char in zip(s.xs, s.text)]
+    glyphs = sorted((((ln.box[1] + ln.box[3]) / 2, x, char) for ln in printed for s in ln.spans
+                     for x, char in zip(s.xs, s.text)), key=lambda glyph: glyph[0])
     described = [ln for ln in lines if _is_description(ln) or _says_other(ln, glyphs)]
     if not described:
         return lines, 0
@@ -193,10 +214,12 @@ def _letters(text: str) -> str:
 
 
 def _says_other(line: Line, glyphs: list[tuple[float, float, str]]) -> bool:
-    """The line's letters are not those printed where it stands: it is the PDF's description of what is there."""
+    """The line's letters are not those printed where it stands: it is the PDF's description of what is there.
+    The glyphs are in order of their height on the page."""
     x0, y0, x1, y1 = line.box
     said = Counter(_letters(line.text))
-    there = Counter(_letters("".join(char for x, y, char in glyphs if x0 - 1 <= x <= x1 and y0 <= y <= y1)))
+    level = glyphs[bisect_left(glyphs, y0, key=lambda g: g[0]):bisect_right(glyphs, y1, key=lambda g: g[0])]
+    there = Counter(_letters("".join(char for _, x, char in level if x0 - 1 <= x <= x1)))
     return sum((said - there).values()) > sum(said.values()) * 0.2
 
 

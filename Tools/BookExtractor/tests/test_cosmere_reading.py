@@ -6,7 +6,7 @@ import sys
 import pymupdf
 
 from bookextractor.cosmere.lines import Line, PageLines, Shape, Span, _without_false_spaces, read_page
-from bookextractor.cosmere.reading import assemble
+from bookextractor.cosmere.reading import assemble, read_book
 
 BODY = "PlantinMTPro-Regular"
 SIDE = "LaskiSans-Regular"
@@ -137,6 +137,35 @@ def test_words_wholly_under_something_opaque_drawn_later_are_not_read(tmp_path):
     with pymupdf.open(tmp_path / "made-up.pdf") as document:
         read_back = read_page(document[0])
     assert sorted(ln.text for ln in read_back.lines) == ["kept words", "words over it"] and read_back.hidden == 1
+
+
+def test_a_page_is_drawn_once_however_many_places_are_under_something(tmp_path, monkeypatch):
+    with pymupdf.open() as document:
+        page = document.new_page(width=400, height=300)
+        for row in range(3):
+            page.insert_text((60, 60 + 20 * row), f"draft {row}", fontsize=10, color=(1, 0, 0))
+        page.insert_text((60, 200), "red on red", fontsize=10, color=(1, 0, 0))
+        page.draw_rect((40, 40, 300, 110), color=None, fill=(1, 1, 1))
+        page.draw_rect((40, 180, 300, 220), color=None, fill=(1, 0, 0))
+        document.save(tmp_path / "made-up.pdf")
+    drawn, draw = [], pymupdf.Page.get_pixmap
+    monkeypatch.setattr(pymupdf.Page, "get_pixmap", lambda self, **kw: drawn.append(kw) or draw(self, **kw))
+    with pymupdf.open(tmp_path / "made-up.pdf") as document:
+        read_back = read_page(document[0])
+    # words whose colour is still there on the drawn page show
+    assert [ln.text for ln in read_back.lines] == ["red on red"] and read_back.hidden == 3
+    assert len(drawn) == 1
+
+
+def test_a_long_book_read_by_two_processes_is_read_as_by_one(tmp_path):
+    with pymupdf.open() as document:
+        for number in range(50):
+            document.new_page(width=400, height=300).insert_text((60, 60), f"words of sheet {number}.", fontsize=10)
+        document.save(tmp_path / "made-up.pdf")
+    seen = []
+    both = read_book(tmp_path / "made-up.pdf", "some-book", lambda done, of: seen.append((done, of)), processes=2)
+    assert both == read_book(tmp_path / "made-up.pdf", "some-book", processes=1)
+    assert seen == [(number, 50) for number in range(1, 51)]
 
 
 def test_a_box_of_nothing_but_a_pictures_caption_is_a_caption():

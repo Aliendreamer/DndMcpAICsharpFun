@@ -1,8 +1,10 @@
 """Reads a Cosmere book: PDF pages to blocks in reading order, and a report of what needs a look."""
 from __future__ import annotations
 
+import multiprocessing
 import re
 from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
 from copy import copy
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,19 +33,43 @@ _BANNER_ERA = re.compile(r"in (E ?RA [12])", re.I)  # the second line of a part'
 _NOTE_ENDS = (".", "!", "?", "”", "…")
 _WHITE = 0xFFFFFF
 _AT = 10.0  # the most space between the end of a picture's line and the words it leads to
+_LONG = 40  # pages from which reading processes are worth their start
 
 
-def read_book(pdf: Path, slug: str, progress=None) -> dict:
+def read_book(pdf: Path, slug: str, progress=None, processes: int = 2) -> dict:
+    """A long book's pages are read by `processes` side by side; the result is the same."""
     with pymupdf.open(pdf) as document:
-        pages = []
-        for index, page in enumerate(document):
-            pages.append(read_page(page))
-            if progress:
-                progress(index + 1, len(document))
         toc = document.get_toc()
+        count = len(document)
+        if processes < 2 or count < _LONG:
+            digests: dict = {}
+            pages = _collect((read_page(page, digests) for page in document), count, progress)
+        else:
+            with ProcessPoolExecutor(processes, multiprocessing.get_context("spawn"), _open, (str(pdf),)) as pool:
+                pages = _collect(pool.map(_read_opened, range(count), chunksize=4), count, progress)
     reading = assemble(pages, toc, slug)
     reading["records"] = build_records(reading)
     return reading
+
+
+def _collect(read, count: int, progress) -> list[PageLines]:
+    pages = []
+    for page in read:
+        pages.append(page)
+        if progress:
+            progress(len(pages), count)
+    return pages
+
+
+_opened: dict = {}  # a reading process's own document, and what it keeps of its pictures
+
+
+def _open(pdf: str) -> None:
+    _opened["document"], _opened["digests"] = pymupdf.open(pdf), {}
+
+
+def _read_opened(index: int) -> PageLines:
+    return read_page(_opened["document"][index], _opened["digests"])
 
 
 @dataclass
