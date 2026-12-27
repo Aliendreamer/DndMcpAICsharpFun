@@ -242,6 +242,18 @@ def test_a_cell_that_is_only_a_character_of_the_symbol_font_keeps_its_table():
     assert [b["table"]["rows"][-1] for b in result["blocks"] if b["kind"] == "table"] == [["[opportunity]", "Oar"]]
 
 
+def test_a_cell_whose_frame_spans_rows_gives_its_value_to_each_and_an_empty_one_to_none():
+    cells = [(57, 100, 117, 120), (117, 100, 200, 120), (200, 100, 290, 120),
+             (57, 120, 117, 160), (117, 120, 200, 140), (117, 140, 200, 160), (200, 120, 290, 140),
+             (200, 140, 290, 160)]
+    said = [line(x, y, text, SIDE, 7) for x, y, text in (
+        (60, 105, "Kind"), (120, 105, "Shell"), (203, 105, "Note"), (60, 135, "Crab"), (120, 125, "Flat"),
+        (203, 125, "Wet"), (120, 145, "Round"))]
+    result = read(page(said, [filled(57, 100, 290, 160, cells)]))
+    (table,) = [b["table"] for b in result["blocks"] if "table" in b]
+    assert table["rows"][1:] == [["Crab", "Flat", "Wet"], ["Crab", "Round", ""]]
+
+
 def test_two_cells_printed_a_space_apart_are_parted_by_their_frames():
     def row(y):
         return [(57, y, 150, y + 16), (150, y, 190, y + 16), (190, y, 250, y + 16)]

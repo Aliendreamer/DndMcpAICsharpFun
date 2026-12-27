@@ -85,6 +85,34 @@ def _distinct(values) -> list[float]:
     return out
 
 
+def _fill_merged(rows: list[list[list[str]]], shapes: list[Shape], box: Box, tops: list[float],
+                 lefts: list[float], inside: list[Line]) -> None:
+    """A frame that spans several rows holds one value, which is each of those rows'. Only a frame says so: an empty
+    cell is filled from nothing above it."""
+    rects = {r for s in shapes if s.filled for r in s.rects if centre_in(r, box) and r[2] - r[0] >= 15}
+    done = set()  # one cell may be drawn twice, filled and outlined
+    for rect in sorted(rects):
+        covered = [i for i, top in enumerate(tops) if rect[1] - 2 <= top < rect[3] - 6]
+        column = next((c for c, left in enumerate(lefts) if abs(left - rect[0]) <= 3), None)
+        if len(covered) < 2 or column is None or rect[2] > (lefts[column + 1] if column + 1 < len(lefts) else box[2]) + 5 \
+                or (column, covered[0]) in done:
+            continue
+        # not the header's cells; nor a level table's tier, which its record asks about and an approval holds
+        if covered[0] == 0 or rows[0][column] == ["Tier"]:
+            continue
+        # not a column's background, which has cells of its own on it and words apart from each other
+        if any(o != rect and o[3] - o[1] >= 8 and abs(o[0] - rect[0]) <= 3 and rect[1] - 2 <= o[1]
+               and o[3] <= rect[3] + 2 for o in rects):
+            continue
+        said = sorted((ln for ln in inside if centre_in(ln.box, rect)), key=lambda ln: ln.box[1])
+        if not said or any(b.box[1] - a.box[3] > (a.box[3] - a.box[1]) * 0.5 for a, b in zip(said, said[1:])):
+            continue
+        done.add((column, covered[0]))
+        value = [text for line in said for _, _, text in _segments(line)]  # once, however many rows it straddles
+        for i in covered:
+            rows[i][column] = value
+
+
 def framed(lines: list[Line], shapes: list[Shape], words: Vocabulary) -> list[Table]:
     tables = []
     for group in _clusters(_cells(shapes)):
@@ -112,8 +140,9 @@ def framed(lines: list[Line], shapes: list[Shape], words: Vocabulary) -> list[Ta
                 for left, _, text in _segments(line, walls):
                     column = max((c for c, x in enumerate(lefts) if x <= left + 3), default=0)
                     cells[column].append(text)
-            if any(cells):
-                rows.append([words.join(c) for c in cells])
+            rows.append(cells)
+        _fill_merged(rows, shapes, box, tops, lefts, inside)
+        rows = [[words.join(c) for c in cells] for cells in rows if any(cells)]
         titles = [ln for ln in lines if ln not in inside and is_table_title(ln) and -2 <= box[1] - ln.box[3] <= 22
                   and box[0] - 8 <= ln.box[0] < box[2]]
         if _lettering(rows):
