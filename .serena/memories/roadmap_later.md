@@ -424,6 +424,9 @@ records too, but nobody checked them (open questions: Stormlight World Guide 45,
 is B3 to B5. Known for B5: "Ruin" on p85-87 is not read as a heading. B3: the "Focused One" stat block (p217) is a rule, text p246.4
 has no record. OWNER 2026-12-27: the WHOLE rulebook as records, not only what a hero needs; the
 deterministic way ("we can run it multiple times"); page pictures kept, "so we can read a page as we did for dnd".
+OWNER 2026-12-27 (after B2): do NOT merge `cosmere` into `main` yet; go on with the other books, then add an evaluation harness for
+Cosmere, "and maybe we need to adjust the persona etc". Both need Cosmere in the search and the chat first, which today's rule forbids
+(its text is never in the search or the chat): a spec of its own, after the books.
 Stormlight checked too: same layout and symbol shapes (334 of 334), another style for talent names. The Stormlight copies in
 `CosmereRpg/mistborn/` have the shop's order number on every page, those in `CosmereRpg/` don't: use the clean ones.
 Known: one rules system for both worlds (same core and six heroic paths; magic, items and peoples differ).
