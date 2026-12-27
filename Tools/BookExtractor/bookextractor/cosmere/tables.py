@@ -143,6 +143,8 @@ def framed(lines: list[Line], shapes: list[Shape], words: Vocabulary) -> list[Ta
             rows.append(cells)
         _fill_merged(rows, shapes, box, tops, lefts, inside)
         rows = [[words.join(c) for c in cells] for cells in rows if any(cells)]
+        while rows and len(rows[0]) > 1 and not any(row[-1] for row in rows):  # the frame's edge, no column
+            rows = [row[:-1] for row in rows]
         titles = [ln for ln in lines if ln not in inside and is_table_title(ln) and -2 <= box[1] - ln.box[3] <= 22
                   and box[0] - 8 <= ln.box[0] < box[2]]
         if _lettering(rows):

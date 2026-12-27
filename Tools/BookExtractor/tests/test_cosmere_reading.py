@@ -340,6 +340,14 @@ def test_the_first_line_of_a_headers_cells_stays_with_its_cells():
     assert [b["kind"] for b in result["blocks"]] == ["table"]
 
 
+def test_a_frames_edge_without_a_word_is_no_column():
+    cells = [["Name", "Price"], ["Crab", "2"], ["Eel", "3"]]
+    lines = [line(x + 4, 84 + r * 20, row[c], SIDE, 8.5) for r, row in enumerate(cells) for c, x in enumerate((60, 140))]
+    rects = [(x, 80 + r * 20, x + w, 100 + r * 20) for r in range(3) for x, w in ((60, 80), (140, 80), (220, 20))]
+    result = read(page(lines, [filled(60, 80, 240, 140, rects)]))
+    assert [b["table"]["rows"] for b in result["blocks"] if b["kind"] == "table"] == [cells]
+
+
 def test_the_captions_of_pictures_side_by_side_are_no_table():
     lines = [line(x, y, word, "LaskiSans-SemiBold", 12) for y, row in ((640, ("red", "tan")), (652, ("crab", "eel")))
              for x, word in zip((100, 300), row)]
