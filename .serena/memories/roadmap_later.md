@@ -443,7 +443,11 @@ Stormlight checked too: same layout and symbol shapes (334 of 334), another styl
 ORDER agreed with the owner 2026-12-27: 1 the six small books, 2 the Stormlight adventures, 3 Mistborn Legacy, 4 the extras (tokens, maps and
 cards last of all). Step 1 BUILT 2026-12-27 on branch `cosmere` (change `cosmere-small-books`; not live, not in `main`): Starter Rules 406
 records, Advanced Adversaries 51, Welcome to Roshar 71, Welcome to Scadrial 65, Chasmfiend 1 and 2 (game pages only) 8 and 9; no question
-open; 52 evaluation questions. Open in it: the search and the questions on the graphics card (needs the owner's yes).
+open; 52 evaluation questions. Open in it: the ten books into the search and the 52 questions on the graphics card. The owner said yes 2026-12-27, but WSL had lost the
+card (`nvidia-smi` crashes, probably the NVIDIA update of that day): Windows has to restart first. Then `~/.cache/cosmere-trial/up.sh`
+starts the temporary copy (put the `books/canonical/cosmere` files into its `books/canonical/cosmere` before; `t2.js` starts the run,
+`down.sh` removes it). Missed in the 36 of 40: `stormlight-handbook.food`, `.windrunner`, `mistborn-world-guide.obligator-tattoo`,
+`.inquisitor-stats`.
 Before step 2 the owner decides who may see an adventure (also "The Recruit" in Chasmfiend 2, readable in the Library).
 More worlds are coming (Elantris in 2028, owner 2026-12-27): never write code or text that counts on two worlds.
 Known: one rules system for both worlds (same core and six heroic paths; magic, items and peoples differ).
