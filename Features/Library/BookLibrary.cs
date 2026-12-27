@@ -9,6 +9,7 @@ using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
 using DndMcpAICsharpFun.Features.Retrieval;
 using DndMcpAICsharpFun.Infrastructure.Ingestion;
+using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
 using Microsoft.Extensions.Options;
 
@@ -20,7 +21,9 @@ namespace DndMcpAICsharpFun.Features.Library;
 
 public enum LibraryGroup { Rules2024, Rules2014, Worlds, Cosmere }
 
-public sealed record LibraryBook(string Key, string Title, LibraryGroup Group, int? PageOffset = null);
+/// <param name="IsAdventure">A book only admins see; no other reader ever gets one.</param>
+public sealed record LibraryBook(
+    string Key, string Title, LibraryGroup Group, int? PageOffset = null, bool IsAdventure = false);
 
 /// <param name="PdfPage">The chapter's PDF page (5etools' printed page plus the book's offset).</param>
 public sealed record BookChapter(string Name, int PdfPage);
@@ -48,15 +51,25 @@ public sealed class BookLibrary(
     IOptions<IngestionOptions> ingestion,
     IOptions<EntityIngestionOptions> entityIngestion,
     ICosmereRecordStore cosmereRecords,
-    IFusionCache cache) : IBookLibrary
+    IFusionCache cache,
+    DbSessionContext session) : IBookLibrary
 {
+    private bool SeesAdventures => CosmereAdventures.VisibleTo(session.Current);
+
     /// <summary>The cache key of the library's book list.</summary>
     public const string ListKey = "list";
 
     private static string? Text(JsonElement obj, string property) =>
         obj.TryGetProperty(property, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 
-    public async Task<IReadOnlyList<LibraryBook>> ListAsync(CancellationToken ct) =>
+    // The list is kept in memory for everyone, so who sees what is decided after it, never before.
+    public async Task<IReadOnlyList<LibraryBook>> ListAsync(CancellationToken ct)
+    {
+        var all = await AllBooksAsync(ct);
+        return SeesAdventures ? all : [.. all.Where(b => !b.IsAdventure)];
+    }
+
+    private async Task<IReadOnlyList<LibraryBook>> AllBooksAsync(CancellationToken ct) =>
         await CachedAsync(ListKey, async () =>
         {
             var books = new List<LibraryBook>();
@@ -76,7 +89,7 @@ public sealed class BookLibrary(
                     || await locator.FindCosmerePdfAsync(book.Slug, ct) is null) continue;
                 // Without a printed page number known, the reader counts the PDF's own pages.
                 var offset = (await CosmereAsync(book.Slug, ct))?.Read.PageOffset ?? 0;
-                books.Add(new LibraryBook(book.Slug, book.Title, LibraryGroup.Cosmere, offset));
+                books.Add(new LibraryBook(book.Slug, book.Title, LibraryGroup.Cosmere, offset, book.IsAdventure));
             }
 
             return books.Count == 0 ? null : (IReadOnlyList<LibraryBook>)books;
@@ -88,7 +101,7 @@ public sealed class BookLibrary(
     public async Task<int?> PageCountAsync(string key, CancellationToken ct)
     {
         var info = Info(key);
-        var bookKey = info?.Key ?? (await CosmereBooks.FindAsync(tracker, key, ct))?.Slug;
+        var bookKey = info?.Key ?? (await ShownCosmereBookAsync(key, ct))?.Slug;
         if (bookKey is null) return null;
         var cacheKey = "pages:" + bookKey;
         if (await cache.TryGetAsync<int>(cacheKey, token: ct) is { HasValue: true } hit) return hit.Value;
@@ -117,18 +130,30 @@ public sealed class BookLibrary(
     {
         if (Info(key) is { } info)
             return await CachedAsync("chapters:" + info.Key, () => ReadChaptersAsync(info, ct), ct) ?? [];
-        return (await CosmereAsync(key, ct))?.Read.Contents.Select(c => new BookChapter(c.Title, c.Page)).ToList() ?? [];
+        if (await ShownCosmereBookAsync(key, ct) is not { } book) return [];
+        return (await CosmereAsync(book.Slug, ct))?.Read.Contents
+            .Where(c => Shows(book.Slug, c.Page))
+            .Select(c => new BookChapter(c.Title, c.Page))
+            .ToList() ?? [];
     }
 
     public async Task<IReadOnlyList<BookEntry>> EntriesAsync(string key, CancellationToken ct)
     {
         if (Info(key) is { } info)
             return await CachedAsync("entries:" + info.Key, () => ReadEntriesAsync(info, ct), ct) ?? [];
-        return (await CosmereAsync(key, ct))?.Records
+        if (await ShownCosmereBookAsync(key, ct) is not { } book) return [];
+        return (await CosmereAsync(book.Slug, ct))?.Records
+            .Where(r => Shows(book.Slug, r.Record.Page))
             .Select(r => new BookEntry(r.Record.Name, r.Record.Kind, r.Record.Page))
             .OrderBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
             .ToList() ?? [];
     }
+
+    // Null for an adventure this reader may not see, as for an unknown book. Asked of the records, not the kept list.
+    private async Task<CosmereBook?> ShownCosmereBookAsync(string key, CancellationToken ct) =>
+        await CosmereBooks.FindAsync(tracker, key, ct) is { } book && (!book.IsAdventure || SeesAdventures) ? book : null;
+
+    private bool Shows(string slug, int pdfPage) => SeesAdventures || !CosmereAdventures.HidesPage(slug, pdfPage);
 
     // An unreadable records file leaves the book its pages, and the library its other books.
     private async Task<OverlayResult?> CosmereAsync(string slug, CancellationToken ct)

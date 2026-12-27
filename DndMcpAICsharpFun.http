@@ -472,6 +472,8 @@ GET {{baseUrl}}/logout
 ### Book page image — printed page of a book as an image (signed-in cookie user; Cache-Control private, 1 day).
 ### Needs a browser session (log in via /login first); 404 for unknown book, page < 1, no page offset, or extractor failure.
 ### The key is a D&D book's catalog key, or a Cosmere book's slug (the chat's page links).
+### A page of an adventure (also the adventure pages of chasmfiend-magazine-2) is for admins only: 404 for everyone else,
+### also under "View as". An admin gets it with Cache-Control private, no-store.
 GET {{baseUrl}}/books/PHB/pages/228/image
 GET {{baseUrl}}/books/stormlight-handbook/pages/12/image
 
@@ -480,6 +482,8 @@ GET {{baseUrl}}/books/stormlight-handbook/pages/12/image
 ### 404 for unknown book, page < 1, unknown size, or extractor failure. Cache-Control private, 1 day.
 ### The key is a D&D book's catalog key, or a Cosmere book's slug (its title in lower case with "-" between words).
 ### A Cosmere book has no whole-PDF route: /pdf answers 404 for it.
+### An adventure's cover and pages, and pages 18 to 21 of chasmfiend-magazine-2, are for admins only: 404 for everyone
+### else, also under "View as". An admin gets them with Cache-Control private, no-store.
 GET {{baseUrl}}/books/PHB/pdf-pages/1/image?size=cover
 GET {{baseUrl}}/books/stormlight-handbook/pdf-pages/1/image?size=cover
 

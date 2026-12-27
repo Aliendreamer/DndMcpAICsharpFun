@@ -4,10 +4,19 @@ using System.Text.Encodings.Web;
 
 using AwesomeAssertions;
 
+using AwesomeAssertions.Execution;
+
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.BookPages;
+using DndMcpAICsharpFun.Features.Cosmere;
+using DndMcpAICsharpFun.Features.Ingestion.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
+using DndMcpAICsharpFun.Features.Ingestion.Tracking;
 using DndMcpAICsharpFun.Features.Library;
 using DndMcpAICsharpFun.Infrastructure.Ingestion;
+using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
+
+using ZiggyCreatures.Caching.Fusion;
 
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
@@ -40,13 +49,17 @@ public sealed class BookPagesEndpointsTests : IDisposable
         }
     }
 
-    private async Task<HttpClient> BuildAsync(IBookFileLocator locator, IBookExtractorClient extractor, int globalLimit = 1000, int pageLimit = 1000)
+    private async Task<HttpClient> BuildAsync(
+        IBookFileLocator locator, IBookExtractorClient extractor, int globalLimit = 1000, int pageLimit = 1000,
+        IBookLibrary? library = null, DbSessionContext? session = null)
     {
+        session ??= new DbSessionContext(NullLogger<DbSessionContext>.Instance);
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.Services.AddSingleton(locator);
         builder.Services.AddSingleton(extractor);
-        builder.Services.AddSingleton(_library);
+        builder.Services.AddSingleton(library ?? _library);
+        builder.Services.AddSingleton(session);
         builder.Services.Configure<IngestionOptions>(o => o.BooksPath = _dir);
         builder.Services.AddAuthentication("Test").AddScheme<AuthenticationSchemeOptions, TestAuth>("Test", _ => { });
         builder.Services.AddAuthorization();
@@ -68,6 +81,12 @@ public sealed class BookPagesEndpointsTests : IDisposable
         app.UseAuthentication();
         app.UseRateLimiter();
         app.UseAuthorization();
+        // As DbSessionMiddleware does: the request runs as its user.
+        app.Use(async (ctx, next) =>
+        {
+            using (session.RunAsUser(1, isAdmin: ctx.Request.Headers.ContainsKey("X-Test-Admin")))
+                await next(ctx);
+        });
         app.MapBookPagesEndpoints();
         await app.StartAsync();
         var client = app.GetTestClient();
@@ -196,6 +215,57 @@ public sealed class BookPagesEndpointsTests : IDisposable
 
         client.DefaultRequestHeaders.Remove("X-Test-User");
         (await client.GetAsync("/books/some-world/pdf-pages/1/image", ct)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task The_pictures_of_an_adventure_and_of_a_magazines_adventure_pages_are_for_admins_and_never_kept()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (loc, ex) = Fakes(null);
+        ex.GetPageJpegAsync(Arg.Any<string>(), Arg.Any<int>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Jpeg);
+        var tracker = Substitute.For<IIngestionTracker>();
+        var books = new[] { ("Made Plot", true), ("Chasmfiend Magazine 2", false) }
+            .Select((b, i) => new IngestionRecord
+            {
+                Id = i + 1, DisplayName = b.Item1, IsAdventure = b.Item2, GameSystem = GameSystem.Cosmere, FilePath = "x.pdf",
+            })
+            .ToList();
+        tracker.GetAllAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(books);
+        foreach (var slug in new[] { "made-plot", "chasmfiend-magazine-2" })
+            loc.FindCosmerePdfAsync(
+                    Arg.Is<string>(k => k.Equals(slug, StringComparison.OrdinalIgnoreCase)), Arg.Any<CancellationToken>())
+                .Returns(MakePdf());
+        var session = new DbSessionContext(NullLogger<DbSessionContext>.Instance);
+        var library = new BookLibrary(
+            loc, ex, tracker, Options.Create(new IngestionOptions { BooksPath = _dir }),
+            Options.Create(new EntityIngestionOptions { CanonicalDirectory = _dir }),
+            Substitute.For<ICosmereRecordStore>(), new FusionCache(new FusionCacheOptions()), session);
+        var client = await BuildAsync(loc, ex, library: library, session: session);
+
+        using var rows = new AssertionScope();
+        // Admin first, so that the list a player gets is the one an admin filled.
+        foreach (var admin in new[] { true, false })
+        {
+            client.DefaultRequestHeaders.Remove("X-Test-Admin");
+            if (admin) client.DefaultRequestHeaders.Add("X-Test-Admin", "1");
+            foreach (var (path, hidden) in new[]
+            {
+                ("made-plot/pdf-pages/1/image?size=cover", true),
+                ("MADE-PLOT/pdf-pages/3/image", true),
+                ("made-plot/pages/3/image", true),
+                ("chasmfiend-magazine-2/pdf-pages/1/image?size=cover", false),
+                ("chasmfiend-magazine-2/pdf-pages/17/image", false),
+                ("chasmfiend-magazine-2/pdf-pages/18/image", true),
+                ("Chasmfiend-Magazine-2/pages/21/image", true),
+                ("chasmfiend-magazine-2/pages/22/image", false),
+            })
+            {
+                var r = await client.GetAsync("/books/" + path, ct);
+                r.StatusCode.Should().Be(admin || !hidden ? HttpStatusCode.OK : HttpStatusCode.NotFound, $"{path}, admin {admin}");
+                if (r.StatusCode == HttpStatusCode.OK)
+                    (r.Headers.CacheControl?.NoStore ?? false).Should().Be(hidden, $"kept by the browser: {path}");
+            }
+        }
     }
 
     [Fact]
