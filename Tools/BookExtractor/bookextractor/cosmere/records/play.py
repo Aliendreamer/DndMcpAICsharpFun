@@ -74,7 +74,16 @@ def table(section: Section, book: Book) -> list[Record]:
         untitled = f"{section.name}: {rows[0][0]}" if len(tables) > 1 else section.name
         if heads[rows[0][0]] > 1:  # the parts of one long list: named by where each starts and ends
             untitled = f"{section.name}: {rows[1][0]} to {rows[-1][0]}"
-        made.append(Record(Kind.TABLE, block["table"]["title"] or untitled, list(section.path),
-                           [block] if alone else [], shown=[] if alone else [block], text=words(block),
-                           fields={"rows": rows}))
+        owned, shown = ([block], []) if alone else ([], [block])
+        notes = [b for b in free if _is_footnote(b, block)]
+        (owned if alone else shown).extend(notes)
+        made.append(Record(Kind.TABLE, block["table"]["title"] or untitled, list(section.path), owned, shown=shown,
+                           text="\n".join([words(block), *(words(n) for n in notes)]), fields={"rows": rows}))
     return made
+
+
+def _is_footnote(note: dict, table: dict) -> bool:
+    """A note with a star right under a table is the table's too."""
+    x0, top, x1, _ = note["box"]
+    return note["text"].startswith("*") and note["page"] == table["page"] \
+        and -2 <= top - table["box"][3] <= 12 and table["box"][0] < x1 and x0 < table["box"][2]

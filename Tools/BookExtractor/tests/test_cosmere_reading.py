@@ -340,6 +340,12 @@ def test_the_first_line_of_a_headers_cells_stays_with_its_cells():
     assert [b["kind"] for b in result["blocks"]] == ["table"]
 
 
+def test_the_captions_of_pictures_side_by_side_are_no_table():
+    lines = [line(x, y, word, "LaskiSans-SemiBold", 12) for y, row in ((640, ("red", "tan")), (652, ("crab", "eel")))
+             for x, word in zip((100, 300), row)]
+    assert all(b["kind"] != "table" for b in read(page(lines))["blocks"])
+
+
 def test_the_lettering_of_a_picture_is_no_table():
     grid = [(57 + c * 40, 80 + r * 40, 97 + c * 40, 120 + r * 40) for r in range(2) for c in range(3)]
     lines = [line(57 + c * 40 + 10, 90 + r * 40, "abcdef"[r * 3 + c], BOLD, 13) for r in range(2) for c in range(3)]

@@ -17,7 +17,8 @@ CLAIMERS = (charts.claim, talents.claim, trees.claim, statistics.level_table, or
             items.kits, rewards.reward, glossary.term, play.condition, play.action, play.damage_type, play.injury,
             paths.specialty, paths.surge, paths.order, paths.heroic, play.table, rule)
 # look at all records once they are made
-CHECKS = (trees.check, talents.check_names, paths.check_specialties, items.check, glossary.check, names.check)
+CHECKS = (trees.check, talents.check_names, paths.check_specialties, items.check, glossary.check, names.check,
+          kept.empty)
 
 
 def build_records(reading: dict) -> dict:

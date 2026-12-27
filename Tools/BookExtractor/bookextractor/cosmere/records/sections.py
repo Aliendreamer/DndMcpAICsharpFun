@@ -56,6 +56,9 @@ def left_out(block: dict, reading: dict) -> LeftOut | None:
         return LeftOut.CREDITS
     if part.startswith(Chapter.CHARACTER_SHEET):  # one book has a sheet, another its sheets
         return LeftOut.ADVERTISING if block["page"] == reading["report"]["pages"] else LeftOut.CHARACTER_SHEET
+    if block["page"] == reading["report"]["pages"] and any(  # the back cover, under the game's own logo
+            b["page"] == block["page"] and b["text"].casefold() == "roleplaying game" for b in reading["blocks"]):
+        return LeftOut.ADVERTISING
     if Chapter.ACKNOWLEDGMENTS in (part, chapter):
         return LeftOut.CREDITS
     return LeftOut.LEGEND if _is_legend(block) else None

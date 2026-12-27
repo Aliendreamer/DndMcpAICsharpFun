@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .lines import Box, Line, Shape, centre_in, union
-from .styles import is_bold, is_box_font, is_symbol_font, is_table_title
+from .styles import is_bold, is_box_font, is_symbol_font, is_table_title, line_style
 from .words import Vocabulary
 
 _CELL_GAP = 1.2  # characters farther apart than this many sizes are in two cells
@@ -174,7 +174,7 @@ def _first_line(above: tuple[list[Line], list], row: list[Line], segments: list)
 
 def frameless(lines: list[Line], words: Vocabulary) -> list[Table]:
     """Rows of two or more cells under each other, in the sidebar family only."""
-    cells = [ln for ln in lines if not ln.rotated and ln.spans
+    cells = [ln for ln in lines if not ln.rotated and ln.spans and line_style(ln) != "caption"  # under pictures
              and all(is_box_font(s.font) or s.font == "symbol" for s in ln.spans if s.text.strip())]
     rows: list[list[Line]] = []
     for line in sorted(cells, key=lambda ln: (ln.box[1], ln.box[0])):

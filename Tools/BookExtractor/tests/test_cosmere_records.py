@@ -85,7 +85,9 @@ def test_every_block_is_in_one_record_or_left_out_for_a_reason_or_listed():
 
 
 def test_two_records_with_one_id_get_numbers_by_their_order_and_ask():
-    result = records(head("Part", "Twin", page=10), head("Part", "Other", page=10), head("Part", "Twin!", page=11))
+    result = records(head("Part", "Twin", page=10), block(("Part", "Twin"), "One."), head("Part", "Other", page=10),
+                     block(("Part", "Other"), "Two."), head("Part", "Twin!", page=11),
+                     block(("Part", "Twin!"), "Three.", page=11))
     twins = [r for r in result["records"] if r["name"].startswith("Twin")]
     assert [r["id"] for r in twins] == ["some-book.rule.part.twin-1", "some-book.rule.part.twin-2"]
     assert all(checks(r) == ["name"] for r in twins)
@@ -448,6 +450,28 @@ def test_a_table_on_a_page_of_its_own_or_under_a_box_is_not_in_the_words_of_the_
     assert "shell" not in words["Shores"] and "shell" not in words["Tides"]
     assert [r["name"] for r in of_kind(result, "table")] == ["Shells by Chance", "Tides by Chance"]
     assert result["report"]["unclaimed"] == []
+
+
+def test_the_last_page_with_the_games_logo_is_the_back_cover():
+    result = records(block(("Start",), "Made up words."), block(("Lamps",), "Buy this made up book.", page=100),
+                     block(("Lamps",), "roleplaying game", page=100, kind="sidebar", style="sidebar"))
+    assert result["report"]["leftOut"] == {"advertising": 2}
+
+
+def test_a_heading_with_nothing_under_it_is_asked_about():
+    result = records(head("Sea", "Tides"), block(("Sea", "Tides"), "They rise."),
+                     head("Sea", "Moonrises", style="minor-title"),
+                     block(("Sea", "Moonrises"), "The Dim Hour", kind="sidebar", style="sidebar"))
+    assert checks(named(result, "Moonrises")) == ["complete"]
+    assert not checks(named(result, "Tides"))
+
+
+def test_a_footnote_right_under_a_table_is_in_its_record():
+    result = records(
+        head("Gods"), table(("Gods",), "Shards", [["Shard", "World"], ["Ambit*", "Ode"]]) | {"box": [57, 100, 290, 300]},
+        block(("Gods",), "* Broken.", kind="sidebar", style="sidebar", box=[57, 306, 100, 316]))
+    (shards,) = of_kind(result, "table")
+    assert shards["text"].endswith("* Broken.") and result["report"]["unclaimed"] == []
 
 
 def test_a_part_of_sheets_named_in_the_plural_is_left_out():

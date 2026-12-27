@@ -5,8 +5,25 @@ import re
 from collections import Counter
 
 from .book import Book
-from .model import Kind, Record, is_title, plain, words
+from .model import Check, Kind, Record, is_title, plain, words
 from .talents import is_box
+
+
+def empty(book: Book) -> None:
+    """A part with a title and nothing under it lost what the page shows there, a picture's chart say: it asks."""
+    bare = [r for r in book.records if r.kind == Kind.RULE and not r.text and not r.fields and r.owned]
+    for record in bare:
+        path = record.owned[0]["headings"]
+        if any(b["headings"][:len(path)] == path for r in book.records if r is not record
+               for b in (*r.owned, *r.shown)):
+            continue
+        over = next((r for r in book.records if r.kind == Kind.RULE and record.place
+                     and r.name == record.name == record.place[-1] and [*r.place, r.name] == record.place), None)
+        if over:  # a diagram's title says its part's name once more: one record holds both
+            book.records.remove(record)
+            book.give(over, record.owned)
+        else:
+            record.ask(Check.COMPLETE, "the part has no words, fields or anything under it")
 
 
 def unsaid(book: Book) -> list[dict]:
