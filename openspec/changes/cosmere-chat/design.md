@@ -21,13 +21,15 @@ Looked at on 2026-12-27.
 
 ## Decisions
 
-### 1. The system goes with the message
+### 1. A tab per system
 
-Chosen by the owner over guessing it from the words. "How does a long rest work?" is in both games with different rules, so only the
-player knows. The page has a choice beside the message box, "D&D" or "Cosmere". It starts with the system of the newest saved message,
-D&D when there is none. The words of a message never change the system.
+Chosen by the owner over guessing the system from the words, and over a choice beside the message box. "How does a long rest work?" is
+in both games with different rules; the tab says which one is meant. The words of a message never change the system.
 
-`GameSystem` is there already. `ChatTurn` and `ChatNotes` get it as a column; rows from before are D&D.
+- The page opens on the tab of the player's newest message, D&D when there is none. A link can name the tab; links that bring a prompt
+  from a D&D page (level-up, builds) open the D&D tab.
+- The tabs come from the enum `GameSystem`, so a new system gets its tab when its class of decision 3 is there.
+- `ChatTurn` and `ChatNotes` get the system as a column; rows from before are D&D.
 
 ### 2. One persona, put together
 
@@ -49,12 +51,13 @@ D&D's router, "which book?", edition and cards move into the D&D class without a
 
 A test records the persona, the notes, the tools and their order that a D&D turn sends, made before the move, and compares after it.
 
-### 4. The model sees one system at a time
+### 4. A conversation per tab
 
-The page shows one conversation with every message, each with a small mark of its system when both were used. The model gets only the
-messages and notes of the current system, so a D&D rule never slips into a Cosmere answer.
+Each tab has its own messages, notes, typed text and "Clear". Neither the page nor the model mixes them, so a D&D rule never slips into
+a Cosmere answer. The price: a question asked in one tab is not known in the other and is typed again.
 
-One exception: right after a switch, the player's last question goes along. "And in Cosmere?" then has its question.
+An answer that is being written belongs to the tab where it was asked, also when the player looks at the other tab meanwhile. One
+answer is written at a time, as today, since there is one model on one graphics card.
 
 ### 5. Three tools for Cosmere
 
@@ -95,5 +98,5 @@ passes as they do. The first run is the measure: its result goes to the owner, w
 
 - **The model finds the entry and still answers wrong.** The eval says for each miss whether the search or the model was at fault.
 - **The move changes D&D by accident.** The recording of decision 3, and a D&D eval run if the owner wants one.
-- **A player forgets to switch.** With D&D chosen, a question about Allomancy finds nothing. The chosen system stands beside the
-  message box, and the persona's D&D part does not mention Cosmere, so today's text stays as it is.
+- **A player asks in the wrong tab.** A question about Allomancy in the D&D tab finds nothing. The empty message box names the tab's
+  game, and so does the greeting. The persona's D&D part does not mention Cosmere, so today's text stays as it is.

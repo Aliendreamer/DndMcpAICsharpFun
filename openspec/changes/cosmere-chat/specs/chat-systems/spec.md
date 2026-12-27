@@ -2,25 +2,30 @@
 
 ## ADDED Requirements
 
-### Requirement: Each message has a system
+### Requirement: The chat has a tab per system
 
-The player SHALL choose the system of a message, D&D or Cosmere, on the chat page. The choice SHALL be saved with the message and its
-answer. The app SHALL NOT work the system out from the words of a message. Messages saved before this change SHALL count as D&D.
+The chat page SHALL have a tab for each system, D&D and Cosmere, and a message SHALL belong to the system of the tab it is sent in. The
+app SHALL NOT work the system out from the words of a message. Messages saved before this change SHALL be in the D&D tab.
 
 #### Scenario: A question that fits both games
 
-- **WHEN** a player has chosen Cosmere and asks how a long rest works
+- **WHEN** a player asks in the Cosmere tab how a long rest works
 - **THEN** the answer comes from the Cosmere books
 
 #### Scenario: Coming back to the chat
 
-- **WHEN** a player's newest message was a Cosmere one and the player opens the chat again
-- **THEN** Cosmere is chosen
+- **WHEN** a player's newest message is in the Cosmere tab and the player opens the chat again
+- **THEN** the Cosmere tab is open
 
 #### Scenario: A new player
 
 - **WHEN** a player without saved messages opens the chat
-- **THEN** D&D is chosen
+- **THEN** the D&D tab is open
+
+#### Scenario: A link from a D&D page
+
+- **WHEN** a player presses "Talk it over in the chat" on a D&D hero's level-up
+- **THEN** the D&D tab opens with the prepared text
 
 ### Requirement: One persona with a part per system
 
@@ -52,20 +57,24 @@ another system SHALL NOT run. The tools offered for D&D SHALL be the same, in th
 - **WHEN** the model answers a Cosmere question without a tool and the app looks it up itself
 - **THEN** the app searches the Cosmere books
 
-### Requirement: Systems do not mix in one conversation
+### Requirement: Each tab has its own conversation
 
-The page SHALL show one conversation with the messages of every system. The model SHALL get only the messages and notes of the current
-system, and right after a switch also the player's last question.
+Each tab SHALL show only its own messages, and the model SHALL get only the messages and notes of that tab.
 
-#### Scenario: And in Cosmere
+#### Scenario: Changing the tab
 
-- **WHEN** a player asked in D&D how a long rest works, switches to Cosmere and writes "And in Cosmere?"
-- **THEN** the model gets the question about the long rest, and not the D&D answer
+- **WHEN** a player who talked in the D&D tab opens the Cosmere tab
+- **THEN** no D&D message is shown there, and a question asked there reaches the model without any
+
+#### Scenario: Changing the tab during an answer
+
+- **WHEN** a player asks in the Cosmere tab and opens the D&D tab before the answer is there
+- **THEN** the answer appears in the Cosmere tab, and not in the D&D tab
 
 #### Scenario: Clearing
 
-- **WHEN** a player clears the conversation
-- **THEN** the messages and notes of every system are deleted
+- **WHEN** a player clears the conversation of one tab
+- **THEN** only the messages and notes of that tab are deleted
 
 #### Scenario: Level-up from the chat
 
