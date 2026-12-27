@@ -19,8 +19,8 @@
 ## 3. The evaluation
 
 - [x] 3.1 The Cosmere set on Admin > Eval, without a report file.
-- [ ] 3.2 Tried in a separate copy of the app: both tabs, changing the tab during an answer, a phone.
-- [ ] 3.3 With the owner's yes: fill the search and run the 40 questions. The result goes to the owner.
+- [x] 3.2 Tried in a separate copy of the app: both tabs, changing the tab during an answer, a phone.
+- [x] 3.3 With the owner's yes: fill the search and run the 40 questions. The result goes to the owner.
 
 ## 4. Finish
 

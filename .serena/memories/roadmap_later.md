@@ -428,8 +428,9 @@ B3 to B5 BUILT 2026-12-27 in one spec on branch `cosmere` (change `cosmere-other
 not archived; waits for the owner's word): records Stormlight Handbook 2,000, Stormlight World Guide 1,415, Mistborn Handbook 2,432, Mistborn
 World Guide 1,563, no question open. 40 checked evaluation questions in `books/canonical/cosmere/questions.json` (encrypted).
 CHAT `cosmere-chat` approved and BUILT 2026-12-27 on branch `cosmere` (reviewed, fixed, tried in a second copy with a stand-in model; not
-live, not in `main`, not archived). Still open: with the owner's yes for the graphics card, fill the search with the four books and run the 40
-questions; the owner then sets the goal. When `cosmere` goes into `main`: delete `Config/personas/companion.md` (the live app still reads it)
+live, not in `main`, not archived). Real runs 2026-12-27 (qwen3:8b, one run each, about 20 minutes; the four books' first fill 5 minutes): 28 of 40, then 36 of 40 after a
+wrong guess of the model (kind, world, missing words, empty list) no longer hides an entry. OWNER 2026-12-27: `cosmere` is merged into
+`main` once we are ready; no separate copy of the app is needed for that, the database is local. When `cosmere` goes into `main`: delete `Config/personas/companion.md` (the live app still reads it)
 and press "Put into the search" once per book. Owner: ONE persona: the basic text stays the same, the
 system goes with each prompt and its part is added; tools are per system. One chat page with a TAB per system (D&D, Cosmere; others such
 as Daggerheart later), each tab with its own conversation.

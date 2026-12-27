@@ -304,8 +304,8 @@ runner in `Features/Admin`, `CompanionUI/Components/EvalHistoryPanel.razor`.
 ## Task 10: Check and hand over (coordinator)
 
 - [x] `dotnet format` on the touched files, the affected tests once more, one fresh review of the whole difference, fixes.
-- [ ] A separate copy of the app (closed network, its own database and search, no map bucket): both tabs, a change of the tab during an
+- [x] A separate copy of the app (closed network, its own database and search, no map bucket): both tabs, a change of the tab during an
   answer, level-up link, clearing, page links, a phone screen; headless only.
-- [ ] Ask the owner before the graphics card is used: fill the search with the four books, then the 40 questions. The result and the
+- [x] Ask the owner before the graphics card is used: fill the search with the four books, then the 40 questions. The result and the
   misses by reason go to the owner, who decides the goal.
 - [ ] When `cosmere` goes into `main`: delete `Config/personas/companion.md`, and "Put into the search" once for each book.
