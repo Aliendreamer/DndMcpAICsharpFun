@@ -27,6 +27,7 @@ _NO_PAGE = re.compile(r"\d{5,}\S*$")
 _BARE_SEE = re.compile(r"(.+?) (See [^.:]+\.)$")  # an index's entry that only points elsewhere, without a colon
 _SEE = re.compile(r"\bSee(?: also)? ([^.]+)\.?$")
 _DONE = re.compile(r"[\d.]$")
+_ENTRY = re.compile(rf"[^(:\d][^:]*: +{_NUMBER}(?:, *{_NUMBER})*[.,]?")  # an index's line that is one whole entry
 _INDENT = (7, 25)  # how far right of an entry an index's line under it stands
 _SMALL = ("a", "an", "of", "the", "and", "or", "with", "as", "to", "out")
 
@@ -52,14 +53,13 @@ def term(section: Section, book: Book) -> list[Record]:
         fields: dict = {}
         if note:
             fields["note"] = note[1]
-        pages = _PAGES.search(rest)
-        if pages:
-            fields["pages"] = [p.strip() for p in pages[1].split(",")]
-            rest = rest[:pages.start()].strip()
+        rest = _take_pages(rest, fields, index)
         see = _SEE.search(rest)
         if see:
             fields["see"] = see[1]
             rest = rest[:see.start()].strip()
+            if index and "pages" not in fields:  # the pages stand before what it points to
+                rest = _take_pages(rest, fields, index)
         owned = [b for b in blocks if b["id"] not in taken]
         taken.update(b["id"] for b in owned)
         place = []
@@ -87,6 +87,17 @@ def term(section: Section, book: Book) -> list[Record]:
     return made
 
 
+def _take_pages(rest: str, fields: dict, index: bool) -> str:
+    """The pages an entry ends with go into its fields. An index may close them with a mark; a glossary's sentence
+    that ends in a number names no page."""
+    said = rest.rstrip(".,") if index and not _SEE.search(rest) else rest  # "See Era 1." names no page
+    pages = _PAGES.search(said)
+    if not pages:
+        return rest
+    fields["pages"] = [p.strip() for p in pages[1].split(",")]
+    return said[:pages.start()].strip()
+
+
 def _indented(block: dict, above: dict) -> bool:
     return block["page"] == above["page"] and _INDENT[0] < block["box"][0] - above["box"][0] < _INDENT[1]
 
@@ -103,7 +114,9 @@ def _entries(blocks: list[dict]) -> list[tuple[str, list[dict]]]:
     joined: list[tuple[str, list[dict]]] = []
     for block in blocks:
         text = " ".join(words(block).split())
-        if joined and not (":" in joined[-1][0] and _DONE.search(joined[-1][0])):
+        over = joined and ":" in joined[-1][0] and (
+            _DONE.search(joined[-1][0]) or joined[-1][0].endswith(",") and _ENTRY.fullmatch(text))
+        if joined and not over:
             joined[-1] = (f"{joined[-1][0]} {text}", [*joined[-1][1], block])
         else:
             joined.append((text, [block]))

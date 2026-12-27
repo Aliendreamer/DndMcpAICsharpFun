@@ -363,6 +363,21 @@ def test_an_indented_line_of_an_index_stands_under_the_entry_above_it():
         ("nets", []), ("nets, torn", ["nets"]), ("oar", [])]
 
 
+def test_a_whole_entry_of_an_index_joins_no_other_and_its_pages_may_end_in_a_mark():
+    index = "Appendix B: Index of Things"
+
+    def entry(text):
+        return block((index, "M"), text, page=90, kind="sidebar", style="sidebar")
+
+    result = records(
+        head(index, page=90), block((index,), "Made up opening: all things in order.", page=90),
+        head(index, "M", page=90), entry("mud crab: 8–9,"), entry("mast: 12,"), entry("47"), entry("net: 8, 12."),
+        entry("oar: 8–9. See also mast."))
+    assert [(r["name"], r["fields"]) for r in of_kind(result, "term")] == [
+        ("mud crab", {"pages": ["8–9"]}), ("mast", {"pages": ["12", "47"]}), ("net", {"pages": ["8", "12"]}),
+        ("oar", {"see": "mast", "pages": ["8–9"]})]
+
+
 def test_a_part_of_sheets_named_in_the_plural_is_left_out():
     contents = [{"title": "Start", "level": 1, "page": 5}, {"title": "Character Sheets", "level": 1, "page": 90}]
     result = records(block(("Start",), "Made up words."), block(("Lamps",), "Made up boxes.", page=90),
