@@ -20,4 +20,4 @@
 
 - [x] 4.1 Help page, `CLAUDE.md`, `.http`, Insomnia, the skill `book-ingestion`, the roadmap.
 - [x] 4.2 One fresh review with the pages, fixes, the tests of what changed.
-- [ ] 4.3 With the owner's yes for the graphics card: the new books in the search and the questions again.
+- [x] 4.3 With the owner's yes for the graphics card: the new books in the search and the questions again.
