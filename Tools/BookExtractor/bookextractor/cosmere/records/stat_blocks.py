@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 
+from ..words import Vocabulary
 from .book import Book
 from .model import ATTRIBUTES, SYMBOL, Check, Dropped, Kind, Record, text_of, unstarred
 from .sections import Section
@@ -45,7 +46,8 @@ def stat_block(section: Section, book: Book) -> list[Record]:
         lines = block["text"].split("\n")
         opens = block["kind"] == "sidebar" and len(lines) > 2 and _KIND_LINE.match(lines[1])
         if opens:
-            made.append(_read(block, lines, opens, [b for b in book.free(section.blocks) if _inside(b, block)]))
+            inside = [b for b in book.free(section.blocks) if _inside(b, block)]
+            made.append(_read(block, lines, opens, inside, book.words))
     return made
 
 
@@ -57,7 +59,7 @@ def _inside(block: dict, box: dict) -> bool:
     return within and ("table" in block or block["text"] == _LABEL_ABOVE)
 
 
-def _read(block: dict, lines: list[str], opens: re.Match, inside: list[dict]) -> Record:
+def _read(block: dict, lines: list[str], opens: re.Match, inside: list[dict], words: Vocabulary) -> Record:
     name = lines[0].removeprefix(_SAMPLE)
     fields: dict = {"role": opens["role"] or opens["special"], "size": opens["size"], "type": opens["type"]}
     if opens["tier"]:
@@ -65,7 +67,7 @@ def _read(block: dict, lines: list[str], opens: re.Match, inside: list[dict]) ->
     record = Record(Kind.STAT_BLOCK, name, [], [block, *inside], fields=fields, text=text_of([block]))
     if lines[0] != name:
         record.drop(Dropped.PRINTED_LABEL, _SAMPLE)
-    _lines(record, lines[2:], block.get("leads", []))
+    _lines(record, lines[2:], block.get("leads", []), words)
     if "focus" not in fields:
         record.ask(Check.COMPLETE, "focus was not found")
     table = next((b for b in inside if "table" in b and [c.casefold() for c in b["table"]["rows"][0]] == _HEADER), None)
@@ -93,7 +95,7 @@ def _opening(part: str, line: str, leads: list[str]) -> dict | None:
     return {"name": opens[1], "text": opens[2]}
 
 
-def _lines(record: Record, lines: list[str], leads: list[str]) -> None:
+def _lines(record: Record, lines: list[str], leads: list[str], words: Vocabulary) -> None:
     part, entries = "", {name: [] for name in _ENTRY}
     current = None
     for line in lines:
@@ -107,7 +109,7 @@ def _lines(record: Record, lines: list[str], leads: list[str]) -> None:
         if opens:
             current = opens
         elif current:
-            current["text"] = f"{current['text']} {line}".strip()
+            current["text"] = words.join([current["text"], line])
             continue
         else:
             if part != "opportunities":  # its opening sentence is no entry and stays in the text

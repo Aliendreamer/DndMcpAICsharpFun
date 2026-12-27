@@ -1,6 +1,7 @@
 """The book as the claimers see it: its sections, and which record holds which block."""
 from __future__ import annotations
 
+from ..words import Vocabulary
 from .model import Kind, Record
 from .sections import Section
 
@@ -14,6 +15,7 @@ class Book:
         self.records: list[Record] = []
         self.holder: dict[str, Record] = {}
         self.row_tables: set[str] = set()  # tables whose rows are records
+        self.words = Vocabulary(b["text"] for b in reading["blocks"])
 
     def free(self, blocks) -> list[dict]:
         return [b for b in blocks if b["id"] not in self.holder]

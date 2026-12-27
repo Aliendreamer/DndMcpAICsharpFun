@@ -479,6 +479,13 @@ def test_the_line_under_a_paths_banner_is_no_words_of_the_path():
     assert named(result, "Sneak")["text"] == "They hide." and result["report"]["leftOut"] == {"label": 1}
 
 
+def test_a_word_split_in_an_entry_of_a_stat_block_is_joined():
+    card = "Ash Hound\nTier 1 Rival – Medium Animal\nACTIONS\n[1 action] Bite. It may unwill-\ningly yield."
+    result = records(head("Beasts"), block(("Beasts",), card, kind="sidebar", style="sidebar"))
+    (hound,) = of_kind(result, "stat-block")
+    assert hound["fields"]["actions"][0]["text"] == "It may unwillingly yield."
+
+
 def test_a_part_of_sheets_named_in_the_plural_is_left_out():
     contents = [{"title": "Start", "level": 1, "page": 5}, {"title": "Character Sheets", "level": 1, "page": 90}]
     result = records(block(("Start",), "Made up words."), block(("Lamps",), "Made up boxes.", page=90),
