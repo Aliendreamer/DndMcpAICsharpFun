@@ -99,6 +99,24 @@ public sealed class CosmereReviewModelTests : IDisposable
         model.Selected!.Record.Questions.Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task A_field_the_reader_left_out_is_offered_and_added()
+    {
+        var bare = Record() with { Fields = Json("""{"ranks":2}""") };
+        var model = await OpenAsync(bare, Record("some-world.weapon.other"));
+        model.Select(Id);
+
+        model.Missing.Keys.Should().BeEquivalentTo("fields.price", "fields.traits");
+        model.Edits["fields.traits"] = "none";
+        (await model.CorrectAsync("misread", _ct)).Should().NotBeNull("a list is needed");
+        model.Edits["fields.traits"] = "";
+        model.Edits["fields.price"] = "5 mk";
+        (await model.CorrectAsync("misread", _ct)).Should().BeNull();
+
+        model.Selected!.Record.Fields.GetProperty("price").GetString().Should().Be("5 mk");
+        model.Missing.Keys.Should().BeEquivalentTo("fields.traits");
+    }
+
     // The admin approves what is on the screen, not what a reading made meanwhile.
     [Fact]
     public async Task A_record_that_was_read_again_meanwhile_is_not_approved_unseen()

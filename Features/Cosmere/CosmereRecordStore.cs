@@ -14,11 +14,17 @@ public interface ICosmereRecordStore
     /// <summary>The book's records with corrections and approvals; null when the book has no records file.</summary>
     Task<OverlayResult?> LoadAsync(string slug, CancellationToken ct);
 
-    Task CorrectAsync(string slug, string recordId, string field, JsonElement value, string reason, CancellationToken ct);
+    /// <param name="shown">The <see cref="ReviewedRecord.Shown"/> of what the admin looked at.</param>
+    Task CorrectAsync(
+        string slug, string recordId, string shown, IReadOnlyDictionary<string, JsonElement> values, string reason,
+        CancellationToken ct);
 
-    Task RemoveCorrectionAsync(string slug, string recordId, string field, CancellationToken ct);
+    Task RemoveCorrectionAsync(string slug, string recordId, string shown, string field, CancellationToken ct);
 
-    Task ApproveAsync(string slug, string recordId, string reason, CancellationToken ct);
+    Task ApproveAsync(string slug, string recordId, string shown, string reason, CancellationToken ct);
+
+    /// <summary>Removes a decision whose record is gone: a correction, or without a field the approval.</summary>
+    Task RemoveGoneAsync(string slug, string recordId, string? field, CancellationToken ct);
 }
 
 /// <summary>
@@ -42,44 +48,90 @@ public sealed class CosmereRecordStore(
     }
 
     public Task CorrectAsync(
-        string slug, string recordId, string field, JsonElement value, string reason, CancellationToken ct)
+        string slug, string recordId, string shown, IReadOnlyDictionary<string, JsonElement> values, string reason,
+        CancellationToken ct)
     {
         RequireReason(reason);
-        var right = value.Clone();
-        return SaveAsync(slug, recordId, (record, overrides) =>
+        if (values.Count == 0) throw new ArgumentException("Nothing to correct.", nameof(values));
+        var right = values.ToDictionary(v => v.Key, v => v.Value.Clone());
+        return SaveRecordAsync(slug, recordId, shown, (read, record, overrides) =>
         {
-            var read = RecordOverlay.Value(record, field)
-                       ?? throw new ArgumentException($"The record has no field '{field}'.", nameof(field));
-            if (!SameShape(field, read, right))
-                throw new ArgumentException($"'{field}' needs a value of the same kind as the one read.", nameof(value));
-            var correction = new RecordCorrection(recordId, field, read.Clone(), right, reason.Trim(), time.GetUtcNow());
-            return overrides with
-            {
-                Corrections = [.. overrides.Corrections.Where(c => !Of(c, recordId, field)), correction],
-            };
+            var seen = RecordOverlay.IsTwin(recordId) ? RecordOverlay.Seen(record) : null;
+            var now = time.GetUtcNow();
+            var corrections = right.Select(v => new RecordCorrection(
+                recordId, v.Key, AsRead(read, record, v.Key, v.Value), v.Value, reason.Trim(), now, seen)).ToList();
+            // What was approved is no longer what is shown, so the approval goes in the same write.
+            return new(
+                [.. overrides.Corrections.Where(c => c.RecordId != recordId || !right.ContainsKey(c.Field)), .. corrections],
+                Without(overrides.Approvals, recordId));
         }, ct);
     }
 
-    public Task RemoveCorrectionAsync(string slug, string recordId, string field, CancellationToken ct) =>
-        SaveAsync(slug, recordId, (_, overrides) => overrides.Corrections.Any(c => Of(c, recordId, field))
-            ? overrides with { Corrections = [.. overrides.Corrections.Where(c => !Of(c, recordId, field))] }
+    public Task RemoveCorrectionAsync(string slug, string recordId, string shown, string field, CancellationToken ct) =>
+        SaveRecordAsync(slug, recordId, shown, (_, _, overrides) => overrides.Corrections.Any(c => Of(c, recordId, field))
+            ? new([.. overrides.Corrections.Where(c => !Of(c, recordId, field))], Without(overrides.Approvals, recordId))
             : throw new ArgumentException($"No correction of '{field}' to remove.", nameof(field)), ct);
 
-    public Task ApproveAsync(string slug, string recordId, string reason, CancellationToken ct)
+    public Task ApproveAsync(string slug, string recordId, string shown, string reason, CancellationToken ct)
     {
         RequireReason(reason);
-        return SaveAsync(slug, recordId, (record, overrides) => overrides with
+        return SaveRecordAsync(slug, recordId, shown, (_, record, overrides) => overrides with
         {
             Approvals =
             [
-                .. overrides.Approvals.Where(a => a.RecordId != recordId),
+                .. Without(overrides.Approvals, recordId),
                 new RecordApproval(recordId, RecordOverlay.Seen(record), reason.Trim(), time.GetUtcNow()),
             ],
         }, ct);
     }
 
+    public Task RemoveGoneAsync(string slug, string recordId, string? field, CancellationToken ct) =>
+        SaveAsync(slug, (read, overrides) =>
+        {
+            if (read.Records.Any(r => r.Id == recordId))
+                throw new ArgumentException("This record is in the book: open it to change what was decided.", nameof(recordId));
+            var next = field is null
+                ? overrides with { Approvals = Without(overrides.Approvals, recordId) }
+                : overrides with { Corrections = [.. overrides.Corrections.Where(c => !Of(c, recordId, field))] };
+            return next.Approvals.Count < overrides.Approvals.Count || next.Corrections.Count < overrides.Corrections.Count
+                ? next
+                : throw new ArgumentException("There is no such decision to remove.", nameof(recordId));
+        }, ct);
+
+    private static IReadOnlyList<RecordApproval> Without(IReadOnlyList<RecordApproval> approvals, string recordId) =>
+        [.. approvals.Where(a => a.RecordId != recordId)];
+
+    /// <summary>
+    /// The value the reader gave, to be kept beside the new one; JSON null for a field it left out that other records of
+    /// the kind have. Refuses a field the record can't have and a value of another shape.
+    /// </summary>
+    private static JsonElement AsRead(CosmereRecordsFile file, CosmereRecord record, string field, JsonElement value)
+    {
+        var read = RecordOverlay.Value(record, field);
+        var shapes = read is { } own ? [own]
+            : RecordOverlay.MissingFields(file.Records, record).TryGetValue(field, out var sample) ? [sample]
+            : Array.Empty<JsonElement>();
+        if (shapes.Length == 0) throw new ArgumentException($"The record has no field '{field}'.", nameof(field));
+        if (!SameShape(field, shapes[0], value))
+            throw new ArgumentException($"'{field}' needs a value of the same kind as the one read.", nameof(value));
+        return read?.Clone() ?? JsonSerializer.SerializeToElement<object?>(null);
+    }
+
+    /// <summary>A save about one record: refused unless it is still what the page showed.</summary>
+    private Task SaveRecordAsync(
+        string slug, string recordId, string shown,
+        Func<CosmereRecordsFile, CosmereRecord, RecordOverrides, RecordOverrides> change, CancellationToken ct) =>
+        SaveAsync(slug, (read, overrides) =>
+        {
+            var record = read.Records.FirstOrDefault(r => r.Id == recordId)
+                         ?? throw new KeyNotFoundException($"No record '{recordId}' in this book.");
+            return RecordOverlay.Shown(record, overrides.Corrections) == shown
+                ? change(read, record, overrides)
+                : throw new RecordChangedException();
+        }, ct);
+
     private async Task SaveAsync(
-        string slug, string recordId, Func<CosmereRecord, RecordOverrides, RecordOverrides> change, CancellationToken ct)
+        string slug, Func<CosmereRecordsFile, RecordOverrides, RecordOverrides> change, CancellationToken ct)
     {
         if (session.IsReadOnly) throw new LookOnlyException();
         var book = await CosmereBooks.FindAsync(tracker, slug, ct) ?? throw UnknownBook();
@@ -89,9 +141,7 @@ public sealed class CosmereRecordStore(
             if (await CosmereBooks.FindAsync(tracker, slug, ct) is null) throw UnknownBook();
             var read = await ReadAsync<CosmereRecordsFile>(CosmereReading.RecordsPath(Directory, book.Slug), ct)
                        ?? throw new InvalidOperationException("This book has no records.");
-            var record = read.Records.FirstOrDefault(r => r.Id == recordId)
-                         ?? throw new KeyNotFoundException($"No record '{recordId}' in this book.");
-            var next = change(record, await OverridesAsync(book.Slug, ct));
+            var next = change(read, await OverridesAsync(book.Slug, ct));
             await WriteAsync(CosmereReading.OverridesPath(Directory, book.Slug), next, ct);
         }
     }
@@ -101,9 +151,30 @@ public sealed class CosmereRecordStore(
     private static bool Of(RecordCorrection correction, string recordId, string field) =>
         correction.RecordId == recordId && correction.Field == field;
 
-    // An unreadable overrides file throws, so it is never replaced by a new one.
-    private async Task<RecordOverrides> OverridesAsync(string slug, CancellationToken ct) =>
-        await ReadAsync<RecordOverrides>(CosmereReading.OverridesPath(Directory, slug), ct) ?? RecordOverrides.None;
+    // An unreadable overrides file throws, so it is never replaced by a new one. The file is edited by hand too, so its
+    // shape is checked here, once, and everything after may rely on it.
+    private async Task<RecordOverrides> OverridesAsync(string slug, CancellationToken ct)
+    {
+        var path = CosmereReading.OverridesPath(Directory, slug);
+        var overrides = await ReadAsync<RecordOverrides>(path, ct) ?? RecordOverrides.None;
+        return Sound(overrides) ? overrides : throw new JsonException($"{Path.GetFileName(path)} has a wrong shape.");
+    }
+
+    private static bool Sound(RecordOverrides overrides) =>
+        overrides.Corrections.All(c => c is not null && c.RecordId.Length > 0 && Fits(c.Field, c.Value))
+        && overrides.Approvals.All(a => a is not null && a.RecordId.Length > 0)
+        && overrides.Corrections.DistinctBy(c => (c.RecordId, c.Field)).Count() == overrides.Corrections.Count
+        && overrides.Approvals.DistinctBy(a => a.RecordId).Count() == overrides.Approvals.Count;
+
+    // A name and a text are strings; anything else is one of the record's fields.
+    private static bool Fits(string field, JsonElement value) => field switch
+    {
+        RecordFields.Name => value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(value.GetString()),
+        RecordFields.Text => value.ValueKind == JsonValueKind.String,
+        _ => field.Length > RecordFields.Prefix.Length
+             && field.StartsWith(RecordFields.Prefix, StringComparison.Ordinal)
+             && value.ValueKind != JsonValueKind.Undefined,
+    };
 
     private static async Task<T?> ReadAsync<T>(string path, CancellationToken ct) where T : class
     {

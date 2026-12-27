@@ -26,7 +26,7 @@ internal static class CosmereSample
     public static JsonElement Reading(params CosmereRecord[] records)
     {
         var made = JsonSerializer.SerializeToNode(File(records), CosmereJson.Options)!.AsObject();
-        made["report"] = System.Text.Json.Nodes.JsonNode.Parse("""{"kinds":{"weapon":1}}""");
+        made["report"] = System.Text.Json.Nodes.JsonNode.Parse("""{"kinds":{"weapon":1},"questions":{},"unclaimed":[]}""");
         return JsonSerializer.SerializeToElement(new
         {
             game = "cosmere",

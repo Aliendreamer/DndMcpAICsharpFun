@@ -19,8 +19,6 @@ public sealed class CosmereReviewModel(
     ICosmereRecordStore store, IIngestionTracker tracker, IBookExtractorClient extractor, string booksPath)
 {
     private const string NoReason = "A reason is required.";
-    private const string ChangedMeanwhile =
-        "The book was read again since you opened this record. It now shows what was read: look, and save once more.";
 
     private static readonly JsonSerializerOptions Readable = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -59,6 +57,9 @@ public sealed class CosmereReviewModel(
 
     /// <summary>The selected record's parts, by field, as typed: text as it is, anything else as JSON.</summary>
     public Dictionary<string, string> Edits { get; } = [];
+
+    /// <summary>The fields the selected record lacks and could be given, each with a value that shows its shape.</summary>
+    public IReadOnlyDictionary<string, JsonElement> Missing { get; private set; } = new Dictionary<string, JsonElement>();
 
     private IReadOnlyList<ReviewedRecord> All => _loaded?.Records ?? [];
 
@@ -107,10 +108,16 @@ public sealed class CosmereReviewModel(
     }
 
     public Task<string?> ApproveAsync(string reason, CancellationToken ct) =>
-        SaveAsync(reason, [], (book, id) => store.ApproveAsync(book, id, reason, ct), ct);
+        SaveAsync(reason, [], (book, id, shown) => store.ApproveAsync(book, id, shown, reason, ct), ct);
 
     public Task<string?> RemoveAsync(string field, CancellationToken ct) =>
-        SaveAsync(null, [field], (book, id) => store.RemoveCorrectionAsync(book, id, field, ct), ct);
+        SaveAsync(null, [field], (book, id, shown) => store.RemoveCorrectionAsync(book, id, shown, field, ct), ct);
+
+    public Task<string?> RemoveGoneAsync(GoneOverride gone, CancellationToken ct)
+    {
+        var book = Book;
+        return StoreAsync(() => store.RemoveGoneAsync(book, gone.RecordId, gone.Field, ct), _ => [], ct);
+    }
 
     public Task<string?> CorrectAsync(string reason, CancellationToken ct)
     {
@@ -118,24 +125,21 @@ public sealed class CosmereReviewModel(
         var changed = Edits.Where(e => e.Value != _originals[e.Key]).ToList();
         if (changed.Count == 0) return Task.FromResult<string?>("Nothing changed.");
 
-        // Every value is read before the first is saved, so one wrong value saves nothing.
-        var values = new List<(string Field, JsonElement Value)>();
+        // Every value is read before anything is saved, so one wrong value saves nothing.
+        var values = new Dictionary<string, JsonElement>();
         foreach (var (field, typed) in changed)
         {
-            var current = RecordOverlay.Value(Selected!.Record, field)!.Value;
+            var current = RecordOverlay.Value(Selected!.Record, field) ?? Missing[field];
             JsonElement value;
             if (current.ValueKind == JsonValueKind.String)
                 value = JsonSerializer.SerializeToElement(typed);
             else if (!TryParse(typed, out value) || !CosmereRecordStore.SameShape(field, current, value))
                 return Task.FromResult<string?>($"{field} can't be read as the same kind of value as before.");
-            values.Add((field, value));
+            values[field] = value;
         }
 
-        return SaveAsync(reason, [.. changed.Select(c => c.Key)], async (book, id) =>
-        {
-            foreach (var (field, value) in values)
-                await store.CorrectAsync(book, id, field, value, reason, ct);
-        }, ct);
+        return SaveAsync(reason, [.. values.Keys],
+            (book, id, shown) => store.CorrectAsync(book, id, shown, values, reason, ct), ct);
     }
 
     private static bool TryParse(string json, out JsonElement value)
@@ -155,24 +159,23 @@ public sealed class CosmereReviewModel(
 
     /// <param name="reason">Null for a save that takes none.</param>
     /// <param name="saved">The fields whose typed text is now stored, or given up.</param>
-    private async Task<string?> SaveAsync(
-        string? reason, IReadOnlyList<string> saved, Func<string, string, Task> save, CancellationToken ct)
+    private Task<string?> SaveAsync(
+        string? reason, IReadOnlyList<string> saved, Func<string, string, string, Task> save, CancellationToken ct)
     {
-        if (reason is not null && string.IsNullOrWhiteSpace(reason)) return NoReason;
-        if (Selected is null || _loaded is null) return "Open a record first.";
-        var (book, id) = (Book, Selected.Record.Id);
-        var seen = SeenIn(_loaded, id);
+        if (reason is not null && string.IsNullOrWhiteSpace(reason)) return Task.FromResult<string?>(NoReason);
+        if (Selected is not { } selected) return Task.FromResult<string?>("Open a record first.");
+        // The admin decides about what is on the screen: the store refuses when that has changed.
+        var (book, id, shown) = (Book, selected.Record.Id, selected.Shown);
+        return StoreAsync(() => save(book, id, shown), stored => stored && _selectedId == id ? saved : [], ct);
+    }
+
+    /// <param name="given">From whether it was stored: the fields whose typed text need not be kept.</param>
+    private async Task<string?> StoreAsync(Func<Task> save, Func<bool, IReadOnlyList<string>> given, CancellationToken ct)
+    {
         string? refusal = null;
-        var stored = false;
         try
         {
-            // The admin decides about what is on the screen, not about what a reading made meanwhile.
-            if (await store.LoadAsync(book, ct) is not { } now || SeenIn(now, id) != seen) refusal = ChangedMeanwhile;
-            else
-            {
-                await save(book, id);
-                stored = true;
-            }
+            await save();
         }
         catch (Exception ex) when (ex is ArgumentException or KeyNotFoundException or InvalidOperationException
                                        && ex is not LookOnlyException)
@@ -181,12 +184,9 @@ public sealed class CosmereReviewModel(
         }
 
         // What was typed and not stored stays on the screen; another record opened meanwhile keeps all of its own.
-        await LoadAsync(ct, stored && _selectedId == id ? saved : []);
+        await LoadAsync(ct, given(refusal is null));
         return refusal;
     }
-
-    private static string? SeenIn(OverlayResult loaded, string id) =>
-        loaded.Read.Records.FirstOrDefault(r => r.Id == id) is { } record ? RecordOverlay.Seen(record) : null;
 
     private async Task LoadAsync(CancellationToken ct, IReadOnlyList<string>? saved = null)
     {
@@ -222,13 +222,16 @@ public sealed class CosmereReviewModel(
         _selectedId = null;
         Edits.Clear();
         _originals.Clear();
+        Missing = new Dictionary<string, JsonElement>();
     }
 
     private void Fill()
     {
         Edits.Clear();
         _originals.Clear();
+        Missing = new Dictionary<string, JsonElement>();
         if (Selected is not { Record: var record }) return;
+        Missing = RecordOverlay.MissingFields(_loaded!.Read.Records, record);
         string[] fields =
         [
             RecordFields.Name,
@@ -242,5 +245,7 @@ public sealed class CosmereReviewModel(
                 ? value.GetString()!
                 : JsonSerializer.Serialize(value, Readable);
         }
+
+        foreach (var field in Missing.Keys) Edits[field] = _originals[field] = "";
     }
 }
