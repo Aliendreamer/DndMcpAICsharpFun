@@ -494,6 +494,15 @@ def test_an_ancestry_a_culture_and_a_singer_form_keep_what_they_give():
     assert river["fields"] == {"talent": "Forms of Flow", "flavour": "A made up flavour."} and river["text"] == "You swim."
 
 
+def test_a_cultures_expertise_may_be_named_without_the_article_its_own_name_has():
+    place = ("Cultures", "The Flats")
+    result = records(block(place, "They live flat."), head(*place, "Flats Expertise", style="minor-title"),
+                     block((*place, "Flats Expertise"), "You know flats."),
+                     head(*place, "Flats Names", style="minor-title"), block((*place, "Flats Names"), "Ada, Bo."))
+    (flats,) = of_kind(result, "culture")
+    assert (flats["name"], flats["fields"]) == ("The Flats", {"expertise": "You know flats.", "names": ["Ada", "Bo"]})
+
+
 def test_attributes_skills_expertises_and_the_level_table():
     header = ["Tier", "Character Level", "Health Gained"]
     rows = [["1" if level == 3 else "", str(level), f"+{level}"] for level in range(1, 21) if level != 7]

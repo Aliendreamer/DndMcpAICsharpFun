@@ -145,6 +145,13 @@ def test_a_box_of_nothing_but_a_pictures_caption_is_a_caption():
     assert [(b["kind"], b["style"]) for b in result["blocks"]] == [("caption", "caption")]
 
 
+def test_the_badge_beside_a_heading_has_no_say_in_what_the_heading_is():
+    head = Line((57, 110, 130, 126), (Span("Crab", HEAD, 13, 0, (57, 64, 71, 78)),
+                                      Span(" ERA 1", BOLD, 10, 0, (90, 93, 99, 105, 111, 114))))
+    result = read(page([head]))
+    assert [b["style"] for b in result["blocks"]] == ["entry-title"]
+
+
 def test_a_word_split_at_the_line_end_is_joined_and_a_real_hyphen_stays():
     result = read(page([
         line(57, 60, "A well-known thing is wonder-"),

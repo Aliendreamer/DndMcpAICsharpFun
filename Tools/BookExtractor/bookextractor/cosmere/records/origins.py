@@ -54,7 +54,8 @@ def culture(section: Section, book: Book) -> list[Record]:
     """A culture is what has an expertise of its own name."""
     name = section.name
     parts = {s.name: s for s in section.children}
-    expertise = parts.get(f"{name} {Heading.EXPERTISE}")
+    short = name.removeprefix("The ")  # "The Flats" has a "Flats Expertise"
+    expertise = parts.get(f"{name} {Heading.EXPERTISE}") or parts.get(f"{short} {Heading.EXPERTISE}")
     if not expertise:
         return []
     blocks = book.within(section)
@@ -66,7 +67,7 @@ def culture(section: Section, book: Book) -> list[Record]:
         record.fields["expertise"] = said
     else:
         record.ask(Check.COMPLETE, "the culture's expertise has no words")
-    listed = parts.get(f"{name} {Heading.NAMES}")
+    listed = parts.get(f"{name} {Heading.NAMES}") or parts.get(f"{short} {Heading.NAMES}")
     if listed:
         record.fields["names"] = [n.strip(" .") for n in _body(listed).split(",") if n.strip(" .")]
     return [record]

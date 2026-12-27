@@ -1,9 +1,12 @@
 """The only place that names a font or a size: what each means in the Mistborn and Stormlight books."""
 from __future__ import annotations
 
+import re
 from collections import Counter
 
 from .lines import Line, Span
+
+_BADGE_LETTERS = re.compile(r"E|E\s?RA|(?:E\s?)?RA\s?[12](?:\s?E)?|[12]", re.I)  # "ERA 1", also read apart
 
 # A talent's or entry's name, which the two book lines set differently
 ENTRY_TITLE_SIZES = {"mistborn": 13.0, "stormlight": 13.5}
@@ -101,10 +104,13 @@ def _span_style(span: Span) -> str:
 def line_style(line: Line) -> str:
     """The style of most of a line's letters; flavour text only when the whole line is italic."""
     weights: Counter[str] = Counter()
+    badges: Counter[str] = Counter()  # an era's badge beside a heading has no say in what the heading is
     for span in line.spans:
         letters = len(span.text.strip())
         if letters and not (is_symbol_font(span.font) or is_bullet_font(span.font) or span.font == "symbol"):
-            weights[_span_style(span)] += letters
+            badge = is_box_font(span.font) and _BADGE_LETTERS.fullmatch(span.text.strip())
+            (badges if badge else weights)[_span_style(span)] += letters
+    weights = weights or badges
     if not weights:
         return "body"
     if "flavour" in weights and len(weights) > 1:
