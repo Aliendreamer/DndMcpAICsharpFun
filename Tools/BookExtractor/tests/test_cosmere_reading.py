@@ -152,6 +152,13 @@ def test_the_badge_beside_a_heading_has_no_say_in_what_the_heading_is():
     assert [b["style"] for b in result["blocks"]] == ["entry-title"]
 
 
+def test_a_boxs_last_line_is_not_taken_by_a_smaller_shape_that_begins_just_over_it():
+    result = read(page([line(64, 120, "Actions", SIDE), line(64, 200, "It hides until", SIDE),
+                        line(64, 212, "the tide turns.", SIDE)],
+                       [filled(57, 100, 300, 240), filled(58, 213.5, 200, 300)]))
+    assert [b["kind"] for b in result["blocks"]] == ["sidebar"]
+
+
 def test_a_word_split_at_the_line_end_is_joined_and_a_real_hyphen_stays():
     result = read(page([
         line(57, 60, "A well-known thing is wonder-"),

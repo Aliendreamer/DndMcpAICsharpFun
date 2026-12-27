@@ -235,6 +235,9 @@ def _boxes(page: PageLines, lines: list[Line]) -> tuple[list[tuple[Box, list[Lin
         # the smallest box that holds the whole line, so that a shadow lying across two boxes takes neither's text
         frame = next((f for f in frames if _holds(f, line.box)), None) \
             or next((f for f in frames if centre_in(line.box, f)), None)
+        # not one that only hangs into another, which holds the line outright: a shape that begins just over it
+        if frame and not _holds(frame, line.box, 0):
+            frame = next((f for f in frames if _holds(f, line.box, 0) and not _holds(f, frame)), frame)
         if frame:
             held.setdefault(frame, []).append(line)
         else:
@@ -248,8 +251,9 @@ def _boxes(page: PageLines, lines: list[Line]) -> tuple[list[tuple[Box, list[Lin
     return boxes, rest
 
 
-def _holds(frame: Box, box: Box) -> bool:
-    return frame[0] - 2 <= box[0] and box[2] <= frame[2] + 2 and frame[1] - 2 <= box[1] and box[3] <= frame[3] + 2
+def _holds(frame: Box, box: Box, off: float = 2) -> bool:
+    return frame[0] - off <= box[0] and box[2] <= frame[2] + off \
+        and frame[1] - off <= box[1] and box[3] <= frame[3] + off
 
 
 def _near(lines: list[Line]) -> list[list[Line]]:
