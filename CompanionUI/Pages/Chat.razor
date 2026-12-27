@@ -19,18 +19,19 @@
 
 <PageTitle>Chat</PageTitle>
 <LookOnlyBar Message="@LookOnlyMessage" OnDismiss="() => LookOnlyMessage = null" />
-<div class="chat-container @(_openSource is null ? "" : "with-reader")">
+<div class="chat-container @(Tab.OpenSource is null ? "" : "with-reader")">
 <div class="chat-main">
     <h1 class="sr-only">Chat</h1>
     <p class="sr-only" role="status">@_announce</p>
-    @if (_sendError is not null)
+    <GameTabs Games="ChatService.Games" Selected="Game" SelectedChanged="OpenTabAsync" PanelId="messages-container" />
+    @if (Tab.SendError is not null)
     {
         <div class="chat-error-banner" role="alert">
-            <span>⚠ @_sendError</span>
-            <button class="banner-dismiss" @onclick="() => _sendError = null">✕</button>
+            <span>⚠ @Tab.SendError</span>
+            <button class="banner-dismiss" @onclick="() => Tab.SendError = null">✕</button>
         </div>
     }
-    <div class="messages" id="messages-container">
+    <div class="messages" id="messages-container" role="tabpanel" aria-labelledby="tab-@Game.WireName()" tabindex="0">
         @foreach (var msg in ChatService.HistoryOf(Game))
         {
             <div class="message @(msg.Role == ChatRole.User ? "user" : "assistant")">
@@ -59,7 +60,7 @@
                         @foreach (var s in sources)
                         {
                             var src = s;
-                            <button type="button" class="source-chip" @onclick="() => { _openSource = src; _openClicks++; }">@ChatSources.Label(src)</button>
+                            <button type="button" class="source-chip" @onclick="() => OpenPage(src)">@ChatSources.Label(src)</button>
                         }
                     </div>
                 }
@@ -72,7 +73,7 @@
                 </div>
             </div>
         }
-        @if (_loading)
+        @if (_answering == Game)
         {
             <div class="message assistant">
                 <div class="bubble loading">Thinking...</div>
@@ -80,7 +81,7 @@
         }
     </div>
 
-    @if (_levelUp is var (hero, name, target))
+    @if (Game == GameSystem.Dnd && _levelUp is var (hero, name, target))
     {
         <p class="chat-levelup">
             <span>Level-up of @name to level @target</span>
@@ -88,37 +89,42 @@
         </p>
     }
 
+    @if (_answering is { } answering && answering != Game)
+    {
+        <p class="chat-busy">An answer is being written in the @answering.Title() tab.</p>
+    }
+
     <div class="input-row">
         <textarea data-enter-sends
                   aria-label="Message"
-                  @bind="_input"
+                  @bind="Tab.Input"
                   @bind:event="oninput"
                   @onkeydown="OnKeyDown"
-                  disabled="@_loading"
+                  disabled="@Busy"
                   rows="1"
-                  placeholder="Ask about D&D rules, spells, monsters..."></textarea>
+                  placeholder="@ChatService.PlaceholderOf(Game)"></textarea>
         <label class="web-search-toggle">
-            <input type="checkbox" @bind="_webSearchEnabled" disabled="@_loading" />
+            <input type="checkbox" @bind="_webSearchEnabled" disabled="@Busy" />
             Search web
         </label>
-        <button @onclick="Send" disabled="@_loading">Send</button>
-        <button class="clear-conversation" @onclick="() => _confirmingClear = true" disabled="@_loading" title="Clear conversation">Clear</button>
+        <button class="chat-send" @onclick="Send" disabled="@(Busy || _answering is not null)">Send</button>
+        <button class="clear-conversation" @onclick="() => Tab.ConfirmingClear = true" disabled="@Busy" title="Clear conversation">Clear</button>
     </div>
 
-    @if (_confirmingClear)
+    @if (Tab.ConfirmingClear)
     {
         <div class="clear-confirm" role="alertdialog" aria-label="Clear conversation confirmation">
-            <span>Clear conversation? This permanently deletes all messages.</span>
+            <span>Clear the @Game.Title() conversation? This permanently deletes its messages.</span>
             <span class="clear-confirm-actions">
-                <button class="btn-danger" @onclick="ClearConversation" disabled="@_loading">Clear</button>
-                <button class="btn-cancel" @onclick="() => _confirmingClear = false">Cancel</button>
+                <button class="btn-danger" @onclick="ClearConversation" disabled="@Busy">Clear</button>
+                <button class="btn-cancel" @onclick="() => Tab.ConfirmingClear = false">Cancel</button>
             </span>
         </div>
     }
 </div>
-    @if (_openSource is { } open)
+    @if (Tab.OpenSource is { } open)
     {
-        <BookPagePanel @key="_openClicks" Book="@open.Book" Page="@open.Page" OnClose="() => _openSource = null" />
+        <BookPagePanel @key="(Game, Tab.OpenClicks)" Book="@open.Book" Page="@open.Page" OnClose="() => Tab.OpenSource = null" />
     }
 </div>
 
@@ -126,17 +132,31 @@
 @code {
     [CascadingParameter] private Task<AuthenticationState>? AuthState { get; set; }
 
-    private const DndMcpAICsharpFun.Domain.GameSystem Game = DndMcpAICsharpFun.Domain.GameSystem.Dnd;
+    /// <summary>What one tab has of its own; its messages are the service's.</summary>
+    private sealed class TabState
+    {
+        public string Input { get; set; } = "";
+        public string? SendError { get; set; }
+        public bool ConfirmingClear { get; set; }
+        public ChatSource? OpenSource { get; set; }
+        public int OpenClicks { get; set; }
+    }
+
+    private readonly Dictionary<GameSystem, TabState> _tabs = [];
+    private GameSystem? _game; // null until the page has worked out where to open
+
+    private GameSystem Game => _game ?? GameSystem.Dnd;
+    private TabState Tab => TabOf(Game);
+
+    private TabState TabOf(GameSystem game) =>
+        _tabs.TryGetValue(game, out var tab) ? tab : _tabs[game] = new TabState();
 
     private (long Hero, string Name, int Target)? _levelUp;
-    private ChatSource? _openSource;
-    private int _openClicks;
-    private string _input = "";
-    private string? _sendError;
-    private bool _loading;
+    private GameSystem? _answering; // the tab an answer is being written in
+    private GameSystem? _clearing;
+    private bool Busy => _answering == Game || _clearing == Game;
     private string _announce = ""; // for a screen reader: the answer's text is not read out
     private bool _webSearchEnabled;
-    private bool _confirmingClear;
     private bool _scrollRequired;
     private bool _showAnswer;
     private readonly Dictionary<string, EntryCard> _cards = [];
@@ -145,8 +165,8 @@
 
     private void OpenPage(ChatSource src)
     {
-        _openSource = src;
-        _openClicks++;
+        Tab.OpenSource = src;
+        Tab.OpenClicks++;
     }
 
     /// <summary>The message's book pages that none of its shown cards links already.</summary>
@@ -185,13 +205,23 @@
 
     protected override async Task OnInitializedAsync()
     {
-        await ChatService.LoadHistoryAsync(Game);
-        if (ChatService.HistoryOf(Game).Count == 0)
-            ChatService.AddGreeting(Game);
-
         var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Nav.Uri).Query);
-        if (string.IsNullOrEmpty(_input) && query.TryGetValue("prompt", out var seeded))
-            _input = seeded.ToString();
+        var seeded = query.TryGetValue("prompt", out var prompt) ? prompt.ToString() : null;
+
+        // A link that names a game wins; one that brings a D&D question opens D&D; else the last one written in.
+        GameSystem opening;
+        if (query.TryGetValue("game", out var named) && GameSystems.TryParse(named.ToString(), out var asked)
+            && ChatService.Games.Contains(asked))
+            opening = asked;
+        else if (seeded is not null || query.ContainsKey("levelup"))
+            opening = GameSystem.Dnd;
+        else
+            opening = await ChatService.OpeningGameAsync();
+        _game ??= opening;
+
+        if (seeded is not null && TabOf(opening).Input.Length == 0)
+            TabOf(opening).Input = seeded;
+        var history = LoadConversationAsync(Game);
 
         // The line back to a hero's level-up, only for that hero's own player.
         if (query.TryGetValue("levelup", out var heroText) && long.TryParse(heroText.ToString(), out var heroId)
@@ -201,13 +231,35 @@
             && await Heroes.GetVisibleAsync(heroId, userId) is { } found && found.Hero.UserId == userId)
             _levelUp = (heroId, found.Hero.Name, target);
 
-        // Show the history first; the cards fill in when they have loaded.
+        await history;
+        await ShowCardsAsync(Game);
+    }
+
+    private async Task OpenTabAsync(GameSystem game)
+    {
+        _game = game;
+        _scrollRequired = true;
+        await LoadConversationAsync(game);
+        _scrollRequired = true;
+        await ShowCardsAsync(game);
+    }
+
+    private async Task LoadConversationAsync(GameSystem game)
+    {
+        await ChatService.LoadHistoryAsync(game);
+        if (ChatService.HistoryOf(game).Count == 0)
+            ChatService.AddGreeting(game);
+    }
+
+    /// <summary>Shows the conversation at once; its cards fill in when they have loaded.</summary>
+    private async Task ShowCardsAsync(GameSystem game)
+    {
         StateHasChanged();
         // Not while prerendering: the page waits for this method, and a slow store would leave it blank.
         if (!RendererInfo.IsInteractive) return;
-        await LoadCardsAsync(ChatService.HistoryOf(Game));
+        await LoadCardsAsync(ChatService.HistoryOf(game));
         // The cards made the list longer: stay at its end, where the newest answer is.
-        _scrollRequired = _cards.Count > 0;
+        if (game == Game && _cards.Count > 0) _scrollRequired = true;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -230,57 +282,62 @@
 
     private async Task Send()
     {
-        var msg = _input.Trim();
-        if (string.IsNullOrEmpty(msg) || _loading) return;
+        // The player may change the tab while this runs: everything here stays with the tab of the question.
+        var game = Game;
+        var tab = TabOf(game);
+        var msg = tab.Input.Trim();
+        if (string.IsNullOrEmpty(msg) || _answering is not null || _clearing == game) return;
 
-        _sendError = null;
-        _confirmingClear = false;
-        _input = "";
-        _loading = true;
+        tab.SendError = null;
+        tab.ConfirmingClear = false;
+        tab.Input = "";
+        _answering = game;
         _announce = "Thinking";
         _scrollRequired = true;
 
         var ok = false;
         try
         {
-            ok = await ChatService.SendAsync(Game, msg, _webSearchEnabled, _cts.Token);
-            if (!ok) _sendError = "Couldn't send message. Please try again.";
+            ok = await ChatService.SendAsync(game, msg, _webSearchEnabled, _cts.Token);
+            if (!ok) tab.SendError = "Couldn't send message. Please try again.";
         }
         finally
         {
-            _loading = false;
+            _answering = null;
             _announce = ok ? "Answer received" : ""; // a failure has its own alert
         }
 
-        if (ok && ChatService.HistoryOf(Game).Count > 0)
+        if (ok && ChatService.HistoryOf(game) is [.., var answer])
         {
             // The input is free again; the new answer's cards fill in when they have loaded.
-            _showAnswer = true;
+            if (game == Game) _showAnswer = true;
             StateHasChanged();
-            await LoadCardsAsync([ChatService.HistoryOf(Game)[^1]]);
+            await LoadCardsAsync([answer]);
         }
     }
 
     private async Task ClearConversation()
     {
-        _confirmingClear = false;
-        if (_loading) return;
-        _loading = true; // a question sent while the chat is being cleared would be cleared with it
+        var game = Game;
+        var tab = TabOf(game);
+        tab.ConfirmingClear = false;
+        if (Busy) return;
+        _clearing = game; // a question sent while the chat is being cleared would be cleared with it
         try
         {
-            await ChatService.ClearAsync(Game);
+            await ChatService.ClearAsync(game);
         }
         catch (Exception ex) when (LookOnlyText.IsLookOnly(ex))
         {
-            _sendError = LookOnlyText.For(ex, ex.Message);
+            tab.SendError = LookOnlyText.For(ex, ex.Message);
             return;
         }
         finally
         {
-            _loading = false;
+            _clearing = null;
         }
-        _sendError = null;
-        ChatService.AddGreeting(Game);
+        tab.SendError = null;
+        ChatService.AddGreeting(game);
         _scrollRequired = true;
     }
 

@@ -53,6 +53,12 @@ public sealed class DndChatService(
     /// <summary>The longest a turn waits for a running notes write before it goes on without it.</summary>
     internal TimeSpan NotesWaitBound { get; init; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>The games a conversation can be held about, in the order of their tabs.</summary>
+    public IReadOnlyList<GameSystem> Games => systems.All;
+
+    /// <summary>The placeholder of the game's empty message box.</summary>
+    public string PlaceholderOf(GameSystem game) => systems.For(game).Placeholder;
+
     public List<ChatMessage> HistoryOf(GameSystem game) => Conversation(game).Messages;
 
     private ChatConversation Conversation(GameSystem game)

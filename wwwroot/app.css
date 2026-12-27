@@ -285,6 +285,8 @@ select option { background:var(--surface-2); color:var(--text); }
     filter: none;
 }
 
+.chat-busy { margin: 0 0 var(--s2); font-size: var(--fs-sm); color: var(--muted); }
+
 .chat-error-banner {
     display: flex;
     justify-content: space-between;

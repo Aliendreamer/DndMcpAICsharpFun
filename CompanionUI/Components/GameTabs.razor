@@ -1,0 +1,49 @@
+@* The chat's tab strip, one tab per game. Arrow keys, Home and End move between the tabs. *@
+
+<div class="scratch-tabs" role="tablist" aria-label="Game" @onkeydown="Key">
+    @for (var i = 0; i < Games.Count; i++)
+    {
+        var index = i;
+        var game = Games[i];
+        var on = Selected == game;
+        <button type="button" @key="game" @ref="_buttons[game]" role="tab" id="tab-@game.WireName()" class="scratch-tab @(on ? "active" : "")"
+                aria-selected="@(on ? "true" : "false")" aria-controls="@PanelId"
+                tabindex="@(on ? 0 : -1)" @onclick="() => SelectAsync(game)">@game.Title()</button>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<GameSystem> Games { get; set; } = [];
+    [Parameter] public GameSystem Selected { get; set; }
+    [Parameter] public EventCallback<GameSystem> SelectedChanged { get; set; }
+
+    /// <summary>The id of the one panel every tab shows its content in.</summary>
+    [Parameter, EditorRequired] public string PanelId { get; set; } = "";
+
+    private readonly Dictionary<GameSystem, ElementReference> _buttons = [];
+
+    private async Task SelectAsync(GameSystem game)
+    {
+        if (game == Selected) return;
+        await SelectedChanged.InvokeAsync(game);
+    }
+
+    // The focus follows the selection: the tab left behind is out of the tab order.
+    private async Task Key(KeyboardEventArgs e)
+    {
+        var at = Games.TakeWhile(game => game != Selected).Count();
+        int? to = e.Key switch
+        {
+            "ArrowLeft" => Math.Max(at - 1, 0),
+            "ArrowRight" => Math.Min(at + 1, Games.Count - 1),
+            "Home" => 0,
+            "End" => Games.Count - 1,
+            _ => null,
+        };
+        if (to is not { } index || index == at) return;
+        var next = Games[index];
+        var focus = _buttons[next].FocusAsync();
+        await SelectAsync(next);
+        await focus;
+    }
+}
