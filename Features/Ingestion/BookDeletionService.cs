@@ -87,12 +87,18 @@ public sealed partial class BookDeletionService(
         }
     }
 
-    // A Cosmere book has nothing in the search; its two files are its own, since one slug is one book.
+    // A Cosmere book has nothing in the search; what a reading made is its own, since one slug is one book. The overrides
+    // hold what people decided and stay, as a D&D book's do.
     private void DeleteReading(IngestionRecord record)
     {
         var directory = entityIngestionOptions.Value.CanonicalDirectory;
         var slug = CanonicalSlugOf(record);
-        foreach (var path in new[] { CosmereReading.BookPath(directory, slug), CosmereReading.ReportPath(directory, slug) })
+        foreach (var path in new[]
+                 {
+                     CosmereReading.BookPath(directory, slug),
+                     CosmereReading.RecordsPath(directory, slug),
+                     CosmereReading.ReportPath(directory, slug),
+                 })
         {
             if (!File.Exists(path)) continue;
             File.Delete(path);
