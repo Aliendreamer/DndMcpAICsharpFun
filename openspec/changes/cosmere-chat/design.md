@@ -33,9 +33,10 @@ in both games with different rules; the tab says which one is meant. The words o
 
 ### 2. One persona, put together
 
-- `companion.md` is the basic text. Where it names the game or its tools, it has a place to fill.
-- `companion.dnd.md` and `companion.cosmere.md` say what goes in these places: the game's name, its words, which tool for what.
+- `Config/personas/companion/base.md` is the basic text. Where it names the game or its tools, it has a place to fill.
+- `dnd.md` and `cosmere.md` beside it say what goes in these places: the game's name, its words, which tool for what.
 - Put together for D&D it gives today's text, letter for letter.
+- Today's `companion.md` stays until the branch goes into `main`: the running app reads the same folder.
 - Only the part of the message's system is sent, so the text stays as short as today.
 
 A second whole persona was turned down by the owner. Its rules (look it up first, never invent a number, name the book, keep the
@@ -72,13 +73,14 @@ tools are not on `/mcp`: what outside programs get of these books is a question 
 
 ### 6. A search of its own
 
-A new collection `cosmere_records`, one point per entry; a long entry is cut into parts that point to it. It is filled from
-`CosmereRecordStore`, so an admin's corrections are in it. Not in it: index lines that have only a page number.
+A new collection `cosmere_records` holds the meaning of each entry (one point, with several vectors when the text is long) and its id. The
+text of a result always comes from `CosmereRecordStore`, so an admin's correction is in the next answer at once, even before the
+collection knows it. Not in the search: index lines that have only a page number.
 
-- **When:** after a book is read; after a correction, for that entry; when a book is deleted, its points go. "Put into the search" on
-  the Books tab does it for a book that was read before.
+- **When it is filled:** after a book is read; after a correction; when a book is deleted, its points go. "Put into the search" on the
+  Books tab does it for a book that was read before. Only entries whose text changed are worked out again.
 - **How a question is searched:** by meaning, and by the names in it. The two lists are put together and sorted by the reranker the
-  D&D search uses.
+  D&D search uses. The entry with the longest name in the question always stays in the result.
 - **The same rule in both handbooks** is one result that names both books. Where the texts differ, both are shown with their world.
 
 One collection for both games with a filter was turned down: one forgotten filter would mix the games.
@@ -91,8 +93,8 @@ no report file is written.
 
 ### 8. The 40 questions
 
-`books/canonical/cosmere/questions.json` is the set "Cosmere" on Admin > Eval. Each question runs three times like the other sets, and
-passes as they do. The first run is the measure: its result goes to the owner, who then decides the goal.
+`books/canonical/cosmere/questions.json` is the set "Cosmere" on Admin > Eval. Each question runs once, like the other
+sets there. It passes when a Cosmere tool was used and the answer has all its facts. The first run is the measure: its result goes to the owner, who then decides the goal.
 
 ## Risks
 
