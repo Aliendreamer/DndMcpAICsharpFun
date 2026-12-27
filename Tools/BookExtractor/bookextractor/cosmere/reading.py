@@ -232,7 +232,8 @@ def _near(lines: list[Line]) -> list[list[Line]]:
 def _emit(book: _Book, page: PageLines, lines: list[Line], floats: list[_Float]) -> None:
     body = paragraphs(in_order(lines, 0, page.width), [f.box for f in floats])
     # a page with no running text of any length holds a diagram, such as a talent tree
-    book.headings.new_page(diagram=not any(p.style == "body" and sum(len(ln.text) for ln in p.lines) > _PROSE for p in body))
+    diagram = not any(p.style == "body" and sum(len(ln.text) for ln in p.lines) > _PROSE for p in body)
+    book.headings.new_page(diagram, goes_on=not diagram and body[0].style in ("body", "flavour"))
     marks = gutters(lines, 0, page.width)
     # a float stands where its words are: a frame may begin well above them, over the title of the page
     text = {id(f): union(ln.box for ln in f.lines) for f in floats}

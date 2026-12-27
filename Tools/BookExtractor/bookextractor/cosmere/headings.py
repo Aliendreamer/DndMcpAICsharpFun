@@ -58,13 +58,20 @@ class Headings:
         self._stack: list[tuple[int, str]] = []
         self._number = ""
         self._resume: list[tuple[int, str]] = []  # what a chapter's diagram page interrupted
-
+        self._before: list[tuple[int, str]] = []  # what was in force before the diagram pages just passed
         self._diagram = False
 
-    def new_page(self, diagram: bool = False) -> None:
-        """`diagram`: the page has no running text, only its titles and boxes."""
+    def new_page(self, diagram: bool = False, goes_on: bool = False) -> None:
+        """`diagram`: the page has no running text, only its titles and boxes.
+        `goes_on`: it starts with running text, before any title of its own."""
         if self._resume:
             self._stack, self._resume = self._resume, []
+        elif goes_on and self._before:
+            self._stack = self._before  # a diagram's own titles end nothing
+        if not diagram:
+            self._before = []
+        elif not self._before:
+            self._before = list(self._stack)
         self._diagram = diagram
 
     def add(self, style: str, text: str) -> list[str]:
@@ -72,7 +79,7 @@ class Headings:
         if _CHAPTER_NUMBER.match(text):
             # the number opens its chapter; the title that follows completes it
             self._number = text
-            self._stack, self._resume = [(1, text)], []
+            self._stack, self._resume, self._before = [(1, text)], [], []
             return self.current()
         level = HEADING_LEVELS[style]
         if level == 1:
@@ -84,7 +91,7 @@ class Headings:
                 self._stack = self._stack[:1]
                 return self.current()
             else:
-                self._resume = []
+                self._resume, self._before = [], []  # another chapter
         self._number = ""
         self._stack = [(lv, t) for lv, t in self._stack if lv < level] + [(level, text)]
         return self.current()

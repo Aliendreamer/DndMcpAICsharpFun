@@ -404,6 +404,19 @@ def test_a_groups_title_still_stands_over_what_follows_the_chapters_tree():
     assert headings_of(result, "Other words.") == ["Lantern Order", "Order Gifts", "Second Gift"]
 
 
+def test_an_entry_goes_on_after_a_tree_page_with_a_title_of_its_own():
+    before = page([line(250, 70, "Old Land", CHAPTER, 23), line(57, 170, "First Gift", HEAD, 13),
+                   line(57, 200, "Words.")])
+    tree = page([line(132, 140, "Other Shapes", HEAD, 16), line(64, 250, "Box words.", SIDE)],
+                [filled(57, 230, 290, 300)], number=2)
+    rest = "The rest of the gift, told at some length over there."
+    after = page([line(57, 60, rest), line(57, 100, "Next Gift", HEAD, 13), line(57, 130, "Other words.")], number=3)
+    result = read(before, tree, after)
+    assert headings_of(result, "Box words.")[-1] == "Other Shapes"
+    assert headings_of(result, rest) == ["Old Land", "First Gift"]
+    assert headings_of(result, "Other words.") == ["Old Land", "Next Gift"]
+
+
 def test_the_reading_says_how_printed_pages_run_how_large_they_are_and_what_the_contents_list():
     pages = [page([line(57, 60, "Words."), line(565, 752, str(number - 4))], number=number) for number in (5, 6, 7)]
     pages.append(page([line(565, 752, "99")], number=8))
