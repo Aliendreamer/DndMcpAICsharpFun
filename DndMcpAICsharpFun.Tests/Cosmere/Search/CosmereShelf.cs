@@ -31,7 +31,7 @@ internal sealed class CosmereShelf : IDisposable
                 GameSystem = GameSystem.Cosmere,
                 World = titles[i].StartsWith("Stormlight", StringComparison.Ordinal) ? CosmereWorld.Stormlight
                     : titles[i].StartsWith("Mistborn", StringComparison.Ordinal) ? CosmereWorld.Mistborn
-                    : CosmereWorld.Both,
+                    : CosmereWorld.Several,
                 FilePath = $"/books/{i}.pdf",
             });
         Tracker.GetAllAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())

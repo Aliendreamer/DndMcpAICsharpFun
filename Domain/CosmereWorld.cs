@@ -10,20 +10,29 @@ public enum CosmereWorld
 {
     Stormlight,
     Mistborn,
-    Both,
+
+    /// <summary>More than one world: its entries claim none and fit any.</summary>
+    Several,
 }
 
 public static class CosmereWorlds
 {
+    /// <summary>The worlds as the chat's tools name them to the model: a new world is added here too.</summary>
+    public const string Choices = $"{nameof(CosmereWorld.Stormlight)} or {nameof(CosmereWorld.Mistborn)}";
+
+    /// <summary>The worlds an entry can be of.</summary>
+    public static IReadOnlyList<string> OfOne { get; } =
+        [.. Enum.GetValues<CosmereWorld>().Where(w => w != CosmereWorld.Several).Select(w => w.ToString())];
+
     /// <summary>The name a person reads.</summary>
-    public static string Title(this CosmereWorld world) => world == CosmereWorld.Both ? "Both worlds" : world.ToString();
+    public static string Title(this CosmereWorld world) =>
+        world == CosmereWorld.Several ? "More than one world" : world.ToString();
 
     /// <summary>The names a form or a route may send, for a refusal.</summary>
     public static string Names => string.Join(", ", Enum.GetNames<CosmereWorld>());
 
-    /// <summary>The world of the book's entries: null when the book is about both.</summary>
-    public static string? OfEntries(this CosmereWorld? world) =>
-        world is CosmereWorld.Stormlight or CosmereWorld.Mistborn ? world.ToString() : null;
+    /// <summary>The world of the book's entries: null when the book is about more than one.</summary>
+    public static string? OfEntries(this CosmereWorld? world) => world is null or CosmereWorld.Several ? null : world.ToString();
 
     /// <summary>Reads a name; an unknown or empty text, or a number, is refused.</summary>
     public static bool TryParse(string? text, out CosmereWorld world)

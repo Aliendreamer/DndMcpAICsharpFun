@@ -22,7 +22,7 @@ public partial class _20261227165542_BookWorld : Migration
             UPDATE "IngestionRecords" SET "World" = CASE
                 WHEN ltrim("DisplayName") ILIKE 'Stormlight%' THEN 'Stormlight'
                 WHEN ltrim("DisplayName") ILIKE 'Mistborn%' THEN 'Mistborn'
-                ELSE 'Both' END
+                ELSE 'Several' END
             WHERE "GameSystem" = 'Cosmere';
             """);
     }

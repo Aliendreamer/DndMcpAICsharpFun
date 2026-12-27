@@ -36,10 +36,10 @@
 
 ## Part B: the app
 
-- [ ] **B1. The world.** `Domain/CosmereWorld.cs` (`Stormlight`, `Mistborn`, `Both`); `IngestionRecord.World` (`CosmereWorld?`, stored as text);
-  migration that fills Cosmere rows by the start of `DisplayName` ("Stormlight", "Mistborn", any other: `Both`). Registration takes it from the
+- [ ] **B1. The world.** `Domain/CosmereWorld.cs` (`Stormlight`, `Mistborn`, `Several`); `IngestionRecord.World` (`CosmereWorld?`, stored as text);
+  migration that fills Cosmere rows by the start of `DisplayName` ("Stormlight", "Mistborn", any other: `Several`). Registration takes it from the
   form, the service and the route (form field `world`): required for Cosmere, refused for D&D, unknown refused with the names of the worlds.
-  `CosmereBook` carries it, and `CosmereCatalog` takes `CosmereEntry.World` from it (`Both` gives null), never from the slug.
+  `CosmereBook` carries it, and `CosmereCatalog` takes `CosmereEntry.World` from it (`Several` gives null), never from the slug.
 - [ ] **B2. The short book.** One pair in the catalog's code: `stormlight-starter-rules` stands behind `stormlight-handbook`. One function
   chooses the searchable entries (today's `IsSearchable` and this rule: same kind, same name without regard to case, the full book has
   records). `CosmereIndex`, `CosmereSearch` and `CosmereTools` all use it.

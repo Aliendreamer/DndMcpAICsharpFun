@@ -102,7 +102,7 @@ public sealed class CosmereEntriesTests
         await shelf.ReadAsync("stormlight-made", Made("Blob", slug: "stormlight-made", fields: """{"cost":"2","era":1}"""));
         await shelf.ReadAsync("other-made", Made("Wick", slug: "other-made"));
         // The world is what the admin said, never the title's; a book of both gives entries of neither.
-        shelf.SetWorld("Stormlight Made", CosmereWorld.Both);
+        shelf.SetWorld("Stormlight Made", CosmereWorld.Several);
         shelf.SetWorld("Other Made", CosmereWorld.Mistborn);
         var catalog = shelf.Catalog();
 

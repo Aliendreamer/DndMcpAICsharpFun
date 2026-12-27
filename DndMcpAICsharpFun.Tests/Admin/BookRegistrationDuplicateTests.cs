@@ -66,7 +66,7 @@ public sealed class BookRegistrationDuplicateTests(PostgresFixture pg) : IAsyncL
     {
         Task<BookRegistrationResult> Cosmere(string content, string name) =>
             _registration.RegisterFileAsync(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(content)), "a.pdf",
-                name, GameSystem.Cosmere, null, null, null, "Both", Ct);
+                name, GameSystem.Cosmere, null, null, null, "Several", Ct);
 
         // A D&D book of that slug keeps its files elsewhere, so it stops nothing.
         (await RegisterAsync("dnd", "Some World")).Should().BeOfType<BookRegistrationResult.Success>();

@@ -59,7 +59,7 @@ public sealed partial class CosmereSearch(
             chosen.Insert(0, named);
         }
 
-        if (world is null) AddTheOtherWorld(chosen, all);
+        if (world is null) AddTheOtherWorlds(chosen, all);
 
         var copies = all.ToLookup(Identity);
         return [.. chosen.Select(c => new CosmereHit(
@@ -105,23 +105,26 @@ public sealed partial class CosmereSearch(
         one.Record.Kind == other.Record.Kind
         && string.Equals(one.Record.Name, other.Record.Name, StringComparison.OrdinalIgnoreCase);
 
-    // Where both worlds have an entry of this name, the one of the asked world.
+    // Where several worlds have an entry of this name, the one of the asked world.
     private static CosmereEntry InWorld(CosmereEntry entry, string? world, IReadOnlyList<CosmereEntry> all) =>
         world is null || entry.World is null || entry.World == world
             ? entry
             : all.FirstOrDefault(e => e.World == world && SameName(e, entry)) ?? entry;
 
-    // A rule of the same name that the other world prints differently stands beside, so neither passes for both.
-    private static void AddTheOtherWorld(List<Found> chosen, IReadOnlyList<CosmereEntry> all)
+    // A rule of the same name that another world prints differently stands beside, so none passes for all.
+    private static void AddTheOtherWorlds(List<Found> chosen, IReadOnlyList<CosmereEntry> all)
     {
         foreach (var first in chosen.Take(ComparedWithTheOtherWorld).ToList())
         {
             if (first.Entry.World is not { } own) continue;
-            var other = all.FirstOrDefault(e => e.World is not null && e.World != own
+            var others = all.Where(e => e.World is not null && e.World != own
                 && SameName(e, first.Entry)
-                && Identity(e) != Identity(first.Entry));
-            if (other is null || chosen.Any(c => Identity(c.Entry) == Identity(other))) continue;
-            chosen.Insert(chosen.IndexOf(first) + 1, new Found(other, new TextPiece(0, "")));
+                && Identity(e) != Identity(first.Entry)).DistinctBy(e => e.World).ToList();
+            foreach (var other in others)
+            {
+                if (chosen.Any(c => Identity(c.Entry) == Identity(other))) continue;
+                chosen.Insert(chosen.IndexOf(first) + 1, new Found(other, new TextPiece(0, "")));
+            }
         }
     }
 

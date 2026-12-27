@@ -440,6 +440,7 @@ system goes with each prompt and its part is added; tools are per system. One ch
 as Daggerheart later), each tab with its own conversation.
 Stormlight checked too: same layout and symbol shapes (334 of 334), another style for talent names. The Stormlight copies in
 `CosmereRpg/mistborn/` have the shop's order number on every page, those in `CosmereRpg/` don't: use the clean ones.
+More worlds are coming (Elantris in 2028, owner 2026-12-27): never write code or text that counts on two worlds.
 Known: one rules system for both worlds (same core and six heroic paths; magic, items and peoples differ).
 TRIAL READ OF MISTBORN 2026-12-26 (7 text PDFs, PyMuPDF from the book-extractor image, nothing stored in the app): text layer good, no OCR;
 fonts and sizes mean the same thing in every book (talent name = PlantinMTPro 13, body 9.5, sidebar LaskiSans 9.5). ACTION SYMBOLS come two

@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Entities.CanonicalText;
 
 using Microsoft.Extensions.AI;
@@ -53,7 +54,7 @@ public sealed class CosmereTools(CosmereSearch search, ICosmereCatalog catalog)
             "Get one Cosmere entry whole, by the id a search gave or by its exact name."),
         AIFunctionFactory.Create(
             ([Description($"The kind of entry: {Kinds}")] string kind,
-             [Description("Optional world: Stormlight or Mistborn")] string? world = null,
+             [Description("Optional world: " + CosmereWorlds.Choices)] string? world = null,
              [Description("Optional field of the kind; a part of a field follows a dot")] string? field = null,
              [Description("Optional text the field has to hold")] string? value = null,
              CancellationToken ct = default) => ListAsync(question, kind, world, field, value, ct), ListName,
@@ -66,7 +67,7 @@ public sealed class CosmereTools(CosmereSearch search, ICosmereCatalog catalog)
     private async Task<object> SearchAsync(
         [Description("A question or a name")] string query,
         [Description($"Optional kind of entry: {Kinds}")] string? kind = null,
-        [Description("Optional world: Stormlight or Mistborn")] string? world = null,
+        [Description("Optional world: " + CosmereWorlds.Choices)] string? world = null,
         CancellationToken ct = default)
     {
         // A kind or a world the books don't have is only a wrong guess: the search goes on without it.
@@ -271,9 +272,8 @@ public sealed class CosmereTools(CosmereSearch search, ICosmereCatalog catalog)
         string? noWorld = null;
         if (!string.IsNullOrWhiteSpace(world))
         {
-            askedWorld = new[] { "Stormlight", "Mistborn" }
-                .FirstOrDefault(w => w.Equals(world.Trim(), StringComparison.OrdinalIgnoreCase));
-            if (askedWorld is null) noWorld = $"No world '{world}'. The worlds are: Stormlight, Mistborn.";
+            askedWorld = CosmereWorlds.OfOne.FirstOrDefault(w => w.Equals(world.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (askedWorld is null) noWorld = $"No world '{world}'. The worlds are: {string.Join(", ", CosmereWorlds.OfOne)}.";
         }
 
         if (string.IsNullOrWhiteSpace(kind)) return noWorld;

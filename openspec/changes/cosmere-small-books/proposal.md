@@ -10,7 +10,7 @@ Handbook almost whole (395 of 414 entries), and that the magazines are mostly in
 ## What Changes
 
 - **All six books are in the Library**, every page, with contents and search where the book has them.
-- **The admin says which world a Cosmere book is about** when adding it: Stormlight, Mistborn or both. Until now the app took it from
+- **The admin says which world a Cosmere book is about** when adding it: Stormlight, Mistborn or more than one. Until now the app took it from
   the title, which says nothing for these books.
 - **The Starter Rules repeat nothing in the search.** Where the Stormlight Handbook has an entry of the same kind and name, only the
   Handbook's is found.

@@ -56,7 +56,7 @@ Content-Disposition: form-data; name="fivetoolsSourceKey"
 PHB
 ------Boundary--
 
-### Admin Books — Register a Cosmere book: form field world (Stormlight, Mistborn or Both) is required, 400 without it or with another name (a dnd book takes none: 400). No version, bookType or fivetoolsSourceKey (400 with any of them). 409 also when a Cosmere book with the same short name (from the title) is there.
+### Admin Books — Register a Cosmere book: form field world (Stormlight, Mistborn or Several) is required, 400 without it or with another name (a dnd book takes none: 400). No version, bookType or fivetoolsSourceKey (400 with any of them). 409 also when a Cosmere book with the same short name (from the title) is there.
 POST {{baseUrl}}/admin/books/register
 X-Admin-Api-Key: {{adminKey}}
 Content-Type: multipart/form-data; boundary=----Boundary
