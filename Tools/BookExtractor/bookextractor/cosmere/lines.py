@@ -42,6 +42,7 @@ class Shape:
     rects: tuple[Box, ...]  # the items that are rectangles
     dark: bool
     backwards: bool = False  # a triangle that points left, as the head of a diagram's line does
+    see_through: bool = False  # filled, but what lies under it shows
 
 
 @dataclass
@@ -280,7 +281,8 @@ def _shapes(page: pymupdf.Page) -> list[Shape]:
                       if item[0] == "re" and item[1][0] >= area[0] - 2 and item[1][2] <= area[2] + 2)
         shapes.append(Shape(box, fill is not None, len(drawing["items"]), rects,
                             dark=fill is not None and sum(fill) / len(fill) < 0.85,
-                            backwards=_points_left(drawing["items"])))
+                            backwards=_points_left(drawing["items"]),
+                            see_through=fill is not None and (drawing.get("fill_opacity") or 1) < 1))
     return shapes
 
 

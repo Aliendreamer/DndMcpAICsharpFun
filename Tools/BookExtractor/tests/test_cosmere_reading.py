@@ -168,6 +168,34 @@ def test_a_long_book_read_by_two_processes_is_read_as_by_one(tmp_path):
     assert seen == [(number, 50) for number in range(1, 51)]
 
 
+def map_page(*lines, shapes=()):
+    made = page(lines, shapes)
+    made.images = [(0, 0, 612, 500)]
+    return made
+
+
+def white(x, y, text, font=BOLD, size=10.5):
+    made = line(x, y, text, font, size)
+    return Line(made.box, tuple(Span(s.text, s.font, s.size, 0xFFFFFF, s.xs) for s in made.spans))
+
+
+def test_words_on_a_named_map_are_counted_and_are_no_text():
+    result = read(map_page(
+        line(200, 40, "Map 1.1: The Mud Flats", BOLD, 12),
+        white(100, 200, "Reed Hut"), white(300, 300, "1 square = 5 ft."), white(520, 90, "N", "LaskiSans-ExtraBold", 16),
+        white(64, 620, "Result"),  # a table's head stands on its own dark ground
+        line(57, 560, "Reed Hut", size=13.5),
+        line(57, 580, "The people of the hut sell reeds to whoever asks them nicely."),
+        shapes=[filled(57, 610, 290, 640), Shape((96, 198, 160, 214), True, 1, (), True, see_through=True)]))
+    assert texts(result) == ["Reed Hut", "The people of the hut sell reeds to whoever asks them nicely.", "Result"]
+    assert result["report"]["leftOut"]["map"] == 4
+
+
+def test_white_words_on_a_picture_that_names_no_map_stay():
+    result = read(map_page(white(100, 200, "Reed Hut")))
+    assert texts(result) == ["Reed Hut"] and "map" not in result["report"]["leftOut"]
+
+
 def test_a_box_of_nothing_but_a_pictures_caption_is_a_caption():
     result = read(page([line(64, 110, "A crab seen at low tide.", "LaskiSans-SemiBold", 12)],
                        [filled(57, 90, 300, 130)]))

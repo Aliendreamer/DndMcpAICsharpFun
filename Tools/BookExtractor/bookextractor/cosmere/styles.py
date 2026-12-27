@@ -7,6 +7,7 @@ from collections import Counter
 from .lines import Line, Span
 
 _BADGE_LETTERS = re.compile(r"E|E\s?RA|(?:E\s?)?RA\s?[12](?:\s?E)?|[12]", re.I)  # "ERA 1", also read apart
+_MAP_NAME = re.compile(r"map \d+(?:\. ?\d+)?:", re.I)  # "Map 2.1: …", also with a space after the point
 
 # A talent's or entry's name, which the two book lines set differently
 ENTRY_TITLE_SIZES = {"mistborn": 13.0, "stormlight": 13.5}
@@ -56,6 +57,17 @@ def is_prose_font(font: str) -> bool:
 def is_decoration(span: Span) -> bool:
     """A symbol set as large as a picture, such as the faces in the plot die's diagram."""
     return is_symbol_font(span.font) and span.size >= 20
+
+
+def is_map_name(line: Line) -> bool:
+    """A map's number and name, printed on the map or beside it."""
+    return all(is_box_font(s.font) for s in line.spans if s.text.strip()) and bool(_MAP_NAME.match(line.text.strip()))
+
+
+def is_map_word(span: Span) -> bool:
+    """The type of a place's name, a scale or an arrow's words on a map: white and bold in the boxes' family."""
+    return is_box_font(span.font) and "Bold" in span.font and "Semi" not in span.font \
+        and span.color == 0xFFFFFF and span.size < 40  # larger is a drop cap
 
 
 def is_artist(span: Span) -> bool:

@@ -102,8 +102,9 @@ def assemble(pages: list[PageLines], toc: list, slug: str) -> dict:
     offsets: Counter[int] = Counter()  # PDF page minus the page number it prints
     for page in pages:
         lines = []
+        maps = furniture.map_words(page)
         for line in page.lines:
-            reason = furniture.left_out(line, page, stamps, feet, types)
+            reason = furniture.left_out(line, page, stamps, feet, types) or ("map" if line in maps else None)
             if reason:
                 left_out[reason] += 1
                 if reason == "page-number":

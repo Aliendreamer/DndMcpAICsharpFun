@@ -67,7 +67,8 @@ def build(pages: int, blocks: list[dict], left_out: Counter, looks: list[dict], 
         "contentsLines": contents,
         "tables": sum(b["kind"] == "table" for b in blocks),
         "symbols": {word: n for word, n in symbols.items() if n},
-        "leftOut": {reason: left_out[reason] for reason in REASONS},
+        # a book without maps says nothing of them
+        "leftOut": {reason: left_out[reason] for reason in REASONS if reason != "map" or left_out[reason]},
         "looks": sorted(looks, key=lambda x: (x["page"], x["reason"], x["detail"])),
         "needsLook": bool(looks),
     }

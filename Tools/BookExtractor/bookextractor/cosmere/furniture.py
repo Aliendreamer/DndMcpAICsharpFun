@@ -4,10 +4,11 @@ from __future__ import annotations
 import re
 from collections import Counter
 
-from .lines import Line, PageLines
-from .styles import is_artist, is_body_family, is_box_font, is_decoration
+from .lines import Line, PageLines, centre_in
+from .styles import (HEADING_LEVELS, is_artist, is_body_family, is_box_font, is_decoration, is_map_name, is_map_word,
+                     line_style)
 
-REASONS = ("foot", "page-number", "artist", "order-line", "decoration", "description", "hidden")
+REASONS = ("foot", "page-number", "artist", "order-line", "decoration", "description", "hidden", "map")
 # the shop's line with the buyer's name and number: it must reach no output, not even in part
 _ORDER = re.compile(r"order\s*#\s*(\d+)|\border\s+number\s*:?\s*(\d+)|guest customer", re.I)
 _LONG_NUMBER = 6  # a shorter one in the book's own type, in the middle of a page, is prose
@@ -70,6 +71,21 @@ def _beside_number(line: Line, page: PageLines) -> bool:
                and other.box[1] < line.box[3] and line.box[1] < other.box[3]
                and max(line.box[0] - other.box[2], other.box[0] - line.box[2]) < _BESIDE
                for other in page.lines)
+
+
+def map_words(page: PageLines) -> list[Line]:
+    """What a map prints, on a page that names one: its name, where that is set as a heading and not as a caption,
+    and the white words that stand on the picture and on no ground of their own."""
+    names = [ln for ln in page.lines if is_map_name(ln)]
+    if not names:
+        return []
+    ground = [s.box for s in page.shapes if s.filled and not s.see_through
+              and (s.box[2] - s.box[0]) * (s.box[3] - s.box[1]) < page.width * page.height * 0.3]
+    return [ln for ln in page.lines
+            if ln in names and line_style(ln) in HEADING_LEVELS
+            or all(is_map_word(s) for s in ln.spans if s.text.strip())
+            and any(centre_in(ln.box, image) for image in page.images)
+            and not any(centre_in(ln.box, box) for box in ground)]
 
 
 def left_out(line: Line, page: PageLines, stamps: set[Type], feet: set[str], types: set[Type]) -> str | None:
