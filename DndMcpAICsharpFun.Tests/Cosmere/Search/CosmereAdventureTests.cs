@@ -46,7 +46,8 @@ public sealed class CosmereAdventureTests
         await shelf.ReadAsync(Handbook, Made("Open Road", slug: Handbook));
         await shelf.ReadAsync(Plot, Made("Vorl Nack", "stat-block", "A secret one.", slug: Plot));
         var runsOn = Made("Long Ford", text: "Runs on.", page: 17, slug: Magazine)
-            with { Marks = [new CosmereMark(17, [1, 2, 3, 4]), new CosmereMark(18, [1, 2, 3, 4])] };
+            with
+        { Marks = [new CosmereMark(17, [1, 2, 3, 4]), new CosmereMark(18, [1, 2, 3, 4])] };
         await shelf.ReadAsync(
             Magazine, Made("Tale Notes", page: 14, slug: Magazine),
             Made("Hidden Ford", text: "Behind.", page: 19, slug: Magazine), runsOn);

@@ -448,7 +448,10 @@ open; 52 evaluation questions. Run 2026-12-27 with all ten books: 48 of 52 (92%)
 The temporary copy for such a run: `~/.cache/cosmere-trial/up.sh` (put the `books/canonical/cosmere` files into its
 `books/canonical/cosmere` first; `t2.js` starts the run, `down.sh` removes it). When `nvidia-smi` crashes in WSL: `wsl --shutdown`.
 OWNER 2026-12-27: only the ADMIN sees an adventure for now, in the Library and in the chat (later also the DM of a Cosmere campaign); the
-same for "The Recruit" in Chasmfiend 2 (pages 18-21, today readable in the Library). Step 2 needs its own spec, approved before building.
+same for "The Recruit" in Chasmfiend 2 (pages 18-21, today readable in the Library). Step 2 BUILT 2026-12-28 on branch `cosmere` (change
+`cosmere-adventures`; not live, not in `main`): Stonewalkers 639 records, Bridge Nine 98, The First Step 154, The First Step Solo 169, Speak the
+Words 38, Stormlight Scenarios 105; 64 evaluation questions. Left: the run with the questions on the graphics card (ask first). Known and
+left: the text beside drawn plot dice is garbled (The First Step p27, Bridge Nine p39).
 More worlds are coming (Elantris in 2028, owner 2026-12-27): never write code or text that counts on two worlds.
 Known: one rules system for both worlds (same core and six heroic paths; magic, items and peoples differ).
 TRIAL READ OF MISTBORN 2026-12-26 (7 text PDFs, PyMuPDF from the book-extractor image, nothing stored in the app): text layer good, no OCR;

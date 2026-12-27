@@ -3,7 +3,6 @@ using System.Security.Claims;
 using System.Text.Encodings.Web;
 
 using AwesomeAssertions;
-
 using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
@@ -16,8 +15,6 @@ using DndMcpAICsharpFun.Features.Library;
 using DndMcpAICsharpFun.Infrastructure.Ingestion;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
-using ZiggyCreatures.Caching.Fusion;
-
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.RateLimiting;
@@ -25,6 +22,8 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+
+using ZiggyCreatures.Caching.Fusion;
 
 namespace DndMcpAICsharpFun.Tests.BookPages;
 
@@ -227,7 +226,11 @@ public sealed class BookPagesEndpointsTests : IDisposable
         var books = new[] { ("Made Plot", true), ("Chasmfiend Magazine 2", false) }
             .Select((b, i) => new IngestionRecord
             {
-                Id = i + 1, DisplayName = b.Item1, IsAdventure = b.Item2, GameSystem = GameSystem.Cosmere, FilePath = "x.pdf",
+                Id = i + 1,
+                DisplayName = b.Item1,
+                IsAdventure = b.Item2,
+                GameSystem = GameSystem.Cosmere,
+                FilePath = "x.pdf",
             })
             .ToList();
         tracker.GetAllAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(books);
