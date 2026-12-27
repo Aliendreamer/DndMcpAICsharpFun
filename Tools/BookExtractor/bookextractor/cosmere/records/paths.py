@@ -98,9 +98,11 @@ def order(section: Section, book: Book) -> list[Record]:
         return []
     ideals = []
     for part in section.walk():
-        said = "\n".join(b["text"] for b in book.free(part.blocks) if b["style"] == "flavour")
-        if said and Heading.IDEAL in part.name:
-            ideals.append({"ideal": part.name, "words": said})
+        free = book.free(part.blocks)  # a talent named after an ideal has taken its words
+        if Heading.IDEAL in part.name and any(b["style"] in ("body", "flavour") for b in free):
+            # not every ideal has words that are the same for all who speak it
+            ideals.append({"ideal": part.name,
+                           "words": "\n".join(b["text"] for b in free if b["style"] == "flavour")})
     blocks = book.within(section)
     if not blocks:
         return []

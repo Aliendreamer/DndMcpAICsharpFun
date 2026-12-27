@@ -462,6 +462,8 @@ def test_a_path_an_order_and_a_surge_gather_their_chapter():
         head("Glow", page=20, style="chapter"), head("Glow", "Radiant Path", page=20, style="entry-title"),
         head("Glow", "The Second Ideal", page=21, style="entry-title"),
         block(("Glow", "The Second Ideal"), "I will shine.", page=21, style="flavour"),
+        head("Glow", "The Third Ideal", page=21, style="entry-title"),
+        block(("Glow", "The Third Ideal"), "Each says their own.", page=21),
         head("Surges", "Heat", page=28, style="title"),  # the list of surges on the chapter's first page
         head("Surges", "Heat", page=30), head("Surges", "Heat", "speed", page=30, style="minor-title"),
         block(("Surges", "Heat", "speed"), "Heat warms.", page=30),
@@ -476,7 +478,8 @@ def test_a_path_an_order_and_a_surge_gather_their_chapter():
     order = named(result, "Glow")
     assert order["kind"] == "order" and order["fields"] == {
         "spren": "Glowspren", "surges": ["Heat", "Cold"], "philosophy": "Shine.",
-        "ideals": [{"ideal": "The Second Ideal", "words": "I will shine."}], "talents": []}
+        "ideals": [{"ideal": "The Second Ideal", "words": "I will shine."}, {"ideal": "The Third Ideal", "words": ""}],
+        "talents": []}
     surge = named(result, "Heat")
     assert surge["kind"] == "surge" and surge["fields"] == {"attribute": "Speed", "talents": ["Heat Surge"]}
     assert surge["page"] == 30
