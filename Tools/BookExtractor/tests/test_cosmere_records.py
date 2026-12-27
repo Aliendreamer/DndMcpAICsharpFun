@@ -397,6 +397,19 @@ def test_the_badge_of_a_banner_marks_all_that_stands_under_its_heading():
     assert (eras["Glow Metal"], eras["Using It"], eras["Later"], eras["Dull Metal"]) == (1, 1, 2, None)
 
 
+def test_a_badge_read_out_of_order_is_the_words_the_page_shows():
+    result = records(table(("Gear",), "Gifts by Rank", [["Rank", "Gift"], ["1", "Cloak ra 2 E"], ["2", "Cart E ra 1"]]))
+    assert "Cloak Era 2" in result["records"][0]["text"] and "Cart Era 1" in result["records"][0]["text"]
+
+
+def test_a_badge_that_opens_a_description_is_no_part_of_its_words():
+    gear = ("Items", "Equipment")
+    result = records(head(*gear), table(gear, "Equipment", [["Name", "Weight", "Price"], ["Chair ERA 2", "5 lb.", "3 mk"]]),
+                     block(gear, "Chair. ERA 2 It floats."))
+    chair = named(result, "Chair")
+    assert (chair["text"], chair["fields"]["era"]) == ("It floats.", 2)
+
+
 def test_a_part_of_sheets_named_in_the_plural_is_left_out():
     contents = [{"title": "Start", "level": 1, "page": 5}, {"title": "Character Sheets", "level": 1, "page": 90}]
     result = records(block(("Start",), "Made up words."), block(("Lamps",), "Made up boxes.", page=90),

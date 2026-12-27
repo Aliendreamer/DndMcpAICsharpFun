@@ -41,6 +41,7 @@ class Heading(StrEnum):
 _TRAIT = re.compile(r"^([A-Z][A-Za-z-]+(?: [A-Z][A-Za-z-]+){0,2}(?: \[[^\]]+\])?)\. +(.+)$", re.S)
 _OWN_TRAIT = "Unique:"  # an expert trait said in words
 _RUN_IN = re.compile(r"^([A-Z][^.:]{1,60}?)\. +(.+)$", re.S)
+_BADGE = re.compile(r"E ?RA ([12])\s+(?=[A-Z])", re.I)  # the era's badge, read before a description
 _TIER = re.compile(r"^Tier (\d+) Unique Fabrial Effect\s*")
 _CHARGES = re.compile(r"^Charges\. This fabrial has (\d+) charges?\.$")
 _DRAWBACK, _UPGRADE = "Drawback. ", "Upgrade. "
@@ -163,6 +164,10 @@ def describe(section: Section, book: Book) -> list[Record]:
         opens = _RUN_IN.match(block["text"])
         found = _described(opens[1], records) if opens else []
         said = opens[2] if found else block["text"]
+        badge = found and _BADGE.match(said)
+        if badge and {r.fields.get("era") for r in found} == {int(badge[1])}:  # the rows have their era already
+            said = said[badge.end():]
+            found[0].drop(Dropped.PRINTED_LABEL, badge[0].strip())
         if found:
             current = found
             if kind == Kind.FABRIAL:

@@ -13,6 +13,7 @@ _HALF = re.compile(r"([^\W\d_]+)-$")  # a word cut at its hyphen
 _FIRST = re.compile(r"[^\W\d_]*")
 _LABELS = 8  # blocks on a page before it is a chart and not a title page
 _SENTENCE = 40  # characters of a line of running words
+_SPLIT_BADGE = re.compile(r"\b(?:E ra ([12])|ra ([12]) E)\b")
 
 
 @dataclass
@@ -69,9 +70,21 @@ def _is_legend(block: dict) -> bool:
     return block["kind"] == "sidebar" and " ".join(block["text"].split()).casefold().startswith("icon meaning")
 
 
+def _badges_in_order(block: dict) -> dict:
+    """The badge's large letter and its small ones are read apart; the words are what the page shows."""
+    def right(text: str) -> str:
+        return _SPLIT_BADGE.sub(lambda m: f"Era {m[1] or m[2]}", text)
+
+    made = {**block, "text": right(block["text"])}
+    if table := block.get("table"):
+        made["table"] = {"title": right(table["title"]), "rows": [[right(c) for c in row] for row in table["rows"]]}
+    return made
+
+
 def take_era(block: dict) -> dict:
     """A block without the era marks of its titles and headings and without a line that is nothing but a mark.
     `era` is the mark's: the block's own, else the one of the nearest heading over it."""
+    block = _badges_in_order(block)
     headings, marks, era = [], [], None
     for heading in block["headings"]:
         heading, marked = unmarked(heading)
