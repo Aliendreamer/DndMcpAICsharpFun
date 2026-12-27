@@ -432,7 +432,7 @@ def test_a_boxs_first_sentence_is_no_title_and_the_title_over_it_is():
                      boxed("Scholars", "A card comes up when the last shell is filled.\nThe Crabs Arrive", 500, 560))
     rules = {r["name"]: r for r in of_kind(result, "rule")}
     assert set(rules) == {"Scholars", "A Word From Ada"}
-    assert rules["A Word From Ada"]["text"] == "I like crabs very much, and so\nshould you."
+    assert rules["A Word From Ada"]["text"] == "I like crabs very much, and so should you."
     assert "If there are crabs" in rules["Scholars"]["text"] and "Sigh." in rules["Scholars"]["text"]
     assert rules["Scholars"]["fields"]["asides"] == ["A card comes up when the last shell is filled.\nThe Crabs Arrive"]
 
@@ -484,6 +484,11 @@ def test_a_word_split_in_an_entry_of_a_stat_block_is_joined():
     result = records(head("Beasts"), block(("Beasts",), card, kind="sidebar", style="sidebar"))
     (hound,) = of_kind(result, "stat-block")
     assert hound["fields"]["actions"][0]["text"] == "It may unwillingly yield."
+
+
+def test_a_line_that_goes_on_in_small_letters_is_one_sentence_in_the_text():
+    result = records(block(("Lamps",), "Name:\nIt glows all\nnight, unwill-\ningly.\nA new one | 2\nof two | 3"))
+    assert named(result, "Lamps")["text"] == "Name:\nIt glows all night, unwillingly.\nA new one | 2\nof two | 3"
 
 
 def test_a_part_of_sheets_named_in_the_plural_is_left_out():

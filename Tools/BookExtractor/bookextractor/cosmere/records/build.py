@@ -1,6 +1,7 @@
 """`build_records`: each claimer takes its records from the sections, and what is left becomes rules."""
 from __future__ import annotations
 
+import re
 from collections import Counter
 
 from ..words import Vocabulary
@@ -19,6 +20,9 @@ CLAIMERS = (charts.claim, talents.claim, trees.claim, statistics.level_table, or
 # look at all records once they are made
 CHECKS = (trees.check, talents.check_names, paths.check_specialties, items.check, glossary.check, names.check,
           kept.empty)
+
+
+_GOES_ON = re.compile(r"[a-z,;’-]$")
 
 
 def build_records(reading: dict) -> dict:
@@ -64,6 +68,17 @@ def build_records(reading: dict) -> dict:
                                    sorted(labels, key=lambda b: book.order[b["id"]]))}
 
 
+def _sentences(text: str, words: Vocabulary) -> str:
+    """A box keeps the printed lines; one that goes on in small letters is the same sentence. A table's rows stay."""
+    out: list[str] = []
+    for line in text.split("\n"):
+        if out and _GOES_ON.search(out[-1]) and line[:1].islower() and " | " not in out[-1] + line:
+            out[-1] = words.join([out[-1], line])
+        else:
+            out.append(line)
+    return "\n".join(out)
+
+
 def _name(book: Book, records: list[Record]) -> None:
     """Ids of kind, place and name; records that would share one are numbered in the book's order, and ask."""
     ids = [".".join([book.reading["book"], r.kind, *(slug(p) for p in r.place if slug(p)), slug(r.name) or "untitled"])
@@ -104,5 +119,5 @@ def _written(book: Book, record: Record) -> dict:
     shown = [p for b in record.shown for p in sections.parts(b)]
     return {"id": record.id, "kind": record.kind.value, "name": record.name, "place": record.place,
             "page": record.page, "marks": _marks(owned + shown), "blocks": [b["id"] for b in owned],
-            "fields": record.fields, "text": record.text,
+            "fields": record.fields, "text": _sentences(record.text, book.words),
             "questions": [{"check": q.check.value, "page": q.page, "detail": q.detail} for q in record.questions]}
