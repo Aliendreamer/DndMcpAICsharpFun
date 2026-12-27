@@ -37,6 +37,7 @@ _ENTRY = {"features": _FEATURE, "actions": _ACTION, "opportunities": _OPPORTUNIT
 # lines that are lists, by their printed label
 _LISTED = {"Immunities": "immunities", "Surge Skills": "surgeSkills", "Metallic Art Skills": "metallicArtSkills"}
 _COMMA = re.compile(r",(?![^()]*\))")  # one inside brackets parts no list
+_COST = re.compile(r"\bCosts \d")
 _STAR_MEANT = "marked with an asterisk"  # the block's own words for what a starred number is
 
 
@@ -95,6 +96,16 @@ def _opening(part: str, line: str, leads: list[str]) -> dict | None:
     return {"name": opens[1], "text": opens[2]}
 
 
+def _unmarked_action(record: Record, line: str, leads: list[str]) -> dict | None:
+    """A bold opening that names its cost is an action though no symbol is printed before it: which one is asked.
+    Other bold openings are an action's own options."""
+    lead = next((b for b in leads if _COST.search(b) and not b.startswith("[") and line.startswith(f"{b} ")), None)
+    if not lead:
+        return None
+    record.ask(Check.COMPLETE, "an action is printed without its activation symbol")
+    return {"name": lead.rstrip("."), "text": line[len(lead):].strip()}
+
+
 def _lines(record: Record, lines: list[str], leads: list[str], words: Vocabulary) -> None:
     part, entries = "", {name: [] for name in _ENTRY}
     current = None
@@ -105,7 +116,7 @@ def _lines(record: Record, lines: list[str], leads: list[str], words: Vocabulary
         if not part:
             _detail(record, line)
             continue
-        opens = _opening(part, line, leads)
+        opens = _opening(part, line, leads) or (part == "actions" and _unmarked_action(record, line, leads))
         if opens:
             current = opens
         elif current:

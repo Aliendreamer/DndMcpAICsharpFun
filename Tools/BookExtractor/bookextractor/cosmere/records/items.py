@@ -19,6 +19,7 @@ class Column(StrEnum):
     MOUNT = "mount"
     NAME = "name"
     TYPE = "type"
+    STATE = "state"
     TIER = "tier"
     CHARGES = "charges"
     WEIGHT = "weight"
@@ -40,12 +41,36 @@ class Heading(StrEnum):
 
 _TRAIT = re.compile(r"^([A-Z][A-Za-z-]+(?: [A-Z][A-Za-z-]+){0,2}(?: \[[^\]]+\])?)\. +(.+)$", re.S)
 _OWN_TRAIT = "Unique:"  # an expert trait said in words
+_WEAPON_LABELS = ("Skill:", "Damage:")
+_BOX_LINE = re.compile(r"^(Skill|Damage|Range|Traits|Expert Traits|Weight|Price)(?: \(([^()]+)\))?: +(.+)$")
 _RUN_IN = re.compile(r"^([A-Z][^.:]{1,60}?)\. +(.+)$", re.S)
 _BADGE = re.compile(r"E ?RA ([12])\s+(?=[A-Z])", re.I)  # the era's badge, read before a description
 _TIER = re.compile(r"^Tier (\d+) Unique Fabrial Effect\s*")
 _CHARGES = re.compile(r"^Charges\. This fabrial has (\d+) charges?\.$")
 _DRAWBACK, _UPGRADE = "Drawback. ", "Upgrade. "
 _LABELLED = re.compile(r"^([A-Z][A-Za-z, ]{2,40}): +(.+)$", re.S)
+
+
+def boxed_weapon(section: Section, book: Book) -> list[Record]:
+    """A box that prints one weapon: its name, then a line for each value under its printed label."""
+    made = []
+    for block in book.free(section.blocks):
+        name, *lines = block["text"].split("\n")
+        if block["kind"] != "sidebar" or not lines or not lines[0].startswith(_WEAPON_LABELS[0]) \
+                or not any(line.startswith(_WEAPON_LABELS[1]) for line in lines):
+            continue
+        record = Record(Kind.WEAPON, name, [Heading.WEAPONS], [block])
+        while lines and (found := _BOX_LINE.match(lines[0])):
+            label, needs, value = found[1], found[2], found[3]
+            listed = label.casefold() in (Column.TRAITS, Column.EXPERT_TRAITS)
+            record.fields[camel(label)] = _listed(value) if listed else value
+            record.drop(Dropped.PRINTED_LABEL, label)
+            if needs:  # the expertise that gives the expert traits
+                record.fields["expertise"] = needs
+            lines = lines[1:]
+        record.text = "\n".join(lines)
+        made.append(record)
+    return made
 
 
 def traits(section: Section, book: Book) -> list[Record]:
@@ -79,6 +104,8 @@ def rows(section: Section, book: Book) -> list[Record]:
                 group = row[0]
                 continue
             record = _row(kind, block, table["rows"][0], row, header.index(name_column), place)
+            if name_column == Column.STATE:  # one thing's states: the part it stands in names it
+                record.name = f"{section.path[0]} ({record.name})"
             if group:
                 record.fields["group"] = group
             made.append(record)
@@ -89,6 +116,8 @@ def _sort(header: list[str], title: str, section: Section) -> tuple[Kind, Column
     heading = title.split(":")[-1].strip() or section.name
     if Column.DAMAGE in header and Column.TYPE in header:
         return Kind.WEAPON, Column.TYPE, [heading]
+    if Column.DAMAGE in header and Column.STATE in header:
+        return Kind.WEAPON, Column.STATE, [Heading.WEAPONS]
     if Column.DEFLECT in header:
         return Kind.ARMOR, Column.TYPE, [Heading.ARMOR]
     if Column.VEHICLE in header:
@@ -262,6 +291,8 @@ def check(book: Book) -> None:
     for trait in book.of(Kind.TRAIT):
         known.setdefault(trait.place[0], set()).add(_base(trait.name))
     for kind, place in ((Kind.WEAPON, Heading.WEAPONS), (Kind.ARMOR, Heading.ARMOR)):
+        if place not in known:  # a small book that prints no traits has nothing to check them against
+            continue
         for item in book.of(kind):
             listed = item.fields.get("traits", []) + item.fields.get("expertTraits", [])
             for name in dict.fromkeys(t for t in listed if not t.startswith(_OWN_TRAIT)):

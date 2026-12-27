@@ -5,17 +5,17 @@ import re
 from collections import Counter
 
 from ..words import Vocabulary
-from . import (beside, charts, glossary, items, kept, names, origins, paths, play, report, rewards, sections, stat_blocks,
-               statistics, talents, trees)
+from . import (beside, charts, glossary, items, kept, magazines, names, origins, paths, play, report, rewards,
+               sections, stat_blocks, statistics, talents, trees)
 from .book import Book
 from .model import Check, LeftOut, Record, is_title, slug
 from .rules import rule
 
 # asked in this order; the last takes what is left
 CLAIMERS = (charts.claim, talents.claim, trees.claim, statistics.level_table, origins.ancestry, origins.singer_form,
-            origins.culture, statistics.attribute, statistics.skill, statistics.expertise,
-            stat_blocks.stat_block, items.traits, items.rows, items.describe, items.mounts, items.unique_fabrials,
-            items.kits, rewards.reward, glossary.term, play.condition, play.action, play.damage_type, play.injury,
+            origins.culture, statistics.attribute, statistics.module, statistics.skill,
+            statistics.expertise, stat_blocks.stat_block, items.boxed_weapon, items.traits, items.rows,
+            items.describe, items.mounts, items.unique_fabrials, items.kits, rewards.reward, glossary.term, play.condition, play.action, play.damage_type, play.injury,
             paths.specialty, paths.surge, paths.order, paths.heroic, play.table, rule)
 # look at all records once they are made
 CHECKS = (trees.check, talents.check_names, paths.check_specialties, items.check, glossary.check, names.check,
@@ -31,7 +31,8 @@ def build_records(reading: dict) -> dict:
     remaining = []
     drawn = sections.drawn_charts(reading["blocks"])
     for block in reading["blocks"]:
-        reason = sections.left_out(block, reading) or (LeftOut.CHART if block["page"] in drawn else None)
+        reason = LeftOut.ARTICLE if magazines.outside(block, reading) else \
+            sections.left_out(block, reading) or (LeftOut.CHART if block["page"] in drawn else None)
         if reason:
             left[reason] += 1
         else:

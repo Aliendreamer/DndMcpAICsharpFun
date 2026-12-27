@@ -7,7 +7,8 @@ from dataclasses import dataclass, field
 from ..words import Vocabulary
 from .model import ASIDES, ERA_MARK, Chapter, LeftOut, is_title, unmarked
 
-_NUMBER = re.compile(r"^(chapter|appendix) \w{1,3}$", re.I)
+_NUMBER = re.compile(r"^(chapter|appendix|part) \w{1,3}$", re.I)
+_ADDRESS = re.compile(r"(?:www\.)?[a-z0-9-]+\.com", re.I)
 _SENTENCE_ENDS = (".", ":", "!", "?", "”", "…")  # a bracket ends no sentence that goes on in lower case
 _HALF = re.compile(r"([^\W\d_]+)-$")  # a word cut at its hyphen
 _FIRST = re.compile(r"[^\W\d_]*")
@@ -64,8 +65,10 @@ def left_out(block: dict, reading: dict) -> LeftOut | None:
         return LeftOut.ADVERTISING
     if block["style"] == "body" and block["text"].casefold() in _BANNER_LINES:  # a path's banner under its name
         return LeftOut.LABEL
-    if Chapter.ACKNOWLEDGMENTS in (part, chapter):
+    if Chapter.ACKNOWLEDGMENTS in (part, chapter) or part == Chapter.CREDITS or block["style"] == "byline":
         return LeftOut.CREDITS
+    if block["kind"] == "sidebar" and _ADDRESS.fullmatch(block["text"].split("\n")[-1].strip()):
+        return LeftOut.ADVERTISING  # a box that ends in the game's address
     return LeftOut.LEGEND if _is_legend(block) else None
 
 

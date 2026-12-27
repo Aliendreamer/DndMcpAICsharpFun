@@ -55,6 +55,7 @@ class LeftOut(StrEnum):
     LEGEND = "legend"  # the key to the action symbols under a tree
     LABEL = "label"  # a word of a diagram or a column's title, beside the words of a record
     CHART = "chart"  # a page of names and drawings, without a sentence
+    ARTICLE = "article"  # a magazine's page that is no game page
 
 
 class Chapter(StrEnum):
@@ -62,6 +63,7 @@ class Chapter(StrEnum):
     CONTENTS = "contents"
     TABLE_OF_CONTENTS = "table of contents"
     ACKNOWLEDGMENTS = "acknowledgments"
+    CREDITS = "credits"  # a part of the printed contents
     CHARACTER_SHEET = "character sheet"
     SURGES = "surges"
     CHAPTER = "chapter "  # what a numbered chapter's heading starts with

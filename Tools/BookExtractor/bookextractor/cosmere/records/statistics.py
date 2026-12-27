@@ -23,6 +23,7 @@ class Column(StrEnum):
 
 _SKILL = re.compile(rf"^(.+) \(({'|'.join(ATTRIBUTES)})\)$")
 _LEVELS = tuple(str(n) for n in range(1, 21)) + ("21+",)
+_OF_A_BLOCK = ("features", "actions")  # headings of a stat block's parts, in lower case
 
 
 def _record(kind: Kind, name: str, blocks: list[dict], title: str, fields: dict | None = None) -> list[Record]:
@@ -34,6 +35,16 @@ def attribute(section: Section, book: Book) -> list[Record]:
     if len(path) < 2 or path[-2] != Heading.ATTRIBUTES or path[-1] not in ATTRIBUTES:
         return []
     return _record(Kind.ATTRIBUTE, path[-1], book.within(section), path[-1])
+
+
+def module(section: Section, book: Book) -> list[Record]:
+    """A part headed like a skill that has features or actions of its own gives them to a stat block: it is one
+    rule with all under it."""
+    if not _SKILL.match(section.name) or not any(c.name.casefold() in _OF_A_BLOCK for c in section.children):
+        return []
+    blocks = book.within(section)
+    return [Record(Kind.RULE, section.name, list(section.path[:-1]), blocks,
+                   text=text_of(blocks, section.name))] if blocks else []
 
 
 def skill(section: Section, book: Book) -> list[Record]:

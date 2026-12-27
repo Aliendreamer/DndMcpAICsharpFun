@@ -771,6 +771,57 @@ def test_a_stat_blocks_opportunities_are_entries_of_their_own_and_not_its_last_a
     assert "These may be used here:" in crab["text"] and result["report"]["unclaimed"] == []
 
 
+def test_only_a_magazines_game_pages_give_records():
+    made = reading(head("Talk", page=2), block(("Talk",), "Made up chatter.", page=2),
+                   head("Gear", page=19), block(("Gear",), "Made up rules.", page=19), offset=0)
+    result = build_records(made | {"book": "chasmfiend-magazine-1"})
+    assert [r["name"] for r in result["records"]] == ["Gear"]
+    assert result["report"]["leftOut"] == {"article": 2}
+
+
+def test_a_weapon_in_a_box_and_a_table_of_its_states_are_weapons():
+    path = ("Odd Tool",)
+    box = "Reed Pole\nSkill: Heavy or Light\nDamage: 2d4 impact\nTraits: Long, Wet\n" \
+          "Expert Traits (Poles): Loses Wet\nWeight: 3 lb.\nIt bends."
+    result = records(
+        head(*path), block(path, box, kind="sidebar", style="sidebar"),
+        table(path, "Forms", [["State", "Weapon Skill", "Damage"], ["Folded", "Heavy", "1d4"]]))
+    pole, folded = named(result, "Reed Pole"), named(result, "Odd Tool (Folded)")
+    assert pole["kind"] == folded["kind"] == "weapon" and folded["fields"]["weaponSkill"] == "Heavy"
+    assert pole["fields"] == {"skill": "Heavy or Light", "damage": "2d4 impact", "traits": ["Long", "Wet"],
+                              "expertTraits": ["Loses Wet"], "expertise": "Poles", "weight": "3 lb."}
+    assert pole["text"] == "It bends." and checks(pole) == []  # no trait is asked where no table of traits is
+
+
+def test_an_action_that_names_a_cost_without_a_symbol_is_an_action_of_its_own_and_asks():
+    box, = stat_block("Mud Crab", "Actions", "[1 action] Pinch. It pinches.", "Big Rush, Costs 2 Focus. It runs.")
+    result = records(box | {"leads": ["Big Rush, Costs 2 Focus."]})
+    crab = named(result, "Mud Crab")
+    assert crab["fields"]["actions"] == [{"activation": "1 action", "name": "Pinch", "text": "It pinches."},
+                                         {"name": "Big Rush, Costs 2 Focus", "text": "It runs."}]
+    assert any("activation symbol" in q["detail"] for q in crab["questions"])
+
+
+def test_a_skill_shaped_part_with_actions_is_one_rule_with_all_under_it():
+    path = ("Modules", "Ebbing (Speed)")
+    result = records(head(*path), block(path, "It ebbs."), head(*path, "Actions", style="minor-title"),
+                     block((*path, "Actions"), "[1 action] Ebb. It goes."))
+    assert [(r["kind"], r["name"]) for r in result["records"]] == [("rule", "Ebbing (Speed)")]
+
+
+def test_a_cards_list_is_no_label_and_credits_bylines_and_web_addresses_are_no_records():
+    path = ("Faces",)
+    result = records(
+        head("Credits", page=2), block(("Credits",), "Made Up Person", page=2),
+        head(*path), block(path, "Made up words."),
+        block(path, "Ada\nMud \u2022 Salt", kind="sidebar", style="sidebar"),
+        block(path, "By Ada Low", style="byline"),
+        block(path, "To learn more, visit\nSomeGame.com", kind="sidebar", style="sidebar"),
+        contents=[{"title": "Credits", "level": 1, "page": 2}, {"title": "Faces", "level": 1, "page": 10}])
+    assert [r["name"] for r in result["records"]] == ["Faces", "Ada"]
+    assert result["report"]["leftOut"] == {"credits": 3, "advertising": 1}
+
+
 def test_conditions_actions_damage_types_injuries_and_other_tables():
     types = ("Harm", "Damage", "Damage Types")
     injuries = ("Harm", "Injuries", "Injury Rolls")
