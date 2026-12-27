@@ -370,6 +370,24 @@ def test_a_framed_table_keeps_its_cells_title_and_spaces():
     assert result["report"]["tables"] == 1
 
 
+def test_a_white_badge_in_a_cell_keeps_its_table():
+    grid = [(57 + c * 90, 80 + r * 16, 147 + c * 90, 96 + r * 16) for r in range(3) for c in range(2)]
+    badge = Line((151, 115, 200, 126), (Span("Crabs +1", "PlantinMTPro-Bold", 8.5, 0xFFFFFF,
+                                             tuple(151 + i * 5 for i in range(8))),))
+    lines = [line(61 + c * 90, 83 + r * 16, word, SIDE, 8.5)
+             for r, row in enumerate([("Result", "Example"), ("Good", "Calm sea")]) for c, word in enumerate(row)]
+    result = read(page([*lines, line(61, 115, "Bad", SIDE, 8.5), badge], [filled(57, 80, 237, 128, grid)]))
+    assert [b["table"]["rows"][-1] for b in result["blocks"] if b["kind"] == "table"] == [["Bad", "Crabs +1"]]
+
+
+def test_a_framed_list_of_one_column_under_its_title_is_a_table():
+    grid = [(57, 80 + r * 16, 280, 96 + r * 16) for r in range(4)]
+    words = ["Craft", "Net Mending", "Reed Weaving", "Shell Sorting"]
+    lines = [line(61, 83 + r * 16, word, SIDE, 8.5) for r, word in enumerate(words)]
+    result = read(page([line(57, 62, "Other Made Up Crafts", BOLD, 12), *lines], [filled(57, 80, 280, 144, grid)]))
+    assert [b["table"]["rows"] for b in result["blocks"] if b["kind"] == "table"] == [[[w] for w in words]]
+
+
 def test_a_cell_that_is_only_a_character_of_the_symbol_font_keeps_its_table():
     grid = [(57 + c * 90, 80 + r * 16, 147 + c * 90, 96 + r * 16) for r in range(3) for c in range(2)]
     cells = [["Roll", "Result"], ["Blank", "Lamp"], ["O", "Oar"]]

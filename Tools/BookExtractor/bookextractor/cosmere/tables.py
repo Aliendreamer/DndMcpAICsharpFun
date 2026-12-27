@@ -123,6 +123,7 @@ def framed(lines: list[Line], shapes: list[Shape], words: Vocabulary) -> list[Ta
         if len(tops) < 2 or (len(lefts) < 2 and len(tops) < 3) or len(inside) < 2:
             continue
         if not all(is_box_font(s.font) or s.font == "symbol" or is_symbol_font(s.font)  # a cell may be one symbol
+                   or s.color == 0xFFFFFF and is_bold(s)  # or the white words of a badge
                    for ln in inside for s in ln.spans[:1]):
             continue
         if len(lefts) < 2:  # stripes across the whole table: the words give the columns
@@ -152,6 +153,9 @@ def framed(lines: list[Line], shapes: list[Shape], words: Vocabulary) -> list[Ta
         lone = sum(sum(bool(c) for c in row) < 2 for row in rows)
         certain = len(lefts) >= 2 and len(rows) >= 2 and lone <= len(rows) * 0.4
         title = words.join([t.text for t in titles])
+        # a list under its own title, in stripes of one width, is a table of one column
+        striped = all(abs(r[0] - box[0]) <= 1.5 and abs(r[2] - box[2]) <= 1.5 for r in group)
+        certain = certain or bool(title) and striped and len(lefts) == 1 and len(rows) >= 3
         tables.append(Table(union([box, *(t.box for t in titles)]), inside + titles, title, rows, certain))
     return tables
 
