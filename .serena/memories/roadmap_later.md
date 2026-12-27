@@ -427,7 +427,10 @@ Cosmere, "and maybe we need to adjust the persona etc". Both need Cosmere in the
 B3 to B5 BUILT 2026-12-27 in one spec on branch `cosmere` (change `cosmere-other-books-records`, all tasks ticked; not live, not in `main`,
 not archived; waits for the owner's word): records Stormlight Handbook 2,000, Stormlight World Guide 1,415, Mistborn Handbook 2,432, Mistborn
 World Guide 1,563, no question open. 40 checked evaluation questions in `books/canonical/cosmere/questions.json` (encrypted).
-CHAT SPEC `cosmere-chat` written 2026-12-27, waits for the owner's approval. Owner: ONE persona: the basic text stays the same, the
+CHAT `cosmere-chat` approved and BUILT 2026-12-27 on branch `cosmere` (reviewed, fixed, tried in a second copy with a stand-in model; not
+live, not in `main`, not archived). Still open: with the owner's yes for the graphics card, fill the search with the four books and run the 40
+questions; the owner then sets the goal. When `cosmere` goes into `main`: delete `Config/personas/companion.md` (the live app still reads it)
+and press "Put into the search" once per book. Owner: ONE persona: the basic text stays the same, the
 system goes with each prompt and its part is added; tools are per system. One chat page with a TAB per system (D&D, Cosmere; others such
 as Daggerheart later), each tab with its own conversation.
 Stormlight checked too: same layout and symbol shapes (334 of 334), another style for talent names. The Stormlight copies in

@@ -49,14 +49,14 @@ own lookups, sources). Cosmere entries come from an in-memory catalog over `ICos
   `DeleteConversationAsync(userId, game, ...)`, `GetNotesAsync(userId, game, ...)`, `SaveNotesAsync(userId, game, notes, covered, ...)`,
   and `Task<GameSystem?> LastGameAsync(long userId)` (the system of the newest turn).
 
-- [ ] Before any change: record the whole request of a D&D turn (every message with role and text, tool names in order, option keys) with
+- [x] Before any change: record the whole request of a D&D turn (every message with role and text, tool names in order, option keys) with
   the real `Config/personas/companion.md`, for four conversations: a plain question; a follow-up with notes; "which book?" answered; an
   answer without a tool, so the app looks it up. Same style and update switch as `ChatToolSnapshotTests`. Commit it alone.
-- [ ] Tests: turns and notes of one system are not read, counted or deleted with the other's; `LastGameAsync` gives the newest turn's
+- [x] Tests: turns and notes of one system are not read, counted or deleted with the other's; `LastGameAsync` gives the newest turn's
   system, null without turns.
-- [ ] Mapping, migration (rows from before get `Dnd`), repository. `LevelAdviceService` reads `GameSystem.Dnd` only; a test there: a
+- [x] Mapping, migration (rows from before get `Dnd`), repository. `LevelAdviceService` reads `GameSystem.Dnd` only; a test there: a
   Cosmere turn that names a pick is not read.
-- [ ] Run `*ChatRepository*`, `*ChatNotesPersistence*`, `*LevelAdvice*`, `*ChatTurnRecording*`, `*UserPurgeService*`. Commit.
+- [x] Run `*ChatRepository*`, `*ChatNotesPersistence*`, `*LevelAdvice*`, `*ChatTurnRecording*`, `*UserPurgeService*`. Commit.
 
 ## Task 2: One class per system, one persona with parts
 
@@ -97,18 +97,18 @@ public sealed record ChatTurnPlan
 - `PersonaProvider.GetPersonaText(GameSystem game)`.
 - `DndChatService.RunTurnAsync(GameSystem game, ...)` and `RunToolAsync(GameSystem game, ...)`; the rest of their parameters stay.
 
-- [ ] Persona test, red: put together for `Dnd` from the real files, the text equals the real `companion.md` (trimmed). Put together for
+- [x] Persona test, red: put together for `Dnd` from the real files, the text equals the real `companion.md` (trimmed). Put together for
   `Cosmere`, no `{{` is left and no word "D&D", "Dungeon Master" or a D&D tool name is in it. A place without a part throws.
-- [ ] The files. `base.md` is today's text with these places: `{{game}}`, `{{people}}`, `{{short}}`, `{{subjects}}`, `{{which-tool}}`,
+- [x] The files. `base.md` is today's text with these places: `{{game}}`, `{{people}}`, `{{short}}`, `{{subjects}}`, `{{which-tool}}`,
   `{{example}}`. A part file has one `## place` heading per place, followed by its text. The texts themselves stand only in `Config/`,
   which is encrypted: no plain file, test or recording repeats them.
 
-- [ ] Without the files, each system has a short built-in text (D&D: today's `DefaultPersonaText`).
-- [ ] Move into `DndChatSystem` without a change: edition, book choice and its question, tool building and pinning, router, the two own
+- [x] Without the files, each system has a short built-in text (D&D: today's `DefaultPersonaText`).
+- [x] Move into `DndChatSystem` without a change: edition, book choice and its question, tool building and pinning, router, the two own
   lookups, sources, cards. `DndChatService` keeps history, notes, limits, saving, the model call and its second tries, and asks the plan.
-- [ ] The recordings of Task 1 and `ChatToolSnapshotTests` pass unchanged. Tests that call the service get the system from extension
+- [x] The recordings of Task 1 and `ChatToolSnapshotTests` pass unchanged. Tests that call the service get the system from extension
   methods in the test project (`DndChatServiceTestCalls`), so their bodies stay.
-- [ ] Run `*Chat*`, `*Persona*`, `*Eval*Turn*`. Commit.
+- [x] Run `*Chat*`, `*Persona*`, `*Eval*Turn*`. Commit.
 
 ## Task 3: A conversation per system
 
@@ -127,28 +127,28 @@ public sealed record ChatTurnPlan
   model, sampling, tool rounds, time limit and `GpuTurnHandler`, on an HTTP client of its own without `ErrorBodyLoggingHandler`, built
   with no logger factory, `aiSensitiveData: false` and no name lookups.
 
-- [ ] Tests, red first: a message sent in one system is not in the other's history nor in its request; the answer goes to the
+- [x] Tests, red first: a message sent in one system is not in the other's history nor in its request; the answer goes to the
   conversation it was asked in, also when the other one is loaded meanwhile; clearing one leaves the other's rows and notes.
-- [ ] Test: with `AiSensitiveData` on, a turn of a system with `TextMayBeTraced` false leaves neither its question nor a tool result in
+- [x] Test: with `AiSensitiveData` on, a turn of a system with `TextMayBeTraced` false leaves neither its question nor a tool result in
   any span (use the test listener of `ChatTurnTraceTests`), but the tool's name is there.
-- [ ] Implement; the turn's span text and the notes span ask `TextMayBeTraced` too. Run `*Chat*`. Commit.
+- [x] Implement; the turn's span text and the notes span ask `TextMayBeTraced` too. Run `*Chat*`. Commit.
 
 ## Task 4: The tabs
 
 **Files:** `CompanionUI/Pages/Chat.razor`, `CompanionUI/Components/GameTabs.razor` (new), `wwwroot/app.css`; test
 `DndMcpAICsharpFun.Tests/Components/` beside the page's present tests.
 
-- [ ] `GameTabs`: a `tablist` with a button per `ChatSystems.All`, text `Title()`, keys and focus as in `ScratchTabs` (arrows go to the
+- [x] `GameTabs`: a `tablist` with a button per `ChatSystems.All`, text `Title()`, keys and focus as in `ScratchTabs` (arrows go to the
   neighbour, Home and End to the ends), styled with the classes of `ScratchTabs`; 44px on touch.
-- [ ] The page opens on `?game=<wire name>`; else, when the link brings `prompt` or `levelup`, on D&D; else on `OpeningGameAsync()`.
+- [x] The page opens on `?game=<wire name>`; else, when the link brings `prompt` or `levelup`, on D&D; else on `OpeningGameAsync()`.
   A game it does not know is ignored. Changing the tab loads that conversation, adds its greeting when empty and scrolls to its end.
-- [ ] Per tab: messages, typed text, "Clear" with its question (it names the tab), an open book page, the error line. The line "Back to
+- [x] Per tab: messages, typed text, "Clear" with its question (it names the tab), an open book page, the error line. The line "Back to
   level-up" is in the D&D tab only.
-- [ ] While an answer is written, "Thinking..." is in the tab that asked. The other tab can be read and typed in; its "Send" is off, with
+- [x] While an answer is written, "Thinking..." is in the tab that asked. The other tab can be read and typed in; its "Send" is off, with
   the line "An answer is being written in the Cosmere tab." (with that tab's name).
-- [ ] Page tests: the typed text of a tab is there again after going to the other and back; an answer that arrives after a change of the
+- [x] Page tests: the typed text of a tab is there again after going to the other and back; an answer that arrives after a change of the
   tab is shown only where it was asked; a level-up link opens D&D although the newest message is a Cosmere one.
-- [ ] Until Task 7 registers Cosmere there is one tab; the tests register a fake second system. Run `*Chat*`. Commit.
+- [x] Until Task 7 registers Cosmere there is one tab; the tests register a fake second system. Run `*Chat*`. Commit.
 
 ## Task 5: The entries in memory, and finding them by name
 
@@ -186,9 +186,9 @@ public static class CosmereNames  // pure
   Longer names first. A one-word name comes after every longer one, and only when it is the only word of the question besides asking words
   or is written with a capital in the middle of a sentence. A name that lies inside a longer found name is left out.
 
-- [ ] Tests, red first, one per rule: what is searchable; a table, a nested object and an unknown shape in `Of`; the rules of `Find` as
+- [x] Tests, red first, one per rule: what is searchable; a table, a nested object and an unknown shape in `Of`; the rules of `Find` as
   one table of rows; the catalog gives a correction at once and drops a deleted book.
-- [ ] Implement. Run `*Cosmere*`. Commit.
+- [x] Implement. Run `*Cosmere*`. Commit.
 
 ## Task 6: The vectors
 
@@ -226,10 +226,10 @@ public sealed class CosmereIndex { public Task<CosmereFill> FillAsync(string slu
   the text of an answer is right anyway. An approval does not.
 - Deleting a book deletes its points; when Qdrant is down the deletion goes on, as for a D&D book.
 
-- [ ] Tests, red first, with a fake `ICosmereVectors` and a fake embedder: a second fill embeds nothing; one correction embeds one entry;
+- [x] Tests, red first, with a fake `ICosmereVectors` and a fake embedder: a second fill embeds nothing; one correction embeds one entry;
   an entry that is gone is removed; a failure after the first batch keeps that batch, and the next fill does the rest; a reading whose
   fill fails is still "done" and its files are there; the worker sends each game to its own service; a correction queues, an approval not.
-- [ ] Implement. Run `*Cosmere*`, `*IngestionQueue*`, `*BookAdmin*`, `*BooksTab*`, `*BookDeletion*`, `*BookActions*`. Commit.
+- [x] Implement. Run `*Cosmere*`, `*IngestionQueue*`, `*BookAdmin*`, `*BooksTab*`, `*BookDeletion*`, `*BookActions*`. Commit.
 
 ## Task 7: The search, the tools and the page links
 
@@ -267,11 +267,11 @@ public sealed class CosmereIndex { public Task<CosmereFill> FillAsync(string slu
 - `GET /books/{key}/pages/{page}/image` also takes a Cosmere slug: the printed page plus the book's offset (`IBookLibrary.FindAsync`), as
   a JPEG. The panel's "Read in book" opens the Library.
 
-- [ ] Tests, red first: the five steps of the search, each with invented entries and fakes; Qdrant down; `get` by a cut id with a
+- [x] Tests, red first: the five steps of the search, each with invented entries and fakes; Qdrant down; `get` by a cut id with a
   right name, and by an unknown one; `list` counts, filters and the unknown kind; a Cosmere turn offers exactly the three tools (four with
   the web search) and the app's own lookup is `search_cosmere`; sources of a Cosmere answer; the page route for a Cosmere slug and for an
   unknown one.
-- [ ] Implement, with `.http` and Insomnia in the same commit. Run `*Cosmere*`, `*Chat*`, `*BookPages*`, `*GuardTests*`. Commit.
+- [x] Implement, with `.http` and Insomnia in the same commit. Run `*Cosmere*`, `*Chat*`, `*BookPages*`, `*GuardTests*`. Commit.
 
 ## Task 8: The Cosmere set of the evaluation
 
@@ -289,21 +289,21 @@ runner in `Features/Admin`, `CompanionUI/Components/EvalHistoryPanel.razor`.
 - The turn runs with the set's system. For Cosmere nothing goes to Langfuse but the trace without text and the scores: no dataset items,
   no expected answer.
 
-- [ ] Tests, red first: the loader refuses a question without facts; both reasons; a Cosmere run asks the chat with Cosmere and sends
+- [x] Tests, red first: the loader refuses a question without facts; both reasons; a Cosmere run asks the chat with Cosmere and sends
   Langfuse no question and no fact; the D&D sets give the same reasons as before.
-- [ ] Implement. Run `*Eval*`, `*Attribution*`, `*QualityChart*`, `*Langfuse*`. Commit.
+- [x] Implement. Run `*Eval*`, `*Attribution*`, `*QualityChart*`, `*Langfuse*`. Commit.
 
 ## Task 9: Texts
 
-- [ ] `HelpAssistant.razor`: the two tabs, what each knows, that they don't share messages. `HelpAdmin.razor`: "Put into the search".
-- [ ] `CLAUDE.md`: in "A book's game" the rule "never in the search or the chat" becomes: a Cosmere book is found only by the Cosmere
+- [x] `HelpAssistant.razor`: the two tabs, what each knows, that they don't share messages. `HelpAdmin.razor`: "Put into the search".
+- [x] `CLAUDE.md`: in "A book's game" the rule "never in the search or the chat" becomes: a Cosmere book is found only by the Cosmere
   search and the Cosmere tab; nothing of it enters `dnd_blocks`, `dnd_entities`, `BookCatalog`, `/mcp`, a log, a trace or a report. A
   short part "Chat systems": a new system is a new `IChatSystem` with a persona part. The eval part names the Cosmere set.
-- [ ] Skills `book-ingestion` and `model-eval`; the comment in `BookFileLocator`. `pnpm lint:md` with 0 errors. Commit.
+- [x] Skills `book-ingestion` and `model-eval`; the comment in `BookFileLocator`. `pnpm lint:md` with 0 errors. Commit.
 
 ## Task 10: Check and hand over (coordinator)
 
-- [ ] `dotnet format` on the touched files, the affected tests once more, one fresh review of the whole difference, fixes.
+- [x] `dotnet format` on the touched files, the affected tests once more, one fresh review of the whole difference, fixes.
 - [ ] A separate copy of the app (closed network, its own database and search, no map bucket): both tabs, a change of the tab during an
   answer, level-up link, clearing, page links, a phone screen; headless only.
 - [ ] Ask the owner before the graphics card is used: fill the search with the four books, then the 40 questions. The result and the
