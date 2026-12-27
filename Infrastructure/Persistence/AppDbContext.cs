@@ -352,6 +352,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         {
             e.HasIndex(m => new { m.UserId, m.CampaignId, m.HeroId });
             e.HasIndex(m => m.CreatedAt);
+            e.Property(m => m.GameSystem).HasConversion<string>().HasMaxLength(16).HasDefaultValue(GameSystem.Dnd);
             e.Property(m => m.TraceId).HasMaxLength(32);
             e.Property(m => m.Sources)
                 .HasColumnType("jsonb")
@@ -402,7 +403,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         modelBuilder.Entity<ChatNotes>(e =>
         {
             e.Property(n => n.Notes).HasColumnType("text");
-            e.HasIndex(n => new { n.UserId, n.CampaignId, n.HeroId }).IsUnique().AreNullsDistinct(false);
+            e.Property(n => n.GameSystem).HasConversion<string>().HasMaxLength(16).HasDefaultValue(GameSystem.Dnd);
+            e.HasIndex(n => new { n.UserId, n.GameSystem, n.CampaignId, n.HeroId }).IsUnique().AreNullsDistinct(false);
         });
 
         modelBuilder.Entity<Note>(e =>

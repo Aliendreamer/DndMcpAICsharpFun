@@ -65,7 +65,7 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
 
         (await svc.SendAsync("What does fireball do?", false, CancellationToken.None)).Should().BeTrue();
 
-        var turns = await _repo.GetHistoryAsync(1);
+        var turns = await _repo.GetHistoryAsync(1, GameSystem.Dnd);
         turns.Single(t => t.Role == "user").TraceId.Should().BeNull();
         var traceId = turns.Single(t => t.Role == "assistant").TraceId;
         traceId.Should().MatchRegex("^[0-9a-f]{32}$");
@@ -101,7 +101,7 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
     {
         using var _ = pg.Session.RunAsUser(1);
         await PersistTurnsAsync(12);
-        await _repo.SaveNotesAsync(1, "Sera has Charisma 16", 8);
+        await _repo.SaveNotesAsync(1, GameSystem.Dnd, "Sera has Charisma 16", 8);
         var svc = NewService();
 
         await svc.LoadHistoryAsync();
@@ -118,7 +118,7 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
     {
         using var _ = pg.Session.RunAsUser(1);
         await PersistTurnsAsync(60);
-        await _repo.SaveNotesAsync(1, "Sera has Charisma 16", 50);
+        await _repo.SaveNotesAsync(1, GameSystem.Dnd, "Sera has Charisma 16", 50);
         var svc = NewService();
 
         await svc.LoadHistoryAsync(maxTurns: 40);
@@ -161,14 +161,14 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
     {
         using var _ = pg.Session.RunAsUser(1);
         await PersistTurnsAsync(12);
-        await _repo.SaveNotesAsync(1, "Sera has Charisma 16", 8);
+        await _repo.SaveNotesAsync(1, GameSystem.Dnd, "Sera has Charisma 16", 8);
         var svc = NewService();
         await svc.LoadHistoryAsync();
 
         await svc.ClearAsync();
         await svc.SendAsync("hello", false, CancellationToken.None);
 
-        (await _repo.GetNotesAsync(1)).Should().BeNull();
+        (await _repo.GetNotesAsync(1, GameSystem.Dnd)).Should().BeNull();
         svc.Notes.Should().BeNull();
         _client.LastMessages!.Should().NotContain(m => IsNotes(m));
     }
@@ -194,7 +194,7 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
 
         await svc.NotesTask!.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
-        (await _repo.GetNotesAsync(user)).Should().NotBeNull();
+        (await _repo.GetNotesAsync(user, GameSystem.Dnd)).Should().NotBeNull();
         List<System.Diagnostics.Activity> own;
         lock (started)
             own = [.. started.Where(a => a.GetTagItem(DndMcpAICsharpFun.Infrastructure.Telemetry.TurnTracing.UserKey) as string == "4711")];
@@ -222,14 +222,14 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
         gated.Open();
         await running.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
-        (await _repo.GetNotesAsync(1)).Should().BeNull();
+        (await _repo.GetNotesAsync(1, GameSystem.Dnd)).Should().BeNull();
         svc.Notes.Should().BeNull();
     }
 
     [Fact]
     public async Task A_viewing_chat_turn_answers_and_saves_nothing()
     {
-        using (pg.Session.RunAsUser(1)) await _repo.SaveNotesAsync(1, "old notes", 0);
+        using (pg.Session.RunAsUser(1)) await _repo.SaveNotesAsync(1, GameSystem.Dnd, "old notes", 0);
         var svc = _factory.CreateService(
             _client,
             httpContextAccessor: DndChatServiceTests.AuthenticatedAs(1),
@@ -248,8 +248,8 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
         svc.NotesTask.Should().BeNull("no notes write was started");
         _writerClient.LastMessages.Should().BeNull("the notes writer was never asked");
         using var _ = pg.Session.RunAsUser(1);
-        (await _repo.GetHistoryAsync(1)).Should().BeEmpty("no ChatTurn row was written");
-        (await _repo.GetNotesAsync(1))!.Notes.Should().Be("old notes");
+        (await _repo.GetHistoryAsync(1, GameSystem.Dnd)).Should().BeEmpty("no ChatTurn row was written");
+        (await _repo.GetNotesAsync(1, GameSystem.Dnd))!.Notes.Should().Be("old notes");
     }
 
     [Fact]
@@ -258,7 +258,7 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
         using (pg.Session.RunAsUser(1))
         {
             await PersistTurnsAsync(4);
-            await _repo.SaveNotesAsync(1, "old notes", 2);
+            await _repo.SaveNotesAsync(1, GameSystem.Dnd, "old notes", 2);
         }
         var svc = _factory.CreateService(
             _client,
@@ -280,8 +280,8 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
         }
 
         using var _ = pg.Session.RunAsUser(1);
-        (await _repo.GetHistoryAsync(1)).Should().HaveCount(4);
-        (await _repo.GetNotesAsync(1))!.Notes.Should().Be("old notes");
+        (await _repo.GetHistoryAsync(1, GameSystem.Dnd)).Should().HaveCount(4);
+        (await _repo.GetNotesAsync(1, GameSystem.Dnd))!.Notes.Should().Be("old notes");
     }
 
 }

@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227064641_BookReadingPositionLongKey";
+    public override string LastMigrationId => "20261227125900_ChatGameSystem";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -777,6 +777,13 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("CoveredMessages")
                     .HasColumnType("integer");
 
+                b.Property<string>("GameSystem")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasDefaultValue("Dnd");
+
                 b.Property<long?>("HeroId")
                     .HasColumnType("bigint");
 
@@ -792,7 +799,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
-                var index = b.HasIndex("UserId", "CampaignId", "HeroId")
+                var index = b.HasIndex("UserId", "GameSystem", "CampaignId", "HeroId")
                     .IsUnique();
 
                 NpgsqlIndexBuilderExtensions.AreNullsDistinct(index, false);
@@ -820,6 +827,13 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<DateTime>("CreatedAt")
                     .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("GameSystem")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasDefaultValue("Dnd");
 
                 b.Property<long?>("HeroId")
                     .HasColumnType("bigint");

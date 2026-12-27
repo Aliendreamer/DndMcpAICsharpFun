@@ -97,9 +97,9 @@ public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
 
         await _repo.DeleteAsync(deletedCampaignId, 1);
 
-        (await _chat.GetHistoryAsync(1, deletedCampaignId)).Should().BeEmpty();
-        (await _chat.GetHistoryAsync(1, keptCampaignId)).Should().ContainSingle(t => t.Content == "stays");
-        (await _chat.GetHistoryAsync(1, null)).Should().ContainSingle(t => t.Content == "general chat, no campaign");
+        (await _chat.GetHistoryAsync(1, GameSystem.Dnd, deletedCampaignId)).Should().BeEmpty();
+        (await _chat.GetHistoryAsync(1, GameSystem.Dnd, keptCampaignId)).Should().ContainSingle(t => t.Content == "stays");
+        (await _chat.GetHistoryAsync(1, GameSystem.Dnd, null)).Should().ContainSingle(t => t.Content == "general chat, no campaign");
     }
 
     [Fact]

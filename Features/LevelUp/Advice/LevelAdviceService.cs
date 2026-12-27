@@ -61,7 +61,8 @@ public sealed partial class LevelAdviceService(
         if (session.IsReadOnly) throw new LookOnlyException();
         if (await heroes.GetVisibleAsync(heroId, userId) is not { } found || found.Hero.UserId != userId)
             return (LevelAdviceResult.NotAllowed, []);
-        var recent = await turns.GetRecentHistoryAsync(userId, TurnsRead);
+        // Heroes are D&D's: what was said in another game's tab is not about this one.
+        var recent = await turns.GetRecentHistoryAsync(userId, GameSystem.Dnd, TurnsRead);
         // The app's opening names a snapshot: that tells this hero from another of the same name.
         var snapshots = (await heroes.GetSnapshotsAsync(userId, heroId)).Select(s => s.Id).ToHashSet();
         var (conversation, cutAway) = LevelAdvicePicks.Conversation(

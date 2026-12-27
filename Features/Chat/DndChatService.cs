@@ -115,7 +115,7 @@ public sealed class DndChatService(
         var idClaim = httpContextAccessor.HttpContext?.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         if (!long.TryParse(idClaim, out var userId)) return;
 
-        var recent = await chatRepository.GetRecentHistoryAsync(userId, maxTurns);
+        var recent = await chatRepository.GetRecentHistoryAsync(userId, GameSystem.Dnd, maxTurns);
         foreach (var t in recent.Turns)
         {
             var message = new ChatMessage(
@@ -135,7 +135,7 @@ public sealed class DndChatService(
 
         try
         {
-            var saved = await chatRepository.GetNotesAsync(userId);
+            var saved = await chatRepository.GetNotesAsync(userId, GameSystem.Dnd);
             _notesState = saved is null || string.IsNullOrWhiteSpace(saved.Notes)
                 ? null
                 : new NotesState(saved.Notes, saved.CoveredMessages);
@@ -500,7 +500,7 @@ public sealed class DndChatService(
             _notesTask = null;
             var idClaim = httpContextAccessor.HttpContext?.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (long.TryParse(idClaim, out var userId))
-                await chatRepository.DeleteConversationAsync(userId);
+                await chatRepository.DeleteConversationAsync(userId, GameSystem.Dnd);
         }
         finally
         {
@@ -519,6 +519,7 @@ public sealed class DndChatService(
             await chatRepository.AddAsync(new ChatTurn
             {
                 UserId = userId,
+                GameSystem = GameSystem.Dnd,
                 Role = role,
                 Content = content,
                 Sources = sources is { Count: > 0 } ? sources.ToList() : null,
@@ -610,7 +611,7 @@ public sealed class DndChatService(
                     _notesState = new NotesState(written, covered);
                     try
                     {
-                        await chatRepository.SaveNotesAsync(userId, written, covered);
+                        await chatRepository.SaveNotesAsync(userId, GameSystem.Dnd, written, covered);
                     }
                     catch (Exception ex)
                     {
