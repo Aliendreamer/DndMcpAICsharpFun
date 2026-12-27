@@ -52,6 +52,7 @@ class LeftOut(StrEnum):
     ADVERTISING = "advertising"
     CHARACTER_SHEET = "character-sheet"
     LEGEND = "legend"  # the key to the action symbols under a tree
+    LABEL = "label"  # a word of a diagram or a column's title, beside the words of a record
 
 
 class Chapter(StrEnum):

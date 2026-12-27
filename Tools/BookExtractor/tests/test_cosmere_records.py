@@ -484,6 +484,23 @@ def test_a_sidebar_beside_a_talent_is_a_rule_of_its_own():
     assert result["report"]["unclaimed"] == []
 
 
+def test_a_word_of_a_diagram_is_no_rule_and_in_no_text_but_a_titles_second_line_stays():
+    path = ("Weather", "Storms")
+    banner = head("Tides", style="chapter", page=20)
+    result = records(
+        head(*path), block(path, "Made up storms."),
+        block(path, "ebbing", kind="sidebar", style="sidebar"),
+        block((*path, "Sketch"), "Lost\nTake the Hill", kind="sidebar", style="sidebar"),
+        block(path, "Mind the flame.", kind="sidebar", style="sidebar"),
+        banner, block(("Tides",), "Moon Kind\nAge 1", page=20, kind="sidebar", style="sidebar") | {"prose": True},
+        block(("Tides",), "Made up tide words.", page=20))
+    assert named(result, "Storms")["text"] == "Made up storms.\nMind the flame."
+    assert [r["name"] for r in result["records"]] == ["Storms", "Tides", "Moon Kind"]
+    assert result["report"]["leftOut"] == {"label": 2} and result["report"]["unclaimed"] == []
+    assert result["report"]["labels"] == [{"page": 10, "block": "some-book.p10.3"},
+                                          {"page": 10, "block": "some-book.p10.4"}]
+
+
 def test_a_quote_or_caption_beside_a_record_is_an_aside_not_its_words():
     result = records(
         *talent("Tinker", "Tinker Talents", "Trim Wick"),

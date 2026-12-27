@@ -61,6 +61,13 @@ def test_a_sidebar_is_its_own_block_and_the_paragraph_around_it_goes_on():
     ]
 
 
+def test_a_box_holding_the_books_own_type_is_marked_as_more_than_labels():
+    result = read(page([line(64, 110, "Moon Kind"), line(64, 122, "Age 1", SIDE), line(64, 134, "Deck", SIDE),
+                        line(330, 110, "Ebb", SIDE), line(330, 124, "Flow", SIDE)],
+                       [filled(57, 100, 290, 170), filled(320, 100, 550, 170)]))
+    assert [b.get("prose", False) for b in result["blocks"]] == [True, False]
+
+
 def test_a_word_split_at_the_line_end_is_joined_and_a_real_hyphen_stays():
     result = read(page([
         line(57, 60, "A well-known thing is wonder-"),

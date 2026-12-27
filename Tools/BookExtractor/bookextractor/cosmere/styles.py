@@ -35,6 +35,11 @@ def is_body_family(font: str) -> bool:
     return font.startswith("PlantinMTPro")
 
 
+def is_prose_font(font: str) -> bool:
+    """The body's type and the handwriting of letters and quotes, which no diagram is labelled in."""
+    return is_body_family(font) or font.startswith(("EmilyAustin", "Houschka"))
+
+
 def is_decoration(span: Span) -> bool:
     """A symbol set as large as a picture, such as the faces in the plot die's diagram."""
     return is_symbol_font(span.font) and span.size >= 20

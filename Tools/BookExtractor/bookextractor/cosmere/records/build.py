@@ -6,7 +6,7 @@ from collections import Counter
 from . import (beside, glossary, items, kept, origins, paths, play, report, rewards, sections, stat_blocks,
                statistics, talents, trees)
 from .book import Book
-from .model import Check, Record, slug
+from .model import Check, LeftOut, Record, slug
 from .rules import rule
 
 # asked in this order; the last takes what is left
@@ -35,7 +35,8 @@ def build_records(reading: dict) -> dict:
         for section in tree:
             for record in claim(section, book):
                 book.add(record)
-    beside.set_apart(book)
+    labels = beside.set_apart(book)
+    left[LeftOut.LABEL] += len(labels)
     for check in CHECKS:
         check(book)
     records = sorted(book.records, key=lambda r: (book.order[(r.owned or r.shown)[0]["id"]], r.kind, r.name))
@@ -43,7 +44,8 @@ def build_records(reading: dict) -> dict:
     return {"game": reading["game"], "book": reading["book"], "pageOffset": reading["pageOffset"],
             "pageSize": reading["pageSize"], "contents": reading["contents"],
             "records": [_written(book, r) for r in records],
-            "report": report.build(records, left, sorted(loose + kept.unsaid(book), key=lambda b: book.order[b["id"]]))}
+            "report": report.build(records, left, sorted(loose + kept.unsaid(book), key=lambda b: book.order[b["id"]]),
+                                   sorted(labels, key=lambda b: book.order[b["id"]]))}
 
 
 def _name(book: Book, records: list[Record]) -> None:
