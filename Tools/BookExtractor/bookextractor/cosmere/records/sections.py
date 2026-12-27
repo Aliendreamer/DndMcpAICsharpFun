@@ -92,10 +92,35 @@ def take_era(block: dict) -> dict:
         if any(marks):
             made["text"] = "\n".join(line for line, mark in zip(lines, marks) if not mark)
             era = int(next(m for m in marks if m)[1])
+            if block["kind"] == "sidebar" and len(lines) == 2:
+                made["badge"] = era
             if marks[0] and len(lines) == 2:  # the badge over a part's title leaves the title alone on its line
                 made["banner"] = True
     if era:
         made["era"] = era
+    return made
+
+
+def era_down(blocks: list[dict]) -> list[dict]:
+    """A banner right under a heading, a line of it nothing but an era's badge, marks the whole part the heading
+    stands over; a heading with a mark of its own, or a banner nearer by, keeps its era."""
+    seen, banners = set(), {}
+    for block in blocks:
+        path = tuple(block["headings"])
+        if not is_title(block) and path and path not in seen:
+            seen.add(path)
+            if "badge" in block:
+                banners[path] = block["badge"]
+    if not banners:
+        return blocks
+    made = []
+    for block in blocks:
+        path, marks = tuple(block["headings"]), block["marks"]
+        for depth in range(len(path), 0, -1):  # the nearest says
+            if era := marks[depth - 1] or banners.get(path[:depth]):
+                block = {**block, "era": block.get("badge") or era}
+                break
+        made.append(block)
     return made
 
 

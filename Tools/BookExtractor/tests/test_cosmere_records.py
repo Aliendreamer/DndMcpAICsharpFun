@@ -385,6 +385,18 @@ def test_two_parts_of_one_name_and_two_eras_are_two_records():
     assert made[0]["id"] != made[1]["id"]
 
 
+def test_the_badge_of_a_banner_marks_all_that_stands_under_its_heading():
+    result = records(
+        block(("Glow Metal",), "Made Metal\nERA 1", kind="sidebar", style="sidebar"),
+        block(("Glow Metal",), "It glows."),
+        block(("Glow Metal", "Using It"), "Hold it to the light."),
+        block(("Glow Metal", "Later"), "ERA 2\nThe New Way", kind="sidebar", style="sidebar"),
+        block(("Glow Metal", "Later"), "It glows brighter."),
+        block(("Dull Metal",), "It does nothing."))
+    eras = {r["name"]: r["fields"].get("era") for r in of_kind(result, "rule") if r["name"] != "Made Metal"}
+    assert (eras["Glow Metal"], eras["Using It"], eras["Later"], eras["Dull Metal"]) == (1, 1, 2, None)
+
+
 def test_a_part_of_sheets_named_in_the_plural_is_left_out():
     contents = [{"title": "Start", "level": 1, "page": 5}, {"title": "Character Sheets", "level": 1, "page": 90}]
     result = records(block(("Start",), "Made up words."), block(("Lamps",), "Made up boxes.", page=90),

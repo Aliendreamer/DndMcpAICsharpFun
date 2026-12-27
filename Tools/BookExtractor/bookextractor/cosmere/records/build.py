@@ -31,6 +31,7 @@ def build_records(reading: dict) -> dict:
             left[reason] += 1
         else:
             remaining.append(sections.take_era(block))
+    remaining = sections.era_down(remaining)
     remaining = sections.join_cut(remaining, Vocabulary(b["text"] for b in reading["blocks"]))
     tree, loose = sections.build(remaining)
     book = Book(reading, tree, remaining)
