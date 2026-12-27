@@ -38,7 +38,7 @@ the kept pages of all four books and compared with the results before it.
 **Produces:** fields `immunities: list[str]`, `surgeSkills: list[str]`, `metallicArtSkills: list[str]`,
 `opportunities: list[{"name", "text"}]`, `reducedWithoutArmor: list[str]` (attribute names in lower case).
 
-- [ ] Tests, seen failing first:
+- [x] Tests, seen failing first:
   - "Immunities: A, B" gives `["A", "B"]`. "Surge Skills: X +11 (4 ranks)" gives `["X +11 (4 ranks)"]`. A comma inside brackets does
     not part a list: "Metallic Art Skills: X +11 (5 ranks; M, N)" is one entry.
   - An attribute `4*` in a block whose text has "marked with an asterisk" gives 4 and its name in `reducedWithoutArmor`; without that
@@ -48,9 +48,9 @@ the kept pages of all four books and compared with the results before it.
     stays in the text only.
   - A block printed without a box, as loose blocks (name, kind line, attribute table, lines), gives the same record as a boxed one, and
     no `table` or `rule` record beside it. It ends at the next heading that is not one of a stat block's own headings.
-- [ ] Find why printed page 213 of the Stormlight World Guide (PDF 217) is not read as one box, and fix it there if the cause is in
+- [x] Find why printed page 213 of the Stormlight World Guide (PDF 217) is not read as one box, and fix it there if the cause is in
   the reading; otherwise use the loose form above. `p246.4` of that book must get its record.
-- [ ] Run all four books. In the two world guides no question "is in no field" and none "opens no entry" is left. Commit.
+- [x] Run all four books. In the two world guides no question "is in no field" and none "opens no entry" is left. Commit.
 
 ## Task 2: The Mistborn Handbook's fields
 
@@ -58,7 +58,7 @@ the kept pages of all four books and compared with the results before it.
 
 **Produces:** `era: int` on any record; prerequisites keep their shape, with `{"anyOf": [{"skill", "rank"}, …]}` as an entry of `skills`.
 
-- [ ] Tests, seen failing first:
+- [x] Tests, seen failing first:
   - A name "Some Thing Era 2" (also "E ra 2", also "ERA 1" as the first line of the text) gives the clean name and `era: 2` or `1`; the
     id has no era. "Era 1 Cultural Expertises", "End of Era 1" and a sentence with "Era 2" stay as they are. A table's row and a price
     cell with the mark give the row's record its `era`.
@@ -69,15 +69,15 @@ the kept pages of all four books and compared with the results before it.
   - "you have no other X or Y" and "your X talent's powers …" go into `other`, without a question.
   - "Deduction +1" and "Leadership 1+: Name" ask.
   - A table row with only its first cell filled is a group: the rows after it get `group`, and it makes no record.
-- [ ] The tier and level questions of the level table: read it as the Stormlight Handbook's is read.
-- [ ] Run all four books, explain each question that is left in the Mistborn Handbook, commit.
+- [x] The tier and level questions of the level table: read it as the Stormlight Handbook's is read.
+- [x] Run all four books, explain each question that is left in the Mistborn Handbook, commit.
 
 ## Task 3: Charts, titles and the index
 
 **Files:** `cosmere/reading.py` or `headings.py` (titles), new `records/charts.py`, `records/glossary.py`, `records/sections.py`,
 `records/model.py` (`Kind.CHART_ENTRY = "chart-entry"`, `LeftOut.CHART = "chart"`); both test files.
 
-- [ ] Tests, seen failing first:
+- [x] Tests, seen failing first:
   - Two halves of one title that meet at the edge between facing pages, at the same height and size, give one heading for both pages.
   - A tile (name, a slanted line, sentences) in a grid under a group heading gives a `chart-entry` with the fields `group`, `title`
     (the slanted line) and the sentences as text; its place is the chart's title and its group. A lone letter from the symbol font is
@@ -86,7 +86,7 @@ the kept pages of all four books and compared with the results before it.
   - Under a stat block index or an index of terms, "some name: 47, 107" is a `term` with `pages: [47, 107]`; the letters are no
     records. A term that stands on none of its pages is a `glossary` question.
   - Pronunciation tables without a title of their own are named by their appendix and the first column's group, and don't ask.
-- [ ] Look at every chart with sentences (Mistborn World Guide, printed 12 to 19) as a picture and compare each tile. Commit.
+- [x] Look at every chart with sentences (Mistborn World Guide, printed 12 to 19) as a picture and compare each tile. Commit.
 
 **Kind on the pages of the app:** find where `CompanionUI` and `Features` list the kinds. If a list must know the new kind, add it with
 its label and run that area's tests; otherwise change nothing.
@@ -97,17 +97,17 @@ its label and run that area's tests; otherwise change nothing.
 
 **Interface:** `check(book: Book) -> None` asks with `Check.NAME`.
 
-- [ ] Tests, seen failing first: a name whose first or last word is only the end or the beginning of a longer word of the book, and
+- [x] Tests, seen failing first: a name whose first or last word is only the end or the beginning of a longer word of the book, and
   stands nowhere alone in running text, asks; so does a rule's name that starts in lower case. "Alm" used in a sentence, "Ki", a word
   with an apostrophe, and glossary terms in lower case do not ask.
-- [ ] Run all four books and look at every name it finds. Real cuts are fixed at their cause. No more than ten false alarms in all
+- [x] Run all four books and look at every name it finds. Real cuts are fixed at their cause. No more than ten false alarms in all
   four books together; if there are more, stop and report the number and the kinds. Commit.
 
 ## Task 5: The real books (coordinator)
 
-- [ ] D&D fingerprints: 0 changed. All four books twice: the same bytes. Stormlight Handbook: every difference explained, and its
+- [x] D&D fingerprints: 0 changed. All four books twice: the same bytes. Stormlight Handbook: every difference explained, and its
   corrections and approvals still hold through `RecordOverlay`.
-- [ ] A fresh reviewer compares at least 40 records of each book with the pages. Fix what it finds.
-- [ ] The app reads the books in the second copy; approvals and corrections are entered on the Review page.
-- [ ] `questions.json`: 40 questions, each checked against its page by a second reader. Encrypted.
-- [ ] Results into `books/canonical/cosmere/`, checked as ciphertext in git; the `book-ingestion` skill, `design.md`, the roadmap.
+- [x] A fresh reviewer compares at least 40 records of each book with the pages. Fix what it finds.
+- [x] The app reads the books in the second copy; approvals and corrections are entered on the Review page.
+- [x] `questions.json`: 40 questions, each checked against its page by a second reader. Encrypted.
+- [x] Results into `books/canonical/cosmere/`, checked as ciphertext in git; the `book-ingestion` skill, `design.md`, the roadmap.

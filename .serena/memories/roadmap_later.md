@@ -419,15 +419,14 @@ blocks. The results of the four main books are in git, encrypted (`books/canonic
 jsons yes. the books are too big"); the PDFs never. Book titles for the app: "Mistborn Handbook", "Mistborn World Guide",
 "Stormlight Handbook", "Stormlight World Guide" (the title makes the file name). B2 BUILT 2026-12-27 on branch `cosmere` (change
 `cosmere-handbook-records`, all tasks ticked; not live, not in `main`, not archived; waits for the owner's word): 2,007 records of the
-Stormlight Handbook with all its questions answered, Library and Review pages tried in a second copy. The other three books have
-records too, but nobody checked them (open questions: Stormlight World Guide 45, Mistborn Handbook 129, Mistborn World Guide 17): that
-is B3 to B5. Known for B5: "Ruin" on p85-87 is not read as a heading. B3: the "Focused One" stat block (p217) is a rule, text p246.4
-has no record. OWNER 2026-12-27: the WHOLE rulebook as records, not only what a hero needs; the
+Stormlight Handbook with all its questions answered, Library and Review pages tried in a second copy. OWNER 2026-12-27: the WHOLE rulebook as records, not only what a hero needs; the
 deterministic way ("we can run it multiple times"); page pictures kept, "so we can read a page as we did for dnd".
 OWNER 2026-12-27 (after B2): do NOT merge `cosmere` into `main` yet; go on with the other books, then add an evaluation harness for
 Cosmere, "and maybe we need to adjust the persona etc". Both need Cosmere in the search and the chat first, which today's rule forbids
 (its text is never in the search or the chat): a spec of its own, after the books.
-B3 to B5 in ONE spec (owner said yes 2026-12-27): change `cosmere-other-books-records`, written, waits for the owner's approval.
+B3 to B5 BUILT 2026-12-27 in one spec on branch `cosmere` (change `cosmere-other-books-records`, all tasks ticked; not live, not in `main`,
+not archived; waits for the owner's word): records Stormlight Handbook 2,000, Stormlight World Guide 1,415, Mistborn Handbook 2,432, Mistborn
+World Guide 1,563, no question open. 40 checked evaluation questions in `books/canonical/cosmere/questions.json` (encrypted).
 Then the chat spec, in this order: a Cosmere search of its own, a chat that knows the game, persona, evaluation. The owner said ok to
 the search, the chat and the questions, and asked why a SEPARATE persona: answered with one shared text plus a small part per game
 (open until he agrees).

@@ -77,6 +77,22 @@ the end or the beginning of a word that does. This is the check that would have 
 own words, the facts a right answer must name, the book and the printed page. They are written while a page is compared, and a second
 reader checks each against its page. The next spec decides how they are run.
 
+### 11. Decided while building (2026-12-27)
+
+- **An era goes down.** A mark on a heading or on a part's banner counts for everything under it; a nearer mark wins. Two parts of one
+  name in two eras are two records.
+- **Hidden words are left out.** Words wholly under something drawn over them, and text for screen readers, are not what the page
+  shows. The report counts them as `hidden`.
+- **A merged cell gives its value to each row its frame spans.** Only the frame says so; an empty cell is never filled from above. The
+  tier of a level table stays a question, since the Stormlight Handbook's answer hangs on it.
+- **A picture's caption is an aside**, never a rule's own words. So is a quote beside a rule.
+- **A starred defence is printed without the armour.** Three blocks of the Stormlight World Guide differ from the formula for that
+  reason and are approved; with the 8 of decision 2 these are 11 differences in 10 blocks.
+- **A chart that is only a picture** (Rosharan Moonrises, 83) and a title page (Appendix) ask once, and an admin approves them.
+- **The shared tile of Atium and Lerasium** (Mistborn World Guide 17) is a note of its chart, no entry.
+- **Printing mistakes corrected:** three requirements and one page number in the Mistborn Handbook, one page number in the Mistborn
+  World Guide, two in the Stormlight World Guide. Each correction names its reason.
+
 ## Risks
 
 - **A new rule breaks a finished book.** All four books are compared before and after each group of rules; every difference is

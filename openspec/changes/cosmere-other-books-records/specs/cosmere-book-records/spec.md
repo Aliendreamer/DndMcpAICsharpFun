@@ -24,13 +24,35 @@ know SHALL be a question. A defence that differs from its attributes SHALL stay 
 
 ### Requirement: The era of a Mistborn entry
 
-An entry marked with an era SHALL have that era as a field, and the mark SHALL NOT be part of its name or text. An entry without a
-mark SHALL have no era.
+An entry marked with an era SHALL have that era as a field, and the mark SHALL NOT be part of its name or text. A mark on a
+heading or a part's banner SHALL count for everything under it, and a nearer mark SHALL win. An entry with no mark on it or above it
+SHALL have no era.
 
 #### Scenario: A vehicle of the second era
 
 - **WHEN** a table marks a vehicle with "ERA 2"
 - **THEN** its record has the clean name and the era 2
+
+#### Scenario: A part of the second era
+
+- **WHEN** the banner of a part says "in ERA 2" and a section under it has no mark of its own
+- **THEN** the section's record has the era 2
+
+### Requirement: A record holds only its own words
+
+The words of a picture's caption, of a quote beside the text and of a table that only stands on the same page SHALL NOT be in a rule's
+own text. Words that the page does not show SHALL be left out and counted in the report. A cell whose frame spans several rows SHALL
+give its value to each of them.
+
+#### Scenario: A caption under a rule
+
+- **WHEN** a picture with a caption stands under a rule's paragraph
+- **THEN** the caption is among what stands beside the rule, and not in its text
+
+#### Scenario: One cell for four rows
+
+- **WHEN** a table prints a season once beside four months
+- **THEN** each of the four rows has the season
 
 ### Requirement: Requirements keep their meaning
 
