@@ -465,8 +465,9 @@ entry is given for 55 and 55 (before 52 and 48), all seven found. Measure like t
 is BUILT and in the normal app since 2026-12-28 (id 39, admins only, 1,074 records, no open question; three opponents' defenses stay as printed; backup
 `dnd-before-mistborn-legacy-2026-12-28.dump`); the other 16 books and all 64 replayed searches came out the same. 68 questions now. Known and left: the
 newspaper handout (PDF 253-254) stands under "Appendix D: Handouts" with its order mixed in places; "gilded-trio" is not found by the question's own words.
-RUN 96: 64 of 64. RUN 97 (with Mistborn Legacy): 67 of 68; `gilded-trio` missed and answered with two wrong names, though each member's entry says
-"one of the Gilded Trio" (a question for a group's members does not gather the members' entries). EXTRAS, selection agreed 2026-12-28: Library only,
+RUN 96: 64 of 64. RUN 97 (with Mistborn Legacy): 67 of 68; missed: who is in a group that has no entry of its own.
+Fixed the same day (`CosmereNames.MembersOf`: an entry that says its subject is "one of" or "member of" the asked group comes along); in the replays of
+runs 94, 95 and 97 no other question changed. Not asked again with the model yet. EXTRAS, selection agreed 2026-12-28: Library only,
 DONE (ids 40-45, added and not read): GM screen and quick reference for everyone, three handouts and the time skip sheet for admins. NEXT, into the search
 too: GM Rules Overview and the 12 ready-made heroes (Bridge Nine, Speak the Words) for everyone, the chapter summaries of the two GM tools (only
 those pages; the rest repeats the books) for admins. Left out: second copies, Reference Handouts, 3D files, empty Metalborn sheets. Tokens, maps, cards last. The fixes before run 95: adventures get up to 2 places behind the six main ones (`defeated` was

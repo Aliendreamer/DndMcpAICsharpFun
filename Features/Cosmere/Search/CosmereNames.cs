@@ -81,6 +81,33 @@ public static partial class CosmereNames
             : [.. entries.Where(e => Words(e.Record.Name).Select(w => w.Value).SequenceEqual(wanted))];
     }
 
+    /// <summary>
+    /// The entries whose own text says that who they are about is one of a group the question names. Only for a group
+    /// without an entry of its own: nothing else says who is in it.
+    /// </summary>
+    public static IReadOnlyList<CosmereEntry> MembersOf(string question, IReadOnlyList<CosmereEntry> entries)
+    {
+        var ownEntry = new Dictionary<string, bool>(StringComparer.Ordinal);
+        bool Asked(string group)
+        {
+            if (!ownEntry.TryGetValue(group, out var has))
+                ownEntry[group] = has = !Holds(question, group) || Exactly(group, entries).Count > 0;
+            return !has;
+        }
+
+        return [.. entries.Where(e => MemberPattern().Matches(e.Record.Text)
+            .Any(m => IsAbout(e, e.Record.Text[..m.Index]) && Asked(m.Groups["group"].Value)))];
+    }
+
+    // The sentence names the entry's subject, by the first or the last word of its name, before it says "one of".
+    private static bool IsAbout(CosmereEntry entry, string before)
+    {
+        var name = WordPattern().Matches(entry.Record.Name);
+        if (name.Count == 0) return false;
+        var sentence = before[(before.LastIndexOfAny(['.', '!', '?']) + 1)..];
+        return WordPattern().Matches(sentence).Any(w => w.Value == name[0].Value || w.Value == name[^1].Value);
+    }
+
     private static List<Word> Words(string text)
     {
         var words = new List<Word>();
@@ -101,4 +128,8 @@ public static partial class CosmereNames
 
     [GeneratedRegex(@"[\p{L}\p{N}]+(?:['’][\p{L}]+)*")]
     private static partial Regex WordPattern();
+
+    // "one of the Tin Pair", "a ranking member of the Tin Pair": a group's name has two capital words or more.
+    [GeneratedRegex(@"\b(?:one|members?)\s+of\s+the\s+(?<group>\p{Lu}[\p{L}-]*(?:\s+(?:of\s+|the\s+)*\p{Lu}[\p{L}-]*)+)")]
+    private static partial Regex MemberPattern();
 }

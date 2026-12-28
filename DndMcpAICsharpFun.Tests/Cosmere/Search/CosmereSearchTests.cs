@@ -359,6 +359,33 @@ public sealed class CosmereSearchTests
         hits[1].Shown.Should().Contain("roll twice");
     }
 
+
+    [Fact]
+    public async Task A_group_without_an_entry_of_its_own_comes_with_its_members()
+    {
+        var plan = Entry("Night Plan", text: "The Tin Pair waits.");
+        CosmereEntry[] others = [.. Enumerable.Range(1, 8).Select(i => Entry($"Blob {i}"))];
+        var ada = Entry("Ada Wick", text: "Ada Wick (she/her) is one of the Tin Pair, and rich.");
+        var again = Entry("Ada Wick", "culture", text: "Ada is a member of the Tin Pair.");
+        var bo = Entry("Bo Zed", text: "He is old. A smith, Bo is a sly member of\nthe Tin Pair.");
+        // Another one's membership, and one said of nobody.
+        var told = Entry("Cara Hum", text: "Cara is tall. She once met one of the Tin Pair.");
+        var powers = Entry("Loose Powers", text: "It takes the powers of one of the Tin Pair.");
+        // This group has its own entry, which says who is in it.
+        var league = Entry("Red League", text: "Who is in it.");
+        var dov = Entry("Dov Nim", text: "Dov is a member of the Red League.");
+        Books([plan, ada, again, bo, told, powers, league, dov, .. others]);
+        Meant([plan, .. others]);
+
+        var pair = await Search().SearchAsync("Tin Pair", "talent", null, "Who are the two of the Tin Pair?", _ct);
+        var known = await Search().SearchAsync("Red League", null, null, "", _ct);
+
+        using var scope = new AssertionScope();
+        Names(pair).Should().Equal(
+            "Night Plan", "Ada Wick", "Bo Zed", "Blob 1", "Blob 2", "Blob 3", "Blob 4", "Blob 5");
+        Names(known).Should().StartWith("Red League").And.NotContain("Dov Nim");
+    }
+
     [Fact]
     public async Task A_long_entry_is_shown_by_the_part_that_fits_the_question()
     {
