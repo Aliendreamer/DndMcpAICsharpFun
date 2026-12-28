@@ -26,7 +26,9 @@ public sealed partial class CosmereSearch(
     private const int ShownChars = 2500;
     // Half of all stat blocks are longer than a shown part, and a part can miss the value that is asked for.
     private const int OpponentChars = 5000;
+    private const int AskedChars = 400;
     private const string StatBlock = "stat-block";
+    private const string Table = "table";
 
     private sealed record Found(CosmereEntry Entry, TextPiece Best);
 
@@ -50,19 +52,27 @@ public sealed partial class CosmereSearch(
         int Standing(CosmereEntry e) => !e.IsAdventure ? 1 : titles.Contains(e.Book) ? 0 : 2;
         var all = visible.OrderBy(Standing).ToList();
 
-        var byName = CosmereNames.Find(question, [.. all.OrderBy(Standing).ThenByDescending(Fits)], Named)
-            .Select(e => InWorld(e, world, all))
-            .ToList();
-        var first = byName.FirstOrDefault();
-        var adventureMeant = titles.Count > 0 || first is { IsAdventure: true };
-        // Nothing but a name doesn't say what is wanted of it; what the player asked does.
-        if (adventureMeant && titles.Append(first?.Record.Name ?? "").Any(name => CosmereNames.IsOnly(question, name)))
-            question = $"{question}. {asked}";
+        // The words of a title name the book, not a section of another one that is called the same.
+        var said = titles.Where(t => CosmereNames.Holds(question, t)).ToList();
+        if (said.Any(t => CosmereNames.IsOnly(question, t))) said.Clear();
+        List<CosmereEntry> NamedIn(string words, Func<CosmereEntry, bool> counts) =>
+        [
+            .. CosmereNames.Find(words, [.. all.OrderBy(Standing).ThenByDescending(Fits)], all.Count)
+                .Where(e => counts(e) && !said.Any(t => CosmereNames.Holds(t, e.Record.Name)))
+                .Take(Named)
+                .Select(e => InWorld(e, world, all)),
+        ];
 
-        // The entry the question names with the most words is never ranked away, and stands first: what does not fit
-        // an answer is left out from the end.
-        var pinned = first is not null && CosmereNames.WordsIn(first.Record.Name) > 1 ? first : null;
-        var parts = pinned is null ? [] : PartsOf(pinned, all);
+        // One word can be a name or just a word: that both the model and the player say it makes it the name.
+        var saidByBoth = NamedIn(
+            asked, e => CosmereNames.WordsIn(e.Record.Name) == 1 && CosmereNames.Holds(question, e.Record.Name));
+        var byName = NamedIn(question, _ => true).Concat(saidByBoth).DistinctBy(e => e.Record.Id).ToList();
+        var longest = byName.FirstOrDefault(e => CosmereNames.WordsIn(e.Record.Name) > 1);
+        var first = longest ?? saidByBoth.FirstOrDefault() ?? byName.FirstOrDefault();
+        var adventureMeant = titles.Count > 0 || first is { IsAdventure: true };
+        question = WithWhatWasAsked(question, asked);
+
+        var parts = longest is null ? [] : PartsOf(longest, all);
         var candidates = byName
             .Concat(parts)
             .Concat((await ByMeaningAsync(question, kind, world, all, adventureMeant, ct)).Select(e => InWorld(e, world, all)))
@@ -70,6 +80,12 @@ public sealed partial class CosmereSearch(
             .ToList();
 
         var ranked = await RankAsync(question, candidates, ct);
+        // The entry that is named is never ranked away, and stands first: what does not fit an answer is left out from
+        // the end. Of several with one short name, the one that fits the question best.
+        var shortNames = saidByBoth.Count == 0
+            ? []
+            : CosmereNames.Exactly(saidByBoth[0].Record.Name, saidByBoth).Select(Identity).ToHashSet(StringComparer.Ordinal);
+        var pinned = longest ?? ranked.FirstOrDefault(r => shortNames.Contains(Identity(r.Entry)))?.Entry;
         var open = adventureMeant ? ranked : [.. ranked.Where(r => !r.Entry.IsAdventure)];
         var taken = open.Where(r => Fits(r.Entry)).Take(Given / 2).Concat(open)
             .Distinct(ReferenceEqualityComparer.Instance).Take(Given)
@@ -86,8 +102,8 @@ public sealed partial class CosmereSearch(
 
         if (world is null) AddTheOtherWorlds(chosen, all);
 
-        // What comes along takes no one's place: the values of the opponent that is named, the parts of the section
-        // that is, and the best of the adventures when none was asked for.
+        // What comes along takes no one's place: the values of the opponent that is named, the section around the table
+        // that is, the parts of the section that is, and the best of the adventures when none was asked for.
         var opponent = first is null
             ? null
             : CosmereNames.Exactly(first.Record.Name, byName).FirstOrDefault(e => e.Record.Kind == StatBlock);
@@ -95,6 +111,8 @@ public sealed partial class CosmereSearch(
         AddBehindTheFirst(chosen,
         [
             .. ranked.Where(r => opponent is not null && Identity(r.Entry) == Identity(opponent)),
+            .. SectionAround(pinned, all).Select(e =>
+                ranked.FirstOrDefault(r => Identity(r.Entry) == Identity(e)) ?? new Found(e, new TextPiece(0, ""))),
             .. ranked.Where(r => partIds.Contains(Identity(r.Entry))).Take(PartsGiven),
         ]);
         if (!adventureMeant) chosen.AddRange(ranked.Where(r => r.Entry.IsAdventure).Take(AdventuresGiven));
@@ -107,6 +125,23 @@ public sealed partial class CosmereSearch(
                 c.Entry.Text, c.Best,
                 opponent is not null && Identity(c.Entry) == Identity(opponent) ? OpponentChars : ShownChars)))];
     }
+
+    // The model shortens a question to a name or two and drops what is wanted of it; its words say what "it" is in a
+    // follow-up. So both are searched, and of a pasted page only the start: the reranker reads the entry behind it.
+    private static string WithWhatWasAsked(string words, string asked)
+    {
+        var start = asked.Length > AskedChars ? asked[..AskedChars] : asked;
+        return string.IsNullOrWhiteSpace(asked) || words.Equals(asked, StringComparison.OrdinalIgnoreCase)
+            ? words
+            : $"{words}. {start}";
+    }
+
+    // A table's rows seldom say how to use it: the section it stands in does.
+    private static IEnumerable<CosmereEntry> SectionAround(CosmereEntry? table, IReadOnlyList<CosmereEntry> all) =>
+        table is not { Record.Kind: Table }
+            ? []
+            : all.Where(e => e.Slug == table.Slug
+                && table.Record.Place.SequenceEqual([.. e.Record.Place, e.Record.Name])).Take(1);
 
     // The sections and tables right under this one, as the book has them.
     private static List<CosmereEntry> PartsOf(CosmereEntry section, IReadOnlyList<CosmereEntry> all)

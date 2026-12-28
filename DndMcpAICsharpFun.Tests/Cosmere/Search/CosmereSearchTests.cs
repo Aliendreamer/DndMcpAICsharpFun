@@ -279,16 +279,84 @@ public sealed class CosmereSearchTests
             "Grand Stone Hum", "Start", "Ending", "Wick 1", "Wick 2", "Wick 3", "Wick 4", "Wick 5");
     }
 
-    // "Grand Vorl Camp" alone doesn't say what is wanted of it.
+    // The model shortens a question to a name or two, and drops what is wanted of it.
     [Fact]
-    public async Task A_search_for_nothing_but_a_name_of_an_adventure_goes_on_with_what_the_player_asked()
+    public async Task What_the_player_asked_is_always_searched_with_the_models_words()
     {
-        Books(Plot("Grand Vorl Camp"), Entry("Grand Stone Hum"));
+        const string Asked = "How many tents are there?";
+        Books(Entry("Wick", text: "The zanzibar part."), Entry("Blob", text: "Ropes and tents."));
+        Meant(Entry("Wick"), Entry("Blob"));
+        _reranker.Enabled.Returns(true);
+        _reranker.RerankAsync(Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
+            .Returns(call => Task.FromResult(call.ArgAt<IList<string>>(1)
+                .Select(p => call.ArgAt<string>(0).Contains("tents") && p.Contains("tents") ? 1f : 0f).ToArray()));
 
-        foreach (var words in new[] { "Grand Vorl Camp", "stormlight plot book", "grand vorl camp ropes", "Grand Stone Hum" })
-            await Search().SearchAsync(words, null, null, "How many tents are there?", _ct);
+        var hits = await Search().SearchAsync("camp", null, null, Asked, _ct);
+        await Search().SearchAsync(Asked, null, null, Asked, _ct);
+        // A pasted page would leave the reranker no room for an entry.
+        await Search().SearchAsync("camp", null, null, string.Concat(Enumerable.Repeat("tents ", 1000)), _ct);
 
-        _embeddings.Texts.Select(t => t.Contains("tents")).Should().Equal(true, true, false, false);
+        using var rows = new AssertionScope();
+        Names(hits).Should().Equal("Blob", "Wick");
+        _embeddings.Texts[0].Should().Contain("camp").And.Contain("tents");
+        _embeddings.Texts[1].Should().Be(Asked);
+        _embeddings.Texts[2].Should().Contain("camp").And.Match(t => t.Length < 500);
+    }
+
+    // A one-word name can be any word; that both the model and the player say it makes it the name.
+    [Fact]
+    public async Task A_one_word_name_that_both_say_stays_and_stands_first()
+    {
+        CosmereEntry[] better = [.. Enumerable.Range(1, 8).Select(i => Entry($"Wick {i}"))];
+        Books([Entry("Vorl", "talent", "poor"), Entry("Zed", "talent", "poor"), .. better]);
+        Meant(better);
+        Rank();
+
+        var named = await Search().SearchAsync("Vorl zed talent", null, null, "What does the Vorl talent give?", _ct);
+        var onlyTheModel = await Search().SearchAsync("Vorl talent", null, null, "What does it give?", _ct);
+
+        using var rows = new AssertionScope();
+        Names(named).Should().Equal("Vorl", "Wick 1", "Wick 2", "Wick 3", "Wick 4", "Wick 5");
+        Names(onlyTheModel).Should().NotContain("Vorl");
+    }
+
+    // Two books have a chapter that is called what an adventure is called.
+    [Fact]
+    public async Task The_title_of_an_adventure_names_no_section_of_another_book()
+    {
+        CosmereEntry[] better = [.. Enumerable.Range(1, 8).Select(i => Entry($"Wick {i}"))];
+        Books([Entry("Stormlight Plot Book", text: "poor"), Entry("Plot Book", text: "poor"), Plot("Night Hum", text: "poor"), .. better]);
+        Meant(better);
+        Rank();
+
+        var hits = await Search().SearchAsync("night hum in the Stormlight Plot Book", null, null, "", _ct);
+        var title = await Search().SearchAsync("the Stormlight Plot Book", null, null, "", _ct);
+
+        using var rows = new AssertionScope();
+        Names(hits).Should().StartWith("Night Hum").And.NotContain(["Stormlight Plot Book", "Plot Book"]);
+        Names(title).Should().Contain("Stormlight Plot Book", "nothing else was asked for");
+    }
+
+    [Fact]
+    public async Task A_named_table_comes_with_the_section_it_stands_in()
+    {
+        static CosmereEntry Under(CosmereEntry entry, params string[] place) =>
+            entry with { Record = entry.Record with { Place = place } };
+        CosmereEntry[] better = [.. Enumerable.Range(1, 8).Select(i => Entry($"Wick {i}"))];
+        Books(
+        [
+            Under(Entry("Hum Prices", "table", "poor"), "Chapter", "Camp"),
+            Under(Entry("Camp", text: "poor", slug: "stormlight-b"), "Chapter"),
+            Under(Entry("Camp", text: "poor roll twice"), "Chapter"),
+            .. better,
+        ]);
+        Meant(better);
+        Rank();
+
+        var hits = await Search().SearchAsync("the hum prices", null, null, "", _ct);
+
+        Names(hits).Should().Equal("Hum Prices", "Camp", "Wick 1", "Wick 2", "Wick 3", "Wick 4", "Wick 5");
+        hits[1].Shown.Should().Contain("roll twice");
     }
 
     [Fact]

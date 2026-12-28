@@ -31,3 +31,10 @@
 - [x] 5.3 The owner's word on the Heavy Shardbearer's printed Physical defense.
 - [x] 5.4 With the owner's yes for the graphics card: the 64 questions again, in the normal app (57 of 64, before 53).
 - [ ] 5.5 "The Recruit" asked in the chat, as an admin and as an ordinary user.
+
+## 6. The seven that were still missed (owner's yes, 2026-12-28)
+
+- [x] 6.1 What the player asked is searched with the model's words; a name both say stays; a title names no chapter; a table brings its
+  section.
+- [ ] 6.2 In the normal app.
+- [ ] 6.3 The 64 questions again, started by the owner.

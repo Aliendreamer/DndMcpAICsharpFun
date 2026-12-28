@@ -40,13 +40,34 @@ places.
 
 ### Requirement: A name brings its values and its parts
 
-A search that names an opponent SHALL give its stat block, and one that names a section SHALL give up to two of the parts right under it.
-Neither SHALL take a place of another entry.
+A search that names an opponent SHALL give its stat block, one that names a section SHALL give up to two of the parts right under it, and
+one that names a table SHALL give the section it stands in. None of these SHALL take a place of another entry.
 
 #### Scenario: Only a name is searched
 
 - **WHEN** the model searches for nothing but an opponent's name
 - **THEN** the stat block is among the entries, also when texts about that opponent fit the words better
+
+### Requirement: The player's question is always searched
+
+The search SHALL use the start of what the player asked together with the model's search words. An entry whose one-word name stands in both
+SHALL always be given, and first. The words of an adventure's title SHALL NOT count as the name of a section of another book, unless nothing
+else was searched for.
+
+#### Scenario: The model shortens the question to a name
+
+- **WHEN** a player asks what a thing does and the model searches for its name only
+- **THEN** of the entries with that name, the one that says what it does comes first
+
+#### Scenario: A name that is also a common word
+
+- **WHEN** the player and the model both name a talent whose name is a common word, and other talents fit the question better
+- **THEN** the named talent is still given
+
+#### Scenario: A chapter called like an adventure
+
+- **WHEN** the search names an adventure and something in it, and another book has a chapter with the adventure's title
+- **THEN** that chapter does not take the first place
 
 ### Requirement: An adventure repeats no values of the main books
 
