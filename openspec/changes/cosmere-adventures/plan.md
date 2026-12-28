@@ -59,5 +59,5 @@
 
 ## Part C: the coordinator
 
-- [ ] The six results into `books/canonical/cosmere/`, the owner's answers, twelve questions, texts, one fresh review with the pages,
+- [x] The six results into `books/canonical/cosmere/`, the owner's answers, twelve questions, texts, one fresh review with the pages,
   `dotnet format`, the tests of what changed. Then ask the owner for the graphics card.

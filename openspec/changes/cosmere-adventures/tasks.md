@@ -15,11 +15,11 @@
 
 ## 3. The books
 
-- [ ] 3.1 The six results in `books/canonical/cosmere/`, their open questions answered by the owner.
+- [x] 3.1 The six results in `books/canonical/cosmere/`, their open questions answered by the owner.
 - [x] 3.2 Two questions for each adventure in `questions.json`, checked against the page.
 
 ## 4. Around it
 
 - [x] 4.1 Help page, `CLAUDE.md`, `.http`, Insomnia, the skill `book-ingestion`, the roadmap.
 - [x] 4.2 One fresh review with the pages, fixes, the tests of what changed.
-- [ ] 4.3 With the owner's yes for the graphics card: the adventures in the search and the questions again.
+- [x] 4.3 With the owner's yes for the graphics card: the adventures in the search and the questions again.

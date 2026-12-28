@@ -450,8 +450,12 @@ The temporary copy for such a run: `~/.cache/cosmere-trial/up.sh` (put the `book
 OWNER 2026-12-27: only the ADMIN sees an adventure for now, in the Library and in the chat (later also the DM of a Cosmere campaign); the
 same for "The Recruit" in Chasmfiend 2 (pages 18-21, today readable in the Library). Step 2 BUILT 2026-12-28 on branch `cosmere` (change
 `cosmere-adventures`; not live, not in `main`): Stonewalkers 639 records, Bridge Nine 98, The First Step 154, The First Step Solo 169, Speak the
-Words 38, Stormlight Scenarios 105; 64 evaluation questions. Left: the run with the questions on the graphics card (ask first). Known and
-left: the text beside drawn plot dice is garbled (The First Step p27, Bridge Nine p39).
+Words 38, Stormlight Scenarios 105; 64 evaluation questions. Run 2026-12-28 with all 16 books, read as an admin:
+53 of 64 (old questions 45 of 52, before 48; adventures 8 of 12). Seen as an ordinary user: no adventure in Library, pictures or chat. Missed
+newly: `starter-rules.own-character` (adventure entries took the places of the right one), `world-guide.defeated` (probably the same),
+`obligator-tattoo` (the model searched with other words); of the new ones `ylt` (the name alone finds his texts, not his stat block),
+`band-together` (the numbers stand in the part under it), `bridge-nine.expedition` and `solo.journaling` (searched too broadly). "The Recruit" is
+not in `GAME_PAGES`, so the chat doesn't know it, also not for an admin. Known and left: the text beside drawn plot dice is garbled (The First Step p27, Bridge Nine p39).
 More worlds are coming (Elantris in 2028, owner 2026-12-27): never write code or text that counts on two worlds.
 Known: one rules system for both worlds (same core and six heroic paths; magic, items and peoples differ).
 TRIAL READ OF MISTBORN 2026-12-26 (7 text PDFs, PyMuPDF from the book-extractor image, nothing stored in the app): text layer good, no OCR;
