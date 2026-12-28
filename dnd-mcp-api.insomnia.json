@@ -1690,6 +1690,30 @@
       "authentication": {}
     },
     {
+      "_id": "req_eval_runs",
+      "_type": "request",
+      "parentId": "fld_needs_review",
+      "name": "Eval — start a whole set of questions",
+      "method": "POST",
+      "url": "{{ _.baseUrl }}/admin/eval/runs",
+      "headers": [
+        {
+          "name": "X-Admin-Api-Key",
+          "value": "{{ _.adminKey }}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{ \"set\": \"Cosmere\" }"
+      },
+      "parameters": [],
+      "authentication": {}
+    },
+    {
       "_id": "req_eval_tool",
       "_type": "request",
       "parentId": "fld_needs_review",

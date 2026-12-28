@@ -162,7 +162,7 @@ Accounts are managed in the app under **Admin ▸ Users** (`/admin/users`): crea
 
 ### Chat-quality eval in the app
 
-**Admin ▸ Eval** (`/admin/eval`, admin-only; `/quality` redirects there) shows the history and starts/cancels runs. Runs live in Postgres (`EvalRuns`/`EvalCaseResults`); the runner core `Features/Eval/Runner` is shared with `Tools/ModelEval`; compose mounts `./Tools/ModelEval:/app/eval:ro` (`Eval__CasesDir`/`Eval__ReportsDir`). One run per question, the configured chat model, one run at a time; old JSON reports import once and on demand. Each set belongs to one game (`EvalSetInfo.Game`). The set "Cosmere" reads `books/canonical/cosmere/questions.json`, runs through the Cosmere tab's tools, and its results stay in Postgres: no report file, no question or fact to Langfuse.
+**Admin ▸ Eval** (`/admin/eval`, admin-only; `/quality` redirects there) shows the history and starts/cancels runs; `POST /admin/eval/runs` starts one with the admin key. Runs live in Postgres (`EvalRuns`/`EvalCaseResults`); the runner core `Features/Eval/Runner` is shared with `Tools/ModelEval`; compose mounts `./Tools/ModelEval:/app/eval:ro` (`Eval__CasesDir`/`Eval__ReportsDir`). One run per question, the configured chat model, one run at a time; old JSON reports import once and on demand. Each set belongs to one game (`EvalSetInfo.Game`). The set "Cosmere" reads `books/canonical/cosmere/questions.json`, runs through the Cosmere tab's tools, and its results stay in Postgres: no report file, no question or fact to Langfuse.
 
 ### MCP access and personal keys
 

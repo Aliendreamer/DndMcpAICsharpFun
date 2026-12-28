@@ -8,7 +8,7 @@
 ## 2. The maps
 
 - [x] 2.1 45 maps in `CosmereRpg/ready-maps/`, each within the app's limits, each looked at.
-- [ ] 2.2 The app with the new page; the owner uploads the maps.
+- [x] 2.2 The app with the new page; the maps uploaded into the owner's library, through the app's own upload code.
 
 ## 3. The Library
 

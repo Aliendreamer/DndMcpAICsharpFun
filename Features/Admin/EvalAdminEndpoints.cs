@@ -10,6 +10,7 @@ using DndMcpAICsharpFun.Infrastructure.Langfuse;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 using DndMcpAICsharpFun.Infrastructure.Telemetry;
 
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Options;
 
@@ -40,6 +41,12 @@ public sealed record EvalTurnResponse(
 
 /// <summary>One chat tool call: the tool's name and its arguments, as the model would send them.</summary>
 public sealed record EvalToolRequest(string Name, Dictionary<string, JsonElement>? Arguments = null);
+
+/// <summary>Which set a run asks: the name of an <see cref="EvalSet"/>, in any case.</summary>
+public sealed record EvalRunRequestBody(string? Set);
+
+/// <summary>A run that has begun: its number on Admin, Eval, and how many questions it asks.</summary>
+public sealed record EvalRunStarted(long RunId, int Questions);
 
 /// <summary>Seam over <see cref="DndChatService.RunTurnAsync"/> so the endpoint is testable without the chat stack.</summary>
 public interface IEvalTurnRunner
@@ -223,6 +230,30 @@ public static class EvalAdminEndpoints
             return Results.Ok(new EvalTurnResponse(
                 chatModel.Value.Model,
                 turn.Text, turn.OfferedTools, turn.ToolCalls, turn.LatencyMs, turn.AskedBooks, turn.TraceId));
+        });
+
+        // POST /admin/eval/runs — starts a whole set, as the button on Admin ▸ Eval does; the page shows it running.
+        group.MapPost("/eval/runs", async (
+            EvalRunRequestBody? body,
+            [FromServices] EvalRunService runs,
+            IEvalUserResolver users,
+            CancellationToken ct) =>
+        {
+            var names = Enum.GetNames<EvalSet>();
+            if (names.FirstOrDefault(n => n.Equals(body?.Set, StringComparison.OrdinalIgnoreCase)) is not { } name)
+                return Results.Problem($"set must be one of: {string.Join(", ", names)}.", statusCode: StatusCodes.Status400BadRequest);
+
+            var userId = await users.ResolveTestUserAsync(ct);
+            if (userId is null)
+                return Results.Problem("The seeded eval user was not found.", statusCode: StatusCodes.Status400BadRequest);
+
+            var set = Enum.Parse<EvalSet>(name);
+            var questions = runs.Preview(set).CaseCount;
+            // Not the request's token: a caller that hangs up must not leave a run half started.
+            var start = await runs.StartAsync(set, userId.Value, CancellationToken.None);
+            return start is { Started: true, RunId: { } id }
+                ? Results.Accepted(value: new EvalRunStarted(id, questions))
+                : Results.Problem(start.Message, statusCode: StatusCodes.Status409Conflict);
         });
 
         // POST /admin/eval/tool — runs one chat tool (MCP or in-process, e.g. ask_rules) and returns its

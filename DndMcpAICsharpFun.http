@@ -236,6 +236,16 @@ Content-Type: application/json
 
 { "prompt": "Mordenkainen's Tome of Foes", "messages": [ { "role": "user", "text": "What traits do shadar-kai have?" }, { "role": "assistant", "text": "Shadar-kai is in Mordenkainen's Tome of Foes and Mordenkainen Presents: Monsters of the Multiverse, and the versions differ. Which one do you want?" } ] }
 
+### Admin — Eval — Start a whole set of questions, as the button on Admin > Eval does
+# set: Reference | Crosscheck | Core | Cosmere (any case). Holds the graphics card for minutes. Runs as the seeded eval user.
+# 202 = { "runId": N, "questions": N }, and the page shows the run; 400 = unknown set / no eval user;
+# 409 = a run is going on, or the set's questions can't be read (the message says which).
+POST {{baseUrl}}/admin/eval/runs
+X-Admin-Api-Key: {{adminKey}}
+Content-Type: application/json
+
+{ "set": "Cosmere" }
+
 ### Admin — Eval — Run one chat tool (MCP or in-process, e.g. ask_rules) and return its full result
 # Replays a saved eval turn's tool calls with uncut results, as the seeded eval user.
 # 400 = no name / no eval user; 404 = the chat offers no such tool; 502 = the tool failed.
