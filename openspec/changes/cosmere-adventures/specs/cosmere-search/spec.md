@@ -22,6 +22,32 @@ link SHALL hold or hint at one, and the other books' entries SHALL be found as i
 - **WHEN** an admin asks the same question
 - **THEN** the answer uses the adventure and links its page
 
+### Requirement: Adventures push no other entry out of an answer
+
+For an admin the search SHALL find the other books' entries as it does for a player, and SHALL add at most two entries of adventures behind
+them. Only when the question names an adventure, or something that is in an adventure alone, SHALL adventures and other books share the
+places.
+
+#### Scenario: A question about the rules
+
+- **WHEN** an admin asks a rules question and entries of adventures fit it better than the Handbook's
+- **THEN** the answer holds the same entries of the main books as a player's, and at most two of adventures behind them
+
+#### Scenario: A question that names an adventure
+
+- **WHEN** an admin's question names an adventure
+- **THEN** its entries take as many places as fit best
+
+### Requirement: A name brings its values and its parts
+
+A search that names an opponent SHALL give its stat block, and one that names a section SHALL give up to two of the parts right under it.
+Neither SHALL take a place of another entry.
+
+#### Scenario: Only a name is searched
+
+- **WHEN** the model searches for nothing but an opponent's name
+- **THEN** the stat block is among the entries, also when texts about that opponent fit the words better
+
 ### Requirement: An adventure repeats no values of the main books
 
 Where an adventure and a main book of its world both have an entry of the same kind and name, the search and the lists SHALL give the main

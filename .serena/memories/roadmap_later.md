@@ -454,8 +454,10 @@ Words 38, Stormlight Scenarios 105; 64 evaluation questions. Run 2026-12-28 with
 53 of 64 (old questions 45 of 52, before 48; adventures 8 of 12). Seen as an ordinary user: no adventure in Library, pictures or chat. Missed
 newly: `starter-rules.own-character` (adventure entries took the places of the right one), `world-guide.defeated` (probably the same),
 `obligator-tattoo` (the model searched with other words); of the new ones `ylt` (the name alone finds his texts, not his stat block),
-`band-together` (the numbers stand in the part under it), `bridge-nine.expedition` and `solo.journaling` (searched too broadly). "The Recruit" is
-not in `GAME_PAGES`, so the chat doesn't know it, also not for an admin. Known and left: the text beside drawn plot dice is garbled (The First Step p27, Bridge Nine p39).
+`band-together` (the numbers stand in the part under it), `bridge-nine.expedition` and `solo.journaling` (searched too broadly). FIXED after it
+(owner's yes, 2026-12-28; not yet measured, needs the graphics card): adventures get up to 2 places behind the six main ones (`defeated` was
+crowded out before the ranking, `own-character` stood sixth), a name brings its stat block and parts, and "The Recruit" has 13 records (admins
+only; its Heavy Shardbearer waits for the owner's word: 16 printed, 20 by the formula, because of the armour). Known and left: the text beside drawn plot dice is garbled (The First Step p27, Bridge Nine p39).
 More worlds are coming (Elantris in 2028, owner 2026-12-27): never write code or text that counts on two worlds.
 Known: one rules system for both worlds (same core and six heroic paths; magic, items and peoples differ).
 TRIAL READ OF MISTBORN 2026-12-26 (7 text PDFs, PyMuPDF from the book-extractor image, nothing stored in the app): text layer good, no OCR;
