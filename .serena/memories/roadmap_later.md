@@ -472,7 +472,7 @@ DONE (ids 40-45, added and not read): GM screen and quick reference for everyone
 too: GM Rules Overview and the 12 ready-made heroes (Bridge Nine, Speak the Words) for everyone, the chapter summaries of the two GM tools (only
 those pages; the rest repeats the books) for admins: BUILT and in the app 2026-12-28 (change `cosmere-extras-in-search`, ids 46-50, 49 records of
 the kinds `hero`, `summary` and `rule`; backup `dnd-before-extras-2026-12-28.dump`; 73 questions now; the replays of runs 95 and 97 give every
-old question what they gave before, and all five new ones their answer). Left: the owner's word on three heroes' values, run 98. Left out: second copies, Reference Handouts, 3D files, empty Metalborn sheets. Tokens, maps, cards last. The fixes before run 95: adventures get up to 2 places behind the six main ones (`defeated` was
+old question what they gave before, and all five new ones their answer). Three heroes' values stay as printed (the owner's word, marked as checked), so no Cosmere record is open. Left: run 98. Left out: second copies, Reference Handouts, 3D files, empty Metalborn sheets. Tokens, maps, cards last. The fixes before run 95: adventures get up to 2 places behind the six main ones (`defeated` was
 crowded out before the ranking, `own-character` stood sixth), a name brings its stat block and parts, and "The Recruit" has 13 records (admins
 only; its Heavy Shardbearer keeps its printed 16, the owner's word). Known and left: the text beside drawn plot dice is garbled (The First Step p27, Bridge Nine p39).
 More worlds are coming (Elantris in 2028, owner 2026-12-27): never write code or text that counts on two worlds.

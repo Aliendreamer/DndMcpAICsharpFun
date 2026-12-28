@@ -15,7 +15,7 @@
 
 ## 3. The files
 
-- [ ] 3.1 The owner's word on what the reader still asks.
+- [x] 3.1 The owner's word on what the reader still asks.
 - [x] 3.2 The results in `books/canonical/cosmere/`, encrypted.
 - [x] 3.3 Five questions in `questions.json`, checked against the page: one of the overview, two of heroes, two of summaries.
 
