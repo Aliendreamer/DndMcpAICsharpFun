@@ -219,7 +219,7 @@ def frameless(lines: list[Line], words: Vocabulary) -> list[Table]:
                     column = next(c for c, col in enumerate(columns) if _aligned(segment, col))
                     text_rows[0][column].insert(0, segment[2])
             made = [[words.join(c) for c in row] for row in text_rows]
-            if not _lettering(made):
+            if not _lettering(made) and {row[0] for row in made} != {"•"}:  # a list's points are no column
                 tables.append(Table(union([box, *(t.box for t in titles)]), members + titles,
                                     words.join([t.text for t in titles]), made))
         run.clear()

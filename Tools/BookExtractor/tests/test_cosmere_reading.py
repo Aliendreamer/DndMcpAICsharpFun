@@ -508,6 +508,14 @@ def test_the_first_line_of_a_headers_cells_stays_with_its_cells():
     assert [b["kind"] for b in result["blocks"]] == ["table"]
 
 
+def test_a_list_with_points_is_no_table():
+    made = page([line(57, 40, "Moors", HEAD, 18), line(66, 100, "•", SIDE), line(84, 100, "Bring a shell.", SIDE),
+                 line(66, 114, "•", SIDE), line(84, 114, "Wear a hat.", SIDE)], [filled(57, 90, 294, 130)])
+    blocks = read(made)["blocks"]
+    assert not [b for b in blocks if b["kind"] == "table"]
+    assert "Bring a shell." in blocks[-1]["text"] and "Wear a hat." in blocks[-1]["text"]
+
+
 def test_a_frames_edge_without_a_word_is_no_column():
     cells = [["Name", "Price"], ["Crab", "2"], ["Eel", "3"]]
     lines = [line(x + 4, 84 + r * 20, row[c], SIDE, 8.5) for r, row in enumerate(cells) for c, x in enumerate((60, 140))]
@@ -938,6 +946,25 @@ def test_a_box_alone_in_one_of_the_books_columns_is_no_card():
     assert "card" in next(b for b in read(made)["blocks"] if b["kind"] == "sidebar")
     box = next(b for b in read(made, *others)["blocks"] if b["kind"] == "sidebar")
     assert box["headings"] == ["Moors", "Pools"] and "card" not in box
+
+
+def test_a_box_to_read_out_is_the_columns_text_though_a_picture_lies_under_the_whole_page():
+    words = "Made up words about the pools of the moor, and more of them."
+    others = [page([line(57, 100, words), line(318, 100, words)], number=n) for n in range(2, 12)]
+    made = page([line(57, 40, "Moors", "PenumbraSerifStd-SemiBold", 25), line(57, 100, "Pools", HEAD, 18),
+                 line(57, 125, words), line(66, 160, "The water of the pool lies still before you.", SIDE, 9.5),
+                 line(66, 172, "Nothing moves on it.", SIDE, 9.5),
+                 line(57, 220, "Herons", HEAD, 18), line(57, 245, words),
+                 line(66, 270, "A heron calls.", SIDE, 9.5),  # on a strip too low for a box
+                 line(318, 100, "Cranes", HEAD, 18), line(318, 125, words),
+                 line(318, 150, "The crane strikes once, and whoever it hits is wet until morning.", SIDE, 9.5)],
+                [filled(57, 154, 294, 190), filled(57, 265, 294, 286)])
+    made.leaders, made.images = [((400, 700), (500, 720))], [(-1, -9, 621, 801)]
+    blocks = read(made, *others)["blocks"]
+    found = {start: next(b for b in blocks if start in b["text"]) for start in ("The water", "A heron", "The crane")}
+    assert {start: (b["kind"], b["headings"]) for start, b in found.items()} == {
+        "The water": ("sidebar", ["Moors", "Pools"]), "A heron": ("text", ["Moors", "Herons"]),
+        "The crane": ("text", ["Moors", "Cranes"])}
 
 
 def cells(x, y, title="Birds"):

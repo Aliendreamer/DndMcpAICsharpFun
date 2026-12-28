@@ -241,14 +241,16 @@ def _read(book: _Book, page: PageLines, lines: list[Line]) -> None:
         box = union(ln.box for ln in group)
         if _pointed_at(box, page.leaders):
             floats.append(_Float("sidebar", box, group, mark="callout"))
-        elif book.pictured and _is_note(group) and _on_picture(box, page.images):
+        elif book.pictured and _is_note(group) and _on_picture(box, page.images) \
+                and not _is_running(group, page, book.columns):
             floats.append(_Float("caption", box, group, mark="note"))
         else:
             continue
         lines = [ln for ln in lines if ln not in group]
     lines += titles
     for box, inside in _cards(page, boxes) if book.pictured else boxes:
-        if book.pictured and _is_note(inside) and _on_picture(box, page.images):
+        if book.pictured and _is_note(inside) and _on_picture(box, page.images) \
+                and not _in_a_column(box, [], page.images, book.columns):
             floats.append(_Float("caption", box, inside, mark="note"))
             continue
         # a wide box, such as a stat block, has columns of its own, which are no cells
@@ -320,6 +322,13 @@ def _in_a_column(box: Box, tables: list[Table], images: list[Box], columns: set[
         return False
     return any(abs(t.box[0] - box[0]) <= 3 and abs(t.box[2] - box[2]) <= 6 for t in tables) \
         or box[2] - box[0] >= _COLUMN and any(abs(start - box[0]) <= 3 for start in columns)
+
+
+def _is_running(lines: list[Line], page: PageLines, columns: set[int]) -> bool:
+    """Whether words outside every box fill a column of the text, or each stands on a strip that does."""
+    strips = [s.box for s in page.shapes if s.filled and _in_a_column(s.box, [], page.images, columns)]
+    return _in_a_column(union(ln.box for ln in lines), [], page.images, columns) \
+        or all(any(_holds(strip, ln.box) for strip in strips) for ln in lines)
 
 
 def _column_starts(kept: list[tuple[PageLines, list[Line]]]) -> set[int]:
