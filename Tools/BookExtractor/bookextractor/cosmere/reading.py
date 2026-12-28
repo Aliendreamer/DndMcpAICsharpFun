@@ -18,19 +18,22 @@ from .order import gutters, in_order, place, same_row, spans_a_gutter
 from .paragraphs import Paragraph, paragraphs, run_in
 from .records.build import build_records
 from .records.sections import drawn_charts
-from .styles import (ASIDE, HEADING_LEVELS, is_body_family, is_bold, is_box_font, is_card_title, is_drop_cap,
-                     is_note, is_prose_font, is_symbol_font, line_style)
+from .styles import (ASIDE, HEADING_LEVELS, chapter_mention, is_body_family, is_bold, is_box_font, is_card_title,
+                     is_drop_cap, is_note, is_prose_font, is_symbol_font, line_style)
 from .symbols import UNKNOWN, from_characters, place_drawings
 from .tables import Table, framed, frameless
 from .words import Vocabulary
 
 
 _PROSE = 40  # characters of a paragraph that is running text, not a label or a legend
+_PAGES = 10  # on which running words start at one place before it is a column's
+_COLUMN = 200.0  # the least a column measures
 _SIGNED = re.compile(r"(?:^|\s)(—[A-Z][^—\n]{0,30})$")  # a letter's signature, at the end of its words
 # "By" and a writer's name, or two writers'
 _BYLINE = re.compile(r"(?:By|BY) [A-Z][\w’'.-]*(?: (?:and )?[A-Z][\w’'.-]*){1,4}")
 _SUBTITLE = re.compile(r"An? (?:[\w’'™-]+ ){0,3}(?:Adventure|Scenario) (?:by|for) ")
 _BANNER_ERA = re.compile(r"in (E ?RA [12])", re.I)  # the second line of a part's banner
+_OPPOSITE = re.compile(r"opposite: ", re.I)  # before the title of a handout that fills the facing page
 _NOTE_ENDS = (".", "!", "?", "”", "…")
 _WHITE = 0xFFFFFF
 _AT = 10.0  # the most space between the end of a picture's line and the words it leads to
@@ -92,6 +95,10 @@ class _Book:
         self.left_out: Counter[str] = Counter()
         self.looks: list[dict] = []
         self.pictured = False  # cards and notes stand on its pictures
+        self.handout: list[str] = []  # the headings of the last handout's title
+        self.opposite = False  # that title is the next page's
+        self.numbered: set[int] = set()  # the pages that print their number
+        self.columns: set[int] = set()  # where the running words' columns start
         self.numbers: Counter[int] = Counter()  # blocks so far, by page
 
 
@@ -102,6 +109,7 @@ def assemble(pages: list[PageLines], toc: list, slug: str) -> dict:
     kept: list[tuple[PageLines, list[Line]]] = []
     left_out: Counter[str] = Counter()
     offsets: Counter[int] = Counter()  # PDF page minus the page number it prints
+    numbered: set[int] = set()
     for page in pages:
         lines = []
         maps = furniture.map_words(page)
@@ -110,6 +118,7 @@ def assemble(pages: list[PageLines], toc: list, slug: str) -> dict:
             if reason:
                 left_out[reason] += 1
                 if reason == "page-number":
+                    numbered.add(page.number)
                     offsets[page.number - int(line.text.strip())] += 1
             else:
                 lines.append(line)
@@ -117,7 +126,8 @@ def assemble(pages: list[PageLines], toc: list, slug: str) -> dict:
         left_out["hidden"] += page.hidden
         kept.append((page, lines))
     book = _Book(slug, Vocabulary(ln.text for _, lines in kept for ln in lines))
-    book.left_out = left_out
+    book.left_out, book.numbered = left_out, numbered
+    book.columns = _column_starts(kept)
     # a book that leads lines from its pictures to their words lays cards and notes on them too
     book.pictured = any(page.leaders for page in pages)
     over = spreads.find(kept, book.words)
@@ -180,11 +190,23 @@ def _drawn_once(lines: list[Line]) -> list[Line]:
         line = _without_shadow(line)
         if not any(one.text == line.text and all(abs(a - b) <= 1.5 for a, b in zip(one.box, line.box)) for one in kept):
             kept.append(line)
-    return kept
+    return [ln for ln in kept if not any(_opens_with(other, ln) for other in kept)]
+
+
+def _opens_with(line: Line, first: Line) -> bool:
+    """A line whose first words, two or more of them, were drawn once more at the same place."""
+    said = first.text.strip()
+    return line is not first and " " in said and len(line.text.strip()) > len(said) \
+        and line.text.strip().startswith(said) and line.spans[0].font == first.spans[0].font \
+        and all(abs(a - b) <= 1.5 for a, b in zip(line.box[:2], first.box[:2]))
 
 
 def _read(book: _Book, page: PageLines, lines: list[Line]) -> None:
     lines = _drawn_once(lines)
+    if book.handout and book.headings.current() == book.handout and page.number not in book.numbered \
+            and not book.opposite:
+        book.headings.end_handout()  # a page without a number is another handout, whose title is a picture
+    book.opposite = False
     printed = ["".join(s.text for s in ln.spans if not is_symbol_font(s.font)) for ln in lines]
     before = len(book.blocks)
     turned = []
@@ -235,7 +257,9 @@ def _read(book: _Book, page: PageLines, lines: list[Line]) -> None:
             floats.append(_Float("table", table.box, table.lines, table))
         rest = [ln for ln in inside if not any(ln in t.lines for t in tables)]
         if rest:
-            floats.append(_Float("sidebar", box, rest, mark="card" if book.pictured and _is_card(rest) else ""))
+            card = book.pictured and _is_card(rest) \
+                and not _in_a_column(box, [f.table for f in floats if f.table], page.images, book.columns)
+            floats.append(_Float("sidebar", box, rest, mark="card" if card else ""))
     for side in _sides(lines, (0, 0, page.width, page.height), page.width):
         for table in frameless(side, book.words):
             if all(ln in lines for ln in table.lines):
@@ -248,6 +272,7 @@ def _read(book: _Book, page: PageLines, lines: list[Line]) -> None:
             kind = "caption" if style == "caption" else "text"
             floats.append(_Float(kind, union(ln.box for ln in group), group))
     _emit(book, page, same_row(lines), floats)
+    _under_nearest_handout(book, before)
     _under_what_is_over_them(book.blocks[before:])
     book.looks += report.check_complete(page.number, printed, [ln.text for ln in slanted], book.blocks[before:])
     _sign(book.blocks, before)
@@ -288,6 +313,27 @@ def _is_card(lines: list[Line]) -> bool:
     return bool(under) and is_card_title(spans[0]) and all(map(is_note, under))
 
 
+def _in_a_column(box: Box, tables: list[Table], images: list[Box], columns: set[int]) -> bool:
+    """Whether a box is a column wide and starts where the book's columns do, or the tables beside it: it is the
+    text's, no picture's. One right under a picture of its own width is that picture's."""
+    if any(abs(i[0] - box[0]) <= 4 and abs(i[2] - box[2]) <= 4 and abs(i[3] - box[1]) <= 4 for i in images):
+        return False
+    return any(abs(t.box[0] - box[0]) <= 3 and abs(t.box[2] - box[2]) <= 6 for t in tables) \
+        or box[2] - box[0] >= _COLUMN and any(abs(start - box[0]) <= 3 for start in columns)
+
+
+def _column_starts(kept: list[tuple[PageLines, list[Line]]]) -> set[int]:
+    """Where the running words of many pages, or of a page of their own, start."""
+    pages: Counter[int] = Counter()
+    for _, lines in kept:
+        pages.update({round(ln.box[0]) for ln in lines if _runs(ln)})
+    return {start for start, count in pages.items() if count >= min(_PAGES, len(kept))}
+
+
+def _runs(line: Line) -> bool:
+    return len(line.text.strip()) >= _PROSE and line_style(line) == "body" and is_body_family(line.spans[0].font)
+
+
 def _cards(page: PageLines, boxes: list[tuple[Box, list[Line]]]) -> list[tuple[Box, list[Line]]]:
     """A card may name its thing over a picture and say what it is under it: the two boxes are one."""
     made = list(boxes)
@@ -315,6 +361,41 @@ def _under_what_is_over_them(blocks: list[dict]) -> None:
                and not (title["box"][3] <= top + 2 and title["box"][0] < x1 and x0 < title["box"][2])
                for title in titles):
             card["headings"] = card["headings"][:1]
+
+
+def _under_nearest_handout(book: _Book, first: int) -> None:
+    """A handout's picture stands beside, under or before its title: its words go to the title nearest to them."""
+    blocks = book.blocks[first:]
+    said = [b for b in blocks if b.pop("mention", False)]
+    titles = [b for b in blocks if b["style"] in HEADING_LEVELS and any(b["headings"] == m["headings"] for m in said)]
+    if not titles:
+        return
+
+    def apart(a: list, b: list) -> float:
+        dx, dy = (max(a[i] - b[i + 2], b[i] - a[i + 2], 0) for i in (0, 1))
+        return dx * dx + dy * dy
+
+    running = [b for b in blocks if b["kind"] == "text" and b["style"] == "body" and b not in said]
+    group, places = -1, {}
+    for index, block in enumerate(blocks):
+        if block in titles:
+            group = titles.index(block)
+        own = group
+        if block["kind"] != "text" or block["style"] in ASIDE:
+            own = min(range(len(titles)), key=lambda i: apart(block["box"], titles[i]["box"]))
+            block["headings"] = list(titles[own]["headings"])
+            block.pop("card", None)  # the handout's, whatever stands over it
+            if block["kind"] == "sidebar" and not any(  # a title without running words has the drawn paper's
+                    b["headings"] == block["headings"] for b in running):
+                block["kind"], block["style"] = "text", "body"
+        # the title first, then its chapter, then what it is of
+        after = 0 if block in titles else 1 if block in said else 2
+        places[block["id"]] = (own, after, index)
+    ids = [b["id"] for b in blocks]
+    blocks.sort(key=lambda b: places[b["id"]])
+    for block, made in zip(blocks, ids):
+        block["id"] = made
+    book.blocks[first:] = blocks
 
 
 def _sign(blocks: list[dict], first: int) -> None:
@@ -466,6 +547,23 @@ def _add(book: _Book, page: PageLines, kind: str, style: str, box: Box, text: st
 
 
 def _paragraph(book: _Book, page: PageLines, paragraph: Paragraph) -> None:
+    last = paragraph.lines[-1]
+    at = chapter_mention(last)
+    if at is not None:  # it says where a handout belongs, and is no part of its title
+        spans, mention = last.spans[:at], " ".join("".join(s.text for s in last.spans[at:]).split())
+        title = [*paragraph.lines[:-1], *([Line(last.box, spans)] if any(s.text.strip() for s in spans) else [])]
+        if title:
+            _paragraph(book, page, Paragraph(paragraph.style, title))
+        over = book.blocks[-1] if book.blocks else None
+        book.opposite = bool(over and over["page"] == page.number and _OPPOSITE.match(over["text"]))
+        if book.opposite:  # the title of the facing page
+            mention = f"{_OPPOSITE.match(over['text'])[0]}{mention}"
+            over["text"] = _OPPOSITE.sub("", over["text"])
+            over["headings"] = book.headings.add(over["style"], over["text"])
+        book.handout = book.headings.handout()
+        _add(book, page, "text", "body", last.box, mention, book.handout)
+        book.blocks[-1]["mention"] = True
+        return
     text = book.words.join([ln.text for ln in paragraph.lines])
     if not text:
         return
@@ -495,6 +593,10 @@ def _float(book: _Book, page: PageLines, item: _Float) -> None:
     headings = book.headings.current()
     if item.table:
         table = item.table
+        headings = next((b["headings"] for b in reversed(book.blocks) if b["page"] == page.number
+                         and b["kind"] == "text" and b["style"] in HEADING_LEVELS and table.title
+                         and b["text"].casefold() == table.title.casefold()
+                         and b["headings"][:-1] == headings[:-1]), headings)  # its own section's, right before this one
         rows = [" | ".join(row) for row in table.rows]
         _add(book, page, "table", "table", table.box, "\n".join(rows), headings,
              {"title": table.title, "rows": table.rows})

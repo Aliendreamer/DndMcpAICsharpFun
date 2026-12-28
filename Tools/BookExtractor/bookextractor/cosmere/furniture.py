@@ -5,8 +5,8 @@ import re
 from collections import Counter
 
 from .lines import Line, PageLines, centre_in
-from .styles import (HEADING_LEVELS, is_artist, is_body_family, is_box_font, is_decoration, is_map_name, is_map_word,
-                     is_scale_word, line_style)
+from .styles import (HEADING_LEVELS, is_artist, is_body_family, is_box_font, is_decoration, is_map_label, is_map_name,
+                     is_map_scale, is_map_word, is_place_code, is_scale_word, is_sign_word, line_style)
 
 REASONS = ("foot", "page-number", "artist", "order-line", "decoration", "description", "hidden", "map")
 # the shop's line with the buyer's name and number: it must reach no output, not even in part
@@ -16,6 +16,8 @@ _CHAPTER_LINE = re.compile(r"^(chapter|appendix|part) \w{1,3}\b", re.I)
 _FOOT = 0.93  # share of the page's height below which the running foot stands
 _EDGE = 57.0  # the margin beside the body's text, where artists are named
 _BESIDE = 30.0  # the most space between a page's number and its foot's words
+_SIGNS = 8  # places named on a picture before it is a map
+_SIGN_WIDE, _SIGN_HIGH = 180.0, 45.0  # the most a sign on a map measures
 
 
 Type = tuple[str, float]  # a font and its size
@@ -90,19 +92,54 @@ def _map_scales(page: PageLines) -> list[Line]:
             and all(any(centre_in(ln.box, box) for box in kind) for kind in (drawn, pictured))]
 
 
+def _is_label(line: Line, page: PageLines) -> bool:
+    """A map's label, and not a short line of a caption: no longer line of its type stands right over or under it."""
+    return is_map_label(line) and not any(
+        _type(other) == _type(line) and not is_map_label(other) and other.box[0] < line.box[2]
+        and line.box[0] < other.box[2] and max(line.box[1] - other.box[3], other.box[1] - line.box[3]) < 4
+        for other in page.lines)
+
+
+def _with_next_lines(names: list[Line], page: PageLines) -> list[Line]:
+    """A map's name may run on over the next line, in the same type."""
+    found = list(names)
+    for name in found:  # grows while it is read
+        found += [ln for ln in page.lines if ln not in found and _type(ln) == _type(name)
+                  and -4 < ln.box[1] - name.box[3] < 2 and ln.box[0] < name.box[2] and name.box[0] < ln.box[2]]
+    return found
+
+
+def _signed_map(page: PageLines) -> list[Line]:
+    """The words of a picture, a part of the page, on which many places are named in small drawn signs."""
+    signs = [s.box for s in page.shapes if s.filled and len(s.rects) < s.parts
+             and s.box[2] - s.box[0] <= _SIGN_WIDE and s.box[3] - s.box[1] <= _SIGN_HIGH]
+    for picture in page.images:
+        if picture[2] - picture[0] > page.width and picture[3] - picture[1] > page.height:
+            continue  # the page's ground
+        words = [ln for ln in page.lines if centre_in(ln.box, picture)
+                 and all(is_sign_word(s) for s in ln.spans if s.text.strip())]
+        if len({sign for sign in signs for ln in words if centre_in(ln.box, sign)}) >= _SIGNS:
+            return words
+    return []
+
+
 def map_words(page: PageLines) -> list[Line]:
     """What a map prints: its scale, and on a page that names a map also the name, where that is set as a heading
     and not as a caption, and the white words that stand on the picture and on no ground of their own."""
-    names = [ln for ln in page.lines if is_map_name(ln)]
+    named = [ln for ln in page.lines if is_map_name(ln)]
     scales = _map_scales(page)
-    if not names:
-        return scales
+    signed = _signed_map(page)
+    bold_scales = [ln for ln in page.lines if is_map_scale(ln) and any(centre_in(ln.box, i) for i in page.images)]
+    if not named and not bold_scales:
+        return scales + [ln for ln in signed if ln not in scales]
+    names = _with_next_lines([ln for ln in named if line_style(ln) in HEADING_LEVELS], page)
+    scales = scales + signed + bold_scales
     ground = [s.box for s in page.shapes if s.filled and not s.see_through
               and s.box[2] <= page.width + 2  # a picture's frame drawn off the page is no ground
               and (s.box[2] - s.box[0]) * (s.box[3] - s.box[1]) < page.width * page.height * 0.3]
     return [ln for ln in page.lines
-            if ln in scales or ln in names and line_style(ln) in HEADING_LEVELS
-            or all(is_map_word(s) for s in ln.spans if s.text.strip())
+            if ln in scales or ln in names
+            or (is_place_code(ln) or all(is_map_word(s) for s in ln.spans if s.text.strip()) or _is_label(ln, page))
             and any(centre_in(ln.box, image) for image in page.images)
             and not any(centre_in(ln.box, box) for box in ground)]
 

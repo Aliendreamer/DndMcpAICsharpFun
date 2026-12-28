@@ -79,6 +79,7 @@ class Headings:
         """Take a title in and give the headings it stands under, itself included."""
         if _CHAPTER_NUMBER.match(text):
             # the number opens its chapter; the title that follows completes it
+            text = text[0].upper() + text[1:]  # set in capitals, whatever letters the book typed
             self._number = text
             self._stack, self._resume, self._before = [(1, text)], [], []
             return self.current()
@@ -111,6 +112,15 @@ class Headings:
             return False
         title = self._stack[0][1].casefold()
         return title == text.casefold() or title.endswith(f": {text.casefold()}")
+
+    def handout(self) -> list[str]:
+        """The title just taken in is a handout's, and no diagram's: what was in force before it is over."""
+        self._resume, self._before = [], []
+        return self.current()
+
+    def end_handout(self) -> None:
+        """Only the chapter goes on."""
+        self._stack, self._resume, self._before = self._stack[:1], [], []
 
     def current(self) -> list[str]:
         return [text for _, text in self._stack]

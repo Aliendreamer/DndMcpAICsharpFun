@@ -222,6 +222,43 @@ def test_white_words_on_a_picture_that_names_no_map_stay():
     assert texts(result) == ["Reed Hut"] and "map" not in result["report"]["leftOut"]
 
 
+def grey(x, y, text, font=BOLD, size=12.0):
+    made = line(x, y, text, font, size)
+    return Line(made.box, tuple(Span(s.text, s.font, s.size, 0x665154, s.xs) for s in made.spans))
+
+
+def test_a_maps_name_with_a_fixed_space_takes_its_next_lines_its_scale_and_every_place_with_it():
+    result = read(map_page(
+        line(200, 40, "Map\xa03. 1: The Mud Flats", BOLD, 12), line(204, 53, "Lower Marsh", BOLD, 12),
+        line(210, 66, "1 square = 5 ft.", BOLD, 10),
+        white(100, 200, "t9", "LaskiSans-Black", 9), grey(300, 200, "T3", size=10.5),
+        white(100, 250, "way to t9", "LaskiSans-SemiBold", 12),
+        white(300, 300, "The hut at dusk, by the river", "LaskiSans-SemiBold", 12),  # a caption on the picture
+        white(300, 312, "in the rain", "LaskiSans-SemiBold", 12),
+        line(57, 560, "Reed Hut", size=13.5), line(57, 580, "People of the hut sell reeds to whoever asks them.")))
+    assert sorted(texts(result)) == ["People of the hut sell reeds to whoever asks them.", "Reed Hut",
+                                     "The hut at dusk, by the river in the rain"]
+    assert result["report"]["leftOut"]["map"] == 6
+
+
+def test_a_bold_scale_on_a_picture_tells_a_map_that_goes_on_from_the_page_before():
+    result = read(map_page(white(100, 200, "T3: Reed Hut", size=12.6), white(480, 250, "1 square = 5 ft.", size=10)))
+    assert texts(result) == [] and result["report"]["leftOut"]["map"] == 2
+
+
+def test_many_signs_on_one_picture_make_it_a_map_and_a_few_do_not():
+    def signs(count):
+        places = [(60 + 120 * (i % 4), 60 + 60 * (i // 4)) for i in range(count)]
+        made = page([line(x + 4, y + 2, f"Reed Hut {'abcdefgh'[i]}", BOLD, 12.5) for i, (x, y) in enumerate(places)]
+                    + [line(60, 400, "The Marsh by Day", BOLD, 10), line(57, 600, "Words under the map.")],
+                    [Shape((x, y, x + 90, y + 20), True, 5, (), False) for x, y in places])
+        made.images = [(-1, -9, 621, 801), (40, 40, 560, 480)]
+        return texts(read(made))
+
+    assert signs(8) == ["Words under the map."]
+    assert len(signs(4)) > 1
+
+
 def test_a_box_of_nothing_but_a_pictures_caption_is_a_caption():
     result = read(page([line(64, 110, "A crab seen at low tide.", "LaskiSans-SemiBold", 12)],
                        [filled(57, 90, 300, 130)]))
@@ -360,6 +397,13 @@ def test_an_arrows_head_and_a_piece_of_a_drawing_are_no_symbol():
     triangle(57, 293, point=62.6, back=57)
     p.draw_circle((57, 296), 2, color=None, fill=(0, 0, 0))  # a second piece touching it
     assert texts(read(read_page(p))) == ["[1 action] Lantern", "Lantern", "Lantern"]
+
+
+def test_a_piece_inside_an_emblem_is_no_symbol():
+    piece = Shape((280, 561, 285, 569), True, 3, (), True)
+    ring = Shape((221, 513, 295, 588), True, 4, (), True)
+    beside = line(318, 559, "Words of the other column.")
+    assert texts(read(page([beside], [piece, ring]))) == ["Words of the other column."]
 
 
 def test_an_unknown_drawing_is_marked_and_reported():
@@ -785,6 +829,142 @@ def test_a_chapter_number_opens_the_next_chapter_and_is_no_entry_of_the_one_befo
     result = read(first, second)
     assert headings_of(result, "Chapter 2") == ["Chapter 2"]
     assert headings_of(result, "Other words.") == ["Chapter 2: New Land"]
+
+
+HAND = "Houschka-Medium"
+
+
+def handouts():
+    """A page of an appendix: each letter stands beside, under or before its title."""
+    return page([line(274, 40, "Appendix D", BOLD, 16), line(250, 70, "Letters", CHAPTER, 23),
+                 line(90, 215, "Reed Letter", HEAD, 18), grey(90, 233, "chapter 1"),
+                 line(252, 213, "The reeds are cut and dry.", SIDE),
+                 line(318, 425, "Rush Letter", HEAD, 18), grey(318, 443, "chapter\xa01"),
+                 line(64, 422, "The rushes are still wet.", SIDE),
+                 line(394, 504, "Moss Letter", HEAD, 18), grey(480, 522, "chapter 2"),
+                 line(345, 560, "The moss is gone.", SIDE)],
+                [filled(245, 205, 485, 363), filled(50, 415, 293, 702), filled(338, 550, 549, 701)])
+
+
+def test_a_handout_stands_under_its_own_title_and_the_chapter_it_names_heads_nothing():
+    result = read(handouts())
+    place = ["Appendix D: Letters"]
+    assert headings_of(result, "The reeds are cut and dry.") == [*place, "Reed Letter"]
+    assert headings_of(result, "The rushes are still wet.") == [*place, "Rush Letter"]
+    assert headings_of(result, "The moss is gone.") == [*place, "Moss Letter"]
+    assert headings_of(result, "chapter 2") == [*place, "Moss Letter"]
+    assert {b["kind"] for b in result["blocks"]} == {"text"}  # the letter is its title's words, no box beside them
+    said = texts(result)
+    assert said.index("Reed Letter") < said.index("The reeds are cut and dry.") < said.index("Rush Letter")
+    ids = [b["id"] for b in result["blocks"]]
+    assert ids == [f"some-book.p1.{i + 1}" for i in range(len(ids))]
+
+
+def test_a_chapter_named_on_the_line_of_a_handouts_title_is_no_part_of_the_title():
+    title = Line((57, 50, 215, 71), (Span("Marsh Traps ", HEAD, 18, 0, tuple(57 + i * 8 for i in range(12))),
+                                     Span("chapter\xa0", BOLD, 12, 0x665154, tuple(160 + i * 6 for i in range(8))),
+                                     Span("4", "LaskiSans-ExtraBold", 8.9, 0x665154, (208,))))
+    made = page([title, line(57, 80, "The traps of the marsh are listed on this page for you."),
+                 line(325, 210, "Another trap?", BOLD, 11), line(325, 226, "Ask for it.", SIDE)],
+                [filled(312, 204, 554, 244)])
+    made.leaders = [((100, 700), (200, 720))]
+    result = read(page([line(250, 70, "Letters", CHAPTER, 23)]), made)
+    result["blocks"] = result["blocks"][1:]
+    assert result["blocks"][-1]["headings"] == ["Letters", "Marsh Traps"]
+    assert texts(result)[:2] == ["Marsh Traps", "chapter 4"]
+    assert result["blocks"][1]["headings"] == ["Letters", "Marsh Traps"] and result["blocks"][1]["style"] == "body"
+    assert [b["kind"] for b in result["blocks"]][-1] == "sidebar"  # a box beside running words stays a box
+
+
+def test_a_handout_goes_on_over_a_numbered_page_and_a_page_without_a_number_is_another_one():
+    foot = [line(460, 752, "Appendix D: Letters"), line(565, 752, "35")]
+    longer = page([line(57, 100, "And this is how the letter about the moss goes on and ends."), *foot], number=2)
+    news = page([line(57, 100, "News of the marsh and of everyone who lives in it.")], number=3)
+    result = read(handouts(), longer, news)
+    assert [b["headings"] for b in result["blocks"][-2:]] == [["Appendix D: Letters", "Moss Letter"],
+                                                             ["Appendix D: Letters"]]
+
+
+def test_a_handouts_title_on_the_page_before_it_stands_over_that_page():
+    first = page([line(250, 70, "Letters", CHAPTER, 23), line(160, 700, "opposite: Marsh Map", HEAD, 18),
+                  grey(500, 721, "chapter\xa06"), line(565, 752, "35")])
+    result = read(first, page([line(200, 100, "HUT", "OldPress-Roman")], number=2))
+    assert headings_of(result, "HUT") == ["Letters", "Marsh Map"]
+    assert texts(result)[1:3] == ["Marsh Map", "opposite: chapter 6"]
+
+
+def test_a_lines_first_words_drawn_once_more_over_it_are_read_once():
+    result = read(page([line(87, 169, "Good news:", "OldPress-Script", 30),
+                        line(87, 169, "Good news: the reeds are dry.", "OldPress-Script", 30)]))
+    assert texts(result) == ["Good news: the reeds are dry."]
+
+
+def test_a_chapters_number_printed_in_small_letters_is_a_chapter_like_the_others():
+    result = read(page([line(274, 46, "chapter 7", BOLD, 16), line(250, 70, "New Land", CHAPTER, 23)]))
+    assert result["blocks"][-1]["headings"] == ["Chapter 7: New Land"]
+
+
+def test_a_box_that_fills_a_column_of_running_words_is_no_card_and_stands_under_their_heading():
+    made = page([line(57, 40, "Moors", "PenumbraSerifStd-SemiBold", 25), line(57, 100, "Pools", HEAD, 18),
+                 line(57, 125, "Made up words about the pools of the moor, and more of them."),
+                 line(318, 100, "More made up words about the pools, in the other column."),
+                 line(325, 310, "Heron", SIDE, 11.5), line(325, 330, "It stands.", SIDE, 10)],
+                [filled(318, 304, 554, 350)])
+    made.leaders, made.images = [((100, 700), (200, 720))], [(-1, -9, 621, 801)]
+    box = next(b for b in read(made)["blocks"] if b["kind"] == "sidebar")
+    assert box["headings"] == ["Moors", "Pools"] and "card" not in box
+    made.images.append((317, 200, 555, 303))  # its picture stands right on it: a card after all
+    assert next(b for b in read(made)["blocks"] if b["kind"] == "sidebar")["card"]
+
+
+def test_a_box_over_the_tables_of_its_column_is_no_card():
+    made = page([line(57, 40, "Moors", "PenumbraSerifStd-SemiBold", 25), line(57, 100, "Pools", HEAD, 18),
+                 line(57, 125, "Made up words about the pools of the moor, and more of them."),
+                 line(325, 110, "Heron", SIDE, 11.5), line(325, 130, "It stands.", SIDE, 10), *cells(318, 300)],
+                [filled(318, 104, 554, 150), *frames(318, 300)])
+    made.leaders, made.images = [((100, 700), (200, 720))], [(-1, -9, 621, 801)]
+    result = read(made)
+    assert [b["kind"] for b in result["blocks"]].count("table") == 1
+    assert next(b for b in result["blocks"] if b["kind"] == "sidebar")["headings"] == ["Moors", "Pools"]
+
+
+def test_a_box_alone_in_one_of_the_books_columns_is_no_card():
+    words = "Made up words about the pools of the moor, and more of them."
+    others = [page([line(57, 100, words), line(318, 100, words)], number=n) for n in range(2, 12)]
+    made = page([line(57, 40, "Moors", "PenumbraSerifStd-SemiBold", 25), line(57, 100, "Pools", HEAD, 18),
+                 line(57, 125, words), line(325, 110, "Heron", SIDE, 11.5), line(325, 130, "It stands.", SIDE, 10)],
+                [filled(318, 104, 554, 150)])
+    made.leaders, made.images = [((100, 700), (200, 720))], [(-1, -9, 621, 801)]
+    assert "card" in next(b for b in read(made)["blocks"] if b["kind"] == "sidebar")
+    box = next(b for b in read(made, *others)["blocks"] if b["kind"] == "sidebar")
+    assert box["headings"] == ["Moors", "Pools"] and "card" not in box
+
+
+def cells(x, y, title="Birds"):
+    return [line(x, y, title, BOLD, 12), line(x + 7, y + 20, "d4", BOLD, 8.5), line(x + 60, y + 20, "Bird", BOLD, 8.5),
+            line(x + 7, y + 38, "1", SIDE, 8.5), line(x + 60, y + 38, "Heron", SIDE, 8.5),
+            line(x + 7, y + 54, "2", SIDE, 8.5), line(x + 60, y + 54, "Crane", SIDE, 8.5)]
+
+
+def frames(x, y):
+    rows = [(x, y + 17, x + 236, y + 33), (x, y + 33, x + 236, y + 49), (x, y + 49, x + 236, y + 65)]
+    return [filled(*row, rects=[(row[0], row[1], x + 50, row[3]), (x + 50, row[1], row[2], row[3])]) for row in rows]
+
+
+def test_a_table_named_like_the_section_before_the_one_it_landed_in_stands_under_that_section():
+    result = read(page([line(57, 50, "Moors", HEAD, 18), line(57, 80, "Birds", HEAD, 13.5),
+                        line(57, 100, "Roll for the birds of the moor on the Birds table."),
+                        line(57, 300, "Fish", HEAD, 13.5),
+                        line(57, 320, "There are no fish in the moor, as everyone there knows."), *cells(318, 80)],
+                       frames(318, 80)))
+    assert next(b for b in result["blocks"] if b["kind"] == "table")["headings"] == ["Moors", "Birds"]
+
+
+def test_the_small_grey_name_under_a_persons_picture_is_a_caption():
+    result = read(page([line(57, 100, "Words of the moor that run on for more than forty letters."),
+                        grey(234, 669, "Ann Reed,", "LaskiSans-SemiBold", 10.6),
+                        grey(240, 680, "ferrier", "LaskiSans-SemiBold", 10.6)]))
+    assert result["blocks"][-1]["kind"] == "caption"
 
 
 def test_a_title_drawn_twice_at_one_place_is_read_once():

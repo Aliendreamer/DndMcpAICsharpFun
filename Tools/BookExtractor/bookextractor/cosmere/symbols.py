@@ -24,6 +24,7 @@ _NEAR = 16.0  # a symbol this close to a line's text belongs to the line
 _CELL = 45.0  # farther, but on a text's baseline: a cell of its own, as in a legend
 _TOUCH = 5.0  # an unknown drawing counts only right beside text
 _PICTURE = 60.0  # a touching drawing larger than this is a background, not another piece
+_RING = (40.0, 100.0)  # the least and the most an emblem's ring measures, both ways
 _ROW = 450.0  # in a table's own cell, a symbol may stand this far from the text of its row
 
 
@@ -45,8 +46,12 @@ def _is_bullet(shape: Shape) -> bool:
 
 
 def _is_part_of_a_drawing(shape: Shape, shapes: list[Shape]) -> bool:
-    """A symbol is one drawing alone: one that another small drawing touches is a piece of a sign or an emblem."""
+    """A symbol is one drawing alone: one that another small drawing touches, or that stands inside an emblem's
+    ring, is a piece of a sign or an emblem."""
     x0, y0, x1, y1 = shape.box
+    if any(o.filled and len(o.rects) < o.parts > 1 and o.box[0] <= x0 and o.box[1] <= y0 and x1 <= o.box[2]
+           and y1 <= o.box[3] and all(_RING[0] <= o.box[i + 2] - o.box[i] <= _RING[1] for i in (0, 1)) for o in shapes):
+        return True
     return any(o.filled and o.box != shape.box and len(o.rects) < o.parts
                and o.box[2] - o.box[0] < _PICTURE and o.box[3] - o.box[1] < _PICTURE
                and o.box[0] < x1 + 1 and o.box[2] > x0 - 1 and o.box[1] < y1 + 1 and o.box[3] > y0 - 1

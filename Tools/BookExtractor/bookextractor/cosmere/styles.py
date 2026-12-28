@@ -7,7 +7,12 @@ from collections import Counter
 from .lines import Line, Span
 
 _BADGE_LETTERS = re.compile(r"E|E\s?RA|(?:E\s?)?RA\s?[12](?:\s?E)?|[12]", re.I)  # "ERA 1", also read apart
-_MAP_NAME = re.compile(r"map \d+(?:\. ?\d+)?:", re.I)  # "Map 2.1: …", also with a space after the point
+_MAP_NAME = re.compile(r"map\s\d+(?:\. ?\d+)?:", re.I)  # "Map 2.1: …", also with a space after the point
+_MAP_SCALE = re.compile(r"\d+ \w+ = \d+ \w+\.?")  # "1 square = 5 ft."
+_PLACE_CODE = re.compile(r"[A-Z]\d{1,2}")  # "T3", a room's number on a map
+_CHAPTER_MENTION = re.compile(r"chapter\s\d{1,2}", re.I)
+_LABEL = 16  # the most letters of a map's label in a caption's type
+_GREY = 0x665154  # of the small words that say what stands beside or over them
 
 # A talent's or entry's name, which the two book lines set differently
 ENTRY_TITLE_SIZES = {"mistborn": 13.0, "stormlight": 13.5}
@@ -66,8 +71,40 @@ def is_map_name(line: Line) -> bool:
 
 def is_map_word(span: Span) -> bool:
     """The type of a place's name, a scale or an arrow's words on a map: white and bold in the boxes' family."""
-    return is_box_font(span.font) and "Bold" in span.font and "Semi" not in span.font \
-        and span.color == 0xFFFFFF and span.size < 40  # larger is a drop cap
+    return is_sign_word(span) and span.color == 0xFFFFFF and span.size < 40  # larger is a drop cap
+
+
+def is_sign_word(span: Span) -> bool:
+    """The type of the words on a map and in its signs, in any colour."""
+    return is_box_font(span.font) and ("Bold" in span.font or "Black" in span.font) and "Semi" not in span.font
+
+
+def is_place_code(line: Line) -> bool:
+    """A room's number on a map, which may be printed dark on a light floor."""
+    return bool(_PLACE_CODE.fullmatch(line.text.strip())) and all(is_sign_word(s) for s in line.spans if s.text.strip())
+
+
+def is_map_scale(line: Line) -> bool:
+    return bool(_MAP_SCALE.fullmatch(line.text.strip())) and all(is_sign_word(s) for s in line.spans if s.text.strip())
+
+
+def chapter_mention(line: Line) -> int | None:
+    """Where in a line the small words begin that say which chapter a handout belongs to; None without them."""
+    at = len(line.spans)
+    while at and (not line.spans[at - 1].text.strip() or _is_mention_type(line.spans[at - 1])):
+        at -= 1
+    return at if _CHAPTER_MENTION.fullmatch("".join(s.text for s in line.spans[at:]).strip()) else None
+
+
+def _is_mention_type(span: Span) -> bool:
+    return is_box_font(span.font) and is_bold(span) and span.size < 14 and span.color == _GREY
+
+
+def is_map_label(line: Line) -> bool:
+    """A few white words of a caption's type, as a door's or a stair's on a map; a caption is longer."""
+    said = [s for s in line.spans if s.text.strip()]
+    return len(line.text.strip()) <= _LABEL and not line.text.strip().endswith(".") \
+        and all(is_box_font(s.font) and "Bold" in s.font and s.color == 0xFFFFFF for s in said)
 
 
 def is_scale_word(span: Span) -> bool:
@@ -124,7 +161,7 @@ def _span_style(span: Span) -> str:
     if is_box_font(font):
         if size >= 19:
             return "caption" if "SemiBold" in font else "title"
-        if "SemiBold" in font and size >= 11.5:
+        if "SemiBold" in font and (size >= 11.5 or span.color == _GREY):
             return "caption"
         if "Bold" in font and size >= 15:
             return "entry-title"
