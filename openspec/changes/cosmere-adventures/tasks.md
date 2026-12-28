@@ -30,7 +30,7 @@
 - [x] 5.2 "The Recruit" (`chasmfiend-magazine-2`, pages 18 to 21) gives records, for admins only.
 - [x] 5.3 The owner's word on the Heavy Shardbearer's printed Physical defense.
 - [x] 5.4 With the owner's yes for the graphics card: the 64 questions again, in the normal app (57 of 64, before 53).
-- [ ] 5.5 "The Recruit" asked in the chat, as an admin and as an ordinary user.
+- [x] 5.5 "The Recruit" asked of the chat's lookups on the real books (not typed into the chat): an admin gets the tale, an ordinary user and an admin's look-only view get nothing of it.
 
 ## 6. The seven that were still missed (owner's yes, 2026-12-28)
 
