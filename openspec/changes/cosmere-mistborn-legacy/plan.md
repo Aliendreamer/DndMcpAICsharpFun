@@ -26,10 +26,10 @@
 
 ## Tasks
 
-- [ ] **1. Keep a reading of all 16 books** from before the first change, to compare with at the end (`~/.cache/cosmere-trial/reader`).
-- [ ] **2. Maps.** `furniture.map_words` and the types in `styles.py`. Pages to get right: PDF 26, 72, 74, 85, 109, 112, 116, 121, 131, 140, 144, 153,
+- [x] **1. Keep a reading of all 16 books** from before the first change, to compare with at the end (`~/.cache/cosmere-trial/reader`).
+- [x] **2. Maps.** `furniture.map_words` and the types in `styles.py`. Pages to get right: PDF 26, 72, 74, 85, 109, 112, 116, 121, 131, 140, 144, 153,
   171, 172, 188, 260, 264. Done when none of their place names is a record and page 140's table stands under its section.
-- [ ] **3. Handouts.** The small chapter line in `styles.py` / `headings.py`. Pages 246 to 257. Done when each title has its own text.
-- [ ] **4. Boxes and captions.** `records/sections.py`. Pages 103, 112, 126, 142, 149, 164, 165.
-- [ ] **5. Compare** 25 pages with their entries, then the 16 books with task 1's reading.
+- [x] **3. Handouts.** The small chapter line in `styles.py` / `headings.py`. Pages 246 to 257. Done when each title has its own text.
+- [x] **4. Boxes and captions.** `records/sections.py`. Pages 103, 112, 126, 142, 149, 164, 165.
+- [x] **5. Compare** 25 pages with their entries, then the 16 books with task 1's reading.
 - [ ] **6. The owner's answers**, the result, the four questions, the normal app (`tasks.md`, parts 2 and 3).

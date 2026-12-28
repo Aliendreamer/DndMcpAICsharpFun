@@ -2,17 +2,17 @@
 
 ## 1. The reader
 
-- [ ] 1.1 Maps: whole-page maps, names in signs, compass, arrows; the text after a map keeps its heading.
-- [ ] 1.2 Handouts under their titles; the line "chapter N" is no heading.
-- [ ] 1.3 Boxes with one name under their sections; a name under a picture is a caption.
-- [ ] 1.4 At least 25 pages compared with their entries, among them every map, every handout and ten opponents.
-- [ ] 1.5 The 16 books read before give the same records.
+- [x] 1.1 Maps: whole-page maps, names in signs, compass, arrows; the text after a map keeps its heading.
+- [x] 1.2 Handouts under their titles; the line "chapter N" is no heading.
+- [x] 1.3 Boxes with one name under their sections; a name under a picture is a caption.
+- [x] 1.4 At least 25 pages compared with their entries, among them every map, every handout and ten opponents.
+- [x] 1.5 The 16 books read before give the same records.
 
 ## 2. The book
 
-- [ ] 2.1 The owner's word on what the reader still asks.
-- [ ] 2.2 The result in `books/canonical/cosmere/`, encrypted.
-- [ ] 2.3 Four questions in `questions.json`, checked against the page.
+- [x] 2.1 The owner's word on what the reader still asks.
+- [x] 2.2 The result in `books/canonical/cosmere/`, encrypted.
+- [x] 2.3 Four questions in `questions.json`, checked against the page.
 
 ## 3. The normal app
 
