@@ -28,5 +28,5 @@
 
 - [x] 5.1 Adventures have places of their own behind the six; a name brings its stat block and its parts.
 - [x] 5.2 "The Recruit" (`chasmfiend-magazine-2`, pages 18 to 21) gives records, for admins only.
-- [ ] 5.3 The owner's word on the Heavy Shardbearer's printed Physical defense.
+- [x] 5.3 The owner's word on the Heavy Shardbearer's printed Physical defense.
 - [ ] 5.4 With the owner's yes for the graphics card: the 64 questions again, and "The Recruit" asked as both users.
