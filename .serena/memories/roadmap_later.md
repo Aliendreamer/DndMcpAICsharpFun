@@ -413,8 +413,8 @@ OWNER 2026-12-26: a separate reader per game, picked by the game; the game is an
 differs behind it in a campaign is a C# union (`CampaignRules` = `DndRules` or `CosmereRules`). B1 BUILT 2026-12-27 on branch `cosmere`
 (change `cosmere-book-reader`, all tasks ticked; not live, not in `main`): the four main books are read in 10-20 s each (28 of
 410,000 words missing), tables, talent trees, glossary and symbols checked on 20 pages of each book; uploads up to 247 MB and "Read the
-book" tried in a second copy of the app on a closed network with its own database and search index (do it that way again: the app deletes
-map pictures its database does not name, so a copy must never reach the shared bucket). Known limits: a paragraph over two pages stays two
+book" tried in a second copy of the app on a closed network with its own database and search index (no more: the
+owner wants the normal app and databases). Known limits: a paragraph over two pages stays two
 blocks. The results of the four main books are in git, encrypted (`books/canonical/cosmere/`, owner 2026-12-27: "the pure
 jsons yes. the books are too big"); the PDFs never. Book titles for the app: "Mistborn Handbook", "Mistborn World Guide",
 "Stormlight Handbook", "Stormlight World Guide" (the title makes the file name). B2 BUILT 2026-12-27 on branch `cosmere` (change
@@ -461,8 +461,11 @@ missed: `sel`, `oathgate` (other search words this time), `tap-health`, `ylt` (s
 `solo.raise-the-stakes` (the entries of The First Step come instead of the solo edition's), `scenarios.maze-failure`. FIXED (owner's yes, 78a0a8f2, in the
 normal app): the cause was the model's short search words; now the player's question is searched with them. Checked WITHOUT the graphics card by replaying
 the recorded searches of runs 94 and 95 (`~/.cache/cosmere-trial/measure/run.sh real`, embeddings on the processor, about 3 minutes for 64): the right
-entry is given for 55 and 55 (before 52 and 48), all seven found. Measure like this BEFORE asking for a run. NEXT: the owner starts the 64 questions,
-then Mistborn Legacy (trial read done: 28 s, 1,153 records, 97 open questions; no spec yet). The fixes before run 95: adventures get up to 2 places behind the six main ones (`defeated` was
+entry is given for 55 and 55 (before 52 and 48), all seven found. Measure like this BEFORE asking for a run. MISTBORN LEGACY (book 17, change `cosmere-mistborn-legacy`)
+is BUILT and in the normal app since 2026-12-28 (id 39, admins only, 1,074 records, no open question; three opponents' defenses stay as printed; backup
+`dnd-before-mistborn-legacy-2026-12-28.dump`); the other 16 books and all 64 replayed searches came out the same. 68 questions now. Known and left: the
+newspaper handout (PDF 253-254) stands under "Appendix D: Handouts" with its order mixed in places; "gilded-trio" is not found by the question's own words.
+NEXT: the owner starts the 68 questions; then the extras (GM tools, pregens, screens, handouts, quick reference; tokens, maps and cards last). The fixes before run 95: adventures get up to 2 places behind the six main ones (`defeated` was
 crowded out before the ranking, `own-character` stood sixth), a name brings its stat block and parts, and "The Recruit" has 13 records (admins
 only; its Heavy Shardbearer keeps its printed 16, the owner's word). Known and left: the text beside drawn plot dice is garbled (The First Step p27, Bridge Nine p39).
 More worlds are coming (Elantris in 2028, owner 2026-12-27): never write code or text that counts on two worlds.

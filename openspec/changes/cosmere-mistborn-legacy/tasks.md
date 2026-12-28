@@ -16,6 +16,6 @@
 
 ## 3. The normal app
 
-- [ ] 3.1 Database backup, the book added as an adventure of Mistborn, put into the search.
-- [ ] 3.2 The recorded searches replayed on the processor: no other book's question gets worse.
+- [x] 3.1 Database backup, the book added as an adventure of Mistborn, put into the search.
+- [x] 3.2 The recorded searches replayed on the processor: no other book's question gets worse.
 - [ ] 3.3 With the owner's yes for the graphics card: the 68 questions.
