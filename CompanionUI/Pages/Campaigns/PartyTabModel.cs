@@ -127,7 +127,7 @@ public sealed class PartyTabModel(ICampaignDetailSource source, long userId, ILo
         var ticket = _choiceReads.Begin();
         try
         {
-            var practice = await source.PracticeHeroesAsync(userId, access.Edition, ct);
+            var practice = await source.PracticeHeroesAsync(userId, access.DndEdition, ct);
             if (!_choiceReads.Accept(ticket)) return true;
             Choices = [.. practice, .. Heroes.Where(h => h.UserId == userId && h.Standing == HeroStanding.Former)];
         }

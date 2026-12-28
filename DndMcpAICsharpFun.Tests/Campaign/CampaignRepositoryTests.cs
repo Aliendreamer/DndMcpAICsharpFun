@@ -79,7 +79,7 @@ public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         }
 
         (await _repo.GetMineAsync(1)).Single(c => c.Id == id).HeroCount.Should().Be(2);
-        (await _repo.GetMineWithRoleAsync(1)).Single(c => c.Campaign.Id == id).Campaign.HeroCount.Should().Be(2);
+        (await _repo.GetMineWithRoleAsync(1, GameSystem.Dnd)).Single(c => c.Campaign.Id == id).Campaign.HeroCount.Should().Be(2);
     }
 
     // Task 4.3 (audit P3): campaign delete must also clean up its ChatTurns, without touching
@@ -132,7 +132,7 @@ public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         await pg.MemberAsync(invited, CampaignAccessWorld.PlayerId, CampaignRole.Player, MembershipStatus.Invited);
 
         using var _ = pg.Session.RunAsUser(CampaignAccessWorld.PlayerId);
-        var mine = await _repo.GetMineWithRoleAsync(CampaignAccessWorld.PlayerId);
+        var mine = await _repo.GetMineWithRoleAsync(CampaignAccessWorld.PlayerId, GameSystem.Dnd);
 
         var only = mine.Should().ContainSingle().Subject;
         only.Campaign.Id.Should().Be(owned);
@@ -149,10 +149,10 @@ public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         await pg.CampaignAsync(CampaignAccessWorld.OwnerId, "Closed");
 
         using var _ = pg.Session.RunAsUser(CampaignAccessWorld.StrangerId);
-        var listed = await _repo.GetPublicAsync(CampaignAccessWorld.StrangerId, 0, 10);
+        var listed = await _repo.GetPublicAsync(CampaignAccessWorld.StrangerId, GameSystem.Dnd, 0, 10);
 
         listed.Select(c => c.Campaign.Id).Should().Equal(open);
-        (await _repo.GetPublicAsync(CampaignAccessWorld.StrangerId, 1, 10)).Should().BeEmpty();
+        (await _repo.GetPublicAsync(CampaignAccessWorld.StrangerId, GameSystem.Dnd, 1, 10)).Should().BeEmpty();
     }
 
     [Fact]
@@ -162,7 +162,7 @@ public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         var live = await pg.CampaignAsync(CampaignAccessWorld.OwnerId, "Live", isPublic: true);
 
         using var _ = pg.Session.RunAsUser(CampaignAccessWorld.StrangerId);
-        var listed = await _repo.GetPublicAsync(CampaignAccessWorld.StrangerId, 0, 10);
+        var listed = await _repo.GetPublicAsync(CampaignAccessWorld.StrangerId, GameSystem.Dnd, 0, 10);
 
         listed.Select(c => c.Campaign.Id).Should().Equal(live, archived);
         listed.Select(c => c.IsArchived).Should().Equal(false, true);

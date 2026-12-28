@@ -1,4 +1,6 @@
 @inherits LayoutComponentBase
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Domain
 @using DndMcpAICsharpFun.Features.Auth
 @using DndMcpAICsharpFun.Features.Auth.ViewAs
 @using Microsoft.AspNetCore.Authorization
@@ -26,7 +28,10 @@
             <NavLink href="/library" ActiveClass="active" title="Library"><Icon Name="library" /><span class="nav-label">Library</span></NavLink>
             <NavLink href="/news" ActiveClass="active" title="News"><Icon Name="news" /><span class="nav-label">News</span></NavLink>
             <NavLink href="/builds" ActiveClass="active" title="Builds"><Icon Name="builds" /><span class="nav-label">Builds</span></NavLink>
-            <NavLink href="/campaigns" ActiveClass="active" title="Campaigns"><Icon Name="campaigns" /><span class="nav-label">Campaigns</span><InviteCount /></NavLink>
+            @foreach (var game in Enum.GetValues<GameSystem>())
+            {
+                <NavLink href="@CampaignLinks.List(game)" ActiveClass="active" title="@CampaignLinks.Title(game)"><Icon Name="campaigns" /><span class="nav-label">@CampaignLinks.Title(game)</span><InviteCount Game="game" /></NavLink>
+            }
             <NavLink href="/heroes" ActiveClass="active" title="Heroes"><Icon Name="heroes" /><span class="nav-label">Heroes</span></NavLink>
             <NavLink href="/bastions" ActiveClass="active" title="Bastions"><Icon Name="castle" /><span class="nav-label">Bastions</span></NavLink>
             <NavLink href="/maps" ActiveClass="active" title="Maps"><Icon Name="map-pin" /><span class="nav-label">Maps</span></NavLink>

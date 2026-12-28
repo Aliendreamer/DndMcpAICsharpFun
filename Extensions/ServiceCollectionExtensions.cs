@@ -216,6 +216,7 @@ internal static class ServiceCollectionExtensions
         services.AddScoped<DndMcpAICsharpFun.Features.BookPages.IBookFileLocator, DndMcpAICsharpFun.Features.BookPages.BookFileLocator>();
         services.AddScoped<DndMcpAICsharpFun.Features.Cosmere.ICosmereRecordStore, DndMcpAICsharpFun.Features.Cosmere.CosmereRecordStore>();
         services.AddSingleton<DndMcpAICsharpFun.Features.Cosmere.Search.ICosmereCatalog, DndMcpAICsharpFun.Features.Cosmere.Search.CosmereCatalog>();
+        services.AddSingleton<DndMcpAICsharpFun.Features.Cosmere.CosmereCampaigns>();
         services.AddSingleton<DndMcpAICsharpFun.Features.Cosmere.Search.ICosmereVectors, DndMcpAICsharpFun.Features.Cosmere.Search.QdrantCosmereVectors>();
         services.AddScoped<DndMcpAICsharpFun.Features.Cosmere.Search.CosmereIndex>();
         services.AddSingleton<DndMcpAICsharpFun.Features.Ingestion.Programmatic.OverridesStore>();

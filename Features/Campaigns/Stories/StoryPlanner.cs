@@ -23,6 +23,8 @@ public sealed record StoryContext(DateOnly Today, IReadOnlyList<StoryHero> Heroe
     public IReadOnlyDictionary<string, bool> Ticks { get; init; } = new Dictionary<string, bool>();
 
     public ItemNames Names { get; init; } = ItemNames.None;
+
+    public GameSystem Game { get; init; } = GameSystem.Dnd;
 }
 
 /// <summary>What one line puts into the party's stash. <paramref name="After"/> says it in words.</summary>
@@ -87,6 +89,10 @@ public static class StoryPlanner
     private const string NobodyJoined = "Nobody has joined the open session.";
     private const string NoShare = "That is less than 1 experience point each.";
     private const string NoUse = "Say what was used after the name.";
+    private const string OnlyWriting = "This campaign takes history and notes from a story, nothing about heroes or fights.";
+
+    private static bool Takes(GameSystem game, StoryTag tag) => game == GameSystem.Dnd
+        || tag is StoryTag.Session or StoryTag.History or StoryTag.Note or StoryTag.Unknown;
 
     public static StoryPlan Plan(Story story, StoryContext context, bool newSession)
     {
@@ -105,7 +111,7 @@ public static class StoryPlanner
             lines.Add(new StoryLine(1, StoryTag.Unknown, StoryLineState.Asks, "", TooLong));
 
         // Before the rest: "#xp each" may stand above the line that says who was there.
-        var withs = story.Blocks.Where(b => b.Tag == StoryTag.With).ToDictionary(b => b.Line, b => into
+        var withs = story.Blocks.Where(b => b.Tag == StoryTag.With && Takes(context.Game, b.Tag)).ToDictionary(b => b.Line, b => into
             ? Line(b, StoryLineState.NotSaved, WithBody(b), ChosenAtTable)
             : With(b, context.Heroes, heroIds));
         var there = into ? context.Joined.ToHashSet() : heroIds.ToHashSet();
@@ -118,6 +124,8 @@ public static class StoryPlanner
         {
             lines.Add(block.Tag switch
             {
+                var tag when !Takes(context.Game, tag) =>
+                    Line(block, StoryLineState.NotSaved, WithBody(block), OnlyWriting),
                 StoryTag.Session when block != sessions[0] => Asks(block, SecondSession),
                 StoryTag.Session => Session(block, head, context.Today),
                 StoryTag.With => withs[block.Line],

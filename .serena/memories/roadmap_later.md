@@ -410,7 +410,9 @@ Books: B1 how a Cosmere book is read at all (clean text, action symbols, the sho
 B3 Stormlight World Guide · B4 Mistborn Handbook · B5 Mistborn World Guide · B6 adventures and smaller books (which ones: decide later).
 BOOKS FIRST, starting with Mistborn: a trial extraction to see the problems, then the B1 spec.
 OWNER 2026-12-28, books and chat done: "we want to have running campaign for cosmere, with its heroes builds etc, then we will merge": A1 to
-A4 come BEFORE the merge into `main`. A1 spec written 2026-12-28 (`cosmere-campaigns`), not started. For A2 the records are ready: talents
+A4 come BEFORE the merge into `main`. A1 (`cosmere-campaigns`) is DONE 2026-12-29 (two lists, world, era, books, sessions, history, notes, maps; heroes, dice and fights refused there until A2 to A4). UI decided by
+the owner 2026-12-28: two menu entries "D&D Campaigns" and "Cosmere Campaigns"; Heroes keeps ONE route and one entry, split on the page into
+D&D and Cosmere (A2). The A2 plan (heroes, builds, level-up) is shown to the owner before it is built. For A2 the records are ready: talents
 have tree and structured prerequisites (skills with rank, talents), level table, paths, orders, ancestries, kits.
 OWNER 2026-12-26: a separate reader per game, picked by the game; the game is an ENUM (`GameSystem`: `Dnd`, `Cosmere`). Proposed for A1: what
 differs behind it in a campaign is a C# union (`CampaignRules` = `DndRules` or `CosmereRules`). B1 BUILT 2026-12-27 on branch `cosmere`

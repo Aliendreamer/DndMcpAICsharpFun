@@ -148,6 +148,18 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(c => c.Day).HasDefaultValue(1);
             e.ToTable(t => t.HasCheckConstraint("CK_Campaigns_Day", "\"Day\" >= 1"));
 
+            // A campaign has the rules of its own game and none of another's.
+            e.Ignore(c => c.Rules);
+            e.Ignore(c => c.DndEdition);
+            e.Property(c => c.Game).HasConversion<string>().HasMaxLength(16).HasDefaultValue(GameSystem.Dnd);
+            e.Property(c => c.World).HasConversion<string>().HasMaxLength(16);
+            e.Property(c => c.CosmereBookSlugs).HasColumnType("text[]").HasDefaultValueSql("'{}'");
+            e.ToTable(t => t.HasCheckConstraint("CK_Campaigns_Game", """
+                ("Game" = 'Dnd' AND "Edition" IS NOT NULL AND "World" IS NULL AND "Era" IS NULL AND cardinality("CosmereBookSlugs") = 0)
+                OR ("Game" = 'Cosmere' AND "Edition" IS NULL AND "World" IS NOT NULL AND "World" <> 'Several'
+                    AND NOT "UsesBastions" AND NOT "UsesEncumbrance")
+                """));
+
             // AllowedBookKeys is a small value-set owned entirely by its campaign — never queried
             // across campaigns, never joined — so it persists as a JSON string column (the
             // HeroSnapshot.CharacterSheet precedent) rather than a join table. A join table would add

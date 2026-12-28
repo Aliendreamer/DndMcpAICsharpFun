@@ -23,6 +23,8 @@ public sealed class LiveAccessTests
         LiveAccess.LeaveTarget(null, Deleted).Should().Be("/campaigns?notice=deleted");
         LiveAccess.LeaveTarget(null, Members).Should().Be("/campaigns?notice=closed");
         LiveAccess.LeaveTarget(Access(null), CatchUp).Should().Be("/campaigns?notice=closed");
+        LiveAccess.LeaveTarget(null, Members, GameSystem.Cosmere).Should().Be("/cosmere/campaigns?notice=closed");
+        LiveAccess.LeaveTarget(null, Deleted, GameSystem.Cosmere).Should().Be("/cosmere/campaigns?notice=deleted");
         LiveAccess.LeaveTarget(Access(CampaignRole.Viewer), Members).Should().BeNull();
         LiveAccess.LeaveTarget(Access(CampaignRole.Player), CatchUp).Should().BeNull();
         LiveAccess.LeaveTarget(Access(null, admin: true), Members).Should().BeNull();

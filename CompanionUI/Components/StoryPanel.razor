@@ -203,6 +203,7 @@
             Now = [.. source.Now.Select((h, i) => h with { ChangedOn = days[i] })],
             Joined = source.Joined,
             Names = source.Names,
+            Game = source.Game,
             Ticks = new Dictionary<string, bool>(_ticks),
         };
         var story = StoryParser.Parse(text);

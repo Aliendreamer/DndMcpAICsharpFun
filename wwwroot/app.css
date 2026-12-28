@@ -1122,6 +1122,7 @@ svg.icon { width: 1.25em; height: 1.25em; flex: 0 0 auto; }
     font-size: var(--fs-sm);
     color: var(--muted);
 }
+.create-form label.campaign-setting { max-width: none; } /* as wide as the form's other fields */
 
 .form-actions { display: flex; gap: var(--s2); margin-top: var(--s1); }
 
@@ -3032,6 +3033,7 @@ button:focus-visible, .btn.btn--primary:focus-visible { outline: 2px solid var(-
     /* everyone fits: people wrap to a second row and a long name wraps, instead of being cut at the screen's edge */
     .attendance-line { flex-wrap: wrap; row-gap: var(--s1); overflow: visible; }
     .attendance-line > li { min-width: 0; max-width: calc(50% - var(--s1)); } /* two in a row at least */
+    .attendance-line > li:only-child { max-width: 100%; } /* the line is as wide as the one name in it */
     .person-name, .person-line { white-space: normal; max-width: none; overflow-wrap: anywhere; }
     /* name, round and "Next turn" in the first row; "Show players everything" may wrap below */
     .fight-head { gap: var(--s2); padding-top: var(--s2); padding-bottom: var(--s2); }

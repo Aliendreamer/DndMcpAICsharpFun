@@ -1,3 +1,4 @@
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
 using DndMcpAICsharpFun.Features.Live;
 
@@ -6,18 +7,16 @@ namespace DndMcpAICsharpFun.CompanionUI.Live;
 /// <summary>Decides whether a page of a campaign must close after a live change, from the access read again.</summary>
 public static class LiveAccess
 {
-    public const string ClosedHref = "/campaigns?notice=closed";
-    public const string DeletedHref = "/campaigns?notice=deleted";
-
     /// <summary>
     /// Where a campaign page goes now, or null to stay. A deleted campaign goes to the deleted notice; a campaign the user
     /// can no longer see (no access row, or neither a role nor the admin right) goes to the closed notice. An admin who
     /// may see every campaign has <see cref="CampaignAccessInfo.CanSee"/> and so is never sent away.
     /// </summary>
-    public static string? LeaveTarget(CampaignAccessInfo? access, LiveChange change)
+    /// <param name="game">The game of the page's campaign, whose list the user goes to.</param>
+    public static string? LeaveTarget(CampaignAccessInfo? access, LiveChange change, GameSystem game = GameSystem.Dnd)
     {
-        if (change.Part == CampaignPart.Deleted) return DeletedHref;
-        return access is { CanSee: true } ? null : ClosedHref;
+        if (change.Part == CampaignPart.Deleted) return $"{CampaignLinks.List(game)}?notice=deleted";
+        return access is { CanSee: true } ? null : $"{CampaignLinks.List(game)}?notice=closed";
     }
 
     /// <summary>

@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227215750_BookAdventure";
+    public override string LastMigrationId => "20261228214319_CampaignGame";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -293,6 +293,12 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime?>("ArchivedAt")
                     .HasColumnType("timestamp with time zone");
 
+                b.Property<string[]>("CosmereBookSlugs")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("text[]")
+                    .HasDefaultValueSql("'{}'");
+
                 b.Property<DateTime>("CreatedAt")
                     .HasColumnType("timestamp with time zone");
 
@@ -305,8 +311,18 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("text");
 
-                b.Property<int>("Edition")
+                b.Property<int?>("Edition")
                     .HasColumnType("integer");
+
+                b.Property<int?>("Era")
+                    .HasColumnType("integer");
+
+                b.Property<string>("Game")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasDefaultValue("Dnd");
 
                 b.Property<bool>("IsPublic")
                     .HasColumnType("boolean");
@@ -327,6 +343,10 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("UsesEncumbrance")
                     .HasColumnType("boolean");
 
+                b.Property<string>("World")
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
                 b.HasKey("Id");
 
                 b.HasIndex("UserId");
@@ -334,6 +354,8 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("Campaigns", t =>
                     {
                         t.HasCheckConstraint("CK_Campaigns_Day", "\"Day\" >= 1");
+
+                        t.HasCheckConstraint("CK_Campaigns_Game", "(\"Game\" = 'Dnd' AND \"Edition\" IS NOT NULL AND \"World\" IS NULL AND \"Era\" IS NULL AND cardinality(\"CosmereBookSlugs\") = 0)\nOR (\"Game\" = 'Cosmere' AND \"Edition\" IS NULL AND \"World\" IS NOT NULL AND \"World\" <> 'Several'\n    AND NOT \"UsesBastions\" AND NOT \"UsesEncumbrance\")");
                     });
             });
 

@@ -180,7 +180,8 @@ public sealed class FightService(
     private async Task<CampaignAccessInfo?> LiveAsync(long campaignId, long userId)
     {
         var info = await access.ForAsync(campaignId, userId);
-        return info is { IsArchived: false, CanSee: true } ? info : null;
+        // This fight has D&D's rules.
+        return info is { IsArchived: false, CanSee: true, Game: GameSystem.Dnd } ? info : null;
     }
 
     private static bool IsDm(CampaignRole? role) => role is CampaignRole.Owner or CampaignRole.CoDm;

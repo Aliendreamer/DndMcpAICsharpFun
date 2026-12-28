@@ -90,6 +90,8 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         var campaigns = new CampaignRepository(db, TimeProvider.System, pg.Gate, pg.Session, null, _live);
         var heroes = new HeroRepository(db, TimeProvider.System, pg.Gate);
         _ctx.Services.AddSingleton(campaigns);
+        _ctx.Services.AddSingleton(new DndMcpAICsharpFun.Features.Cosmere.CosmereCampaigns(
+            campaigns, new Cosmere.FakeCosmereCatalog(pg.Session)));
         _ctx.Services.AddSingleton(heroes);
         _ctx.Services.AddSingleton(new HeroPlaceRepository(db, _live));
         // Its own factory: the gated one counts the calls of what is under test.
@@ -137,6 +139,38 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         var cut = _ctx.Render<CampaignDetail>(p => p.Add(c => c.Id, campaign));
         cut.WaitForAssertion(() => cut.Find(".campaign-detail"), TimeSpan.FromSeconds(10));
         return cut;
+    }
+
+    [Fact]
+    public async Task A_Cosmere_campaign_opens_under_its_own_address_without_the_DnD_parts_and_saves_its_books()
+    {
+        using var user = pg.Session.RunAsUser(OwnerId);
+        SignIn(OwnerId);
+        RegisterRepositories();
+        var service = _ctx.Services.GetRequiredService<DndMcpAICsharpFun.Features.Cosmere.CosmereCampaigns>();
+        var id = await service.CreateAsync(
+            OwnerId, "Roads", "", CosmereWorld.Mistborn, 2, [Cosmere.FakeCosmereCatalog.OtherWorld], Ct);
+
+        var nav = _ctx.Services.GetRequiredService<NavigationManager>();
+        nav.NavigateTo(CampaignDetailModel.TabHref(id, CampaignDetailModel.SettingsTab));
+        _ctx.Render<CampaignDetail>(p => p.Add(c => c.Id, id)).WaitForAssertion(
+            () => nav.Uri.Should().EndWith(CampaignDetailModel.TabHref(id, CampaignDetailModel.SettingsTab, GameSystem.Cosmere)),
+            TimeSpan.FromSeconds(10));
+
+        var cut = _ctx.Render<CosmereCampaignDetail>(p => p.Add(c => c.Id, id));
+        cut.WaitForAssertion(() => cut.FindAll("button.page-tab").Select(t => t.TextContent.Trim()).Should().Equal(
+            CampaignDetailModel.PartyTab, CampaignDetailModel.SessionsTab, CampaignDetailModel.HistoryTab, CampaignDetailModel.NotesTab,
+            CampaignDetailModel.MapsTab, CampaignDetailModel.MembersTab, CampaignDetailModel.SettingsTab), TimeSpan.FromSeconds(10));
+
+        // The world this time: the era of the old one goes with it.
+        await cut.InvokeAsync(() => cut.FindComponent<DndMcpAICsharpFun.CompanionUI.Components.CosmereRulesFields>()
+            .Find("select").ChangeAsync(new() { Value = nameof(CosmereWorld.Stormlight) }));
+        await cut.InvokeAsync(() => cut.FindAll(".book-group input").First().ChangeAsync(new() { Value = true }));
+        await using var db = pg.NewContext();
+        var saved = await db.Campaigns.AsNoTracking().SingleAsync(c => c.Id == id, Ct);
+        (saved.World, saved.Era).Should().Be((CosmereWorld.Stormlight, null));
+        saved.CosmereBookSlugs.Should().BeEquivalentTo(
+            [Cosmere.FakeCosmereCatalog.OtherWorld, Cosmere.FakeCosmereCatalog.Handbook]);
     }
 
     [Fact]

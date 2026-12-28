@@ -119,7 +119,7 @@ public sealed class PartyService(HeroRepository heroes, CampaignRepository campa
 
     /// <summary>The campaigns the user is an accepted member of.</summary>
     public async Task<IReadOnlyList<PartyCampaign>> CampaignsAsync(long userId) =>
-        [.. (await campaigns.GetMineWithRoleAsync(userId)).Select(c => new PartyCampaign(c.Campaign.Id, c.Campaign.Name))];
+        [.. (await campaigns.GetMineWithRoleAsync(userId, GameSystem.Dnd)).Select(c => new PartyCampaign(c.Campaign.Id, c.Campaign.Name))];
 
     /// <summary>The party of a campaign the user may see (empty without a role in it).</summary>
     public async Task<IReadOnlyList<PartyHero>> CampaignHeroesAsync(long campaignId, long userId, CancellationToken ct)

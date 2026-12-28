@@ -52,18 +52,19 @@ first place. A2 and A4 replace the parts that then exist for Cosmere too.
 
 ### 5. The pages
 
-- "+ New Campaign" begins with the game; the fields below it are the game's.
+- "D&D Campaigns" stays at `/campaigns`; "Cosmere Campaigns" is at `/cosmere/campaigns`, with everything below it. Both are the same
+  page components, which take the game from the address. A campaign opened under the other game's address goes to its own, so the menu
+  always marks the right entry, and no old link breaks.
+- "+ New Campaign" makes a campaign of the page's game, with that game's fields. Lists, public campaigns and invites are the game's too.
 - A Cosmere campaign's tabs: Party, Sessions, History, Notes, Maps, Players, Settings & books. No Encounters, no Bastions.
 - The Game table of a Cosmere campaign has the map and the log. Fight, dice and hero come with A3 and A4.
 - "+ From a story" stays, for history, notes and sessions. Tags that change heroes or fights are named in the preview as not possible here.
-- The campaign lists have a small mark with the game's name.
-- What a game shows is asked in one place, `CampaignParts.For(game)`, not by an `if` in each page.
+- What a game shows is decided in the pages' models (`CampaignDetailModel`, `CampaignTableModel`), beside what a role shows.
 
 ### 6. The chat and the tools
 
 - D&D tools that take a campaign ask `McpEditionRules`, `ToolEditions` and the encounter, lore and session services. For a Cosmere
   campaign each of them answers "This is a Cosmere campaign; ask in the Cosmere tab."
-- The campaign page's link to the chat opens the tab of its game.
 
 ## Risks
 

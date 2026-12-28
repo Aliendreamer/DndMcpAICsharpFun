@@ -8,16 +8,17 @@ parts (roadmap 68): A1 the campaign, A2 heroes and builds, A3 dice, rests and in
 
 ## What Changes
 
-- **"+ New Campaign" asks for the game first**, D&D or Cosmere. The game can't be changed later.
+- **Two entries in the menu:** "D&D Campaigns" (today's page with a new name) and "Cosmere Campaigns". A campaign made on one of the
+  pages belongs to that game for good. Owner, 2026-12-28: "rename the campaigns to dnd Campaigns, and add Cosmere campaigns and we build
+  from there".
 - **A Cosmere campaign has a world** (Stormlight or Mistborn today, others later), for Mistborn its era, and its books: those of its world
   are offered first, and the DM may tick books of another world.
 - **Everything around the game works as it does today:** members and invites, sessions, history, notes, maps, the log, who is online,
   public campaigns, archiving.
 - **What is D&D only is not there:** encounters, Bastions, Encumbrance, the edition, D&D heroes, D&D dice and fights. The database refuses
   them too, not only the page.
-- **The chat knows it:** a link on the campaign's page opens the chat's Cosmere tab, and the D&D tools refuse such a campaign with a
-  plain sentence.
-- **Campaign lists show the game**, so the two are not mixed up.
+- **The chat knows it:** the D&D tools refuse such a campaign with a plain sentence.
+- **Invites are on the page of their game**, and each menu entry counts its own.
 
 ## Capabilities
 

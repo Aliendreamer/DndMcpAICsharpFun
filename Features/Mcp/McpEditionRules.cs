@@ -85,8 +85,15 @@ public sealed class McpEditionRules(CampaignRepository campaigns, HeroRepository
 
         if (args.TryGetValue("campaignId", out var cid) && cid.ValueKind == JsonValueKind.Number && cid.TryGetInt64(out var campaignId))
         {
-            var campaign = await campaigns.GetForChatAsync(campaignId, userId);
-            if (campaign is not null) return new ResolvedEdition(campaign.Edition);
+            try
+            {
+                var campaign = await campaigns.GetForChatAsync(campaignId, userId);
+                if (campaign is not null) return new ResolvedEdition(campaign.DndEdition);
+            }
+            catch (OtherGameException ex)
+            {
+                return new EditionError(ex.Message);
+            }
         }
 
         if (args.TryGetValue("heroSnapshotId", out var sid) && sid.ValueKind == JsonValueKind.Number && sid.TryGetInt64(out var snapshotId))

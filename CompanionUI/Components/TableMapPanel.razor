@@ -15,7 +15,7 @@
         }
         @if (CanWrite)
         {
-            <a class="table-map-all" href="@CampaignDetailModel.TabHref(CampaignId, CampaignDetailModel.MapsTab)">All maps</a>
+            <a class="table-map-all" href="@CampaignDetailModel.TabHref(CampaignId, CampaignDetailModel.MapsTab, Game)">All maps</a>
         }
     </div>
 
@@ -75,6 +75,8 @@
     private const string EmptyText = "No map is on the table.";
 
     [Parameter, EditorRequired] public long CampaignId { get; set; }
+    /// <summary>The game of the page's campaign, for the link.</summary>
+    [CascadingParameter] private GameSystem Game { get; set; }
     /// <summary>The Owner and Co-DMs of a live campaign change the map on the table here.</summary>
     [Parameter] public bool CanWrite { get; set; }
     /// <summary>A live read found the table's map as before or changed; not raised for the panel's first read.</summary>

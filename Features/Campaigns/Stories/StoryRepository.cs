@@ -31,6 +31,8 @@ public sealed record StorySource(IReadOnlyList<StoryHero> Heroes, SessionView? O
     public IReadOnlyCollection<long> Joined { get; init; } = [];
 
     public ItemNames Names { get; init; } = ItemNames.None;
+
+    public GameSystem Game { get; init; } = GameSystem.Dnd;
 }
 
 /// <summary><c>Changed</c>: what the plan was made against is not so any more.</summary>
@@ -83,6 +85,7 @@ public sealed partial class StoryRepository(
             Now = now,
             Joined = joined ?? new HashSet<long>(),
             Names = names,
+            Game = info.Game,
         };
     }
 
@@ -99,6 +102,10 @@ public sealed partial class StoryRepository(
             throw new ArgumentException("The plan can't be saved.", nameof(plan));
         if (await WriterAsync(userId, campaignId, ct) is not { } info)
             return new StorySaved(StorySave.NotAllowed, null);
+        // The preview takes these out; what a hero or a fight is, is D&D's here.
+        if (info.Game != GameSystem.Dnd && (plan.Changes.Count > 0 || plan.Results.Count > 0 || plan.Stash.Count > 0
+                || plan.Entries.Any(e => e.Tag is not (StoryTag.History or StoryTag.Note))))
+            throw new ArgumentException("The plan has parts this game does not take.", nameof(plan));
         // A session that was ended or forgotten since the preview takes nothing.
         var taking = plan.IntoOpenSession ? await sessions.TakingAsync(campaignId, ct) : null;
         if (plan.IntoOpenSession && (openSessionId is null || taking?.Id != openSessionId))
@@ -210,7 +217,7 @@ public sealed partial class StoryRepository(
                 {
                     // An ended fight has no fighters' rows: its lines say who was in it.
                     if (plan.Entries[i].Fight is { } fight)
-                        db.Combats.Add(Ended(fight, userId, campaignId, info.Edition, at.AddMilliseconds(i)));
+                        db.Combats.Add(Ended(fight, userId, campaignId, info.DndEdition, at.AddMilliseconds(i)));
                     db.Add(Row(plan.Entries[i], userId, campaignId, sessionId, info.Edition, date, at.AddMilliseconds(i)));
                     await db.SaveChangesAsync(ct);
                 }
@@ -272,8 +279,9 @@ public sealed partial class StoryRepository(
             : null;
 
     /// <summary>Without the catalog no item is known, and the story is still read.</summary>
-    private async Task<ItemNames> NamesAsync(DndVersion edition, CancellationToken ct)
+    private async Task<ItemNames> NamesAsync(DndVersion? of, CancellationToken ct)
     {
+        if (of is not { } edition) return ItemNames.None;
         try
         {
             return ItemNames.Of(await catalog.GetAsync(edition, ct), await treasure.GetAsync(ct), edition);
@@ -436,7 +444,7 @@ public sealed partial class StoryRepository(
 
     /// <summary>The row of one entry. It names its session, or the database would file it under the open one.</summary>
     private static object Row(
-        StoryEntry entry, long userId, long campaignId, long sessionId, DndVersion edition, DateOnly date,
+        StoryEntry entry, long userId, long campaignId, long sessionId, DndVersion? edition, DateOnly date,
         DateTime at) => entry.Tag switch
         {
             StoryTag.Fight => new CampaignLogEntry
@@ -447,7 +455,7 @@ public sealed partial class StoryRepository(
                 Label = entry.Title,
                 CreatedAt = at,
                 SessionId = sessionId,
-                PayloadJson = JsonSerializer.Serialize(FightLog(entry.Fight!, edition)),
+                PayloadJson = JsonSerializer.Serialize(FightLog(entry.Fight!, edition!.Value)),
             },
             StoryTag.History => new CampaignHistoryEntry
             {

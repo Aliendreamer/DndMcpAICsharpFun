@@ -99,14 +99,14 @@ public sealed class RollService(
 
         // Read now, on the server: the request has no way to say what the hero's conditions are.
         if (prepared.Hero is { } hero && TakesConditions(request, purpose))
-            prepared = await WithConditionsAsync(prepared, hero, info.Edition, purpose, fight);
+            prepared = await WithConditionsAsync(prepared, hero, info.DndEdition, purpose, fight);
         if (prepared.Hero is { } boonHolder && request.Counts.GetValueOrDefault(DicePool.D20) == 1)
             prepared = prepared with { Boons = await BoonAdvantageAsync(boonHolder, info.Day, purpose) };
         // The sheet, the coins and the campaign's switch as they are now, too.
         if (prepared.Hero is { } carrier && request.Counts.GetValueOrDefault(DicePool.D20) == 1)
             prepared = prepared with
             {
-                HeavyLoad = await HinderedByLoadAsync(carrier, info.Edition, info.UsesEncumbrance, purpose),
+                HeavyLoad = await HinderedByLoadAsync(carrier, info.DndEdition, info.UsesEncumbrance, purpose),
             };
 
         if (!TryPool(request, prepared, out var pool, out var payload))
@@ -151,11 +151,11 @@ public sealed class RollService(
             new Dictionary<int, int> { [DicePool.D20] = 1 }, RollMode.Normal, purpose, heroId, Buffs: buffs);
         // Who makes a death save is at 0 hit points: its own aura is off, whatever the stored state says.
         var bonus = await BonusAsync(
-            hero, info.Edition, info, purpose, null, new FightOnce(() => Task.FromResult(fight)),
+            hero, info.DndEdition, info, purpose, null, new FightOnce(() => Task.FromResult(fight)),
             new HashSet<Condition> { Condition.Unconscious });
         var prepared = new Prepared(
             RollRefusal.None, bonus, hero.Name, DeathSaveLabel,
-            DeathSaveLabel, ExhaustionOf(hero, info.Edition, purpose.Kind));
+            DeathSaveLabel, ExhaustionOf(hero, info.DndEdition, purpose.Kind));
         if (!TryPool(request, prepared, out var pool, out var payload)) return Refused(RollRefusal.Invalid);
 
         var taken = await AskAsync<FightReply>(
@@ -595,9 +595,9 @@ public sealed class RollService(
         if (purpose.Kind == RollPurposeKind.Free) return new Prepared(RollRefusal.None, 0, hero.Name, null, FreeRollLabel);
         if (!RollBonuses.HasKnownName(purpose)) return Fail(RollRefusal.Invalid); // only the DM writes free text
 
-        var text = await TableTextAsync(hero, info.Edition, purpose);
-        var bonus = await BonusAsync(hero, info.Edition, info, purpose, request.OneWeaponInHand, fight);
-        return new Prepared(RollRefusal.None, bonus, hero.Name, text, text, ExhaustionOf(hero, info.Edition, purpose.Kind), hero);
+        var text = await TableTextAsync(hero, info.DndEdition, purpose);
+        var bonus = await BonusAsync(hero, info.DndEdition, info, purpose, request.OneWeaponInHand, fight);
+        return new Prepared(RollRefusal.None, bonus, hero.Name, text, text, ExhaustionOf(hero, info.DndEdition, purpose.Kind), hero);
     }
 
     /// <summary>The caller's own active hero in this campaign, with its latest sheet; null when it is someone else's,
@@ -756,7 +756,8 @@ public sealed class RollService(
     private async Task<CampaignAccessInfo?> LiveAsync(long campaignId, long userId)
     {
         var info = await access.ForAsync(campaignId, userId);
-        return info is { IsArchived: false, CanSee: true } ? info : null;
+        // These are D&D's dice rules.
+        return info is { IsArchived: false, CanSee: true, Game: GameSystem.Dnd } ? info : null;
     }
 
     /// <summary>Asks the table actors; the timeout and any failure become plain exceptions with the fight's fixed texts.</summary>

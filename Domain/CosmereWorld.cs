@@ -24,6 +24,16 @@ public static class CosmereWorlds
     public static IReadOnlyList<string> OfOne { get; } =
         [.. Enum.GetValues<CosmereWorld>().Where(w => w != CosmereWorld.Several).Select(w => w.ToString())];
 
+    /// <summary>The eras a campaign in this world can be played in; empty when its books know none.</summary>
+    public static IReadOnlyList<int> Eras(this CosmereWorld world) => world == CosmereWorld.Mistborn ? [1, 2] : [];
+
+    /// <summary>The books a new campaign in this world starts with, by the slugs their titles give.</summary>
+    public static IReadOnlyList<string> CoreBooks(this CosmereWorld world)
+    {
+        var name = world.ToString().ToLowerInvariant();
+        return [$"{name}-handbook", $"{name}-world-guide"];
+    }
+
     /// <summary>The name a person reads.</summary>
     public static string Title(this CosmereWorld world) =>
         world == CosmereWorld.Several ? "More than one world" : world.ToString();

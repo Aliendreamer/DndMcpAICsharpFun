@@ -519,8 +519,8 @@ public sealed class HeroRepository(
         await using var read = await dbf.CreateDbContextAsync(ct);
         var hero = await (from h in read.Heroes.AsNoTracking()
                           join c in read.Campaigns.AsNoTracking() on h.CampaignId equals c.Id
-                          where h.Id == heroId
-                          select new { h.Name, h.Standing, CampaignId = c.Id, c.Edition }).FirstOrDefaultAsync(ct);
+                          where h.Id == heroId && c.Edition != null
+                          select new { h.Name, h.Standing, CampaignId = c.Id, Edition = c.Edition!.Value }).FirstOrDefaultAsync(ct);
         if (hero is null) return CorrectionResult.NotAllowed;
 
         var refused = CorrectionResult.NotAllowed;

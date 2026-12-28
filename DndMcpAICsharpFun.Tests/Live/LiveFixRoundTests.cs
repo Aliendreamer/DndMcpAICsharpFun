@@ -69,9 +69,9 @@ public sealed class LiveFixRoundTests
             .Should().Be(new HeroAccessDecision(HeroAccessAction.GoTo, Practice, ForceLoad: true));
 
         HeroLiveAccess.Decide(null, Of(CampaignPart.Members), own: false, returnedToPractice: false, editorOpen: true, Practice)
-            .Should().Be(new HeroAccessDecision(HeroAccessAction.GoTo, LiveAccess.ClosedHref, ForceLoad: false));
+            .Should().Be(new HeroAccessDecision(HeroAccessAction.GoTo, "/campaigns?notice=closed", ForceLoad: false));
         HeroLiveAccess.Decide(null, Of(CampaignPart.Deleted), false, false, false, Practice)
-            .Target.Should().Be(LiveAccess.DeletedHref);
+            .Target.Should().Be("/campaigns?notice=deleted");
         HeroLiveAccess.Decide(Access(null, admin: true), Of(CampaignPart.Members), false, false, false, Practice)
             .Action.Should().Be(HeroAccessAction.Stay);
     }

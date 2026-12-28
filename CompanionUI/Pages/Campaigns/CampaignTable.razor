@@ -28,7 +28,7 @@ else
 {
     <div class="campaign-table">
         <div class="table-head">
-            <Breadcrumbs Items="@([("Campaigns", "/campaigns"), (_campaign.Name, $"/campaigns/{Id}"), ("Game table", null)])" />
+            <Breadcrumbs Items="@([(CampaignLinks.Title(Game), CampaignLinks.List(Game)), (_campaign.Name, CampaignLinks.Of(Game, Id)), ("Game table", null)])" />
             <h1>Game table</h1>
             <CampaignDayLine CampaignId="Id" Day="_campaign.Day" CanChange="_model.CanWriteSessions" Changed="ReadCampaignAsync"
                              OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
@@ -57,7 +57,7 @@ else
                 @if (_model.ShowFight)
                 {
                     <section class="table-fight">
-                        <InitiativeTracker @ref="_tracker" CampaignId="Id" UserId="_userId" Edition="_campaign.Edition" OnLogChanged="RefreshLog">
+                        <InitiativeTracker @ref="_tracker" CampaignId="Id" UserId="_userId" Edition="_campaign.DndEdition" OnLogChanged="RefreshLog">
                             <StartArea>
                                 <PendingRewards @ref="_pendingRewards" CampaignId="Id"
                                                 OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
@@ -76,8 +76,10 @@ else
                 @if (_model.ShowMap)
                 {
                     <section class="table-map">
-                        <TableMapPanel @ref="_mapPanel" CampaignId="Id" CanWrite="_model.CanWriteMaps" OnTableChanged="OnTableMap"
-                                       OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
+                        <CascadingValue Value="Game" IsFixed="true">
+                            <TableMapPanel @ref="_mapPanel" CampaignId="Id" CanWrite="_model.CanWriteMaps" OnTableChanged="OnTableMap"
+                                           OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
+                        </CascadingValue>
                     </section>
                 }
             </div>
@@ -89,7 +91,7 @@ else
                 {
                     <div class="table-pane pane-dice">
                         <DiceBox @ref="_diceBox" CampaignId="Id" UserId="_userId" Role="_model.Role" CanRoll="_model.CanRoll"
-                                 Edition="_campaign.Edition" UsesEncumbrance="_model.Access.UsesEncumbrance"
+                                 Edition="_campaign.DndEdition" UsesEncumbrance="_model.Access.UsesEncumbrance"
                                  OnNewest="OnNewestRoll">
                             <BelowHistory>
                                 <AuraPanel @ref="_auraPanel" CampaignId="Id" UserId="_userId" Role="_model.Role"
@@ -101,7 +103,7 @@ else
                 @if (_model.ShowHero)
                 {
                     <div class="table-pane pane-hero">
-                        <TableHeroPanel @ref="_heroPanel" CampaignId="Id" UserId="_userId" Access="_model.Access" Edition="_campaign.Edition" />
+                        <TableHeroPanel @ref="_heroPanel" CampaignId="Id" UserId="_userId" Access="_model.Access" Edition="_campaign.DndEdition" />
                     </div>
                 }
                 @if (_model.ShowLog)
@@ -118,6 +120,9 @@ else
 
 @code {
     [Parameter] public long Id { get; set; }
+
+    /// <summary>The game of this address; another game's page is a subclass with an address of its own.</summary>
+    protected virtual GameSystem Game => GameSystem.Dnd;
 
     private Campaign? _campaign;
     private CampaignTableModel? _model;
@@ -187,7 +192,12 @@ else
         _campaign = access is { CanSee: true } ? await CampaignRepo.GetByIdAsync(Id, _userId) : null;
         if (_campaign is null || access is null)
         {
-            Nav.NavigateTo("/campaigns");
+            Nav.NavigateTo(CampaignLinks.List(Game));
+            return;
+        }
+        if (_campaign.Game != Game)
+        {
+            Nav.NavigateTo(CampaignLinks.Table(_campaign.Game, Id));
             return;
         }
         _model = new CampaignTableModel(access);
@@ -233,7 +243,7 @@ else
             var ticket = _model.BeginAccessRead();
             var access = await Access.ForAsync(Id, _userId);
             if (_life.IgnoresLive) return;
-            if (LiveAccess.LeaveTarget(access, change) is { } target)
+            if (LiveAccess.LeaveTarget(access, change, Game) is { } target)
             {
                 _life.BeginLeaving();
                 if (_life.MayNavigate) Nav.NavigateTo(target);

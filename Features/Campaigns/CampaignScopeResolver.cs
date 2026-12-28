@@ -41,11 +41,11 @@ public static class CampaignScopeResolver
             .ToHashSet(StringComparer.Ordinal);
 
         var mechanics = BookCatalog.All
-            .Where(b => b.Version == campaign.Edition && allowed.Contains(b.Key))
+            .Where(b => b.Version == campaign.DndEdition && allowed.Contains(b.Key))
             .Select(b => b.Key)
             .ToHashSet(StringComparer.Ordinal);
 
-        return new CampaignScope(campaign.Edition, mechanics, allowed);
+        return new CampaignScope(campaign.DndEdition, mechanics, allowed);
     }
 
     /// <summary>The default allowlist for a NEW campaign: its edition's core rulebooks only, derived

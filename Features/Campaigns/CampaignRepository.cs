@@ -15,7 +15,7 @@ namespace DndMcpAICsharpFun.Features.Campaigns;
 public sealed record MyCampaign(CampaignSummary Campaign, CampaignRole Role, bool IsPublic = false);
 
 /// <summary>Result of an Owner edit of edition, books or Bastions; the blocked values tell the Settings tab why.</summary>
-public enum OwnerEditResult { Ok, BlockedByMemberHeroes, BlockedByMemberBastions, BlockedByFight, NotAllowed }
+public enum OwnerEditResult { Ok, BlockedByMemberHeroes, BlockedByMemberBastions, BlockedByFight, BlockedByHeroes, NotAllowed }
 
 /// <summary>A public campaign the user may watch; an archived one stays listed, marked.</summary>
 public sealed record PublicCampaign(CampaignSummary Campaign, bool IsArchived);
@@ -54,13 +54,14 @@ public sealed partial class CampaignRepository(
             .ToListAsync();
     }
 
-    /// <summary>The campaigns the user belongs to with their role in each (accepted memberships), newest first, in one query.</summary>
-    public async Task<List<MyCampaign>> GetMineWithRoleAsync(long userId)
+    /// <summary>The campaigns of one game the user belongs to with their role in each (accepted memberships), newest first,
+    /// in one query.</summary>
+    public async Task<List<MyCampaign>> GetMineWithRoleAsync(long userId, GameSystem game)
     {
         await using var db = await dbf.CreateDbContextAsync();
         var rows = await db.CampaignMembers.AsNoTracking()
             .Where(m => m.UserId == userId && m.Status == MembershipStatus.Accepted)
-            .Join(db.Campaigns, m => m.CampaignId, c => c.Id, (m, c) => new { c, m.Role })
+            .Join(db.Campaigns.Where(c => c.Game == game), m => m.CampaignId, c => c.Id, (m, c) => new { c, m.Role })
             .OrderByDescending(x => x.c.CreatedAt)
             .ThenByDescending(x => x.c.Id)
             .Select(x => new
@@ -91,12 +92,13 @@ public sealed partial class CampaignRepository(
             .ToListAsync();
     }
 
-    /// <summary>Public campaigns the user is not a member of: live ones first, then archived ones (still viewable), each newest first.</summary>
-    public async Task<List<PublicCampaign>> GetPublicAsync(long userId, int skip, int take)
+    /// <summary>Public campaigns of one game the user is not a member of: live ones first, then archived ones (still
+    /// viewable), each newest first.</summary>
+    public async Task<List<PublicCampaign>> GetPublicAsync(long userId, GameSystem game, int skip, int take)
     {
         await using var db = await dbf.CreateDbContextAsync();
         var rows = await db.Campaigns.AsNoTracking()
-            .Where(c => c.IsPublic
+            .Where(c => c.IsPublic && c.Game == game
                 && !db.CampaignMembers.Any(m =>
                     m.CampaignId == c.Id && m.UserId == userId && m.Status == MembershipStatus.Accepted))
             .OrderBy(c => c.ArchivedAt != null)
@@ -124,21 +126,25 @@ public sealed partial class CampaignRepository(
         return await db.Campaigns.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id);
     }
 
-    /// <summary>The campaign when the user may use it in chat or MCP tools (Owner, Co-DM or Player); null for a Viewer,
-    /// a public watcher, an admin without a role, or no access.</summary>
+    /// <summary>The campaign when the user may use it in the D&amp;D tools of the chat or MCP (Owner, Co-DM or Player); null
+    /// for a Viewer, a public watcher, an admin without a role, or no access.</summary>
+    /// <exception cref="OtherGameException">It is a campaign of another game.</exception>
     public async Task<Campaign?> GetForChatAsync(long id, long userId)
     {
         var info = await access.ForAsync(id, userId);
         if (info is not { CanUseInChat: true }) return null;
+        if (info.Game != GameSystem.Dnd) throw new OtherGameException(info.Game);
         await using var db = await dbf.CreateDbContextAsync();
         return await db.Campaigns.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id);
     }
 
     /// <summary>The campaign when the user may run session prep in it (Owner or Co-DM); else null.</summary>
+    /// <exception cref="OtherGameException">It is a campaign of another game.</exception>
     public async Task<Campaign?> GetForSessionPrepAsync(long id, long userId)
     {
         var info = await access.ForAsync(id, userId);
         if (info is not { CanRunSessionPrep: true }) return null;
+        if (info.Game != GameSystem.Dnd) throw new OtherGameException(info.Game);
         await using var db = await dbf.CreateDbContextAsync();
         return await db.Campaigns.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id);
     }
@@ -156,7 +162,21 @@ public sealed partial class CampaignRepository(
         ValidateEdition(edition);
         var books = allowedBookKeys ?? CampaignScopeResolver.CoreBooksFor(edition);
         ValidateBookKeys(books);
+        return await InsertAsync(userId, now => new Campaign(0, userId, name, description, now, setting, edition, books));
+    }
 
+    /// <summary>Makes a Cosmere campaign; <c>CosmereCampaigns</c> has checked the rules.</summary>
+    public Task<long> CreateCosmereAsync(long userId, string name, string description, CosmereRules rules) =>
+        InsertAsync(userId, now => new Campaign(0, userId, name, description, now, Edition: null)
+        {
+            Game = GameSystem.Cosmere,
+            World = rules.World,
+            Era = rules.Era,
+            CosmereBookSlugs = rules.Books,
+        });
+
+    private async Task<long> InsertAsync(long userId, Func<DateTime, Campaign> make)
+    {
         await using var db = await dbf.CreateDbContextAsync();
         var now = time.GetUtcNow().UtcDateTime;
         // Campaign and its Owner membership land together; the retrying strategy forbids a bare transaction.
@@ -165,7 +185,7 @@ public sealed partial class CampaignRepository(
         {
             // A second try after a dropped connection starts clean: the first one's rows are gone, their ids too.
             db.ChangeTracker.Clear();
-            var campaign = new Campaign(0, userId, name, description, now, setting, edition, books);
+            var campaign = make(now);
             await using var tx = await db.Database.BeginTransactionAsync();
             db.Campaigns.Add(campaign);
             await db.SaveChangesAsync();
@@ -201,7 +221,7 @@ public sealed partial class CampaignRepository(
             {
                 // The guards sit in the UPDATE's own WHERE so a member joining in between cannot slip past a check-then-write.
                 var changed = await db.Campaigns
-                    .Where(c => c.Id == id && c.UserId == userId && c.ArchivedAt == null
+                    .Where(c => c.Id == id && c.UserId == userId && c.ArchivedAt == null && c.Game == GameSystem.Dnd
                         && (c.Edition == edition || !db.Heroes.Any(h => h.CampaignId == id && h.UserId != userId))
                         && (c.Edition == edition || !db.Combats.Any(f => f.CampaignId == id && f.Status == CombatStatus.Active))
                         && (edition == DndVersion.Edition2024 || !db.Bastions.Any(b => b.CampaignId == id && b.UserId != userId)))
@@ -214,7 +234,7 @@ public sealed partial class CampaignRepository(
 
                 // Nothing written: say which guard held it back.
                 var row = await db.Campaigns.AsNoTracking()
-                    .Where(c => c.Id == id && c.UserId == userId && c.ArchivedAt == null)
+                    .Where(c => c.Id == id && c.UserId == userId && c.ArchivedAt == null && c.Game == GameSystem.Dnd)
                     .Select(c => new
                     {
                         c.Edition,
@@ -238,6 +258,44 @@ public sealed partial class CampaignRepository(
         return OwnerEdit(result, blocked);
     }
 
+    /// <summary>
+    /// Sets the world and era of a Cosmere campaign and adds and removes books; <c>CosmereCampaigns</c> has checked them.
+    /// Owner of a live campaign only, and the world stays while a hero is in it.
+    /// </summary>
+    public async Task<OwnerEditResult> TrySetCosmereAsync(
+        long id, long userId, CosmereWorld world, int? era, IReadOnlyCollection<string> ticked,
+        IReadOnlyCollection<string> unticked, CancellationToken ct)
+    {
+        var blocked = OwnerEditResult.NotAllowed;
+        var result = await _write.RunInTransactionAsync(
+            async db =>
+            {
+                blocked = OwnerEditResult.NotAllowed;
+                // Two saves at once each add to what the other left.
+                var row = (await db.Campaigns
+                        .FromSql($"""SELECT * FROM "Campaigns" WHERE "Id" = {id} FOR NO KEY UPDATE""")
+                        .AsNoTracking().ToListAsync(ct))
+                    .SingleOrDefault();
+                if (row is not { Game: GameSystem.Cosmere, ArchivedAt: null } || row.UserId != userId)
+                    return Change.Nothing<bool>();
+                if (row.World != world && await db.Heroes.AnyAsync(h => h.CampaignId == id, ct))
+                {
+                    blocked = OwnerEditResult.BlockedByHeroes;
+                    return Change.Nothing<bool>();
+                }
+
+                string[] books = [.. row.CosmereBookSlugs.Union(ticked).Except(unticked)];
+                return Change.Rows(
+                    await db.Campaigns.Where(c => c.Id == id).ExecuteUpdateAsync(
+                        s => s.SetProperty(c => c.World, world).SetProperty(c => c.Era, era)
+                            .SetProperty(c => c.CosmereBookSlugs, books), ct),
+                    true);
+            },
+            _ => Settings(id),
+            ct);
+        return OwnerEdit(result, blocked);
+    }
+
     private static IReadOnlyList<LiveSignal> Settings(long campaignId) =>
         [LiveSignal.Campaign(campaignId, CampaignPart.Settings)];
 
@@ -256,6 +314,7 @@ public sealed partial class CampaignRepository(
         OwnerEditResult.BlockedByMemberHeroes => "The edition can't change while other members' heroes are in this campaign.",
         OwnerEditResult.BlockedByMemberBastions => "Bastions can't be switched off while other members' Bastions are in this campaign.",
         OwnerEditResult.BlockedByFight => "A fight is running. Change this when it is over.",
+        OwnerEditResult.BlockedByHeroes => "The world can't change while heroes are in this campaign.",
         _ => "That change isn't allowed.",
     };
 

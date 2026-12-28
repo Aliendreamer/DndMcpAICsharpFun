@@ -4,8 +4,24 @@
 
 ### Requirement: A campaign belongs to one game
 
-A new campaign SHALL ask for its game, D&D or Cosmere, before anything else, and the game SHALL NOT change afterwards. Campaigns made
+The menu SHALL have an entry per game, "D&D Campaigns" and "Cosmere Campaigns", each with the campaigns, public campaigns and invites of
+its game only. A campaign SHALL belong to the game of the page it was made on, and the game SHALL NOT change afterwards. Campaigns made
 before this change SHALL be D&D campaigns with everything they had.
+
+#### Scenario: A new Cosmere campaign
+
+- **WHEN** a DM presses "+ New Campaign" on "Cosmere Campaigns"
+- **THEN** the campaign is a Cosmere one, and "D&D Campaigns" does not list it
+
+#### Scenario: An invite
+
+- **WHEN** a player is invited to a Cosmere campaign
+- **THEN** the invite is on "Cosmere Campaigns", and that menu entry counts it
+
+#### Scenario: The other game's address
+
+- **WHEN** someone opens a Cosmere campaign under the address of a D&D one
+- **THEN** the page goes to the campaign's own address
 
 #### Scenario: A campaign from before
 
@@ -75,12 +91,3 @@ their tabs.
 
 - **WHEN** a D&D tool of the chat or of an outside program is given a Cosmere campaign
 - **THEN** it says that this is a Cosmere campaign, and never answers with an edition's rules
-
-### Requirement: The game can be seen
-
-The campaign lists and the campaign's page SHALL name the game, and the link to the chat SHALL open the tab of that game.
-
-#### Scenario: From the campaign to the chat
-
-- **WHEN** a player opens the chat from a Cosmere campaign
-- **THEN** the Cosmere tab is open

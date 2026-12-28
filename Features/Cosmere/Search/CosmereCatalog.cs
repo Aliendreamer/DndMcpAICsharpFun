@@ -46,11 +46,9 @@ public sealed partial class CosmereCatalog(
     private const string FullVersion = "stormlight-handbook";
 
     // The main books of each world: what an adventure prints again from them is given from them.
-    private static readonly Dictionary<string, string[]> MainBooks = new(StringComparer.Ordinal)
-    {
-        ["Stormlight"] = ["stormlight-handbook", "stormlight-world-guide"],
-        ["Mistborn"] = ["mistborn-handbook", "mistborn-world-guide"],
-    };
+    private static readonly Dictionary<string, IReadOnlyList<string>> MainBooks =
+        Enum.GetValues<CosmereWorld>().Where(w => w != CosmereWorld.Several)
+            .ToDictionary(w => w.ToString(), w => w.CoreBooks(), StringComparer.Ordinal);
 
     /// <summary>
     /// The entries the search, the lists and the fill work with: those with something to find, without the short book's

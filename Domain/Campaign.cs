@@ -14,9 +14,32 @@ public sealed record Campaign(
     string Description,
     DateTime CreatedAt,
     string? Setting = null,
-    DndVersion Edition = DndVersion.Edition2014,
+    DndVersion? Edition = DndVersion.Edition2014,
     IReadOnlyList<string>? AllowedBookKeys = null)
 {
+    /// <summary>The game it is played in; the database refuses a change. A Cosmere campaign has no <see cref="Edition"/>.</summary>
+    public GameSystem Game { get; init; } = GameSystem.Dnd;
+
+    /// <summary>The world of a Cosmere campaign; a D&amp;D campaign has none.</summary>
+    public CosmereWorld? World { get; init; }
+
+    /// <summary>The era of a Cosmere campaign whose world has eras.</summary>
+    public int? Era { get; init; }
+
+    /// <summary>The books of a Cosmere campaign, by slug.</summary>
+    public IReadOnlyList<string> CosmereBookSlugs { get; init; } = [];
+
+    /// <summary>The edition where only a D&amp;D campaign can stand; any other game is a mistake in the code.</summary>
+    public DndVersion DndEdition => Edition ?? throw new InvalidOperationException($"Campaign {Id} is no D&D campaign.");
+
+    /// <summary>The columns above as the rules of the campaign's game.</summary>
+    public CampaignRules Rules => Game switch
+    {
+        GameSystem.Dnd when Edition is { } edition => new DndRules(edition, AllowedBookKeys, UsesBastions, UsesEncumbrance),
+        GameSystem.Cosmere when World is { } world => new CosmereRules(world, Era, CosmereBookSlugs),
+        _ => throw new InvalidOperationException($"Campaign {Id} has no rules for its game {Game}."),
+    };
+
     /// <summary>
     /// The source books available to this campaign, as <c>BookCatalog</c> KEYS — never display names,
     /// which are the fragile identifier this codebase has already been burned by (a display-name
