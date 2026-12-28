@@ -29,6 +29,8 @@ class Kind(StrEnum):
     STARTING_KIT = "starting-kit"
     REWARD = "reward"
     STAT_BLOCK = "stat-block"
+    HERO = "hero"
+    SUMMARY = "summary"
     CONDITION = "condition"
     ACTION = "action"
     DAMAGE_TYPE = "damage-type"
@@ -85,6 +87,7 @@ class Dropped(StrEnum):
     CHART_SYMBOL = "lone letter of the symbol's type in a chart's tile"
     CHART_BANNER = "title of a chart or of a part of it without tiles"
     INDEX_LETTER = "letter over a part of an index"
+    PRINTED_AGAIN = "value a sheet's other page prints too"
 
 
 ASIDES = ("caption", "quote")  # styles of what stands beside a record

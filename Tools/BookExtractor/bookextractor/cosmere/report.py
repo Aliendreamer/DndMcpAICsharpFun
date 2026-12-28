@@ -28,7 +28,7 @@ def check_complete(page: int, printed: list[str], reported: list[str], blocks: l
     The detail is a count, never the text."""
     placed = " ".join(b["text"] + " " + (b["table"]["title"] if "table" in b else "") for b in blocks)
     accounted = _SYMBOL_WORDS.sub("", placed) + "".join(reported)
-    missing = sum((_letters("".join(printed)) - _letters(accounted)).values())
+    missing = sum((_letters(_SYMBOL_WORDS.sub("", "".join(printed))) - _letters(accounted)).values())
     return [look(page, "unplaced-line", f"{missing} letters are in no block")] if missing else []
 
 
@@ -87,8 +87,9 @@ def build(pages: int, blocks: list[dict], left_out: Counter, looks: list[dict], 
         "contentsLines": contents,
         "tables": sum(b["kind"] == "table" for b in blocks),
         "symbols": {word: n for word, n in symbols.items() if n},
-        # a book without maps says nothing of them
-        "leftOut": {reason: left_out[reason] for reason in REASONS if reason != "map" or left_out[reason]},
+        # a book without maps, or without a summary's boxes to tick and charts, says nothing of them
+        "leftOut": {reason: left_out[reason] for reason in REASONS
+                    if reason not in ("map", "drawing") or left_out[reason]},
         "looks": sorted(looks, key=lambda x: (x["page"], x["reason"], x["detail"])),
         "needsLook": bool(looks),
     }

@@ -8,7 +8,7 @@ from .lines import Line, PageLines, centre_in
 from .styles import (HEADING_LEVELS, is_artist, is_body_family, is_box_font, is_decoration, is_map_label, is_map_name,
                      is_map_scale, is_map_word, is_place_code, is_scale_word, is_sign_word, line_style)
 
-REASONS = ("foot", "page-number", "artist", "order-line", "decoration", "description", "hidden", "map")
+REASONS = ("foot", "page-number", "artist", "order-line", "decoration", "description", "hidden", "map", "drawing")
 # the shop's line with the buyer's name and number: it must reach no output, not even in part
 _ORDER = re.compile(r"order\s*#\s*(\d+)|\border\s+number\s*:?\s*(\d+)|guest customer", re.I)
 _LONG_NUMBER = 6  # a shorter one in the book's own type, in the middle of a page, is prose

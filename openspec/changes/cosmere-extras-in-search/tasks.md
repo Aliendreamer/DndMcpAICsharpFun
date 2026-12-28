@@ -3,15 +3,15 @@
 ## 1. The search
 
 - [x] 1.1 A group without an entry of its own comes with its members.
-- [ ] 1.2 The kinds `hero` and `summary` in the tools; a named one is shown up to an opponent's length.
-- [ ] 1.3 The GM Rules Overview stands behind the Handbook.
+- [x] 1.2 The kinds `hero` and `summary` in the tools; a named one is shown up to an opponent's length.
+- [x] 1.3 The GM Rules Overview stands behind the Handbook.
 
 ## 2. The reader
 
-- [ ] 2.1 The pages that count, for the three files that have such a list.
-- [ ] 2.2 A hero's two pages as one record; all twelve compared with their pages.
-- [ ] 2.3 A summary page as one record; all sixteen compared with their pages.
-- [ ] 2.4 The 17 books read before give the same records.
+- [x] 2.1 The pages that count, for the three files that have such a list.
+- [x] 2.2 A hero's two pages as one record; all twelve compared with their pages.
+- [x] 2.3 A summary page as one record; all sixteen compared with their pages.
+- [x] 2.4 The 17 books read before give the same records.
 
 ## 3. The files
 

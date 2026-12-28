@@ -42,7 +42,8 @@ public sealed class CosmereTools(CosmereSearch search, ICosmereCatalog catalog)
 
     private const string Kinds =
         "rule, term, talent, table, equipment, stat-block, weapon, armor, action, trait, skill, reward, condition, " +
-        "culture, fabrial, specialty, injury, attribute, singer-form, vehicle, expertise, path, ancestry, order, surge";
+        "culture, fabrial, specialty, injury, attribute, singer-form, vehicle, expertise, path, ancestry, order, surge, " +
+        "hero (a ready-made character), summary (an adventure's chapter on one page)";
 
     /// <param name="question">What the player asked: a call without search words, or one that finds nothing, uses it.</param>
     public IReadOnlyList<AIFunction> Create(string question = "") =>

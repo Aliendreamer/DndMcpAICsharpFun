@@ -135,6 +135,35 @@ def is_table_title(line: Line) -> bool:
     return all(is_box_font(s.font) and is_bold(s) and s.size >= 9.9 for s in line.spans if s.text.strip())
 
 
+def is_sheet_label(line: Line) -> bool:
+    """A label of a character sheet, black or, over a value that changes in play, light grey."""
+    return all(is_box_font(s.font) and (11.0 <= s.size <= 13.0 or s.size == 9.0 and s.color == 0x939598)
+               for s in line.spans if s.text.strip())
+
+
+def is_sheet_name(line: Line) -> bool:
+    """A bold name on a character sheet; its first letter may have lost the bold."""
+    said = [s for s in line.spans if s.text.strip()]
+    letters = sum(len(s.text.strip()) for s in said)
+    return all(is_box_font(s.font) for s in said) and sum(len(s.text.strip()) for s in said if is_bold(s)) >= letters * 0.8
+
+
+def is_inline_label(span: Span) -> bool:
+    """A coloured label inside a sentence of a summary: white on its colour, or grey on white."""
+    return span.font == "LaskiSans-Bold" and span.size == 10.0 and span.color in (0xFFFFFF, 0x636466, 0x595A5C)
+
+
+def is_chart_way(line: Line) -> bool:
+    """A word on the way between two boxes of a summary's chart."""
+    return all(s.font == "LaskiSans-SemiBold" and s.size == 10.8 for s in line.spans if s.text.strip())
+
+
+def is_progress_label(line: Line) -> bool:
+    """The type of a box to tick: its title in bold, and what is counted."""
+    return all(is_box_font(s.font) and (s.size == 9.0 or s.size == 11.0 and is_bold(s))
+               for s in line.spans if s.text.strip())
+
+
 def _span_style(span: Span) -> str:
     font, size = span.font, span.size
     if font.startswith("Penumbra"):

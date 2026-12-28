@@ -256,6 +256,23 @@ public sealed class CosmereSearchTests
         hits.Should().ContainSingle(h => h.Entry == values).Which.Shown.Should().Be(values.Text);
     }
 
+    [Theory]
+    [InlineData("hero")]
+    [InlineData("summary")]
+    public async Task A_named_hero_or_summary_is_shown_whole(string kind)
+    {
+        var named = Entry("Vorl", kind, string.Concat(Enumerable.Repeat("A poor day. ", 330)).Trim());
+        var other = Entry("Wick 1", kind, string.Concat(Enumerable.Repeat("A better day. ", 330)).Trim());
+        Books(named, other);
+        Meant(other);
+        Rank();
+
+        var hits = await Search().SearchAsync("Vorl", null, null, "", _ct);
+
+        hits.Should().ContainSingle(h => h.Entry == named).Which.Shown.Should().Be(named.Text);
+        hits.Should().ContainSingle(h => h.Entry == other).Which.Shown.Length.Should().BeLessThan(other.Text.Length);
+    }
+
     [Fact]
     public async Task A_named_section_comes_with_the_parts_right_under_it()
     {
@@ -423,11 +440,13 @@ public sealed class CosmereSearchTests
     }
 
     // The full book may come, change or go after the short one was put into the search: nothing is filled anew for it.
-    [Fact]
-    public async Task A_short_book_gives_only_what_its_full_one_lacks()
+    [Theory]
+    [InlineData("stormlight-starter-rules", "Stormlight Starter Rules")]
+    [InlineData("gm-rules-overview", "GM Rules Overview")]
+    public async Task A_short_book_gives_only_what_its_full_one_lacks(string Short, string title)
     {
-        const string Short = "stormlight-starter-rules", Full = "stormlight-handbook";
-        using var shelf = new CosmereShelf("Stormlight Starter Rules", "Stormlight Handbook");
+        const string Full = "stormlight-handbook";
+        using var shelf = new CosmereShelf(title, "Stormlight Handbook");
         var catalog = shelf.Catalog();
         var index = new CosmereIndex(catalog, _vectors, new FakeEmbeddings());
         var tools = new CosmereTools(Search(catalog), catalog).Create();

@@ -5,8 +5,8 @@ import re
 from collections import Counter
 
 from ..words import Vocabulary
-from . import (beside, charts, glossary, items, kept, magazines, names, origins, paths, play, report, rewards,
-               sections, stat_blocks, statistics, talents, trees)
+from . import (beside, charts, glossary, heroes, items, kept, magazines, names, origins, paths, play, report, rewards,
+               sections, stat_blocks, statistics, summaries, talents, trees)
 from .book import Book
 from .model import Check, LeftOut, Record, is_title, slug
 from .rules import rule
@@ -30,7 +30,10 @@ def build_records(reading: dict) -> dict:
     left: Counter = Counter()
     remaining = []
     drawn = sections.drawn_charts(reading["blocks"])
+    whole = [b for b in reading["blocks"] if "sheet" in b or "summary" in b]  # pages that are one record
     for block in reading["blocks"]:
+        if block in whole:
+            continue
         reason = LeftOut.ARTICLE if magazines.outside(block, reading) else \
             sections.left_out(block, reading) or (LeftOut.CHART if block["page"] in drawn else None)
         if reason:
@@ -40,7 +43,10 @@ def build_records(reading: dict) -> dict:
     remaining = sections.era_down(remaining)
     remaining = sections.join_cut(remaining, Vocabulary(b["text"] for b in reading["blocks"]))
     tree, loose = sections.build(remaining)
-    book = Book(reading, tree, remaining)
+    book = Book(reading, tree, [*remaining, *whole])
+    for record in (*heroes.heroes([b for b in whole if "sheet" in b]),
+                   *summaries.summaries([b for b in whole if "summary" in b])):
+        book.add(record)
     for claim in CLAIMERS:
         for section in tree:
             for record in claim(section, book):

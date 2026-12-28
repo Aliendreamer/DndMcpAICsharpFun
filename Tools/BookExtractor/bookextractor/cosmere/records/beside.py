@@ -59,6 +59,8 @@ def set_apart(book: Book) -> list[dict]:
     _tables_apart(book)
     labels = []
     for record in list(book.records):
+        if record.kind in (Kind.HERO, Kind.SUMMARY):
+            continue  # every box of its pages is the record itself
         if record.kind not in _OF_SIDEBARS:
             # a card on a picture is a rule of its own, whatever its part says
             for block in [b for b in record.owned if b.get("card") and _is_sidebar(b) and _titled(b)]:

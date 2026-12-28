@@ -25,10 +25,11 @@ public sealed partial class CosmereSearch(
     private const int MembersGiven = 4;
     private const int ComparedWithTheOtherWorld = 3;
     private const int ShownChars = 2500;
-    // Half of all stat blocks are longer than a shown part, and a part can miss the value that is asked for.
-    private const int OpponentChars = 5000;
+    // Half of all stat blocks are longer than a shown part, and a part can miss the value that is asked for. The same
+    // holds for a ready-made hero's sheet and a chapter's summary.
+    private const int WholeChars = 5000;
     private const int AskedChars = 400;
-    private const string StatBlock = "stat-block";
+    private static readonly string[] WholeKinds = ["stat-block", "hero", "summary"];
     private const string Table = "table";
 
     private sealed record Found(CosmereEntry Entry, TextPiece Best);
@@ -108,16 +109,17 @@ public sealed partial class CosmereSearch(
 
         if (world is null) AddTheOtherWorlds(chosen, all);
 
-        // What comes along takes no one's place: the values of the opponent that is named, the section around the table
-        // that is, the parts of the section that is, the members of the group that is (one entry for each), and the best
+        // What comes along takes no one's place: the whole of the opponent, hero or summary that is named, the section
+        // around the table that is, the parts of the section that is, the members of the group that is (one entry for each), and the best
         // of the adventures when none was asked for.
-        var opponent = first is null
+        var whole = first is null
             ? null
-            : CosmereNames.Exactly(first.Record.Name, byName).FirstOrDefault(e => e.Record.Kind == StatBlock);
+            : CosmereNames.Exactly(first.Record.Name, byName).Where(e => WholeKinds.Contains(e.Record.Kind))
+                .MinBy(e => Array.IndexOf(WholeKinds, e.Record.Kind));
         var partIds = parts.Select(Identity).ToHashSet(StringComparer.Ordinal);
         AddBehindTheFirst(chosen,
         [
-            .. ranked.Where(r => opponent is not null && Identity(r.Entry) == Identity(opponent)),
+            .. ranked.Where(r => whole is not null && Identity(r.Entry) == Identity(whole)),
             .. SectionAround(pinned, all).Select(e =>
                 ranked.FirstOrDefault(r => Identity(r.Entry) == Identity(e)) ?? new Found(e, new TextPiece(0, ""))),
             .. ranked.Where(r => partIds.Contains(Identity(r.Entry))).Take(PartsGiven),
@@ -136,7 +138,7 @@ public sealed partial class CosmereSearch(
             [.. copies[Identity(c.Entry)].Select(e => e.Book).Where(b => b != c.Entry.Book).Distinct()],
             EntityTextPieces.Window(
                 c.Entry.Text, c.Best,
-                opponent is not null && Identity(c.Entry) == Identity(opponent) ? OpponentChars : ShownChars)))];
+                whole is not null && Identity(c.Entry) == Identity(whole) ? WholeChars : ShownChars)))];
     }
 
     // The model shortens a question to a name or two and drops what is wanted of it; its words say what "it" is in a

@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 
 import pymupdf
 
+from .words import LIGATURES
+
 Box = tuple[float, float, float, float]
 Point = tuple[float, float]
 _SIGN = 5  # times the size of the words beside it
@@ -260,9 +262,13 @@ def _without_signs(raw: dict) -> tuple[list[dict], Box]:
 
 
 def _without_false_spaces(chars: list[dict]) -> list[dict]:
-    """A ligature read apart ("fi") may bring a space that begins inside its own glyph: no word ends there."""
-    return [c for i, c in enumerate(chars) if not (
-        c["c"] == " " and i >= 2 and _width(chars[i - 1]) < 0.1 and c["bbox"][0] < chars[i - 1]["bbox"][0] - 0.5)]
+    """A ligature, whole or read apart ("fi"), may bring a space that begins inside its own glyph, and a letter may be
+    drawn over the space before it: no word ends there."""
+    return [c for i, c in enumerate(chars) if not (c["c"] == " " and i and (
+        _width(c) > 1 and i + 1 < len(chars) and chars[i + 1]["c"].isalpha() and chars[i - 1]["c"].isalpha()
+        and abs(chars[i + 1]["bbox"][0] - c["bbox"][0]) < 0.1
+        or chars[i - 1]["c"] in LIGATURES and c["bbox"][0] < chars[i - 1]["bbox"][2] - 0.5
+        or i >= 2 and _width(chars[i - 1]) < 0.1 and c["bbox"][0] < chars[i - 1]["bbox"][0] - 0.5))]
 
 
 def _width(char: dict) -> float:

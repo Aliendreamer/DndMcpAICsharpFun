@@ -11,18 +11,19 @@ from pathlib import Path
 
 import pymupdf
 
-from . import furniture, report, spreads
+from . import furniture, report, sheets, spreads, summaries
 from .headings import Headings, is_chapter_number, join_letters
 from .lines import Box, Line, PageLines, Span, centre_in, read_page, union
 from .order import gutters, in_order, place, same_row, spans_a_gutter
 from .paragraphs import Paragraph, paragraphs, run_in
 from .records.build import build_records
+from .records.magazines import SUMMARY_PAGES
 from .records.sections import drawn_charts
 from .styles import (ASIDE, HEADING_LEVELS, chapter_mention, is_body_family, is_bold, is_box_font, is_card_title,
                      is_drop_cap, is_note, is_prose_font, is_symbol_font, line_style)
 from .symbols import UNKNOWN, from_characters, place_drawings
 from .tables import Table, framed, frameless
-from .words import Vocabulary
+from .words import Vocabulary, clean
 
 
 _PROSE = 40  # characters of a paragraph that is running text, not a label or a legend
@@ -113,9 +114,10 @@ def assemble(pages: list[PageLines], toc: list, slug: str) -> dict:
     for page in pages:
         lines = []
         maps = furniture.map_words(page)
+        filled = sheets.is_filled(page.lines)
         for line in page.lines:
             reason = furniture.left_out(line, page, stamps, feet, types) or ("map" if line in maps else None)
-            if reason:
+            if reason and not (filled and reason == "artist"):  # a sheet names no artist, and has small print
                 left_out[reason] += 1
                 if reason == "page-number":
                     numbered.add(page.number)
@@ -215,6 +217,14 @@ def _read(book: _Book, page: PageLines, lines: list[Line]) -> None:
         if line.text.strip():  # the symbol font also writes mere spacers
             turned.append(line)
         book.looks += [report.look(page.number, "unknown-symbol", f"character {report.at(line.box)}")] * unknown
+    if sheets.is_filled(turned):  # its circles are no symbols, and it has no large letters to join
+        parts, form = sheets.read(page, turned, book.words)
+        for part in parts:
+            _add(book, page, "sidebar", "sidebar", part.box, part.text, [])
+            book.blocks[-1]["sheet"] = {"label": part.label, "said": part.said}
+        book.looks += report.check_complete(page.number, [clean(text) for text in printed],
+                                            [clean(ln.text) for ln in form], book.blocks[before:])
+        return
     lines, unknown = place_drawings(turned, page.shapes)
     book.looks += [report.look(page.number, "unknown-symbol",
                                f"{s.parts} parts, {(s.box[2] - s.box[0]) / (s.box[3] - s.box[1]):.1f} wide")
@@ -225,8 +235,17 @@ def _read(book: _Book, page: PageLines, lines: list[Line]) -> None:
         book.looks.append(report.look(page.number, "unplaced-line", f"line {report.at(line.box)}"))
     lines = [ln for ln in lines if not ln.rotated]
     lines = _drop_caps(lines)
-
     floats: list[_Float] = []
+    summary = ""
+    if page.number in SUMMARY_PAGES.get(book.slug, ()):
+        prepared = summaries.prepare(page, lines)
+        summary, lines = prepared.title, prepared.lines
+        floats = [_Float("sidebar", union(ln.box for ln in group), group) for group in prepared.groups]
+        book.left_out["drawing"] += prepared.left_out
+        book.headings = Headings()
+        printed = [ln.text for ln in [*lines, *(one for group in prepared.groups for one in group)]]
+        _add(book, page, "text", "chapter", (0, 0, page.width, 40), summary, book.headings.add("chapter", summary))
+
     for table in framed(lines, page.shapes, book.words):
         if not table.certain:  # its lines stay text, and a person is asked
             book.looks.append(report.look(page.number, "uncertain-table", f"table {report.at(table.box)}"))
@@ -278,6 +297,9 @@ def _read(book: _Book, page: PageLines, lines: list[Line]) -> None:
     _under_what_is_over_them(book.blocks[before:])
     book.looks += report.check_complete(page.number, printed, [ln.text for ln in slanted], book.blocks[before:])
     _sign(book.blocks, before)
+    if summary:
+        for block in book.blocks[before:]:
+            block["summary"] = summary
 
 
 def _box_type(line: Line) -> bool:
@@ -578,14 +600,28 @@ def _paragraph(book: _Book, page: PageLines, paragraph: Paragraph) -> None:
         return
     byline = paragraph.style in HEADING_LEVELS and _BYLINE.fullmatch(text)
     heading = not byline and paragraph.style in HEADING_LEVELS and len(text) < 120 and text != UNKNOWN
+    box = union(ln.box for ln in paragraph.lines)
+    if heading and _goes_on(book, page, paragraph.style, text, box):
+        title = book.blocks[-1]
+        title["text"] = f"{title['text']} {text}"
+        title["box"] = [round(v) for v in union([tuple(title["box"]), box])]
+        title["headings"] = book.headings.add(paragraph.style, title["text"])
+        return
     subtitle = heading and _is_subtitle(book, page, paragraph.style, text)
     heading = heading and not subtitle
     headings = book.headings.add(paragraph.style, text) if heading else book.headings.current()
     style = "chapter" if heading and is_chapter_number(text) else "byline" if byline \
         else "body" if subtitle else paragraph.style
-    _add(book, page, "text", style, union(ln.box for ln in paragraph.lines), text, headings)
+    _add(book, page, "text", style, box, text, headings)
     if subtitle:
         book.subtitle = book.blocks[-1]
+
+
+def _goes_on(book: _Book, page: PageLines, style: str, text: str, box: Box) -> bool:
+    """A title's second line, right under the first, that starts in small letters."""
+    last = book.blocks[-1] if book.blocks else None
+    return bool(last) and last["page"] == page.number and last["style"] == style and text[0].islower() \
+        and -4 <= box[1] - last["box"][3] <= 8 and abs(box[0] - last["box"][0]) <= 8
 
 
 def _is_subtitle(book: _Book, page: PageLines, style: str, text: str) -> bool:

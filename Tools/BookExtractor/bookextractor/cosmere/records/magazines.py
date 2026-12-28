@@ -10,11 +10,20 @@ GAME_PAGES: dict[str, tuple[range, ...]] = {
     # two adventures whose cover, credits or back cover would give records: the first has no contents to tell them by
     "speak-the-words": (range(3, 16),),
     "stormlight-scenarios": (range(1, 27),),
+    "gm-rules-overview": (range(1, 4),),
+}
+# files that print their adventure's opponents, handouts and maps again, and only these pages, by their place in the
+# file, are new: one summary of a chapter each
+SUMMARY_PAGES: dict[str, tuple[int, ...]] = {
+    "mistborn-legacy-gm-tools": (3, 12, 27, 39, 48, 57, 69, 83, 94),
+    "stonewalkers-gm-tools": (2, 7, 13, 21, 27, 31, 37),
 }
 
 
 def outside(block: dict, reading: dict) -> bool:
     """Whether a block of a listed book stands on a page that is no game page. Other books have no such list."""
+    if reading["book"] in SUMMARY_PAGES:
+        return True  # its summaries are taken before
     pages = GAME_PAGES.get(reading["book"])
     if pages is None:
         return False

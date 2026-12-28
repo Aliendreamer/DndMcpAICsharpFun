@@ -301,6 +301,15 @@ def test_a_space_that_begins_inside_a_split_ligature_parts_no_word():
     chars = [{"c": c, "bbox": (x0, 0, x1, 9)} for c, x0, x1 in
              (("f", 0, 4), ("i", 4, 4), (" ", 2, 3), ("n", 4, 8), (" ", 8, 10), ("o", 10, 14))]
     assert "".join(c["c"] for c in _without_false_spaces(chars)) == "fin o"
+    # nor does a space part a word when the next letter is drawn over it
+    chars = [{"c": c, "bbox": (x0, 0, x1, 9)} for c, x0, x1 in
+             (("a", 0, 4), ("t", 4.1, 7.6), (" ", 7.6, 9.4), ("i", 7.6, 9.7), (" ", 9.7, 11.5), ("o", 11.5, 15))]
+    assert "".join(c["c"] for c in _without_false_spaces(chars)) == "ati o"
+    # the same with one character for both letters, which is read as the two
+    chars = [{"c": c, "bbox": (x0, 0, x1, 9)} for c, x0, x1 in
+             (("ﬁ", 0, 5), (" ", 2.5, 4.4), ("n", 5, 9), (" ", 9, 11), ("o", 11, 15))]
+    text = "".join(c["c"] for c in _without_false_spaces(chars))
+    assert texts(read(page([line(57, 60, f"They {text} it.")]))) == ["They fin o it."]
 
 
 def test_the_signature_of_a_letter_stands_after_it_with_what_is_printed_under_it():
@@ -338,6 +347,18 @@ def test_a_word_split_at_the_line_end_is_joined_and_a_real_hyphen_stays():
     result = read(page([line(57, 60, "Over the hill lies a shadow."),
                         line(57, 73, "Clouds over-"), line(57, 86, "shadow it.")]))
     assert texts(result)[0].endswith("Clouds overshadow it.")
+    # "self-" always keeps it
+    result = read(page([line(57, 60, "They sit down for a time of self-"), line(57, 73, "reproach together.")]))
+    assert texts(result) == ["They sit down for a time of self-reproach together."]
+
+
+def test_a_title_that_goes_on_in_small_letters_under_itself_is_one_heading():
+    title = "PenumbraSerifStd-Semibol"
+    result = read(page([line(207, 53, "What is new in", title, 23), line(206, 82, "the old harbour?", title, 23),
+                        line(57, 155, "Everything that floats is counted twice in this town.")]))
+    assert [(b["text"], b["headings"]) for b in result["blocks"]] == [
+        ("What is new in the old harbour?", ["What is new in the old harbour?"]),
+        ("Everything that floats is counted twice in this town.", ["What is new in the old harbour?"])]
 
 
 def test_a_title_split_into_letters_is_one_heading():

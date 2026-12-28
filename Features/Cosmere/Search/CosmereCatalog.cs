@@ -41,8 +41,9 @@ public sealed partial class CosmereCatalog(
 
     private readonly ConcurrentDictionary<string, Kept> _kept = new(StringComparer.Ordinal);
 
-    // A short version of a book and the full one: what both have is given from the full one only.
-    private static readonly (string Short, string Full) Repeats = ("stormlight-starter-rules", "stormlight-handbook");
+    // The short versions of a book and the full one: what both have is given from the full one only.
+    private static readonly string[] ShortVersions = ["stormlight-starter-rules", "gm-rules-overview"];
+    private const string FullVersion = "stormlight-handbook";
 
     // The main books of each world: what an adventure prints again from them is given from them.
     private static readonly Dictionary<string, string[]> MainBooks = new(StringComparer.Ordinal)
@@ -62,8 +63,8 @@ public sealed partial class CosmereCatalog(
     public static IReadOnlyList<CosmereEntry> Searchable(IReadOnlyList<CosmereEntry> all)
     {
         var searchable = all.Where(e => CosmereText.IsSearchable(e.Record)).ToList();
-        var full = searchable.Where(e => e.Slug == Repeats.Full).Select(Named).ToHashSet();
-        if (full.Count > 0) searchable.RemoveAll(e => e.Slug == Repeats.Short && full.Contains(Named(e)));
+        var full = searchable.Where(e => e.Slug == FullVersion).Select(Named).ToHashSet();
+        if (full.Count > 0) searchable.RemoveAll(e => ShortVersions.Contains(e.Slug) && full.Contains(Named(e)));
 
         var main = searchable
             .Where(e => e.World is { } world && MainBooks.TryGetValue(world, out var slugs) && slugs.Contains(e.Slug))
