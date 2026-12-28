@@ -15,4 +15,4 @@ named after its file. A picture that is refused SHALL NOT stop the others, and t
 #### Scenario: The library gets full
 
 - **WHEN** a user with 199 maps uploads three pictures
-- **THEN** the first is in the library, and the page says that the library is full and which two are missing
+- **THEN** one of them is in the library, and the page says that the library is full and which two are missing

@@ -38,22 +38,33 @@
         @if (MapSvc.StorageConfigured)
         {
             <form class="map-upload" @onsubmit="UploadAsync">
+                @if (_files.Count > 1)
+                {
+                    <span class="muted">@MapLibraryText.NamedAfterFilesText(_files.Count)</span>
+                }
+                else
+                {
+                    <label>
+                        <span>Name</span>
+                        <input class="map-name-input" @bind="_name" @bind:event="oninput" maxlength="@MapLibraryRepository.NameMax" disabled="@_upload.Busy" />
+                    </label>
+                }
                 <label>
-                    <span>Name</span>
-                    <input class="map-name-input" @bind="_name" @bind:event="oninput" maxlength="@MapLibraryRepository.NameMax" disabled="@_upload.Busy" />
+                    <span>Files</span>
+                    <InputFile @key="_fileKey" OnChange="Picked" multiple accept="image/png,image/jpeg,image/webp" disabled="@_upload.Busy" />
                 </label>
-                <label>
-                    <span>File</span>
-                    <InputFile @key="_fileKey" OnChange="Picked" accept="image/png,image/jpeg,image/webp" disabled="@_upload.Busy" />
-                </label>
-                <button type="submit" class="btn btn--primary" disabled="@_upload.Busy">Upload a map</button>
+                <button type="submit" class="btn btn--primary" disabled="@_upload.Busy">Upload maps</button>
                 @if (_upload.Busy)
                 {
-                    <span class="muted" role="status">@MapLibraryText.UploadingText</span>
+                    <span class="muted" role="status">@(_progress ?? MapLibraryText.UploadingText)</span>
                 }
             </form>
         }
 
+        @if (_added is not null)
+        {
+            <p class="muted" role="status">@_added</p>
+        }
         <ActionMessage Of="_upload" />
         <ActionMessage Of="_act" />
         <ActionMessage Of="_draw.Drawing" />
@@ -145,7 +156,10 @@
     private readonly LatestRead _reads = new();
 
     private string _name = "";
-    private IBrowserFile? _file;
+    private IReadOnlyList<IBrowserFile> _files = [];
+    private bool _tooManyFiles;
+    private string? _progress; // of several pictures
+    private string? _added; // the line after several pictures that all went in
     private int _fileKey; // the browser keeps a picked file in its input: a new input forgets it
 
     private long? _openId;
@@ -224,6 +238,7 @@
     private Task<bool> RunAsync(UiAction action, string what, Func<Task<string?>> work)
     {
         // one line at a time: an older message of another button goes
+        _added = null;
         _upload.Clear();
         _act.Clear();
         _draw.Drawing.Clear();
@@ -242,15 +257,77 @@
 
     private void Picked(InputFileChangeEventArgs e)
     {
-        _file = e.FileCount > 0 ? e.File : null;
-        if (_file is not null && string.IsNullOrWhiteSpace(_name)) _name = MapLibraryText.NameFromFile(_file.Name);
+        _tooManyFiles = e.FileCount > MapLibraryText.MaxAtOnce;
+        _files = _tooManyFiles || e.FileCount == 0 ? [] : e.GetMultipleFiles(MapLibraryText.MaxAtOnce);
+        if (_files is [var only] && string.IsNullOrWhiteSpace(_name)) _name = MapLibraryText.NameFromFile(only.Name);
     }
 
     private Task UploadAsync() => RunAsync(_upload, "uploading", async () =>
     {
-        var (name, file) = (_name, _file);
+        if (_tooManyFiles) return MapLibraryText.TooManyFilesText;
+        if (_files.Count > 1) return await UploadSeveralAsync(_files);
+
+        var name = _name;
         if (MapLibraryRepository.ValidateName(name) is { } invalid) return invalid;
-        if (file is null) return MapLibraryText.NoFileText;
+        if (_files is not [var file]) return MapLibraryText.NoFileText;
+        if (await UploadOneAsync(name, file) is { } refusal) return refusal;
+        _name = "";
+        ForgetFiles();
+        await LoadAsync();
+        return null;
+    });
+
+    private void ForgetFiles()
+    {
+        _files = [];
+        _fileKey++;
+    }
+
+    // One after the other, so only one picture is in memory. The library lists the newest first, so the last file goes
+    // first and the list reads as the files did.
+    private async Task<string?> UploadSeveralAsync(IReadOnlyList<IBrowserFile> files)
+    {
+        var refused = new List<(string File, string Reason)>();
+        string? stopped = null; // why no other picture can go in either
+        try
+        {
+            for (var i = files.Count - 1; i >= 0; i--)
+            {
+                _progress = MapLibraryText.ProgressText(files.Count - i, files.Count);
+                StateHasChanged();
+                if ((stopped ?? await TryUploadAsync(files[i])) is not { } reason) continue;
+                refused.Insert(0, (files[i].Name, reason));
+                if (reason is MapLibraryRepository.TooMany or MapService.StoreDown or MapService.NotAllowed) stopped = reason;
+            }
+        }
+        finally
+        {
+            _progress = null;
+        }
+
+        ForgetFiles();
+        await LoadAsync();
+        if (refused.Count > 0) return MapLibraryText.NotAllAddedText(files.Count, refused);
+        _added = MapLibraryText.AddedText(files.Count, files.Count);
+        return null;
+    }
+
+    // A failure of one picture is that picture's: the ones before it are saved, and the page has to say so.
+    private async Task<string?> TryUploadAsync(IBrowserFile file)
+    {
+        try
+        {
+            return await UploadOneAsync(MapLibraryText.NameFromFile(file.Name), file);
+        }
+        catch (Exception ex) when (!LookOnlyText.IsLookOnly(ex) && ex is not (OperationCanceledException or JSDisconnectedException))
+        {
+            Log.LogWarning("Uploading one of several maps failed ({Error})", ex.GetType().Name);
+            return CampaignDetailModel.FailureNotice;
+        }
+    }
+
+    private async Task<string?> UploadOneAsync(string name, IBrowserFile file)
+    {
         if (file.Size > MapImages.MaxBytes) return MapImages.TooManyBytes;
 
         using var buffer = new MemoryStream();
@@ -265,13 +342,8 @@
             return MapLibraryText.ReadFileFailedText;
         }
 
-        if (await MapSvc.UploadAsync(_userId, name, buffer.ToArray(), CancellationToken.None) is { } refusal) return refusal;
-        _name = "";
-        _file = null;
-        _fileKey++;
-        await LoadAsync();
-        return null;
-    });
+        return await MapSvc.UploadAsync(_userId, name, buffer.ToArray(), CancellationToken.None);
+    }
 
     private void BeginRename(LibraryMapView map)
     {

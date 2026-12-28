@@ -235,6 +235,60 @@ public sealed partial class MapLibraryPageTests(PostgresFixture pg) : IAsyncLife
         _store.Saved.Should().ContainSingle();
     }
 
+    // ----- several at once -----
+
+    private static void PickFiles(IRenderedComponent<MapLibrary> cut, params (string Name, byte[] Bytes)[] files) =>
+        cut.FindComponent<InputFile>().UploadFiles(
+            [.. files.Select(f => InputFileContent.CreateFromBinary(f.Bytes, f.Name))]);
+
+    [Fact]
+    public void Several_pictures_are_named_after_their_files_and_a_refused_one_does_not_stop_the_others()
+    {
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render();
+        cut.Do(() => cut.Find("input.map-name-input").Input("Typed before"));
+        PickFiles(cut, ("Crypt 1.png", Png()), ("Crypt 2.png", [1, 2, 3, 4]), ("Crypt 3.png", Png()));
+
+        Submit(cut);
+
+        cut.WaitForAssertion(() => Names(cut).Should().Equal("Crypt 1", "Crypt 3"), Wait);
+        cut.WaitForAssertion(
+            () => cut.Find("[role=alert]").TextContent.Should().Contain("Crypt 2.png").And.Contain(MapImages.NotAPicture)
+                .And.NotContain("Crypt 1").And.NotContain("Crypt 3"), Wait);
+    }
+
+    [Fact]
+    public async Task A_library_that_gets_full_takes_what_fits_and_names_the_rest()
+    {
+        await MapWorld.LibraryAsync(pg, OwnerId, MapLibraryRepository.MaxPerUser - 1);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render();
+        PickFiles(cut, ("a.png", Png()), ("b.png", Png()), ("c.png", Png()));
+
+        Submit(cut);
+
+        cut.WaitForAssertion(
+            () => cut.Find("[role=alert]").TextContent.Should().Contain(MapLibraryRepository.TooMany), Wait);
+        var added = (await MapWorld.LibraryRowsAsync(pg)).Select(r => r.Name).Intersect(["a", "b", "c"]).Single();
+        string[] missing = [.. new[] { "a", "b", "c" }.Where(n => n != added).Select(n => $"{n}.png")];
+        cut.Find("[role=alert]").TextContent.Should().ContainAll(missing).And.NotContain($"{added}.png");
+    }
+
+    [Fact]
+    public async Task More_pictures_than_one_upload_takes_are_refused_unread()
+    {
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render();
+        BrowserFile[] files = [.. Enumerable.Range(0, MapLibraryText.MaxAtOnce + 1).Select(_ => new BrowserFile(100))];
+        var input = cut.FindComponent<InputFile>().Instance;
+        await cut.InvokeAsync(() => input.OnChange.InvokeAsync(new InputFileChangeEventArgs(files)));
+
+        Submit(cut);
+
+        cut.WaitForAssertion(() => cut.Find("[role=alert]").TextContent.Should().Be(MapLibraryText.TooManyFilesText), Wait);
+        files.Sum(f => f.Reads).Should().Be(0);
+    }
+
     // ----- rename and delete -----
 
     [Fact]
