@@ -64,6 +64,25 @@ public sealed class CosmereEntriesTests
     }
 
     [Fact]
+    public void Doing_it_names_it_too_but_never_a_one_word_name_nor_beside_the_exact_one()
+    {
+        CosmereEntry[] entries =
+            [Entry("Fold Wick"), Entry("Carry Hum"), Entry("Carrying Hum"), Entry("Grom"), Entry("Ring Blob"), Entry("R Blob")];
+        var rows = new (string Question, string[] Found)[]
+        {
+            ("what does folding wick give me", ["Fold Wick"]),
+            ("what does carrying hum give me", ["Carrying Hum"]),
+            ("what does carry hum give me", ["Carry Hum"]),
+            ("what is a groming?", []),
+            ("where is the ring blob", ["Ring Blob"]),
+        };
+
+        using var scope = new AssertionScope();
+        foreach (var (question, found) in rows)
+            CosmereNames.Find(question, entries, 12).Select(e => e.Record.Name).Should().Equal(found, question);
+    }
+
+    [Fact]
     public async Task An_unreadable_book_is_read_again_only_after_it_is_written()
     {
         using var shelf = new CosmereShelf("Some World");

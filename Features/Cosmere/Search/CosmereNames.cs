@@ -26,22 +26,34 @@ public static partial class CosmereNames
         var words = Words(question);
         var telling = words.Where(w => !Asking.Contains(w.Value)).Select(w => w.Value).Distinct().ToList();
 
+        // Where the name stands, word for word or, for a longer name, by what is done ("folding wick" for "Fold Wick").
+        List<int> Places(string[] name, bool byDoing) =>
+        [
+            .. Enumerable.Range(0, Math.Max(0, words.Count - name.Length + 1))
+                .Where(at => name.Select((w, i) => byDoing ? Done(words[at + i].Value) == Done(w) : words[at + i].Value == w)
+                    .All(same => same)),
+        ];
+
         var named = entries
             .Select(e => (Entry: e, Name: Words(e.Record.Name).Select(w => w.Value).ToArray()))
             .Where(x => x.Name.Length > 0)
             .GroupBy(x => string.Join(' ', x.Name), StringComparer.Ordinal)
             .Select(g => (Name: g.First().Name, Entries: g.Select(x => x.Entry).ToList()))
+            .Select(n => (n.Name, n.Entries, Exact: Places(n.Name, byDoing: false)))
             .OrderByDescending(n => n.Name.Length)
-            .ThenByDescending(n => n.Name.Sum(w => w.Length));
+            .ThenByDescending(n => n.Exact.Count > 0)
+            .ThenByDescending(n => n.Name.Sum(w => w.Length))
+            .ToList();
 
         var taken = new List<(int Start, int Length)>();
         var found = new List<CosmereEntry>();
-        foreach (var (name, of) in named)
+        foreach (var (name, of, exact) in named)
         {
-            // A place inside a longer found name is that name's, not this one's.
-            var places = Enumerable.Range(0, Math.Max(0, words.Count - name.Length + 1))
-                .Where(at => name.Select((w, i) => words[at + i].Value == w).All(same => same))
-                .Where(at => !taken.Any(t => t.Length > name.Length && at >= t.Start && at + name.Length <= t.Start + t.Length))
+            // A place inside a longer found name is that name's, not this one's; and what is said exactly is no other name.
+            var byDoing = exact.Count == 0 && name.Length > 1;
+            var places = (byDoing ? Places(name, byDoing: true) : exact)
+                .Where(at => !taken.Any(t => (t.Length > name.Length || (byDoing && t.Length == name.Length))
+                    && at >= t.Start && at + name.Length <= t.Start + t.Length))
                 .ToList();
             var meant = places.Count > 0
                         && (name.Length > 1
@@ -125,6 +137,10 @@ public static partial class CosmereNames
     // Only a plural "s": the question and the names are cut alike, so a word that ends in "s" still matches itself.
     private static string Stem(string word) =>
         word.Length > 3 && word[^1] == 's' && word[^2] != 's' ? word[..^1] : word;
+
+    // Four letters or more have to stay: "ring" and "string" are no doing. Not for a one-word name, where the word with
+    // "ing" is often a thing of its own.
+    private static string Done(string word) => word.Length >= 7 && word.EndsWith("ing", StringComparison.Ordinal) ? word[..^3] : word;
 
     [GeneratedRegex(@"[\p{L}\p{N}]+(?:['’][\p{L}]+)*")]
     private static partial Regex WordPattern();

@@ -58,10 +58,15 @@ public sealed partial class CosmereSearch(
         // The words of a title name the book, not a section of another one that is called the same.
         var said = titles.Where(t => CosmereNames.Holds(question, t)).ToList();
         if (said.Any(t => CosmereNames.IsOnly(question, t))) said.Clear();
+        // Nor does the section that opens the book and is called like it, when something of the book is asked for.
+        bool IsTheTitle(CosmereEntry e) =>
+            said.Any(t => CosmereNames.Holds(t, e.Record.Name)
+                || (t == e.Book && e.Record.Place.Count == 0 && CosmereNames.Holds(e.Record.Name, t)
+                    && !CosmereNames.IsOnly(question, e.Record.Name)));
         List<CosmereEntry> NamedIn(string words, Func<CosmereEntry, bool> counts) =>
         [
             .. CosmereNames.Find(words, [.. all.OrderBy(Standing).ThenByDescending(Fits)], all.Count)
-                .Where(e => counts(e) && !said.Any(t => CosmereNames.Holds(t, e.Record.Name)))
+                .Where(e => counts(e) && !IsTheTitle(e))
                 .Take(Named)
                 .Select(e => InWorld(e, world, all)),
         ];

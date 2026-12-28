@@ -472,7 +472,7 @@ DONE (ids 40-45, added and not read): GM screen and quick reference for everyone
 too: GM Rules Overview and the 12 ready-made heroes (Bridge Nine, Speak the Words) for everyone, the chapter summaries of the two GM tools (only
 those pages; the rest repeats the books) for admins: BUILT and in the app 2026-12-28 (change `cosmere-extras-in-search`, ids 46-50, 49 records of
 the kinds `hero`, `summary` and `rule`; backup `dnd-before-extras-2026-12-28.dump`; 73 questions now; the replays of runs 95 and 97 give every
-old question what they gave before, and all five new ones their answer). Three heroes' values stay as printed (the owner's word, marked as checked), so no Cosmere record is open. Left: run 98.
+old question what they gave before, and all five new ones their answer). Three heroes' values stay as printed (the owner's word, marked as checked), so no Cosmere record is open. Run 98 (2026-12-28): 70 of 73; two search misses mended after it (replays of 97 and 98: nothing worse), one question's check widened. Not run again with the model yet.
 MAPS, TOKENS, CARDS (change `cosmere-maps-and-tokens`, 2026-12-28): the Maps page takes up to 50 pictures at once; 45 battle maps (made in
 `CosmereRpg/ready-maps/`) are in the owner's library (account "test"), put there with `MapService` by a one-off tool; seven files with tokens and art are in the Library only
 (ids 51-57, admins only but 57); cards left out, the Handbook has their rules. Backup `dnd-before-maps-2026-12-28.dump`. Moving tokens on a

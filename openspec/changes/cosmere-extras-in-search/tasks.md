@@ -23,4 +23,4 @@
 
 - [x] 4.1 Database backup, the five files added, put into the search.
 - [x] 4.2 The recorded searches replayed on the processor: no question gets worse.
-- [ ] 4.3 The 73 questions, started by the owner.
+- [x] 4.3 The 73 questions: run 98, 70 right. Two misses were the search's and are mended (a name said by what is done; an adventure's opening section called like the book), one was a right answer in words the check did not know.

@@ -371,6 +371,23 @@ public sealed class CosmereSearchTests
     }
 
     [Fact]
+    public async Task An_adventures_opening_section_that_is_called_like_it_gives_way_to_what_is_asked()
+    {
+        const string Opening = "Stormlight Plot Book: Long Way";
+        var opening = Plot(Opening, text: "poor");
+        Books([opening with { Record = opening.Record with { Place = [] } }, Plot("Night Hum", text: "poor"), Plot("Wick")]);
+        Meant(Plot("Wick"));
+        Rank();
+
+        var hits = await Search().SearchAsync("Stormlight Plot Book long way night hum", null, null, "", _ct);
+        var title = await Search().SearchAsync("the Stormlight Plot Book: Long Way", null, null, "", _ct);
+
+        using var rows = new AssertionScope();
+        Names(hits).Should().StartWith("Night Hum").And.NotContain(Opening);
+        Names(title).Should().StartWith(Opening, "nothing else was asked for");
+    }
+
+    [Fact]
     public async Task A_named_table_comes_with_the_section_it_stands_in()
     {
         static CosmereEntry Under(CosmereEntry entry, params string[] place) =>
