@@ -16,11 +16,11 @@
 ## 3. The files
 
 - [ ] 3.1 The owner's word on what the reader still asks.
-- [ ] 3.2 The results in `books/canonical/cosmere/`, encrypted.
-- [ ] 3.3 Five questions in `questions.json`, checked against the page: one of the overview, two of heroes, two of summaries.
+- [x] 3.2 The results in `books/canonical/cosmere/`, encrypted.
+- [x] 3.3 Five questions in `questions.json`, checked against the page: one of the overview, two of heroes, two of summaries.
 
-## 4. The normal app
+## 4. The app
 
-- [ ] 4.1 Database backup, the five files added, put into the search.
-- [ ] 4.2 The recorded searches replayed on the processor: no question gets worse.
+- [x] 4.1 Database backup, the five files added, put into the search.
+- [x] 4.2 The recorded searches replayed on the processor: no question gets worse.
 - [ ] 4.3 The 73 questions, started by the owner.

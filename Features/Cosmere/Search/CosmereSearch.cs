@@ -29,7 +29,8 @@ public sealed partial class CosmereSearch(
     // holds for a ready-made hero's sheet and a chapter's summary.
     private const int WholeChars = 5000;
     private const int AskedChars = 400;
-    private static readonly string[] WholeKinds = ["stat-block", "hero", "summary"];
+    private const string Hero = "hero";
+    private static readonly string[] WholeKinds = ["stat-block", Hero, "summary"];
     private const string Table = "table";
 
     private sealed record Found(CosmereEntry Entry, TextPiece Best);
@@ -116,6 +117,8 @@ public sealed partial class CosmereSearch(
             ? null
             : CosmereNames.Exactly(first.Record.Name, byName).Where(e => WholeKinds.Contains(e.Record.Kind))
                 .MinBy(e => Array.IndexOf(WholeKinds, e.Record.Kind));
+        // A hero's name is a person and no word that only happens to be a name, whatever longer name is said beside it.
+        whole ??= byName.FirstOrDefault(e => e.Record.Kind == Hero);
         var partIds = parts.Select(Identity).ToHashSet(StringComparer.Ordinal);
         AddBehindTheFirst(chosen,
         [

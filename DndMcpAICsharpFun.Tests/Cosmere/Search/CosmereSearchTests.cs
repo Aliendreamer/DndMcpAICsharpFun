@@ -274,6 +274,22 @@ public sealed class CosmereSearchTests
     }
 
     [Fact]
+    public async Task A_named_hero_comes_along_when_a_longer_name_is_said_too()
+    {
+        var hero = Entry("Vorl", "hero", string.Concat(Enumerable.Repeat("A poor day. ", 330)).Trim());
+        CosmereEntry[] better = [.. Enumerable.Range(1, 8).Select(i => Entry($"Wick {i}"))];
+        Books([Entry("Grand Hum"), hero, .. better]);
+        Meant(better);
+        Rank();
+
+        var hits = await Search().SearchAsync("Which Grand Hum does Vorl have?", null, null, "", _ct);
+
+        hits.Should().HaveCount(7, "it takes no one's place");
+        hits[0].Entry.Record.Name.Should().Be("Grand Hum");
+        hits[1].Should().Match<CosmereHit>(h => h.Entry == hero && h.Shown == hero.Text);
+    }
+
+    [Fact]
     public async Task A_named_section_comes_with_the_parts_right_under_it()
     {
         static CosmereEntry Under(CosmereEntry entry, params string[] place) =>
