@@ -458,7 +458,11 @@ newly: `starter-rules.own-character` (adventure entries took the places of the r
 `band-together` (the numbers stand in the part under it), `bridge-nine.expedition` and `solo.journaling` (searched too broadly). FIXED after it
 (owner's yes, 2026-12-28). RUN 95 in the normal app: 57 of 64, the best so far (old questions 49 of 52, adventures 8 of 12, 11 minutes). Still
 missed: `sel`, `oathgate` (other search words this time), `tap-health`, `ylt` (searched "Ylt Stonewalker" as a talent, so no name fitted), `solo.journaling`,
-`solo.raise-the-stakes` (the entries of The First Step come instead of the solo edition's), `scenarios.maze-failure`. The fixes: adventures get up to 2 places behind the six main ones (`defeated` was
+`solo.raise-the-stakes` (the entries of The First Step come instead of the solo edition's), `scenarios.maze-failure`. FIXED (owner's yes, 78a0a8f2, in the
+normal app): the cause was the model's short search words; now the player's question is searched with them. Checked WITHOUT the graphics card by replaying
+the recorded searches of runs 94 and 95 (`~/.cache/cosmere-trial/measure/run.sh real`, embeddings on the processor, about 3 minutes for 64): the right
+entry is given for 55 and 55 (before 52 and 48), all seven found. Measure like this BEFORE asking for a run. NEXT: the owner starts the 64 questions,
+then Mistborn Legacy (trial read done: 28 s, 1,153 records, 97 open questions; no spec yet). The fixes before run 95: adventures get up to 2 places behind the six main ones (`defeated` was
 crowded out before the ranking, `own-character` stood sixth), a name brings its stat block and parts, and "The Recruit" has 13 records (admins
 only; its Heavy Shardbearer keeps its printed 16, the owner's word). Known and left: the text beside drawn plot dice is garbled (The First Step p27, Bridge Nine p39).
 More worlds are coming (Elantris in 2028, owner 2026-12-27): never write code or text that counts on two worlds.
