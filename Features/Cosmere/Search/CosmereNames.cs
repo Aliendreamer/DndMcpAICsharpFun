@@ -56,6 +56,21 @@ public static partial class CosmereNames
         return [.. found.Take(take)];
     }
 
+    /// <summary>Whether the words of the name stand in the question, one after the other.</summary>
+    public static bool Holds(string question, string name)
+    {
+        var words = Words(question).Select(w => w.Value).ToList();
+        var wanted = Words(name).Select(w => w.Value).ToList();
+        return wanted.Count > 0
+            && Enumerable.Range(0, Math.Max(0, words.Count - wanted.Count + 1))
+                .Any(at => words.Skip(at).Take(wanted.Count).SequenceEqual(wanted));
+    }
+
+    /// <summary>Whether the question is this name, with nothing else but words that only ask.</summary>
+    public static bool IsOnly(string question, string name) =>
+        Holds(question, name)
+        && Words(question).Select(w => w.Value).Except(Words(name).Select(w => w.Value)).All(Asking.Contains);
+
     public static int WordsIn(string name) => Words(name).Count;
 
     public static IReadOnlyList<CosmereEntry> Exactly(string name, IReadOnlyList<CosmereEntry> entries)

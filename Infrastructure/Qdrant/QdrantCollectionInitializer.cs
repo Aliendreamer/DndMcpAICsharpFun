@@ -173,7 +173,7 @@ public sealed partial class QdrantCollectionInitializer(
         foreach (var field in new[]
                  {
                      QdrantCosmereVectors.RecordId, QdrantCosmereVectors.Slug, QdrantCosmereVectors.Kind,
-                     QdrantCosmereVectors.World,
+                     QdrantCosmereVectors.World, QdrantCosmereVectors.Kept,
                  })
             await client.CreatePayloadIndexAsync(collection, field, PayloadSchemaType.Keyword, cancellationToken: ct);
 

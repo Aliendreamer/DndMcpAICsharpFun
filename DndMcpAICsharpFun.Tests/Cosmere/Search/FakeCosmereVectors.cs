@@ -10,6 +10,9 @@ internal sealed class FakeCosmereVectors : ICosmereVectors
     /// <summary>The closest ids, whatever is asked; a search gives those of the books it names, as many as it takes.</summary>
     public List<string> Closest { get; } = [];
 
+    /// <summary>The ids that were put in as an adventure's; a search gives either these or the others.</summary>
+    public HashSet<string> Adventures { get; } = [];
+
     public List<(string? Kind, string? World, int Take)> Searches { get; } = [];
 
     public List<string> AskedSlugs { get; } = [];
@@ -23,7 +26,11 @@ internal sealed class FakeCosmereVectors : ICosmereVectors
     public Task UpsertAsync(
         string slug, IReadOnlyList<(CosmereEntry Entry, IReadOnlyList<float[]> Vectors)> points, CancellationToken ct)
     {
-        foreach (var (entry, _) in points) Points[entry.Record.Id] = (slug, entry.Hash);
+        foreach (var (entry, _) in points)
+        {
+            Points[entry.Record.Id] = (slug, entry.Hash);
+            if (entry.IsAdventure) Adventures.Add(entry.Record.Id);
+        }
         return Up(true);
     }
 
@@ -36,12 +43,18 @@ internal sealed class FakeCosmereVectors : ICosmereVectors
     }
 
     public Task<IReadOnlyList<string>> SearchAsync(
-        float[] query, IReadOnlyCollection<string> slugs, string? kind, string? world, int take, CancellationToken ct)
+        float[] query, IReadOnlyCollection<string> slugs, string? kind, string? world, bool adventures, int take,
+        CancellationToken ct)
     {
         Searches.Add((kind, world, take));
         AskedSlugs.AddRange(slugs);
         return Up<IReadOnlyList<string>>(
-            [.. Closest.Where(id => slugs.Any(s => id.StartsWith(s + ".", StringComparison.Ordinal))).Take(take)]);
+        [
+            .. Closest
+                .Where(id => slugs.Any(s => id.StartsWith(s + ".", StringComparison.Ordinal)))
+                .Where(id => Adventures.Contains(id) == adventures)
+                .Take(take),
+        ]);
     }
 
     private Task<T> Up<T>(T answer) =>

@@ -19,41 +19,66 @@ public sealed partial class CosmereSearch(
     private const int Named = 12;
     private const int Meant = 40;
     private const int Given = 6;
+    private const int AdventuresGiven = 2;
+    private const int PartsRanked = 12;
+    private const int PartsGiven = 2;
     private const int ComparedWithTheOtherWorld = 3;
     private const int ShownChars = 2500;
+    // Half of all stat blocks are longer than a shown part, and a part can miss the value that is asked for.
+    private const int OpponentChars = 5000;
+    private const string StatBlock = "stat-block";
 
     private sealed record Found(CosmereEntry Entry, TextPiece Best);
 
     /// <summary>
     /// The kind and the world are the model's guess: half of the places are for entries that fit it, and the others go to
-    /// the best of all, so that a wrong guess hides nothing.
+    /// the best of all, so that a wrong guess hides nothing. An adventure's entries are looked for apart from the main
+    /// books', so an admin gets what a player gets, and theirs besides.
     /// </summary>
+    /// <param name="question">The model's search words.</param>
+    /// <param name="asked">What the player asked, or nothing.</param>
     public async Task<IReadOnlyList<CosmereHit>> SearchAsync(
-        string question, string? kind, string? world, CancellationToken ct)
+        string question, string? kind, string? world, string asked, CancellationToken ct)
     {
         bool Fits(CosmereEntry e) =>
             (kind is null || e.Record.Kind == kind) && (world is null || e.World is null || e.World == world);
 
-        var all = CosmereCatalog.Searchable(await catalog.AllAsync(ct));
-        var byName = CosmereNames.Find(question, [.. all.OrderByDescending(Fits)], Named)
+        var visible = CosmereCatalog.Searchable(await catalog.AllAsync(ct));
+        var titles = visible.Where(e => e.IsAdventure).Select(e => e.Book).Distinct()
+            .Where(t => CosmereNames.Holds(question, t) || CosmereNames.Holds(asked, t)).ToHashSet();
+        // Of entries with one name, a main book's stands first, unless the question names the adventure.
+        int Standing(CosmereEntry e) => !e.IsAdventure ? 1 : titles.Contains(e.Book) ? 0 : 2;
+        var all = visible.OrderBy(Standing).ToList();
+
+        var byName = CosmereNames.Find(question, [.. all.OrderBy(Standing).ThenByDescending(Fits)], Named)
             .Select(e => InWorld(e, world, all))
             .ToList();
+        var first = byName.FirstOrDefault();
+        var adventureMeant = titles.Count > 0 || first is { IsAdventure: true };
+        // Nothing but a name doesn't say what is wanted of it; what the player asked does.
+        if (adventureMeant && titles.Append(first?.Record.Name ?? "").Any(name => CosmereNames.IsOnly(question, name)))
+            question = $"{question}. {asked}";
+
+        // The entry the question names with the most words is never ranked away, and stands first: what does not fit
+        // an answer is left out from the end.
+        var pinned = first is not null && CosmereNames.WordsIn(first.Record.Name) > 1 ? first : null;
+        var parts = pinned is null ? [] : PartsOf(pinned, all);
         var candidates = byName
-            .Concat((await ByMeaningAsync(question, kind, world, all, ct)).Select(e => InWorld(e, world, all)))
+            .Concat(parts)
+            .Concat((await ByMeaningAsync(question, kind, world, all, adventureMeant, ct)).Select(e => InWorld(e, world, all)))
             .DistinctBy(Identity)
             .ToList();
 
         var ranked = await RankAsync(question, candidates, ct);
-        var taken = ranked.Where(r => Fits(r.Entry)).Take(Given / 2).Concat(ranked)
+        var open = adventureMeant ? ranked : [.. ranked.Where(r => !r.Entry.IsAdventure)];
+        var taken = open.Where(r => Fits(r.Entry)).Take(Given / 2).Concat(open)
             .Distinct(ReferenceEqualityComparer.Instance).Take(Given)
             .ToHashSet(ReferenceEqualityComparer.Instance);
-        var chosen = ranked.Where(taken.Contains).ToList();
+        var chosen = open.Where(taken.Contains).ToList();
 
-        // The entry the question names with the most words is never ranked away, and stands first: what does not fit
-        // an answer is left out from the end.
-        if (byName.Count > 0 && CosmereNames.WordsIn(byName[0].Record.Name) > 1)
+        if (pinned is not null)
         {
-            var named = ranked.First(r => Identity(r.Entry) == Identity(byName[0]));
+            var named = ranked.First(r => Identity(r.Entry) == Identity(pinned));
             chosen.RemoveAll(c => Identity(c.Entry) == Identity(named.Entry));
             if (chosen.Count == Given) chosen.RemoveAt(Given - 1);
             chosen.Insert(0, named);
@@ -61,11 +86,42 @@ public sealed partial class CosmereSearch(
 
         if (world is null) AddTheOtherWorlds(chosen, all);
 
+        // What comes along takes no one's place: the values of the opponent that is named, the parts of the section
+        // that is, and the best of the adventures when none was asked for.
+        var opponent = first is null
+            ? null
+            : CosmereNames.Exactly(first.Record.Name, byName).FirstOrDefault(e => e.Record.Kind == StatBlock);
+        var partIds = parts.Select(Identity).ToHashSet(StringComparer.Ordinal);
+        AddBehindTheFirst(chosen,
+        [
+            .. ranked.Where(r => opponent is not null && Identity(r.Entry) == Identity(opponent)),
+            .. ranked.Where(r => partIds.Contains(Identity(r.Entry))).Take(PartsGiven),
+        ]);
+        if (!adventureMeant) chosen.AddRange(ranked.Where(r => r.Entry.IsAdventure).Take(AdventuresGiven));
+
         var copies = all.ToLookup(Identity);
         return [.. chosen.Select(c => new CosmereHit(
             c.Entry,
             [.. copies[Identity(c.Entry)].Select(e => e.Book).Where(b => b != c.Entry.Book).Distinct()],
-            EntityTextPieces.Window(c.Entry.Text, c.Best, ShownChars)))];
+            EntityTextPieces.Window(
+                c.Entry.Text, c.Best,
+                opponent is not null && Identity(c.Entry) == Identity(opponent) ? OpponentChars : ShownChars)))];
+    }
+
+    // The sections and tables right under this one, as the book has them.
+    private static List<CosmereEntry> PartsOf(CosmereEntry section, IReadOnlyList<CosmereEntry> all)
+    {
+        string[] place = [.. section.Record.Place, section.Record.Name];
+        return [.. all.Where(e => e.Slug == section.Slug && e.Record.Place.SequenceEqual(place)).Take(PartsRanked)];
+    }
+
+    private static void AddBehindTheFirst(List<Found> chosen, IReadOnlyList<Found> along)
+    {
+        var first = chosen.FirstOrDefault();
+        List<Found> added = [.. along.Where(a => first is null || Identity(a.Entry) != Identity(first.Entry))];
+        var ids = added.Select(a => Identity(a.Entry)).ToHashSet(StringComparer.Ordinal);
+        chosen.RemoveAll(c => ids.Contains(Identity(c.Entry)));
+        chosen.InsertRange(Math.Min(1, chosen.Count), added);
     }
 
     // By meaning of the words, off the caller's thread: the model runs where it is asked, and the caller can be a
@@ -116,8 +172,9 @@ public sealed partial class CosmereSearch(
     {
         foreach (var first in chosen.Take(ComparedWithTheOtherWorld).ToList())
         {
-            if (first.Entry.World is not { } own) continue;
-            var others = all.Where(e => e.World is not null && e.World != own
+            // An adventure's texts share only their headings with another book.
+            if (first.Entry.World is not { } own || first.Entry.IsAdventure) continue;
+            var others = all.Where(e => e.World is not null && e.World != own && !e.IsAdventure
                 && SameName(e, first.Entry)
                 && Identity(e) != Identity(first.Entry)).DistinctBy(e => e.World).ToList();
             foreach (var other in others)
@@ -129,7 +186,8 @@ public sealed partial class CosmereSearch(
     }
 
     private async Task<IReadOnlyList<CosmereEntry>> ByMeaningAsync(
-        string question, string? kind, string? world, IReadOnlyList<CosmereEntry> all, CancellationToken ct)
+        string question, string? kind, string? world, IReadOnlyList<CosmereEntry> all, bool adventureMeant,
+        CancellationToken ct)
     {
         // Only the books of what the asker may see: a hidden book would take places, and with none there is nothing to ask.
         string[] slugs = [.. all.Select(e => e.Slug).Distinct()];
@@ -139,12 +197,18 @@ public sealed partial class CosmereSearch(
             var vector = (await embeddings.EmbedAsync([question], ct))[0];
             // As many candidates with a guess as without one: ranking them is the slow step.
             IReadOnlyList<string> ids = kind is null && world is null
-                ? await vectors.SearchAsync(vector, slugs, null, null, Meant, ct)
+                ? await vectors.SearchAsync(vector, slugs, null, null, false, Meant, ct)
                 :
                 [
-                    .. await vectors.SearchAsync(vector, slugs, kind, world, Meant / 2, ct),
-                    .. await vectors.SearchAsync(vector, slugs, null, null, Meant / 2, ct),
+                    .. await vectors.SearchAsync(vector, slugs, kind, world, false, Meant / 2, ct),
+                    .. await vectors.SearchAsync(vector, slugs, null, null, false, Meant / 2, ct),
                 ];
+            if (all.Any(e => e.IsAdventure))
+            {
+                var ofAdventures = await vectors.SearchAsync(
+                    vector, slugs, null, null, true, adventureMeant ? Meant / 2 : Meant / 4, ct);
+                ids = adventureMeant ? [.. ofAdventures, .. ids] : [.. ids, .. ofAdventures];
+            }
             var byId = all.DistinctBy(e => e.Record.Id).ToDictionary(e => e.Record.Id, StringComparer.Ordinal);
             // The vectors may be behind the books: an id the catalog doesn't know is dropped.
             return [.. ids.Where(byId.ContainsKey).Select(id => byId[id])];

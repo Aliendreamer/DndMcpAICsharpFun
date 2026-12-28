@@ -47,7 +47,11 @@ public sealed class CosmereTools(CosmereSearch search, ICosmereCatalog catalog)
     /// <param name="question">What the player asked: a call without search words, or one that finds nothing, uses it.</param>
     public IReadOnlyList<AIFunction> Create(string question = "") =>
     [
-        new WithSearchWords(AIFunctionFactory.Create(SearchAsync, SearchName,
+        new WithSearchWords(AIFunctionFactory.Create(
+            ([Description("A question or a name")] string query,
+             [Description($"Optional kind of entry: {Kinds}")] string? kind = null,
+             [Description("Optional world: " + CosmereWorlds.Choices)] string? world = null,
+             CancellationToken ct = default) => SearchAsync(question, query, kind, world, ct), SearchName,
             "Search the Cosmere RPG books (rules, talents, gear, creatures, worlds) with a question or a name. " +
             "Returns the matching entries with their text, book and printed page."), question),
         AIFunctionFactory.Create(GetAsync, GetName,
@@ -65,14 +69,11 @@ public sealed class CosmereTools(CosmereSearch search, ICosmereCatalog catalog)
     ];
 
     private async Task<object> SearchAsync(
-        [Description("A question or a name")] string query,
-        [Description($"Optional kind of entry: {Kinds}")] string? kind = null,
-        [Description("Optional world: " + CosmereWorlds.Choices)] string? world = null,
-        CancellationToken ct = default)
+        string question, string query, string? kind, string? world, CancellationToken ct)
     {
         // A kind or a world the books don't have is only a wrong guess: the search goes on without it.
         Narrow(await catalog.AllAsync(ct), kind, world, out var askedKind, out var askedWorld);
-        var hits = await search.SearchAsync(query, askedKind, askedWorld, ct);
+        var hits = await search.SearchAsync(query, askedKind, askedWorld, question, ct);
         return hits.Count == 0 ? NothingFound : Found(hits, null);
     }
 
@@ -84,7 +85,7 @@ public sealed class CosmereTools(CosmereSearch search, ICosmereCatalog catalog)
     {
         var words = value is not null && CosmereNames.Find(value, all, 1).Count > 0 ? value : question;
         if (string.IsNullOrWhiteSpace(words)) return nothing;
-        var hits = await search.SearchAsync(words, kind, world, ct);
+        var hits = await search.SearchAsync(words, kind, world, question, ct);
         return hits.Count == 0 ? nothing : Found(hits, new CosmereNote($"{note} A search found these instead."));
     }
 

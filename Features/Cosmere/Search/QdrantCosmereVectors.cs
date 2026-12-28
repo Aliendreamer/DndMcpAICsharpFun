@@ -19,6 +19,9 @@ public sealed class QdrantCosmereVectors(QdrantClient client, IOptions<QdrantOpt
     public const string Slug = "slug";
     public const string Kind = "kind";
     public const string World = "world";
+    // On an adventure's entries only: every other point has no such value.
+    public const string Kept = "kept";
+    private const string Adventure = "adventure";
     private const string Hash = "hash";
 
     private static readonly Guid Namespace = new("5a1f1d0c-6d3b-4a53-9a55-0a2f0c6b7e31");
@@ -59,6 +62,7 @@ public sealed class QdrantCosmereVectors(QdrantClient client, IOptions<QdrantOpt
                 },
             };
             if (p.Entry.World is { } world) point.Payload[World] = world;
+            if (p.Entry.IsAdventure) point.Payload[Kept] = Adventure;
             return point;
         }).ToList(), cancellationToken: ct);
     }
@@ -77,12 +81,14 @@ public sealed class QdrantCosmereVectors(QdrantClient client, IOptions<QdrantOpt
     }
 
     public async Task<IReadOnlyList<string>> SearchAsync(
-        float[] query, IReadOnlyCollection<string> slugs, string? kind, string? world, int take, CancellationToken ct)
+        float[] query, IReadOnlyCollection<string> slugs, string? kind, string? world, bool adventures, int take,
+        CancellationToken ct)
     {
         var books = new Match { Keywords = new RepeatedStrings() };
         books.Keywords.Strings.AddRange(slugs);
         var filter = new Filter();
         filter.Must.Add(new Condition { Field = new FieldCondition { Key = Slug, Match = books } });
+        (adventures ? filter.Must : filter.MustNot).Add(Is(Kept, Adventure));
         if (kind is not null) filter.Must.Add(Is(Kind, kind));
         if (world is not null)
         {

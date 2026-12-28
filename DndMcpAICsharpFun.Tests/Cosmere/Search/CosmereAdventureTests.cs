@@ -38,6 +38,12 @@ public sealed class CosmereAdventureTests
         return JsonSerializer.Serialize(await function.InvokeAsync(given, _ct));
     }
 
+    private async Task FillAsync(ICosmereCatalog catalog, params string[] slugs)
+    {
+        var index = new CosmereIndex(catalog, _vectors, _embeddings);
+        foreach (var slug in slugs) await index.FillAsync(slug, null, _ct);
+    }
+
     [Fact]
     public async Task Only_an_admins_lookups_hold_anything_of_an_adventure()
     {
@@ -57,6 +63,7 @@ public sealed class CosmereAdventureTests
             $"{Handbook}.rule.open-road",
         ]);
         var catalog = shelf.Catalog();
+        await FillAsync(catalog, Handbook, Plot, Magazine);
         var tools = Tools(catalog);
         string[] secrets = ["Vorl Nack", "vorl-nack", "Made Plot", "Hidden Ford", "Long Ford", "stat-block", "A secret one.", "Behind.", "Runs on."];
         (string Tool, (string Name, object? Value)[] Arguments)[] calls =
@@ -106,19 +113,26 @@ public sealed class CosmereAdventureTests
     [Fact]
     public async Task Hidden_entries_take_none_of_a_players_places_and_the_vectors_are_not_asked_for_nothing()
     {
-        using var shelf = new CosmereShelf("Stormlight Handbook", "Made Plot");
+        using var shelf = new CosmereShelf("Stormlight Handbook", "Made Plot", "Chasmfiend Magazine 2");
         shelf.SetAdventure("Made Plot");
         await shelf.ReadAsync(Handbook, Made("Open Road", slug: Handbook));
         CosmereRecord[] hidden = [.. Enumerable.Range(1, 60).Select(i => Made($"Blob {i}", slug: Plot))];
         await shelf.ReadAsync(Plot, hidden);
-        _vectors.Closest.AddRange([.. hidden.Select(r => r.Id), $"{Handbook}.rule.open-road"]);
-        var tools = Tools(shelf.Catalog());
+        // The magazine is everyone's, its adventure's pages are not.
+        CosmereRecord[] pages = [.. Enumerable.Range(1, 60).Select(i => Made($"Zed {i}", page: 19, slug: Magazine))];
+        await shelf.ReadAsync(Magazine, [Made("Tale Notes", page: 14, slug: Magazine), .. pages]);
+        _vectors.Closest.AddRange([.. hidden.Select(r => r.Id), .. pages.Select(r => r.Id), $"{Handbook}.rule.open-road"]);
+        var catalog = shelf.Catalog();
+        await FillAsync(catalog, Handbook, Plot, Magazine);
+        var tools = Tools(catalog);
+        _embeddings.Texts.Clear();
 
         using var rows = new AssertionScope();
         using var player = shelf.Session.RunAsUser(2);
         (await CallAsync(tools, CosmereTools.SearchName, ("query", "something else"))).Should().Contain("Open Road");
 
         shelf.Remove("Stormlight Handbook");
+        shelf.Remove("Chasmfiend Magazine 2");
         _vectors.Searches.Clear();
         _embeddings.Texts.Clear();
         (await CallAsync(tools, CosmereTools.SearchName, ("query", "something else"))).Should().Contain("Nothing was found");

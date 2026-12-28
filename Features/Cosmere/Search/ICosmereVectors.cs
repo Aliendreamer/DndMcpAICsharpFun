@@ -15,7 +15,9 @@ public interface ICosmereVectors
     /// <param name="slugs">
     /// The books to search in: those the asker may see, so that a hidden book takes none of the places. Never empty.
     /// </param>
+    /// <param name="adventures">True for the entries of adventures alone, false for all the others.</param>
     /// <returns>Record ids, the closest first.</returns>
     Task<IReadOnlyList<string>> SearchAsync(
-        float[] query, IReadOnlyCollection<string> slugs, string? kind, string? world, int take, CancellationToken ct);
+        float[] query, IReadOnlyCollection<string> slugs, string? kind, string? world, bool adventures, int take,
+        CancellationToken ct);
 }

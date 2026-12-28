@@ -80,14 +80,14 @@ public sealed partial class CosmereCatalog(
     public async Task<IReadOnlyList<CosmereEntry>> AllAsync(CancellationToken ct)
     {
         var all = await AllForTheFillAsync(ct);
-        return CosmereAdventures.VisibleTo(session.Current) ? all : [.. all.Where(e => !IsHidden(e))];
+        return CosmereAdventures.VisibleTo(session.Current) ? all : [.. all.Where(e => !e.IsAdventure)];
     }
 
     // An entry that runs onto a hidden page holds what stands there.
-    private static bool IsHidden(CosmereEntry entry) =>
-        entry.IsAdventure
-        || CosmereAdventures.HidesPage(entry.Slug, entry.Record.Page)
-        || entry.Record.Marks.Any(m => CosmereAdventures.HidesPage(entry.Slug, m.Page));
+    private static bool IsAdventure(CosmereBook book, CosmereRecord record) =>
+        book.IsAdventure
+        || CosmereAdventures.HidesPage(book.Slug, record.Page)
+        || record.Marks.Any(m => CosmereAdventures.HidesPage(book.Slug, m.Page));
 
     public async Task<IReadOnlyList<CosmereEntry>> AllForTheFillAsync(CancellationToken ct)
     {
@@ -140,7 +140,7 @@ public sealed partial class CosmereCatalog(
             : null;
         return new(book.Slug, book.Title, book.World.OfEntries(), era, record, text,
             Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text))), record.Page - pageOffset,
-            book.IsAdventure);
+            IsAdventure(book, record));
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The Cosmere book {Slug} can't be read ({Error})")]

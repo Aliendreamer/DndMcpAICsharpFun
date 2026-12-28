@@ -27,8 +27,10 @@ public sealed class CosmereSearchTests
     private void Books(params CosmereEntry[] entries) =>
         _catalog.AllAsync(Arg.Any<CancellationToken>()).Returns(entries);
 
+    private readonly FakeEmbeddings _embeddings = new();
+
     private CosmereSearch Search(ICosmereCatalog? catalog = null) => new(
-        catalog ?? _catalog, _vectors, new FakeEmbeddings(),
+        catalog ?? _catalog, _vectors, _embeddings,
         new RerankingService(_reranker, Options.Create(new RerankerOptions { Enabled = true })),
         NullLogger<CosmereSearch>.Instance);
 
@@ -54,10 +56,10 @@ public sealed class CosmereSearchTests
         Meant(meant, named);
         _vectors.Closest.Add("gone.rule.blob");
 
-        var hits = await Search().SearchAsync("what is a stone hum", null, null, _ct);
+        var hits = await Search().SearchAsync("what is a stone hum", null, null, "", _ct);
         // A wrong kind doesn't hide the entry the question names.
         _vectors.Closest.Clear();
-        var guessed = await Search().SearchAsync("what is a stone hum", "action", null, _ct);
+        var guessed = await Search().SearchAsync("what is a stone hum", "action", null, "", _ct);
 
         hits.Select(h => h.Entry.Record.Name).Should().Equal("Stone Hum", "Wick");
         hits[0].AlsoIn.Should().Equal("stormlight-b book");
@@ -83,7 +85,7 @@ public sealed class CosmereSearchTests
         var before = SynchronizationContext.Current;
         Task<IReadOnlyList<CosmereHit>> asked;
         SynchronizationContext.SetSynchronizationContext(page);
-        try { asked = search.SearchAsync("humming", null, null, _ct); }
+        try { asked = search.SearchAsync("humming", null, null, "", _ct); }
         finally { SynchronizationContext.SetSynchronizationContext(before); }
 
         (await asked).Select(h => h.Entry.Record.Name).Should().Equal("Wick", "Blob");
@@ -149,8 +151,8 @@ public sealed class CosmereSearchTests
         Books(own, other);
         Meant(own);
 
-        var both = await Search().SearchAsync("humming", null, null, _ct);
-        var one = await Search().SearchAsync("humming", "rule", "Stormlight", _ct);
+        var both = await Search().SearchAsync("humming", null, null, "", _ct);
+        var one = await Search().SearchAsync("humming", "rule", "Stormlight", "", _ct);
 
         both.Select(h => h.Entry.World).Should().Equal("Stormlight", "Mistborn");
         one.Select(h => h.Entry.World).Should().Equal("Stormlight");
@@ -170,7 +172,7 @@ public sealed class CosmereSearchTests
         Meant([.. guessed, .. others]);
         Rank();
 
-        var hits = await Search().SearchAsync("humming", "talent", "Stormlight", _ct);
+        var hits = await Search().SearchAsync("humming", "talent", "Stormlight", "", _ct);
 
         hits.Select(h => h.Entry.Record.Name).Should().Equal("Blob 1", "Blob 2", "Blob 3", "Wick 1", "Wick 2", "Wick 3");
     }
@@ -204,10 +206,89 @@ public sealed class CosmereSearchTests
         Meant(better);
         Rank();
 
-        var hits = await Search().SearchAsync("the grand stone hum", null, null, _ct);
+        var hits = await Search().SearchAsync("the grand stone hum", null, null, "", _ct);
 
         hits.Should().HaveCount(6);
         hits.Select(h => h.Entry.Record.Name).Should().Contain("Grand Stone Hum");
+    }
+
+    private static CosmereEntry Plot(string name, string kind = "rule", string text = "Made up words.") =>
+        Entry(name, kind, text, slug: "stormlight-plot") with { IsAdventure = true };
+
+    private static IEnumerable<string> Names(IEnumerable<CosmereHit> hits) => hits.Select(h => h.Entry.Record.Name);
+
+    // An admin asks about the main books with every adventure in the search: a player's answer may not become a worse one.
+    [Fact]
+    public async Task Adventures_push_no_main_entry_out_unless_one_is_asked_for()
+    {
+        CosmereEntry[] main = [.. Enumerable.Range(1, 45).Select(i => Entry($"Wick {i}", text: "poor"))];
+        CosmereEntry[] plot = [.. Enumerable.Range(1, 60).Select(i => Plot($"Blob {i}"))];
+        Books([.. plot, .. main]);
+        Meant([.. plot, .. main]);
+        _vectors.Adventures.UnionWith(plot.Select(e => e.Record.Id));
+        Rank();
+        string[] six = ["Wick 1", "Wick 2", "Wick 3", "Wick 4", "Wick 5", "Wick 6"];
+
+        using var rows = new AssertionScope();
+        Names(await Search().SearchAsync("humming", null, null, "Who hums?", _ct)).Should().Equal([.. six, "Blob 1", "Blob 2"]);
+        foreach (var (words, asked) in new[]
+                 {
+                     ("humming in the Stormlight Plot Book", ""),
+                     ("humming", "Who hums in the Stormlight Plot Book?"),
+                     ("blob 1 humming", ""),
+                 })
+            Names(await Search().SearchAsync(words, null, null, asked, _ct)).Should()
+                .Equal(["Blob 1", "Blob 2", "Blob 3", "Blob 4", "Blob 5", "Blob 6"], words + asked);
+    }
+
+    [Fact]
+    public async Task Whoever_a_search_names_comes_with_the_whole_stat_block()
+    {
+        var values = Entry("Vorl", "stat-block", string.Concat(Enumerable.Repeat("A poor bite. ", 330)).Trim());
+        CosmereEntry[] better = [.. Enumerable.Range(1, 8).Select(i => Entry($"Wick {i}"))];
+        Books([Entry("Vorl", text: "poor"), values, .. better]);
+        Meant(better);
+        Rank();
+
+        var hits = await Search().SearchAsync("Vorl", null, null, "", _ct);
+
+        hits.Should().HaveCount(7, "it takes no one's place");
+        hits.Should().ContainSingle(h => h.Entry == values).Which.Shown.Should().Be(values.Text);
+    }
+
+    [Fact]
+    public async Task A_named_section_comes_with_the_parts_right_under_it()
+    {
+        static CosmereEntry Under(CosmereEntry entry, params string[] place) =>
+            entry with { Record = entry.Record with { Place = place } };
+        CosmereEntry[] better = [.. Enumerable.Range(1, 8).Select(i => Entry($"Wick {i}"))];
+        Books(
+        [
+            Entry("Grand Stone Hum", text: "poor"),
+            Under(Entry("Deeper", text: "poor"), "Chapter", "Grand Stone Hum", "Ending"),
+            Under(Entry("Elsewhere", text: "poor", slug: "stormlight-b"), "Chapter", "Grand Stone Hum"),
+            .. new[] { "Start", "Ending", "Later" }.Select(n => Under(Entry(n, text: "poor"), "Chapter", "Grand Stone Hum")),
+            .. better,
+        ]);
+        Meant(better);
+        Rank();
+
+        var hits = await Search().SearchAsync("the grand stone hum", null, null, "", _ct);
+
+        Names(hits).Should().Equal(
+            "Grand Stone Hum", "Start", "Ending", "Wick 1", "Wick 2", "Wick 3", "Wick 4", "Wick 5");
+    }
+
+    // "Grand Vorl Camp" alone doesn't say what is wanted of it.
+    [Fact]
+    public async Task A_search_for_nothing_but_a_name_of_an_adventure_goes_on_with_what_the_player_asked()
+    {
+        Books(Plot("Grand Vorl Camp"), Entry("Grand Stone Hum"));
+
+        foreach (var words in new[] { "Grand Vorl Camp", "stormlight plot book", "grand vorl camp ropes", "Grand Stone Hum" })
+            await Search().SearchAsync(words, null, null, "How many tents are there?", _ct);
+
+        _embeddings.Texts.Select(t => t.Contains("tents")).Should().Equal(true, true, false, false);
     }
 
     [Fact]
@@ -222,7 +303,7 @@ public sealed class CosmereSearchTests
             .Returns(call => Task.FromResult(
                 call.ArgAt<IList<string>>(1).Select(p => p.Contains("zanzibar") ? 1f : 0f).ToArray()));
 
-        var hit = (await Search().SearchAsync("zanzibar", null, null, _ct)).Single();
+        var hit = (await Search().SearchAsync("zanzibar", null, null, "", _ct)).Single();
 
         hit.Shown.Should().Contain("zanzibar").And.Match(s => s.Length <= 2502);
     }
@@ -233,7 +314,7 @@ public sealed class CosmereSearchTests
         Books(Entry("Stone Hum"), Entry("Wick"));
         _vectors.Down = true;
 
-        var hits = await Search().SearchAsync("what is a stone hum", null, null, _ct);
+        var hits = await Search().SearchAsync("what is a stone hum", null, null, "", _ct);
 
         hits.Select(h => h.Entry.Record.Name).Should().Equal("Stone Hum");
     }
@@ -274,7 +355,7 @@ public sealed class CosmereSearchTests
                 new AIFunctionArguments(arguments.ToDictionary(a => a.Name, a => a.Value)), _ct));
 
         async Task<IEnumerable<string>> FoundAsync() =>
-            (await Search(catalog).SearchAsync("what is a blob?", null, null, _ct)).Select(h => h.Entry.Text.Split('\n')[^1]);
+            (await Search(catalog).SearchAsync("what is a blob?", null, null, "", _ct)).Select(h => h.Entry.Text.Split('\n')[^1]);
 
         using (new AssertionScope())
         {
