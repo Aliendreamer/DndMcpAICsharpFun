@@ -479,6 +479,12 @@ trees. Stat blocks "Tier N Minion/Rival/Boss": World Guide 38, Legacy 44, GM Too
 pages may have a mixed reading order; tables without a frame aren't found and found ones lose spaces; hyphens at line ends; decorated titles
 split into single letters. No shop order number in the Mistborn text (the Stormlight quick references have one). Not checked: Stormlight books.
 
+69. RETURN FULL READY-MADE ADVENTURES (owner, 2026-12-28: "maybe we should be able to return full adventures there is many ready and for dnd that
+are free"). Not started, no spec: talk it over first. Understood so: the app gives a whole ready adventure, not only single entries out of one,
+for Cosmere (seven are read already) and for D&D from the free published ones. To settle with the owner: what "return" means (list and pick,
+read it in the chat, or take it into a campaign with its sessions, encounters and maps; "+ From a story", the encounter library and `/maps`
+exist), which free D&D adventures and whether their terms allow keeping them, and who sees them (Cosmere adventures: admins only for now).
+
 63. TAKE THE CHAT'S LEVEL-UP ADVICE OVER TO THE HERO (owner, 2026-12-26: "if i request help for leveling we can then pressing button back
 receive it as leveling of the character, now we can chat about but not level up automatically based on the recommendation"). Not started, no
 spec yet. Idea: ask for help with a level, talk it over in the chat, then one button brings the recommended picks back to the hero as a
