@@ -480,10 +480,12 @@ pages may have a mixed reading order; tables without a frame aren't found and fo
 split into single letters. No shop order number in the Mistborn text (the Stormlight quick references have one). Not checked: Stormlight books.
 
 69. RETURN FULL READY-MADE ADVENTURES (owner, 2026-12-28: "maybe we should be able to return full adventures there is many ready and for dnd that
-are free"). Not started, no spec: talk it over first. Understood so: the app gives a whole ready adventure, not only single entries out of one,
-for Cosmere (seven are read already) and for D&D from the free published ones. To settle with the owner: what "return" means (list and pick,
-read it in the chat, or take it into a campaign with its sessions, encounters and maps; "+ From a story", the encounter library and `/maps`
-exist), which free D&D adventures and whether their terms allow keeping them, and who sees them (Cosmere adventures: admins only for now).
+are free"). OWNER, the same day: "we have the data and we can list it in the ui and we dont need ai for this but we can create encounters
+from the adventure". So: a page that lists the adventures and shows one whole, NO AI, and encounters made from an adventure (the encounter
+library exists). Not started, no spec: talk it over first. The data: `5etools/adventures.json` lists 98 D&D adventures (levels, date), all with
+their text in `5etools/adventure/`; monsters are marked `{@creature …}`, so a section's monsters can be offered, with the number only where the
+text says one (never guessed). Cosmere: seven adventures are read already, admins only for now. To settle: which of the 98 to show (all or only
+the free ones), and who sees them, since players must not read the DM's text.
 
 63. TAKE THE CHAT'S LEVEL-UP ADVICE OVER TO THE HERO (owner, 2026-12-26: "if i request help for leveling we can then pressing button back
 receive it as leveling of the character, now we can chat about but not level up automatically based on the recommendation"). Not started, no
