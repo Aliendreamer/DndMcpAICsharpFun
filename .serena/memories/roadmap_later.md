@@ -445,7 +445,8 @@ cards last of all). Step 1 BUILT 2026-12-27 on branch `cosmere` (change `cosmere
 records, Advanced Adversaries 51, Welcome to Roshar 71, Welcome to Scadrial 65, Chasmfiend 1 and 2 (game pages only) 8 and 9; no question
 open; 52 evaluation questions. Run 2026-12-27 with all ten books: 48 of 52 (92%), 12 of 12 for the small books, 36 of 40 for the big ones as before. Missed:
 `stormlight-handbook.food`, `.windrunner`, `mistborn-world-guide.inquisitor-stats` (all three twice) and `mistborn-handbook.tap-health`.
-The temporary copy for such a run: `~/.cache/cosmere-trial/up.sh` (put the `books/canonical/cosmere` files into its
+SINCE 2026-12-28 the NORMAL app runs from branch `cosmere` with all 16 books (ids 23 to 38; backup
+`~/dnd-backups/dnd-before-cosmere-2026-12-28.dump`, old image `dndmcpaicsharpfun-app:before-cosmere`); no more copies. The old way, no longer used: `~/.cache/cosmere-trial/up.sh` (put the `books/canonical/cosmere` files into its
 `books/canonical/cosmere` first; `t2.js` starts the run, `down.sh` removes it). When `nvidia-smi` crashes in WSL: `wsl --shutdown`.
 OWNER 2026-12-27: only the ADMIN sees an adventure for now, in the Library and in the chat (later also the DM of a Cosmere campaign); the
 same for "The Recruit" in Chasmfiend 2 (pages 18-21, today readable in the Library). Step 2 BUILT 2026-12-28 on branch `cosmere` (change
