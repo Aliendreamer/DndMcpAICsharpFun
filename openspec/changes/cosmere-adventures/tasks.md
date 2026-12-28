@@ -37,4 +37,4 @@
 - [x] 6.1 What the player asked is searched with the model's words; a name both say stays; a title names no chapter; a table brings its
   section.
 - [x] 6.2 In the normal app.
-- [ ] 6.3 The 64 questions again, started by the owner.
+- [x] 6.3 The 64 questions again, started by the owner. Run 96: 64 of 64.

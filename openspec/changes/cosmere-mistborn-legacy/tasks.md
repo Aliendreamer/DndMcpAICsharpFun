@@ -18,4 +18,4 @@
 
 - [x] 3.1 Database backup, the book added as an adventure of Mistborn, put into the search.
 - [x] 3.2 The recorded searches replayed on the processor: no other book's question gets worse.
-- [ ] 3.3 With the owner's yes for the graphics card: the 68 questions.
+- [x] 3.3 With the owner's yes for the graphics card: the 68 questions. Run 97: 67 of 68; `gilded-trio` missed.
