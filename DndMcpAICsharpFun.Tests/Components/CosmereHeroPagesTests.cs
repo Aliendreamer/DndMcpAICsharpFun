@@ -101,4 +101,32 @@ public sealed class CosmereHeroPagesTests(PostgresFixture pg) : IAsyncLifetime
         // Only the first world has its handbook here, so only that hero's most is known.
         list.Markup.Should().Contain("Health 4/9").And.Contain("Health 5 ");
     }
+
+    [Fact]
+    public async Task A_level_is_taken_on_the_page_once_nothing_is_open()
+    {
+        using var _ = pg.Session.RunAsUser(PlayerId);
+        _ctx.Services.AddSingleton<HeroDesk>();
+        var sheet = MadeUpRulebook.Whole() with { SkillRanks = new Dictionary<string, int> { ["Climbing"] = 1, ["Riddles"] = 1 } };
+        var id = await _repo.CreateAsync(PlayerId, "Tarn", CosmereWorld.Stormlight, null, sheet, new HeroValues(4, 2, 0, 0), Ct);
+        var page = _ctx.Render<CosmereHeroPage>(p => p.Add(x => x.HeroId, id));
+        void Press(string text) => page.Do(() => page.FindAll("button").First(b => b.TextContent.Trim() == text).Click());
+        page.WaitForAssertion(() => page.FindAll("button").Should().Contain(b => b.TextContent.Trim() == "Level up"));
+
+        Press("Level up");
+        Press("Take level");
+        page.WaitForAssertion(() => page.FindAll("[role=alert]").Should().NotBeEmpty());
+        (await _repo.VersionsAsync(id, Ct)).Should().HaveCount(1);
+
+        page.Do(() =>
+        {
+            var model = page.FindComponent<CosmereLevelUp>().Instance.Model;
+            model.SetRanks("Climbing", 2);
+            model.SetRanks("Riddles", 2);
+            model.Toggle(MadeUpRulebook.Sturdy);
+        });
+        Press("Take level");
+        page.WaitForAssertion(() => page.FindComponents<CosmereLevelUp>().Should().BeEmpty());
+        (await _repo.GetAsync(id, Ct))!.Version.Level.Should().Be(2);
+    }
 }

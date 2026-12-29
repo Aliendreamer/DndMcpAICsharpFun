@@ -125,8 +125,29 @@ public sealed class HeroDesk(CosmereHeroes books, CosmereHeroRepository heroes)
 
         var (sheet, problems) = HeroEditRules.Apply(hero.Version.Sheet, edit, book, hero.Hero.Era);
         if (problems.Count > 0) return new(problems);
-        var worked = CosmereSheetRules.Work(sheet, book);
-        return await heroes.SaveAsync(heroId, basedOn, sheet, EditLabel, v => HeroEditRules.Within(v, worked), ct) ? HeroSaved.Done : new([Gone]);
+        // A goal reached raises what the hero has with its maximum; another form or a number set by hand only sets a new limit.
+        var old = hero.Version.Sheet;
+        var (before, reached, worked) = (CosmereSheetRules.Work(old, book),
+            CosmereSheetRules.Work(old with { Powers = sheet.Powers, Ideals = sheet.Ideals }, book), CosmereSheetRules.Work(sheet, book));
+        return await heroes.SaveAsync(
+            heroId, basedOn, sheet, EditLabel, v => HeroEditRules.Within(HeroLevels.Risen(v, before, reached), worked), ct)
+            ? HeroSaved.Done : new([Gone]);
+    }
+
+    /// <summary>Takes the next level, everything chosen, or nothing.</summary>
+    /// <exception cref="HeroChangedException">Someone saved another version since.</exception>
+    public async Task<HeroSaved> LevelAsync(long heroId, long basedOn, LevelPicks picks, CancellationToken ct)
+    {
+        if (await heroes.GetAsync(heroId, ct) is not { } hero) return new([Gone]);
+        if (hero.Version.Sheet.Unreadable) return new([Unreadable]);
+        if (hero.Version.Id != basedOn) throw new HeroChangedException();
+        if (await books.RulebookAsync(hero.Hero.World!.Value, ct) is not { } book) return new([CosmereHeroes.NoBook]);
+
+        var plan = HeroLevels.Plan(hero.Version.Sheet, picks, book, hero.Hero.Era);
+        if (!plan.Ready) return new([.. plan.Problems, .. plan.Open]);
+        var (before, after) = (CosmereSheetRules.Work(hero.Version.Sheet, book), CosmereSheetRules.Work(plan.After, book));
+        return await heroes.SaveAsync(
+            heroId, basedOn, plan.After, $"Level {plan.After.Level}", v => HeroLevels.Risen(v, before, after), ct) ? HeroSaved.Done : new([Gone]);
     }
 
     /// <summary>Adds to or takes from one value; it stops at 0 and at the most the hero can have.</summary>

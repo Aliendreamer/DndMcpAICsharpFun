@@ -91,6 +91,33 @@ public sealed class HeroDeskTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_level_is_saved_whole_and_raises_what_the_hero_has_with_its_most()
+    {
+        using var _ = pg.Session.RunAsUser(PlayerId);
+        var id = await HeroAsync(new HeroValues(4, 1, 0, 10m));
+        var first = (await _repo.GetAsync(id, Ct))!.Version;
+        var picks = LevelPicks.None with { SkillRanks = new Dictionary<string, int> { ["Riddles"] = 0 }, Talents = [new(Sturdy, 0)] };
+        (await Desk.LevelAsync(id, first.Id, picks, Ct)).Problems.Should().NotBeEmpty("two ranks are left");
+        (await _repo.VersionsAsync(id, Ct)).Should().HaveCount(1);
+
+        // At level 2 no skill goes above rank 2, and both have it: the made-up book has two skills only, so one starts lower.
+        var low = await _repo.CreateAsync(PlayerId, "Senn", CosmereWorld.Stormlight, null, LowRanks(), new HeroValues(4, 1, 0, 0), Ct);
+        var version = (await _repo.GetAsync(low, Ct))!.Version;
+        var whole = LevelPicks.None with { SkillRanks = new Dictionary<string, int> { ["Riddles"] = 1, ["Climbing"] = 1 }, Talents = [new(Sturdy, 0)] };
+        (await Desk.LevelAsync(low, version.Id, whole, Ct)).Problems.Should().BeEmpty();
+
+        var hero = (await _repo.GetAsync(low, Ct))!;
+        using var scope = new AssertionScope();
+        // The level gives 4 and the talent 2 for each of the two levels.
+        (hero.Version.Level, hero.Version.Sheet.Level, hero.State.Health, hero.State.Focus).Should().Be((2, 2, 12, 1));
+        hero.Version.Sheet.Talents.Last().Should().Be(new TakenTalent(Sturdy, 2));
+        await FluentActions.Awaiting(() => Desk.LevelAsync(low, version.Id, whole, Ct)).Should().ThrowAsync<HeroChangedException>();
+    }
+
+    /// <summary>A hero who left two of its first ranks out, as a printed one may.</summary>
+    private static CosmereSheet LowRanks() => Whole() with { SkillRanks = new Dictionary<string, int> { ["Climbing"] = 1, ["Riddles"] = 1 } };
+
+    [Fact]
     public async Task Values_stop_at_nothing_and_at_the_most_and_money_is_never_owed()
     {
         using var _ = pg.Session.RunAsUser(PlayerId);

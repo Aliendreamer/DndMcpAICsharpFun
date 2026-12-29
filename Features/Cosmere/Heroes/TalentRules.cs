@@ -61,6 +61,13 @@ public sealed class TalentRules(CosmereSheet sheet, HeroRulebook book, int? era 
         return new TalentAnswer(Has(talent), [.. missing.Distinct()], askGm);
     }
 
+    /// <summary>The ids of the talents that open this one: one of each list is needed.</summary>
+    public IReadOnlyList<IReadOnlyList<string>> Links(CosmereRecord talent)
+    {
+        var needs = talent.Fields.TryGetProperty("prerequisites", out var said) ? said.Deserialize<Needs>(CosmereJson.Options) : null;
+        return [.. (needs?.Talents ?? []).Select(names => (IReadOnlyList<string>)[.. names.SelectMany(n => Linked(n, talent)).Select(t => t.Id).Distinct()])];
+    }
+
     private bool Has(CosmereRecord talent) => _names.Contains(HeroRecords.Full(talent.Name));
 
     private bool Has(HeroPath path) => book.Records.TryGetValue(path.KeyTalent, out var key) && Has(key);

@@ -54,7 +54,7 @@
                 <button type="button" class="btn" @onclick="() => _old = null">Back to the newest</button></p>
         }
 
-        <div class="cosmere-hero-columns">
+        <div class="cosmere-hero-columns @(Working ? "is-working" : "")">
             <section aria-labelledby="now-title">
                 <h2 id="now-title">Now</h2>
                 @foreach (var (number, now) in Pools)
@@ -113,6 +113,20 @@
                         <button type="button" class="btn btn--ghost" disabled="@_save.Busy" @onclick="CancelAsync">Cancel</button>
                     </div>
                 }
+                else if (_level is not null)
+                {
+                    <h2 id="sheet-title">Level @_level.Plan.Row.Level</h2>
+                    @if (_changed)
+                    {
+                        <p class="notice" role="status">Someone saved this hero since you opened it. Cancel to see the newest sheet.</p>
+                    }
+                    <CosmereLevelUp Model="_level" Era="_hero.Hero.Era" Disabled="_save.Busy" />
+                    <ActionMessage Of="_save" />
+                    <div class="hero-create-actions">
+                        <button type="button" class="btn btn--primary" disabled="@_save.Busy" @onclick="LevelAsync">Take level</button>
+                        <button type="button" class="btn btn--ghost" disabled="@_save.Busy" @onclick="CancelAsync">Cancel</button>
+                    </div>
+                }
                 else
                 {
                     <div class="heroes-head">
@@ -120,9 +134,20 @@
                         @if (CanChange)
                         {
                             <button type="button" class="btn" @onclick="Edit">Edit</button>
+                            <button type="button" class="btn" @onclick="LevelUp">Level up</button>
                         }
                     </div>
                     <CosmereSheetView Sheet="sheet" Book="_book" Era="_hero.Hero.Era" />
+                    @if (_book is not null && !sheet.Unreadable)
+                    {
+                        <details class="cosmere-talent" @ontoggle="() => _trees = true">
+                            <summary>All talent trees</summary>
+                            @if (_trees)
+                            {
+                                <TalentTreeView @key="sheet" Book="_book" Era="_hero.Hero.Era" Path="@sheet.StartingPath" Judge="new TalentRules(sheet, _book, _hero.Hero.Era).Judge" />
+                            }
+                        </details>
+                    }
                 }
             </section>
 
@@ -132,7 +157,7 @@
                     @foreach (var version in _versions)
                     {
                         <li @key="version.Id"><span>@Saved(version) · level @version.Level · @version.Label</span>
-                            @if (version.Id != Newest && !version.Sheet.Unreadable && !_editing)
+                            @if (version.Id != Newest && !version.Sheet.Unreadable && !Working)
                             {
                                 <button type="button" class="btn btn--ghost" @onclick="() => _old = version">Look at it</button>
                             }
@@ -171,6 +196,8 @@
     private IReadOnlyDictionary<long, DateTime> _saved = new Dictionary<long, DateTime>();
     private CosmereHeroVersion? _old;
     private CosmereSheetEditor? _editor;
+    private LevelUpModel? _level;
+    private bool _trees;
     private IReadOnlyList<string> _problems = [];
     private int _amount = 1;
     private decimal _money;
@@ -179,6 +206,7 @@
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
 
     private CosmereSheet Shown => (_old ?? _hero!.Version).Sheet;
+    private bool Working => _editing || _level is not null;
     private long Newest => _versions.Count > 0 ? _versions[0].Id : 0;
     private int Amount => Math.Clamp(_amount, 1, 999);
     private bool CanChange => _mine && _book is not null && _old is null && !_hero!.Version.Sheet.Unreadable;
@@ -202,7 +230,7 @@
     {
         _userId = long.Parse((await AuthState).User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
         if (_hero?.Hero.Id == HeroId) return;
-        (_loading, _old, _editing, _asking) = (true, null, false, false);
+        (_loading, _old, _editing, _level, _asking) = (true, null, false, null, false);
         await LoadAsync();
         _loading = false;
     }
@@ -240,7 +268,7 @@
     // An open editor keeps the version it was opened on, so its save notices another one.
     private async Task LoadNowAsync()
     {
-        if (!_editing) await LoadAsync();
+        if (!Working) await LoadAsync();
         else if (await Repository.GetAsync(HeroId, default) is { } hero) _hero = _hero! with { State = hero.State };
     }
 
@@ -248,9 +276,31 @@
 
     private async Task CancelAsync()
     {
-        (_editing, _problems) = (false, []);
+        (_editing, _level, _problems) = (false, null, []);
+        _save.Clear();
         await LoadAsync();
     }
+
+    private void LevelUp() => (_level, _changed) = (new LevelUpModel(_hero!.Version.Sheet, _book!, _hero.Hero.Era), false);
+
+    private Task LevelAsync() => _save.RunAsync(async () =>
+    {
+        if (!_level!.Plan.Ready) return "Something is still open or not allowed. It is listed above.";
+        try
+        {
+            var saved = await Desk.LevelAsync(HeroId, _hero!.Version.Id, _level.Picks, default);
+            if (saved.Problems.Count > 0) return string.Join(" ", saved.Problems);
+        }
+        catch (HeroChangedException)
+        {
+            _changed = true;
+            return "The level isn't saved.";
+        }
+
+        _level = null;
+        await LoadAsync();
+        return null;
+    }, Failed("The level wasn't saved. Try again."));
 
     private Task SaveAsync() => _save.RunAsync(async () =>
     {
