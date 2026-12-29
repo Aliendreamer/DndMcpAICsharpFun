@@ -37,7 +37,9 @@ public sealed record CosmereGoal(string Text, int Marks)
 }
 
 /// <param name="RecordId">The book's entry; null for an item of the player's own words.</param>
-public sealed record CosmereItem(string Name, int Quantity = 1, bool Carried = true, bool Worn = false, string? RecordId = null);
+/// <param name="Secret">Only the hero's owner, the campaign's Owner and Co-DMs and admins see it.</param>
+public sealed record CosmereItem(
+    string Name, int Quantity = 1, bool Carried = true, bool Worn = false, string? RecordId = null, bool Secret = false);
 
 /// <summary>
 /// The choices of a Cosmere hero. What follows from them is worked out from the books at every read
@@ -48,6 +50,10 @@ public sealed record CosmereSheet
     /// <summary>The stored version is broken and this is an empty one in its place: it is never saved.</summary>
     [JsonIgnore]
     public bool Unreadable { get; init; }
+
+    /// <summary>Read for someone who may not see its secret items, so they are missing: it is never saved.</summary>
+    [JsonIgnore]
+    public bool Filtered { get; init; }
 
     public int Level { get; init; } = 1;
 

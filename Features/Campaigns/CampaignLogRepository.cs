@@ -192,7 +192,7 @@ public sealed class CampaignLogRepository(
         var secret = await db.CampaignLogEntries.AsNoTracking()
             .Where(x => x.Id == id && x.CampaignId == campaignId
                         && (x.Kind == CampaignLogKind.Gift || x.Kind == CampaignLogKind.HandOver)
-                        && db.Heroes.Any(h => h.Id == x.ForHeroId && h.CampaignId == campaignId))
+                        && db.HeroesOfAnyGame.Any(h => h.Id == x.ForHeroId && h.CampaignId == campaignId))
             .Select(x => new { HeroId = x.ForHeroId!.Value, x.Kind, x.PayloadJson })
             .FirstOrDefaultAsync();
         if (secret is not null)

@@ -1018,19 +1018,7 @@ else
     private async Task SaveCorrectionAsync() => Go(await _model.SaveCorrectionAsync(await TodayAsync()));
 
     // The DM's own day, for the History; the server's when the script can't be asked.
-    private async Task<DateOnly> TodayAsync()
-    {
-        try
-        {
-            var local = await JS.InvokeAsync<string>(HistoryTab.LocalDateFunction);
-            if (DateOnly.TryParseExact(local, "yyyy-MM-dd", out var date)) return date;
-        }
-        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or OperationCanceledException)
-        {
-            Log.LogDebug(ex, "The browser's date could not be read");
-        }
-        return DateOnly.FromDateTime(Time.GetLocalNow().DateTime);
-    }
+    private Task<DateOnly> TodayAsync() => BrowserTimes.TodayAsync(JS, Time, Log);
 
     private async Task DeleteAsync() => Go(await _model.DeleteAsync());
 

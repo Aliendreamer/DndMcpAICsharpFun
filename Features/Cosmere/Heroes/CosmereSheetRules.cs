@@ -48,6 +48,8 @@ public static class HeroRecords
     public const string Culture = "culture";
     public const string Armor = "armor";
     public const string Weapon = "weapon";
+    public const string Equipment = "equipment";
+    public const string Fabrial = "fabrial";
     public const string Kit = "starting-kit";
     public const string Form = "singer-form";
     public const string ReadyMade = "hero";
@@ -87,6 +89,16 @@ public sealed record WorkedSheet(
 public static class CosmereSheetRules
 {
     private const string DeflectValue = "deflectValue";
+
+    /// <summary>A number's name in words.</summary>
+    public static string Title(this CosmereNumber number) => number switch
+    {
+        CosmereNumber.PhysicalDefense => "Physical defense",
+        CosmereNumber.CognitiveDefense => "Cognitive defense",
+        CosmereNumber.SpiritualDefense => "Spiritual defense",
+        CosmereNumber.RecoveryDie => "Recovery die",
+        _ => number.ToString(),
+    };
 
     public static WorkedSheet Work(CosmereSheet sheet, HeroRulebook book)
     {

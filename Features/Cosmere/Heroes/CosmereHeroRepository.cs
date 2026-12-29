@@ -1,5 +1,8 @@
+using System.Text.Json;
+
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.Campaigns.Corrections;
 using DndMcpAICsharpFun.Features.Campaigns.Writes;
 using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
@@ -103,8 +106,69 @@ public sealed class CosmereHeroRepository(IDbContextFactory<AppDbContext> dbf, T
     public async Task<IReadOnlyList<CosmereHeroVersion>> VersionsAsync(long heroId, CancellationToken ct)
     {
         await using var db = await dbf.CreateDbContextAsync(ct);
-        return await db.CosmereSheets.AsNoTracking().Where(s => s.HeroId == heroId).OrderByDescending(s => s.Id).ToListAsync(ct);
+        return await SeenAsync(
+            db, await db.CosmereSheets.AsNoTracking().Where(s => s.HeroId == heroId).OrderByDescending(s => s.Id).ToListAsync(ct), ct);
     }
+
+    /// <summary>
+    /// The Owner or a Co-DM corrects the sheet of a hero that is not theirs: a new version, what the hero has and the
+    /// History's entries, all or nothing. The database function checks who, the open session and the version.
+    /// </summary>
+    /// <param name="basedOn">The version the DM opened; another newest one refuses.</param>
+    /// <param name="values">What the hero has after the change, worked out from what is stored at that moment.</param>
+    /// <param name="day">The DM's own day, the entries' date.</param>
+    public async Task<CorrectionResult> CorrectAsync(
+        Hero hero, long basedOn, CosmereSheet sheet, Func<HeroValues, HeroValues> values, CorrectionText text, DateOnly day,
+        CancellationToken ct)
+    {
+        ThrowIfFiltered(sheet);
+        if (hero.CampaignId is not { } campaign) return CorrectionResult.NotAllowed;
+        if (text is { Open: null, Secret: null }) return CorrectionResult.NothingChanged;
+        var title = $"Correction: {hero.Name}";
+        if (title.Length > HistoryRepository.TitleMax) title = title[..HistoryRepository.TitleMax];
+
+        var refused = CorrectionResult.NotAllowed;
+        var saved = await _write.RunOnceInTransactionAsync(
+            async db =>
+            {
+                // The function's own locks, taken before the state's row as it takes them.
+                await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(7007, {(int)campaign})", ct);
+                await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(7005, {(int)campaign})", ct);
+                // No row for who may not change it; the function says why not.
+                var now = await LockedStateAsync(db, hero.Id, ct) is { } state ? values(Values(state)) : new HeroValues(0, 0, 0, 0);
+                refused = Enum.Parse<CorrectionResult>(await db.Database.SqlQuery<string>(
+                    $"""
+                     SELECT app_cosmere_correct({hero.Id}, {basedOn}, {JsonSerializer.Serialize(sheet)}::jsonb,
+                         {now.Health}, {now.Focus}, {now.Investiture}, {day}, {title}, {text.Open}::text, {text.Secret}::text) AS "Value"
+                     """).SingleAsync(ct));
+                return refused == CorrectionResult.Changed ? Change.Done(true) : Change.Nothing<bool>();
+            },
+            _ =>
+            [
+                LiveSignal.Campaign(campaign, CampaignPart.Party, hero.Id),
+                LiveSignal.Campaign(campaign, CampaignPart.History),
+            ],
+            ct);
+        return saved switch
+        {
+            Saved<bool> => CorrectionResult.Changed,
+            NothingToChange => refused,
+            _ => CorrectionResult.NotAllowed,
+        };
+    }
+
+    // It lacks the secret items, so saving it would lose them.
+    private static void ThrowIfFiltered(CosmereSheet sheet)
+    {
+        if (sheet.Filtered) throw new InvalidOperationException("A sheet read without its secret items is never saved.");
+    }
+
+    // Someone who may not change the hero gets no row.
+    private static async Task<CosmereHeroState?> LockedStateAsync(AppDbContext db, long heroId, CancellationToken ct) =>
+        (await db.CosmereHeroStates
+            .FromSql($"""SELECT * FROM "CosmereHeroStates" WHERE "HeroId" = {heroId} FOR UPDATE""")
+            .AsNoTracking().ToListAsync(ct))
+        .SingleOrDefault();
 
     /// <summary>Saves a new version made from <paramref name="basedOn"/>.</summary>
     /// <param name="values">What the hero has after the change, worked out from what is stored at that moment.</param>
@@ -112,8 +176,10 @@ public sealed class CosmereHeroRepository(IDbContextFactory<AppDbContext> dbf, T
     /// <exception cref="HeroChangedException">Someone saved another version since.</exception>
     /// <exception cref="UnreadableSheetException">The newest version can't be read.</exception>
     public async Task<bool> SaveAsync(
-        long heroId, long basedOn, CosmereSheet sheet, string label, Func<HeroValues, HeroValues> values, CancellationToken ct) =>
-        await PutAsync(heroId, async (db, state) =>
+        long heroId, long basedOn, CosmereSheet sheet, string label, Func<HeroValues, HeroValues> values, CancellationToken ct)
+    {
+        ThrowIfFiltered(sheet);
+        return await PutAsync(heroId, async (db, state) =>
         {
             // The state's row is held, so no other save comes between this look and the new version.
             var newest = await db.CosmereSheets.AsNoTracking().Where(s => s.HeroId == heroId).OrderByDescending(s => s.Id).FirstAsync(ct);
@@ -122,6 +188,7 @@ public sealed class CosmereHeroRepository(IDbContextFactory<AppDbContext> dbf, T
             db.Add(new CosmereHeroVersion(0, heroId, label, sheet.Level, Now, sheet));
             return values(Values(state));
         }, ct) is not null;
+    }
 
     /// <summary>Changes what the hero has; two changes at once count both.</summary>
     /// <returns>What it has then; null when the caller may not change it.</returns>
@@ -150,11 +217,7 @@ public sealed class CosmereHeroRepository(IDbContextFactory<AppDbContext> dbf, T
         var saved = await _write.RunInTransactionAsync(
             async db =>
             {
-                // Someone who may not change the hero gets no row.
-                var state = (await db.CosmereHeroStates
-                        .FromSql($"""SELECT * FROM "CosmereHeroStates" WHERE "HeroId" = {heroId} FOR UPDATE""")
-                        .AsNoTracking().ToListAsync(ct))
-                    .SingleOrDefault();
+                var state = await LockedStateAsync(db, heroId, ct);
                 if (state is null) return Change.Nothing<Put>();
                 var values = await change(db, state);
                 db.Update(State(heroId, values));
@@ -180,7 +243,24 @@ public sealed class CosmereHeroRepository(IDbContextFactory<AppDbContext> dbf, T
                           join v in db.CosmereSheets.AsNoTracking() on version equals v.Id
                           orderby c.Name, h.Name, h.Id
                           select new { Hero = h, CampaignName = (string?)c.Name, Version = v, State = s }).ToListAsync(ct);
-        return [.. rows.Select(r => new CosmereHero(r.Hero, r.CampaignName, r.Version, r.State))];
+        var versions = await SeenAsync(db, [.. rows.Select(r => r.Version)], ct);
+        return [.. rows.Zip(versions, (r, version) => new CosmereHero(r.Hero, r.CampaignName, version, r.State))];
+    }
+
+    // The database gives the whole sheet to whoever may read the hero, so secret items are taken off here
+    // (CampaignPermissions.SeesSecrets says who sees them).
+    private static async Task<IReadOnlyList<CosmereHeroVersion>> SeenAsync(
+        AppDbContext db, IReadOnlyList<CosmereHeroVersion> versions, CancellationToken ct)
+    {
+        var secret = versions.Where(v => v.Sheet.Equipment.Any(i => i.Secret)).Select(v => v.HeroId).Distinct().ToArray();
+        if (secret.Length == 0) return versions;
+        var sees = await db.Database.SqlQuery<long>(
+            $"""
+             SELECT h."Id" AS "Value" FROM "Heroes" h
+              WHERE h."Id" = ANY({secret}) AND (h."UserId" = app_user_id() OR app_is_admin()
+                 OR app_campaign_role(h."CampaignId") IN ('Owner','CoDm'))
+             """).ToListAsync(ct);
+        return [.. versions.Select(v => v with { Sheet = CosmereSecrets.For(v.Sheet, sees.Contains(v.HeroId)) })];
     }
 
     private static Task<long?> CampaignAsync(AppDbContext db, long heroId, CancellationToken ct) =>

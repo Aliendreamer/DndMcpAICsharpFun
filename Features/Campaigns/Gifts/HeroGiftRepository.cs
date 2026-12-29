@@ -30,7 +30,7 @@ public sealed class HeroGiftRepository(
     public async Task<GiftResult> RevealAsync(long heroId, string item, CancellationToken ct = default)
     {
         await using var read = await dbf.CreateDbContextAsync(ct);
-        var hero = await read.Heroes.AsNoTracking().Where(h => h.Id == heroId)
+        var hero = await read.HeroesOfAnyGame.AsNoTracking().Where(h => h.Id == heroId)
             .Select(h => new { h.CampaignId }).FirstOrDefaultAsync(ct);
         if (hero is null) return GiftResult.NotAllowed;
 
@@ -52,10 +52,11 @@ public sealed class HeroGiftRepository(
     }
 
     /// <summary>The database function that reveals, which checks the caller and the fight, inside the caller's
-    /// transaction.</summary>
+    /// transaction. Each game's heroes have their own.</summary>
     internal static async Task<GiftResult> RevealInAsync(AppDbContext db, long heroId, string item, CancellationToken ct) =>
-        Enum.Parse<GiftResult>(await db.Database
-            .SqlQuery<string>($"SELECT app_hero_reveal({heroId}, {item}) AS \"Value\"").SingleAsync(ct));
+        Enum.Parse<GiftResult>(await (await db.CosmereHeroes.AnyAsync(h => h.Id == heroId, ct)
+            ? db.Database.SqlQuery<string>($"SELECT app_cosmere_reveal({heroId}, {item}) AS \"Value\"")
+            : db.Database.SqlQuery<string>($"SELECT app_hero_reveal({heroId}, {item}) AS \"Value\"")).SingleAsync(ct));
 
     internal static IReadOnlyList<LiveSignal> RevealSignals(long campaignId, long heroId) =>
     [

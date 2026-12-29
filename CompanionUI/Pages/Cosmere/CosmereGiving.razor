@@ -1,0 +1,197 @@
+@* What comes to a Cosmere hero or goes from it in its campaign: the DM's gift, and handing an item or money to another hero.
+   The database decides both. *@
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns
+@using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Features.Campaigns.Access
+@using DndMcpAICsharpFun.Features.Campaigns.Gifts
+@using DndMcpAICsharpFun.Features.Cosmere
+@using DndMcpAICsharpFun.Features.Cosmere.Heroes
+@inject CosmereItemRepository Items
+@inject CosmereHeroRepository Heroes
+@inject ILogger<CosmereGiving> Log
+
+@if (_open == Form.Gift)
+{
+    <section class="save-prompt gift-form" aria-label="Give an item">
+        <label>Item
+            <input type="text" maxlength="@HeroEditRules.LongestLine" list="gift-items" disabled="@_act.Busy" @bind="_name" @bind:event="oninput" />
+        </label>
+        <datalist id="gift-items">
+            @foreach (var name in _book.Keys)
+            {
+                <option value="@name"></option>
+            }
+        </datalist>
+        <label>How many
+            <input type="number" min="1" max="@HeroEditRules.MostOfAnItem" disabled="@_act.Busy" @bind="_pieces" @bind:event="oninput" />
+        </label>
+        <label class="checkbox-label"><input type="checkbox" disabled="@_act.Busy" @bind="_secret" /> @HeroGiftForm.SecretText</label>
+        <div class="save-prompt-buttons">
+            <button type="button" class="btn btn--primary" disabled="@(_act.Busy || string.IsNullOrWhiteSpace(_name))" @onclick="GiveAsync">Give</button>
+            <button type="button" class="btn btn--ghost" disabled="@_act.Busy" @onclick="Close">Cancel</button>
+        </div>
+    </section>
+}
+else if (_open == Form.HandOver)
+{
+    <section class="save-prompt gift-form" aria-label="@HandOverForm.OpenText">
+        @if (_takers.Count == 0)
+        {
+            <p class="muted">There is no other active hero in the campaign.</p>
+        }
+        else
+        {
+            <label>What
+                <select value="@Line" disabled="@_act.Busy" @onchange="Pick">
+                    <option value="@Money">Money</option>
+                    @for (var i = 0; i < Free.Count; i++)
+                    {
+                        <option value="@i">@HeroItems.Text(Free[i])</option>
+                    }
+                </select>
+            </label>
+            @if (_picked is null)
+            {
+                <label>How much
+                    <input type="number" min="0" step="0.01" disabled="@_act.Busy" @bind="_amount" @bind:event="oninput" />
+                </label>
+            }
+            else
+            {
+                <label>How many
+                    <input type="number" min="1" disabled="@_act.Busy" @bind="_pieces" @bind:event="oninput" />
+                </label>
+            }
+            <label>Hero
+                <select value="@_taker" disabled="@_act.Busy" @onchange="e => _taker = long.TryParse(e.Value as string, out var id) ? id : 0">
+                    <option value="0">@HandOverForm.ChooseText</option>
+                    @foreach (var taker in _takers)
+                    {
+                        <option @key="taker.Id" value="@taker.Id">@taker.Name</option>
+                    }
+                </select>
+            </label>
+            @if (_picked is { Secret: true })
+            {
+                <p class="muted">@HandOverForm.SecretNote</p>
+            }
+        }
+        <div class="save-prompt-buttons">
+            <button type="button" class="btn btn--primary" disabled="@(_act.Busy || _taker == 0)" @onclick="HandOverAsync">@HandOverForm.GiveText</button>
+            <button type="button" class="btn btn--ghost" disabled="@_act.Busy" @onclick="Close">Cancel</button>
+        </div>
+    </section>
+}
+else
+{
+    @if (CanGift)
+    {
+        <button type="button" class="btn btn--ghost" @onclick="() => Open(Form.Gift)">Give an item</button>
+    }
+    @if (CanHandOver)
+    {
+        <button type="button" class="btn btn--ghost" @onclick="OpenHandOverAsync">@HandOverForm.OpenText</button>
+    }
+}
+<ActionMessage Of="_act" />
+@if (_done is not null)
+{
+    <p class="notice" role="status">@_done</p>
+}
+
+@code {
+    private enum Form { None, Gift, HandOver }
+
+    private const int Money = -1;
+
+    [Parameter, EditorRequired] public CosmereHero Hero { get; set; } = default!;
+    [Parameter, EditorRequired] public HeroRulebook? Book { get; set; }
+    [Parameter, EditorRequired] public CampaignAccessInfo? Access { get; set; }
+    [Parameter] public bool Mine { get; set; }
+
+    /// <summary>Something was given or refused: the page reads the hero again.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private readonly UiAction _act = new();
+    private Form _open;
+    private long _hero, _taker;
+    private IReadOnlyDictionary<string, CosmereRecord> _book = new Dictionary<string, CosmereRecord>();
+    private IReadOnlyList<Hero> _takers = [];
+    private string _name = "";
+    private int _pieces = 1;
+    private CosmereItem? _picked; // null: money. The item, not its place: someone else may change the list meanwhile.
+    private decimal _amount;
+    private bool _secret;
+    private string? _done;
+
+    private bool Runs => Access is { CanRunSessionPrep: true, IsArchived: false };
+    private bool Active => Hero.Hero.Standing == HeroStanding.Active;
+    private bool Readable => !Hero.Version.Sheet.Unreadable;
+    private bool CanGift => Runs && Active && Readable;
+    private bool CanHandOver => Readable && (Runs || Mine && Active && Access is { Role: CampaignRole.Player, IsArchived: false });
+
+    // What is worn is taken off first.
+    private IReadOnlyList<CosmereItem> Free => [.. Hero.Version.Sheet.Equipment.Where(i => !i.Worn)];
+    private int Line => _picked is null ? Money : Free.ToList().IndexOf(_picked);
+
+    private void Pick(ChangeEventArgs e) =>
+        _picked = int.TryParse(e.Value as string, out var line) && line >= 0 && line < Free.Count ? Free[line] : null;
+
+    protected override void OnParametersSet()
+    {
+        // Another hero, or no right to it any more: what was typed belongs to neither.
+        if (_hero != Hero.Hero.Id || _open == Form.Gift && !CanGift || _open == Form.HandOver && !CanHandOver) Close();
+        _hero = Hero.Hero.Id;
+    }
+
+    private void Open(Form form)
+    {
+        _act.Clear();
+        (_open, _done, _name, _pieces, _picked, _amount, _secret, _taker) = (form, null, "", 1, null, 0, false, 0);
+        if (form == Form.Gift && Book is not null) _book = HeroItems.InTheBook(Book, Hero.Hero.Era);
+    }
+
+    private void Close() => Open(Form.None);
+
+    private Task OpenHandOverAsync() => _act.RunAsync(async () =>
+    {
+        var others = await Heroes.InCampaignAsync(Hero.Hero.CampaignId!.Value, default);
+        Open(Form.HandOver);
+        _takers = [.. others.Select(h => h.Hero).Where(h => h.Standing == HeroStanding.Active && h.Id != Hero.Hero.Id)];
+        return null;
+    }, Failed(HandOverForm.ListFailedText));
+
+    private Task GiveAsync() => RunAsync(async () =>
+    {
+        if (_pieces is < 1 or > HeroEditRules.MostOfAnItem) return HandOverForm.NumberText;
+        var item = HeroItems.Of(_name, _book) with { Quantity = _pieces, Secret = _secret };
+        if (HeroGiftForm.Refusal(await Items.GiveAsync(Hero.Hero.Id, item, default)) is { } refusal) return refusal;
+        Close();
+        _done = HeroGiftForm.DoneText(item.Name, Hero.Hero.Name);
+        return null;
+    }, HeroGiftForm.FailedText);
+
+    private Task HandOverAsync() => RunAsync(async () =>
+    {
+        var taker = _takers.First(t => t.Id == _taker);
+        var (item, giver) = (_picked, Hero.Hero.Id);
+        if (item is not null && !Free.Contains(item)) return HandOverForm.GoneText;
+        if (item is null ? _amount <= 0 : _pieces < 1) return item is null ? "Type how much money first." : HandOverForm.NumberText;
+        var result = item is null
+            ? await Items.HandOverMoneyAsync(giver, taker.Id, Math.Round(_amount, 2), default)
+            : await Items.HandOverAsync(giver, taker.Id, Hero.Version.Id, item, _pieces, default);
+        if (HandOverForm.Refusal(result, taker.Name) is { } refusal) return refusal;
+        Close();
+        _done = $"{(item is null ? "The money" : item.Name)} went to {taker.Name}.";
+        return null;
+    }, HandOverForm.FailedText);
+
+    private async Task RunAsync(Func<Task<string?>> work, string failed)
+    {
+        await _act.RunAsync(work, Failed(failed));
+        await Changed.InvokeAsync();
+    }
+
+    private UiActionOptions Failed(string text) => new(text, ex => Log.LogError(ex, "Giving something to or from a Cosmere hero failed"));
+}

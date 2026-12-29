@@ -36,7 +36,7 @@
             var index = i;
             var item = Edit.Equipment[index];
             <div class="cosmere-item">
-                <span class="stepper-name">@item.Name</span>
+                <span class="stepper-name">@item.Name@(item.Secret ? " (secret)" : "")</span>
                 <Stepper Label="@($"Number of {item.Name}")" Value="item.Quantity" Changed="v => Put(index, item with { Quantity = Math.Clamp(v, 1, HeroEditRules.MostOfAnItem) })" />
                 <label class="checkbox-label"><input type="checkbox" checked="@item.Carried" @onchange="e => Put(index, item with { Carried = e.Value is true })" /> Carried</label>
                 @if (HeroEditRules.IsArmor(item, Book))
@@ -85,7 +85,7 @@
         <div class="cosmere-steppers">
             @foreach (var number in Enum.GetValues<CosmereNumber>())
             {
-                <Stepper @key="number" Label="@CosmereHeroText.Of(number)" Value="@Edit.Adjustments.GetValueOrDefault(number)" Changed="v => Adjust(number, v)" />
+                <Stepper @key="number" Label="@number.Title()" Value="@Edit.Adjustments.GetValueOrDefault(number)" Changed="v => Adjust(number, v)" />
             }
         </div>
     </details>
@@ -99,7 +99,7 @@
 
     private IReadOnlyList<CosmereRecord> _forms = [];
     private IReadOnlyList<CosmerePower> _powers = [];
-    private Dictionary<string, CosmereRecord> _items = [];
+    private IReadOnlyDictionary<string, CosmereRecord> _items = new Dictionary<string, CosmereRecord>();
     private bool _ideals;
     private string _item = "", _goal = "";
 
@@ -113,10 +113,7 @@
         _powers = HeroEditRules.Powers(Sheet, Book, Era);
         var radiant = Book.Rules.Paths.Where(p => p.Kind == PathKind.Radiant).SelectMany(p => p.Trees).ToHashSet(StringComparer.Ordinal);
         _ideals = Sheet.Ideals > 0 || Sheet.Talents.Any(t => Book.Records.GetValueOrDefault(t.Id) is { } r && radiant.Contains(r.Tree()));
-        _items = Book.Records.Values
-            .Where(r => r.Kind is HeroRecords.Weapon or HeroRecords.Armor && (Era is null || r.Era() is not { } era || era == Era))
-            .GroupBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        _items = HeroItems.InTheBook(Book, Era);
     }
 
     private static string Text(ChangeEventArgs e) => e.Value as string ?? "";
@@ -145,10 +142,8 @@
 
     private void AddItem()
     {
-        var name = _item.Trim();
-        if (name.Length == 0) return;
-        var record = _items.GetValueOrDefault(name);
-        Edit = Edit with { Equipment = [.. Edit.Equipment, new CosmereItem(record?.Name ?? name, RecordId: record?.Id)] };
+        if (string.IsNullOrWhiteSpace(_item)) return;
+        Edit = Edit with { Equipment = [.. Edit.Equipment, HeroItems.Of(_item, _items)] };
         _item = "";
     }
 

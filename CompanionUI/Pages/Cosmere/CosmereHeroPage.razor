@@ -13,7 +13,12 @@
 @using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns
 @using DndMcpAICsharpFun.Features.Campaigns.Access
 @using DndMcpAICsharpFun.Features.Live
+@using DndMcpAICsharpFun.Features.Campaigns.Corrections
+@using DndMcpAICsharpFun.Features.Campaigns.Gifts
 @inject CampaignAccess Access
+@inject HeroGiftRepository Gifts
+@inject DndMcpAICsharpFun.Features.Campaigns.Sessions.SessionRepository Sessions
+@inject TimeProvider Time
 @inject CosmereHeroRepository Repository
 @inject CosmereHeroes Heroes
 @inject HeroDesk Desk
@@ -71,7 +76,7 @@
                 @foreach (var (number, now) in Pools)
                 {
                     <div class="cosmere-pool" @key="number">
-                        <span class="stepper-name">@CosmereHeroText.Of(number)</span>
+                        <span class="stepper-name">@number.Title()</span>
                         <span class="stepper-value">@now@(Most(number) is { } most ? $"/{most}" : "")</span>
                         @if (CanSpend)
                         {
@@ -80,7 +85,10 @@
                         }
                     </div>
                 }
-                <div class="cosmere-pool"><span class="stepper-name">Money</span><span class="stepper-value">@_hero.State.Money.ToString("0.##")</span></div>
+                @if (SeesMoney)
+                {
+                    <div class="cosmere-pool"><span class="stepper-name">Money</span><span class="stepper-value">@_hero.State.Money.ToString("0.##")</span></div>
+                }
                 @if (CanSpend)
                 {
                     <label>How much at once
@@ -108,19 +116,26 @@
             <section aria-labelledby="sheet-title">
                 @if (_editing && _book is not null)
                 {
-                    <h2 id="sheet-title">Edit</h2>
+                    <h2 id="sheet-title">@(_mine ? "Edit" : "Correct hero")</h2>
                     @if (_changed)
                     {
                         <p class="notice" role="status">Someone saved this hero since you opened it. Cancel to see the newest sheet.</p>
                     }
                     <CosmereSheetEditor Sheet="_hero.Version.Sheet" Book="_book" Era="_hero.Hero.Era" Disabled="_save.Busy" @ref="_editor" />
+                    @if (!_mine)
+                    {
+                        <label>Reason (optional)
+                            <input type="text" maxlength="@CorrectionTexts.ReasonMax" disabled="@_save.Busy" @bind="_reason" />
+                        </label>
+                        <p class="muted">@(_hero.Version.Sheet.Equipment.Any(i => i.Secret) ? HeroPageModel.PrivateReasonText : HeroPageModel.OpenReasonText)</p>
+                    }
                     @foreach (var problem in _problems)
                     {
                         <p class="error" role="alert">@problem</p>
                     }
                     <ActionMessage Of="_save" />
                     <div class="hero-create-actions">
-                        <button type="button" class="btn btn--primary" disabled="@_save.Busy" @onclick="SaveAsync">Save changes</button>
+                        <button type="button" class="btn btn--primary" disabled="@_save.Busy" @onclick="SaveAsync">@(_mine ? "Save changes" : "Save correction")</button>
                         <button type="button" class="btn btn--ghost" disabled="@_save.Busy" @onclick="CancelAsync">Cancel</button>
                     </div>
                 }
@@ -147,7 +162,15 @@
                             <button type="button" class="btn" @onclick="Edit">Edit</button>
                             <button type="button" class="btn" @onclick="LevelUp">Level up</button>
                         }
+                        else if (CanCorrect)
+                        {
+                            <button type="button" class="btn" disabled="@_save.Busy" @onclick="CorrectAsync">Correct hero</button>
+                        }
                     </div>
+                    @if (CanCorrect)
+                    {
+                        <ActionMessage Of="_save" />
+                    }
                     @if (_book is not null && !sheet.Unreadable)
                     {
                         @if (PlanOf(sheet) is { } plan)
@@ -166,7 +189,10 @@
                                 <button type="button" class="btn btn--ghost" disabled="@_save.Busy" @onclick="CancelAsync">Cancel</button>
                             </div>
                         }
-                        <ActionMessage Of="_save" />
+                        @if (!CanCorrect)
+                        {
+                            <ActionMessage Of="_save" />
+                        }
                         <details class="cosmere-talent" @ontoggle="() => _trees = true">
                             <summary>All talent trees</summary>
                             @if (_trees)
@@ -191,11 +217,19 @@
                             }
                         </details>
                     }
-                    <CosmereSheetView Sheet="sheet" Book="_book" Era="_hero.Hero.Era" />
+                    <CosmereSheetView Sheet="sheet" Book="_book" Era="_hero.Hero.Era">
+                        <ItemActions Context="item">
+                            @if (item.Secret && CanReveal)
+                            {
+                                <button type="button" class="btn btn--ghost" disabled="@_reveal.Busy" @onclick="() => RevealAsync(item.Name)">@HeroGiftForm.RevealText<span class="pf-sr"> @item.Name</span></button>
+                            }
+                        </ItemActions>
+                    </CosmereSheetView>
+                    <ActionMessage Of="_reveal" />
                 }
             </section>
 
-            <CosmereHeroCampaign Hero="_hero" UserId="_userId" Access="_access" Versions="_versions" Changed="LoadNowAsync" />
+            <CosmereHeroCampaign Hero="_hero" UserId="_userId" Book="_book" Access="_access" Versions="_versions" Changed="LoadNowAsync" />
 
             <section aria-labelledby="versions-title">
                 <h2 id="versions-title">Versions</h2>
@@ -232,7 +266,8 @@
 </div>
 
 @code {
-    private readonly UiAction _now = new(), _save = new(), _delete = new();
+    private readonly UiAction _now = new(), _save = new(), _delete = new(), _reveal = new();
+    private string _reason = "";
     private long _userId;
     private bool _loading = true, _editing, _changed, _asking, _mine;
     private CosmereHero? _hero;
@@ -268,7 +303,13 @@
     private bool Changeable => _book is not null && _old is null && !_hero!.Version.Sheet.Unreadable
         && _hero.Hero.Standing != HeroStanding.Dead && _access is not { IsArchived: true };
     private bool CanChange => Changeable && _mine;
-    private bool CanSpend => Changeable && (_mine || _access is { CanRunSessionPrep: true });
+    private bool Runs => _access is { CanRunSessionPrep: true };
+    private bool CanSpend => Changeable && (_mine || Runs);
+    private bool CanCorrect => Changeable && !_mine && Runs;
+
+    // Another player doesn't know what the hero has in its purse.
+    private bool SeesMoney => _mine || _access is { CanSee: true, Role: not CampaignRole.Player };
+    private bool CanReveal => _old is null && _draft is null && (_mine || Runs) && _access is not { IsArchived: true };
 
     private static IReadOnlyList<(string Text, string? Href)> Crumbs(CosmereHero hero) => hero.Hero.CampaignId is { } campaign
         ? [(CampaignLinks.Title(GameSystem.Cosmere), CampaignLinks.List(GameSystem.Cosmere)),
@@ -362,7 +403,23 @@
             ? LoadNowAsync()
             : Task.CompletedTask;
 
-    private void Edit() => (_editing, _changed, _problems) = (true, false, []);
+    private void Edit() => (_editing, _changed, _problems, _reason) = (true, false, [], "");
+
+    // Said before the DM types anything; the database asks again at the save.
+    private Task CorrectAsync() => _save.RunAsync(async () =>
+    {
+        if (await Sessions.OpenAsync(_hero!.Hero.CampaignId!.Value, default) is not null)
+            return CorrectionMessages.Of(CorrectionResult.InSession);
+        Edit();
+        return null;
+    }, Failed("The hero couldn't be opened for a correction. Try again."));
+
+    private Task RevealAsync(string item) => _reveal.RunAsync(async () =>
+    {
+        var refusal = HeroGiftForm.RevealRefusal(await Gifts.RevealAsync(HeroId, item));
+        await LoadNowAsync();
+        return refusal;
+    }, Failed(HeroGiftForm.RevealFailedText));
 
     private async Task CancelAsync()
     {
@@ -431,7 +488,10 @@
         _problems = [];
         try
         {
-            var saved = await Desk.EditAsync(HeroId, _hero!.Version.Id, _editor!.Edit, default);
+            var saved = _mine
+                ? await Desk.EditAsync(HeroId, _hero!.Version.Id, _editor!.Edit, default)
+                : await Desk.CorrectAsync(
+                    HeroId, _hero!.Version.Id, _editor!.Edit, _reason, await BrowserTimes.TodayAsync(Js, Time, Log), default);
             if (saved.Problems.Count > 0)
             {
                 _problems = saved.Problems;

@@ -38,7 +38,7 @@ else
     <ul class="cosmere-open">
         @foreach (var item in Sheet.Equipment)
         {
-            <li>@item.Name@(item.Quantity > 1 ? $" × {item.Quantity}" : "")@(item.Worn ? " (worn)" : "")@(item.Carried ? "" : " (not carried)")</li>
+            <li>@HeroItems.Text(item) @ItemActions?.Invoke(item)</li>
         }
     </ul>
 }
@@ -63,6 +63,9 @@ else
     [Parameter, EditorRequired] public CosmereSheet Sheet { get; set; } = default!;
     [Parameter] public HeroRulebook? Book { get; set; }
     [Parameter] public int? Era { get; set; }
+
+    /// <summary>What stands behind an item, such as its buttons.</summary>
+    [Parameter] public RenderFragment<CosmereItem>? ItemActions { get; set; }
 
     private IReadOnlyList<CosmerePower> Powers =>
         [.. HeroEditRules.Powers(Sheet, Book!, Era).Concat(Sheet.Powers).DistinctBy(p => p.Name)];

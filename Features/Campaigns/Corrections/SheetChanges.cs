@@ -119,7 +119,7 @@ public static class SheetChanges
         [.. (names ?? []).Select(n => n?.Trim() ?? "").Where(n => n.Length > 0)];
 
     // What one list has more of than the other, each as often as it is missing there.
-    private static IEnumerable<string> Without(List<string> list, List<string> other)
+    internal static IEnumerable<string> Without(List<string> list, List<string> other)
     {
         var left = other.ToList();
         foreach (var name in list)

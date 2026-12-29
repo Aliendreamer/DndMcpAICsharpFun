@@ -1,5 +1,6 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.Campaigns.Corrections;
 
 namespace DndMcpAICsharpFun.Features.Cosmere.Heroes;
 
@@ -127,13 +128,36 @@ public sealed class HeroDesk(CosmereHeroes books, CosmereHeroRepository heroes)
 
         var (sheet, problems) = HeroEditRules.Apply(hero.Version.Sheet, edit, book, hero.Hero.Era);
         if (problems.Count > 0) return new(problems);
-        // A goal reached raises what the hero has with its maximum; another form or a number set by hand only sets a new limit.
+        return await heroes.SaveAsync(heroId, basedOn, sheet, EditLabel, Values(hero.Version.Sheet, sheet, book), ct)
+            ? HeroSaved.Done : new([Gone]);
+    }
+
+    /// <summary>The Owner's or a Co-DM's correction of someone else's hero, by the rules of an edit, with its entry in the
+    /// History.</summary>
+    /// <param name="day">The DM's own day, the entry's date.</param>
+    public async Task<HeroSaved> CorrectAsync(long heroId, long basedOn, SheetEdit edit, string reason, DateOnly day, CancellationToken ct)
+    {
+        if (await heroes.GetAsync(heroId, ct) is not { } hero) return new([Gone]);
+        if (hero.Version.Id != basedOn) return new([CorrectionMessages.Of(CorrectionResult.Stale)!]);
+        if (hero.Version.Sheet.Unreadable) return new([Unreadable]);
+        // They may not see the hero's secret items any more, so what they send lacks them.
+        if (hero.Version.Sheet.Filtered) return new([CorrectionMessages.Of(CorrectionResult.NotAllowed)!]);
+        if (await books.RulebookAsync(hero.Hero.World!.Value, ct) is not { } book) return new([CosmereHeroes.NoBook]);
+
         var old = hero.Version.Sheet;
+        var (sheet, problems) = HeroEditRules.Apply(old, edit, book, hero.Hero.Era);
+        if (problems.Count > 0) return new(problems);
+        var result = await heroes.CorrectAsync(
+            hero.Hero, basedOn, sheet, Values(old, sheet, book), CosmereChanges.Texts(old, sheet, book, reason), day, ct);
+        return CorrectionMessages.Of(result) is { } refusal ? new([refusal]) : HeroSaved.Done;
+    }
+
+    // A goal reached raises what the hero has with its maximum; another form or a number set by hand only sets a new limit.
+    private static Func<HeroValues, HeroValues> Values(CosmereSheet old, CosmereSheet sheet, HeroRulebook book)
+    {
         var (before, reached, worked) = (CosmereSheetRules.Work(old, book),
             CosmereSheetRules.Work(old with { Powers = sheet.Powers, Ideals = sheet.Ideals }, book), CosmereSheetRules.Work(sheet, book));
-        return await heroes.SaveAsync(
-            heroId, basedOn, sheet, EditLabel, v => HeroEditRules.Within(HeroLevels.Risen(v, before, reached), worked), ct)
-            ? HeroSaved.Done : new([Gone]);
+        return v => HeroEditRules.Within(HeroLevels.Risen(v, before, reached), worked);
     }
 
     /// <summary>Takes the next level, everything chosen, or nothing.</summary>

@@ -41,6 +41,7 @@
                 <button type="button" class="btn btn--ghost" @onclick="() => Ask(Question.Dead)">@HeroPlaceTexts.MarkDeadText</button>
             }
         }
+        <CosmereGiving Hero="Hero" Book="Book" Access="Access" Mine="Mine" Changed="Changed" />
         @if (Mine && Access is { IsArchived: false } && !Dead)
         {
             @if (_asked == Question.TakeOut)
@@ -132,6 +133,7 @@
 
     [Parameter, EditorRequired] public CosmereHero Hero { get; set; } = default!;
     [Parameter, EditorRequired] public long UserId { get; set; }
+    [Parameter, EditorRequired] public HeroRulebook? Book { get; set; }
 
     /// <summary>What the reader may do in the hero's campaign; null for a hero in none.</summary>
     [Parameter, EditorRequired] public CampaignAccessInfo? Access { get; set; }

@@ -22,7 +22,7 @@
 ## 4. In the campaign
 
 - [x] 4.1 The Party tab: adding, requests, active, former and dead; joining a session with the hero.
-- [ ] 4.2 The DM's correction with its History entry; giving items and money; secret items; the DM's gifts.
+- [x] 4.2 The DM's correction with its History entry; giving items and money; secret items; the DM's gifts.
 - [x] 4.3 Copying to another Cosmere campaign.
 
 ## 5. Finish

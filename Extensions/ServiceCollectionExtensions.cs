@@ -219,6 +219,7 @@ internal static class ServiceCollectionExtensions
         services.AddSingleton<DndMcpAICsharpFun.Features.Cosmere.CosmereCampaigns>();
         services.AddOptions<DndMcpAICsharpFun.Features.Cosmere.Heroes.CosmereHeroOptions>().BindConfiguration("CosmereHeroes");
         services.AddSingleton<DndMcpAICsharpFun.Features.Cosmere.Heroes.CosmereHeroRepository>();
+        services.AddSingleton<DndMcpAICsharpFun.Features.Cosmere.Heroes.CosmereItemRepository>();
         services.AddSingleton<DndMcpAICsharpFun.Features.Cosmere.Heroes.CosmereHeroes>();
         services.AddSingleton<DndMcpAICsharpFun.Features.Cosmere.Heroes.HeroDesk>();
         services.AddSingleton<DndMcpAICsharpFun.Features.Cosmere.Search.ICosmereVectors, DndMcpAICsharpFun.Features.Cosmere.Search.QdrantCosmereVectors>();

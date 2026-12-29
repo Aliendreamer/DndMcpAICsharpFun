@@ -13,7 +13,7 @@ public sealed record GiftItem(string Name, string Kind, string Rarity);
 /// <param name="Encounter">The encounter whose reward it came from; null for a gift of the DM's own.</param>
 /// <param name="Item">The name alone: revealing a secret one matches the sheet by it.</param>
 public sealed record GiftLogPayload(
-    long HeroId, string Hero, string Item, string? Encounter = null, int Quantity = 1, bool FromStory = false);
+    long HeroId, string Hero, string Item, string? Encounter = null, int Quantity = 1, bool FromStory = false, bool Cosmere = false);
 
 /// <summary>Which items are gifts, and the books' guide in words. Pure.</summary>
 public static class MagicItemGifts
@@ -71,9 +71,9 @@ public static class MagicItemGifts
         if (JsonSerializer.Deserialize<GiftLogPayload>(payloadJson) is not { Item: { } item, Hero: { } hero } gift)
             return null;
         var what = gift.Quantity > 1 ? $"{item} ×{gift.Quantity}" : item;
-        // A story also hands out things that are not magic.
+        // A story, and the DM of a Cosmere campaign, also hand out things that are not magic.
         return new LogText(
-            gift.FromStory ? "Item" : "Magic item",
+            gift.FromStory || gift.Cosmere ? "Item" : "Magic item",
             gift.Encounter is { } from ? $"{what} for {hero} from {from}" : $"{what} for {hero}");
     }
 }

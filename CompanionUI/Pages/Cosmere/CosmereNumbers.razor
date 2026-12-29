@@ -11,7 +11,7 @@
 <dl class="cosmere-numbers">
     @foreach (var (number, worked) in Sheet.Numbers.OrderBy(n => n.Key))
     {
-        <div><dt>@CosmereHeroText.Of(number)</dt><dd>@worked.Text</dd></div>
+        <div><dt>@number.Title()</dt><dd>@worked.Text</dd></div>
     }
 </dl>
 <h3>Skills</h3>

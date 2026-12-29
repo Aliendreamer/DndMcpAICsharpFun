@@ -9,8 +9,11 @@ using Bunit.TestDoubles;
 using DndMcpAICsharpFun.CompanionUI.Pages.Cosmere;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.Campaigns.Gifts;
+using DndMcpAICsharpFun.Features.Campaigns.Sessions;
 using DndMcpAICsharpFun.Features.Cosmere;
 using DndMcpAICsharpFun.Features.Cosmere.Heroes;
+using DndMcpAICsharpFun.Tests.Campaign;
 using DndMcpAICsharpFun.Tests.Cosmere.Heroes;
 using DndMcpAICsharpFun.Tests.Persistence;
 
@@ -47,6 +50,10 @@ public sealed class CosmereHeroPagesTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(new CampaignRepository(new TestDb(pg), TimeProvider.System, pg.Gate));
         _ctx.Services.AddSingleton(new HeroPlaceRepository(new TestDb(pg)));
         _ctx.Services.AddSingleton(new HeroRepository(new TestDb(pg), TimeProvider.System, pg.Gate));
+        _ctx.Services.AddSingleton(TimeProvider.System);
+        _ctx.Services.AddSingleton(new CosmereItemRepository(new TestDb(pg)));
+        _ctx.Services.AddSingleton(new HeroGiftRepository(new TestDb(pg), null!, TimeProvider.System));
+        _ctx.Services.AddSingleton(new SessionRepository(new TestDb(pg), TimeProvider.System, pg.Gate));
     }
 
     private static void Choose(NewHeroModel model)
@@ -155,8 +162,61 @@ public sealed class CosmereHeroPagesTests(PostgresFixture pg) : IAsyncLifetime
                 (Has("Edit"), Has("Add money"), Has("Mark dead"), Has("Mark alive"), Has("Take out of the campaign"))
                     .Should().Be((row.Edit && !dead, row.Spend && !dead, row.Mark && !dead, row.Mark && dead, row.Edit && !dead),
                         "user {0}, dead {1}", row.User, dead);
+                (Has("Give an item"), Has("Correct hero"), Has("Give to…"))
+                    .Should().Be((row.Mark && !dead, row.Mark && !dead, row.Mark || row.Edit && !dead), "user {0}, dead {1}", row.User, dead);
             }
         }
+    }
+
+    [Fact]
+    public async Task The_DM_corrects_a_hero_and_hands_over_what_it_has_and_another_player_never_sees_its_money()
+    {
+        await new SessionWorld(pg).SeedUsersAsync();
+        var campaign = await CosmereCampaign.SeedAsync(pg, CosmereWorld.Stormlight, null);
+        async Task<long> HeroAsync(string name, long owner)
+        {
+            using var _ = pg.Session.RunAsUser(owner);
+            var id = await _repo.CreateAsync(owner, name, CosmereWorld.Stormlight, null,
+                MadeUpRulebook.Whole() with { Equipment = [new("Rope", 3)] }, new HeroValues(4, 2, 0, 77.25m), Ct);
+            await new HeroPlaceRepository(new TestDb(pg)).ChangeAsync(campaign, id, Ct);
+            return id;
+        }
+
+        IRenderedComponent<CosmereHeroPage> Open(long hero, long user)
+        {
+            _auth.SetClaims(new Claim(ClaimTypes.NameIdentifier, user.ToString()));
+            var page = _ctx.Render<CosmereHeroPage>(p => p.Add(x => x.HeroId, hero));
+            page.WaitForAssertion(() => page.FindAll("h1").Should().ContainSingle());
+            return page;
+        }
+
+        static void Press(IRenderedComponent<CosmereHeroPage> page, string text) => page.Do(() =>
+            page.FindAll("button").First(b => b.TextContent.Trim() == text).Click());
+
+        var (tarn, mira) = (await HeroAsync("Tarn", PlayerId), await HeroAsync("Mira", CoDmId));
+        using (pg.Session.RunAsUser(PlayerId)) Open(mira, PlayerId).Markup.Should().NotContain("77.25");
+
+        using var dm = pg.Session.RunAsUser(OwnerId);
+        var page = Open(tarn, OwnerId);
+        page.Markup.Should().Contain("77.25");
+
+        Press(page, "Give to…");
+        page.WaitForAssertion(() => page.FindAll(".gift-form select").Should().HaveCount(2));
+        page.Do(() => page.FindAll(".gift-form select")[0].Change("0"));
+        page.Do(() => page.FindAll(".gift-form select")[1].Change(mira.ToString()));
+        page.Do(() => page.Find(".gift-form input[type=number]").Input("2"));
+        Press(page, "Give");
+        page.WaitForAssertion(() => page.FindAll(".gift-form").Should().BeEmpty());
+        (await _repo.GetAsync(mira, Ct))!.Version.Sheet.Equipment.Should().Equal(new CosmereItem("Rope", 5));
+
+        // The page goes on from the version the hand-over made.
+        Press(page, "Correct hero");
+        page.WaitForAssertion(() => page.FindAll("textarea").Should().NotBeEmpty());
+        page.Do(() => page.FindAll("textarea").Last().Change("Owes a favour"));
+        Press(page, "Save correction");
+        page.WaitForAssertion(() => page.FindAll("button").Should().Contain(b => b.TextContent.Trim() == "Correct hero"));
+        var after = (await _repo.GetAsync(tarn, Ct))!;
+        (after.Version.Label, after.Version.Sheet.Notes).Should().Be(("Correction", "Owes a favour"));
     }
 
     [Fact]

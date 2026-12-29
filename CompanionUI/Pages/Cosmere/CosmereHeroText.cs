@@ -16,15 +16,6 @@ public static class CosmereHeroText
 
     public static string Href(long heroId) => $"/heroes/cosmere/{heroId}";
 
-    public static string Of(CosmereNumber number) => number switch
-    {
-        CosmereNumber.PhysicalDefense => "Physical defense",
-        CosmereNumber.CognitiveDefense => "Cognitive defense",
-        CosmereNumber.SpiritualDefense => "Spiritual defense",
-        CosmereNumber.RecoveryDie => "Recovery die",
-        _ => number.ToString(),
-    };
-
     /// <summary>World and era as one line.</summary>
     public static string Place(CosmereWorld world, int? era) => era is null ? world.Title() : $"{world.Title()}, era {era}";
 }
