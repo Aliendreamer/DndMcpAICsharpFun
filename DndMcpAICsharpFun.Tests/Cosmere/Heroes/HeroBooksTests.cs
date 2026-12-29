@@ -26,6 +26,7 @@ public sealed partial class HeroBooksTests
             .. rules.Effects.SelectMany(e => e.Records.Select(r => new Proof(r.Split('#')[0], e.Says))),
             .. rules.Play.Proofs, .. rules.Play.Opportunities.Concat(rules.Play.Complications).Select(s => s.Proof),
             .. rules.Play.Injuries.Rows.Select(r => r.Proof), .. rules.Play.Injuries.Effects.Select(e => e.Proof),
+            .. rules.Fight.Threat.Select(t => t.Proof), .. rules.Fight.Difficulties.Select(d => d.Proof),
         ];
 
         var asked = records.Values.Where(r => r.Kind == HeroRecords.Talent)

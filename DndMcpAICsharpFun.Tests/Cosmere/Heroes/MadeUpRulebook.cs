@@ -92,6 +92,11 @@ public static class MadeUpRulebook
             new(4, 4, "A sore thumb", new("", "")),
         ]), []);
 
+    /// <summary>A table of three rows; a party of four has the marks 4 (Calm), 8 (Rough) and 12 (Wild).</summary>
+    public static DndMcpAICsharpFun.Features.Cosmere.Fights.FightRules Fight { get; } = new(
+        [new(1, 2, 4, 10, new("", "")), new(0, 1, 2, 5, new("", "")), new(-1, 0.5m, 1, 2.5m, new("", ""))],
+        [new("Calm", 1, new("", "")), new("Rough", 2, new("", "")), new("Wild", 3, new("", ""))]);
+
     public static HeroRulebook Book { get; } = new(
         new HeroRules(
             [
@@ -134,7 +139,7 @@ public static class MadeUpRulebook
                 new([BarkForm], "", Attributes: [new(CosmereAttribute.Strength, 1)],
                     Numbers: [new(CosmereNumber.Deflect, 2, InsteadOfArmor: true)]),
             ],
-            Play),
+            Play, Fight),
         LevelTable.Of(Levels),
         [new("Climbing", CosmereAttribute.Strength), new("Riddles", CosmereAttribute.Intellect)],
         Talents.Concat(

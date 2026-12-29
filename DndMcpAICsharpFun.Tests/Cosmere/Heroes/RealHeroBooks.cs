@@ -24,6 +24,17 @@ internal static class RealHeroBooks
         return [.. RecordOverlay.Apply(read, decided).Records.Select(r => r.Record)];
     }
 
+    /// <summary>The entries of every book that was read, adventures too.</summary>
+    public static IReadOnlyList<CosmereRecord> AllRecords()
+    {
+        const string ending = ".records.json";
+        return
+        [
+            .. Directory.EnumerateFiles(Path.Combine(Root(), "books", "canonical", "cosmere"), "*" + ending)
+                .Order(StringComparer.Ordinal).SelectMany(f => Records(Path.GetFileName(f)[..^ending.Length])),
+        ];
+    }
+
     public static HeroRules Rules(CosmereWorld world) => Parse<HeroRules>("Config", "cosmere", world.CoreBooks()[0] + ".hero-rules.json")!;
 
     public static HeroRulebook Rulebook(CosmereWorld world) => HeroRulebook.Of(Rules(world), Records(world.CoreBooks()[0]));
@@ -31,11 +42,16 @@ internal static class RealHeroBooks
     private static CosmereRecordsFile File(string slug) =>
         Parse<CosmereRecordsFile>("books", "canonical", "cosmere", slug + ".records.json")!;
 
-    private static T? Parse<T>(params string[] path) where T : class
+    private static string Root()
     {
         var root = new DirectoryInfo(AppContext.BaseDirectory);
         while (root is not null && !System.IO.File.Exists(Path.Combine(root.FullName, "global.json"))) root = root.Parent;
-        var file = Path.Combine([root!.FullName, .. path]);
+        return root!.FullName;
+    }
+
+    private static T? Parse<T>(params string[] path) where T : class
+    {
+        var file = Path.Combine([Root(), .. path]);
         if (!System.IO.File.Exists(file)) return null;
         var bytes = System.IO.File.ReadAllBytes(file);
         Assert.SkipWhen(bytes.AsSpan().StartsWith("\0GITCRYPT"u8), Locked);
