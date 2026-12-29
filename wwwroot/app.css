@@ -2532,6 +2532,30 @@ button.person:hover, button.person[aria-expanded="true"] { border-color: var(--a
 }
 .fight-block { flex: 1 1 100%; min-width: 0; }
 
+/* a running Cosmere fight (CosmereFightPanel.razor): on a desktop only the fighters scroll, on a compact screen the page does */
+.cf-phases { flex: none; list-style: none; margin: 0; padding: var(--s2) var(--s4); display: flex; flex-wrap: wrap; gap: var(--s1); font-size: var(--fs-sm); color: var(--muted); }
+.cf-phases > li { padding: 2px 10px; border: 1px solid var(--border); border-radius: var(--r-pill); }
+.cf-phases > li.current { color: var(--ember); border-color: var(--ember); font-weight: 600; }
+.cf-list { list-style: none; flex: 1 1 0; min-height: 0; margin: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--s2); padding: var(--s2) var(--s4) var(--s3); }
+.cf-row { flex: none; display: flex; flex-direction: column; gap: var(--s1); min-width: 0; padding: var(--s2) var(--s3); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md); overflow-wrap: anywhere; }
+.cf-row.current { border-color: var(--ember); }
+.cf-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s2); }
+.cf-numbers { flex: 1 1 100%; color: var(--muted); font-size: var(--fs-sm); }
+.cf-turn, .cf-change { font-size: var(--fs-sm); }
+.cf-change { display: inline-flex; align-items: center; gap: var(--s1); }
+.cf-change .btn { min-width: 36px; padding: 0; }
+.cf-row details .rest-row { margin-top: var(--s2); }
+.cf-amount { flex: none; width: 5em; }
+.cf-add { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s2); min-width: 0; }
+.cf-add > .fight-search { width: 100%; }
+@media (min-width: 821px) and (min-height: 501px) {
+    .cosmere-fight .cf-add { max-height: 40vh; overflow-y: auto; }
+}
+@media (max-width: 820px), (max-height: 500px) {
+    .cosmere-fight, .cf-list { flex: none; overflow: visible; }
+    .cf-phases, .cf-list { padding-left: var(--s3); padding-right: var(--s3); }
+}
+
 .level-step { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; overflow-wrap: anywhere; }
 .level-step h2, .level-step h3 { font-family: var(--font-display); color: var(--ember); font-size: 1.17em; }
 .level-choice { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }

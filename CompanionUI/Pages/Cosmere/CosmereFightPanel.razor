@@ -1,0 +1,358 @@
+@* The Fight area of a Cosmere Game table. The DMs start, run and end the fight; a player takes their own hero's turns and
+   everyone else watches, with what PlayerFight lets them see. A live reload reads the fight again; what is typed stays. *@
+@using System.Globalization
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Features.Cosmere.Fights
+@using DndMcpAICsharpFun.Features.Cosmere.Heroes
+@using DndMcpAICsharpFun.Features.Cosmere.Search
+@inject CosmereFightService Fights
+@inject CosmereEncounterRepository Encounters
+@inject CosmereHeroRepository HeroRepo
+@inject ICosmereCatalog Catalog
+@inject ILogger<CosmereFightPanel> Log
+
+<div class="initiative-tracker cosmere-fight">
+    @if (_error)
+    {
+        <p class="error fight-error" role="alert">The fight can't be read right now. Reload the page.</p>
+    }
+    @if (_page is null)
+    {
+        <p class="muted fight-error">@(_loaded ? PlayerFightPanelRules.NoFightText : PanelText.Loading)</p>
+    }
+    else if (_page.Fight is { } fight)
+    {
+        var state = fight.State;
+        <div class="fight-head">
+            <strong class="fight-name">@fight.Name</strong>
+            <span class="fight-round">Round @state.Round</span>
+            <button type="button" class="btn btn--primary fight-next" disabled="@_act.Busy" @onclick="() => SendAsync(new MovePhase(state.Round, state.Phase))">@CosmereFightText.Next(state.Phase)</button>
+        </div>
+        @PhasesOf(state.Phase)
+        <ActionMessage Of="_act" />
+        <ul class="cf-list" aria-label="Fighters">
+            @foreach (var fighter in state.Fighters)
+            {
+                var hero = _page.Heroes.FirstOrDefault(h => h.Id == fighter.HeroId);
+                var acting = state.Acting == fighter.Id;
+                <li @key="fighter.Id" class="cf-row @(acting ? "current" : "")" aria-current="@(acting ? "true" : null)">
+                    <div class="cf-line">
+                        <b class="cf-name">@fighter.Name</b>
+                        @foreach (var tag in Tags(state, fighter))
+                        {
+                            <span class="badge" @key="tag">@tag</span>
+                        }
+                        <span class="cf-numbers">@Numbers(fighter, hero)</span>
+                    </div>
+                    @if (!fighter.Defeated)
+                    {
+                        <CosmereTurn Id="fighter.Id" Name="@fighter.Name" Phase="state.Phase" Acting="acting" MayAct="FightTurns.MayAct(state, fighter)"
+                                     Actions="fighter.Actions" Reaction="fighter.Reaction" Surprised="fighter.Surprised" Busy="_act.Busy" Send="SendAsync" />
+                    }
+                    <details class="cosmere-talent">
+                        <summary>Change @fighter.Name</summary>
+                        @if (fighter.Foe is { } foe)
+                        {
+                            <div class="rest-row">
+                                <label class="cosmere-field cf-amount">By
+                                    <input type="number" min="1" max="999" value="@_amount" @onchange="@(e => _amount = Amount(e.Value))" />
+                                </label>
+                                @foreach (var (number, now, most) in Changeable(foe))
+                                {
+                                    <span class="cf-change" @key="number">
+                                        <button type="button" class="btn" disabled="@(_act.Busy || now == 0)" aria-label="Take @number.Title().ToLowerInvariant() from @fighter.Name" @onclick="() => SendAsync(new ChangeNumber(fighter.Id, number, -_amount))">−</button>
+                                        <span>@number.Title() @now</span>
+                                        <button type="button" class="btn" disabled="@(_act.Busy || now >= most)" aria-label="Give @number.Title().ToLowerInvariant() to @fighter.Name" @onclick="() => SendAsync(new ChangeNumber(fighter.Id, number, _amount))">+</button>
+                                    </span>
+                                }
+                            </div>
+                        }
+                        <div class="rest-row">
+                            @if (!acting && !fighter.Defeated && !FightTurns.MayAct(state, fighter))
+                            {
+                                <button type="button" class="btn btn--ghost" disabled="@_act.Busy" @onclick="() => SendAsync(new TakeTurn(fighter.Id))">Give a turn now</button>
+                            }
+                            <button type="button" class="btn btn--ghost" disabled="@_act.Busy" @onclick="() => SendAsync(new SetSurprised(fighter.Id, !fighter.Surprised))">@(fighter.Surprised ? "Not surprised" : "Surprised")</button>
+                            @if (fighter.Side != FightSide.Hero)
+                            {
+                                <button type="button" class="btn btn--ghost" disabled="@_act.Busy" @onclick="() => SendAsync(new SetHidden(fighter.Id, !fighter.Hidden))">@(fighter.Hidden ? "Show to players" : "Hide from players")</button>
+                                <button type="button" class="btn btn--ghost" disabled="@_act.Busy" @onclick="() => SendAsync(new SetDefeated(fighter.Id, !fighter.Defeated))">@(fighter.Defeated ? "Not defeated" : "Defeated")</button>
+                            }
+                            @if (_removing == fighter.Id)
+                            {
+                                <div class="clear-confirm" role="alert">
+                                    <span>Take @fighter.Name out of the fight?</span>
+                                    <div class="clear-confirm-actions">
+                                        <button type="button" class="btn-danger" disabled="@_act.Busy" @onclick="() => SendAsync(new Leave(fighter.Id))">Take out</button>
+                                        <button type="button" class="btn-cancel" @onclick="() => _removing = null">Cancel</button>
+                                    </div>
+                                </div>
+                            }
+                            else
+                            {
+                                <button type="button" class="btn btn--ghost" disabled="@_act.Busy" @onclick="() => _removing = fighter.Id">Take out of the fight</button>
+                            }
+                        </div>
+                        @if (fighter.Foe is { Record: var record } && _adversaries?.ById.GetValueOrDefault(record) is { } found)
+                        {
+                            <AdversaryBlock Found="found" />
+                        }
+                    </details>
+                </li>
+            }
+        </ul>
+        <div class="fight-foot">
+            @if (_adding)
+            {
+                <div class="cf-add">
+                    @foreach (var late in _late)
+                    {
+                        <button type="button" class="btn" @key="late.Hero.Id" disabled="@_act.Busy" @onclick="() => AddHeroAsync(late.Hero.Id)">+ @late.Hero.Name</button>
+                    }
+                    <label class="start-enc-opt"><input type="checkbox" checked="@_ally" @onchange="@(e => _ally = e.Value is true)" /> On the heroes' side</label>
+                    <label class="start-enc-opt"><input type="checkbox" checked="@_hidden" @onchange="@(e => _hidden = e.Value is true)" /> Hidden from the players</label>
+                    @if (_adversaries is not null)
+                    {
+                        <AdversarySearch Adversaries="_adversaries" Disabled="_act.Busy" OnAdd="AddAsync" />
+                    }
+                </div>
+            }
+            <div class="fight-actions">
+                <button type="button" class="btn btn--ghost" disabled="@(_act.Busy || state.Phase == FightPhase.FastHeroes)" @onclick="() => SendAsync(new MovePhase(state.Round, state.Phase, Back: true))">Back a phase</button>
+                <button type="button" class="btn btn--ghost" aria-expanded="@(_adding ? "true" : "false")" @onclick="() => _adding = !_adding">@(_adding ? "Done adding" : "+ Add fighters")</button>
+                @if (_ending)
+                {
+                    <div class="clear-confirm" role="alert">
+                        <span>End this fight? Its rounds go into the log.</span>
+                        <div class="clear-confirm-actions">
+                            <button type="button" class="btn-danger" disabled="@_act.Busy" @onclick="() => EndAsync(fight.Id)">End fight</button>
+                            <button type="button" class="btn-cancel" @onclick="() => _ending = false">Cancel</button>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <button type="button" class="btn btn--ghost fight-end" disabled="@_act.Busy" @onclick="() => _ending = true">End fight…</button>
+                }
+            </div>
+        </div>
+    }
+    else if (_page.Seen is { } seen)
+    {
+        <div class="fight-head">
+            <strong class="fight-name">@seen.Name</strong>
+            <span class="fight-round">Round @seen.Round</span>
+        </div>
+        @PhasesOf(seen.Phase)
+        <ActionMessage Of="_act" />
+        <ul class="cf-list" aria-label="Fighters">
+            @foreach (var fighter in seen.Fighters)
+            {
+                <li @key="fighter.Id" class="cf-row @(fighter.Acting ? "current" : "")" aria-current="@(fighter.Acting ? "true" : null)">
+                    <div class="cf-line">
+                        <b class="cf-name">@fighter.Name</b>
+                        @foreach (var tag in Tags(fighter))
+                        {
+                            <span class="badge" @key="tag">@tag</span>
+                        }
+                        @if (fighter.Mine is not null && _page.Heroes.FirstOrDefault(h => h.Id == fighter.HeroId) is { } own)
+                        {
+                            <span class="cf-numbers">@Numbers(own)</span>
+                        }
+                    </div>
+                    @if (fighter.Mine is { } mine)
+                    {
+                        <CosmereTurn Id="fighter.Id" Name="@fighter.Name" Phase="seen.Phase" Acting="fighter.Acting" MayAct="mine.MayAct"
+                                     Actions="mine.Actions" Reaction="mine.Reaction" Surprised="mine.Surprised" Busy="_act.Busy" Send="SendAsync" />
+                    }
+                </li>
+            }
+        </ul>
+    }
+    else
+    {
+        <div class="fight-head"><h2 class="panel-title">Fight</h2></div>
+        <div class="fight-empty">
+            <ActionMessage Of="_act" />
+            @if (!_page.IsDm)
+            {
+                <p class="muted">@PlayerFightPanelRules.NoFightText</p>
+            }
+            else
+            {
+                <label class="cosmere-field">Encounter
+                    <select value="@_encounter" @onchange="Pick">
+                        <option value="0">None, I'll add fighters myself</option>
+                        @foreach (var encounter in _encounters)
+                        {
+                            <option @key="encounter.Id" value="@encounter.Id">@encounter.Name</option>
+                        }
+                    </select>
+                </label>
+                <label class="cosmere-field cf-start-name">Name (the players see it)
+                    <input value="@_name" maxlength="@CosmereFightService.LongestName" @onchange="@(e => _name = e.Value as string ?? "")" />
+                </label>
+                <label class="start-enc-opt"><input type="checkbox" checked="@_hidden" @onchange="@(e => _hidden = e.Value is true)" /> Hide the adversaries from the players at first</label>
+                <p class="muted">The heroes of the running session join, or all heroes of the campaign when no session runs.</p>
+                <div class="rest-row">
+                    <button type="button" class="btn btn--primary" disabled="@_act.Busy" @onclick="StartAsync">Start fight</button>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private readonly UiAction _act = new();
+    private UiActionOptions _options = default!;
+    private readonly LatestRead _reads = new();
+    private FightPage? _page;
+    private bool _loaded;
+    private bool _error;
+    private AdversaryBook? _adversaries;
+    private IReadOnlyList<CosmereEncounter> _encounters = [];
+    private IReadOnlyList<CosmereHero> _late = [];
+
+    private long _encounter;
+    private string _name = "";
+    private bool _hidden;
+    private bool _ally;
+    private bool _adding;
+    private bool _ending;
+    private int? _removing;
+    private int _amount = 1;
+
+    [Parameter, EditorRequired] public long CampaignId { get; set; }
+    [Parameter, EditorRequired] public long UserId { get; set; }
+    [Parameter, EditorRequired] public CosmereRules Rules { get; set; } = default!;
+    /// <summary>A change was refused while an admin is only looking: the page shows its Look only bar.</summary>
+    [Parameter] public EventCallback OnLookOnly { get; set; }
+
+    protected override Task OnInitializedAsync()
+    {
+        // Nothing of the fight goes into the log of the app.
+        _options = new("That didn't work. Try again.",
+            ex => Log.LogWarning("Changing the fight of Cosmere campaign {CampaignId} failed: {Kind}", CampaignId, ex.GetType().Name))
+        {
+            After = LoadAsync,
+            OnLookOnly = () => OnLookOnly.InvokeAsync(),
+        };
+        return LoadAsync();
+    }
+
+    public async Task ReloadFromLiveAsync()
+    {
+        await LoadAsync();
+        StateHasChanged();
+    }
+
+    private async Task LoadAsync()
+    {
+        var ticket = _reads.Begin();
+        try
+        {
+            var page = await Fights.GetAsync(CampaignId, UserId, default);
+            IReadOnlyList<CosmereEncounter> encounters = [];
+            IReadOnlyList<CosmereHero> late = [];
+            if (page is { IsDm: true, Fight: null }) encounters = await Encounters.InCampaignAsync(CampaignId, default);
+            if (page is { Fight: { } fight })
+            {
+                var fighting = fight.State.Fighters.Select(f => f.HeroId).ToHashSet();
+                late = [.. (await HeroRepo.InCampaignAsync(CampaignId, default))
+                    .Where(h => h.Hero.Standing == HeroStanding.Active && !fighting.Contains(h.Hero.Id))];
+                _adversaries ??= await AdversaryBook.ReadAsync(Catalog, Rules.World, Rules.Era, default);
+            }
+
+            if (!_reads.Accept(ticket)) return;
+            // What was asked about one fight doesn't hold for the next.
+            if (page?.Fight?.Id != _page?.Fight?.Id) (_adding, _ending, _removing, _hidden) = (false, false, null, false);
+            (_page, _encounters, _late, _error, _loaded) = (page, encounters, late, false, true);
+            if (_encounters.All(e => e.Id != _encounter)) _encounter = 0;
+        }
+        catch (Exception ex) when (ex is not JSDisconnectedException)
+        {
+            Log.LogWarning("Reading the fight of Cosmere campaign {CampaignId} failed: {Kind}", CampaignId, ex.GetType().Name);
+            if (_reads.Accept(ticket)) _error = true; // what is on show stays
+        }
+    }
+
+    private void Pick(ChangeEventArgs e)
+    {
+        var before = _encounters.FirstOrDefault(x => x.Id == _encounter)?.Name ?? "";
+        _encounter = long.TryParse(e.Value as string, out var id) ? id : 0;
+        // The encounter's name is offered, a typed one stays.
+        if (_name.Length == 0 || _name == before) _name = _encounters.FirstOrDefault(x => x.Id == _encounter)?.Name ?? "";
+    }
+
+    private Task StartAsync() => _act.RunAsync(async () =>
+    {
+        var problem = await Fights.StartAsync(CampaignId, UserId, _name, _encounter == 0 ? null : _encounter, _hidden, default);
+        if (problem is null) (_name, _encounter) = ("", 0);
+        return problem;
+    }, _options);
+
+    private long? FightId => _page?.Fight?.Id ?? _page?.Seen?.Id;
+
+    private Task SendAsync(FightStep step) => _act.RunAsync(async () =>
+    {
+        _removing = null;
+        return FightId is { } id ? await Fights.StepAsync(CampaignId, UserId, id, step, default) : CosmereFightService.Gone;
+    }, _options);
+
+    private Task AddAsync(FoundAdversary found) => _act.RunAsync(async () => FightId is { } id
+        ? await Fights.AddAsync(CampaignId, UserId, id, new(found.Adversary.Id, found.Adversary.Name, 1),
+            _ally ? FightSide.Ally : FightSide.Enemy, _hidden, default)
+        : CosmereFightService.Gone, _options);
+
+    private Task AddHeroAsync(long hero) => _act.RunAsync(async () =>
+        FightId is { } id ? await Fights.AddHeroAsync(CampaignId, UserId, id, hero, default) : CosmereFightService.Gone, _options);
+
+    private Task EndAsync(long id) => _act.RunAsync(() => Fights.EndAsync(CampaignId, UserId, id, default), _options);
+
+    private int Amount(object? typed) =>
+        int.TryParse(typed as string, NumberStyles.Integer, CultureInfo.InvariantCulture, out var by) ? Math.Clamp(by, 1, 999) : _amount;
+
+    private static IEnumerable<(CosmereNumber Number, int Now, int Most)> Changeable(FoeNumbers foe) =>
+        new[]
+        {
+            (CosmereNumber.Health, foe.Health, foe.MostHealth), (CosmereNumber.Focus, foe.Focus, foe.MostFocus),
+            (CosmereNumber.Investiture, foe.Investiture, foe.MostInvestiture),
+        }.Where(n => n.Item3 > 0);
+
+    private static string Numbers(HeroInFight hero) =>
+        $"Health {CosmereFightText.Of(hero.Health, hero.MostHealth)} · focus {CosmereFightText.Of(hero.Focus, hero.MostFocus)}";
+
+    private static string Numbers(Fighter fighter, HeroInFight? hero) => fighter.Foe is { } foe
+        ? $"Health {foe.Health} of {foe.MostHealth} · focus {foe.Focus} of {foe.MostFocus}"
+          + (foe.MostInvestiture > 0 ? $" · Investiture {foe.Investiture} of {foe.MostInvestiture}" : "")
+          + $" · defenses {foe.Physical}/{foe.Cognitive}/{foe.Spiritual} · deflect {foe.Deflect}{(foe.DeflectNote is { } note ? $" ({note})" : "")}"
+        : hero is null ? "Not in the campaign any more" : Numbers(hero);
+
+    private static IEnumerable<string> Tags(FightState state, Fighter f)
+    {
+        if (state.Acting == f.Id) yield return "Acts now";
+        else if (!f.Defeated && FightTurns.IsDone(state, f)) yield return "Has acted";
+        if (f.Side == FightSide.Ally) yield return "Ally";
+        if (f.Foe?.Role is { } role) yield return role.ToString();
+        if (f.Surprised) yield return "Surprised";
+        if (f.Hidden) yield return "Hidden";
+        if (f.Defeated) yield return "Defeated";
+    }
+
+    private static IEnumerable<string> Tags(SeenFighter f)
+    {
+        if (f.Acting) yield return "Acts now";
+        else if (!f.Defeated && f.Done) yield return "Has acted";
+        if (f.Side == FightSide.Ally) yield return "Ally";
+        if (f.Mine?.Surprised == true) yield return "Surprised";
+        if (f.Defeated) yield return "Defeated";
+    }
+
+    private static RenderFragment PhasesOf(FightPhase now) => @<ol class="cf-phases" aria-label="Phases of the round">
+        @foreach (var phase in CosmereFightText.Phases)
+        {
+            <li @key="phase" class="@(phase == now ? "current" : "")" aria-current="@(phase == now ? "step" : null)">@phase.Name()</li>
+        }
+    </ol>;
+}

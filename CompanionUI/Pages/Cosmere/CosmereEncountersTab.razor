@@ -55,42 +55,7 @@
                 <button type="button" class="btn btn--ghost" disabled="@_act.Busy" @onclick="() => _editing = false">Cancel</button>
             </div>
             </div>
-            <section class="fight-search" aria-label="Adversaries">
-                <h3>Adversaries</h3>
-                <div class="fight-party">
-                    <label class="cosmere-field">Search by name
-                        <input type="search" value="@_search" @oninput="@(e => _search = e.Value as string ?? "")" />
-                    </label>
-                    <label class="cosmere-field">Tier
-                        <select value="@_ofTier" @onchange="@(e => _ofTier = int.TryParse(e.Value as string, out var tier) ? tier : 0)">
-                            <option value="0">Any</option>
-                            @for (var tier = 1; tier <= HighestTier; tier++)
-                            {
-                                <option @key="tier" value="@tier">@tier</option>
-                            }
-                        </select>
-                    </label>
-                </div>
-                <ul class="camp-enc-list">
-                    @foreach (var found in Found.Take(Shown))
-                    {
-                        <li @key="found.Adversary.Id" class="camp-enc-row">
-                            <b class="camp-enc-name">@found.Adversary.Name</b>
-                            <button type="button" class="btn" aria-label="Add @found.Adversary.Name" disabled="@(_foes.Count >= CosmereEncounterRepository.MostLines)" @onclick="() => Add(found)">Add</button>
-                            <span class="muted camp-enc-summary">@About(found.Adversary.Id) · @found.Book, page @found.Page</span>
-                            <AdversaryBlock Found="found" />
-                        </li>
-                    }
-                </ul>
-                @if (Found.Count == 0)
-                {
-                    <p class="muted">No adversary of your books fits.</p>
-                }
-                else if (Found.Count > Shown)
-                {
-                    <p class="muted">@(Found.Count - Shown) more. Type a part of the name.</p>
-                }
-            </section>
+            <AdversarySearch Adversaries="_adversaries" Disabled="@(_foes.Count >= CosmereEncounterRepository.MostLines)" OnAdd="Add" />
         </section>
     }
     else
@@ -134,9 +99,8 @@
 </div>
 
 @code {
-    private const int Shown = 25;
     private const int MostHeroes = 12;
-    private const int HighestTier = 5;
+    private const int HighestTier = AdversarySearch.HighestTier;
 
     private readonly UiAction _act = new();
     private UiActionOptions _options = default!;
@@ -152,8 +116,6 @@
     private List<EncounterFoe> _foes = [];
     private int _size = 4;
     private int _tier = 1;
-    private string _search = "";
-    private int _ofTier;
 
     [Parameter, EditorRequired] public long CampaignId { get; set; }
     [Parameter, EditorRequired] public CosmereRules Rules { get; set; } = default!;
@@ -198,15 +160,8 @@
         StateHasChanged();
     }
 
-    private List<FoundAdversary> Found =>
-    [
-        .. _adversaries!.ToPick.Where(f => (_ofTier == 0 || f.Adversary.Tier == _ofTier)
-                                           && f.Adversary.Name.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase)),
-    ];
-
-    private string? About(string record) => _adversaries!.ById.GetValueOrDefault(record)?.Adversary is { } a
-        ? $"{(a.Tier is { } tier ? $"Tier {tier} " : "")}{a.Role?.ToString() ?? "no role"} · health {a.Health}"
-        : null;
+    private string? About(string record) =>
+        _adversaries!.ById.GetValueOrDefault(record)?.Adversary is { } known ? CosmereFightText.About(known) : null;
 
     private string Rated(IReadOnlyList<EncounterFoe> foes)
     {
@@ -228,7 +183,7 @@
     private void Open(CosmereEncounter? encounter)
     {
         (_editing, _shown, _name, _foes) = (true, encounter, encounter?.Name ?? "", [.. encounter?.Foes ?? []]);
-        (_search, _ofTier, _deleting) = ("", 0, null);
+        _deleting = null;
         _act.Clear();
     }
 

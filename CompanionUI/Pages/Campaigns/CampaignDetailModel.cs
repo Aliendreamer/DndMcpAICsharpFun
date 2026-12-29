@@ -640,15 +640,17 @@ public sealed class CampaignTableModel(CampaignAccessInfo initial)
 
     public bool ArchivedNotice => access.IsArchived;
 
-    // The fight follows D&D's rules; a Cosmere table has its own dice and Hero tab, the map and the log.
+    // Each game has its own fight.
     private bool Plays => access is { Game: GameSystem.Dnd, IsArchived: false };
 
     /// <summary>The fight tools write; a frozen (archived) campaign shows only the map and the log.</summary>
     public bool ShowFight => Plays && access.Role is CampaignRole.Owner or CampaignRole.CoDm;
     /// <summary>The masked fight for everyone else who can see a live campaign: players, viewers, public visitors.</summary>
     public bool ShowPlayerFight => Plays && access.CanSee && !ShowFight;
-    /// <summary>Either fight panel is on the page, so the main area has its Fight and Map tabs.</summary>
-    public bool HasFightArea => ShowFight || ShowPlayerFight;
+    /// <summary>A Cosmere campaign's fight; one panel for every role, which gets what the role may see.</summary>
+    public bool ShowCosmereFight => access is { Game: GameSystem.Cosmere, IsArchived: false, CanSee: true };
+    /// <summary>A fight panel is on the page, so the main area has its Fight and Map tabs.</summary>
+    public bool HasFightArea => ShowFight || ShowPlayerFight || ShowCosmereFight;
     public bool ShowMap => access.CanSee;
     public bool CanWriteMaps => CampaignPermissions.CanWriteMaps(access.Viewer, access.IsArchived);
     /// <summary>Everyone who can see a live campaign watches the dice box (viewers too); an archived campaign has no Dice tab.</summary>

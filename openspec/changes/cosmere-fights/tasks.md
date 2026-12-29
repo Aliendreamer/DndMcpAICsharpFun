@@ -9,10 +9,10 @@
 
 ## 2. Running a fight
 
-- [ ] 2.1 `CosmereFights` and `FightTurns`: starting, phases, turns, actions, reactions, ending.
-- [ ] 2.2 The tab Fight on the Game table for the DMs.
-- [ ] 2.3 The players' view.
-- [ ] 2.4 The log: a fight's rounds.
+- [x] 2.1 `CosmereFights` and `FightTurns`: starting, phases, turns, actions, reactions, ending.
+- [x] 2.2 The tab Fight on the Game table for the DMs.
+- [x] 2.3 The players' view.
+- [x] 2.4 The log: a fight's rounds.
 
 ## 3. Attacks
 

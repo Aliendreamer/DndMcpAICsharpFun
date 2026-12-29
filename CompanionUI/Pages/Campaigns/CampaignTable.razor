@@ -73,6 +73,13 @@ else
                         <PlayerFightPanel @ref="_playerFight" CampaignId="Id" UserId="_userId" />
                     </section>
                 }
+                else if (_model.ShowCosmereFight && _campaign.Rules is CosmereRules cosmere)
+                {
+                    <section class="table-fight">
+                        <DndMcpAICsharpFun.CompanionUI.Pages.Cosmere.CosmereFightPanel @ref="_cosmereFight" CampaignId="Id" UserId="_userId" Rules="cosmere"
+                            OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
+                    </section>
+                }
                 @if (_model.ShowMap)
                 {
                     <section class="table-map">
@@ -145,6 +152,7 @@ else
     private AttendanceBar? _attendanceBar;
     private InitiativeTracker? _tracker;
     private PlayerFightPanel? _playerFight;
+    private DndMcpAICsharpFun.CompanionUI.Pages.Cosmere.CosmereFightPanel? _cosmereFight;
     private DiceBox? _diceBox;
     private DndMcpAICsharpFun.CompanionUI.Pages.Cosmere.CosmereDiceBox? _cosmereDice;
     private TableHeroPanel? _heroPanel;
@@ -274,6 +282,7 @@ else
             _pendingRewards = null;
         }
         if (!_model.ShowPlayerFight) _playerFight = null;
+        if (!_model.ShowCosmereFight) _cosmereFight = null;
         if (!_model.Access.UsesBastions) _dueLine = null;
         if (!_model.ShowHero) (_heroPanel, _cosmereHero) = (null, null);
         if (!_model.ShowDice)
@@ -301,6 +310,8 @@ else
         if (plan.Rolls && _model.ShowDice && _auraPanel is not null && (change.Part is null or CampaignPart.Party)) await _auraPanel.ReloadFromLiveAsync();
         if (plan.Tracker && _model.ShowFight && _tracker is not null) await _tracker.ReloadFromLiveAsync();
         else if (plan.Tracker && _model.ShowPlayerFight && _playerFight is not null) await _playerFight.ReloadFromLiveAsync();
+        // The encounters to start from, too.
+        else if ((plan.Tracker || plan.Encounters) && _model.ShowCosmereFight && _cosmereFight is not null) await _cosmereFight.ReloadFromLiveAsync();
         if (plan.Hero && _model.ShowHero && _heroPanel is not null)
         {
             StateHasChanged(); // the panel reads with the rights the page has just read

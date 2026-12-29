@@ -1,0 +1,58 @@
+@* The stat blocks a DM can pick from, by name and tier, each with a button that adds it. *@
+@using DndMcpAICsharpFun.Features.Cosmere.Fights
+
+<section class="fight-search" aria-label="Adversaries">
+    <h3>Adversaries</h3>
+    <div class="fight-party">
+        <label class="cosmere-field">Search by name
+            <input type="search" value="@_search" @oninput="@(e => _search = e.Value as string ?? "")" />
+        </label>
+        <label class="cosmere-field">Tier
+            <select value="@_ofTier" @onchange="@(e => _ofTier = int.TryParse(e.Value as string, out var tier) ? tier : 0)">
+                <option value="0">Any</option>
+                @for (var tier = 1; tier <= HighestTier; tier++)
+                {
+                    <option @key="tier" value="@tier">@tier</option>
+                }
+            </select>
+        </label>
+    </div>
+    @{ var fitting = Found; }
+    <ul class="camp-enc-list">
+        @foreach (var found in fitting.Take(Shown))
+        {
+            <li @key="found.Adversary.Id" class="camp-enc-row">
+                <b class="camp-enc-name">@found.Adversary.Name</b>
+                <button type="button" class="btn" aria-label="Add @found.Adversary.Name" disabled="@Disabled" @onclick="() => OnAdd.InvokeAsync(found)">Add</button>
+                <span class="muted camp-enc-summary">@CosmereFightText.About(found.Adversary) · @found.Book, page @found.Page</span>
+                <AdversaryBlock Found="found" />
+            </li>
+        }
+    </ul>
+    @if (fitting.Count == 0)
+    {
+        <p class="muted">No adversary of your books fits.</p>
+    }
+    else if (fitting.Count > Shown)
+    {
+        <p class="muted">@(fitting.Count - Shown) more. Type a part of the name.</p>
+    }
+</section>
+
+@code {
+    public const int HighestTier = 5;
+    private const int Shown = 25;
+
+    private string _search = "";
+    private int _ofTier;
+
+    [Parameter, EditorRequired] public AdversaryBook Adversaries { get; set; } = default!;
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter, EditorRequired] public EventCallback<FoundAdversary> OnAdd { get; set; }
+
+    private List<FoundAdversary> Found =>
+    [
+        .. Adversaries.ToPick.Where(f => (_ofTier == 0 || f.Adversary.Tier == _ofTier)
+                                         && f.Adversary.Name.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase)),
+    ];
+}
