@@ -15,7 +15,7 @@
 ### 1. One table of heroes, two kinds of sheet
 
 `Heroes` stays the one table: owner, campaign, name, standing, one active hero per person and campaign, requests, attendance. It gets
-`Game`. The sheet's versions and the current values of a Cosmere hero are in `CosmereSheets` and `CosmereHeroStates`, not in the D&D tables.
+`Game`, and for a Cosmere hero its `World` and `Era`, which are its campaign's. The sheet's versions and the current values of a Cosmere hero are in `CosmereSheets` and `CosmereHeroStates`, not in the D&D tables.
 
 Weighed against it: one sheet for both games would put empty D&D fields on every Cosmere hero and make each D&D rule ask for the game. Two
 tables of heroes would copy the rules about standing, requests and attendance, which are the same.
@@ -65,6 +65,7 @@ campaign's.
 
 - **It is big.** Four steps, each usable on its own and committed on its own: make a hero and see the sheet; talents and level-up; the build
   plan; the campaign's side.
-- **D&D code that reads every hero.** Each such read is by game; a test lists the places, as `PartyReadGuardTests` does for the party.
+- **D&D code that reads every hero.** `AppDbContext.Heroes` has a query filter and gives D&D's heroes only; what is the same in every game
+  (counting, attendance, requests, the log, deleting an account) asks `HeroesOfAnyGame`. A forgotten read misses a hero instead of mixing games.
 - **A talent that changes a number.** Its effect is prose. The list of rules names those that change a maximum or a defense; every other
   one is shown as text and changes no number silently.

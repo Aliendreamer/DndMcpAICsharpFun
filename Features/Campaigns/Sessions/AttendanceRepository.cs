@@ -50,7 +50,7 @@ public sealed class AttendanceRepository(
             .Where(h => h.SessionId == sessionId)
             .Select(h => h.HeroId)
             .ToListAsync(ct)).ToHashSet();
-        var heroes = (await db.Heroes.AsNoTracking()
+        var heroes = (await db.HeroesOfAnyGame.AsNoTracking()
             .Where(h => h.CampaignId == campaignId && h.Standing == HeroStanding.Active)
             .OrderBy(h => h.Name).ThenBy(h => h.Id)
             .Select(h => new { h.Id, h.UserId, h.Name })
@@ -117,7 +117,7 @@ public sealed class AttendanceRepository(
         var ids = await (
                 from chosen in db.CampaignSessionHeroes
                 where chosen.SessionId == sessionId
-                join hero in db.Heroes on chosen.HeroId equals hero.Id
+                join hero in db.HeroesOfAnyGame on chosen.HeroId equals hero.Id
                 join player in db.CampaignSessionPlayers
                     on new { chosen.SessionId, hero.UserId } equals new { player.SessionId, player.UserId }
                 where hero.CampaignId == campaignId && hero.Standing == HeroStanding.Active

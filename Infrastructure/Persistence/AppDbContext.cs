@@ -20,7 +20,15 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<IngestionRecord> IngestionRecords => Set<IngestionRecord>();
     public DbSet<User> Users => Set<User>();
     public DbSet<Campaign> Campaigns => Set<Campaign>();
+    /// <summary>D&amp;D's heroes: a filter hides every other game's, so a read that forgets the game can't mix them.</summary>
     public DbSet<Hero> Heroes => Set<Hero>();
+
+    /// <summary>For what is the same in every game: counting, attendance, requests, deleting an account.</summary>
+    public IQueryable<Hero> HeroesOfAnyGame => Heroes.IgnoreQueryFilters();
+
+    public IQueryable<Hero> CosmereHeroes => HeroesOfAnyGame.Where(h => h.Game == GameSystem.Cosmere);
+    public DbSet<CosmereHeroVersion> CosmereSheets => Set<CosmereHeroVersion>();
+    public DbSet<CosmereHeroState> CosmereHeroStates => Set<CosmereHeroState>();
     public DbSet<HeroSnapshot> HeroSnapshots => Set<HeroSnapshot>();
     public DbSet<ChatTurn> ChatTurns => Set<ChatTurn>();
     public DbSet<ChatNotes> ChatNotes => Set<ChatNotes>();
@@ -243,6 +251,33 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(h => h.Standing).HasConversion<string>().HasMaxLength(16).HasDefaultValue(HeroStanding.Active);
             e.HasIndex(h => new { h.CampaignId, h.UserId }, "UX_Heroes_OneActive").IsUnique()
                 .HasFilter("\"Standing\" = 'Active' AND \"CampaignId\" IS NOT NULL");
+            e.Property(h => h.Game).HasConversion<string>().HasMaxLength(16).HasDefaultValue(GameSystem.Dnd);
+            e.Property(h => h.World).HasConversion<string>().HasMaxLength(16);
+            e.HasQueryFilter(h => h.Game == GameSystem.Dnd);
+            e.ToTable(t => t.HasCheckConstraint("CK_Heroes_Game", """
+                ("Game" = 'Dnd' AND "World" IS NULL AND "Era" IS NULL)
+                OR ("Game" = 'Cosmere' AND "World" IS NOT NULL AND "World" <> 'Several' AND "PracticeEdition" IS NULL AND "BuildId" IS NULL)
+                """));
+        });
+
+        modelBuilder.Entity<CosmereHeroVersion>(e =>
+        {
+            e.ToTable("CosmereSheets");
+            e.HasIndex(s => new { s.HeroId, s.Id });
+            e.HasOne<Hero>().WithMany().HasForeignKey(s => s.HeroId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(s => s.Label).HasMaxLength(100);
+            e.Property(s => s.Sheet).HasColumnType("jsonb")
+                .HasConversion(v => JsonSerializer.Serialize(v, (JsonSerializerOptions?)null), v => DeserializeCosmereSheet(v));
+        });
+
+        modelBuilder.Entity<CosmereHeroState>(e =>
+        {
+            e.HasKey(s => s.HeroId);
+            e.Property(s => s.HeroId).ValueGeneratedNever();
+            e.Property(s => s.Money).HasPrecision(12, 2);
+            e.HasOne<Hero>().WithOne().HasForeignKey<CosmereHeroState>(s => s.HeroId).OnDelete(DeleteBehavior.Cascade);
+            e.ToTable(t => t.HasCheckConstraint("CK_CosmereHeroStates_NotNegative",
+                "\"Health\" >= 0 AND \"Focus\" >= 0 AND \"Investiture\" >= 0 AND \"Money\" >= 0"));
         });
 
         modelBuilder.Entity<HeroRequest>(e =>
@@ -763,6 +798,20 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
                 "empty allowlist. This is indistinguishable from a DM who unchecked every book; " +
                 "investigate the row.", v);
             return [];
+        }
+    }
+
+    // The message of a broken sheet can repeat its text, which is the book's or the player's: only the kind is logged.
+    private static CosmereSheet DeserializeCosmereSheet(string v)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<CosmereSheet>(v, (JsonSerializerOptions?)null) ?? new CosmereSheet { Unreadable = true };
+        }
+        catch (JsonException)
+        {
+            Serilog.Log.Warning("A stored Cosmere sheet (CosmereSheets.Sheet) can't be read; the hero shows as unreadable");
+            return new CosmereSheet { Unreadable = true };
         }
     }
 

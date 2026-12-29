@@ -40,8 +40,10 @@ public sealed record CosmereItem(string Name, int Quantity = 1, bool Carried = t
 /// </summary>
 public sealed record CosmereSheet
 {
-    public CosmereWorld World { get; init; }
-    public int? Era { get; init; }
+    /// <summary>The stored version is broken and this is an empty one in its place: it is never saved.</summary>
+    [JsonIgnore]
+    public bool Unreadable { get; init; }
+
     public int Level { get; init; } = 1;
 
     /// <summary>The ancestry's record.</summary>

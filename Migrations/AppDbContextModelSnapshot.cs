@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261228214319_CampaignGame";
+    public override string LastMigrationId => "20261229063705_CosmereHeroes";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -911,6 +911,68 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("ChoiceSetRows");
             });
 
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.CosmereHeroState", b =>
+            {
+                b.Property<long>("HeroId")
+                    .HasColumnType("bigint");
+
+                b.Property<int>("Focus")
+                    .HasColumnType("integer");
+
+                b.Property<int>("Health")
+                    .HasColumnType("integer");
+
+                b.Property<int>("Investiture")
+                    .HasColumnType("integer");
+
+                b.Property<decimal>("Money")
+                    .HasPrecision(12, 2)
+                    .HasColumnType("numeric(12,2)");
+
+                b.Property<DateTime>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("HeroId");
+
+                b.ToTable("CosmereHeroStates", t =>
+                    {
+                        t.HasCheckConstraint("CK_CosmereHeroStates_NotNegative", "\"Health\" >= 0 AND \"Focus\" >= 0 AND \"Investiture\" >= 0 AND \"Money\" >= 0");
+                    });
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.CosmereHeroVersion", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<long>("HeroId")
+                    .HasColumnType("bigint");
+
+                b.Property<string>("Label")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.Property<int>("Level")
+                    .HasColumnType("integer");
+
+                b.Property<string>("Sheet")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.HasKey("Id");
+
+                b.HasIndex("HeroId", "Id");
+
+                b.ToTable("CosmereSheets");
+            });
+
         modelBuilder.Entity("DndMcpAICsharpFun.Domain.FeatureUseRow", b =>
             {
                 var id = b.Property<long>("Id")
@@ -968,6 +1030,16 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime>("CreatedAt")
                     .HasColumnType("timestamp with time zone");
 
+                b.Property<int?>("Era")
+                    .HasColumnType("integer");
+
+                b.Property<string>("Game")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasDefaultValue("Dnd");
+
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasColumnType("text");
@@ -985,6 +1057,10 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<long>("UserId")
                     .HasColumnType("bigint");
 
+                b.Property<string>("World")
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
                 b.HasKey("Id");
 
                 b.HasIndex("BuildId");
@@ -997,7 +1073,10 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsUnique()
                     .HasFilter("\"Standing\" = 'Active' AND \"CampaignId\" IS NOT NULL");
 
-                b.ToTable("Heroes");
+                b.ToTable("Heroes", t =>
+                    {
+                        t.HasCheckConstraint("CK_Heroes_Game", "(\"Game\" = 'Dnd' AND \"World\" IS NULL AND \"Era\" IS NULL)\nOR (\"Game\" = 'Cosmere' AND \"World\" IS NOT NULL AND \"World\" <> 'Several' AND \"PracticeEdition\" IS NULL AND \"BuildId\" IS NULL)");
+                    });
             });
 
         modelBuilder.Entity("DndMcpAICsharpFun.Domain.HeroAuraState", b =>
@@ -2442,6 +2521,24 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("DndMcpAICsharpFun.Domain.Campaign", null)
                     .WithMany()
                     .HasForeignKey("CampaignId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.CosmereHeroState", b =>
+            {
+                b.HasOne("DndMcpAICsharpFun.Domain.Hero", null)
+                    .WithOne()
+                    .HasForeignKey("DndMcpAICsharpFun.Domain.CosmereHeroState", "HeroId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.CosmereHeroVersion", b =>
+            {
+                b.HasOne("DndMcpAICsharpFun.Domain.Hero", null)
+                    .WithMany()
+                    .HasForeignKey("HeroId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });

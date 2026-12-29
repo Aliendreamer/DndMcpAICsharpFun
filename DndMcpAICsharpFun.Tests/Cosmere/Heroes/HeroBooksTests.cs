@@ -49,7 +49,7 @@ public sealed partial class HeroBooksTests
         heroes.Should().HaveCount(6);
         foreach (var (hero, i) in heroes.Select((h, i) => (h, i)))
         {
-            var made = ReadyMadeHeroes.Read(hero, book, CosmereWorld.Stormlight);
+            var made = ReadyMadeHeroes.Read(hero, book);
             var worked = CosmereSheetRules.Work(made.Sheet, book);
             void Is(CosmereNumber number, string printed) =>
                 worked.Numbers[number].Amount.Should().Be(int.Parse(Digits().Match(printed.Replace(",", "")).Value), "{0} of hero {1}", number, i);

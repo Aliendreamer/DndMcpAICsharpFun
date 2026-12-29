@@ -40,7 +40,7 @@ public sealed partial class CampaignRepository(
             .OrderByDescending(c => c.CreatedAt)
             .Select(c => new CampaignSummary(
                 c.Id, c.UserId, c.Name, c.Description, c.CreatedAt,
-                db.Heroes.Count(h => h.CampaignId == c.Id && h.Standing == HeroStanding.Active)))
+                db.HeroesOfAnyGame.Count(h => h.CampaignId == c.Id && h.Standing == HeroStanding.Active)))
             .ToListAsync();
     }
 
@@ -70,7 +70,7 @@ public sealed partial class CampaignRepository(
                 x.c.IsPublic,
                 Summary = new CampaignSummary(
                     x.c.Id, x.c.UserId, x.c.Name, x.c.Description, x.c.CreatedAt,
-                    db.Heroes.Count(h => h.CampaignId == x.c.Id && h.Standing == HeroStanding.Active)),
+                    db.HeroesOfAnyGame.Count(h => h.CampaignId == x.c.Id && h.Standing == HeroStanding.Active)),
             })
             .ToListAsync();
         return rows.Select(r => new MyCampaign(r.Summary, r.Role, r.IsPublic)).ToList();
@@ -88,7 +88,7 @@ public sealed partial class CampaignRepository(
             .OrderByDescending(c => c.CreatedAt)
             .Select(c => new CampaignSummary(
                 c.Id, c.UserId, c.Name, c.Description, c.CreatedAt,
-                db.Heroes.Count(h => h.CampaignId == c.Id && h.Standing == HeroStanding.Active)))
+                db.HeroesOfAnyGame.Count(h => h.CampaignId == c.Id && h.Standing == HeroStanding.Active)))
             .ToListAsync();
     }
 
@@ -111,7 +111,7 @@ public sealed partial class CampaignRepository(
                 Archived = c.ArchivedAt != null,
                 Summary = new CampaignSummary(
                     c.Id, c.UserId, c.Name, c.Description, c.CreatedAt,
-                    db.Heroes.Count(h => h.CampaignId == c.Id && h.Standing == HeroStanding.Active)),
+                    db.HeroesOfAnyGame.Count(h => h.CampaignId == c.Id && h.Standing == HeroStanding.Active)),
             })
             .ToListAsync();
         return rows.Select(r => new PublicCampaign(r.Summary, r.Archived)).ToList();
@@ -260,7 +260,7 @@ public sealed partial class CampaignRepository(
 
     /// <summary>
     /// Sets the world and era of a Cosmere campaign and adds and removes books; <c>CosmereCampaigns</c> has checked them.
-    /// Owner of a live campaign only, and the world stays while a hero is in it.
+    /// Owner of a live campaign only, and the world and era stay while a hero is in it.
     /// </summary>
     public async Task<OwnerEditResult> TrySetCosmereAsync(
         long id, long userId, CosmereWorld world, int? era, IReadOnlyCollection<string> ticked,
@@ -278,7 +278,7 @@ public sealed partial class CampaignRepository(
                     .SingleOrDefault();
                 if (row is not { Game: GameSystem.Cosmere, ArchivedAt: null } || row.UserId != userId)
                     return Change.Nothing<bool>();
-                if (row.World != world && await db.Heroes.AnyAsync(h => h.CampaignId == id, ct))
+                if ((row.World != world || row.Era != era) && await db.CosmereHeroes.AnyAsync(h => h.CampaignId == id, ct))
                 {
                     blocked = OwnerEditResult.BlockedByHeroes;
                     return Change.Nothing<bool>();
@@ -314,7 +314,7 @@ public sealed partial class CampaignRepository(
         OwnerEditResult.BlockedByMemberHeroes => "The edition can't change while other members' heroes are in this campaign.",
         OwnerEditResult.BlockedByMemberBastions => "Bastions can't be switched off while other members' Bastions are in this campaign.",
         OwnerEditResult.BlockedByFight => "A fight is running. Change this when it is over.",
-        OwnerEditResult.BlockedByHeroes => "The world can't change while heroes are in this campaign.",
+        OwnerEditResult.BlockedByHeroes => "The world and the era can't change while heroes are in this campaign.",
         _ => "That change isn't allowed.",
     };
 

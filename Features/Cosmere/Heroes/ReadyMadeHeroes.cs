@@ -19,7 +19,7 @@ public static partial class ReadyMadeHeroes
 
     private sealed record PrintedSkill(string Name, int Modifier, int Ranks);
 
-    public static ReadyMadeHero Read(CosmereRecord hero, HeroRulebook book, CosmereWorld world)
+    public static ReadyMadeHero Read(CosmereRecord hero, HeroRulebook book)
     {
         var unread = new List<string>();
         var records = book.Records.Values;
@@ -44,7 +44,6 @@ public static partial class ReadyMadeHeroes
 
         var sheet = new CosmereSheet
         {
-            World = world,
             Level = level,
             Ancestry = ancestry?.Id ?? "",
             StartingPath = start?.Name ?? "",

@@ -116,7 +116,7 @@ public sealed class CosmereCampaignTests(PostgresFixture pg) : IAsyncLifetime
             .Should().Be("Campaign_game");
         (await RefusedByAsync(db => db.Campaigns.Where(c => c.Id == cosmere).ExecuteUpdateAsync(
             s => s.SetProperty(c => c.Edition, DndVersion.Edition2024), Ct))).Should().Be("CK_Campaigns_Game");
-        (await RefusedByAsync(Adding(new Hero(0, cosmere, "Pip", now) { UserId = OwnerId }))).Should().Be("Campaign_game");
+        (await RefusedByAsync(Adding(new Hero(0, cosmere, "Pip", now) { UserId = OwnerId }))).Should().Be("Hero_game");
         (await RefusedByAsync(Adding(new DndMcpAICsharpFun.Features.Combat.Combat { CampaignId = cosmere, UserId = OwnerId, Name = "Ambush", CreatedAt = now })))
             .Should().Be("Campaign_game");
         (await RefusedByAsync(Adding(new CampaignEncounter { CampaignId = cosmere, Name = "Ambush", AddedAt = now })))

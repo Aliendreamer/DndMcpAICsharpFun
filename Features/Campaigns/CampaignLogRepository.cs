@@ -175,7 +175,7 @@ public sealed class CampaignLogRepository(
         await using var db = await dbf.CreateDbContextAsync();
         IQueryable<CampaignLogEntry> entries = db.CampaignLogEntries.AsNoTracking()
             .Where(x => x.CampaignId == campaignId && (canSeeHidden || !x.Hidden
-                || db.Heroes.Any(h => h.Id == x.ForHeroId && h.UserId == userId && h.CampaignId == campaignId)))
+                || db.HeroesOfAnyGame.Any(h => h.Id == x.ForHeroId && h.UserId == userId && h.CampaignId == campaignId)))
             .OrderByDescending(x => x.CreatedAt)
             .ThenByDescending(x => x.Id);
         if (take is { } count) entries = entries.Take(count);
