@@ -26,6 +26,10 @@ public sealed partial class HeroBooksTests
             .. rules.Effects.SelectMany(e => e.Records.Select(r => new Proof(r.Split('#')[0], e.Says))),
         ];
 
+        var asked = records.Values.Where(r => r.Kind == HeroRecords.Talent)
+            .SelectMany(t => t.Fields.GetProperty("prerequisites").GetProperty("other").EnumerateArray()).Select(o => o.GetString()).ToHashSet();
+        rules.Conditions.Should().OnlyContain(c => asked.Contains(c.Says));
+
         proofs.Should().NotBeEmpty();
         proofs.Select((p, i) => (p, i))
             .Where(x => x.p.Says.Length == 0 || !records.TryGetValue(x.p.Record, out var entry)
@@ -33,6 +37,37 @@ public sealed partial class HeroBooksTests
             .Select(x => x.i).Should().BeEmpty("each of these proofs has to stand in its entry");
         rules.Paths.Select(p => p.KeyTalent).Concat(rules.Ancestries.SelectMany(a => a.Talents)).Where(t => !records.ContainsKey(t))
             .Should().HaveCount(0);
+    }
+
+    [Theory]
+    [InlineData(CosmereWorld.Stormlight)]
+    [InlineData(CosmereWorld.Mistborn)]
+    public void Every_condition_of_a_talent_is_understood(CosmereWorld world)
+    {
+        var book = RealHeroBooks.Rulebook(world);
+        var byGm = book.Rules.Conditions.Where(c => c.ByGm).Select(c => c.Says).ToHashSet();
+        var trees = book.Rules.Paths.SelectMany(p => p.Trees).Concat(book.Rules.Ancestries.Select(a => a.Tree).OfType<string>())
+            .Concat(book.Rules.Effects.SelectMany(e => e.Powers ?? []).SelectMany(p => p.Of)).ToHashSet();
+        var talents = book.Records.Values.Where(r => r.Kind == HeroRecords.Talent).Select((t, i) => (t, i)).ToList();
+        var rules = new TalentRules(new CosmereSheet(), book);
+
+        using var scope = new AssertionScope();
+        talents.Should().NotBeEmpty();
+        talents.Where(x => !trees.Contains(x.t.Tree())).Select(x => x.i).Should().BeEmpty("something opens each talent's tree");
+        talents.Where(x => rules.Judge(x.t).AskGm.Any(q => !byGm.Contains(q))).Select(x => x.i).Should().BeEmpty("each link names a talent");
+    }
+
+    [Theory]
+    [InlineData("bridge-nine-heroes", 1)] // a talent's second expertise isn't printed
+    [InlineData("speak-the-words-heroes", 2)] // a starting kit's expertise, and a path's first rank that isn't printed
+    public void The_books_own_heroes_spend_what_the_book_gives(string slug, int differences)
+    {
+        var book = RealHeroBooks.Rulebook(CosmereWorld.Stormlight);
+
+        RealHeroBooks.Records(slug).Where(r => r.Kind == HeroRecords.ReadyMade)
+            .Select(r => SheetCheck.Of(ReadyMadeHeroes.Read(r, book).Sheet, book))
+            .SelectMany((a, i) => a.Problems.Concat(a.Open).Select(text => (i, text)))
+            .Should().HaveCount(differences);
     }
 
     [Theory]

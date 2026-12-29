@@ -25,6 +25,11 @@ public sealed record CosmereExpertise(ExpertiseKind Kind, string Name);
 public sealed record TakenTalent(
     string Id, int Level, IReadOnlyList<CosmereExpertise>? Expertises = null, bool AgreedByGm = false);
 
+/// <summary>A power the hero chose, or finished the goal of.</summary>
+/// <param name="Name">The name of the power's talent tree.</param>
+/// <param name="Full">Its goal is reached: the whole power, and its talents can be chosen.</param>
+public sealed record CosmerePower(string Name, bool Full = false);
+
 /// <param name="Marks">Progress, 0 to <see cref="Reached"/>.</param>
 public sealed record CosmereGoal(string Text, int Marks)
 {
@@ -73,6 +78,12 @@ public sealed record CosmereSheet
 
     /// <summary>What the ancestry let the hero choose at the start, by the ids of the rules list.</summary>
     public IReadOnlyList<string> Gifts { get; init; } = [];
+
+    /// <summary>The record of the starting kit; one of them gives an expertise more.</summary>
+    public string? Kit { get; init; }
+
+    /// <summary>The powers chosen for a talent that gives some; of one that gives all, those whose goal is reached.</summary>
+    public IReadOnlyList<CosmerePower> Powers { get; init; } = [];
 
     /// <summary>How many Ideals the hero has spoken.</summary>
     public int Ideals { get; init; }

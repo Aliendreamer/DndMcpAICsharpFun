@@ -29,11 +29,62 @@ public static class MadeUpRulebook
           {"tier":"3","characterLevel":"4+","attributePoints":"—","healthGained":"+1 health","maximumSkillRank":"3","skillRanks":"Either +1 skill rank or +1 talent","talentsGained":"Either +1 skill rank or +1 talent"}]}
         """);
 
+    public const string Walk = "talent.walk";
+    public const string Sail = "talent.sail";
+    public const string SturdyAtSea = "talent.sturdy-at-sea";
+    public const string Oath = "talent.oath";
+    public const string RiverSong = "talent.river-song";
+    public const string Spark = "talent.spark";
+    public const string Sparkle = "talent.sparkle";
+    public const string Ember = "talent.ember";
+    public const string Bell = "talent.bell";
+    public const string RoundOne = "talent.round-one";
+    public const string RoundTwo = "talent.round-two";
+    public const string RiverFolk = "ancestry.river";
+    public const string HillFolk = "ancestry.hill";
+
+    private static CosmereRecord Talent(string id, string name, string tree, string links = "[]", string skills = "[]", string other = "[]") =>
+        Record(id, HeroRecords.Talent, $$$"""{"tree":"{{{tree}}}","prerequisites":{"talents":{{{links}}},"skills":{{{skills}}},"other":{{{other}}}}}""") with { Name = name };
+
+    private static readonly CosmereRecord[] Talents =
+    [
+        Talent(Walk, "First Step (Walker Key)", "Walker"),
+        Talent(Sail, "Set Sail (Sailor Key)", "Sailor"),
+        Talent(Sturdy, "Sturdy", "Hills", """[["First Step"]]"""),
+        Talent(SturdyAtSea, "Sturdy", "Waves", """[["Set Sail"]]"""),
+        Talent(Calm, "Calm", "Hills", """[["Sturdy","Learned"]]""", """[{"skill":"Climbing","rank":3}]"""),
+        Talent(Learned, "Learned", "Hills", """[["First Step"]]""",
+            """[{"anyOf":[{"skill":"Climbing","rank":3},{"skill":"Riddles","rank":1}]}]"""),
+        Talent(Guarded, "Guarded", "Hills", """[["First Step"]]""", other: """["Level 3+","Have a dog"]"""),
+        Talent(RoundOne, "Round One", "Hills", """[["Round Two","Sturdy"]]"""),
+        Talent(RoundTwo, "Round Two", "Hills", """[["Round One"]]"""),
+        Talent(Oath, "Oath", "Hills", """[["First Step"]]""", other: """["Say the First Words"]"""),
+        Talent(RiverSong, "River Song", "River", other: """["River folk"]"""),
+        Talent(Spark, "Spark (Spark Key)", "Spark", other: """["no other spark"]"""),
+        Talent(Sparkle, "Sparkle", "Spark", """[["Spark"]]"""),
+        Talent(Bell, "Bell (Bell Key)", "Bell", other: """["no other spark"]"""),
+        Talent(Ember, "Ember", "Fire", other: """["Fire power"]"""),
+    ];
+
     public static HeroRulebook Book { get; } = new(
         new HeroRules(
+            [
+                new("Level 3+", Level: 3), new("Have a dog", ByGm: true), new("Say the First Words", Ideals: 1),
+                new("River folk", Ancestries: [RiverFolk]), new("no other spark", OnlyPathOf: PathKind.Metalborn),
+                new("Fire power", Power: "Fire"),
+            ],
             [new("", "Say the First Words")],
             new HeroCreation(9, 3, 4, 1, CosmereAttribute.Intellect, []),
-            [], [],
+            [
+                new(HillFolk, [], [new([1, 3], FromOwnTree: false, FromHeroicPaths: true)], []),
+                new(RiverFolk, [RiverSong], [new([3], FromOwnTree: true, FromHeroicPaths: true)], [], Tree: "River"),
+            ],
+            [
+                new("Walker", PathKind.Heroic, Walk, ["Walker", "Hills"], CanStart: true, [], "Climbing"),
+                new("Sailor", PathKind.Heroic, Sail, ["Sailor", "Waves"], CanStart: true, [], "Riddles"),
+                new("Spark", PathKind.Metalborn, Spark, ["Spark"], CanStart: true, []),
+                new("Bell", PathKind.Metalborn, Bell, ["Bell"], CanStart: false, []),
+            ],
             [
                 new(CosmereNumber.PhysicalDefense, 8, [CosmereAttribute.Strength, CosmereAttribute.Speed], new("", "")),
                 new(CosmereNumber.Focus, 3, [CosmereAttribute.Willpower], new("", "")),
@@ -52,15 +103,17 @@ public static class MadeUpRulebook
                 new([Learned], "", Study: new(1, 1, [CosmereAttribute.Intellect])),
                 new([Learned], "", Expertises: [new([ExpertiseKind.Utility], "Kites")]),
                 new([Guarded], "Behind a wall you are safer.", Conditional: true, Numbers: [new(CosmereNumber.PhysicalDefense, 9)]),
+                new([Spark], "", Powers: [new(["Fire", "Frost"], Choose: 1)]),
                 new([BarkForm], "", Attributes: [new(CosmereAttribute.Strength, 1)],
                     Numbers: [new(CosmereNumber.Deflect, 2, InsteadOfArmor: true)]),
             ]),
         LevelTable.Of(Levels),
         [new("Climbing", CosmereAttribute.Strength), new("Riddles", CosmereAttribute.Intellect)],
-        new[]
-        {
+        Talents.Concat(
+        [
             Record(LeatherCoat, "armor", """{"deflectValue":"1"}"""), Record(PlateCoat, "armor", """{"deflectValue":"3"}"""),
-        }.ToDictionary(r => r.Id));
+            Record(HillFolk, HeroRecords.Ancestry), Record(RiverFolk, HeroRecords.Ancestry),
+        ]).ToDictionary(r => r.Id));
 
     public static CosmereSheet Hero(int level = 1, params string[] talents) => new()
     {

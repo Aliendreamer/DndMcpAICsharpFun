@@ -66,14 +66,14 @@ public sealed class CosmereSheetRulesTests
 
         using var scope = new AssertionScope();
         studied.Skills.Should().BeEquivalentTo(
-            [new WorkedSkill("Climbing", CosmereAttribute.Strength, 2, 4), new WorkedSkill("Riddles", CosmereAttribute.Intellect, 1, 2)]);
+            [new WorkedSkill("Climbing", CosmereAttribute.Strength, 2, 4, 2), new WorkedSkill("Riddles", CosmereAttribute.Intellect, 1, 2, 0)]);
         studied.Expertises.Should().BeEquivalentTo(
             [new CosmereExpertise(ExpertiseKind.Utility, "Kites"), new CosmereExpertise(ExpertiseKind.Cultural, "Islands")]);
         spoken.Skills.Should().BeEquivalentTo(
         [
-            new WorkedSkill("Climbing", CosmereAttribute.Strength, 0, 2),
-            new WorkedSkill("Riddles", CosmereAttribute.Intellect, 0, 1), // nothing lets this hero study it any more
-            new WorkedSkill("Glowing", CosmereAttribute.Presence, 2, 2),
+            new WorkedSkill("Climbing", CosmereAttribute.Strength, 0, 2, 0),
+            new WorkedSkill("Riddles", CosmereAttribute.Intellect, 0, 1, 0), // nothing lets this hero study it any more
+            new WorkedSkill("Glowing", CosmereAttribute.Presence, 2, 2, 2),
         ]);
     }
 }

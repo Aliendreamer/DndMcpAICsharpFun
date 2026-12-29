@@ -11,9 +11,11 @@ public sealed record Proof(string Record, string Says);
 /// What a handbook says about heroes and its entries don't hold as values: <c>Config/cosmere/&lt;slug&gt;.hero-rules.json</c>,
 /// written and checked by hand. No number and no name of it is in code, and each rule quotes its sentence.
 /// </summary>
+/// <param name="Conditions">What the talents' other conditions ask; one that is not here is the GM's.</param>
 /// <param name="Ideals">The goals of speaking an Ideal, the first one first; empty where the world has none.</param>
 public sealed record HeroRules(
-    IReadOnlyList<Proof> Ideals, HeroCreation Creation, IReadOnlyList<HeroAncestry> Ancestries, IReadOnlyList<HeroPath> Paths,
+    IReadOnlyList<TalentCondition> Conditions, IReadOnlyList<Proof> Ideals, HeroCreation Creation,
+    IReadOnlyList<HeroAncestry> Ancestries, IReadOnlyList<HeroPath> Paths,
     IReadOnlyList<NumberRule> Numbers, IReadOnlyList<StepRule> Steps, IReadOnlyList<HeroEffect> Effects);
 
 /// <param name="Points">The attribute points of a new hero.</param>
@@ -84,6 +86,21 @@ public sealed record ExpertiseGain(IReadOnlyList<ExpertiseKind> Kinds, string? N
 /// <param name="Attributes">The attributes whose skills may be chosen from now on.</param>
 public sealed record StudyGain(int Skills, int Expertises, IReadOnlyList<CosmereAttribute> Attributes);
 
+/// <summary>Powers with a tree of their own that a talent gives.</summary>
+/// <param name="Of">The trees' names.</param>
+/// <param name="Choose">How many of them the player chooses; null for all.</param>
+/// <param name="FullAtOnce">Those that need no goal.</param>
+public sealed record PowerGain(IReadOnlyList<string> Of, int? Choose = null, IReadOnlyList<string>? FullAtOnce = null);
+
+/// <summary>What one of the other conditions of a talent asks. One of the values says it.</summary>
+/// <param name="Says">The condition in the talent's own words.</param>
+/// <param name="Power">A power's tree.</param>
+/// <param name="OnlyPathOf">The hero follows no other path of this kind.</param>
+/// <param name="ByGm">A thing of the story: the player ticks that the GM agrees.</param>
+public sealed record TalentCondition(
+    string Says, int? Level = null, int? Ideals = null, IReadOnlyList<string>? Ancestries = null, string? Power = null,
+    PathKind? OnlyPathOf = null, bool ByGm = false);
+
 /// <summary>What a talent or a form does to the sheet, as far as it can be counted.</summary>
 /// <param name="Records">The talents or forms with this very sentence.</param>
 /// <param name="Conditional">It holds only at times: the sentence is shown and nothing is counted.</param>
@@ -93,4 +110,4 @@ public sealed record HeroEffect(
     IReadOnlyList<string> Records, string Says, bool Conditional = false,
     IReadOnlyList<NumberChange>? Numbers = null, IReadOnlyList<AttributeChange>? Attributes = null,
     IReadOnlyList<SkillGain>? Skills = null, IReadOnlyList<ExpertiseGain>? Expertises = null, StudyGain? Study = null,
-    CosmereNumber? Unlocks = null, int AfterIdeal = 0);
+    CosmereNumber? Unlocks = null, int AfterIdeal = 0, IReadOnlyList<PowerGain>? Powers = null);

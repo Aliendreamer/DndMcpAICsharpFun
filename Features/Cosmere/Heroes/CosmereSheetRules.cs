@@ -38,8 +38,15 @@ public static class HeroRecords
     public static string Plain(string name)
     {
         var bracket = name.IndexOf(" (", StringComparison.Ordinal);
-        return (bracket < 0 ? name : name[..bracket]).Replace('’', '\'').Trim().ToLowerInvariant();
+        return Full(bracket < 0 ? name : name[..bracket]);
     }
+
+    /// <summary>The whole name, key and all, by which two talents are the same.</summary>
+    public static string Full(string name) => name.Replace('’', '\'').Trim().ToLowerInvariant();
+
+    /// <summary>The era the entry belongs to; null for all.</summary>
+    public static int? Era(this CosmereRecord record) =>
+        record.Fields.TryGetProperty("era", out var era) && era.ValueKind == System.Text.Json.JsonValueKind.Number ? era.GetInt32() : null;
 
     public static string Tree(this CosmereRecord talent) =>
         talent.Fields.TryGetProperty("tree", out var tree) ? tree.GetString() ?? "" : "";
@@ -49,7 +56,8 @@ public static class HeroRecords
 public sealed record WorkedNumber(int? Amount, string Text);
 
 /// <param name="Ranks">All ranks that count, those a talent adds included.</param>
-public sealed record WorkedSkill(string Name, CosmereAttribute Attribute, int Ranks, int Modifier);
+/// <param name="OwnRanks">Those without a studied one, which opens no talent.</param>
+public sealed record WorkedSkill(string Name, CosmereAttribute Attribute, int Ranks, int Modifier, int OwnRanks);
 
 /// <param name="Reminders">Sentences of the hero's talents and form that hold only at times, so they are not counted.</param>
 public sealed record WorkedSheet(
@@ -147,10 +155,9 @@ public static class CosmereSheetRules
         [
             .. book.Skills.Concat(gained.DistinctBy(s => s.Name).Where(g => book.Skills.All(s => s.Name != g.Name))).Select(skill =>
             {
-                var ranks = sheet.SkillRanks.GetValueOrDefault(skill.Name)
-                            + (studied.Contains(skill.Name) ? 1 : 0)
-                            + (gained.Any(g => g.Name == skill.Name) ? 1 : 0);
-                return new WorkedSkill(skill.Name, skill.Attribute, ranks, attributes[skill.Attribute] + ranks);
+                var own = sheet.SkillRanks.GetValueOrDefault(skill.Name) + (gained.Any(g => g.Name == skill.Name) ? 1 : 0);
+                var ranks = own + (studied.Contains(skill.Name) ? 1 : 0);
+                return new WorkedSkill(skill.Name, skill.Attribute, ranks, attributes[skill.Attribute] + ranks, own);
             }),
         ];
     }
