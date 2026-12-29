@@ -53,6 +53,7 @@ public static class HeroRecords
     public const string Kit = "starting-kit";
     public const string Form = "singer-form";
     public const string ReadyMade = "hero";
+    public const string Condition = "condition";
 
     /// <summary>The names a talent's entry or tree gives, by the words a reader compares: no key in brackets, one apostrophe.</summary>
     public static string Plain(string name)

@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Cosmere.Play;
 
 namespace DndMcpAICsharpFun.Features.Cosmere.Heroes;
 
@@ -16,7 +17,7 @@ public sealed record Proof(string Record, string Says);
 public sealed record HeroRules(
     IReadOnlyList<TalentCondition> Conditions, IReadOnlyList<Proof> Ideals, HeroCreation Creation,
     IReadOnlyList<HeroAncestry> Ancestries, IReadOnlyList<HeroPath> Paths,
-    IReadOnlyList<NumberRule> Numbers, IReadOnlyList<StepRule> Steps, IReadOnlyList<HeroEffect> Effects);
+    IReadOnlyList<NumberRule> Numbers, IReadOnlyList<StepRule> Steps, IReadOnlyList<HeroEffect> Effects, PlayRules Play);
 
 /// <param name="Points">The attribute points of a new hero.</param>
 /// <param name="HighestAtFirst">The most points one attribute gets then.</param>

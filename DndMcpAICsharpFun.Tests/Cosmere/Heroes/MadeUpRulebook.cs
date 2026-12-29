@@ -3,6 +3,7 @@ using System.Text.Json;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Cosmere;
 using DndMcpAICsharpFun.Features.Cosmere.Heroes;
+using DndMcpAICsharpFun.Features.Cosmere.Play;
 
 namespace DndMcpAICsharpFun.Tests.Cosmere.Heroes;
 
@@ -70,6 +71,27 @@ public static class MadeUpRulebook
         Talent(Steady, "Steady", "Waves", """[["Set Sail"]]""", """[{"skill":"Willpower","rank":3}]"""),
     ];
 
+    public const string Weary = "condition.weary";
+    public const string Dizzy = "condition.dizzy";
+
+    /// <summary>A plot die of four faces (two Complications with 1 and 3, a blank, an Opportunity) and an injury table of its own.</summary>
+    public static PlayRules Play { get; } = new(
+        [new(PlotKind.Complication, 1), new(PlotKind.Complication, 3), new(PlotKind.Blank), new(PlotKind.Opportunity)], 19, 2,
+        [new("breathe", "Breathe", new("", "You get 2 focus."), 2), new("cheer", "Cheer", new("", "Someone smiles."))],
+        [new("stumble", "Stumble", new("", "You lose 1 focus."), -1), new("rain", "Rain", new("", "It rains."))],
+        Weary, "Riddles",
+        new(4, 4,
+        [
+            new("gone", null, "Gone", InjuryEnd.Death, new("", "")),
+            new("lasting", -3, "Lasting", InjuryEnd.Never, new("", "")),
+            new("deep", 2, "Deep", InjuryEnd.Days, new("", ""), 2, 4),
+            new("scratch", 9, "Scratch", InjuryEnd.LongRest, new("", "")),
+        ],
+        [
+            new(1, 2, "Weary [−2]", new("", ""), Weary, 2), new(3, 3, "Dizzy", new("", ""), Dizzy),
+            new(4, 4, "A sore thumb", new("", "")),
+        ]), []);
+
     public static HeroRulebook Book { get; } = new(
         new HeroRules(
             [
@@ -110,12 +132,15 @@ public static class MadeUpRulebook
                 new([Spark], "", Powers: [new(["Fire", "Frost"], Choose: 1)]),
                 new([BarkForm], "", Attributes: [new(CosmereAttribute.Strength, 1)],
                     Numbers: [new(CosmereNumber.Deflect, 2, InsteadOfArmor: true)]),
-            ]),
+            ],
+            Play),
         LevelTable.Of(Levels),
         [new("Climbing", CosmereAttribute.Strength), new("Riddles", CosmereAttribute.Intellect)],
         Talents.Concat(
         [
             Record(LeatherCoat, HeroRecords.Armor, """{"deflectValue":"1"}""") with { Name = "Coat" },
+            Record(Weary, HeroRecords.Condition) with { Name = "Weary", Text = "Your tests get worse." },
+            Record(Dizzy, HeroRecords.Condition) with { Name = "Dizzy", Text = "The world turns." },
             Record(PlateCoat, HeroRecords.Armor, """{"deflectValue":"3"}""") with { Name = "Plate Coat" },
             Record(HillFolk, HeroRecords.Ancestry), Record(RiverFolk, HeroRecords.Ancestry), Record(Oar, HeroRecords.Weapon) with { Name = "Oar" },
             Record(TravelKit, HeroRecords.Kit, """

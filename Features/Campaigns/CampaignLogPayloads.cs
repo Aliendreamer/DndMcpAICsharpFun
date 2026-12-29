@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 
 using DndMcpAICsharpFun.Features.Combat;
+using DndMcpAICsharpFun.Features.Cosmere.Play;
 using DndMcpAICsharpFun.Features.Dice;
 
 namespace DndMcpAICsharpFun.Features.Campaigns;
@@ -36,7 +37,9 @@ public sealed record RollLogPayload(
     // Typed into a pasted story: a total with no dice behind it.
     bool FromStory = false,
     // The names of the Bastion boons that gave this roll advantage.
-    IReadOnlyList<string>? AdvantageFromBoons = null);
+    IReadOnlyList<string>? AdvantageFromBoons = null,
+    // A test of a Cosmere campaign, with what is still to be chosen or spent; the fields above repeat it for the log.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TestRoll? Test = null);
 
 /// <summary>One die of a table roll in the log; <c>Kept</c> is false for the d20 that advantage or disadvantage dropped.</summary>
 public sealed record RolledDieLog(int Size, int Face, bool Kept);

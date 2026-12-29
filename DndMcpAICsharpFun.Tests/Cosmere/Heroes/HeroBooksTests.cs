@@ -24,6 +24,8 @@ public sealed partial class HeroBooksTests
             .. rules.Ideals, .. rules.Creation.Proofs, .. rules.Ancestries.SelectMany(a => a.Proofs), .. rules.Paths.SelectMany(p => p.Proofs),
             .. rules.Numbers.Select(n => n.Proof), .. rules.Steps.SelectMany(s => s.Rows.Select(r => new Proof(s.Record, r.Says))),
             .. rules.Effects.SelectMany(e => e.Records.Select(r => new Proof(r.Split('#')[0], e.Says))),
+            .. rules.Play.Proofs, .. rules.Play.Opportunities.Concat(rules.Play.Complications).Select(s => s.Proof),
+            .. rules.Play.Injuries.Rows.Select(r => r.Proof), .. rules.Play.Injuries.Effects.Select(e => e.Proof),
         ];
 
         var asked = records.Values.Where(r => r.Kind == HeroRecords.Talent)
@@ -35,6 +37,12 @@ public sealed partial class HeroBooksTests
             .Where(x => x.p.Says.Length == 0 || !records.TryGetValue(x.p.Record, out var entry)
                                              || !Flat(entry.Text + " " + entry.Fields.GetRawText()).Contains(Flat(x.p.Says)))
             .Select(x => x.i).Should().BeEmpty("each of these proofs has to stand in its entry");
+        rules.Play.Injuries.Effects.Select(e => e.Condition).OfType<string>().Append(rules.Play.Exhausted)
+            .Where(c => !records.TryGetValue(c, out var condition) || condition.Kind != "condition").Should().HaveCount(0);
+        rules.Play.PlotDie.Should().HaveCount(6);
+        Enumerable.Range(1, rules.Play.Injuries.EffectDie)
+            .Where(face => rules.Play.Injuries.Effects.Count(e => e.From <= face && face <= e.To) != 1).Should().BeEmpty("each face has one effect");
+        rules.Play.Injuries.Rows.Select(r => r.From ?? int.MinValue).Should().BeInAscendingOrder().And.OnlyHaveUniqueItems();
         rules.Paths.Select(p => p.KeyTalent).Concat(rules.Ancestries.SelectMany(a => a.Talents)).Where(t => !records.ContainsKey(t))
             .Should().HaveCount(0);
     }
