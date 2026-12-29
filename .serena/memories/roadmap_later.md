@@ -503,6 +503,16 @@ their text in `5etools/adventure/`; monsters are marked `{@creature …}`, so a 
 text says one (never guessed). Cosmere: seven adventures are read already, admins only for now. To settle: which of the 98 to show (all or only
 the free ones), and who sees them, since players must not read the DM's text.
 
+70. TRY Qwen4-35B-A3B UD-Q4_K_M ON BASALT, WITH DFLASH (owner, 2026-12-29, with a pasted post: "put this on the roadmap it seem we can tinker a lot,
+[Mis]tral maybe too much but the ud q4_k_m can work"). Not started. Goes on from item 7, where the same model ran on Strata as "Compact" (26-46
+tok/s, reference 65/71 = ministral). New here: Basalt as the runtime, the UD-Q4_K_M file, and DFlash. The post's numbers (someone else's, not
+checked): one RTX 3080 10 GB, writing ~147 tok/s, code ~220, a 32K prompt at ~6,500 tok/s (4.6 s to the first token), ~23 GB of RAM; with RAM
+limited to 16 GB and the experts read from the SSD still ~47 tok/s. OUR machine is smaller: RTX 5070 Laptop with 8 GB, shared with the embeddings,
+drawing and games, and WSL has 47 GB of RAM. So: measure speed first, then the eval (`model-eval`) against ministral. RULE from item 7 holds: it
+takes about 24 GB of RAM, so ask the owner first, with that number, and set a limit (the SSD route is worth a try for that). Check that Basalt has an
+OpenAI-compatible API with tool calls (`ChatModel:Provider` = `OpenAI` is ready for it) and which Basalt it is (see the recon in item 7).
+Mistral 5 Nano 95B-A7B (Strata, ~42 GB of RAM, ~72 tok/s in the post) is probably too much for this PC: only if the first one goes well.
+
 63. TAKE THE CHAT'S LEVEL-UP ADVICE OVER TO THE HERO (owner, 2026-12-26: "if i request help for leveling we can then pressing button back
 receive it as leveling of the character, now we can chat about but not level up automatically based on the recommendation"). Not started, no
 spec yet. Idea: ask for help with a level, talk it over in the chat, then one button brings the recommended picks back to the hero as a
