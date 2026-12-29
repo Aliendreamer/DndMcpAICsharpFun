@@ -181,7 +181,7 @@ public sealed class CosmereHeroRepository(IDbContextFactory<AppDbContext> dbf, T
     }
 
     // Someone who may not change the hero gets no row.
-    private static async Task<CosmereHeroState?> LockedStateAsync(AppDbContext db, long heroId, CancellationToken ct) =>
+    internal static async Task<CosmereHeroState?> LockedStateAsync(AppDbContext db, long heroId, CancellationToken ct) =>
         (await db.CosmereHeroStates
             .FromSql($"""SELECT * FROM "CosmereHeroStates" WHERE "HeroId" = {heroId} FOR UPDATE""")
             .AsNoTracking().ToListAsync(ct))

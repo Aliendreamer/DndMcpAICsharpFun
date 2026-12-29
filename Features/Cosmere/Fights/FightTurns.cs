@@ -36,8 +36,6 @@ public readonly union FightStep(
 /// forbids what a talent might give; what a player may do on their own is asked apart.</summary>
 public static class FightTurns
 {
-    public const int FastActions = 2;
-    public const int SlowActions = 3;
     public const int MostActions = 9;
     public const int MostFighters = 60;
     public const int MostLines = 300;
@@ -48,9 +46,14 @@ public static class FightTurns
 
     public static bool IsHeroes(this FightPhase phase) => phase is FightPhase.FastHeroes or FightPhase.SlowHeroes;
 
-    /// <summary>Whether the fighter's turn belongs into the open phase: a boss has one in both of the enemies'.</summary>
+    /// <summary>The actions of a turn that begins now.</summary>
+    public static int ActionsOf(TurnNumbers turns, FightPhase phase, bool surprised) =>
+        Math.Max(0, (phase.IsFast() ? turns.Fast : turns.Slow) - (surprised ? turns.Surprised : 0));
+
+    /// <summary>Whether the fighter's turn belongs into the open phase: a boss has one in both of the enemies', and someone
+    /// surprised has no fast one.</summary>
     public static bool MayAct(FightState fight, Fighter fighter) =>
-        !fighter.Defeated && fight.Phase.IsHeroes() == (fighter.Side == FightSide.Hero)
+        !fighter.Defeated && !(fighter.Surprised && fight.Phase.IsFast()) && fight.Phase.IsHeroes() == (fighter.Side == FightSide.Hero)
         && (fighter.IsBoss ? !fighter.HasTaken(fight.Phase.IsFast()) : fighter.Took is null or { Count: 0 });
 
     /// <summary>Those whose turn is still to come in this round.</summary>
@@ -115,8 +118,8 @@ public static class FightTurns
         return Change(End(fight), id, f => f with
         {
             Took = [.. fighter.Took ?? [], new TurnTaken(fast)],
-            Actions = fast ? FastActions : SlowActions,
-            Reaction = true,
+            Actions = ActionsOf(fight.Turns, fight.Phase, f.Surprised),
+            Reaction = !f.Surprised,
         }) with
         { Acting = id };
     }

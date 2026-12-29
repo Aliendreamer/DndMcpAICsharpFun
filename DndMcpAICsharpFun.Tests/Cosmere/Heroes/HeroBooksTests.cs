@@ -27,7 +27,11 @@ public sealed partial class HeroBooksTests
             .. rules.Play.Proofs, .. rules.Play.Opportunities.Concat(rules.Play.Complications).Select(s => s.Proof),
             .. rules.Play.Injuries.Rows.Select(r => r.Proof), .. rules.Play.Injuries.Effects.Select(e => e.Proof),
             .. rules.Fight.Threat.Select(t => t.Proof), .. rules.Fight.Difficulties.Select(d => d.Proof),
+            .. rules.Fight.Proofs, .. rules.Fight.Attacks.Types.Select(t => t.Proof), .. rules.Fight.Attacks.Unarmed.Select(u => u.Proof),
         ];
+        rules.Play.Opportunities.Should().Contain(o => o.Id == rules.Fight.Attacks.CriticalHit);
+        records.Values.Should().Contain(r => r.Kind == HeroRecords.Skill && r.Name == rules.Fight.Attacks.UnarmedSkill);
+        rules.Fight.Attacks.Unarmed.Select(u => u.Strength).Should().BeInAscendingOrder().And.StartWith(0);
 
         var asked = records.Values.Where(r => r.Kind == HeroRecords.Talent)
             .SelectMany(t => t.Fields.GetProperty("prerequisites").GetProperty("other").EnumerateArray()).Select(o => o.GetString()).ToHashSet();

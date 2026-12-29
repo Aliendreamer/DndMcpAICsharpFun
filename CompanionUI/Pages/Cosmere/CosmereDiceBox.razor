@@ -310,43 +310,8 @@
     private RenderFragment Offers(CampaignLogEntry entry)
     {
         if (DiceBoxRules.PayloadOf(entry)?.Test is not { } test || _rolls is null) return @<text></text>;
-        var row = CosmereRollRow.Of(test, _rolls.CanRoll ? _rolls.Rules : null, _rolls.IsDm, _rolls.CanRoll && entry.UserId == UserId);
         return
-            @<div class="dice-offers">
-                @if (row.Open && row.Choices.All(c => c.Die != TestDie.Plot))
-                {
-                    <span class="dice-hero">@(test.Plot!.Edge == Edge.Disadvantage ? "The DM chooses the plot die." : "Who rolled chooses the plot die.")</span>
-                }
-                @foreach (var face in row.Choices)
-                {
-                    <button @key="(face.Die, face.Place)" type="button" class="dice-history-btn" disabled="@_act.Busy" @onclick="() => KeepAsync(entry.Id, face)">
-                        Keep @(face.Die == TestDie.D20 ? "d20" : "plot die"): @face.Text
-                    </button>
-                }
-                @foreach (var side in row.Sides)
-                {
-                    @if (side.SpentOn is { } on)
-                    {
-                        <span @key="side.Die" class="dice-allowed">@side.Kind: @on</span>
-                    }
-                    else if (side.Ways.Count == 0)
-                    {
-                        <span @key="side.Die" class="dice-allowed">@side.Kind</span>
-                    }
-                    else
-                    {
-                        <details @key="side.Die" class="dice-spend">
-                            <summary>Spend the @side.Kind</summary>
-                            @foreach (var way in side.Ways)
-                            {
-                                <div @key="way.Id" class="dice-way">
-                                    <button type="button" class="dice-history-btn" disabled="@_act.Busy" @onclick="() => SpendAsync(entry.Id, side.Die, way.Id)">@way.Name</button>
-                                    <span class="dice-hero">@way.Proof.Says</span>
-                                </div>
-                            }
-                        </details>
-                    }
-                }
-            </div>;
+            @<CosmereTestOffers Test="test" Rules="@(_rolls.CanRoll ? _rolls.Rules : null)" IsDm="_rolls.IsDm" Own="@(_rolls.CanRoll && entry.UserId == UserId)"
+                                Busy="_act.Busy" OnKeep="face => KeepAsync(entry.Id, face)" OnSpend="spent => SpendAsync(entry.Id, spent.Die, spent.Id)" />;
     }
 }

@@ -54,14 +54,16 @@ surprise ends after the first turn. The app counts and shows; it refuses nothing
 
 ### 6. An attack
 
-The server rolls the test and the damage dice together, as the book says. The entry keeps both. Then:
+The server rolls the test and the damage dice together, as the book says. The fight keeps both in its state (the last ten attacks), with
+the defense each target had. Then:
 
 - a hit does dice and modifier, a miss nothing, a graze the dice alone for 1 focus of the attacker;
 - a critical hit, bought with an Opportunity, counts every die at its highest; a minion can't;
 - impact, keen and energy damage is less by the target's deflect.
 
 The damage reaches the target only when the DM or the attacker presses for it, so that a wrong roll or a reaction can still change it.
-A player's attack on an adversary never shows them its defense or its health, only hit or miss.
+A player's attack on an adversary never shows them its defense or its health, only hit or miss. A player gives damage to
+adversaries only; what hurts a hero is a DM's to give. The attack's name can be a secret item, so only its player and the DMs read it.
 
 ### 7. What players see
 

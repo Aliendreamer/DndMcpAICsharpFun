@@ -95,7 +95,11 @@ public static class MadeUpRulebook
     /// <summary>A table of three rows; a party of four has the marks 4 (Calm), 8 (Rough) and 12 (Wild).</summary>
     public static DndMcpAICsharpFun.Features.Cosmere.Fights.FightRules Fight { get; } = new(
         [new(1, 2, 4, 10, new("", "")), new(0, 1, 2, 5, new("", "")), new(-1, 0.5m, 1, 2.5m, new("", ""))],
-        [new("Calm", 1, new("", "")), new("Rough", 2, new("", "")), new("Wild", 3, new("", ""))]);
+        [new("Calm", 1, new("", "")), new("Rough", 2, new("", "")), new("Wild", 3, new("", ""))],
+        new(2, 3, 1),
+        new([new("soak", true, new("", "")), new("chill", false, new("", ""))], 1, "cheer", "Climbing",
+            [new(0, 1, 1, "soak", new("", "")), new(3, 1, 4, "soak", new("", ""))]),
+        []);
 
     public static HeroRulebook Book { get; } = new(
         new HeroRules(
@@ -148,7 +152,8 @@ public static class MadeUpRulebook
             Record(Weary, HeroRecords.Condition) with { Name = "Weary", Text = "Your tests get worse." },
             Record(Dizzy, HeroRecords.Condition) with { Name = "Dizzy", Text = "The world turns." },
             Record(PlateCoat, HeroRecords.Armor, """{"deflectValue":"3"}""") with { Name = "Plate Coat" },
-            Record(HillFolk, HeroRecords.Ancestry), Record(RiverFolk, HeroRecords.Ancestry), Record(Oar, HeroRecords.Weapon) with { Name = "Oar" },
+            Record(HillFolk, HeroRecords.Ancestry), Record(RiverFolk, HeroRecords.Ancestry),
+            Record(Oar, HeroRecords.Weapon, """{"damage":"1d6 soak","skill":"Riddles or Climbing"}""") with { Name = "Oar" },
             Record(TravelKit, HeroRecords.Kit, """
                 {"weapons":"One oar","armor":"A plate coat and a coat","equipment":"A bag with rope (10 feet, wet), 5 candles, and a kite",
                  "money":"A pouch containing 3d6 shells Era 1 or 10 × 3d6 shells Era 2",

@@ -1,0 +1,58 @@
+@* What a rolled Cosmere test still offers: another face to keep, an Opportunity or a Complication to spend. CosmereRollRow says
+   what this reader may do; the services check it again. *@
+@using DndMcpAICsharpFun.Features.Cosmere.Play
+
+<div class="dice-offers">
+    @if (_row.Open && _row.Choices.All(c => c.Die != TestDie.Plot))
+    {
+        <span class="dice-hero">@(Test.Plot!.Edge == Edge.Disadvantage ? "The DM chooses the plot die." : "Who rolled chooses the plot die.")</span>
+    }
+    @foreach (var face in _row.Choices)
+    {
+        <button @key="(face.Die, face.Place)" type="button" class="dice-history-btn" disabled="@Busy" @onclick="() => OnKeep.InvokeAsync(face)">
+            Keep @(face.Die == TestDie.D20 ? "d20" : "plot die"): @face.Text
+        </button>
+    }
+    @foreach (var side in _row.Sides)
+    {
+        @if (side.SpentOn is { } on)
+        {
+            <span @key="side.Die" class="dice-allowed">@side.Kind: @on</span>
+        }
+        else if (side.Ways.All(w => w.Id == Without))
+        {
+            <span @key="side.Die" class="dice-allowed">@side.Kind</span>
+        }
+        else
+        {
+            <details @key="side.Die" class="dice-spend">
+                <summary>Spend the @side.Kind</summary>
+                @foreach (var way in side.Ways.Where(w => w.Id != Without))
+                {
+                    <div @key="way.Id" class="dice-way">
+                        <button type="button" class="dice-history-btn" disabled="@Busy" @onclick="() => OnSpend.InvokeAsync(new(side.Die, way.Id))">@way.Name</button>
+                        <span class="dice-hero">@way.Proof.Says</span>
+                    </div>
+                }
+            </details>
+        }
+    }
+</div>
+
+@code {
+    private CosmereRollRow _row = default!;
+
+    [Parameter, EditorRequired] public TestRoll Test { get; set; } = default!;
+    /// <summary>Null when the handbook can't be read, or for who can't play here: then nothing can be spent.</summary>
+    [Parameter] public PlayRules? Rules { get; set; }
+    [Parameter] public bool IsDm { get; set; }
+    /// <summary>The reader rolled it.</summary>
+    [Parameter] public bool Own { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    /// <summary>A way to spend that isn't open for this test.</summary>
+    [Parameter] public string? Without { get; set; }
+    [Parameter] public EventCallback<FaceChoice> OnKeep { get; set; }
+    [Parameter] public EventCallback<SpentSide> OnSpend { get; set; }
+
+    protected override void OnParametersSet() => _row = CosmereRollRow.Of(Test, Rules, IsDm, Own);
+}

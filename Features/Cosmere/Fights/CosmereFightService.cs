@@ -19,10 +19,14 @@ namespace DndMcpAICsharpFun.Features.Cosmere.Fights;
 /// <param name="Fight">The whole fight, for the DMs only; null when none runs.</param>
 /// <param name="Seen">What everyone else gets of it.</param>
 /// <param name="Heroes">What the heroes in it have now: every one for a DM, else the reader's own.</param>
-public sealed record FightPage(bool IsDm, CosmereFight? Fight, PlayerFight? Seen, IReadOnlyList<HeroInFight> Heroes);
+/// <param name="Rules">The handbook's; null when it can't be read, and then nobody can attack.</param>
+public sealed record FightPage(bool IsDm, CosmereFight? Fight, PlayerFight? Seen, IReadOnlyList<HeroInFight> Heroes, HeroRules? Rules);
 
 /// <param name="MostHealth">Null when the sheet or the handbook doesn't say.</param>
-public sealed record HeroInFight(long Id, string Name, int Health, int? MostHealth, int Focus, int? MostFocus);
+/// <param name="Attacks">What it can attack with; its secret items are among them.</param>
+public sealed record HeroInFight(
+    long Id, string Name, int Health, int? MostHealth, int Focus, int? MostFocus, IReadOnlyList<WorkedSkill> Skills,
+    IReadOnlyList<AttackChoice> Attacks);
 
 /// <summary>
 /// The running fight of a Cosmere campaign, and the only way pages reach it. Every call asks for the caller's role anew.
@@ -61,20 +65,28 @@ public sealed class CosmereFightService(
             fight = await db.CosmereFights.AsNoTracking().SingleOrDefaultAsync(f => f.CampaignId == campaignId && f.EndedAt == null, ct);
         }
 
-        if (fight is null) return new(dm, null, null, []);
+        if (fight is null) return new(dm, null, null, [], null);
         var fighting = fight.State.Fighters.Select(f => f.HeroId).OfType<long>().ToHashSet();
         var here = (await heroes.InCampaignAsync(campaignId, ct))
             .Where(h => fighting.Contains(h.Hero.Id) && (dm || h.Hero.UserId == userId)).ToList();
-        var book = here is [{ Hero.World: { } world }, ..] ? await books.RulebookAsync(world, ct) : null;
+        var book = await BookAsync(campaignId, ct);
         var now = here.Select(h =>
         {
-            var numbers = book is null || h.Version.Sheet.Unreadable ? null : CosmereSheetRules.Work(h.Version.Sheet, book).Numbers;
-            return new HeroInFight(h.Hero.Id, h.Hero.Name, h.State.Health, numbers?[CosmereNumber.Health].Amount,
-                h.State.Focus, numbers?[CosmereNumber.Focus].Amount);
+            var worked = book is null || h.Version.Sheet.Unreadable ? null : CosmereSheetRules.Work(h.Version.Sheet, book);
+            return new HeroInFight(h.Hero.Id, h.Hero.Name, h.State.Health, worked?.Numbers[CosmereNumber.Health].Amount,
+                h.State.Focus, worked?.Numbers[CosmereNumber.Focus].Amount, worked?.Skills ?? [],
+                worked is null ? [] : FightAttacks.Choices(h.Version.Sheet, worked, book!));
         }).ToList();
         return dm
-            ? new(true, fight, null, now)
-            : new(false, null, PlayerFight.Of(fight.Id, fight.Name, fight.State, OwnHeroes(here)), now);
+            ? new(true, fight, null, now, book?.Rules)
+            : new(false, null, PlayerFight.Of(fight.Id, fight.Name, fight.State, OwnHeroes(here), book?.Rules.Fight.Attacks), now, book?.Rules);
+    }
+
+    private async Task<HeroRulebook?> BookAsync(long campaignId, CancellationToken ct)
+    {
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        var world = await db.Campaigns.AsNoTracking().Where(c => c.Id == campaignId).Select(c => c.World).FirstOrDefaultAsync(ct);
+        return world is { } known ? await books.RulebookAsync(known, ct) : null;
     }
 
     private static bool Runs(CampaignAccessInfo info) => info.Role is CampaignRole.Owner or CampaignRole.CoDm;
@@ -110,7 +122,8 @@ public sealed class CosmereFightService(
             .Where(h => h.Hero.Standing == HeroStanding.Active && there?.Contains(h.Hero.Id) != false).Select(AsFighter).ToList();
         if (party.Count + foes.Count > FightTurns.MostFighters) return Full;
 
-        var state = FightState.Begin([.. party, .. foes]);
+        if (await BookAsync(campaignId, ct) is not { } book) return CosmereHeroes.NoBook;
+        var state = FightState.Begin([.. party, .. foes], book.Rules.Fight.Turns);
         var saved = await _write.RunAsync(
             async db =>
             {
@@ -216,7 +229,7 @@ public sealed class CosmereFightService(
     }
 
     // Someone who may not change it gets no row, nor does one whose fight has ended.
-    private static async Task<CosmereFight?> LockedAsync(AppDbContext db, long campaignId, long fightId, CancellationToken ct) =>
+    internal static async Task<CosmereFight?> LockedAsync(AppDbContext db, long campaignId, long fightId, CancellationToken ct) =>
         (await db.CosmereFights
             .FromSql($"""SELECT * FROM "CosmereFights" WHERE "Id" = {fightId} AND "CampaignId" = {campaignId} AND "EndedAt" IS NULL FOR UPDATE""")
             .AsNoTracking().ToListAsync(ct)).SingleOrDefault();

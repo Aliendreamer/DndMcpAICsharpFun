@@ -15,7 +15,7 @@
     }
     @if (Surprised)
     {
-        <span class="muted">No reaction until the first turn</span>
+        <span class="muted">No reaction while surprised</span>
     }
     else if (Reaction)
     {
@@ -35,10 +35,12 @@
     [Parameter] public bool Acting { get; set; }
     [Parameter] public bool MayAct { get; set; }
     [Parameter] public int Actions { get; set; }
+    /// <summary>What a turn that begins now has.</summary>
+    [Parameter] public int TurnActions { get; set; }
     [Parameter] public bool Reaction { get; set; }
     [Parameter] public bool Surprised { get; set; }
     [Parameter] public bool Busy { get; set; }
     [Parameter, EditorRequired] public EventCallback<FightStep> Send { get; set; }
 
-    private string TurnText => Phase.IsFast() ? $"Fast turn: {FightTurns.FastActions} actions" : $"Slow turn: {FightTurns.SlowActions} actions";
+    private string TurnText => Phase.IsFast() ? $"Fast turn: {TurnActions} actions" : $"Slow turn: {TurnActions} actions";
 }

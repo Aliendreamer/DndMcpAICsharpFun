@@ -11,7 +11,7 @@ public sealed class CosmereFight
     public long Id { get; set; }
     public long CampaignId { get; set; }
     public string Name { get; set; } = "";
-    public FightState State { get; set; } = FightState.Begin([]);
+    public FightState State { get; set; } = FightState.Begin([], new(0, 0, 0));
     public DateTime StartedAt { get; set; }
     public DateTime? EndedAt { get; set; }
 }
@@ -25,15 +25,18 @@ public enum FightPhase { FastHeroes, FastEnemies, SlowHeroes, SlowEnemies }
 public enum FightSide { Hero, Ally, Enemy }
 
 /// <param name="Acting">The fighter whose turn it is.</param>
-/// <param name="NextId">The id the next fighter gets; none is given twice.</param>
+/// <param name="NextId">The id the next fighter or attack gets; none is given twice.</param>
 /// <param name="Lines">What happened, for the log.</param>
+/// <param name="Turns">The handbook's numbers when the fight began.</param>
+/// <param name="Attacks">The last ones, the newest at the end.</param>
 public sealed record FightState(
-    int Round, FightPhase Phase, int? Acting, int NextId, IReadOnlyList<Fighter> Fighters, IReadOnlyList<FightNote> Lines)
+    int Round, FightPhase Phase, int? Acting, int NextId, IReadOnlyList<Fighter> Fighters, IReadOnlyList<FightNote> Lines, TurnNumbers Turns,
+    IReadOnlyList<FightAttack>? Attacks = null)
 {
-    public static FightState Begin(IEnumerable<Fighter> fighters)
+    public static FightState Begin(IEnumerable<Fighter> fighters, TurnNumbers turns)
     {
         var all = FightTurns.Numbered(fighters.Select((f, i) => FightTurns.Entering(f) with { Id = i + 1 }));
-        return new(1, FightPhase.FastHeroes, null, all.Count + 1, all, []);
+        return new(1, FightPhase.FastHeroes, null, all.Count + 1, all, [], turns);
     }
 }
 

@@ -6,7 +6,10 @@
 @using DndMcpAICsharpFun.Features.Cosmere.Fights
 @using DndMcpAICsharpFun.Features.Cosmere.Heroes
 @using DndMcpAICsharpFun.Features.Cosmere.Search
+@using DndMcpAICsharpFun.Features.Cosmere.Play
 @inject CosmereFightService Fights
+@inject CosmereAttacks Attacks
+@inject HeroCare Care
 @inject CosmereEncounterRepository Encounters
 @inject CosmereHeroRepository HeroRepo
 @inject ICosmereCatalog Catalog
@@ -31,6 +34,10 @@
         </div>
         @PhasesOf(state.Phase)
         <ActionMessage Of="_act" />
+        @if (_page.Rules is { } rules)
+        {
+            <CosmereAttackList Attacks="SeenAttack.ForDm(state, rules.Fight.Attacks)" Rules="rules" IsDm="true" Busy="_act.Busy" OnKeep="KeepAsync" OnSpend="SpendAsync" OnGive="GiveAsync" />
+        }
         <ul class="cf-list" aria-label="Fighters">
             @foreach (var fighter in state.Fighters)
             {
@@ -48,7 +55,24 @@
                     @if (!fighter.Defeated)
                     {
                         <CosmereTurn Id="fighter.Id" Name="@fighter.Name" Phase="state.Phase" Acting="acting" MayAct="FightTurns.MayAct(state, fighter)"
-                                     Actions="fighter.Actions" Reaction="fighter.Reaction" Surprised="fighter.Surprised" Busy="_act.Busy" Send="SendAsync" />
+                                     Actions="fighter.Actions" Reaction="fighter.Reaction" Surprised="fighter.Surprised" TurnActions="FightTurns.ActionsOf(state.Turns, state.Phase, fighter.Surprised)" Busy="_act.Busy" Send="SendAsync" />
+                        @if (_page.Rules is { } book)
+                        {
+                            <CosmereAttackForm Id="fighter.Id" Name="@fighter.Name" Choices="ChoicesOf(fighter, hero)" Skills="@(hero?.Skills ?? [])" Rules="book.Fight.Attacks"
+                                               Targets="[.. state.Fighters.Where(f => f.Id != fighter.Id && !f.Defeated).OrderBy(f => (f.Side == FightSide.Enemy) == (fighter.Side == FightSide.Enemy)).Select(f => (f.Id, f.Name))]"
+                                               Busy="_act.Busy" OnRoll="RollAsync" />
+                        }
+                    }
+                    @if (hero is { Health: 0 })
+                    {
+                        @AtZero(hero)
+                    }
+                    @if (fighter is { Defeated: false, Foe: { Health: 0 } })
+                    {
+                        <div class="rest-row">
+                            <span>At 0 health.</span>
+                            <button type="button" class="btn btn--primary" disabled="@_act.Busy" @onclick="() => SendAsync(new SetDefeated(fighter.Id, true))">Defeated<span class="pf-sr">: @fighter.Name</span></button>
+                        </div>
                     }
                     <details class="cosmere-talent">
                         <summary>Change @fighter.Name</summary>
@@ -146,6 +170,10 @@
         </div>
         @PhasesOf(seen.Phase)
         <ActionMessage Of="_act" />
+        @if (_page.Rules is { } rules)
+        {
+            <CosmereAttackList Attacks="seen.Attacks" Rules="rules" Busy="_act.Busy" OnKeep="KeepAsync" OnSpend="SpendAsync" OnGive="GiveAsync" />
+        }
         <ul class="cf-list" aria-label="Fighters">
             @foreach (var fighter in seen.Fighters)
             {
@@ -164,7 +192,20 @@
                     @if (fighter.Mine is { } mine)
                     {
                         <CosmereTurn Id="fighter.Id" Name="@fighter.Name" Phase="seen.Phase" Acting="fighter.Acting" MayAct="mine.MayAct"
-                                     Actions="mine.Actions" Reaction="mine.Reaction" Surprised="mine.Surprised" Busy="_act.Busy" Send="SendAsync" />
+                                     Actions="mine.Actions" Reaction="mine.Reaction" Surprised="mine.Surprised" TurnActions="FightTurns.ActionsOf(seen.Turns, seen.Phase, mine.Surprised)" Busy="_act.Busy" Send="SendAsync" />
+                        @if (_page.Heroes.FirstOrDefault(h => h.Id == fighter.HeroId) is { } hero)
+                        {
+                            @if (_page.Rules is { } book)
+                            {
+                                <CosmereAttackForm Id="fighter.Id" Name="@fighter.Name" Choices="hero.Attacks" Skills="hero.Skills" Rules="book.Fight.Attacks"
+                                                   Targets="[.. seen.Fighters.Where(f => f.Id != fighter.Id && !f.Defeated).OrderBy(f => f.Side != FightSide.Enemy).Select(f => (f.Id, f.Name))]"
+                                                   Busy="_act.Busy" OnRoll="RollAsync" />
+                            }
+                            @if (hero.Health == 0)
+                            {
+                                @AtZero(hero)
+                            }
+                        }
                     }
                 </li>
             }
@@ -222,6 +263,7 @@
     private bool _ending;
     private int? _removing;
     private int _amount = 1;
+    private (long Hero, string Text)? _injury;
 
     [Parameter, EditorRequired] public long CampaignId { get; set; }
     [Parameter, EditorRequired] public long UserId { get; set; }
@@ -267,6 +309,7 @@
             if (!_reads.Accept(ticket)) return;
             // What was asked about one fight doesn't hold for the next.
             if (page?.Fight?.Id != _page?.Fight?.Id) (_adding, _ending, _removing, _hidden) = (false, false, null, false);
+            if (_injury is { } rolled && page?.Heroes.Any(h => h.Id == rolled.Hero && h.Health == 0) != true) _injury = null;
             (_page, _encounters, _late, _error, _loaded) = (page, encounters, late, false, true);
             if (_encounters.All(e => e.Id != _encounter)) _encounter = 0;
         }
@@ -299,6 +342,43 @@
         _removing = null;
         return FightId is { } id ? await Fights.StepAsync(CampaignId, UserId, id, step, default) : CosmereFightService.Gone;
     }, _options);
+
+    private Task AttackAsync(Func<long, Task<string?>> what) =>
+        _act.RunAsync(async () => FightId is { } id ? await what(id) : CosmereFightService.Gone, _options);
+
+    private Task RollAsync(AttackAsk ask) => AttackAsync(id => Attacks.RollAsync(CampaignId, UserId, id, ask, default));
+
+    private Task KeepAsync((int Attack, FaceChoice Face) what) =>
+        AttackAsync(id => Attacks.KeepAsync(CampaignId, UserId, id, what.Attack, what.Face.Die, what.Face.Place, default));
+
+    private Task SpendAsync((int Attack, SpentSide Side) what) =>
+        AttackAsync(id => Attacks.SpendAsync(CampaignId, UserId, id, what.Attack, what.Side.Die, what.Side.Id, default));
+
+    private Task GiveAsync(CosmereAttackList.GiveAsk ask) =>
+        AttackAsync(id => Attacks.GiveAsync(CampaignId, UserId, id, ask.Attack, ask.Target, ask.Graze, ask.Typed, default));
+
+    private Task InjureAsync(long hero) => _act.RunAsync(async () =>
+    {
+        var (saved, roll) = await Care.InjureAsync(UserId, hero, default);
+        if (roll is not null) _injury = (hero, roll.Text);
+        return saved.Problems.FirstOrDefault();
+    }, _options);
+
+    private RenderFragment AtZero(HeroInFight hero) =>
+        @<div class="rest-row">
+            @if (_injury?.Hero == hero.Id)
+            {
+                <span role="status">Injury roll @_injury.Value.Text. Choose its effect on the Hero tab.</span>
+            }
+            else
+            {
+                <span>At 0 health. A hero who drops to 0 or is hurt there rolls an injury.</span>
+            }
+            <button type="button" class="btn @(_injury?.Hero == hero.Id ? "btn--ghost" : "btn--primary")" disabled="@_act.Busy" @onclick="() => InjureAsync(hero.Id)">Roll an injury<span class="pf-sr"> for @hero.Name</span></button>
+        </div>;
+
+    private IReadOnlyList<AttackChoice> ChoicesOf(Fighter fighter, HeroInFight? hero) =>
+        hero?.Attacks ?? (fighter.Foe is { } foe && _adversaries?.ById.GetValueOrDefault(foe.Record) is { } found ? FightAttacks.Choices(found.Adversary) : []);
 
     private Task AddAsync(FoundAdversary found) => _act.RunAsync(async () => FightId is { } id
         ? await Fights.AddAsync(CampaignId, UserId, id, new(found.Adversary.Id, found.Adversary.Name, 1),

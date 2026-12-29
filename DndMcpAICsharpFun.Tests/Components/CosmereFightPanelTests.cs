@@ -9,8 +9,10 @@ using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Sessions;
 using DndMcpAICsharpFun.Features.Cosmere.Fights;
 using DndMcpAICsharpFun.Features.Cosmere.Heroes;
+using DndMcpAICsharpFun.Features.Cosmere.Play;
 using DndMcpAICsharpFun.Features.Cosmere.Search;
 using DndMcpAICsharpFun.Tests.Campaign;
+using DndMcpAICsharpFun.Tests.Combat.Live;
 using DndMcpAICsharpFun.Tests.Cosmere.Fights;
 using DndMcpAICsharpFun.Tests.Cosmere.Heroes;
 using DndMcpAICsharpFun.Tests.Persistence;
@@ -52,6 +54,10 @@ public sealed class CosmereFightPanelTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(_heroes);
         _ctx.Services.AddSingleton(_encounters);
         _ctx.Services.AddSingleton(_fights);
+        // An attack rolls the d20, then one damage die: a hit, then a miss.
+        _ctx.Services.AddSingleton(new CosmereAttacks(
+            new TestDb(pg), pg.Gate, pg.Session, _heroes, _book.Heroes(_heroes), new TableStakes(), new ScriptedRandom(10, 1, 5, 1), TimeProvider.System));
+        _ctx.Services.AddSingleton(new HeroCare(_book.Heroes(_heroes), _heroes, new ScriptedRandom(12)));
         _ctx.Services.AddSingleton<ICosmereCatalog>(catalog);
     }
 
@@ -116,5 +122,30 @@ public sealed class CosmereFightPanelTests(PostgresFixture pg) : IAsyncLifetime
         page.FindAll(".cf-row").Should().HaveCount(3);
         page.FindAll(".cf-row").Skip(1).Should().OnlyContain(r => !r.TextContent.Contains("ealth") && r.QuerySelector("button") == null);
         page.FindAll("button").Should().NotContain(b => b.TextContent.Contains("Next") || b.TextContent.Contains("End fight"));
+    }
+
+    [Fact]
+    public async Task A_player_rolls_an_attack_and_gives_its_damage_without_reading_the_enemys_numbers()
+    {
+        await _w.AsAsync(OwnerId, async () => await _fights.StartAsync(
+            _campaign, OwnerId, "At the ford", (await _encounters.InCampaignAsync(_campaign, Ct)).Single().Id, false, Ct));
+        using var _ = pg.Session.RunAsUser(PlayerId);
+        var page = Page(PlayerId);
+        page.WaitForAssertion(() => page.FindAll(".cf-targets input").Should().HaveCount(2));
+        // Not Should().Contain(…): it leaves its check behind for the next one, and the waits below would then miss a failure.
+        page.FindAll("button").Single(b => b.TextContent == "Roll the attack").HasAttribute("disabled").Should().BeTrue("nobody is ticked");
+
+        page.Do(() => page.FindAll(".cf-targets label").Single(l => l.TextContent.Contains("Wolf")).QuerySelector("input")!.Change(true));
+        // Nothing is carried: the hero's body is what it attacks with, one point and the skill.
+        Press(page, "Roll the attack of Tarn");
+        Press(page, "Give 5 damage less deflect to Wolf");
+        page.WaitForAssertion(() => page.Find(".cf-target").TextContent.Should().Contain("damage given"));
+        Press(page, "Roll the attack of Tarn");
+        page.WaitForAssertion(() => page.FindAll("button").Any(b => b.TextContent.StartsWith("Graze for 1 focus")).Should().BeTrue());
+
+        using var scope = new AssertionScope();
+        page.FindAll("button").Should().NotContain(b => b.TextContent.StartsWith("Give "), "a miss gives nothing, and only a DM types");
+        page.Markup.Should().NotContain("of 12");
+        (await _w.AsAsync(OwnerId, StoredAsync))!.State.Fighters.Single(f => f.Name == "Wolf").Foe!.Health.Should().Be(7);
     }
 }

@@ -16,9 +16,9 @@
 
 ## 3. Attacks
 
-- [ ] 3.1 The attack roll of an adversary and of a hero; hit, graze, critical hit, deflect.
-- [ ] 3.2 Damage to a target; 0 health: the injury, the minion, the others.
-- [ ] 3.3 The pages.
+- [x] 3.1 The attack roll of an adversary and of a hero; hit, graze, critical hit, deflect.
+- [x] 3.2 Damage to a target; 0 health: the injury, the minion, the others.
+- [x] 3.3 The pages.
 
 ## 4. Conversations and endeavors
 

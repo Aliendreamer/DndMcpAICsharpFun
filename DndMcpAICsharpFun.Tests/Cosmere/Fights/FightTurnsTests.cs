@@ -20,7 +20,9 @@ public sealed class FightTurnsTests
         new(0, FightSide.Hero, "Tarn", HeroId: 71), new(0, FightSide.Hero, "Mira", HeroId: 72, Surprised: true, Reaction: false),
         new(0, FightSide.Enemy, "Wolf", Foe: Numbers(AdversaryRole.Rival)), new(0, FightSide.Enemy, "Keeper", Foe: Numbers(AdversaryRole.Boss)),
         new(0, FightSide.Enemy, "Rat", Foe: Numbers(AdversaryRole.Minion), Hidden: true),
-    ]);
+    ], Turns);
+
+    private static readonly TurnNumbers Turns = new(2, 3, 1);
 
     private static FightState Do(FightState fight, params FightStep[] steps) => steps.Aggregate(fight, FightTurns.Apply);
 
@@ -42,7 +44,8 @@ public sealed class FightTurnsTests
         fight = Next(fight);
         FightTurns.MayAct(fight, Of(fight, Tarn)).Should().BeFalse("it acted fast");
         FightTurns.MayAct(fight, Of(fight, Mira)).Should().BeTrue();
-        Of(Do(fight, new TakeTurn(Mira)), Mira).Actions.Should().Be(3);
+        Of(Do(fight, new TakeTurn(Mira)), Mira).Actions.Should().Be(2, "surprise takes one of three");
+        Of(Do(fight, new SetSurprised(Mira, false), new TakeTurn(Mira)), Mira).Actions.Should().Be(3);
 
         fight = Next(fight);
         FightTurns.MayAct(fight, Of(fight, Keeper)).Should().BeTrue("a boss has a fast and a slow turn");
@@ -68,11 +71,13 @@ public sealed class FightTurnsTests
     }
 
     [Fact]
-    public void Surprise_ends_after_the_first_turn_and_a_turn_brings_a_reaction()
+    public void Surprise_ends_after_the_first_turn_and_a_turn_brings_a_reaction_to_the_others()
     {
         var fight = Do(Fight(), new SetReaction(Tarn, false), new TakeTurn(Mira));
         using var scope = new AssertionScope();
-        (Of(fight, Mira).Reaction, Of(fight, Mira).Surprised, Of(fight, Tarn).Reaction).Should().Be((true, true, false));
+        FightTurns.MayAct(Fight(), Of(Fight(), Mira)).Should().BeFalse("nobody surprised acts fast");
+        (Of(fight, Mira).Reaction, Of(fight, Mira).Surprised, Of(fight, Tarn).Reaction).Should().Be((false, true, false));
+        Of(Do(fight, new TakeTurn(Tarn)), Tarn).Reaction.Should().BeTrue();
         Of(Do(fight, new EndTurn(Mira)), Mira).Surprised.Should().BeFalse();
         Of(Do(fight, new TakeTurn(Tarn)), Mira).Surprised.Should().BeFalse("another turn ends the one before");
     }
@@ -108,9 +113,9 @@ public sealed class FightTurnsTests
         var wolf = new Fighter(0, FightSide.Enemy, "Wolf", Foe: Numbers(AdversaryRole.Rival));
         var hidden = wolf with { Hidden = true };
         static IEnumerable<string> Seen(FightState f) =>
-            PlayerFight.Of(1, "Ford", f, new HashSet<long>()).Fighters.Where(x => x.Side == FightSide.Enemy).Select(x => x.Name);
+            PlayerFight.Of(1, "Ford", f, new HashSet<long>(), null).Fighters.Where(x => x.Side == FightSide.Enemy).Select(x => x.Name);
 
-        var fight = Do(FightState.Begin([hidden, hidden, wolf]), new Join([hidden]));
+        var fight = Do(FightState.Begin([hidden, hidden, wolf], Turns), new Join([hidden]));
 
         using var scope = new AssertionScope();
         Seen(fight).Should().Equal("Wolf");
@@ -121,7 +126,7 @@ public sealed class FightTurnsTests
         // Hidden again it keeps the name they know.
         var again = Do(shown, new SetHidden(fight.Fighters[1].Id, true));
         Of(again, fight.Fighters[1].Id).Name.Should().Be(Of(shown, fight.Fighters[1].Id).Name);
-        Seen(Do(FightState.Begin([hidden, hidden]), new SetHidden(2, false))).Should().Equal("Wolf");
+        Seen(Do(FightState.Begin([hidden, hidden], Turns), new SetHidden(2, false))).Should().Equal("Wolf");
     }
 
     [Fact]
@@ -152,7 +157,7 @@ public sealed class FightTurnsTests
     {
         var fight = Do(Next(Fight()), new TakeTurn(Rat));
 
-        var seen = PlayerFight.Of(1, "Ford", fight, new HashSet<long> { 71 });
+        var seen = PlayerFight.Of(1, "Ford", fight, new HashSet<long> { 71 }, null);
 
         using var scope = new AssertionScope();
         seen.Fighters.Select(f => f.Name).Should().Equal("Tarn", "Mira", "Wolf", "Keeper");
