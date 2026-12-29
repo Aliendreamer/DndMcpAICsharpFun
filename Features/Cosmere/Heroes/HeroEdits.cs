@@ -31,6 +31,7 @@ public static class HeroEditRules
     public const int MostItems = 200;
     public const int MostOfAnItem = 9999;
     public const int MostByHand = 99;
+    public const int MostMarked = 30;
     public const decimal MostMoney = 9_999_999m;
 
     /// <summary>The powers that wait for a goal, or reached it.</summary>
@@ -112,6 +113,7 @@ public static class HeroEditRules
 public sealed class HeroDesk(CosmereHeroes books, CosmereHeroRepository heroes)
 {
     public const string EditLabel = "Edited";
+    public const string PlanLabel = "Build plan";
     public const string Gone = "This hero can't be changed by you, or it is gone.";
     public const string Unreadable = "This hero's sheet can't be read, so nothing is saved over it.";
     public const string NotEnough = "The hero doesn't have that much money.";
@@ -148,6 +150,21 @@ public sealed class HeroDesk(CosmereHeroes books, CosmereHeroRepository heroes)
         var (before, after) = (CosmereSheetRules.Work(hero.Version.Sheet, book), CosmereSheetRules.Work(plan.After, book));
         return await heroes.SaveAsync(
             heroId, basedOn, plan.After, $"Level {plan.After.Level}", v => HeroLevels.Risen(v, before, after), ct) ? HeroSaved.Done : new([Gone]);
+    }
+
+    /// <summary>Saves which talents the player wants later, the most wanted first.</summary>
+    /// <exception cref="HeroChangedException">Someone saved another version since.</exception>
+    public async Task<HeroSaved> MarkAsync(long heroId, long basedOn, IReadOnlyList<string> marked, CancellationToken ct)
+    {
+        if (await heroes.GetAsync(heroId, ct) is not { } hero) return new([Gone]);
+        if (hero.Version.Sheet.Unreadable) return new([Unreadable]);
+        if (hero.Version.Id != basedOn) throw new HeroChangedException();
+        if (await books.RulebookAsync(hero.Hero.World!.Value, ct) is not { } book) return new([CosmereHeroes.NoBook]);
+
+        marked = [.. marked.Distinct()];
+        if (marked.Count > HeroEditRules.MostMarked) return new([$"{HeroEditRules.MostMarked} talents can be marked at most."]);
+        if (marked.Any(id => book.Records.GetValueOrDefault(id)?.Kind != HeroRecords.Talent)) return new(["One talent isn't in the book."]);
+        return await heroes.SaveAsync(heroId, basedOn, hero.Version.Sheet with { Marked = marked }, PlanLabel, v => v, ct) ? HeroSaved.Done : new([Gone]);
     }
 
     /// <summary>Adds to or takes from one value; it stops at 0 and at the most the hero can have.</summary>

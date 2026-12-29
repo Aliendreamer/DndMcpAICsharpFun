@@ -85,6 +85,9 @@ public sealed record CosmereSheet
     /// <summary>The powers chosen for a talent that gives some; of one that gives all, those whose goal is reached.</summary>
     public IReadOnlyList<CosmerePower> Powers { get; init; } = [];
 
+    /// <summary>The records of the talents the player wants later, the most wanted first.</summary>
+    public IReadOnlyList<string> Marked { get; init; } = [];
+
     /// <summary>How many Ideals the hero has spoken.</summary>
     public int Ideals { get; init; }
 

@@ -16,8 +16,8 @@
 
 ## 3. The build plan
 
-- [ ] 3.1 `BuildPath` and marking talents.
-- [ ] 3.2 What the next levels need, on the hero page and in the wizard.
+- [x] 3.1 `BuildPath` and marking talents.
+- [x] 3.2 What the next levels need, on the hero page and in the wizard.
 
 ## 4. In the campaign
 

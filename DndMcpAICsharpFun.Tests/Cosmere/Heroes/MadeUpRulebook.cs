@@ -34,6 +34,7 @@ public static class MadeUpRulebook
     public const string Walk = "talent.walk";
     public const string Sail = "talent.sail";
     public const string SturdyAtSea = "talent.sturdy-at-sea";
+    public const string Steady = "talent.steady";
     public const string Oath = "talent.oath";
     public const string RiverSong = "talent.river-song";
     public const string Spark = "talent.spark";
@@ -66,6 +67,7 @@ public static class MadeUpRulebook
         Talent(Sparkle, "Sparkle", "Spark", """[["Spark"]]"""),
         Talent(Bell, "Bell (Bell Key)", "Bell", other: """["no other spark"]"""),
         Talent(Ember, "Ember", "Fire", other: """["Fire power"]"""),
+        Talent(Steady, "Steady", "Waves", """[["Set Sail"]]""", """[{"skill":"Willpower","rank":3}]"""),
     ];
 
     public static HeroRulebook Book { get; } = new(

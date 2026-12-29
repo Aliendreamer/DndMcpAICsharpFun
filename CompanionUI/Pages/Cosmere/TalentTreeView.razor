@@ -80,6 +80,9 @@
     /// <summary>The talents chosen on the page and not saved yet.</summary>
     [Parameter] public Func<string, bool>? Chosen { get; set; }
 
+    /// <summary>The talents the player wants later.</summary>
+    [Parameter] public IReadOnlyList<string> Marked { get; set; } = [];
+
     /// <summary>What can be done with the open talent.</summary>
     [Parameter] public RenderFragment<CosmereRecord>? Actions { get; set; }
 
@@ -112,7 +115,9 @@
     {
         if (Chosen?.Invoke(talent.Id) == true) return ("chosen", "Chosen");
         var answer = Judge(talent);
-        return answer.Taken ? ("taken", "Taken") : answer.Free ? ("free", "Can be taken") : ("closed", "Closed");
+        if (answer.Taken) return ("taken", "Taken");
+        var (css, word) = answer.Free ? ("free", "Can be taken") : ("closed", "Closed");
+        return Marked.Contains(talent.Id) ? ($"{css} talent-card--marked", $"Marked · {word}") : (css, word);
     }
 
     private static string Number(double value) => value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);

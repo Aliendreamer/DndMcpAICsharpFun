@@ -1,0 +1,42 @@
+@* The way to the talents a player marked, level by level. *@
+@using DndMcpAICsharpFun.Features.Cosmere.Heroes
+
+@if (Plan.Levels.Count > 0)
+{
+    <ol class="build-plan">
+        @foreach (var level in Plan.Levels)
+        {
+            <li @key="level.Level">
+                <strong>Level @level.Level</strong>
+                <ul>
+                    @if (level.Ranks.Count > 0)
+                    {
+                        <li>Raise @string.Join(", ", level.Ranks.Select(r => $"{r.Key} to {r.Value}"))</li>
+                    }
+                    @foreach (var talent in level.Talents)
+                    {
+                        <li @key="talent.Record.Id">Take @talent.Record.Name
+                            <span class="muted">@Note(level.Level, talent)</span></li>
+                    }
+                </ul>
+            </li>
+        }
+    </ol>
+}
+@foreach (var problem in Plan.Problems)
+{
+    <p class="error">@problem</p>
+}
+
+@code {
+    [Parameter, EditorRequired] public BuildPlan Plan { get; set; } = default!;
+
+    private static string Note(int level, PathTalent talent)
+    {
+        List<string> notes = [];
+        if (!talent.Marked) notes.Add("opens the way");
+        else if (talent.Earliest < level) notes.Add($"alone already at level {talent.Earliest}");
+        if (talent.Waits.Count > 0) notes.Add($"waits for: {string.Join("; ", talent.Waits)}");
+        return notes.Count > 0 ? $"({string.Join(", ", notes)})" : "";
+    }
+}

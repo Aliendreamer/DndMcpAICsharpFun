@@ -23,11 +23,17 @@ public sealed class LevelUpModel
         (_sheet, Book, _era) = (sheet, book, era);
         _had = SheetCheck.Allowed(sheet, book);
         Before = CosmereSheetRules.Work(sheet, book);
+        Planned = BuildPath.Of(sheet, book, era).Levels.FirstOrDefault(l => l.Level == sheet.Level + 1);
         Refresh();
     }
 
     public HeroRulebook Book { get; }
     public WorkedSheet Before { get; }
+
+    /// <summary>What the player's build plan needs of this level; null when nothing.</summary>
+    public PathLevel? Planned { get; }
+
+    public IReadOnlyList<string> Marked => _sheet.Marked;
     public WorkedSheet After { get; private set; } = default!;
     public LevelPlan Plan { get; private set; } = default!;
     public IReadOnlyList<TalentExpertise> TalentExpertises { get; private set; } = [];

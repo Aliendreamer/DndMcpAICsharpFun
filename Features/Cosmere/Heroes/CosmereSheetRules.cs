@@ -8,6 +8,9 @@ namespace DndMcpAICsharpFun.Features.Cosmere.Heroes;
 public sealed record HeroRulebook(
     HeroRules Rules, LevelTable Levels, IReadOnlyList<SkillGain> Skills, IReadOnlyDictionary<string, CosmereRecord> Records)
 {
+    /// <summary>The book's talents, found once: the rules ask for them again and again.</summary>
+    internal TalentIndex Talents { get; } = new([.. Records.Values.Where(r => r.Kind == HeroRecords.Talent)]);
+
     /// <exception cref="FormatException">The book's entries don't give what a hero needs.</exception>
     public static HeroRulebook Of(HeroRules rules, IReadOnlyList<CosmereRecord> records)
     {
@@ -19,6 +22,21 @@ public sealed record HeroRulebook(
             ],
             records.ToDictionary(r => r.Id, StringComparer.Ordinal));
     }
+}
+
+/// <summary>A book's talents by the names their conditions link them with.</summary>
+internal sealed class TalentIndex(IReadOnlyList<CosmereRecord> all)
+{
+    private readonly ILookup<string, CosmereRecord> _full = all.ToLookup(t => HeroRecords.Full(t.Name), StringComparer.Ordinal);
+    private readonly ILookup<string, CosmereRecord> _plain = all.ToLookup(t => HeroRecords.Plain(t.Name), StringComparer.Ordinal);
+    private readonly ILookup<string, CosmereRecord> _trees = all.ToLookup(t => t.Tree(), StringComparer.Ordinal);
+
+    public IEnumerable<CosmereRecord> Named(string name) => _full[HeroRecords.Full(name)];
+
+    /// <summary>Those of the name without its addition in brackets.</summary>
+    public IEnumerable<CosmereRecord> Alike(string name) => _plain[HeroRecords.Plain(name)];
+
+    public IEnumerable<CosmereRecord> OfTree(string tree) => _trees[tree];
 }
 
 /// <summary>The kinds of entries heroes are made of.</summary>

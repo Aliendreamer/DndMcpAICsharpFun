@@ -118,6 +118,24 @@ public sealed class HeroDeskTests(PostgresFixture pg) : IAsyncLifetime
     private static CosmereSheet LowRanks() => Whole() with { SkillRanks = new Dictionary<string, int> { ["Climbing"] = 1, ["Riddles"] = 1 } };
 
     [Fact]
+    public async Task Marks_are_saved_as_a_version_that_changes_nothing_else_and_only_for_talents_of_the_book()
+    {
+        using var _ = pg.Session.RunAsUser(PlayerId);
+        var id = await HeroAsync(new HeroValues(4, 2, 0, 10m));
+        var first = (await _repo.GetAsync(id, Ct))!.Version;
+        (await Desk.MarkAsync(id, first.Id, [Oar], Ct)).Problems.Should().ContainSingle();
+        (await Desk.MarkAsync(id, first.Id, [.. Enumerable.Range(0, HeroEditRules.MostMarked + 1).Select(i => $"{i}")], Ct)).Problems.Should().NotBeEmpty();
+        (await Desk.MarkAsync(id, first.Id, [Calm, Sturdy, Calm], Ct)).Problems.Should().BeEmpty();
+
+        var saved = (await _repo.GetAsync(id, Ct))!;
+        using var scope = new AssertionScope();
+        saved.Version.Sheet.Marked.Should().Equal(Calm, Sturdy);
+        saved.Version.Sheet.Should().BeEquivalentTo(first.Sheet, o => o.Excluding(s => s.Marked));
+        (saved.State.Health, saved.State.Focus).Should().Be((4, 2));
+        await FluentActions.Awaiting(() => Desk.MarkAsync(id, first.Id, [], Ct)).Should().ThrowAsync<HeroChangedException>();
+    }
+
+    [Fact]
     public async Task Values_stop_at_nothing_and_at_the_most_and_money_is_never_owed()
     {
         using var _ = pg.Session.RunAsUser(PlayerId);

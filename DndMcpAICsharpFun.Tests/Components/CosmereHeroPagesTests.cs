@@ -103,6 +103,39 @@ public sealed class CosmereHeroPagesTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_mark_shows_its_plan_at_once_and_is_saved_only_with_the_button()
+    {
+        using var _ = pg.Session.RunAsUser(PlayerId);
+        _ctx.Services.AddSingleton<HeroDesk>();
+        var id = await _repo.CreateAsync(
+            PlayerId, "Tarn", CosmereWorld.Stormlight, null, MadeUpRulebook.Whole(), new HeroValues(4, 2, 0, 0), Ct);
+        var page = _ctx.Render<CosmereHeroPage>(p => p.Add(x => x.HeroId, id));
+        void Press(string text) => page.Do(() => page.FindAll("button").First(b => b.TextContent.Trim() == text).Click());
+        page.WaitForAssertion(() => page.FindAll("details summary").Should().Contain(s => s.TextContent == "All talent trees"));
+
+        void Mark()
+        {
+            Press("Mark for later");
+            page.WaitForAssertion(() => page.FindComponents<CosmereBuildPlan>().Should().ContainSingle()
+                .Which.Instance.Plan.Levels.Should().HaveCount(2));
+        }
+
+        page.Do(() => page.FindAll("details").First(d => d.TextContent.Contains("All talent trees")).TriggerEvent("ontoggle", EventArgs.Empty));
+        page.WaitForAssertion(() => page.FindAll(".talent-card").Should().NotBeEmpty());
+        page.Do(() => page.FindAll(".talent-card").First(c => c.TextContent.Contains("Calm")).Click());
+        Mark();
+        Press("Cancel");
+        page.WaitForAssertion(() => page.FindComponents<CosmereBuildPlan>().Should().BeEmpty());
+        (await _repo.VersionsAsync(id, Ct)).Should().HaveCount(1);
+
+        // The talent is still open.
+        Mark();
+        Press("Save plan");
+        page.WaitForAssertion(() => page.FindAll("button").Should().NotContain(b => b.TextContent.Trim() == "Save plan"));
+        (await _repo.GetAsync(id, Ct))!.Version.Sheet.Marked.Should().Equal(MadeUpRulebook.Calm);
+    }
+
+    [Fact]
     public async Task A_level_is_taken_on_the_page_once_nothing_is_open()
     {
         using var _ = pg.Session.RunAsUser(PlayerId);

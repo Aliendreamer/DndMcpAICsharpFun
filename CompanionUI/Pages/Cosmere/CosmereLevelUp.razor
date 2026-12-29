@@ -14,6 +14,12 @@
         <p>This level gives a skill rank or a talent: choose one.</p>
     }
 
+    @if (Model.Planned is { } planned)
+    {
+        <h3>From your build plan</h3>
+        <CosmereBuildPlan Plan="new BuildPlan([planned], [], Model.Plan.After)" />
+    }
+
     @if (Model.Plan.Row.AttributePoints > 0)
     {
         <fieldset class="hero-create-group">
@@ -51,7 +57,7 @@
                 }
             </ul>
         }
-        <TalentTreeView Book="Model.Book" Era="Era" Path="@Model.Plan.After.StartingPath" Judge="Model.Judge" Chosen="Model.Has">
+        <TalentTreeView Book="Model.Book" Era="Era" Path="@Model.Plan.After.StartingPath" Judge="Model.Judge" Chosen="Model.Has" Marked="Model.Marked">
             <Actions Context="talent">
                 @if (Model.Has(talent.Id))
                 {

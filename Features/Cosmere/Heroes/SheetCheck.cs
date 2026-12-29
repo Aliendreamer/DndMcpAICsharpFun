@@ -134,7 +134,6 @@ public static class SheetCheck
 
     private static List<Slot> Slots(CosmereSheet sheet, HeroRulebook book, int either, HeroAncestry? ancestry, HeroPath? path)
     {
-        var heroic = book.Rules.Paths.Where(p => p.Kind == PathKind.Heroic).SelectMany(p => p.Trees).ToHashSet(StringComparer.Ordinal);
         List<Slot> slots = [];
         foreach (var row in book.Levels.Until(sheet.Level))
         {
@@ -160,12 +159,23 @@ public static class SheetCheck
             };
             slots.AddRange(bonus.Levels.Where(l => l <= sheet.Level).Select(level => new Slot(
                 level,
-                r => (bonus.FromOwnTree && r.Tree() == ancestry.Tree) || (bonus.FromHeroicPaths && heroic.Contains(r.Tree())),
+                Takes(ancestry, bonus, book),
                 $"The bonus talent of level {level}, from {from}.")));
         }
 
         return slots;
     }
+
+    private static Func<CosmereRecord, bool> Takes(HeroAncestry ancestry, BonusTalent bonus, HeroRulebook book)
+    {
+        var heroic = book.Rules.Paths.Where(p => p.Kind == PathKind.Heroic).SelectMany(p => p.Trees).ToHashSet(StringComparer.Ordinal);
+        return r => (bonus.FromOwnTree && r.Tree() == ancestry.Tree) || (bonus.FromHeroicPaths && heroic.Contains(r.Tree()));
+    }
+
+    /// <summary>The bonus talents the ancestry gives at this very level: what each may be.</summary>
+    internal static IReadOnlyList<Func<CosmereRecord, bool>> BonusAt(CosmereSheet sheet, HeroRulebook book, int level) =>
+        Ancestry(sheet, book) is not { } ancestry ? [] :
+        [.. ancestry.Bonus.SelectMany(b => b.Levels.Where(l => l == level).Select(_ => Takes(ancestry, b, book)))];
 
     // Gives each talent a slot of its own level or an earlier one; a talent moves on when another one fits nowhere else.
     private static (List<CosmereRecord> Without, List<Slot> Free) Fill(List<(TakenTalent Talent, CosmereRecord Record)> taken, List<Slot> slots)
@@ -296,5 +306,5 @@ public static class SheetCheck
 
     /// <summary>Whether the power can be had in the era: its talents say so.</summary>
     public static bool InEra(HeroRulebook book, string power, int? era) =>
-        era is null || !book.Records.Values.Any(r => r.Kind == HeroRecords.Talent && r.Tree() == power && r.Era() is { } its && its != era);
+        era is null || !book.Talents.OfTree(power).Any(r => r.Era() is { } its && its != era);
 }

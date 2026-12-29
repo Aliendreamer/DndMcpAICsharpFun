@@ -54,7 +54,7 @@
                 <button type="button" class="btn" @onclick="() => _old = null">Back to the newest</button></p>
         }
 
-        <div class="cosmere-hero-columns @(Working ? "is-working" : "")">
+        <div class="cosmere-hero-columns @(_editing || _level is not null ? "is-working" : "")">
             <section aria-labelledby="now-title">
                 <h2 id="now-title">Now</h2>
                 @foreach (var (number, now) in Pools)
@@ -131,23 +131,52 @@
                 {
                     <div class="heroes-head">
                         <h2 id="sheet-title">Sheet</h2>
-                        @if (CanChange)
+                        @if (CanChange && _draft is null)
                         {
                             <button type="button" class="btn" @onclick="Edit">Edit</button>
                             <button type="button" class="btn" @onclick="LevelUp">Level up</button>
                         }
                     </div>
-                    <CosmereSheetView Sheet="sheet" Book="_book" Era="_hero.Hero.Era" />
                     @if (_book is not null && !sheet.Unreadable)
                     {
+                        @if (PlanOf(sheet) is { } plan)
+                        {
+                            <h3>Build plan</h3>
+                            <CosmereBuildPlan Plan="plan" />
+                        }
+                        @if (_draft is not null)
+                        {
+                            @if (_changed)
+                            {
+                                <p class="notice" role="status">Someone saved this hero since you opened it. Cancel to see the newest sheet.</p>
+                            }
+                            <div class="hero-create-actions">
+                                <button type="button" class="btn btn--primary" disabled="@_save.Busy" @onclick="SavePlanAsync">Save plan</button>
+                                <button type="button" class="btn btn--ghost" disabled="@_save.Busy" @onclick="CancelAsync">Cancel</button>
+                            </div>
+                        }
+                        <ActionMessage Of="_save" />
                         <details class="cosmere-talent" @ontoggle="() => _trees = true">
                             <summary>All talent trees</summary>
                             @if (_trees)
                             {
-                                <TalentTreeView @key="sheet" Book="_book" Era="_hero.Hero.Era" Path="@sheet.StartingPath" Judge="new TalentRules(sheet, _book, _hero.Hero.Era).Judge" />
+                                <TalentTreeView @key="(_old ?? _hero.Version).Id" Book="_book" Era="_hero.Hero.Era" Path="@sheet.StartingPath" Marked="sheet.Marked"
+                                                Judge="new TalentRules(sheet, _book, _hero.Hero.Era).Judge">
+                                    <Actions Context="talent">
+                                        @if (CanChange && sheet.Marked.Contains(talent.Id))
+                                        {
+                                            <button type="button" class="btn" disabled="@_save.Busy" @onclick="() => Mark(talent.Id)">Remove mark</button>
+                                        }
+                                        else if (CanChange && sheet.Talents.All(t => t.Id != talent.Id))
+                                        {
+                                            <button type="button" class="btn" disabled="@_save.Busy" @onclick="() => Mark(talent.Id)">Mark for later</button>
+                                        }
+                                    </Actions>
+                                </TalentTreeView>
                             }
                         </details>
                     }
+                    <CosmereSheetView Sheet="sheet" Book="_book" Era="_hero.Hero.Era" />
                 }
             </section>
 
@@ -198,6 +227,8 @@
     private CosmereSheetEditor? _editor;
     private LevelUpModel? _level;
     private bool _trees;
+    private CosmereSheet? _draft; // the newest sheet with marks that aren't saved yet
+    private (CosmereSheet Of, BuildPlan? Plan)? _plan;
     private IReadOnlyList<string> _problems = [];
     private int _amount = 1;
     private decimal _money;
@@ -205,8 +236,8 @@
     [Parameter] public long HeroId { get; set; }
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
 
-    private CosmereSheet Shown => (_old ?? _hero!.Version).Sheet;
-    private bool Working => _editing || _level is not null;
+    private CosmereSheet Shown => _draft ?? (_old ?? _hero!.Version).Sheet;
+    private bool Working => _editing || _level is not null || _draft is not null;
     private long Newest => _versions.Count > 0 ? _versions[0].Id : 0;
     private int Amount => Math.Clamp(_amount, 1, 999);
     private bool CanChange => _mine && _book is not null && _old is null && !_hero!.Version.Sheet.Unreadable;
@@ -230,7 +261,7 @@
     {
         _userId = long.Parse((await AuthState).User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
         if (_hero?.Hero.Id == HeroId) return;
-        (_loading, _old, _editing, _level, _asking) = (true, null, false, null, false);
+        (_loading, _old, _editing, _level, _draft, _asking) = (true, null, false, null, null, false);
         await LoadAsync();
         _loading = false;
     }
@@ -276,10 +307,43 @@
 
     private async Task CancelAsync()
     {
-        (_editing, _level, _problems) = (false, null, []);
+        (_editing, _level, _draft, _problems) = (false, null, null, []);
         _save.Clear();
         await LoadAsync();
     }
+
+    // Worked out once for a sheet, not at every drawing of the page.
+    private BuildPlan? PlanOf(CosmereSheet sheet)
+    {
+        if (_old is not null || sheet.Marked.Count == 0) return null;
+        if (_plan is not { } known || !ReferenceEquals(known.Of, sheet)) _plan = (sheet, BuildPath.Of(sheet, _book!, _hero!.Hero.Era));
+        return _plan.Value.Plan is { } plan && plan.Levels.Count + plan.Problems.Count > 0 ? plan : null;
+    }
+
+    private void Mark(string talent)
+    {
+        var marked = Shown.Marked;
+        if (_draft is null) _changed = false;
+        _draft = Shown with { Marked = marked.Contains(talent) ? [.. marked.Where(m => m != talent)] : [.. marked, talent] };
+    }
+
+    private Task SavePlanAsync() => _save.RunAsync(async () =>
+    {
+        try
+        {
+            var saved = await Desk.MarkAsync(HeroId, _hero!.Version.Id, _draft!.Marked, default);
+            if (saved.Problems.Count > 0) return string.Join(" ", saved.Problems);
+        }
+        catch (HeroChangedException)
+        {
+            _changed = true;
+            return "The plan isn't saved.";
+        }
+
+        _draft = null;
+        await LoadAsync();
+        return null;
+    }, Failed("The plan wasn't saved. Try again."));
 
     private void LevelUp() => (_level, _changed) = (new LevelUpModel(_hero!.Version.Sheet, _book!, _hero.Hero.Era), false);
 
