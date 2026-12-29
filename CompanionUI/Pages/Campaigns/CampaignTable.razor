@@ -87,7 +87,13 @@ else
             <aside class="table-side">
                 <PageTabs Tabs="_model.Tabs" Active="@ActiveTab" ActiveChanged="SetTab" Counts="DiceBadge" Marked="MarksOf(_mapMarkedNarrow)" />
 
-                @if (_model.ShowDice)
+                @if (_model.ShowDice && _campaign.Game == GameSystem.Cosmere)
+                {
+                    <div class="table-pane pane-dice">
+                        <DndMcpAICsharpFun.CompanionUI.Pages.Cosmere.CosmereDiceBox @ref="_cosmereDice" CampaignId="Id" UserId="_userId" OnNewest="OnNewestRoll" />
+                    </div>
+                }
+                else if (_model.ShowDice)
                 {
                     <div class="table-pane pane-dice">
                         <DiceBox @ref="_diceBox" CampaignId="Id" UserId="_userId" Role="_model.Role" CanRoll="_model.CanRoll"
@@ -134,6 +140,7 @@ else
     private InitiativeTracker? _tracker;
     private PlayerFightPanel? _playerFight;
     private DiceBox? _diceBox;
+    private DndMcpAICsharpFun.CompanionUI.Pages.Cosmere.CosmereDiceBox? _cosmereDice;
     private TableHeroPanel? _heroPanel;
     private AuraPanel? _auraPanel;
     private EncounterStartList? _startList;
@@ -167,7 +174,7 @@ else
     }
 
     private string ActiveTab => _model is not null && _tab is not null && _model.Tabs.Contains(_tab) ? _tab
-        : _model?.HasFightArea == true ? MainTab : CampaignTableModel.LogTab;
+        : _model?.HasFightArea == true ? MainTab : _model?.DefaultTab ?? CampaignTableModel.LogTab;
 
     private string MainTab => _model?.HasFightArea == true && !_mapOpen ? CampaignTableModel.FightTab : CampaignTableModel.MapTab;
 
@@ -265,6 +272,7 @@ else
         if (!_model.ShowDice)
         {
             _diceBox = null;
+            _cosmereDice = null;
             _auraPanel = null;
         }
         if (plan.Campaign) await ReadCampaignAsync();
@@ -278,6 +286,7 @@ else
         if (plan.Log && _model.ShowLog) await RefreshLog();
         // A roll reads only the rolls; a role, hero or edition change reads the picker's heroes again. The picker itself stays.
         if (plan.Rolls && _model.ShowDice && _diceBox is not null) await _diceBox.ReloadFromLiveAsync(heroes: change.Part is null or CampaignPart.Party);
+        if (plan.Rolls && _model.ShowDice && _cosmereDice is not null) await _cosmereDice.ReloadFromLiveAsync();
         // The fight holds the conditions of its heroes; the box names them before a roll.
         if (change.Part == CampaignPart.Combat && _model.ShowDice && _diceBox is not null) await _diceBox.ReloadFightAsync();
         // The aura switches follow a party change (and a catch-up); other parts do not touch them.

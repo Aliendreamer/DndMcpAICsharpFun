@@ -5,7 +5,7 @@
 - [x] 1.1 The part `play` of both rules lists, read and checked against the records.
 - [x] 1.2 `CosmereDice` and the total; ranges, advantages, the open choice.
 - [x] 1.3 `CosmereRollService`: rolling, choosing a face, spending, raising the stakes; the log's words.
-- [ ] 1.4 The tab Dice on the Game table, on a desktop and a phone.
+- [x] 1.4 The tab Dice on the Game table, on a desktop and a phone.
 
 ## 2. Conditions
 

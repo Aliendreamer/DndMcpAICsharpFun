@@ -640,7 +640,7 @@ public sealed class CampaignTableModel(CampaignAccessInfo initial)
 
     public bool ArchivedNotice => access.IsArchived;
 
-    // The fight, the dice and the heroes follow D&D's rules; another game's table has its map and its log.
+    // The fight and the Hero tab follow D&D's rules; a Cosmere table has its own dice, the map and the log.
     private bool Plays => access is { Game: GameSystem.Dnd, IsArchived: false };
 
     /// <summary>The fight tools write; a frozen (archived) campaign shows only the map and the log.</summary>
@@ -652,14 +652,14 @@ public sealed class CampaignTableModel(CampaignAccessInfo initial)
     public bool ShowMap => access.CanSee;
     public bool CanWriteMaps => CampaignPermissions.CanWriteMaps(access.Viewer, access.IsArchived);
     /// <summary>Everyone who can see a live campaign watches the dice box (viewers too); an archived campaign has no Dice tab.</summary>
-    public bool ShowDice => Plays && access.CanSee;
+    public bool ShowDice => access is { IsArchived: false, CanSee: true };
     /// <summary>Only the Owner, Co-DMs and Players have the picker; rolling writes a log entry.</summary>
     public bool CanRoll => ShowDice && access.Role is CampaignRole.Owner or CampaignRole.CoDm or CampaignRole.Player;
     public CampaignRole? Role => access.Role;
     /// <summary>The reader's rights as last read, for the panels that ask more than the role.</summary>
     public CampaignAccessInfo Access => access;
     /// <summary>Whoever rolls has heroes to spend from: their own, or every hero for who runs the campaign.</summary>
-    public bool ShowHero => CanRoll;
+    public bool ShowHero => Plays && CanRoll;
     public bool ShowLog => access.CanSee;
     /// <summary>The Owner and Co-DMs of a live campaign end the session from the head line.</summary>
     public bool CanWriteSessions => CampaignPermissions.CanWriteSessions(access.Viewer, access.IsArchived);
@@ -680,8 +680,8 @@ public sealed class CampaignTableModel(CampaignAccessInfo initial)
         }
     }
 
-    /// <summary>The fight where there is one; an archived campaign opens on its log.</summary>
-    public string DefaultTab => HasFightArea ? FightTab : LogTab;
+    /// <summary>The fight where there is one, else the dice; an archived campaign opens on its log.</summary>
+    public string DefaultTab => HasFightArea ? FightTab : ShowDice ? DiceTab : LogTab;
 }
 
 /// <summary>Who may act on a Bastion, from the Bastion's owner and the campaign it sits in (null: a practice Bastion). Mirrors the permission matrix.</summary>

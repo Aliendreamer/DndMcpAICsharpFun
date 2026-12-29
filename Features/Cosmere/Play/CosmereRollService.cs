@@ -27,8 +27,15 @@ public sealed record CosmereTest(
     long? HeroId, string? Skill, int Bonus = 0, bool Stakes = false, Edge D20 = Edge.None, Edge Plot = Edge.None,
     int MoreOpportunity = 0, int MoreComplication = 0, string? Note = null);
 
+/// <summary>A hero the caller can roll for.</summary>
+/// <param name="Skills">Empty when the sheet or the handbook can't be read.</param>
+public sealed record TestHero(long Id, string Name, IReadOnlyList<WorkedSkill> Skills);
+
+/// <param name="History">The newest first.</param>
 /// <param name="Stakes">A DM has raised the stakes for the table.</param>
-public sealed record CosmereRolls(IReadOnlyList<CampaignLogEntry> History, bool Stakes);
+/// <param name="Rules">Null when the handbook isn't there or can't be read.</param>
+public sealed record CosmereRolls(
+    IReadOnlyList<CampaignLogEntry> History, bool Stakes, bool IsDm, bool CanRoll, IReadOnlyList<TestHero> Heroes, PlayRules? Rules);
 
 /// <summary>
 /// The dice at the table of a Cosmere campaign, and the only way pages reach them. Every call asks for the caller's role
@@ -51,12 +58,29 @@ public sealed class CosmereRollService(
     private readonly CampaignWriter _write = new(dbf, live);
     private readonly DiceRoller _dice = new(random);
 
-    /// <summary>The rolls the caller may read, the newest first; null when they can't see the campaign.</summary>
+    /// <summary>What the caller sees at the table's dice; null when they can't see the campaign.</summary>
     public async Task<CosmereRolls?> GetAsync(long campaignId, long userId, CancellationToken ct)
     {
         if (await access.ForAsync(campaignId, userId, ct) is not { CanSee: true } info) return null;
-        return new(await logs.GetRollsAsync(campaignId, userId), !info.IsArchived && stakes.Raised(campaignId));
+        var history = await logs.GetRollsAsync(campaignId, userId);
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        var world = await WorldAsync(db, campaignId, ct);
+        var book = world is { } known ? await books.RulebookAsync(known, ct) : null;
+        var playing = await PlayingAsync(campaignId, userId, ct);
+        var mine = playing is null
+            ? []
+            : (await heroes.InCampaignAsync(campaignId, ct))
+                .Where(h => h.Hero.Standing == HeroStanding.Active && (playing.IsDm || h.Hero.UserId == userId))
+                .Select(h => new TestHero(
+                    h.Hero.Id, h.Hero.Name,
+                    book is null || h.Version.Sheet.Unreadable ? [] : CosmereSheetRules.Work(h.Version.Sheet, book).Skills))
+                .ToList();
+        return new(
+            history, !info.IsArchived && stakes.Raised(campaignId), playing is { IsDm: true }, playing is not null, mine, book?.Rules.Play);
     }
+
+    private static Task<CosmereWorld?> WorldAsync(AppDbContext db, long campaignId, CancellationToken ct) =>
+        db.Campaigns.AsNoTracking().Where(c => c.Id == campaignId).Select(c => c.World).FirstOrDefaultAsync(ct);
 
     /// <summary>Rolls a test and writes it into the log.</summary>
     public async Task<TestOutcome> TestAsync(long campaignId, long userId, CosmereTest test, CancellationToken ct)
@@ -90,7 +114,8 @@ public sealed class CosmereRollService(
         var pool = new TestPool(
             modifier, test.Bonus, 0, test.Stakes || stakes.Raised(campaignId), test.D20, test.Plot, test.MoreOpportunity, test.MoreComplication);
         var roll = CosmereDice.Roll(test.Skill, pool, book.Rules.Play, random);
-        return await AddAsync(info, userId, note ?? test.Skill ?? TestLabel, Payload(roll, hero, Roller(info, hero), note ?? test.Skill), ct);
+        var label = string.Join(", ", new[] { test.Skill ?? TestLabel, note }.OfType<string>());
+        return await AddAsync(info, userId, label, Payload(roll, hero, Roller(info, hero), label), ct);
     }
 
     /// <summary>Rolls any dice, for nothing the books count.</summary>
@@ -110,7 +135,7 @@ public sealed class CosmereRollService(
         ChangeAsync(campaignId, userId, entryId, (info, entry, test, _) =>
         {
             var edge = die == TestDie.D20 ? test.D20.Edge : test.Plot?.Edge ?? Edge.None;
-            if (!info.IsDm && (edge != Edge.Advantage || entry.UserId != userId)) return (TestRefusal.NotAllowed, null, 0);
+            if (!TestRights.MayKeep(info.IsDm, entry.UserId == userId, edge)) return (TestRefusal.NotAllowed, null, 0);
             return CosmereDice.Keep(test, die, place) is { } kept ? (TestRefusal.None, kept, 0) : (TestRefusal.Gone, null, 0);
         }, ct);
 
@@ -119,7 +144,7 @@ public sealed class CosmereRollService(
         ChangeAsync(campaignId, userId, entryId, (info, entry, test, rules) =>
         {
             if (test.Total is null || test.Sides.FirstOrDefault(s => s.Die == die) is not { } side) return (TestRefusal.Gone, null, 0);
-            if (!info.IsDm && (side.Kind == PlotKind.Complication || entry.UserId != userId)) return (TestRefusal.NotAllowed, null, 0);
+            if (!TestRights.MaySpend(info.IsDm, entry.UserId == userId, side.Kind)) return (TestRefusal.NotAllowed, null, 0);
             if ((side.Kind == PlotKind.Opportunity ? rules.Opportunities : rules.Complications).FirstOrDefault(s => s.Id == id) is not { } way)
                 return (TestRefusal.Invalid, null, 0);
             return CosmereDice.Spend(test, die, id) is { } spent ? (TestRefusal.None, spent, way.Focus) : (TestRefusal.Gone, null, 0);
@@ -144,7 +169,7 @@ public sealed class CosmereRollService(
                 Game: GameSystem.Cosmere, IsArchived: false, Role: CampaignRole.Owner or CampaignRole.CoDm or CampaignRole.Player,
             } info) return null;
         await using var db = await dbf.CreateDbContextAsync(ct);
-        var world = await db.Campaigns.AsNoTracking().Where(c => c.Id == campaignId).Select(c => c.World).FirstOrDefaultAsync(ct);
+        var world = await WorldAsync(db, campaignId, ct);
         var name = await db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.Username).FirstOrDefaultAsync(ct);
         return world is { } known ? new(campaignId, info.Role != CampaignRole.Player, name ?? "", known) : null;
     }

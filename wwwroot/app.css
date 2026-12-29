@@ -2759,6 +2759,17 @@ polyline.quality-line { fill: none; }
 .dice-section .dice-history { margin: 0; padding: 0; list-style: none; } /* no scroll of its own: .dice-scroll is the one */
 .dice-history-item { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); padding: var(--s2); border: 1px solid var(--border); border-radius: var(--r-sm); }
 .dice-history-text { flex: 1 1 160px; min-width: 0; font-family: var(--font-data); font-size: var(--fs-sm); }
+/* a Cosmere test: the faces to choose from and what an Opportunity or a Complication is spent on */
+.dice-offers { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); flex: 1 1 100%; min-width: 0; }
+.dice-offers:empty { display: none; }
+.dice-box .dice-offers { margin-top: var(--s2); }
+.dice-box .dice-offers .dice-hero, .dice-box .dice-spend > summary { color: var(--dice-gold); }
+.dice-spend { flex: 1 1 100%; min-width: 0; }
+.dice-spend > summary, .dice-extra > summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; font-weight: 600; }
+.dice-spend > summary::before, .dice-extra > summary::before { content: "▸"; margin-right: var(--s2); }
+.dice-spend[open] > summary::before, .dice-extra[open] > summary::before { content: "▾"; }
+.dice-way { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s1); padding-bottom: var(--s3); }
+.dice-extra > * + * { margin-top: var(--s2); }
 .dice-allowed { font-size: var(--fs-xs); color: var(--ember); border: 1px solid var(--ember); border-radius: var(--r-pill); padding: 0 var(--s2); }
 .dice-history-btn { min-height: 44px; min-width: 44px; padding: 0 var(--s3); cursor: pointer; font: 600 var(--fs-sm) var(--font-body); color: var(--dice-gold); background: var(--dice-leather); border: 1px solid var(--dice-gold); border-radius: var(--r-sm); }
 .dice-history-btn:focus-visible { outline: none; box-shadow: var(--ring); }

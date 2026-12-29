@@ -186,9 +186,10 @@ public static class DiceBoxRules
 
     public static int TotalOf(CampaignLogEntry entry) => PayloadOf(entry)?.Total ?? 0;
 
-    /// <summary>The total to show large (the box, the tab's badge); null for an automatic failure, which has none.</summary>
+    /// <summary>The total to show large (the box, the tab's badge); null for an automatic failure, which has none, and for
+    /// a Cosmere test with a face still to be chosen.</summary>
     public static int? TotalShown(CampaignLogEntry entry) =>
-        PayloadOf(entry)?.FailsFrom is { Count: > 0 } ? null : TotalOf(entry);
+        PayloadOf(entry) is { FailsFrom.Count: > 0 } or { Test: { Total: null } } ? null : TotalOf(entry);
 
     /// <summary>"d20 12 + 5 = 17"; sizes grouped, a dropped die named, the bonus as its own part. An old entry shows its stored breakdown.</summary>
     public static string Summary(CampaignLogEntry entry)
