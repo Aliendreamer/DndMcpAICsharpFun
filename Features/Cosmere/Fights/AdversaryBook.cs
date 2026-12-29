@@ -3,9 +3,9 @@ using DndMcpAICsharpFun.Features.Cosmere.Search;
 
 namespace DndMcpAICsharpFun.Features.Cosmere.Fights;
 
-/// <param name="Text">The stat block in the book's words.</param>
+/// <param name="Record">The stat block as the book has it.</param>
 /// <param name="Page">The printed page.</param>
-public sealed record FoundAdversary(Adversary Adversary, string Book, string Slug, int Page, string Text);
+public sealed record FoundAdversary(Adversary Adversary, CosmereRecord Record, string Book, int Page);
 
 /// <summary>The adversaries of a world's books that the current user may see: an adventure's are an admin's only.</summary>
 /// <param name="ToPick">By name, each once where an adventure prints one of the main books again.</param>
@@ -21,7 +21,7 @@ public sealed record AdversaryBook(IReadOnlyList<FoundAdversary> ToPick, IReadOn
         foreach (var entry in all)
         {
             if (Adversary.Of(entry.Record) is { } adversary)
-                byId[adversary.Id] = new(adversary, entry.Book, entry.Slug, entry.PrintedPage, entry.Text);
+                byId[adversary.Id] = new(adversary, entry.Record, entry.Book, entry.PrintedPage);
         }
 
         var toPick = CosmereCatalog.Searchable(all)

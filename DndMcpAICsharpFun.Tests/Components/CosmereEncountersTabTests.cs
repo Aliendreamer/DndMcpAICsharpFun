@@ -72,7 +72,7 @@ public sealed class CosmereEncountersTabTests(PostgresFixture pg) : IAsyncLifeti
         using var _ = pg.Session.RunAsUser(OwnerId);
         var page = Page();
         Press(page, "+ New encounter");
-        page.WaitForElement(".fight-name input").Change("At the ford");
+        page.WaitForElement(".encounter-name input").Change("At the ford");
         page.Find(".fight-search input").Input("houn");
         Press(page, "Add");
 
@@ -82,7 +82,7 @@ public sealed class CosmereEncountersTabTests(PostgresFixture pg) : IAsyncLifeti
 
         await _w.AsAsync(CoDmId, () => _repo.AddAsync(_campaign, "At the gate", [new("keeper", "Keeper", 1)], Ct));
         await page.InvokeAsync(page.Instance.ReloadFromLiveAsync);
-        page.Find(".fight-name input").GetAttribute("value").Should().Be("At the ford");
+        page.Find(".encounter-name input").GetAttribute("value").Should().Be("At the ford");
 
         Press(page, "Save");
         page.WaitForAssertion(() => page.FindAll(".camp-enc-row").Should().HaveCount(2));

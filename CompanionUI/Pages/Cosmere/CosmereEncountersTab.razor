@@ -23,7 +23,8 @@
     else if (_editing && CanWrite)
     {
         <section class="fight-form" aria-label="@(_shown is null ? "New encounter" : "Change encounter")">
-            <label class="cosmere-field fight-name">Name
+            <div class="fight-plan">
+            <label class="cosmere-field encounter-name">Name
                 <input value="@_name" maxlength="@CosmereEncounterRepository.LongestName" @onchange="@(e => _name = e.Value as string ?? "")" />
             </label>
             @if (_foes.Count > 0)
@@ -53,6 +54,7 @@
                 <button type="button" class="btn btn--primary" disabled="@_act.Busy" @onclick="SaveAsync">Save</button>
                 <button type="button" class="btn btn--ghost" disabled="@_act.Busy" @onclick="() => _editing = false">Cancel</button>
             </div>
+            </div>
             <section class="fight-search" aria-label="Adversaries">
                 <h3>Adversaries</h3>
                 <div class="fight-party">
@@ -76,7 +78,7 @@
                             <b class="camp-enc-name">@found.Adversary.Name</b>
                             <button type="button" class="btn" aria-label="Add @found.Adversary.Name" disabled="@(_foes.Count >= CosmereEncounterRepository.MostLines)" @onclick="() => Add(found)">Add</button>
                             <span class="muted camp-enc-summary">@About(found.Adversary.Id) · @found.Book, page @found.Page</span>
-                            <details class="cosmere-talent fight-block"><summary>Stat block</summary><p class="cosmere-text">@found.Text</p></details>
+                            <AdversaryBlock Found="found" />
                         </li>
                     }
                 </ul>
