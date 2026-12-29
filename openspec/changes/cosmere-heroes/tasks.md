@@ -5,8 +5,8 @@
 - [x] 1.1 The two talent links and the one activation that were read wrongly, and the numbers of the ready-made heroes as a test.
 - [x] 1.2 `Heroes.Game`, `CosmereSheets`, `CosmereHeroStates`, row-level security, the trigger "hero and campaign of one game".
 - [x] 1.3 The rules list of both handbooks and `CosmereSheetRules`.
-- [ ] 1.4 The Heroes page in two parts; making a hero step by step or from a ready-made one.
-- [ ] 1.5 The hero page: sheet, current health, focus and Investiture, equipment and money, goals and connections, versions.
+- [x] 1.4 The Heroes page in two parts; making a hero step by step or from a ready-made one.
+- [x] 1.5 The hero page: sheet, current health, focus and Investiture, equipment and money, goals and connections, versions.
 
 ## 2. Talents and level-up
 

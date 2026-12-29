@@ -14,6 +14,7 @@
 @inject CosmereHeroes Heroes
 @inject HeroDesk Desk
 @inject NavigationManager Nav
+@inject IJSRuntime Js
 @inject ILogger<CosmereHeroPage> Log
 
 <PageTitle>@(_hero?.Hero.Name ?? "Cosmere hero")</PageTitle>
@@ -32,8 +33,8 @@
     else
     {
         var sheet = Shown;
+        <Breadcrumbs Items="@([("Heroes", CosmereHeroText.ListHref), (_hero.Hero.Name, null)])" />
         <div class="heroes-head">
-            <Breadcrumbs Items="@([("Heroes", CosmereHeroText.ListHref), (_hero.Hero.Name, null)])" />
             <h1>@_hero.Hero.Name</h1>
             <span class="muted">Level @sheet.Level · @sheet.StartingPath · @CosmereHeroText.Place(_hero.Hero.World!.Value, _hero.Hero.Era)</span>
         </div>
@@ -49,7 +50,7 @@
 
         @if (_old is not null)
         {
-            <p class="notice" role="status">You are looking at the version of @_old.CreatedAt.ToString("yyyy-MM-dd HH:mm").
+            <p class="notice" role="status">You are looking at the version of @Saved(_old).
                 <button type="button" class="btn" @onclick="() => _old = null">Back to the newest</button></p>
         }
 
@@ -130,7 +131,7 @@
                 <ul class="cosmere-list">
                     @foreach (var version in _versions)
                     {
-                        <li @key="version.Id"><span>@version.CreatedAt.ToString("yyyy-MM-dd HH:mm") · level @version.Level · @version.Label</span>
+                        <li @key="version.Id"><span>@Saved(version) · level @version.Level · @version.Label</span>
                             @if (version.Id != Newest && !version.Sheet.Unreadable && !_editing)
                             {
                                 <button type="button" class="btn btn--ghost" @onclick="() => _old = version">Look at it</button>
@@ -167,6 +168,7 @@
     private HeroRulebook? _book;
     private WorkedSheet? _worked;
     private IReadOnlyList<CosmereHeroVersion> _versions = [];
+    private IReadOnlyDictionary<long, DateTime> _saved = new Dictionary<long, DateTime>();
     private CosmereHeroVersion? _old;
     private CosmereSheetEditor? _editor;
     private IReadOnlyList<string> _problems = [];
@@ -191,6 +193,9 @@
         }
     }
 
+    // In the reader's own time zone.
+    private string Saved(CosmereHeroVersion version) => _saved[version.Id].ToString("yyyy-MM-dd HH:mm");
+
     private int? Most(CosmereNumber number) => _worked?.Numbers[number].Amount;
 
     protected override async Task OnParametersSetAsync()
@@ -208,8 +213,10 @@
         var hero = await Repository.GetAsync(id, default);
         var versions = hero is null ? [] : await Repository.VersionsAsync(id, default);
         var book = hero is null ? null : await Heroes.RulebookAsync(hero.Hero.World!.Value, default);
+        var saved = await BrowserTimes.ToLocalAsync(Js, [.. versions.Select(v => v.CreatedAt)], Log);
         if (id != HeroId) return; // another hero was opened meanwhile
         (_hero, _versions, _book, _mine) = (hero, versions, book, hero?.Hero.UserId == _userId);
+        _saved = versions.Zip(saved).ToDictionary(v => v.First.Id, v => v.Second);
         _worked = hero is null || book is null || hero.Version.Sheet.Unreadable ? null : CosmereSheetRules.Work(hero.Version.Sheet, book);
     }
 
