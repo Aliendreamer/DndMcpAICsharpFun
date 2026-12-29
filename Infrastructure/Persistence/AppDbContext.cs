@@ -29,6 +29,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public IQueryable<Hero> CosmereHeroes => HeroesOfAnyGame.Where(h => h.Game == GameSystem.Cosmere);
     public DbSet<CosmereHeroVersion> CosmereSheets => Set<CosmereHeroVersion>();
     public DbSet<CosmereHeroState> CosmereHeroStates => Set<CosmereHeroState>();
+    public DbSet<CosmereEncounter> CosmereEncounters => Set<CosmereEncounter>();
     public DbSet<HeroSnapshot> HeroSnapshots => Set<HeroSnapshot>();
     public DbSet<ChatTurn> ChatTurns => Set<ChatTurn>();
     public DbSet<ChatNotes> ChatNotes => Set<ChatNotes>();
@@ -280,6 +281,15 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.HasOne<Hero>().WithOne().HasForeignKey<CosmereHeroState>(s => s.HeroId).OnDelete(DeleteBehavior.Cascade);
             e.ToTable(t => t.HasCheckConstraint("CK_CosmereHeroStates_NotNegative",
                 "\"Health\" >= 0 AND \"Focus\" >= 0 AND \"Investiture\" >= 0 AND \"Money\" >= 0"));
+        });
+
+        modelBuilder.Entity<CosmereEncounter>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(80);
+            e.HasIndex(x => x.CampaignId);
+            e.HasOne<Campaign>().WithMany().HasForeignKey(x => x.CampaignId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.Foes).HasColumnType("jsonb").HasConversion(JsonList<EncounterFoe>())
+                .Metadata.SetValueComparer(ListComparer<EncounterFoe>());
         });
 
         modelBuilder.Entity<HeroRequest>(e =>

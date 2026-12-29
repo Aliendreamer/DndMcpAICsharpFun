@@ -2518,6 +2518,15 @@ button.person:hover, button.person[aria-expanded="true"] { border-color: var(--a
 @media (max-width: 820px), (max-height: 500px) { .cosmere-hero { padding: var(--s4); } }
 .cosmere-item .stepper .stepper-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } /* the item's name stands before it */
 
+/* preparing a fight (CosmereEncountersTab.razor): the tab scrolls as one while the form is open */
+.fight-form, .fight-search { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; overflow-wrap: anywhere; }
+.fight-form h3, .fight-form p { margin: 0; }
+.fight-form .camp-enc-list { overflow: visible; }
+.fight-party { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: var(--s2) var(--s3); max-width: 32rem; }
+.fight-name { max-width: 32rem; }
+.fight-foes { max-width: 32rem; }
+.fight-block { flex: 1 1 100%; min-width: 0; }
+
 .level-step { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; overflow-wrap: anywhere; }
 .level-step h2, .level-step h3 { font-family: var(--font-display); color: var(--ember); font-size: 1.17em; }
 .level-choice { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }

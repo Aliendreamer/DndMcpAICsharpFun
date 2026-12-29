@@ -166,7 +166,8 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         var cut = _ctx.Render<CosmereCampaignDetail>(p => p.Add(c => c.Id, id));
         cut.WaitForAssertion(() => cut.FindAll("button.page-tab").Select(t => t.TextContent.Trim()).Should().Equal(
             CampaignDetailModel.PartyTab, CampaignDetailModel.SessionsTab, CampaignDetailModel.HistoryTab, CampaignDetailModel.NotesTab,
-            CampaignDetailModel.MapsTab, CampaignDetailModel.MembersTab, CampaignDetailModel.SettingsTab), TimeSpan.FromSeconds(10));
+            CampaignDetailModel.MapsTab, CampaignDetailModel.EncountersTab, CampaignDetailModel.MembersTab, CampaignDetailModel.SettingsTab),
+            TimeSpan.FromSeconds(10));
 
         // The world this time: the era of the old one goes with it.
         await cut.InvokeAsync(() => cut.FindComponent<DndMcpAICsharpFun.CompanionUI.Components.CosmereRulesFields>()

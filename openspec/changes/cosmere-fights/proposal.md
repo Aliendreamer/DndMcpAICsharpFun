@@ -27,5 +27,5 @@ with the DM. Fights in pasted stories and fights made from an adventure's text.
 
 - New tables for prepared fights, running fights and scenes, for Cosmere campaigns only.
 - The rules lists of both handbooks get the threat table and the difficulties.
-- The campaign page gets the tab Fights, the Game table the tab Fight.
+- The campaign page gets the tab Encounters, the Game table the tab Fight.
 - The help page and `CLAUDE.md`.

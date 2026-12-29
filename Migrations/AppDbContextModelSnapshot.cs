@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261229233000_CosmereHeroPlay";
+    public override string LastMigrationId => "20261229234500_CosmereEncounters";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -909,6 +909,36 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("ChoiceSetRows");
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.CosmereEncounter", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<long>("CampaignId")
+                    .HasColumnType("bigint");
+
+                b.Property<string>("Foes")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(80)
+                    .HasColumnType("character varying(80)");
+
+                b.Property<DateTime>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("Id");
+
+                b.HasIndex("CampaignId");
+
+                b.ToTable("CosmereEncounters");
             });
 
         modelBuilder.Entity("DndMcpAICsharpFun.Domain.CosmereHeroState", b =>
@@ -2523,6 +2553,15 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
             });
 
         modelBuilder.Entity("DndMcpAICsharpFun.Domain.CampaignStoryPaste", b =>
+            {
+                b.HasOne("DndMcpAICsharpFun.Domain.Campaign", null)
+                    .WithMany()
+                    .HasForeignKey("CampaignId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.CosmereEncounter", b =>
             {
                 b.HasOne("DndMcpAICsharpFun.Domain.Campaign", null)
                     .WithMany()

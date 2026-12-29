@@ -4,8 +4,8 @@
 
 - [x] 1.1 The part `fight` of both rules lists, read and checked against the records.
 - [x] 1.2 `Adversary` (reading a stat block) and `FightRating` (threat and difficulty).
-- [ ] 1.3 `CosmereEncounters`: the table with its rights, the repository, the search for adversaries.
-- [ ] 1.4 The tab Fights on the campaign page.
+- [x] 1.3 `CosmereEncounters`: the table with its rights, the repository, the search for adversaries.
+- [x] 1.4 The tab Encounters on the campaign page.
 
 ## 2. Running a fight
 

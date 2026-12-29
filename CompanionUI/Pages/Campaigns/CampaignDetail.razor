@@ -117,6 +117,11 @@ else
                 <MapsTab Id="Id" />
             </div>
         }
+        else if (ActiveTab == CampaignDetailModel.EncountersTab && _campaign.Rules is CosmereRules played)
+        {
+            <CosmereEncountersTab CampaignId="Id" Rules="played" CanWrite="_model.CanWriteSessions"
+                                  OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
+        }
         else if (ActiveTab == CampaignDetailModel.EncountersTab)
         {
             <CampaignEncountersPanel CampaignId="Id" UserId="_userId"

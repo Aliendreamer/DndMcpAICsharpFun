@@ -268,7 +268,7 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
     public bool CanOpenTable => _access.CanSee;
 
     /// <summary>The encounters kept here: the Owner and Co-DMs, also of an archived campaign.</summary>
-    public bool CanSeeEncounters => IsDnd && _access.Role is CampaignRole.Owner or CampaignRole.CoDm;
+    public bool CanSeeEncounters => _access.Role is CampaignRole.Owner or CampaignRole.CoDm;
 
     public bool CanReadSessions => CampaignPermissions.CanReadSessions(_access.Viewer);
 
