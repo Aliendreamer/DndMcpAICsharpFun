@@ -16,8 +16,8 @@
             <div @key="talker.Id" class="scene-talker">
                 <div class="stepper">
                     <span class="stepper-name">@talker.Name · focus @talker.Focus of @talker.MostFocus</span>
-                    <button type="button" class="btn" disabled="@(Busy || talker.Focus == 0)" aria-label="Take a focus from @talker.Name" @onclick="() => OnStep.InvokeAsync(new ChangeFocus(talker.Id, -1))">−</button>
-                    <button type="button" class="btn" disabled="@(Busy || talker.Focus >= talker.MostFocus)" aria-label="Give a focus to @talker.Name" @onclick="() => OnStep.InvokeAsync(new ChangeFocus(talker.Id, 1))">+</button>
+                    <button type="button" class="btn btn--ghost" disabled="@(Busy || talker.Focus == 0)" aria-label="Take a focus from @talker.Name" @onclick="() => OnStep.InvokeAsync(new ChangeFocus(talker.Id, -1))">−</button>
+                    <button type="button" class="btn btn--ghost" disabled="@(Busy || talker.Focus >= talker.MostFocus)" aria-label="Give a focus to @talker.Name" @onclick="() => OnStep.InvokeAsync(new ChangeFocus(talker.Id, 1))">+</button>
                 </div>
                 @if (talker.Focus == 0)
                 {
@@ -26,7 +26,7 @@
                 <div class="rest-row">
                     @foreach (var cost in Numbers?.Resist ?? [])
                     {
-                        <button type="button" class="btn" @key="cost.Name" disabled="@(Busy || talker.Focus < cost.Focus)" aria-label="@ResistText(cost) for @talker.Name" @onclick="() => OnStep.InvokeAsync(new Resist(talker.Id, cost.Focus))">@ResistText(cost)</button>
+                        <button type="button" class="btn btn--ghost" @key="cost.Name" disabled="@(Busy || talker.Focus < cost.Focus)" aria-label="@ResistText(cost) for @talker.Name" @onclick="() => OnStep.InvokeAsync(new Resist(talker.Id, cost.Focus))">@ResistText(cost)</button>
                     }
                     <button type="button" class="btn btn--ghost" disabled="@Busy" aria-label="Take out @talker.Name" @onclick="() => OnStep.InvokeAsync(new RemoveTalker(talker.Id))">Take out</button>
                 </div>
@@ -41,7 +41,7 @@
                 <label class="cosmere-field cf-amount">Focus
                     <input type="number" min="0" max="@SceneRules.MostFocus" value="@_focus" @onchange="@(e => _focus = Number(e.Value) is { } n ? Math.Clamp(n, 0, SceneRules.MostFocus) : _focus)" />
                 </label>
-                <button type="button" class="btn" disabled="@(Busy || string.IsNullOrWhiteSpace(_name))" @onclick="() => OnStep.InvokeAsync(new AddTalker(_name, _focus))">Add</button>
+                <button type="button" class="btn btn--ghost" disabled="@(Busy || string.IsNullOrWhiteSpace(_name))" @onclick="() => OnStep.InvokeAsync(new AddTalker(_name, _focus))">Add</button>
             </div>
         }
     }
@@ -108,7 +108,7 @@
 
     private RenderFragment Counter(string what, bool success, int now, int? needed) => @<div class="stepper">
         <span class="stepper-name">@what @now@(needed is { } need ? $" of {need}" : "")</span>
-        <button type="button" class="btn" disabled="@(Busy || now == 0)" aria-label="@what of @Scene.Name: one less" @onclick="() => OnStep.InvokeAsync(new Count(success, -1))">−</button>
-        <button type="button" class="btn" disabled="@(Busy || now >= SceneRules.MostNeeded)" aria-label="@what of @Scene.Name: one more" @onclick="() => OnStep.InvokeAsync(new Count(success, 1))">+</button>
+        <button type="button" class="btn btn--ghost" disabled="@(Busy || now == 0)" aria-label="@what of @Scene.Name: one less" @onclick="() => OnStep.InvokeAsync(new Count(success, -1))">−</button>
+        <button type="button" class="btn btn--ghost" disabled="@(Busy || now >= SceneRules.MostNeeded)" aria-label="@what of @Scene.Name: one more" @onclick="() => OnStep.InvokeAsync(new Count(success, 1))">+</button>
     </div>;
 }

@@ -416,9 +416,9 @@ D&D and Cosmere (A2). A2 (`cosmere-heroes`, plan approved) is DONE and in the ap
 talent trees, level-up, build plan, heroes in a campaign (join, requests, dead/alive, copy), the DM's gifts and corrections, handing over
 items and money, secret items. Seen on desktop and phone; whole suite and browser tests not run.
 A3 (`cosmere-dice-and-rests`) is DONE 2026-12-29: dice with the plot die, conditions, injuries, rests (one hero or the party), on the Game table and
-the hero page. A4 (change `cosmere-fights`, plan approved
-2026-12-29): preparing encounters is DONE and live (tab Encounters, threat and difficulty). NEXT: its tasks 2 (running a fight, one row, no
-actor), 3 (attacks), 4 (conversations, endeavors).
+the hero page. A4 (`cosmere-fights`, plan approved 2026-12-29)
+is DONE and in the app 2026-12-30: preparing encounters, running a fight, attacks, conversations and endeavors (tab Scenes, DMs only). Seen on desktop
+and phone. So A1 to A4 are all built. OPEN, only on the owner's word: the whole suite and the browser tests, then the merge into `main`.
 OWNER 2026-12-26: a separate reader per game, picked by the game; the game is an ENUM (`GameSystem`: `Dnd`, `Cosmere`). Proposed for A1: what
 differs behind it in a campaign is a C# union (`CampaignRules` = `DndRules` or `CosmereRules`). B1 BUILT 2026-12-27 on branch `cosmere`
 (change `cosmere-book-reader`, all tasks ticked; not live, not in `main`): the four main books are read in 10-20 s each (28 of
