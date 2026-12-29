@@ -29,7 +29,7 @@ movement, recovery die, carrying, skill modifiers. A corrected book corrects eve
 ### 3. No number of a book in code
 
 The level table comes from its record. The few formulas (defenses, focus, movement by speed and so on) are a hand-checked list
-`<slug>.hero-rules.json` beside the records, encrypted like them, each entry with the sentence that says it. The names of talents, paths
+`Config/cosmere/<slug>.hero-rules.json`, encrypted like the records (whose folder belongs to the app and is written by it alone), each entry with the sentence that says it. The names of talents, paths
 and kits are never in code either.
 
 **The proof:** the 12 ready-made heroes. For each of them the app must work out the printed health, focus, defenses, movement, recovery die
