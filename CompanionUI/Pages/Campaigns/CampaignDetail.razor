@@ -14,7 +14,11 @@
 @implements IDisposable
 @using DndMcpAICsharpFun.Features.Cosmere
 @inject CampaignRepository CampaignRepo
+@using DndMcpAICsharpFun.CompanionUI.Pages.Cosmere
+@using DndMcpAICsharpFun.Features.Cosmere.Heroes
 @inject CosmereCampaigns Cosmere
+@inject CosmereHeroRepository CosmereHeroRepo
+@inject CosmereHeroes CosmereBooks
 @inject HeroRepository HeroRepo
 @inject HeroPlaceRepository Places
 @inject IFightHeroHp FightHp
@@ -120,7 +124,16 @@ else
         }
         else if (ActiveTab == CampaignDetailModel.PartyTab && Game == GameSystem.Cosmere)
         {
-            <p class="muted">Heroes for Cosmere campaigns are still being built. Sessions, history, notes and maps work already.</p>
+            <PartyTab Model="_party!" CampaignId="Id" Edition="null" CreateHeroHref="@_model.CreateHeroHref"
+                      Players="_players" FightHp="_fightHp" Changed="LoadHeroesAsync"
+                      MayNavigate="() => _life.MayNavigate" HeroHref="CosmereHeroText.Href">
+                <Lines Context="hero">
+                    @if (_cosmereHeroes.GetValueOrDefault(hero.Id) is { } own)
+                    {
+                        <CosmereHeroLines Hero="own" Book="_cosmereBook" />
+                    }
+                </Lines>
+            </PartyTab>
         }
         else if (ActiveTab == CampaignDetailModel.PartyTab)
         {
@@ -586,7 +599,7 @@ else
         _bookKeys = _campaign.AllowedBookKeys.ToHashSet();
         var source = new CampaignDetailSource(CampaignRepo, HeroRepo, MemberSvc, Places);
         _model = new CampaignDetailModel(access, source, _userId, Log);
-        _party = new PartyTabModel(source, _userId, Log);
+        _party = new PartyTabModel(source, _userId, Log, Game == GameSystem.Dnd ? null : FreeCosmereAsync);
         if (Game == GameSystem.Cosmere) _cosmereBooks = await Cosmere.BooksAsync(CancellationToken.None);
         await _model.LoadMembersAsync(CancellationToken.None);
         await LoadHeroesAsync();
@@ -628,17 +641,26 @@ else
 
     private async Task LoadHeroesAsync()
     {
-        if (Game != GameSystem.Dnd) return; // no heroes there yet
         var ticket = _heroReads.Begin();
-        var heroes = await HeroRepo.GetByCampaignAsync(Id, _userId);
+        var cosmere = Game == GameSystem.Cosmere ? await CosmereHeroRepo.InCampaignAsync(Id, CancellationToken.None) : [];
+        var book = _campaign!.Rules is CosmereRules rules ? await CosmereBooks.RulebookAsync(rules.World, CancellationToken.None) : null;
+        var heroes = Game == GameSystem.Cosmere ? [.. cosmere.Select(h => h.Hero)] : await HeroRepo.GetByCampaignAsync(Id, _userId);
         var fightHp = heroes.Count == 0 ? FightHeroHp.None : await FightHp.ReadAsync(Id, _userId);
         var players = await MemberSvc.PlayerNamesAsync(Id, CancellationToken.None); // a request may come without a hero
         if (!_heroReads.Accept(ticket)) return;
         (_heroes, _fightHp, _players) = (heroes, fightHp, players);
+        (_cosmereHeroes, _cosmereBook) = (cosmere.ToDictionary(h => h.Hero.Id), book);
         _party!.TakeFight(fightHp.Count > 0);
         await _party!.LoadAsync(_model!.Access, heroes, CancellationToken.None, quiet: _partyRead);
         _partyRead = true;
     }
+
+    // What the cards of a Cosmere campaign's heroes show; empty in a D&D campaign.
+    private IReadOnlyDictionary<long, CosmereHero> _cosmereHeroes = new Dictionary<long, CosmereHero>();
+    private HeroRulebook? _cosmereBook;
+
+    private async Task<IReadOnlyList<Hero>> FreeCosmereAsync(CancellationToken ct) =>
+        [.. (await CosmereHeroRepo.FreeForAsync(_userId, Id, ct)).Select(h => h.Hero)];
 
     private bool _partyRead; // after the first read a failure keeps what is shown
 

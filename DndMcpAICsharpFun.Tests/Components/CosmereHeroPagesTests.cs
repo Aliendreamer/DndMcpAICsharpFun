@@ -8,6 +8,7 @@ using Bunit.TestDoubles;
 
 using DndMcpAICsharpFun.CompanionUI.Pages.Cosmere;
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Cosmere;
 using DndMcpAICsharpFun.Features.Cosmere.Heroes;
 using DndMcpAICsharpFun.Tests.Cosmere.Heroes;
@@ -28,18 +29,37 @@ public sealed class CosmereHeroPagesTests(PostgresFixture pg) : IAsyncLifetime
 
     private readonly BunitContext _ctx = new();
     private readonly MadeUpHandbook _book = new();
+    private BunitAuthorizationContext _auth = null!;
     private readonly CosmereHeroRepository _repo = new(new TestDb(pg), TimeProvider.System);
 
     public async ValueTask InitializeAsync()
     {
         await pg.ResetAsync();
-        var auth = _ctx.AddAuthorization();
-        auth.SetAuthorized("player");
-        auth.SetClaims(new Claim(ClaimTypes.NameIdentifier, PlayerId.ToString()));
+        _auth = _ctx.AddAuthorization();
+        _auth.SetAuthorized("player");
+        _auth.SetClaims(new Claim(ClaimTypes.NameIdentifier, PlayerId.ToString()));
         _ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         _ctx.Services.AddLogging();
         _ctx.Services.AddSingleton(_repo);
         _ctx.Services.AddSingleton(_book.Heroes(_repo));
+        _ctx.Services.AddSingleton<HeroDesk>();
+        _ctx.Services.AddSingleton(pg.Gate);
+        _ctx.Services.AddSingleton(new CampaignRepository(new TestDb(pg), TimeProvider.System, pg.Gate));
+        _ctx.Services.AddSingleton(new HeroPlaceRepository(new TestDb(pg)));
+        _ctx.Services.AddSingleton(new HeroRepository(new TestDb(pg), TimeProvider.System, pg.Gate));
+    }
+
+    private static void Choose(NewHeroModel model)
+    {
+        model.SetAncestry(MadeUpRulebook.HillFolk);
+        model.SetPath("Walker");
+        model.SetBonus(MadeUpRulebook.Sail);
+        foreach (var (attribute, points) in MadeUpRulebook.Hero().Attributes) model.SetPoints(attribute, points);
+        model.SetRanks("Climbing", 2);
+        model.SetRanks("Riddles", 2);
+        model.AddExpertise(ExpertiseKind.Cultural, "Islands");
+        model.AddExpertise(ExpertiseKind.Weapon, "Oars");
+        model.SetKit(MadeUpRulebook.TravelKit);
     }
 
     public ValueTask DisposeAsync()
@@ -69,22 +89,74 @@ public sealed class CosmereHeroPagesTests(PostgresFixture pg) : IAsyncLifetime
         await page.InvokeAsync(() =>
         {
             page.Find("input[type=text]").Input("Tarn");
-            var model = page.FindComponent<NewHeroSteps>().Instance.Model;
-            model.SetAncestry(MadeUpRulebook.HillFolk);
-            model.SetPath("Walker");
-            model.SetBonus(MadeUpRulebook.Sail);
-            foreach (var (attribute, points) in MadeUpRulebook.Hero().Attributes) model.SetPoints(attribute, points);
-            model.SetRanks("Climbing", 2);
-            model.SetRanks("Riddles", 2);
-            model.AddExpertise(ExpertiseKind.Cultural, "Islands");
-            model.AddExpertise(ExpertiseKind.Weapon, "Oars");
-            model.SetKit(MadeUpRulebook.TravelKit);
+            Choose(page.FindComponent<NewHeroSteps>().Instance.Model);
         });
         Press(page, "Create hero");
 
         page.WaitForAssertion(() => nav.Uri.Should().NotBe(start));
         var hero = (await _repo.MineAsync(PlayerId, Ct)).Should().ContainSingle().Which;
         nav.Uri.Should().EndWith(CosmereHeroText.Href(hero.Hero.Id));
+    }
+
+    [Fact]
+    public async Task A_hero_made_for_a_campaign_is_of_its_world_and_joins_it()
+    {
+        var campaign = await CosmereCampaign.SeedAsync(pg, CosmereWorld.Stormlight, null);
+        using var _ = pg.Session.RunAsUser(PlayerId);
+        var nav = _ctx.Services.GetRequiredService<NavigationManager>();
+        nav.NavigateTo($"{CosmereHeroText.NewHref}?campaign={campaign}");
+        var page = _ctx.Render<NewCosmereHero>();
+        page.WaitForElement(".cosmere-steps");
+        page.FindAll("label").Should().NotContain(l => l.TextContent.Trim().StartsWith("World"));
+
+        await page.InvokeAsync(() =>
+        {
+            page.Find("input[type=text]").Input("Tarn");
+            Choose(page.FindComponent<NewHeroSteps>().Instance.Model);
+        });
+        Press(page, "Create hero");
+
+        page.WaitForAssertion(() => nav.Uri.Should().NotContain("/new/"));
+        var hero = (await _repo.InCampaignAsync(campaign, Ct)).Should().ContainSingle().Which.Hero;
+        (hero.Name, hero.Standing).Should().Be(("Tarn", HeroStanding.Active));
+        nav.Uri.Should().EndWith(CosmereHeroText.Href(hero.Id));
+    }
+
+    [Fact]
+    public async Task On_a_campaign_heros_page_each_person_has_only_their_buttons()
+    {
+        var campaign = await CosmereCampaign.SeedAsync(pg, CosmereWorld.Stormlight, null);
+        long id;
+        using (pg.Session.RunAsUser(PlayerId))
+        {
+            id = await _repo.CreateAsync(
+                PlayerId, "Tarn", CosmereWorld.Stormlight, null, MadeUpRulebook.Whole(), new HeroValues(4, 2, 0, 0), Ct);
+            await new HeroPlaceRepository(new TestDb(pg)).ChangeAsync(campaign, id, Ct);
+        }
+
+        (long User, bool Edit, bool Spend, bool Mark)[] rows =
+            [(PlayerId, true, true, false), (CoDmId, false, true, true), (ViewerId, false, false, false)];
+        foreach (var dead in new[] { false, true })
+        {
+            if (dead)
+            {
+                using var dm = pg.Session.RunAsUser(OwnerId);
+                await new HeroPlaceRepository(new TestDb(pg)).MarkAsync(campaign, id, alive: false, Ct);
+            }
+
+            foreach (var row in rows)
+            {
+                using var _ = pg.Session.RunAsUser(row.User);
+                _auth.SetClaims(new Claim(ClaimTypes.NameIdentifier, row.User.ToString()));
+                var page = _ctx.Render<CosmereHeroPage>(p => p.Add(x => x.HeroId, id));
+                page.WaitForAssertion(() => page.FindAll("h1").Should().ContainSingle(h => h.TextContent == "Tarn"));
+                bool Has(string text) => page.FindAll("button").Any(b => b.TextContent.Trim() == text);
+
+                (Has("Edit"), Has("Add money"), Has("Mark dead"), Has("Mark alive"), Has("Take out of the campaign"))
+                    .Should().Be((row.Edit && !dead, row.Spend && !dead, row.Mark && !dead, row.Mark && dead, row.Edit && !dead),
+                        "user {0}, dead {1}", row.User, dead);
+            }
+        }
     }
 
     [Fact]
@@ -106,7 +178,6 @@ public sealed class CosmereHeroPagesTests(PostgresFixture pg) : IAsyncLifetime
     public async Task A_mark_shows_its_plan_at_once_and_is_saved_only_with_the_button()
     {
         using var _ = pg.Session.RunAsUser(PlayerId);
-        _ctx.Services.AddSingleton<HeroDesk>();
         var id = await _repo.CreateAsync(
             PlayerId, "Tarn", CosmereWorld.Stormlight, null, MadeUpRulebook.Whole(), new HeroValues(4, 2, 0, 0), Ct);
         var page = _ctx.Render<CosmereHeroPage>(p => p.Add(x => x.HeroId, id));
@@ -139,7 +210,6 @@ public sealed class CosmereHeroPagesTests(PostgresFixture pg) : IAsyncLifetime
     public async Task A_level_is_taken_on_the_page_once_nothing_is_open()
     {
         using var _ = pg.Session.RunAsUser(PlayerId);
-        _ctx.Services.AddSingleton<HeroDesk>();
         var sheet = MadeUpRulebook.Whole() with { SkillRanks = new Dictionary<string, int> { ["Climbing"] = 1, ["Riddles"] = 1 } };
         var id = await _repo.CreateAsync(PlayerId, "Tarn", CosmereWorld.Stormlight, null, sheet, new HeroValues(4, 2, 0, 0), Ct);
         var page = _ctx.Render<CosmereHeroPage>(p => p.Add(x => x.HeroId, id));

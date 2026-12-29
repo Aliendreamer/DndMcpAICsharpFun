@@ -36,16 +36,7 @@ public sealed class CosmereHeroRepositoryTests(PostgresFixture pg) : IAsyncLifet
         return await _repo.CreateAsync(owner, "Tarn", world, era, MadeUpRulebook.Hero(), Full, Ct);
     }
 
-    private async Task<long> CampaignAsync(CosmereWorld world = CosmereWorld.Mistborn, int? era = 1)
-    {
-        long id;
-        using (pg.Session.RunAsUser(OwnerId))
-            id = await _campaigns.CreateCosmereAsync(OwnerId, "Roads", "", new CosmereRules(world, era, []));
-        await pg.MemberAsync(id, CoDmId, CampaignRole.CoDm);
-        await pg.MemberAsync(id, PlayerId, CampaignRole.Player);
-        await pg.MemberAsync(id, ViewerId, CampaignRole.Viewer);
-        return id;
-    }
+    private Task<long> CampaignAsync(int? era = 1) => CosmereCampaign.SeedAsync(pg, CosmereWorld.Mistborn, era);
 
     private async Task BringAsync(long hero, long campaign)
     {

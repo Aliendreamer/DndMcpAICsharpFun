@@ -9,7 +9,12 @@
 @using DndMcpAICsharpFun.Features.Cosmere
 @using DndMcpAICsharpFun.Features.Cosmere.Heroes
 @attribute [Authorize]
+@using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns
+@using DndMcpAICsharpFun.Features.Campaigns
 @inject CosmereHeroes Heroes
+@inject DndMcpAICsharpFun.Features.Campaigns.Access.CampaignAccess Access
+@inject CampaignRepository Campaigns
+@inject HeroPlaceRepository Places
 @inject NavigationManager Nav
 @inject ILogger<NewCosmereHero> Log
 
@@ -20,7 +25,18 @@
     <div class="hero-create-head">
         <Breadcrumbs Items="@([("Heroes", CosmereHeroText.ListHref), (Title, null)])" />
         <h1>@Title</h1>
-        <p class="muted">Make a level 1 hero outside any campaign, step by step or from a ready-made one.</p>
+        @if (_campaign is not null)
+        {
+            <p class="muted">Make a level 1 hero for @_campaign.Name (@CosmereHeroText.Place(_world, _era)), step by step or from a ready-made one. @HeroPlaceTexts.NewHeroLine(_place, _runs, fightRuns: false)</p>
+        }
+        else
+        {
+            @if (CampaignParam is not null && !_loading)
+            {
+                <p class="notice" role="status">@CosmereHeroText.CampaignIgnored</p>
+            }
+            <p class="muted">Make a level 1 hero outside any campaign, step by step or from a ready-made one.</p>
+        }
     </div>
 
     <div class="hero-create-layout">
@@ -28,27 +44,30 @@
             <label>Name
                 <input type="text" @bind="_name" @bind:event="oninput" maxlength="@CosmereHeroes.LongestName" disabled="@Locked" />
             </label>
-            <div class="cosmere-pair">
-                <label>World
-                    <select value="@_world" disabled="@Locked" @onchange="WorldAsync">
-                        @foreach (var world in Enum.GetValues<CosmereWorld>().Where(w => w != CosmereWorld.Several))
-                        {
-                            <option value="@world">@world.Title()</option>
-                        }
-                    </select>
-                </label>
-                @if (_world.Eras() is { Count: > 0 } eras)
-                {
-                    <label>Era
-                        <select value="@_era" disabled="@Locked" @onchange="EraAsync">
-                            @foreach (var era in eras)
+            @if (_campaign is null)
+            {
+                <div class="cosmere-pair">
+                    <label>World
+                        <select value="@_world" disabled="@Locked" @onchange="WorldAsync">
+                            @foreach (var world in Enum.GetValues<CosmereWorld>().Where(w => w != CosmereWorld.Several))
                             {
-                                <option value="@era">Era @era</option>
+                                <option value="@world">@world.Title()</option>
                             }
                         </select>
                     </label>
-                }
-            </div>
+                    @if (_world.Eras() is { Count: > 0 } eras)
+                    {
+                        <label>Era
+                            <select value="@_era" disabled="@Locked" @onchange="EraAsync">
+                                @foreach (var era in eras)
+                                {
+                                    <option value="@era">Era @era</option>
+                                }
+                            </select>
+                        </label>
+                    }
+                </div>
+            }
 
             @if (_loading)
             {
@@ -96,7 +115,7 @@
             <ActionMessage Of="_create" />
             <div class="hero-create-actions">
                 <button type="button" class="btn btn--primary" disabled="@(Locked || _loading || _model is null)" @onclick="CreateAsync">Create hero</button>
-                <a class="btn btn--ghost" href="@CosmereHeroText.ListHref">Cancel</a>
+                <a class="btn btn--ghost" href="@(_campaign is null ? CosmereHeroText.ListHref : CampaignLinks.Of(GameSystem.Cosmere, _campaign.Id))">Cancel</a>
             </div>
         </div>
 
@@ -158,6 +177,13 @@
     private IReadOnlyList<string> _problems = [];
     private string _purpose = "", _obstacle = "", _goals = "", _connections = "";
 
+    private Campaign? _campaign;
+    private HeroPlace _place;
+    private bool _runs;
+
+    /// <summary>The campaign the hero is made for.</summary>
+    [SupplyParameterFromQuery(Name = "campaign")] public long? CampaignParam { get; set; }
+
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
 
     private bool Locked => _create.Busy || _created;
@@ -175,7 +201,45 @@
     protected override async Task OnInitializedAsync()
     {
         _userId = long.Parse((await AuthState).User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+        await LoadCampaignAsync();
         await LoadAsync();
+    }
+
+    // The hero's world and era are the campaign's. One the user can't bring a hero to is ignored, and the page says so.
+    private async Task LoadCampaignAsync()
+    {
+        if (CampaignParam is not { } id) return;
+        try
+        {
+            if (await Access.ForAsync(id, _userId) is not { Game: GameSystem.Cosmere } access) return;
+            var place = await Places.PlaceAsync(id);
+            if (place == HeroPlace.None || await Campaigns.GetByIdAsync(id, _userId) is not { Rules: CosmereRules rules } campaign) return;
+            (_campaign, _place, _runs, _world, _era) = (campaign, place, access.CanRunSessionPrep, rules.World, rules.Era);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Loading campaign {CampaignId} for a new Cosmere hero failed", id);
+        }
+    }
+
+    // Where the new hero goes: into the campaign, to the DM as a request, or it stays in none.
+    private async Task<string> DestinationAsync(long heroId)
+    {
+        if (_campaign is not { } campaign) return CosmereHeroText.Href(heroId);
+        try
+        {
+            var result = await Places.ChangeAsync(campaign.Id, heroId);
+            if (result == HeroChangeResult.Changed) return CosmereHeroText.Href(heroId);
+            if (result == HeroChangeResult.Asked)
+                return CampaignDetailModel.TabHref(campaign.Id, CampaignDetailModel.PartyTab, GameSystem.Cosmere);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The hero is saved already, so this is no failure of making it.
+            Log.LogWarning(ex, "Bringing new Cosmere hero {HeroId} into campaign {CampaignId} failed", heroId, campaign.Id);
+        }
+
+        return $"{CosmereHeroText.Href(heroId)}?notice={HeroNotices.JoinFailedKey}";
     }
 
     private Task WorldAsync(ChangeEventArgs e)
@@ -220,7 +284,7 @@
             }
 
             _created = true; // the page is leaving: a press before it is gone must not make a second hero
-            Nav.NavigateTo(CosmereHeroText.Href(id));
+            Nav.NavigateTo(await DestinationAsync(id));
             return null;
         }, new UiActionOptions("The hero couldn't be created. Nothing was saved. Try again.",
             ex => Log.LogError(ex, "Creating a Cosmere hero failed")));

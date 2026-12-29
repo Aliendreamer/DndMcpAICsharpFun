@@ -32,24 +32,69 @@ public sealed class CosmereHeroRepository(IDbContextFactory<AppDbContext> dbf, T
     public async Task<long> CreateAsync(
         long userId, string name, CosmereWorld world, int? era, CosmereSheet sheet, HeroValues values, CancellationToken ct)
     {
-        var made = await _write.RunInTransactionAsync(
-            async db =>
-            {
-                var hero = new Hero(0, null, name, Now) { UserId = userId, Game = GameSystem.Cosmere, World = world, Era = era };
-                db.Add(hero);
-                await db.SaveChangesAsync(ct);
-                db.Add(new CosmereHeroVersion(0, hero.Id, FirstLabel, sheet.Level, Now, sheet));
-                db.Add(State(hero.Id, values));
-                await db.SaveChangesAsync(ct);
-                return Change.Done(hero.Id);
-            },
-            _ => LiveSignal.None("a hero in no campaign is nobody else's business"),
-            ct);
+        var made = await AddAsync(
+            new Hero(0, null, name, Now) { UserId = userId, Game = GameSystem.Cosmere, World = world, Era = era },
+            FirstLabel, sheet, values, ct);
         return made is Saved<long> saved ? saved.Value : throw new UnauthorizedAccessException("The hero can't be saved.");
     }
 
+    /// <summary>Makes a new hero in a campaign from another one's sheet; the database checks the campaign, its rules and
+    /// the free place there.</summary>
+    public async Task<HeroCopyResult> CopyAsync(
+        Hero of, long campaignId, string name, CosmereSheet sheet, HeroValues values, CancellationToken ct)
+    {
+        var made = await AddAsync(
+            new Hero(0, campaignId, name, Now) { UserId = of.UserId, Game = GameSystem.Cosmere, World = of.World, Era = of.Era },
+            HeroRepository.CopiedLabel, sheet, values, ct);
+        return made switch
+        {
+            Saved<long> saved => new(saved.Value, HeroCopyRefusal.None),
+            Conflict { Constraint: HeroRepository.OneActive } => new(null, HeroCopyRefusal.PlaceTaken),
+            Refused { Constraint: OtherRules } => new(null, HeroCopyRefusal.EditionMismatch),
+            Refused { Constraint: null } or NothingToChange => new(null, HeroCopyRefusal.NotFound),
+            Refused refused => throw WriteRejected.By(refused.Constraint),
+            Conflict conflict => throw WriteRejected.By(conflict.Constraint),
+        };
+    }
+
+    /// <summary>The database's refusal of a hero in a campaign of another game, world or era.</summary>
+    private const string OtherRules = "Hero_game";
+
+    private Task<WriteResult<long>> AddAsync(Hero hero, string label, CosmereSheet sheet, HeroValues values, CancellationToken ct) =>
+        _write.RunInTransactionAsync(
+            async db =>
+            {
+                var row = hero with { }; // a retry starts from a row without an id
+                db.Add(row);
+                await db.SaveChangesAsync(ct);
+                db.Add(new CosmereHeroVersion(0, row.Id, label, sheet.Level, Now, sheet));
+                db.Add(State(row.Id, values));
+                await db.SaveChangesAsync(ct);
+                return Change.Done(row.Id);
+            },
+            id => hero.CampaignId is { } campaign
+                ? [LiveSignal.Campaign(campaign, CampaignPart.Party, id)]
+                : LiveSignal.None("a hero in no campaign is nobody else's business"),
+            ct);
+
     /// <summary>The user's own heroes, by campaign and name.</summary>
     public Task<IReadOnlyList<CosmereHero>> MineAsync(long userId, CancellationToken ct) => ReadAsync(h => h.UserId == userId, ct);
+
+    /// <summary>Every hero of a campaign the caller may see, former and dead ones too, in the order they were made.</summary>
+    public async Task<IReadOnlyList<CosmereHero>> InCampaignAsync(long campaignId, CancellationToken ct) =>
+        [.. (await ReadAsync(h => h.CampaignId == campaignId, ct)).OrderBy(h => h.Hero.CreatedAt).ThenBy(h => h.Hero.Id)];
+
+    /// <summary>The user's heroes in no campaign that fit this one: made for its world and era.</summary>
+    public async Task<IReadOnlyList<CosmereHero>> FreeForAsync(long userId, long campaignId, CancellationToken ct)
+    {
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        var campaign = await db.Campaigns.AsNoTracking().Where(c => c.Id == campaignId && c.Game == GameSystem.Cosmere)
+            .Select(c => new { c.World, c.Era }).FirstOrDefaultAsync(ct);
+        return campaign is null
+            ? []
+            : await ReadAsync(
+                h => h.UserId == userId && h.CampaignId == null && h.World == campaign.World && h.Era == campaign.Era, ct);
+    }
 
     public async Task<CosmereHero?> GetAsync(long heroId, CancellationToken ct) =>
         (await ReadAsync(h => h.Id == heroId, ct)).SingleOrDefault();

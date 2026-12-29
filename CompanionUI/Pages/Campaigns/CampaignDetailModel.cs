@@ -275,7 +275,7 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
     /// <summary>The Owner and Co-DMs of a live campaign: "Start session" starts or continues a session for them.</summary>
     public bool CanWriteSessions => CampaignPermissions.CanWriteSessions(_access.Viewer, _access.IsArchived);
 
-    public string CreateHeroHref => $"/heroes/new?campaign={_access.CampaignId}";
+    public string CreateHeroHref => $"{(IsDnd ? "/heroes/new" : Cosmere.CosmereHeroText.NewHref)}?campaign={_access.CampaignId}";
 
     /// <summary>The campaign page with one tab open, for links from other pages.</summary>
     public static string TabHref(long campaignId, string tab, GameSystem game = GameSystem.Dnd) =>
@@ -544,13 +544,13 @@ public sealed record HeroTargets(IReadOnlyList<CampaignSummary> Campaigns, IRead
     public string? Reason(long campaignId) => Reasons.GetValueOrDefault(campaignId);
 
     public static async Task<HeroTargets> ReadAsync(
-        ICampaignDetailSource source, IReadOnlyList<CampaignSummary> candidates, CancellationToken ct)
+        Func<long, CancellationToken, Task<HeroPlace>> placeOf, IReadOnlyList<CampaignSummary> candidates, CancellationToken ct)
     {
         var kept = new List<CampaignSummary>();
         var reasons = new Dictionary<long, string>();
         foreach (var campaign in candidates)
         {
-            var place = await source.PlaceAsync(campaign.Id, ct);
+            var place = await placeOf(campaign.Id, ct);
             if (place == HeroPlace.None) continue;
             kept.Add(campaign);
             if (HeroPlaceTexts.PlaceReason(place) is { } reason) reasons[campaign.Id] = reason;
@@ -576,7 +576,7 @@ public sealed class HeroMovePicker(ICampaignDetailSource source, long userId, Dn
 
     public async Task LoadAsync(CancellationToken ct)
     {
-        _places = await HeroTargets.ReadAsync(source, await source.MovableTargetsAsync(userId, edition, ct), ct);
+        _places = await HeroTargets.ReadAsync(source.PlaceAsync, await source.MovableTargetsAsync(userId, edition, ct), ct);
         Targets = _places.Campaigns;
     }
 

@@ -77,11 +77,20 @@ public sealed partial class CampaignRepository(
     }
 
     /// <summary>Live campaigns of one edition where the user may bring a hero (Owner, Co-DM or Player), in one query.</summary>
-    public async Task<List<CampaignSummary>> GetMovableTargetsAsync(long userId, DndVersion edition)
+    public Task<List<CampaignSummary>> GetMovableTargetsAsync(long userId, DndVersion edition) =>
+        TargetsAsync(userId, c => c.Edition == edition);
+
+    /// <summary>The same for a Cosmere hero: the campaigns of its world and era.</summary>
+    public Task<List<CampaignSummary>> GetCosmereTargetsAsync(long userId, CosmereWorld world, int? era) =>
+        TargetsAsync(userId, c => c.World == world && c.Era == era);
+
+    private async Task<List<CampaignSummary>> TargetsAsync(
+        long userId, System.Linq.Expressions.Expression<Func<Campaign, bool>> fits)
     {
         await using var db = await dbf.CreateDbContextAsync();
         return await db.Campaigns.AsNoTracking()
-            .Where(c => c.Edition == edition && c.ArchivedAt == null
+            .Where(fits)
+            .Where(c => c.ArchivedAt == null
                 && db.CampaignMembers.Any(m =>
                     m.CampaignId == c.Id && m.UserId == userId && m.Status == MembershipStatus.Accepted
                     && (m.Role == CampaignRole.Owner || m.Role == CampaignRole.CoDm || m.Role == CampaignRole.Player)))

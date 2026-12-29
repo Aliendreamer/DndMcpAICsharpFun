@@ -401,7 +401,7 @@ public sealed class HeroRepository(
     private const string DeadInFight = "Heroes_dead_in_fight";
 
     /// <summary>The database's rule of one active hero per person and campaign.</summary>
-    private const string OneActive = "UX_Heroes_OneActive";
+    internal const string OneActive = "UX_Heroes_OneActive";
 
     /// <summary>How a move ended: done, left as it was for <paramref name="notMoved"/>, or refused by the database.</summary>
     private static MoveResult Moved(WriteResult<bool> result, MoveResult notMoved) => result switch
@@ -416,11 +416,11 @@ public sealed class HeroRepository(
 
     /// <summary>Takes the user's own hero out of its campaign back to practice, keeping the campaign's edition. Refused
     /// (<see cref="MoveResult.Frozen"/>) when the campaign is archived; not found when the hero is not the caller's, is
-    /// in no campaign, or the caller may not change it there (a Viewer).</summary>
+    /// in no campaign, or the caller may not change it there (a Viewer). For the heroes of every game.</summary>
     public async Task<MoveResult> MoveOutAsync(long heroId, long userId)
     {
         await using var db = await dbf.CreateDbContextAsync();
-        var hero = await db.Heroes.AsNoTracking().FirstOrDefaultAsync(h => h.Id == heroId && h.UserId == userId);
+        var hero = await db.HeroesOfAnyGame.AsNoTracking().FirstOrDefaultAsync(h => h.Id == heroId && h.UserId == userId);
         if (hero?.CampaignId is not { } campaignId) return MoveResult.NotFound;
         var source = await access.ForAsync(campaignId, userId);
         if (source is null) return MoveResult.NotFound;

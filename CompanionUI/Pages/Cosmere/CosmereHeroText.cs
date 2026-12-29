@@ -11,6 +11,9 @@ public static class CosmereHeroText
     /// <summary>The Heroes page with its Cosmere part open.</summary>
     public const string ListHref = "/heroes?" + GameQuery + "=" + GameSystems.CosmereName;
 
+    public const string CampaignIgnored = "That campaign can't take a new hero from you, so this hero will be in no campaign.";
+    public const string JoinFailed = "Your hero is saved, but it couldn't join the campaign.";
+
     public static string Href(long heroId) => $"/heroes/cosmere/{heroId}";
 
     public static string Of(CosmereNumber number) => number switch

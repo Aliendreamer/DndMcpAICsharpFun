@@ -18,20 +18,11 @@ else
     <div class="entity-grid">
         @foreach (var h in _heroes)
         {
-            var sheet = h.Version.Sheet;
             <div class="hero-tile" @key="h.Hero.Id">
                 <a class="entity-card" href="@CosmereHeroText.Href(h.Hero.Id)">
                     <span class="entity-card-name">@h.Hero.Name</span>
                     <HeroSign Standing="h.Hero.Standing" />
-                    @if (sheet.Unreadable)
-                    {
-                        <span class="entity-card-line">This hero's sheet can't be read.</span>
-                    }
-                    else
-                    {
-                        <span class="entity-card-line">Level @sheet.Level · @sheet.StartingPath</span>
-                        <span class="entity-card-stats">Health @h.State.Health@(Most(h) is { } most ? $"/{most}" : "") · Focus @h.State.Focus</span>
-                    }
+                    <CosmereHeroLines Hero="h" Book="_books[h.Hero.World!.Value]" />
                     <span class="entity-card-meta">@(h.CampaignName ?? "No campaign") · @CosmereHeroText.Place(h.Hero.World!.Value, h.Hero.Era)</span>
                 </a>
             </div>
@@ -52,9 +43,4 @@ else
             _books[world] = await Heroes.RulebookAsync(world, default);
         _heroes = heroes;
     }
-
-    // Without the handbook the most isn't known, and the card shows only what the hero has.
-    private int? Most(CosmereHero h) => _books[h.Hero.World!.Value] is { } book
-        ? CosmereSheetRules.Work(h.Version.Sheet, book).Numbers[CosmereNumber.Health].Amount
-        : null;
 }

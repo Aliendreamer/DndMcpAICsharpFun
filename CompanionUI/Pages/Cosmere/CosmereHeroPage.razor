@@ -10,6 +10,10 @@
 @using DndMcpAICsharpFun.Features.Cosmere
 @using DndMcpAICsharpFun.Features.Cosmere.Heroes
 @attribute [Authorize]
+@using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns
+@using DndMcpAICsharpFun.Features.Campaigns.Access
+@using DndMcpAICsharpFun.Features.Live
+@inject CampaignAccess Access
 @inject CosmereHeroRepository Repository
 @inject CosmereHeroes Heroes
 @inject HeroDesk Desk
@@ -19,6 +23,8 @@
 
 <PageTitle>@(_hero?.Hero.Name ?? "Cosmere hero")</PageTitle>
 <LookOnlyBar Message="@LookOnlyMessage" OnDismiss="() => LookOnlyMessage = null" />
+
+<LiveUpdates CampaignId="_hero?.Hero.CampaignId" OnChanged="OnLiveAsync" />
 
 <div class="cosmere-hero">
     @if (_loading)
@@ -33,9 +39,14 @@
     else
     {
         var sheet = Shown;
-        <Breadcrumbs Items="@([("Heroes", CosmereHeroText.ListHref), (_hero.Hero.Name, null)])" />
+        <Breadcrumbs Items="Crumbs(_hero)" />
+        @if (Notice == HeroNotices.JoinFailedKey && _hero.Hero.CampaignId is null)
+        {
+            <p class="notice" role="status">@CosmereHeroText.JoinFailed</p>
+        }
         <div class="heroes-head">
             <h1>@_hero.Hero.Name</h1>
+            <HeroSign Standing="_hero.Hero.Standing" />
             <span class="muted">Level @sheet.Level · @sheet.StartingPath · @CosmereHeroText.Place(_hero.Hero.World!.Value, _hero.Hero.Era)</span>
         </div>
 
@@ -62,7 +73,7 @@
                     <div class="cosmere-pool" @key="number">
                         <span class="stepper-name">@CosmereHeroText.Of(number)</span>
                         <span class="stepper-value">@now@(Most(number) is { } most ? $"/{most}" : "")</span>
-                        @if (CanChange)
+                        @if (CanSpend)
                         {
                             <button type="button" class="btn btn--ghost" disabled="@_now.Busy" aria-label="@($"Take from {number}")" @onclick="() => ChangeAsync(number, -Amount)">−@Amount</button>
                             <button type="button" class="btn btn--ghost" disabled="@_now.Busy" aria-label="@($"Add to {number}")" @onclick="() => ChangeAsync(number, Amount)">+@Amount</button>
@@ -70,7 +81,7 @@
                     </div>
                 }
                 <div class="cosmere-pool"><span class="stepper-name">Money</span><span class="stepper-value">@_hero.State.Money.ToString("0.##")</span></div>
-                @if (CanChange)
+                @if (CanSpend)
                 {
                     <label>How much at once
                         <input type="number" min="1" max="999" value="@_amount" @onchange="e => _amount = int.TryParse(e.Value as string, out var n) ? n : 1" />
@@ -184,6 +195,8 @@
                 }
             </section>
 
+            <CosmereHeroCampaign Hero="_hero" UserId="_userId" Access="_access" Versions="_versions" Changed="LoadNowAsync" />
+
             <section aria-labelledby="versions-title">
                 <h2 id="versions-title">Versions</h2>
                 <ul class="cosmere-list">
@@ -237,14 +250,30 @@
     private int _amount = 1;
     private decimal _money;
 
+    private CampaignAccessInfo? _access; // null for a hero in no campaign
+
     [Parameter] public long HeroId { get; set; }
+
+    /// <summary>A one-line message a redirect can carry (<see cref="HeroNotices"/>).</summary>
+    [SupplyParameterFromQuery(Name = "notice")] public string? Notice { get; set; }
+
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
 
     private CosmereSheet Shown => _draft ?? (_old ?? _hero!.Version).Sheet;
     private bool Working => _editing || _level is not null || _draft is not null;
     private long Newest => _versions.Count > 0 ? _versions[0].Id : 0;
     private int Amount => Math.Clamp(_amount, 1, 999);
-    private bool CanChange => _mine && _book is not null && _old is null && !_hero!.Version.Sheet.Unreadable;
+
+    // A dead hero, and one of an archived campaign, stays as it is.
+    private bool Changeable => _book is not null && _old is null && !_hero!.Version.Sheet.Unreadable
+        && _hero.Hero.Standing != HeroStanding.Dead && _access is not { IsArchived: true };
+    private bool CanChange => Changeable && _mine;
+    private bool CanSpend => Changeable && (_mine || _access is { CanRunSessionPrep: true });
+
+    private static IReadOnlyList<(string Text, string? Href)> Crumbs(CosmereHero hero) => hero.Hero.CampaignId is { } campaign
+        ? [(CampaignLinks.Title(GameSystem.Cosmere), CampaignLinks.List(GameSystem.Cosmere)),
+            (hero.CampaignName ?? "Campaign", CampaignLinks.Of(GameSystem.Cosmere, campaign)), (hero.Hero.Name, null)]
+        : [("Heroes", CosmereHeroText.ListHref), (hero.Hero.Name, null)];
 
     private IEnumerable<(CosmereNumber Number, int Now)> Pools
     {
@@ -277,7 +306,9 @@
         var versions = hero is null ? [] : await Repository.VersionsAsync(id, default);
         var book = hero is null ? null : await Heroes.RulebookAsync(hero.Hero.World!.Value, default);
         var saved = await BrowserTimes.ToLocalAsync(Js, [.. versions.Select(v => v.CreatedAt)], Log);
+        var access = hero is null ? null : await AccessOfAsync(hero);
         if (id != HeroId) return; // another hero was opened meanwhile
+        _access = access;
         (_hero, _versions, _book, _mine) = (hero, versions, book, hero?.Hero.UserId == _userId);
         _saved = versions.Zip(saved).ToDictionary(v => v.First.Id, v => v.Second);
         _worked = hero is null || book is null || hero.Version.Sheet.Unreadable ? null : CosmereSheetRules.Work(hero.Version.Sheet, book);
@@ -303,9 +334,33 @@
     // An open editor keeps the version it was opened on, so its save notices another one.
     private async Task LoadNowAsync()
     {
-        if (!Working) await LoadAsync();
-        else if (await Repository.GetAsync(HeroId, default) is { } hero) _hero = _hero! with { State = hero.State };
+        if (!Working)
+        {
+            await LoadAsync();
+            return;
+        }
+
+        var id = HeroId;
+        if (await Repository.GetAsync(id, default) is not { } hero) return;
+        var access = await AccessOfAsync(hero);
+        if (id != HeroId || _hero is null) return;
+        if (hero.Version.Id != _hero.Version.Id && !_save.Busy) _changed = true;
+        (_hero, _access) = (hero with { Version = _hero.Version }, access);
     }
+
+    private async Task<CampaignAccessInfo?> AccessOfAsync(CosmereHero hero) =>
+        hero.Hero.CampaignId is { } campaign ? await Access.ForAsync(campaign, _userId) : null;
+
+    // Someone else changed this hero, or who may do what in its campaign.
+    private Task OnLiveAsync(LiveChange change) =>
+        _hero is not null && change.Part switch
+        {
+            CampaignPart.Party => change.ItemId is null || change.ItemId == HeroId,
+            null or CampaignPart.Members or CampaignPart.Settings or CampaignPart.Deleted => true,
+            _ => false,
+        }
+            ? LoadNowAsync()
+            : Task.CompletedTask;
 
     private void Edit() => (_editing, _changed, _problems) = (true, false, []);
 

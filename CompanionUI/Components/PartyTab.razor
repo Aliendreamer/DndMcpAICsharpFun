@@ -64,7 +64,7 @@
                 <span class="entity-card-name">@(Model.ShowAdd ? HeroPlaceTexts.AddText : HeroPlaceTexts.ChangeText)</span>
                 @if (Model.Choices.Count == 0)
                 {
-                    <span class="muted">No free hero of this edition.</span>
+                    <span class="muted">@(Edition is null ? "No free hero of this world and era." : "No free hero of this edition.")</span>
                 }
                 else
                 {
@@ -113,7 +113,10 @@
         </div>
     }
 
-    <StashPanel @ref="_stash" CampaignId="CampaignId" Heroes="Model.Active" />
+    @if (Edition is not null)
+    {
+        <StashPanel @ref="_stash" CampaignId="CampaignId" Heroes="Model.Active" />
+    }
 </div>
 
 @code {
@@ -124,7 +127,13 @@
 
     [Parameter, EditorRequired] public PartyTabModel Model { get; set; } = default!;
     [Parameter, EditorRequired] public long CampaignId { get; set; }
-    [Parameter, EditorRequired] public DndVersion Edition { get; set; }
+
+    /// <summary>Null in a campaign of another game: <see cref="Lines"/> and <see cref="HeroHref"/> say how its heroes look and
+    /// where they open, and it has no stash.</summary>
+    [Parameter, EditorRequired] public DndVersion? Edition { get; set; }
+    [Parameter] public RenderFragment<Hero>? Lines { get; set; }
+    [Parameter] public Func<long, string>? HeroHref { get; set; }
+
     [Parameter, EditorRequired] public string CreateHeroHref { get; set; } = "";
 
     /// <summary>Who plays which hero; empty for a watcher of a public campaign.</summary>
@@ -147,7 +156,9 @@
         ? $"level {request.Level}"
         : string.Join(" / ", request.Classes.Select(c => $"{c.Class} {c.Level}"));
 
-    private RenderFragment Card(Hero hero) => @<a class="entity-card" href="/campaigns/@CampaignId/heroes/@hero.Id">
+    private string Href(long heroId) => HeroHref?.Invoke(heroId) ?? $"/campaigns/{CampaignId}/heroes/{heroId}";
+
+    private RenderFragment Card(Hero hero) => @<a class="entity-card" href="@Href(hero.Id)">
         @{ var sheet = hero.LatestSnapshot?.Sheet; }
         <span class="entity-card-name">@hero.Name</span>
         <HeroSign Standing="hero.Standing" />
@@ -155,15 +166,22 @@
         {
             <span class="entity-card-player" title="Played by @playerName"><span class="compact-only">Played by </span>@playerName</span>
         }
-        <span class="entity-card-line">@HeroSummary.ClassLine(sheet)</span>
-        @if (sheet is { MaxHitPoints: > 0 })
+        @if (Edition is { } edition)
         {
-            <span class="entity-card-stats">HP @HeroCardHp.Text(hero, Edition, FightHp) · AC @sheet.ArmorClass</span>
+            <span class="entity-card-line">@HeroSummary.ClassLine(sheet)</span>
+            @if (sheet is { MaxHitPoints: > 0 })
+            {
+                <span class="entity-card-stats">HP @HeroCardHp.Text(hero, edition, FightHp) · AC @sheet.ArmorClass</span>
+            }
+            <HeroConditionChips Hero="hero" Fight="FightHp" />
+            @if (hero.State?.ShortRest is not null)
+            {
+                <span class="entity-card-meta">@RestTexts.OpenOnCard</span>
+            }
         }
-        <HeroConditionChips Hero="hero" Fight="FightHp" />
-        @if (hero.State?.ShortRest is not null)
+        else
         {
-            <span class="entity-card-meta">@RestTexts.OpenOnCard</span>
+            @Lines?.Invoke(hero)
         }
     </a>;
 
@@ -176,7 +194,7 @@
         if (!await Model.SubmitAsync(CancellationToken.None)) return;
         // A hero added to a free place: its page opens, as for any new one.
         if (!added || Model.Last != HeroChangeResult.Changed) await Changed.InvokeAsync();
-        else if (MayNavigate?.Invoke() != false) Nav.NavigateTo($"/campaigns/{CampaignId}/heroes/{picked}");
+        else if (MayNavigate?.Invoke() != false) Nav.NavigateTo(Href(picked));
     }
 
     private async Task CancelRequestAsync()

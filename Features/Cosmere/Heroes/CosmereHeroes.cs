@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Cosmere.Search;
 using DndMcpAICsharpFun.Features.Dice;
 
@@ -96,6 +97,36 @@ public sealed partial class CosmereHeroes(
         return await SaveAsync(userId, name, world, era, printed.Sheet, book, printed.Money, ct);
     }
 
+    /// <summary>Copies a saved version of the user's own hero into another campaign of its world and era: a new hero with
+    /// that sheet, everything full and the money of now. The original stays as it is.</summary>
+    public async Task<HeroMade> CopyAsync(long userId, long heroId, long versionId, long campaignId, string name, CancellationToken ct)
+    {
+        if (await heroes.GetAsync(heroId, ct) is not { } hero || hero.Hero.UserId != userId
+            || (await heroes.VersionsAsync(heroId, ct)).FirstOrDefault(v => v.Id == versionId) is not { } version)
+            return new(null, [HeroDesk.Gone]);
+        if (Refused(name, hero.Hero.World!.Value, hero.Hero.Era) is { } refusal) return refusal;
+        if (version.Sheet.Unreadable) return new(null, ["That version can't be read. Pick another one."]);
+        if (await RulebookAsync(hero.Hero.World.Value, ct) is not { } book) return new(null, [NoBook]);
+
+        var made = await heroes.CopyAsync(
+            hero.Hero, campaignId, name.Trim(), version.Sheet, Full(version.Sheet, book, hero.State.Money), ct);
+        return made.Refusal switch
+        {
+            HeroCopyRefusal.None => new(made.HeroId, []),
+            HeroCopyRefusal.PlaceTaken =>
+                new(null, ["You can't add a hero there now: you have one, or the DM has to allow the next one."]),
+            HeroCopyRefusal.EditionMismatch => new(null, ["That campaign is of another world or era."]),
+            _ => new(null, ["That campaign can't take a hero from you."]),
+        };
+    }
+
+    private static HeroValues Full(CosmereSheet sheet, HeroRulebook book, decimal money)
+    {
+        var numbers = CosmereSheetRules.Work(sheet, book).Numbers;
+        int Most(CosmereNumber number) => numbers[number].Amount ?? 0;
+        return new(Most(CosmereNumber.Health), Most(CosmereNumber.Focus), Most(CosmereNumber.Investiture), money);
+    }
+
     private static HeroMade? Refused(string name, CosmereWorld world, int? era)
     {
         if (string.IsNullOrWhiteSpace(name)) return new(null, [NoName]);
@@ -104,13 +135,8 @@ public sealed partial class CosmereHeroes(
     }
 
     private async Task<HeroMade> SaveAsync(
-        long userId, string name, CosmereWorld world, int? era, CosmereSheet sheet, HeroRulebook book, decimal money, CancellationToken ct)
-    {
-        var numbers = CosmereSheetRules.Work(sheet, book).Numbers;
-        int Full(CosmereNumber number) => numbers[number].Amount ?? 0;
-        var values = new HeroValues(Full(CosmereNumber.Health), Full(CosmereNumber.Focus), Full(CosmereNumber.Investiture), money);
-        return new(await heroes.CreateAsync(userId, name.Trim(), world, era, sheet, values, ct), []);
-    }
+        long userId, string name, CosmereWorld world, int? era, CosmereSheet sheet, HeroRulebook book, decimal money, CancellationToken ct) =>
+        new(await heroes.CreateAsync(userId, name.Trim(), world, era, sheet, Full(sheet, book, money), ct), []);
 
     private HeroRules? Read(CosmereWorld world)
     {
