@@ -106,11 +106,14 @@ def claim(section: Section, book: Book) -> list[Record]:
     flavour = [b for b in blocks if b["style"] == "flavour"]
     printed = prerequisite["text"].removeprefix(Label.PREREQUISITE) if prerequisite else ""
     prerequisites, unread = parse_prerequisites(printed)
-    activation = activations[0]["text"].removeprefix(Label.ACTIVATION).strip().strip("[]")
+    said = activations[0]["text"].removeprefix(Label.ACTIVATION).strip()
+    symbol = BOX.match(said)  # the first sentences can stand on the activation's own line
+    activation = symbol[1] if symbol else said.strip("[]")
     place = _place(section.path)
     body = [b for b in blocks if b not in flavour and b is not prerequisite and b not in activations
             and b["style"] not in ASIDES]
-    record = Record(Kind.TALENT, section.name, place, blocks, text=text_of(body, section.name), fields={
+    text = "\n".join(t for t in (said[symbol.end():] if symbol else "", text_of(body, section.name)) if t)
+    record = Record(Kind.TALENT, section.name, place, blocks, text=text, fields={
         "tree": place[-1] if place else "", "activation": activation,
         "keyTalent": "yes" if _KEY.search(section.name) else "no",
         "flavour": "\n".join(b["text"] for b in flavour), "prerequisites": prerequisites})

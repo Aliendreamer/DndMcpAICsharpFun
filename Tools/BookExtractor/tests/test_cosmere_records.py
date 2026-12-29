@@ -159,6 +159,14 @@ def test_a_talent_takes_its_fields_from_its_entry_and_keeps_its_box():
     assert [mark["page"] for mark in made["marks"]] == [9, 10]
 
 
+def test_words_printed_on_the_activation_line_belong_to_the_talents_text():
+    result = records(*talent("Tinker", "Lampwright Specialty", "Trim Wick",
+                             activation="[1 action] You trim a made up wick. Then [reaction] follows."))
+    made = named(result, "Trim Wick")
+    assert made["fields"]["activation"] == "1 action"
+    assert made["text"] == "You trim a made up wick. Then [reaction] follows.\nWhat Trim Wick does."
+
+
 def test_a_surge_talent_printed_in_two_trees_is_one_record_in_its_surge():
     order = ("Glow Order", "Order Tree")
     made = records(
