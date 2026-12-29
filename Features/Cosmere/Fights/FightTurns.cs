@@ -81,7 +81,7 @@ public static class FightTurns
         UseActions(var id, var by) => Change(fight, id, f => f with { Actions = Math.Clamp(f.Actions - by, 0, MostActions) }),
         SetReaction(var id, var ready) => Change(fight, id, f => f with { Reaction = ready }),
         SetSurprised(var id, var surprised) => Change(fight, id, f => f with { Surprised = surprised, Reaction = !surprised }),
-        SetHidden(var id, var hidden) => Change(fight, id, f => f.Side == FightSide.Hero ? f : f with { Hidden = hidden }),
+        SetHidden(var id, var hidden) => Hide(fight, id, hidden),
         SetDefeated(var id, var defeated) => Defeat(fight, id, defeated),
         ChangeNumber(var id, var number, var by) => Number(fight, id, number, by),
         Join(var fighters) => Add(fight, fighters),
@@ -156,26 +156,49 @@ public static class FightTurns
         var next = fight.NextId;
         var here = fight.Fighters.Select(f => f.HeroId).OfType<long>().ToHashSet();
         var added = joining.Where(f => f.HeroId is not { } hero || here.Add(hero)).Take(MostFighters - fight.Fighters.Count)
-            .Select(f => f with { Id = next++ }).ToList();
+            .Select(f => Entering(f) with { Id = next++ }).ToList();
         return added.Count == 0 ? fight : fight with { NextId = next, Fighters = Numbered([.. fight.Fighters, .. added]) };
     }
 
-    /// <summary>"Wolf" twice becomes "Wolf 1" and "Wolf 2"; a number once given stays.</summary>
-    public static IReadOnlyList<Fighter> Numbered(IReadOnlyList<Fighter> fighters)
+    /// <summary>"Wolf" twice becomes "Wolf 1" and "Wolf 2"; a number once given stays. One that was hidden from the start
+    /// counts for no name the players see, or a number would give it away: it has a name for the DMs until it is shown.</summary>
+    public static IReadOnlyList<Fighter> Numbered(IEnumerable<Fighter> fighters)
     {
-        var used = fighters.Select(f => f.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var twice = fighters.Where(f => f.HeroId is null).GroupBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
+        List<Fighter> all = [.. fighters];
+        var used = all.Where(f => f.Kind is null).Select(f => f.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var twice = all.Where(f => f is { HeroId: null, Kind: null }).GroupBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
             .Where(g => g.Count() > 1 || used.Contains($"{g.Key} 1")).Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return
-        [
-            .. fighters.Select(f =>
-            {
-                if (f.HeroId is not null || !twice.Contains(f.Name)) return f;
-                var number = 1;
-                while (!used.Add($"{f.Name} {number}")) number++;
-                return f with { Name = $"{f.Name} {number}" };
-            }),
-        ];
+        for (var i = 0; i < all.Count; i++)
+        {
+            if (all[i] is { HeroId: null, Kind: null, Hidden: false } f && twice.Contains(f.Name)) all[i] = f with { Name = Free(f.Name, n => $"{f.Name} {n}") };
+        }
+
+        used.UnionWith(all.Select(f => f.Name));
+        for (var i = 0; i < all.Count; i++)
+        {
+            if (all[i] is { Kind: { } kind } f && f.Name == kind
+                && all.Exists(o => o.Id != f.Id && (o.Kind ?? o.Name).StartsWith(kind, StringComparison.OrdinalIgnoreCase)))
+                all[i] = f with { Name = Free(kind, n => $"{kind} (hidden {n})") };
+        }
+
+        return all;
+
+        string Free(string name, Func<int, string> numbered)
+        {
+            var number = 1;
+            while (!used.Add(numbered(number))) number++;
+            return numbered(number);
+        }
+    }
+
+    /// <summary>One who is hidden from the start waits for its name.</summary>
+    internal static Fighter Entering(Fighter f) => f.Hidden && f.HeroId is null ? f with { Kind = f.Name } : f;
+
+    private static FightState Hide(FightState fight, int id, bool hidden)
+    {
+        fight = Change(fight, id, f => f.Side == FightSide.Hero ? f
+            : !hidden && f.Kind is { } kind ? f with { Hidden = false, Kind = null, Name = kind } : f with { Hidden = hidden });
+        return hidden ? fight : fight with { Fighters = Numbered(fight.Fighters) };
     }
 
     public static FightState Say(FightState fight, string text, bool secret) =>

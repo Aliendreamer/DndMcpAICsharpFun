@@ -32,7 +32,7 @@ public sealed record FightState(
 {
     public static FightState Begin(IEnumerable<Fighter> fighters)
     {
-        List<Fighter> all = [.. fighters.Select((f, i) => f with { Id = i + 1 })];
+        var all = FightTurns.Numbered(fighters.Select((f, i) => FightTurns.Entering(f) with { Id = i + 1 }));
         return new(1, FightPhase.FastHeroes, null, all.Count + 1, all, []);
     }
 }
@@ -42,12 +42,14 @@ public sealed record FightNote(int Round, string Text, bool Secret = false);
 
 /// <summary>Someone in a fight. A hero's health and focus are not here: they stay with the hero.</summary>
 /// <param name="HeroId">Set for a hero, and then <paramref name="Foe"/> is null.</param>
+/// <param name="Kind">Its plain name while the players have never seen it; <paramref name="Name"/> is then the DMs' own.</param>
 /// <param name="Took">The turns taken in this round.</param>
 /// <param name="Actions">What is left of the turn it is having.</param>
 /// <param name="Reaction">It has a reaction to use.</param>
 public sealed record Fighter(
     int Id, FightSide Side, string Name, long? HeroId = null, FoeNumbers? Foe = null, IReadOnlyList<TurnTaken>? Took = null,
-    int Actions = 0, bool Reaction = true, bool Surprised = false, bool Hidden = false, bool Defeated = false)
+    int Actions = 0, bool Reaction = true, bool Surprised = false, bool Hidden = false, bool Defeated = false,
+    string? Kind = null)
 {
     public bool HasTaken(bool fast) => Took?.Any(t => t.Fast == fast) == true;
 

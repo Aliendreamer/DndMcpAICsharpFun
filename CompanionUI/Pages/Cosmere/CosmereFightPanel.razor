@@ -61,9 +61,9 @@
                                 @foreach (var (number, now, most) in Changeable(foe))
                                 {
                                     <span class="cf-change" @key="number">
-                                        <button type="button" class="btn" disabled="@(_act.Busy || now == 0)" aria-label="Take @number.Title().ToLowerInvariant() from @fighter.Name" @onclick="() => SendAsync(new ChangeNumber(fighter.Id, number, -_amount))">−</button>
+                                        <button type="button" class="btn btn--ghost" disabled="@(_act.Busy || now == 0)" aria-label="Take @number.Title().ToLowerInvariant() from @fighter.Name" @onclick="() => SendAsync(new ChangeNumber(fighter.Id, number, -_amount))">−</button>
                                         <span>@number.Title() @now</span>
-                                        <button type="button" class="btn" disabled="@(_act.Busy || now >= most)" aria-label="Give @number.Title().ToLowerInvariant() to @fighter.Name" @onclick="() => SendAsync(new ChangeNumber(fighter.Id, number, _amount))">+</button>
+                                        <button type="button" class="btn btn--ghost" disabled="@(_act.Busy || now >= most)" aria-label="Give @number.Title().ToLowerInvariant() to @fighter.Name" @onclick="() => SendAsync(new ChangeNumber(fighter.Id, number, _amount))">+</button>
                                     </span>
                                 }
                             </div>

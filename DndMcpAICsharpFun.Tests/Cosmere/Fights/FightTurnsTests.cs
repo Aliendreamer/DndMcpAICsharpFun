@@ -103,6 +103,28 @@ public sealed class FightTurnsTests
     }
 
     [Fact]
+    public void A_name_the_players_see_never_counts_a_hidden_one()
+    {
+        var wolf = new Fighter(0, FightSide.Enemy, "Wolf", Foe: Numbers(AdversaryRole.Rival));
+        var hidden = wolf with { Hidden = true };
+        static IEnumerable<string> Seen(FightState f) =>
+            PlayerFight.Of(1, "Ford", f, new HashSet<long>()).Fighters.Where(x => x.Side == FightSide.Enemy).Select(x => x.Name);
+
+        var fight = Do(FightState.Begin([hidden, hidden, wolf]), new Join([hidden]));
+
+        using var scope = new AssertionScope();
+        Seen(fight).Should().Equal("Wolf");
+        fight.Fighters.Select(f => f.Name).Should().OnlyHaveUniqueItems("the DM tells them apart");
+        // Shown, it gets the next number, whatever the others are called.
+        var shown = Do(fight, new SetHidden(fight.Fighters[1].Id, false));
+        Seen(shown).Should().BeEquivalentTo("Wolf 1", "Wolf 2");
+        // Hidden again it keeps the name they know.
+        var again = Do(shown, new SetHidden(fight.Fighters[1].Id, true));
+        Of(again, fight.Fighters[1].Id).Name.Should().Be(Of(shown, fight.Fighters[1].Id).Name);
+        Seen(Do(FightState.Begin([hidden, hidden]), new SetHidden(2, false))).Should().Equal("Wolf");
+    }
+
+    [Fact]
     public void A_player_acts_with_their_own_hero_in_its_phase_only()
     {
         var own = new HashSet<long> { 71 };

@@ -110,7 +110,7 @@ public sealed class CosmereFightService(
             .Where(h => h.Hero.Standing == HeroStanding.Active && there?.Contains(h.Hero.Id) != false).Select(AsFighter).ToList();
         if (party.Count + foes.Count > FightTurns.MostFighters) return Full;
 
-        var state = FightState.Begin(FightTurns.Numbered([.. party, .. foes]));
+        var state = FightState.Begin([.. party, .. foes]);
         var saved = await _write.RunAsync(
             async db =>
             {

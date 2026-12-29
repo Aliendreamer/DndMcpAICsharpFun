@@ -5,7 +5,7 @@
     @if (Acting)
     {
         <span>Actions left: <b>@Actions</b></span>
-        <button type="button" class="btn" disabled="@(Busy || Actions == 0)" aria-label="Use an action of @Name" @onclick="() => Send.InvokeAsync(new UseActions(Id, 1))">Use one</button>
+        <button type="button" class="btn btn--ghost" disabled="@(Busy || Actions == 0)" aria-label="Use an action of @Name" @onclick="() => Send.InvokeAsync(new UseActions(Id, 1))">Use one</button>
         <button type="button" class="btn btn--ghost" disabled="@(Busy || Actions >= FightTurns.MostActions)" aria-label="Give @Name an action back" @onclick="() => Send.InvokeAsync(new UseActions(Id, -1))">One more</button>
         <button type="button" class="btn btn--primary" disabled="@Busy" aria-label="End turn of @Name" @onclick="() => Send.InvokeAsync(new EndTurn(Id))">End turn</button>
     }
