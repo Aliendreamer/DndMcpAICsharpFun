@@ -41,8 +41,8 @@ Cosmere roll. What was spent is kept there by the row's id in the rules list, so
 
 ### 5. State of a hero
 
-`CosmereHeroStates` gets `Conditions` (record id, a number where the condition has one), `Injuries` and `OpenRest`, all JSON with a default.
-Who may change them is who may change health today: the owner, the Owner and the Co-DMs.
+`CosmereHeroStates` gets one JSON column with a default, `Play` (`HeroPlay`): the conditions (record id, a number or a short note where
+the condition has one), the injuries and the open short rest. One column, since they change together. Who may change them is who may change health today: the owner, the Owner and the Co-DMs.
 
 An injury keeps the day it happened, its days, what ends it (a day, a long rest, nothing) and its effect. **Whether it has healed is
 worked out from the campaign's day and never stored**, so a day set back brings it back. A hero in no campaign has no day: an injury then

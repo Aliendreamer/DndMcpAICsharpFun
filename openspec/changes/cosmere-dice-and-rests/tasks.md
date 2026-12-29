@@ -9,17 +9,17 @@
 
 ## 2. Conditions
 
-- [ ] 2.1 Conditions of a hero, stored and changed; exhaustion on a test.
+- [x] 2.1 Conditions of a hero, stored and changed; exhaustion on a test.
 - [ ] 2.2 The hero page and the tab Hero on the Game table.
 
 ## 3. Rests
 
-- [ ] 3.1 `CosmereRestRules`, the short rest with its split and with help, the long rest.
+- [x] 3.1 `CosmereRestRules`, the short rest with its split and with help, the long rest.
 - [ ] 3.2 The party's rest.
 
 ## 4. Injuries
 
-- [ ] 4.1 The injury roll, the duration, the effect, healing by the day.
+- [x] 4.1 The injury roll, the duration, the effect, healing by the day.
 - [ ] 4.2 The pages.
 
 ## 5. Finish

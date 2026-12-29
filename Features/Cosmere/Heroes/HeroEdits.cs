@@ -89,9 +89,13 @@ public static class HeroEditRules
     public static HeroValues Within(HeroValues values, WorkedSheet worked)
     {
         int Most(CosmereNumber number, int now) => Math.Clamp(now, 0, worked.Numbers[number].Amount ?? now);
-        return new HeroValues(
-            Most(CosmereNumber.Health, values.Health), Most(CosmereNumber.Focus, values.Focus),
-            Most(CosmereNumber.Investiture, values.Investiture), Math.Clamp(values.Money, 0m, MostMoney));
+        return values with
+        {
+            Health = Most(CosmereNumber.Health, values.Health),
+            Focus = Most(CosmereNumber.Focus, values.Focus),
+            Investiture = Most(CosmereNumber.Investiture, values.Investiture),
+            Money = Math.Clamp(values.Money, 0m, MostMoney),
+        };
     }
 
     // A chosen power stays with its mark changed; one of those a talent gives all of is kept only once its goal is reached.

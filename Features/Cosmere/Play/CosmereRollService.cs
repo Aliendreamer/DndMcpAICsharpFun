@@ -29,7 +29,8 @@ public sealed record CosmereTest(
 
 /// <summary>A hero the caller can roll for.</summary>
 /// <param name="Skills">Empty when the sheet or the handbook can't be read.</param>
-public sealed record TestHero(long Id, string Name, IReadOnlyList<WorkedSkill> Skills);
+/// <param name="Conditions">What the hero has, to think of before a roll: the app counts only the one with a number.</param>
+public sealed record TestHero(long Id, string Name, IReadOnlyList<WorkedSkill> Skills, IReadOnlyList<ConditionView> Conditions);
 
 /// <param name="History">The newest first.</param>
 /// <param name="Stakes">A DM has raised the stakes for the table.</param>
@@ -73,7 +74,8 @@ public sealed class CosmereRollService(
                 .Where(h => h.Hero.Standing == HeroStanding.Active && (playing.IsDm || h.Hero.UserId == userId))
                 .Select(h => new TestHero(
                     h.Hero.Id, h.Hero.Name,
-                    book is null || h.Version.Sheet.Unreadable ? [] : CosmereSheetRules.Work(h.Version.Sheet, book).Skills))
+                    book is null || h.Version.Sheet.Unreadable ? [] : CosmereSheetRules.Work(h.Version.Sheet, book).Skills,
+                    book is null ? [] : ConditionView.Of(h.State.Play, book, h.Day)))
                 .ToList();
         return new(
             history, !info.IsArchived && stakes.Raised(campaignId), playing is { IsDm: true }, playing is not null, mine, book?.Rules.Play);
@@ -101,6 +103,7 @@ public sealed class CosmereRollService(
         }
 
         if (await books.RulebookAsync(world, ct) is not { } book) return new(TestRefusal.NoBook);
+        var tired = hero is null ? 0 : AilmentRules.Exhausted(hero.State.Play, book.Rules.Play, hero.Day);
         var modifier = 0;
         if (test.Skill is not null)
         {
@@ -112,7 +115,7 @@ public sealed class CosmereRollService(
 
         // The table's stakes are read now: the page may not know yet that a DM raised them.
         var pool = new TestPool(
-            modifier, test.Bonus, 0, test.Stakes || stakes.Raised(campaignId), test.D20, test.Plot, test.MoreOpportunity, test.MoreComplication);
+            modifier, test.Bonus, tired, test.Stakes || stakes.Raised(campaignId), test.D20, test.Plot, test.MoreOpportunity, test.MoreComplication);
         var roll = CosmereDice.Roll(test.Skill, pool, book.Rules.Play, random);
         var label = string.Join(", ", new[] { test.Skill ?? TestLabel, note }.OfType<string>());
         return await AddAsync(info, userId, label, Payload(roll, hero, Roller(info, hero), label), ct);

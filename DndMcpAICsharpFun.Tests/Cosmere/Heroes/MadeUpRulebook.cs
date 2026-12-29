@@ -120,6 +120,7 @@ public static class MadeUpRulebook
             [
                 new(CosmereNumber.Movement, CosmereAttribute.Speed, "", [new(0, "10 paces", "", 10), new(2, "15 paces", "", 15)]),
                 new(CosmereNumber.Senses, CosmereAttribute.Awareness, "", [new(0, "near", "", 3), new(3, "Sees everything", "")]),
+                new(CosmereNumber.RecoveryDie, CosmereAttribute.Willpower, "", [new(0, "1d4", ""), new(2, "1d6", "")]),
             ],
             [
                 new([Sturdy], "", Numbers: [new(CosmereNumber.Health, 2, Per.Level), new(CosmereNumber.Movement, 5)]),

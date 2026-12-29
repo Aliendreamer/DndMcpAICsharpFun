@@ -275,6 +275,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.HasKey(s => s.HeroId);
             e.Property(s => s.HeroId).ValueGeneratedNever();
             e.Property(s => s.Money).HasPrecision(12, 2);
+            e.Property(s => s.Play).HasColumnType("jsonb").HasDefaultValueSql("'{}'::jsonb")
+                .HasConversion(v => JsonSerializer.Serialize(v, (JsonSerializerOptions?)null), v => DeserializeHeroPlay(v));
             e.HasOne<Hero>().WithOne().HasForeignKey<CosmereHeroState>(s => s.HeroId).OnDelete(DeleteBehavior.Cascade);
             e.ToTable(t => t.HasCheckConstraint("CK_CosmereHeroStates_NotNegative",
                 "\"Health\" >= 0 AND \"Focus\" >= 0 AND \"Investiture\" >= 0 AND \"Money\" >= 0"));
@@ -802,6 +804,16 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     }
 
     // The message of a broken sheet can repeat its text, which is the book's or the player's: only the kind is logged.
+    // The column's default is an empty object. One that can't be read fails the read: taken as empty, the next change
+    // would write over it.
+    private static HeroPlay DeserializeHeroPlay(string v)
+    {
+        var play = JsonSerializer.Deserialize<HeroPlay>(v, (JsonSerializerOptions?)null);
+        return play is null or { Conditions: null or { Count: 0 }, Injuries: null or { Count: 0 }, Rest: null }
+            ? HeroPlay.None
+            : play with { Conditions = play.Conditions ?? [], Injuries = play.Injuries ?? [] };
+    }
+
     private static CosmereSheet DeserializeCosmereSheet(string v)
     {
         try

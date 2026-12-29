@@ -36,7 +36,7 @@
         }
         <ActionMessage Of="_act" />
 
-        @if (_rolls is { Stakes: true })
+        @if (_rolls is { Stakes: true, IsDm: false })
         {
             <p class="dice-hero">The stakes are raised: every test has the plot die.</p>
         }

@@ -12,10 +12,27 @@ using Microsoft.EntityFrameworkCore;
 namespace DndMcpAICsharpFun.Features.Cosmere.Heroes;
 
 /// <param name="CampaignName">Null for a hero in no campaign.</param>
-public sealed record CosmereHero(Hero Hero, string? CampaignName, CosmereHeroVersion Version, CosmereHeroState State);
+public sealed record CosmereHero(Hero Hero, string? CampaignName, CosmereHeroVersion Version, CosmereHeroState State)
+{
+    /// <summary>The campaign's day; null for a hero in no campaign.</summary>
+    public int? Day { get; init; }
+}
 
 /// <summary>What a hero has at a moment.</summary>
-public sealed record HeroValues(int Health, int Focus, int Investiture, decimal Money);
+public sealed record HeroValues(int Health, int Focus, int Investiture, decimal Money)
+{
+    public HeroPlay Play { get; init; } = HeroPlay.None;
+}
+
+/// <param name="Day">The campaign's day; null for a hero in no campaign.</param>
+/// <param name="UpdatedAt">When the hero's state was last changed, the stamp a page has shown.</param>
+public sealed record PlayNow(HeroValues Values, int? Day, DateTime UpdatedAt);
+
+/// <param name="After">What each changed hero has then.</param>
+public sealed record PlayStep(IReadOnlyDictionary<long, HeroValues> After, PlayEntry? Entry = null);
+
+/// <summary>An entry of the campaign's log that goes with a change.</summary>
+public sealed record PlayEntry(CampaignLogKind Kind, string Label, string PayloadJson);
 
 /// <summary>
 /// Cosmere heroes: their versions and what they have now. Row-level security decides who reads and writes; a hero the
@@ -195,6 +212,60 @@ public sealed class CosmereHeroRepository(IDbContextFactory<AppDbContext> dbf, T
     public Task<HeroValues?> ChangeAsync(long heroId, Func<HeroValues, HeroValues> change, CancellationToken ct) =>
         PutAsync(heroId, (_, state) => Task.FromResult(change(Values(state))), ct);
 
+    /// <summary>
+    /// What play does to one hero, or to several of one campaign: worked out from what is stored at that moment, all or
+    /// nothing, with its entry in the campaign's log. A hero in no campaign has no log.
+    /// </summary>
+    /// <param name="step">What to save; null for nothing. Runs again after a lost connection.</param>
+    /// <returns>False when nothing was saved: the caller may not change one of them, or the step said so.</returns>
+    public async Task<bool> PlayAsync(
+        long userId, IReadOnlyCollection<long> heroIds, Func<IReadOnlyDictionary<long, PlayNow>, PlayStep?> step, CancellationToken ct)
+    {
+        var saved = await _write.RunOnceInTransactionAsync(
+            async db =>
+            {
+                var now = new Dictionary<long, PlayNow>();
+                long? campaign = null;
+                foreach (var id in heroIds.Order()) // always in one order, so two of these can't wait for each other
+                {
+                    if (await LockedStateAsync(db, id, ct) is not { } state) return Change.Nothing<Played>();
+                    var place = await (from h in db.CosmereHeroes.Where(h => h.Id == id)
+                                       join c in db.Campaigns on h.CampaignId equals c.Id into cs
+                                       from c in cs.DefaultIfEmpty()
+                                       select new { h.CampaignId, Day = (int?)c.Day }).SingleAsync(ct);
+                    if (now.Count > 0 && campaign != place.CampaignId) return Change.Nothing<Played>();
+                    campaign = place.CampaignId;
+                    now[id] = new(Values(state), place.Day, state.UpdatedAt);
+                }
+
+                if (step(now) is not { } next) return Change.Nothing<Played>();
+                foreach (var (id, values) in next.After) db.Update(State(id, values));
+                if (next.Entry is { } entry && campaign is { } its)
+                    db.CampaignLogEntries.Add(new CampaignLogEntry
+                    {
+                        CampaignId = its,
+                        UserId = userId,
+                        Kind = entry.Kind,
+                        Label = entry.Label,
+                        CreatedAt = Now,
+                        PayloadJson = entry.PayloadJson,
+                    });
+                await db.SaveChangesAsync(ct);
+                return Change.Done(new Played(campaign, [.. next.After.Keys], next.Entry is not null));
+            },
+            done => done.Campaign is not { } campaign
+                ? LiveSignal.None("a hero in no campaign is nobody else's business")
+                :
+                [
+                    .. done.Heroes.Select(id => LiveSignal.Campaign(campaign, CampaignPart.Party, id)),
+                    .. done.Logged ? [LiveSignal.Campaign(campaign, CampaignPart.Log)] : Array.Empty<LiveSignal>(),
+                ],
+            ct);
+        return saved is Saved<Played>;
+    }
+
+    private sealed record Played(long? Campaign, IReadOnlyList<long> Heroes, bool Logged);
+
     /// <summary>False when the hero isn't the caller's to delete.</summary>
     public async Task<bool> DeleteAsync(long heroId, CancellationToken ct) =>
         await _write.RunAsync(
@@ -242,9 +313,9 @@ public sealed class CosmereHeroRepository(IDbContextFactory<AppDbContext> dbf, T
                           let version = db.CosmereSheets.Where(v => v.HeroId == h.Id).Max(v => v.Id)
                           join v in db.CosmereSheets.AsNoTracking() on version equals v.Id
                           orderby c.Name, h.Name, h.Id
-                          select new { Hero = h, CampaignName = (string?)c.Name, Version = v, State = s }).ToListAsync(ct);
+                          select new { Hero = h, CampaignName = (string?)c.Name, Day = (int?)c.Day, Version = v, State = s }).ToListAsync(ct);
         var versions = await SeenAsync(db, [.. rows.Select(r => r.Version)], ct);
-        return [.. rows.Zip(versions, (r, version) => new CosmereHero(r.Hero, r.CampaignName, version, r.State))];
+        return [.. rows.Zip(versions, (r, version) => new CosmereHero(r.Hero, r.CampaignName, version, r.State) { Day = r.Day })];
     }
 
     // The database gives the whole sheet to whoever may read the hero, so secret items are taken off here
@@ -266,7 +337,8 @@ public sealed class CosmereHeroRepository(IDbContextFactory<AppDbContext> dbf, T
     private static Task<long?> CampaignAsync(AppDbContext db, long heroId, CancellationToken ct) =>
         db.CosmereHeroes.Where(h => h.Id == heroId).Select(h => h.CampaignId).FirstOrDefaultAsync(ct);
 
-    private CosmereHeroState State(long heroId, HeroValues v) => new(heroId, v.Health, v.Focus, v.Investiture, v.Money, Now);
+    private CosmereHeroState State(long heroId, HeroValues v) =>
+        new(heroId, v.Health, v.Focus, v.Investiture, v.Money, Now) { Play = v.Play };
 
-    private static HeroValues Values(CosmereHeroState s) => new(s.Health, s.Focus, s.Investiture, s.Money);
+    private static HeroValues Values(CosmereHeroState s) => new(s.Health, s.Focus, s.Investiture, s.Money) { Play = s.Play };
 }
