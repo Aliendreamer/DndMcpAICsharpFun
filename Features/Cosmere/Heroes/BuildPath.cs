@@ -29,7 +29,7 @@ public static class BuildPath
     public static BuildPlan Of(CosmereSheet sheet, HeroRulebook book, int? era)
     {
         var now = new TalentRules(sheet, book, era);
-        var marked = sheet.Marked.Distinct().Select(id => book.Records.GetValueOrDefault(id)).OfType<CosmereRecord>()
+        var marked = sheet.Marked.Distinct().Take(HeroEditRules.MostMarked).Select(id => book.Records.GetValueOrDefault(id)).OfType<CosmereRecord>()
             .Where(r => r.Kind == HeroRecords.Talent && !now.Judge(r).Taken).ToList();
         if (marked.Count == 0) return new([], [], sheet);
 

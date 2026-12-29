@@ -167,6 +167,10 @@
                                         {
                                             <button type="button" class="btn" disabled="@_save.Busy" @onclick="() => Mark(talent.Id)">Remove mark</button>
                                         }
+                                        else if (CanChange && sheet.Marked.Count >= HeroEditRules.MostMarked)
+                                        {
+                                            <span class="muted">@HeroEditRules.MostMarked talents can be marked at most.</span>
+                                        }
                                         else if (CanChange && sheet.Talents.All(t => t.Id != talent.Id))
                                         {
                                             <button type="button" class="btn" disabled="@_save.Busy" @onclick="() => Mark(talent.Id)">Mark for later</button>
@@ -323,6 +327,7 @@
     private void Mark(string talent)
     {
         var marked = Shown.Marked;
+        if (!marked.Contains(talent) && marked.Count >= HeroEditRules.MostMarked) return;
         if (_draft is null) _changed = false;
         _draft = Shown with { Marked = marked.Contains(talent) ? [.. marked.Where(m => m != talent)] : [.. marked, talent] };
     }

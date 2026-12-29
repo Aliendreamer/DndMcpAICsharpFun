@@ -80,6 +80,28 @@ public sealed class BuildPathTests
         (taken.Levels.Count, taken.Problems.Count).Should().Be((0, 0));
     }
 
+    /// <summary>The page works the plan out at every mark, so many marks that exclude each other must not hold it up.</summary>
+    [Fact]
+    public void Only_as_many_marks_as_can_be_saved_are_planned_and_the_worst_of_them_quickly()
+    {
+        var book = RealHeroBooks.Rulebook(CosmereWorld.Mistborn);
+        var path = book.Rules.Paths.First(p => p is { CanStart: true, Kind: PathKind.Heroic });
+        var sheet = new CosmereSheet { StartingPath = path.Name, Talents = [new(path.KeyTalent, 1)] };
+        // One of each tree in turn, those of the paths that exclude each other first.
+        var marks = TalentTree.All(book, 2).OrderBy(t => book.Rules.Paths.Any(p => p.Kind == PathKind.Heroic && p.Trees.Contains(t.Name)))
+            .Select(t => t.Rows[^1][^1].Record.Id).Distinct().ToList();
+        marks.Count.Should().BeGreaterThan(HeroEditRules.MostMarked);
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var plan = BuildPath.Of(sheet with { Marked = marks }, book, 2);
+        var took = clock.Elapsed;
+
+        using var scope = new AssertionScope();
+        var names = marks.Skip(HeroEditRules.MostMarked).Select(id => book.Records[id]).ToList();
+        plan.Levels.SelectMany(l => l.Talents).Where(t => t.Marked).Select(t => t.Record.Id).Should().NotIntersectWith(names.Select(n => n.Id));
+        took.Should().BeLessThan(TimeSpan.FromSeconds(2));
+    }
+
     /// <summary>Every talent of the real books, marked alone: the plan's end is a sheet the book allows, or the talent
     /// belongs to another ancestry.</summary>
     [Theory]
