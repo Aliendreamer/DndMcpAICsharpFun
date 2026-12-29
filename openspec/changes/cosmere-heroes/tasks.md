@@ -27,5 +27,5 @@
 
 ## 5. Finish
 
-- [ ] 5.1 The help page, `CLAUDE.md`, the roadmap.
-- [ ] 5.2 The tests of what changed; backup, the app with it, one hero made and levelled on a desktop and a phone.
+- [x] 5.1 The help page, `CLAUDE.md`, the roadmap.
+- [x] 5.2 The tests of what changed; backup, the app with it, one hero made and levelled on a desktop and a phone.

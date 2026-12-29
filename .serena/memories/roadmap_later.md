@@ -412,8 +412,9 @@ BOOKS FIRST, starting with Mistborn: a trial extraction to see the problems, the
 OWNER 2026-12-28, books and chat done: "we want to have running campaign for cosmere, with its heroes builds etc, then we will merge": A1 to
 A4 come BEFORE the merge into `main`. A1 (`cosmere-campaigns`) is DONE 2026-12-29 (two lists, world, era, books, sessions, history, notes, maps; heroes, dice and fights refused there until A2 to A4). UI decided by
 the owner 2026-12-28: two menu entries "D&D Campaigns" and "Cosmere Campaigns"; Heroes keeps ONE route and one entry, split on the page into
-D&D and Cosmere (A2). The A2 plan (heroes, builds, level-up) is shown to the owner before it is built. For A2 the records are ready: talents
-have tree and structured prerequisites (skills with rank, talents), level table, paths, orders, ancestries, kits.
+D&D and Cosmere (A2). A2 (`cosmere-heroes`, plan approved) is DONE and in the app 2026-12-29: making a hero (also from a ready-made one), sheet,
+talent trees, level-up, build plan, heroes in a campaign (join, requests, dead/alive, copy), the DM's gifts and corrections, handing over
+items and money, secret items. Seen on desktop and phone; whole suite and browser tests not run. NEXT: A3 (plot die, rests, injuries), its plan first.
 OWNER 2026-12-26: a separate reader per game, picked by the game; the game is an ENUM (`GameSystem`: `Dnd`, `Cosmere`). Proposed for A1: what
 differs behind it in a campaign is a C# union (`CampaignRules` = `DndRules` or `CosmereRules`). B1 BUILT 2026-12-27 on branch `cosmere`
 (change `cosmere-book-reader`, all tasks ticked; not live, not in `main`): the four main books are read in 10-20 s each (28 of
