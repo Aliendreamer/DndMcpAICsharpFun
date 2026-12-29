@@ -1,0 +1,8 @@
+@* A talent's own words, folded until asked for. *@
+@using DndMcpAICsharpFun.Features.Cosmere
+
+<details class="cosmere-talent"><summary>@Talent.Name</summary><p class="cosmere-text">@Talent.Text</p></details>
+
+@code {
+    [Parameter, EditorRequired] public CosmereRecord Talent { get; set; } = default!;
+}

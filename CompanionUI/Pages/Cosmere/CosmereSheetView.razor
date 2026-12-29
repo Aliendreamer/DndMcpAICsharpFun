@@ -1,0 +1,74 @@
+@* A Cosmere hero's choices, to read. *@
+@using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Features.Cosmere
+@using DndMcpAICsharpFun.Features.Cosmere.Heroes
+
+@if (Book is not null)
+{
+    @if (Name(Sheet.Ancestry) is { } ancestry)
+    {
+        <p><strong>Ancestry:</strong> @ancestry</p>
+    }
+    @if (Name(Sheet.Form) is { } form)
+    {
+        <p><strong>Form:</strong> @form</p>
+    }
+    @if (Sheet.Ideals > 0)
+    {
+        <p><strong>Ideals spoken:</strong> @Sheet.Ideals</p>
+    }
+    @if (Powers.Count > 0)
+    {
+        <p><strong>Powers:</strong> @string.Join(", ", Powers.Select(p => p.Full ? $"{p.Name} (goal reached)" : p.Name))</p>
+    }
+    <h3>Talents</h3>
+    @foreach (var talent in Sheet.Talents.Select(t => Book.Records.GetValueOrDefault(t.Id)).OfType<CosmereRecord>())
+    {
+        <TalentText @key="talent.Id" Talent="talent" />
+    }
+}
+
+<h3>Equipment</h3>
+@if (Sheet.Equipment.Count == 0)
+{
+    <p class="muted">Nothing.</p>
+}
+else
+{
+    <ul class="cosmere-open">
+        @foreach (var item in Sheet.Equipment)
+        {
+            <li>@item.Name@(item.Quantity > 1 ? $" × {item.Quantity}" : "")@(item.Worn ? " (worn)" : "")@(item.Carried ? "" : " (not carried)")</li>
+        }
+    </ul>
+}
+
+@if (Sheet.Goals.Count > 0)
+{
+    <h3>Goals</h3>
+    <ul class="cosmere-open">
+        @foreach (var goal in Sheet.Goals)
+        {
+            <li>@goal.Text <span class="muted">@(goal.Marks == CosmereGoal.Reached ? "reached" : $"{goal.Marks} of {CosmereGoal.Reached}")</span></li>
+        }
+    </ul>
+}
+@foreach (var (title, text) in Texts.Where(t => t.Text.Length > 0))
+{
+    <h3>@title</h3>
+    <p class="cosmere-text">@text</p>
+}
+
+@code {
+    [Parameter, EditorRequired] public CosmereSheet Sheet { get; set; } = default!;
+    [Parameter] public HeroRulebook? Book { get; set; }
+    [Parameter] public int? Era { get; set; }
+
+    private IReadOnlyList<CosmerePower> Powers =>
+        [.. HeroEditRules.Powers(Sheet, Book!, Era).Concat(Sheet.Powers).DistinctBy(p => p.Name)];
+
+    private IEnumerable<(string Title, string Text)> Texts =>
+        [("Purpose", Sheet.Purpose), ("Obstacle", Sheet.Obstacle), ("Connections", Sheet.Connections), ("Notes", Sheet.Notes)];
+
+    private string? Name(string? id) => Book!.Records.GetValueOrDefault(id ?? "")?.Name;
+}

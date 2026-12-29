@@ -1,0 +1,254 @@
+@* The steps of a new hero. The model keeps each change within what the book gives; this only draws it. *@
+@using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Features.Cosmere
+@using DndMcpAICsharpFun.Features.Cosmere.Heroes
+
+<fieldset class="cosmere-steps" disabled="@Disabled">
+    <fieldset class="hero-create-group">
+        <legend>Ancestry</legend>
+        <label>Ancestry
+            <select value="@Model.Sheet.Ancestry" @onchange="e => Do(() => Model.SetAncestry(e.Value as string))">
+                <option value="">Choose…</option>
+                @foreach (var ancestry in Model.Ancestries)
+                {
+                    <option value="@ancestry.Id">@ancestry.Name</option>
+                }
+            </select>
+        </label>
+        @if (Model.Ancestry?.Gifts is { Count: > 0 } gifts)
+        {
+            <label>It gives one of these
+                <select value="@(Model.Sheet.Gifts.FirstOrDefault() ?? "")" @onchange="e => Do(() => Model.SetGift(e.Value as string))">
+                    <option value="">Choose…</option>
+                    @foreach (var gift in gifts)
+                    {
+                        <option value="@gift.Id">@gift.Name</option>
+                    }
+                </select>
+            </label>
+        }
+    </fieldset>
+
+    <fieldset class="hero-create-group">
+        <legend>Starting path</legend>
+        <label>Path
+            <select value="@Model.Sheet.StartingPath" @onchange="e => Do(() => Model.SetPath(e.Value as string))">
+                <option value="">Choose…</option>
+                @foreach (var kind in Model.Paths.GroupBy(p => p.Group))
+                {
+                    <optgroup label="@kind.Key">
+                        @foreach (var path in kind)
+                        {
+                            <option value="@path.Id" disabled="@(path.Closed.Count > 0)">@path.Name@(path.Closed.Count > 0 ? $" (needs {string.Join(", ", path.Closed)})" : "")</option>
+                        }
+                    </optgroup>
+                }
+            </select>
+        </label>
+        @if (Model.Path is { } chosen)
+        {
+            <TalentText Talent="Model.Book.Records[chosen.KeyTalent]" />
+            @if (chosen.StartingSkill is { } skill)
+            {
+                <p class="muted">You start with a rank in @skill.</p>
+            }
+        }
+        @foreach (var power in Model.Powers)
+        {
+            <label>Power
+                <select value="@(power.Chosen ?? "")" @onchange="e => Do(() => Model.SetPower(power, e.Value as string))">
+                    <option value="">Choose…</option>
+                    @foreach (var name in power.From)
+                    {
+                        <option value="@name">@name</option>
+                    }
+                </select>
+            </label>
+        }
+    </fieldset>
+
+    <fieldset class="hero-create-group">
+        <legend>Attributes</legend>
+        <p class="muted">@Left(Model.PointsLeft, "point")</p>
+        <div class="cosmere-steppers">
+            @foreach (var score in Enum.GetValues<CosmereAttribute>())
+            {
+                <Stepper @key="score" Label="@score.ToString()" Value="@Model.Points(score)" Changed="v => Do(() => Model.SetPoints(score, v))" />
+            }
+        </div>
+    </fieldset>
+
+    <fieldset class="hero-create-group">
+        <legend>Skills</legend>
+        <p class="muted">@Left(Model.RanksLeft, "rank")</p>
+        <div class="cosmere-steppers">
+            @foreach (var skill in Model.Book.Skills)
+            {
+                <Stepper @key="skill.Name" Label="@skill.Name" Value="@Model.Ranks(skill.Name)" Changed="v => Do(() => Model.SetRanks(skill.Name, v))" />
+            }
+        </div>
+    </fieldset>
+
+    @if (Model.BonusTalents.Count > 0 || Model.TalentExpertises.Count > 0)
+    {
+        <fieldset class="hero-create-group">
+            <legend>Talents</legend>
+            @if (Model.BonusTalents.Count > 0)
+            {
+                <label>Bonus talent of your ancestry
+                    <select value="@(Model.Bonus?.Id ?? "")" @onchange="e => Do(() => Model.SetBonus(e.Value as string))">
+                        <option value="">Choose…</option>
+                        @foreach (var tree in Model.BonusTalents.GroupBy(t => t.Group))
+                        {
+                            <optgroup label="@tree.Key">
+                                @foreach (var talent in tree)
+                                {
+                                    <option value="@talent.Id">@talent.Name</option>
+                                }
+                            </optgroup>
+                        }
+                    </select>
+                </label>
+                <p class="muted">Only talents open to your ranks, path and ancestry are listed.</p>
+            }
+            @if (Model.Bonus is { } bonus)
+            {
+                <TalentText Talent="bonus" />
+            }
+            @if (Model.AskGm.Count > 0)
+            {
+                <label class="checkbox-label hero-create-check">
+                    <input type="checkbox" checked="@Model.Agreed" @onchange="e => Do(() => Model.SetAgreed(e.Value is true))" />
+                    The GM agrees: @string.Join("; ", Model.AskGm)
+                </label>
+            }
+            @foreach (var choice in Model.TalentExpertises)
+            {
+                <label @key="(choice.Talent, choice.Index)">@choice.TalentName: @choice.Gain.Kinds[0].ToString().ToLowerInvariant() expertise
+                    @if (choice.Gain.Of is { } of)
+                    {
+                        <select value="@(choice.Chosen?.Name ?? "")" @onchange="e => Do(() => Model.SetTalentExpertise(choice, choice.Gain.Kinds[0], e.Value as string))">
+                            <option value="">Choose…</option>
+                            @foreach (var name in of)
+                            {
+                                <option value="@name">@name</option>
+                            }
+                        </select>
+                    }
+                    else
+                    {
+                        <input type="text" maxlength="60" value="@(choice.Chosen?.Name ?? "")" @onchange="e => Do(() => Model.SetTalentExpertise(choice, choice.Gain.Kinds[0], e.Value as string))" />
+                    }
+                </label>
+            }
+        </fieldset>
+    }
+
+    <fieldset class="hero-create-group">
+        <legend>Expertises</legend>
+        <p class="muted">@Model.Allowed.CulturalExpertises cultural ones and @Model.Allowed.AnyExpertises of any kind (one for each point of @Model.Book.Rules.Creation.ExpertisesFor).</p>
+        @if (Model.Sheet.Expertises.Count > 0)
+        {
+            <ul class="cosmere-list">
+                @foreach (var expertise in Model.Sheet.Expertises)
+                {
+                    <li @key="expertise"><span>@expertise.Name <span class="muted">@expertise.Kind.ToString().ToLowerInvariant()</span></span>
+                        <button type="button" class="btn btn--ghost" @onclick="() => Do(() => Model.RemoveExpertise(expertise))">Remove<span class="pf-sr"> @expertise.Name</span></button></li>
+                }
+            </ul>
+        }
+        <div class="cosmere-pair">
+            <label>Kind
+                <select @bind="_expertiseKind">
+                    @foreach (var kind in Enum.GetValues<ExpertiseKind>().Where(k => k != ExpertiseKind.Specialist))
+                    {
+                        <option value="@kind">@kind</option>
+                    }
+                </select>
+            </label>
+            <label>Expertise
+                <input type="text" maxlength="60" list="cosmere-expertises" @bind="_expertise" />
+            </label>
+        </div>
+        <datalist id="cosmere-expertises">
+            @foreach (var name in Suggested)
+            {
+                <option value="@name"></option>
+            }
+        </datalist>
+        <button type="button" class="btn" @onclick="() => Do(AddExpertise)">Add expertise</button>
+    </fieldset>
+
+    <fieldset class="hero-create-group">
+        <legend>Starting kit</legend>
+        <label>Kit
+            <select value="@(Model.Sheet.Kit ?? "")" @onchange="e => Do(() => Model.SetKit(e.Value as string))">
+                <option value="">Choose…</option>
+                @foreach (var kit in Model.Kits)
+                {
+                    <option value="@kit.Id">@kit.Name</option>
+                }
+            </select>
+        </label>
+        @if (Model.Kit is { } content)
+        {
+            @foreach (var words in content.Choices)
+            {
+                <p class="cosmere-text">@words</p>
+            }
+            <p class="muted">You get: @string.Join(", ", content.Items.Select(i => i.Name)).@(content.Money is { } dice ? $" The app rolls {(dice.Times > 1 ? $"{dice.Times} × " : "")}{dice.Dice}d{dice.Sides} for your money." : "")</p>
+            @if (Model.Sheet.Equipment.Count > 0)
+            {
+                <ul class="cosmere-list">
+                    @for (var i = 0; i < Model.Sheet.Equipment.Count; i++)
+                    {
+                        var index = i;
+                        <li>@Model.Sheet.Equipment[index].Name
+                            <button type="button" class="btn btn--ghost" @onclick="() => Do(() => Model.RemoveWeapon(index))">Remove<span class="pf-sr"> @Model.Sheet.Equipment[index].Name</span></button></li>
+                    }
+                </ul>
+            }
+            <label>Add a weapon the kit gives
+                <select value="" @onchange="e => Do(() => Model.AddWeapon(e.Value as string))" @key="Model.Sheet.Equipment.Count">
+                    <option value="">Choose…</option>
+                    @foreach (var weapon in Model.Weapons)
+                    {
+                        <option value="@weapon.Id">@weapon.Name</option>
+                    }
+                </select>
+            </label>
+        }
+    </fieldset>
+</fieldset>
+
+@code {
+    [Parameter, EditorRequired] public NewHeroModel Model { get; set; } = default!;
+    [Parameter] public bool Disabled { get; set; }
+
+    /// <summary>After each change: the page draws what follows from it.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private ExpertiseKind _expertiseKind = ExpertiseKind.Cultural;
+    private string _expertise = "";
+
+    private Task Do(Action change)
+    {
+        change();
+        return Changed.InvokeAsync();
+    }
+
+    private void AddExpertise()
+    {
+        if (Model.AddExpertise(_expertiseKind, _expertise)) _expertise = "";
+    }
+
+    private static string Left(int count, string what) => count == 1 ? $"1 {what} left" : $"{count} {what}s left";
+
+    private IEnumerable<string> Suggested => _expertiseKind switch
+    {
+        ExpertiseKind.Cultural => Model.Cultures,
+        ExpertiseKind.Weapon => Model.Weapons.Select(w => w.Name),
+        ExpertiseKind.Armor => Model.Book.Records.Values.Where(r => r.Kind == HeroRecords.Armor).Select(r => r.Name),
+        _ => [],
+    };
+}

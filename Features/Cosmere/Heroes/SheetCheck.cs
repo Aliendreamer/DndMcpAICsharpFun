@@ -66,6 +66,7 @@ public static class SheetCheck
         Expertises(sheet, book, allowed, problems, open);
         Gifts(sheet, ancestry, problems, open);
         Powers(sheet, book, era, problems, open);
+        if (sheet.Form is { } form && Forms(sheet, book).All(f => f.Id != form)) problems.Add("The hero can't take this form.");
         return new SheetAnswer(problems, open);
     }
 
@@ -278,6 +279,19 @@ public static class SheetCheck
             if (left < 0) problems.Add($"{Count(-left, "power")} too many.");
             if (left > 0) open.Add($"{Count(left, "power")} to choose.");
         }
+    }
+
+    /// <summary>The forms the hero's talents let it take, in the book's order. Each form names its talent.</summary>
+    public static IReadOnlyList<CosmereRecord> Forms(CosmereSheet sheet, HeroRulebook book)
+    {
+        var talents = sheet.Talents.Select(t => book.Records.GetValueOrDefault(t.Id)).OfType<CosmereRecord>()
+            .Select(r => HeroRecords.Plain(r.Name)).ToHashSet(StringComparer.Ordinal);
+        return
+        [
+            .. book.Records.Values.Where(r => r.Kind == HeroRecords.Form
+                                              && r.Fields.TryGetProperty("talent", out var talent)
+                                              && talents.Contains(HeroRecords.Plain(talent.GetString() ?? ""))),
+        ];
     }
 
     /// <summary>Whether the power can be had in the era: its talents say so.</summary>

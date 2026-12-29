@@ -10,16 +10,6 @@ namespace DndMcpAICsharpFun.Tests.Cosmere.Heroes;
 
 public sealed class SheetCheckTests
 {
-    // Nine points, three ranks and the path's own, one cultural expertise and one for the point of Intellect.
-    private static CosmereSheet Whole() => Hero() with
-    {
-        Ancestry = HillFolk,
-        StartingPath = "Walker",
-        SkillRanks = new Dictionary<string, int> { ["Climbing"] = 2, ["Riddles"] = 2 },
-        Talents = [new(Walk, 1), new(Sail, 1)],
-        Expertises = [new(ExpertiseKind.Cultural, "Islands"), new(ExpertiseKind.Weapon, "Oars")],
-    };
-
     private static CosmereSheet Points(CosmereSheet sheet, CosmereAttribute attribute, int points) =>
         sheet with { Attributes = new Dictionary<CosmereAttribute, int>(sheet.Attributes) { [attribute] = points } };
 

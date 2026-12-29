@@ -17,6 +17,8 @@ public static class MadeUpRulebook
     public const string BarkForm = "form.bark";
     public const string LeatherCoat = "armor.coat";
     public const string PlateCoat = "armor.plate";
+    public const string Oar = "weapon.oar";
+    public const string TravelKit = "kit.travel";
 
     public static CosmereRecord Record(string id, string kind, string fields = "{}") => new(
         id, kind, id, [], 1, [], JsonDocument.Parse(fields).RootElement, "", []);
@@ -111,9 +113,33 @@ public static class MadeUpRulebook
         [new("Climbing", CosmereAttribute.Strength), new("Riddles", CosmereAttribute.Intellect)],
         Talents.Concat(
         [
-            Record(LeatherCoat, "armor", """{"deflectValue":"1"}"""), Record(PlateCoat, "armor", """{"deflectValue":"3"}"""),
-            Record(HillFolk, HeroRecords.Ancestry), Record(RiverFolk, HeroRecords.Ancestry),
+            Record(LeatherCoat, HeroRecords.Armor, """{"deflectValue":"1"}""") with { Name = "Coat" },
+            Record(PlateCoat, HeroRecords.Armor, """{"deflectValue":"3"}""") with { Name = "Plate Coat" },
+            Record(HillFolk, HeroRecords.Ancestry), Record(RiverFolk, HeroRecords.Ancestry), Record(Oar, HeroRecords.Weapon) with { Name = "Oar" },
+            Record(TravelKit, HeroRecords.Kit, """
+                {"weapons":"One oar","armor":"A plate coat and a coat","equipment":"A bag with rope (10 feet, wet), 5 candles, and a kite",
+                 "money":"A pouch containing 3d6 shells Era 1 or 10 × 3d6 shells Era 2",
+                 "additionalExpertise":"You gain the Knots utility expertise. If you already have it, choose another."}
+                """),
         ]).ToDictionary(r => r.Id));
+
+    /// <summary>The book as its entries, as the reader writes them.</summary>
+    public static IReadOnlyList<CosmereRecord> Entries { get; } =
+    [
+        .. Book.Records.Values, Levels,
+        .. Book.Skills.Select(s => Record("skill." + s.Name, HeroRecords.Skill, $$"""{"attribute":"{{s.Attribute}}"}""") with { Name = s.Name }),
+    ];
+
+    /// <summary>A new hero with everything chosen: nine points, three ranks and the path's own, one cultural expertise and
+    /// one for the point of Intellect.</summary>
+    public static CosmereSheet Whole() => Hero() with
+    {
+        Ancestry = HillFolk,
+        StartingPath = "Walker",
+        SkillRanks = new Dictionary<string, int> { ["Climbing"] = 2, ["Riddles"] = 2 },
+        Talents = [new(Walk, 1), new(Sail, 1)],
+        Expertises = [new(ExpertiseKind.Cultural, "Islands"), new(ExpertiseKind.Weapon, "Oars")],
+    };
 
     public static CosmereSheet Hero(int level = 1, params string[] talents) => new()
     {

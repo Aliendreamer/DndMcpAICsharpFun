@@ -1,0 +1,13 @@
+@* A small whole number with a button to each side. The parent decides what fits: a press only asks for one more or less. *@
+<div class="stepper" role="group" aria-label="@Label">
+    <span class="stepper-name">@Label</span>
+    <button type="button" class="btn btn--ghost" aria-label="@($"Less {Label}")" @onclick="() => Changed.InvokeAsync(Value - 1)">−</button>
+    <span class="stepper-value" aria-live="polite">@Value</span>
+    <button type="button" class="btn btn--ghost" aria-label="@($"More {Label}")" @onclick="() => Changed.InvokeAsync(Value + 1)">+</button>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public int Value { get; set; }
+    [Parameter] public EventCallback<int> Changed { get; set; }
+}

@@ -45,11 +45,16 @@ public sealed class CosmereCampaigns(CampaignRepository campaigns, ICosmereCatal
 
     private static void Check(CosmereWorld world, int? era)
     {
-        if (!Enum.IsDefined(world) || world == CosmereWorld.Several) throw new ArgumentException("Choose one world.");
+        if (Problem(world, era) is { } problem) throw new ArgumentException(problem);
+    }
+
+    /// <summary>What is wrong with a world and its era, for the page; null when they fit.</summary>
+    public static string? Problem(CosmereWorld world, int? era)
+    {
+        if (!Enum.IsDefined(world) || world == CosmereWorld.Several) return "Choose one world.";
         var eras = world.Eras();
-        if (eras.Count == 0 && era is not null) throw new ArgumentException($"{world.Title()} has no eras.");
-        if (eras.Count > 0 && (era is not { } one || !eras.Contains(one)))
-            throw new ArgumentException($"Choose the era: {string.Join(" or ", eras)}.");
+        if (eras.Count == 0) return era is null ? null : $"{world.Title()} has no eras.";
+        return era is { } one && eras.Contains(one) ? null : $"Choose the era: {string.Join(" or ", eras)}.";
     }
 
     private async Task CheckAsync(IReadOnlyCollection<string> books, CancellationToken ct)

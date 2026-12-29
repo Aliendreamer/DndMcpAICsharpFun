@@ -17,6 +17,8 @@
 @inject BuildFollowService BuildFollow
 @inject HeroTransferService Transfer
 @inject IJSRuntime Js
+@inject NavigationManager Nav
+@using DndMcpAICsharpFun.CompanionUI.Pages.Cosmere
 
 <PageTitle>Heroes</PageTitle>
 <LookOnlyBar Message="@LookOnlyMessage" OnDismiss="() => LookOnlyMessage = null" />
@@ -24,11 +26,29 @@
 <div class="heroes-page">
     <div class="heroes-head">
         <h1>Heroes</h1>
-        <a class="btn btn--primary" href="/heroes/new">New practice hero</a>
-        <label class="btn btn--ghost hero-import" for="@ImportInputId">@ImportLabel
-            <InputFile id="@ImportInputId" OnChange="ImportAsync" accept=".json" />
-        </label>
+        @if (Shown == GameSystem.Dnd)
+        {
+            <a class="btn btn--primary" href="/heroes/new">New practice hero</a>
+            <label class="btn btn--ghost hero-import" for="@ImportInputId">@ImportLabel
+                <InputFile id="@ImportInputId" OnChange="ImportAsync" accept=".json" />
+            </label>
+        }
+        else
+        {
+            <a class="btn btn--primary" href="@CosmereHeroText.NewHref">New Cosmere hero</a>
+        }
     </div>
+    <GameTabs Games="Enum.GetValues<GameSystem>()" Selected="Shown" SelectedChanged="Show" PanelId="heroes-list" />
+    <div id="heroes-list" class="heroes-list" role="tabpanel" aria-labelledby="tab-@Shown.WireName()">
+    @if (Shown == GameSystem.Cosmere)
+    {
+        @if (_userId != 0)
+        {
+            <CosmereHeroList UserId="_userId" />
+        }
+    }
+    else
+    {
     @if (_importError is not null)
     {
         <p class="error">@_importError</p>
@@ -105,6 +125,8 @@
             </div>
         }
     }
+    }
+    </div>
 </div>
 
 
@@ -123,6 +145,14 @@
     private Dictionary<int, PopularBuild> _builds = [];
 
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    /// <summary>The part shown, so a link can open it and "back" returns to it.</summary>
+    [SupplyParameterFromQuery(Name = CosmereHeroText.GameQuery)] public string? Game { get; set; }
+
+    private GameSystem Shown => GameSystems.TryParse(Game, out var game) ? game : GameSystem.Dnd;
+
+    private void Show(GameSystem game) =>
+        Nav.NavigateTo(game == GameSystem.Dnd ? "/heroes" : CosmereHeroText.ListHref, replace: true);
 
     protected override async Task OnInitializedAsync()
     {

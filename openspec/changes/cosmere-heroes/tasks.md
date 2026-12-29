@@ -10,7 +10,7 @@
 
 ## 2. Talents and level-up
 
-- [ ] 2.1 `TalentRules` with every kind of condition.
+- [x] 2.1 `TalentRules` with every kind of condition.
 - [ ] 2.2 The tree on a desktop and on a phone, with the text of a talent.
 - [ ] 2.3 `CosmereLevels` and the level-up wizard.
 
