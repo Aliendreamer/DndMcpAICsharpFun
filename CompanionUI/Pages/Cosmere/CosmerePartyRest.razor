@@ -98,7 +98,7 @@
     private string Pressed(RestKind kind) => _kind == kind ? "true" : "false";
 
     private string? Gives(RestKind kind, CosmereHero hero) =>
-        kind == RestKind.Short ? hero.State.Play.Rest is null ? null : "rolled already"
+        kind == RestKind.Short ? hero.State.Play.Rest is not null ? "rolled already" : HeroCare.Helps(hero, Heroes) ? "helps, doesn't roll" : null
         : hero.Version.Sheet.Unreadable ? null : RestLog.Gains(HeroCare.Preview(hero, Book));
 
     private void Tick(long hero, bool on)

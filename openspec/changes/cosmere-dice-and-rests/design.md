@@ -57,7 +57,9 @@ Weighed against it: one number for both. A long rest would then take away the ef
 
 `CosmereRestRules` (pure) says what a rest gives; the preview and the rest are the same call. A short rest rolls the die on the server and
 keeps the result as `OpenRest`, so nobody rolls until the number is good; then the player splits it and finishes. Instead of a roll of
-their own someone can help others: the others then add that hero's modifier to their roll. A long rest carries the state's stamp, so a
+their own someone can help others: the others then add that hero's modifier to their roll. The open rest keeps who helped, so in either
+order nobody helps and rolls while it is open. Once it is finished the app can't tell the same rest from the next one, and the table
+judges. A long rest carries the state's stamp, so a
 second press does not rest twice. A finished rest in a campaign is a `Rest` entry in its log. The app suggests "+1 day" after a party's
 long rest, as in D&D.
 

@@ -122,8 +122,10 @@ public sealed class HeroCareTests(PostgresFixture pg) : IAsyncLifetime
         (await CareAsync(PlayerId, c => c.RollRestAsync(PlayerId, _tarn, _tarn, Ct))).Problems.Should().Equal(HeroCare.CantHelp);
         (await CareAsync(PlayerId, c => c.RollRestAsync(PlayerId, _tarn, _mira, Ct), 2)).Problems.Should().BeEmpty();
         (await CareAsync(PlayerId, c => c.RollRestAsync(PlayerId, _tarn, null, Ct), 6)).Problems.Should().Equal(HeroCare.RestIsOpen);
-        (await SeenAsync(_tarn)).State.Play.Rest.Should().Be(new OpenRest(6, 2, 3, "Mira"));
+        (await SeenAsync(_tarn)).State.Play.Rest.Should().Be(new OpenRest(6, 2, 3, "Mira", _mira));
         (await CareAsync(CoDmId, c => c.RollRestAsync(CoDmId, _mira, _tarn, Ct), 6)).Problems.Should().Equal(HeroCare.HelperRests);
+        (await CareAsync(CoDmId, c => c.RollRestAsync(CoDmId, _mira, null, Ct), 6)).Problems.Should().ContainSingle("Mira helps, so she recovers nothing");
+        (await SeenAsync(_mira)).State.Play.Rest.Should().BeNull();
 
         (await CareAsync(PlayerId, c => c.FinishRestAsync(PlayerId, _tarn, 4, 2, Ct))).Problems.Should().Equal(HeroCare.TooMuch);
         (await CareAsync(PlayerId, c => c.FinishRestAsync(PlayerId, _tarn, 6, -1, Ct))).Problems.Should().Equal(HeroCare.TooMuch);
@@ -143,10 +145,14 @@ public sealed class HeroCareTests(PostgresFixture pg) : IAsyncLifetime
         (await CareAsync(PlayerId, c => c.RollPartyAsync(PlayerId, party, null, Ct), 1, 1)).Problems.Should().Equal(HeroDesk.Gone);
         (await CareAsync(OwnerId, c => c.RollPartyAsync(OwnerId, party, _mira, Ct), 5)).Problems.Should().BeEmpty();
         (await SeenAsync(_mira)).State.Play.Rest.Should().BeNull("Mira helps");
-        (await CareAsync(OwnerId, c => c.RollPartyAsync(OwnerId, party, null, Ct), 4)).Problems.Should().BeEmpty();
+        (await SeenAsync(_tarn)).State.Play.Rest.Should().Be(new OpenRest(6, 5, 3, "Mira", _mira));
+        (await CareAsync(OwnerId, c => c.RollPartyAsync(OwnerId, party, null, Ct), 4)).Problems.Should().ContainSingle().Which.Should().Contain("Mira");
+        // The rest she helped with is over, so she can take one of her own.
+        (await CareAsync(PlayerId, c => c.FinishRestAsync(PlayerId, _tarn, 0, 0, Ct))).Problems.Should().BeEmpty();
+        (await CareAsync(CoDmId, c => c.RollRestAsync(CoDmId, _mira, null, Ct), 4)).Problems.Should().BeEmpty();
+        (await CareAsync(OwnerId, c => c.RollPartyAsync(OwnerId, party, null, Ct), 2)).Problems.Should().BeEmpty();
         (await CareAsync(OwnerId, c => c.RollPartyAsync(OwnerId, party, null, Ct), 6, 6)).Problems.Should().Equal(HeroCare.RestIsOpen);
-        (await SeenAsync(_tarn)).State.Play.Rest.Should().Be(new OpenRest(6, 5, 3, "Mira"));
-        (await SeenAsync(_mira)).State.Play.Rest.Should().Be(new OpenRest(6, 4, 0, null));
+        (await SeenAsync(_mira)).State.Play.Rest.Should().Be(new OpenRest(6, 4));
     }
 
     [Fact]

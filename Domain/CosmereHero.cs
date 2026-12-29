@@ -32,4 +32,5 @@ public sealed record HeroInjury(
 
 /// <summary>A short rest whose die is rolled and not yet given out.</summary>
 /// <param name="Bonus">What a helping hero adds.</param>
-public sealed record OpenRest(int Size, int Face, int Bonus = 0, string? Helper = null);
+/// <param name="HelperId">The helping hero, who can't roll for itself while this rest is open.</param>
+public sealed record OpenRest(int Size, int Face, int Bonus = 0, string? Helper = null, long? HelperId = null);

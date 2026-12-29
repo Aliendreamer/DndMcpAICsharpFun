@@ -235,7 +235,8 @@
     private int _amount = 1, _much = 1;
     private decimal _money;
     private string _condition = "", _note = "", _effect = "", _own = "";
-    private InjuryRoll? _rolled;
+    private InjuryRoll? _rolled; // shown until the health changes
+    private int? _health;
     private Guid? _healing;
     private RestKind? _resting;
     private IReadOnlyList<(long Id, string Name)> _helpers = [];
@@ -272,6 +273,8 @@
 
     protected override void OnParametersSet()
     {
+        // Whoever changed the health: the next time at 0 is another injury, so the reminder comes back.
+        if (_health != Hero.State.Health) (_health, _rolled) = (Hero.State.Health, null);
         if (_workedFrom is { } from && ReferenceEquals(from.Sheet, Hero.Version.Sheet) && ReferenceEquals(from.Book, Book)) return;
         _workedFrom = (Hero.Version.Sheet, Book);
         _worked = Book is null || Hero.Version.Sheet.Unreadable ? null : CosmereSheetRules.Work(Hero.Version.Sheet, Book);
@@ -308,12 +311,8 @@
         return null;
     }, _options);
 
-    private Task ChangeAsync(CosmereNumber number, int by) => _act.RunAsync(async () =>
-    {
-        if (await Desk.ChangeAsync(Hero.Hero.Id, number, by, default) is null) return HeroDesk.Gone;
-        if (number == CosmereNumber.Health) _rolled = null; // the next time at 0 is another injury
-        return null;
-    }, _options);
+    private Task ChangeAsync(CosmereNumber number, int by) => _act.RunAsync(
+        async () => await Desk.ChangeAsync(Hero.Hero.Id, number, by, default) is null ? HeroDesk.Gone : null, _options);
 
     private Task MoneyAsync(int sign) => _money <= 0
         ? _act.RunAsync(() => Task.FromResult<string?>("Type how much money first."), _options)

@@ -514,6 +514,10 @@ limited to 16 GB and the experts read from the SSD still ~47 tok/s. OUR machine 
 drawing and games, and WSL has 47 GB of RAM. So: measure speed first, then the eval (`model-eval`) against ministral. RULE from item 7 holds: it
 takes about 24 GB of RAM, so ask the owner first, with that number, and set a limit (the SSD route is worth a try for that). Check that Basalt has an
 OpenAI-compatible API with tool calls (`ChatModel:Provider` = `OpenAI` is ready for it) and which Basalt it is (see the recon in item 7).
+OWNER 2026-12-29: runs Qwen4-35B-A3B at 33 tok/s writing on a low-end PC with 6 GB of VRAM and 16 GB of DDR4. So the "about 24 GB of RAM" above is
+not a property of the model: it came from ONE setup (Qwen4-25B Q4_K_XL through Ollama's llama-server, no limit set) and the post. It was never
+decided against: it tied with ministral in the eval (65/71 each, class questions 3 worse) and the choice was left open. Next step: get the owner's
+runtime, file and settings, run the same here with a RAM limit, then `model-eval` against ministral (warn before the GPU run).
 Mistral 5 Nano 95B-A7B (Strata, ~42 GB of RAM, ~72 tok/s in the post) is probably too much for this PC: only if the first one goes well.
 
 63. TAKE THE CHAT'S LEVEL-UP ADVICE OVER TO THE HERO (owner, 2026-12-26: "if i request help for leveling we can then pressing button back

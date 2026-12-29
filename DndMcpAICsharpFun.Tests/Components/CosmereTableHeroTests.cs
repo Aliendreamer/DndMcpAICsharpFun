@@ -109,6 +109,25 @@ public sealed class CosmereTableHeroTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_next_time_at_no_health_asks_for_an_injury_again_also_when_someone_else_changed_it()
+    {
+        const string reminder = "Health is 0";
+        using var _ = pg.Session.RunAsUser(PlayerId);
+        var page = Page(PlayerId, runs: false, 20);
+        page.Markup.Should().Contain(reminder);
+        Press(page, "Roll an injury");
+        page.WaitForAssertion(() => page.Markup.Should().NotContain(reminder));
+
+        foreach (var health in new[] { 5, 0 })
+        {
+            await _w.AsAsync(OwnerId, () => _repo.ChangeAsync(_tarn, v => v with { Health = health }, Ct));
+            await page.InvokeAsync(page.Instance.ReloadFromLiveAsync);
+        }
+
+        page.WaitForAssertion(() => page.Markup.Should().Contain(reminder));
+    }
+
+    [Fact]
     public async Task The_DM_rests_the_party_but_who_is_unticked_and_is_asked_about_the_day()
     {
         using var _ = pg.Session.RunAsUser(OwnerId);

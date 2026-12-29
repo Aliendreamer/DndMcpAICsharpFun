@@ -13,6 +13,10 @@ public sealed record RestGain(int Health, int Focus, int Exhausted = 0, int Inju
 
 public sealed record RestResult(HeroValues After, RestGain Gain);
 
+/// <summary>The hero who helps the others at a short rest instead of recovering.</summary>
+/// <param name="Bonus">What it adds to each of their rolls.</param>
+public sealed record RestHelper(long Id, string Name, int Bonus);
+
 /// <summary>What a short and a long rest give. Pure but for the random source; a page's preview is the same call.</summary>
 public static partial class CosmereRestRules
 {
@@ -25,7 +29,8 @@ public static partial class CosmereRestRules
             ? int.Parse(die.Groups[1].Value, CultureInfo.InvariantCulture)
             : null;
 
-    public static OpenRest Roll(int size, int bonus, string? helper, IRandomSource random) => new(size, random.Next(1, size + 1), bonus, helper);
+    public static OpenRest Roll(int size, RestHelper? helper, IRandomSource random) =>
+        new(size, random.Next(1, size + 1), helper?.Bonus ?? 0, helper?.Name, helper?.Id);
 
     /// <summary>What there is to give out.</summary>
     public static int Total(OpenRest rest) => Math.Max(0, rest.Face + rest.Bonus);

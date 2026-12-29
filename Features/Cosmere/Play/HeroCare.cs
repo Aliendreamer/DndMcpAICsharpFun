@@ -120,15 +120,30 @@ public sealed class HeroCare(CosmereHeroes books, CosmereHeroRepository heroes, 
     /// <param name="helperId">Another active hero of the campaign, whose skill is added.</param>
     public async Task<HeroSaved> RollRestAsync(long userId, long heroId, long? helperId, CancellationToken ct)
     {
-        var (helper, bonus, refusal) = await HelperAsync(heroId, helperId, ct);
+        var (helper, refusal) = await HelperAsync(heroId, helperId, ct);
+        refusal ??= await HelpingAsync([heroId], ct);
         if (refusal is not null) return new([refusal]);
-        return await OneAsync(userId, heroId, (p, now) => Roll(p, now, helper, bonus), ct);
+        return await OneAsync(userId, heroId, (p, now) => Roll(p, now, helper), ct);
     }
 
-    private Step Roll(Patient p, PlayNow now, string? helper, int bonus) =>
+    private Step Roll(Patient p, PlayNow now, RestHelper? helper) =>
         now.Values.Play.Rest is not null ? new(null, RestIsOpen)
         : CosmereRestRules.RecoveryDie(p.Worked) is not { } size ? new(null, NoDie)
-        : new(now.Values with { Play = now.Values.Play with { Rest = CosmereRestRules.Roll(size, bonus, helper, random) } });
+        : new(now.Values with { Play = now.Values.Play with { Rest = CosmereRestRules.Roll(size, helper, random) } });
+
+    /// <summary>Whether the hero helps with a short rest of one of these that is still open.</summary>
+    public static bool Helps(CosmereHero hero, IEnumerable<CosmereHero> party) =>
+        party.Any(h => h.State.Play.Rest?.HelperId == hero.Hero.Id);
+
+    /// <summary>The refusal when one of these heroes helps another one's rest, which is still open: it recovers nothing itself.</summary>
+    private async Task<string?> HelpingAsync(IReadOnlyCollection<long> heroIds, CancellationToken ct)
+    {
+        if (await heroes.GetAsync(heroIds.First(), ct) is not { Hero.CampaignId: { } campaign }) return null;
+        var party = await heroes.InCampaignAsync(campaign, ct);
+        return party.FirstOrDefault(h => heroIds.Contains(h.Hero.Id) && Helps(h, party)) is { } helping
+            ? $"{helping.Hero.Name} helps with a short rest that is still open, so {helping.Hero.Name} doesn't roll."
+            : null;
+    }
 
     /// <summary>Rolls the recovery die of several heroes of one campaign, all or nobody. Who rolled already keeps that roll,
     /// and the helper doesn't roll.</summary>
@@ -136,7 +151,8 @@ public sealed class HeroCare(CosmereHeroes books, CosmereHeroRepository heroes, 
     {
         List<long> ids = [.. heroIds.Where(id => id != helperId).Distinct().Order()];
         if (ids.Count == 0) return new([NobodyRests]);
-        var (helper, bonus, refusal) = await HelperAsync(ids[0], helperId, ct);
+        var (helper, refusal) = await HelperAsync(ids[0], helperId, ct);
+        refusal ??= await HelpingAsync(ids, ct);
         if (refusal is not null) return new([refusal]);
         var (resting, unread) = await PatientsAsync(ids, ct);
         if (unread is not null) return new([unread]);
@@ -148,7 +164,7 @@ public sealed class HeroCare(CosmereHeroes books, CosmereHeroRepository heroes, 
             problem = RestIsOpen; // unless someone still has to roll
             foreach (var p in resting.Where(p => now[p.Hero.Hero.Id].Values.Play.Rest is null))
             {
-                var step = Roll(p, now[p.Hero.Hero.Id], helper, bonus);
+                var step = Roll(p, now[p.Hero.Hero.Id], helper);
                 if (step.After is not { } values)
                 {
                     problem = $"{p.Hero.Hero.Name}: {step.Problem}";
@@ -202,16 +218,16 @@ public sealed class HeroCare(CosmereHeroes books, CosmereHeroRepository heroes, 
         CampaignLogKind.Rest, RestLog.Title(kind),
         RestLog.Write(new RestLogPayload(kind, [.. rested.Select(r => new RestLogHero(r.Hero.Hero.Hero.Id, r.Hero.Hero.Hero.Name, null, r.Gain))])));
 
-    private async Task<(string? Name, int Bonus, string? Refusal)> HelperAsync(long heroId, long? helperId, CancellationToken ct)
+    private async Task<(RestHelper? Helper, string? Refusal)> HelperAsync(long heroId, long? helperId, CancellationToken ct)
     {
-        if (helperId is not { } id) return (null, 0, null);
-        if (id == heroId || await heroes.GetAsync(heroId, ct) is not { Hero.CampaignId: { } campaign }) return (null, 0, CantHelp);
+        if (helperId is not { } id) return (null, null);
+        if (id == heroId || await heroes.GetAsync(heroId, ct) is not { Hero.CampaignId: { } campaign }) return (null, CantHelp);
         var (helper, refusal) = await PatientAsync(id, ct);
-        if (helper is null) return (null, 0, refusal);
-        if (helper.Hero.State.Play.Rest is not null) return (null, 0, HelperRests);
+        if (helper is null) return (null, refusal);
+        if (helper.Hero.State.Play.Rest is not null) return (null, HelperRests);
         return helper.Hero.Hero.CampaignId != campaign || helper.Hero.Hero.Standing != HeroStanding.Active
-            ? (null, 0, CantHelp)
-            : (helper.Hero.Hero.Name, helper.Worked.Skills.FirstOrDefault(s => s.Name == helper.Rules.HelpSkill)?.Modifier ?? 0, null);
+            ? (null, CantHelp)
+            : (new(id, helper.Hero.Hero.Name, helper.Worked.Skills.FirstOrDefault(s => s.Name == helper.Rules.HelpSkill)?.Modifier ?? 0), null);
     }
 
     private async Task<(Patient? Patient, string? Refusal)> PatientAsync(long heroId, CancellationToken ct)
