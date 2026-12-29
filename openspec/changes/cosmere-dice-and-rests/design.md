@@ -63,5 +63,5 @@ long rest, as in D&D.
 
 ### 7. Death
 
-An injury roll of the lowest row says that the hero dies. The app shows it and offers "Mark dead" to the DMs; it never does it by itself,
+An injury roll of the lowest row says that the hero dies. The app shows it and says where a DM finds "Mark dead"; it never does it by itself,
 since the book gives the player a last scene.

@@ -123,6 +123,7 @@ public sealed class HeroCareTests(PostgresFixture pg) : IAsyncLifetime
         (await CareAsync(PlayerId, c => c.RollRestAsync(PlayerId, _tarn, _mira, Ct), 2)).Problems.Should().BeEmpty();
         (await CareAsync(PlayerId, c => c.RollRestAsync(PlayerId, _tarn, null, Ct), 6)).Problems.Should().Equal(HeroCare.RestIsOpen);
         (await SeenAsync(_tarn)).State.Play.Rest.Should().Be(new OpenRest(6, 2, 3, "Mira"));
+        (await CareAsync(CoDmId, c => c.RollRestAsync(CoDmId, _mira, _tarn, Ct), 6)).Problems.Should().Equal(HeroCare.HelperRests);
 
         (await CareAsync(PlayerId, c => c.FinishRestAsync(PlayerId, _tarn, 4, 2, Ct))).Problems.Should().Equal(HeroCare.TooMuch);
         (await CareAsync(PlayerId, c => c.FinishRestAsync(PlayerId, _tarn, 6, -1, Ct))).Problems.Should().Equal(HeroCare.TooMuch);

@@ -160,15 +160,16 @@
         }
         @if (_rolled is { } rolled)
         {
-            <p class="notice" role="status">d20: @rolled.Face@(rolled.Deflect > 0 ? $", armor +{rolled.Deflect}" : "")@(rolled.Penalty > 0 ? $", injuries −{rolled.Penalty}" : ""). @rolled.Text.</p>
+            <p class="notice" role="status">The d20 shows @rolled.Face@(rolled.Deflect > 0 ? $", armor +{rolled.Deflect}" : "")@(rolled.Penalty > 0 ? $", injuries −{rolled.Penalty}" : ""). Result @rolled.Text.</p>
         }
         @if (CanSpend)
         {
-            @if (Hero.State.Health == 0)
+            var due = Hero.State.Health == 0 && _rolled is null;
+            @if (due)
             {
                 <p class="muted">Health is 0. A hero who drops to 0 health rolls an injury.</p>
             }
-            <button type="button" class="btn @(Hero.State.Health == 0 ? "btn--primary" : "btn--ghost")" disabled="@_act.Busy" @onclick="InjureAsync">Roll an injury</button>
+            <button type="button" class="btn @(due ? "btn--primary" : "btn--ghost")" disabled="@_act.Busy" @onclick="InjureAsync">Roll an injury</button>
         }
 
         @if (CanSpend)
@@ -307,8 +308,12 @@
         return null;
     }, _options);
 
-    private Task ChangeAsync(CosmereNumber number, int by) => _act.RunAsync(
-        async () => await Desk.ChangeAsync(Hero.Hero.Id, number, by, default) is null ? HeroDesk.Gone : null, _options);
+    private Task ChangeAsync(CosmereNumber number, int by) => _act.RunAsync(async () =>
+    {
+        if (await Desk.ChangeAsync(Hero.Hero.Id, number, by, default) is null) return HeroDesk.Gone;
+        if (number == CosmereNumber.Health) _rolled = null; // the next time at 0 is another injury
+        return null;
+    }, _options);
 
     private Task MoneyAsync(int sign) => _money <= 0
         ? _act.RunAsync(() => Task.FromResult<string?>("Type how much money first."), _options)

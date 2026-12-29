@@ -33,6 +33,8 @@ public sealed class HeroCare(CosmereHeroes books, CosmereHeroRepository heroes, 
     public const string NobodyRests = "Nobody rests.";
     public const string CantHelp = "This hero can't help: it has to be another active hero of the campaign.";
 
+    public const string HelperRests = "This hero has rolled for its own rest, so it can't help.";
+
     private sealed record Patient(CosmereHero Hero, HeroRulebook Book, WorkedSheet Worked)
     {
         public PlayRules Rules => Book.Rules.Play;
@@ -206,6 +208,7 @@ public sealed class HeroCare(CosmereHeroes books, CosmereHeroRepository heroes, 
         if (id == heroId || await heroes.GetAsync(heroId, ct) is not { Hero.CampaignId: { } campaign }) return (null, 0, CantHelp);
         var (helper, refusal) = await PatientAsync(id, ct);
         if (helper is null) return (null, 0, refusal);
+        if (helper.Hero.State.Play.Rest is not null) return (null, 0, HelperRests);
         return helper.Hero.Hero.CampaignId != campaign || helper.Hero.Hero.Standing != HeroStanding.Active
             ? (null, 0, CantHelp)
             : (helper.Hero.Hero.Name, helper.Worked.Skills.FirstOrDefault(s => s.Name == helper.Rules.HelpSkill)?.Modifier ?? 0, null);
