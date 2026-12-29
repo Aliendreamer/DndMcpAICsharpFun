@@ -149,7 +149,15 @@
     /// <summary>The part shown, so a link can open it and "back" returns to it.</summary>
     [SupplyParameterFromQuery(Name = CosmereHeroText.GameQuery)] public string? Game { get; set; }
 
-    private GameSystem Shown => GameSystems.TryParse(Game, out var game) ? game : GameSystem.Dnd;
+    private GameSystem Shown { get; set; }
+
+    // Also called when the browser leaves for another page, whose address names no game: the part shown stays then, or the
+    // import button would be drawn while its page is going away, which ends the connection.
+    protected override void OnParametersSet()
+    {
+        if (new Uri(Nav.Uri).AbsolutePath.TrimEnd('/').EndsWith("/heroes", StringComparison.OrdinalIgnoreCase))
+            Shown = GameSystems.TryParse(Game, out var game) ? game : GameSystem.Dnd;
+    }
 
     private void Show(GameSystem game) =>
         Nav.NavigateTo(game == GameSystem.Dnd ? "/heroes" : CosmereHeroText.ListHref, replace: true);
