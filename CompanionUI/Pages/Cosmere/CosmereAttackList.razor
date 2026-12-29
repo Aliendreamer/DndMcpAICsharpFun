@@ -37,7 +37,7 @@
 
     private RenderFragment One(SeenAttack attack) =>
         @<div class="cf-hit" @key="attack.Id">
-            <p class="cf-line"><b>@attack.Attacker attacks@(attack.Mine is { Name.Length: > 0 } what ? $": {what.Name}" : "")</b></p>
+            <p class="cf-line"><b>@attack.Attacker attacks@(attack.Mine is { Name.Length: > 0 } what ? $" · {what.Name}" : "")</b></p>
             @if (attack.Mine is { } mine)
             {
                 <p class="cf-numbers">@CosmereDice.Text(mine.Test). Damage dice: @Dice(mine.Damage)</p>
@@ -73,7 +73,7 @@
 
     private static string Dice(DamageDice damage) => damage.Faces.Count == 0
         ? "none"
-        : $"{string.Join(" + ", damage.Faces)} (d{damage.Size}){(damage.Modifier == 0 ? "" : damage.Modifier < 0 ? $" −{-damage.Modifier} on a hit" : $" +{damage.Modifier} on a hit")} {damage.Type}";
+        : $"{string.Join(" + ", damage.Faces)} (d{damage.Size}) {damage.Type}{(damage.Modifier == 0 ? "" : damage.Modifier < 0 ? $", −{-damage.Modifier} on a hit" : $", +{damage.Modifier} on a hit")}";
 
     private static string Less(OwnAttack roll) => roll.Damage.Lessened ? " less deflect" : "";
 

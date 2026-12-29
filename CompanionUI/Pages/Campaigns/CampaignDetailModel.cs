@@ -637,6 +637,7 @@ public sealed class CampaignTableModel(CampaignAccessInfo initial)
     public const string DiceTab = "Dice";
     public const string HeroTab = "Hero";
     public const string LogTab = "Log";
+    public const string ScenesTab = "Scenes";
 
     public bool ArchivedNotice => access.IsArchived;
 
@@ -649,6 +650,8 @@ public sealed class CampaignTableModel(CampaignAccessInfo initial)
     public bool ShowPlayerFight => Plays && access.CanSee && !ShowFight;
     /// <summary>A Cosmere campaign's fight; one panel for every role, which gets what the role may see.</summary>
     public bool ShowCosmereFight => access is { Game: GameSystem.Cosmere, IsArchived: false, CanSee: true };
+    /// <summary>What the DMs of a Cosmere campaign count in conversations and endeavors.</summary>
+    public bool ShowScenes => ShowCosmereFight && access.Role is CampaignRole.Owner or CampaignRole.CoDm;
     /// <summary>A fight panel is on the page, so the main area has its Fight and Map tabs.</summary>
     public bool HasFightArea => ShowFight || ShowPlayerFight || ShowCosmereFight;
     public bool ShowMap => access.CanSee;
@@ -677,6 +680,7 @@ public sealed class CampaignTableModel(CampaignAccessInfo initial)
             if (ShowMap) tabs.Add(MapTab);
             if (ShowDice) tabs.Add(DiceTab);
             if (ShowHero) tabs.Add(HeroTab);
+            if (ShowScenes) tabs.Add(ScenesTab);
             if (ShowLog) tabs.Add(LogTab);
             return [.. tabs];
         }

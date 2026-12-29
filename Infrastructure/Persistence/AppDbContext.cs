@@ -4,6 +4,7 @@ using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Chat;
 using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Cosmere.Fights;
+using DndMcpAICsharpFun.Features.Cosmere.Scenes;
 using DndMcpAICsharpFun.Features.Encounters;
 using DndMcpAICsharpFun.Features.Encounters.Treasure;
 
@@ -32,6 +33,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<CosmereHeroState> CosmereHeroStates => Set<CosmereHeroState>();
     public DbSet<CosmereEncounter> CosmereEncounters => Set<CosmereEncounter>();
     public DbSet<CosmereFight> CosmereFights => Set<CosmereFight>();
+    public DbSet<CosmereScene> CosmereScenes => Set<CosmereScene>();
     public DbSet<HeroSnapshot> HeroSnapshots => Set<HeroSnapshot>();
     public DbSet<ChatTurn> ChatTurns => Set<ChatTurn>();
     public DbSet<ChatNotes> ChatNotes => Set<ChatNotes>();
@@ -302,6 +304,16 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(x => x.State).HasColumnType("jsonb").HasConversion(
                 v => JsonSerializer.Serialize(v, (JsonSerializerOptions?)null),
                 v => JsonSerializer.Deserialize<FightState>(v, (JsonSerializerOptions?)null)!);
+        });
+
+        modelBuilder.Entity<CosmereScene>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(80);
+            e.HasIndex(x => x.CampaignId);
+            e.HasOne<Campaign>().WithMany().HasForeignKey(x => x.CampaignId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.State).HasColumnType("jsonb").HasConversion(
+                v => JsonSerializer.Serialize(v, (JsonSerializerOptions?)null),
+                v => JsonSerializer.Deserialize<SceneState>(v, (JsonSerializerOptions?)null)!);
         });
 
         modelBuilder.Entity<HeroRequest>(e =>

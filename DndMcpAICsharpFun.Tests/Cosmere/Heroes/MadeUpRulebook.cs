@@ -101,6 +101,10 @@ public static class MadeUpRulebook
             [new(0, 1, 1, "soak", new("", "")), new(3, 1, 4, "soak", new("", ""))]),
         []);
 
+    public static DndMcpAICsharpFun.Features.Cosmere.Scenes.SceneNumbers Scenes { get; } = new(
+        [new("Fair", 1, new("", "")), new("Strong", 3, new("", ""))],
+        [new("Short", 2, 1, new("", "")), new("Open", null, 3, new("", ""))]);
+
     public static HeroRulebook Book { get; } = new(
         new HeroRules(
             [
@@ -143,7 +147,7 @@ public static class MadeUpRulebook
                 new([BarkForm], "", Attributes: [new(CosmereAttribute.Strength, 1)],
                     Numbers: [new(CosmereNumber.Deflect, 2, InsteadOfArmor: true)]),
             ],
-            Play, Fight),
+            Play, Fight, Scenes),
         LevelTable.Of(Levels),
         [new("Climbing", CosmereAttribute.Strength), new("Riddles", CosmereAttribute.Intellect)],
         Talents.Concat(

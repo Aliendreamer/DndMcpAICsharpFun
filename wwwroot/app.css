@@ -1788,13 +1788,21 @@ button.person:hover, button.person[aria-expanded="true"] { border-color: var(--a
     padding: var(--s4); overflow-y: auto;
 }
 .table-layout[data-tool="Dice"] .pane-dice, .table-layout[data-tool="Hero"] .pane-hero,
-.table-layout[data-tool="Log"] .pane-log { display: flex; }
+.table-layout[data-tool="Log"] .pane-log, .table-layout[data-tool="Scenes"] .pane-scenes { display: flex; }
+.pane-scenes > * { flex: none; }
+.scene-note { margin: 0; font-size: var(--fs-sm); }
+.scene-talker { display: flex; flex-direction: column; gap: var(--s1); padding-bottom: var(--s2); border-bottom: 1px solid var(--border); }
+.scene-talker > p { margin: 0; font-size: var(--fs-sm); }
+.scene-add { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s2); }
+.scene-add > .cosmere-field:first-child { flex: 1 1 9rem; }
+.scene-delete { align-self: flex-start; }
 
 @media (min-width: 821px) and (min-height: 501px) {
     /* wide: Fight and Map are tabs above the main area, and the open tool is lit beside it */
     .table-side .page-tab[data-name="Fight"], .table-side .page-tab[data-name="Map"] { display: none; }
     .table-layout[data-tool="Dice"] .table-side .page-tab[data-name="Dice"],
     .table-layout[data-tool="Hero"] .table-side .page-tab[data-name="Hero"],
+    .table-layout[data-tool="Scenes"] .table-side .page-tab[data-name="Scenes"],
     .table-layout[data-tool="Log"] .table-side .page-tab[data-name="Log"] { color: var(--ember); border-bottom-color: var(--ember); }
 }
 

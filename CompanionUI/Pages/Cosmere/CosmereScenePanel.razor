@@ -1,0 +1,135 @@
+@* The Scenes tab of a Cosmere Game table, for the Owner and the Co-DMs only: what they count behind the screen in
+   conversations and endeavors. Nothing of it reaches the players. *@
+@using System.Globalization
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Features.Cosmere.Heroes
+@using DndMcpAICsharpFun.Features.Cosmere.Scenes
+@inject CosmereSceneRepository Repo
+@inject CosmereHeroes Books
+@inject ILogger<CosmereScenePanel> Log
+
+<ActionMessage Of="_act" />
+<p class="muted scene-note">Only you and the other DMs see this.</p>
+@if (_scenes is null)
+{
+    <p class="muted">@PanelText.Loading</p>
+}
+else
+{
+    @if (_making is { } kind)
+    {
+        <section class="cf-form" aria-label="New @kind.ToString().ToLowerInvariant()">
+            <label class="cosmere-field">Name of the @kind.ToString().ToLowerInvariant()
+                <input value="@_name" maxlength="@SceneRules.LongestName" @onchange="@(e => _name = e.Value as string ?? "")" />
+            </label>
+            @if (kind == SceneKind.Endeavor)
+            {
+                @if (_numbers is { Thresholds.Count: > 0 } numbers)
+                {
+                    <label class="cosmere-field">Numbers from the book
+                        <select value="@_example" @onchange="@(e => TakeExample(e.Value as string))">
+                            <option value="">None</option>
+                            @foreach (var example in numbers.Thresholds)
+                            {
+                                <option @key="example.Name" value="@example.Name">@example.Name: @(example.Successes is { } s ? $"{s} successes" : "no number of successes"), @example.Failures failures</option>
+                            }
+                        </select>
+                    </label>
+                }
+                <div class="rest-row">
+                    <label class="cosmere-field cf-amount">Successes
+                        <input type="number" min="1" max="@SceneRules.MostNeeded" value="@_successes" @onchange="@(e => _successes = Number(e.Value))" />
+                    </label>
+                    <label class="cosmere-field cf-amount">Failures
+                        <input type="number" min="1" max="@SceneRules.MostNeeded" value="@_failures" @onchange="@(e => _failures = Number(e.Value))" />
+                    </label>
+                </div>
+            }
+            <div class="rest-row">
+                <button type="button" class="btn btn--primary" disabled="@_act.Busy" @onclick="AddAsync">Save</button>
+                <button type="button" class="btn btn--ghost" disabled="@_act.Busy" @onclick="() => _making = null">Cancel</button>
+            </div>
+        </section>
+    }
+    else
+    {
+        <div class="rest-row">
+            <button type="button" class="btn" disabled="@_act.Busy" @onclick="() => Open(SceneKind.Conversation)">+ Conversation</button>
+            <button type="button" class="btn" disabled="@_act.Busy" @onclick="() => Open(SceneKind.Endeavor)">+ Endeavor</button>
+        </div>
+    }
+    @foreach (var scene in _scenes)
+    {
+        <CosmereSceneCard @key="scene.Id" Scene="scene" Numbers="_numbers" Busy="_act.Busy" OnStep="step => StepAsync(scene.Id, step)" OnDelete="() => DeleteAsync(scene.Id)" />
+    }
+}
+
+@code {
+    private readonly UiAction _act = new();
+    private readonly LatestRead _reads = new();
+    private UiActionOptions _options = default!;
+    private IReadOnlyList<CosmereScene>? _scenes;
+    private SceneNumbers? _numbers;
+
+    private SceneKind? _making;
+    private string _name = "";
+    private string _example = "";
+    private int? _successes;
+    private int? _failures;
+
+    [Parameter, EditorRequired] public long CampaignId { get; set; }
+    [Parameter, EditorRequired] public CosmereWorld World { get; set; }
+    /// <summary>A change was refused while an admin is only looking: the page shows its Look only bar.</summary>
+    [Parameter] public EventCallback OnLookOnly { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _options = new("That didn't work. Try again.",
+            ex => Log.LogWarning(ex, "Changing the scenes of Cosmere campaign {CampaignId} failed", CampaignId))
+        {
+            After = ReloadFromLiveAsync,
+            OnLookOnly = () => OnLookOnly.InvokeAsync(),
+        };
+        _numbers = (await Books.RulebookAsync(World, default))?.Rules.Scenes;
+        await ReloadFromLiveAsync();
+    }
+
+    public async Task ReloadFromLiveAsync()
+    {
+        var ticket = _reads.Begin();
+        var scenes = await Repo.InCampaignAsync(CampaignId, default);
+        if (!_reads.Accept(ticket)) return;
+        _scenes = scenes;
+        StateHasChanged();
+    }
+
+    private void Open(SceneKind kind)
+    {
+        (_making, _name, _example, _successes, _failures) = (kind, "", "", null, null);
+        _act.Clear();
+    }
+
+    private void TakeExample(string? name)
+    {
+        _example = name ?? "";
+        if (_numbers?.Thresholds.FirstOrDefault(t => t.Name == name) is { } example)
+            (_successes, _failures) = (example.Successes, example.Failures);
+    }
+
+    private static int? Number(object? typed) =>
+        int.TryParse(typed as string, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) ? number : null;
+
+    private Task AddAsync() => _act.RunAsync(async () =>
+    {
+        var state = _making == SceneKind.Endeavor ? SceneState.Endeavor(_successes, _failures) : SceneState.Conversation;
+        var problem = await Repo.AddAsync(CampaignId, _name, state, default);
+        if (problem is null) _making = null;
+        return problem;
+    }, _options);
+
+    private Task StepAsync(long id, SceneStep step) => _act.RunAsync(() => Repo.StepAsync(CampaignId, id, step, default), _options);
+
+    private Task DeleteAsync(long id) => _act.RunAsync(
+        async () => await Repo.DeleteAsync(CampaignId, id, default) ? null : CosmereSceneRepository.NotAllowed, _options);
+}

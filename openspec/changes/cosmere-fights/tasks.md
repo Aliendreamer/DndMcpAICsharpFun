@@ -22,8 +22,8 @@
 
 ## 4. Conversations and endeavors
 
-- [ ] 4.1 `CosmereScenes` and their steps.
-- [ ] 4.2 The page for the DMs.
+- [x] 4.1 `CosmereScenes` and their steps.
+- [x] 4.2 The page for the DMs.
 
 ## 5. Finish
 

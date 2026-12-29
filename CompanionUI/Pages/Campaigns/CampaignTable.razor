@@ -125,6 +125,13 @@ else
                         <TableHeroPanel @ref="_heroPanel" CampaignId="Id" UserId="_userId" Access="_model.Access" Edition="_campaign.DndEdition" />
                     </div>
                 }
+                @if (_model.ShowScenes && _campaign.Rules is CosmereRules played)
+                {
+                    <div class="table-pane pane-scenes">
+                        <DndMcpAICsharpFun.CompanionUI.Pages.Cosmere.CosmereScenePanel @ref="_cosmereScenes" CampaignId="Id" World="played.World"
+                            OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
+                    </div>
+                }
                 @if (_model.ShowLog)
                 {
                     <div class="table-pane pane-log">
@@ -157,6 +164,7 @@ else
     private DndMcpAICsharpFun.CompanionUI.Pages.Cosmere.CosmereDiceBox? _cosmereDice;
     private TableHeroPanel? _heroPanel;
     private DndMcpAICsharpFun.CompanionUI.Pages.Cosmere.CosmereTableHero? _cosmereHero;
+    private DndMcpAICsharpFun.CompanionUI.Pages.Cosmere.CosmereScenePanel? _cosmereScenes;
     private AuraPanel? _auraPanel;
     private EncounterStartList? _startList;
     private PartyRestCard? _partyRest;
@@ -285,6 +293,7 @@ else
         if (!_model.ShowCosmereFight) _cosmereFight = null;
         if (!_model.Access.UsesBastions) _dueLine = null;
         if (!_model.ShowHero) (_heroPanel, _cosmereHero) = (null, null);
+        if (!_model.ShowScenes) _cosmereScenes = null;
         if (!_model.ShowDice)
         {
             _diceBox = null;
@@ -312,6 +321,7 @@ else
         else if (plan.Tracker && _model.ShowPlayerFight && _playerFight is not null) await _playerFight.ReloadFromLiveAsync();
         // The encounters to start from, too.
         else if ((plan.Tracker || plan.Encounters) && _model.ShowCosmereFight && _cosmereFight is not null) await _cosmereFight.ReloadFromLiveAsync();
+        if (plan.Encounters && _model.ShowScenes && _cosmereScenes is not null) await _cosmereScenes.ReloadFromLiveAsync();
         if (plan.Hero && _model.ShowHero && _heroPanel is not null)
         {
             StateHasChanged(); // the panel reads with the rights the page has just read
