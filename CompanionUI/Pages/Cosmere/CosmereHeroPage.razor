@@ -73,38 +73,7 @@
         <div class="cosmere-hero-columns @(_editing || _level is not null ? "is-working" : "")">
             <section aria-labelledby="now-title">
                 <h2 id="now-title">Now</h2>
-                @foreach (var (number, now) in Pools)
-                {
-                    <div class="cosmere-pool" @key="number">
-                        <span class="stepper-name">@number.Title()</span>
-                        <span class="stepper-value">@now@(Most(number) is { } most ? $"/{most}" : "")</span>
-                        @if (CanSpend)
-                        {
-                            <button type="button" class="btn btn--ghost" disabled="@_now.Busy" aria-label="@($"Take from {number}")" @onclick="() => ChangeAsync(number, -Amount)">−@Amount</button>
-                            <button type="button" class="btn btn--ghost" disabled="@_now.Busy" aria-label="@($"Add to {number}")" @onclick="() => ChangeAsync(number, Amount)">+@Amount</button>
-                        }
-                    </div>
-                }
-                @if (SeesMoney)
-                {
-                    <div class="cosmere-pool"><span class="stepper-name">Money</span><span class="stepper-value">@_hero.State.Money.ToString("0.##")</span></div>
-                }
-                @if (CanSpend)
-                {
-                    <label>How much at once
-                        <input type="number" min="1" max="999" value="@_amount" @onchange="e => _amount = int.TryParse(e.Value as string, out var n) ? n : 1" />
-                    </label>
-                    <div class="cosmere-pair">
-                        <label>Money to add or pay
-                            <input type="number" min="0" step="0.01" @bind="_money" />
-                        </label>
-                    </div>
-                    <div class="hero-create-actions">
-                        <button type="button" class="btn" disabled="@_now.Busy" @onclick="() => MoneyAsync(1)">Add money</button>
-                        <button type="button" class="btn" disabled="@_now.Busy" @onclick="() => MoneyAsync(-1)">Pay</button>
-                    </div>
-                }
-                <ActionMessage Of="_now" />
+                <CosmereHeroNow @key="_hero.Hero.Id" Hero="_hero" Book="_book" UserId="_userId" CanSpend="CanSpend" SeesMoney="SeesMoney" Changed="LoadNowAsync" />
 
                 @if (_worked is not null)
                 {
@@ -266,7 +235,7 @@
 </div>
 
 @code {
-    private readonly UiAction _now = new(), _save = new(), _delete = new(), _reveal = new();
+    private readonly UiAction _save = new(), _delete = new(), _reveal = new();
     private string _reason = "";
     private long _userId;
     private bool _loading = true, _editing, _changed, _asking, _mine;
@@ -282,9 +251,6 @@
     private CosmereSheet? _draft; // the newest sheet with marks that aren't saved yet
     private (CosmereSheet Of, BuildPlan? Plan)? _plan;
     private IReadOnlyList<string> _problems = [];
-    private int _amount = 1;
-    private decimal _money;
-
     private CampaignAccessInfo? _access; // null for a hero in no campaign
 
     [Parameter] public long HeroId { get; set; }
@@ -297,7 +263,6 @@
     private CosmereSheet Shown => _draft ?? (_old ?? _hero!.Version).Sheet;
     private bool Working => _editing || _level is not null || _draft is not null;
     private long Newest => _versions.Count > 0 ? _versions[0].Id : 0;
-    private int Amount => Math.Clamp(_amount, 1, 999);
 
     // A dead hero, and one of an archived campaign, stays as it is.
     private bool Changeable => _book is not null && _old is null && !_hero!.Version.Sheet.Unreadable
@@ -316,20 +281,8 @@
             (hero.CampaignName ?? "Campaign", CampaignLinks.Of(GameSystem.Cosmere, campaign)), (hero.Hero.Name, null)]
         : [("Heroes", CosmereHeroText.ListHref), (hero.Hero.Name, null)];
 
-    private IEnumerable<(CosmereNumber Number, int Now)> Pools
-    {
-        get
-        {
-            yield return (CosmereNumber.Health, _hero!.State.Health);
-            yield return (CosmereNumber.Focus, _hero.State.Focus);
-            if (_hero.State.Investiture > 0 || Most(CosmereNumber.Investiture) is > 0) yield return (CosmereNumber.Investiture, _hero.State.Investiture);
-        }
-    }
-
     // In the reader's own time zone.
     private string Saved(CosmereHeroVersion version) => _saved[version.Id].ToString("yyyy-MM-dd HH:mm");
-
-    private int? Most(CosmereNumber number) => _worked?.Numbers[number].Amount;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -354,23 +307,6 @@
         _saved = versions.Zip(saved).ToDictionary(v => v.First.Id, v => v.Second);
         _worked = hero is null || book is null || hero.Version.Sheet.Unreadable ? null : CosmereSheetRules.Work(hero.Version.Sheet, book);
     }
-
-    private Task ChangeAsync(CosmereNumber number, int by) => _now.RunAsync(async () =>
-    {
-        if (await Desk.ChangeAsync(HeroId, number, by, default) is null) return HeroDesk.Gone;
-        await LoadNowAsync();
-        return null;
-    }, Failed("The value wasn't saved. Try again."));
-
-    private Task MoneyAsync(int sign) => _now.RunAsync(async () =>
-    {
-        if (_money <= 0) return "Type how much money first.";
-        var saved = await Desk.MoneyAsync(HeroId, sign * _money, default);
-        if (saved.Problems is [var problem, ..]) return problem;
-        _money = 0;
-        await LoadNowAsync();
-        return null;
-    }, Failed("The money wasn't saved. Try again."));
 
     // An open editor keeps the version it was opened on, so its save notices another one.
     private async Task LoadNowAsync()

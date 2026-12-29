@@ -106,7 +106,13 @@ else
                         </DiceBox>
                     </div>
                 }
-                @if (_model.ShowHero)
+                @if (_model.ShowHero && _campaign.Game == GameSystem.Cosmere)
+                {
+                    <div class="table-pane pane-hero">
+                        <DndMcpAICsharpFun.CompanionUI.Pages.Cosmere.CosmereTableHero @ref="_cosmereHero" CampaignId="Id" UserId="_userId" Runs="_model.Access.CanRunSessionPrep" />
+                    </div>
+                }
+                else if (_model.ShowHero)
                 {
                     <div class="table-pane pane-hero">
                         <TableHeroPanel @ref="_heroPanel" CampaignId="Id" UserId="_userId" Access="_model.Access" Edition="_campaign.DndEdition" />
@@ -142,6 +148,7 @@ else
     private DiceBox? _diceBox;
     private DndMcpAICsharpFun.CompanionUI.Pages.Cosmere.CosmereDiceBox? _cosmereDice;
     private TableHeroPanel? _heroPanel;
+    private DndMcpAICsharpFun.CompanionUI.Pages.Cosmere.CosmereTableHero? _cosmereHero;
     private AuraPanel? _auraPanel;
     private EncounterStartList? _startList;
     private PartyRestCard? _partyRest;
@@ -268,7 +275,7 @@ else
         }
         if (!_model.ShowPlayerFight) _playerFight = null;
         if (!_model.Access.UsesBastions) _dueLine = null;
-        if (!_model.ShowHero) _heroPanel = null;
+        if (!_model.ShowHero) (_heroPanel, _cosmereHero) = (null, null);
         if (!_model.ShowDice)
         {
             _diceBox = null;
@@ -286,7 +293,8 @@ else
         if (plan.Log && _model.ShowLog) await RefreshLog();
         // A roll reads only the rolls; a role, hero or edition change reads the picker's heroes again. The picker itself stays.
         if (plan.Rolls && _model.ShowDice && _diceBox is not null) await _diceBox.ReloadFromLiveAsync(heroes: change.Part is null or CampaignPart.Party);
-        if (plan.Rolls && _model.ShowDice && _cosmereDice is not null) await _cosmereDice.ReloadFromLiveAsync();
+        // The day heals injuries, and with them the conditions the box names before a roll.
+        if ((plan.Rolls || change.Part == CampaignPart.Day) && _model.ShowDice && _cosmereDice is not null) await _cosmereDice.ReloadFromLiveAsync();
         // The fight holds the conditions of its heroes; the box names them before a roll.
         if (change.Part == CampaignPart.Combat && _model.ShowDice && _diceBox is not null) await _diceBox.ReloadFightAsync();
         // The aura switches follow a party change (and a catch-up); other parts do not touch them.
@@ -297,6 +305,11 @@ else
         {
             StateHasChanged(); // the panel reads with the rights the page has just read
             await _heroPanel.ReloadFromLiveAsync();
+        }
+        if (plan.Hero && _model.ShowHero && _cosmereHero is not null)
+        {
+            StateHasChanged();
+            await _cosmereHero.ReloadFromLiveAsync();
         }
         if (plan.Attendance)
         {

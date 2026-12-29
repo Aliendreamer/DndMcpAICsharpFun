@@ -640,7 +640,7 @@ public sealed class CampaignTableModel(CampaignAccessInfo initial)
 
     public bool ArchivedNotice => access.IsArchived;
 
-    // The fight and the Hero tab follow D&D's rules; a Cosmere table has its own dice, the map and the log.
+    // The fight follows D&D's rules; a Cosmere table has its own dice and Hero tab, the map and the log.
     private bool Plays => access is { Game: GameSystem.Dnd, IsArchived: false };
 
     /// <summary>The fight tools write; a frozen (archived) campaign shows only the map and the log.</summary>
@@ -659,7 +659,7 @@ public sealed class CampaignTableModel(CampaignAccessInfo initial)
     /// <summary>The reader's rights as last read, for the panels that ask more than the role.</summary>
     public CampaignAccessInfo Access => access;
     /// <summary>Whoever rolls has heroes to spend from: their own, or every hero for who runs the campaign.</summary>
-    public bool ShowHero => Plays && CanRoll;
+    public bool ShowHero => CanRoll;
     public bool ShowLog => access.CanSee;
     /// <summary>The Owner and Co-DMs of a live campaign end the session from the head line.</summary>
     public bool CanWriteSessions => CampaignPermissions.CanWriteSessions(access.Viewer, access.IsArchived);

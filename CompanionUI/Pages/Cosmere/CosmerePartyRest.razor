@@ -1,0 +1,151 @@
+@* The Owner's and Co-DMs' rest for the whole party of a Cosmere campaign, on the Game table's tab Hero. Nothing happens
+   before the gold button; the ticks stay over a live reload. *@
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Features.Campaigns.Days
+@using DndMcpAICsharpFun.Features.Campaigns.Rests
+@using DndMcpAICsharpFun.Features.Campaigns.Sessions
+@using DndMcpAICsharpFun.Features.Cosmere.Heroes
+@using DndMcpAICsharpFun.Features.Cosmere.Play
+@inject HeroCare Care
+@inject AttendanceRepository Attendance
+@inject CampaignDayRepository Days
+@inject ILogger<CosmerePartyRest> Log
+
+<section class="party-rest" aria-label="@RestTexts.PartyTitle">
+    <div class="party-rest-head">
+        <h3>@RestTexts.PartyTitle</h3>
+        <div class="rest-row">
+            <button type="button" class="btn" aria-expanded="@Pressed(RestKind.Short)" disabled="@_act.Busy" @onclick="() => OpenAsync(RestKind.Short)">@RestTexts.ShortTitle</button>
+            <button type="button" class="btn" aria-expanded="@Pressed(RestKind.Long)" disabled="@_act.Busy" @onclick="() => OpenAsync(RestKind.Long)">@RestTexts.LongTitle</button>
+        </div>
+    </div>
+    @if (_kind is { } kind)
+    {
+        <div class="party-rest-form">
+            <ul class="party-rest-heroes">
+                @foreach (var hero in Heroes)
+                {
+                    <li @key="hero.Hero.Id">
+                        <label class="rest-check">
+                            <input type="checkbox" checked="@(!_unticked.Contains(hero.Hero.Id))" disabled="@_act.Busy" @onchange="e => Tick(hero.Hero.Id, e.Value is true)" />
+                            @hero.Hero.Name@(Gives(kind, hero) is { Length: > 0 } gives ? $": {gives}" : "")
+                        </label>
+                    </li>
+                }
+            </ul>
+            @if (kind == RestKind.Short && Heroes.Count > 1)
+            {
+                <label class="cosmere-field">Who helps (that hero doesn't roll)
+                    <select value="@(Helper ?? 0)" @onchange="@(e => _helper = long.TryParse(e.Value as string, out var id) && id != 0 ? id : null)">
+                        <option value="0">Nobody</option>
+                        @foreach (var hero in Heroes)
+                        {
+                            <option @key="hero.Hero.Id" value="@hero.Hero.Id">@hero.Hero.Name</option>
+                        }
+                    </select>
+                </label>
+            }
+            @if (Ticked.Count == 0)
+            {
+                <p class="party-rest-line">@RestTexts.NobodyTickedText</p>
+            }
+            <div class="rest-row">
+                <button type="button" class="btn btn--primary" disabled="@(_act.Busy || Ticked.Count == 0)" @onclick="RestAsync">@(kind == RestKind.Long ? RestTexts.TakeLongText : "Roll the recovery dice")</button>
+                <button type="button" class="btn btn--ghost" disabled="@_act.Busy" @onclick="() => _kind = null">@RestTexts.CancelText</button>
+            </div>
+        </div>
+    }
+    @if (_done is not null)
+    {
+        <p class="party-rest-line" role="status">@_done</p>
+    }
+    @if (_suggestFrom is not null)
+    {
+        <div class="rest-row"><button type="button" class="btn" disabled="@_act.Busy" @onclick="AddDayAsync">@DayText.AddOne</button></div>
+    }
+    <ActionMessage Of="_act" Class="party-rest-line" />
+</section>
+
+@code {
+    private readonly UiAction _act = new();
+    private UiActionOptions _options = default!;
+    private RestKind? _kind;
+    // Who is left out, not who is in: a hero that appears while the form is open is ticked.
+    private readonly HashSet<long> _unticked = [];
+    private long? _helper;
+    private string? _done;
+    private int? _suggestFrom; // the day "+1 day" would count from, after a long rest
+
+    [Parameter, EditorRequired] public long CampaignId { get; set; }
+    [Parameter, EditorRequired] public long UserId { get; set; }
+    /// <summary>The campaign's active heroes.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<CosmereHero> Heroes { get; set; } = [];
+    [Parameter, EditorRequired] public HeroRulebook Book { get; set; } = default!;
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private List<CosmereHero> Ticked => [.. Heroes.Where(h => !_unticked.Contains(h.Hero.Id))];
+
+    // A helper who left the party helps nobody.
+    private long? Helper => Heroes.Any(h => h.Hero.Id == _helper) ? _helper : null;
+
+    protected override void OnInitialized() => _options = new(
+        RestTexts.FailedText, ex => Log.LogWarning(ex, "A party rest of Cosmere campaign {CampaignId} failed", CampaignId))
+    {
+        After = () => Changed.InvokeAsync(),
+    };
+
+    private string Pressed(RestKind kind) => _kind == kind ? "true" : "false";
+
+    private string? Gives(RestKind kind, CosmereHero hero) =>
+        kind == RestKind.Short ? hero.State.Play.Rest is null ? null : "rolled already"
+        : hero.Version.Sheet.Unreadable ? null : RestLog.Gains(HeroCare.Preview(hero, Book));
+
+    private void Tick(long hero, bool on)
+    {
+        if (on) _unticked.Remove(hero);
+        else _unticked.Add(hero);
+    }
+
+    // The first ticks are the heroes in the session (all without one); after that only the user changes them.
+    private Task OpenAsync(RestKind kind) => _act.RunAsync(async () =>
+    {
+        (_done, _suggestFrom) = (null, null);
+        if (_kind is null)
+        {
+            var playing = await Attendance.HeroIdsAsync(CampaignId, default);
+            _unticked.Clear();
+            _helper = null;
+            if (playing is not null) _unticked.UnionWith(Heroes.Select(h => h.Hero.Id).Where(id => !playing.Contains(id)));
+        }
+
+        _kind = kind;
+        return null;
+    }, _options with { After = null }); // nothing was saved
+
+    private Task RestAsync() => _act.RunAsync(async () =>
+    {
+        var (kind, ticked) = (_kind, Ticked);
+        var saved = kind == RestKind.Long
+            ? await Care.LongRestAsync(UserId, ticked.ToDictionary(h => h.Hero.Id, h => h.State.UpdatedAt), default)
+            : await Care.RollPartyAsync(UserId, [.. ticked.Select(h => h.Hero.Id)], Helper, default);
+        if (saved.Problems is [var problem, ..]) return problem;
+        _kind = null;
+        _done = kind == RestKind.Long
+            ? RestTexts.Rested(ticked.Select(h => h.Hero.Name))
+            : "Rolled. Each hero's number is given out below, or by its player.";
+        // Only a suggestion, on the day of this rest: nothing moves until it is pressed.
+        if (kind == RestKind.Long)
+            await SafeLive.TryAsync(async () => _suggestFrom = await Days.DayAsync(CampaignId, default), Log, "read the campaign's day");
+        return null;
+    }, _options);
+
+    private Task AddDayAsync() => _act.RunAsync(async () =>
+    {
+        if (_suggestFrom is not { } day) return null;
+        var result = await Days.MoveAsync(CampaignId, day, 1, default);
+        _suggestFrom = null; // one rest, one suggestion
+        if (result == DayResult.Moved) _done = DayText.Day(day + 1);
+        return DayText.Refusal(result);
+    }, _options);
+}

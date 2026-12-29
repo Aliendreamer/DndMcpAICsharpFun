@@ -2499,6 +2499,17 @@ button.person:hover, button.person[aria-expanded="true"] { border-color: var(--a
 .cosmere-hero-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: var(--s5); align-items: start; }
 @media (min-width: 1100px) { .cosmere-hero-columns.is-working { grid-template-columns: minmax(300px, 1fr) minmax(0, 2fr); } }
 .cosmere-hero-columns > section { min-width: 0; display: flex; flex-direction: column; gap: var(--s3); }
+/* what a hero has now (CosmereHeroNow.razor), on the hero page and on the Game table */
+.cosmere-now { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; overflow-wrap: anywhere; }
+.cosmere-now h3, .cosmere-now p { margin: 0; }
+.cosmere-now > .btn, .cosmere-now details > .btn { align-self: flex-start; }
+.cosmere-now details[open] > * + * { margin-top: var(--s2); }
+.cosmere-field { display: flex; flex-direction: column; gap: var(--s1); color: var(--muted); font-size: var(--fs-sm); min-width: 0; }
+.cosmere-field input, .cosmere-field select { width: 100%; min-width: 0; min-height: 40px; box-sizing: border-box; }
+.cosmere-conditions li { align-items: flex-start; }
+.cosmere-conditions .btn { flex: none; }
+.cosmere-injury { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s2); padding-left: var(--s3); border-left: 3px solid var(--border); }
+.cosmere-injury .cosmere-field { align-self: stretch; }
 .cosmere-pool { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
 .cosmere-pool .btn { flex: none; min-width: 44px; justify-content: center; }
 .cosmere-item { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); min-width: 0; padding-bottom: var(--s2); border-bottom: 1px solid var(--border); }

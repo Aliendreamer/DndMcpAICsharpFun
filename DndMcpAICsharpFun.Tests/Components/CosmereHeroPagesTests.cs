@@ -46,6 +46,8 @@ public sealed class CosmereHeroPagesTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(_repo);
         _ctx.Services.AddSingleton(_book.Heroes(_repo));
         _ctx.Services.AddSingleton<HeroDesk>();
+        _ctx.Services.AddSingleton<DndMcpAICsharpFun.Features.Cosmere.Play.HeroCare>();
+        _ctx.Services.AddSingleton<DndMcpAICsharpFun.Features.Dice.IRandomSource>(new DndMcpAICsharpFun.Tests.Combat.Live.ScriptedRandom());
         _ctx.Services.AddSingleton(pg.Gate);
         _ctx.Services.AddSingleton(new CampaignRepository(new TestDb(pg), TimeProvider.System, pg.Gate));
         _ctx.Services.AddSingleton(new HeroPlaceRepository(new TestDb(pg)));

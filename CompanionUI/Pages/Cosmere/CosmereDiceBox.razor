@@ -101,6 +101,17 @@
                     </label>
                 }
 
+                @if (Hero is { Conditions.Count: > 0 } suffering)
+                {
+                    <details class="dice-extra">
+                        <summary>Conditions: @string.Join(", ", suffering.Conditions.Select(c => c.Name))</summary>
+                        @foreach (var condition in suffering.Conditions)
+                        {
+                            <p @key="condition.Id" class="dice-hero"><b>@condition.Name</b> @(condition.Counted ? "The app takes this off the test." : condition.Text)</p>
+                        }
+                    </details>
+                }
+
                 <div class="dice-picker" role="group" aria-label="The d20">
                     <button type="button" aria-pressed="@Pressed(_d20 == Edge.Advantage)" @onclick="() => _d20 = Toggled(_d20, Edge.Advantage)">Advantage</button>
                     <button type="button" aria-pressed="@Pressed(_d20 == Edge.Disadvantage)" @onclick="() => _d20 = Toggled(_d20, Edge.Disadvantage)">Disadvantage</button>

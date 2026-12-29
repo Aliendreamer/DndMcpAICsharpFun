@@ -44,17 +44,21 @@ public static class RestLog
     /// <summary>"Alda +9 HP, 2 warlock slots · Bren".</summary>
     public static string Detail(IReadOnlyList<RestLogHero> heroes) => string.Join(" · ", heroes.Select(Hero));
 
+    /// <summary>"+4 health, −1 exhaustion"; empty when the rest gave a Cosmere hero nothing.</summary>
+    public static string Gains(RestGain gain)
+    {
+        var parts = new List<string>();
+        if (gain.Health > 0) parts.Add($"+{gain.Health} health");
+        if (gain.Focus > 0) parts.Add($"+{gain.Focus} focus");
+        if (gain.Exhausted > 0) parts.Add($"−{gain.Exhausted} exhaustion");
+        if (gain.Injuries > 0) parts.Add(gain.Injuries == 1 ? "1 injury healed" : $"{gain.Injuries} injuries healed");
+        return string.Join(", ", parts);
+    }
+
     private static string Hero(RestLogHero hero)
     {
         var parts = new List<string>();
-        if (hero.Cosmere is { } c)
-        {
-            if (c.Health > 0) parts.Add($"+{c.Health} health");
-            if (c.Focus > 0) parts.Add($"+{c.Focus} focus");
-            if (c.Exhausted > 0) parts.Add($"−{c.Exhausted} exhaustion");
-            if (c.Injuries > 0) parts.Add(c.Injuries == 1 ? "1 injury healed" : $"{c.Injuries} injuries healed");
-            return parts.Count == 0 ? hero.Name : $"{hero.Name} {string.Join(", ", parts)}";
-        }
+        if (hero.Cosmere is { } cosmere) return $"{hero.Name} {Gains(cosmere)}".TrimEnd();
 
         if (hero.Gains is not { } g) return hero.Name;
         if (g.Hp > 0) parts.Add($"+{g.Hp} HP");

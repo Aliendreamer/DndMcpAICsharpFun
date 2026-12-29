@@ -1,0 +1,353 @@
+@* What a Cosmere hero has at this moment: health, focus, Investiture, money, conditions, injuries and its rests. The hero
+   page and the Game table's tab Hero show the same. The numbers come from HeroCare and HeroDesk; a live reload replaces
+   the hero, never what is being typed. *@
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Features.Campaigns.Rests
+@using DndMcpAICsharpFun.Features.Cosmere
+@using DndMcpAICsharpFun.Features.Cosmere.Heroes
+@using DndMcpAICsharpFun.Features.Cosmere.Play
+@inject CosmereHeroRepository Repository
+@inject HeroDesk Desk
+@inject HeroCare Care
+@inject ILogger<CosmereHeroNow> Log
+
+<div class="cosmere-now">
+    @foreach (var (number, now) in Pools)
+    {
+        <div class="cosmere-pool" @key="number">
+            <span class="stepper-name">@number.Title()</span>
+            <span class="stepper-value">@now@(Most(number) is { } most ? $"/{most}" : "")</span>
+            @if (CanSpend)
+            {
+                <button type="button" class="btn btn--ghost" disabled="@_act.Busy" aria-label="@($"Take from {number}")" @onclick="() => ChangeAsync(number, -Amount)">−@Amount</button>
+                <button type="button" class="btn btn--ghost" disabled="@_act.Busy" aria-label="@($"Add to {number}")" @onclick="() => ChangeAsync(number, Amount)">+@Amount</button>
+            }
+        </div>
+    }
+    @if (SeesMoney)
+    {
+        <div class="cosmere-pool"><span class="stepper-name">Money</span><span class="stepper-value">@Hero.State.Money.ToString("0.##")</span></div>
+    }
+    @if (CanSpend)
+    {
+        <label class="cosmere-field">How much at once
+            <input type="number" min="1" max="999" value="@_amount" @onchange="e => _amount = Whole(e, 1)" />
+        </label>
+        <details class="cosmere-talent">
+            <summary>Add or pay money</summary>
+            <label class="cosmere-field">Money
+                <input type="number" min="0" step="0.01" @bind="_money" />
+            </label>
+            <div class="hero-create-actions">
+                <button type="button" class="btn" disabled="@_act.Busy" @onclick="() => MoneyAsync(1)">Add money</button>
+                <button type="button" class="btn" disabled="@_act.Busy" @onclick="() => MoneyAsync(-1)">Pay</button>
+            </div>
+        </details>
+    }
+    <ActionMessage Of="_act" />
+
+    @if (Book is { } book)
+    {
+        var conditions = ConditionView.Of(Play, book, Hero.Day);
+        var injuries = AilmentRules.Injuries(Play, Hero.Day);
+
+        <h3>Conditions</h3>
+        @if (conditions.Count == 0)
+        {
+            <p class="muted">None.</p>
+        }
+        else
+        {
+            <ul class="cosmere-list cosmere-conditions">
+                @foreach (var condition in conditions)
+                {
+                    <li @key="condition.Id">
+                        <details class="cosmere-talent">
+                            <summary>@condition.Name@(condition.FromInjury ? " (from an injury)" : "")</summary>
+                            @if (condition.Counted)
+                            {
+                                <p class="cosmere-text">The app takes this off every test.</p>
+                            }
+                            <p class="cosmere-text">@condition.Text</p>
+                        </details>
+                        @if (CanSpend && !condition.FromInjury)
+                        {
+                            <button type="button" class="btn btn--ghost" disabled="@_act.Busy" @onclick="() => TakeAsync(condition.Id)">@(condition.Counted ? "−1" : "Remove")<span class="pf-sr"> @condition.Name</span></button>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+        @if (CanSpend)
+        {
+            <details class="cosmere-talent">
+                <summary>Add a condition</summary>
+                <label class="cosmere-field">Condition
+                    <select value="@_condition" @onchange="@(e => _condition = e.Value as string ?? "")">
+                        <option value="">Choose one</option>
+                        @foreach (var record in book.Records.Values.Where(r => r.Kind == HeroRecords.Condition).OrderBy(r => r.Name, StringComparer.Ordinal))
+                        {
+                            <option @key="record.Id" value="@record.Id">@record.Name</option>
+                        }
+                    </select>
+                </label>
+                @if (_condition == book.Rules.Play.Exhausted)
+                {
+                    <label class="cosmere-field">How much
+                        <input type="number" min="1" max="@AilmentRules.MostAmount" value="@_much" @onchange="e => _much = Whole(e, 1)" />
+                    </label>
+                }
+                else
+                {
+                    <label class="cosmere-field">In brackets (optional)
+                        <input type="text" maxlength="@AilmentRules.LongestNote" @bind="_note" />
+                    </label>
+                }
+                <button type="button" class="btn" disabled="@(_act.Busy || _condition.Length == 0)" @onclick="GiveAsync">Add condition</button>
+            </details>
+        }
+
+        <h3>Injuries</h3>
+        @if (injuries.Count == 0)
+        {
+            <p class="muted">None.</p>
+        }
+        @foreach (var injury in injuries)
+        {
+            var row = book.Rules.Play.Injuries.Rows.FirstOrDefault(r => r.Id == injury.Row);
+            <div class="cosmere-injury" @key="injury.Id">
+                <p><b>@(row?.Name ?? injury.Row)</b>@(Lasts(injury, row) is { } lasts ? $", {lasts}" : "")@(injury.Effect is { } effect ? $": {effect}" : "")</p>
+                @if (row?.End == InjuryEnd.Death)
+                {
+                    <p class="muted">The hero dies. The Owner or a Co-DM presses "@HeroPlaceTexts.MarkDeadText" on the hero's page when its last scene is over.</p>
+                }
+                else if (CanSpend && injury.Effect is null)
+                {
+                    <label class="cosmere-field">Effect
+                        <select name="effect" value="@_effect" @onchange="@(e => _effect = e.Value as string ?? "")">
+                            <option value="">My own words</option>
+                            @for (var i = 0; i < book.Rules.Play.Injuries.Effects.Count; i++)
+                            {
+                                <option value="@i">@book.Rules.Play.Injuries.Effects[i].Name</option>
+                            }
+                        </select>
+                    </label>
+                    @if (_effect.Length == 0)
+                    {
+                        <label class="cosmere-field">My own words
+                            <input type="text" maxlength="@HeroCare.LongestEffect" @bind="_own" />
+                        </label>
+                    }
+                    <div class="hero-create-actions">
+                        <button type="button" class="btn" disabled="@_act.Busy" @onclick="() => EffectAsync(injury.Id, Chosen())">Use this effect</button>
+                        <button type="button" class="btn" disabled="@_act.Busy" @onclick="() => EffectAsync(injury.Id, new(Roll: true))">Roll the effect</button>
+                    </div>
+                }
+                @if (CanSpend && _healing == injury.Id)
+                {
+                    <div role="alertdialog" aria-label="Remove this injury?">
+                        <p>Remove this injury? It can't be brought back.</p>
+                        <button type="button" class="btn btn--danger" disabled="@_act.Busy" @onclick="() => HealAsync(injury.Id)">Remove injury</button>
+                        <button type="button" class="btn" disabled="@_act.Busy" @onclick="() => _healing = null">Keep</button>
+                    </div>
+                }
+                else if (CanSpend)
+                {
+                    <button type="button" class="btn btn--ghost" @onclick="() => _healing = injury.Id">Remove<span class="pf-sr"> the injury @row?.Name</span></button>
+                }
+            </div>
+        }
+        @if (_rolled is { } rolled)
+        {
+            <p class="notice" role="status">d20: @rolled.Face@(rolled.Deflect > 0 ? $", armor +{rolled.Deflect}" : "")@(rolled.Penalty > 0 ? $", injuries −{rolled.Penalty}" : ""). @rolled.Text.</p>
+        }
+        @if (CanSpend)
+        {
+            @if (Hero.State.Health == 0)
+            {
+                <p class="muted">Health is 0. A hero who drops to 0 health rolls an injury.</p>
+            }
+            <button type="button" class="btn @(Hero.State.Health == 0 ? "btn--primary" : "btn--ghost")" disabled="@_act.Busy" @onclick="InjureAsync">Roll an injury</button>
+        }
+
+        @if (CanSpend)
+        {
+            <h3>Rest</h3>
+            @if (Play.Rest is { } rest)
+            {
+                <p role="status">The recovery die shows @rest.Face@(rest.Bonus == 0 ? "" : $", {rest.Helper} adds {rest.Bonus}"). Give out up to @CosmereRestRules.Total(rest).</p>
+                <div class="cosmere-pair">
+                    <label class="cosmere-field">Health
+                        <input name="rest-health" type="number" min="0" max="@CosmereRestRules.Total(rest)" value="@ToHealth(rest)" @onchange="e => _toHealth = Whole(e, 0)" />
+                    </label>
+                    <label class="cosmere-field">Focus
+                        <input name="rest-focus" type="number" min="0" max="@CosmereRestRules.Total(rest)" value="@ToFocus(rest)" @onchange="e => _toFocus = Whole(e, 0)" />
+                    </label>
+                </div>
+                <button type="button" class="btn btn--primary" disabled="@_act.Busy" @onclick="() => FinishAsync(rest)">Finish the short rest</button>
+            }
+            else if (_resting == RestKind.Short)
+            {
+                @if (_helpers.Count > 0)
+                {
+                    <label class="cosmere-field">Who helps (that hero doesn't roll)
+                        <select name="helper" value="@(_helper ?? 0)" @onchange="@(e => _helper = long.TryParse(e.Value as string, out var id) && id != 0 ? id : null)">
+                            <option value="0">Nobody</option>
+                            @foreach (var (id, name) in _helpers)
+                            {
+                                <option @key="id" value="@id">@name</option>
+                            }
+                        </select>
+                    </label>
+                }
+                <div class="hero-create-actions">
+                    <button type="button" class="btn btn--primary" disabled="@_act.Busy" @onclick="RollRestAsync">Roll the recovery die</button>
+                    <button type="button" class="btn btn--ghost" disabled="@_act.Busy" @onclick="() => _resting = null">Cancel</button>
+                </div>
+            }
+            else if (_resting == RestKind.Long)
+            {
+                <p>A long rest gives: @(RestLog.Gains(HeroCare.Preview(Hero, book)) is { Length: > 0 } gains ? gains : "nothing").</p>
+                <div class="hero-create-actions">
+                    <button type="button" class="btn btn--primary" disabled="@_act.Busy" @onclick="LongAsync">Take the long rest</button>
+                    <button type="button" class="btn btn--ghost" disabled="@_act.Busy" @onclick="() => _resting = null">Cancel</button>
+                </div>
+            }
+            else
+            {
+                <div class="hero-create-actions">
+                    <button type="button" class="btn" disabled="@_act.Busy" @onclick="ShortAsync">Short rest</button>
+                    <button type="button" class="btn" disabled="@_act.Busy" @onclick="() => _resting = RestKind.Long">Long rest</button>
+                </div>
+            }
+        }
+    }
+</div>
+
+@code {
+    private readonly UiAction _act = new();
+    private UiActionOptions _options = default!;
+    private WorkedSheet? _worked;
+    private (CosmereSheet Sheet, HeroRulebook? Book)? _workedFrom;
+
+    private int _amount = 1, _much = 1;
+    private decimal _money;
+    private string _condition = "", _note = "", _effect = "", _own = "";
+    private InjuryRoll? _rolled;
+    private Guid? _healing;
+    private RestKind? _resting;
+    private IReadOnlyList<(long Id, string Name)> _helpers = [];
+    private long? _helper;
+    private int? _toHealth, _toFocus; // null until typed
+
+    /// <summary>The hero with its newest sheet. A page gives each hero a component of its own (<c>@@key</c>).</summary>
+    [Parameter, EditorRequired] public CosmereHero Hero { get; set; } = default!;
+    [Parameter, EditorRequired] public HeroRulebook? Book { get; set; }
+    [Parameter, EditorRequired] public long UserId { get; set; }
+    [Parameter] public bool CanSpend { get; set; }
+    [Parameter] public bool SeesMoney { get; set; }
+    /// <summary>Something was saved: the page reads the hero again.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private HeroPlay Play => Hero.State.Play;
+    private int Amount => Math.Clamp(_amount, 1, 999);
+
+    private IEnumerable<(CosmereNumber Number, int Now)> Pools
+    {
+        get
+        {
+            yield return (CosmereNumber.Health, Hero.State.Health);
+            yield return (CosmereNumber.Focus, Hero.State.Focus);
+            if (Hero.State.Investiture > 0 || Most(CosmereNumber.Investiture) is > 0) yield return (CosmereNumber.Investiture, Hero.State.Investiture);
+        }
+    }
+
+    protected override void OnInitialized() => _options = new(
+        "That wasn't saved. Try again.", ex => Log.LogError(ex, "Changing what a Cosmere hero has failed"))
+    {
+        After = () => Changed.InvokeAsync(), // also after a refusal: the page then shows what is saved
+    };
+
+    protected override void OnParametersSet()
+    {
+        if (_workedFrom is { } from && ReferenceEquals(from.Sheet, Hero.Version.Sheet) && ReferenceEquals(from.Book, Book)) return;
+        _workedFrom = (Hero.Version.Sheet, Book);
+        _worked = Book is null || Hero.Version.Sheet.Unreadable ? null : CosmereSheetRules.Work(Hero.Version.Sheet, Book);
+    }
+
+    private int? Most(CosmereNumber number) => _worked?.Numbers.GetValueOrDefault(number)?.Amount;
+
+    private int Missing(CosmereNumber number, int now) => Math.Max(0, (Most(number) ?? 0) - now);
+
+    // Until something is typed health comes first and focus takes the rest.
+    private int ToHealth(OpenRest rest) =>
+        _toHealth ?? Math.Min(Math.Max(0, CosmereRestRules.Total(rest) - (_toFocus ?? 0)), Missing(CosmereNumber.Health, Hero.State.Health));
+
+    private int ToFocus(OpenRest rest) =>
+        _toFocus ?? Math.Min(Math.Max(0, CosmereRestRules.Total(rest) - ToHealth(rest)), Missing(CosmereNumber.Focus, Hero.State.Focus));
+
+    private static int Whole(ChangeEventArgs e, int otherwise) => int.TryParse(e.Value as string, out var n) ? n : otherwise;
+
+    private static string? Lasts(HeroInjury injury, InjuryRow? row) => row?.End switch
+    {
+        InjuryEnd.LongRest => "until a long rest",
+        InjuryEnd.Never => "for good",
+        InjuryEnd.Days when AilmentRules.HealsOn(injury) is { } day => $"gone on day {day}",
+        InjuryEnd.Days => $"for {injury.Days} {(injury.Days == 1 ? "day" : "days")}",
+        _ => null,
+    };
+
+    private EffectChoice Chosen() => int.TryParse(_effect, out var place) ? new(Suggestion: place) : new(Own: _own);
+
+    private Task RunAsync(Func<Task<HeroSaved>> save, Action? done = null) => _act.RunAsync(async () =>
+    {
+        if ((await save()).Problems is [var problem, ..]) return problem;
+        done?.Invoke();
+        return null;
+    }, _options);
+
+    private Task ChangeAsync(CosmereNumber number, int by) => _act.RunAsync(
+        async () => await Desk.ChangeAsync(Hero.Hero.Id, number, by, default) is null ? HeroDesk.Gone : null, _options);
+
+    private Task MoneyAsync(int sign) => _money <= 0
+        ? _act.RunAsync(() => Task.FromResult<string?>("Type how much money first."), _options)
+        : RunAsync(() => Desk.MoneyAsync(Hero.Hero.Id, sign * _money, default), () => _money = 0);
+
+    private Task GiveAsync() => RunAsync(
+        () => Care.GiveAsync(UserId, Hero.Hero.Id, _condition, Math.Clamp(_much, 1, AilmentRules.MostAmount), _note, default),
+        () => (_condition, _note, _much) = ("", "", 1));
+
+    private Task TakeAsync(string condition) => RunAsync(() => Care.TakeAsync(UserId, Hero.Hero.Id, condition, 1, default));
+
+    private Task InjureAsync() => RunAsync(async () =>
+    {
+        (var saved, _rolled) = await Care.InjureAsync(UserId, Hero.Hero.Id, default);
+        return saved;
+    });
+
+    private Task EffectAsync(Guid injury, EffectChoice choice) => RunAsync(
+        () => Care.ChooseEffectAsync(UserId, Hero.Hero.Id, injury, choice, default), () => (_effect, _own) = ("", ""));
+
+    private Task HealAsync(Guid injury) => RunAsync(
+        () => Care.HealAsync(UserId, Hero.Hero.Id, injury, default), () => (_healing, _rolled) = (null, null));
+
+    private Task ShortAsync() => _act.RunAsync(async () =>
+    {
+        _helpers = Hero.Hero.CampaignId is { } campaign
+            ? [.. (await Repository.InCampaignAsync(campaign, default))
+                .Where(h => h.Hero.Standing == HeroStanding.Active && h.Hero.Id != Hero.Hero.Id).Select(h => (h.Hero.Id, h.Hero.Name))]
+            : [];
+        (_helper, _resting) = (null, RestKind.Short);
+        return null;
+    }, _options with { After = null }); // nothing was saved
+
+    private Task RollRestAsync() => RunAsync(
+        () => Care.RollRestAsync(UserId, Hero.Hero.Id, _helper, default), () => (_resting, _toHealth, _toFocus) = (null, null, null));
+
+    private Task FinishAsync(OpenRest rest) => RunAsync(
+        () => Care.FinishRestAsync(UserId, Hero.Hero.Id, ToHealth(rest), ToFocus(rest), default), () => (_toHealth, _toFocus) = (null, null));
+
+    private Task LongAsync() => RunAsync(
+        () => Care.LongRestAsync(UserId, new Dictionary<long, DateTime> { [Hero.Hero.Id] = Hero.State.UpdatedAt }, default), () => _resting = null);
+}
