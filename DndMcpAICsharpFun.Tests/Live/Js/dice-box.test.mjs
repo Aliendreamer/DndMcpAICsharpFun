@@ -58,7 +58,7 @@ test('a_plot_die_shows_its_sign_and_what_it_adds', () => {
   const plain = dieSvg(48, 0, { sides: 6, sign: 'opportunity' });
   assert.ok(plain.includes('die-sign--opportunity') && !plain.includes('<text'));
   const adds = dieSvg(48, 4, { sides: 6, sign: 'complication' });
-  assert.ok(adds.includes('die-sign--complication') && adds.includes('>+4<'));
+  assert.ok(adds.includes('die-sign--complication') && adds.includes('>4<'));
   assert.ok(!dieSvg(48, 0, { sides: 6, sign: 'blank' }).includes('die-sign--'));
   assert.ok(dieSvg(48, 5, { sides: 6, sign: null }).includes('>5<'), 'the page sends null for an ordinary die');
   assert.throws(() => dieSvg(48, 0, { sides: 6, sign: '<script>' }));
@@ -80,6 +80,11 @@ test('damage_without_a_real_die_does_not_take_the_other_dice_away', async () => 
   const el = { innerHTML: '', classList: { add() {}, remove() {} } };
   await play(el, [{ sides: 20, face: 8 }, { sides: 1, face: 1 }], { row: true });
   assert.equal(el.innerHTML.match(/<svg/g).length, 1);
+});
+
+test('no_die_lies_upside_down_where_16_reads_as_91', () => {
+  for (let seed = 0; seed < 50; seed++)
+    for (const p of layout(10, 390, 220, seed)) assert.ok(Math.abs(p.rotation) <= 30, `${p.rotation} degrees`);
 });
 
 test('a_few_dice_are_big_enough_to_read_and_still_fit', () => {

@@ -2729,7 +2729,7 @@ polyline.quality-line { fill: none; }
   --dice-felt: #3b2a63; --dice-felt-lo: #241a40; --dice-roll: #c0392b; --dice-roll-hi: #e5594a;
   --die-bone-hi: #fbf4e2; --die-bone-lo: #cdbf9c; --die-bone-edge: #7a6a45; --die-bone-ink: #2a2113;
   --die-sapphire-hi: #5b86e8; --die-sapphire-lo: #17307a; --die-sapphire-edge: #0b1a45; --die-sapphire-ink: #f2f5ff;
-  --die-plot-hi: #2f8f78; --die-plot-lo: #0c3f36; --die-plot-edge: #052019; --die-plot-good: #ffe28a; --die-plot-bad: #ffb0a3;
+  --die-plot-hi: #ffffff; --die-plot-lo: #dde2ea; --die-plot-edge: #15181f; --die-plot-good: #1359ad; --die-plot-bad: #ad1f23;
 }
 .dice-box {
   position: relative; padding: var(--s3); border-radius: var(--r-lg);
@@ -2747,6 +2747,7 @@ polyline.quality-line { fill: none; }
 .die-slot .die { display: block; }
 .die-face { font-family: var(--font-data); font-weight: 600; font-size: 34px; fill: var(--die-sapphire-ink); }
 .die-d20 .die-face { fill: var(--die-bone-ink); }
+.die-plot .die-face { fill: var(--die-plot-bad); font-size: 30px; }
 .die-sign--opportunity { fill: var(--die-plot-good); }
 .die-sign--complication { fill: var(--die-plot-bad); }
 .die-out .die { opacity: .35; } /* another face was kept */
