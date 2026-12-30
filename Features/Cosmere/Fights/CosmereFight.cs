@@ -31,7 +31,7 @@ public enum FightSide { Hero, Ally, Enemy }
 /// <param name="Attacks">The last ones, the newest at the end.</param>
 public sealed record FightState(
     int Round, FightPhase Phase, int? Acting, int NextId, IReadOnlyList<Fighter> Fighters, IReadOnlyList<FightNote> Lines, TurnNumbers Turns,
-    IReadOnlyList<FightAttack>? Attacks = null)
+    IReadOnlyList<FightAttack>? Attacks = null, IReadOnlyList<TokenPlace>? Places = null, IReadOnlyList<TokenSize>? Sizes = null)
 {
     public static FightState Begin(IEnumerable<Fighter> fighters, TurnNumbers turns)
     {
@@ -52,7 +52,7 @@ public sealed record FightNote(int Round, string Text, bool Secret = false);
 public sealed record Fighter(
     int Id, FightSide Side, string Name, long? HeroId = null, FoeNumbers? Foe = null, IReadOnlyList<TurnTaken>? Took = null,
     int Actions = 0, bool Reaction = true, bool Surprised = false, bool Hidden = false, bool Defeated = false,
-    string? Kind = null)
+    string? Kind = null, int? Slot = null)
 {
     public bool HasTaken(bool fast) => Took?.Any(t => t.Fast == fast) == true;
 
@@ -61,6 +61,14 @@ public sealed record Fighter(
 }
 
 public sealed record TurnTaken(bool Fast);
+
+/// <summary>Where a fighter's token was put on one of the maps.</summary>
+/// <param name="X">The token's middle, as a share of the map's width.</param>
+/// <param name="Y">Its top, as a share of the height.</param>
+public sealed record TokenPlace(long Map, int Fighter, double X, double Y);
+
+/// <summary>A token's width on one of the maps, in percent of the map's.</summary>
+public sealed record TokenSize(long Map, double Size);
 
 /// <summary>The numbers of an adversary, copied when it joins: a later correction of the book doesn't change the fight.</summary>
 /// <param name="Record">Its stat block in the books, whose text is read there by who may see it.</param>

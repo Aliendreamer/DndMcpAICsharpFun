@@ -8,13 +8,14 @@ namespace DndMcpAICsharpFun.Features.Cosmere.Fights;
 /// is secret until it is added here on purpose. No number of an adversary, and nothing of a hidden one, not even that it
 /// is there.</summary>
 public sealed record PlayerFight(
-    long Id, string Name, int Round, FightPhase Phase, IReadOnlyList<SeenFighter> Fighters, TurnNumbers Turns, IReadOnlyList<SeenAttack> Attacks)
+    long Id, string Name, int Round, FightPhase Phase, IReadOnlyList<SeenFighter> Fighters, TurnNumbers Turns, IReadOnlyList<SeenAttack> Attacks,
+    IReadOnlyList<TokenPlace> Places, IReadOnlyList<TokenSize> Sizes)
 {
     /// <param name="own">The reader's own heroes.</param>
     /// <param name="rules">Null when the handbook can't be read: then no attack is shown.</param>
     public static PlayerFight Of(long id, string name, FightState fight, IReadOnlySet<long> own, AttackRules? rules)
     {
-        var seen = fight.Fighters.Where(f => !f.Hidden).ToDictionary(f => f.Id);
+        var seen = FightTurns.Seated(fight.Fighters).Where(f => !f.Hidden).ToDictionary(f => f.Id);
         return new(
             id, name, fight.Round, fight.Phase,
             [
@@ -23,7 +24,8 @@ public sealed record PlayerFight(
                     var free = fight.Acting is not { } acting || acting == f.Id;
                     return new SeenFighter(
                         f.Id, f.Side, f.Name, f.HeroId, fight.Acting == f.Id, FightTurns.IsDone(fight, f), f.Defeated,
-                        Mine(f) ? new(f.Actions, f.Reaction, f.Surprised, free && fight.Acting != f.Id && FightTurns.MayAct(fight, f)) : null);
+                        Mine(f) ? new(f.Actions, f.Reaction, f.Surprised, free && fight.Acting != f.Id && FightTurns.MayAct(fight, f)) : null,
+                        f.Slot ?? 0);
                 }),
             ],
             fight.Turns,
@@ -33,7 +35,8 @@ public sealed record PlayerFight(
                     .Select(a => a with { Targets = [.. a.Targets.Where(t => seen.ContainsKey(t.Fighter))] })
                     .Where(a => a.Targets.Count > 0) // one against hidden ones only would tell of them
                     .Select(a => Attack(a, rules)),
-            ]);
+            ],
+            [.. (fight.Places ?? []).Where(p => seen.ContainsKey(p.Fighter))], fight.Sizes ?? []);
 
         bool Mine(Fighter f) => f.HeroId is { } hero && own.Contains(hero);
 
@@ -68,7 +71,7 @@ public sealed record PlayerFight(
 /// <param name="Done">It has had its turns of this round.</param>
 /// <param name="Mine">Null for everyone but the reader's own hero.</param>
 public sealed record SeenFighter(
-    int Id, FightSide Side, string Name, long? HeroId, bool Acting, bool Done, bool Defeated, OwnTurn? Mine);
+    int Id, FightSide Side, string Name, long? HeroId, bool Acting, bool Done, bool Defeated, OwnTurn? Mine, int Slot);
 
 /// <summary>An attack as everyone sees it: who attacked whom, and whether it hit.</summary>
 /// <param name="Mine">The roll itself, for the attacker's own player only.</param>

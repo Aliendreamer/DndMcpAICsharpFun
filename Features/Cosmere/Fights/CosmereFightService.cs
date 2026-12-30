@@ -190,17 +190,38 @@ public sealed class CosmereFightService(
 
     /// <summary>One step in the fight: any for a DM, for a player what their own hero may do.</summary>
     /// <returns>Why it wasn't taken; null when it was, also when there was nothing left to change.</returns>
-    public async Task<string?> StepAsync(long campaignId, long userId, long fightId, FightStep step, CancellationToken ct)
+    public Task<string?> StepAsync(long campaignId, long userId, long fightId, FightStep step, CancellationToken ct) =>
+        TakeAsync(campaignId, userId, fightId, (fight, own) => FightTurns.PlayerMay(fight, step, own),
+            fight => FightTurns.Apply(fight, step), ct);
+
+    /// <summary>Puts a token on a map: a DM any, a player their own hero's.</summary>
+    public Task<string?> PlaceTokenAsync(long campaignId, long userId, long fightId, TokenPlace place, CancellationToken ct)
+    {
+        if (!double.IsFinite(place.X) || !double.IsFinite(place.Y)) return Task.FromResult<string?>(NotNow);
+        var kept = place with { X = Math.Clamp(place.X, 0, 1), Y = Math.Clamp(place.Y, 0, 1) };
+        return TakeAsync(campaignId, userId, fightId,
+            (fight, own) => fight.Fighters.Any(f => f.Id == kept.Fighter && f.HeroId is { } hero && own.Contains(hero)),
+            fight => fight.Fighters.Any(f => f.Id == kept.Fighter) ? FightTurns.Put(fight, kept) : fight, ct);
+    }
+
+    /// <summary>The size of the tokens on a map, which only a DM sets.</summary>
+    public async Task<string?> SizeTokensAsync(long campaignId, long userId, long fightId, TokenSize size, CancellationToken ct) =>
+        !double.IsFinite(size.Size) || await LiveAsync(campaignId, userId, ct) is not { } info || !Runs(info)
+            ? NotAllowed
+            : await ChangeAsync(campaignId, fightId, _ => null, fight => FightTurns.Resize(fight, size), ct);
+
+    private async Task<string?> TakeAsync(
+        long campaignId, long userId, long fightId, Func<FightState, IReadOnlySet<long>, bool> playerMay,
+        Func<FightState, FightState> step, CancellationToken ct)
     {
         if (await LiveAsync(campaignId, userId, ct) is not { } info) return NotAllowed;
-        if (Runs(info)) return await ChangeAsync(campaignId, fightId, _ => null, fight => FightTurns.Apply(fight, step), ct);
+        if (Runs(info)) return await ChangeAsync(campaignId, fightId, _ => null, step, ct);
         if (info.Role != CampaignRole.Player) return NotAllowed;
 
         // Read as the caller, before the write that no longer asks who it is.
         var own = OwnHeroes((await heroes.InCampaignAsync(campaignId, ct)).Where(h => h.Hero.UserId == userId));
         using var system = session.EnterSystemMode(Reason, quiet: true);
-        return await ChangeAsync(
-            campaignId, fightId, fight => FightTurns.PlayerMay(fight, step, own) ? null : NotNow, fight => FightTurns.Apply(fight, step), ct);
+        return await ChangeAsync(campaignId, fightId, fight => playerMay(fight, own) ? null : NotNow, step, ct);
     }
 
     private async Task<string?> ChangeAsync(

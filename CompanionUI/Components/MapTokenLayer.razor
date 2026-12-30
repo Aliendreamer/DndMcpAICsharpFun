@@ -1,9 +1,12 @@
-@* TRY-OUT, not finished work: the tokens of the running fight over the table's map. wwwroot/map-tokens.js lays this layer over
-   the drawn picture and drags; MapTokens says who may move what. *@
+@* The tokens of the running fight over the table's map. wwwroot/map-tokens.js lays this layer over the drawn picture, drags
+   and takes the arrow keys; CosmereFightService says who may move what. *@
 @using DndMcpAICsharpFun.Features.Cosmere.Fights
 @using System.Globalization
 @implements IAsyncDisposable
+@using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession
 @inject MapTokens Tokens
+@inject CosmereFightService Fights
+@inject ILogger<MapTokenLayer> Log
 @inject IJSRuntime JS
 
 <div class="map-tokens" @ref="_layer">
@@ -12,7 +15,8 @@
         @foreach (var token in board.Tokens)
         {
             <div @key="token.Fighter" class="@Classes(token)" data-fighter="@(token.MayMove ? token.Fighter : null)" data-move="@(token.MayMove ? "1" : null)"
-                 style="left:@Percent(token.X);top:@Percent(token.Y);width:@Percent(board.Size / 100);--hue:@Hue(token.Name)" title="@token.Name">
+                 tabindex="@(token.MayMove ? "0" : null)" role="@(token.MayMove ? "button" : null)"
+                 style="left:@Percent(token.X);top:@Top(token, board.Size);width:@Percent(board.Size / 100);--hue:@Hue(token.Name)" title="@token.Name">
                 @if (token.Picture is { } picture)
                 {
                     <img src="@picture" alt="" draggable="false" />
@@ -26,10 +30,14 @@
         }
     }
 </div>
-@if (_board is { IsDm: true } sizes)
+@if (_error is not null)
+{
+    <p class="error map-token-error" role="alert">@_error</p>
+}
+@if (_board is { CanSize: true } sizes)
 {
     <label class="map-token-size">Token size
-        <input type="range" min="@MapTokens.LeastSize" max="@MapTokens.MostSize" step="0.5" value="@sizes.Size.ToString(CultureInfo.InvariantCulture)" @onchange="ResizeAsync" />
+        <input @key="_slider" type="range" min="@MapTokens.LeastSize" max="@MapTokens.MostSize" step="0.5" value="@sizes.Size.ToString(CultureInfo.InvariantCulture)" @onchange="ResizeAsync" />
     </label>
 }
 
@@ -44,6 +52,8 @@
     private DotNetObjectReference<MapTokenLayer>? _self;
     private TokenBoard? _board;
     private long _read;
+    private string? _error;
+    private int _slider; // a new slider shows the stored size again
 
     protected override async Task OnParametersSetAsync()
     {
@@ -54,7 +64,16 @@
 
     public async Task ReloadAsync()
     {
-        _board = await Tokens.GetAsync(CampaignId, MapId, UserId, CancellationToken.None);
+        try
+        {
+            _board = await Tokens.GetAsync(CampaignId, MapId, UserId, CancellationToken.None);
+            if (_board is null) _error = null; // the fight it was about has ended
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning("Reading the tokens of campaign {CampaignId} failed: {Error}", CampaignId, ex.GetType().Name);
+        }
+
         StateHasChanged();
     }
 
@@ -74,19 +93,54 @@
 
     /// <summary>False puts the token back where it was.</summary>
     [JSInvokable]
-    public async Task<bool> Moved(int fighter, double x, double y)
+    public Task<bool> Moved(int fighter, double x, double y) => SaveAsync("The move wasn't saved.", fight =>
+        Fights.PlaceTokenAsync(CampaignId, UserId, fight, new(MapId, fighter, x, y), CancellationToken.None));
+
+    private async Task ResizeAsync(ChangeEventArgs e)
     {
-        var moved = await Tokens.MoveAsync(CampaignId, MapId, UserId, fighter, x, y, CancellationToken.None);
-        if (moved) await ReloadAsync();
-        return moved;
+        if (!double.TryParse(e.Value as string, CultureInfo.InvariantCulture, out var size)) return;
+        if (!await SaveAsync("The size wasn't saved.", fight => Fights.SizeTokensAsync(
+                CampaignId, UserId, fight, new(MapId, Math.Clamp(size, MapTokens.LeastSize, MapTokens.MostSize)), CancellationToken.None)))
+            _slider++;
     }
 
-    private Task ResizeAsync(ChangeEventArgs e) =>
-        double.TryParse(e.Value as string, CultureInfo.InvariantCulture, out var size)
-            ? Tokens.ResizeAsync(CampaignId, MapId, UserId, size, CancellationToken.None)
-            : Task.CompletedTask;
+    // Never throws: a failure is said on the page, and the page goes on.
+    private async Task<bool> SaveAsync(string failed, Func<long, Task<string?>> save)
+    {
+        if (_board is not { } board) return false;
+        var saved = false; // this save's own, since another one may set the message meanwhile
+        try
+        {
+            var refused = await save(board.Fight);
+            saved = refused is null;
+            _error = refused is null ? null : $"{failed} {refused}";
+        }
+        catch (LookOnlyException)
+        {
+            _error = LookOnlyException.Text;
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning("Saving a token of campaign {CampaignId} failed: {Error}", CampaignId, ex.GetType().Name);
+            _error = $"{failed} Try again.";
+        }
+
+        if (saved) await ReloadAsync();
+        else StateHasChanged();
+        return saved;
+    }
 
     private static string Percent(double share) => (share * 100).ToString("0.###", CultureInfo.InvariantCulture) + "%";
+
+    // Kept on the map whatever its shape: the server knows neither that nor how tall a token is drawn (its name is 18px).
+    // Enemies start below the size slider.
+    private static string Top(MapToken t, double size)
+    {
+        var tall = size.ToString("0.###", CultureInfo.InvariantCulture) + "cqw";
+        return t.Row is not { } row ? $"min({Percent(t.Y)}, 100cqh - {tall} - 18px)"
+            : t is { Hero: true, Y: 1 } ? $"calc(100cqh - {row + 1} * ({tall} + 22px))"
+            : $"calc({(t.Y == 0 ? "48px" : Percent(t.Y))} + {row} * ({tall} + 22px))";
+    }
 
     private static string Classes(MapToken t) =>
         $"map-token{(t.Hero ? " hero" : "")}{(t.Acting ? " acting" : "")}{(t.Hidden ? " unseen" : "")}{(t.Defeated ? " down" : "")}";

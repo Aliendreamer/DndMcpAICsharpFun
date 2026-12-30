@@ -3,6 +3,10 @@ using System.Text.Json;
 using AwesomeAssertions;
 using AwesomeAssertions.Execution;
 
+using Bunit;
+
+using DndMcpAICsharpFun.CompanionUI.Components;
+
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Sessions;
@@ -13,6 +17,7 @@ using DndMcpAICsharpFun.Tests.Cosmere.Heroes;
 using DndMcpAICsharpFun.Tests.Persistence;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 using static DndMcpAICsharpFun.Tests.Campaign.CampaignAccessWorld;
 
@@ -22,7 +27,7 @@ namespace DndMcpAICsharpFun.Tests.Cosmere.Fights;
 [Collection("postgres")]
 public sealed class CosmereFightTests(PostgresFixture pg) : IAsyncLifetime
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+    private static CancellationToken Ct => Xunit.TestContext.Current.CancellationToken;
 
     private readonly SessionWorld _w = new(pg);
     private readonly CosmereHeroRepository _repo = new(new TestDb(pg), TimeProvider.System);
@@ -87,28 +92,60 @@ public sealed class CosmereFightTests(PostgresFixture pg) : IAsyncLifetime
         seen.Heroes.Select(h => (h.Id, h.Health, h.Focus)).Should().BeEquivalentTo([(_tarn, 9, 2), (_mira, 9, 2)]);
     }
 
+    private const long Map = 7;
+
+    private Task<TokenBoard> BoardAsync(long by) => _w.AsAsync(by, async () => (await new MapTokens(
+        Service(), pg.Session, NSubstitute.Substitute.For<Microsoft.AspNetCore.Hosting.IWebHostEnvironment>()).GetAsync(_campaign, Map, by, Ct))!);
+
     [Fact]
-    public async Task On_the_map_a_player_moves_only_their_own_hero_and_never_sees_a_hidden_token()
+    public async Task On_the_map_each_moves_what_is_theirs_and_it_is_kept()
     {
-        const long map = 7;
         await StartAsync(OwnerId, await EncounterAsync(new EncounterFoe("a.wolf", "Wolf", 1)), hidden: true);
-        var fighters = (await SeenAsync(OwnerId)).Fight!.State.Fighters.ToDictionary(f => f.Name, f => f.Id);
-        var tokens = new MapTokens(Service(), pg.Session, NSubstitute.Substitute.For<Microsoft.AspNetCore.Hosting.IWebHostEnvironment>(), _w.Live);
-        Task<bool> Move(long by, string who) => _w.AsAsync(by, () => tokens.MoveAsync(_campaign, map, by, fighters[who], 0.25, 0.75, Ct));
-        async Task<TokenBoard> Board(long by) => (await _w.AsAsync(by, () => tokens.GetAsync(_campaign, map, by, Ct)))!;
+        var fight = (await SeenAsync(OwnerId)).Fight!;
+        var fighters = fight.State.Fighters.ToDictionary(f => f.Name, f => f.Id);
+        Task<string?> Move(long by, string who) =>
+            AsAsync(by, s => s.PlaceTokenAsync(_campaign, by, fight.Id, new(Map, fighters[who], 0.25, 0.75), Ct));
 
         using var scope = new AssertionScope();
-        (await Move(PlayerId, "Mira")).Should().BeFalse();
-        (await Move(PlayerId, "Wolf")).Should().BeFalse();
-        (await Move(ViewerId, "Tarn")).Should().BeFalse();
-        (await Move(StrangerId, "Tarn")).Should().BeFalse();
-        (await Move(PlayerId, "Tarn")).Should().BeTrue();
-        (await Move(OwnerId, "Wolf")).Should().BeTrue();
+        (await Move(PlayerId, "Mira")).Should().Be(CosmereFightService.NotNow);
+        (await Move(PlayerId, "Wolf")).Should().Be(CosmereFightService.NotNow);
+        (await Move(ViewerId, "Tarn")).Should().Be(CosmereFightService.NotAllowed);
+        (await Move(StrangerId, "Tarn")).Should().Be(CosmereFightService.NotAllowed);
+        (await Move(PlayerId, "Tarn")).Should().BeNull();
+        (await Move(OwnerId, "Wolf")).Should().BeNull();
+        (await AsAsync(PlayerId, s => s.SizeTokensAsync(_campaign, PlayerId, fight.Id, new(Map, 5), Ct)))
+            .Should().Be(CosmereFightService.NotAllowed);
+        (await AsAsync(OwnerId, s => s.SizeTokensAsync(_campaign, OwnerId, fight.Id, new(Map, 5), Ct))).Should().BeNull();
 
-        var seen = await Board(PlayerId);
+        // Each board is read by a new service: only what is stored is there.
+        var seen = await BoardAsync(PlayerId);
+        seen.Size.Should().Be(5);
         seen.Tokens.Select(t => (t.Name, t.MayMove)).Should().BeEquivalentTo([("Tarn", true), ("Mira", false)]);
         seen.Tokens.Where(t => (t.X, t.Y) == (0.25, 0.75)).Select(t => t.Name).Should().Equal("Tarn");
-        (await Board(OwnerId)).Tokens.Should().HaveCount(3).And.OnlyContain(t => t.MayMove);
+        var whole = await BoardAsync(OwnerId);
+        whole.Tokens.Should().HaveCount(3).And.OnlyContain(t => t.MayMove);
+        whole.Tokens.Where(t => t.Name != "Wolf").Select(t => (t.Name, t.X, t.Y))
+            .Should().BeEquivalentTo(seen.Tokens.Select(t => (t.Name, t.X, t.Y)));
+    }
+
+    [Fact]
+    public async Task A_move_that_is_refused_says_so_and_the_page_goes_on()
+    {
+        await StartAsync(OwnerId);
+        var mira = (await SeenAsync(OwnerId)).Fight!.State.Fighters.Single(f => f.Name == "Mira").Id;
+        using var ctx = new Bunit.BunitContext();
+        ctx.JSInterop.Mode = Bunit.JSRuntimeMode.Loose;
+        ctx.Services.AddLogging();
+        ctx.Services.AddSingleton(Service());
+        ctx.Services.AddSingleton(new MapTokens(
+            Service(), pg.Session, NSubstitute.Substitute.For<Microsoft.AspNetCore.Hosting.IWebHostEnvironment>()));
+        using var _ = pg.Session.RunAsUser(PlayerId);
+        var layer = ctx.Render<MapTokenLayer>(p => p.Add(x => x.CampaignId, _campaign).Add(x => x.MapId, Map).Add(x => x.UserId, PlayerId));
+        layer.WaitForAssertion(() => layer.FindAll(".map-token").Should().HaveCount(2));
+
+        (await layer.InvokeAsync(() => layer.Instance.Moved(mira, 0.5, 0.5))).Should().BeFalse();
+
+        layer.WaitForAssertion(() => layer.Find("[role=alert]").TextContent.Should().Contain(CosmereFightService.NotNow));
     }
 
     [Fact]

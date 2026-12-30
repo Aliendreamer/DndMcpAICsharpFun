@@ -184,7 +184,7 @@ public static class FightTurns
                 all[i] = f with { Name = Free(kind, n => $"{kind} (hidden {n})") };
         }
 
-        return all;
+        return Seated(all);
 
         string Free(string name, Func<int, string> numbered)
         {
@@ -193,6 +193,35 @@ public static class FightTurns
             return numbered(number);
         }
     }
+
+    /// <summary>Gives each fighter the players see a place to wait on the map, the first free one of its side. It stays, so
+    /// nobody moves when another is shown or joins, and a hidden one takes none, so no gap tells of it.</summary>
+    public static IReadOnlyList<Fighter> Seated(IReadOnlyList<Fighter> fighters)
+    {
+        List<Fighter> all = [.. fighters];
+        for (var i = 0; i < all.Count; i++)
+        {
+            if (all[i] is not { Slot: null, Hidden: false } f) continue;
+            var taken = all.Where(o => (o.Side == FightSide.Hero) == (f.Side == FightSide.Hero)).Select(o => o.Slot).ToHashSet();
+            var free = 0;
+            while (taken.Contains(free)) free++;
+            all[i] = f with { Slot = free };
+        }
+
+        return all;
+    }
+
+    public static FightState Put(FightState fight, TokenPlace place) =>
+        fight.Places?.Contains(place) == true ? fight : fight with
+        {
+            Places = [.. (fight.Places ?? []).Where(p => (p.Map, p.Fighter) != (place.Map, place.Fighter)), place],
+        };
+
+    public static FightState Resize(FightState fight, TokenSize size) =>
+        fight.Sizes?.Contains(size) == true ? fight : fight with
+        {
+            Sizes = [.. (fight.Sizes ?? []).Where(s => s.Map != size.Map), size],
+        };
 
     /// <summary>One who is hidden from the start waits for its name.</summary>
     internal static Fighter Entering(Fighter f) => f.Hidden && f.HeroId is null ? f with { Kind = f.Name } : f;

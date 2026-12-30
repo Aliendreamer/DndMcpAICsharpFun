@@ -31,6 +31,21 @@ public sealed class FightTurnsTests
     private static Fighter Of(FightState fight, int id) => fight.Fighters.Single(f => f.Id == id);
 
     [Fact]
+    public void Nobody_waiting_on_the_map_moves_when_one_is_shown_or_joins_and_a_hidden_one_leaves_no_gap()
+    {
+        var fight = Fight();
+        static int?[] Seats(FightState state) => [.. state.Fighters.Select(f => f.Slot)];
+
+        using var scope = new AssertionScope();
+        Seats(fight).Should().Equal(0, 1, 0, 1, null);
+        fight = Do(fight, new SetHidden(Rat, false), new Join([new(0, FightSide.Enemy, "Hawk", Foe: Numbers(AdversaryRole.Rival))]));
+        Seats(fight).Should().Equal(0, 1, 0, 1, 2, 3);
+        // A fight stored before there were tokens still reads.
+        JsonSerializer.Deserialize<FightState>(
+            """{"Round":1,"Phase":"FastHeroes","NextId":1,"Fighters":[],"Lines":[],"Turns":{}}""")!.Places.Should().BeNull();
+    }
+
+    [Fact]
     public void A_round_has_its_four_phases_and_everyone_acts_once_but_a_boss_twice()
     {
         using var scope = new AssertionScope();
