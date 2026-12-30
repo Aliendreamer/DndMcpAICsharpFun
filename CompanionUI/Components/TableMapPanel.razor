@@ -36,6 +36,10 @@
         {
             <img @key="map.MapId" src="@MapEndpoints.ImageUrl(CampaignId, map.MapId, MapImageSize.Full)" alt="@map.Name"
                  @onerror="() => _broken.Add(map.MapId)" @onload="() => _broken.Remove(map.MapId)" />
+            @if (Game == GameSystem.Cosmere && UserId > 0)
+            {
+                <MapTokenLayer @ref="_tokens" CampaignId="CampaignId" MapId="map.MapId" UserId="UserId" />
+            }
         }
         else if (_loaded)
         {
@@ -116,7 +120,16 @@
         return Task.CompletedTask;
     }
 
-    public Task ReloadFromLiveAsync() => LoadAsync();
+    [Parameter] public long UserId { get; set; }
+    private MapTokenLayer? _tokens;
+
+    public async Task ReloadFromLiveAsync()
+    {
+        await LoadAsync();
+        await ReloadTokensAsync();
+    }
+
+    public Task ReloadTokensAsync() => _tokens?.ReloadAsync() ?? Task.CompletedTask;
 
     // As many maps to choose from as were loaded before.
     private async Task LoadAsync()

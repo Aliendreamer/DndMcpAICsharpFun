@@ -84,7 +84,7 @@ else
                 {
                     <section class="table-map">
                         <CascadingValue Value="Game" IsFixed="true">
-                            <TableMapPanel @ref="_mapPanel" CampaignId="Id" CanWrite="_model.CanWriteMaps" OnTableChanged="OnTableMap"
+                            <TableMapPanel @ref="_mapPanel" CampaignId="Id" UserId="_userId" CanWrite="_model.CanWriteMaps" OnTableChanged="OnTableMap"
                                            OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
                         </CascadingValue>
                     </section>
@@ -344,6 +344,7 @@ else
         if (plan.Hero && _model.ShowFight && _partyRest is not null) await _partyRest.ReloadFromLiveAsync();
         // A reward changed, given or defeated, or a hero it can go to.
         if ((plan.Encounters || plan.Hero) && _model.ShowFight && _pendingRewards is not null) await _pendingRewards.ReloadFromLiveAsync();
+        if (plan.Tracker && !plan.Map && _mapPanel is not null) await _mapPanel.ReloadTokensAsync();
         if (plan.Map && _model.ShowMap && _mapPanel is not null)
         {
             StateHasChanged(); // the panel reads with the role the page has just read

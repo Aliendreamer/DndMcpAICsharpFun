@@ -1,0 +1,119 @@
+@* TRY-OUT, not finished work: the tokens of the running fight over the table's map. wwwroot/map-tokens.js lays this layer over
+   the drawn picture and drags; MapTokens says who may move what. *@
+@using DndMcpAICsharpFun.Features.Cosmere.Fights
+@using System.Globalization
+@implements IAsyncDisposable
+@inject MapTokens Tokens
+@inject IJSRuntime JS
+
+<div class="map-tokens" @ref="_layer">
+    @if (_board is { } board)
+    {
+        @foreach (var token in board.Tokens)
+        {
+            <div @key="token.Fighter" class="@Classes(token)" data-fighter="@token.Fighter" data-move="@(token.MayMove ? "1" : null)"
+                 style="left:@Percent(token.X);top:@Percent(token.Y);width:@Percent(board.Size / 100);--hue:@Hue(token.Name)" title="@token.Name">
+                @if (token.Picture is { } picture)
+                {
+                    <img src="@picture" alt="" draggable="false" />
+                }
+                else
+                {
+                    <span class="map-token-disc" aria-hidden="true">@Initials(token.Name)</span>
+                }
+                <span class="map-token-name">@token.Name</span>
+            </div>
+        }
+    }
+</div>
+@if (_board is { IsDm: true } sizes)
+{
+    <label class="map-token-size">Token size
+        <input type="range" min="@MapTokens.LeastSize" max="@MapTokens.MostSize" step="0.5" value="@sizes.Size.ToString(CultureInfo.InvariantCulture)" @onchange="ResizeAsync" />
+    </label>
+}
+
+@code {
+    [Parameter, EditorRequired] public long CampaignId { get; set; }
+    [Parameter, EditorRequired] public long MapId { get; set; }
+    [Parameter, EditorRequired] public long UserId { get; set; }
+
+    private ElementReference _layer;
+    private IJSObjectReference? _module;
+    private IJSObjectReference? _drag;
+    private DotNetObjectReference<MapTokenLayer>? _self;
+    private TokenBoard? _board;
+    private long _read;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_read == MapId) return;
+        _read = MapId;
+        await ReloadAsync();
+    }
+
+    public async Task ReloadAsync()
+    {
+        _board = await Tokens.GetAsync(CampaignId, MapId, UserId, CancellationToken.None);
+        StateHasChanged();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            _module = await JS.InvokeAsync<IJSObjectReference>("import", "./map-tokens.js");
+            _self = DotNetObjectReference.Create(this);
+            _drag = await _module.InvokeAsync<IJSObjectReference>("start", _layer, _self);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+
+    /// <summary>False puts the token back where it was.</summary>
+    [JSInvokable]
+    public async Task<bool> Moved(int fighter, double x, double y)
+    {
+        var moved = await Tokens.MoveAsync(CampaignId, MapId, UserId, fighter, x, y, CancellationToken.None);
+        if (moved) await ReloadAsync();
+        return moved;
+    }
+
+    private Task ResizeAsync(ChangeEventArgs e) =>
+        double.TryParse(e.Value as string, CultureInfo.InvariantCulture, out var size)
+            ? Tokens.ResizeAsync(CampaignId, MapId, UserId, size, CancellationToken.None)
+            : Task.CompletedTask;
+
+    private static string Percent(double share) => (share * 100).ToString("0.###", CultureInfo.InvariantCulture) + "%";
+
+    private static string Classes(MapToken t) =>
+        $"map-token{(t.Hero ? " hero" : "")}{(t.Acting ? " acting" : "")}{(t.Hidden ? " unseen" : "")}{(t.Defeated ? " down" : "")}";
+
+    private static int Hue(string name) => name.Aggregate(7, (sum, c) => (sum * 31 + c) % 360);
+
+    // "Archer 2" is A2, "Mira" is Mi.
+    private static string Initials(string name)
+    {
+        var words = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return words.Length > 1 ? $"{words[0][0]}{words[^1][0]}" : name[..Math.Min(2, name.Length)];
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (_drag is not null)
+            {
+                await _drag.InvokeVoidAsync("stop");
+                await _drag.DisposeAsync();
+            }
+            if (_module is not null) await _module.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        _self?.Dispose();
+    }
+}
