@@ -88,6 +88,22 @@ public sealed class CosmereFightTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_hero_who_comes_late_joins_the_running_fight_once_and_a_removed_one_stays_out()
+    {
+        var late = new CosmereLateHeroes(new TestDb(pg), pg.Session, NullLogger<CosmereLateHeroes>.Instance, _w.Live);
+        await StartAsync(OwnerId);
+        var fight = (await SeenAsync(OwnerId)).Fight!;
+        await StepAsync(OwnerId, fight.Id, new Leave(fight.State.Fighters.Single(f => f.Name == "Tarn").Id));
+        await StepAsync(OwnerId, fight.Id, new Leave(fight.State.Fighters.Single(f => f.Name == "Mira").Id));
+
+        // As a player's join calls it: only who came.
+        await _w.AsAsync(PlayerId, async () => { await late.AddAsync(_campaign, [_tarn]); return true; });
+        await _w.AsAsync(PlayerId, async () => { await late.AddAsync(_campaign, [_tarn]); return true; });
+
+        (await SeenAsync(OwnerId)).Fight!.State.Fighters.Select(f => f.Name).Should().Equal("Tarn");
+    }
+
+    [Fact]
     public async Task Players_and_watchers_get_their_view_and_never_the_row()
     {
         await StartAsync(OwnerId, await EncounterAsync(new EncounterFoe("a.wolf", "Wolf", 1)), hidden: true);

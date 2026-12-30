@@ -1,5 +1,7 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Combat;
+using DndMcpAICsharpFun.Features.Cosmere.Fights;
+using DndMcpAICsharpFun.Features.Cosmere.Scenes;
 using DndMcpAICsharpFun.Features.Encounters;
 using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
@@ -89,6 +91,7 @@ public sealed class UserPurgeService(
         typeof(CampaignStoryPaste), // the hash of a story's text, no user id; removed with its campaign (cascade)
         typeof(CampaignStash), // the party's coins, no user id; removed with its campaign (cascade)
         typeof(CampaignStashItem), // the party's items, no user id; removed with its campaign (cascade)
+        typeof(CosmereEncounter), typeof(CosmereFight), typeof(CosmereScene), // no user id; removed with their campaign (cascade)
     };
 
     /// <summary>

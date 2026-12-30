@@ -18,6 +18,23 @@ using static DndMcpAICsharpFun.Tests.Campaign.CampaignAccessWorld;
 
 namespace DndMcpAICsharpFun.Tests.Cosmere.Heroes;
 
+public sealed class CosmereHeroLimitsTests
+{
+    [Fact]
+    public async Task A_new_hero_keeps_the_limits_of_an_edit()
+    {
+        using var book = new MadeUpHandbook();
+        var sheet = MadeUpRulebook.Whole() with { Goals = [new(new string('x', HeroEditRules.LongestLine + 1), 0)] };
+
+        // Refused before anything is saved, so no database is needed.
+        var made = await book.Heroes(new CosmereHeroRepository(null!, TimeProvider.System))
+            .CreateAsync(1, "Tarn", CosmereWorld.Stormlight, null, sheet, Xunit.TestContext.Current.CancellationToken);
+
+        made.HeroId.Should().BeNull();
+        made.Problems.Should().Contain(p => p.Contains("goals"));
+    }
+}
+
 /// <summary>The made-up handbook as the app has the real one: entries in the catalog and a rules list in a file.</summary>
 public sealed class MadeUpHandbook : ICosmereCatalog, IDisposable
 {

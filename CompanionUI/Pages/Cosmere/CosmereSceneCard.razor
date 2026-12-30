@@ -57,10 +57,10 @@
             <summary>Change what it needs</summary>
             <div class="rest-row">
                 <label class="cosmere-field cf-amount">Successes
-                    <input type="number" min="1" max="@SceneRules.MostNeeded" value="@state.NeedSuccesses" @onchange="@(e => OnStep.InvokeAsync(new SetNeeds(Number(e.Value), state.NeedFailures)))" />
+                    <input type="number" min="1" max="@SceneRules.MostNeeded" value="@state.NeedSuccesses" disabled="@Busy" @onchange="@(e => OnStep.InvokeAsync(new SetNeeds(Number(e.Value), state.NeedFailures)))" />
                 </label>
                 <label class="cosmere-field cf-amount">Failures
-                    <input type="number" min="1" max="@SceneRules.MostNeeded" value="@state.NeedFailures" @onchange="@(e => OnStep.InvokeAsync(new SetNeeds(state.NeedSuccesses, Number(e.Value))))" />
+                    <input type="number" min="1" max="@SceneRules.MostNeeded" value="@state.NeedFailures" disabled="@Busy" @onchange="@(e => OnStep.InvokeAsync(new SetNeeds(state.NeedSuccesses, Number(e.Value))))" />
                 </label>
             </div>
         </details>

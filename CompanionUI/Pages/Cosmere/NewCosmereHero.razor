@@ -15,6 +15,7 @@
 @inject DndMcpAICsharpFun.Features.Campaigns.Access.CampaignAccess Access
 @inject CampaignRepository Campaigns
 @inject HeroPlaceRepository Places
+@inject DndMcpAICsharpFun.Features.Cosmere.Fights.CosmereFightService Fights
 @inject NavigationManager Nav
 @inject ILogger<NewCosmereHero> Log
 
@@ -27,7 +28,7 @@
         <h1>@Title</h1>
         @if (_campaign is not null)
         {
-            <p class="muted">Make a level 1 hero for @_campaign.Name (@CosmereHeroText.Place(_world, _era)), step by step or from a ready-made one. @HeroPlaceTexts.NewHeroLine(_place, _runs, fightRuns: false)</p>
+            <p class="muted">Make a level 1 hero for @_campaign.Name (@CosmereHeroText.Place(_world, _era)), step by step or from a ready-made one. @HeroPlaceTexts.NewHeroLine(_place, _runs, _fightRuns)</p>
         }
         else
         {
@@ -180,6 +181,7 @@
     private Campaign? _campaign;
     private HeroPlace _place;
     private bool _runs;
+    private bool _fightRuns; // in the campaign, when the page was opened
 
     /// <summary>The campaign the hero is made for.</summary>
     [SupplyParameterFromQuery(Name = "campaign")] public long? CampaignParam { get; set; }
@@ -214,6 +216,7 @@
             if (await Access.ForAsync(id, _userId) is not { Game: GameSystem.Cosmere } access) return;
             var place = await Places.PlaceAsync(id);
             if (place == HeroPlace.None || await Campaigns.GetByIdAsync(id, _userId) is not { Rules: CosmereRules rules } campaign) return;
+            _fightRuns = place == HeroPlace.Taken && await Fights.GetAsync(id, _userId, default) is { Fight: not null } or { Seen: not null };
             (_campaign, _place, _runs, _world, _era) = (campaign, place, access.CanRunSessionPrep, rules.World, rules.Era);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

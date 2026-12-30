@@ -11,6 +11,33 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DndMcpAICsharpFun.Tests.Admin;
 
+public sealed class BookRegistrationMagazineTitleTests
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    // The magazine's adventure pages are found by its short name, so another title would show them to everyone.
+    [Fact]
+    public async Task A_magazine_under_an_unknown_title_is_refused_unless_all_of_it_is_hidden()
+    {
+        var dir = Directory.CreateTempSubdirectory("register-magazine-").FullName;
+        var tracker = Substitute.For<IIngestionTracker>();
+        tracker.GetAllAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns([]);
+        tracker.CreateAsync(Arg.Any<IngestionRecord>(), Arg.Any<CancellationToken>()).Returns(c => c.Arg<IngestionRecord>());
+        var registration = new BookRegistrationService(tracker, new BookSourceRegistry(Path.Combine(dir, "none.json")),
+            Options.Create(new IngestionOptions { BooksPath = dir }), NullLogger<BookRegistrationService>.Instance);
+        Task<BookRegistrationResult> Add(string title, string adventure = "false") => registration.RegisterFileAsync(
+            new MemoryStream(System.Text.Encoding.UTF8.GetBytes(title)), "a.pdf", title, GameSystem.Cosmere, null, null, null,
+            "Stormlight", adventure, Ct);
+
+        (await Add("Chasmfiend Magazine Issue 2")).Should().BeOfType<BookRegistrationResult.BadRequest>()
+            .Which.Message.Should().Contain("Chasmfiend Magazine 2");
+        (await Add("Chasmfiend Magazine 2")).Should().BeOfType<BookRegistrationResult.Success>();
+        (await Add("A Chasmfiend Hunt", adventure: "true")).Should().BeOfType<BookRegistrationResult.Success>();
+
+        Directory.Delete(dir, recursive: true);
+    }
+}
+
 [Collection("postgres")]
 public sealed class BookRegistrationDuplicateTests(PostgresFixture pg) : IAsyncLifetime
 {

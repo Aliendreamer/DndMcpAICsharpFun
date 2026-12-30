@@ -78,22 +78,8 @@
         }
         @foreach (var choice in Model.TalentExpertises)
         {
-            <label @key="(choice.Talent, choice.Index)">@choice.TalentName: @choice.Gain.Kinds[0].ToString().ToLowerInvariant() expertise
-                @if (choice.Gain.Of is { } of)
-                {
-                    <select value="@(choice.Chosen?.Name ?? "")" @onchange="e => Model.SetTalentExpertise(choice, e.Value as string)">
-                        <option value="">Choose…</option>
-                        @foreach (var name in of)
-                        {
-                            <option value="@name">@name</option>
-                        }
-                    </select>
-                }
-                else
-                {
-                    <input type="text" maxlength="60" value="@(choice.Chosen?.Name ?? "")" @onchange="e => Model.SetTalentExpertise(choice, e.Value as string)" />
-                }
-            </label>
+            <TalentExpertisePick @key="(choice.Talent, choice.Index)" Choice="choice"
+                Picked="v => Model.SetTalentExpertise(choice, v.Kind, v.Name)" />
         }
         @foreach (var power in Model.Powers)
         {

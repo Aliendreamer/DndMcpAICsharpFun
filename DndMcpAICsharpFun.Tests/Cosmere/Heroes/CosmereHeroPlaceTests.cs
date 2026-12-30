@@ -4,9 +4,13 @@ using AwesomeAssertions.Execution;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Sessions;
+using DndMcpAICsharpFun.Features.Cosmere.Fights;
 using DndMcpAICsharpFun.Features.Cosmere.Heroes;
+using DndMcpAICsharpFun.Features.Cosmere.Play;
 using DndMcpAICsharpFun.Tests.Campaign;
 using DndMcpAICsharpFun.Tests.Persistence;
+
+using Microsoft.EntityFrameworkCore;
 
 using static DndMcpAICsharpFun.Tests.Campaign.CampaignAccessWorld;
 
@@ -105,6 +109,103 @@ public sealed class CosmereHeroPlaceTests(PostgresFixture pg) : IAsyncLifetime
         (home.CampaignId, home.World, home.Era).Should().Be((null, CosmereWorld.Mistborn, 1));
         (await _w.AsAsync(PlayerId, () => _places.PlaceAsync(_campaign, Ct))).Should().Be(HeroPlace.NeedsYes);
         (await BringAsync(tarn)).Should().Be(HeroChangeResult.Asked);
+    }
+
+    [Fact]
+    public async Task A_hero_that_leaves_loses_its_open_rest_and_healed_injuries_and_no_day_heals_the_rest()
+    {
+        var tarn = await HeroAsync("Tarn");
+        await BringAsync(tarn);
+        await using (var db = pg.NewContext())
+        {
+            await db.Campaigns.Where(c => c.Id == _campaign).ExecuteUpdateAsync(s => s.SetProperty(c => c.Day, 40), Ct);
+            var play = HeroPlay.None with
+            {
+                Rest = new OpenRest(6, 4),
+                Injuries = [Injury("healed", 30, 5), Injury("open", 38, 5), Injury("lasting", 38, null)],
+            };
+            await db.CosmereHeroStates.Where(s => s.HeroId == tarn).ExecuteUpdateAsync(s => s.SetProperty(h => h.Play, play), Ct);
+        }
+
+        (await _w.AsAsync(PlayerId, () => _heroes.MoveOutAsync(tarn, PlayerId))).Should().Be(MoveResult.Moved);
+
+        var now = (await _w.AsAsync(PlayerId, () => _repo.GetAsync(tarn, Ct)))!.State.Play;
+        now.Rest.Should().BeNull();
+        now.Injuries.Select(i => (i.Row, i.Day, i.Days)).Should().Equal(("open", null, 5), ("lasting", null, null));
+
+        static HeroInjury Injury(string row, int? day, int? days) => new(Guid.NewGuid(), row, day, days, null, null, 0);
+    }
+
+    [Fact]
+    public async Task Joining_keeps_a_practice_heros_open_rest_and_death_ends_it()
+    {
+        var tarn = await HeroAsync("Tarn");
+        await using (var db = pg.NewContext())
+        {
+            var play = HeroPlay.None with { Rest = new OpenRest(6, 4) };
+            await db.CosmereHeroStates.Where(s => s.HeroId == tarn).ExecuteUpdateAsync(s => s.SetProperty(h => h.Play, play), Ct);
+        }
+
+        await BringAsync(tarn);
+        async Task<OpenRest?> RestAsync() => (await _w.AsAsync(PlayerId, () => _repo.GetAsync(tarn, Ct)))!.State.Play.Rest;
+        using var scope = new AssertionScope();
+        (await RestAsync()).Should().NotBeNull("it left no campaign");
+
+        await MarkAsync(tarn, alive: false);
+        await MarkAsync(tarn, alive: true);
+        (await RestAsync()).Should().BeNull("its helper may have rested on its own since");
+    }
+
+    [Fact]
+    public async Task A_hero_copied_into_the_session_is_told_to_the_fight()
+    {
+        _w.Clock.SetUtcNow(TimeProvider.System.GetUtcNow());
+        using var book = new MadeUpHandbook(CosmereWorld.Mistborn);
+        var late = new Told();
+        var repo = new CosmereHeroRepository(new TestDb(pg), TimeProvider.System, late: late);
+        var there = await CosmereCampaign.SeedAsync(pg, CosmereWorld.Mistborn, 1);
+        var tarn = await HeroAsync("Tarn");
+        await BringAsync(tarn);
+        var version = (await _w.AsAsync(PlayerId, () => _repo.GetAsync(tarn, Ct)))!.Version.Id;
+        var session = await _w.RunAsync(there);
+        await _w.AsAsync(PlayerId, () => new AttendanceRepository(new TestDb(pg)).JoinAsync(there, session.Id, [], Ct));
+
+        var made = await _w.AsAsync(PlayerId, () => book.Heroes(repo).CopyAsync(PlayerId, tarn, version, there, "Young Tarn", Ct));
+
+        late.Heroes.Should().Equal(made.HeroId!.Value);
+    }
+
+    private sealed class Told : DndMcpAICsharpFun.Features.Combat.Live.IFightLateHeroes
+    {
+        public List<long> Heroes { get; } = [];
+
+        public Task AddAsync(long campaignId, IReadOnlyCollection<long> heroIds)
+        {
+            Heroes.AddRange(heroIds);
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task No_hero_is_marked_or_swapped_while_a_Cosmere_fight_runs()
+    {
+        var tarn = await HeroAsync("Tarn");
+        var mira = await HeroAsync("Mira");
+        await BringAsync(tarn);
+        await using (var db = pg.NewContext())
+        {
+            db.CosmereFights.Add(new CosmereFight
+            {
+                CampaignId = _campaign,
+                Name = "At the ford",
+                StartedAt = DateTime.UtcNow,
+            });
+            await db.SaveChangesAsync(Ct);
+        }
+
+        using var scope = new AssertionScope();
+        (await MarkAsync(tarn, alive: false)).Should().Be(HeroChangeResult.InFight);
+        (await BringAsync(mira)).Should().Be(HeroChangeResult.InFight);
     }
 
     [Fact]

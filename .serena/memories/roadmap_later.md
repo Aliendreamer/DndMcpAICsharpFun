@@ -419,6 +419,16 @@ A3 (`cosmere-dice-and-rests`) is DONE 2026-12-29: dice with the plot die, condit
 the hero page. A4 (`cosmere-fights`, plan approved 2026-12-29)
 is DONE and in the app 2026-12-30: preparing encounters, running a fight, attacks, conversations and endeavors (tab Scenes, DMs only). Seen on desktop
 and phone. So A1 to A4 are all built. OPEN, only on the owner's word: the whole suite and the browser tests, then the merge into `main`.
+WHERE WE ARE 2026-12-30 (paused for a restart). A full audit of the branch gave 20 findings plus 3 small ones, to fix before the merge, in
+three OpenSpec changes, all built, reviewed and committed on `cosmere` (2026-12-30; `skills-lock.json` and the `herdr` skill folders in the
+tree are the owner's, keep them out of commits). They add the migration `20261230120000_CosmereLeaveAndFight`: back up the database before
+the app is rebuilt. In the agent's sandbox `Config/appsettings.Production.json` is masked, so `dotnet build` fails on copying it: compile
+with `-t:Compile` and copy the DLLs from `obj/` into `bin/`.
+Still to do (the owner said no to starting it now):
+the map token findings on branch `try-map-tokens` (into `cosmere-maps-and-tokens`): a token jumps down on each drag
+(`map-tokens.js`: `dy` must use the top edge), "Full size" also enlarges token pictures (`.table-map-view > img`), DM and players see unmoved
+tokens in different places (hidden ones shift the order), `MapTokenLayer` catches no errors, the help page lacks tokens, size shared across
+campaigns, small touch targets.
 OWNER 2026-12-26: a separate reader per game, picked by the game; the game is an ENUM (`GameSystem`: `Dnd`, `Cosmere`). Proposed for A1: what
 differs behind it in a campaign is a C# union (`CampaignRules` = `DndRules` or `CosmereRules`). B1 BUILT 2026-12-27 on branch `cosmere`
 (change `cosmere-book-reader`, all tasks ticked; not live, not in `main`): the four main books are read in 10-20 s each (28 of
