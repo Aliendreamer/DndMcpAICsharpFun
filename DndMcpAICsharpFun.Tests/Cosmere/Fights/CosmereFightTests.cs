@@ -88,6 +88,30 @@ public sealed class CosmereFightTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task On_the_map_a_player_moves_only_their_own_hero_and_never_sees_a_hidden_token()
+    {
+        const long map = 7;
+        await StartAsync(OwnerId, await EncounterAsync(new EncounterFoe("a.wolf", "Wolf", 1)), hidden: true);
+        var fighters = (await SeenAsync(OwnerId)).Fight!.State.Fighters.ToDictionary(f => f.Name, f => f.Id);
+        var tokens = new MapTokens(Service(), pg.Session, NSubstitute.Substitute.For<Microsoft.AspNetCore.Hosting.IWebHostEnvironment>(), _w.Live);
+        Task<bool> Move(long by, string who) => _w.AsAsync(by, () => tokens.MoveAsync(_campaign, map, by, fighters[who], 0.25, 0.75, Ct));
+        async Task<TokenBoard> Board(long by) => (await _w.AsAsync(by, () => tokens.GetAsync(_campaign, map, by, Ct)))!;
+
+        using var scope = new AssertionScope();
+        (await Move(PlayerId, "Mira")).Should().BeFalse();
+        (await Move(PlayerId, "Wolf")).Should().BeFalse();
+        (await Move(ViewerId, "Tarn")).Should().BeFalse();
+        (await Move(StrangerId, "Tarn")).Should().BeFalse();
+        (await Move(PlayerId, "Tarn")).Should().BeTrue();
+        (await Move(OwnerId, "Wolf")).Should().BeTrue();
+
+        var seen = await Board(PlayerId);
+        seen.Tokens.Select(t => (t.Name, t.MayMove)).Should().BeEquivalentTo([("Tarn", true), ("Mira", false)]);
+        seen.Tokens.Where(t => (t.X, t.Y) == (0.25, 0.75)).Select(t => t.Name).Should().Equal("Tarn");
+        (await Board(OwnerId)).Tokens.Should().HaveCount(3).And.OnlyContain(t => t.MayMove);
+    }
+
+    [Fact]
     public async Task Players_and_watchers_get_their_view_and_never_the_row()
     {
         await StartAsync(OwnerId, await EncounterAsync(new EncounterFoe("a.wolf", "Wolf", 1)), hidden: true);

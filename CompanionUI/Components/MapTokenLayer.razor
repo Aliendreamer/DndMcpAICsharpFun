@@ -11,7 +11,7 @@
     {
         @foreach (var token in board.Tokens)
         {
-            <div @key="token.Fighter" class="@Classes(token)" data-fighter="@token.Fighter" data-move="@(token.MayMove ? "1" : null)"
+            <div @key="token.Fighter" class="@Classes(token)" data-fighter="@(token.MayMove ? token.Fighter : null)" data-move="@(token.MayMove ? "1" : null)"
                  style="left:@Percent(token.X);top:@Percent(token.Y);width:@Percent(board.Size / 100);--hue:@Hue(token.Name)" title="@token.Name">
                 @if (token.Picture is { } picture)
                 {

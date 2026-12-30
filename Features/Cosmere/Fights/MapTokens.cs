@@ -20,7 +20,7 @@ public sealed record TokenBoard(bool IsDm, double Size, IReadOnlyList<MapToken> 
 public sealed class MapTokens(CosmereFightService fights, DbSessionContext session, IWebHostEnvironment host, ILiveAnnouncer? live = null)
 {
     public const double LeastSize = 2, MostSize = 15;
-    private const double FirstSize = 6;
+    private const double FirstSize = 9;
 
     private readonly ConcurrentDictionary<(long Fight, long Map, int Fighter), (double X, double Y)> _places = new();
     private readonly ConcurrentDictionary<long, double> _sizes = new();
@@ -63,15 +63,15 @@ public sealed class MapTokens(CosmereFightService fights, DbSessionContext sessi
     // Who has not been moved yet waits at the edge: enemies at the top, heroes at the bottom.
     private IReadOnlyList<MapToken> Placed(long fight, long map, double size, List<MapToken> tokens)
     {
-        var step = size / 100 * 1.25;
+        var step = Math.Max(size / 100 * 1.25, 0.19); // room for the names
         var row = Math.Max(1, (int)(0.95 / step));
         return
         [
             .. tokens.GroupBy(t => t.Hero).SelectMany(side => side.Select((token, i) =>
             {
                 if (_places.TryGetValue((fight, map, token.Fighter), out var place)) return token with { X = place.X, Y = place.Y };
-                var y = 0.06 + i / row * step * 1.4;
-                return token with { X = 0.05 + i % row * step, Y = Math.Clamp(token.Hero ? 1 - y - 0.03 : y, 0, 1) };
+                var y = 0.03 + i / row * (size / 100 + 0.04);
+                return token with { X = 0.1 + i % row * step, Y = Math.Clamp(token.Hero ? 0.87 - y : y, 0, 1) };
             })),
         ];
     }
