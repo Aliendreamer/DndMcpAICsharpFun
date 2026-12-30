@@ -325,7 +325,7 @@
       "_type": "request",
       "parentId": "fld_admin_books",
       "name": "Read a Cosmere book",
-      "description": "The programmatic extraction route. Writes books/canonical/cosmere/<slug>.json and <slug>.report.json, nothing to the search. 202; 409 when it was read before (pass ?force=true) or is queued.",
+      "description": "The programmatic extraction route. Writes books/canonical/cosmere/<slug>.json, <slug>.records.json and <slug>.report.json, then fills the Cosmere search. 202; 409 when it was read before (pass ?force=true) or is queued.",
       "method": "POST",
       "url": "{{ _.baseUrl }}/admin/books/2/extract-programmatic",
       "headers": [

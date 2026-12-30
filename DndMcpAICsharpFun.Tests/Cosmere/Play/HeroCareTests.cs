@@ -58,6 +58,13 @@ public sealed class HeroCareTests(PostgresFixture pg) : IAsyncLifetime
 
     private async Task<CosmereHero> SeenAsync(long hero) => (await _w.AsAsync(OwnerId, () => _repo.GetAsync(hero, Ct)))!;
 
+    /// <summary>An injury rolled from a page that shows the hero as it is now.</summary>
+    private async Task<(HeroSaved Saved, InjuryRoll? Roll)> InjureAsync(long by, params int[] faces)
+    {
+        var newest = (await SeenAsync(_tarn)).State.Play.Injuries.LastOrDefault()?.Id;
+        return await CareAsync(by, c => c.InjureAsync(by, _tarn, newest, Ct), faces);
+    }
+
     private async Task<IReadOnlyList<string>> LogAsync() =>
         [.. (await _w.AsAsync(ViewerId, () => _w.Log.GetByCampaignAsync(_campaign, ViewerId))).Select(e => CampaignLogTexts.Read(e)!)
             .Select(t => $"{t.Title}: {t.Detail}")];
@@ -90,9 +97,11 @@ public sealed class HeroCareTests(PostgresFixture pg) : IAsyncLifetime
     {
         await DayAsync(10);
         // The plate coat's deflect is 3. First 14 + 3 = 17; then 6 + 3 − 4 = 5 with 1 + 2 days; then 1 + 3 − 8 = −4.
-        var (_, first) = await CareAsync(PlayerId, c => c.InjureAsync(PlayerId, _tarn, Ct), 14);
-        var (_, second) = await CareAsync(PlayerId, c => c.InjureAsync(PlayerId, _tarn, Ct), 6, 1, 2);
-        var (_, third) = await CareAsync(OwnerId, c => c.InjureAsync(OwnerId, _tarn, Ct), 1);
+        var (_, first) = await InjureAsync(PlayerId, 14);
+        var (_, second) = await InjureAsync(PlayerId, 6, 1, 2);
+        // The DM's page still shows no injury: nothing is rolled, so no die is used.
+        (await CareAsync(OwnerId, c => c.InjureAsync(OwnerId, _tarn, null, Ct))).Saved.Problems.Should().Equal(HeroCare.InjuredMeanwhile);
+        var (_, third) = await InjureAsync(OwnerId, 1);
 
         using var scope = new AssertionScope();
         (first!.Row.Id, second!.Row.Id, second.Days, third!.Row.Id, third.Total).Should().Be(("scratch", "deep", 3, "gone", -4));
@@ -101,6 +110,7 @@ public sealed class HeroCareTests(PostgresFixture pg) : IAsyncLifetime
         (await LogAsync()).Should().BeEquivalentTo("Injury roll: 17: Scratch", "Injury roll: 5: Deep, 3 days", "Injury roll: -4: Gone");
 
         var deep = (await SeenAsync(_tarn)).State.Play.Injuries[1].Id;
+        (await CareAsync(PlayerId, c => c.ChooseEffectAsync(PlayerId, _tarn, deep, new(Own: "  "), Ct))).Problems.Should().Equal(HeroCare.NoEffect);
         (await CareAsync(PlayerId, c => c.ChooseEffectAsync(PlayerId, _tarn, deep, new(Roll: true), Ct), 2)).Problems.Should().BeEmpty();
         async Task<int> WearyAsync() => AilmentRules.Exhausted((await SeenAsync(_tarn)).State.Play, MadeUpRulebook.Play, (await SeenAsync(_tarn)).Day);
         (await WearyAsync()).Should().Be(2);
@@ -109,7 +119,8 @@ public sealed class HeroCareTests(PostgresFixture pg) : IAsyncLifetime
         await DayAsync(12);
         (await WearyAsync()).Should().Be(2);
 
-        (await CareAsync(PlayerId, c => c.ChooseEffectAsync(PlayerId, _tarn, deep, new(Own: "  "), Ct))).Problems.Should().Equal(HeroCare.NoEffect);
+        (await CareAsync(OwnerId, c => c.ChooseEffectAsync(OwnerId, _tarn, deep, new(Own: "Another"), Ct)))
+            .Problems.Should().Equal(HeroCare.EffectIsChosen);
         (await CareAsync(PlayerId, c => c.HealAsync(PlayerId, _tarn, deep, Ct))).Problems.Should().BeEmpty();
         (await CareAsync(PlayerId, c => c.HealAsync(PlayerId, _tarn, deep, Ct))).Problems.Should().Equal(HeroCare.NoSuchInjury);
     }
@@ -137,6 +148,21 @@ public sealed class HeroCareTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Of_two_rests_pressed_at_once_a_helper_and_its_own_only_one_is_taken()
+    {
+        using var scope = new AssertionScope();
+        for (var round = 0; round < 5; round++)
+        {
+            var helped = CareAsync(PlayerId, c => c.RollRestAsync(PlayerId, _tarn, _mira, Ct), 2);
+            var own = CareAsync(CoDmId, c => c.RollRestAsync(CoDmId, _mira, null, Ct), 6);
+            var answers = await Task.WhenAll(helped, own);
+            answers.Count(a => a.Problems.Count == 0).Should().Be(1, "round {0}", round);
+            await using var db = pg.NewContext();
+            await db.CosmereHeroStates.ExecuteUpdateAsync(s => s.SetProperty(h => h.Play, HeroPlay.None), Ct);
+        }
+    }
+
+    [Fact]
     public async Task A_short_rest_of_the_party_rolls_for_everyone_but_the_helper_and_keeps_earlier_rolls()
     {
         long[] party = [_tarn, _mira];
@@ -159,7 +185,7 @@ public sealed class HeroCareTests(PostgresFixture pg) : IAsyncLifetime
     public async Task A_long_rest_of_the_party_is_all_or_nobody_and_counts_once()
     {
         await CareAsync(PlayerId, c => c.GiveAsync(PlayerId, _tarn, MadeUpRulebook.Weary, 2, null, Ct));
-        await CareAsync(PlayerId, c => c.InjureAsync(PlayerId, _tarn, Ct), 20);
+        await InjureAsync(PlayerId, 20);
         await CareAsync(PlayerId, c => c.RollRestAsync(PlayerId, _tarn, null, Ct), 6);
         var shown = new Dictionary<long, DateTime>
         {

@@ -17,6 +17,7 @@ using DndMcpAICsharpFun.Tests.Cosmere;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace DndMcpAICsharpFun.Tests.Components;
 
@@ -87,5 +88,66 @@ public sealed class CosmereReviewPageTests : IDisposable
 
         AngleSharp.Dom.IElement Button(string text) =>
             cut.FindAll(".review-gone button").Single(b => b.TextContent.Trim() == text);
+    }
+
+    // A record's id is made from the book's words, and a failure's own text can quote them.
+    [Fact]
+    public void A_failure_never_writes_book_words_into_the_log()
+    {
+        const string words = "words of the book";
+        var tracker = Substitute.For<IIngestionTracker>();
+        tracker.GetAllAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(new List<IngestionRecord>
+        {
+            new() { Id = 1, DisplayName = "Some World", GameSystem = GameSystem.Cosmere, FilePath = "/books/w.pdf" },
+        });
+        var store = Substitute.For<ICosmereRecordStore>();
+        var old = new RecordApproval("some-world.weapon.old", "s", "r", DateTimeOffset.UnixEpoch);
+        store.LoadAsync(CosmereSample.Slug, Arg.Any<CancellationToken>())
+            .Returns(RecordOverlay.Apply(
+                CosmereSample.File(CosmereSample.Record(questions: [new CosmereQuestion("complete", 7, "made up")])), new([], [old])));
+        store.ApproveAsync("", "", "", "", Arg.Any<CancellationToken>())
+            .ReturnsForAnyArgs(Task.FromException<string?>(new TimeoutException(words)));
+        store.RemoveGoneAsync("", "", null, Arg.Any<CancellationToken>())
+            .ReturnsForAnyArgs(Task.FromException<string?>(new TimeoutException(words)));
+        var extractor = Substitute.For<IBookExtractorClient>();
+        extractor.GetPageImageAsync("w.pdf", 7, Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<byte[]>(new InvalidOperationException(words)));
+        var log = new LogText<CosmereReview>();
+        _ctx.Services.AddSingleton(tracker);
+        _ctx.Services.AddSingleton(store);
+        _ctx.Services.AddSingleton(extractor);
+        _ctx.Services.AddSingleton<ILogger<CosmereReview>>(log);
+        _ctx.Services.AddSingleton(Options.Create(new IngestionOptions { BooksPath = "/books" }));
+        _ctx.Services.AddSingleton(new DbSessionContext(NullLogger<DbSessionContext>.Instance));
+
+        var cut = _ctx.Render<CosmereReview>();
+        cut.Find("button.review-item").Click();
+        cut.WaitForAssertion(() => log.Lines.Should().HaveCount(1));
+        cut.Find(".review-actions input").Change("looked");
+        cut.Find(".review-actions button.btn--ghost").Click();
+        cut.WaitForAssertion(() => log.Lines.Should().HaveCount(2));
+        cut.FindAll(".review-gone button").Single(b => b.TextContent.Trim() == "Remove").Click();
+        cut.FindAll(".review-gone button").Single(b => b.TextContent.Trim() == "Remove").Click();
+        cut.WaitForAssertion(() => log.Lines.Should().HaveCount(3));
+
+        // The list of books fails to load: the fourth way to the log.
+        tracker.GetAllAsync(0, 0, Arg.Any<CancellationToken>())
+            .ReturnsForAnyArgs(Task.FromException<List<IngestionRecord>>(new InvalidOperationException(words)));
+        _ctx.Render<CosmereReview>();
+        cut.WaitForAssertion(() => log.Lines.Should().HaveCount(4));
+
+        log.Lines.Should().NotContain(l => l.Contains(words) || l.Contains(CosmereSample.Id) || l.Contains(old.RecordId));
+    }
+
+    private sealed class LogText<T> : ILogger<T>
+    {
+        public List<string> Lines { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) => Lines.Add($"{formatter(state, exception)} {exception}");
     }
 }

@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import threading
 import time
+import traceback
 import uuid
 from pathlib import Path
 
@@ -74,6 +75,10 @@ def create_app(books_dir: Path | None = None, cache_dir: Path | None = None,
             job.status = "done"
         except Exception as e:  # noqa: BLE001 - surfaced to the caller as the job error
             job.error = f"{type(e).__name__}: {e}"
+            if game == Game.COSMERE:
+                # The place, never the message: it can quote the book, and the app logs what it is told here.
+                at = traceback.extract_tb(e.__traceback__)[-1]
+                job.error = f"{type(e).__name__} at {Path(at.filename).name}:{at.lineno}"
             job.status = "failed"
 
     render: dict = {"running": False, "booksDone": 0, "booksTotal": 0, "currentBook": None, "rendered": 0,

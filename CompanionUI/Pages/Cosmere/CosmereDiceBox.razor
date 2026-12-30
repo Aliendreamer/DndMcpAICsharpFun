@@ -122,7 +122,7 @@
                 @if (table.IsDm)
                 {
                     <label class="dice-check">
-                        <input type="checkbox" checked="@table.Stakes" @onchange="e => RaiseAsync(e.Value is true)" />
+                        <input type="checkbox" checked="@table.Stakes" disabled="@_act.Busy" @onchange="e => RaiseAsync(e.Value is true)" />
                         Raise the stakes for the whole table
                     </label>
                 }

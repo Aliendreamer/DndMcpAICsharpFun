@@ -218,7 +218,7 @@
                     @if (_asking)
                     {
                         <div role="alertdialog" aria-label="Delete this hero?">
-                            <p>Delete @_hero.Hero.Name with all its versions? This can't be undone.</p>
+                            <p>Delete @_hero.Hero.Name with all its versions? This can't be undone. @(DeleteNeedsYes ? HeroPlaceTexts.DeleteNeedsYesText : "")</p>
                             <button type="button" class="btn btn--danger" disabled="@_delete.Busy" @onclick="DeleteAsync">Delete</button>
                             <button type="button" class="btn" disabled="@_delete.Busy" @onclick="() => _asking = false">Keep</button>
                         </div>
@@ -271,6 +271,10 @@
     private bool Runs => _access is { CanRunSessionPrep: true };
     private bool CanSpend => Changeable && (_mine || Runs);
     private bool CanCorrect => Changeable && !_mine && Runs;
+
+    // A player who deletes their active hero needs the DM's yes for the next one.
+    private bool DeleteNeedsYes => _hero!.Hero is { CampaignId: not null, Standing: HeroStanding.Active }
+        && _access is { Role: CampaignRole.Player };
 
     // Another player doesn't know what the hero has in its purse.
     private bool SeesMoney => _mine || _access is { CanSee: true, Role: not CampaignRole.Player };
@@ -447,7 +451,9 @@
 
     private Task DeleteAsync() => _delete.RunAsync(async () =>
     {
-        if (!await Repository.DeleteAsync(HeroId, default)) return HeroDesk.Gone;
+        // The database keeps a dead hero until the campaign's fight is over.
+        if (!await Repository.DeleteAsync(HeroId, default))
+            return _hero?.Hero.Standing == HeroStanding.Dead ? "A dead hero isn't deleted during a fight." : HeroDesk.Gone;
         Nav.NavigateTo(CosmereHeroText.ListHref);
         return null;
     }, Failed("The hero wasn't deleted. Try again."));

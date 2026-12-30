@@ -112,6 +112,16 @@ def test_failed_job_reports_error(client, monkeypatch):
     assert s["status"] == "failed" and "bad pdf" in s["error"]
 
 
+def test_failed_cosmere_job_names_the_place_and_not_the_book_text(client, monkeypatch):
+    def boom(pdf, slug, progress=None):
+        raise ValueError("words of the book")
+    monkeypatch.setattr(service, "read_book", boom)
+    job = client.post("/jobs", json={"pdfPath": "a.pdf", "bookSlug": "x", "game": "cosmere", "kind": "reading"}).json()["jobId"]
+    s = wait_done(client, job)
+    assert s["status"] == "failed" and "words of the book" not in s["error"]
+    assert s["error"].startswith("ValueError at test_service.py:")
+
+
 def test_page_image_png(client):
     r = client.get("/page-image", params={"pdfPath": "a.pdf", "page": 1})
     assert r.status_code == 200 and r.headers["content-type"] == "image/png"

@@ -88,7 +88,7 @@ Cosmere Handbook
 GET {{baseUrl}}/admin/books?game=cosmere
 X-Admin-Api-Key: {{adminKey}}
 
-### Admin Books — Read a Cosmere book (the same route as programmatic extraction; writes books/canonical/cosmere/<slug>.json and <slug>.report.json, nothing to the search). 202; 409 when it was read before (pass ?force=true) or is queued.
+### Admin Books — Read a Cosmere book (the same route as programmatic extraction; writes books/canonical/cosmere/<slug>.json, <slug>.records.json and <slug>.report.json, then fills the Cosmere search). 202; 409 when it was read before (pass ?force=true) or is queued.
 POST {{baseUrl}}/admin/books/2/extract-programmatic
 X-Admin-Api-Key: {{adminKey}}
 

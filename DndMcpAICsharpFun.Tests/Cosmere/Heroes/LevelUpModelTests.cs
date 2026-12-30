@@ -55,6 +55,24 @@ public sealed class LevelUpModelTests
     }
 
     [Fact]
+    public void A_talents_expertise_is_of_the_kind_the_player_picked()
+    {
+        var book = Book with
+        {
+            Rules = Book.Rules with
+            {
+                Effects = [.. Book.Rules.Effects, new([Sturdy], "", Expertises: [new([ExpertiseKind.Utility, ExpertiseKind.Weapon])])],
+            },
+        };
+        var model = new LevelUpModel(Whole(), book, null);
+        model.Toggle(Sturdy);
+
+        model.SetTalentExpertise(model.TalentExpertises.Single(), ExpertiseKind.Weapon, "Nets");
+
+        model.Plan.After.Talents.Single(t => t.Id == Sturdy).Expertises.Should().Equal(new CosmereExpertise(ExpertiseKind.Weapon, "Nets"));
+    }
+
+    [Fact]
     public void Where_the_table_gives_either_a_rank_or_a_talent_one_takes_the_others_place()
     {
         var sheet = Second() with
@@ -104,7 +122,7 @@ public sealed class LevelUpModelTests
                 }
 
                 foreach (var ask in model.AskGm.ToList()) model.SetAgreed(ask.Talent, true);
-                foreach (var choice in model.TalentExpertises.ToList()) model.SetTalentExpertise(choice, choice.Gain.Of?[0] ?? $"Made up {level} {choice.Index}");
+                foreach (var choice in model.TalentExpertises.ToList()) model.SetTalentExpertise(choice, choice.Gain.Kinds[0], choice.Gain.Of?[0] ?? $"Made up {level} {choice.Index}");
                 while (model.Powers.FirstOrDefault(x => x.Chosen is null) is { } power) model.SetPower(power, power.From.First(f => !model.Plan.After.Powers.Any(o => o.Name == f)));
                 for (var i = 0; model.ExpertisesLeft > 0 && i < 5; i++) model.AddExpertise(ExpertiseKind.Utility, $"Own {level} {i}");
                 (model.Plan.Problems.Count, model.Plan.Open.Count).Should().Be((0, 0), "path {0}, level {1}", p, level);

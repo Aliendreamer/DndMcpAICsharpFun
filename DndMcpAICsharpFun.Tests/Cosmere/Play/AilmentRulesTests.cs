@@ -2,6 +2,7 @@ using AwesomeAssertions;
 using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Cosmere.Heroes;
 using DndMcpAICsharpFun.Features.Cosmere.Play;
 using DndMcpAICsharpFun.Tests.Cosmere.Heroes;
 
@@ -14,6 +15,20 @@ public sealed class AilmentRulesTests
 
     private static HeroInjury Injury(string row, int? day, int? days, string? condition = null, int amount = 0) =>
         new(Guid.NewGuid(), row, day, days, "Something", condition, amount);
+
+    [Fact]
+    public void A_dead_heros_open_rest_keeps_nobody_busy()
+    {
+        static CosmereHero Of(long id, HeroStanding standing, OpenRest? rest = null) => new(
+            new Hero(id, null, "A", default) { Standing = standing }, null,
+            new CosmereHeroVersion(id, id, "", 1, default, MadeUpRulebook.Whole()),
+            new CosmereHeroState(id, 0, 0, 0, 0, default) { Play = HeroPlay.None with { Rest = rest } });
+        var helper = Of(1, HeroStanding.Active);
+
+        using var scope = new AssertionScope();
+        foreach (var (standing, busy) in new[] { (HeroStanding.Active, true), (HeroStanding.Dead, false), (HeroStanding.Former, true) })
+            HeroCare.Helps(helper, [helper, Of(2, standing, new OpenRest(6, 4, 1, "A", 1))]).Should().Be(busy, "{0}", standing);
+    }
 
     [Fact]
     public void An_injury_heals_with_the_day_and_comes_back_when_the_day_is_set_back()

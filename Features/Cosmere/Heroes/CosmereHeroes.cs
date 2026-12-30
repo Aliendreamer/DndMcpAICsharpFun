@@ -68,7 +68,7 @@ public sealed partial class CosmereHeroes(
 
         sheet = sheet with { Level = 1, Ideals = 0, Adjustments = new Dictionary<CosmereNumber, int>() };
         var answer = SheetCheck.Of(sheet, book, era);
-        List<string> problems = [.. answer.Problems, .. answer.Open];
+        List<string> problems = [.. answer.Problems, .. answer.Open, .. HeroEditRules.StoryProblems(sheet)];
         if (sheet.Equipment.Any(i => i.RecordId is null || book.Records.GetValueOrDefault(i.RecordId)?.Kind != HeroRecords.Weapon))
             problems.Add("Only weapons are chosen with a kit.");
         var money = 0m;

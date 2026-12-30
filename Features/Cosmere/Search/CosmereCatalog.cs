@@ -124,8 +124,10 @@ public sealed partial class CosmereCatalog(
         {
             // The type only: the message of a parse error quotes the file.
             LogUnreadable(logger, book.Slug, ex.GetType().Name);
-            // Not read again until a file is written: each question would read it anew otherwise.
-            _kept[book.Slug] = new Kept(records, overrides, book.Title, book.World, book.IsAdventure, []);
+            // A broken file is not read again until it is written: each question would read it anew otherwise.
+            // Anything else, such as the database being away, may pass by the next question.
+            if (ex is JsonException or InvalidDataException)
+                _kept[book.Slug] = new Kept(records, overrides, book.Title, book.World, book.IsAdventure, []);
             return [];
         }
     }

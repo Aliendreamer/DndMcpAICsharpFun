@@ -259,7 +259,8 @@ else
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Log.LogWarning(ex, "The Cosmere books could not be loaded for review");
+            // The type only, here and below: a failure's own text can quote the book, and a record's id is made of its words.
+            Log.LogWarning("The Cosmere books could not be loaded for review: {Error}", ex.GetType().Name);
             _failed = true;
         }
     }
@@ -320,7 +321,7 @@ else
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !_cts.IsCancellationRequested)
         {
-            Log.LogWarning(ex, "Page {Page} could not be loaded for review", page);
+            Log.LogWarning("Page {Page} could not be loaded for review: {Error}", page, ex.GetType().Name);
             if (request == _pageRequest) _imageNote = $"Page {_model!.PageNumber(page)} could not be loaded.";
         }
     }
@@ -328,8 +329,7 @@ else
     private Task RemoveGoneAsync(GoneOverride gone) => _goneAct.RunAsync(
         () => _model!.RemoveGoneAsync(gone, _cts.Token),
         new UiActionOptions("That could not be saved.", ex => Log.LogWarning(
-            "Removing a gone Cosmere decision failed for {Book} {Record}: {Error}",
-            _model!.Book, gone.RecordId, ex.GetType().Name))
+            "Removing a gone Cosmere decision failed for {Book}: {Error}", _model!.Book, ex.GetType().Name))
         {
             Done = "Removed.",
             IsReadOnly = () => Session.IsReadOnly,
@@ -342,11 +342,9 @@ else
     private Task RemoveAsync(string field) =>
         SaveAsync(() => _model!.RemoveAsync(field, _cts.Token), "Correction removed.");
 
-    // Only ids go to the log: a failure's own text can quote the book.
     private Task SaveAsync(Func<Task<string?>> save, string done) => _act.RunAsync(save,
         new UiActionOptions("That could not be saved.", ex => Log.LogWarning(
-            "A Cosmere review save failed for {Book} {Record}: {Error}",
-            _model!.Book, _model.Selected?.Record.Id, ex.GetType().Name))
+            "A Cosmere review save failed for {Book}: {Error}", _model!.Book, ex.GetType().Name))
         {
             Done = done,
             IsReadOnly = () => Session.IsReadOnly,

@@ -102,10 +102,10 @@ public sealed class LevelUpModel
         Refresh();
     }
 
-    public void SetTalentExpertise(TalentExpertise choice, string? name)
+    public void SetTalentExpertise(TalentExpertise choice, ExpertiseKind kind, string? name)
     {
         if (string.IsNullOrWhiteSpace(name)) _talentExpertises.Remove((choice.Talent, choice.Index));
-        else _talentExpertises[(choice.Talent, choice.Index)] = new CosmereExpertise(choice.Gain.Kinds[0], name.Trim());
+        else _talentExpertises[(choice.Talent, choice.Index)] = new CosmereExpertise(kind, name.Trim());
         Refresh();
     }
 
