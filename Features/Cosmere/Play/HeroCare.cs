@@ -5,6 +5,9 @@ using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Rests;
 using DndMcpAICsharpFun.Features.Cosmere.Heroes;
 using DndMcpAICsharpFun.Features.Dice;
+using DndMcpAICsharpFun.Infrastructure.Persistence;
+
+using Microsoft.EntityFrameworkCore;
 
 namespace DndMcpAICsharpFun.Features.Cosmere.Play;
 
@@ -34,6 +37,11 @@ public sealed class HeroCare(CosmereHeroes books, CosmereHeroRepository heroes, 
     public const string CantHelp = "This hero can't help: it has to be another active hero of the campaign.";
 
     public const string HelperRests = "This hero has rolled for its own rest, so it can't help.";
+    public const string InjuredMeanwhile = "An injury was rolled meanwhile. Look at the injuries before you roll another.";
+    public const string EffectIsChosen = "This injury has its effect already.";
+
+    /// <summary>With the campaign's id, the advisory lock of its short rest rolls.</summary>
+    private const int RestLock = 7009;
 
     private sealed record Patient(CosmereHero Hero, HeroRulebook Book, WorkedSheet Worked)
     {
@@ -54,12 +62,14 @@ public sealed class HeroCare(CosmereHeroes books, CosmereHeroRepository heroes, 
             new(now.Values with { Play = AilmentRules.Take(now.Values.Play, p.Rules, condition, amount) }), ct);
 
     /// <summary>Rolls an injury and gives it to the hero; its effect is chosen afterwards.</summary>
-    public async Task<(HeroSaved Saved, InjuryRoll? Roll)> InjureAsync(long userId, long heroId, CancellationToken ct)
+    /// <param name="newest">The newest injury the page showed, so the player and the DM don't roll the same one twice.</param>
+    public async Task<(HeroSaved Saved, InjuryRoll? Roll)> InjureAsync(long userId, long heroId, Guid? newest, CancellationToken ct)
     {
         InjuryRoll? roll = null;
         var saved = await OneAsync(userId, heroId, (p, now) =>
         {
             var play = now.Values.Play;
+            if (play.Injuries.LastOrDefault()?.Id != newest) return new(null, InjuredMeanwhile);
             var hurt = AilmentRules.Injuries(play, now.Day);
             // The healed ones stay as long as there is room, since a day set back brings them back.
             if (hurt.Count >= AilmentRules.MostInjuries) return new(null, TooManyInjuries);
@@ -79,7 +89,8 @@ public sealed class HeroCare(CosmereHeroes books, CosmereHeroRepository heroes, 
         OneAsync(userId, heroId, (p, now) =>
         {
             var play = now.Values.Play;
-            if (play.Injuries.All(i => i.Id != injury)) return new(null, NoSuchInjury);
+            if (play.Injuries.FirstOrDefault(i => i.Id == injury) is not { } chosen) return new(null, NoSuchInjury);
+            if (chosen.Effect is not null) return new(null, EffectIsChosen);
             var effects = p.Rules.Injuries.Effects;
             InjuryEffect? effect = null;
             if (choice.Roll)
@@ -121,19 +132,35 @@ public sealed class HeroCare(CosmereHeroes books, CosmereHeroRepository heroes, 
     public async Task<HeroSaved> RollRestAsync(long userId, long heroId, long? helperId, CancellationToken ct)
     {
         var (helper, refusal) = await HelperAsync(heroId, helperId, ct);
-        refusal ??= await HelpingAsync([heroId], ct);
         if (refusal is not null) return new([refusal]);
-        return await OneAsync(userId, heroId, (p, now) => Roll(p, now, helper), ct);
+        var saved = await OneAsync(userId, heroId, (p, now) => Roll(p, now, helper), ct,
+            OneRestAtATime([heroId], helperId, why => refusal = why, ct));
+        return refusal is null ? saved : new([refusal]);
     }
+
+    /// <summary>
+    /// Holds the campaign's short rest rolls one at a time, then asks again who helps and who rests: two presses at once
+    /// would each see the other's hero free. A player may not lock another player's hero, so the campaign is locked.
+    /// </summary>
+    private Func<AppDbContext, long, Task<bool>> OneRestAtATime(
+        IReadOnlyCollection<long> resting, long? helperId, Action<string> refuse, CancellationToken ct) => async (db, campaign) =>
+    {
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({RestLock}, {(int)campaign})", ct);
+        var refusal = (await HelperAsync(resting.First(), helperId, ct)).Refusal ?? await HelpingAsync(resting, ct);
+        if (refusal is null) return true;
+        refuse(refusal);
+        return false;
+    };
 
     private Step Roll(Patient p, PlayNow now, RestHelper? helper) =>
         now.Values.Play.Rest is not null ? new(null, RestIsOpen)
         : CosmereRestRules.RecoveryDie(p.Worked) is not { } size ? new(null, NoDie)
         : new(now.Values with { Play = now.Values.Play with { Rest = CosmereRestRules.Roll(size, helper, random) } });
 
-    /// <summary>Whether the hero helps with a short rest of one of these that is still open.</summary>
+    /// <summary>Whether the hero helps with a short rest of one of these that is still open. A dead hero's rest can't
+    /// be finished, so it keeps nobody busy; a former hero still rests.</summary>
     public static bool Helps(CosmereHero hero, IEnumerable<CosmereHero> party) =>
-        party.Any(h => h.State.Play.Rest?.HelperId == hero.Hero.Id);
+        party.Any(h => h.Hero.Standing != HeroStanding.Dead && h.State.Play.Rest?.HelperId == hero.Hero.Id);
 
     /// <summary>The refusal when one of these heroes helps another one's rest, which is still open: it recovers nothing itself.</summary>
     private async Task<string?> HelpingAsync(IReadOnlyCollection<long> heroIds, CancellationToken ct)
@@ -152,7 +179,6 @@ public sealed class HeroCare(CosmereHeroes books, CosmereHeroRepository heroes, 
         List<long> ids = [.. heroIds.Where(id => id != helperId).Distinct().Order()];
         if (ids.Count == 0) return new([NobodyRests]);
         var (helper, refusal) = await HelperAsync(ids[0], helperId, ct);
-        refusal ??= await HelpingAsync(ids, ct);
         if (refusal is not null) return new([refusal]);
         var (resting, unread) = await PatientsAsync(ids, ct);
         if (unread is not null) return new([unread]);
@@ -177,7 +203,7 @@ public sealed class HeroCare(CosmereHeroes books, CosmereHeroRepository heroes, 
             if (after.Count == 0) return null;
             problem = null;
             return new(after);
-        }, ct);
+        }, ct, OneRestAtATime(ids, helperId, why => problem = why, ct));
         return saved ? HeroSaved.Done : new([problem ?? HeroDesk.Gone]);
     }
 
@@ -253,7 +279,8 @@ public sealed class HeroCare(CosmereHeroes books, CosmereHeroRepository heroes, 
         return (patients, null);
     }
 
-    private async Task<HeroSaved> OneAsync(long userId, long heroId, Func<Patient, PlayNow, Step> step, CancellationToken ct)
+    private async Task<HeroSaved> OneAsync(
+        long userId, long heroId, Func<Patient, PlayNow, Step> step, CancellationToken ct, Func<AppDbContext, long, Task<bool>>? may = null)
     {
         var (patient, refusal) = await PatientAsync(heroId, ct);
         if (patient is null) return new([refusal!]);
@@ -263,7 +290,7 @@ public sealed class HeroCare(CosmereHeroes books, CosmereHeroRepository heroes, 
             var next = step(patient, now[heroId]);
             problem = next.Problem;
             return next.After is { } after ? new(new Dictionary<long, HeroValues> { [heroId] = after }, next.Entry) : null;
-        }, ct);
+        }, ct, may);
         return saved ? HeroSaved.Done : new([problem ?? HeroDesk.Gone]);
     }
 }

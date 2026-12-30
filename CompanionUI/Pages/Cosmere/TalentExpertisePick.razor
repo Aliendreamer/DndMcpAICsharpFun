@@ -1,0 +1,48 @@
+@* One expertise a talent lets the player choose: its kind when there is more than one, then its name. *@
+@using DndMcpAICsharpFun.Domain
+
+@if (Choice.Gain.Kinds.Count > 1)
+{
+    <label>@Choice.TalentName: kind of expertise
+        <select value="@Kind" @onchange="KindAsync">
+            @foreach (var kind in Choice.Gain.Kinds)
+            {
+                <option value="@kind">@kind</option>
+            }
+        </select>
+    </label>
+}
+<label>@Choice.TalentName: @Kind.ToString().ToLowerInvariant() expertise
+    @if (Choice.Gain.Of is { } of)
+    {
+        <select value="@(Choice.Chosen?.Name ?? "")" @onchange="e => NameAsync(e.Value as string)">
+            <option value="">Choose…</option>
+            @foreach (var name in of)
+            {
+                <option value="@name">@name</option>
+            }
+        </select>
+    }
+    else
+    {
+        <input type="text" maxlength="60" value="@(Choice.Chosen?.Name ?? "")" @onchange="e => NameAsync(e.Value as string)" />
+    }
+</label>
+
+@code {
+    [Parameter, EditorRequired] public TalentExpertise Choice { get; set; } = default!;
+    [Parameter] public EventCallback<(ExpertiseKind Kind, string? Name)> Picked { get; set; }
+
+    private ExpertiseKind? _picked; // kept while no name is typed yet
+
+    private ExpertiseKind Kind => Choice.Chosen?.Kind ?? _picked ?? Choice.Gain.Kinds[0];
+
+    private Task NameAsync(string? name) => Picked.InvokeAsync((Kind, name));
+
+    private Task KindAsync(ChangeEventArgs e)
+    {
+        if (!Enum.TryParse<ExpertiseKind>(e.Value as string, out var kind)) return Task.CompletedTask;
+        _picked = kind;
+        return Choice.Chosen is { } chosen ? Picked.InvokeAsync((kind, chosen.Name)) : Task.CompletedTask;
+    }
+}

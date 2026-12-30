@@ -357,9 +357,9 @@
     private Task GiveAsync(CosmereAttackList.GiveAsk ask) =>
         AttackAsync(id => Attacks.GiveAsync(CampaignId, UserId, id, ask.Attack, ask.Target, ask.Graze, ask.Typed, default));
 
-    private Task InjureAsync(long hero) => _act.RunAsync(async () =>
+    private Task InjureAsync(long hero, Guid? newest) => _act.RunAsync(async () =>
     {
-        var (saved, roll) = await Care.InjureAsync(UserId, hero, default);
+        var (saved, roll) = await Care.InjureAsync(UserId, hero, newest, default);
         if (roll is not null) _injury = (hero, roll.Text);
         return saved.Problems.FirstOrDefault();
     }, _options);
@@ -374,7 +374,7 @@
             {
                 <span>At 0 health. A hero who drops to 0 or is hurt there rolls an injury.</span>
             }
-            <button type="button" class="btn @(_injury?.Hero == hero.Id ? "btn--ghost" : "btn--primary")" disabled="@_act.Busy" @onclick="() => InjureAsync(hero.Id)">Roll an injury<span class="pf-sr"> for @hero.Name</span></button>
+            <button type="button" class="btn @(_injury?.Hero == hero.Id ? "btn--ghost" : "btn--primary")" disabled="@_act.Busy" @onclick="() => InjureAsync(hero.Id, hero.NewestInjury)">Roll an injury<span class="pf-sr"> for @hero.Name</span></button>
         </div>;
 
     private IReadOnlyList<AttackChoice> ChoicesOf(Fighter fighter, HeroInFight? hero) =>

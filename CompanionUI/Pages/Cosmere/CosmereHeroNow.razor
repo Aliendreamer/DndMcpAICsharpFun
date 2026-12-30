@@ -326,7 +326,7 @@
 
     private Task InjureAsync() => RunAsync(async () =>
     {
-        (var saved, _rolled) = await Care.InjureAsync(UserId, Hero.Hero.Id, default);
+        (var saved, _rolled) = await Care.InjureAsync(UserId, Hero.Hero.Id, Hero.State.Play.Injuries.LastOrDefault()?.Id, default);
         return saved;
     });
 

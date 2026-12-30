@@ -67,10 +67,7 @@ public static class HeroEditRules
         after = after with { Powers = Reached(after, edit.Reached, book, era) };
 
         List<string> problems = [];
-        if (new[] { after.Purpose, after.Obstacle, after.Connections, after.Notes }.Any(t => t.Length > LongestText))
-            problems.Add($"A text can have {LongestText} characters at most.");
-        if (after.Goals.Count > MostGoals || after.Goals.Any(g => g.Text.Length > LongestLine || g.Marks is < 0 or > CosmereGoal.Reached))
-            problems.Add($"There can be {MostGoals} goals at most, each {LongestLine} characters long and with 0 to {CosmereGoal.Reached} marks.");
+        problems.AddRange(StoryProblems(after));
         if (after.Equipment.Count > MostItems) problems.Add($"There can be {MostItems} items at most.");
         if (after.Equipment.Any(i => i.Name.Length is 0 or > LongestLine)) problems.Add("Each item needs a name, and not a very long one.");
         if (after.Equipment.Any(i => i.Quantity is < 1 or > MostOfAnItem)) problems.Add($"Of each item there are 1 to {MostOfAnItem}.");
@@ -80,6 +77,15 @@ public static class HeroEditRules
         if (edit.Reached.Except(after.Powers.Where(p => p.Full).Select(p => p.Name)).Any()) problems.Add("The hero doesn't have this power.");
         problems.AddRange(SheetCheck.Of(after, book, era).Problems.Except(SheetCheck.Of(sheet, book, era).Problems));
         return (after, problems);
+    }
+
+    /// <summary>What is wrong with the texts and goals a player types; asked by an edit and by a new hero.</summary>
+    public static IEnumerable<string> StoryProblems(CosmereSheet sheet)
+    {
+        if (new[] { sheet.Purpose, sheet.Obstacle, sheet.Connections, sheet.Notes }.Any(t => t.Length > LongestText))
+            yield return $"A text can have {LongestText} characters at most.";
+        if (sheet.Goals.Count > MostGoals || sheet.Goals.Any(g => g.Text.Length > LongestLine || g.Marks is < 0 or > CosmereGoal.Reached))
+            yield return $"There can be {MostGoals} goals at most, each {LongestLine} characters long and with 0 to {CosmereGoal.Reached} marks.";
     }
 
     public static bool IsArmor(CosmereItem item, HeroRulebook book) =>

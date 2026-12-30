@@ -6,12 +6,14 @@ using AwesomeAssertions.Execution;
 using Bunit;
 using Bunit.TestDoubles;
 
+using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.CompanionUI.Pages.Cosmere;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Gifts;
 using DndMcpAICsharpFun.Features.Campaigns.Sessions;
 using DndMcpAICsharpFun.Features.Cosmere;
+using DndMcpAICsharpFun.Features.Cosmere.Fights;
 using DndMcpAICsharpFun.Features.Cosmere.Heroes;
 using DndMcpAICsharpFun.Tests.Campaign;
 using DndMcpAICsharpFun.Tests.Cosmere.Heroes;
@@ -56,6 +58,9 @@ public sealed class CosmereHeroPagesTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(new CosmereItemRepository(new TestDb(pg)));
         _ctx.Services.AddSingleton(new HeroGiftRepository(new TestDb(pg), null!, TimeProvider.System));
         _ctx.Services.AddSingleton(new SessionRepository(new TestDb(pg), TimeProvider.System, pg.Gate));
+        _ctx.Services.AddSingleton(new CosmereFightService(
+            new TestDb(pg), pg.Gate, pg.Session, _repo, _book.Heroes(_repo), _book, new AttendanceRepository(new TestDb(pg)),
+            TimeProvider.System));
     }
 
     private static void Choose(NewHeroModel model)
@@ -132,6 +137,31 @@ public sealed class CosmereHeroPagesTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_new_hero_page_says_to_wait_while_a_fight_runs()
+    {
+        var campaign = await CosmereCampaign.SeedAsync(pg, CosmereWorld.Stormlight, null);
+        using (pg.Session.RunAsUser(PlayerId))
+        {
+            var id = await _repo.CreateAsync(
+                PlayerId, "Tarn", CosmereWorld.Stormlight, null, MadeUpRulebook.Whole(), new HeroValues(4, 2, 0, 0), Ct);
+            await new HeroPlaceRepository(new TestDb(pg)).ChangeAsync(campaign, id, Ct);
+        }
+
+        await using (var db = pg.NewContext())
+        {
+            db.CosmereFights.Add(new CosmereFight { CampaignId = campaign, Name = "At the ford", StartedAt = DateTime.UtcNow });
+            await db.SaveChangesAsync(Ct);
+        }
+
+        using var _ = pg.Session.RunAsUser(PlayerId);
+        _ctx.Services.GetRequiredService<NavigationManager>().NavigateTo($"/heroes/new/cosmere?campaign={campaign}");
+        var page = _ctx.Render<NewCosmereHero>();
+
+        page.WaitForAssertion(() => page.Markup.Should().Contain(
+            System.Net.WebUtility.HtmlEncode(HeroPlaceTexts.NewHeroLine(HeroPlace.AfterFight, runsCampaign: false, fightRuns: true))));
+    }
+
+    [Fact]
     public async Task On_a_campaign_heros_page_each_person_has_only_their_buttons()
     {
         var campaign = await CosmereCampaign.SeedAsync(pg, CosmereWorld.Stormlight, null);
@@ -164,6 +194,12 @@ public sealed class CosmereHeroPagesTests(PostgresFixture pg) : IAsyncLifetime
                 (Has("Edit"), Has("Add money"), Has("Mark dead"), Has("Mark alive"), Has("Take out of the campaign"))
                     .Should().Be((row.Edit && !dead, row.Spend && !dead, row.Mark && !dead, row.Mark && dead, row.Edit && !dead),
                         "user {0}, dead {1}", row.User, dead);
+                if (row.User == PlayerId)
+                {
+                    page.Do(() => page.FindAll("button").First(b => b.TextContent.Trim() == "Delete hero").Click());
+                    page.Find("[aria-label='Delete this hero?']").TextContent.Contains(HeroPlaceTexts.DeleteNeedsYesText)
+                        .Should().Be(!dead, "only an active hero's player then needs the DM's yes");
+                }
                 (Has("Give an item"), Has("Correct hero"), Has("Give to…"))
                     .Should().Be((row.Mark && !dead, row.Mark && !dead, row.Mark || row.Edit && !dead), "user {0}, dead {1}", row.User, dead);
             }

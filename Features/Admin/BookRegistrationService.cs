@@ -1,5 +1,6 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
+using DndMcpAICsharpFun.Features.Cosmere;
 using DndMcpAICsharpFun.Features.Ingestion;
 using DndMcpAICsharpFun.Features.Ingestion.FivetoolsIngestion;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
@@ -212,6 +213,8 @@ public sealed partial class BookRegistrationService(
                 var slug = EntityIdSlug.BookSlug(displayName);
                 if (slug.Length == 0)
                     return new BookRegistrationResult.BadRequest("The title needs a letter or a number.");
+                if (CosmereAdventures.TitleRefusal(slug, isAdventure) is { } refusal)
+                    return new BookRegistrationResult.BadRequest(refusal);
                 if ((await tracker.GetAllAsync(int.MaxValue, 0, ct)).FirstOrDefault(
                         b => b.GameSystem == GameSystem.Cosmere && EntityIdSlug.BookSlug(b) == slug) is { } taken)
                     return new BookRegistrationResult.Duplicate(

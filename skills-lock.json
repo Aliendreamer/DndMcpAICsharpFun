@@ -1,11 +1,18 @@
 {
-  "version": 1,
   "skills": {
+    "herdr": {
+      "commit": "fc0f99a5c54e40e60270c4f91c20ebaef03bb924",
+      "computedHash": "344ecec0a92a8e56ae86c2bc4cd30d94478a4fb85790e0c8de35cb7cd7ef48a9",
+      "skillPath": "skills/herdr/SKILL.md",
+      "source": "herdrdev/herdr",
+      "sourceType": "github"
+    },
     "skill-optimizer": {
-      "source": "mcollina/skills",
-      "sourceType": "github",
+      "computedHash": "3aefae8cd3601feeb045df5ad3b841429d18760013c5ce4c8f9afef3c36a49d4",
       "skillPath": "skills/skill-optimizer/SKILL.md",
-      "computedHash": "17611b4b906ceabd9ae386350450e676d0692341d90af4468b00c0b7c9ed0a95"
+      "source": "mcollina/skills",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }

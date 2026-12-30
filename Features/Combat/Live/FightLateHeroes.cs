@@ -1,6 +1,8 @@
 using Akka.Actor;
 using Akka.Hosting;
 
+using DndMcpAICsharpFun.Features.Cosmere.Fights;
+
 namespace DndMcpAICsharpFun.Features.Combat.Live;
 
 /// <summary>Tells the running fight that heroes came into the session.</summary>
@@ -13,11 +15,14 @@ public interface IFightLateHeroes
 
 /// <summary>Asks the table actors alone, so the attendance and session repositories can use it without a cycle.</summary>
 public sealed partial class FightLateHeroes(
-    IRequiredActor<TablesActor> tables, ILogger<FightLateHeroes> logger, FightTimings? timings = null) : IFightLateHeroes
+    IRequiredActor<TablesActor> tables, ILogger<FightLateHeroes> logger, FightTimings? timings = null,
+    CosmereLateHeroes? cosmere = null) : IFightLateHeroes
 {
     public async Task AddAsync(long campaignId, IReadOnlyCollection<long> heroIds)
     {
         if (heroIds.Count == 0) return;
+        // A campaign has one game, so only one of the two has a fight to add to.
+        if (cosmere is not null) await cosmere.AddAsync(campaignId, heroIds);
         try
         {
             var actor = await tables.GetAsync();

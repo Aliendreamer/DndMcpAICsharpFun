@@ -101,6 +101,22 @@ public sealed class CosmereEntriesTests
         (await catalog.AllAsync(_ct)).Select(e => e.Record.Name).Should().Equal("Blob");
     }
 
+    [Fact]
+    public async Task A_book_the_database_failed_on_is_read_again_at_the_next_question()
+    {
+        using var shelf = new CosmereShelf("Some World");
+        await shelf.ReadAsync("some-world", Made("Blob"));
+        var books = await shelf.Tracker.GetAllAsync(int.MaxValue, 0, _ct);
+        // The first call lists the books, the second is the one the load makes.
+        var calls = 0;
+        shelf.Tracker.GetAllAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(_ => ++calls == 2 ? throw new TimeoutException() : books);
+        var catalog = shelf.Catalog();
+
+        (await catalog.AllAsync(_ct)).Should().BeEmpty();
+        (await catalog.AllAsync(_ct)).Select(e => e.Record.Name).Should().Equal("Blob");
+    }
+
     private sealed class CountingLogger<T> : Microsoft.Extensions.Logging.ILogger<T>
     {
         public int Count { get; private set; }

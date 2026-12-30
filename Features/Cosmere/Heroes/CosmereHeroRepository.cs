@@ -1,5 +1,7 @@
 using System.Text.Json;
 
+using DndMcpAICsharpFun.Features.Combat.Live;
+using DndMcpAICsharpFun.Features.Campaigns.Sessions;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Corrections;
@@ -38,13 +40,15 @@ public sealed record PlayEntry(CampaignLogKind Kind, string Label, string Payloa
 /// Cosmere heroes: their versions and what they have now. Row-level security decides who reads and writes; a hero the
 /// caller may not see reads as not found.
 /// </summary>
-public sealed class CosmereHeroRepository(IDbContextFactory<AppDbContext> dbf, TimeProvider time, ILiveAnnouncer? live = null)
+public sealed class CosmereHeroRepository(
+    IDbContextFactory<AppDbContext> dbf, TimeProvider time, ILiveAnnouncer? live = null, IFightLateHeroes? late = null)
 {
     public const string FirstLabel = "Created";
 
     private sealed record Put(HeroValues Values, long? Campaign);
 
     private readonly CampaignWriter _write = new(dbf, live);
+    private readonly LateHeroes _late = new(dbf, late);
 
     private DateTime Now => time.GetUtcNow().UtcDateTime;
 
@@ -63,9 +67,9 @@ public sealed class CosmereHeroRepository(IDbContextFactory<AppDbContext> dbf, T
     public async Task<HeroCopyResult> CopyAsync(
         Hero of, long campaignId, string name, CosmereSheet sheet, HeroValues values, CancellationToken ct)
     {
-        var made = await AddAsync(
+        var made = await _late.TellAsync(campaignId, () => AddAsync(
             new Hero(0, campaignId, name, Now) { UserId = of.UserId, Game = GameSystem.Cosmere, World = of.World, Era = of.Era },
-            HeroRepository.CopiedLabel, sheet, values, ct);
+            HeroRepository.CopiedLabel, sheet, values, ct), ct);
         return made switch
         {
             Saved<long> saved => new(saved.Value, HeroCopyRefusal.None),
@@ -219,7 +223,8 @@ public sealed class CosmereHeroRepository(IDbContextFactory<AppDbContext> dbf, T
     /// <param name="step">What to save; null for nothing. Runs again after a lost connection.</param>
     /// <returns>False when nothing was saved: the caller may not change one of them, or the step said so.</returns>
     public async Task<bool> PlayAsync(
-        long userId, IReadOnlyCollection<long> heroIds, Func<IReadOnlyDictionary<long, PlayNow>, PlayStep?> step, CancellationToken ct)
+        long userId, IReadOnlyCollection<long> heroIds, Func<IReadOnlyDictionary<long, PlayNow>, PlayStep?> step, CancellationToken ct,
+        Func<AppDbContext, long, Task<bool>>? may = null)
     {
         var saved = await _write.RunOnceInTransactionAsync(
             async db =>
@@ -238,6 +243,8 @@ public sealed class CosmereHeroRepository(IDbContextFactory<AppDbContext> dbf, T
                     now[id] = new(Values(state), place.Day, state.UpdatedAt);
                 }
 
+                // Asked inside the transaction, with the heroes' rows held: what <paramref name="may"/> reads is still so.
+                if (may is not null && campaign is { } asked && !await may(db, asked)) return Change.Nothing<Played>();
                 if (step(now) is not { } next) return Change.Nothing<Played>();
                 foreach (var (id, values) in next.After) db.Update(State(id, values));
                 if (next.Entry is { } entry && campaign is { } its)

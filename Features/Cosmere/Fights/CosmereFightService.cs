@@ -26,7 +26,7 @@ public sealed record FightPage(bool IsDm, CosmereFight? Fight, PlayerFight? Seen
 /// <param name="Attacks">What it can attack with; its secret items are among them.</param>
 public sealed record HeroInFight(
     long Id, string Name, int Health, int? MostHealth, int Focus, int? MostFocus, IReadOnlyList<WorkedSkill> Skills,
-    IReadOnlyList<AttackChoice> Attacks);
+    IReadOnlyList<AttackChoice> Attacks, Guid? NewestInjury);
 
 /// <summary>
 /// The running fight of a Cosmere campaign, and the only way pages reach it. Every call asks for the caller's role anew.
@@ -75,7 +75,7 @@ public sealed class CosmereFightService(
             var worked = book is null || h.Version.Sheet.Unreadable ? null : CosmereSheetRules.Work(h.Version.Sheet, book);
             return new HeroInFight(h.Hero.Id, h.Hero.Name, h.State.Health, worked?.Numbers[CosmereNumber.Health].Amount,
                 h.State.Focus, worked?.Numbers[CosmereNumber.Focus].Amount, worked?.Skills ?? [],
-                worked is null ? [] : FightAttacks.Choices(h.Version.Sheet, worked, book!));
+                worked is null ? [] : FightAttacks.Choices(h.Version.Sheet, worked, book!), h.State.Play.Injuries.LastOrDefault()?.Id);
         }).ToList();
         return dm
             ? new(true, fight, null, now, book?.Rules)
