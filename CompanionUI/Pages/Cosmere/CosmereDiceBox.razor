@@ -13,6 +13,8 @@
 <section class="dice-section" aria-label="Dice box">
     <div class="dice-scroll">
         <div class="dice-box">
+            <DiceFelt @ref="_felt" Dice="@(Newest is { } drawn ? DiceBoxRules.DrawnDice(drawn) : [])" Signature="@_signature"
+                      Animate="_animate" Hidden="@(!DiceBoxRules.ShowsTray(Newest))" />
             <div class="dice-result" role="status" aria-live="polite">
                 @if (Newest is { } newest)
                 {
@@ -193,6 +195,9 @@
     private UiActionOptions _options = default!;
     private CosmereRolls? _rolls;
     private string? _error;
+    private DiceFelt? _felt;
+    private string? _signature;
+    private bool _animate;
 
     private bool _other;
     private readonly SortedDictionary<int, int> _dice = [];
@@ -231,13 +236,20 @@
         StateHasChanged();
     }
 
+    /// <summary>The Dice tab was opened: the dice are drawn again at the pane's real size.</summary>
+    public void Shown() => _felt?.Redraw();
+
     private async Task LoadAsync()
     {
         var before = Newest?.Id;
+        var first = _rolls is null;
         try
         {
             _rolls = await Rolls.GetAsync(CampaignId, UserId, CancellationToken.None);
             _error = null;
+            // Only a new roll lands; the one a page finds, and one with another face kept, lies there at once.
+            _animate = !first && Newest?.Id != before;
+            _signature = Newest is { } newest ? DiceBoxRules.Signature(newest) : null;
         }
         catch (Exception ex) when (ex is not JSDisconnectedException)
         {

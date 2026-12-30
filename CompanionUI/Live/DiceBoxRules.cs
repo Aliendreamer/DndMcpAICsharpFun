@@ -5,13 +5,27 @@ using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.Combat;
+using DndMcpAICsharpFun.Features.Cosmere.Play;
 using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
 namespace DndMcpAICsharpFun.CompanionUI.Live;
 
 /// <summary>One die the box draws: its size and the face the server rolled.</summary>
-public sealed record DrawnDie(int Sides, int Face);
+/// <param name="Plot">The sign on a Cosmere plot die, whose <paramref name="Face"/> is what that side adds; null for any other die.</param>
+/// <param name="Out">Another face was kept, so this one doesn't count.</param>
+public sealed record DrawnDie(int Sides, int Face, PlotKind? Plot = null, bool Out = false)
+{
+    private const int PlotSides = 6;
+
+    /// <summary>The dice of a Cosmere test. While nobody chose the plot die's face, both may still count.</summary>
+    public static IReadOnlyList<DrawnDie> Of(TestRoll test) =>
+    [
+        .. test.D20.Faces.Select((face, place) => new DrawnDie(DicePool.D20, face, Out: place != test.D20.Kept)),
+        .. (test.Plot?.Faces ?? []).Select((face, place) =>
+            new DrawnDie(PlotSides, face.Bonus, face.Kind, Out: test.Plot!.Kept is { } kept && place != kept)),
+    ];
+}
 
 /// <summary>Everything the dice box decides, as pure functions: who may roll, allow or reroll, the texts, and what is drawn.
 /// Never logs a purpose, a name or a face.</summary>
@@ -240,9 +254,12 @@ public static class DiceBoxRules
 
     /// <summary>The dice to draw, at most 40, in the stored order. An old entry has none to draw.</summary>
     public static IReadOnlyList<DrawnDie> DrawnDice(CampaignLogEntry entry) =>
-        PayloadOf(entry)?.Pool is { } pool
-            ? [.. pool.Take(MaxDrawn).Select(d => new DrawnDie(d.Size, d.Face))]
-            : [];
+        PayloadOf(entry) switch
+        {
+            { Test: { } test } => DrawnDie.Of(test),
+            { Pool: { } pool } => [.. pool.Take(MaxDrawn).Select(d => new DrawnDie(d.Size, d.Face))],
+            _ => [],
+        };
 
     /// <summary>The felt tray is shown before the first roll and for a roll with dice to draw. A roll typed into a story,
     /// an automatic failure and an old entry have none: only their total and line are shown.</summary>
@@ -252,9 +269,10 @@ public static class DiceBoxRules
     public static string? MoreText(CampaignLogEntry entry) =>
         PayloadOf(entry)?.Pool is { Count: > MaxDrawn } pool ? $"+{pool.Count - MaxDrawn} more" : null;
 
-    /// <summary>What a page has shown of a roll: its id and faces, so a reroll of the same entry counts as new.</summary>
+    /// <summary>What a page has shown of a roll: its id and faces, so a reroll of the same entry counts as new, and so does
+    /// another face kept in a Cosmere test.</summary>
     public static string Signature(CampaignLogEntry entry) =>
-        $"{entry.Id}:{string.Join(",", (PayloadOf(entry)?.Pool ?? []).Select(d => d.Face))}";
+        $"{entry.Id}:{string.Join(",", DrawnDice(entry).Select(d => d.Out ? $"({d.Face})" : $"{d.Face}"))}";
 
     /// <summary>Only a roll that differs from the one on show is played; the first one a page sees is shown landed.</summary>
     public static bool ShouldAnimate(string? shown, string? newest) =>

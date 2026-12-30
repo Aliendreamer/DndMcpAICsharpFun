@@ -250,6 +250,7 @@ else
         {
             _seenRollId = _newestRoll?.Id;
             _diceBox?.Shown();
+            _cosmereDice?.Shown();
         }
         if (tab != CampaignTableModel.FightTab && _model?.ShowPlayerFight == true && _playerFight is not null)
             await _playerFight.ReleaseTypingAsync();

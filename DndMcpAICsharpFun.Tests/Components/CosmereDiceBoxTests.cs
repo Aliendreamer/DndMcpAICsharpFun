@@ -28,6 +28,7 @@ public sealed class CosmereDiceBoxTests(PostgresFixture pg) : IAsyncLifetime
     private readonly MadeUpHandbook _book = new();
     private readonly SessionWorld _w = new(pg);
     private long _campaign;
+    private BunitJSModuleInterop _draw = default!;
 
     public async ValueTask InitializeAsync()
     {
@@ -41,6 +42,8 @@ public sealed class CosmereDiceBoxTests(PostgresFixture pg) : IAsyncLifetime
             return id;
         });
         _ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        _draw = _ctx.JSInterop.SetupModule("./dice-box.js");
+        _draw.Mode = JSRuntimeMode.Loose;
         _ctx.Services.AddLogging();
         // The d20 shows 12; the plot die 2 (a Complication with 3) and 4 (an Opportunity).
         _ctx.Services.AddSingleton(new CosmereRollService(
@@ -78,9 +81,11 @@ public sealed class CosmereDiceBoxTests(PostgresFixture pg) : IAsyncLifetime
         await page.InvokeAsync(page.Instance.ReloadFromLiveAsync);
         Press(page, "Roll Climbing");
         page.WaitForAssertion(() => page.Find(".dice-total").TextContent.Should().Be("?"));
+        page.WaitForAssertion(() => _draw.Invocations["play"].Should().ContainSingle("the d20 and both plot dice land once"));
 
         Press(page, "Keep plot die: Opportunity");
         page.WaitForAssertion(() => page.Find(".dice-total").TextContent.Should().Be("16"));
+        page.WaitForAssertion(() => _draw.Invocations["play"].Should().HaveCount(2, "the face that doesn't count is dimmed now"));
         Press(page, "Breathe");
         page.WaitForAssertion(() => page.Find(".dice-allowed").TextContent.Should().Contain("Breathe"));
         page.FindAll(".dice-spend").Should().BeEmpty();

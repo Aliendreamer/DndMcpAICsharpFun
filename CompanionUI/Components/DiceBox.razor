@@ -10,12 +10,11 @@
 @using DndMcpAICsharpFun.Features.Combat.Live
 @using DndMcpAICsharpFun.Features.Dice
 @using DndMcpAICsharpFun.Features.Resolution
-@implements IAsyncDisposable
+@implements IDisposable
 @inject RollService Rolls
 @inject HeroRepository HeroRepo
 @inject WeaponLookup Weapons
 @inject DndMcpAICsharpFun.Features.Combat.Live.IFightHeroHp FightHp
-@inject IJSRuntime JS
 @inject ILogger<DiceBox> Log
 
 <section class="dice-section" aria-label="Dice box">
@@ -23,8 +22,8 @@
        Roll stay in view. Nothing inside it scrolls on its own. *@
     <div class="dice-scroll">
     <div class="dice-box">
-        @* Hidden, not left out: the dice art keeps its element. *@
-        <div class="dice-felt" @ref="_felt" aria-hidden="true" hidden="@(!DiceBoxRules.ShowsTray(_state.Newest))"></div>
+        <DiceFelt @ref="_felt" Dice="@(_state.Newest is { } drawn ? DiceBoxRules.DrawnDice(drawn) : [])" Signature="@_drawnSignature"
+                  Animate="_animate" Hidden="@(!DiceBoxRules.ShowsTray(_state.Newest))" />
         <div class="dice-result" role="status" aria-live="polite">
             @if (_state.Newest is { } newest)
             {
@@ -217,18 +216,12 @@
 @code {
     private const string UnreachableText = "The table could not be reached.";
     private const string FailedRollText = "Automatic failure";
-    private const string ModulePath = "./dice-box.js";
-    private const string PlayCall = "play";
-    private const string ReducedMotionCall = "prefersReducedMotion";
-
-    private enum Draw { None, Landed, Animate }
 
     private readonly DiceBoxState _state = new();
     private List<Hero> _heroes = [];
     private Dictionary<long, IReadOnlyList<RollPurpose>> _choices = [];
-    private ElementReference _felt;
-    private IJSObjectReference? _module;
-    private Draw _draw;
+    private DiceFelt? _felt;
+    private bool _animate;
     private string? _drawnSignature;
     private long? _announcedId;
     private (CampaignRole?, bool, DndVersion, long?, long)? _paramKey;
@@ -388,24 +381,6 @@
     {
         if (_disposed) return;
         await ReportPickAsync();
-        if (_draw == Draw.None || _disposed) return;
-        var mode = _draw;
-        _draw = Draw.None;
-        if (_state.Newest is not { } newest) return;
-        try
-        {
-            _module ??= await JS.InvokeAsync<IJSObjectReference>("import", ModulePath);
-            var dice = DiceBoxRules.DrawnDice(newest).Select(d => new { sides = d.Sides, face = d.Face }).ToArray();
-            var reduced = mode == Draw.Landed || await _module.InvokeAsync<bool>(ReducedMotionCall);
-            await _module.InvokeVoidAsync(PlayCall, _felt, dice, new { reducedMotion = reduced });
-        }
-        catch (JSDisconnectedException)
-        {
-        }
-        catch (JSException)
-        {
-            // The art is only a picture: the total and the history still tell the roll.
-        }
     }
 
     /// <summary>A live change: read the rolls again as this page's user (and, for a role, hero or edition change, the heroes).
@@ -419,12 +394,7 @@
     }
 
     /// <summary>The Dice tab was opened: draw the newest roll again at the pane's real size, without motion.</summary>
-    public void Shown()
-    {
-        if (_state.Newest is null) return;
-        _draw = Draw.Landed;
-        StateHasChanged();
-    }
+    public void Shown() => _felt?.Redraw();
 
     private async Task LoadRollsAsync()
     {
@@ -464,7 +434,7 @@
         if (signature != _drawnSignature)
         {
             _drawnSignature = signature;
-            _draw = animate ? Draw.Animate : Draw.Landed;
+            _animate = animate;
         }
         if (_state.Newest?.Id != _announcedId)
         {
@@ -586,16 +556,5 @@
         }, _rollOptions);
     }
 
-    public async ValueTask DisposeAsync()
-    {
-        _disposed = true;
-        if (_module is null) return;
-        try
-        {
-            await _module.DisposeAsync();
-        }
-        catch (JSDisconnectedException)
-        {
-        }
-    }
+    public void Dispose() => _disposed = true;
 }

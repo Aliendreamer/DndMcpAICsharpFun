@@ -2570,7 +2570,7 @@ button.person:hover, button.person[aria-expanded="true"] { border-color: var(--a
 .cf-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr)); gap: var(--s2) var(--s3); align-items: end; }
 @media (min-width: 821px) and (min-height: 501px) {
     .cosmere-fight .cf-add { max-height: 40vh; overflow-y: auto; }
-    .cosmere-fight .cf-attacks { max-height: 32vh; overflow-y: auto; }
+    .cosmere-fight .cf-attacks { max-height: 40vh; overflow-y: auto; }
 }
 @media (max-width: 820px), (max-height: 500px) {
     .cosmere-fight, .cf-list { flex: none; overflow: visible; }
@@ -2729,6 +2729,7 @@ polyline.quality-line { fill: none; }
   --dice-felt: #3b2a63; --dice-felt-lo: #241a40; --dice-roll: #c0392b; --dice-roll-hi: #e5594a;
   --die-bone-hi: #fbf4e2; --die-bone-lo: #cdbf9c; --die-bone-edge: #7a6a45; --die-bone-ink: #2a2113;
   --die-sapphire-hi: #5b86e8; --die-sapphire-lo: #17307a; --die-sapphire-edge: #0b1a45; --die-sapphire-ink: #f2f5ff;
+  --die-plot-hi: #2f8f78; --die-plot-lo: #0c3f36; --die-plot-edge: #052019; --die-plot-good: #ffe28a; --die-plot-bad: #ffb0a3;
 }
 .dice-box {
   position: relative; padding: var(--s3); border-radius: var(--r-lg);
@@ -2746,6 +2747,11 @@ polyline.quality-line { fill: none; }
 .die-slot .die { display: block; }
 .die-face { font-family: var(--font-data); font-weight: 600; font-size: 34px; fill: var(--die-sapphire-ink); }
 .die-d20 .die-face { fill: var(--die-bone-ink); }
+.die-sign--opportunity { fill: var(--die-plot-good); }
+.die-sign--complication { fill: var(--die-plot-bad); }
+.die-out .die { opacity: .35; } /* another face was kept */
+.dice-row { display: flex; flex-wrap: wrap; gap: var(--s1); line-height: 0; }
+.dice-row[hidden], .dice-row:empty { display: none; }
 .dice-landing .die-slot { animation: dice-land 1.2s cubic-bezier(.2,.7,.3,1) var(--delay, 0ms) both; }
 @keyframes dice-land {
   0%   { transform: translateY(-140px) rotate(calc(var(--rot, 0deg) + 540deg)) scale(1.25); opacity: 0; }

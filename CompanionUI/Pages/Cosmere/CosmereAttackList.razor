@@ -1,5 +1,7 @@
 @* The attacks of a fight, the newest first: whether each hit, what its test still offers, and the buttons that give the damage.
    What a player gets of it is made by PlayerFight. *@
+@using DndMcpAICsharpFun.CompanionUI.Components
+@using DndMcpAICsharpFun.CompanionUI.Live
 @using DndMcpAICsharpFun.Features.Cosmere.Fights
 @using DndMcpAICsharpFun.Features.Cosmere.Heroes
 @using DndMcpAICsharpFun.Features.Cosmere.Play
@@ -40,6 +42,8 @@
             <p class="cf-line"><b>@attack.Attacker attacks@(attack.Mine is { Name.Length: > 0 } what ? $" · {what.Name}" : "")</b></p>
             @if (attack.Mine is { } mine)
             {
+                var dice = Drawn(mine);
+                <DiceFelt Dice="dice" Signature="@string.Join(",", dice)" Row="true" />
                 <p class="cf-numbers">@CosmereDice.Text(mine.Test). Damage dice: @Dice(mine.Damage)</p>
                 <CosmereTestOffers Test="mine.Test" Rules="Rules.Play" IsDm="IsDm" Own="true" Busy="Busy" Without="@(mine.MayBeCritical ? null : Rules.Fight.Attacks.CriticalHit)"
                                    OnKeep="face => OnKeep.InvokeAsync((attack.Id, face))" OnSpend="side => OnSpend.InvokeAsync((attack.Id, side))" />
@@ -70,6 +74,10 @@
                 </div>
             }
         </div>;
+
+    // The dice of the test, then those of the damage.
+    private static List<DrawnDie> Drawn(OwnAttack attack) =>
+        [.. DrawnDie.Of(attack.Test), .. attack.Damage.Faces.Select(face => new DrawnDie(attack.Damage.Size, face))];
 
     private static string Dice(DamageDice damage) => damage.Faces.Count == 0
         ? "none"
