@@ -1,0 +1,46 @@
+@* The Cosmere part of the Heroes page: the user's own Cosmere heroes. *@
+@using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Features.Cosmere
+@using DndMcpAICsharpFun.Features.Cosmere.Heroes
+@inject CosmereHeroRepository Repository
+@inject CosmereHeroes Heroes
+
+@if (_heroes is null)
+{
+    <p>Loading...</p>
+}
+else if (_heroes.Count == 0)
+{
+    <p>No Cosmere heroes yet. Start with "New Cosmere hero".</p>
+}
+else
+{
+    <div class="entity-grid">
+        @foreach (var h in _heroes)
+        {
+            <div class="hero-tile" @key="h.Hero.Id">
+                <a class="entity-card" href="@CosmereHeroText.Href(h.Hero.Id)">
+                    <span class="entity-card-name">@h.Hero.Name</span>
+                    <HeroSign Standing="h.Hero.Standing" />
+                    <CosmereHeroLines Hero="h" Book="_books[h.Hero.World!.Value]" />
+                    <span class="entity-card-meta">@(h.CampaignName ?? "No campaign") · @CosmereHeroText.Place(h.Hero.World!.Value, h.Hero.Era)</span>
+                </a>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public long UserId { get; set; }
+
+    private IReadOnlyList<CosmereHero>? _heroes;
+    private readonly Dictionary<CosmereWorld, HeroRulebook?> _books = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var heroes = await Repository.MineAsync(UserId, default);
+        foreach (var world in heroes.Select(h => h.Hero.World!.Value).Distinct())
+            _books[world] = await Heroes.RulebookAsync(world, default);
+        _heroes = heroes;
+    }
+}

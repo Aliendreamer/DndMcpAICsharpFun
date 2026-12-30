@@ -2,17 +2,25 @@ using System.Net;
 using System.Text.Json;
 
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Admin;
+using DndMcpAICsharpFun.Features.Entities;
 using DndMcpAICsharpFun.Features.Ingestion;
+using DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
 using DndMcpAICsharpFun.Features.Ingestion.FivetoolsIngestion;
 using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
+using DndMcpAICsharpFun.Features.Resolution;
+using DndMcpAICsharpFun.Features.VectorStore.Entities;
 using DndMcpAICsharpFun.Infrastructure.Ingestion;
+using DndMcpAICsharpFun.Infrastructure.Persistence;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -108,6 +116,85 @@ public sealed class BooksAdminEndpointsTests : IDisposable
         await IngestBlocks_RecordNotFound_Returns404();
         await IngestBlocks_AlreadyProcessing_Returns409();
         await IngestBlocks_Success_Returns202_AndEnqueues();
+    }
+
+    [Fact]
+    public async Task A_Cosmere_book_takes_no_edition_type_or_key_and_an_unknown_game_is_refused()
+    {
+        var (client, tracker, _, _) = await BuildClientAsync();
+        tracker.CreateAsync(Arg.Any<IngestionRecord>(), Arg.Any<CancellationToken>()).Returns(MakeRecord());
+
+        async Task<HttpStatusCode> RegisterAsync(params (string Name, string Value)[] fields)
+        {
+            using var content = new MultipartFormDataContent();
+            content.Add(new ByteArrayContent([0x25, 0x50, 0x44, 0x46]), "file", "test.pdf");
+            content.Add(new StringContent("Some World"), "displayName");
+            foreach (var (name, value) in fields) content.Add(new StringContent(value), name);
+            return (await client.PostAsync("/admin/books/register", content, TestContext.Current.CancellationToken)).StatusCode;
+        }
+
+        using (new AssertionScope())
+        {
+            (await RegisterAsync(("game", "cosmere"), ("version", "Edition2014"))).Should().Be(HttpStatusCode.BadRequest, "an edition");
+            (await RegisterAsync(("game", "cosmere"), ("bookType", "Core"))).Should().Be(HttpStatusCode.BadRequest, "a book type");
+            (await RegisterAsync(("game", "cosmere"), ("fivetoolsSourceKey", "PHB"))).Should().Be(HttpStatusCode.BadRequest, "a key");
+            (await RegisterAsync(("game", "pathfinder"), ("version", "Edition2014"))).Should().Be(HttpStatusCode.BadRequest, "no fallback");
+            (await RegisterAsync(("game", "cosmere"))).Should().Be(HttpStatusCode.BadRequest, "no world");
+            (await RegisterAsync(("game", "cosmere"), ("world", "Elsewhere"))).Should().Be(HttpStatusCode.BadRequest, "an unknown world");
+            (await RegisterAsync(("game", "cosmere"), ("world", "1"))).Should().Be(HttpStatusCode.BadRequest, "a number");
+            (await RegisterAsync(("version", "Edition2014"), ("world", "Mistborn"))).Should().Be(HttpStatusCode.BadRequest, "D&D");
+            (await RegisterAsync(("game", "cosmere"), ("world", "Mistborn"))).Should().Be(HttpStatusCode.BadRequest, "no answer on adventure");
+            (await RegisterAsync(("game", "cosmere"), ("world", "Mistborn"), ("adventure", "maybe"))).Should().Be(HttpStatusCode.BadRequest, "no such answer");
+            (await RegisterAsync(("version", "Edition2014"), ("adventure", "false"))).Should().Be(HttpStatusCode.BadRequest, "D&D takes no answer");
+        }
+
+        await tracker.DidNotReceiveWithAnyArgs().CreateAsync(default!, TestContext.Current.CancellationToken);
+
+        (await RegisterAsync(("game", "cosmere"), ("world", "mistborn"), ("adventure", "TRUE"))).Should().Be(HttpStatusCode.Created);
+        await tracker.Received(1).CreateAsync(
+            Arg.Is<IngestionRecord>(r => r.GameSystem == GameSystem.Cosmere && r.Version == "" && r.World == CosmereWorld.Mistborn && r.IsAdventure),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task The_DnD_routes_refuse_a_Cosmere_book()
+    {
+        // The routes' own services, so that a route that lets the book through answers instead of failing to bind.
+        var (client, tracker, queue, _) = await BuildClientAsync(services =>
+        {
+            var loader = new CanonicalJsonLoader();
+            services.AddSingleton(loader);
+            services.AddSingleton(new CanonicalBookLocks());
+            services.AddSingleton(Substitute.For<IOverridesApplier>());
+            services.AddSingleton(Substitute.For<IEntityVectorStore>());
+            services.AddSingleton(new StructuredFactProjector(Substitute.For<IDbContextFactory<AppDbContext>>()));
+            services.AddSingleton(new EntityFieldFillService(loader, new CanonicalJsonWriter(), _booksDir, _booksDir));
+            IReadOnlyDictionary<EntityType, EntityBackfillService> backfill = new Dictionary<EntityType, EntityBackfillService>();
+            services.AddSingleton(backfill);
+            services.AddSingleton(new FivetoolsCoverageService(backfill, _booksDir));
+        });
+        var book = MakeRecord();
+        book.GameSystem = GameSystem.Cosmere;
+        tracker.GetByIdAsync(1, Arg.Any<CancellationToken>()).Returns(book);
+
+        using var _ = new AssertionScope();
+        foreach (var (method, route) in new[]
+        {
+            (HttpMethod.Post, "ingest-blocks"),
+            (HttpMethod.Post, "apply-overrides"),
+            (HttpMethod.Post, "sync-related-lore"),
+            (HttpMethod.Post, "fill-fields"),
+            (HttpMethod.Post, "project-structured"),
+            (HttpMethod.Get, "coverage"),
+            (HttpMethod.Get, "entity-recall?type=Spell"),
+        })
+        {
+            using var request = new HttpRequestMessage(method, "/admin/books/1/" + route);
+            var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+            response.StatusCode.Should().Be(HttpStatusCode.BadRequest, route);
+        }
+
+        queue.DidNotReceiveWithAnyArgs().TryEnqueue(default!);
     }
 
     private async Task RegisterBook_ValidPdf_Returns201()

@@ -7,6 +7,7 @@ using AwesomeAssertions.Execution;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Chat;
+using DndMcpAICsharpFun.Features.Chat.Systems;
 using DndMcpAICsharpFun.Features.Chat.Tools;
 using DndMcpAICsharpFun.Features.Downtime;
 using DndMcpAICsharpFun.Features.Encounters;
@@ -23,6 +24,7 @@ using DndMcpAICsharpFun.Tests.TestDoubles;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DndMcpAICsharpFun.Tests.Chat;
@@ -72,7 +74,8 @@ public sealed class DndChatServiceTests : IDisposable
         var tempDir = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
         Directory.CreateDirectory(tempDir);
         _tempDirs.Add(tempDir);
-        File.WriteAllText(Path.Combine(tempDir, "companion.md"), personaText);
+        Directory.CreateDirectory(Path.Combine(tempDir, "companion"));
+        File.WriteAllText(Path.Combine(tempDir, "companion", "base.md"), personaText);
         var opts = Options.Create(new ChatPersonaOptions { PersonasDirectory = tempDir });
         return new PersonaProvider(opts);
     }
@@ -225,20 +228,19 @@ public sealed class DndChatServiceTests : IDisposable
         SessionPrepService? sessionPrepService = null,
         DndMcpAICsharpFun.Features.Chat.Routing.QueryRouter? queryRouter = null,
         IMcpToolsProvider? toolsProvider = null,
-        ConversationNotesWriter? notesWriter = null,
+        IChatClient? notesClient = null,
         TimeSpan? notesWaitBound = null,
         ChatRepository? chatRepository = null,
         IChatClient? clientOverride = null,
         IBookVersions? bookVersions = null,
         DndMcpAICsharpFun.Features.Campaigns.CampaignRepository? campaignRepository = null,
         DbSessionContext? session = null,
-        ChatRateLimiter? rateLimiter = null) =>
-        new(clientOverride ?? client,
+        ChatRateLimiter? rateLimiter = null,
+        IReadOnlyList<IChatSystem>? otherSystems = null,
+        IConfiguration? configuration = null,
+        Microsoft.Extensions.Logging.ILogger<DndChatService>? logger = null) =>
+        new(new ChatSystems([.. otherSystems ?? [], new DndChatSystem(WithNotes(clientOverride ?? client, notesClient),
             toolsProvider ?? new FakeMcpToolsProvider(tools ?? []),
-            chatRepository ?? new ChatRepository(new NoOpDbFactory(), TimeProvider.System),
-            httpContextAccessor ?? new NullHttpContextAccessor(),
-            rateLimiter ?? new ChatRateLimiter(1000, TimeProvider.System),
-            personaProvider ?? CreatePersonaProvider(),
             BuildCompanionToolset(campaignRepository, s => s
                 .AddSingleton(new DndMcpAICsharpFun.Features.Resolution.CharacterResolutionService(
                     new NoOpDbFactory(),
@@ -255,11 +257,39 @@ public sealed class DndChatServiceTests : IDisposable
                 .AddSingleton<DndMcpAICsharpFun.Features.LevelUp.IClassDataSource>(
                     new DndMcpAICsharpFun.Tests.Resolution.MulticlassFixtures.FixtureClassData())),
             queryRouter ?? BuildQueryRouter(enabled: false),
+            bookVersions)]),
+            chatRepository ?? new ChatRepository(new NoOpDbFactory(), TimeProvider.System),
+            httpContextAccessor ?? new NullHttpContextAccessor(),
+            rateLimiter ?? new ChatRateLimiter(1000, TimeProvider.System),
+            personaProvider ?? CreatePersonaProvider(),
             session ?? new DbSessionContext(Microsoft.Extensions.Logging.Abstractions.NullLogger<DbSessionContext>.Instance),
-            null,
-            notesWriter,
-            bookVersions)
+            logger,
+            notesClient is null ? null : new ConversationNotesWriter(),
+            configuration)
         { NotesWaitBound = notesWaitBound ?? TimeSpan.FromSeconds(30) };
+
+    /// <summary>One client for a game, whose notes writes go to <paramref name="notes"/> and the rest to <paramref name="turns"/>.</summary>
+    private static IChatClient WithNotes(IChatClient turns, IChatClient? notes) =>
+        notes is null ? turns : new SplitClient(turns, notes);
+
+    private sealed class SplitClient(IChatClient turns, IChatClient notes) : IChatClient
+    {
+        public Task<ChatResponse> GetResponseAsync(
+            IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        {
+            var sent = messages.ToList();
+            var writesNotes = sent[0].Text == ConversationNotesWriter.NotesSystemFor(DndMcpAICsharpFun.Domain.GameSystem.Dnd);
+            return (writesNotes ? notes : turns).GetResponseAsync(sent, options, cancellationToken);
+        }
+
+        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+            IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+        public void Dispose() { }
+    }
 
     /// <summary>The companion set as the app makes it, over the given services. Without a campaign repository no
     /// campaign's edition is read.</summary>
@@ -288,7 +318,7 @@ public sealed class DndChatServiceTests : IDisposable
 
     // A router whose deterministic signal pass is always active; the embedding path is a no-op stub
     // (unused for signal queries). Disabled by default so existing chat-wiring tests see the full set.
-    private static DndMcpAICsharpFun.Features.Chat.Routing.QueryRouter BuildQueryRouter(bool enabled) =>
+    internal static DndMcpAICsharpFun.Features.Chat.Routing.QueryRouter BuildQueryRouter(bool enabled) =>
         new(new RouterNullEmbedding(), new RouterNullIndex(),
             Microsoft.Extensions.Options.Options.Create(
                 new DndMcpAICsharpFun.Features.Chat.Routing.QueryRouterOptions { Enabled = enabled }),
@@ -384,7 +414,7 @@ public sealed class DndChatServiceTests : IDisposable
         var client = new FakeChatClient();
         var writerClient = new GatedChatClient("Pip is level 7");
         var svc = CreateService(client, httpContextAccessor: AuthenticatedAs(1),
-            notesWriter: new ConversationNotesWriter(writerClient));
+            notesClient: writerClient);
 
         await SendPromptsAsync(svc, 1, 5);
         writerClient.Open();
@@ -403,7 +433,7 @@ public sealed class DndChatServiceTests : IDisposable
         var client = new FakeChatClient();
         var writerClient = new GatedChatClient("x") { ShouldThrow = true };
         var svc = CreateService(client, httpContextAccessor: AuthenticatedAs(1),
-            notesWriter: new ConversationNotesWriter(writerClient));
+            notesClient: writerClient);
 
         await SendPromptsAsync(svc, 1, 6);
 
@@ -437,7 +467,7 @@ public sealed class DndChatServiceTests : IDisposable
         var client = new FakeChatClient();
         var writerClient = new GatedChatClient("never");
         var svc = CreateService(client, httpContextAccessor: AuthenticatedAs(1),
-            notesWriter: new ConversationNotesWriter(writerClient),
+            notesClient: writerClient,
             notesWaitBound: TimeSpan.FromMilliseconds(200));
 
         await SendPromptsAsync(svc, 1, 5);
@@ -453,7 +483,7 @@ public sealed class DndChatServiceTests : IDisposable
     {
         var client = new FakeChatClient();
         var writerClient = new GatedChatClient("x");
-        var svc = CreateService(client, notesWriter: new ConversationNotesWriter(writerClient));
+        var svc = CreateService(client, notesClient: writerClient);
 
         await SendPromptsAsync(svc, 1, 5);
 
@@ -480,7 +510,7 @@ public sealed class DndChatServiceTests : IDisposable
         var writerClient = new GatedChatClient("notes");
         writerClient.Open();
         var svc = CreateService(client, httpContextAccessor: AuthenticatedAs(1),
-            notesWriter: new ConversationNotesWriter(writerClient));
+            notesClient: writerClient);
 
         await SendPromptsAsync(svc, 1, 2);
         client.ShouldThrow = true;
@@ -504,7 +534,7 @@ public sealed class DndChatServiceTests : IDisposable
         var client = new FakeChatClient();
         var writerClient = new GatedChatClient("never");
         var svc = CreateService(client, httpContextAccessor: AuthenticatedAs(1),
-            notesWriter: new ConversationNotesWriter(writerClient));
+            notesClient: writerClient);
         await SendPromptsAsync(svc, 1, 5);
         var before = svc.History.Count;
 

@@ -1,8 +1,10 @@
 using System.Text.Json;
 using System.Threading.Channels;
 
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Eval.Runner;
+using DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
 using DndMcpAICsharpFun.Infrastructure.Chat;
 
 using Microsoft.Extensions.Options;
@@ -18,6 +20,7 @@ internal sealed partial class EvalRunService(
     EvalReportImporter importer,
     UserStatusCache status,
     IOptions<EvalOptions> options,
+    IOptions<EntityExtractionOptions> extraction,
     IOptions<ChatModelOptions> chatModel,
     TimeProvider time,
     ILogger<EvalRunService> log)
@@ -43,26 +46,31 @@ internal sealed partial class EvalRunService(
 
     internal ChannelReader<EvalRunRequest> Requests => _requests.Reader;
 
-    private string CasesPath(EvalSet set) => Path.Combine(options.Value.CasesDir, EvalSetInfo.CasesFile(set));
+    // The Cosmere questions come from the books, so they stay with the books' own files.
+    private string CasesPath(EvalSet set) => Path.Combine(
+        EvalSetInfo.Game(set) == GameSystem.Cosmere
+            ? Path.Combine(extraction.Value.CanonicalDirectory, "cosmere")
+            : options.Value.CasesDir,
+        EvalSetInfo.CasesFile(set));
 
     public EvalStartPreview Preview(EvalSet set)
     {
         var path = CasesPath(set);
         if (!File.Exists(path))
             return new EvalStartPreview(0, TimeSpan.Zero, $"cases file not found: {path}");
-        var loaded = TryLoadCases(path, out var problem);
+        var loaded = TryLoadCases(set, path, out var problem);
         if (loaded is null)
             return new EvalStartPreview(0, TimeSpan.Zero, problem);
         var count = loaded.Count;
         return new EvalStartPreview(count, TimeSpan.FromSeconds(count * EvalStartPreview.SecondsPerCase), null);
     }
 
-    private static IReadOnlyList<EvalCase>? TryLoadCases(string path, out string? problem)
+    private static IReadOnlyList<EvalCase>? TryLoadCases(EvalSet set, string path, out string? problem)
     {
         try
         {
             problem = null;
-            return ManualCases.Load(path);
+            return EvalSetInfo.Game(set) == GameSystem.Cosmere ? CosmereCases.Load(path) : ManualCases.Load(path);
         }
         catch (Exception ex) when (ex is InvalidDataException or JsonException or IOException or UnauthorizedAccessException)
         {
@@ -80,7 +88,7 @@ internal sealed partial class EvalRunService(
         if (!File.Exists(path))
             return EvalStartResult.Refused($"cases file not found: {path}");
 
-        var loaded = TryLoadCases(path, out var problem);
+        var loaded = TryLoadCases(set, path, out var problem);
         if (loaded is null)
             return EvalStartResult.Refused(problem!);
         var total = loaded.Count;

@@ -104,8 +104,6 @@
 </div>
 
 @code {
-    public const string LocalDateFunction = "localDate";
-
     [Parameter, EditorRequired] public long CampaignId { get; set; }
     [Parameter] public bool CanWrite { get; set; }
     [Parameter] public long UserId { get; set; }
@@ -272,20 +270,7 @@
         Form.Open = CanWrite;
     }
 
-    // The browser's own date; the server's when the script can't be asked.
-    private async Task<DateOnly> TodayAsync()
-    {
-        try
-        {
-            var local = await JS.InvokeAsync<string>(LocalDateFunction);
-            if (DateOnly.TryParseExact(local, "yyyy-MM-dd", out var date)) return date;
-        }
-        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or OperationCanceledException)
-        {
-            Log.LogDebug(ex, "The browser's date could not be read");
-        }
-        return DateOnly.FromDateTime(Time.GetLocalNow().DateTime);
-    }
+    private Task<DateOnly> TodayAsync() => BrowserTimes.TodayAsync(JS, Time, Log);
 
     private void CancelAdd()
     {

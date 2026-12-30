@@ -1,0 +1,42 @@
+@* What follows from a hero's choices: numbers, skills, expertises and what to remember. *@
+@using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Features.Cosmere.Heroes
+
+<dl class="cosmere-numbers">
+    @foreach (var score in Enum.GetValues<CosmereAttribute>())
+    {
+        <div><dt>@score</dt><dd>@Sheet.Attributes[score]</dd></div>
+    }
+</dl>
+<dl class="cosmere-numbers">
+    @foreach (var (number, worked) in Sheet.Numbers.OrderBy(n => n.Key))
+    {
+        <div><dt>@number.Title()</dt><dd>@worked.Text</dd></div>
+    }
+</dl>
+<h3>Skills</h3>
+<dl class="cosmere-numbers">
+    @foreach (var skill in Sheet.Skills)
+    {
+        <div><dt>@skill.Name</dt><dd>@skill.Modifier@(skill.Ranks > 0 ? $" ({(skill.Ranks == 1 ? "1 rank" : $"{skill.Ranks} ranks")})" : "")</dd></div>
+    }
+</dl>
+@if (Sheet.Expertises.Count > 0)
+{
+    <h3>Expertises</h3>
+    <p>@string.Join(", ", Sheet.Expertises.Select(e => e.Name))</p>
+}
+@if (Sheet.Reminders.Count > 0)
+{
+    <h3>Counts only at times</h3>
+    <ul class="cosmere-open">
+        @foreach (var reminder in Sheet.Reminders)
+        {
+            <li>@reminder</li>
+        }
+    </ul>
+}
+
+@code {
+    [Parameter, EditorRequired] public WorkedSheet Sheet { get; set; } = default!;
+}

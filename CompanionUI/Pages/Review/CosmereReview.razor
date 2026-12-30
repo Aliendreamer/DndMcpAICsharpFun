@@ -1,0 +1,360 @@
+@* The Cosmere part of the Review page: it has no address of its own, so the page's admin check is its check. *@
+@using System.Text.Json
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Features.Cosmere
+@using DndMcpAICsharpFun.Features.Ingestion.Programmatic
+@using DndMcpAICsharpFun.Features.Ingestion.Tracking
+@using DndMcpAICsharpFun.Infrastructure.Ingestion
+@using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession
+@using Microsoft.Extensions.Options
+@implements IDisposable
+@inject ICosmereRecordStore Store
+@inject IIngestionTracker Tracker
+@inject IBookExtractorClient Extractor
+@inject IOptions<IngestionOptions> Ingestion
+@inject DbSessionContext Session
+@inject ILogger<CosmereReview> Log
+
+@if (_model is null)
+{
+    <p class="muted">@(_failed ? "The books could not be loaded." : "Loading...")</p>
+}
+else if (_model.Books.Count == 0)
+{
+    <p class="muted">There is no Cosmere book yet. Add one on the Books page.</p>
+}
+else
+{
+    <ActionMessage Of="_goneAct" />
+    @if (_model.Gone.Count > 0)
+    {
+        <details class="review-hint review-gone">
+            <summary>@_model.Gone.Count saved decision(s) belong to records the last reading no longer has</summary>
+            <ul>
+                @foreach (var gone in _model.Gone)
+                {
+                    <li @key="gone">
+                        <span class="data">@gone.RecordId @(gone.Field ?? "approval")</span>
+                        @if (_asking == gone)
+                        {
+                            <span>Remove this decision?</span>
+                            <button type="button" class="btn btn--danger review-remove" disabled="@_goneAct.Busy"
+                                    @onclick="() => RemoveGoneAsync(gone)">Remove</button>
+                            <button type="button" class="btn btn--ghost review-remove" @onclick="() => _asking = null">Keep</button>
+                        }
+                        else
+                        {
+                            <button type="button" class="btn btn--ghost review-remove" @onclick="() => _asking = gone">Remove</button>
+                        }
+                    </li>
+                }
+            </ul>
+        </details>
+    }
+
+    <div class="review-layout">
+        <aside class="review-list card">
+            <div class="review-filters">
+                <select aria-label="Book" value="@_model.Book" @onchange="OnBookChanged">
+                    @foreach (var book in _model.Books)
+                    {
+                        <option value="@book.Slug">@book.Title</option>
+                    }
+                </select>
+                <select aria-label="Kind" value="@_model.Kind" @onchange="OnKindChanged">
+                    <option value="">All kinds</option>
+                    @foreach (var kind in _model.Kinds)
+                    {
+                        <option value="@kind">@kind</option>
+                    }
+                </select>
+                <label class="review-toggle">
+                    <input type="checkbox" checked="@_model.OnlyQuestions" @onchange="OnQuestionsChanged" />
+                    With a question only
+                </label>
+            </div>
+
+            @{
+                var items = _model.Items;
+            }
+            @if (_model.Problem is not null)
+            {
+                <p class="muted">@_model.Problem</p>
+            }
+            else if (items.Count == 0)
+            {
+                <p class="muted">Nothing to review.</p>
+            }
+            else
+            {
+                <ul class="review-items">
+                    @foreach (var item in items.Take(_shown))
+                    {
+                        var record = item.Record;
+                        <li @key="record.Id">
+                            <button type="button" class="review-item @(record.Id == _model.Selected?.Record.Id ? "selected" : "")"
+                                    @onclick="() => SelectAsync(record.Id)">
+                                <span class="review-item-name">@record.Name</span>
+                                <span class="review-item-meta">
+                                    <span class="chip">@record.Kind</span>
+                                    <span class="muted">p. @_model.PageNumber(record.Page)</span>
+                                    @if (record.Questions.Count > 0)
+                                    {
+                                        <span class="badge review-flag">question</span>
+                                    }
+                                </span>
+                            </button>
+                        </li>
+                    }
+                    @if (items.Count > _shown)
+                    {
+                        <li><button type="button" class="btn btn--ghost review-more" @onclick="() => _shown += ListStep">Show more</button></li>
+                    }
+                </ul>
+            }
+        </aside>
+
+        <section class="review-detail">
+            @if (_model.Selected is not { } selected)
+            {
+                <p class="muted">Select a record on the left.</p>
+            }
+            else
+            {
+                <div class="card review-entity @(_act.Busy ? "is-busy" : "")">
+                    <header class="review-entity-head">
+                        <h2>@selected.Record.Name</h2>
+                        <span class="chip">@selected.Record.Kind</span>
+                        @if (selected.Approval is not null)
+                        {
+                            <span class="badge">approved</span>
+                        }
+                        <span class="muted">@string.Join(" / ", selected.Record.Place)</span>
+                        <span class="muted data">@selected.Record.Id</span>
+                    </header>
+
+                    @if (selected.Record.Questions.Count > 0)
+                    {
+                        <ul class="review-checks">
+                            @foreach (var question in selected.Record.Questions)
+                            {
+                                <li class="review-check fail">
+                                    <span class="review-check-name data">@question.Check</span>
+                                    <span>p. @_model.PageNumber(question.Page): @question.Detail</span>
+                                </li>
+                            }
+                        </ul>
+                    }
+
+                    <ActionMessage Of="_act" />
+
+                    <div class="review-fields">
+                        @foreach (var field in _model.Edits.Keys.Where(k => !_model.Missing.ContainsKey(k)).ToList())
+                        {
+                            <div class="review-field" @key="field">
+                                <label for="c-@field" class="data">
+                                    @field
+                                    @if (selected.Corrections.Any(c => c.Field == field))
+                                    {
+                                        <span class="badge">corrected</span>
+                                        <button type="button" class="btn btn--danger review-remove" disabled="@_act.Busy"
+                                                @onclick="() => RemoveAsync(field)">Remove correction</button>
+                                    }
+                                </label>
+                                <textarea id="c-@field" class="data" rows="@Rows(_model.Edits[field])"
+                                          value="@_model.Edits[field]"
+                                          @onchange="e => _model.Edits[field] = e.Value?.ToString() ?? string.Empty"></textarea>
+                            </div>
+                        }
+                        @if (_model.Missing.Count > 0)
+                        {
+                            <h3>Add a missing value</h3>
+                            @foreach (var (field, sample) in _model.Missing)
+                            {
+                                <div class="review-field" @key="field">
+                                    <label for="c-@field" class="data">@field</label>
+                                    <textarea id="c-@field" class="data" rows="1" placeholder="@Wanted(sample.ValueKind)"
+                                              value="@_model.Edits[field]"
+                                              @onchange="e => _model.Edits[field] = e.Value?.ToString() ?? string.Empty"></textarea>
+                                </div>
+                            }
+                        }
+                    </div>
+
+                    <div class="review-actions">
+                        <input type="text" placeholder="Reason (required)" aria-label="Reason" @bind="_reason" />
+                        <button type="button" class="btn btn--primary" disabled="@_act.Busy" @onclick="CorrectAsync">Save correction</button>
+                        <button type="button" class="btn btn--ghost" disabled="@_act.Busy" @onclick="ApproveAsync">Approve</button>
+                    </div>
+                </div>
+
+                <div class="card review-source">
+                    <div class="review-pages">
+                        @foreach (var number in _model.Pages)
+                        {
+                            <button type="button" class="btn @(number == _page ? "btn--primary" : "btn--ghost")"
+                                    @onclick="() => ShowPageAsync(number)">Page @_model.PageNumber(number)</button>
+                        }
+                    </div>
+
+                    @if (_imageNote is not null)
+                    {
+                        <p class="muted">@_imageNote</p>
+                    }
+                    else if (_image is null)
+                    {
+                        <div class="review-busy review-busy--inline" role="status"><span class="spinner"></span>Loading page @_model.PageNumber(_page)…</div>
+                    }
+                    else
+                    {
+                        <button type="button" class="review-image-wrap" title="Open full size"
+                                aria-label="Open page @_model.PageNumber(_page) full size" @onclick="() => _zoom = true">
+                            <img src="@_image" alt="Book page @_model.PageNumber(_page)" />
+                            @foreach (var box in _model.BoxesOn(_page))
+                            {
+                                <span class="review-box" style="@Style(box)"></span>
+                            }
+                        </button>
+
+                        @if (_zoom)
+                        {
+                            <PageZoom Page="@_model.PageNumber(_page)" Src="@_image" OnClose="() => _zoom = false">
+                                @foreach (var box in _model.BoxesOn(_page))
+                                {
+                                    <span class="review-box" style="@Style(box)"></span>
+                                }
+                            </PageZoom>
+                        }
+                    }
+                </div>
+            }
+        </section>
+    </div>
+}
+
+@code {
+    private const int ListStep = 50;
+
+    private readonly CancellationTokenSource _cts = new();
+    private readonly UiAction _act = new();
+    private readonly UiAction _goneAct = new();
+    private GoneOverride? _asking;
+    private CosmereReviewModel? _model;
+    private bool _failed;
+    private int _shown = ListStep;
+    private string _reason = "";
+    private int _page;
+    private int _pageRequest;
+    private string? _image;
+    private string? _imageNote;
+    private bool _zoom;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var model = new CosmereReviewModel(Store, Tracker, Extractor, Ingestion.Value.BooksPath);
+            await model.OpenAsync(_cts.Token);
+            _model = model;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "The Cosmere books could not be loaded for review");
+            _failed = true;
+        }
+    }
+
+    private static int Rows(string text) => Math.Clamp(text.Count(c => c == '\n') + 1 + text.Length / 60, 1, 14);
+
+    private static string Wanted(JsonValueKind kind) => kind switch
+    {
+        JsonValueKind.String => "text",
+        JsonValueKind.Number => "a whole number",
+        JsonValueKind.True or JsonValueKind.False => "true or false",
+        JsonValueKind.Array => "a list, written as [ ... ]",
+        _ => "an object, written as { ... }",
+    };
+
+    private static string Style(CosmereBox box) => FormattableString.Invariant(
+        $"left:{box.Left:0.###}%;top:{box.Top:0.###}%;width:{box.Width:0.###}%;height:{box.Height:0.###}%");
+
+    private async Task OnBookChanged(ChangeEventArgs e)
+    {
+        _shown = ListStep;
+        _act.Clear();
+        await _model!.ChooseBookAsync(e.Value?.ToString() ?? "", _cts.Token);
+    }
+
+    private void OnKindChanged(ChangeEventArgs e)
+    {
+        _model!.Kind = e.Value?.ToString() ?? "";
+        _shown = ListStep;
+    }
+
+    private void OnQuestionsChanged(ChangeEventArgs e)
+    {
+        _model!.OnlyQuestions = e.Value is true;
+        _shown = ListStep;
+    }
+
+    private async Task SelectAsync(string id)
+    {
+        _model!.Select(id);
+        _act.Clear();
+        _reason = "";
+        if (_model.Selected is { Record.Page: var page }) await ShowPageAsync(page);
+    }
+
+    // Each request takes a number; a picture for an older one is dropped.
+    private async Task ShowPageAsync(int page)
+    {
+        var request = ++_pageRequest;
+        _page = page;
+        _image = null;
+        _imageNote = null;
+        _zoom = false;
+        try
+        {
+            var image = await _model!.PictureAsync(page, _cts.Token);
+            if (request == _pageRequest) _image = image;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !_cts.IsCancellationRequested)
+        {
+            Log.LogWarning(ex, "Page {Page} could not be loaded for review", page);
+            if (request == _pageRequest) _imageNote = $"Page {_model!.PageNumber(page)} could not be loaded.";
+        }
+    }
+
+    private Task RemoveGoneAsync(GoneOverride gone) => _goneAct.RunAsync(
+        () => _model!.RemoveGoneAsync(gone, _cts.Token),
+        new UiActionOptions("That could not be saved.", ex => Log.LogWarning(
+            "Removing a gone Cosmere decision failed for {Book} {Record}: {Error}",
+            _model!.Book, gone.RecordId, ex.GetType().Name))
+        {
+            Done = "Removed.",
+            IsReadOnly = () => Session.IsReadOnly,
+        });
+
+    private Task CorrectAsync() => SaveAsync(() => _model!.CorrectAsync(_reason, _cts.Token), "Correction saved.");
+
+    private Task ApproveAsync() => SaveAsync(() => _model!.ApproveAsync(_reason, _cts.Token), "Approved.");
+
+    private Task RemoveAsync(string field) =>
+        SaveAsync(() => _model!.RemoveAsync(field, _cts.Token), "Correction removed.");
+
+    // Only ids go to the log: a failure's own text can quote the book.
+    private Task SaveAsync(Func<Task<string?>> save, string done) => _act.RunAsync(save,
+        new UiActionOptions("That could not be saved.", ex => Log.LogWarning(
+            "A Cosmere review save failed for {Book} {Record}: {Error}",
+            _model!.Book, _model.Selected?.Record.Id, ex.GetType().Name))
+        {
+            Done = done,
+            IsReadOnly = () => Session.IsReadOnly,
+        });
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+}

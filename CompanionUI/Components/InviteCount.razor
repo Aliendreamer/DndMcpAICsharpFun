@@ -1,6 +1,7 @@
 @* The pending-invite number beside "Campaigns" in the menu. The layout is static, so this is its own interactive island. *@
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 @using System.Security.Claims
+@using DndMcpAICsharpFun.Domain
 @using DndMcpAICsharpFun.Features.Campaigns.Members
 @inject CampaignMemberService Members
 @inject ILogger<InviteCount> Log
@@ -15,6 +16,9 @@
 }
 
 @code {
+    /// <summary>Counts one game's invites; null counts all of them.</summary>
+    [Parameter] public GameSystem? Game { get; set; }
+
     private int _count;
     private bool _signedIn;
 
@@ -35,7 +39,7 @@
                 return;
             }
             _signedIn = true;
-            _count = (await Members.PendingAsync(userId, CancellationToken.None)).Count;
+            _count = (await Members.PendingAsync(userId, CancellationToken.None)).Count(i => Game is null || i.Game == Game);
         }
         catch (Exception ex)
         {

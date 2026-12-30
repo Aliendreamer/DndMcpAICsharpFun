@@ -1,5 +1,6 @@
 using System.Text.Json;
 
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Eval.Runner;
 
 using Microsoft.EntityFrameworkCore;
@@ -76,7 +77,8 @@ internal sealed partial class EvalReportImporter(
 
     private IEnumerable<(EvalSet Set, string Key, string Path)> Candidates(string root)
     {
-        foreach (var set in Enum.GetValues<EvalSet>())
+        // Only the D&D sets ever wrote report files.
+        foreach (var set in Enum.GetValues<EvalSet>().Where(s => EvalSetInfo.Game(s) == GameSystem.Dnd))
         {
             var folder = EvalSetInfo.ReportFolder(set);
             var dir = folder is null ? root : Path.Combine(root, folder);

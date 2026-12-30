@@ -7,12 +7,15 @@ using Bunit;
 using Bunit.TestDoubles;
 
 using DndMcpAICsharpFun.CompanionUI.Pages;
+using DndMcpAICsharpFun.CompanionUI.Pages.Cosmere;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.Cosmere.Heroes;
 using DndMcpAICsharpFun.Features.PopularBuilds;
 using DndMcpAICsharpFun.Tests.Persistence;
 
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DndMcpAICsharpFun.Tests.Components;
@@ -43,8 +46,15 @@ public sealed class HeroesPageTests(PostgresFixture pg) : IAsyncLifetime
     {
         var s = new CharacterSheet
         {
-            Strength = 10, Dexterity = 14, Constitution = 12, Intelligence = 8, Wisdom = 13, Charisma = 15,
-            MaxHitPoints = 20, CurrentHitPoints = 20, ArmorClass = 15,
+            Strength = 10,
+            Dexterity = 14,
+            Constitution = 12,
+            Intelligence = 8,
+            Wisdom = 13,
+            Charisma = 15,
+            MaxHitPoints = 20,
+            CurrentHitPoints = 20,
+            ArmorClass = 15,
         };
         s.SetSingleClass("Wizard", "", 3);
         return s;
@@ -146,5 +156,27 @@ public sealed class HeroesPageTests(PostgresFixture pg) : IAsyncLifetime
 
         cut.WaitForAssertion(() => cut.Find(".error").TextContent.Should().Contain(HeroJson.TooBigError), TimeSpan.FromSeconds(10));
         (await _heroes.GetAllByUserAsync(me)).Should().BeEmpty();
+    }
+
+    /// <summary>The import button of the D&D part, drawn while the browser is already leaving, ended the page's connection.</summary>
+    [Fact]
+    public async Task Leaving_the_Cosmere_part_for_a_hero_never_draws_the_DnD_part()
+    {
+        var user = await UserAsync("leaver");
+        using var book = new DndMcpAICsharpFun.Tests.Cosmere.Heroes.MadeUpHandbook();
+        var cosmere = new CosmereHeroRepository(new TestDb(pg), TimeProvider.System);
+        _ctx.Services.AddSingleton(cosmere);
+        _ctx.Services.AddSingleton(book.Heroes(cosmere));
+        var cut = Render(user);
+        var nav = _ctx.Services.GetRequiredService<NavigationManager>();
+
+        cut.Do(() => nav.NavigateTo(CosmereHeroText.ListHref));
+        cut.WaitForAssertion(() => cut.FindComponents<Microsoft.AspNetCore.Components.Forms.InputFile>().Should().BeEmpty());
+        cut.Do(() => nav.NavigateTo("/heroes"));
+        cut.WaitForAssertion(() => cut.FindComponents<Microsoft.AspNetCore.Components.Forms.InputFile>().Should().ContainSingle());
+        cut.Do(() => nav.NavigateTo(CosmereHeroText.ListHref));
+        cut.WaitForAssertion(() => cut.FindComponents<Microsoft.AspNetCore.Components.Forms.InputFile>().Should().BeEmpty());
+        cut.Do(() => nav.NavigateTo(CosmereHeroText.Href(5)));
+        cut.FindComponents<Microsoft.AspNetCore.Components.Forms.InputFile>().Should().BeEmpty();
     }
 }

@@ -11,7 +11,7 @@ from bookextractor.layouts.subclass2024 import (Subclass2024Layout, Subclass2024
                                                 _starts, _title_like, _title_pair, read_subclass)
 from bookextractor.model import Line, load_ocr_page
 from bookextractor.parsers import ParseContext
-from bookextractor.systems import GameSystem
+from bookextractor.systems import DndEdition
 
 FIX = Path(__file__).parent / "fixtures" / "ocr" / "phb24"
 SCHEMAS = Path(__file__).parents[3] / "Schemas" / "canonical"
@@ -23,8 +23,8 @@ def subclasses(pages=WIZARD_PAGES):
     lines = []
     for n in pages:
         lines += reading_order(load_ocr_page(FIX / f"{n:03d}.json", n))
-    return parse_with(layout_for(EntityType.SUBCLASS, GameSystem.DND5E_2024), lines, ParseContext(
-        slug="phb24", source="XPHB", pages={}, system=GameSystem.DND5E_2024))
+    return parse_with(layout_for(EntityType.SUBCLASS, DndEdition.DND5E_2024), lines, ParseContext(
+        slug="phb24", source="XPHB", pages={}, system=DndEdition.DND5E_2024))
 
 
 def by_name(ps, name):
@@ -44,7 +44,7 @@ TITLE = ("Evoker", "Create Explosive Elemental Effects", "Your studies focus on 
 
 
 def test_layout_is_registered_for_2024():
-    assert isinstance(layout_for(EntityType.SUBCLASS, GameSystem.DND5E_2024), Subclass2024Layout)
+    assert isinstance(layout_for(EntityType.SUBCLASS, DndEdition.DND5E_2024), Subclass2024Layout)
     assert Subclass2024Layout.ART_LABEL == "subclass"
     assert Subclass2024Layout.SUBCLASS_LEVELS_2024["Wizard"] == [3, 6, 10, 14]
     assert Subclass2024Layout.PROSE_MIN_WORDS == 4
@@ -217,7 +217,7 @@ def test_last_class_region_ends_with_its_last_feature_page():
 
 
 def test_read_subclass_entries_skip_captions_and_sideways_text_but_keep_the_feature_text():
-    ctx = ParseContext(slug="phb24", source="XPHB", pages={}, system=GameSystem.DND5E_2024)
+    ctx = ParseContext(slug="phb24", source="XPHB", pages={}, system=DndEdition.DND5E_2024)
     L = [line("Evoker", 0), line("Create Explosive Elemental Effects", 30),
          line("Your studies focus on magic that creates powerful", 60),
          line("Level 3: Evocation Savant", 120), line("Choose two Wizard spells from the Evocation", 150),
@@ -239,7 +239,7 @@ def test_read_subclass_entries_skip_captions_and_sideways_text_but_keep_the_feat
 
 
 def test_a_later_feature_at_the_first_level_after_a_higher_one_is_its_own_ref():
-    ctx = ParseContext(slug="phb24", source="XPHB", pages={}, system=GameSystem.DND5E_2024)
+    ctx = ParseContext(slug="phb24", source="XPHB", pages={}, system=DndEdition.DND5E_2024)
     L = [line("Evoker", 0), line("Level 3: Evocation Savant", 60), line("text of the savant feature", 90),
          line("Level 6: Sculpt Spells", 150), line("text of the sculpt feature", 180),
          line("Level 3: Potent Cantrip", 240), line("text of the cantrip feature", 270)]
@@ -251,7 +251,7 @@ def test_a_later_feature_at_the_first_level_after_a_higher_one_is_its_own_ref():
 
 
 def test_a_feature_heading_with_a_lost_level_takes_the_one_before_it():
-    ctx = ParseContext(slug="phb24", source="XPHB", pages={}, system=GameSystem.DND5E_2024)
+    ctx = ParseContext(slug="phb24", source="XPHB", pages={}, system=DndEdition.DND5E_2024)
     L = [line("Gloom Stalker", 0), line("Level 3: Dread Ambusher", 60), line("text of the dread feature", 90),
          line("Level: Umbral Sight", 150), line("text of the umbral feature", 180),
          line("Level 7: Iron Mind", 240), line("text of the iron feature", 270)]
@@ -300,7 +300,7 @@ def test_sideways_lines_are_not_read_as_headings_or_listed_names():
 
 
 def _read(heading_texts, cls="Ranger"):
-    ctx = ParseContext(slug="phb24", source="XPHB", pages={}, system=GameSystem.DND5E_2024)
+    ctx = ParseContext(slug="phb24", source="XPHB", pages={}, system=DndEdition.DND5E_2024)
     L = [line("Gloom Stalker", 0)]
     for k, t in enumerate(heading_texts):
         L += [line(t, 60 + k * 60), line(f"text of feature number {k} goes on", 90 + k * 60)]

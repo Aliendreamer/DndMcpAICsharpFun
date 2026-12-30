@@ -1,11 +1,19 @@
+using System.Net;
+using System.Net.Http.Json;
+
 using AwesomeAssertions;
 
+using DndMcpAICsharpFun.Features.Admin;
 using DndMcpAICsharpFun.Features.Eval;
 using DndMcpAICsharpFun.Infrastructure.Chat;
 using DndMcpAICsharpFun.Tests.Admin;
 using DndMcpAICsharpFun.Tests.Persistence;
 
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
@@ -42,6 +50,7 @@ public sealed class EvalRunServiceTests(PostgresFixture pg) : IAsyncLifetime
         var options = Options.Create(new EvalOptions { CasesDir = _dir, ReportsDir = _dir });
         return new EvalRunService(
             repo, new EvalReportImporter(repo, options, NullLogger<EvalReportImporter>.Instance), _status, options,
+            Options.Create(new DndMcpAICsharpFun.Features.Ingestion.EntityExtraction.EntityExtractionOptions { CanonicalDirectory = _dir }),
             Options.Create(new ChatModelOptions { Model = "test-model" }), _clock, NullLogger<EvalRunService>.Instance);
     }
 
@@ -85,6 +94,45 @@ public sealed class EvalRunServiceTests(PostgresFixture pg) : IAsyncLifetime
         t => t.Cancel_with_nothing_running_reports_nothing_running(),
         t => { t.Preview_estimates_cases_times_18_seconds(); return Task.CompletedTask; },
         t => t.Changed_fires_on_start_progress_and_completion_and_a_throwing_subscriber_is_ignored());
+
+    private sealed class EvalUser : IEvalUserResolver
+    {
+        public Task<long?> ResolveTestUserAsync(CancellationToken ct) => Task.FromResult<long?>(1);
+    }
+
+    [Fact]
+    public async Task The_admin_key_starts_one_run_at_a_time_and_nobody_starts_one_without_it()
+    {
+        WriteCases("reference.json", 3);
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Services.AddSingleton(_svc);
+        builder.Services.AddSingleton<IEvalUserResolver, EvalUser>();
+        builder.Services.AddSingleton(NSubstitute.Substitute.For<IEvalTurnRunner>()); // of the addresses beside this one
+        builder.Services.AddSingleton(TimeProvider.System);
+        builder.Services.Configure<AdminOptions>(o => o.ApiKey = "key");
+        await using var app = builder.Build();
+        app.UseMiddleware<AdminApiKeyMiddleware>();
+        app.MapGroup("/admin").MapEvalAdmin();
+        await app.StartAsync(Ct);
+        using var client = app.GetTestClient();
+        Task<HttpResponseMessage> Start(string set) => client.PostAsJsonAsync("/admin/eval/runs", new { set }, Ct);
+
+        (await Start("reference")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        client.DefaultRequestHeaders.Add("X-Admin-Api-Key", "key");
+        (await Start("nothing")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await Start("0")).StatusCode.Should().Be(HttpStatusCode.BadRequest, "a set has a name");
+        (await Rows()).Should().BeEmpty();
+
+        var started = await Start("reference");
+        var second = await Start("reference");
+
+        started.StatusCode.Should().Be(HttpStatusCode.Accepted);
+        second.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        var row = (await Rows()).Should().ContainSingle().Subject;
+        (await started.Content.ReadFromJsonAsync<EvalRunStarted>(Ct)).Should().Be(new EvalRunStarted(row.Id, 3));
+        row.StartedByUserId.Should().Be(1, "the key acts as the seeded eval user");
+    }
 
     private async Task Inactive_acting_user_is_refused_and_creates_no_row()
     {

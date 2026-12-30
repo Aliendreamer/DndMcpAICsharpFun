@@ -7,7 +7,8 @@ namespace DndMcpAICsharpFun.Features.Ingestion.Tracking;
 /// "contains" on the display name or the 5etools source key. The slice starts at <paramref name="Offset"/> when
 /// given, else at the start of <paramref name="Page"/> (1-based).
 /// </summary>
-public sealed record BookListQuery(string? Search, DndVersion? Edition, int Page, int PageSize, int? Offset = null)
+public sealed record BookListQuery(
+    string? Search, DndVersion? Edition, int Page, int PageSize, int? Offset = null, GameSystem? Game = null)
 {
     public int Skip => Math.Max(0, Offset ?? (Math.Max(1, Page) - 1) * PageSize);
 }

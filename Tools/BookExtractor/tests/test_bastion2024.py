@@ -13,7 +13,7 @@ from bookextractor.layouts import layout_for, parse_with
 from bookextractor.layouts.bastion2024 import BastionFacility2024Layout, read_orders
 from bookextractor.model import load_ocr_page
 from bookextractor.parsers import ParseContext
-from bookextractor.systems import GameSystem
+from bookextractor.systems import DndEdition
 
 FIX = Path(__file__).parent / "fixtures" / "ocr" / "dmg24"
 SCHEMAS = Path(__file__).parents[3] / "Schemas" / "canonical"
@@ -23,8 +23,8 @@ def facilities(*ns):
     lines = []
     for n in ns:
         lines += reading_order(load_ocr_page(FIX / f"{n:03d}.json", n))
-    ctx = ParseContext(slug="dmg24", source="XDMG", pages={}, system=GameSystem.DND5E_2024)
-    return parse_with(layout_for(EntityType.BASTION_FACILITY, GameSystem.DND5E_2024), lines, ctx)
+    ctx = ParseContext(slug="dmg24", source="XDMG", pages={}, system=DndEdition.DND5E_2024)
+    return parse_with(layout_for(EntityType.BASTION_FACILITY, DndEdition.DND5E_2024), lines, ctx)
 
 
 def get(name, *ns):
@@ -32,7 +32,7 @@ def get(name, *ns):
 
 
 def test_layout_is_registered_for_2024():
-    assert isinstance(layout_for(EntityType.BASTION_FACILITY, GameSystem.DND5E_2024), BastionFacility2024Layout)
+    assert isinstance(layout_for(EntityType.BASTION_FACILITY, DndEdition.DND5E_2024), BastionFacility2024Layout)
 
 
 def test_barrack():
@@ -101,7 +101,7 @@ def test_fields_validate_against_schema():
 
 def test_no_2014_layout():
     with pytest.raises(KeyError):
-        layout_for(EntityType.BASTION_FACILITY, GameSystem.DND5E_2014)
+        layout_for(EntityType.BASTION_FACILITY, DndEdition.DND5E_2014)
     pages = [load_ocr_page(Path(__file__).parent / "fixtures" / "ocr" / "phb" / "022.json", 22)]
     result = assemble.extract_book(pages, "phb", {EntityType.BASTION_FACILITY})
     assert not [e for e in result.entities if e["type"] == "BastionFacility"]
@@ -116,8 +116,8 @@ def test_capitals_caption_at_a_page_top_inside_a_facility_does_not_end_it():
     first = next(i for i, l in enumerate(lines) if l.page == 354)
     lines[first - 1] = dataclasses.replace(lines[first - 1], text="Mason's Tools.")
     lines.insert(first, dataclasses.replace(lines[first], text="THE WORKSHOP AT WORK"))
-    ctx = ParseContext(slug="dmg24", source="XDMG", pages={}, system=GameSystem.DND5E_2024)
-    p = next(p for p in parse_with(layout_for(EntityType.BASTION_FACILITY, GameSystem.DND5E_2024), lines, ctx)
+    ctx = ParseContext(slug="dmg24", source="XDMG", pages={}, system=DndEdition.DND5E_2024)
+    p = next(p for p in parse_with(layout_for(EntityType.BASTION_FACILITY, DndEdition.DND5E_2024), lines, ctx)
              if p.name == "Workshop")
     assert "THE WORKSHOP AT WORK" in p.text and "the list above)." in p.text
     assert "Immediately after a character issues the Maintain" not in p.text
@@ -137,8 +137,8 @@ def test_whole_book_finds_every_facility_and_each_ends_on_its_own_text():
     lines = []
     for f in sorted(DMG24_OCR.glob("*.json")):
         lines += reading_order(load_ocr_page(f, int(f.stem)))
-    ctx = ParseContext(slug="dmg24", source="XDMG", pages={}, system=GameSystem.DND5E_2024)
-    found = parse_with(layout_for(EntityType.BASTION_FACILITY, GameSystem.DND5E_2024), lines, ctx)
+    ctx = ParseContext(slug="dmg24", source="XDMG", pages={}, system=DndEdition.DND5E_2024)
+    found = parse_with(layout_for(EntityType.BASTION_FACILITY, DndEdition.DND5E_2024), lines, ctx)
     assert sorted(p.name for p in found) == sorted(SPECIAL_FACILITIES)
 
 

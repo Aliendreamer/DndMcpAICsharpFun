@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace DndMcpAICsharpFun.Features.Eval.Runner;
 
 internal enum RunOutcome { Pass, WrongTool, BindError, WrongToolData, WrongAnswer, InfraError }
@@ -36,6 +38,10 @@ internal sealed record ToolTrace(string Name, string Arguments, string? Result, 
 
 internal static class Attribution
 {
+    /// <summary>Why an answer was wrong: the tools' results held its facts, or they didn't.</summary>
+    public const string FactsFound = "facts-found";
+    public const string FactsNotFound = "facts-not-found";
+
     public static RunScore Score(EvalCase c, TurnDto t) => ScoreCore(c, t) with { Detail = RunDetail.From(t) };
 
     private static RunScore ScoreCore(EvalCase c, TurnDto t)
@@ -65,8 +71,46 @@ internal static class Attribution
         }
 
         if (!FactMatcher.AllMatch(c.AnswerFacts, t.Text))
-            return new RunScore(RunOutcome.WrongAnswer, null, t.LatencyMs);
+        {
+            string? where = null;
+            if (c.ExplainMiss)
+            {
+                // One entry has to hold them all: facts spread over several, or met in an id or a page number,
+                // are not an entry the search found.
+                where = called.SelectMany(tc => Entries(tc.Result ?? string.Empty))
+                    .Any(entry => FactMatcher.AllMatch(c.AnswerFacts, entry))
+                    ? FactsFound : FactsNotFound;
+            }
+
+            return new RunScore(RunOutcome.WrongAnswer, where, t.LatencyMs);
+        }
 
         return new RunScore(RunOutcome.Pass, null, t.LatencyMs);
     }
+
+    // What one entry of a result says: an entry's text, or a list line's name and field. A result of another shape
+    // is one entry as a whole.
+    private static IReadOnlyList<string> Entries(string result)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(result);
+            var root = doc.RootElement;
+            if (root.ValueKind == JsonValueKind.Array) return [.. root.EnumerateArray().Select(e => Str(e, "text"))];
+            if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("entries", out var lines)
+                && lines.ValueKind == JsonValueKind.Array)
+                return [.. lines.EnumerateArray().Select(l => $"{Str(l, "name")}\n{Str(l, "field")}")];
+        }
+        catch (JsonException)
+        {
+            // plain text such as a refusal
+        }
+
+        return [result];
+    }
+
+    private static string Str(JsonElement e, string property) =>
+        e.ValueKind == JsonValueKind.Object && e.TryGetProperty(property, out var v) && v.ValueKind == JsonValueKind.String
+            ? v.GetString()!
+            : string.Empty;
 }

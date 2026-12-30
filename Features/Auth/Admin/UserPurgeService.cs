@@ -49,6 +49,8 @@ public sealed class UserPurgeService(
         typeof(CampaignSessionPlayer), // cascades with the user row; the app may not delete these rows itself
         typeof(HeroRequest), // cascades with the membership row and with the hero
         // No UserId of their own: removed through their owner (combat, bastion or hero).
+        typeof(CosmereHeroVersion),
+        typeof(CosmereHeroState),
         typeof(Combatant),
         typeof(BastionTurn),
         typeof(BastionHero),
@@ -196,7 +198,7 @@ public sealed class UserPurgeService(
             await db.Bastions.Where(b => b.UserId == userId).ExecuteDeleteAsync(ct);
             await db.HeroSnapshots.Where(s => db.Heroes.Any(h => h.Id == s.HeroId && h.UserId == userId))
                 .ExecuteDeleteAsync(ct);
-            await db.Heroes.Where(h => h.UserId == userId).ExecuteDeleteAsync(ct);
+            await db.HeroesOfAnyGame.Where(h => h.UserId == userId).ExecuteDeleteAsync(ct);
             // The user's memberships, except the Owner row of an archived campaign (kept so it stays in step with Campaign.UserId).
             await db.CampaignMembers
                 .Where(m => m.UserId == userId

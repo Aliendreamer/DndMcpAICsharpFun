@@ -1,0 +1,90 @@
+@* The drawn dice of one roll (wwwroot/dice-box.js), for every game: scattered on the felt, or in a row beside a text. The art
+   is only a picture: whoever shows it also says the roll in words. *@
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Features.Cosmere.Play
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@* Hidden, not left out: the art keeps its element. *@
+<div class="@(Row ? "dice-row" : "dice-felt")" @ref="_felt" aria-hidden="true" hidden="@Hidden"></div>
+
+@code {
+    private const string ModulePath = "./dice-box.js";
+    private const string PlayCall = "play";
+    private const string ReducedMotionCall = "prefersReducedMotion";
+
+    private enum Draw { None, Landed, Animate }
+
+    private ElementReference _felt;
+    private IJSObjectReference? _module;
+    private Draw _draw;
+    private string? _drawn;
+    private bool _disposed;
+
+    [Parameter, EditorRequired] public IReadOnlyList<DrawnDie> Dice { get; set; } = [];
+    /// <summary>What the dice show, as one text: they are drawn again when it changes. Null draws nothing.</summary>
+    [Parameter, EditorRequired] public string? Signature { get; set; }
+    /// <summary>A new signature lets the dice land; otherwise they lie there at once.</summary>
+    [Parameter] public bool Animate { get; set; }
+    [Parameter] public bool Row { get; set; }
+    [Parameter] public bool Hidden { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (Signature == _drawn) return;
+        _drawn = Signature;
+        _draw = Animate ? Draw.Animate : Draw.Landed;
+    }
+
+    /// <summary>The place has another size now, as when its tab was opened: the same dice again, without motion.</summary>
+    public void Redraw()
+    {
+        if (Signature is null) return;
+        _draw = Draw.Landed;
+        StateHasChanged();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_disposed || _draw == Draw.None) return;
+        var mode = _draw;
+        _draw = Draw.None;
+        if (Signature is null) return;
+        var dice = Dice.Select(d => new { sides = d.Sides, face = d.Face, sign = SignOf(d.Plot), @out = d.Out }).ToArray();
+        try
+        {
+            _module ??= await JS.InvokeAsync<IJSObjectReference>("import", ModulePath);
+            var still = Row || mode == Draw.Landed || await _module.InvokeAsync<bool>(ReducedMotionCall);
+            await _module.InvokeVoidAsync(PlayCall, _felt, dice, new { reducedMotion = still, row = Row });
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (JSException)
+        {
+            // Without the picture the words still tell the roll.
+        }
+    }
+
+    private static string? SignOf(PlotKind? kind) => kind switch
+    {
+        null => null,
+        PlotKind.Blank => "blank",
+        PlotKind.Opportunity => "opportunity",
+        PlotKind.Complication => "complication",
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+    };
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        if (_module is null) return;
+        try
+        {
+            await _module.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+}

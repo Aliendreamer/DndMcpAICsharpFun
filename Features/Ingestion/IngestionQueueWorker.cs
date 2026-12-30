@@ -2,7 +2,9 @@ using System.Diagnostics;
 using System.Threading.Channels;
 
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Admin.Books;
+using DndMcpAICsharpFun.Features.Cosmere.Search;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
 
 namespace DndMcpAICsharpFun.Features.Ingestion;
@@ -20,11 +22,23 @@ public sealed partial class IngestionQueueWorker(
     // only flips to a "processing" value AFTER the worker dequeues, not at enqueue time).
     private readonly System.Collections.Concurrent.ConcurrentDictionary<int, byte> _inFlight = new();
 
+    // Books a correction asked for while they were busy: each is filled once more when its work ends. The gate keeps
+    // "is it busy" and "ask again" one step, or a correction at the end of a fill would be lost.
+    private readonly HashSet<int> _again = [];
+    private readonly Lock _gate = new();
+
     public bool IsBusy(int bookId) => _inFlight.ContainsKey(bookId);
 
     public bool TryEnqueue(IngestionWorkItem item)
     {
-        if (!_inFlight.TryAdd(item.BookId, 0)) return false;
+        lock (_gate)
+        {
+            if (!_inFlight.TryAdd(item.BookId, 0))
+            {
+                if (item.Correction) _again.Add(item.BookId);
+                return false;
+            }
+        }
 
         // Recorded before the write, so the worker's "started" always comes after it.
         BookAction? waiting = item.Type switch
@@ -64,6 +78,12 @@ public sealed partial class IngestionQueueWorker(
                 var sw = Stopwatch.StartNew();
                 string? blockFailure = null;
 
+                // The last gate before a book's text reaches the search, whoever put the work in the queue.
+                var book = await scope.ServiceProvider.GetRequiredService<IIngestionTracker>()
+                    .GetByIdAsync(item.BookId, stoppingToken);
+                if (book is not null && action is { } asked && !BookActions.For(book.GameSystem).Contains(asked))
+                    throw new InvalidOperationException(BookActions.Refusal(book.GameSystem));
+
                 switch (item.Type)
                 {
                     case IngestionWorkType.IngestBlocks:
@@ -77,8 +97,7 @@ public sealed partial class IngestionQueueWorker(
                             blockFailure = record.Error ?? "Failed";
                         break;
                     case IngestionWorkType.IngestEntities:
-                        var entityOrchestrator = scope.ServiceProvider.GetRequiredService<Entities.IEntityIngestionOrchestrator>();
-                        await entityOrchestrator.IngestEntitiesAsync(item.BookId, stoppingToken);
+                        await IngestEntitiesAsync(scope.ServiceProvider, item.BookId, book, stoppingToken);
                         break;
                     default:
                         throw new InvalidOperationException($"Unknown ingestion work type: {item.Type}");
@@ -89,6 +108,9 @@ public sealed partial class IngestionQueueWorker(
                 {
                     if (blockFailure is not null)
                         await jobs.FailAsync(item.BookId, done, blockFailure, CancellationToken.None);
+                    // Nobody asked for a correction's fill, so it leaves the line of what was asked for.
+                    else if (item.Correction)
+                        jobs.Unrecorded();
                     else
                         await jobs.CompleteAsync(item.BookId, done,
                             $"Finished in {sw.Elapsed.TotalSeconds:F1} s", CancellationToken.None);
@@ -111,8 +133,34 @@ public sealed partial class IngestionQueueWorker(
             {
                 // Job is no longer in-flight whether it succeeded, failed, or was cancelled —
                 // release the book id so a follow-up request (e.g. a retry) can be enqueued.
-                _inFlight.TryRemove(item.BookId, out _);
+                bool again;
+                lock (_gate)
+                {
+                    _inFlight.TryRemove(item.BookId, out _);
+                    again = _again.Remove(item.BookId);
+                }
+                if (again && !stoppingToken.IsCancellationRequested)
+                    TryEnqueue(new IngestionWorkItem(IngestionWorkType.IngestEntities, item.BookId, Correction: true));
             }
+        }
+    }
+
+    // Each game has a search of its own: a Cosmere book never reaches the D&D entries.
+    private async Task IngestEntitiesAsync(
+        IServiceProvider services, int bookId, IngestionRecord? book, CancellationToken ct)
+    {
+        switch (book?.GameSystem)
+        {
+            // A book that is gone: the orchestrator says so.
+            case null or GameSystem.Dnd:
+                await services.GetRequiredService<Entities.IEntityIngestionOrchestrator>().IngestEntitiesAsync(bookId, ct);
+                break;
+            case GameSystem.Cosmere:
+                await services.GetRequiredService<CosmereIndex>().FillAsync(
+                    EntityIdSlug.BookSlug(book), new BookJobProgressReporter(jobs, bookId), ct);
+                break;
+            default:
+                throw new InvalidOperationException($"No search for the game {book.GameSystem}.");
         }
     }
 

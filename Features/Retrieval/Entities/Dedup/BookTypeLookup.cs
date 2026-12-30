@@ -19,7 +19,8 @@ public sealed class BookTypeLookup(IIngestionTracker tracker) : IBookTypeLookup
     public static IReadOnlyDictionary<string, BookType> Build(IEnumerable<IngestionRecord> records)
     {
         var map = new Dictionary<string, BookType>(StringComparer.Ordinal);
-        foreach (var r in records)
+        // The map ranks D&D entries; a book of another game must not take a D&D book's name in it.
+        foreach (var r in records.Where(r => r.GameSystem == GameSystem.Dnd))
         {
             if (!string.IsNullOrEmpty(r.FivetoolsSourceKey))
                 map[r.FivetoolsSourceKey] = r.BookType;

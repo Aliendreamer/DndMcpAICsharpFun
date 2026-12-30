@@ -4,6 +4,7 @@ using AwesomeAssertions;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
+using DndMcpAICsharpFun.Features.Cosmere.Search;
 using DndMcpAICsharpFun.Features.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
@@ -12,6 +13,7 @@ using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
 using DndMcpAICsharpFun.Features.VectorStore.Entities;
 using DndMcpAICsharpFun.Infrastructure.Ingestion;
+using DndMcpAICsharpFun.Tests.Cosmere.Search;
 using DndMcpAICsharpFun.Tests.TestDoubles;
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -64,7 +66,8 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
         J("""{"pages":2}"""));
 
     private ProgrammaticExtractionRunner Runner(
-        TimeSpan? timeout = null, Action<string>? deleteFile = null, EntityFieldFillService? fill = null) => new(
+        TimeSpan? timeout = null, Action<string>? deleteFile = null, EntityFieldFillService? fill = null,
+        CosmereIndex? index = null) => new(
         _tracker, _client, new OverridesStore(Options.Create(new EntityIngestionOptions { CanonicalDirectory = _dir })),
         _ingestion, new BookSourceRegistry("does-not-exist.json"),
         Options.Create(new EntityIngestionOptions { CanonicalDirectory = _dir }),
@@ -76,7 +79,9 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
         }),
         new CanonicalJsonWriter(), new CanonicalJsonLoader(),
         fill ?? new EntityFieldFillService(new CanonicalJsonLoader(), new CanonicalJsonWriter(), _dir, Path.Combine(_dir, "5etools")),
-        _store, _locks, NullLogger<ProgrammaticExtractionRunner>.Instance, deleteFile);
+        _store, _locks,
+        index ?? new CosmereIndex(Substitute.For<ICosmereCatalog>(), new FakeCosmereVectors(), new FakeEmbeddings()),
+        NullLogger<ProgrammaticExtractionRunner>.Instance, deleteFile);
 
     private string P(string name) => Path.Combine(_dir, name);
 
@@ -176,6 +181,79 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
         var r = await Runner().RunAsync(1, TestContext.Current.CancellationToken);
 
         r.Warnings.Should().ContainSingle().Which.Should().Contain("no 5etools source key");
+    }
+
+    [Fact]
+    public async Task A_Cosmere_reading_is_written_to_its_own_two_files_and_searched_by_nobody()
+    {
+        _tracker.GetByIdAsync(1, Arg.Any<CancellationToken>()).Returns(new IngestionRecord
+        {
+            Id = 1,
+            FilePath = "/books/w.pdf",
+            FileName = "w.pdf",
+            FileHash = "hash2",
+            DisplayName = "Some World",
+            GameSystem = GameSystem.Cosmere,
+        });
+        _client.SubmitReadingAsync("w.pdf", "some-world", Arg.Any<CancellationToken>()).Returns("job1");
+        _client.GetReadingResultAsync("job1", Arg.Any<CancellationToken>()).Returns(J("""
+            {"game":"cosmere","book":"some-world",
+             "blocks":[{"id":"some-world.p1.1","kind":"text","page":1,"text":"made up"}],
+             "records":{"game":"cosmere","book":"some-world","pageOffset":null,"pageSize":[612,792],"contents":[],
+                        "records":[{"id":"some-world.rule.a","kind":"rule","name":"A","place":[],"page":1,"marks":[],
+                                    "blocks":["some-world.p1.1"],"fields":{},"text":"made up","questions":[]}],
+                        "report":{"kinds":{"rule":1,"talent":2},"questions":{"complete":2,"name":1},
+                                  "unclaimed":[{"page":1,"block":"some-world.p1.9"}]}},
+             "report":{"pages":3,"blocks":1,"tables":2,"symbols":{"1 action":4,"reaction":1},
+                       "looks":[{"page":2,"reason":"unplaced-line","detail":"line at 1,2"}],"needsLook":true}}
+            """));
+        // A D&D book's file of the same slug is another book's.
+        await File.WriteAllTextAsync(P("some-world.json"), "DND", TestContext.Current.CancellationToken);
+
+        // The search is down: the reading is done all the same, and says what to do.
+        var catalog = Substitute.For<ICosmereCatalog>();
+        catalog.AllAsync(Arg.Any<CancellationToken>()).Returns([CosmereShelf.Entry("A", slug: "some-world")]);
+        var index = new CosmereIndex(catalog, new FakeCosmereVectors { Down = true }, new FakeEmbeddings());
+
+        var result = await Runner(index: index).RunAsync(1, TestContext.Current.CancellationToken);
+
+        // The text that no record took is one more place to look at.
+        result.Summary.Should().Be(
+            "Read 3 pages: 1 blocks, 2 tables, 5 symbols, 3 records, 3 open questions, 1 texts without a record. " +
+            "2 places need a look. The search was not updated: use Put into the search.");
+        var book = J(File.ReadAllText(P("cosmere/some-world.json")));
+        book.GetProperty("blocks")[0].GetProperty("text").GetString().Should().Be("made up");
+        book.TryGetProperty("report", out _).Should().BeFalse();
+        var report = J(File.ReadAllText(P("cosmere/some-world.report.json")));
+        report.GetProperty("pages").GetInt32().Should().Be(3);
+        report.GetProperty("records").GetProperty("kinds").GetProperty("rule").GetInt32().Should().Be(1);
+        book.TryGetProperty("records", out _).Should().BeFalse();
+        var records = J(File.ReadAllText(P("cosmere/some-world.records.json")));
+        records.GetProperty("records").GetArrayLength().Should().Be(1);
+        records.TryGetProperty("report", out _).Should().BeFalse();
+        Directory.GetFiles(P("cosmere")).Should().HaveCount(3);
+        File.ReadAllText(P("some-world.json")).Should().Be("DND");
+        await _ingestion.DidNotReceiveWithAnyArgs().IngestEntitiesAsync(default, TestContext.Current.CancellationToken);
+        _store.UpsertCalls.Should().BeEmpty();
+        _store.DeleteByFileHashCallCount.Should().Be(0);
+
+        // A later reading that finds no text (a scanned copy, say) must not take the good one's place.
+        _client.GetReadingResultAsync("job1", Arg.Any<CancellationToken>()).Returns(J("""
+            {"game":"cosmere","book":"some-world","blocks":[],
+             "report":{"pages":3,"blocks":0,"tables":0,"symbols":{},"looks":[],"needsLook":false}}
+            """));
+        var empty = () => Runner().RunAsync(1, TestContext.Current.CancellationToken);
+        await empty.Should().ThrowAsync<InvalidOperationException>();
+
+        // Nor may an answer without records.
+        _client.GetReadingResultAsync("job1", Arg.Any<CancellationToken>()).Returns(J("""
+            {"game":"cosmere","book":"some-world","blocks":[{"id":"some-world.p1.1"},{"id":"some-world.p1.2"}],
+             "report":{"pages":3,"blocks":2,"tables":0,"symbols":{},"looks":[],"needsLook":false}}
+            """));
+        await empty.Should().ThrowAsync<InvalidOperationException>();
+
+        J(File.ReadAllText(P("cosmere/some-world.json"))).GetProperty("blocks").GetArrayLength().Should().Be(1);
+        J(File.ReadAllText(P("cosmere/some-world.report.json"))).GetProperty("blocks").GetInt32().Should().Be(1);
     }
 
     [Fact]

@@ -36,7 +36,14 @@ public static class CorrectionTexts
 
         Points(CurrentHp, hp.Hp, hp.NewHp);
         Points(TempHp, hp.TempHp, hp.NewTempHp);
+        return Split(all, open, hidden, reason);
+    }
 
+    /// <summary>The two texts of these changes.</summary>
+    /// <param name="open">Those of <paramref name="all"/> that everyone may read.</param>
+    /// <param name="hidden">There is a secret item, so the reason is not for everyone either.</param>
+    internal static CorrectionText Split(IReadOnlyList<string> all, IReadOnlyList<string> open, bool hidden, string reason)
+    {
         if (all.Count == 0) return new CorrectionText(null, null);
         var secret = all.ToList();
         foreach (var line in open) secret.Remove(line);
@@ -70,7 +77,7 @@ public static class CorrectionTexts
     };
 
     // Null: no entry. With <paramref name="alone"/>, a reason makes an entry also without a line.
-    private static string? Text(List<string> lines, string reason, bool alone = false)
+    private static string? Text(IReadOnlyList<string> lines, string reason, bool alone = false)
     {
         if (lines.Count == 0) return alone && reason.Length > 0 ? $"Reason: {reason}" : null;
         var end = reason.Length == 0 ? "" : $"\nReason: {reason}";

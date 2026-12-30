@@ -1,0 +1,27 @@
+@* A book page at full size, for both reviews. It takes the focus, so Escape reaches it (the SpellPopup pattern). *@
+<div class="review-zoom" role="dialog" aria-modal="true" aria-label="Book page @Page, full size" tabindex="-1"
+     @onkeydown="KeyAsync">
+    <button type="button" class="btn review-zoom-close" @ref="_close" @onclick="OnClose">Close</button>
+    <div class="review-zoom-page">
+        <img src="@Src" alt="Book page @Page" />
+        @ChildContent
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Page { get; set; } = "";
+    [Parameter, EditorRequired] public string Src { get; set; } = "";
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    /// <summary>What is marked on the page.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private ElementReference _close;
+
+    private Task KeyAsync(KeyboardEventArgs e) => e.Key == "Escape" ? OnClose.InvokeAsync() : Task.CompletedTask;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await _close.FocusAsync();
+    }
+}

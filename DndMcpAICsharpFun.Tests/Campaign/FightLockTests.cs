@@ -81,7 +81,7 @@ public sealed class FightLockTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_sheet_of_a_hero_in_a_fight_is_locked_for_its_player_and_the_dms_until_the_fight_ends()
+    public async Task The_sheet_of_a_hero_in_a_fight_is_locked_for_whoever_plays_it_until_the_fight_ends()
     {
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
         var players = await HeroAsync(c, PlayerId);
@@ -89,7 +89,7 @@ public sealed class FightLockTests(PostgresFixture pg) : IAsyncLifetime
         var combat = await FightAsync(c);
         var late = await HeroAsync(c, CoDmId); // in the campaign, not in the fight
 
-        foreach (var (user, hero) in new[] { (PlayerId, players), (OwnerId, owners), (CoDmId, owners) })
+        foreach (var (user, hero) in new[] { (PlayerId, players), (OwnerId, owners) })
         {
             using var _ = pg.Session.RunAsUser(user);
             var save = () => SaveAsync(user, hero);

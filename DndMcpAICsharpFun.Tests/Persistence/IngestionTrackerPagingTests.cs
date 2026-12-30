@@ -3,6 +3,7 @@ using AwesomeAssertions;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
 
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -91,6 +92,34 @@ public sealed class IngestionTrackerPagingTests(PostgresFixture pg) : IAsyncLife
 
         (await tracker.DeleteAsync(created.Id, Ct)).Should().BeTrue();
         (await List()).Total.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task A_row_from_before_is_DnD_and_the_list_filters_by_game()
+    {
+        await using (var db = new TestDb(pg).CreateDbContext())
+        {
+            // As a row written before books had a game: the column is left to the database.
+            await db.Database.ExecuteSqlRawAsync(
+                """
+                INSERT INTO "IngestionRecords" ("FilePath", "FileName", "FileHash", "Version", "DisplayName", "Status", "CreatedAt", "BookType")
+                VALUES ('/tmp/o.pdf', 'o.pdf', 'o', 'Edition2014', 'Old', 'Pending', now(), 'Unknown')
+                """, Ct);
+        }
+
+        await _tracker.CreateAsync(new IngestionRecord
+        {
+            DisplayName = "Worlds",
+            FileName = "w.pdf",
+            FilePath = "/tmp/w.pdf",
+            FileHash = "w",
+            GameSystem = GameSystem.Cosmere,
+        }, Ct);
+
+        (await _tracker.GetAllAsync(ct: Ct))[0].GameSystem.Should().Be(GameSystem.Dnd);
+        Names(await _tracker.GetPageAsync(new BookListQuery(null, null, 1, 50, Game: GameSystem.Dnd), Ct)).Should().Equal("Old");
+        Names(await _tracker.GetPageAsync(new BookListQuery(null, null, 1, 50, Game: GameSystem.Cosmere), Ct)).Should().Equal("Worlds");
+        (await _tracker.GetPageAsync(new BookListQuery(null, null, 1, 50), Ct)).Total.Should().Be(2);
     }
 
     [Fact]

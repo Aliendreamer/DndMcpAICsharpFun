@@ -60,6 +60,30 @@ public sealed class BookFileLocatorTests : IDisposable
     }
 
     [Fact]
+    public async Task A_Cosmere_book_is_found_by_the_slug_of_its_title_and_only_a_Cosmere_one()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var f = File_("a.pdf");
+        var cosmere = Rec(f, display: "Some World", status: IngestionStatus.Pending);
+        cosmere.GameSystem = GameSystem.Cosmere;
+        var locator = Build(cosmere, Rec(f, display: "Other Game"));
+
+        (await locator.FindCosmerePdfAsync("some-world", ct)).Should().Be(f);
+        (await locator.FindCosmerePdfAsync("other-game", ct)).Should().BeNull("a D&D book is not a Cosmere one");
+        (await locator.FindCosmerePdfAsync("../some-world", ct)).Should().BeNull();
+    }
+
+    // The chat and the search know D&D books by catalog name; a Cosmere book of the same title is not one of them.
+    [Fact]
+    public async Task A_Cosmere_book_is_never_a_Library_book()
+    {
+        var book = Rec(File_("a.pdf"), display: "PlayerHandbook 2014");
+        book.GameSystem = GameSystem.Cosmere;
+
+        (await Build(book).FindPdfAsync("PHB", TestContext.Current.CancellationToken)).Should().BeNull();
+    }
+
+    [Fact]
     public async Task An_unknown_key_a_failed_record_or_a_missing_file_gives_null()
     {
         (await Build(Rec(File_("a.pdf"), key: "PHB")).FindPdfAsync("NOPE", TestContext.Current.CancellationToken)).Should().BeNull("the key is unknown");

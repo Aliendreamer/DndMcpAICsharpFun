@@ -194,6 +194,22 @@ public sealed class StoryPlannerTests
     }
 
     [Fact]
+    public void A_campaign_of_another_game_takes_only_history_and_notes()
+    {
+        const string text = Head + "#with Mira\n#history The bridge\nIt fell.\n#xp each 10\n#hp Mira -7\n#treasure party: 5 gp\n"
+            + "#fight Ambush\n#note Who did it?\n#histroy Typo";
+        var plan = StoryPlanner.Plan(
+            StoryParser.Parse(text), new StoryContext(Today, [Mira], null) { Game = GameSystem.Cosmere }, newSession: false);
+
+        using var scope = new AssertionScope();
+        plan.Entries.Select(e => e.Tag).Should().Equal(StoryTag.History, StoryTag.Note);
+        plan.HeroIds.Should().BeEmpty();
+        (plan.Changes.Count, plan.Results.Count, plan.Stash.Count, plan.Fights.Count).Should().Be((0, 0, 0, 0));
+        plan.Lines.Where(l => l.State == StoryLineState.NotSaved).Should().HaveCount(5, "what is left out is named");
+        plan.CanSave.Should().BeFalse("a tag nobody knows still asks");
+    }
+
+    [Fact]
     public void Which_session_it_goes_into_and_what_is_not_saved()
     {
         var text = Head + "#with Mira, Bob\n#history A\nb\n#fight Ambush";

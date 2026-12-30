@@ -9,7 +9,7 @@ from ..builder import EntityBuilder, IncompleteEntity
 from ..entity_types import EntityType
 from ..model import Line
 from ..parsers import ParseContext, Parsed
-from ..systems import GameSystem
+from ..systems import DndEdition
 
 
 @dataclass
@@ -23,7 +23,7 @@ class Block:
 
 class Layout(Protocol):
     entity_type: EntityType
-    system: GameSystem
+    system: DndEdition
 
     def find(self, body: list[Line], ctx: ParseContext) -> list[Block]: ...
 
@@ -32,7 +32,7 @@ class Layout(Protocol):
         ...
 
 
-LAYOUTS: dict[tuple[EntityType, GameSystem], Layout] = {}
+LAYOUTS: dict[tuple[EntityType, DndEdition], Layout] = {}
 
 
 def register(layout: Layout) -> Layout:
@@ -40,11 +40,11 @@ def register(layout: Layout) -> Layout:
     return layout
 
 
-def layout_for(t: EntityType, system: GameSystem) -> Layout:
+def layout_for(t: EntityType, system: DndEdition) -> Layout:
     """The layout of the type in the system, else its 2014 layout; KeyError when neither is registered."""
     layout = LAYOUTS.get((t, system))
     if layout is None:
-        layout = LAYOUTS[(t, GameSystem.DND5E_2014)]
+        layout = LAYOUTS[(t, DndEdition.DND5E_2014)]
     return layout
 
 

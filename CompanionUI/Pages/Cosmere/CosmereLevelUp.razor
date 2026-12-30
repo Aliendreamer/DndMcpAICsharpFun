@@ -1,0 +1,171 @@
+@* One level of a hero: what the table gives, chosen here and saved by the page. *@
+@using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Features.Cosmere
+@using DndMcpAICsharpFun.Features.Cosmere.Heroes
+
+<fieldset class="cosmere-steps" disabled="@Disabled">
+    <p>
+        Health @Text(Model.Before, CosmereNumber.Health) → @Text(Model.After, CosmereNumber.Health),
+        focus @Text(Model.Before, CosmereNumber.Focus) → @Text(Model.After, CosmereNumber.Focus).
+        A skill can have @Model.Plan.Row.HighestRank ranks at most.
+    </p>
+    @if (Model.Plan.Row.RankOrTalent)
+    {
+        <p>This level gives a skill rank or a talent: choose one.</p>
+    }
+
+    @if (Model.Planned is { } planned)
+    {
+        <h3>From your build plan</h3>
+        <CosmereBuildPlan Plan="new BuildPlan([planned], [], Model.Plan.After)" />
+    }
+
+    @if (Model.Plan.Row.AttributePoints > 0)
+    {
+        <fieldset class="hero-create-group">
+            <legend>Attributes</legend>
+            <p class="muted">@Left(Model.PointsLeft, "point")</p>
+            <div class="cosmere-steppers">
+                @foreach (var score in Enum.GetValues<CosmereAttribute>())
+                {
+                    <Stepper @key="score" Label="@score.ToString()" Value="@Model.Plan.After.Attributes.GetValueOrDefault(score)" Changed="v => Model.SetPoints(score, v)" />
+                }
+            </div>
+        </fieldset>
+    }
+
+    <fieldset class="hero-create-group">
+        <legend>Skills</legend>
+        <p class="muted">@Left(Model.RanksLeft, "rank")</p>
+        <div class="cosmere-steppers">
+            @foreach (var skill in Model.Skills)
+            {
+                <Stepper @key="skill.Name" Label="@skill.Name" Value="@Model.Plan.After.SkillRanks.GetValueOrDefault(skill.Name)" Changed="v => Model.SetRanks(skill.Name, v)" />
+            }
+        </div>
+    </fieldset>
+
+    <fieldset class="hero-create-group">
+        <legend>Talents</legend>
+        @if (Model.Talents.Count > 0)
+        {
+            <ul class="cosmere-list">
+                @foreach (var talent in Model.Talents)
+                {
+                    <li @key="talent.Id"><span>@talent.Name</span>
+                        <button type="button" class="btn btn--ghost" @onclick="() => Model.Toggle(talent.Id)">Remove<span class="pf-sr"> @talent.Name</span></button></li>
+                }
+            </ul>
+        }
+        <TalentTreeView Book="Model.Book" Era="Era" Path="@Model.Plan.After.StartingPath" Judge="Model.Judge" Chosen="Model.Has" Marked="Model.Marked">
+            <Actions Context="talent">
+                @if (Model.Has(talent.Id))
+                {
+                    <button type="button" class="btn" @onclick="() => Model.Toggle(talent.Id)">Don't take it</button>
+                }
+                else if (Model.Judge(talent).Free)
+                {
+                    <button type="button" class="btn btn--primary" @onclick="() => Model.Toggle(talent.Id)">Take this talent</button>
+                }
+            </Actions>
+        </TalentTreeView>
+        @foreach (var ask in Model.AskGm)
+        {
+            <label class="checkbox-label hero-create-check" @key="ask.Talent">
+                <input type="checkbox" checked="@ask.Agreed" @onchange="e => Model.SetAgreed(ask.Talent, e.Value is true)" />
+                @ask.Name: the GM agrees (@string.Join("; ", ask.Asks))
+            </label>
+        }
+        @foreach (var choice in Model.TalentExpertises)
+        {
+            <label @key="(choice.Talent, choice.Index)">@choice.TalentName: @choice.Gain.Kinds[0].ToString().ToLowerInvariant() expertise
+                @if (choice.Gain.Of is { } of)
+                {
+                    <select value="@(choice.Chosen?.Name ?? "")" @onchange="e => Model.SetTalentExpertise(choice, e.Value as string)">
+                        <option value="">Choose…</option>
+                        @foreach (var name in of)
+                        {
+                            <option value="@name">@name</option>
+                        }
+                    </select>
+                }
+                else
+                {
+                    <input type="text" maxlength="60" value="@(choice.Chosen?.Name ?? "")" @onchange="e => Model.SetTalentExpertise(choice, e.Value as string)" />
+                }
+            </label>
+        }
+        @foreach (var power in Model.Powers)
+        {
+            <label>Power
+                <select value="@(power.Chosen ?? "")" @onchange="e => Model.SetPower(power, e.Value as string)">
+                    <option value="">Choose…</option>
+                    @foreach (var name in power.From)
+                    {
+                        <option value="@name">@name</option>
+                    }
+                </select>
+            </label>
+        }
+    </fieldset>
+
+    @if (Model.ExpertisesLeft > 0 || Model.Expertises.Count > 0)
+    {
+        <fieldset class="hero-create-group">
+            <legend>Expertises</legend>
+            <p class="muted">@Left(Model.ExpertisesLeft, "expertise")</p>
+            <ul class="cosmere-list">
+                @foreach (var expertise in Model.Expertises)
+                {
+                    <li @key="expertise"><span>@expertise.Name <span class="muted">@expertise.Kind.ToString().ToLowerInvariant()</span></span>
+                        <button type="button" class="btn btn--ghost" @onclick="() => Model.RemoveExpertise(expertise)">Remove<span class="pf-sr"> @expertise.Name</span></button></li>
+                }
+            </ul>
+            <div class="cosmere-pair">
+                <label>Kind
+                    <select @bind="_kind">
+                        @foreach (var kind in Enum.GetValues<ExpertiseKind>().Where(k => k != ExpertiseKind.Specialist))
+                        {
+                            <option value="@kind">@kind</option>
+                        }
+                    </select>
+                </label>
+                <label>Expertise <input type="text" maxlength="60" @bind="_expertise" /></label>
+            </div>
+            <button type="button" class="btn" @onclick="AddExpertise">Add expertise</button>
+        </fieldset>
+    }
+
+    @if (Model.Plan.Open.Count > 0)
+    {
+        <h3>Still to choose</h3>
+        <ul class="cosmere-open">
+            @foreach (var open in Model.Plan.Open)
+            {
+                <li>@open</li>
+            }
+        </ul>
+    }
+    @foreach (var problem in Model.Plan.Problems)
+    {
+        <p class="error">@problem</p>
+    }
+</fieldset>
+
+@code {
+    [Parameter, EditorRequired] public LevelUpModel Model { get; set; } = default!;
+    [Parameter] public int? Era { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+
+    private ExpertiseKind _kind = ExpertiseKind.Utility;
+    private string _expertise = "";
+
+    private void AddExpertise()
+    {
+        if (Model.AddExpertise(_kind, _expertise)) _expertise = "";
+    }
+
+    private static string Text(WorkedSheet sheet, CosmereNumber number) => sheet.Numbers[number].Text;
+
+    private static string Left(int count, string what) => count == 1 ? $"1 {what} left" : $"{Math.Max(0, count)} {what}s left";
+}

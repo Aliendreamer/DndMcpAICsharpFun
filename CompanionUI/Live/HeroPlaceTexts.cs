@@ -37,7 +37,7 @@ public static class HeroPlaceTexts
     {
         HeroChangeResult.Changed or HeroChangeResult.Asked => null,
         HeroChangeResult.InFight => "A fight is running. Try again when it is over.",
-        HeroChangeResult.EditionMismatch => "That hero is for another edition. Pick another one.",
+        HeroChangeResult.EditionMismatch => "That hero is made for other rules than this campaign's. Pick another one.",
         HeroChangeResult.Gone => "That hero changed meanwhile. Reload and try again.",
         _ => "You can't do that in this campaign any more. Reload the page.",
     };

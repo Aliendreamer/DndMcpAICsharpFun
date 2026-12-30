@@ -114,6 +114,22 @@ public class BookExtractorClientTests
         status.Error.Should().BeNull();
     }
 
+    // The extractor refuses a job that names no game, and reads a Cosmere book only as a "reading".
+    [Fact]
+    public async Task Every_job_names_its_game_and_a_reading_has_its_own_kind()
+    {
+        var handler = new StubHandler(_ => Json(HttpStatusCode.Accepted, "{\"jobId\":\"j9\"}"));
+        var client = Client(handler);
+
+        await client.SubmitAsync("mm.pdf", "mm14", TestContext.Current.CancellationToken);
+        await client.SubmitBlocksAsync("mm.pdf", TestContext.Current.CancellationToken);
+        await client.SubmitReadingAsync("w.pdf", "some-world", TestContext.Current.CancellationToken);
+
+        handler.Requests[0].Body.Should().Contain("\"game\":\"dnd\"");
+        handler.Requests[1].Body.Should().Contain("\"game\":\"dnd\"");
+        handler.Requests[2].Body.Should().Contain("\"game\":\"cosmere\"").And.Contain("\"kind\":\"reading\"").And.NotContain("types");
+    }
+
     [Fact]
     public async Task SubmitBlocks_sends_blocks_kind_and_slug()
     {

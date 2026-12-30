@@ -129,6 +129,15 @@ public sealed class LevelAdviceServiceTests(PostgresFixture pg) : IAsyncLifetime
             hero = await HeroAsync();
             await SaidAsync("How does grappling work?", "Like this.");
             (await Service().ReadAsync(Owner, hero, 4, null, Ct)).Result.Should().Be(LevelAdviceResult.NotTalked);
+            await _turns.AddAsync(new ChatTurn
+            {
+                UserId = Owner,
+                GameSystem = GameSystem.Cosmere,
+                Role = "user",
+                Content = "Level up Mira",
+            });
+            (await Service().ReadAsync(Owner, hero, 4, null, Ct)).Result.Should().Be(
+                LevelAdviceResult.NotTalked, "another game's tab is not read");
             await SaidAsync("Level up Mira", "Champion.");
         }
 

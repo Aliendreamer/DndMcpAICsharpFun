@@ -71,6 +71,8 @@
     /// <summary>Owner or Co-DM of a live campaign: encounters can be taken out of the session.</summary>
     [Parameter] public bool CanWrite { get; set; }
     [Parameter] public EventCallback<string> OnOpenTab { get; set; }
+    /// <summary>The game of the page's campaign, for the links.</summary>
+    [CascadingParameter] private GameSystem Game { get; set; }
     /// <summary>The session is gone or no longer readable.</summary>
     [Parameter] public EventCallback<long> OnGone { get; set; }
 
@@ -106,11 +108,11 @@
             <span class="journal-actions">
                 @if (tab is null)
                 {
-                    <a class="journal-link" href="/campaigns/@CampaignId/table" aria-label="Open @kind @item.Title">Open</a>
+                    <a class="journal-link" href="@CampaignLinks.Table(Game, CampaignId)" aria-label="Open @kind @item.Title">Open</a>
                 }
                 else
                 {
-                    <a class="journal-link" href="@CampaignDetailModel.TabHref(CampaignId, tab)" aria-label="Open @kind @item.Title"
+                    <a class="journal-link" href="@CampaignDetailModel.TabHref(CampaignId, tab, Game)" aria-label="Open @kind @item.Title"
                        @onclick="() => OnOpenTab.InvokeAsync(tab)" @onclick:preventDefault>Open</a>
                 }
                 @if (CanWrite && item.Kind == JournalKind.Encounter)

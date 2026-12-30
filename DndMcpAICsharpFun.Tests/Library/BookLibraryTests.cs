@@ -4,11 +4,14 @@ using AwesomeAssertions.Execution;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.BookPages;
+using DndMcpAICsharpFun.Features.Cosmere;
 using DndMcpAICsharpFun.Features.Ingestion.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
 using DndMcpAICsharpFun.Features.Library;
 using DndMcpAICsharpFun.Infrastructure.Ingestion;
+using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
+using DndMcpAICsharpFun.Tests.Cosmere;
 
 using Microsoft.Extensions.Options;
 
@@ -46,7 +49,141 @@ public sealed class BookLibraryTests : IDisposable
         _locator, _extractor, _tracker,
         Options.Create(new IngestionOptions { BooksPath = _books }),
         Options.Create(new EntityIngestionOptions { CanonicalDirectory = _canonical, FivetoolsDirectory = _fivetools }),
-        new FusionCache(new FusionCacheOptions()));
+        Records(),
+        new FusionCache(new FusionCacheOptions()),
+        _session);
+
+    private readonly DbSessionContext _session = new(NullLogger<DbSessionContext>.Instance);
+
+    private IngestionRecord CosmereFile(string title, bool adventure)
+    {
+        var book = Rec(null, title);
+        book.GameSystem = GameSystem.Cosmere;
+        book.Status = IngestionStatus.Pending;
+        book.IsAdventure = adventure;
+        _records.Add(book);
+        var slug = EntityIdSlug.BookSlug(book);
+        _locator.FindCosmerePdfAsync(slug, Arg.Any<CancellationToken>()).Returns(Path.Combine(_books, slug + ".pdf"));
+        return book;
+    }
+
+    [Fact]
+    public async Task An_adventure_is_there_for_an_admin_only_from_one_cached_list_in_either_order()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        CosmereFile("Made Road", adventure: false);
+        CosmereFile("Made Plot", adventure: true);
+        _extractor.GetPageCountAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(30);
+
+        foreach (var adminFirst in new[] { true, false })
+        {
+            var lib = Build();
+            foreach (var admin in new[] { adminFirst, !adminFirst, adminFirst })
+            {
+                using var as_ = _session.RunAsUser(1, isAdmin: admin);
+                using var row = new AssertionScope($"admin first {adminFirst}, asking as admin {admin}");
+                (await lib.ListAsync(ct)).Select(b => b.Key).Should().BeEquivalentTo(
+                    admin ? new[] { "made-road", "made-plot" } : ["made-road"]);
+                (await lib.FindAsync("MADE-PLOT", ct) is not null).Should().Be(admin);
+                (await lib.PageCountAsync("made-plot", ct)).Should().Be(admin ? 30 : null);
+            }
+        }
+
+        // Nobody known: no request's user, background work, and a look-only view.
+        var shared = Build();
+        using var rows = new AssertionScope();
+        (await shared.FindAsync("made-plot", ct)).Should().BeNull("no session");
+        using (_session.EnterSystemMode("test"))
+            (await shared.FindAsync("made-plot", ct)).Should().BeNull("system mode");
+        using (_session.RunAsUser(1, readOnly: true))
+            (await shared.FindAsync("made-plot", ct)).Should().BeNull("a look-only view");
+    }
+
+    [Fact]
+    public async Task The_contents_and_names_of_an_adventure_and_of_a_magazines_adventure_pages_are_for_admins()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        CosmereFile("Made Plot", adventure: true);
+        CosmereFile("Chasmfiend Magazine 2", adventure: false);
+        foreach (var slug in new[] { "made-plot", "chasmfiend-magazine-2" })
+        {
+            var records = new CosmereRecordsFile("cosmere", slug, 0, [612, 792],
+                [.. new[] { 17, 18, 21, 22 }.Select(p => new CosmereContent("Part " + p, 1, p))],
+                [.. new[] { 17, 18, 21, 22 }.Select(p => CosmereSample.Record($"{slug}.weapon.p{p}", "Thing " + p, page: p))]);
+            var path = CosmereReading.RecordsPath(_canonical, slug);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllTextAsync(path, System.Text.Json.JsonSerializer.Serialize(records, CosmereJson.Options), ct);
+        }
+        var lib = Build();
+
+        using var rows = new AssertionScope();
+        foreach (var admin in new[] { true, false })
+        {
+            using var as_ = _session.RunAsUser(1, isAdmin: admin);
+            foreach (var (slug, pages) in new (string, int[])[]
+            {
+                ("made-plot", admin ? [17, 18, 21, 22] : []),
+                ("chasmfiend-magazine-2", admin ? [17, 18, 21, 22] : [17, 22]),
+            })
+            {
+                (await lib.ChaptersAsync(slug, ct)).Select(c => c.PdfPage).Should().Equal(pages, $"contents of {slug}, admin {admin}");
+                (await lib.EntriesAsync(slug, ct)).Select(e => e.PdfPage).Should().Equal(pages, $"names of {slug}, admin {admin}");
+            }
+        }
+    }
+
+    private CosmereRecordStore Records() => new(
+        Options.Create(new EntityIngestionOptions { CanonicalDirectory = _canonical }), _tracker, new CanonicalBookLocks(),
+        new DbSessionContext(NullLogger<DbSessionContext>.Instance), TimeProvider.System,
+        Substitute.For<DndMcpAICsharpFun.Features.Ingestion.IIngestionQueue>());
+
+    private IngestionRecord CosmereBookAdded()
+    {
+        var book = Rec(null, "Some World");
+        book.GameSystem = GameSystem.Cosmere;
+        book.Status = IngestionStatus.Pending;
+        _records.Add(book);
+        _locator.FindCosmerePdfAsync(CosmereSample.Slug, Arg.Any<CancellationToken>())
+            .Returns(Path.Combine(_books, "w.pdf"));
+        return book;
+    }
+
+    [Fact]
+    public async Task A_Cosmere_book_opens_with_its_pages_alone_and_then_with_what_was_read_and_corrected()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        CosmereBookAdded();
+        _extractor.GetPageCountAsync("w.pdf", Arg.Any<CancellationToken>()).Returns(12);
+        var lib = Build();
+
+        // Only added: listed and readable, nothing to choose or search.
+        (await lib.ListAsync(ct)).Should().Equal(new LibraryBook(CosmereSample.Slug, "Some World", LibraryGroup.Cosmere, 0));
+        (await lib.PageCountAsync(CosmereSample.Slug, ct)).Should().Be(12);
+        (await lib.ChaptersAsync(CosmereSample.Slug, ct)).Should().BeEmpty();
+        (await lib.EntriesAsync(CosmereSample.Slug, ct)).Should().BeEmpty();
+
+        // Read and corrected: the same open library shows it.
+        await CosmereReading.WriteAsync(_canonical, CosmereSample.Slug, CosmereSample.Reading(CosmereSample.Record()), ct);
+        var shown = (await Records().LoadAsync(CosmereSample.Slug, ct))!.Records.Single().Shown;
+        await Records().CorrectAsync(CosmereSample.Slug, CosmereSample.Id, shown,
+            new Dictionary<string, System.Text.Json.JsonElement> { ["name"] = CosmereSample.Json("\"Staff\"") }, "r", ct);
+
+        (await lib.ChaptersAsync(CosmereSample.Slug, ct)).Should().Equal(new BookChapter("Chapter 1: Made Up", 5));
+        (await lib.EntriesAsync(CosmereSample.Slug, ct)).Should().Equal(new BookEntry("Staff", "weapon", 7));
+        (await Build().ListAsync(ct)).Single().PageOffset.Should().Be(4);
+
+        // A file broken by hand leaves the list of all books working.
+        var overrides = CosmereReading.OverridesPath(_canonical, CosmereSample.Slug);
+        var approval = """{"recordId":"a","seen":"s","reason":"r","at":"2026-01-01T00:00:00Z"}""";
+        await File.WriteAllTextAsync(overrides, $$"""{"corrections":[],"approvals":[{{approval}},{{approval}}]}""", ct);
+        (await Build().ListAsync(ct)).Should().ContainSingle();
+        File.Delete(overrides);
+
+        // Deleted: gone with its record.
+        _records.Clear();
+        (await lib.EntriesAsync(CosmereSample.Slug, ct)).Should().BeEmpty();
+        (await Build().ListAsync(ct)).Should().BeEmpty();
+    }
 
     private void Stored(string key) => _pdfs[key] = Path.Combine(_books, key + ".pdf");
 
@@ -125,7 +262,7 @@ public sealed class BookLibraryTests : IDisposable
 
         var entries = await Build().EntriesAsync("PHB", TestContext.Current.CancellationToken);
 
-        entries.Should().Equal(new BookEntry("Wizard", EntityType.Class, 113));
+        entries.Should().Equal(new BookEntry("Wizard", "Class", 113));
     }
 
     [Fact]

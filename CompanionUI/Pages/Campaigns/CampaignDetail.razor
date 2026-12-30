@@ -12,7 +12,13 @@
 @using DndMcpAICsharpFun.Features.Retrieval
 @attribute [Authorize]
 @implements IDisposable
+@using DndMcpAICsharpFun.Features.Cosmere
 @inject CampaignRepository CampaignRepo
+@using DndMcpAICsharpFun.CompanionUI.Pages.Cosmere
+@using DndMcpAICsharpFun.Features.Cosmere.Heroes
+@inject CosmereCampaigns Cosmere
+@inject CosmereHeroRepository CosmereHeroRepo
+@inject CosmereHeroes CosmereBooks
 @inject HeroRepository HeroRepo
 @inject HeroPlaceRepository Places
 @inject IFightHeroHp FightHp
@@ -39,13 +45,13 @@
 else
 {
     <div class="campaign-detail">
-        <Breadcrumbs Items="@([("Campaigns", "/campaigns"), (_campaign.Name, null)])" />
+        <Breadcrumbs Items="@([(CampaignLinks.Title(Game), CampaignLinks.List(Game)), (_campaign.Name, null)])" />
         <div class="page-head">
             <h1>@_campaign.Name</h1>
             <p class="run-session">
                 @if (!CanStartSession && _model.CanOpenTable)
                 {
-                    <a class="button" href="/campaigns/@Id/table">@SessionText.OpenTable</a>
+                    <a class="button" href="@CampaignLinks.Table(Game, Id)">@SessionText.OpenTable</a>
                 }
                 @if (_model.CanLeave && !_model.LeaveConfirming)
                 {
@@ -89,11 +95,18 @@ else
         {
             <p class="campaign-desc">@_campaign.Description</p>
         }
-        <p class="muted">@(string.IsNullOrEmpty(_campaign.Setting) ? "No setting" : _campaign.Setting) · @(_campaign.Edition == DndVersion.Edition2024 ? "2024" : "2014") rules</p>
-
-        @if (Scope.MechanicsScope.Count == 0)
+        @if (_campaign.Rules is CosmereRules cosmere)
         {
-            <p class="error">No rulebooks for this edition are selected — rules answers will have nothing to draw on.</p>
+            <p class="muted">@cosmere.World.Title()@(cosmere.Era is { } era ? $" · Era {era}" : "")</p>
+        }
+        else
+        {
+            <p class="muted">@(string.IsNullOrEmpty(_campaign.Setting) ? "No setting" : _campaign.Setting) · @(_campaign.Edition == DndVersion.Edition2024 ? "2024" : "2014") rules</p>
+
+            @if (Scope.MechanicsScope.Count == 0)
+            {
+                <p class="error">No rulebooks for this edition are selected — rules answers will have nothing to draw on.</p>
+            }
         }
 
         <PageTabs Tabs="_model.Tabs" Active="@ActiveTab" ActiveChanged="Open" />
@@ -104,14 +117,32 @@ else
                 <MapsTab Id="Id" />
             </div>
         }
+        else if (ActiveTab == CampaignDetailModel.EncountersTab && _campaign.Rules is CosmereRules played)
+        {
+            <CosmereEncountersTab CampaignId="Id" Rules="played" CanWrite="_model.CanWriteSessions"
+                                  OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
+        }
         else if (ActiveTab == CampaignDetailModel.EncountersTab)
         {
             <CampaignEncountersPanel CampaignId="Id" UserId="_userId"
                                      OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
         }
+        else if (ActiveTab == CampaignDetailModel.PartyTab && Game == GameSystem.Cosmere)
+        {
+            <PartyTab Model="_party!" CampaignId="Id" Edition="null" CreateHeroHref="@_model.CreateHeroHref"
+                      Players="_players" FightHp="_fightHp" Changed="LoadHeroesAsync"
+                      MayNavigate="() => _life.MayNavigate" HeroHref="CosmereHeroText.Href">
+                <Lines Context="hero">
+                    @if (_cosmereHeroes.GetValueOrDefault(hero.Id) is { } own)
+                    {
+                        <CosmereHeroLines Hero="own" Book="_cosmereBook" />
+                    }
+                </Lines>
+            </PartyTab>
+        }
         else if (ActiveTab == CampaignDetailModel.PartyTab)
         {
-            <PartyTab @ref="_partyTab" Model="_party!" CampaignId="Id" Edition="_campaign.Edition" CreateHeroHref="@_model.CreateHeroHref"
+            <PartyTab @ref="_partyTab" Model="_party!" CampaignId="Id" Edition="_campaign.DndEdition" CreateHeroHref="@_model.CreateHeroHref"
                       Players="_players" FightHp="_fightHp" Changed="LoadHeroesAsync"
                       MayNavigate="() => _life.MayNavigate" />
         }
@@ -195,6 +226,7 @@ else
         }
         else if (ActiveTab == CampaignDetailModel.SessionsTab)
         {
+            <CascadingValue Value="Game" IsFixed="true">
             <SessionsTab @ref="_sessionsTab" CampaignId="Id" UserId="_userId" CanWrite="_model.CanWriteSessions" State="_sessionsKept"
                          OnOpenTab="Open">
                 <Start Context="goesOn">
@@ -204,11 +236,12 @@ else
                         @if (_runAct.Failed)
                         {
                             <span class="error" role="alert">@_runAct.Message</span>
-                            <a class="btn btn--ghost" href="/campaigns/@Id/table">@SessionText.OpenTable</a>
+                            <a class="btn btn--ghost" href="@CampaignLinks.Table(Game, Id)">@SessionText.OpenTable</a>
                         }
                     }
                 </Start>
             </SessionsTab>
+            </CascadingValue>
         }
         else if (ActiveTab == CampaignDetailModel.HistoryTab)
         {
@@ -347,6 +380,18 @@ else
         else if (ActiveTab == CampaignDetailModel.SettingsTab)
         {
         <div class="campaign-tab" @key="_settingsRevision">
+            @if (_campaign.Rules is CosmereRules rules)
+            {
+                @if (!string.IsNullOrEmpty(_booksError))
+                {
+                    <p class="error" role="alert">@_booksError</p>
+                }
+                <CosmereRulesFields World="rules.World" Era="rules.Era" Books="_cosmereBooks" Ticked="rules.Books" Open="true"
+                                    WorldChanged="w => SaveCosmereAsync(w.World, w.Era, [], [])"
+                                    BookChanged="b => SaveCosmereAsync(null, null, b.Ticked ? [b.Slug] : [], b.Ticked ? [] : [b.Slug])" />
+            }
+            else
+            {
             <label class="campaign-setting">Setting
                 <select value="@(_campaign.Setting ?? "")" @onchange="OnSettingChangedAsync">
                     <option value="">Generic / none</option>
@@ -408,6 +453,7 @@ else
                     </div>
                 </div>
             </div>
+            }
 
             <label class="checkbox-label">
                 <input type="checkbox" @key="_model.PublicRevision" checked="@_model.IsPublic" @onchange="OnPublicChangedAsync" />
@@ -422,7 +468,10 @@ else
                 </div>
             }
 
-            <p class="muted">Rules from: @CampaignScopeDisplay.Mechanics(Scope) · Lore from: @CampaignScopeDisplay.Lore(Scope)</p>
+            @if (Game == GameSystem.Dnd)
+            {
+                <p class="muted">Rules from: @CampaignScopeDisplay.Mechanics(Scope) · Lore from: @CampaignScopeDisplay.Lore(Scope)</p>
+            }
         </div>
         }
     </div>
@@ -431,6 +480,35 @@ else
 
 @code {
     [Parameter] public long Id { get; set; }
+
+    /// <summary>The game of this address; another game's page is a subclass with an address of its own.</summary>
+    protected virtual GameSystem Game => GameSystem.Dnd;
+
+    private IReadOnlyList<CosmereCampaignBook> _cosmereBooks = [];
+
+    // One change of the world, era or books: what the user can't see among the books stays as it is. No world given
+    // means the one saved now, read when this change has its turn.
+    private Task SaveCosmereAsync(CosmereWorld? world, int? era, string[] ticked, string[] unticked) =>
+        _model!.GuardAsync("set Cosmere rules", () => InTurnAsync(async () =>
+        {
+            if (_campaign?.Rules is not CosmereRules now) return;
+            _booksError = "";
+            var saved = false;
+            try
+            {
+                saved = await _model.SetCosmereAsync((campaignId, userId) => Cosmere.SetAsync(
+                    campaignId, userId, world ?? now.World, world is null ? now.Era : era, ticked, unticked, CancellationToken.None));
+                await LoadCampaignAsync();
+            }
+            catch (ArgumentException ex)
+            {
+                _booksError = ex.Message;
+            }
+            finally
+            {
+                if (!saved) _settingsRevision++; // the fields still show the pick: draw them again
+            }
+        }));
 
     /// <summary>The tab to open first (see <see cref="CampaignDetailModel.TabHref"/>); an unknown one opens Party.</summary>
     [SupplyParameterFromQuery(Name = "tab")] public string? FirstTab { get; set; }
@@ -511,16 +589,23 @@ else
         _campaign = access is { CanSee: true } ? await CampaignRepo.GetByIdAsync(Id, _userId) : null;
         if (_campaign is null || access is null)
         {
-            Nav.NavigateTo("/campaigns");
+            Nav.NavigateTo(CampaignLinks.List(Game));
+            return;
+        }
+        if (_campaign.Game != Game)
+        {
+            var own = FirstTab is null ? CampaignLinks.Of(_campaign.Game, Id) : CampaignDetailModel.TabHref(Id, FirstTab, _campaign.Game);
+            Nav.NavigateTo(own);
             return;
         }
         // The form state goes in before the first await: the page renders at every await, and an empty book list
         // there flashed the red "No rulebooks" warning on every open.
-        _edition = _campaign.Edition;
+        if (Game == GameSystem.Dnd) _edition = _campaign.DndEdition;
         _bookKeys = _campaign.AllowedBookKeys.ToHashSet();
         var source = new CampaignDetailSource(CampaignRepo, HeroRepo, MemberSvc, Places);
         _model = new CampaignDetailModel(access, source, _userId, Log);
-        _party = new PartyTabModel(source, _userId, Log);
+        _party = new PartyTabModel(source, _userId, Log, Game == GameSystem.Dnd ? null : FreeCosmereAsync);
+        if (Game == GameSystem.Cosmere) _cosmereBooks = await Cosmere.BooksAsync(CancellationToken.None);
         await _model.LoadMembersAsync(CancellationToken.None);
         await LoadHeroesAsync();
         await LoadNotesAsync();
@@ -562,15 +647,25 @@ else
     private async Task LoadHeroesAsync()
     {
         var ticket = _heroReads.Begin();
-        var heroes = await HeroRepo.GetByCampaignAsync(Id, _userId);
+        var cosmere = Game == GameSystem.Cosmere ? await CosmereHeroRepo.InCampaignAsync(Id, CancellationToken.None) : [];
+        var book = _campaign!.Rules is CosmereRules rules ? await CosmereBooks.RulebookAsync(rules.World, CancellationToken.None) : null;
+        var heroes = Game == GameSystem.Cosmere ? [.. cosmere.Select(h => h.Hero)] : await HeroRepo.GetByCampaignAsync(Id, _userId);
         var fightHp = heroes.Count == 0 ? FightHeroHp.None : await FightHp.ReadAsync(Id, _userId);
         var players = await MemberSvc.PlayerNamesAsync(Id, CancellationToken.None); // a request may come without a hero
         if (!_heroReads.Accept(ticket)) return;
         (_heroes, _fightHp, _players) = (heroes, fightHp, players);
+        (_cosmereHeroes, _cosmereBook) = (cosmere.ToDictionary(h => h.Hero.Id), book);
         _party!.TakeFight(fightHp.Count > 0);
         await _party!.LoadAsync(_model!.Access, heroes, CancellationToken.None, quiet: _partyRead);
         _partyRead = true;
     }
+
+    // What the cards of a Cosmere campaign's heroes show; empty in a D&D campaign.
+    private IReadOnlyDictionary<long, CosmereHero> _cosmereHeroes = new Dictionary<long, CosmereHero>();
+    private HeroRulebook? _cosmereBook;
+
+    private async Task<IReadOnlyList<Hero>> FreeCosmereAsync(CancellationToken ct) =>
+        [.. (await CosmereHeroRepo.FreeForAsync(_userId, Id, ct)).Select(h => h.Hero)];
 
     private bool _partyRead; // after the first read a failure keeps what is shown
 
@@ -658,7 +753,7 @@ else
             var access = await Access.ForAsync(Id, _userId);
             // left, or on the way out by the user's own choice, while the read ran: nothing to show or navigate
             if (_life.IgnoresLive) return;
-            if (LiveAccess.LeaveTarget(access, change) is { } target)
+            if (LiveAccess.LeaveTarget(access, change, Game) is { } target)
             {
                 _life.BeginLeaving();
                 Nav.NavigateTo(target);
@@ -692,7 +787,7 @@ else
             if (await Sessions.RunAsync(_userId, Id, CancellationToken.None) is null) return SessionText.RunFailed;
             if (!_life.MayNavigate) return null;
             _life.BeginLeaving(); // the button stays locked until the table is there
-            Nav.NavigateTo($"/campaigns/{Id}/table");
+            Nav.NavigateTo(CampaignLinks.Table(Game, Id));
             return null;
         },
         new UiActionOptions(
@@ -723,8 +818,9 @@ else
         if (campaign is null || !_campaignReads.Accept(ticket)) return;
         var changed = _campaign is null || campaign.Edition != _edition || !_bookKeys.SetEquals(campaign.AllowedBookKeys);
         _campaign = campaign;
-        if (_settingsSaves > 0) return;
-        _edition = campaign.Edition;
+        // The Cosmere fields are drawn from the campaign itself.
+        if (_settingsSaves > 0 || campaign.Edition is not { } edition) return;
+        _edition = edition;
         _bookKeys = campaign.AllowedBookKeys.ToHashSet();
         if (changed) _settingsRevision++;
     }
@@ -790,7 +886,7 @@ else
         _life.BeginLeaving();
         if (await _model!.AdminDeleteAsync(_campaign!.ArchivedAt, Time.GetUtcNow(), CancellationToken.None))
         {
-            if (_life.MayNavigate) Nav.NavigateTo("/campaigns");
+            if (_life.MayNavigate) Nav.NavigateTo(CampaignLinks.List(Game));
         }
         else
         {
@@ -902,7 +998,7 @@ else
     // _campaign is the last state read from the database: the checkboxes and the edition show that, drawn anew.
     private void ShowSavedSettings()
     {
-        _edition = _campaign!.Edition;
+        _edition = _campaign!.DndEdition;
         _bookKeys = _campaign.AllowedBookKeys.ToHashSet();
         _settingsRevision++;
     }
@@ -919,7 +1015,7 @@ else
         _life.BeginLeaving();
         if (await _model!.LeaveAsync(CancellationToken.None))
         {
-            if (_life.MayNavigate) Nav.NavigateTo("/campaigns");
+            if (_life.MayNavigate) Nav.NavigateTo(CampaignLinks.List(Game));
         }
         else
         {

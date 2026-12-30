@@ -8,6 +8,8 @@ public sealed class ChatTurn
     public long UserId { get; set; }
     public long? CampaignId { get; set; }
     public long? HeroId { get; set; }
+    /// <summary>The game of the chat tab the message belongs to.</summary>
+    public GameSystem GameSystem { get; set; }
     public string Role { get; set; } = string.Empty;   // "user" | "assistant"
     public string Content { get; set; } = string.Empty;
     /// <summary>The book pages an assistant answer cites; null for user turns and turns saved before this existed.</summary>

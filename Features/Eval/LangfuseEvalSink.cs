@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Eval.Runner;
 using DndMcpAICsharpFun.Infrastructure.Langfuse;
 
@@ -44,6 +45,9 @@ internal sealed partial class LangfuseEvalSink(Func<ILangfuseApi> apiFactory, IL
 
     public async Task StartRunAsync(long runId, EvalSet set, IReadOnlyList<EvalCase> cases, CancellationToken ct)
     {
+        // A Cosmere question and its facts come from the books: no dataset items.
+        if (EvalSetInfo.Game(set) == GameSystem.Cosmere)
+            return;
         var dataset = DatasetName(set);
         foreach (var c in cases)
         {

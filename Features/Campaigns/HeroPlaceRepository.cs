@@ -97,7 +97,7 @@ public sealed class HeroPlaceRepository(
     {
         await using var db = await dbf.CreateDbContextAsync(ct);
         return await (from r in db.HeroRequests.AsNoTracking()
-                      join h in db.Heroes.AsNoTracking() on r.HeroId equals h.Id
+                      join h in db.HeroesOfAnyGame.AsNoTracking() on r.HeroId equals h.Id
                       where r.CampaignId == campaignId && r.UserId == userId
                       select new OwnHeroRequest(r.HeroId, h.Name, r.State, r.CreatedAt))
             .FirstOrDefaultAsync(ct);

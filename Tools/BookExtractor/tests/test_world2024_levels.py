@@ -11,7 +11,7 @@ from bookextractor.model import Line, load_ocr_page
 from bookextractor.parsers.sections import Section
 from bookextractor.parsers.world import (HEADING_TALL_2024, LEVEL_RANGE_SUBTITLE, PARENT_STEP_2024, _doubt,
                                          placement_doubts)
-from bookextractor.systems import GameSystem
+from bookextractor.systems import DndEdition
 
 FIX = Path(__file__).parent / "fixtures" / "ocr" / "dmg24"
 
@@ -74,11 +74,11 @@ def _scag_clerics():
 def test_2014_sib_min_unchanged():
     # SCAG "Clerics" (1.48) under "Bards" (1.94) after "Barbarians" (1.54): set like its parent's siblings in 2014 print
     secs, clerics = _scag_clerics()
-    for system in (None, GameSystem.DND5E_2014):
+    for system in (None, DndEdition.DND5E_2014):
         out = placement_doubts(secs, {}, system=system)
         assert "set like the siblings" in out[id(clerics)] and "'Barbarians'" in out[id(clerics)]
     # the same sizes in 2024 print: 0.76x its parent is clearly nested, whatever the siblings' sizes
-    assert placement_doubts(secs, {}, system=GameSystem.DND5E_2024)[id(clerics)] == ""
+    assert placement_doubts(secs, {}, system=DndEdition.DND5E_2024)[id(clerics)] == ""
 
 
 def test_table_headers_and_titles_are_no_possible_heading():

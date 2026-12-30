@@ -50,7 +50,7 @@ public sealed class SessionJournal(IDbContextFactory<AppDbContext> dbf, Campaign
         var seesHidden = CampaignPermissions.CanReadLogEntry(info.Viewer, hidden: true);
         var log = await db.CampaignLogEntries.AsNoTracking()
             .Where(e => e.CampaignId == campaignId && e.SessionId == sessionId && (seesHidden || !e.Hidden
-                || db.Heroes.Any(h => h.Id == e.ForHeroId && h.UserId == userId && h.CampaignId == campaignId)))
+                || db.HeroesOfAnyGame.Any(h => h.Id == e.ForHeroId && h.UserId == userId && h.CampaignId == campaignId)))
             .ToListAsync(ct);
         var names = log.Any(e => e.Kind == CampaignLogKind.Day)
             ? await CampaignLogRepository.NamesAsync(db, campaignId, ct)

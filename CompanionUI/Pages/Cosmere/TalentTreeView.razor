@@ -1,0 +1,124 @@
+@* The talent trees of a handbook, one at a time: rows by what opens what, with lines on a wide screen and as a list on a
+   phone. A press shows the talent's text; the page may offer to choose it there. *@
+@using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Features.Cosmere
+@using DndMcpAICsharpFun.Features.Cosmere.Heroes
+
+<label>Talent tree
+    <select value="@_tree?.Name" @onchange="e => Show(e.Value as string)">
+        @foreach (var group in _trees.GroupBy(t => t.Path))
+        {
+            <optgroup label="@group.Key">
+                @foreach (var tree in group)
+                {
+                    <option value="@tree.Name">@tree.Name</option>
+                }
+            </optgroup>
+        }
+    </select>
+</label>
+
+@if (_tree is not null)
+{
+    <div class="talent-layout">
+        <div class="talent-tree" style="--rows:@_tree.Rows.Count">
+            <svg class="talent-lines" viewBox="0 0 100 @(_tree.Rows.Count * 100)" preserveAspectRatio="none" aria-hidden="true">
+                @foreach (var (from, to) in _lines)
+                {
+                    <line x1="@Number(from.X)" y1="@Number(from.Row * 100 + 76)" x2="@Number(to.X)" y2="@Number(to.Row * 100)" />
+                }
+            </svg>
+            @foreach (var row in _tree.Rows)
+            {
+                <div class="talent-row">
+                    @foreach (var talent in row)
+                    {
+                        var state = State(talent.Record);
+                        <button type="button" @key="talent.Record.Id" class="talent-card talent-card--@state.Css @(_open == talent.Record ? "is-open" : "")"
+                                aria-expanded="@(_open == talent.Record ? "true" : "false")" @onclick="() => _open = _open == talent.Record ? null : talent.Record">
+                            <span class="talent-name">@talent.Record.Name</span>
+                            <span class="talent-state">@state.Word</span>
+                        </button>
+                    }
+                </div>
+            }
+        </div>
+        @if (_open is { } open)
+        {
+            var answer = Judge(open);
+            <section class="talent-text" aria-label="@open.Name">
+                <h3>@open.Name</h3>
+                @if (!answer.Taken && answer.Missing.Count > 0)
+                {
+                    <p>Still needs: @string.Join("; ", answer.Missing).</p>
+                }
+                @if (answer.AskGm.Count > 0)
+                {
+                    <p>For the GM to say: @string.Join("; ", answer.AskGm).</p>
+                }
+                <p class="cosmere-text">@open.Text</p>
+                <div class="hero-create-actions">
+                    @Actions?.Invoke(open)
+                    <button type="button" class="btn btn--ghost" @onclick="() => _open = null">Close</button>
+                </div>
+            </section>
+        }
+    </div>
+}
+
+@code {
+    private sealed record Place(double X, int Row);
+
+    [Parameter, EditorRequired] public HeroRulebook Book { get; set; } = default!;
+    [Parameter] public int? Era { get; set; }
+
+    /// <summary>The path whose tree is shown first.</summary>
+    [Parameter] public string? Path { get; set; }
+
+    [Parameter, EditorRequired] public Func<CosmereRecord, TalentAnswer> Judge { get; set; } = default!;
+
+    /// <summary>The talents chosen on the page and not saved yet.</summary>
+    [Parameter] public Func<string, bool>? Chosen { get; set; }
+
+    /// <summary>The talents the player wants later.</summary>
+    [Parameter] public IReadOnlyList<string> Marked { get; set; } = [];
+
+    /// <summary>What can be done with the open talent.</summary>
+    [Parameter] public RenderFragment<CosmereRecord>? Actions { get; set; }
+
+    private IReadOnlyList<TalentTree> _trees = [];
+    private TalentTree? _tree;
+    private CosmereRecord? _open;
+    private List<(Place From, Place To)> _lines = [];
+
+    protected override void OnInitialized()
+    {
+        _trees = TalentTree.All(Book, Era);
+        Show(_trees.FirstOrDefault(t => t.Path == Path)?.Name ?? _trees.FirstOrDefault()?.Name);
+    }
+
+    private void Show(string? name)
+    {
+        (_tree, _open, _lines) = (_trees.FirstOrDefault(t => t.Name == name), null, []);
+        if (_tree is null) return;
+        var places = _tree.Rows.SelectMany((row, r) => row.Select((t, i) => (t.Record.Id, Place: new Place((i + 0.5) * 100 / row.Count, r))))
+            .ToDictionary(p => p.Id, p => p.Place);
+        // Only from the rows above: a line back up would cross its own card.
+        _lines =
+        [
+            .. _tree.Rows.SelectMany(r => r).SelectMany(t => t.After.SelectMany(any => any).Distinct()
+                .Select(id => (places[id], places[t.Record.Id]))).Where(l => l.Item1.Row < l.Item2.Row),
+        ];
+    }
+
+    private (string Css, string Word) State(CosmereRecord talent)
+    {
+        if (Chosen?.Invoke(talent.Id) == true) return ("chosen", "Chosen");
+        var answer = Judge(talent);
+        if (answer.Taken) return ("taken", "Taken");
+        var (css, word) = answer.Free ? ("free", "Can be taken") : ("closed", "Closed");
+        return Marked.Contains(talent.Id) ? ($"{css} talent-card--marked", $"Marked · {word}") : (css, word);
+    }
+
+    private static string Number(double value) => value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+}

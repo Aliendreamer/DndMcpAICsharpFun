@@ -1,0 +1,114 @@
+@* One conversation or endeavor on the Scenes tab: its people with the focus they have left, or its two counts. What is typed
+   for a new person stays while other DMs change the scene. *@
+@using System.Globalization
+@using DndMcpAICsharpFun.Features.Cosmere.Scenes
+
+@{ var state = Scene.State; }
+<section class="cf-row" aria-label="@Scene.Name">
+    <div class="cf-line">
+        <b class="cf-name">@Scene.Name</b>
+        <span class="badge">@state.Kind</span>
+    </div>
+    @if (state.Kind == SceneKind.Conversation)
+    {
+        @foreach (var talker in state.Talkers)
+        {
+            <div @key="talker.Id" class="scene-talker">
+                <div class="stepper">
+                    <span class="stepper-name">@talker.Name · focus @talker.Focus of @talker.MostFocus</span>
+                    <button type="button" class="btn btn--ghost" disabled="@(Busy || talker.Focus == 0)" aria-label="Take a focus from @talker.Name" @onclick="() => OnStep.InvokeAsync(new ChangeFocus(talker.Id, -1))">−</button>
+                    <button type="button" class="btn btn--ghost" disabled="@(Busy || talker.Focus >= talker.MostFocus)" aria-label="Give a focus to @talker.Name" @onclick="() => OnStep.InvokeAsync(new ChangeFocus(talker.Id, 1))">+</button>
+                </div>
+                @if (talker.Focus == 0)
+                {
+                    <p class="muted">No focus left: can't resist any more.</p>
+                }
+                <div class="rest-row">
+                    @foreach (var cost in Numbers?.Resist ?? [])
+                    {
+                        <button type="button" class="btn btn--ghost" @key="cost.Name" disabled="@(Busy || talker.Focus < cost.Focus)" aria-label="@ResistText(cost) for @talker.Name" @onclick="() => OnStep.InvokeAsync(new Resist(talker.Id, cost.Focus))">@ResistText(cost)</button>
+                    }
+                    <button type="button" class="btn btn--ghost" disabled="@Busy" aria-label="Take out @talker.Name" @onclick="() => OnStep.InvokeAsync(new RemoveTalker(talker.Id))">Take out</button>
+                </div>
+            </div>
+        }
+        @if (state.Talkers.Count < SceneRules.MostTalkers)
+        {
+            <div class="scene-add">
+                <label class="cosmere-field">Someone to talk to
+                    <input value="@_name" maxlength="@SceneRules.LongestName" @oninput="@(e => _name = e.Value as string ?? "")" />
+                </label>
+                <label class="cosmere-field cf-amount">Focus
+                    <input type="number" min="0" max="@SceneRules.MostFocus" value="@_focus" @onchange="@(e => _focus = Number(e.Value) is { } n ? Math.Clamp(n, 0, SceneRules.MostFocus) : _focus)" />
+                </label>
+                <button type="button" class="btn btn--ghost" disabled="@(Busy || string.IsNullOrWhiteSpace(_name))" @onclick="() => OnStep.InvokeAsync(new AddTalker(_name, _focus))">Add</button>
+            </div>
+        }
+    }
+    else
+    {
+        @Counter("Successes", true, state.Successes, state.NeedSuccesses)
+        @Counter("Failures", false, state.Failures, state.NeedFailures)
+        @if (state.Won || state.Lost)
+        {
+            <p role="status"><b>@(state.Won && state.Lost ? "Both numbers are reached." : state.Won ? "The goal is reached." : "The endeavor has failed.")</b></p>
+        }
+        <details class="cosmere-talent">
+            <summary>Change what it needs</summary>
+            <div class="rest-row">
+                <label class="cosmere-field cf-amount">Successes
+                    <input type="number" min="1" max="@SceneRules.MostNeeded" value="@state.NeedSuccesses" @onchange="@(e => OnStep.InvokeAsync(new SetNeeds(Number(e.Value), state.NeedFailures)))" />
+                </label>
+                <label class="cosmere-field cf-amount">Failures
+                    <input type="number" min="1" max="@SceneRules.MostNeeded" value="@state.NeedFailures" @onchange="@(e => OnStep.InvokeAsync(new SetNeeds(state.NeedSuccesses, Number(e.Value))))" />
+                </label>
+            </div>
+        </details>
+    }
+    @if (_deleting)
+    {
+        <div class="clear-confirm" role="alert">
+            <span>Delete @Scene.Name?</span>
+            <div class="clear-confirm-actions">
+                <button type="button" class="btn-danger" disabled="@Busy" @onclick="() => OnDelete.InvokeAsync()">Delete</button>
+                <button type="button" class="btn-cancel" @onclick="() => _deleting = false">Cancel</button>
+            </div>
+        </div>
+    }
+    else
+    {
+        <button type="button" class="btn btn--ghost scene-delete" disabled="@Busy" aria-label="Delete @Scene.Name" @onclick="() => _deleting = true">Delete</button>
+    }
+</section>
+
+@code {
+    private string _name = "";
+    private int _focus = 4;
+    private int _seenIds;
+    private bool _deleting;
+
+    [Parameter, EditorRequired] public CosmereScene Scene { get; set; } = default!;
+    /// <summary>The handbook's numbers; null when it isn't read.</summary>
+    [Parameter] public SceneNumbers? Numbers { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter, EditorRequired] public EventCallback<SceneStep> OnStep { get; set; }
+    [Parameter, EditorRequired] public EventCallback OnDelete { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        // Added: the name typed is done with. Someone else's addition leaves it.
+        if (Scene.State.Talkers.Any(t => t.Id >= _seenIds && t.Name == _name.Trim())) _name = "";
+        _seenIds = Scene.State.NextId;
+    }
+
+    private static string ResistText(ResistCost cost) => $"Resist, {cost.Name.ToLowerInvariant()}: −{cost.Focus}";
+
+    private static int? Number(object? typed) =>
+        int.TryParse(typed as string, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) ? number : null;
+
+    private RenderFragment Counter(string what, bool success, int now, int? needed) => @<div class="stepper">
+        <span class="stepper-name">@what @now@(needed is { } need ? $" of {need}" : "")</span>
+        <button type="button" class="btn btn--ghost" disabled="@(Busy || now == 0)" aria-label="@what of @Scene.Name: one less" @onclick="() => OnStep.InvokeAsync(new Count(success, -1))">−</button>
+        <button type="button" class="btn btn--ghost" disabled="@(Busy || now >= SceneRules.MostNeeded)" aria-label="@what of @Scene.Name: one more" @onclick="() => OnStep.InvokeAsync(new Count(success, 1))">+</button>
+    </div>;
+}

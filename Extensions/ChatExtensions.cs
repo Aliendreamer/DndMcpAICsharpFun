@@ -89,6 +89,7 @@ internal static class ChatExtensions
                 sp.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>()
                     .CreateLogger<Infrastructure.Http.ErrorBodyLoggingHandler>()));
         AddStoryTagging(services, chat.Provider, baseUrl);
+        AddQuietChat(services, config, chat.Provider, baseUrl);
         services.AddHttpClient(McpToolsProvider.HttpClientName)
             .AddDndResilience(TimeSpan.FromSeconds(config.GetValue("McpClient:TimeoutSeconds", 600)));
         services.AddTransient<IChatClient>(sp =>
@@ -101,14 +102,7 @@ internal static class ChatExtensions
             // timeout cut long tool-calling turns (the level-up coach) off mid-answer; the per-try timeout is
             // Ollama:ChatTimeoutSeconds.
             var chatHttp = sp.GetRequiredService<IHttpClientFactory>().CreateClient(ChatHttpClientName);
-            var defaults = new ChatSampling();
-            var sampling = new ChatSampling(
-                config.GetValue("Ollama:ChatTemperature", defaults.Temperature),
-                config.GetValue("Ollama:ChatTopP", defaults.TopP),
-                config.GetValue("Ollama:ChatTopK", defaults.TopK),
-                config.GetValue("Ollama:ChatSeed", defaults.Seed),
-                config.GetValue("Ollama:ChatMaxOutputTokens", defaults.MaxOutputTokens),
-                config.GetValue("Ollama:ChatRepeatPenalty", defaults.RepeatPenalty));
+            var sampling = SamplingFrom(config);
             var lookup = sp.GetService<Features.Retrieval.Entities.NamedEntityLookup>();
             Func<string, CancellationToken, Task<IReadOnlyList<Features.Retrieval.Entities.NamedMatch>>>? namedEntityId = lookup is null ? null
                 : async (q, t) =>
@@ -136,6 +130,11 @@ internal static class ChatExtensions
         services.AddScoped<DndMcpAICsharpFun.Features.Mcp.ICompanionTools>(sp => sp.GetRequiredService<CompanionToolset>());
         services.AddSingleton<DndMcpAICsharpFun.Features.Mcp.McpEditionRules>();
         services.AddScoped<DndMcpAICsharpFun.Features.Mcp.McpRequestEdition>();
+        services.AddScoped<Features.Chat.Systems.IChatSystem, Features.Chat.Systems.DndChatSystem>();
+        services.AddScoped<Features.Cosmere.Search.CosmereSearch>();
+        services.AddScoped<Features.Cosmere.Search.CosmereTools>();
+        services.AddScoped<Features.Chat.Systems.IChatSystem, Features.Chat.Systems.CosmereChatSystem>();
+        services.AddScoped<Features.Chat.Systems.ChatSystems>();
         services.AddScoped<DndChatService>();
         services.AddScoped<Features.Chat.ConversationNotesWriter>();
         services.AddScoped<Features.Admin.IEvalTurnRunner, Features.Admin.DndChatEvalTurnRunner>();
@@ -144,6 +143,49 @@ internal static class ChatExtensions
     }
 
     internal const string ChatHttpClientName = "ollama-chat";
+
+    /// <summary>The key of the chat's model client that records and logs no text.</summary>
+    internal const string QuietChatKey = "quiet-chat";
+
+    internal const string QuietChatHttpClientName = "ollama-chat-quiet";
+
+    private static ChatSampling SamplingFrom(IConfiguration config)
+    {
+        var defaults = new ChatSampling();
+        return new ChatSampling(
+            config.GetValue("Ollama:ChatTemperature", defaults.Temperature),
+            config.GetValue("Ollama:ChatTopP", defaults.TopP),
+            config.GetValue("Ollama:ChatTopK", defaults.TopK),
+            config.GetValue("Ollama:ChatSeed", defaults.Seed),
+            config.GetValue("Ollama:ChatMaxOutputTokens", defaults.MaxOutputTokens),
+            config.GetValue("Ollama:ChatRepeatPenalty", defaults.RepeatPenalty));
+    }
+
+    /// <summary>
+    /// The chat's client for a game whose text may not leave a trace: the same model, sampling, tool rounds, time limit
+    /// and turn on the graphics card, over an HTTP client of its own without <see cref="ErrorBodyLoggingHandler"/>, with
+    /// no logger, no sensitive data in its spans, no error text and no name lookups.
+    /// </summary>
+    private static void AddQuietChat(IServiceCollection services, IConfiguration config, ChatProvider provider, string baseUrl)
+    {
+        var http = services.AddHttpClient(QuietChatHttpClientName, c => c.BaseAddress = new Uri(baseUrl));
+        if (provider == ChatProvider.Ollama)
+        {
+            http.AddHttpMessageHandler(static sp =>
+                new Infrastructure.Ollama.GpuTurnHandler(sp.GetRequiredService<Infrastructure.Ollama.GpuTurn>()));
+        }
+
+        http.AddDndResilience(TimeSpan.FromSeconds(config.GetValue("Ollama:ChatTimeoutSeconds", 600)));
+        services.AddKeyedTransient<IChatClient>(QuietChatKey, (sp, _) =>
+        {
+            var model = sp.GetRequiredService<IOptions<ChatModelOptions>>().Value;
+            return BuildChatClient(
+                sp.GetRequiredService<IHttpClientFactory>().CreateClient(QuietChatHttpClientName),
+                model.Model, model.ContextTokens, SamplingFrom(config), aiSensitiveData: false,
+                provider: model.Provider, apiKey: model.ApiKey, baseUrl: model.BaseUrl, reasoningEffort: model.ReasoningEffort,
+                quietErrors: true);
+        });
+    }
 
     internal const string StoryHttpClientName = "ollama-story";
 
@@ -241,7 +283,8 @@ internal static class ChatExtensions
         Microsoft.Extensions.Logging.ILoggerFactory? loggerFactory = null,
         Func<string, CancellationToken, Task<IReadOnlyList<Features.Retrieval.Entities.NamedMatch>>>? namedEntityId = null, int entityMaxChars = 14000,
         bool aiSensitiveData = false, ChatProvider provider = ChatProvider.Ollama, string? apiKey = null, string? baseUrl = null,
-        string? reasoningEffort = null, Func<string, Domain.DndVersion, CancellationToken, Task<string?>>? namedRuleId = null)
+        string? reasoningEffort = null, Func<string, Domain.DndVersion, CancellationToken, Task<string?>>? namedRuleId = null,
+        bool quietErrors = false)
     {
         var s = sampling ?? new ChatSampling();
         var openAi = provider == ChatProvider.OpenAI;
@@ -250,6 +293,7 @@ internal static class ChatExtensions
             // Outermost: FunctionInvokingChatClient invokes the functions in the options it receives, so pinning must
             // run before it for the pinned wrappers (not the raw tools) to be both offered and invoked on every round.
             .Use(c => new Features.Chat.EditionPinningChatClient(c))
+            .Use(c => quietErrors ? new Features.Chat.QuietError.ToolsClient(c) : c)
             .UseFunctionInvocation(loggerFactory, f => f.MaximumIterationsPerRequest = MaxToolRounds)
             .ConfigureOptions(o =>
             {
@@ -287,6 +331,8 @@ internal static class ChatExtensions
             // this client, which is what gives every tool call its own span. Being innermost it also records the
             // final request (sampling options, closing message) per model call.
             .UseAiTelemetry(loggerFactory, aiSensitiveData)
+            // Under the telemetry, which records the message of whatever reaches it.
+            .Use(c => quietErrors ? new Features.Chat.QuietError.ModelClient(c) : c)
             .Build();
     }
 

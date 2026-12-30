@@ -1,0 +1,21 @@
+@* What a card says about a Cosmere hero under its name: level and path, health and focus. *@
+@using DndMcpAICsharpFun.Features.Cosmere.Heroes
+
+@if (Hero.Version.Sheet is { Unreadable: false } sheet)
+{
+    <span class="entity-card-line">Level @sheet.Level · @sheet.StartingPath</span>
+    <span class="entity-card-stats">Health @Hero.State.Health@(Most is { } most ? $"/{most}" : "") · Focus @Hero.State.Focus</span>
+}
+else
+{
+    <span class="entity-card-line">This hero's sheet can't be read.</span>
+}
+
+@code {
+    [Parameter, EditorRequired] public CosmereHero Hero { get; set; } = default!;
+
+    /// <summary>The world's handbook; without it the most health isn't known, and only what the hero has is shown.</summary>
+    [Parameter, EditorRequired] public HeroRulebook? Book { get; set; }
+
+    private int? Most => Book is null ? null : CosmereSheetRules.Work(Hero.Version.Sheet, Book).Numbers[Domain.CosmereNumber.Health].Amount;
+}

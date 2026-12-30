@@ -116,8 +116,12 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
 
         var hero = db.Heroes.Add(new Hero(0, campaign.Id, "Hero", now) { UserId = userId }).Entity;
         var practice = db.Heroes.Add(new Hero(0, null, "Practice", now) { UserId = userId, PracticeEdition = DndVersion.Edition2024 }).Entity;
+        var cosmere = db.Heroes.Add(
+            new Hero(0, null, "Other game", now) { UserId = userId, Game = GameSystem.Cosmere, World = CosmereWorld.Stormlight }).Entity;
         await db.SaveChangesAsync(Ct);
 
+        db.CosmereSheets.Add(new CosmereHeroVersion(0, cosmere.Id, "s1", 1, now, new CosmereSheet()));
+        db.CosmereHeroStates.Add(new CosmereHeroState(cosmere.Id, 1, 1, 0, 0, now));
         db.HeroSnapshots.Add(new HeroSnapshot(0, hero.Id, 1, "s1", 1, now, new CharacterSheet()));
         db.HeroSnapshots.Add(new HeroSnapshot(0, practice.Id, 1, "s1", 1, now, new CharacterSheet()));
         db.Notes.Add(new Note { UserId = userId, CampaignId = campaign.Id, Title = "t", Content = "c", CreatedAt = now, UpdatedAt = now });
@@ -157,7 +161,9 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
     private static async Task<int[]> Counts(AppDbContext db, long userId) =>
     [
         await db.Campaigns.CountAsync(x => x.UserId == userId),
-        await db.Heroes.CountAsync(x => x.UserId == userId),
+        await db.HeroesOfAnyGame.CountAsync(x => x.UserId == userId),
+        await db.CosmereSheets.CountAsync(s => db.HeroesOfAnyGame.Any(h => h.Id == s.HeroId && h.UserId == userId)),
+        await db.CosmereHeroStates.CountAsync(s => db.HeroesOfAnyGame.Any(h => h.Id == s.HeroId && h.UserId == userId)),
         await db.HeroSnapshots.CountAsync(s => db.Heroes.Any(h => h.Id == s.HeroId && h.UserId == userId)),
         await db.Notes.CountAsync(x => x.UserId == userId),
         await db.CampaignLogEntries.CountAsync(x => x.UserId == userId),

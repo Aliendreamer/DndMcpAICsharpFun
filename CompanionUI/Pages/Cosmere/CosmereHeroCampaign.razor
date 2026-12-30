@@ -1,0 +1,243 @@
+@* The hero page's "Campaign" part: which campaign the hero is in, bringing it into one, taking it out, copying it into
+   another one, and "Mark dead" / "Mark alive" for the Owner and Co-DMs. The database decides each of them. *@
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns
+@using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Features.Campaigns
+@using DndMcpAICsharpFun.Features.Campaigns.Access
+@using DndMcpAICsharpFun.Features.Cosmere.Heroes
+@inject CampaignRepository Campaigns
+@inject HeroPlaceRepository Places
+@inject HeroRepository AnyHeroes
+@inject CosmereHeroes Books
+@inject NavigationManager Nav
+@inject ILogger<CosmereHeroCampaign> Log
+
+<section aria-labelledby="campaign-title">
+    <h2 id="campaign-title">Campaign</h2>
+    @if (Hero.Hero.CampaignId is { } campaign)
+    {
+        <p><a href="@CampaignLinks.Of(GameSystem.Cosmere, campaign)">@(Hero.CampaignName ?? "To the campaign")</a> <HeroSign Standing="Hero.Hero.Standing" /></p>
+        @if (Dead)
+        {
+            <p class="muted">@HeroPlaceTexts.DeadHeroText</p>
+        }
+        @if (Runs)
+        {
+            @if (Dead)
+            {
+                <button type="button" class="btn" disabled="@_act.Busy" @onclick="() => MarkAsync(alive: true)">@HeroPlaceTexts.MarkAliveText</button>
+            }
+            else if (_asked == Question.Dead)
+            {
+                <div role="alertdialog" aria-label="@HeroPlaceTexts.MarkDeadText">
+                    <p>@HeroPlaceTexts.MarkQuestion(Hero.Hero.Name)</p>
+                    <button type="button" class="btn btn--danger" disabled="@_act.Busy" @onclick="() => MarkAsync(alive: false)">@HeroPlaceTexts.MarkDeadText</button>
+                    <button type="button" class="btn" disabled="@_act.Busy" @onclick="Close">Cancel</button>
+                </div>
+            }
+            else
+            {
+                <button type="button" class="btn btn--ghost" @onclick="() => Ask(Question.Dead)">@HeroPlaceTexts.MarkDeadText</button>
+            }
+        }
+        <CosmereGiving Hero="Hero" Book="Book" Access="Access" Mine="Mine" Changed="Changed" />
+        @if (Mine && Access is { IsArchived: false } && !Dead)
+        {
+            @if (_asked == Question.TakeOut)
+            {
+                <div role="alertdialog" aria-label="Take out of the campaign?">
+                    <p>Take @Hero.Hero.Name out of the campaign? @(Runs ? "" : HeroPlaceTexts.DeleteNeedsYesText)</p>
+                    <button type="button" class="btn btn--danger" disabled="@_act.Busy" @onclick="TakeOutAsync">Take out</button>
+                    <button type="button" class="btn" disabled="@_act.Busy" @onclick="Close">Keep</button>
+                </div>
+            }
+            else
+            {
+                <button type="button" class="btn btn--ghost" @onclick="() => Ask(Question.TakeOut)">Take out of the campaign</button>
+            }
+        }
+    }
+    else
+    {
+        <p class="muted">In no campaign.</p>
+        @if (_targets is { } free && free.Campaigns.Count == 0)
+        {
+            <p class="muted">You play in no campaign of this world and era yet.</p>
+        }
+        else if (_targets is not null)
+        {
+            <label>Bring to
+                <select value="@_target" disabled="@_act.Busy" @onchange="e => _target = Number(e)">
+                    <option value="0">Pick a campaign</option>
+                    @foreach (var c in _targets.Campaigns)
+                    {
+                        <option @key="c.Id" value="@c.Id">@c.Name</option>
+                    }
+                </select>
+            </label>
+            <button type="button" class="btn" disabled="@(_act.Busy || _target == 0)" @onclick="BringAsync">Bring to the campaign</button>
+        }
+    }
+
+    @if (Mine && _asked == Question.Copy)
+    {
+        <h3>Copy to a campaign</h3>
+        <p class="muted">The copy starts with full health, focus and Investiture. This hero stays as it is.</p>
+        @if (_targets is { Campaigns.Count: 0 })
+        {
+            <p class="muted">You play in no other campaign of this world and era.</p>
+        }
+        else if (_targets is not null)
+        {
+            <label>Campaign
+                <select value="@_copyTo" disabled="@_act.Busy" @onchange="e => _copyTo = Number(e)">
+                    <option value="0">Pick a campaign</option>
+                    @foreach (var c in _targets.Campaigns)
+                    {
+                        var why = _targets.Reason(c.Id);
+                        <option @key="c.Id" value="@c.Id" disabled="@(why is not null)">@c.Name@(why is null ? "" : $" — {why}")</option>
+                    }
+                </select>
+            </label>
+            <label>Version
+                <select value="@_version" disabled="@_act.Busy" @onchange="e => _version = Number(e)">
+                    @foreach (var v in Versions.Where(v => !v.Sheet.Unreadable))
+                    {
+                        <option @key="v.Id" value="@v.Id">Level @v.Level · @v.Label · @v.CreatedAt.ToString("yyyy-MM-dd")</option>
+                    }
+                </select>
+            </label>
+            <label>Name
+                <input type="text" maxlength="@CosmereHeroes.LongestName" disabled="@_act.Busy" @bind="_name" @bind:event="oninput" />
+            </label>
+        }
+        <div class="hero-create-actions">
+            <button type="button" class="btn btn--primary" disabled="@(_act.Busy || _copyTo == 0 || _version == 0 || string.IsNullOrWhiteSpace(_name))" @onclick="CopyAsync">Copy</button>
+            <button type="button" class="btn btn--ghost" disabled="@_act.Busy" @onclick="Close">Cancel</button>
+        </div>
+    }
+    else if (Mine && Versions.Any(v => !v.Sheet.Unreadable))
+    {
+        <button type="button" class="btn btn--ghost" disabled="@_act.Busy" @onclick="OpenCopyAsync">Copy to a campaign</button>
+    }
+    <ActionMessage Of="_act" />
+    @if (_done is not null)
+    {
+        <p class="notice" role="status">@_done</p>
+    }
+</section>
+
+@code {
+    private enum Question { None, Dead, TakeOut, Copy }
+
+    [Parameter, EditorRequired] public CosmereHero Hero { get; set; } = default!;
+    [Parameter, EditorRequired] public long UserId { get; set; }
+    [Parameter, EditorRequired] public HeroRulebook? Book { get; set; }
+
+    /// <summary>What the reader may do in the hero's campaign; null for a hero in none.</summary>
+    [Parameter, EditorRequired] public CampaignAccessInfo? Access { get; set; }
+
+    [Parameter, EditorRequired] public IReadOnlyList<CosmereHeroVersion> Versions { get; set; } = [];
+
+    /// <summary>Something was saved or refused: the page reads the hero again.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private readonly UiAction _act = new();
+    private Question _asked;
+    private HeroTargets? _targets;
+    private (long Hero, long? Campaign) _shown;
+    private long _target, _copyTo, _version;
+    private string _name = "";
+    private string? _done;
+
+    private bool Mine => Hero.Hero.UserId == UserId;
+    private bool Runs => Access is { CanRunSessionPrep: true, IsArchived: false };
+    private bool Dead => Hero.Hero.Standing == HeroStanding.Dead;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var shown = (Hero.Hero.Id, Hero.Hero.CampaignId);
+        if (_shown == shown) return;
+        _shown = shown;
+        Close();
+        if (Mine && Hero.Hero.CampaignId is null) await ReadTargetsAsync();
+    }
+
+    private static long Number(ChangeEventArgs e) => long.TryParse(e.Value as string, out var id) ? id : 0;
+
+    private void Ask(Question question)
+    {
+        _act.Clear();
+        (_asked, _done) = (question, null);
+    }
+
+    private void Close()
+    {
+        Ask(Question.None);
+        (_target, _copyTo) = (0, 0);
+    }
+
+    private async Task ReadTargetsAsync()
+    {
+        try
+        {
+            var candidates = await Campaigns.GetCosmereTargetsAsync(UserId, Hero.Hero.World!.Value, Hero.Hero.Era);
+            _targets = await HeroTargets.ReadAsync(
+                Places.PlaceAsync, [.. candidates.Where(c => c.Id != Hero.Hero.CampaignId)], default);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The rest of the page works without the list.
+            Log.LogWarning(ex, "Listing the campaigns for Cosmere hero {HeroId} failed", Hero.Hero.Id);
+        }
+    }
+
+    private async Task OpenCopyAsync()
+    {
+        Ask(Question.Copy);
+        (_copyTo, _version, _name) = (0, Versions.First(v => !v.Sheet.Unreadable).Id, Hero.Hero.Name);
+        await ReadTargetsAsync();
+    }
+
+    private Task BringAsync() => RunAsync(async () =>
+    {
+        var result = await Places.ChangeAsync(_target, Hero.Hero.Id);
+        if (HeroPlaceTexts.Refusal(result) is { } refusal) return refusal;
+        _done = result == HeroChangeResult.Asked ? HeroPlaceTexts.Waiting(Hero.Hero.Name) : null;
+        return null;
+    });
+
+    private Task TakeOutAsync() => RunAsync(async () =>
+    {
+        var result = await AnyHeroes.MoveOutAsync(Hero.Hero.Id, UserId);
+        if (result != MoveResult.Moved) return HeroPlaceTexts.Refusal(HeroChangeResult.NotAllowed);
+        _asked = Question.None;
+        return null;
+    });
+
+    private Task MarkAsync(bool alive) => RunAsync(async () =>
+    {
+        var refusal = HeroPlaceTexts.Refusal(await Places.MarkAsync(Hero.Hero.CampaignId!.Value, Hero.Hero.Id, alive));
+        if (refusal is null) _asked = Question.None;
+        return refusal;
+    });
+
+    private Task CopyAsync() => _act.RunAsync(async () =>
+    {
+        var made = await Books.CopyAsync(UserId, Hero.Hero.Id, _version, _copyTo, _name, default);
+        if (made.HeroId is not { } id) return string.Join(" ", made.Problems);
+        Nav.NavigateTo(CosmereHeroText.Href(id));
+        return null;
+    }, Failed);
+
+    private async Task RunAsync(Func<Task<string?>> work)
+    {
+        _done = null;
+        await _act.RunAsync(work, Failed);
+        await Changed.InvokeAsync();
+    }
+
+    private UiActionOptions Failed =>
+        new(HeroPlaceTexts.FailedText, ex => Log.LogError(ex, "Changing a Cosmere hero's campaign failed"));
+}

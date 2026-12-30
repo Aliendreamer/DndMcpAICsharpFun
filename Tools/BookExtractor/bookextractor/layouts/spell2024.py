@@ -18,7 +18,7 @@ from ..model import Line
 from ..parsers import ParseContext, Parsed, spell
 from ..parsers.monster import has_label
 from ..parsers.text import join_text
-from ..systems import GameSystem
+from ..systems import DndEdition
 from . import Block, register
 
 # `Level 3 Evocation (Sorcerer, Wizard)`, tolerant of OCR noise in the digit, the school and the class names
@@ -146,7 +146,7 @@ def read_spell_2024(L: list[Line], med: float, i: int, end: int) -> Parsed:
 
 class Spell2024Layout:
     entity_type = EntityType.SPELL
-    system = GameSystem.DND5E_2024
+    system = DndEdition.DND5E_2024
     LEVEL_LINE = LEVEL_LINE
     CANTRIP_LINE = CANTRIP_LINE
     HIGHER_LEVEL = HIGHER_LEVEL

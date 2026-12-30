@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from ..entity_types import EntityType
 from ..parsers import equipment, gear
-from ..systems import GameSystem
+from ..systems import DndEdition
 from . import register
 from .simple import _Interleaved2014Layout
 

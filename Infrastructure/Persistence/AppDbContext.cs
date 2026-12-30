@@ -3,6 +3,8 @@ using System.Text.Json;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Chat;
 using DndMcpAICsharpFun.Features.Combat;
+using DndMcpAICsharpFun.Features.Cosmere.Fights;
+using DndMcpAICsharpFun.Features.Cosmere.Scenes;
 using DndMcpAICsharpFun.Features.Encounters;
 using DndMcpAICsharpFun.Features.Encounters.Treasure;
 
@@ -20,7 +22,18 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<IngestionRecord> IngestionRecords => Set<IngestionRecord>();
     public DbSet<User> Users => Set<User>();
     public DbSet<Campaign> Campaigns => Set<Campaign>();
+    /// <summary>D&amp;D's heroes: a filter hides every other game's, so a read that forgets the game can't mix them.</summary>
     public DbSet<Hero> Heroes => Set<Hero>();
+
+    /// <summary>For what is the same in every game: counting, attendance, requests, deleting an account.</summary>
+    public IQueryable<Hero> HeroesOfAnyGame => Heroes.IgnoreQueryFilters();
+
+    public IQueryable<Hero> CosmereHeroes => HeroesOfAnyGame.Where(h => h.Game == GameSystem.Cosmere);
+    public DbSet<CosmereHeroVersion> CosmereSheets => Set<CosmereHeroVersion>();
+    public DbSet<CosmereHeroState> CosmereHeroStates => Set<CosmereHeroState>();
+    public DbSet<CosmereEncounter> CosmereEncounters => Set<CosmereEncounter>();
+    public DbSet<CosmereFight> CosmereFights => Set<CosmereFight>();
+    public DbSet<CosmereScene> CosmereScenes => Set<CosmereScene>();
     public DbSet<HeroSnapshot> HeroSnapshots => Set<HeroSnapshot>();
     public DbSet<ChatTurn> ChatTurns => Set<ChatTurn>();
     public DbSet<ChatNotes> ChatNotes => Set<ChatNotes>();
@@ -86,6 +99,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.HasIndex(r => r.Status);
             e.Property(r => r.Status).HasConversion<string>();
             e.Property(r => r.BookType).HasConversion<string>();
+            e.Property(r => r.GameSystem).HasConversion<string>().HasMaxLength(16).HasDefaultValue(GameSystem.Dnd);
+            e.Property(r => r.World).HasConversion<string>().HasMaxLength(16);
             e.Property(r => r.FilePath).IsRequired().HasMaxLength(1024);
             e.Property(r => r.FileName).IsRequired().HasMaxLength(512);
             e.Property(r => r.FileHash).HasMaxLength(64);
@@ -132,7 +147,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         modelBuilder.Entity<BookReadingPosition>(e =>
         {
             e.HasIndex(p => new { p.UserId, p.BookKey }).IsUnique();
-            e.Property(p => p.BookKey).IsRequired().HasMaxLength(20);
+            // A Cosmere book's key is the slug of its title, so it is as long as a title may be.
+            e.Property(p => p.BookKey).IsRequired().HasMaxLength(200);
             e.HasOne<User>().WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -144,6 +160,18 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
             e.Property(c => c.Day).HasDefaultValue(1);
             e.ToTable(t => t.HasCheckConstraint("CK_Campaigns_Day", "\"Day\" >= 1"));
+
+            // A campaign has the rules of its own game and none of another's.
+            e.Ignore(c => c.Rules);
+            e.Ignore(c => c.DndEdition);
+            e.Property(c => c.Game).HasConversion<string>().HasMaxLength(16).HasDefaultValue(GameSystem.Dnd);
+            e.Property(c => c.World).HasConversion<string>().HasMaxLength(16);
+            e.Property(c => c.CosmereBookSlugs).HasColumnType("text[]").HasDefaultValueSql("'{}'");
+            e.ToTable(t => t.HasCheckConstraint("CK_Campaigns_Game", """
+                ("Game" = 'Dnd' AND "Edition" IS NOT NULL AND "World" IS NULL AND "Era" IS NULL AND cardinality("CosmereBookSlugs") = 0)
+                OR ("Game" = 'Cosmere' AND "Edition" IS NULL AND "World" IS NOT NULL AND "World" <> 'Several'
+                    AND NOT "UsesBastions" AND NOT "UsesEncumbrance")
+                """));
 
             // AllowedBookKeys is a small value-set owned entirely by its campaign — never queried
             // across campaigns, never joined — so it persists as a JSON string column (the
@@ -228,6 +256,64 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(h => h.Standing).HasConversion<string>().HasMaxLength(16).HasDefaultValue(HeroStanding.Active);
             e.HasIndex(h => new { h.CampaignId, h.UserId }, "UX_Heroes_OneActive").IsUnique()
                 .HasFilter("\"Standing\" = 'Active' AND \"CampaignId\" IS NOT NULL");
+            e.Property(h => h.Game).HasConversion<string>().HasMaxLength(16).HasDefaultValue(GameSystem.Dnd);
+            e.Property(h => h.World).HasConversion<string>().HasMaxLength(16);
+            e.HasQueryFilter(h => h.Game == GameSystem.Dnd);
+            e.ToTable(t => t.HasCheckConstraint("CK_Heroes_Game", """
+                ("Game" = 'Dnd' AND "World" IS NULL AND "Era" IS NULL)
+                OR ("Game" = 'Cosmere' AND "World" IS NOT NULL AND "World" <> 'Several' AND "PracticeEdition" IS NULL AND "BuildId" IS NULL)
+                """));
+        });
+
+        modelBuilder.Entity<CosmereHeroVersion>(e =>
+        {
+            e.ToTable("CosmereSheets");
+            e.HasIndex(s => new { s.HeroId, s.Id });
+            e.HasOne<Hero>().WithMany().HasForeignKey(s => s.HeroId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(s => s.Label).HasMaxLength(100);
+            e.Property(s => s.Sheet).HasColumnType("jsonb")
+                .HasConversion(v => JsonSerializer.Serialize(v, (JsonSerializerOptions?)null), v => DeserializeCosmereSheet(v));
+        });
+
+        modelBuilder.Entity<CosmereHeroState>(e =>
+        {
+            e.HasKey(s => s.HeroId);
+            e.Property(s => s.HeroId).ValueGeneratedNever();
+            e.Property(s => s.Money).HasPrecision(12, 2);
+            e.Property(s => s.Play).HasColumnType("jsonb").HasDefaultValueSql("'{}'::jsonb")
+                .HasConversion(v => JsonSerializer.Serialize(v, (JsonSerializerOptions?)null), v => DeserializeHeroPlay(v));
+            e.HasOne<Hero>().WithOne().HasForeignKey<CosmereHeroState>(s => s.HeroId).OnDelete(DeleteBehavior.Cascade);
+            e.ToTable(t => t.HasCheckConstraint("CK_CosmereHeroStates_NotNegative",
+                "\"Health\" >= 0 AND \"Focus\" >= 0 AND \"Investiture\" >= 0 AND \"Money\" >= 0"));
+        });
+
+        modelBuilder.Entity<CosmereEncounter>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(80);
+            e.HasIndex(x => x.CampaignId);
+            e.HasOne<Campaign>().WithMany().HasForeignKey(x => x.CampaignId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.Foes).HasColumnType("jsonb").HasConversion(JsonList<EncounterFoe>())
+                .Metadata.SetValueComparer(ListComparer<EncounterFoe>());
+        });
+
+        modelBuilder.Entity<CosmereFight>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(80);
+            e.HasIndex(x => x.CampaignId).IsUnique().HasFilter("\"EndedAt\" IS NULL").HasDatabaseName("IX_CosmereFights_running");
+            e.HasOne<Campaign>().WithMany().HasForeignKey(x => x.CampaignId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.State).HasColumnType("jsonb").HasConversion(
+                v => JsonSerializer.Serialize(v, (JsonSerializerOptions?)null),
+                v => JsonSerializer.Deserialize<FightState>(v, (JsonSerializerOptions?)null)!);
+        });
+
+        modelBuilder.Entity<CosmereScene>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(80);
+            e.HasIndex(x => x.CampaignId);
+            e.HasOne<Campaign>().WithMany().HasForeignKey(x => x.CampaignId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.State).HasColumnType("jsonb").HasConversion(
+                v => JsonSerializer.Serialize(v, (JsonSerializerOptions?)null),
+                v => JsonSerializer.Deserialize<SceneState>(v, (JsonSerializerOptions?)null)!);
         });
 
         modelBuilder.Entity<HeroRequest>(e =>
@@ -350,6 +436,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         {
             e.HasIndex(m => new { m.UserId, m.CampaignId, m.HeroId });
             e.HasIndex(m => m.CreatedAt);
+            e.Property(m => m.GameSystem).HasConversion<string>().HasMaxLength(16).HasDefaultValue(GameSystem.Dnd);
             e.Property(m => m.TraceId).HasMaxLength(32);
             e.Property(m => m.Sources)
                 .HasColumnType("jsonb")
@@ -400,7 +487,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         modelBuilder.Entity<ChatNotes>(e =>
         {
             e.Property(n => n.Notes).HasColumnType("text");
-            e.HasIndex(n => new { n.UserId, n.CampaignId, n.HeroId }).IsUnique().AreNullsDistinct(false);
+            e.Property(n => n.GameSystem).HasConversion<string>().HasMaxLength(16).HasDefaultValue(GameSystem.Dnd);
+            e.HasIndex(n => new { n.UserId, n.GameSystem, n.CampaignId, n.HeroId }).IsUnique().AreNullsDistinct(false);
         });
 
         modelBuilder.Entity<Note>(e =>
@@ -746,6 +834,30 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
                 "empty allowlist. This is indistinguishable from a DM who unchecked every book; " +
                 "investigate the row.", v);
             return [];
+        }
+    }
+
+    // The message of a broken sheet can repeat its text, which is the book's or the player's: only the kind is logged.
+    // The column's default is an empty object. One that can't be read fails the read: taken as empty, the next change
+    // would write over it.
+    private static HeroPlay DeserializeHeroPlay(string v)
+    {
+        var play = JsonSerializer.Deserialize<HeroPlay>(v, (JsonSerializerOptions?)null);
+        return play is null or { Conditions: null or { Count: 0 }, Injuries: null or { Count: 0 }, Rest: null }
+            ? HeroPlay.None
+            : play with { Conditions = play.Conditions ?? [], Injuries = play.Injuries ?? [] };
+    }
+
+    private static CosmereSheet DeserializeCosmereSheet(string v)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<CosmereSheet>(v, (JsonSerializerOptions?)null) ?? new CosmereSheet { Unreadable = true };
+        }
+        catch (JsonException)
+        {
+            Serilog.Log.Warning("A stored Cosmere sheet (CosmereSheets.Sheet) can't be read; the hero shows as unreadable");
+            return new CosmereSheet { Unreadable = true };
         }
     }
 

@@ -845,7 +845,7 @@ def test_claims_reach_the_world_parsers(monkeypatch):
     from bookextractor.builder import EntityBuilder, required_fields
     from bookextractor.entity_types import EntityType
     from bookextractor.parsers import Parsed
-    from bookextractor.systems import GameSystem
+    from bookextractor.systems import DndEdition
     seen = {}
 
     def emit(t, name, page):
@@ -853,7 +853,7 @@ def test_claims_reach_the_world_parsers(monkeypatch):
 
         def parse(body, ctx):
             seen[t] = (set(ctx.cache["claimed_lines"]), set(ctx.cache["claimed_names"]))
-            required = {k: None for k in required_fields(t, GameSystem.DND5E_2014)}  # a parsed entity lacking one is rejected
+            required = {k: None for k in required_fields(t, DndEdition.DND5E_2014)}  # a parsed entity lacking one is rejected
             return [Parsed(type=t, name=name, fields=required, text=name + " x" * 20, lines=[line])]
         return parse
 
@@ -865,7 +865,7 @@ def test_claims_reach_the_world_parsers(monkeypatch):
         """A stand-in layout whose whole body is one block, read by the `parse` function above."""
 
         def __init__(self, t, parse):
-            self.entity_type, self.system, self._parse = t, GameSystem.DND5E_2014, parse
+            self.entity_type, self.system, self._parse = t, DndEdition.DND5E_2014, parse
 
         def find(self, body, ctx):
             return [layouts.Block(0, len(body), body)]
@@ -876,11 +876,11 @@ def test_claims_reach_the_world_parsers(monkeypatch):
     # God, Race and Rule have real layouts now (layouts/simple.py, layouts/race.py, layouts/world.py), so the stand-ins
     # replace those registrations; the four world types share one scan, `world._scan_world`
     from bookextractor.parsers import world as world_parser
-    monkeypatch.setitem(layouts.LAYOUTS, (EntityType.RACE, GameSystem.DND5E_2014),
+    monkeypatch.setitem(layouts.LAYOUTS, (EntityType.RACE, DndEdition.DND5E_2014),
                         Whole(EntityType.RACE, emit("Race", "Dwarf", 19)))
-    monkeypatch.setitem(layouts.LAYOUTS, (EntityType.GOD, GameSystem.DND5E_2014),
+    monkeypatch.setitem(layouts.LAYOUTS, (EntityType.GOD, DndEdition.DND5E_2014),
                         Whole(EntityType.GOD, emit("God", "Anubis", 20)))
-    monkeypatch.setitem(layouts.LAYOUTS, (EntityType.RULE, GameSystem.DND5E_2014),
+    monkeypatch.setitem(layouts.LAYOUTS, (EntityType.RULE, DndEdition.DND5E_2014),
                         Whole(EntityType.RULE, emit("Rule", "Variant: Encumbrance", 21)))
     monkeypatch.setattr(world_parser, "_scan_world", world)
     assemble.extract_book(pages("phb", 19), "phb14", {"Race", "God", "Rule", "Lore"})

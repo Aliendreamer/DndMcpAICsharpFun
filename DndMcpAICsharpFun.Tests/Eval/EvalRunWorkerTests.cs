@@ -1,9 +1,11 @@
 using AwesomeAssertions;
 
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Eval;
 using DndMcpAICsharpFun.Features.Eval.Runner;
-using DndMcpAICsharpFun.Infrastructure.Langfuse;
+using DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
 using DndMcpAICsharpFun.Infrastructure.Chat;
+using DndMcpAICsharpFun.Infrastructure.Langfuse;
 using DndMcpAICsharpFun.Tests.Admin;
 using DndMcpAICsharpFun.Tests.Persistence;
 
@@ -58,6 +60,7 @@ public sealed class EvalRunWorkerTests(PostgresFixture pg) : IAsyncLifetime
         var importer = new EvalReportImporter(_repo, options, NullLogger<EvalReportImporter>.Instance);
         _svc = new EvalRunService(
             _repo, importer, _status, options,
+            Options.Create(new EntityExtractionOptions { CanonicalDirectory = _dir }),
             Options.Create(new ChatModelOptions { Model = "test-model" }), _clock, NullLogger<EvalRunService>.Instance);
         var services = new ServiceCollection();
         services.AddSingleton<IEvalTurnClient>(_client);
@@ -124,7 +127,33 @@ public sealed class EvalRunWorkerTests(PostgresFixture pg) : IAsyncLifetime
         t => t.Progress_snapshot_counts_done_and_passed_and_clears_after_completion(),
         t => t.Worker_stores_case_trace_id(),
         t => t.Tag_carries_expected_facts_and_root_span_id_reaches_the_scores(),
-        t => t.Langfuse_down_logs_once_and_run_completes());
+        t => t.Langfuse_down_logs_once_and_run_completes(),
+        t => t.A_Cosmere_run_asks_the_Cosmere_chat_and_tells_Langfuse_nothing_of_the_books());
+
+    private async Task A_Cosmere_run_asks_the_Cosmere_chat_and_tells_Langfuse_nothing_of_the_books()
+    {
+        Directory.CreateDirectory(Path.Combine(_dir, "cosmere"));
+        File.WriteAllText(Path.Combine(_dir, "cosmere", "questions.json"),
+            """[{"id":"made.up-name","category":"rules","prompt":"made up question","answerFacts":[{"variants":["made up fact"]}]}]""");
+        var api = new LangfuseEvalSinkTests.RecordingApi();
+        _worker = new EvalRunWorker(
+            _svc, _repo, new EvalReportImporter(_repo, Options.Create(new EvalOptions { CasesDir = _dir, ReportsDir = _dir }), NullLogger<EvalReportImporter>.Instance),
+            _provider.GetRequiredService<IServiceScopeFactory>(), new LangfuseEvalSink(api, NullLogger<LangfuseEvalSink>.Instance), _clock, NullLogger<EvalRunWorker>.Instance);
+        _client.OnTurn = (_, _, _) => Task.FromResult(Pass() with { TraceId = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" });
+        var started = await _svc.StartAsync(EvalSet.Cosmere, 1, Ct);
+        started.Started.Should().BeTrue(started.Message);
+        _svc.Requests.TryRead(out var req).Should().BeTrue();
+
+        await _worker.ExecuteRunAsync(req!, Ct);
+
+        var tag = _client.Tags.Single()!;
+        tag.Game.Should().Be(GameSystem.Cosmere);
+        tag.Expected.Should().BeNull();
+        // A question's id can hold a name from the books.
+        tag.CaseId.Should().NotContain("made");
+        api.Calls.Should().NotBeEmpty().And.OnlyContain(c => c.StartsWith("score:"));
+        (await OnlyRun()).Cases.Single().CaseId.Should().Be("made.up-name");
+    }
 
     [Fact]
     public Task A_run_that_is_cancelled_stopped_or_fails_is_marked_so_and_frees_the_next() => EachOnItsOwnAsync(

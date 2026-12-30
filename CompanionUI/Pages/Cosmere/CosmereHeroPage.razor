@@ -1,0 +1,456 @@
+@page "/heroes/cosmere/{HeroId:long}"
+@inherits ViewAwareComponent
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+<SignedOutGuard />
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Authorization
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Features.Campaigns
+@using DndMcpAICsharpFun.Features.Cosmere
+@using DndMcpAICsharpFun.Features.Cosmere.Heroes
+@attribute [Authorize]
+@using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns
+@using DndMcpAICsharpFun.Features.Campaigns.Access
+@using DndMcpAICsharpFun.Features.Live
+@using DndMcpAICsharpFun.Features.Campaigns.Corrections
+@using DndMcpAICsharpFun.Features.Campaigns.Gifts
+@inject CampaignAccess Access
+@inject HeroGiftRepository Gifts
+@inject DndMcpAICsharpFun.Features.Campaigns.Sessions.SessionRepository Sessions
+@inject TimeProvider Time
+@inject CosmereHeroRepository Repository
+@inject CosmereHeroes Heroes
+@inject HeroDesk Desk
+@inject NavigationManager Nav
+@inject IJSRuntime Js
+@inject ILogger<CosmereHeroPage> Log
+
+<PageTitle>@(_hero?.Hero.Name ?? "Cosmere hero")</PageTitle>
+<LookOnlyBar Message="@LookOnlyMessage" OnDismiss="() => LookOnlyMessage = null" />
+
+<LiveUpdates CampaignId="_hero?.Hero.CampaignId" OnChanged="OnLiveAsync" />
+
+<div class="cosmere-hero">
+    @if (_loading)
+    {
+        <p role="status">Loading...</p>
+    }
+    else if (_hero is null)
+    {
+        <h1>Hero not found</h1>
+        <p><a href="@CosmereHeroText.ListHref">To your heroes</a></p>
+    }
+    else
+    {
+        var sheet = Shown;
+        <Breadcrumbs Items="Crumbs(_hero)" />
+        @if (Notice == HeroNotices.JoinFailedKey && _hero.Hero.CampaignId is null)
+        {
+            <p class="notice" role="status">@CosmereHeroText.JoinFailed</p>
+        }
+        <div class="heroes-head">
+            <h1>@_hero.Hero.Name</h1>
+            <HeroSign Standing="_hero.Hero.Standing" />
+            <span class="muted">Level @sheet.Level · @sheet.StartingPath · @CosmereHeroText.Place(_hero.Hero.World!.Value, _hero.Hero.Era)</span>
+        </div>
+
+        @if (_hero.Version.Sheet.Unreadable)
+        {
+            <p class="error" role="alert">@HeroDesk.Unreadable</p>
+        }
+        else if (_book is null)
+        {
+            <p class="error" role="alert">@CosmereHeroes.NoBook</p>
+        }
+
+        @if (_old is not null)
+        {
+            <p class="notice" role="status">You are looking at the version of @Saved(_old).
+                <button type="button" class="btn" @onclick="() => _old = null">Back to the newest</button></p>
+        }
+
+        <div class="cosmere-hero-columns @(_editing || _level is not null ? "is-working" : "")">
+            <section aria-labelledby="now-title">
+                <h2 id="now-title">Now</h2>
+                <CosmereHeroNow @key="_hero.Hero.Id" Hero="_hero" Book="_book" UserId="_userId" CanSpend="CanSpend" SeesMoney="SeesMoney" Changed="LoadNowAsync" />
+
+                @if (_worked is not null)
+                {
+                    <h2>Numbers</h2>
+                    <CosmereNumbers Sheet="_old is null ? _worked : CosmereSheetRules.Work(sheet, _book!)" />
+                }
+            </section>
+
+            <section aria-labelledby="sheet-title">
+                @if (_editing && _book is not null)
+                {
+                    <h2 id="sheet-title">@(_mine ? "Edit" : "Correct hero")</h2>
+                    @if (_changed)
+                    {
+                        <p class="notice" role="status">Someone saved this hero since you opened it. Cancel to see the newest sheet.</p>
+                    }
+                    <CosmereSheetEditor Sheet="_hero.Version.Sheet" Book="_book" Era="_hero.Hero.Era" Disabled="_save.Busy" @ref="_editor" />
+                    @if (!_mine)
+                    {
+                        <label>Reason (optional)
+                            <input type="text" maxlength="@CorrectionTexts.ReasonMax" disabled="@_save.Busy" @bind="_reason" />
+                        </label>
+                        <p class="muted">@(_hero.Version.Sheet.Equipment.Any(i => i.Secret) ? HeroPageModel.PrivateReasonText : HeroPageModel.OpenReasonText)</p>
+                    }
+                    @foreach (var problem in _problems)
+                    {
+                        <p class="error" role="alert">@problem</p>
+                    }
+                    <ActionMessage Of="_save" />
+                    <div class="hero-create-actions">
+                        <button type="button" class="btn btn--primary" disabled="@_save.Busy" @onclick="SaveAsync">@(_mine ? "Save changes" : "Save correction")</button>
+                        <button type="button" class="btn btn--ghost" disabled="@_save.Busy" @onclick="CancelAsync">Cancel</button>
+                    </div>
+                }
+                else if (_level is not null)
+                {
+                    <h2 id="sheet-title">Level @_level.Plan.Row.Level</h2>
+                    @if (_changed)
+                    {
+                        <p class="notice" role="status">Someone saved this hero since you opened it. Cancel to see the newest sheet.</p>
+                    }
+                    <CosmereLevelUp Model="_level" Era="_hero.Hero.Era" Disabled="_save.Busy" />
+                    <ActionMessage Of="_save" />
+                    <div class="hero-create-actions">
+                        <button type="button" class="btn btn--primary" disabled="@_save.Busy" @onclick="LevelAsync">Take level</button>
+                        <button type="button" class="btn btn--ghost" disabled="@_save.Busy" @onclick="CancelAsync">Cancel</button>
+                    </div>
+                }
+                else
+                {
+                    <div class="heroes-head">
+                        <h2 id="sheet-title">Sheet</h2>
+                        @if (CanChange && _draft is null)
+                        {
+                            <button type="button" class="btn" @onclick="Edit">Edit</button>
+                            <button type="button" class="btn" @onclick="LevelUp">Level up</button>
+                        }
+                        else if (CanCorrect)
+                        {
+                            <button type="button" class="btn" disabled="@_save.Busy" @onclick="CorrectAsync">Correct hero</button>
+                        }
+                    </div>
+                    @if (CanCorrect)
+                    {
+                        <ActionMessage Of="_save" />
+                    }
+                    @if (_book is not null && !sheet.Unreadable)
+                    {
+                        @if (PlanOf(sheet) is { } plan)
+                        {
+                            <h3>Build plan</h3>
+                            <CosmereBuildPlan Plan="plan" />
+                        }
+                        @if (_draft is not null)
+                        {
+                            @if (_changed)
+                            {
+                                <p class="notice" role="status">Someone saved this hero since you opened it. Cancel to see the newest sheet.</p>
+                            }
+                            <div class="hero-create-actions">
+                                <button type="button" class="btn btn--primary" disabled="@_save.Busy" @onclick="SavePlanAsync">Save plan</button>
+                                <button type="button" class="btn btn--ghost" disabled="@_save.Busy" @onclick="CancelAsync">Cancel</button>
+                            </div>
+                        }
+                        @if (!CanCorrect)
+                        {
+                            <ActionMessage Of="_save" />
+                        }
+                        <details class="cosmere-talent" @ontoggle="() => _trees = true">
+                            <summary>All talent trees</summary>
+                            @if (_trees)
+                            {
+                                <TalentTreeView @key="(_old ?? _hero.Version).Id" Book="_book" Era="_hero.Hero.Era" Path="@sheet.StartingPath" Marked="sheet.Marked"
+                                                Judge="new TalentRules(sheet, _book, _hero.Hero.Era).Judge">
+                                    <Actions Context="talent">
+                                        @if (CanChange && sheet.Marked.Contains(talent.Id))
+                                        {
+                                            <button type="button" class="btn" disabled="@_save.Busy" @onclick="() => Mark(talent.Id)">Remove mark</button>
+                                        }
+                                        else if (CanChange && sheet.Marked.Count >= HeroEditRules.MostMarked)
+                                        {
+                                            <span class="muted">@HeroEditRules.MostMarked talents can be marked at most.</span>
+                                        }
+                                        else if (CanChange && sheet.Talents.All(t => t.Id != talent.Id))
+                                        {
+                                            <button type="button" class="btn" disabled="@_save.Busy" @onclick="() => Mark(talent.Id)">Mark for later</button>
+                                        }
+                                    </Actions>
+                                </TalentTreeView>
+                            }
+                        </details>
+                    }
+                    <CosmereSheetView Sheet="sheet" Book="_book" Era="_hero.Hero.Era">
+                        <ItemActions Context="item">
+                            @if (item.Secret && CanReveal)
+                            {
+                                <button type="button" class="btn btn--ghost" disabled="@_reveal.Busy" @onclick="() => RevealAsync(item.Name)">@HeroGiftForm.RevealText<span class="pf-sr"> @item.Name</span></button>
+                            }
+                        </ItemActions>
+                    </CosmereSheetView>
+                    <ActionMessage Of="_reveal" />
+                }
+            </section>
+
+            <CosmereHeroCampaign Hero="_hero" UserId="_userId" Book="_book" Access="_access" Versions="_versions" Changed="LoadNowAsync" />
+
+            <section aria-labelledby="versions-title">
+                <h2 id="versions-title">Versions</h2>
+                <ul class="cosmere-list">
+                    @foreach (var version in _versions)
+                    {
+                        <li @key="version.Id"><span>@Saved(version) · level @version.Level · @version.Label</span>
+                            @if (version.Id != Newest && !version.Sheet.Unreadable && !Working)
+                            {
+                                <button type="button" class="btn btn--ghost" @onclick="() => _old = version">Look at it</button>
+                            }
+                        </li>
+                    }
+                </ul>
+                @if (_mine)
+                {
+                    @if (_asking)
+                    {
+                        <div role="alertdialog" aria-label="Delete this hero?">
+                            <p>Delete @_hero.Hero.Name with all its versions? This can't be undone.</p>
+                            <button type="button" class="btn btn--danger" disabled="@_delete.Busy" @onclick="DeleteAsync">Delete</button>
+                            <button type="button" class="btn" disabled="@_delete.Busy" @onclick="() => _asking = false">Keep</button>
+                        </div>
+                    }
+                    else
+                    {
+                        <button type="button" class="btn btn--ghost" @onclick="() => _asking = true">Delete hero</button>
+                    }
+                    <ActionMessage Of="_delete" />
+                }
+            </section>
+        </div>
+    }
+</div>
+
+@code {
+    private readonly UiAction _save = new(), _delete = new(), _reveal = new();
+    private string _reason = "";
+    private long _userId;
+    private bool _loading = true, _editing, _changed, _asking, _mine;
+    private CosmereHero? _hero;
+    private HeroRulebook? _book;
+    private WorkedSheet? _worked;
+    private IReadOnlyList<CosmereHeroVersion> _versions = [];
+    private IReadOnlyDictionary<long, DateTime> _saved = new Dictionary<long, DateTime>();
+    private CosmereHeroVersion? _old;
+    private CosmereSheetEditor? _editor;
+    private LevelUpModel? _level;
+    private bool _trees;
+    private CosmereSheet? _draft; // the newest sheet with marks that aren't saved yet
+    private (CosmereSheet Of, BuildPlan? Plan)? _plan;
+    private IReadOnlyList<string> _problems = [];
+    private CampaignAccessInfo? _access; // null for a hero in no campaign
+
+    [Parameter] public long HeroId { get; set; }
+
+    /// <summary>A one-line message a redirect can carry (<see cref="HeroNotices"/>).</summary>
+    [SupplyParameterFromQuery(Name = "notice")] public string? Notice { get; set; }
+
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private CosmereSheet Shown => _draft ?? (_old ?? _hero!.Version).Sheet;
+    private bool Working => _editing || _level is not null || _draft is not null;
+    private long Newest => _versions.Count > 0 ? _versions[0].Id : 0;
+
+    // A dead hero, and one of an archived campaign, stays as it is.
+    private bool Changeable => _book is not null && _old is null && !_hero!.Version.Sheet.Unreadable
+        && _hero.Hero.Standing != HeroStanding.Dead && _access is not { IsArchived: true };
+    private bool CanChange => Changeable && _mine;
+    private bool Runs => _access is { CanRunSessionPrep: true };
+    private bool CanSpend => Changeable && (_mine || Runs);
+    private bool CanCorrect => Changeable && !_mine && Runs;
+
+    // Another player doesn't know what the hero has in its purse.
+    private bool SeesMoney => _mine || _access is { CanSee: true, Role: not CampaignRole.Player };
+    private bool CanReveal => _old is null && _draft is null && (_mine || Runs) && _access is not { IsArchived: true };
+
+    private static IReadOnlyList<(string Text, string? Href)> Crumbs(CosmereHero hero) => hero.Hero.CampaignId is { } campaign
+        ? [(CampaignLinks.Title(GameSystem.Cosmere), CampaignLinks.List(GameSystem.Cosmere)),
+            (hero.CampaignName ?? "Campaign", CampaignLinks.Of(GameSystem.Cosmere, campaign)), (hero.Hero.Name, null)]
+        : [("Heroes", CosmereHeroText.ListHref), (hero.Hero.Name, null)];
+
+    // In the reader's own time zone.
+    private string Saved(CosmereHeroVersion version) => _saved[version.Id].ToString("yyyy-MM-dd HH:mm");
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _userId = long.Parse((await AuthState).User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+        if (_hero?.Hero.Id == HeroId) return;
+        (_loading, _old, _editing, _level, _draft, _asking) = (true, null, false, null, null, false);
+        await LoadAsync();
+        _loading = false;
+    }
+
+    private async Task LoadAsync()
+    {
+        var id = HeroId;
+        var hero = await Repository.GetAsync(id, default);
+        var versions = hero is null ? [] : await Repository.VersionsAsync(id, default);
+        var book = hero is null ? null : await Heroes.RulebookAsync(hero.Hero.World!.Value, default);
+        var saved = await BrowserTimes.ToLocalAsync(Js, [.. versions.Select(v => v.CreatedAt)], Log);
+        var access = hero is null ? null : await AccessOfAsync(hero);
+        if (id != HeroId) return; // another hero was opened meanwhile
+        _access = access;
+        (_hero, _versions, _book, _mine) = (hero, versions, book, hero?.Hero.UserId == _userId);
+        _saved = versions.Zip(saved).ToDictionary(v => v.First.Id, v => v.Second);
+        _worked = hero is null || book is null || hero.Version.Sheet.Unreadable ? null : CosmereSheetRules.Work(hero.Version.Sheet, book);
+    }
+
+    // An open editor keeps the version it was opened on, so its save notices another one.
+    private async Task LoadNowAsync()
+    {
+        if (!Working)
+        {
+            await LoadAsync();
+            return;
+        }
+
+        var id = HeroId;
+        if (await Repository.GetAsync(id, default) is not { } hero) return;
+        var access = await AccessOfAsync(hero);
+        if (id != HeroId || _hero is null) return;
+        if (hero.Version.Id != _hero.Version.Id && !_save.Busy) _changed = true;
+        (_hero, _access) = (hero with { Version = _hero.Version }, access);
+    }
+
+    private async Task<CampaignAccessInfo?> AccessOfAsync(CosmereHero hero) =>
+        hero.Hero.CampaignId is { } campaign ? await Access.ForAsync(campaign, _userId) : null;
+
+    // Someone else changed this hero, or who may do what in its campaign.
+    private Task OnLiveAsync(LiveChange change) =>
+        _hero is not null && change.Part switch
+        {
+            CampaignPart.Party => change.ItemId is null || change.ItemId == HeroId,
+            null or CampaignPart.Members or CampaignPart.Settings or CampaignPart.Deleted => true,
+            _ => false,
+        }
+            ? LoadNowAsync()
+            : Task.CompletedTask;
+
+    private void Edit() => (_editing, _changed, _problems, _reason) = (true, false, [], "");
+
+    // Said before the DM types anything; the database asks again at the save.
+    private Task CorrectAsync() => _save.RunAsync(async () =>
+    {
+        if (await Sessions.OpenAsync(_hero!.Hero.CampaignId!.Value, default) is not null)
+            return CorrectionMessages.Of(CorrectionResult.InSession);
+        Edit();
+        return null;
+    }, Failed("The hero couldn't be opened for a correction. Try again."));
+
+    private Task RevealAsync(string item) => _reveal.RunAsync(async () =>
+    {
+        var refusal = HeroGiftForm.RevealRefusal(await Gifts.RevealAsync(HeroId, item));
+        await LoadNowAsync();
+        return refusal;
+    }, Failed(HeroGiftForm.RevealFailedText));
+
+    private async Task CancelAsync()
+    {
+        (_editing, _level, _draft, _problems) = (false, null, null, []);
+        _save.Clear();
+        await LoadAsync();
+    }
+
+    // Worked out once for a sheet, not at every drawing of the page.
+    private BuildPlan? PlanOf(CosmereSheet sheet)
+    {
+        if (_old is not null || sheet.Marked.Count == 0) return null;
+        if (_plan is not { } known || !ReferenceEquals(known.Of, sheet)) _plan = (sheet, BuildPath.Of(sheet, _book!, _hero!.Hero.Era));
+        return _plan.Value.Plan is { } plan && plan.Levels.Count + plan.Problems.Count > 0 ? plan : null;
+    }
+
+    private void Mark(string talent)
+    {
+        var marked = Shown.Marked;
+        if (!marked.Contains(talent) && marked.Count >= HeroEditRules.MostMarked) return;
+        if (_draft is null) _changed = false;
+        _draft = Shown with { Marked = marked.Contains(talent) ? [.. marked.Where(m => m != talent)] : [.. marked, talent] };
+    }
+
+    private Task SavePlanAsync() => _save.RunAsync(async () =>
+    {
+        try
+        {
+            var saved = await Desk.MarkAsync(HeroId, _hero!.Version.Id, _draft!.Marked, default);
+            if (saved.Problems.Count > 0) return string.Join(" ", saved.Problems);
+        }
+        catch (HeroChangedException)
+        {
+            _changed = true;
+            return "The plan isn't saved.";
+        }
+
+        _draft = null;
+        await LoadAsync();
+        return null;
+    }, Failed("The plan wasn't saved. Try again."));
+
+    private void LevelUp() => (_level, _changed) = (new LevelUpModel(_hero!.Version.Sheet, _book!, _hero.Hero.Era), false);
+
+    private Task LevelAsync() => _save.RunAsync(async () =>
+    {
+        if (!_level!.Plan.Ready) return "Something is still open or not allowed. It is listed above.";
+        try
+        {
+            var saved = await Desk.LevelAsync(HeroId, _hero!.Version.Id, _level.Picks, default);
+            if (saved.Problems.Count > 0) return string.Join(" ", saved.Problems);
+        }
+        catch (HeroChangedException)
+        {
+            _changed = true;
+            return "The level isn't saved.";
+        }
+
+        _level = null;
+        await LoadAsync();
+        return null;
+    }, Failed("The level wasn't saved. Try again."));
+
+    private Task SaveAsync() => _save.RunAsync(async () =>
+    {
+        _problems = [];
+        try
+        {
+            var saved = _mine
+                ? await Desk.EditAsync(HeroId, _hero!.Version.Id, _editor!.Edit, default)
+                : await Desk.CorrectAsync(
+                    HeroId, _hero!.Version.Id, _editor!.Edit, _reason, await BrowserTimes.TodayAsync(Js, Time, Log), default);
+            if (saved.Problems.Count > 0)
+            {
+                _problems = saved.Problems;
+                return "The changes aren't saved yet.";
+            }
+        }
+        catch (HeroChangedException)
+        {
+            _changed = true;
+            return "The changes aren't saved.";
+        }
+
+        _editing = false;
+        await LoadAsync();
+        return null;
+    }, Failed("The changes weren't saved. Try again."));
+
+    private Task DeleteAsync() => _delete.RunAsync(async () =>
+    {
+        if (!await Repository.DeleteAsync(HeroId, default)) return HeroDesk.Gone;
+        Nav.NavigateTo(CosmereHeroText.ListHref);
+        return null;
+    }, Failed("The hero wasn't deleted. Try again."));
+
+    private UiActionOptions Failed(string text) => new(text, ex => Log.LogError(ex, "Changing a Cosmere hero failed"));
+}

@@ -28,7 +28,7 @@ else
 {
     <div class="campaign-table">
         <div class="table-head">
-            <Breadcrumbs Items="@([("Campaigns", "/campaigns"), (_campaign.Name, $"/campaigns/{Id}"), ("Game table", null)])" />
+            <Breadcrumbs Items="@([(CampaignLinks.Title(Game), CampaignLinks.List(Game)), (_campaign.Name, CampaignLinks.Of(Game, Id)), ("Game table", null)])" />
             <h1>Game table</h1>
             <CampaignDayLine CampaignId="Id" Day="_campaign.Day" CanChange="_model.CanWriteSessions" Changed="ReadCampaignAsync"
                              OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
@@ -57,7 +57,7 @@ else
                 @if (_model.ShowFight)
                 {
                     <section class="table-fight">
-                        <InitiativeTracker @ref="_tracker" CampaignId="Id" UserId="_userId" Edition="_campaign.Edition" OnLogChanged="RefreshLog">
+                        <InitiativeTracker @ref="_tracker" CampaignId="Id" UserId="_userId" Edition="_campaign.DndEdition" OnLogChanged="RefreshLog">
                             <StartArea>
                                 <PendingRewards @ref="_pendingRewards" CampaignId="Id"
                                                 OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
@@ -73,11 +73,20 @@ else
                         <PlayerFightPanel @ref="_playerFight" CampaignId="Id" UserId="_userId" />
                     </section>
                 }
+                else if (_model.ShowCosmereFight && _campaign.Rules is CosmereRules cosmere)
+                {
+                    <section class="table-fight">
+                        <DndMcpAICsharpFun.CompanionUI.Pages.Cosmere.CosmereFightPanel @ref="_cosmereFight" CampaignId="Id" UserId="_userId" Rules="cosmere"
+                            OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
+                    </section>
+                }
                 @if (_model.ShowMap)
                 {
                     <section class="table-map">
-                        <TableMapPanel @ref="_mapPanel" CampaignId="Id" CanWrite="_model.CanWriteMaps" OnTableChanged="OnTableMap"
-                                       OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
+                        <CascadingValue Value="Game" IsFixed="true">
+                            <TableMapPanel @ref="_mapPanel" CampaignId="Id" CanWrite="_model.CanWriteMaps" OnTableChanged="OnTableMap"
+                                           OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
+                        </CascadingValue>
                     </section>
                 }
             </div>
@@ -85,11 +94,17 @@ else
             <aside class="table-side">
                 <PageTabs Tabs="_model.Tabs" Active="@ActiveTab" ActiveChanged="SetTab" Counts="DiceBadge" Marked="MarksOf(_mapMarkedNarrow)" />
 
-                @if (_model.ShowDice)
+                @if (_model.ShowDice && _campaign.Game == GameSystem.Cosmere)
+                {
+                    <div class="table-pane pane-dice">
+                        <DndMcpAICsharpFun.CompanionUI.Pages.Cosmere.CosmereDiceBox @ref="_cosmereDice" CampaignId="Id" UserId="_userId" OnNewest="OnNewestRoll" />
+                    </div>
+                }
+                else if (_model.ShowDice)
                 {
                     <div class="table-pane pane-dice">
                         <DiceBox @ref="_diceBox" CampaignId="Id" UserId="_userId" Role="_model.Role" CanRoll="_model.CanRoll"
-                                 Edition="_campaign.Edition" UsesEncumbrance="_model.Access.UsesEncumbrance"
+                                 Edition="_campaign.DndEdition" UsesEncumbrance="_model.Access.UsesEncumbrance"
                                  OnNewest="OnNewestRoll">
                             <BelowHistory>
                                 <AuraPanel @ref="_auraPanel" CampaignId="Id" UserId="_userId" Role="_model.Role"
@@ -98,10 +113,23 @@ else
                         </DiceBox>
                     </div>
                 }
-                @if (_model.ShowHero)
+                @if (_model.ShowHero && _campaign.Game == GameSystem.Cosmere)
                 {
                     <div class="table-pane pane-hero">
-                        <TableHeroPanel @ref="_heroPanel" CampaignId="Id" UserId="_userId" Access="_model.Access" Edition="_campaign.Edition" />
+                        <DndMcpAICsharpFun.CompanionUI.Pages.Cosmere.CosmereTableHero @ref="_cosmereHero" CampaignId="Id" UserId="_userId" Runs="_model.Access.CanRunSessionPrep" />
+                    </div>
+                }
+                else if (_model.ShowHero)
+                {
+                    <div class="table-pane pane-hero">
+                        <TableHeroPanel @ref="_heroPanel" CampaignId="Id" UserId="_userId" Access="_model.Access" Edition="_campaign.DndEdition" />
+                    </div>
+                }
+                @if (_model.ShowScenes && _campaign.Rules is CosmereRules played)
+                {
+                    <div class="table-pane pane-scenes">
+                        <DndMcpAICsharpFun.CompanionUI.Pages.Cosmere.CosmereScenePanel @ref="_cosmereScenes" CampaignId="Id" World="played.World"
+                            OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
                     </div>
                 }
                 @if (_model.ShowLog)
@@ -119,6 +147,9 @@ else
 @code {
     [Parameter] public long Id { get; set; }
 
+    /// <summary>The game of this address; another game's page is a subclass with an address of its own.</summary>
+    protected virtual GameSystem Game => GameSystem.Dnd;
+
     private Campaign? _campaign;
     private CampaignTableModel? _model;
     private long _userId;
@@ -128,8 +159,12 @@ else
     private AttendanceBar? _attendanceBar;
     private InitiativeTracker? _tracker;
     private PlayerFightPanel? _playerFight;
+    private DndMcpAICsharpFun.CompanionUI.Pages.Cosmere.CosmereFightPanel? _cosmereFight;
     private DiceBox? _diceBox;
+    private DndMcpAICsharpFun.CompanionUI.Pages.Cosmere.CosmereDiceBox? _cosmereDice;
     private TableHeroPanel? _heroPanel;
+    private DndMcpAICsharpFun.CompanionUI.Pages.Cosmere.CosmereTableHero? _cosmereHero;
+    private DndMcpAICsharpFun.CompanionUI.Pages.Cosmere.CosmereScenePanel? _cosmereScenes;
     private AuraPanel? _auraPanel;
     private EncounterStartList? _startList;
     private PartyRestCard? _partyRest;
@@ -162,7 +197,7 @@ else
     }
 
     private string ActiveTab => _model is not null && _tab is not null && _model.Tabs.Contains(_tab) ? _tab
-        : _model?.HasFightArea == true ? MainTab : CampaignTableModel.LogTab;
+        : _model?.HasFightArea == true ? MainTab : _model?.DefaultTab ?? CampaignTableModel.LogTab;
 
     private string MainTab => _model?.HasFightArea == true && !_mapOpen ? CampaignTableModel.FightTab : CampaignTableModel.MapTab;
 
@@ -187,7 +222,12 @@ else
         _campaign = access is { CanSee: true } ? await CampaignRepo.GetByIdAsync(Id, _userId) : null;
         if (_campaign is null || access is null)
         {
-            Nav.NavigateTo("/campaigns");
+            Nav.NavigateTo(CampaignLinks.List(Game));
+            return;
+        }
+        if (_campaign.Game != Game)
+        {
+            Nav.NavigateTo(CampaignLinks.Table(_campaign.Game, Id));
             return;
         }
         _model = new CampaignTableModel(access);
@@ -210,6 +250,7 @@ else
         {
             _seenRollId = _newestRoll?.Id;
             _diceBox?.Shown();
+            _cosmereDice?.Shown();
         }
         if (tab != CampaignTableModel.FightTab && _model?.ShowPlayerFight == true && _playerFight is not null)
             await _playerFight.ReleaseTypingAsync();
@@ -233,7 +274,7 @@ else
             var ticket = _model.BeginAccessRead();
             var access = await Access.ForAsync(Id, _userId);
             if (_life.IgnoresLive) return;
-            if (LiveAccess.LeaveTarget(access, change) is { } target)
+            if (LiveAccess.LeaveTarget(access, change, Game) is { } target)
             {
                 _life.BeginLeaving();
                 if (_life.MayNavigate) Nav.NavigateTo(target);
@@ -250,11 +291,14 @@ else
             _pendingRewards = null;
         }
         if (!_model.ShowPlayerFight) _playerFight = null;
+        if (!_model.ShowCosmereFight) _cosmereFight = null;
         if (!_model.Access.UsesBastions) _dueLine = null;
-        if (!_model.ShowHero) _heroPanel = null;
+        if (!_model.ShowHero) (_heroPanel, _cosmereHero) = (null, null);
+        if (!_model.ShowScenes) _cosmereScenes = null;
         if (!_model.ShowDice)
         {
             _diceBox = null;
+            _cosmereDice = null;
             _auraPanel = null;
         }
         if (plan.Campaign) await ReadCampaignAsync();
@@ -268,16 +312,26 @@ else
         if (plan.Log && _model.ShowLog) await RefreshLog();
         // A roll reads only the rolls; a role, hero or edition change reads the picker's heroes again. The picker itself stays.
         if (plan.Rolls && _model.ShowDice && _diceBox is not null) await _diceBox.ReloadFromLiveAsync(heroes: change.Part is null or CampaignPart.Party);
+        // The day heals injuries, and with them the conditions the box names before a roll.
+        if ((plan.Rolls || change.Part == CampaignPart.Day) && _model.ShowDice && _cosmereDice is not null) await _cosmereDice.ReloadFromLiveAsync();
         // The fight holds the conditions of its heroes; the box names them before a roll.
         if (change.Part == CampaignPart.Combat && _model.ShowDice && _diceBox is not null) await _diceBox.ReloadFightAsync();
         // The aura switches follow a party change (and a catch-up); other parts do not touch them.
         if (plan.Rolls && _model.ShowDice && _auraPanel is not null && (change.Part is null or CampaignPart.Party)) await _auraPanel.ReloadFromLiveAsync();
         if (plan.Tracker && _model.ShowFight && _tracker is not null) await _tracker.ReloadFromLiveAsync();
         else if (plan.Tracker && _model.ShowPlayerFight && _playerFight is not null) await _playerFight.ReloadFromLiveAsync();
+        // The encounters to start from, too.
+        else if ((plan.Tracker || plan.Encounters) && _model.ShowCosmereFight && _cosmereFight is not null) await _cosmereFight.ReloadFromLiveAsync();
+        if (plan.Encounters && _model.ShowScenes && _cosmereScenes is not null) await _cosmereScenes.ReloadFromLiveAsync();
         if (plan.Hero && _model.ShowHero && _heroPanel is not null)
         {
             StateHasChanged(); // the panel reads with the rights the page has just read
             await _heroPanel.ReloadFromLiveAsync();
+        }
+        if (plan.Hero && _model.ShowHero && _cosmereHero is not null)
+        {
+            StateHasChanged();
+            await _cosmereHero.ReloadFromLiveAsync();
         }
         if (plan.Attendance)
         {

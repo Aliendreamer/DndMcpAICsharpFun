@@ -1,0 +1,46 @@
+@* The turn of one fighter: taking it, its actions and its reaction. For a DM every fighter's, for a player their own hero's. *@
+@using DndMcpAICsharpFun.Features.Cosmere.Fights
+
+<div class="rest-row cf-turn">
+    @if (Acting)
+    {
+        <span>Actions left: <b>@Actions</b></span>
+        <button type="button" class="btn btn--ghost" disabled="@(Busy || Actions == 0)" aria-label="Use an action of @Name" @onclick="() => Send.InvokeAsync(new UseActions(Id, 1))">Use one</button>
+        <button type="button" class="btn btn--ghost" disabled="@(Busy || Actions >= FightTurns.MostActions)" aria-label="Give @Name an action back" @onclick="() => Send.InvokeAsync(new UseActions(Id, -1))">One more</button>
+        <button type="button" class="btn btn--primary" disabled="@Busy" aria-label="End turn of @Name" @onclick="() => Send.InvokeAsync(new EndTurn(Id))">End turn</button>
+    }
+    else if (MayAct)
+    {
+        <button type="button" class="btn btn--primary" disabled="@Busy" aria-label="@TurnText for @Name" @onclick="() => Send.InvokeAsync(new TakeTurn(Id))">@TurnText</button>
+    }
+    @if (Surprised)
+    {
+        <span class="muted">No reaction while surprised</span>
+    }
+    else if (Reaction)
+    {
+        <button type="button" class="btn btn--ghost" disabled="@Busy" aria-label="Use reaction of @Name" @onclick="() => Send.InvokeAsync(new SetReaction(Id, false))">Use reaction</button>
+    }
+    else
+    {
+        <span class="muted">Reaction used</span>
+        <button type="button" class="btn btn--ghost" disabled="@Busy" aria-label="Give back the reaction of @Name" @onclick="() => Send.InvokeAsync(new SetReaction(Id, true))">Give back</button>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public int Id { get; set; }
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+    [Parameter, EditorRequired] public FightPhase Phase { get; set; }
+    [Parameter] public bool Acting { get; set; }
+    [Parameter] public bool MayAct { get; set; }
+    [Parameter] public int Actions { get; set; }
+    /// <summary>What a turn that begins now has.</summary>
+    [Parameter] public int TurnActions { get; set; }
+    [Parameter] public bool Reaction { get; set; }
+    [Parameter] public bool Surprised { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter, EditorRequired] public EventCallback<FightStep> Send { get; set; }
+
+    private string TurnText => Phase.IsFast() ? $"Fast turn: {TurnActions} actions" : $"Slow turn: {TurnActions} actions";
+}

@@ -12,7 +12,16 @@ public sealed class IngestionRecord
 
     public string FileHash { get; set; } = string.Empty;
 
+    /// <summary>The D&amp;D edition; empty for a book of another game.</summary>
     public string Version { get; set; } = string.Empty;
+
+    public GameSystem GameSystem { get; set; } = GameSystem.Dnd;
+
+    /// <summary>A Cosmere book's world, set when it is added and never changed; null for a D&amp;D book.</summary>
+    public CosmereWorld? World { get; set; }
+
+    /// <summary>Whether only admins see this Cosmere book; set when it is added and never changed; false for a D&amp;D book.</summary>
+    public bool IsAdventure { get; set; }
 
     public string DisplayName { get; set; } = string.Empty;
 

@@ -7,6 +7,7 @@
 @using DndMcpAICsharpFun.CompanionUI.Live
 @using DndMcpAICsharpFun.CompanionUI.Pages.Admin
 @using Microsoft.AspNetCore.Authorization
+@using DndMcpAICsharpFun.Domain
 @using DndMcpAICsharpFun.Domain.Entities
 @using DndMcpAICsharpFun.Features.Admin.Review
 @using DndMcpAICsharpFun.Features.Auth
@@ -21,6 +22,10 @@
 <div class="review-page">
     <AdminTabs />
     <h1>Entity review</h1>
+    <select class="review-game" aria-label="Game" value="@_game" @onchange="OnGameChanged">
+        <option value="@GameSystem.Dnd">D&amp;D</option>
+        <option value="@GameSystem.Cosmere">Cosmere</option>
+    </select>
     @if (_toast is not null)
     {
         <div class="toast @(_toastIsError ? "toast--error" : "")" role="@(_toastIsError ? "alert" : "status")">@_toast</div>
@@ -31,6 +36,12 @@
         <p class="error" role="alert">These book files can't be read, so their entries are missing here: @string.Join(", ", _unreadable)</p>
     }
 
+    @if (_game == GameSystem.Cosmere)
+    {
+        <CosmereReview />
+    }
+    else
+    {
     <div class="review-layout">
         <aside class="review-list card">
             <div class="review-filters">
@@ -193,7 +204,7 @@
                     @if (_imageUri is not null)
                     {
                         <button type="button" class="review-image-wrap" title="Open full size"
-                                aria-label="Open page @(_imagePage) full size" @onclick="OpenZoom">
+                                aria-label="Open page @(_imagePage) full size" @onclick="() => _zoom = true">
                             <img src="@_imageUri" alt="Book page @_imagePage" />
                             @foreach (var b in _boxes)
                             {
@@ -203,26 +214,27 @@
 
                         @if (_zoom)
                         {
-                            <div class="review-zoom" role="dialog" aria-modal="true" aria-label="Book page @(_imagePage), full size"
-                                 tabindex="-1" @onkeydown="ZoomKey">
-                                <button type="button" class="btn review-zoom-close" @ref="_zoomClose" @onclick="() => _zoom = false">Close</button>
-                                <div class="review-zoom-page">
-                                    <img src="@_imageUri" alt="Book page @_imagePage" />
-                                    @foreach (var b in _boxes)
-                                    {
-                                        <span class="review-box" style="@b"></span>
-                                    }
-                                </div>
-                            </div>
+                            <PageZoom Page="@($"{_imagePage}")" Src="@_imageUri" OnClose="() => _zoom = false">
+                                @foreach (var b in _boxes)
+                                {
+                                    <span class="review-box" style="@b"></span>
+                                }
+                            </PageZoom>
                         }
                     }
                 </div>
             }
         </section>
     </div>
+    }
 </div>
 
 @code {
+    private GameSystem _game = GameSystem.Dnd;
+
+    private void OnGameChanged(ChangeEventArgs e) =>
+        _game = Enum.TryParse<GameSystem>(e.Value?.ToString(), out var game) ? game : GameSystem.Dnd;
+
     private List<string> _books = [];
     private IReadOnlyList<string> _unreadable = [];
     private string _book = "";
@@ -250,23 +262,6 @@
     private List<string> _boxes = [];
     private string? _imageNote;
     private bool _zoom;
-    private bool _focusZoom;
-    private ElementReference _zoomClose;
-
-    // The full-size view takes the focus, so Escape reaches it (the SpellPopup pattern).
-    private void OpenZoom() => _zoom = _focusZoom = true;
-
-    private void ZoomKey(KeyboardEventArgs e)
-    {
-        if (e.Key == "Escape") _zoom = false;
-    }
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (!_focusZoom || !_zoom) return;
-        _focusZoom = false;
-        await _zoomClose.FocusAsync();
-    }
 
     private string _reason = "";
     private readonly UiAction _act = new();

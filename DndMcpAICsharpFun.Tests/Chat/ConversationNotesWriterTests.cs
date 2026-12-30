@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 using AwesomeAssertions.Execution;
 
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Chat;
 using DndMcpAICsharpFun.Tests.TestDoubles;
 
@@ -11,13 +12,15 @@ namespace DndMcpAICsharpFun.Tests.Chat;
 
 public sealed class ConversationNotesWriterTests
 {
+    private static FakeChatSystem Dnd(IChatClient client) => new(GameSystem.Dnd, client);
+
     [Fact]
     public async Task Writes_from_the_previous_notes_and_the_new_turns()
     {
         var client = new FakeChatClient { Reply = "  Pip is level 7  " };
-        var writer = new ConversationNotesWriter(client);
+        var writer = new ConversationNotesWriter();
 
-        var notes = await writer.WriteAsync(
+        var notes = await writer.WriteAsync(Dnd(client),
             "Pip is a rogue",
             [new ChatMessage(ChatRole.User, "Pip reached level 7!"), new ChatMessage(ChatRole.Assistant, "Congratulations!")],
             CancellationToken.None);
@@ -25,7 +28,7 @@ public sealed class ConversationNotesWriterTests
         notes.Should().Be("Pip is level 7");
         client.LastMessages.Should().HaveCount(2);
         client.LastMessages![0].Role.Should().Be(ChatRole.System);
-        client.LastMessages[0].Text.Should().Be(ConversationNotesWriter.NotesSystem);
+        client.LastMessages[0].Text.Should().Be(ConversationNotesWriter.NotesSystemFor(GameSystem.Dnd));
         client.LastMessages[1].Role.Should().Be(ChatRole.User);
         var ask = client.LastMessages[1].Text;
         ask.Should().Contain("Current notes:\nPip is a rogue");
@@ -37,9 +40,9 @@ public sealed class ConversationNotesWriterTests
     public async Task An_assistant_reply_ending_in_a_question_yields_only_its_last_sentence()
     {
         var client = new FakeChatClient();
-        var writer = new ConversationNotesWriter(client);
+        var writer = new ConversationNotesWriter();
 
-        await writer.WriteAsync(
+        await writer.WriteAsync(Dnd(client),
             null,
             [
                 new ChatMessage(ChatRole.User, "I play Tamsin."),
@@ -57,9 +60,9 @@ public sealed class ConversationNotesWriterTests
     public async Task A_message_that_only_asks_is_left_out_with_its_reply()
     {
         var client = new FakeChatClient();
-        var writer = new ConversationNotesWriter(client);
+        var writer = new ConversationNotesWriter();
 
-        await writer.WriteAsync(
+        await writer.WriteAsync(Dnd(client),
             "Pip is a level 6 rogue",
             [
                 new ChatMessage(ChatRole.User, "How long is a short rest?"),
@@ -81,9 +84,9 @@ public sealed class ConversationNotesWriterTests
     public async Task Only_questions_send_no_new_facts()
     {
         var client = new FakeChatClient();
-        var writer = new ConversationNotesWriter(client);
+        var writer = new ConversationNotesWriter();
 
-        await writer.WriteAsync(
+        await writer.WriteAsync(Dnd(client),
             "Pip is a level 7 rogue",
             [new ChatMessage(ChatRole.User, "What does fireball do?"), new ChatMessage(ChatRole.Assistant, "8d6 fire damage.")],
             CancellationToken.None);
@@ -111,9 +114,9 @@ public sealed class ConversationNotesWriterTests
     public async Task Asks_with_reasoning_off_and_no_tools_and_says_when_there_are_no_notes_yet()
     {
         var client = new FakeChatClient();
-        var writer = new ConversationNotesWriter(client);
+        var writer = new ConversationNotesWriter();
 
-        await writer.WriteAsync(null, [new ChatMessage(ChatRole.User, "Hi")], CancellationToken.None);
+        await writer.WriteAsync(Dnd(client), null, [new ChatMessage(ChatRole.User, "Hi")], CancellationToken.None);
 
         client.LastMessages![1].Text.Should().Contain("(none yet)");
         client.LastOptions!.Tools.Should().BeNullOrEmpty();

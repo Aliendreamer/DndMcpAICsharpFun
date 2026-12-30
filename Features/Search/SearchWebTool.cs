@@ -18,7 +18,12 @@ public sealed class SearchWebTool(SearXNGClient searxng)
         [Description("Search query")] string query,
         CancellationToken ct = default)
     {
-        var results = await searxng.SearchAsync(query, ct);
+        return Format(await searxng.SearchAsync(query, ct));
+    }
+
+    /// <summary>The answer of a web search as the model gets it.</summary>
+    internal static string Format(IReadOnlyList<SearXNGResult> results)
+    {
         if (results.Count == 0)
             return "No web results found.";
 

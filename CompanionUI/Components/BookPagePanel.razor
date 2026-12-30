@@ -3,7 +3,7 @@
 
 <aside class="reader-panel" aria-label="Book page">
     <div class="reader-header">
-        <span class="reader-title">@(BookCatalog.Title(Book) ?? Book) · p. @_page</span>
+        <span class="reader-title">@(Title ?? BookCatalog.Title(Book) ?? Book) · p. @_page</span>
         <span class="reader-actions">
             <button type="button" class="btn btn--ghost" disabled="@(_page <= 1)" @onclick="Prev" title="Previous page">‹</button>
             <button type="button" class="btn btn--ghost" @onclick="Next" title="Next page">›</button>
@@ -22,7 +22,7 @@
         }
         else
         {
-            <img @key="@($"{Book}:{_page}")" class="reader-image" alt="@($"{Book} page {_page}")"
+            <img @key="@($"{Book}:{_page}")" class="reader-image" alt="@($"{Title ?? Book} page {_page}")"
                  src="/books/@Book/pages/@_page/image" @onerror="OnImageError" />
         }
     </div>
@@ -31,6 +31,8 @@
 @code {
     [Parameter, EditorRequired] public string Book { get; set; } = "";
     [Parameter, EditorRequired] public int Page { get; set; }
+    /// <summary>For a book outside the catalog.</summary>
+    [Parameter] public string? Title { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
 
     private int _page;

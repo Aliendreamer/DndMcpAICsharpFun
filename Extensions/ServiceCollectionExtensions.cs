@@ -214,6 +214,23 @@ internal static class ServiceCollectionExtensions
             // Per try 5 min; whole-job time is bounded by BookExtractorOptions.Timeout.
             .AddDndResilience(TimeSpan.FromMinutes(5));
         services.AddScoped<DndMcpAICsharpFun.Features.BookPages.IBookFileLocator, DndMcpAICsharpFun.Features.BookPages.BookFileLocator>();
+        services.AddScoped<DndMcpAICsharpFun.Features.Cosmere.ICosmereRecordStore, DndMcpAICsharpFun.Features.Cosmere.CosmereRecordStore>();
+        services.AddSingleton<DndMcpAICsharpFun.Features.Cosmere.Search.ICosmereCatalog, DndMcpAICsharpFun.Features.Cosmere.Search.CosmereCatalog>();
+        services.AddSingleton<DndMcpAICsharpFun.Features.Cosmere.CosmereCampaigns>();
+        services.AddOptions<DndMcpAICsharpFun.Features.Cosmere.Heroes.CosmereHeroOptions>().BindConfiguration("CosmereHeroes");
+        services.AddSingleton<DndMcpAICsharpFun.Features.Cosmere.Heroes.CosmereHeroRepository>();
+        services.AddSingleton<DndMcpAICsharpFun.Features.Cosmere.Heroes.CosmereItemRepository>();
+        services.AddSingleton<DndMcpAICsharpFun.Features.Cosmere.Heroes.CosmereHeroes>();
+        services.AddSingleton<DndMcpAICsharpFun.Features.Cosmere.Heroes.HeroDesk>();
+        services.AddSingleton<DndMcpAICsharpFun.Features.Cosmere.Play.HeroCare>();
+        services.AddSingleton<DndMcpAICsharpFun.Features.Cosmere.Play.TableStakes>();
+        services.AddSingleton<DndMcpAICsharpFun.Features.Cosmere.Fights.CosmereEncounterRepository>();
+        services.AddSingleton<DndMcpAICsharpFun.Features.Cosmere.Fights.CosmereFightService>();
+        services.AddSingleton<DndMcpAICsharpFun.Features.Cosmere.Fights.CosmereAttacks>();
+        services.AddSingleton<DndMcpAICsharpFun.Features.Cosmere.Scenes.CosmereSceneRepository>();
+        services.AddSingleton<DndMcpAICsharpFun.Features.Cosmere.Play.CosmereRollService>();
+        services.AddSingleton<DndMcpAICsharpFun.Features.Cosmere.Search.ICosmereVectors, DndMcpAICsharpFun.Features.Cosmere.Search.QdrantCosmereVectors>();
+        services.AddScoped<DndMcpAICsharpFun.Features.Cosmere.Search.CosmereIndex>();
         services.AddSingleton<DndMcpAICsharpFun.Features.Ingestion.Programmatic.OverridesStore>();
         services.AddSingleton<DndMcpAICsharpFun.Features.Ingestion.Programmatic.CanonicalBookLocks>();
         services.AddScoped<DndMcpAICsharpFun.Features.Ingestion.Programmatic.IOverridesApplier, DndMcpAICsharpFun.Features.Ingestion.Programmatic.OverridesApplier>();

@@ -53,7 +53,10 @@ public sealed class CampaignsListPageTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         _ctx.Services.AddLogging();
         _ctx.Services.AddSingleton(TimeProvider.System);
-        _ctx.Services.AddSingleton(new CampaignRepository(_db, TimeProvider.System, pg.Gate));
+        var campaigns = new CampaignRepository(_db, TimeProvider.System, pg.Gate);
+        _ctx.Services.AddSingleton(campaigns);
+        _ctx.Services.AddSingleton(new DndMcpAICsharpFun.Features.Cosmere.CosmereCampaigns(
+            campaigns, new Cosmere.FakeCosmereCatalog(pg.Session)));
         _ctx.Services.AddSingleton(new CampaignMemberService(_db, pg.Gate, new RecordingAnnouncer()));
         var cut = _ctx.Render<CampaignsPage>();
         cut.WaitForAssertion(() => cut.Find(".campaigns-body p.muted").TextContent.Should().Contain("No campaigns yet"), Wait);

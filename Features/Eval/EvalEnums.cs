@@ -1,6 +1,6 @@
 namespace DndMcpAICsharpFun.Features.Eval;
 
-public enum EvalSet { Reference, Crosscheck, Core }
+public enum EvalSet { Reference, Crosscheck, Core, Cosmere }
 
 public enum EvalRunSource { App, Imported }
 

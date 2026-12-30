@@ -9,13 +9,13 @@ from ..builder import EntityBuilder
 from ..entity_types import EntityType
 from ..model import Line
 from ..parsers import ParseContext, monster
-from ..systems import GameSystem
+from ..systems import DndEdition
 from . import Block, register
 
 
 class Monster2014Layout:
     entity_type = EntityType.MONSTER
-    system = GameSystem.DND5E_2014
+    system = DndEdition.DND5E_2014
     AC_LABEL = monster.AC_LABEL  # the line that anchors a stat block
     HP_LABEL = monster.HP_LABEL
     SPEED_LABEL = monster.SPEED_LABEL

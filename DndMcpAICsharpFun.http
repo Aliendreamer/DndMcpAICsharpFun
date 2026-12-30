@@ -24,7 +24,9 @@ GET {{baseUrl}}/health/ready
 # budget of its own): past it every request from that address gets 429 for the rest of the minute.
 # Lifecycle: register (multipart upload) → ingest-blocks (no-LLM end-to-end) → optional delete.
 
-### Admin Books — Register a PDF (stays Pending; call /ingest-blocks to process). 409 when the same file content is already registered (under any name); the message names that book and nothing is added.
+# Every book has a game: D&D ("dnd") or Cosmere ("cosmere"). A Cosmere book can only be read (extract-programmatic), be put into the Cosmere search (ingest-entities), have its pages rendered and be deleted: ingest-blocks, apply-overrides, sync-related-lore, fill-fields, project-structured, coverage and entity-recall answer 400 for one.
+
+### Admin Books — Register a PDF (stays Pending; call /ingest-blocks to process). Form field game: dnd (default when missing) or cosmere; 400 for another name. 409 when the same file content is already registered (under any name); the message names that book and nothing is added.
 POST {{baseUrl}}/admin/books/register
 X-Admin-Api-Key: {{adminKey}}
 Content-Type: multipart/form-data; boundary=----Boundary
@@ -54,7 +56,43 @@ Content-Disposition: form-data; name="fivetoolsSourceKey"
 PHB
 ------Boundary--
 
-### Admin Books — List books, ordered by name. Query: limit (default 50, max 200), offset, search (case-insensitive, name or 5etools source key), edition (2014 or 2024; 400 otherwise). Response: JSON array of records; headers Cache-Control: private, max-age=30 and a weak ETag; send If-None-Match with it to get 304 with an empty body while nothing changed.
+### Admin Books — Register a Cosmere book: form field world (Stormlight, Mistborn or Several) is required, 400 without it or with another name (a dnd book takes none: 400). Form field adventure (true or false, any case: whether only admins see the book) is required too, 400 without it or with another value (a dnd book takes none: 400). No version, bookType or fivetoolsSourceKey (400 with any of them). 409 also when a Cosmere book with the same short name (from the title) is there.
+POST {{baseUrl}}/admin/books/register
+X-Admin-Api-Key: {{adminKey}}
+Content-Type: multipart/form-data; boundary=----Boundary
+
+------Boundary
+Content-Disposition: form-data; name="file"; filename="CosmereHandbook.pdf"
+Content-Type: application/pdf
+
+< ./CosmereHandbook.pdf
+------Boundary
+Content-Disposition: form-data; name="game"
+
+cosmere
+------Boundary
+Content-Disposition: form-data; name="world"
+
+Stormlight
+------Boundary
+Content-Disposition: form-data; name="adventure"
+
+false
+------Boundary
+Content-Disposition: form-data; name="displayName"
+
+Cosmere Handbook
+------Boundary--
+
+### Admin Books — List the Cosmere books
+GET {{baseUrl}}/admin/books?game=cosmere
+X-Admin-Api-Key: {{adminKey}}
+
+### Admin Books — Read a Cosmere book (the same route as programmatic extraction; writes books/canonical/cosmere/<slug>.json and <slug>.report.json, nothing to the search). 202; 409 when it was read before (pass ?force=true) or is queued.
+POST {{baseUrl}}/admin/books/2/extract-programmatic
+X-Admin-Api-Key: {{adminKey}}
+
+### Admin Books — List books, ordered by name. Query: limit (default 50, max 200), offset, search (case-insensitive, name or 5etools source key), edition (2014 or 2024; 400 otherwise), game (dnd or cosmere; 400 otherwise). Response: JSON array of records; headers Cache-Control: private, max-age=30 and a weak ETag; send If-None-Match with it to get 304 with an empty body while nothing changed.
 GET {{baseUrl}}/admin/books
 X-Admin-Api-Key: {{adminKey}}
 
@@ -72,7 +110,7 @@ If-None-Match: W/"0123456789abcdef01234567"
 POST {{baseUrl}}/admin/books/1/ingest-blocks
 X-Admin-Api-Key: {{adminKey}}
 
-### Admin Books — Ingest entities (reads books/canonical/<book>.json and persists structured entities; 409 if the book is already queued/processing, incl. a duplicate enqueue race)
+### Admin Books — Ingest entities (reads books/canonical/<book>.json and persists structured entities; for a Cosmere book: puts its records into the Cosmere search; 409 if the book is already queued/processing, incl. a duplicate enqueue race)
 POST {{baseUrl}}/admin/books/1/ingest-entities
 X-Admin-Api-Key: {{adminKey}}
 
@@ -197,6 +235,16 @@ X-Admin-Api-Key: {{adminKey}}
 Content-Type: application/json
 
 { "prompt": "Mordenkainen's Tome of Foes", "messages": [ { "role": "user", "text": "What traits do shadar-kai have?" }, { "role": "assistant", "text": "Shadar-kai is in Mordenkainen's Tome of Foes and Mordenkainen Presents: Monsters of the Multiverse, and the versions differ. Which one do you want?" } ] }
+
+### Admin — Eval — Start a whole set of questions, as the button on Admin > Eval does
+# set: Reference | Crosscheck | Core | Cosmere (any case). Holds the graphics card for minutes. Runs as the seeded eval user.
+# 202 = { "runId": N, "questions": N }, and the page shows the run; 400 = unknown set / no eval user;
+# 409 = a run is going on, or the set's questions can't be read (the message says which).
+POST {{baseUrl}}/admin/eval/runs
+X-Admin-Api-Key: {{adminKey}}
+Content-Type: application/json
+
+{ "set": "Cosmere" }
 
 ### Admin — Eval — Run one chat tool (MCP or in-process, e.g. ask_rules) and return its full result
 # Replays a saved eval turn's tool calls with uncut results, as the seeded eval user.
@@ -433,12 +481,21 @@ GET {{baseUrl}}/logout
 
 ### Book page image — printed page of a book as an image (signed-in cookie user; Cache-Control private, 1 day).
 ### Needs a browser session (log in via /login first); 404 for unknown book, page < 1, no page offset, or extractor failure.
+### The key is a D&D book's catalog key, or a Cosmere book's slug (the chat's page links).
+### A page of an adventure (also the adventure pages of chasmfiend-magazine-2) is for admins only: 404 for everyone else,
+### also under "View as". An admin gets it with Cache-Control private, no-store.
 GET {{baseUrl}}/books/PHB/pages/228/image
+GET {{baseUrl}}/books/stormlight-handbook/pages/12/image
 
 ### Book PDF page image — a PDF page by position (1-based, no printed-page offset) as a JPEG (signed-in cookie user).
 ### size=page (1400 px wide, default) or cover (320 px wide); anything else is 404. Own rate limit "bookPages" (240/min per user).
 ### 404 for unknown book, page < 1, unknown size, or extractor failure. Cache-Control private, 1 day.
+### The key is a D&D book's catalog key, or a Cosmere book's slug (its title in lower case with "-" between words).
+### A Cosmere book has no whole-PDF route: /pdf answers 404 for it.
+### An adventure's cover and pages, and pages 18 to 21 of chasmfiend-magazine-2, are for admins only: 404 for everyone
+### else, also under "View as". An admin gets them with Cache-Control private, no-store.
 GET {{baseUrl}}/books/PHB/pdf-pages/1/image?size=cover
+GET {{baseUrl}}/books/stormlight-handbook/pdf-pages/1/image?size=cover
 
 ### Book PDF — the whole book file (signed-in cookie user; supports Range requests)
 GET {{baseUrl}}/books/PHB/pdf

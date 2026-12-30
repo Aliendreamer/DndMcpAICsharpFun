@@ -159,7 +159,10 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
     public CampaignRole? Role => _access.Role;
     public bool IsArchived => _access.IsArchived;
     public bool IsPublic => _access.IsPublic;
-    public DndVersion Edition => _access.Edition;
+    public DndVersion? Edition => _access.Edition;
+
+    /// <summary>Heroes, encounters and Bastions follow D&amp;D's rules; a campaign of another game has none of them.</summary>
+    private bool IsDnd => _access.Game == GameSystem.Dnd;
 
     private readonly LatestRead _accessReads = new();
     private readonly LatestRead _memberReads = new();
@@ -272,10 +275,11 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
     /// <summary>The Owner and Co-DMs of a live campaign: "Start session" starts or continues a session for them.</summary>
     public bool CanWriteSessions => CampaignPermissions.CanWriteSessions(_access.Viewer, _access.IsArchived);
 
-    public string CreateHeroHref => $"/heroes/new?campaign={_access.CampaignId}";
+    public string CreateHeroHref => $"{(IsDnd ? "/heroes/new" : Cosmere.CosmereHeroText.NewHref)}?campaign={_access.CampaignId}";
 
     /// <summary>The campaign page with one tab open, for links from other pages.</summary>
-    public static string TabHref(long campaignId, string tab) => $"/campaigns/{campaignId}?tab={Uri.EscapeDataString(tab)}";
+    public static string TabHref(long campaignId, string tab, GameSystem game = GameSystem.Dnd) =>
+        $"{CampaignLinks.Of(game, campaignId)}?tab={Uri.EscapeDataString(tab)}";
 
     public static string RoleLabel(CampaignRole role) => CampaignsPageModel.RoleChip(role);
 
@@ -420,6 +424,16 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
         return result == OwnerEditResult.Ok;
     }
 
+    /// <summary>The same for the world, era and books of a Cosmere campaign; <paramref name="save"/> gets the campaign and
+    /// the user.</summary>
+    public async Task<bool> SetCosmereAsync(Func<long, long, Task<OwnerEditResult>> save)
+    {
+        if (!CanEditSettings) return false;
+        var result = await save(_access.CampaignId, userId);
+        Notice = CampaignRepository.Describe(result);
+        return result == OwnerEditResult.Ok;
+    }
+
     /// <summary>True when the Bastions switch was applied; otherwise the notice says why.</summary>
     public async Task<bool> SetUsesBastionsAsync(bool uses, CancellationToken ct)
     {
@@ -530,13 +544,13 @@ public sealed record HeroTargets(IReadOnlyList<CampaignSummary> Campaigns, IRead
     public string? Reason(long campaignId) => Reasons.GetValueOrDefault(campaignId);
 
     public static async Task<HeroTargets> ReadAsync(
-        ICampaignDetailSource source, IReadOnlyList<CampaignSummary> candidates, CancellationToken ct)
+        Func<long, CancellationToken, Task<HeroPlace>> placeOf, IReadOnlyList<CampaignSummary> candidates, CancellationToken ct)
     {
         var kept = new List<CampaignSummary>();
         var reasons = new Dictionary<long, string>();
         foreach (var campaign in candidates)
         {
-            var place = await source.PlaceAsync(campaign.Id, ct);
+            var place = await placeOf(campaign.Id, ct);
             if (place == HeroPlace.None) continue;
             kept.Add(campaign);
             if (HeroPlaceTexts.PlaceReason(place) is { } reason) reasons[campaign.Id] = reason;
@@ -562,7 +576,7 @@ public sealed class HeroMovePicker(ICampaignDetailSource source, long userId, Dn
 
     public async Task LoadAsync(CancellationToken ct)
     {
-        _places = await HeroTargets.ReadAsync(source, await source.MovableTargetsAsync(userId, edition, ct), ct);
+        _places = await HeroTargets.ReadAsync(source.PlaceAsync, await source.MovableTargetsAsync(userId, edition, ct), ct);
         Targets = _places.Campaigns;
     }
 
@@ -623,19 +637,27 @@ public sealed class CampaignTableModel(CampaignAccessInfo initial)
     public const string DiceTab = "Dice";
     public const string HeroTab = "Hero";
     public const string LogTab = "Log";
+    public const string ScenesTab = "Scenes";
 
     public bool ArchivedNotice => access.IsArchived;
 
+    // Each game has its own fight.
+    private bool Plays => access is { Game: GameSystem.Dnd, IsArchived: false };
+
     /// <summary>The fight tools write; a frozen (archived) campaign shows only the map and the log.</summary>
-    public bool ShowFight => access.Role is CampaignRole.Owner or CampaignRole.CoDm && !access.IsArchived;
+    public bool ShowFight => Plays && access.Role is CampaignRole.Owner or CampaignRole.CoDm;
     /// <summary>The masked fight for everyone else who can see a live campaign: players, viewers, public visitors.</summary>
-    public bool ShowPlayerFight => access.CanSee && !access.IsArchived && !ShowFight;
-    /// <summary>Either fight panel is on the page, so the main area has its Fight and Map tabs.</summary>
-    public bool HasFightArea => ShowFight || ShowPlayerFight;
+    public bool ShowPlayerFight => Plays && access.CanSee && !ShowFight;
+    /// <summary>A Cosmere campaign's fight; one panel for every role, which gets what the role may see.</summary>
+    public bool ShowCosmereFight => access is { Game: GameSystem.Cosmere, IsArchived: false, CanSee: true };
+    /// <summary>What the DMs of a Cosmere campaign count in conversations and endeavors.</summary>
+    public bool ShowScenes => ShowCosmereFight && access.Role is CampaignRole.Owner or CampaignRole.CoDm;
+    /// <summary>A fight panel is on the page, so the main area has its Fight and Map tabs.</summary>
+    public bool HasFightArea => ShowFight || ShowPlayerFight || ShowCosmereFight;
     public bool ShowMap => access.CanSee;
     public bool CanWriteMaps => CampaignPermissions.CanWriteMaps(access.Viewer, access.IsArchived);
     /// <summary>Everyone who can see a live campaign watches the dice box (viewers too); an archived campaign has no Dice tab.</summary>
-    public bool ShowDice => access.CanSee && !access.IsArchived;
+    public bool ShowDice => access is { IsArchived: false, CanSee: true };
     /// <summary>Only the Owner, Co-DMs and Players have the picker; rolling writes a log entry.</summary>
     public bool CanRoll => ShowDice && access.Role is CampaignRole.Owner or CampaignRole.CoDm or CampaignRole.Player;
     public CampaignRole? Role => access.Role;
@@ -658,13 +680,14 @@ public sealed class CampaignTableModel(CampaignAccessInfo initial)
             if (ShowMap) tabs.Add(MapTab);
             if (ShowDice) tabs.Add(DiceTab);
             if (ShowHero) tabs.Add(HeroTab);
+            if (ShowScenes) tabs.Add(ScenesTab);
             if (ShowLog) tabs.Add(LogTab);
             return [.. tabs];
         }
     }
 
-    /// <summary>The fight where there is one; an archived campaign opens on its log.</summary>
-    public string DefaultTab => HasFightArea ? FightTab : LogTab;
+    /// <summary>The fight where there is one, else the dice; an archived campaign opens on its log.</summary>
+    public string DefaultTab => HasFightArea ? FightTab : ShowDice ? DiceTab : LogTab;
 }
 
 /// <summary>Who may act on a Bastion, from the Bastion's owner and the campaign it sits in (null: a practice Bastion). Mirrors the permission matrix.</summary>

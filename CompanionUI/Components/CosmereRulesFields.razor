@@ -1,0 +1,70 @@
+@* The world, the era and the books of a Cosmere campaign: in the form for a new one and on its Settings tab. *@
+@using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Features.Cosmere
+
+<label class="campaign-setting">World
+    <select value="@World" @onchange="WorldAsync">
+        @foreach (var world in Enum.GetValues<CosmereWorld>().Where(w => w != CosmereWorld.Several))
+        {
+            <option value="@world">@world.Title()</option>
+        }
+    </select>
+</label>
+
+@if (World.Eras() is { Count: > 0 } eras)
+{
+    <label class="campaign-setting">Era
+        <select value="@Era" @onchange="EraAsync">
+            @foreach (var era in eras)
+            {
+                <option value="@era">Era @era</option>
+            }
+        </select>
+    </label>
+}
+
+<details class="book-select" open="@Open">
+    <summary class="book-select-heading">Source books (@Books.Count(b => Ticked.Contains(b.Slug)) selected)</summary>
+    @if (Books.Count == 0)
+    {
+        <p class="muted">No Cosmere book has been added yet.</p>
+    }
+    <div class="book-select-groups">
+        @foreach (var group in Books.GroupBy(b => b.World == World.ToString()).OrderByDescending(g => g.Key))
+        {
+            <div class="book-group">
+                <h3 class="book-group-title">@(group.Key ? World.Title() : "Other books")</h3>
+                @foreach (var book in group)
+                {
+                    <label class="checkbox-label" @key="book.Slug">
+                        <input type="checkbox" checked="@Ticked.Contains(book.Slug)"
+                               @onchange="e => BookChanged.InvokeAsync((book.Slug, e.Value is true))" />
+                        @book.Title
+                    </label>
+                }
+            </div>
+        }
+    </div>
+</details>
+
+@code {
+    [Parameter, EditorRequired] public CosmereWorld World { get; set; }
+    [Parameter, EditorRequired] public int? Era { get; set; }
+    [Parameter, EditorRequired] public IReadOnlyList<CosmereCampaignBook> Books { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyCollection<string> Ticked { get; set; } = [];
+
+    /// <summary>The books are shown without a press.</summary>
+    [Parameter] public bool Open { get; set; }
+
+    /// <summary>Another world, with its first era, or another era of the same world.</summary>
+    [Parameter] public EventCallback<(CosmereWorld World, int? Era)> WorldChanged { get; set; }
+    [Parameter] public EventCallback<(string Slug, bool Ticked)> BookChanged { get; set; }
+
+    private Task WorldAsync(ChangeEventArgs e) =>
+        CosmereWorlds.TryParse(e.Value as string, out var world)
+            ? WorldChanged.InvokeAsync((world, world.Eras() is [var first, ..] ? first : null))
+            : Task.CompletedTask;
+
+    private Task EraAsync(ChangeEventArgs e) =>
+        int.TryParse(e.Value as string, out var era) ? WorldChanged.InvokeAsync((World, era)) : Task.CompletedTask;
+}

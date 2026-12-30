@@ -253,11 +253,99 @@
       "authentication": {}
     },
     {
+      "_id": "req_books_register_cosmere",
+      "_type": "request",
+      "parentId": "fld_admin_books",
+      "name": "Register a Cosmere book",
+      "description": "Form field world (Stormlight, Mistborn or Several) is required, 400 without it or with another name (a dnd book takes none: 400). Form field adventure (true or false, any case: whether only admins see the book) is required too, 400 without it or with another value (a dnd book takes none: 400). No version, bookType or fivetoolsSourceKey (400 with any of them). 409 also when a Cosmere book with the same short name (from the title) is there.",
+      "method": "POST",
+      "url": "{{ _.baseUrl }}/admin/books/register",
+      "headers": [
+        {
+          "name": "X-Admin-Api-Key",
+          "value": "{{ _.adminKey }}"
+        }
+      ],
+      "body": {
+        "mimeType": "multipart/form-data",
+        "params": [
+          {
+            "name": "file",
+            "value": "",
+            "fileName": "CosmereHandbook.pdf",
+            "type": "file"
+          },
+          {
+            "name": "game",
+            "value": "cosmere",
+            "type": "text"
+          },
+          {
+            "name": "world",
+            "value": "Stormlight",
+            "type": "text"
+          },
+          {
+            "name": "adventure",
+            "value": "false",
+            "type": "text"
+          },
+          {
+            "name": "displayName",
+            "value": "Cosmere Handbook",
+            "type": "text"
+          }
+        ]
+      },
+      "parameters": [],
+      "authentication": {}
+    },
+    {
+      "_id": "req_books_list_cosmere",
+      "_type": "request",
+      "parentId": "fld_admin_books",
+      "name": "List books of one game",
+      "description": "game is dnd or cosmere; 400 otherwise.",
+      "method": "GET",
+      "url": "{{ _.baseUrl }}/admin/books?game=cosmere",
+      "headers": [
+        {
+          "name": "X-Admin-Api-Key",
+          "value": "{{ _.adminKey }}"
+        }
+      ],
+      "body": {
+        "mimeType": ""
+      },
+      "parameters": [],
+      "authentication": {}
+    },
+    {
+      "_id": "req_books_read_cosmere",
+      "_type": "request",
+      "parentId": "fld_admin_books",
+      "name": "Read a Cosmere book",
+      "description": "The programmatic extraction route. Writes books/canonical/cosmere/<slug>.json and <slug>.report.json, nothing to the search. 202; 409 when it was read before (pass ?force=true) or is queued.",
+      "method": "POST",
+      "url": "{{ _.baseUrl }}/admin/books/2/extract-programmatic",
+      "headers": [
+        {
+          "name": "X-Admin-Api-Key",
+          "value": "{{ _.adminKey }}"
+        }
+      ],
+      "body": {
+        "mimeType": ""
+      },
+      "parameters": [],
+      "authentication": {}
+    },
+    {
       "_id": "req_books_register",
       "_type": "request",
       "parentId": "fld_admin_books",
       "name": "Register a PDF",
-      "description": "409 when the same file content is already registered (under any name); the message names that book and nothing is added.",
+      "description": "Form field game: dnd (default when missing) or cosmere; 400 for another name. 409 when the same file content is already registered (under any name); the message names that book and nothing is added. A Cosmere book can only be read (extract-programmatic), be put into the Cosmere search (ingest-entities), have its pages rendered and be deleted; the other book routes answer 400 for one.",
       "method": "POST",
       "url": "{{ _.baseUrl }}/admin/books/register",
       "headers": [
@@ -398,7 +486,7 @@
         "mimeType": ""
       },
       "parameters": [],
-      "description": "409 if the book is already queued/processing, including a duplicate enqueue race.",
+      "description": "For a Cosmere book: puts its records into the Cosmere search. 409 if the book is already queued/processing, including a duplicate enqueue race.",
       "authentication": {}
     },
     {
@@ -1602,6 +1690,30 @@
       "authentication": {}
     },
     {
+      "_id": "req_eval_runs",
+      "_type": "request",
+      "parentId": "fld_needs_review",
+      "name": "Eval — start a whole set of questions",
+      "method": "POST",
+      "url": "{{ _.baseUrl }}/admin/eval/runs",
+      "headers": [
+        {
+          "name": "X-Admin-Api-Key",
+          "value": "{{ _.adminKey }}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{ \"set\": \"Cosmere\" }"
+      },
+      "parameters": [],
+      "authentication": {}
+    },
+    {
       "_id": "req_eval_tool",
       "_type": "request",
       "parentId": "fld_needs_review",
@@ -1668,7 +1780,7 @@
       "name": "Book page image (signed-in)",
       "method": "GET",
       "url": "{{ _.baseUrl }}/books/PHB/pages/228/image",
-      "description": "Printed page as an image. Needs the signed-in auth cookie (log in via /login in a browser session). 404 for unknown book, page < 1, no page offset, or extractor failure. Cache-Control: private, max-age=86400.",
+      "description": "Printed page as an image. The key is a D&D book's catalog key, or a Cosmere book's slug. Needs the signed-in auth cookie (log in via /login in a browser session). 404 for unknown book, page < 1, no page offset, or extractor failure. Cache-Control: private, max-age=86400. A page of an adventure (also pages 18 to 21 of chasmfiend-magazine-2) is for admins only: 404 for everyone else, also under View as; an admin gets it with private, no-store.",
       "headers": [],
       "body": {},
       "parameters": [],
@@ -1681,7 +1793,7 @@
       "name": "Book PDF page image (signed-in)",
       "method": "GET",
       "url": "{{ _.baseUrl }}/books/PHB/pdf-pages/1/image?size=cover",
-      "description": "A PDF page by position (1-based, no printed-page offset) as a JPEG. size=page (1400 px wide, default) or cover (320 px wide). Needs the signed-in auth cookie. 404 for unknown book, page < 1, unknown size, or extractor failure. Own rate limit bookPages (240/min per user). Cache-Control: private, max-age=86400.",
+      "description": "A PDF page by position (1-based, no printed-page offset) as a JPEG. size=page (1400 px wide, default) or cover (320 px wide). Needs the signed-in auth cookie. 404 for unknown book, page < 1, unknown size, or extractor failure. Own rate limit bookPages (240/min per user). Cache-Control: private, max-age=86400. The key is a D&D book's catalog key, or a Cosmere book's slug, such as stormlight-handbook; a Cosmere book has no whole-PDF route. An adventure's cover and pages, and pages 18 to 21 of chasmfiend-magazine-2, are for admins only: 404 for everyone else, also under View as; an admin gets them with private, no-store.",
       "headers": [],
       "body": {},
       "parameters": [],

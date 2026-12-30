@@ -9,8 +9,14 @@ namespace DndMcpAICsharpFun.Features.Campaigns.Access;
 /// <summary>What one user may do in one campaign, answered by <see cref="CampaignPermissions"/> so the app and the database agree.</summary>
 public sealed record CampaignAccessInfo(
     long CampaignId, long OwnerUserId, CampaignRole? Role, bool IsAdmin,
-    bool IsPublic, bool IsArchived, DndVersion Edition, bool UsesBastions, bool IsMember, bool UsesEncumbrance = false)
+    bool IsPublic, bool IsArchived, DndVersion? Edition, bool UsesBastions, bool IsMember, bool UsesEncumbrance = false)
 {
+    public GameSystem Game { get; init; } = GameSystem.Dnd;
+
+    /// <summary>The edition where only a D&amp;D campaign can stand; any other game is a mistake in the code.</summary>
+    public DndVersion DndEdition =>
+        Edition ?? throw new InvalidOperationException($"Campaign {CampaignId} is no D&D campaign.");
+
     /// <summary>The campaign's day.</summary>
     public int Day { get; init; } = 1;
 
@@ -74,6 +80,7 @@ public sealed partial class CampaignAccess(
                 c.UserId,
                 c.IsPublic,
                 c.ArchivedAt,
+                c.Game,
                 c.Edition,
                 c.UsesBastions,
                 c.UsesEncumbrance,
@@ -92,6 +99,7 @@ public sealed partial class CampaignAccess(
         return new CampaignAccessInfo(campaignId, row.UserId, role, isAdmin, row.IsPublic, row.ArchivedAt is not null,
             row.Edition, row.UsesBastions, row.Role is not null, row.UsesEncumbrance)
         {
+            Game = row.Game,
             Day = row.Day,
         };
     }

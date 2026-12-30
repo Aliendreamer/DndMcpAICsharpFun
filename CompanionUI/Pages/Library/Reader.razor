@@ -5,7 +5,6 @@
 @using System.Security.Claims
 @using Microsoft.AspNetCore.Authorization
 @using DndMcpAICsharpFun.Features.Library
-@using DndMcpAICsharpFun.Features.Retrieval
 @attribute [Authorize]
 @implements IAsyncDisposable
 @inject IBookLibrary Books
@@ -76,7 +75,7 @@
         <div class="bookreader-body">
             @if (_contentsOpen)
             {
-                <ReaderContents @key="_key" Chapters="_chapters" Entries="_entries" OnChoose="Choose"
+                <ReaderContents @key="_key" Chapters="_chapters" Entries="_entries" Offset="_offset" OnChoose="Choose"
                                 OnClose="CloseContents" />
             }
             <div class="bookreader-view">
@@ -162,6 +161,11 @@
 
     private int? PrintedTotal => _pageCount is { } count ? Math.Max(1, count - (_offset ?? 0)) : null;
 
+    // the open book's offset turns a printed page number into a PDF page and back
+    private int? PdfPageOf(int printed) => _offset is { } offset ? printed + offset : null;
+
+    private int? PrintedPageOf(int pdfPage) => pdfPage - _offset is > 0 and var printed ? printed : null;
+
     private IReadOnlyList<int> Spread => BookSpread.Pages(_pdfPage, SpreadCount, _offset ?? 0);
 
     private IEnumerable<int> Upcoming
@@ -195,7 +199,7 @@
             // a new ?page= of the open book: the component is reused
             if (requested is not null && pageChanged)
             {
-                GoTo(ReaderStart.Page(requested, _pdfPage, _pageCount, p => BookCatalog.PdfPage(_key, p)));
+                GoTo(ReaderStart.Page(requested, _pdfPage, _pageCount, PdfPageOf));
                 _clearQuery = true;
             }
             return;
@@ -247,16 +251,15 @@
             }
             if (gen != _loadGen) return;
 
-            var info = BookCatalog.All.FirstOrDefault(b => b.Key == book.Key);
             _key = book.Key;
-            _offset = info?.PageOffset;
+            _offset = book.PageOffset;
             _pageCount = count;
             _chapters = chapters;
             _entries = entries;
             _userId = userId;
             _saveAllowed = allowed;
             _lastSaved = allowed ? saved ?? 1 : null;
-            _pdfPage = ReaderStart.Page(requested, saved, count, p => BookCatalog.PdfPage(_key, p));
+            _pdfPage = ReaderStart.Page(requested, saved, count, PdfPageOf);
             SyncBox();
             _book = book;
             _clearQuery = requested is not null;
@@ -373,7 +376,7 @@
     }
 
     private void SyncBox() =>
-        _boxText = BookCatalog.PrintedPage(_key, _pdfPage)?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
+        _boxText = PrintedPageOf(_pdfPage)?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
 
     private void ZoomBy(int step) => _zoom = Math.Clamp(_zoom + step, 0, ZoomScales.Length - 1);
 
@@ -390,7 +393,7 @@
         if (e.Key != "Enter") return;
         var target = int.TryParse(_boxText.Trim(), System.Globalization.NumberStyles.None,
             System.Globalization.CultureInfo.InvariantCulture, out var printed) && printed >= 1
-            ? BookCatalog.PdfPage(_key, printed)
+            ? PdfPageOf(printed)
             : null;
         if (target is not { } pdf || pdf < 1 || (_pageCount is { } count && pdf > count))
         {

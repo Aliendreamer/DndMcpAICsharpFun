@@ -127,9 +127,9 @@ public sealed class OpenAiChatClientTests
             }
 
             var writer = new DndMcpAICsharpFun.Features.Chat.ConversationNotesWriter(
-                client, Microsoft.Extensions.Options.Options.Create(new ChatModelOptions { Provider = ChatProvider.OpenAI }));
+                Microsoft.Extensions.Options.Options.Create(new ChatModelOptions { Provider = ChatProvider.OpenAI }));
 
-            await writer.WriteAsync(null, [new ChatMessage(ChatRole.User, "I am a dwarf cleric")], TestContext.Current.CancellationToken);
+            await writer.WriteAsync(new FakeChatSystem(DndMcpAICsharpFun.Domain.GameSystem.Dnd, client), null, [new ChatMessage(ChatRole.User, "I am a dwarf cleric")], TestContext.Current.CancellationToken);
 
             using var notes = JsonDocument.Parse(server.Body);
             notes.RootElement.TryGetProperty("reasoning_effort", out var noted).Should().Be(sent, $"notes, effort '{effort}'");

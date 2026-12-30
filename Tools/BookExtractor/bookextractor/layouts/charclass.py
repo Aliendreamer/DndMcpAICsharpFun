@@ -13,12 +13,12 @@ from ..builder import EntityBuilder
 from ..entity_types import EntityType
 from ..model import Line
 from ..parsers import ParseContext, charclass, charcommon, subclass
-from ..systems import GameSystem
+from ..systems import DndEdition
 from . import Block, register
 
 
 class _Character2014Layout:
-    system = GameSystem.DND5E_2014
+    system = DndEdition.DND5E_2014
     SUBCLASS_GROUPS = charcommon.SUBCLASS_GROUPS  # class -> (singular title, plural heading)
     SUBCLASS_LEVELS = charcommon.SUBCLASS_LEVELS  # the levels a class gains subclass features at
     ABILITIES = charcommon.ABILITIES

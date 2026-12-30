@@ -16,16 +16,18 @@ public interface ICampaignsPageSource
     Task<bool> DeleteAsync(long campaignId, long userId, CancellationToken ct);
 }
 
-public sealed class CampaignsPageSource(CampaignRepository campaigns, CampaignMemberService members) : ICampaignsPageSource
+/// <summary>The campaigns and invites of one game: every game has its own page.</summary>
+public sealed class CampaignsPageSource(CampaignRepository campaigns, CampaignMemberService members, GameSystem game)
+    : ICampaignsPageSource
 {
     public async Task<IReadOnlyList<MyCampaign>> MineAsync(long userId, CancellationToken ct) =>
-        await campaigns.GetMineWithRoleAsync(userId);
+        await campaigns.GetMineWithRoleAsync(userId, game);
 
-    public Task<IReadOnlyList<PendingInvite>> PendingAsync(long userId, CancellationToken ct) =>
-        members.PendingAsync(userId, ct);
+    public async Task<IReadOnlyList<PendingInvite>> PendingAsync(long userId, CancellationToken ct) =>
+        [.. (await members.PendingAsync(userId, ct)).Where(i => i.Game == game)];
 
     public async Task<IReadOnlyList<PublicCampaign>> PublicAsync(long userId, int skip, int take, CancellationToken ct) =>
-        await campaigns.GetPublicAsync(userId, skip, take);
+        await campaigns.GetPublicAsync(userId, game, skip, take);
 
     public Task<bool> DeleteAsync(long campaignId, long userId, CancellationToken ct) =>
         campaigns.DeleteAsync(campaignId, userId);

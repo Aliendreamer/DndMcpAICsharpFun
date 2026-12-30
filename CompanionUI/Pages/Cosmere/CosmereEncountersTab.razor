@@ -1,0 +1,219 @@
+@* The tab Encounters of a Cosmere campaign, for its Owner and Co-DMs: fights to prepare from the books' stat blocks, with
+   what they come to for the party. A live reload changes the list, never the form that is open. *@
+@using System.Globalization
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Features.Cosmere.Fights
+@using DndMcpAICsharpFun.Features.Cosmere.Heroes
+@using DndMcpAICsharpFun.Features.Cosmere.Search
+@inject CosmereEncounterRepository Repo
+@inject CosmereHeroRepository HeroRepo
+@inject CosmereHeroes Books
+@inject ICosmereCatalog Catalog
+@inject ILogger<CosmereEncountersTab> Log
+
+<LiveUpdates CampaignId="CampaignId" OnChanged="OnLiveAsync" />
+
+<div class="campaign-tab encounters-tab">
+    <ActionMessage Of="_act" />
+    @if (_adversaries is null)
+    {
+        <p class="muted">@PanelText.Loading</p>
+    }
+    else if (_editing && CanWrite)
+    {
+        <section class="fight-form" aria-label="@(_shown is null ? "New encounter" : "Change encounter")">
+            <div class="fight-plan">
+            <label class="cosmere-field encounter-name">Name
+                <input value="@_name" maxlength="@CosmereEncounterRepository.LongestName" @onchange="@(e => _name = e.Value as string ?? "")" />
+            </label>
+            @if (_foes.Count > 0)
+            {
+                <ul class="camp-enc-list fight-foes">
+                    @foreach (var foe in _foes)
+                    {
+                        <li @key="foe.Record" class="stepper">
+                            <span class="stepper-name">@foe.Name@(About(foe.Record) is { } about ? $" · {about}" : "")</span>
+                            <button type="button" class="btn" aria-label="One @foe.Name less" @onclick="() => Count(foe, -1)">−</button>
+                            <span class="stepper-value">@foe.Count</span>
+                            <button type="button" class="btn" aria-label="One @foe.Name more" disabled="@(foe.Count >= CosmereEncounterRepository.MostOfOne)" @onclick="() => Count(foe, 1)">+</button>
+                        </li>
+                    }
+                </ul>
+            }
+            <div class="fight-party">
+                <label class="cosmere-field">Heroes
+                    <input type="number" min="1" max="@MostHeroes" value="@_size" @onchange="@(e => _size = Within(e.Value, 1, MostHeroes, _size))" />
+                </label>
+                <label class="cosmere-field">Their tier
+                    <input type="number" min="1" max="@HighestTier" value="@_tier" @onchange="@(e => _tier = Within(e.Value, 1, HighestTier, _tier))" />
+                </label>
+            </div>
+            <p class="fight-rating" role="status">@Rated(_foes)</p>
+            <div class="rest-row">
+                <button type="button" class="btn btn--primary" disabled="@_act.Busy" @onclick="SaveAsync">Save</button>
+                <button type="button" class="btn btn--ghost" disabled="@_act.Busy" @onclick="() => _editing = false">Cancel</button>
+            </div>
+            </div>
+            <AdversarySearch Adversaries="_adversaries" Disabled="@(_foes.Count >= CosmereEncounterRepository.MostLines)" OnAdd="Add" />
+        </section>
+    }
+    else
+    {
+        @if (CanWrite)
+        {
+            <button type="button" class="btn btn--primary camp-enc-add" disabled="@_act.Busy" @onclick="() => Open(null)">+ New encounter</button>
+        }
+        @if (_encounters.Count == 0)
+        {
+            <p class="muted camp-enc-empty">No encounters yet.</p>
+        }
+        <ul class="camp-enc-list">
+            @foreach (var encounter in _encounters)
+            {
+                <li @key="encounter.Id" class="camp-enc-row">
+                    <b class="camp-enc-name">@encounter.Name</b>
+                    <span class="camp-enc-summary">@string.Join(", ", encounter.Foes.Select(f => $"{f.Count} × {f.Name}"))</span>
+                    <span class="muted camp-enc-summary">@Rated(encounter.Foes)</span>
+                    @if (CanWrite && _deleting == encounter.Id)
+                    {
+                        <div class="clear-confirm" role="alert">
+                            <span>Delete @encounter.Name?</span>
+                            <div class="clear-confirm-actions">
+                                <button type="button" class="btn-danger" disabled="@_act.Busy" @onclick="() => DeleteAsync(encounter.Id)">Delete</button>
+                                <button type="button" class="btn-cancel" @onclick="() => _deleting = null">Cancel</button>
+                            </div>
+                        </div>
+                    }
+                    else if (CanWrite)
+                    {
+                        <span class="camp-enc-actions">
+                            <button type="button" class="btn" disabled="@_act.Busy" aria-label="Change @encounter.Name" @onclick="() => Open(encounter)">Change</button>
+                            <button type="button" class="btn btn--ghost" disabled="@_act.Busy" aria-label="Delete @encounter.Name" @onclick="() => _deleting = encounter.Id">Delete</button>
+                        </span>
+                    }
+                </li>
+            }
+        </ul>
+    }
+</div>
+
+@code {
+    private const int MostHeroes = 12;
+    private const int HighestTier = AdversarySearch.HighestTier;
+
+    private readonly UiAction _act = new();
+    private UiActionOptions _options = default!;
+    private readonly LatestRead _reads = new();
+    private IReadOnlyList<CosmereEncounter> _encounters = [];
+    private AdversaryBook? _adversaries;
+    private FightRules? _rules;
+    private long? _deleting;
+
+    private bool _editing;
+    private CosmereEncounter? _shown; // the one being changed; null for a new one
+    private string _name = "";
+    private List<EncounterFoe> _foes = [];
+    private int _size = 4;
+    private int _tier = 1;
+
+    [Parameter, EditorRequired] public long CampaignId { get; set; }
+    [Parameter, EditorRequired] public CosmereRules Rules { get; set; } = default!;
+    /// <summary>False in an archived campaign.</summary>
+    [Parameter, EditorRequired] public bool CanWrite { get; set; }
+    /// <summary>A change was refused while an admin is only looking: the page shows its Look only bar.</summary>
+    [Parameter] public EventCallback OnLookOnly { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _options = new("That didn't work. Try again.",
+            ex => Log.LogWarning(ex, "Changing the encounters of Cosmere campaign {CampaignId} failed", CampaignId))
+        {
+            After = ReloadFromLiveAsync,
+            OnLookOnly = () => OnLookOnly.InvokeAsync(),
+        };
+        if (await Books.RulebookAsync(Rules.World, default) is { } book)
+        {
+            _rules = book.Rules.Fight;
+            List<int> levels =
+            [
+                .. (await HeroRepo.InCampaignAsync(CampaignId, default))
+                    .Where(h => h.Hero.Standing == HeroStanding.Active && !h.Version.Sheet.Unreadable).Select(h => h.Version.Sheet.Level).Order(),
+            ];
+            // The party as it is; the DM can type another one.
+            if (levels.Count > 0)
+                (_size, _tier) = (Math.Min(levels.Count, MostHeroes), book.Levels[levels[levels.Count / 2]].Tier);
+        }
+
+        await ReloadFromLiveAsync();
+        _adversaries = await AdversaryBook.ReadAsync(Catalog, Rules.World, Rules.Era, default);
+    }
+
+    private Task OnLiveAsync(LiveChange change) => EncountersTabPlan.For(change).Encounters ? ReloadFromLiveAsync() : Task.CompletedTask;
+
+    public async Task ReloadFromLiveAsync()
+    {
+        var ticket = _reads.Begin();
+        var encounters = await Repo.InCampaignAsync(CampaignId, default);
+        if (!_reads.Accept(ticket)) return;
+        _encounters = encounters;
+        StateHasChanged();
+    }
+
+    private string? About(string record) =>
+        _adversaries!.ById.GetValueOrDefault(record)?.Adversary is { } known ? CosmereFightText.About(known) : null;
+
+    private string Rated(IReadOnlyList<EncounterFoe> foes)
+    {
+        if (_rules is null) return CosmereHeroes.NoBook;
+        var known = foes.Where(f => _adversaries!.ById.ContainsKey(f.Record)).Select(f => (_adversaries!.ById[f.Record].Adversary, f.Count)).ToList();
+        if (FightRating.Of(known, _tier, _size, _rules) is not { } rating) return "";
+        static string Number(decimal value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+        var marks = rating.Marks;
+        var name = rating.Name ?? (rating.Total < marks[0].Threat ? $"below {marks[0].Name}" : $"above {marks[^1].Name}");
+        var unknown = rating.Unrated.Concat(foes.Where(f => !_adversaries!.ById.ContainsKey(f.Record)).Select(f => f.Name)).ToList();
+        return $"Threat {Number(rating.Total)}: {name} for {_size} {(_size == 1 ? "hero" : "heroes")} of tier {_tier} "
+               + $"({string.Join(", ", marks.Select(m => $"{m.Name} {Number(m.Threat)}"))})."
+               + (unknown.Count > 0 ? $" Not counted: {string.Join(", ", unknown)}." : "");
+    }
+
+    private static int Within(object? typed, int least, int most, int before) =>
+        int.TryParse(typed as string, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) ? Math.Clamp(number, least, most) : before;
+
+    private void Open(CosmereEncounter? encounter)
+    {
+        (_editing, _shown, _name, _foes) = (true, encounter, encounter?.Name ?? "", [.. encounter?.Foes ?? []]);
+        _deleting = null;
+        _act.Clear();
+    }
+
+    private void Add(FoundAdversary found)
+    {
+        if (_foes.Find(f => f.Record == found.Adversary.Id) is { } already) Count(already, 1);
+        else _foes.Add(new(found.Adversary.Id, found.Adversary.Name, 1));
+    }
+
+    private void Count(EncounterFoe foe, int by)
+    {
+        var at = _foes.IndexOf(foe);
+        if (at < 0) return;
+        var count = Math.Min(foe.Count + by, CosmereEncounterRepository.MostOfOne);
+        if (count < 1) _foes.RemoveAt(at);
+        else _foes[at] = foe with { Count = count };
+    }
+
+    private Task SaveAsync() => _act.RunAsync(async () =>
+    {
+        var saved = _shown is { } shown
+            ? await Repo.ChangeAsync(shown, _name, _foes, default)
+            : await Repo.AddAsync(CampaignId, _name, _foes, default);
+        if (saved.Problem is null) _editing = false;
+        return saved.Problem;
+    }, _options);
+
+    private Task DeleteAsync(long id) => _act.RunAsync(async () =>
+    {
+        _deleting = null;
+        return await Repo.DeleteAsync(CampaignId, id, default) ? null : CosmereEncounterRepository.Changed;
+    }, _options);
+}

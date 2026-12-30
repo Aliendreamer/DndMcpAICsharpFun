@@ -73,7 +73,10 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Dispose(); // the page goes first, then the fight and the cache it talks to
         if (_fight is not null) await _fight.DisposeAsync();
         _cache.Dispose();
+        _handbook.Dispose();
     }
+
+    private readonly Cosmere.Heroes.MadeUpHandbook _handbook = new();
 
     private void SignIn(long user)
     {
@@ -90,8 +93,13 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         var campaigns = new CampaignRepository(db, TimeProvider.System, pg.Gate, pg.Session, null, _live);
         var heroes = new HeroRepository(db, TimeProvider.System, pg.Gate);
         _ctx.Services.AddSingleton(campaigns);
+        _ctx.Services.AddSingleton(new DndMcpAICsharpFun.Features.Cosmere.CosmereCampaigns(
+            campaigns, new Cosmere.FakeCosmereCatalog(pg.Session)));
         _ctx.Services.AddSingleton(heroes);
         _ctx.Services.AddSingleton(new HeroPlaceRepository(db, _live));
+        var cosmereHeroes = new DndMcpAICsharpFun.Features.Cosmere.Heroes.CosmereHeroRepository(db, TimeProvider.System, _live);
+        _ctx.Services.AddSingleton(cosmereHeroes);
+        _ctx.Services.AddSingleton(_handbook.Heroes(cosmereHeroes));
         // Its own factory: the gated one counts the calls of what is under test.
         _ctx.Services.AddSingleton<IStashSource>(new StashRepository(new TestDb(pg), TimeProvider.System, _live));
         _ctx.Services.AddSingleton<IFightHeroHp>(_fightHp);
@@ -137,6 +145,66 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         var cut = _ctx.Render<CampaignDetail>(p => p.Add(c => c.Id, campaign));
         cut.WaitForAssertion(() => cut.Find(".campaign-detail"), TimeSpan.FromSeconds(10));
         return cut;
+    }
+
+    [Fact]
+    public async Task A_Cosmere_campaign_opens_under_its_own_address_without_the_DnD_parts_and_saves_its_books()
+    {
+        using var user = pg.Session.RunAsUser(OwnerId);
+        SignIn(OwnerId);
+        RegisterRepositories();
+        var service = _ctx.Services.GetRequiredService<DndMcpAICsharpFun.Features.Cosmere.CosmereCampaigns>();
+        var id = await service.CreateAsync(
+            OwnerId, "Roads", "", CosmereWorld.Mistborn, 2, [Cosmere.FakeCosmereCatalog.OtherWorld], Ct);
+
+        var nav = _ctx.Services.GetRequiredService<NavigationManager>();
+        nav.NavigateTo(CampaignDetailModel.TabHref(id, CampaignDetailModel.SettingsTab));
+        _ctx.Render<CampaignDetail>(p => p.Add(c => c.Id, id)).WaitForAssertion(
+            () => nav.Uri.Should().EndWith(CampaignDetailModel.TabHref(id, CampaignDetailModel.SettingsTab, GameSystem.Cosmere)),
+            TimeSpan.FromSeconds(10));
+
+        var cut = _ctx.Render<CosmereCampaignDetail>(p => p.Add(c => c.Id, id));
+        cut.WaitForAssertion(() => cut.FindAll("button.page-tab").Select(t => t.TextContent.Trim()).Should().Equal(
+            CampaignDetailModel.PartyTab, CampaignDetailModel.SessionsTab, CampaignDetailModel.HistoryTab, CampaignDetailModel.NotesTab,
+            CampaignDetailModel.MapsTab, CampaignDetailModel.EncountersTab, CampaignDetailModel.MembersTab, CampaignDetailModel.SettingsTab),
+            TimeSpan.FromSeconds(10));
+
+        // The world this time: the era of the old one goes with it.
+        await cut.InvokeAsync(() => cut.FindComponent<DndMcpAICsharpFun.CompanionUI.Components.CosmereRulesFields>()
+            .Find("select").ChangeAsync(new() { Value = nameof(CosmereWorld.Stormlight) }));
+        await cut.InvokeAsync(() => cut.FindAll(".book-group input").First().ChangeAsync(new() { Value = true }));
+        await using var db = pg.NewContext();
+        var saved = await db.Campaigns.AsNoTracking().SingleAsync(c => c.Id == id, Ct);
+        (saved.World, saved.Era).Should().Be((CosmereWorld.Stormlight, null));
+        saved.CosmereBookSlugs.Should().BeEquivalentTo(
+            [Cosmere.FakeCosmereCatalog.OtherWorld, Cosmere.FakeCosmereCatalog.Handbook]);
+    }
+
+    [Fact]
+    public async Task A_player_brings_a_Cosmere_hero_on_the_Party_tab_and_everyone_sees_its_card()
+    {
+        var c = await Cosmere.Heroes.CosmereCampaign.SeedAsync(pg, CosmereWorld.Stormlight, null);
+        SignIn(PlayerId);
+        RegisterRepositories();
+        using var user = pg.Session.RunAsUser(PlayerId);
+        var hero = await _ctx.Services.GetRequiredService<DndMcpAICsharpFun.Features.Cosmere.Heroes.CosmereHeroRepository>().CreateAsync(
+            PlayerId, "Tarn", CosmereWorld.Stormlight, null, Cosmere.Heroes.MadeUpRulebook.Hero(), new(4, 2, 0, 0), Ct);
+        var cut = _ctx.Render<CosmereCampaignDetail>(p => p.Add(x => x.Id, c));
+
+        cut.WaitForAssertion(() => cut.FindAll("button.add-card").Should().ContainSingle(), TimeSpan.FromSeconds(10));
+        cut.Do(() => cut.Find("button.add-card").Click());
+        cut.WaitForAssertion(() => cut.Find(".add-card select").Children.Should().HaveCount(2), TimeSpan.FromSeconds(10));
+        await cut.InvokeAsync(() => cut.Find(".add-card select").ChangeAsync(new() { Value = hero.ToString() }));
+        cut.Do(() => cut.Find(".add-card .btn--primary").Click());
+
+        cut.WaitForAssertion(
+            () => _ctx.Services.GetRequiredService<NavigationManager>().Uri.Should()
+                .EndWith(DndMcpAICsharpFun.CompanionUI.Pages.Cosmere.CosmereHeroText.Href(hero)),
+            TimeSpan.FromSeconds(10));
+        var again = _ctx.Render<CosmereCampaignDetail>(p => p.Add(x => x.Id, c));
+        again.WaitForAssertion(
+            () => again.Find(".party-grid .entity-card").TextContent.Should().Contain("Tarn").And.Contain("Health 4/9"),
+            TimeSpan.FromSeconds(10));
     }
 
     [Fact]

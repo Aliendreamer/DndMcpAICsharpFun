@@ -147,6 +147,12 @@ public sealed class CampaignDetailPageTests
     {
         new CampaignTableModel(Access(CampaignRole.Player)).Tabs.Should().Equal("Fight", "Map", "Dice", "Hero", "Log");
         new CampaignTableModel(Access(CampaignRole.Viewer)).Tabs.Should().Equal("Fight", "Map", "Dice", "Log");
+        var cosmere = new CampaignTableModel(Access(CampaignRole.Owner) with { Game = GameSystem.Cosmere, Edition = null });
+        cosmere.Tabs.Should().Equal("Fight", "Map", "Dice", "Hero", "Scenes", "Log");
+        new CampaignTableModel(Access(CampaignRole.CoDm)).ShowScenes.Should().BeFalse("a D&D campaign has none");
+        foreach (var role in new[] { CampaignRole.Player, CampaignRole.Viewer })
+            new CampaignTableModel(Access(role) with { Game = GameSystem.Cosmere, Edition = null }).Tabs.Should().NotContain("Scenes");
+        (cosmere.ShowCosmereFight, cosmere.ShowFight, cosmere.ShowPlayerFight).Should().Be((true, false, false), "D&D's fight stays out");
         new CampaignTableModel(Access(CampaignRole.Viewer)).CanRoll.Should().BeFalse();
         new CampaignTableModel(Access(CampaignRole.Player)).CanRoll.Should().BeTrue();
         new CampaignTableModel(Access(CampaignRole.CoDm)).CanRoll.Should().BeTrue();

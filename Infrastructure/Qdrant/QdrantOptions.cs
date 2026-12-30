@@ -10,6 +10,7 @@ public sealed class QdrantOptions
     public int VectorSize { get; set; } = 768;
     public string BlocksCollectionName { get; set; } = "dnd_blocks";
     public string EntitiesCollectionName { get; set; } = "dnd_entities";
+    public string CosmereCollectionName { get; set; } = "cosmere_records";
     public float HybridAlpha { get; set; } = 0.5f;
 
     /// <summary>Scalar int8 quantization of the dense vectors (memory ~4x smaller, faster search;

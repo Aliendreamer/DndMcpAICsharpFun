@@ -12,12 +12,15 @@ from pydantic import BaseModel
 
 from .assemble import ALL_TYPES, extract_book
 from .blocks import build_blocks
+from .cosmere.reading import read_book
 from .reader import JPEG_WIDTHS, BookReader
+from .systems import Game
 
 
 class JobRequest(BaseModel):
     pdfPath: str
     bookSlug: str
+    game: str  # required: there is no default game and no fallback from one to the other
     types: list[str] | None = None
     kind: str = "entities"
 
@@ -52,12 +55,16 @@ def create_app(books_dir: Path | None = None, cache_dir: Path | None = None,
             raise HTTPException(400, "pdfPath must be an existing file under the books directory")
         return path
 
-    def run(job: _Job, pdf: Path, slug: str, types: set[str], kind: str = "entities") -> None:
+    def run(job: _Job, pdf: Path, slug: str, types: set[str], kind: str, game: Game) -> None:
         def progress(done: int, total: int) -> None:
             job.pages_done, job.pages_total = done, total
 
         try:
             job.status = "running"
+            if game == Game.COSMERE:
+                job.result = read_book(pdf, slug, progress)
+                job.status = "done"
+                return
             pages = BookReader(pdf, cache, threads=n_threads, processes=n_procs).read(progress)
             if kind == "blocks":
                 job.result = {"items": build_blocks(pages, slug)}
@@ -130,8 +137,14 @@ def create_app(books_dir: Path | None = None, cache_dir: Path | None = None,
 
     @app.post("/jobs", status_code=202)
     def submit(req: JobRequest) -> dict:
-        if req.kind not in ("entities", "blocks"):
+        if req.game not in list(Game):
+            raise HTTPException(400, f"unknown game: {req.game}")
+        game = Game(req.game)
+        kinds = ("reading",) if game == Game.COSMERE else ("entities", "blocks")
+        if req.kind not in kinds:
             raise HTTPException(400, f"unknown kind: {req.kind}")
+        if game == Game.COSMERE and req.types is not None:
+            raise HTTPException(400, "a Cosmere job takes no types")
         pdf = resolve_pdf(req.pdfPath)
         types = set(req.types) if req.types else set(ALL_TYPES)
         if types - set(ALL_TYPES):
@@ -141,7 +154,7 @@ def create_app(books_dir: Path | None = None, cache_dir: Path | None = None,
                 raise HTTPException(409, "a job is already running")
             job_id = uuid.uuid4().hex
             job = jobs[job_id] = _Job()
-        threading.Thread(target=run, args=(job, pdf, req.bookSlug, types, req.kind), daemon=True).start()
+        threading.Thread(target=run, args=(job, pdf, req.bookSlug, types, req.kind, game), daemon=True).start()
         return {"jobId": job_id}
 
     def get_job(job_id: str) -> _Job:

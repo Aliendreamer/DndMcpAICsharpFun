@@ -1,0 +1,159 @@
+@* What changes between two levels, on a copy: nothing is saved before the page saves <see cref="Edit"/>. *@
+@using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Features.Cosmere
+@using DndMcpAICsharpFun.Features.Cosmere.Heroes
+
+<fieldset class="cosmere-steps" disabled="@Disabled">
+    @if (_forms.Count > 0)
+    {
+        <label>Form
+            <select value="@(Edit.Form ?? "")" @onchange="e => Edit = Edit with { Form = e.Value as string }">
+                <option value="">None of these</option>
+                @foreach (var form in _forms)
+                {
+                    <option value="@form.Id">@form.Name</option>
+                }
+            </select>
+        </label>
+    }
+    @if (_ideals)
+    {
+        <Stepper Label="Ideals spoken" Value="Edit.Ideals"
+                 Changed="v => Edit = Edit with { Ideals = Math.Clamp(v, 0, Book.Rules.Ideals.Count) }" />
+    }
+    @foreach (var power in _powers)
+    {
+        <label class="checkbox-label hero-create-check" @key="power.Name">
+            <input type="checkbox" checked="@Edit.Reached.Contains(power.Name)" @onchange="e => Reach(power.Name, e.Value is true)" />
+            @power.Name: goal reached
+        </label>
+    }
+
+    <fieldset class="hero-create-group">
+        <legend>Equipment</legend>
+        @for (var i = 0; i < Edit.Equipment.Count; i++)
+        {
+            var index = i;
+            var item = Edit.Equipment[index];
+            <div class="cosmere-item">
+                <span class="stepper-name">@item.Name@(item.Secret ? " (secret)" : "")</span>
+                <Stepper Label="@($"Number of {item.Name}")" Value="item.Quantity" Changed="v => Put(index, item with { Quantity = Math.Clamp(v, 1, HeroEditRules.MostOfAnItem) })" />
+                <label class="checkbox-label"><input type="checkbox" checked="@item.Carried" @onchange="e => Put(index, item with { Carried = e.Value is true })" /> Carried</label>
+                @if (HeroEditRules.IsArmor(item, Book))
+                {
+                    <label class="checkbox-label"><input type="checkbox" checked="@item.Worn" @onchange="e => Wear(index, e.Value is true)" /> Worn</label>
+                }
+                <button type="button" class="btn btn--ghost" @onclick="() => Put(index, null)">Remove<span class="pf-sr"> @item.Name</span></button>
+            </div>
+        }
+        <label>New item
+            <input type="text" maxlength="@HeroEditRules.LongestLine" list="cosmere-items" @bind="_item" />
+        </label>
+        <datalist id="cosmere-items">
+            @foreach (var name in _items.Keys)
+            {
+                <option value="@name"></option>
+            }
+        </datalist>
+        <button type="button" class="btn" @onclick="AddItem">Add item</button>
+    </fieldset>
+
+    <fieldset class="hero-create-group">
+        <legend>Goals</legend>
+        @for (var i = 0; i < Edit.Goals.Count; i++)
+        {
+            var index = i;
+            var goal = Edit.Goals[index];
+            <div class="cosmere-item">
+                <span class="stepper-name">@goal.Text</span>
+                <Stepper Label="@($"Marks of {goal.Text}")" Value="goal.Marks" Changed="v => PutGoal(index, goal with { Marks = Math.Clamp(v, 0, CosmereGoal.Reached) })" />
+                <button type="button" class="btn btn--ghost" @onclick="() => PutGoal(index, null)">Remove<span class="pf-sr"> @goal.Text</span></button>
+            </div>
+        }
+        <label>New goal <input type="text" maxlength="@HeroEditRules.LongestLine" @bind="_goal" /></label>
+        <button type="button" class="btn" @onclick="AddGoal">Add goal</button>
+    </fieldset>
+
+    <label>Purpose <textarea rows="2" maxlength="@HeroEditRules.LongestText" value="@Edit.Purpose" @onchange="e => Edit = Edit with { Purpose = Text(e) }"></textarea></label>
+    <label>Obstacle <textarea rows="2" maxlength="@HeroEditRules.LongestText" value="@Edit.Obstacle" @onchange="e => Edit = Edit with { Obstacle = Text(e) }"></textarea></label>
+    <label>Connections <textarea rows="3" maxlength="@HeroEditRules.LongestText" value="@Edit.Connections" @onchange="e => Edit = Edit with { Connections = Text(e) }"></textarea></label>
+    <label>Notes <textarea rows="4" maxlength="@HeroEditRules.LongestText" value="@Edit.Notes" @onchange="e => Edit = Edit with { Notes = Text(e) }"></textarea></label>
+
+    <details class="cosmere-talent">
+        <summary>Change a number by hand</summary>
+        <p class="muted">What you set here is added to what the app works out.</p>
+        <div class="cosmere-steppers">
+            @foreach (var number in Enum.GetValues<CosmereNumber>())
+            {
+                <Stepper @key="number" Label="@number.Title()" Value="@Edit.Adjustments.GetValueOrDefault(number)" Changed="v => Adjust(number, v)" />
+            }
+        </div>
+    </details>
+</fieldset>
+
+@code {
+    [Parameter, EditorRequired] public CosmereSheet Sheet { get; set; } = default!;
+    [Parameter, EditorRequired] public HeroRulebook Book { get; set; } = default!;
+    [Parameter] public int? Era { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+
+    private IReadOnlyList<CosmereRecord> _forms = [];
+    private IReadOnlyList<CosmerePower> _powers = [];
+    private IReadOnlyDictionary<string, CosmereRecord> _items = new Dictionary<string, CosmereRecord>();
+    private bool _ideals;
+    private string _item = "", _goal = "";
+
+    public SheetEdit Edit { get; private set; } = default!;
+
+    // Read once: a later version doesn't replace what is typed here.
+    protected override void OnInitialized()
+    {
+        Edit = SheetEdit.Of(Sheet);
+        _forms = SheetCheck.Forms(Sheet, Book);
+        _powers = HeroEditRules.Powers(Sheet, Book, Era);
+        var radiant = Book.Rules.Paths.Where(p => p.Kind == PathKind.Radiant).SelectMany(p => p.Trees).ToHashSet(StringComparer.Ordinal);
+        _ideals = Sheet.Ideals > 0 || Sheet.Talents.Any(t => Book.Records.GetValueOrDefault(t.Id) is { } r && radiant.Contains(r.Tree()));
+        _items = HeroItems.InTheBook(Book, Era);
+    }
+
+    private static string Text(ChangeEventArgs e) => e.Value as string ?? "";
+
+    private void Reach(string power, bool reached) =>
+        Edit = Edit with { Reached = reached ? [.. Edit.Reached, power] : [.. Edit.Reached.Where(p => p != power)] };
+
+    private void Adjust(CosmereNumber number, int by) => Edit = Edit with
+    {
+        Adjustments = new Dictionary<CosmereNumber, int>(Edit.Adjustments)
+        {
+            [number] = Math.Clamp(by, -HeroEditRules.MostByHand, HeroEditRules.MostByHand),
+        },
+    };
+
+    private void Put(int index, CosmereItem? item) => Edit = Edit with { Equipment = Replaced(Edit.Equipment, index, item) };
+
+    private void PutGoal(int index, CosmereGoal? goal) => Edit = Edit with { Goals = Replaced(Edit.Goals, index, goal) };
+
+    // Another suit comes off when one is put on.
+    private void Wear(int index, bool worn) => Edit = Edit with
+    {
+        Equipment = [.. Edit.Equipment.Select((item, i) => i == index ? item with { Worn = worn }
+            : worn && HeroEditRules.IsArmor(item, Book) ? item with { Worn = false } : item)],
+    };
+
+    private void AddItem()
+    {
+        if (string.IsNullOrWhiteSpace(_item)) return;
+        Edit = Edit with { Equipment = [.. Edit.Equipment, HeroItems.Of(_item, _items)] };
+        _item = "";
+    }
+
+    private void AddGoal()
+    {
+        if (string.IsNullOrWhiteSpace(_goal)) return;
+        Edit = Edit with { Goals = [.. Edit.Goals, new CosmereGoal(_goal.Trim(), 0)] };
+        _goal = "";
+    }
+
+    private static IReadOnlyList<T> Replaced<T>(IReadOnlyList<T> all, int index, T? one) where T : class =>
+        [.. all.SelectMany((x, i) => i != index ? new[] { x } : one is null ? Array.Empty<T>() : [one])];
+}

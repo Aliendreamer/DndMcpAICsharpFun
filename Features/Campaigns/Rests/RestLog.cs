@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
+using DndMcpAICsharpFun.Features.Cosmere.Play;
+
 namespace DndMcpAICsharpFun.Features.Campaigns.Rests;
 
 /// <summary>What one hero got back, as counts.</summary>
@@ -17,7 +19,10 @@ public sealed record RestLine(
 }
 
 /// <summary>A hero of a rest's log entry; <see cref="Gains"/> is null until it finishes, and stays so when cancelled.</summary>
-public sealed record RestLogHero(long HeroId, string Name, RestLine? Gains);
+/// <param name="Cosmere">What a hero of a Cosmere campaign got; it has no <see cref="Gains"/>.</param>
+public sealed record RestLogHero(
+    long HeroId, string Name, RestLine? Gains,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RestGain? Cosmere = null);
 
 /// <summary>The payload of a <c>Rest</c> log entry. The database's <c>app_rest_log_add</c> knows its property names.</summary>
 public sealed record RestLogPayload(
@@ -39,10 +44,23 @@ public static class RestLog
     /// <summary>"Alda +9 HP, 2 warlock slots · Bren".</summary>
     public static string Detail(IReadOnlyList<RestLogHero> heroes) => string.Join(" · ", heroes.Select(Hero));
 
+    /// <summary>"+4 health, −1 exhaustion"; empty when the rest gave a Cosmere hero nothing.</summary>
+    public static string Gains(RestGain gain)
+    {
+        var parts = new List<string>();
+        if (gain.Health > 0) parts.Add($"+{gain.Health} health");
+        if (gain.Focus > 0) parts.Add($"+{gain.Focus} focus");
+        if (gain.Exhausted > 0) parts.Add($"−{gain.Exhausted} exhaustion");
+        if (gain.Injuries > 0) parts.Add(gain.Injuries == 1 ? "1 injury healed" : $"{gain.Injuries} injuries healed");
+        return string.Join(", ", parts);
+    }
+
     private static string Hero(RestLogHero hero)
     {
-        if (hero.Gains is not { } g) return hero.Name;
         var parts = new List<string>();
+        if (hero.Cosmere is { } cosmere) return $"{hero.Name} {Gains(cosmere)}".TrimEnd();
+
+        if (hero.Gains is not { } g) return hero.Name;
         if (g.Hp > 0) parts.Add($"+{g.Hp} HP");
         if (g.Slots > 0) parts.Add(CampaignLogTexts.Counted(g.Slots, "spell slot"));
         if (g.PactSlots > 0) parts.Add(CampaignLogTexts.Counted(g.PactSlots, "warlock slot"));

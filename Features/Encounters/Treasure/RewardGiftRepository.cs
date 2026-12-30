@@ -298,8 +298,8 @@ public sealed class RewardGiftRepository(
     private static async Task<Found?> FindAsync(AppDbContext db, long campaignEncounterId, CancellationToken ct) =>
         await (from e in db.CampaignEncounters.AsNoTracking()
                join c in db.Campaigns.AsNoTracking() on e.CampaignId equals c.Id
-               where e.Id == campaignEncounterId
-               select new Found(e, c.Edition, c.ArchivedAt)).FirstOrDefaultAsync(ct);
+               where e.Id == campaignEncounterId && c.Edition != null
+               select new Found(e, c.Edition!.Value, c.ArchivedAt)).FirstOrDefaultAsync(ct);
 
     /// <summary>The newest ended fight of the encounter: its name and the heroes offered. Null when there is none.</summary>
     private static async Task<(string Fight, IReadOnlyList<RewardHero> Heroes)?> OfferedAsync(

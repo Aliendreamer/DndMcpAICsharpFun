@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from .entity_types import EntityType
 from .glossary import retype_glossary
 from .layouts import _register_families, layout_for, parse_with
-from .systems import GameSystem, system_for
+from .systems import DndEdition, system_for
 from .checks import Check
 from .parsers.charcommon import DICE_HEADER, PAGE_NO, RUNNING_HEAD
 from .coverage import measure
@@ -1009,7 +1009,7 @@ def extract_book(pages: list[Page], book_slug: str, types: set[str]) -> Extracti
         parsed = parse_with(layout, body, ctx)
         # the 2024 PHB's Rules Glossary holds rules and conditions, not lore; 2014 books print chapter titles the same
         # pass would take for its chapters (egw's "Spells")
-        if t == EntityType.LORE and ctx.system == GameSystem.DND5E_2024:
+        if t == EntityType.LORE and ctx.system == DndEdition.DND5E_2024:
             parsed = retype_glossary(parsed, by_number)
         claimed_names.update(p.name for p in parsed if p.name.strip())  # as printed, before the name repair
         if t == EntityType.GOD:
@@ -1075,7 +1075,7 @@ def extract_book(pages: list[Page], book_slug: str, types: set[str]) -> Extracti
                                   claimed_lines, lambda l: next(iter(_line_keys([l]))), previous_name, left_out,
                                   {_squash(n) for n in claimed_names})
         for p, (eid, checks) in zip(extra, [_id_and_checks(p, book_slug, seen, vocab) for p in extra]):
-            if ctx.system == GameSystem.DND5E_2024 and _attach_beside_lore(
+            if ctx.system == DndEdition.DND5E_2024 and _attach_beside_lore(
                     p, entities, entity_lines, keys, texts, ordered, by_number, claimed_lines, covered):
                 continue
             entity_lines.append(p.lines)

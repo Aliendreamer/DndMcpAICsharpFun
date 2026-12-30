@@ -1,7 +1,17 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net;
 using System.Text;
 
+using DndMcpAICsharpFun.Extensions;
 using DndMcpAICsharpFun.Features.Search;
+
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace DndMcpAICsharpFun.Tests.Search;
 
@@ -57,6 +67,72 @@ public sealed class SearXNGClientTests
         Assert.Equal("Fireball", results[0].Title);
         Assert.Equal("https://dndbeyond.com/spells/fireball", results[0].Url);
         Assert.Equal("8d6 fire damage", results[0].Snippet);
+    }
+
+    [Fact]
+    public async Task The_Cosmere_search_keeps_to_its_own_sites()
+    {
+        var client = Build(MakeJson(
+            ("A", "https://coppermind.net/a", ""),
+            ("B", "https://dndbeyond.com/b", "")));
+
+        var results = await client.SearchCosmereAsync("made up", CancellationToken.None);
+
+        Assert.Equal("A", Assert.Single(results).Title);
+    }
+
+    private sealed class Lines : ILoggerProvider, ILogger
+    {
+        public ConcurrentQueue<string> All { get; } = new();
+        public ILogger CreateLogger(string categoryName) => this;
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) => All.Enqueue($"{formatter(state, exception)} {exception}");
+        public void Dispose() { }
+    }
+
+    // What the model asks can quote a book, so the Cosmere tab's web search writes it nowhere. A real server, since
+    // the HTTP client's own span exists only with a real handler.
+    [Fact]
+    public async Task The_Cosmere_web_query_is_in_no_log_and_no_span()
+    {
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var server = builder.Build();
+        var calls = 0;
+        server.MapGet("/search", () => Interlocked.Increment(ref calls) == 1
+            ? Results.StatusCode(500)
+            : Results.Text("""{"results":[]}""", "application/json"));
+        await server.StartAsync(TestContext.Current.CancellationToken);
+
+        var lines = new Lines();
+        var spans = new ConcurrentQueue<string>();
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == "System.Net.Http",
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = a => spans.Enqueue(
+                a.DisplayName + " " + string.Join(' ', a.TagObjects.Select(t => $"{t.Key}={t.Value}"))),
+        };
+        ActivitySource.AddActivityListener(listener);
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["SearXNG:Url"] = server.Urls.First() })
+            .Build();
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(configuration);
+        services.AddLogging(b => b.SetMinimumLevel(LogLevel.Trace).AddProvider(lines));
+        services.AddWebSearch(configuration);
+        await using var provider = services.BuildServiceProvider();
+
+        await provider.GetRequiredService<SearXNGClient>()
+            .SearchCosmereAsync("zanzibar", TestContext.Current.CancellationToken);
+
+        Assert.NotEmpty(lines.All);
+        Assert.NotEmpty(spans);
+        Assert.DoesNotContain(lines.All, l => l.Contains("zanzibar"));
+        Assert.DoesNotContain(spans, s => s.Contains("zanzibar"));
     }
 
     [Fact]

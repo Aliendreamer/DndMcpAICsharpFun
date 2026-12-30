@@ -14,20 +14,21 @@
 @using DndMcpAICsharpFun.Features.Campaigns.Members
 @inject CampaignRepository CampaignRepo
 @inject CampaignMemberService MemberService
+@inject DndMcpAICsharpFun.Features.Cosmere.CosmereCampaigns Cosmere
 @inject ILogger<Campaigns> Log
 @inject TimeProvider Time
 
-<PageTitle>Campaigns</PageTitle>
+<PageTitle>@CampaignLinks.Title(Game)</PageTitle>
 <LookOnlyBar Message="@LookOnlyMessage" OnDismiss="() => LookOnlyMessage = null" />
 
 <LiveUpdates OnInvitesChanged="ReloadAsync" />
 
 <div class="campaigns-page">
     <div class="page-head">
-        <h1>Campaigns</h1>
+        <h1>@CampaignLinks.Title(Game)</h1>
         @if (!_showCreateForm && _model?.ActiveTab == CampaignsPageModel.ListTab)
         {
-            <button class="btn-primary" @onclick="() => _showCreateForm = true">+ New Campaign</button>
+            <button class="btn-primary" @onclick="OpenCreateAsync">+ New Campaign</button>
         }
     </div>
 
@@ -59,7 +60,7 @@
                 {
                     var c = m.Campaign;
                     <div class="campaign-card">
-                        <a class="campaign-card-body" href="/campaigns/@c.Id">
+                        <a class="campaign-card-body" href="@CampaignLinks.Of(Game, c.Id)">
                             <h2>@c.Name <span class="chip role-chip">@CampaignsPageModel.RoleChip(m.Role)</span> <span class="chip role-chip">@CampaignsPageModel.VisibilityChip(m.IsPublic)</span></h2>
                             @if (!string.IsNullOrEmpty(c.Description))
                             {
@@ -87,7 +88,7 @@
                 {
                     var c = p.Campaign;
                     <div class="campaign-card">
-                        <a class="campaign-card-body" href="/campaigns/@c.Id">
+                        <a class="campaign-card-body" href="@CampaignLinks.Of(Game, c.Id)">
                             <h2>@c.Name <span class="chip role-chip">@CampaignsPageModel.VisibilityChip(true)</span>@if (p.IsArchived) { <span class="chip role-chip">Archived</span> }</h2>
                             @if (!string.IsNullOrEmpty(c.Description))
                             {
@@ -142,8 +143,15 @@
     {
         <div class="create-form">
             <h2>New Campaign</h2>
-            <label>Name <input @bind="_newName" placeholder="e.g. Curse of Strahd" /></label>
+            <label>Name <input @bind="_newName" placeholder="@(Game == GameSystem.Dnd ? "e.g. Curse of Strahd" : null)" /></label>
             <label>Description <input @bind="_newDescription" placeholder="Optional" /></label>
+            @if (Game == GameSystem.Cosmere)
+            {
+                <DndMcpAICsharpFun.CompanionUI.Components.CosmereRulesFields World="_newRules.World" Era="_newRules.Era"
+                    Books="_cosmereBooks" Ticked="_newRules.Books" WorldChanged="OnWorldChanged" BookChanged="ToggleCosmereBook" />
+            }
+            else
+            {
             <label>Setting
                 <select @bind="_newSetting">
                     <option value="">Generic / none</option>
@@ -191,6 +199,7 @@
             {
                 <p class="error">No rulebooks for this edition are selected — rules answers will have nothing to draw on.</p>
             }
+            }
             <ActionMessage Of="_create" />
             <div class="form-actions">
                 <button class="btn-primary" disabled="@_create.Busy" @onclick="CreateAsync">Create</button>
@@ -213,6 +222,34 @@
     private HashSet<string> _newBookKeys = CampaignScopeResolver.CoreBooksFor(DndVersion.Edition2014).ToHashSet();
     private readonly UiAction _create = new();
 
+    /// <summary>The game whose campaigns this page lists; another game's page is a subclass with an address of its own.</summary>
+    protected virtual GameSystem Game => GameSystem.Dnd;
+
+    private IReadOnlyList<DndMcpAICsharpFun.Features.Cosmere.CosmereCampaignBook> _cosmereBooks = [];
+    private CosmereRules _newRules = new(default, null, []);
+
+    // The books are read when the form opens: the list shown is the one the user may choose from now.
+    private async Task OpenCreateAsync()
+    {
+        if (Game == GameSystem.Cosmere)
+        {
+            _cosmereBooks = await Cosmere.BooksAsync(CancellationToken.None);
+            OnWorldChanged((_newRules.World, _newRules.Era));
+        }
+        _showCreateForm = true;
+    }
+
+    // Another world starts with its own core books, as another edition does; another era keeps the ticks.
+    private void OnWorldChanged((CosmereWorld World, int? Era) to) => _newRules = new(to.World, to.Era,
+        to.World == _newRules.World && _newRules.Books.Count > 0
+            ? _newRules.Books
+            : [.. to.World.CoreBooks().Where(slug => _cosmereBooks.Any(b => b.Slug == slug))]);
+
+    private void ToggleCosmereBook((string Slug, bool Ticked) book) => _newRules = _newRules with
+    {
+        Books = book.Ticked ? [.. _newRules.Books, book.Slug] : [.. _newRules.Books.Where(b => b != book.Slug)],
+    };
+
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
 
     /// <summary>?notice=closed or ?notice=deleted: why the user was sent here from a campaign page.</summary>
@@ -222,7 +259,7 @@
     {
         var state = await AuthState;
         _userId = long.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
-        _model = new CampaignsPageModel(new CampaignsPageSource(CampaignRepo, MemberService), _userId, Log);
+        _model = new CampaignsPageModel(new CampaignsPageSource(CampaignRepo, MemberService, Game), _userId, Log);
         await LoadAsync();
         _model.ApplyNotice(NoticeKey);
     }
@@ -301,9 +338,13 @@
             if (string.IsNullOrWhiteSpace(_newName)) return "Name is required.";
             try
             {
-                await CampaignRepo.CreateAsync(_userId, _newName.Trim(), _newDescription.Trim(),
-                    string.IsNullOrWhiteSpace(_newSetting) ? null : _newSetting,
-                    _newEdition, _newBookKeys.ToList());
+                if (Game == GameSystem.Cosmere)
+                    await Cosmere.CreateAsync(_userId, _newName.Trim(), _newDescription.Trim(),
+                        _newRules.World, _newRules.Era, _newRules.Books, CancellationToken.None);
+                else
+                    await CampaignRepo.CreateAsync(_userId, _newName.Trim(), _newDescription.Trim(),
+                        string.IsNullOrWhiteSpace(_newSetting) ? null : _newSetting,
+                        _newEdition, _newBookKeys.ToList());
             }
             catch (ArgumentException ex)
             {
@@ -314,6 +355,7 @@
             _newSetting = "";
             _newEdition = DndVersion.Edition2014;
             _newBookKeys = CampaignScopeResolver.CoreBooksFor(_newEdition).ToHashSet();
+            _newRules = new(default, null, []);
             _showCreateForm = false;
             return null;
         }, new UiActionOptions("The campaign couldn't be created. Try again.",

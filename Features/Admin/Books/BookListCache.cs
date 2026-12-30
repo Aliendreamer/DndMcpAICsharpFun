@@ -25,7 +25,7 @@ public sealed class BookListCache : IBookListInvalidator
     public async Task<BookRecordPage> GetOrAddAsync(
         BookListQuery query, Func<CancellationToken, Task<BookRecordPage>> load, CancellationToken ct)
     {
-        var key = $"bookadmin:list:{query.Edition}:{query.Page}:{query.PageSize}:{query.Search?.Trim()}";
+        var key = $"bookadmin:list:{query.Edition}:{query.Game}:{query.Page}:{query.PageSize}:{query.Search?.Trim()}";
         return await _cache.GetOrSetAsync<BookRecordPage>(key,
             async (_, token) => await load(token), PageOptions, tags: [ListTag], token: ct);
     }

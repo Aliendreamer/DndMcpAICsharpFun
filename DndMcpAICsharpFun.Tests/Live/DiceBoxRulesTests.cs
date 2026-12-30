@@ -9,6 +9,7 @@ using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.State;
 using DndMcpAICsharpFun.Features.Combat;
+using DndMcpAICsharpFun.Features.Cosmere.Play;
 using DndMcpAICsharpFun.Features.Dice;
 
 namespace DndMcpAICsharpFun.Tests.Live;
@@ -144,6 +145,24 @@ public sealed class DiceBoxRulesTests
         DiceBoxRules.DrawnDice(entry)[0].Should().Be(new DrawnDie(100, 1));
         DiceBoxRules.MoreText(entry).Should().Be("+60 more");
         DiceBoxRules.TotalOf(entry).Should().Be(5050);
+    }
+
+    [Fact]
+    public void A_Cosmere_test_draws_both_dice_and_marks_the_faces_that_do_not_count()
+    {
+        static CampaignLogEntry Of(int? plot) => Entry(1, 10, Payload() with
+        {
+            Pool = null,
+            Test = new TestRoll("Climbing", 4, 0, 0, 20, 1, new([5, 19], Edge.Advantage, 1),
+                new([new(PlotKind.Complication, 3), new(PlotKind.Blank)], Edge.Advantage, plot)),
+        });
+
+        using var _ = new AssertionScope();
+        DiceBoxRules.DrawnDice(Of(1)).Should().Equal(
+            new DrawnDie(20, 5, Out: true), new DrawnDie(20, 19),
+            new DrawnDie(6, 3, PlotKind.Complication, Out: true), new DrawnDie(6, 0, PlotKind.Blank));
+        DiceBoxRules.DrawnDice(Of(null)).Count(d => d.Out).Should().Be(1, "nobody has chosen the plot die's face yet");
+        DiceBoxRules.Signature(Of(1)).Should().NotBe(DiceBoxRules.Signature(Of(null)), "the dice are drawn again after a choice");
     }
 
     [Fact]

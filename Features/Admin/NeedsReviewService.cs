@@ -1,5 +1,6 @@
 using System.Text.Json;
 
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.Entities;
@@ -261,7 +262,7 @@ public sealed class NeedsReviewService(
     private async Task<int?> FindBookIdForSlugAsync(string slug, CancellationToken ct)
     {
         var all = await tracker.GetAllAsync(1000, 0, ct);
-        foreach (var rec in all)
+        foreach (var rec in all.Where(r => r.GameSystem == GameSystem.Dnd))
         {
             var recSlug = EntityIdSlug.BookSlug(rec);
             if (string.Equals(recSlug, slug, StringComparison.OrdinalIgnoreCase))

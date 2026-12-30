@@ -10,7 +10,8 @@ namespace DndMcpAICsharpFun.Features.Campaigns.Members;
 public enum InviteResult { Invited, RoleUpdated, NoSuchAccount, NotAllowed, TooManyAttempts }
 
 public sealed record PendingInvite(
-    long CampaignId, string CampaignName, string OwnerUsername, CampaignRole Role, bool IsPublic, DateTime InvitedAt);
+    long CampaignId, string CampaignName, string OwnerUsername, CampaignRole Role, bool IsPublic, DateTime InvitedAt,
+    GameSystem Game = GameSystem.Dnd);
 
 public sealed record MemberView(long UserId, string Username, CampaignRole Role, MembershipStatus Status);
 
@@ -86,12 +87,13 @@ public sealed class CampaignMemberService(
         await using var db = await dbf.CreateDbContextAsync(ct);
         var rows = await db.Database.SqlQuery<PendingRow>($"""
             SELECT campaign_id AS "CampaignId", campaign_name AS "CampaignName", owner_username AS "OwnerUsername",
-                   role AS "Role", is_public AS "IsPublic", invited_at AS "InvitedAt"
+                   role AS "Role", is_public AS "IsPublic", invited_at AS "InvitedAt", game AS "Game"
               FROM app_pending_invites()
             """).ToListAsync(ct);
         return rows
             .Select(r => new PendingInvite(
-                r.CampaignId, r.CampaignName, r.OwnerUsername, Enum.Parse<CampaignRole>(r.Role), r.IsPublic, r.InvitedAt))
+                r.CampaignId, r.CampaignName, r.OwnerUsername, Enum.Parse<CampaignRole>(r.Role), r.IsPublic, r.InvitedAt,
+                Enum.Parse<GameSystem>(r.Game)))
             .ToList();
     }
 
@@ -193,5 +195,6 @@ public sealed class CampaignMemberService(
         public string Role { get; set; } = "";
         public bool IsPublic { get; set; }
         public DateTime InvitedAt { get; set; }
+        public string Game { get; set; } = "";
     }
 }

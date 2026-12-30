@@ -35,7 +35,7 @@ public sealed class HeroCopyForm(ICampaignDetailSource source, long userId)
     public async Task LoadAsync(DndVersion edition, long? inCampaign, CancellationToken ct)
     {
         var candidates = (await source.MovableTargetsAsync(userId, edition, ct)).Where(c => c.Id != inCampaign);
-        _places = await HeroTargets.ReadAsync(source, [.. candidates], ct);
+        _places = await HeroTargets.ReadAsync(source.PlaceAsync, [.. candidates], ct);
         Targets = _places.Campaigns;
     }
 

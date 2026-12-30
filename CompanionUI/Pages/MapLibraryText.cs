@@ -14,6 +14,22 @@ public static class MapLibraryText
     public const string DeleteConfirmText = "Delete this map for good?";
     public const string UnusedText = "Not in a campaign yet";
 
+    /// <summary>How many pictures one press on "Upload" takes.</summary>
+    public const int MaxAtOnce = 50;
+
+    public const string TooManyFilesText = "Choose at most 50 pictures at a time.";
+
+    public static string NamedAfterFilesText(int files) => $"{files} pictures: each map is named after its file.";
+
+    public static string ProgressText(int at, int of) => $"Uploading {at} of {of}…";
+
+    public static string AddedText(int added, int of) => $"{added} of {of} maps added.";
+
+    /// <summary>What became of several pictures: how many are in, and each refused file under its reason.</summary>
+    public static string NotAllAddedText(int of, IReadOnlyList<(string File, string Reason)> refused) =>
+        $"{AddedText(of - refused.Count, of)} Not added: " + string.Join(" ", refused.GroupBy(r => r.Reason)
+            .Select(g => $"{string.Join(", ", g.Select(r => r.File))} ({g.Key})"));
+
     public static string UsedInText(IReadOnlyList<MapUse> uses) =>
         uses.Count == 0 ? UnusedText : $"Used in: {Names(uses)}";
 

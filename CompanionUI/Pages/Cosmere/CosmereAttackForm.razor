@@ -1,0 +1,177 @@
+@* One fighter's attack: what with, against whom, and the numbers, which the book fills in where the app can read them. The
+   server rolls and checks. A live reload changes the lists, never what is picked. *@
+@using DndMcpAICsharpFun.CompanionUI.Components
+@using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Features.Cosmere.Fights
+@using DndMcpAICsharpFun.Features.Cosmere.Heroes
+@using DndMcpAICsharpFun.Features.Cosmere.Play
+
+<details class="cosmere-talent cf-attack">
+    <summary>Attack with @Name</summary>
+    <div class="cf-form">
+        @if (Choices.Count > 0)
+        {
+            <label class="cosmere-field">With
+                <select value="@_choice" @onchange="Pick">
+                    @for (var i = 0; i < Choices.Count; i++)
+                    {
+                        var place = i;
+                        <option @key="place" value="@place">@Choices[place].Name@(Choices[place].Dice == 0 ? " (read the text)" : "")</option>
+                    }
+                </select>
+            </label>
+            @if (Choices.ElementAtOrDefault(_choice)?.Text is { Length: > 0 } text)
+            {
+                <p class="muted cf-text">@text</p>
+            }
+        }
+        <fieldset class="cf-targets">
+            <legend>Against</legend>
+            @foreach (var (id, name) in Targets)
+            {
+                <label @key="id" class="dice-check"><input type="checkbox" checked="@_targets.Contains(id)" @onchange="e => Aim(id, e.Value is true)" /> @name</label>
+            }
+        </fieldset>
+        <div class="dice-picker" role="group" aria-label="The d20 of the attack">
+            <button type="button" aria-pressed="@Pressed(_d20 == Edge.Advantage)" @onclick="() => _d20 = Toggled(_d20, Edge.Advantage)">Advantage</button>
+            <button type="button" aria-pressed="@Pressed(_d20 == Edge.Disadvantage)" @onclick="() => _d20 = Toggled(_d20, Edge.Disadvantage)">Disadvantage</button>
+        </div>
+        <label class="dice-check"><input type="checkbox" @bind="_stakes" /> Raise the stakes (plot die)</label>
+        @if (_stakes)
+        {
+            <div class="dice-picker" role="group" aria-label="The plot die of the attack">
+                <button type="button" aria-pressed="@Pressed(_plot == Edge.Advantage)" @onclick="() => _plot = Toggled(_plot, Edge.Advantage)">Plot die: advantage</button>
+                <button type="button" aria-pressed="@Pressed(_plot == Edge.Disadvantage)" @onclick="() => _plot = Toggled(_plot, Edge.Disadvantage)">Plot die: disadvantage</button>
+            </div>
+        }
+        <details class="dice-extra" open="@(Choices.ElementAtOrDefault(_choice) is not { Dice: > 0 })">
+            <summary>Numbers: @Summary</summary>
+            <div class="cf-fields">
+                @if (Skills.Count > 0)
+                {
+                    <label class="cosmere-field">Skill
+                        <select value="@(_skill ?? "")" @onchange="@(e => _skill = e.Value is string { Length: > 0 } name ? name : null)">
+                            <option value="">No skill</option>
+                            @foreach (var skill in Skills)
+                            {
+                                <option @key="skill.Name" value="@skill.Name">@skill.Name @Signed(skill.Modifier)</option>
+                            }
+                        </select>
+                    </label>
+                }
+                @Number("Bonus to the test", _bonus, -FightAttacks.MostBonus, FightAttacks.MostBonus, n => _bonus = n)
+                @Number("Damage dice", _dice, 0, FightAttacks.MostDice, n => _dice = n)
+                @Number("Sides of each", _size, 1, FightAttacks.MostSides, n => _size = n)
+                @Number("Bonus to the damage", _damage, -FightAttacks.MostBonus, FightAttacks.MostBonus, n => _damage = n)
+                <label class="cosmere-field">Damage type
+                    <select @bind="_type">
+                        @foreach (var type in Rules.Types)
+                        {
+                            <option @key="type.Name" value="@type.Name">@type.Name</option>
+                        }
+                    </select>
+                </label>
+                <label class="cosmere-field">Against the
+                    <select @bind="_against">
+                        @foreach (var defense in Defenses)
+                        {
+                            <option @key="defense" value="@defense">@defense.Title()</option>
+                        }
+                    </select>
+                </label>
+                @Number("More Opportunity", _moreOpportunity, 0, CosmereRollService.MostRange, n => _moreOpportunity = n)
+                @Number("More Complication", _moreComplication, 0, CosmereRollService.MostRange, n => _moreComplication = n)
+            </div>
+        </details>
+        <button type="button" class="btn btn--primary" disabled="@(Busy || !_targets.Any(t => Targets.Any(x => x.Id == t)))" aria-label="Roll the attack of @Name" @onclick="RollAsync">Roll the attack</button>
+    </div>
+</details>
+
+@code {
+    private static readonly IReadOnlyList<CosmereNumber> Defenses =
+        [CosmereNumber.PhysicalDefense, CosmereNumber.CognitiveDefense, CosmereNumber.SpiritualDefense];
+
+    private readonly HashSet<int> _targets = [];
+    private int _choice = -1;
+    private string? _picked;
+    private string? _skill;
+    private string _type = "";
+    private CosmereNumber _against = CosmereNumber.PhysicalDefense;
+    private int _bonus, _dice, _damage, _moreOpportunity, _moreComplication;
+    private int _size = 6;
+    private bool _stakes;
+    private Edge _d20, _plot;
+
+    [Parameter, EditorRequired] public int Id { get; set; }
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+    [Parameter, EditorRequired] public IReadOnlyList<AttackChoice> Choices { get; set; } = [];
+    /// <summary>A hero's; empty for an adversary, whose numbers are complete.</summary>
+    [Parameter] public IReadOnlyList<WorkedSkill> Skills { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyList<(int Id, string Name)> Targets { get; set; } = [];
+    [Parameter, EditorRequired] public AttackRules Rules { get; set; } = default!;
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback<AttackAsk> OnRoll { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (_type.Length == 0) _type = Rules.Types[0].Name;
+        // The list changed: what was picked is found again by its name, else the first the app can roll is taken.
+        if (Choices.ElementAtOrDefault(_choice)?.Name == _picked && _picked is not null || Choices.Count == 0) return;
+        var again = Choices.ToList().FindIndex(c => c.Name == _picked);
+        if (again >= 0) _choice = again;
+        else Take(Math.Max(0, Choices.ToList().FindIndex(c => c.Dice > 0)));
+    }
+
+    private void Pick(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value as string, out var place) && place >= 0 && place < Choices.Count) Take(place);
+    }
+
+    private void Take(int place)
+    {
+        var choice = Choices[place];
+        (_choice, _picked, _skill, _bonus, _dice, _damage, _against) =
+            (place, choice.Name, choice.Skill, choice.Bonus, choice.Dice, choice.DamageBonus, choice.Against);
+        if (choice.Size > 0) _size = choice.Size;
+        if (choice.Types.FirstOrDefault(t => Rules.Types.Any(r => r.Name == t)) is { } type) _type = type;
+    }
+
+    private void Aim(int id, bool on)
+    {
+        if (on) _targets.Add(id);
+        else _targets.Remove(id);
+    }
+
+    private string Summary
+    {
+        get
+        {
+            var test = (Skills.FirstOrDefault(s => s.Name == _skill)?.Modifier ?? 0) + _bonus;
+            var damage = (Skills.FirstOrDefault(s => s.Name == _skill)?.Modifier ?? 0) + _damage;
+            return $"d20 {Signed(test)}, {(_dice == 0 ? "no damage dice" : $"{_dice}d{_size}{(damage == 0 ? "" : " " + Signed(damage))} {_type}")}";
+        }
+    }
+
+    private async Task RollAsync()
+    {
+        await OnRoll.InvokeAsync(new(
+            Id, [.. Targets.Select(t => t.Id).Where(_targets.Contains)], _picked ?? "", _skill, _bonus, _dice, _size, _damage, _type, _against,
+            _d20, _stakes ? _plot : Edge.None, _stakes, _moreOpportunity, _moreComplication));
+        // What held for this attack doesn't hold for the next; the weapon and the targets stay.
+        _d20 = _plot = Edge.None;
+        _stakes = false;
+    }
+
+    private static Edge Toggled(Edge now, Edge pressed) => now == pressed ? Edge.None : pressed;
+
+    private static string Pressed(bool on) => on ? "true" : "false";
+
+    private static string Signed(int number) => number < 0 ? $"−{-number}" : $"+{number}";
+
+    private RenderFragment Number(string label, int value, int least, int most, Action<int> set) =>
+        @<label class="cosmere-field">
+            @label
+            <input type="number" min="@least" max="@most" value="@value"
+                   @onchange="e => set(int.TryParse(e.Value as string, out var n) ? Math.Clamp(n, least, most) : value)" />
+        </label>;
+}

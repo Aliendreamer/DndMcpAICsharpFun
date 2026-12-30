@@ -1,0 +1,101 @@
+@* The tab Hero of a Cosmere Game table: a player's own hero, or every active one for who runs the campaign, with the
+   party's rest. A live reload reads the heroes again; the picked one stays. *@
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns
+@using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Features.Cosmere.Heroes
+@inject CosmereHeroRepository Repository
+@inject CosmereHeroes Books
+@inject ILogger<CosmereTableHero> Log
+
+<section class="now-panel table-hero" aria-label="@HeroNowPanelRules.PickerLabel">
+    @if (_error)
+    {
+        <p class="error" role="alert">@HeroNowPanelRules.UnreadHeroesText</p>
+    }
+    @if (_heroes is null)
+    {
+        @if (!_error)
+        {
+            <p class="muted">Loading...</p>
+        }
+    }
+    else if (Chosen is not { } hero)
+    {
+        <p class="muted">@(Runs ? HeroNowPanelRules.NoHeroText : HeroNowPanelRules.NoOwnHeroText)</p>
+    }
+    else
+    {
+        @if (_book is null)
+        {
+            <p class="error" role="alert">@CosmereHeroes.NoBook</p>
+        }
+        else if (Runs)
+        {
+            <CosmerePartyRest CampaignId="CampaignId" UserId="UserId" Heroes="_heroes" Book="_book" Changed="LoadAsync" />
+        }
+        <div class="table-hero-head">
+            @if (_heroes.Count > 1)
+            {
+                <select aria-label="@HeroNowPanelRules.PickerLabel" @onchange="e => _picked = long.TryParse(e.Value as string, out var id) ? id : _picked">
+                    @foreach (var other in _heroes)
+                    {
+                        <option value="@other.Hero.Id" @key="other.Hero.Id" selected="@(other.Hero.Id == hero.Hero.Id)">@other.Hero.Name</option>
+                    }
+                </select>
+            }
+            else
+            {
+                <h3>@hero.Hero.Name</h3>
+            }
+            <a href="@CosmereHeroText.Href(hero.Hero.Id)">@HeroNowPanelRules.OpenPageText</a>
+        </div>
+        @if (hero.Version.Sheet.Unreadable)
+        {
+            <p class="error" role="alert">@HeroDesk.Unreadable</p>
+        }
+        <CosmereHeroNow @key="hero.Hero.Id" Hero="hero" Book="_book" UserId="UserId" SeesMoney="true"
+                        CanSpend="@(_book is not null && !hero.Version.Sheet.Unreadable)" Changed="LoadAsync" />
+    }
+</section>
+
+@code {
+    private IReadOnlyList<CosmereHero>? _heroes;
+    private HeroRulebook? _book;
+    private long? _picked;
+    private bool _error;
+    private readonly LatestRead _reads = new();
+
+    [Parameter, EditorRequired] public long CampaignId { get; set; }
+    [Parameter, EditorRequired] public long UserId { get; set; }
+    /// <summary>The reader is the Owner or a Co-DM.</summary>
+    [Parameter, EditorRequired] public bool Runs { get; set; }
+
+    private CosmereHero? Chosen => _heroes?.FirstOrDefault(h => h.Hero.Id == _picked) ?? _heroes?.FirstOrDefault();
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    /// <summary>A live change: the heroes and the day are read again as this page's user.</summary>
+    public async Task ReloadFromLiveAsync()
+    {
+        await LoadAsync();
+        StateHasChanged();
+    }
+
+    private async Task LoadAsync()
+    {
+        var ticket = _reads.Begin();
+        try
+        {
+            var heroes = (await Repository.InCampaignAsync(CampaignId, default))
+                .Where(h => h.Hero.Standing == HeroStanding.Active && (Runs || h.Hero.UserId == UserId)).ToList();
+            var book = heroes.Count == 0 ? null : await Books.RulebookAsync(heroes[0].Hero.World!.Value, default);
+            if (_reads.Accept(ticket)) (_heroes, _book, _error) = (heroes, book, false);
+        }
+        catch (Exception ex) when (ex is not JSDisconnectedException)
+        {
+            Log.LogWarning(ex, "Reading the heroes of Cosmere campaign {CampaignId} failed", CampaignId);
+            if (_reads.Accept(ticket)) _error = true; // what is on show stays
+        }
+    }
+}

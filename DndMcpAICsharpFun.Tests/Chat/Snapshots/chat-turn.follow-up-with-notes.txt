@@ -1,0 +1,36 @@
+=== request 1
+--- system
+[persona 237d26b78760b1bda2c0cae6800a4665bb6c4be50eb5a692e866a1a052ba5c97]
+--- system
+Notes on this conversation so far (from earlier messages the player sent):
+Pip is level 5
+--- system
+Two editions of the D&D rules are loaded: 2014 and 2024. This chat uses the 2014 rules. Every search result starts with its edition, [2014] or [2024]. Answer from the [2014] results. If a [2024] result shows that the 2024 version of the rule you were asked about differs, add one short line saying how. Lore (places, gods, history) holds for both editions.
+--- user
+How much damage does fireball deal?
+--- assistant
+8d6.
+--- user
+And at 5th level?
+--- tools
+search_dnd
+search_entities
+list_entities
+get_entity
+resolve_character_feature
+multiclass_prerequisites
+rate_encounter
+build_encounter
+plan_level_up
+recommend_build
+critique_build
+ask_setting_lore
+ask_rules
+plan_downtime
+calculate_crafting
+generate_npc
+generate_npc_party
+prep_session
+--- option keys
+dnd.backstop.added
+dnd.edition

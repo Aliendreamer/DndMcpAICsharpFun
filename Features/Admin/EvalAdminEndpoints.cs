@@ -1,14 +1,16 @@
 using System.Globalization;
 using System.Text.Json;
 
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Chat;
 using DndMcpAICsharpFun.Features.Eval;
-using DndMcpAICsharpFun.Infrastructure.Langfuse;
 using DndMcpAICsharpFun.Infrastructure.Chat;
+using DndMcpAICsharpFun.Infrastructure.Langfuse;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 using DndMcpAICsharpFun.Infrastructure.Telemetry;
 
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Options;
 
@@ -22,7 +24,11 @@ public sealed record EvalTurnRequest(
     string? Session = null, string? CaseId = null, string? Set = null);
 
 /// <summary>How an eval turn is grouped in Langfuse.</summary>
-public sealed record EvalTraceTag(string Session, string CaseId, string Set, string? Expected = null);
+public sealed record EvalTraceTag(string Session, string CaseId, string Set, string? Expected = null)
+{
+    /// <summary>The game whose chat answers.</summary>
+    public GameSystem Game { get; init; } = GameSystem.Dnd;
+}
 
 public sealed record EvalTurnResponse(
     string Model,
@@ -35,6 +41,12 @@ public sealed record EvalTurnResponse(
 
 /// <summary>One chat tool call: the tool's name and its arguments, as the model would send them.</summary>
 public sealed record EvalToolRequest(string Name, Dictionary<string, JsonElement>? Arguments = null);
+
+/// <summary>Which set a run asks: the name of an <see cref="EvalSet"/>, in any case.</summary>
+public sealed record EvalRunRequestBody(string? Set);
+
+/// <summary>A run that has begun: its number on Admin, Eval, and how many questions it asks.</summary>
+public sealed record EvalRunStarted(long RunId, int Questions);
 
 /// <summary>Seam over <see cref="DndChatService.RunTurnAsync"/> so the endpoint is testable without the chat stack.</summary>
 public interface IEvalTurnRunner
@@ -55,12 +67,15 @@ public sealed class DndChatEvalTurnRunner : IEvalTurnRunner
     private readonly LangfuseDatasetIds _datasetIds;
     private readonly IOptions<ChatModelOptions> _chatModel;
     private readonly IConfiguration? _configuration;
-    private readonly Func<IReadOnlyList<ChatMessage>, long, bool, CancellationToken, Task<ChatTurnResult>> _runTurn;
+    private readonly Func<GameSystem, IReadOnlyList<ChatMessage>, long, bool, CancellationToken, Task<ChatTurnResult>> _runTurn;
+    private readonly Func<GameSystem, bool> _mayTrace;
 
     public DndChatEvalTurnRunner(
         DndChatService chat, DbSessionContext session, LangfuseDatasetIds datasetIds, IOptions<ChatModelOptions> chatModel,
         IConfiguration? configuration = null)
-        : this(chat, session, datasetIds, chatModel, configuration, (messages, user, web, token) => chat.RunTurnAsync(messages, user, web, token))
+        : this(chat, session, datasetIds, chatModel, configuration,
+            (game, messages, user, web, token) => chat.RunTurnAsync(game, messages, user, web, token),
+            game => chat.TextMayBeTraced(game))
     {
     }
 
@@ -68,8 +83,10 @@ public sealed class DndChatEvalTurnRunner : IEvalTurnRunner
     internal DndChatEvalTurnRunner(
         DndChatService chat, DbSessionContext session, LangfuseDatasetIds datasetIds, IOptions<ChatModelOptions> chatModel,
         IConfiguration? configuration,
-        Func<IReadOnlyList<ChatMessage>, long, bool, CancellationToken, Task<ChatTurnResult>> runTurn)
+        Func<GameSystem, IReadOnlyList<ChatMessage>, long, bool, CancellationToken, Task<ChatTurnResult>> runTurn,
+        Func<GameSystem, bool> mayTrace)
     {
+        _mayTrace = mayTrace;
         _chat = chat;
         _session = session;
         _datasetIds = datasetIds;
@@ -87,12 +104,18 @@ public sealed class DndChatEvalTurnRunner : IEvalTurnRunner
         foreach (var m in history ?? [])
             messages.Add(new ChatMessage(ToRole(m.Role) ?? ChatRole.User, m.Text));
         messages.Add(new ChatMessage(ChatRole.User, prompt));
-        using var scope = _session.RunAsUser(userId);
-        var includeText = _configuration?.GetSection("OpenTelemetry").GetValue<bool>("AiSensitiveData") ?? false;
+        // Untagged turns come from the D&D tool endpoints.
+        var game = tag?.Game ?? GameSystem.Dnd;
+        // The set "Cosmere" asks about adventures too, and only admins start it and see it: its turns read as an admin.
+        using var scope = _session.RunAsUser(userId, isAdmin: game == GameSystem.Cosmere);
+        var mayTrace = _mayTrace(game);
+        var includeText = mayTrace
+            && (_configuration?.GetSection("OpenTelemetry").GetValue<bool>("AiSensitiveData") ?? false);
         // The await stays here: StartTurn writes AsyncLocals, which only reach the chat turn when set in this flow.
-        var experiment = await ResolveExperimentAsync(tag, ct);
-        using var span = BeginTurn(prompt, userId, tag, experiment, includeText);
-        var turn = await _runTurn(messages, userId, allowWebSearch, ct);
+        // A quiet game has no dataset in Langfuse, so its turns are no experiment items and carry no expected answer.
+        var experiment = mayTrace ? await ResolveExperimentAsync(tag, ct) : null;
+        using var span = BeginTurn(prompt, userId, mayTrace || tag is null ? tag : tag with { Expected = null }, experiment, includeText);
+        var turn = await _runTurn(game, messages, userId, allowWebSearch, ct);
         return EndTurn(span, turn, includeText);
     }
 
@@ -146,7 +169,7 @@ public sealed class DndChatEvalTurnRunner : IEvalTurnRunner
         string name, IReadOnlyDictionary<string, object?> arguments, long userId, CancellationToken ct)
     {
         using var scope = _session.RunAsUser(userId);
-        return await _chat.RunToolAsync(name, arguments, userId, ct);
+        return await _chat.RunToolAsync(GameSystem.Dnd, name, arguments, userId, ct);
     }
 }
 
@@ -207,6 +230,30 @@ public static class EvalAdminEndpoints
             return Results.Ok(new EvalTurnResponse(
                 chatModel.Value.Model,
                 turn.Text, turn.OfferedTools, turn.ToolCalls, turn.LatencyMs, turn.AskedBooks, turn.TraceId));
+        });
+
+        // POST /admin/eval/runs — starts a whole set, as the button on Admin ▸ Eval does; the page shows it running.
+        group.MapPost("/eval/runs", async (
+            EvalRunRequestBody? body,
+            [FromServices] EvalRunService runs,
+            IEvalUserResolver users,
+            CancellationToken ct) =>
+        {
+            var names = Enum.GetNames<EvalSet>();
+            if (names.FirstOrDefault(n => n.Equals(body?.Set, StringComparison.OrdinalIgnoreCase)) is not { } name)
+                return Results.Problem($"set must be one of: {string.Join(", ", names)}.", statusCode: StatusCodes.Status400BadRequest);
+
+            var userId = await users.ResolveTestUserAsync(ct);
+            if (userId is null)
+                return Results.Problem("The seeded eval user was not found.", statusCode: StatusCodes.Status400BadRequest);
+
+            var set = Enum.Parse<EvalSet>(name);
+            var questions = runs.Preview(set).CaseCount;
+            // Not the request's token: a caller that hangs up must not leave a run half started.
+            var start = await runs.StartAsync(set, userId.Value, CancellationToken.None);
+            return start is { Started: true, RunId: { } id }
+                ? Results.Accepted(value: new EvalRunStarted(id, questions))
+                : Results.Problem(start.Message, statusCode: StatusCodes.Status409Conflict);
         });
 
         // POST /admin/eval/tool — runs one chat tool (MCP or in-process, e.g. ask_rules) and returns its

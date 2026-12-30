@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 
+using DndMcpAICsharpFun.Features.Cosmere.Search;
 using DndMcpAICsharpFun.Features.VectorStore.Entities;
 
 using Microsoft.Extensions.Options;
@@ -27,6 +28,7 @@ public sealed partial class QdrantCollectionInitializer(
             {
                 await EnsureCollectionAsync(_options.BlocksCollectionName, ct);
                 await EnsureCollectionAsync(_options.EntitiesCollectionName, ct);
+                await EnsureCollectionAsync(_options.CosmereCollectionName, ct);
                 await DetectSparseVectorSupportAsync(_options.BlocksCollectionName, ct);
             },
             cancellationToken);
@@ -97,6 +99,8 @@ public sealed partial class QdrantCollectionInitializer(
 
         if (string.Equals(name, _options.EntitiesCollectionName, StringComparison.Ordinal))
             await CreateEntityPayloadIndexesAsync(name, ct);
+        else if (string.Equals(name, _options.CosmereCollectionName, StringComparison.Ordinal))
+            await CreateCosmerePayloadIndexesAsync(name, ct);
         else
             await CreatePayloadIndexesAsync(name, ct);
     }
@@ -160,6 +164,18 @@ public sealed partial class QdrantCollectionInitializer(
         ];
         foreach (var field in intFields)
             await client.CreatePayloadIndexAsync(collection, field, PayloadSchemaType.Integer, cancellationToken: ct);
+
+        LogPayloadIndexesCreated(logger, collection);
+    }
+
+    private async Task CreateCosmerePayloadIndexesAsync(string collection, CancellationToken ct)
+    {
+        foreach (var field in new[]
+                 {
+                     QdrantCosmereVectors.RecordId, QdrantCosmereVectors.Slug, QdrantCosmereVectors.Kind,
+                     QdrantCosmereVectors.World, QdrantCosmereVectors.Kept,
+                 })
+            await client.CreatePayloadIndexAsync(collection, field, PayloadSchemaType.Keyword, cancellationToken: ct);
 
         LogPayloadIndexesCreated(logger, collection);
     }

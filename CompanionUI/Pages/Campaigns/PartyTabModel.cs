@@ -12,7 +12,10 @@ namespace DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 /// picker. It lives as long as the campaign page, so a live reload or a look at another tab loses nothing. Its methods
 /// run only from component callbacks: the database user exists only there.
 /// </summary>
-public sealed class PartyTabModel(ICampaignDetailSource source, long userId, ILogger? logger = null)
+/// <param name="free">The reader's heroes in no campaign that fit this one; null in a D&amp;D campaign: those of its edition.</param>
+public sealed class PartyTabModel(
+    ICampaignDetailSource source, long userId, ILogger? logger = null,
+    Func<CancellationToken, Task<IReadOnlyList<Hero>>>? free = null)
 {
     public const string UnreadText = "Your choices couldn't be read. Reload the page.";
     public const string ListFailedText = "Your heroes couldn't be read. Try again.";
@@ -127,7 +130,7 @@ public sealed class PartyTabModel(ICampaignDetailSource source, long userId, ILo
         var ticket = _choiceReads.Begin();
         try
         {
-            var practice = await source.PracticeHeroesAsync(userId, access.Edition, ct);
+            var practice = free is null ? await source.PracticeHeroesAsync(userId, access.DndEdition, ct) : await free(ct);
             if (!_choiceReads.Accept(ticket)) return true;
             Choices = [.. practice, .. Heroes.Where(h => h.UserId == userId && h.Standing == HeroStanding.Former)];
         }

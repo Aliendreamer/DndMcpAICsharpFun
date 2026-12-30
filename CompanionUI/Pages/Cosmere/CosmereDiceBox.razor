@@ -1,0 +1,329 @@
+@* The dice of a Cosmere Game table: a skill test with its plot die, or any other dice. What a roll offers (another face, an
+   Opportunity or a Complication to spend) comes from CosmereRollRow; everything goes through CosmereRollService, which
+   rolls and checks. A live reload replaces the rolls and the heroes, never what is being picked. *@
+@using DndMcpAICsharpFun.CompanionUI.Components
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Features.Campaigns
+@using DndMcpAICsharpFun.Features.Cosmere.Play
+@using DndMcpAICsharpFun.Features.Dice
+@inject CosmereRollService Rolls
+@inject ILogger<CosmereDiceBox> Log
+
+<section class="dice-section" aria-label="Dice box">
+    <div class="dice-scroll">
+        <div class="dice-box">
+            <DiceFelt @ref="_felt" Dice="@(Newest is { } drawn ? DiceBoxRules.DrawnDice(drawn) : [])" Signature="@_signature"
+                      Animate="_animate" Hidden="@(!DiceBoxRules.ShowsTray(Newest))" />
+            <div class="dice-result" role="status" aria-live="polite">
+                @if (Newest is { } newest)
+                {
+                    <span class="dice-total" aria-label="Total @(DiceBoxRules.TotalShown(newest)?.ToString() ?? "still open")">@(DiceBoxRules.TotalShown(newest)?.ToString() ?? "?")</span>
+                    <span class="dice-breakdown">@DiceBoxRules.HistoryLine(newest)</span>
+                }
+                else
+                {
+                    <span class="dice-idle">@(_rolls is null && _error is null ? PanelText.Loading : "No rolls yet.")</span>
+                }
+            </div>
+            @if (Newest is { } offered)
+            {
+                @Offers(offered)
+            }
+        </div>
+
+        @if (_error is not null)
+        {
+            <p class="error" role="alert">@_error</p>
+        }
+        <ActionMessage Of="_act" />
+
+        @if (_rolls is { Stakes: true, IsDm: false })
+        {
+            <p class="dice-hero">The stakes are raised: every test has the plot die.</p>
+        }
+
+        @if (_rolls is { CanRoll: true } table)
+        {
+            <div class="dice-picker" role="group" aria-label="What to roll">
+                <button type="button" aria-pressed="@Pressed(!_other)" @onclick="() => _other = false">Skill test</button>
+                <button type="button" aria-pressed="@Pressed(_other)" @onclick="() => _other = true">Other dice</button>
+            </div>
+
+            @if (_other)
+            {
+                <div class="dice-picker dice-buttons" role="group" aria-label="Pick dice">
+                    @foreach (var size in DiceExpression.Dice)
+                    {
+                        var picked = _dice.GetValueOrDefault(size);
+                        <button type="button" class="@(picked > 0 ? "die-on" : null)" aria-label="@DiceBoxRules.AddDieLabel(size, picked)"
+                                disabled="@(_dice.Values.Sum() >= DicePool.MaxDice)" @onclick="() => _dice[size] = picked + 1">
+                            d@(size)
+                            @if (picked > 0)
+                            {
+                                <span class="die-badge" aria-hidden="true">@picked</span>
+                            }
+                        </button>
+                    }
+                </div>
+            }
+            else
+            {
+                @if (table.IsDm || table.Heroes.Count > 1)
+                {
+                    <label class="dice-field">
+                        Hero
+                        <select value="@(_hero ?? 0)" @onchange="PickHero">
+                            @if (table.IsDm)
+                            {
+                                <option value="0">Nobody on the list</option>
+                            }
+                            @foreach (var hero in table.Heroes)
+                            {
+                                <option @key="hero.Id" value="@hero.Id">@hero.Name</option>
+                            }
+                        </select>
+                    </label>
+                }
+                else if (table.Heroes.Count == 1)
+                {
+                    <p class="dice-hero">Rolling for @table.Heroes[0].Name</p>
+                }
+                @if (Hero is { Skills.Count: > 0 } picking)
+                {
+                    <label class="dice-field">
+                        Skill
+                        <select value="@(_skill ?? "")" @onchange="@(e => _skill = e.Value is string { Length: > 0 } name ? name : null)">
+                            <option value="">No skill</option>
+                            @foreach (var skill in picking.Skills)
+                            {
+                                <option @key="skill.Name" value="@skill.Name">@skill.Name @Signed(skill.Modifier)</option>
+                            }
+                        </select>
+                    </label>
+                }
+
+                @if (Hero is { Conditions.Count: > 0 } suffering)
+                {
+                    <details class="dice-extra">
+                        <summary>Conditions: @string.Join(", ", suffering.Conditions.Select(c => c.Name))</summary>
+                        @foreach (var condition in suffering.Conditions)
+                        {
+                            <p @key="condition.Id" class="dice-hero"><b>@condition.Name</b> @(condition.Counted ? "The app takes this off the test." : condition.Text)</p>
+                        }
+                    </details>
+                }
+
+                <div class="dice-picker" role="group" aria-label="The d20">
+                    <button type="button" aria-pressed="@Pressed(_d20 == Edge.Advantage)" @onclick="() => _d20 = Toggled(_d20, Edge.Advantage)">Advantage</button>
+                    <button type="button" aria-pressed="@Pressed(_d20 == Edge.Disadvantage)" @onclick="() => _d20 = Toggled(_d20, Edge.Disadvantage)">Disadvantage</button>
+                </div>
+
+                @if (table.IsDm)
+                {
+                    <label class="dice-check">
+                        <input type="checkbox" checked="@table.Stakes" @onchange="e => RaiseAsync(e.Value is true)" />
+                        Raise the stakes for the whole table
+                    </label>
+                }
+                @if (!table.Stakes)
+                {
+                    <label class="dice-check">
+                        <input type="checkbox" @bind="_stakes" />
+                        Plot die for this test
+                    </label>
+                }
+                @if (table.Stakes || _stakes)
+                {
+                    <div class="dice-picker" role="group" aria-label="The plot die">
+                        <button type="button" aria-pressed="@Pressed(_plot == Edge.Advantage)" @onclick="() => _plot = Toggled(_plot, Edge.Advantage)">Plot die: advantage</button>
+                        <button type="button" aria-pressed="@Pressed(_plot == Edge.Disadvantage)" @onclick="() => _plot = Toggled(_plot, Edge.Disadvantage)">Plot die: disadvantage</button>
+                    </div>
+                }
+            }
+
+            <details class="dice-extra">
+                <summary>Bonus and more</summary>
+                @Number("Bonus", _bonus, -CosmereRollService.MostBonus, CosmereRollService.MostBonus, n => _bonus = n)
+                @if (!_other)
+                {
+                    <label class="dice-field">
+                        What it is for
+                        <input type="text" maxlength="@RollService.MaxPurposeLength" placeholder="Optional" @bind="_note" @bind:event="oninput" />
+                    </label>
+                    <p class="dice-hero">When a talent makes one more likely, by how many faces of the d20:</p>
+                    @Number("More Opportunity", _moreOpportunity, 0, CosmereRollService.MostRange, n => _moreOpportunity = n)
+                    @Number("More Complication", _moreComplication, 0, CosmereRollService.MostRange, n => _moreComplication = n)
+                }
+            </details>
+        }
+
+        <h2 class="dice-history-title">@DiceBoxRules.RollsTitle</h2>
+        <ol class="dice-history" aria-label="@DiceBoxRules.RollsTitle">
+            @foreach (var entry in _rolls?.History ?? [])
+            {
+                <li @key="entry.Id" class="dice-history-item">
+                    <span class="dice-history-text">@DiceBoxRules.HistoryLine(entry)</span>
+                    @if (entry.Id != Newest?.Id)
+                    {
+                        @Offers(entry)
+                    }
+                </li>
+            }
+        </ol>
+    </div>
+
+    @if (_rolls is { CanRoll: true })
+    {
+        <div class="dice-dock">
+            <div class="dice-picker dice-go" role="group" aria-label="Roll">
+                <button type="button" class="dice-roll" disabled="@(_act.Busy || _other && _dice.Count == 0)" @onclick="RollAsync">@RollLabel</button>
+                @if (_other)
+                {
+                    <button type="button" disabled="@(_dice.Count == 0)" @onclick="_dice.Clear">@DiceBoxRules.ClearText</button>
+                }
+            </div>
+        </div>
+    }
+</section>
+
+@code {
+    private const string Unreachable = "The rolls couldn't be read. Reload the page.";
+    private const string NotRolled = "That didn't work. Try again.";
+
+    private readonly UiAction _act = new();
+    private UiActionOptions _options = default!;
+    private CosmereRolls? _rolls;
+    private string? _error;
+    private DiceFelt? _felt;
+    private string? _signature;
+    private bool _animate;
+
+    private bool _other;
+    private readonly SortedDictionary<int, int> _dice = [];
+    private long? _hero;
+    private string? _skill;
+    private string? _note;
+    private int _bonus, _moreOpportunity, _moreComplication;
+    private bool _stakes;
+    private Edge _d20, _plot;
+
+    [Parameter, EditorRequired] public long CampaignId { get; set; }
+    [Parameter, EditorRequired] public long UserId { get; set; }
+    /// <summary>The newest roll as read; the page shows its total on the Dice tab.</summary>
+    [Parameter] public EventCallback<CampaignLogEntry?> OnNewest { get; set; }
+
+    private CampaignLogEntry? Newest => _rolls?.History.FirstOrDefault();
+
+    private TestHero? Hero => _rolls?.Heroes.FirstOrDefault(h => h.Id == _hero);
+
+    private string RollLabel => _other
+        ? _dice.Count == 0 ? "Pick dice" : $"Roll {string.Join(" + ", _dice.Select(d => $"{d.Value}d{d.Key}"))}{(_bonus == 0 ? "" : " " + Signed(_bonus))}"
+        : $"Roll {(_skill ?? "d20")}";
+
+    protected override void OnInitialized() => _options = new(
+        NotRolled, ex => Log.LogWarning(ex, "A dice request of Cosmere campaign {CampaignId} failed", CampaignId))
+    {
+        After = LoadAsync, // also after a refusal: the page then shows what is saved
+    };
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    /// <summary>A live change: the rolls, the stakes and the heroes are read again as this page's user.</summary>
+    public async Task ReloadFromLiveAsync()
+    {
+        await LoadAsync();
+        StateHasChanged();
+    }
+
+    /// <summary>The Dice tab was opened: the dice are drawn again at the pane's real size.</summary>
+    public void Shown() => _felt?.Redraw();
+
+    private async Task LoadAsync()
+    {
+        var before = Newest?.Id;
+        var first = _rolls is null;
+        try
+        {
+            _rolls = await Rolls.GetAsync(CampaignId, UserId, CancellationToken.None);
+            _error = null;
+            // Only a new roll lands; the one a page finds, and one with another face kept, lies there at once.
+            _animate = !first && Newest?.Id != before;
+            _signature = Newest is { } newest ? DiceBoxRules.Signature(newest) : null;
+        }
+        catch (Exception ex) when (ex is not JSDisconnectedException)
+        {
+            Log.LogWarning(ex, "Reading the rolls of Cosmere campaign {CampaignId} failed", CampaignId);
+            _error = Unreachable; // what is on show stays
+            return;
+        }
+
+        if (Hero is null)
+        {
+            _hero = _rolls is { IsDm: false } ? _rolls.Heroes.FirstOrDefault()?.Id : null;
+            _skill = null;
+        }
+        else if (Hero.Skills.All(s => s.Name != _skill))
+        {
+            _skill = null;
+        }
+
+        if (Newest?.Id != before) await OnNewest.InvokeAsync(Newest);
+    }
+
+    private void PickHero(ChangeEventArgs e)
+    {
+        _hero = long.TryParse(e.Value as string, out var id) && id != 0 ? id : null;
+        if (Hero is null || Hero.Skills.All(s => s.Name != _skill)) _skill = null;
+    }
+
+    private Task RollAsync() => _act.RunAsync(async () =>
+    {
+        var done = _other
+            ? await Rolls.DiceAsync(CampaignId, UserId, new Dictionary<int, int>(_dice), _bonus, CancellationToken.None)
+            : await Rolls.TestAsync(
+                CampaignId, UserId,
+                new(_hero, _skill, _bonus, _stakes, _d20, _plot, _moreOpportunity, _moreComplication, _note), CancellationToken.None);
+        if (done.Refusal != TestRefusal.None) return CosmereDiceText.Of(done.Refusal);
+        // What held for this roll doesn't hold for the next; the hero and the skill stay.
+        _dice.Clear();
+        _d20 = _plot = Edge.None;
+        _stakes = false;
+        _bonus = _moreOpportunity = _moreComplication = 0;
+        _note = null;
+        return null;
+    }, _options);
+
+    private Task KeepAsync(long entry, FaceChoice face) => _act.RunAsync(
+        async () => CosmereDiceText.Of(await Rolls.KeepAsync(CampaignId, UserId, entry, face.Die, face.Place, CancellationToken.None)), _options);
+
+    private Task SpendAsync(long entry, TestDie die, string way) => _act.RunAsync(
+        async () => CosmereDiceText.Of(await Rolls.SpendAsync(CampaignId, UserId, entry, die, way, CancellationToken.None)), _options);
+
+    private Task RaiseAsync(bool raised) => _act.RunAsync(
+        async () => CosmereDiceText.Of(await Rolls.RaiseAsync(CampaignId, UserId, raised)), _options);
+
+    private static Edge Toggled(Edge now, Edge pressed) => now == pressed ? Edge.None : pressed;
+
+    private static string Pressed(bool on) => on ? "true" : "false";
+
+    private static string Signed(int number) => number < 0 ? $"−{-number}" : $"+{number}";
+
+    private RenderFragment Number(string label, int value, int least, int most, Action<int> set) =>
+        @<label class="dice-field">
+            @label
+            <span class="num-field">
+                <input type="number" min="@least" max="@most" value="@value"
+                       @onchange="e => set(int.TryParse(e.Value as string, out var n) ? Math.Clamp(n, least, most) : 0)" />
+                <NumberArrows Label="@label" />
+            </span>
+        </label>;
+
+    private RenderFragment Offers(CampaignLogEntry entry)
+    {
+        if (DiceBoxRules.PayloadOf(entry)?.Test is not { } test || _rolls is null) return @<text></text>;
+        return
+            @<CosmereTestOffers Test="test" Rules="@(_rolls.CanRoll ? _rolls.Rules : null)" IsDm="_rolls.IsDm" Own="@(_rolls.CanRoll && entry.UserId == UserId)"
+                                Busy="_act.Busy" OnKeep="face => KeepAsync(entry.Id, face)" OnSpend="spent => SpendAsync(entry.Id, spent.Die, spent.Id)" />;
+    }
+}

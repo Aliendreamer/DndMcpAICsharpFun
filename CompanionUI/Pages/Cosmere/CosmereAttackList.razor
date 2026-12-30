@@ -1,0 +1,103 @@
+@* The attacks of a fight, the newest first: whether each hit, what its test still offers, and the buttons that give the damage.
+   What a player gets of it is made by PlayerFight. *@
+@using DndMcpAICsharpFun.CompanionUI.Components
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Features.Cosmere.Fights
+@using DndMcpAICsharpFun.Features.Cosmere.Heroes
+@using DndMcpAICsharpFun.Features.Cosmere.Play
+
+@if (Attacks.Count > 0)
+{
+    <section class="cf-attacks" aria-label="Attacks">
+        @One(Attacks[^1])
+        @if (Attacks.Count > 1)
+        {
+            <details class="cosmere-talent">
+                <summary>Earlier attacks (@(Attacks.Count - 1))</summary>
+                @foreach (var attack in Attacks.Reverse().Skip(1))
+                {
+                    @One(attack)
+                }
+            </details>
+        }
+    </section>
+}
+
+@code {
+    private readonly Dictionary<(int, int), int?> _typed = [];
+
+    [Parameter, EditorRequired] public IReadOnlyList<SeenAttack> Attacks { get; set; } = [];
+    [Parameter, EditorRequired] public HeroRules Rules { get; set; } = default!;
+    [Parameter] public bool IsDm { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback<(int Attack, FaceChoice Face)> OnKeep { get; set; }
+    [Parameter] public EventCallback<(int Attack, SpentSide Side)> OnSpend { get; set; }
+    [Parameter] public EventCallback<GiveAsk> OnGive { get; set; }
+
+    /// <param name="Typed">A DM's own number.</param>
+    public sealed record GiveAsk(int Attack, int Target, bool Graze = false, int? Typed = null);
+
+    private RenderFragment One(SeenAttack attack) =>
+        @<div class="cf-hit" @key="attack.Id">
+            <p class="cf-line"><b>@attack.Attacker attacks@(attack.Mine is { Name.Length: > 0 } what ? $" · {what.Name}" : "")</b></p>
+            @if (attack.Mine is { } mine)
+            {
+                var dice = Drawn(mine);
+                <DiceFelt Dice="dice" Signature="@string.Join(",", dice)" Row="true" />
+                <p class="cf-numbers">@CosmereDice.Text(mine.Test). Damage dice: @Dice(mine.Damage)</p>
+                <CosmereTestOffers Test="mine.Test" Rules="Rules.Play" IsDm="IsDm" Own="true" Busy="Busy" Without="@(mine.MayBeCritical ? null : Rules.Fight.Attacks.CriticalHit)"
+                                   OnKeep="face => OnKeep.InvokeAsync((attack.Id, face))" OnSpend="side => OnSpend.InvokeAsync((attack.Id, side))" />
+            }
+            @foreach (var target in attack.Targets)
+            {
+                <div class="rest-row cf-target" @key="target.Fighter">
+                    <span><b>@target.Name</b>: @Says(target)</span>
+                    @if (target.MayGive && attack.Mine is { } roll)
+                    {
+                        @if (target.Result is AttackResult.Hit or AttackResult.Critical && FightAttacks.Damage(roll.Damage, target.Result.Value) is var full and > 0)
+                        {
+                            <button type="button" class="btn btn--primary" disabled="@Busy" @onclick="() => OnGive.InvokeAsync(new(attack.Id, target.Fighter))">Give @full damage@(Less(roll))<span class="pf-sr"> to @target.Name</span></button>
+                        }
+                        @if (target.Result == AttackResult.Miss && FightAttacks.Damage(roll.Damage, AttackResult.Miss) is var graze and > 0)
+                        {
+                            <button type="button" class="btn" disabled="@Busy" @onclick="() => OnGive.InvokeAsync(new(attack.Id, target.Fighter, Graze: true))">Graze for @Rules.Fight.Attacks.GrazeFocus focus: @graze damage@(Less(roll))<span class="pf-sr"> to @target.Name</span></button>
+                        }
+                        @if (IsDm)
+                        {
+                            var place = (attack.Id, target.Fighter);
+                            <label class="cosmere-field cf-amount">Or type it
+                                <input type="number" min="0" max="@FightAttacks.MostDamage" aria-label="Damage to @target.Name" value="@_typed.GetValueOrDefault(place)" @onchange="e => _typed[place] = Whole(e.Value)" />
+                            </label>
+                            <button type="button" class="btn btn--ghost" disabled="@(Busy || _typed.GetValueOrDefault(place) is null)" @onclick="() => OnGive.InvokeAsync(new(attack.Id, target.Fighter, Typed: _typed[place]))">Give this<span class="pf-sr"> to @target.Name</span></button>
+                        }
+                    }
+                </div>
+            }
+        </div>;
+
+    // The dice of the test, then those of the damage.
+    private static List<DrawnDie> Drawn(OwnAttack attack) =>
+        [.. DrawnDie.Of(attack.Test), .. attack.Damage.Faces.Select(face => new DrawnDie(attack.Damage.Size, face))];
+
+    private static string Dice(DamageDice damage) => damage.Faces.Count == 0
+        ? "none"
+        : $"{string.Join(" + ", damage.Faces)} (d{damage.Size}) {damage.Type}{(damage.Modifier == 0 ? "" : damage.Modifier < 0 ? $", −{-damage.Modifier} on a hit" : $", +{damage.Modifier} on a hit")}";
+
+    private static string Less(OwnAttack roll) => roll.Damage.Lessened ? " less deflect" : "";
+
+    private static string Says(SeenTarget target)
+    {
+        var result = target.Result switch
+        {
+            null => "not decided yet",
+            AttackResult.Miss => "miss",
+            AttackResult.Hit => "hit",
+            AttackResult.Critical => "critical hit",
+            _ => throw new ArgumentOutOfRangeException(nameof(target), target.Result, null),
+        };
+        return target.Taken is { } taken ? $"{result}, lost {taken} health" : target.Given ? $"{result}, damage given" : result;
+    }
+
+    private static int? Whole(object? typed) =>
+        int.TryParse(typed as string, out var number) ? Math.Clamp(number, 0, FightAttacks.MostDamage) : null;
+}

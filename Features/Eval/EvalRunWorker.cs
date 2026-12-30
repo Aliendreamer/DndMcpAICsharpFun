@@ -1,3 +1,7 @@
+using System.Security.Cryptography;
+using System.Text;
+
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Eval.Runner;
 
 namespace DndMcpAICsharpFun.Features.Eval;
@@ -92,7 +96,7 @@ internal sealed partial class EvalRunWorker(
                     passed++;
                 infra += infraRuns;
                 service.ReportCase(done, count, result.Passed);
-            }, tagFor: c => new EvalTurnTag($"eval-{request.RunId}", c.Id, request.Set.ToString().ToLowerInvariant(), LangfuseEvalSink.ExpectedText(c)));
+            }, tagFor: c => TagFor(request, c));
         }
         catch (OperationCanceledException) when (linked.IsCancellationRequested)
         {
@@ -103,7 +107,11 @@ internal sealed partial class EvalRunWorker(
         {
             status = EvalRunStatus.Failed;
             error = ex.Message;
-            LogRunFailed(log, request.RunId, ex);
+            // A Cosmere turn's error can hold book text: the log gets its type alone.
+            if (EvalSetInfo.Game(request.Set) == GameSystem.Cosmere)
+                LogQuietRunFailed(log, request.RunId, (ex.InnerException ?? ex).GetType().Name);
+            else
+                LogRunFailed(log, request.RunId, ex);
         }
         finally
         {
@@ -121,6 +129,21 @@ internal sealed partial class EvalRunWorker(
             await service.CompleteAsync(request.RunId, status, error);
         }
     }
+
+    private static EvalTurnTag TagFor(EvalRunRequest request, EvalCase c)
+    {
+        var game = EvalSetInfo.Game(request.Set);
+        var quiet = game == GameSystem.Cosmere;
+        // A Cosmere question's id can name a thing of the books, and it goes to the trace: send its hash.
+        var id = quiet ? Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(c.Id)))[..12] : c.Id;
+        return new EvalTurnTag(
+            $"eval-{request.RunId}", id, request.Set.ToString().ToLowerInvariant(),
+            quiet ? null : LangfuseEvalSink.ExpectedText(c))
+        { Game = game };
+    }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Eval run {RunId} failed ({Error})")]
+    private static partial void LogQuietRunFailed(ILogger logger, long runId, string error);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Marked {Count} eval run(s) left Running as Interrupted")]
     private static partial void LogInterrupted(ILogger logger, int count);

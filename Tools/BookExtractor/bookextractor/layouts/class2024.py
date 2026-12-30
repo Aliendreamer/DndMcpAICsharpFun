@@ -26,7 +26,7 @@ from ..parsers import ParseContext, Parsed, charclass, charcommon
 from ..parsers.charcommon import SENTENCE_END, like, squash, vertical
 from ..parsers.text import join_text
 from ..parsers.spell import paragraphs
-from ..systems import GameSystem
+from ..systems import DndEdition
 from . import Block, register
 
 # ---------- the traits table ----------
@@ -527,7 +527,7 @@ def read_class(span: ClassSpan2024, ctx: ParseContext) -> Parsed:
 
 class Class2024Layout:
     entity_type = EntityType.CLASS
-    system = GameSystem.DND5E_2024
+    system = DndEdition.DND5E_2024
     HIT_DIE_LINE = HIT_DIE_LINE
     PRIMARY_ABILITY = PRIMARY_ABILITY
     HIT_POINT_DIE = HIT_POINT_DIE

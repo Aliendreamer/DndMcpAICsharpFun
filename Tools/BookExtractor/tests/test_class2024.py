@@ -11,11 +11,11 @@ from bookextractor.layouts.class2024 import (Class2024Layout, _caption, _label_o
                                              _repeats, _skills, _subheading, _weapons, features_table, read_traits)
 from bookextractor.model import Line, load_ocr_page
 from bookextractor.parsers import ParseContext
-from bookextractor.systems import GameSystem
+from bookextractor.systems import DndEdition
 
 FIX = Path(__file__).parent / "fixtures" / "ocr" / "phb24"
 SCHEMAS = Path(__file__).parents[3] / "Schemas" / "canonical"
-CTX = ParseContext(slug="phb24", source="XPHB", pages={}, system=GameSystem.DND5E_2024)
+CTX = ParseContext(slug="phb24", source="XPHB", pages={}, system=DndEdition.DND5E_2024)
 H = 20.0
 VALUE_X = 400.0  # the traits table's value column, well right of its labels
 
@@ -24,8 +24,8 @@ def classes(*ns):
     lines = []
     for n in ns:
         lines += reading_order(load_ocr_page(FIX / f"{n:03d}.json", n))
-    return parse_with(layout_for(EntityType.CLASS, GameSystem.DND5E_2024), lines, ParseContext(
-        slug="phb24", source="XPHB", pages={}, system=GameSystem.DND5E_2024))
+    return parse_with(layout_for(EntityType.CLASS, DndEdition.DND5E_2024), lines, ParseContext(
+        slug="phb24", source="XPHB", pages={}, system=DndEdition.DND5E_2024))
 
 
 def wizard():
@@ -42,7 +42,7 @@ def entry(p, name):
 
 
 def test_layout_is_registered_for_2024():
-    assert isinstance(layout_for(EntityType.CLASS, GameSystem.DND5E_2024), Class2024Layout)
+    assert isinstance(layout_for(EntityType.CLASS, DndEdition.DND5E_2024), Class2024Layout)
     assert Class2024Layout.HIT_POINT_DIE == "Hit Point Die"
     assert Class2024Layout.HIT_DIE_LINE.match("Hit Point Die D6 per Wizard level")
     assert Class2024Layout.SUBCLASS_FEATURE == "Subclass Feature"
@@ -211,8 +211,8 @@ def synthetic_chapter(end_lines):
 
 
 def cleric(end_lines):
-    return parse_with(layout_for(EntityType.CLASS, GameSystem.DND5E_2024), synthetic_chapter(end_lines),
-                      ParseContext(slug="phb24", source="XPHB", pages={}, system=GameSystem.DND5E_2024))[0]
+    return parse_with(layout_for(EntityType.CLASS, DndEdition.DND5E_2024), synthetic_chapter(end_lines),
+                      ParseContext(slug="phb24", source="XPHB", pages={}, system=DndEdition.DND5E_2024))[0]
 
 
 def test_the_chapter_ends_at_the_spell_list_or_the_subclasses():
@@ -243,8 +243,8 @@ def test_each_chapter_ends_before_the_next_chapters_art_page():
     rogue = [line("ROGUE", 0, page=8), line("A Dexterous Expert", 40, page=8),
              line("Primary Ability Dexterity", 0, page=9), line("Hit Point Die D8 per Rogue level", 30, page=9),
              line("Saving Throw Dexterity and Intelligence", 60, page=9)]
-    first, second = parse_with(layout_for(EntityType.CLASS, GameSystem.DND5E_2024), synthetic_chapter(rogue),
-                               ParseContext(slug="phb24", source="XPHB", pages={}, system=GameSystem.DND5E_2024))
+    first, second = parse_with(layout_for(EntityType.CLASS, DndEdition.DND5E_2024), synthetic_chapter(rogue),
+                               ParseContext(slug="phb24", source="XPHB", pages={}, system=DndEdition.DND5E_2024))
     assert (first.name, second.name) == ("Cleric", "Rogue")
     assert "You channel divine energy here." in first.text and "ROGUE" not in first.text
     assert second.fields["proficiency"] == ["dex", "int"] and "Dexterous" not in second.text  # the art page is no part

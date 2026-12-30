@@ -22,7 +22,7 @@ from ..parsers import ParseContext, Parsed, monster
 from ..parsers.charcommon import vertical
 from ..parsers.hazard_rules import CONDITIONS
 from ..parsers.monster import has_label
-from ..systems import GameSystem
+from ..systems import DndEdition
 from . import Block, register
 
 INITIATIVE_LABEL = "Initiative"
@@ -331,7 +331,7 @@ def _consistent_abilities(abilities: Abilities, text: str) -> Check:
 
 class Monster2024Layout:
     entity_type = EntityType.MONSTER
-    system = GameSystem.DND5E_2024
+    system = DndEdition.DND5E_2024
     INITIATIVE_LABEL = INITIATIVE_LABEL
     VULNERABILITIES_LABEL = VULNERABILITIES_LABEL
     RESISTANCES_LABEL = RESISTANCES_LABEL

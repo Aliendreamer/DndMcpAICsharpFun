@@ -5,6 +5,13 @@ public sealed record Hero(long Id, long? CampaignId, string Name, DateTime Creat
     /// <summary>Owner of the hero (campaign-less practice heroes have no campaign to derive it from).</summary>
     public long UserId { get; init; }
 
+    /// <summary>The game the hero is made for; it never changes. Reads of <c>AppDbContext.Heroes</c> give D&amp;D's only.</summary>
+    public GameSystem Game { get; init; }
+
+    /// <summary>The world, and in a world with eras the era, a Cosmere hero is made for; its campaign has the same.</summary>
+    public CosmereWorld? World { get; init; }
+    public int? Era { get; init; }
+
     /// <summary>Edition of a practice hero (no campaign); null while the hero belongs to a campaign.</summary>
     public DndVersion? PracticeEdition { get; init; }
 

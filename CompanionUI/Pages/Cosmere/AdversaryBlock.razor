@@ -1,0 +1,18 @@
+@* A stat block in the book's words, folded until asked for. The defenses and attributes stand in boxes beside the book's
+   text, so they are said here from the values. *@
+@using System.Text.Json
+@using DndMcpAICsharpFun.Features.Cosmere.Fights
+
+<details class="cosmere-talent fight-block">
+    <summary>Stat block</summary>
+    <p class="cosmere-text">@($"Defenses: physical {Found.Adversary.Physical}, cognitive {Found.Adversary.Cognitive}, spiritual {Found.Adversary.Spiritual}\n{Attributes}{Found.Record.Text}")</p>
+</details>
+
+@code {
+    [Parameter, EditorRequired] public FoundAdversary Found { get; set; } = default!;
+
+    private string Attributes =>
+        Found.Record.Fields.TryGetProperty("attributes", out var attributes) && attributes.ValueKind == JsonValueKind.Object
+            ? $"Attributes: {string.Join(", ", attributes.EnumerateObject().Select(a => $"{a.Name} {a.Value}"))}\n"
+            : "";
+}

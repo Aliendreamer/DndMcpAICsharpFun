@@ -523,7 +523,7 @@
         try
         {
             var access = await CampaignAccess.ForAsync(id, _userId);
-            if (access is not { CanUseInChat: true, IsArchived: false }) return;
+            if (access is not { CanUseInChat: true, IsArchived: false, Edition: { } edition }) return;
             var campaign = await CampaignRepo.GetByIdAsync(id, _userId);
             if (campaign is null) return;
             _place = await Places.PlaceAsync(id);
@@ -533,7 +533,7 @@
             _runsCampaign = access.CanRunSessionPrep;
             _campaignId = id;
             _campaignName = campaign.Name;
-            _edition = access.Edition;
+            _edition = edition;
             _editionText = BuildEdition.Text(_edition);
         }
         catch (Exception ex)

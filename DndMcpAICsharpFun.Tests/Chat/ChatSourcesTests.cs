@@ -36,6 +36,12 @@ public sealed class ChatSourcesTests
                 [new("MM", 26), new("MM", 27), new("MM", 28)]),
             ("the named entry only", "Counterspell, when cast...", [spells], [new("PHB", 228)]),
             ("case and punctuation", "COUNTERSPELL!", [spells], [new("PHB", 228)]),
+            ("a list: the lines the answer names", "Dispel Magic does it.",
+                [Trace($"{{\"total\":2,\"entries\":{Arr(Item("Counterspell", "PHB", 228), Item("Dispel Magic", "PHB", 234))}}}")],
+                [new("PHB", 234)]),
+            ("a list: nothing named, no first three", "There are two.",
+                [Trace($"{{\"total\":2,\"entries\":{Arr(Item("Counterspell", "PHB", 228), Item("Dispel Magic", "PHB", 234))}}}")],
+                []),
             ("nothing named: the first three", "nothing here",
                 [Trace(Arr(Item("A1", "PHB", 1 + 10), Item("B1", "PHB", 20), Item("C1", "PHB", 30),
                     Item("D1", "PHB", 40), Item("E1", "PHB", 50)))],
@@ -57,7 +63,7 @@ public sealed class ChatSourcesTests
                 [Trace(Arr(Item("Counterspell", "PHB", 228)), byApp: true)], [new("PHB", 228)]),
         })
         {
-            ChatSources.Pick(answer, traces).Should().Equal(expected, name);
+            ChatSources.Pick(answer, traces, ChatSources.DndBook).Should().Equal(expected, name);
         }
     }
 
@@ -68,5 +74,10 @@ public sealed class ChatSourcesTests
         ChatSources.PdfPage(new ChatSource("PHB", 228)).Should().Be(229);
         ChatSources.PdfPage(new ChatSource("XPHB", 274)).Should().Be(273);
         ChatSources.PdfPage(new ChatSource("SRD", 10)).Should().BeNull();
+
+        // A source saved before books had titles still loads; one with a title is named by it.
+        System.Text.Json.JsonSerializer.Deserialize<List<ChatSource>>("""[{"Book":"PHB","Page":228}]""")
+            .Should().Equal(new ChatSource("PHB", 228));
+        ChatSources.Label(new ChatSource("some-world", 7, "Some World")).Should().Be("📖 Some World p. 7");
     }
 }

@@ -409,11 +409,87 @@ injuries · A4 fights, conversations, endeavors.
 Books: B1 how a Cosmere book is read at all (clean text, action symbols, the shop's order number removed) · B2 Stormlight Handbook ·
 B3 Stormlight World Guide · B4 Mistborn Handbook · B5 Mistborn World Guide · B6 adventures and smaller books (which ones: decide later).
 BOOKS FIRST, starting with Mistborn: a trial extraction to see the problems, then the B1 spec.
+OWNER 2026-12-28, books and chat done: "we want to have running campaign for cosmere, with its heroes builds etc, then we will merge": A1 to
+A4 come BEFORE the merge into `main`. A1 (`cosmere-campaigns`) is DONE 2026-12-29 (two lists, world, era, books, sessions, history, notes, maps; heroes, dice and fights refused there until A2 to A4). UI decided by
+the owner 2026-12-28: two menu entries "D&D Campaigns" and "Cosmere Campaigns"; Heroes keeps ONE route and one entry, split on the page into
+D&D and Cosmere (A2). A2 (`cosmere-heroes`, plan approved) is DONE and in the app 2026-12-29: making a hero (also from a ready-made one), sheet,
+talent trees, level-up, build plan, heroes in a campaign (join, requests, dead/alive, copy), the DM's gifts and corrections, handing over
+items and money, secret items. Seen on desktop and phone; whole suite and browser tests not run.
+A3 (`cosmere-dice-and-rests`) is DONE 2026-12-29: dice with the plot die, conditions, injuries, rests (one hero or the party), on the Game table and
+the hero page. A4 (`cosmere-fights`, plan approved 2026-12-29)
+is DONE and in the app 2026-12-30: preparing encounters, running a fight, attacks, conversations and endeavors (tab Scenes, DMs only). Seen on desktop
+and phone. So A1 to A4 are all built. OPEN, only on the owner's word: the whole suite and the browser tests, then the merge into `main`.
 OWNER 2026-12-26: a separate reader per game, picked by the game; the game is an ENUM (`GameSystem`: `Dnd`, `Cosmere`). Proposed for A1: what
-differs behind it in a campaign is a C# union (`CampaignRules` = `DndRules` or `CosmereRules`). B1 spec written: change `cosmere-book-reader`,
-waits for the owner's approval.
+differs behind it in a campaign is a C# union (`CampaignRules` = `DndRules` or `CosmereRules`). B1 BUILT 2026-12-27 on branch `cosmere`
+(change `cosmere-book-reader`, all tasks ticked; not live, not in `main`): the four main books are read in 10-20 s each (28 of
+410,000 words missing), tables, talent trees, glossary and symbols checked on 20 pages of each book; uploads up to 247 MB and "Read the
+book" tried in a second copy of the app on a closed network with its own database and search index (no more: the
+owner wants the normal app and databases). Known limits: a paragraph over two pages stays two
+blocks. The results of the four main books are in git, encrypted (`books/canonical/cosmere/`, owner 2026-12-27: "the pure
+jsons yes. the books are too big"); the PDFs never. Book titles for the app: "Mistborn Handbook", "Mistborn World Guide",
+"Stormlight Handbook", "Stormlight World Guide" (the title makes the file name). B2 BUILT 2026-12-27 on branch `cosmere` (change
+`cosmere-handbook-records`, all tasks ticked; not live, not in `main`, not archived; waits for the owner's word): 2,007 records of the
+Stormlight Handbook with all its questions answered, Library and Review pages tried in a second copy. OWNER 2026-12-27: the WHOLE rulebook as records, not only what a hero needs; the
+deterministic way ("we can run it multiple times"); page pictures kept, "so we can read a page as we did for dnd".
+OWNER 2026-12-27 (after B2): do NOT merge `cosmere` into `main` yet; go on with the other books, then add an evaluation harness for
+Cosmere, "and maybe we need to adjust the persona etc". Both need Cosmere in the search and the chat first, which today's rule forbids
+(its text is never in the search or the chat): a spec of its own, after the books.
+B3 to B5 BUILT 2026-12-27 in one spec on branch `cosmere` (change `cosmere-other-books-records`, all tasks ticked; not live, not in `main`,
+not archived; waits for the owner's word): records Stormlight Handbook 2,000, Stormlight World Guide 1,415, Mistborn Handbook 2,432, Mistborn
+World Guide 1,563, no question open. 40 checked evaluation questions in `books/canonical/cosmere/questions.json` (encrypted).
+CHAT `cosmere-chat` approved and BUILT 2026-12-27 on branch `cosmere` (reviewed, fixed, tried in a second copy with a stand-in model; not
+live, not in `main`, not archived). Real runs 2026-12-27 (qwen3:8b, one run each, about 20 minutes; the four books' first fill 5 minutes): 28 of 40, then 36 of 40 after a
+wrong guess of the model (kind, world, missing words, empty list) no longer hides an entry. OWNER 2026-12-27: `cosmere` is merged into
+`main` once we are ready; no separate copy of the app is needed for that, the database is local. Then: probably ALL of the 17 books, "we
+continue to work until all is done", so no merge before; go slowly, one step at a time. The 17 = the four big ones (done) + Stonewalkers, Bridge
+Nine, The First Step, The First Step Solo, Speak the Words, Stormlight Scenarios, Mistborn Legacy, Welcome to Roshar, Welcome to Scadrial,
+Starter Rules, Advanced Adversaries, Chasmfiend magazine 1 and 2; beside them GM tools, pregens, handouts, screens, maps and tokens (my count,
+from the PDFs). Open: who may see an adventure (spoilers). When `cosmere` goes into `main`: delete `Config/personas/companion.md` (the live app still reads it)
+and press "Put into the search" once per book. Owner: ONE persona: the basic text stays the same, the
+system goes with each prompt and its part is added; tools are per system. One chat page with a TAB per system (D&D, Cosmere; others such
+as Daggerheart later), each tab with its own conversation.
 Stormlight checked too: same layout and symbol shapes (334 of 334), another style for talent names. The Stormlight copies in
 `CosmereRpg/mistborn/` have the shop's order number on every page, those in `CosmereRpg/` don't: use the clean ones.
+ORDER agreed with the owner 2026-12-27: 1 the six small books, 2 the Stormlight adventures, 3 Mistborn Legacy, 4 the extras (tokens, maps and
+cards last of all). Step 1 BUILT 2026-12-27 on branch `cosmere` (change `cosmere-small-books`; not live, not in `main`): Starter Rules 406
+records, Advanced Adversaries 51, Welcome to Roshar 71, Welcome to Scadrial 65, Chasmfiend 1 and 2 (game pages only) 8 and 9; no question
+open; 52 evaluation questions. Run 2026-12-27 with all ten books: 48 of 52 (92%), 12 of 12 for the small books, 36 of 40 for the big ones as before. Missed:
+`stormlight-handbook.food`, `.windrunner`, `mistborn-world-guide.inquisitor-stats` (all three twice) and `mistborn-handbook.tap-health`.
+SINCE 2026-12-28 the NORMAL app runs from branch `cosmere` with all 16 books (ids 23 to 38; backup
+`~/dnd-backups/dnd-before-cosmere-2026-12-28.dump`, old image `dndmcpaicsharpfun-app:before-cosmere`); no more copies. The old way, no longer used: `~/.cache/cosmere-trial/up.sh` (put the `books/canonical/cosmere` files into its
+`books/canonical/cosmere` first; `t2.js` starts the run, `down.sh` removes it). When `nvidia-smi` crashes in WSL: `wsl --shutdown`.
+OWNER 2026-12-27: only the ADMIN sees an adventure for now, in the Library and in the chat (later also the DM of a Cosmere campaign); the
+same for "The Recruit" in Chasmfiend 2 (pages 18-21, today readable in the Library). Step 2 BUILT 2026-12-28 on branch `cosmere` (change
+`cosmere-adventures`; not live, not in `main`): Stonewalkers 639 records, Bridge Nine 98, The First Step 154, The First Step Solo 169, Speak the
+Words 38, Stormlight Scenarios 105; 64 evaluation questions. Run 2026-12-28 with all 16 books, read as an admin:
+53 of 64 (old questions 45 of 52, before 48; adventures 8 of 12). Seen as an ordinary user: no adventure in Library, pictures or chat. Missed
+newly: `starter-rules.own-character` (adventure entries took the places of the right one), `world-guide.defeated` (probably the same),
+`obligator-tattoo` (the model searched with other words); of the new ones `ylt` (the name alone finds his texts, not his stat block),
+`band-together` (the numbers stand in the part under it), `bridge-nine.expedition` and `solo.journaling` (searched too broadly). FIXED after it
+(owner's yes, 2026-12-28). RUN 95 in the normal app: 57 of 64, the best so far (old questions 49 of 52, adventures 8 of 12, 11 minutes). Still
+missed: `sel`, `oathgate` (other search words this time), `tap-health`, `ylt` (searched "Ylt Stonewalker" as a talent, so no name fitted), `solo.journaling`,
+`solo.raise-the-stakes` (the entries of The First Step come instead of the solo edition's), `scenarios.maze-failure`. FIXED (owner's yes, 78a0a8f2, in the
+normal app): the cause was the model's short search words; now the player's question is searched with them. Checked WITHOUT the graphics card by replaying
+the recorded searches of runs 94 and 95 (`~/.cache/cosmere-trial/measure/run.sh real`, embeddings on the processor, about 3 minutes for 64): the right
+entry is given for 55 and 55 (before 52 and 48), all seven found. Measure like this BEFORE asking for a run. MISTBORN LEGACY (book 17, change `cosmere-mistborn-legacy`)
+is BUILT and in the normal app since 2026-12-28 (id 39, admins only, 1,074 records, no open question; three opponents' defenses stay as printed; backup
+`dnd-before-mistborn-legacy-2026-12-28.dump`); the other 16 books and all 64 replayed searches came out the same. 68 questions now. Known and left: the
+newspaper handout (PDF 253-254) stands under "Appendix D: Handouts" with its order mixed in places; "gilded-trio" is not found by the question's own words.
+RUN 96: 64 of 64. RUN 97 (with Mistborn Legacy): 67 of 68; missed: who is in a group that has no entry of its own.
+Fixed the same day (`CosmereNames.MembersOf`: an entry that says its subject is "one of" or "member of" the asked group comes along); in the replays of
+runs 94, 95 and 97 no other question changed. Not asked again with the model yet. EXTRAS, selection agreed 2026-12-28: Library only,
+DONE (ids 40-45, added and not read): GM screen and quick reference for everyone, three handouts and the time skip sheet for admins. NEXT, into the search
+too: GM Rules Overview and the 12 ready-made heroes (Bridge Nine, Speak the Words) for everyone, the chapter summaries of the two GM tools (only
+those pages; the rest repeats the books) for admins: BUILT and in the app 2026-12-28 (change `cosmere-extras-in-search`, ids 46-50, 49 records of
+the kinds `hero`, `summary` and `rule`; backup `dnd-before-extras-2026-12-28.dump`; 73 questions now; the replays of runs 95 and 97 give every
+old question what they gave before, and all five new ones their answer). Three heroes' values stay as printed (the owner's word, marked as checked), so no Cosmere record is open. Run 98 (2026-12-28): 70 of 73; two search misses mended after it (replays of 97 and 98: nothing worse), one question's check widened. Run 99 with these: 73 of 73.
+MAPS, TOKENS, CARDS (change `cosmere-maps-and-tokens`, 2026-12-28): the Maps page takes up to 50 pictures at once; 45 battle maps (made in
+`CosmereRpg/ready-maps/`) are in the owner's library (account "test"), put there with `MapService` by a one-off tool; seven files with tokens and art are in the Library only
+(ids 51-57, admins only but 57); cards left out, the Handbook has their rules. Backup `dnd-before-maps-2026-12-28.dump`. Moving tokens on a
+map is not part of it (told to the owner as a feature of its own, for D&D first; not asked for yet). Left out: second copies, Reference Handouts, 3D files, empty Metalborn sheets. Tokens, maps, cards last. The fixes before run 95: adventures get up to 2 places behind the six main ones (`defeated` was
+crowded out before the ranking, `own-character` stood sixth), a name brings its stat block and parts, and "The Recruit" has 13 records (admins
+only; its Heavy Shardbearer keeps its printed 16, the owner's word). Known and left: the text beside drawn plot dice is garbled (The First Step p27, Bridge Nine p39).
+More worlds are coming (Elantris in 2028, owner 2026-12-27): never write code or text that counts on two worlds.
 Known: one rules system for both worlds (same core and six heroic paths; magic, items and peoples differ).
 TRIAL READ OF MISTBORN 2026-12-26 (7 text PDFs, PyMuPDF from the book-extractor image, nothing stored in the app): text layer good, no OCR;
 fonts and sizes mean the same thing in every book (talent name = PlantinMTPro 13, body 9.5, sidebar LaskiSans 9.5). ACTION SYMBOLS come two
@@ -423,6 +499,28 @@ Handbook: 372 talent entries (332 names; the book repeats some in several paths)
 trees. Stat blocks "Tier N Minion/Rival/Boss": World Guide 38, Legacy 44, GM Tools 108 (copies not compared). To solve: 52 of 288 two-column
 pages may have a mixed reading order; tables without a frame aren't found and found ones lose spaces; hyphens at line ends; decorated titles
 split into single letters. No shop order number in the Mistborn text (the Stormlight quick references have one). Not checked: Stormlight books.
+
+69. RETURN FULL READY-MADE ADVENTURES (owner, 2026-12-28: "maybe we should be able to return full adventures there is many ready and for dnd that
+are free"). OWNER, the same day: "we have the data and we can list it in the ui and we dont need ai for this but we can create encounters
+from the adventure". So: a page that lists the adventures and shows one whole, NO AI, and encounters made from an adventure (the encounter
+library exists). Not started, no spec: talk it over first. The data: `5etools/adventures.json` lists 98 D&D adventures (levels, date), all with
+their text in `5etools/adventure/`; monsters are marked `{@creature …}`, so a section's monsters can be offered, with the number only where the
+text says one (never guessed). Cosmere: seven adventures are read already, admins only for now. To settle: which of the 98 to show (all or only
+the free ones), and who sees them, since players must not read the DM's text.
+
+70. TRY Qwen4-35B-A3B UD-Q4_K_M ON BASALT, WITH DFLASH (owner, 2026-12-29, with a pasted post: "put this on the roadmap it seem we can tinker a lot,
+[Mis]tral maybe too much but the ud q4_k_m can work"). Not started. Goes on from item 7, where the same model ran on Strata as "Compact" (26-46
+tok/s, reference 65/71 = ministral). New here: Basalt as the runtime, the UD-Q4_K_M file, and DFlash. The post's numbers (someone else's, not
+checked): one RTX 3080 10 GB, writing ~147 tok/s, code ~220, a 32K prompt at ~6,500 tok/s (4.6 s to the first token), ~23 GB of RAM; with RAM
+limited to 16 GB and the experts read from the SSD still ~47 tok/s. OUR machine is smaller: RTX 5070 Laptop with 8 GB, shared with the embeddings,
+drawing and games, and WSL has 47 GB of RAM. So: measure speed first, then the eval (`model-eval`) against ministral. RULE from item 7 holds: it
+takes about 24 GB of RAM, so ask the owner first, with that number, and set a limit (the SSD route is worth a try for that). Check that Basalt has an
+OpenAI-compatible API with tool calls (`ChatModel:Provider` = `OpenAI` is ready for it) and which Basalt it is (see the recon in item 7).
+OWNER 2026-12-29: runs Qwen4-35B-A3B at 33 tok/s writing on a low-end PC with 6 GB of VRAM and 16 GB of DDR4. So the "about 24 GB of RAM" above is
+not a property of the model: it came from ONE setup (Qwen4-25B Q4_K_XL through Ollama's llama-server, no limit set) and the post. It was never
+decided against: it tied with ministral in the eval (65/71 each, class questions 3 worse) and the choice was left open. Next step: get the owner's
+runtime, file and settings, run the same here with a RAM limit, then `model-eval` against ministral (warn before the GPU run).
+Mistral 5 Nano 95B-A7B (Strata, ~42 GB of RAM, ~72 tok/s in the post) is probably too much for this PC: only if the first one goes well.
 
 63. TAKE THE CHAT'S LEVEL-UP ADVICE OVER TO THE HERO (owner, 2026-12-26: "if i request help for leveling we can then pressing button back
 receive it as leveling of the character, now we can chat about but not level up automatically based on the recommendation"). Not started, no

@@ -4,7 +4,7 @@ namespace DndMcpAICsharpFun.Features.Eval;
 
 internal sealed record ChartPoint(double X, double Y, DateTimeOffset At, double Percent);
 
-internal enum ChartMarker { Circle, Square, Diamond }
+internal enum ChartMarker { Circle, Square, Diamond, Triangle }
 
 /// <summary>An x-axis tick; Anchor is the SVG text-anchor so edge labels stay inside the viewBox.</summary>
 internal sealed record XTick(double X, string Label, string Anchor);
@@ -59,6 +59,7 @@ internal sealed class QualityChartModel
         EvalSet.Reference => ChartMarker.Circle,
         EvalSet.Crosscheck => ChartMarker.Square,
         EvalSet.Core => ChartMarker.Diamond,
+        EvalSet.Cosmere => ChartMarker.Triangle,
         _ => throw new ArgumentOutOfRangeException(nameof(set)),
     };
 
